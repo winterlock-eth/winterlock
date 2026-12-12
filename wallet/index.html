@@ -50,13 +50,14 @@
       <div class="wrap columns">
         <div class="stack prose">
           <p class="t-label">Wallet</p>
-          <h1 id="h-title" class="t-display">Your first post‑quantum wallet</h1>
-          <p class="t-lead">Your Ethereum wallet runs in Chrome’s side panel. Sign with hash-based keys on a new Safe or one you already use.</p>
+          <h1 id="h-title" class="t-display">The gateway to post-quantum crypto</h1>
+          <p class="t-lead">An Ethereum wallet that runs in Chrome and Firefox. Sign with hash-based keys, on a new <span class="term"><button type="button" class="term__label" aria-describedby="term-safe">Safe</button><span class="term__tip" role="tooltip" id="term-safe">Safe is a smart-contract account whose signers approve its transactions; teams and DAOs use it for treasuries. Your Winterlock Wallet is a Safe too.</span></span> or one you already use.</p>
+          <!-- The store pages aren't published yet: both buttons open the Extension page's download until the release fills in each store's link. -->
           <div class="cluster">
-            <a class="btn btn--primary" href="../extension/">Get Winterlock</a>
-            <a class="btn btn--secondary" href="../check/">Check a wallet or Safe</a>
+            <a class="btn btn--primary" href="../extension/#h-get"><svg class="btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="../design/browser-logos/chrome.svg#chrome"/></svg>Get it for Chrome</a>
+            <a class="btn btn--secondary" href="../extension/#h-get"><svg class="btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="../design/browser-logos/firefox.svg#firefox"/></svg>Get it for Firefox</a>
           </div>
-          <a class="more-link" href="../security/">8/8 parts of the signing core verified in Lean →</a>
+          <a class="more-link" href="../security/">8/8 parts of the signing core verified in Lean<span aria-hidden="true"> →</span></a>
         </div>
         <figure class="shot-stack" data-shot-stack>
       <div class="shot-stack__stage">
@@ -137,7 +138,7 @@
     <section class="stratum stratum--snow" aria-labelledby="h-0-4-0">
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm prose">
-          <h2 id="h-0-4-0">Inside the extension</h2>
+          <h2 id="h-0-4-0">What’s new in 0.4.0</h2>
         </div>
         <div class="columns">
           <div class="stack stack--sm">
@@ -300,20 +301,20 @@ gets <span class="g-a">====</span>
 
     <section class="stratum stratum--snow" aria-labelledby="h-ways">
       <div class="wrap stack stack--lg">
-        <h2 id="h-ways">Set up your wallet</h2>
+        <h2 id="h-ways">Two ways in</h2>
         <div class="columns">
           <div class="stack stack--sm prose">
             <h3>A wallet of your own</h3>
-            <p>Choose <strong>Make my Winterlock Wallet</strong> in the extension. You’re the only signer. Open Receive to find your new Safe address.</p>
+            <p>Choose <strong>Make my Winterlock Wallet</strong>: a Safe with you as its only <span class="term"><button type="button" class="term__label" aria-describedby="term-signer">signer</button><span class="term__tip" role="tooltip" id="term-signer">A seat in a Safe that approves its transactions; Safe’s contracts call the same seat an owner. A Winterlock signer checks hash-based signatures.</span></span>. It can receive at once; the <span class="term"><button type="button" class="term__label" aria-describedby="term-relayer">relayer</button><span class="term__tip" role="tooltip" id="term-relayer">A service that sends a signed transaction to the chain and pays its gas. The account it acts for can pay it back.</span></span> creates it with your first transfer, which pays it back.</p>
           </div>
           <div class="stack stack--sm prose">
-            <h3>Already use Safe?</h3>
-            <p>Share your Winterlock signer address with your team. Replace existing signers one at a time without moving the Safe’s funds.</p>
+            <h3>Same Safe, one more signer</h3>
+            <p>Give a Winterlock signer one seat in your Safe, and replace the old keys one at a time once you trust it. Your <span class="term"><button type="button" class="term__label" aria-describedby="term-threshold">threshold</button><span class="term__tip" role="tooltip" id="term-threshold">How many of a Safe’s signers must approve a transaction. A Winterlock signer counts as one, so with a threshold of 1 it can act alone.</span></span> approves each change. Same address, same funds: Safe’s contracts and app work as they are, and your co-signers confirm there.</p>
           </div>
         </div>
         <div class="cluster">
-          <a class="more-link" href="../extension/">Install the extension →</a>
-          <a class="more-link" href="#treasuries">Plan a treasury migration →</a>
+          <a class="more-link" href="../how-it-works/#owners">Both ways, in How it works<span aria-hidden="true"> →</span></a>
+          <a class="more-link" href="#treasuries">Plan a treasury migration<span aria-hidden="true"> →</span></a>
         </div>
       </div>
     </section>
@@ -325,14 +326,14 @@ gets <span class="g-a">====</span>
           <div class="stack stack--sm">
             <p class="t-label">Available now</p>
             <h3>Start in your browser</h3>
-            <p>The extension can manage keys and sign transfers. To keep administrative changes offline, use the Android admin app or an ESP32 board. Your browser still signs payments.</p>
-            <a class="more-link" href="../extension/#h-need">Check the requirements →</a>
+            <p>The extension holds your keys and signs your transfers. To keep the admin key offline, move it to the Android admin app or an ESP32 board; your browser still signs transfers.</p>
+            <a class="more-link" href="../extension/#h-need">Check the requirements<span aria-hidden="true"> →</span></a>
           </div>
           <div class="stack stack--sm">
             <p class="t-label">Experimental · Android companion</p>
             <h3>Sign offline with Android</h3>
-            <p>The companion keeps both keys on an offline phone. The browser prepares requests and exchanges QR codes with the phone. This setup uses a separate build.</p>
-            <a class="more-link" href="../hardware-wallet/">Explore offline devices →</a>
+            <p>The companion keeps both keys on an offline phone: the browser prepares each request and exchanges QR codes with it. It needs a separate build, on test networks only.</p>
+            <a class="more-link" href="../hardware-wallet/">Explore offline devices<span aria-hidden="true"> →</span></a>
           </div>
         </div>
       </div>
@@ -342,7 +343,7 @@ gets <span class="g-a">====</span>
       <div class="wrap">
         <div class="stack prose reveal" data-reveal>
           <div class="stack stack--sm">
-            <h2 id="h-inside">Inside the released extension</h2>
+            <h2 id="h-inside">What’s inside</h2>
             <p class="t-lead">Four parts, each with one job.</p>
             <p class="t-small t-muted" data-reveal-hint hidden>Tap a part to see what it does.</p>
           </div>
@@ -362,14 +363,14 @@ gets <span class="g-a">====</span>
                 <span class="w2__name">Three device slots</span>
                 <span class="w2__meta">one in use</span>
               </button></h3>
-              <p class="w2__say" id="w2-say-slots">If you lose a browser, remove its key from every slot. Check that the change has taken effect on each network.</p>
+              <p class="w2__say" id="w2-say-slots">A browser signs only while its key sits in a slot, so a lost one can be locked out: empty its slot on each network.</p>
             </div>
             <div class="w2__link"><span class="w2__line" aria-hidden="true"></span><span class="w2__link-text">let it sign</span></div>
             <div class="w2__node">
               <h3 class="w2__head"><button type="button" class="w2__part reveal__trigger" aria-expanded="true" aria-controls="w2-say-browser">
                 <span class="w2-pic w2-pic--browser" aria-hidden="true"><i></i></span>
                 <span class="w2__name">This browser</span>
-                <span class="w2__meta">the extension in Chrome</span>
+                <span class="w2__meta">the extension in Chrome or Firefox</span>
               </button></h3>
               <p class="w2__say" id="w2-say-browser">The extension signs each transfer with a fresh one-time key. Sites find it in your browser or over WalletConnect, and nothing they ask is signed without you.</p>
             </div>
@@ -390,13 +391,13 @@ gets <span class="g-a">====</span>
 
     <section class="stratum stratum--snow" aria-labelledby="h-transfer">
       <div class="wrap stack stack--lg">
-        <h2 id="h-transfer">Your first transfer</h2>
+        <h2 id="h-transfer">How a transfer works</h2>
         <ol class="step-list step-list--across">
           <li><p><strong>Review.</strong> Check the recipient, amount and maximum fee.</p></li>
-          <li><p><strong>Sign.</strong> The browser uses a fresh one-time key.</p></li>
+          <li><p><strong>Sign.</strong> The browser uses a fresh <span class="term"><button type="button" class="term__label" aria-describedby="term-one-time-key">one-time key</button><span class="term__tip" role="tooltip" id="term-one-time-key">A hash-based key that signs only once (WOTS). Winterlock signs each Safe transaction with a fresh one from a key tree, and tracks those used.</span></span>.</p></li>
           <li><p><strong>Send.</strong> The relayer pays gas. Your Safe checks the signature and repays the relayer in ETH or USDC.</p></li>
         </ol>
-        <a class="more-link" href="../how-it-works/#signers">See how signing works →</a>
+        <a class="more-link" href="../how-it-works/#signers">See how signing works<span aria-hidden="true"> →</span></a>
       </div>
     </section>
 
@@ -404,7 +405,7 @@ gets <span class="g-a">====</span>
       <div class="wrap stack stack--lg">
         <p class="t-label">For Safe treasuries</p>
         <h2 id="treasuries">What if ECDSA breaks before Hegotá?</h2>
-        <p class="t-lead">Start with your Safe’s threshold. Review modules and other ways funds can move outside that threshold.</p>
+        <p class="t-lead">Start with your Safe’s threshold, then the modules and other ways funds can move without it.</p>
         <ol class="step-list step-list--across">
           <li><p><strong>Prevent theft.</strong> Could compromised ECDSA keys alone still reach the threshold?</p></li>
           <li><p><strong>Keep approvals possible.</strong> Could the remaining hash-based signers reach it without ECDSA?</p></li>
@@ -414,7 +415,7 @@ gets <span class="g-a">====</span>
         <div class="cluster">
           <a class="btn btn--primary" href="../check/">Check your Safe</a>
           <a class="btn btn--secondary" href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Plan your migration with us</a>
-          <a class="more-link" href="../freeze-or-fork/">Explore both scenarios →</a>
+          <a class="more-link" href="../freeze-or-fork/">Explore both scenarios<span aria-hidden="true"> →</span></a>
         </div>
       </div>
     </section>
@@ -423,7 +424,7 @@ gets <span class="g-a">====</span>
       <div class="wrap stack">
         <p class="t-label">Roadmap · Planned</p>
         <h2 id="agents">Set limits for AI agents</h2>
-        <p class="t-lead">We plan to let you set policies in Safe for what an agent may do. For example, you could allow payments to one supplier up to a monthly limit. Anything else would need your approval.</p>
+        <p class="t-lead">We plan to let you set rules in Safe for what an agent may do, such as paying one supplier up to a monthly limit. Anything else would wait for your approval.</p>
         <p>The current extension has no agent controls.</p>
       </div>
     </section>
