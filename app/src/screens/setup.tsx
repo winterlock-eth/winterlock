@@ -940,7 +940,7 @@ function PairWallet(props: {
           <p class="t-small">Slot {phone.slot} · Admin operation {phone.setting} · Wallet transaction numbers 0–511</p>
         </details>
         <p>On the phone, tap <strong>Scan pairing request</strong>. Compare the wallet address and these five words before approving.</p>
-        {qr && <div class="qr-box" data-testid="request-qr" data-value={qr}><Qr text={qr} size={300} /></div>}
+        {qr && <div class="qr-box" data-testid="request-qr" data-value={qr}><Qr text={qr} label="Pairing request for the offline phone" /></div>}
         <p class="check-code" data-testid="check-code">{props.code}</p>
         {!busy && <button type="button" class="btn btn--secondary" data-testid="companion-pair-separate" onClick={props.separate}>Pair only (team Safe or older phone)</button>}
       </Panel>

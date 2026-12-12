@@ -23,6 +23,7 @@ const and = (names: string[]) => (names.length < 2 ? names.join('') : `${names.s
 
 /** Where the prototype runs: the welcome screen's tip on its test funds (screens/onboarding.tsx). */
 export function prototypeLine(chains: ChainConfig[] = enabledChains()): string {
+  if (chains.length && chains.every((c) => c.mainnet)) return `Networks: ${and(chains.map((c) => c.name))}.`
   const where = chains.length === 1 ? `on the ${chains[0].name} test network` : `on test networks: ${and(chains.map((c) => c.name))}`
   return `Research prototype ${where}.`
 }

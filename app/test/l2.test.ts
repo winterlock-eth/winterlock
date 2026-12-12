@@ -90,6 +90,7 @@ describe('the texts', () => {
 
   it('the welcome screen’s tip on its test funds: Sepolia alone, all three once the L2s are on', () => {
     expect(prototypeLine()).toBe('Research prototype on the Sepolia test network.')
+    expect(prototypeLine([chainById(1), chainById(10), chainById(42161)])).toBe('Networks: Ethereum, OP Mainnet and Arbitrum One.')
     switchOn(ARB, OP)
     expect(prototypeLine()).toBe('Research prototype on test networks: Sepolia, Arbitrum Sepolia and OP Sepolia.')
   })
@@ -220,6 +221,7 @@ describe('Find your Safes: the chain search per chain', () => {
     [OP, 10_000n, false, 'any search'],
     [ARB, 30_000n, true, 'a search without an address'],
   ])('on chain %i: no refused request on an endpoint that takes %i blocks for %s', async (chain, max, addressFree, _what) => {
+    switchOn(chain)
     const head = 50_000_000n
     const { db } = await freshDb()
     await putSetting(db, `rpc:${chain}`, 'http://rpc.test')

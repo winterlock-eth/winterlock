@@ -54,7 +54,7 @@ function PhoneScan({ scan }: { scan: Scan }) {
       <h2>{scan.action === 'enroll' ? 'Set up signing on the phone' : scan.action === 'message' ? 'Review the message on the phone' : 'Sign on the phone'}</h2>
       <p>Scan this code with the offline test phone. Check the request there, then scan its reply here.</p>
       <div data-testid="companion-request" data-action={scan.action} data-value={qr}>
-        <Qr text={qr} size={300} />
+        <Qr text={qr} label="Signing request for the offline phone" />
       </div>
       <CodeReader what="the phone’s reply" onText={take} progress={progress} testid="companion-reader" />
       <button type="button" class="btn btn--secondary" data-testid="companion-cancel" onClick={() => scan.finish()}>Cancel</button>
