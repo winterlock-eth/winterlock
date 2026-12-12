@@ -23,3 +23,13 @@ import OwnerEvm
 #print axioms OwnerEvm.fits_update_code
 #print axioms OwnerEvm.fits_tree_code
 #print axioms OwnerEvm.fits_message_code
+#print axioms OwnerEvm.Proxy.adminWord_bytes
+#print axioms OwnerEvm.Proxy.matchesDeployment
+#print axioms OwnerEvm.Proxy.creation_size
+#print axioms OwnerEvm.Proxy.runtime_len
+#print axioms OwnerEvm.Proxy.constructor_run
+#print axioms OwnerEvm.Proxy.install
+#print axioms OwnerEvm.Proxy.spawn
+#print axioms OwnerEvm.Proxy.child_context
+#print axioms OwnerEvm.Proxy.forward
+#print axioms OwnerEvm.Proxy.refines
