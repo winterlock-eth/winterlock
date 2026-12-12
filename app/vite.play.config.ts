@@ -110,6 +110,9 @@ export default defineConfig(async (env: ConfigEnv) =>
   mergeConfig(await app(env), {
     plugins: [play()],
     optimizeDeps: { entries: ['src/play/main.tsx', 'src/play/serve.ts'] },
-    server: { host: '127.0.0.1', port: 5190, strictPort: true },
+    // the builds' outputs in this folder aren't watched, so `npm run build` or `npm run extension`
+    // doesn't reload the page; a rebuilt WebAssembly (src/wasm/, which the play page doesn't need)
+    // shows after a restart
+    server: { host: '127.0.0.1', port: 5190, strictPort: true, watch: { ignored: ['dist', 'dist-extension', 'release-extension', 'playwright-report', 'src/wasm'].map((d) => `${at(d)}/**`) } },
   }),
 )
