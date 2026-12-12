@@ -28,6 +28,18 @@ forge test --offline --match-path test/Production.t.sol
 
 The tests install the [deterministic deployment proxy](https://github.com/Arachnid/deterministic-deployment-proxy) in local EVM state. They check chain identity, blocked deployment, partial deployment, wrong bytecode and the three compiled contracts against their proof inputs.
 
+## Rehearse on an isolated fork
+
+From `contracts/`, select the intended chain ID from the table and a matching RPC. Record the block number with each run. The RPC supplies chain state. Forge runs the deployment calls, a second attempt and a sample signer creation entirely in its local test state. The test verifies the three runtimes, the proxy and both initial storage words. It uses no signer or release approval.
+
+```sh
+BLOCK=$(cast block-number --rpc-url "$RPC")
+PRODUCTION_FORK_CHAIN="${CHAIN_ID:?set the target chain ID}" forge test \
+  --match-contract ProductionRehearsalTest --fork-url "$RPC" --fork-block-number "$BLOCK"
+```
+
+This checks the deployment sequence against the chain's existing CREATE2 proxy. Check L2 data fees and sequencer status against the real read endpoints separately. Forge's local gas measurements do not capture those chain-specific costs.
+
 ## Deploy and verify one chain at a time
 
 1. Set `CHAIN_ID` to the intended numeric ID and `CHAIN_NAME` to its exact name from the table. Use a node for that chain and an independent verifier node. From `contracts/`, run this read-only preflight. It compares the proxy, CREATE2 addresses, compiler output, proof bytes and any existing runtime. A missing Winterlock contract is allowed at this stage.

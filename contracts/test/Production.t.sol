@@ -90,3 +90,32 @@ contract ProductionTest is Test {
         script.preflight(1);
     }
 }
+
+// Only Forge's local test state changes. A fork uses the chain's actual deployment proxy.
+contract ProductionRehearsalTest is Test {
+    function test_rehearseDeployment() public {
+        uint256 expected = vm.envOr("PRODUCTION_FORK_CHAIN", uint256(0));
+        if (expected == 0) {
+            // Ordinary offline test run.
+            expected = 1;
+            vm.chainId(expected);
+            vm.etch(Create2Deployment.DEPLOYER, Create2Deployment.DEPLOYER_CODE);
+        }
+        Production script = new Production();
+        script.preflight(expected);
+        bytes32 example = keccak256("Winterlock signer rehearsal fixture");
+        address signer = Deployment.predict(Deployment.predictKeyVerifierF(), example);
+        for (uint256 i; i < 2; ++i) {
+            // The same calls as Production.run, without any broadcast or change to the release manifest.
+            Deployment.deployWotsVerifierD6();
+            address verifier = Deployment.deployKeyVerifierF();
+            address implementation = Deployment.deployCode();
+            script.verify(expected);
+
+            assertEq(Deployment.deploy(verifier, example), signer);
+            assertEq(signer.code, Deployment.proxyCode(implementation));
+            assertEq(vm.load(signer, bytes32(0)), bytes32(bytes20(verifier)));
+            assertEq(vm.load(signer, bytes32(uint256(1))), example);
+        }
+    }
+}
