@@ -1125,6 +1125,16 @@
   visibility: visible;
 }
 
+/* A browser's logo before the label, in the label's colour, on a button that gets the extension
+   for that browser (12 Dec): one path from browser-logos/, never alone, aria-hidden.
+   <a class="btn btn--primary" href="…"><svg class="btn__icon" viewBox="0 0 24 24" aria-hidden="true"
+   focusable="false"><use href="../design/browser-logos/chrome.svg#chrome"/></svg>Get it for Chrome</a> */
+.btn__icon {
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+}
+
 /* ---- Button behaviour: the light pass (V-34), B-1 ------------------------------------------------
    Chosen on 10 Dec: one gesture on every button. On hover or keyboard focus one band
    of light crosses the button at the slant, once, linear. Pressed keeps the hover colour. While
