@@ -79,11 +79,12 @@ jobs:
       - run: android/ci/toolchain.sh
       - name: Run Kotlin, Rust, lint and release-tool tests
         run: android/ci/checks.sh "$RUNNER_TEMP/results"
-      - name: Start and restart both debug builds on an isolated emulator
+      - name: Check upgrades and restart both debug builds on an isolated emulator
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator 'system-images;android-33;default;x86_64'
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          android/ci/emulator-smoke.sh "$RUNNER_TEMP/results/admin.apk" "$RUNNER_TEMP/results/testnet.apk"
+          set -o pipefail
+          android/ci/emulator-smoke.sh "$RUNNER_TEMP/results/admin.apk" "$RUNNER_TEMP/results/testnet.apk" "$RUNNER_TEMP/results/upgrades" | tee "$RUNNER_TEMP/results/emulator.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

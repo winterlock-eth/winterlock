@@ -90,7 +90,7 @@ reports. Only a successful main run can produce a `signer-candidate-<sha>` artif
 
 - Two GitHub-hosted runners independently build both packages. Each checks the actual
   APK ID, version, permissions and debug flag. The comparison job checks both pairs.
-- The test job runs Kotlin and Rust tests, lint, release tooling tests and cold starts
+- The test job runs Kotlin and Rust tests, lint, release tooling tests, upgrades and cold starts
   of both debug APKs on a disposable Android 13 emulator with its own ADB server.
 - On main, the payment job also runs both companion journeys against a simulated
   Sepolia chain with the Rust phone stand-in. The existing private relayer build
@@ -104,7 +104,7 @@ requires KVM and `system-images;android-33;default;x86_64`. From the repository 
 ```sh
 results=$(mktemp -d)
 android/ci/checks.sh "$results"
-android/ci/emulator-smoke.sh "$results/admin.apk" "$results/testnet.apk"
+android/ci/emulator-smoke.sh "$results/admin.apk" "$results/testnet.apk" "$results/upgrades"
 RUNNER_TEMP="$results" RELAYER_BUILD=/path/to/dist/relayer.js android/ci/payments.sh
 ```
 
@@ -208,3 +208,7 @@ and checksums in staging, then exposes them under `/signer/downloads/<tag>/`.
 A preview build suppresses downloads. Test the final hosting provider for APK
 downloads before directing users to it. Verify the published bytes with
 `check_mirrors.py` using the HTTPS URL ending in `/signer/downloads`.
+
+## In-place updates
+
+Run the [upgrade checks](UPGRADES.md) before approving a release.

@@ -21,8 +21,9 @@ android {
         resValue("string", "app_name", if (companion) "Winterlock Signer (Testnet)" else "Winterlock Signer")
         minSdk = 23
         targetSdk = 35
-        versionCode = if (companion) 5 else 3
-        versionName = if (companion) "0.3.0-testnet.3" else "0.3.0"
+        versionCode = if (companion) 6 else 4
+        versionName = if (companion) "0.4.0-testnet.1" else "0.4.0"
+        testInstrumentationRunner = "eth.winterlock.admin.UpgradeCheck"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
@@ -42,6 +43,8 @@ android {
     // The Rust side and its Kotlin bindings, built by ../build-rust.sh (task buildRust)
     sourceSets["main"].jniLibs.srcDir("build/rust/jniLibs")
     sourceSets["main"].java.srcDir("build/rust/kotlin")
+
+    sourceSets["androidTest"].assets.srcDir("../rust/fixtures")
 
     // The unit tests call the bindings on this computer's JVM, through its own build of the library
     testOptions.unitTests.all {
@@ -109,6 +112,15 @@ abstract class CheckPermissions : DefaultTask() {
 }
 
 androidComponents {
+    // Exercise package replacement in CI without ever lowering a release version.
+    if (providers.gradleProperty("upgradeBaseline").orNull == "true") {
+        onVariants(selector().withBuildType("debug")) { variant ->
+            variant.outputs.forEach { output ->
+                output.versionCode.set(if (providers.gradleProperty("companionPhone").orNull == "true") 5 else 3)
+                output.versionName.set("0.3.0-upgrade-fixture")
+            }
+        }
+    }
     onVariants { variant ->
         val name = variant.name.replaceFirstChar { it.uppercase() }
         val check = tasks.register<CheckPermissions>("check${name}Permissions") {

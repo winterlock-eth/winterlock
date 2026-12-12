@@ -2,9 +2,15 @@
 # Run only against our disposable local API 33 emulator. Never select a device by default.
 set -euo pipefail
 umask 077
-if [[ $# != 2 ]]; then
-    echo "Usage: $0 ADMIN_DEBUG_APK TESTNET_DEBUG_APK" >&2
+if [[ $# != 2 && $# != 3 ]]; then
+    echo "Usage: $0 ADMIN_DEBUG_APK TESTNET_DEBUG_APK [UPGRADE_FIXTURE_DIR]" >&2
     exit 2
+fi
+fixtures=${3:-}
+if [[ $# == 3 ]]; then
+    for fixture in "$fixtures"/{admin,testnet}-{before,after,test}.apk; do
+        [[ -n $fixtures && -s $fixture ]] || { echo "Missing fixture: $fixture" >&2; exit 2; }
+    done
 fi
 sdk=${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK}
 adb=$sdk/platform-tools/adb
@@ -85,7 +91,7 @@ server_pid=$!
 "$emu_sdk/emulator/emulator" -avd "$name" -port "$port" -accel on -gpu swiftshader \
     -no-window -no-boot-anim -no-audio -no-snapshot -no-metrics >"$work/emulator.log" 2>&1 &
 emulator_pid=$!
-device() { timeout 30 "$adb" -P "$server" -s "emulator-$port" "$@"; }
+device() { timeout "${adb_timeout:-30}" "$adb" -P "$server" -s "emulator-$port" "$@"; }
 echo "Booting fresh Android 13 AVD $name"
 deadline=$((SECONDS + 360))
 while true; do
@@ -98,12 +104,83 @@ done
 # Verify ownership before installing anything, including after a potential port race.
 device emu avd name | tr -d '\r' | grep -Fx "$name" >/dev/null
 device shell wm dismiss-keyguard
+if [[ -n $fixtures ]]; then
+    # A disposable lock screen enables Android Keystore's authentication window.
+    # Send the generated PIN to the guest on stdin and suppress Android's echo.
+    # shellcheck disable=SC2016  # $pin is read and expanded by the guest shell.
+    python3 -c 'import secrets; print(10000000 + secrets.randbelow(90000000))' |
+        device shell -T 'read -r pin && locksettings set-pin "$pin" && locksettings verify --old "$pin"' \
+            >/dev/null 2>&1 || { echo 'Failed to prepare AVD lock screen' >&2; exit 1; }
+fi
+
+check_debug() {
+    "$aapt" dump badging "$1" >"$work/badging"
+    grep -Fq "package: name='$2' " "$work/badging"
+    grep -Fxq 'application-debuggable' "$work/badging"
+}
+
+check_code() {
+    device shell dumpsys package "$1" >"$work/package"
+    grep -Eq "^[[:space:]]*versionCode=$2[[:space:]]" "$work/package" ||
+        { echo "$1 expected installed code $2" >&2; exit 1; }
+}
+
+instrument() {
+    local pkg=$1 phase=$2
+    adb_timeout=150 device shell am instrument -w -e phase "$phase" \
+        "$pkg.test/eth.winterlock.admin.UpgradeCheck" >"$work/instrument" 2>&1
+    grep -Fq "UPGRADE_${phase^^}_OK" "$work/instrument" ||
+        {
+            echo "$pkg upgrade phase $phase failed" >&2
+            grep -E '^INSTRUMENTATION_RESULT: failed=' "$work/instrument" >&2 || true
+            exit 1
+        }
+}
+
+abandon() {
+    # Stage the actual replacement APK, then interrupt the update before commit.
+    local size reply session
+    size=$(stat -c %s "$1")
+    reply=$(device shell pm install-create -r -t -g -S "$size")
+    session=$(sed -n 's/^Success: created install session \[\([0-9]*\)\].*/\1/p' <<<"$reply")
+    [[ $session =~ ^[0-9]+$ ]]
+    device shell -T pm install-write -S "$size" "$session" base.apk - <"$1" | grep '^Success' >/dev/null
+    device shell pm install-abandon "$session" | grep '^Success' >/dev/null
+}
+
+upgrade() {
+    local pkg=$1 variant=$2 old=$3 new=$4
+    local before="$fixtures/$variant-before.apk" after="$fixtures/$variant-after.apk"
+    check_debug "$before" "$pkg"
+    check_debug "$after" "$pkg"
+    device install -t -g "$before"
+    device install -t "$fixtures/$variant-test.apk"
+    check_code "$pkg" "$old"
+    instrument "$pkg" seed
+    device shell am force-stop "$pkg"
+    abandon "$after"
+    check_code "$pkg" "$old"
+    instrument "$pkg" interrupted
+    device install -r -t -g "$after"
+    check_code "$pkg" "$new"
+    if device install -r -t -g "$before" >"$work/downgrade" 2>&1; then
+        echo "$pkg accepted a downgrade" >&2
+        exit 1
+    fi
+    grep -Fq 'INSTALL_FAILED_VERSION_DOWNGRADE' "$work/downgrade"
+    check_code "$pkg" "$new"
+    instrument "$pkg" verify
+    echo "$pkg verified state across abandoned install, upgrade $old to $new and rejected downgrade"
+}
+
 smoke() {
     local apk=$1 pkg=$2 title=$3 run attempt
-    "$aapt" dump badging "$apk" >"$work/badging"
-    grep -Fq "package: name='$pkg' " "$work/badging"
-    grep -Fxq 'application-debuggable' "$work/badging"
-    device install -g "$apk"
+    check_debug "$apk" "$pkg"
+    if [[ -n $fixtures ]]; then
+        upgrade "$pkg" "${@:4}"
+    else
+        device install -g "$apk"
+    fi
     for run in 1 2; do
         device shell am force-stop "$pkg"
         device shell am start -W -n "$pkg/eth.winterlock.admin.MainActivity" >"$work/start"
@@ -121,5 +198,5 @@ smoke() {
         done
     done
 }
-smoke "$1" eth.winterlock.admin 'Winterlock Signer'
-smoke "$2" eth.winterlock.admin.testnet 'Winterlock Signer (Testnet)'
+smoke "$1" eth.winterlock.admin 'Winterlock Signer' admin 3 4
+smoke "$2" eth.winterlock.admin.testnet 'Winterlock Signer (Testnet)' testnet 5 6
