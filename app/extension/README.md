@@ -79,8 +79,8 @@ version=$(node -p "require('./app/extension/manifest.json').version")
 git archive --format=zip --prefix="winterlock-$version/" -o "winterlock-extension-$version-source.zip" HEAD
 ```
 
-Rebuild from the extracted archive following `store/FIREFOX.md` and compare the Firefox ZIP
-byte for byte. After approval, set each listing URL independently in `extension/release.json`
+Rebuild from the extracted archive following `store/FIREFOX.md` and compare all three ZIPs
+byte for byte. Git embeds the revision in the archived build script for the Chromium label. After approval, set each listing URL independently in `extension/release.json`
 at the repository root under `stores.chrome` or `stores.firefox`. Leave pending listings at
 `null`. Run `node --test extension/stores.test.mjs`. The site build publishes listing URLs
 only after validating the production ZIP. Launch previews keep installation instructions.

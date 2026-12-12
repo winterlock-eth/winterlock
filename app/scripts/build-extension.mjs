@@ -16,12 +16,19 @@ if (mainnets.length || ids.length > 1) manifest.description = manifest.descripti
 // which commit the package was built from, on the extensions page (chrome://extensions): its first
 // 12 hex digits, a fixed length (git's --short grows with a clone's objects, and the zip's bytes
 // mustn't depend on the clone; scripts/pack-extension.mjs)
+// git archive expands this placeholder. Prefer it over an unrelated parent checkout.
+const archived = '$Format:%H$'
 let commit = 'unknown'
-try {
-  commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim().slice(0, 12)
-  if (execFileSync('git', ['status', '--porcelain', '--untracked-files=no', '--', '.'], { encoding: 'utf8' }).trim()) commit += '+changes'
-} catch {
-  /* not a checkout */
+if (/^[0-9a-f]{40}$/.test(archived)) {
+  commit = archived.slice(0, 12)
+} else {
+  try {
+    const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+    commit = git('rev-parse', 'HEAD').slice(0, 12)
+    if (git('status', '--porcelain', '--untracked-files=no', '--', '.')) commit += '+changes'
+  } catch {
+    /* neither a checkout nor a git archive */
+  }
 }
 manifest.version_name = `${manifest.version} (${commit})`
 writeFileSync(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`)
