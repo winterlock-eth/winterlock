@@ -1456,6 +1456,8 @@ dependencies = [
 name = "winterlock-admin"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "uniffi",
  "ur",
  "winterlock-core",
@@ -1465,8 +1467,11 @@ dependencies = [
 name = "winterlock-admin-tool"
 version = "0.1.0"
 dependencies = [
+ "getrandom",
  "qrcode",
  "rqrr",
+ "serde",
+ "serde_json",
  "ur",
  "wasm-bindgen",
  "winterlock-admin",

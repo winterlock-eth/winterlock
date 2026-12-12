@@ -15,6 +15,13 @@ import androidx.core.content.ContextCompat
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import eth.winterlock.admin.core.AdminException
 import eth.winterlock.admin.core.AdminKey
+import eth.winterlock.admin.core.CompanionPairReview
+import eth.winterlock.admin.core.CompanionReview
+import eth.winterlock.admin.core.companionIdentity
+import eth.winterlock.admin.core.logText
+import eth.winterlock.admin.core.newCompanion
+import eth.winterlock.admin.core.reviewCompanion
+import eth.winterlock.admin.core.reviewCompanionPair
 import eth.winterlock.admin.core.LogKind
 import eth.winterlock.admin.core.Logged
 import eth.winterlock.admin.core.Plan
@@ -54,6 +61,7 @@ private const val NEW_WORDS_AGAIN =
 class MainActivity : ComponentActivity() {
     private val work = Executors.newSingleThreadExecutor()
     private val random = SecureRandom()
+    private val companionStore by lazy { CompanionStore(noBackupFilesDir, AndroidSealingKeys(), ::syncDir) }
     private val log by lazy { SignedLog(File(filesDir, "signed.log")) { dir -> syncDir(dir) } }
 
     /** The session's admin key, made from the words typed, scanned or made. */
@@ -124,7 +132,7 @@ class MainActivity : ComponentActivity() {
 
     private fun home() {
         val p = Page(this)
-        p.title("Winterlock admin")
+        p.title(if (BuildConfig.COMPANION_PHONE) "Winterlock testnet" else getString(R.string.app_name))
         p.text("This phone signs a Winterlock owner's admin operations: which device keys may sign for it, and which key is its admin key.")
         p.text("It never keeps your 12 words: you type or scan them each time, and it forgets them when you are done or leave the app. It keeps a list of what it signed, for one admin key and the new words it moves to, so that it signs one operation per number: requests and answers, nothing secret.")
         p.button("Make new words") {
@@ -136,7 +144,10 @@ class MainActivity : ComponentActivity() {
         }
         p.button("Type my words") { typeWords() }
         p.button("Scan my SeedQR", primary = false) { withCamera { scanSeed() } }
-        p.note("No network: this app has no permission to use one. The one file it writes is that list, in its own storage.")
+        p.note("This app has camera permission only. It cannot use the network.")
+        if (BuildConfig.COMPANION_PHONE) {
+            p.warn("Testnet companion build. You can also keep an encrypted transaction key on this phone. Clearing storage or removing the app loses that key permanently.")
+        }
         p.warn("Provisional: the owner contract isn't deployed or final, and its address can still change. Use these signatures on test networks only.")
         p.note("Version ${packageManager.getPackageInfo(packageName, 0).versionName}, admin messages v1.")
         show(p) { finish() }
@@ -186,6 +197,9 @@ class MainActivity : ComponentActivity() {
             p.button("Abandon the move", primary = false) { abandonMove(moving) }
         }
         p.button("Scan a request", primary = moving == null) { withCamera { scanRequest() } }
+        if (BuildConfig.COMPANION_PHONE && moving == null && served.equals(v.owner, ignoreCase = true)) {
+            p.button("Testnet companion", primary = false) { companionMenu() }
+        }
         p.button("Show the admin key's QR code", primary = false) { keyCode(setup = false) }
         p.button("What this phone signed", primary = false) { signedList() }
         p.button("Forget the words and close", primary = false) { forget() }
@@ -208,6 +222,212 @@ class MainActivity : ComponentActivity() {
         p.button(if (setup) "Continue" else "Back") { session() }
         show(p) { session() }
         brightness(true)
+    }
+
+    // --- testnet companion --------------------------------------------------------------------
+
+    private fun companionMenu() {
+        check(BuildConfig.COMPANION_PHONE)
+        val p = Page(this)
+        p.title("Testnet companion")
+        p.text("Use Companion only in the extension. This phone signs both the admin pairing and the transactions. No private key goes to the computer.")
+        p.warn("Use throwaway test funds only. A transaction key and its signing history stay encrypted on this phone. The 12 words cannot restore them. Never copy or roll back the files.")
+        p.note("Use a secure screen lock. Unlock the phone with its PIN or password within 15 minutes of signing. If it expires, close the app, lock and unlock the phone, then start a new session.")
+        p.button("Pair or show this phone's key") { prepareCompanion() }
+        p.button("Recover a lost phone", primary = false) { explainRecovery() }
+        p.button("Scan a transaction, enrollment or message") { withCamera { scanRequest(transaction = true) } }
+        p.button("Back", primary = false) { session() }
+        show(p) { session() }
+    }
+
+    private fun <T> companionWork(title: String, task: () -> T, done: (T) -> Unit) {
+        check(BuildConfig.COMPANION_PHONE)
+        val p = Page(this)
+        p.title(title)
+        p.note("Keep the app open. This may take a while.")
+        show(p) {}
+        work.execute {
+            val result = runCatching(task)
+            runOnUiThread {
+                result.fold(done) { error ->
+                    when (error) {
+                        is AdminException -> trouble(error)
+                        is android.security.keystore.UserNotAuthenticatedException ->
+                            notSigned("Unlock the phone with its PIN or password, then begin a new session.")
+                        is IllegalStateException -> notSigned(error.message ?: "Companion storage is unavailable.")
+                        else -> notSigned("Unable to use protected storage. Check the screen lock and free space. Do not copy, restore or clear the app's files.")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun explainRecovery() {
+        val p = Page(this)
+        p.title("Replace a lost phone")
+        p.text("Use this on a fresh phone after entering the original 12 admin words. Verify the owner against your records.")
+        admin?.let { p.mono(addressText(it.view().owner)) }
+        p.warn("The words restore the owner. This phone creates a fresh transaction key. The old key can still sign until its slot is replaced on each network.")
+        p.text("Use a new browser profile. Choose Companion only and scan the recovery code. Select the old phone’s slot. Check the slot and previous public key on both screens.")
+        p.warn("Stop if another device can still use the admin words, the admin key moved, or there are any unresolved admin requests. Never restore an old signing log.")
+        p.button("Show recovery code") {
+            val history = runCatching { log.read() }.getOrElse { return@button trouble(it) }
+            if (history.isNotEmpty()) {
+                notSigned("Recovery requires a fresh installation with no admin signing history.")
+            } else prepareCompanion(recovery = true)
+        }
+        p.button("Cancel", primary = false) { companionMenu() }
+        show(p) { companionMenu() }
+    }
+
+    private fun prepareCompanion(recovery: Boolean = false) {
+        val k = admin ?: return home()
+        companionWork("Opening the testnet key", {
+            companionStore.openOrCreate({
+                val seed = ByteArray(32).also { random.nextBytes(it) }
+                try { newCompanion(k, seed) } finally { seed.fill(0) }
+            }) { companionIdentity(k, it) }
+        }) { identity ->
+            val p = Page(this)
+            p.title(if (recovery) "Replace the lost key" else "Pair this phone")
+            p.text("Scan this code in Companion only. It contains two public keys and the owner address.")
+            p.add(QrView(this), bottom = 10).show(qrBitmap(if (recovery) identity.recoveryQr else identity.qr, ErrorCorrectionLevel.M))
+            p.heading("OWNER")
+            p.mono(addressText(k.view().owner))
+            p.heading("TRANSACTION PUBLIC KEY")
+            p.mono(identity.key)
+            p.button("Scan pairing request") { withCamera { scanRequest(pairing = identity.key, recovery = recovery) } }
+            p.button("Back", primary = false) { companionMenu() }
+            show(p) { companionMenu() }
+            brightness(true)
+        }
+    }
+
+    private fun inspectFirstWallet(text: String, expectedKey: String) {
+        val k = admin ?: return home()
+        companionWork("Checking the wallet and this phone’s key", {
+            val salt = ByteArray(32).also { random.nextBytes(it) }
+            try {
+                companionStore.readOnly { reviewCompanionPair(k, log.read(), it, text, salt) }
+            } finally { salt.fill(0) }
+        }) { review ->
+            if (review.pairing().key != expectedKey) {
+                review.close()
+                notSigned(getString(R.string.companion_pairing_mismatch))
+            } else {
+                showFirstWallet(review)
+            }
+        }
+    }
+
+    private fun showFirstWallet(review: CompanionPairReview) {
+        val pairing = review.pairing()
+        val details = review.details()
+        val p = Page(this)
+        p.title("Pair and enable payments")
+        p.warn("TESTNET ONLY   ${details.network}")
+        p.heading("PERSONAL WALLET • SAFE")
+        p.mono(addressText(details.safe))
+        p.text("Enable this phone’s keys for transaction numbers ${details.start} to ${details.start + 511uL} on this network. No payment is sent.")
+        p.heading("CHECK CODE")
+        p.mono(pairing.checkCode, 20f)
+        p.text("Compare all five words, the owner and the wallet address with the extension.")
+        p.heading("OWNER")
+        p.mono(addressText(pairing.owner))
+        p.text("Add this phone’s key to empty slot ${pairing.slot} with admin operation ${pairing.number}.")
+        p.warn("Pairing can apply across networks. Only the payment keys above are specific to this wallet and network.")
+        p.heading("TRANSACTION PUBLIC KEY")
+        p.mono(pairing.key, 14f)
+        p.heading("TREE ROOT")
+        p.mono(details.root, 14f)
+        p.heading("CERTIFICATE HASH")
+        p.mono(details.digest, 14f)
+        if (details.repeat) p.note("Already saved. Approving again returns the same answer.")
+        val cancel = { review.close(); companionMenu() }
+        p.button("Cancel", primary = false) { cancel() }
+        val approve = p.button("Pair and enable payments") {
+            val start = SystemClock.elapsedRealtime()
+            companionWork("Saving the pairing and payment keys", {
+                review.use { companionStore.approvePair(it, log) }
+            }) { answer(it, SystemClock.elapsedRealtime() - start, newWords = false, asNewKey = false, companion = true) }
+        }
+        approve.filterTouchesWhenObscured = true
+        approve.isEnabled = false
+        approve.postDelayed({ approve.isEnabled = true }, 1200)
+        show(p) { cancel() }
+    }
+
+    private fun inspectCompanion(text: String) {
+        val k = admin ?: return home()
+        companionWork("Checking the request", {
+            val signed = log.read()
+            val salt = ByteArray(32).also { random.nextBytes(it) }
+            try {
+                companionStore.readOnly { reviewCompanion(k, signed, it, text, salt) } to logText(signed)
+            } finally { salt.fill(0) }
+        }) { (review, adminHistory) -> showCompanionReview(review, adminHistory) }
+    }
+
+    private fun showCompanionReview(review: CompanionReview, adminHistory: String, confirmed: Boolean = false) {
+        val p = Page(this)
+        val details = review.details()
+        val tx = details.transfer
+        val message = details.message
+        val raw = tx?.rawCall == true
+        when {
+            confirmed && tx != null -> {
+                p.rawCallConfirmation(tx)
+                p.warn("TESTNET ONLY   ${details.network}")
+                p.heading("SAFE")
+                p.mono(addressText(details.safe))
+            }
+            message != null -> {
+                p.title(if (message.typed) "Review typed data" else "Review a personal message")
+                p.warn("TESTNET ONLY   ${details.network}")
+                p.heading("SITE REPORTED BY THE BROWSER")
+                p.mono(message.site)
+                p.warn("This site label is unverified. A signature can authorize a login, a token allowance or other actions. Reject anything unexpected.")
+                p.heading("SAFE")
+                p.mono(addressText(details.safe))
+                p.heading(if (message.typed) "DOMAIN AND SIGNED FIELDS" else "SIGNED TEXT • ONE QUOTED LINE AT A TIME")
+                p.mono(message.content, 15f)
+                if (details.repeat) p.warn("Already reserved on this phone. Approving again returns the same signature.")
+                p.heading("OWNER")
+                p.mono(addressText(details.owner))
+                p.text("Device slot ${details.slot} · Admin operation ${details.setting}")
+                p.heading("MESSAGE HASH")
+                p.mono(message.hash, 14f)
+                p.heading("SIGNING DIGEST")
+                p.mono(details.digest, 14f)
+            }
+            else -> p.companionDetails(details)
+        }
+        val cancel = { review.close(); companionMenu() }
+        p.button("Cancel", primary = false) { cancel() }
+        val label = when {
+            raw && !confirmed -> "Review raw call again"
+            raw -> "Sign raw call"
+            message != null -> "Sign this message"
+            tx == null -> "Approve enrollment"
+            else -> "Sign this transaction"
+        }
+        val approve = p.button(label) {
+            if (raw && !confirmed) {
+                showCompanionReview(review, adminHistory, confirmed = true)
+                return@button
+            }
+            val start = SystemClock.elapsedRealtime()
+            companionWork("Recording and signing", {
+                review.use { request ->
+                    check(logText(log.read()) == adminHistory) { "Admin history changed. Scan again." }
+                    companionStore.approve(request::reserve, request::signReserved)
+                }
+            }) { answer(it, SystemClock.elapsedRealtime() - start, newWords = false, asNewKey = false, companion = true) }
+        }
+        approve.filterTouchesWhenObscured = true
+        approve.isEnabled = false
+        approve.postDelayed({ approve.isEnabled = true }, 1200)
+        show(p) { cancel() }
     }
 
     // --- words ---------------------------------------------------------------------------------
@@ -323,19 +543,48 @@ class MainActivity : ComponentActivity() {
 
     // --- requests ------------------------------------------------------------------------------
 
-    private fun scanRequest() {
+    private fun scanRequest(pairing: String? = null, transaction: Boolean = false, recovery: Boolean = false) {
         val p = Page(this)
-        p.title("Scan the request")
+        p.title(when {
+            transaction -> "Scan a testnet request"
+            pairing != null -> "Scan the pairing request"
+            else -> "Scan the request"
+        })
         p.text("Point the camera at the request the computer shows.")
         val status = p.label("", 15f, Ink.BAD)
         val s = Scanner(this) { code ->
             val text = code.text.trim()
+            if (transaction) {
+                if (text.startsWith("UR:WINTERLOCK-COMPANION-REQUEST/", ignoreCase = true)) {
+                    inspectCompanion(text)
+                } else {
+                    status.setText(R.string.companion_request_needed)
+                }
+                return@Scanner
+            }
+            if (BuildConfig.COMPANION_PHONE && pairing != null && !recovery &&
+                text.startsWith("UR:WINTERLOCK-COMPANION-PAIR/", ignoreCase = true)) {
+                inspectFirstWallet(text, pairing)
+                return@Scanner
+            }
             if (!text.uppercase().startsWith("UR:WINTERLOCK-ADMIN-REQUEST/")) {
                 status.text = "That QR code isn't a request from the computer."
                 return@Scanner
             }
             try {
-                review(readRequest(text))
+                val request = readRequest(text)
+                if (pairing != null) {
+                    val v = request.view()
+                    val me = admin?.view()
+                    if (me == null || v.owner != me.owner || v.kind != RequestKind.SET_SLOT ||
+                        v.key != pairing || v.verifier != me.verifier ||
+                        (recovery && (v.wasEmpty || v.number <= 1uL || v.wasKey == pairing))) {
+                        request.close()
+                        status.setText(R.string.companion_pairing_mismatch)
+                        return@Scanner
+                    }
+                }
+                review(request, pairing != null)
             } catch (e: AdminException) {
                 status.text = e.message
             }
@@ -351,7 +600,7 @@ class MainActivity : ComponentActivity() {
     /** The request in plain words, then Sign or Cancel; what the rules refuse is refused, under a
      * number signed for another operation with that answer to show again, and a move to new words
      * this phone signed is shown again. */
-    private fun review(req: Request) {
+    private fun review(req: Request, pairing: Boolean = false) {
         val k = admin ?: return home()
         val verdict = runCatching { k.verdict(log.read(), req) }.getOrElse { return trouble(it) }
         when (verdict) {
@@ -371,13 +620,20 @@ class MainActivity : ComponentActivity() {
                     p.text("Slot ${v.slot} is empty and gets this device key, so that the device can sign for the owner.")
                 } else {
                     p.title("Replace a device: slot ${v.slot}")
-                    p.text("Slot ${v.slot} holds key ${shortKey(v.wasKey)}. This device key REPLACES it: the device with key ${shortKey(v.wasKey)} can no longer sign for the owner.")
+                    p.text("The new device key replaces the key below in slot ${v.slot}. The previous key stops working on each network once that network applies this operation.")
+                    p.heading("PREVIOUS DEVICE KEY")
+                    p.mono(v.wasKey, 14f)
                 }
                 p.text(otherwise(v))
                 keyLines(p, "DEVICE KEY", v.verifier, v.key, fVerifier)
                 p.heading("CHECK CODE")
                 p.mono(v.checkCode, 20f)
-                p.warn("The device you are adding shows five words too. Sign only if they are these.")
+                if (pairing) {
+                    p.text("This matches the transaction key stored on this phone. Compare these five words with the extension.")
+                    p.warn("Admin pairing can apply across networks. Use only a disposable test owner.")
+                } else {
+                    p.warn("The device you are adding shows five words too. Sign only if they are these.")
+                }
             }
             RequestKind.EMPTY_SLOT -> {
                 p.title("Remove a device: slot ${v.slot}")
@@ -436,6 +692,7 @@ class MainActivity : ComponentActivity() {
         p.heading("NUMBER")
         p.text("${v.number}. The owner takes each number once, in order, from 1.")
         p.button(if (plan.kind == PlanKind.NEW_WORDS) "Make the new words" else "Sign") { sign(req, plan) }
+            .filterTouchesWhenObscured = true
         p.button("Cancel", primary = false) { session() }
         show(p) { session() }
     }
@@ -581,6 +838,9 @@ class MainActivity : ComponentActivity() {
     private fun damaged(e: Throwable) {
         val p = Page(this)
         p.title("This phone's list is damaged")
+        if (BuildConfig.COMPANION_PHONE) {
+            p.warn("Clearing app data permanently loses the companion transaction key. The 12 words cannot restore it. Stop using this test owner.")
+        }
         p.error(e.message ?: e.toString())
         p.text("The list of what this phone signed doesn't read as it was written, so the phone can't tell which numbers it signed for. It signs nothing, for any words, until the list is emptied.")
         p.text("To empty it, clear this app's data in the phone's settings (Apps, Winterlock admin, Storage). That sets this phone up again: like a new phone, it no longer knows what it signed, so under a number it signed for before it could sign another operation. Do it only once the computer has handed in every answer this phone gave.")
@@ -625,6 +885,9 @@ class MainActivity : ComponentActivity() {
     private fun servesAnother(key: String, owner: String, words: Boolean) {
         val p = Page(this)
         p.title("This phone holds another admin key's list")
+        if (BuildConfig.COMPANION_PHONE) {
+            p.warn("Clearing app data permanently loses the companion transaction key. The 12 words cannot restore it.")
+        }
         p.text("This phone keeps what admin key ${shortKey(key)} signed, for the owner below. It serves that one admin key, and the new words it moves to.")
         p.heading("OWNER")
         p.mono(addressText(owner), 15f)
@@ -664,7 +927,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The answer as an animated QR code: ur:winterlock-admin-signature, fountain-coded. */
-    private fun answer(signed: Signed, ms: Long, newWords: Boolean, asNewKey: Boolean, again: Boolean = false, warning: String? = null) {
+    private fun answer(signed: Signed, ms: Long, newWords: Boolean, asNewKey: Boolean, again: Boolean = false, warning: String? = null, companion: Boolean = false) {
         val p = Page(this)
         p.title("Show this to the computer")
         p.text("Hold the phone in front of the computer's camera until the computer says it has everything. The code changes several times a second.")
@@ -680,7 +943,13 @@ class MainActivity : ComponentActivity() {
             p.warn("These words become the owner's admin key once the computer has sent this update with the current key's signature. Until then the current key stays the admin key.")
         }
         warning?.let { p.warn(it) }
-        val done = { if (newWords) forget() else session() }
+        val done = {
+            if (companion) {
+                stopMedia()
+                signed.close()
+                companionMenu()
+            } else if (newWords) forget() else session()
+        }
         p.button(if (newWords) "Done: forget the words and close" else "Done") { done() }
         show(p) { done() }
         brightness(true)

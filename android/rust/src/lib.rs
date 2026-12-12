@@ -13,6 +13,12 @@ use winterlock_core::{hex, leansphincs_f, phrase};
 
 uniffi::setup_scaffolding!();
 
+mod companion;
+mod companion_wire;
+mod companion_message;
+pub use companion_message::MessageReview;
+pub use companion::*;
+
 /// The UR types of the three payloads.
 pub const REQUEST_TYPE: &str = "winterlock-admin-request";
 pub const SIGNATURE_TYPE: &str = "winterlock-admin-signature";
@@ -287,7 +293,11 @@ pub struct Signed {
 
 impl Signed {
     fn new(cbor: Vec<u8>) -> Result<Arc<Signed>, AdminError> {
-        let encoder = ur::Encoder::new(&cbor, FRAGMENT_BYTES, SIGNATURE_TYPE).map_err(|e| AdminError::Payload(e.to_string()))?;
+        Self::with_type(cbor, SIGNATURE_TYPE)
+    }
+
+    fn with_type(cbor: Vec<u8>, kind: &'static str) -> Result<Arc<Signed>, AdminError> {
+        let encoder = ur::Encoder::new(&cbor, FRAGMENT_BYTES, kind).map_err(|e| AdminError::Payload(e.to_string()))?;
         Ok(Arc::new(Signed { cbor, encoder: Mutex::new(encoder) }))
     }
 }

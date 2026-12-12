@@ -1,14 +1,123 @@
 # Winterlock admin (Android)
 
 An app for an old Android phone kept offline: the one place where the owner's 12 words are used.
-It signs the admin key's operations only: setting device slot 1 to 3 to a key (or to empty), and
-replacing the admin key (keeping the devices, or emptying their slots).
+By default it signs the admin key's operations only: setting device slot 1 to 3 to a key (or to empty), and
+replacing the admin key (keeping the devices, or emptying their slots). The optional
+[testnet companion](#testnet-companion) also holds a separate transaction key.
 
 **Testnet only.** The admin messages and the owner's address follow AdminOwner
 (`contracts/src/safe/AdminOwner.sol`, and `formal/owner/README.md`, "The contract"). It is on
 Sepolia for tests, `formal/owner-evm` proves its bytes against the model (on Prague to BPO2, not
 Amsterdam), and it is not audited. Its address, and with it every owner's, moves with any change
 to its bytes.
+
+## Testnet companion
+
+Use **fresh disposable test words and test assets only**. This optional build of the Android admin
+app installs separately as **Winterlock testnet** (`eth.winterlock.admin.testnet`). Keep the
+phone offline. Use a secure lock screen. Unlock with a PIN or password within 15 minutes of signing.
+If Android requires new authentication, leave the app, lock and unlock the phone, then start a
+new session. Never use the same admin words on two active devices or in both app variants.
+
+### Pair and sign
+
+1. Make new test words, write them down and pass the backup check. Continue past the admin QR.
+   Select **Testnet companion → Pair or show this phone's key**. The first use generates an
+   independent transaction key. Record the owner, slot and public key for later comparison.
+2. In a clean browser profile choose **Companion only**. Scan the phone's setup code. On the
+   phone use **Scan pairing request**. Compare the owner, slot, operation number and five words.
+   For a new personal wallet, also compare the network and wallet address. Choose **Pair and
+   enable payments** and scan the animated answer with the computer. This approves the pairing
+   and prepares the phone's keys for the first 512 transaction numbers. It sends no payment.
+   Pairing can apply across networks. The payment keys apply only to the displayed wallet and
+   network. Choose separate pairing in the browser for a team Safe or an older phone app.
+3. Fund the wallet address with disposable test assets. The browser can use the saved certificate
+   when it creates the wallet. For the first transfer on that network, approve just the payment.
+   Separate pairing, another wallet or another network may require an enrollment first.
+   For each request choose **Testnet companion → Scan a transaction, enrollment or message**.
+   After leaving the app, enter the same words on the same phone to resume. Check network, Safe
+   and owner. For enrollment verify the nonce range. For payments verify the recipient, amount,
+   nonce, gas, gas price, refund token and receiver before signing. Compare the full details
+   independently. The offline phone cannot verify chain state, contract behavior, fees or the site.
+4. Approval records a reservation before signing. After an interruption review the identical request
+   again to obtain the same signature. A different transaction for that nonce consumes the second
+   and last key in this tree. Either signed version could execute.
+
+### What the phone reviews
+
+- A single QR carries at most 800 bytes of request data. The signer accepts Sepolia, OP Sepolia
+  and Arbitrum Sepolia. The paired development browser package enables Ethereum Sepolia only.
+- Plain ETH transfers and cancellation by an empty zero-value call to the same Safe.
+- ERC-20 `transfer(address,uint256)` displays the contract, recipient and raw amount. The phone
+  recognizes the pinned Sepolia USDC address and its six decimals. Only ETH and this USDC
+  are accepted for gas refunds. Other transfer selectors matching the ERC-20 form require the
+  additional unverified-call review. Never infer a token's identity from its selector.
+- Other direct contract calls show target, ETH value, selector and every byte of calldata.
+  Unverified calls require a second confirmation. Decline any call you cannot interpret.
+  Delegatecalls, zero-address targets, owner calls and Safe self-calls other than cancellation
+  are refused. MultiSend batches that require delegatecall are outside this build.
+- For a deployed single-owner Safe, printable ASCII personal messages (including line feeds)
+  and flat EIP-712 typed messages are hashed again on the phone. The displayed site label is
+  supplied by the computer. It is not authenticated. A signature can authorize a login or asset
+  spending. Binary messages, 32-byte personal messages, digest-only requests, nested structures,
+  arrays and missing or mismatched chain IDs are refused. Typed fields can be printable strings,
+  addresses, unsigned integers, booleans or bytes. The browser verifies the answer against the
+  paired key and the Safe before returning a signature.
+
+### Recover access after a lost phone
+
+The original 12 admin words restore the owner. **They cannot reproduce the old random
+transaction key, tree salts or signing log.** Recovery replaces that key in its existing slot.
+Never roll back or copy an old signing state. If the words may be compromised, the admin key
+has moved, or an admin operation remains unresolved, stop. This procedure assumes exclusive
+control of the original admin words and an unchanged admin identity.
+
+1. On a fresh offline test phone enter the original words. Open **Testnet companion → Recover
+   a lost phone**. Check the owner against your records, then show the recovery code.
+2. In a fresh browser profile select **Companion only** and scan the recovery code. Check the
+   owner and choose the lost phone's occupied slot, even if other slots are free. Compare its
+   previous public key against your records. Scan the replacement request on the phone and
+   approve only the expected slot and keys.
+3. Scan the answer on the computer. A signature alone does not revoke the previous key. Wait
+   until each network has applied the replacement. Verify other slots do not hold the same old
+   key. Rejoin the original Safe and enroll a fresh signing tree for the new phone. If the relayer
+   says the admin operations are still on their way, wait for it to confirm inclusion and retry
+   enrollment in the same browser. Once joined, verify a small test transfer. If the relayer is
+   still accounting for the setup cost, wait and select **Review** again. Keep the prior device
+   retired.
+
+### Rebuild
+
+Both builds require opt-in. See the [extension instructions](../docs/companion.md) and the
+[Android prerequisites](#build).
+
+```sh
+cd android
+./gradlew -PcompanionPhone=true assembleDebug testDebugUnitTest lintDebug
+cargo test --locked --release -p winterlock-admin -p winterlock-admin-tool --all-targets
+```
+
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. A later default build overwrites
+this path. Use this build only for isolated testing.
+
+### Storage and failure handling
+
+The phone generates an independent random transaction seed and a fresh salt per tree. Android
+Keystore seals the seed, salts, certificate budget and one-time use history together with
+AES-GCM in `noBackupFilesDir`. The app locks updates, syncs the replacement file and directory,
+authenticates its contents, retires the previous sealing key and reads the reservation back
+before signing. A stale review cannot overwrite newer state. Rolling back just the ciphertext
+after a successful signature fails because its sealing key has been deleted. This depends on
+Android storage and Keystore semantics. Secure hardware is device-dependent. A compromised OS,
+a complete rollback including Keystore, and rollback of the separate admin list are outside
+these guarantees.
+
+The Rust interoperability test uses the extension’s QR collector and verifies tree, transaction
+and message signatures. JVM tests use the generated bindings, synthetic camera frames and
+a temporary key ring. Before relying on a particular phone, exercise both camera directions,
+cancellation, reboot and retry, screen-lock expiry, Keystore persistence, invalidation and
+replacement of the lost slot. Always check the selected network and recipient balance.
+Production recovery has not been validated.
 
 ## What it does
 
@@ -100,8 +209,8 @@ doesn't keep which owners that happened for: it signs their later requests as an
 the owner in full with "not the owner these words made at first", and asks to compare the first and
 last 8 characters with what was written next to the words when it became the admin key.
 
-The app never keeps the words. The one file it writes is its list of what it signed, in its own
-storage, and it has no backup (`allowBackup` is off). Screenshots are blocked, and the
+The app never keeps the words. The default build stores the admin list in its own storage.
+Backups are off. The testnet companion keeps its transaction state separately. Screenshots are blocked, and the
 recent-apps screen shows no picture. Leaving the app, "Forget the words", or the end of an update
 to new words ends the process, and with it everything it held. A key's seed is zeroed when the key
 is dropped.
