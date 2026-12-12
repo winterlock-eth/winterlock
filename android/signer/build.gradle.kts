@@ -8,6 +8,7 @@ plugins {
 android {
     namespace = "eth.winterlock.admin"
     compileSdk = 35
+    ndkVersion = "27.3.13750724"
     buildToolsVersion = "35.0.0"
 
     buildFeatures { buildConfig = true }
@@ -78,7 +79,9 @@ val buildRust by tasks.registering(Exec::class) {
         "../../core/Cargo.toml",
         fileTree("../../device/src"),
         "../../device/Cargo.toml",
+        "../../Cargo.toml",
         "../../Cargo.lock",
+        "../release/toolchain.json",
         "../build-rust.sh",
         "../rust/fixtures",
         "../rust/uniffi.toml",
@@ -117,3 +120,5 @@ androidComponents {
         tasks.configureEach { if (this.name == "assemble$name") dependsOn(check) }
     }
 }
+
+dependencyLocking { lockAllConfigurations() }

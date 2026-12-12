@@ -1,0 +1,14 @@
+{
+  "host": "Linux x86_64",
+  "jdk": "17.0.21.1+2",
+  "vendor": "Eclipse Adoptium",
+  "rust": "1.98.1",
+  "targets": ["aarch64-linux-android", "armv7-linux-androideabi", "x86_64-linux-android"],
+  "platform": "android-35",
+  "platformRevision": "2",
+  "buildTools": "35.0.0",
+  "ndk": "27.3.13750724",
+  "gradle": "8.11.1",
+  "androidPlugin": "8.7.3",
+  "kotlin": "2.0.21"
+}

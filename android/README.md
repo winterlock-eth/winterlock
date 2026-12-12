@@ -285,3 +285,5 @@ and later). The key and its password are files outside the repository
 from its file. If the key were ever replaced, installing a build signed with the new one would
 mean uninstalling the old app first, which empties its list of what it signed: the phone then
 signs as a new one would.
+
+See [Rebuilding Winterlock Signer](RELEASE.md) for pinned tools and independent APK verification.
