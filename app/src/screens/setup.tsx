@@ -340,6 +340,9 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
 
   // set up again after the delete: the owner the admin key gives, against the deleted record's
   const same = known?.owner && read ? known.owner.toLowerCase() === read.owner.toLowerCase() : null
+  // Only fold the comparison on a first setup. Restoring different words can lead to
+  // a different signer, so show the comparison and ask for acknowledgement there.
+  const foldComparison = same === null && device === 'browser' && !read?.wordsMovedIn
 
   async function next() {
     await restartPending(env.db, {
@@ -439,7 +442,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
                 {same ? TEXTS.ownerSame : `${TEXTS.ownerDiffers(getAddress(known!.owner!))}${read.wordsMovedIn ? ` ${TEXTS.ownerDiffersWords}` : ''}`}
               </p>
             )}
-            {same ? null : device === 'browser' && !read.wordsMovedIn ? (
+            {same ? null : foldComparison ? (
               // the trial path: no other owners yet, so the comparison waits behind a click
               <details class="disclosure" data-testid="owner-compare">
                 <summary class="disclosure__summary">For joining a team’s Safe later</summary>
@@ -449,7 +452,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
               </details>
             ) : (
               <p>
-                <strong>Write down the first 8 and the last 8 characters</strong> in bold.{device === 'browser' || (device === 'phone' && read.moved !== undefined) ? '' : ` The ${device === 'board' ? 'board' : 'phone'} shows the same.`} When your Safe’s other signers add your Winterlock signer, compare these 16 characters with the address their wallet shows.
+                <strong data-testid="owner-write-down">Write down the first 8 and the last 8 characters</strong> in bold.{device === 'browser' || (device === 'phone' && read.moved !== undefined) ? '' : ` The ${device === 'board' ? 'board' : 'phone'} shows the same.`} When your Safe’s other signers add your Winterlock signer, compare these 16 characters with the address their wallet shows.
               </p>
             )}
             {!same && (
@@ -474,7 +477,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
           <div class="actions">
             <button class="btn btn--primary" type="button" data-testid="key-next" disabled={read.recoverPhone && same === false} onClick={next}>
               {/* the trial path folds the 16 characters away: nothing to have written down */}
-              {same || (device === 'browser' && !read.wordsMovedIn) ? 'Continue' : 'I wrote them down'}
+              {same || foldComparison ? 'Continue' : 'I wrote them down'}
             </button>
             {mayHaveMoved && (
               <button type="button" class="btn btn--secondary" data-testid="moved-yes" onClick={() => setMovedHere(true)}>

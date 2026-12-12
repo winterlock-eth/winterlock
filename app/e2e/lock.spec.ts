@@ -322,6 +322,8 @@ test('a browser set up before keys were encrypted: its keys are sealed once it h
   await setPassword(page, PASSWORD)
   await wordsAgain(page, WORDS)
   await expect(t(page, 'owner-again')).toHaveAttribute('data-same', 'no')
+  await expect(t(page, 'owner-write-down')).toBeVisible()
+  await expect(t(page, 'owner-compare')).toHaveCount(0)
   await expect(t(page, 'owner-what')).toBeVisible()
   await expect(t(page, 'key-next')).toHaveText('I wrote them down')
 
