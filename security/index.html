@@ -160,7 +160,7 @@
           </li>
           <li id="part-proxy">
             <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-            <p><strong>The proxy at each signer’s address.</strong> The creation code installs a 45-byte proxy that forwards calls to the signer contract.</p>
+            <p><strong>The proxy at each signer’s address.</strong> The creation code sets the first admin key and verifier. The proxy forwards calls to the signer contract and passes back the result, including a revert.</p>
           </li>
         </ol>
 

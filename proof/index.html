@@ -485,7 +485,7 @@
                 </a>
                 <a class="fallback-piece fallback-piece--ok" href="#p-proxy">
                   <span class="fallback-piece__t">Proxy</span>
-                  <span class="fallback-piece__s">addresses</span>
+                  <span class="fallback-piece__s">setup, calls</span>
                   <span class="fallback-piece__st">proved</span>
                 </a>
               </div>
@@ -595,11 +595,14 @@
               <p class="thm">In Lean: <code>OwnerEvm.enroll_refines, OwnerEvm.query_refines, OwnerEvm.refines, and the _succeeds theorems</code></p>
             </div>
           </li>
-          <li id="p-proxy" class="ok" data-t="Proxy" data-s="addresses">
+          <li id="p-proxy" class="ok" data-t="Proxy" data-s="setup, calls">
             <div class="stack stack--sm">
               <h3>The signer proxy and its creation code</h3>
               <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-              <p>Each signer has a distinct address. The creation code installs the 45-byte ERC-1167 proxy there. The proxy forwards calls to <code>AdminOwner</code> in the signer’s storage context.</p>
+              <p>The 128-byte creation code stores the verifier address and first admin key, sets the counter to zero and installs the 45-byte ERC-1167 proxy.</p>
+              <p>The proxy passes the full call to AdminOwner using the signer’s own storage. It returns the same output on success or revert. A revert rolls back the state changes.</p>
+              <p>The proof assumes the specified AdminOwner code, sufficient gas and call depth, and a delegated call that returns or reverts.</p>
+              <p class="thm">In Lean: <code>OwnerEvm.Proxy.install, OwnerEvm.Proxy.spawn, OwnerEvm.Proxy.child_context, OwnerEvm.Proxy.forward, OwnerEvm.Proxy.refines</code></p>
             </div>
           </li>
         </ul>
@@ -616,6 +619,7 @@
             <li><b>Ethereum clients.</b> The proofs use Jaune’s EVM model. Equivalence with clients remains unproved.</li>
           </ul>
           <ul class="ruled-list">
+            <li><b>Deployment.</b> The proxy proof starts with a zero-value creation call. It covers Prague, Osaka, BPO1 and BPO2. CREATE2 address derivation and individual deployments are outside its scope. <a href="https://github.com/winterlock-eth/winterlock/blob/6197409a2059969ac5252d912f4e5c9814f200dd/formal/owner-evm/README.md#the-signer-proxy-and-its-creation-code">Read the proxy assumptions</a>.</li>
             <li><b>Scope.</b> Single calls only. Safe contracts, the app, device screens and local storage remain outside the contract proofs. The system model has bounded searches only.</li>
             <li><a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md">Review assumptions and known issues</a></li>
           </ul>
@@ -640,7 +644,7 @@
               <tr><th scope="row">Key verifier, 1,284 bytes</th><td><code>lsf</code>, <code>lsf-evm</code></td><td><code>LsfEvm.returns</code>, <code>LsfEvm.succeeds</code></td></tr>
               <tr><th scope="row">The owner's rules</th><td><code>owner</code></td><td><code>keys_change_only_by_admin</code>, <code>tx_counts</code>, <code>steps_ops</code></td></tr>
               <tr><th scope="row">AdminOwner, 2,877 bytes</th><td><code>owner-evm</code></td><td><code>OwnerEvm.refines</code>, <code>OwnerEvm.encode_inj</code>, the <code>_succeeds</code> theorems</td></tr>
-              <!-- proxy-proof-pending: add the reviewed proxy and creation code theorems here for launch. -->
+              <tr><th scope="row">Signer proxy, 128-byte constructor and 45-byte runtime</th><td><code>owner-evm</code></td><td><a href="https://github.com/winterlock-eth/winterlock/blob/6197409a2059969ac5252d912f4e5c9814f200dd/formal/owner-evm/OwnerEvm/ProxyCreation.lean#L220"><code>OwnerEvm.Proxy.install</code></a>, <a href="https://github.com/winterlock-eth/winterlock/blob/6197409a2059969ac5252d912f4e5c9814f200dd/formal/owner-evm/OwnerEvm/Proxy.lean#L141"><code>OwnerEvm.Proxy.forward</code></a>, <a href="https://github.com/winterlock-eth/winterlock/blob/6197409a2059969ac5252d912f4e5c9814f200dd/formal/owner-evm/OwnerEvm/Proxy.lean#L179"><code>OwnerEvm.Proxy.refines</code></a></td></tr>
               <tr><th scope="row">The join</th><td><code>joint</code></td><td><code>Joint.tx_valid</code>, <code>Joint.refines</code>, <code>Joint.admin_valid</code>, <code>Joint.keys_valid</code></td></tr>
               <tr><th scope="row">The devices' rules</th><td><code>device</code></td><td><code>Device.safe</code>, <code>Device.OneTime.safe</code>, <code>Device.AdminChains.devices_agree</code>, <code>Device.TxCounts.counted_signed</code></td></tr>
               <tr><th scope="row">Key logs</th><td><code>keylog</code></td><td><code>Built.oneHash</code>, <code>app_safe</code>, <code>carried_one</code></td></tr>
@@ -672,7 +676,7 @@ SHARE_LAKE_PACKAGES=1 ./check-proofs.py proofs bytes</code></pre>
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm">
           <h2 id="h-made">Proof history</h2>
-          <p>Claude wrote these proofs on 7–11 December 2026 using Jaune, Blanc, Charon and Aeneas. Lean checks the steps. Human review of the statements and assumptions remains essential.</p>
+          <p>Claude wrote the first seven parts from 7 to 11 December 2026. Codex added the proxy proof on 12 December. The proofs use Jaune, Blanc, Charon and Aeneas. Lean checks the steps. Human review of the statements and assumptions remains essential.</p>
         </div>
         <ol class="ledger">
           <li class="ledger__row">
@@ -690,6 +694,10 @@ SHARE_LAKE_PACKAGES=1 ./check-proofs.py proofs bytes</code></pre>
           <li class="ledger__row">
             <time class="ledger__date" datetime="2026-12-11">11 December 2026</time>
             <p class="ledger__text"><b>AdminOwner's second version — 3 pieces again.</b> The owner's three pieces proved again on the 2,877-byte <code>AdminOwner</code>, whose slot operations name the key they expect; with the length of a message signature bounded, <code>Joint.tx_valid</code> joins Safe messages too.</p>
+          </li>
+          <li class="ledger__row">
+            <time class="ledger__date" datetime="2026-12-12">12 December 2026</time>
+            <p class="ledger__text"><b>Signer proxy · 8/8 parts.</b> Lean checks creation, delegation and how the proxy handles returns and reverts. The byte check compares all 128 bytes of one Solidity deployment example with the Lean model.</p>
           </li>
         </ol>
 

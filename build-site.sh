@@ -37,12 +37,6 @@ if [ -e "$out" ]; then
   echo "$out exists already: remove it, or name another folder" >&2
   exit 1
 fi
-# The preview describes the future proof milestone. Keep the public build off
-# until its last theorem references are available for the auditor table.
-if ! $preview && grep -Fq 'proxy-proof-pending' "$here/proof/index.html"; then
-  echo "Launch copy needs the signer proxy and creation code proofs. Use --launch-preview for local review." >&2
-  exit 1
-fi
 (cd "$here/exposure" && npm ci --silent && npm run build --silent)
 (cd "$here/board" && npm ci --silent)
 mkdir -p "$out"
