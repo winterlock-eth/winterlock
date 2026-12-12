@@ -6,6 +6,10 @@ release"): the same build as the download, with the files at the zip's root and 
 without its `key`. The store gives the item an ID of its own, so a browser that ran the download
 sets up again in the store's copy, with a new browser key paired by the admin key.
 
+These notes cover the standard Sepolia review build without WalletConnect. Check the networks
+and services in the actual upload before publishing. Replace the Sepolia sentence and reviewer
+funding steps only when the production package and relayer are ready.
+
 ## Package
 
 - **Upload:** `release-extension/winterlock-extension-<version>-store.zip`.
@@ -16,20 +20,15 @@ sets up again in the store's copy, with a new browser key paired by the admin ke
 
 **Description**
 
-> Winterlock is a wallet for Safe accounts whose owner signs with hash-based keys, a kind of signature designed to resist quantum computers. It lives in Chrome's side panel, next to the page you're on.
+> Winterlock brings hash-based signing to Safe wallets in Chrome’s side panel. Hash-based signatures are designed to resist attacks from quantum computers.
 >
-> What it does:
-> • Makes a Safe of your own, or joins a team's Safe as one more owner.
-> • Shows balances, and sends ETH and tokens. You check each transaction and the relayer's fee before you sign.
-> • Signs each transaction with a one-time key; the relayer sends it to the chain and is paid from the Safe.
-> • Works as the wallet for the sites you connect, in the same browser (EIP-6963) or over WalletConnect. Every transaction and signature a site asks for waits for you in the side panel.
-> • Keeps several Safes under one owner, with a switcher at the top.
+> Create a wallet or join an existing Safe. Review balances, send ETH and tokens, and check the amount, recipient and relayer fee before signing. Connect to websites that discover wallets through EIP-6963. Review each request in the side panel.
 >
-> Your keys: your owner is a contract in your Safe. It checks the signatures of this browser's key, and an admin key made from 12 words adds and removes browser keys. The admin key can stay in the browser to start, and move later to an offline device: an Android phone or the Winterlock board. Removing the extension deletes this browser's keys; your 12 words bring your owner back.
+> Your Winterlock signer is a contract that acts as an owner of your Safe. Each paired browser has its own signing key. An admin key controls which devices can sign. You can keep it in the browser or use an offline Android phone with QR codes.
 >
-> For now Winterlock runs on the Sepolia test network only. The owner contract and the extension have not been audited. Use test funds only.
+> This build uses Sepolia. Removing the extension deletes its local keys. Keep your backup before changing browsers or installations.
 >
-> No accounts, no analytics, no ads. The source is public: https://github.com/winterlock-eth/winterlock
+> Source code https://github.com/winterlock-eth/winterlock
 
 - **Category:** the dashboard's list; "Tools" fits best if it is there.
 - **Language:** English.
@@ -46,7 +45,7 @@ sets up again in the store's copy, with a new browser key paired by the admin ke
 
 **Single purpose**
 
-> Winterlock is a wallet for Safe accounts: it holds this browser's keys for the user's Winterlock owner, signs and sends the Safe's transactions, and is the wallet for the websites the user connects.
+> Winterlock lets users manage their Safe wallets, review and sign transactions, and connect to websites using their Winterlock signer.
 
 **Permission justifications**
 
@@ -92,7 +91,7 @@ What the extension sends, and to whom, is on the privacy page. The keys never le
 
 ## Before submitting
 
-- The privacy page is published on the site (`build-site.sh` copies it).
+- Check that the privacy page is live and matches the services in the submitted build.
 - The publisher details in the developer account are the account holder's choice: the account
   asks whether you trade under EU law, and a trader's contact details are shown on the listing.
 - Visibility: Public, Unlisted (anyone with the link) or Private (named testers). Every update
