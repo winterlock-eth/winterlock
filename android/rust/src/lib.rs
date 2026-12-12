@@ -532,7 +532,7 @@ fn refusal(r: rules::Refusal, s: &rules::State) -> String {
         // was emptied, take their owner again from the update that made them its admin key (the
         // extension's relearn step), which the rules allow only here
         R::OtherOwner if s.adopted.is_none() && s.ops.is_empty() => format!(
-            "These words sign for one owner, {}, and this request is for another owner. If your admin key moved to these words and this app's data was cleared, or the app was set up again from them, it relearns your owner first: on the computer, choose \"My admin app says this request is for another owner\" and scan the code it shows.",
+            "These words sign for one owner, {}, and this request is for another owner. If your admin key moved to these words and this app's data was cleared, or the app was set up again from them, it relearns your owner first: on the computer, choose \"Winterlock Signer says this request is for another owner\" and scan the code it shows.",
             checksummed(&s.owner)
         ),
         R::OtherOwner => format!("These words sign for one owner, {}, and this request is for another owner.", checksummed(&s.owner)),
@@ -1053,7 +1053,7 @@ mod tests {
 
     #[test]
     fn an_emptied_list_relearns_its_owner() {
-        const STEP: &str = "\"My admin app says this request is for another owner\"";
+        const STEP: &str = "\"Winterlock Signer says this request is for another owner\"";
         let x = [0x22; 20];
         // words the admin key moved to, on a phone whose data was cleared: the request is refused,
         // naming the extension's step, which re-signs the update that made them x's admin key
@@ -1242,7 +1242,7 @@ mod tests {
         assert_eq!(admin::check(&resp).unwrap().new_key, Some(true));
     }
 
-    /// The request the Kotlin tests read (app/src/test): slot 2 of the owner of 16 bytes of 1s
+    /// The request the Kotlin tests read (signer/src/test): slot 2 of the owner of 16 bytes of 1s
     /// gets the leanSphincs-f key 0x42…42, at number 4. Written by
     /// `WRITE_FIXTURES=1 cargo test -p winterlock-admin`, checked otherwise.
     #[test]

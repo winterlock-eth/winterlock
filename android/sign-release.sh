@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the release APK and signs it with the release key:
-#   app/build/outputs/apk/release/winterlock-admin-<version>.apk
+#   signer/build/outputs/apk/release/winterlock-signer-<version>.apk
 # The key and its password stay outside the repository, in files only their owner can read:
 #   WINTERLOCK_ANDROID_KEYSTORE   (default ~/.config/winterlock/android-release.p12, alias winterlock-admin)
 #   WINTERLOCK_ANDROID_PASS_FILE  (default ~/.config/winterlock/android-release.pass)
@@ -26,12 +26,14 @@ cd "$here"
 if [ "${1:-}" != "--no-build" ]; then
   ./gradlew -q assembleRelease
 fi
-version="$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)"
-dir=app/build/outputs/apk/release
-unsigned="$dir/app-release-unsigned.apk"
+dir=signer/build/outputs/apk/release
+unsigned="$dir/signer-release-unsigned.apk"
 [ -f "$unsigned" ] || { echo "no $unsigned" >&2; exit 1; }
-aligned="$dir/app-release-aligned.apk"
-out="$dir/winterlock-admin-$version.apk"
+# Read the version from the actual APK, including builds made with --no-build.
+version="$("$bt/aapt" dump badging "$unsigned" | sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p")"
+[ -n "$version" ] || { echo "missing versionName in $unsigned" >&2; exit 1; }
+aligned="$dir/signer-release-aligned.apk"
+out="$dir/winterlock-signer-$version.apk"
 
 "$bt/zipalign" -P 16 -f 4 "$unsigned" "$aligned"
 "$bt/apksigner" sign --ks "$ks" --ks-key-alias winterlock-admin --ks-pass "file:$pass" \

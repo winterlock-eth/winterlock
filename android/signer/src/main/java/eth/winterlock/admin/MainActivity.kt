@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
 
     private fun home() {
         val p = Page(this)
-        p.title(if (BuildConfig.COMPANION_PHONE) "Winterlock testnet" else getString(R.string.app_name))
+        p.title(getString(R.string.app_name))
         p.text("This phone signs a Winterlock owner's admin operations: which device keys may sign for it, and which key is its admin key.")
         p.text("It never keeps your 12 words: you type or scan them each time, and it forgets them when you are done or leave the app. It keeps a list of what it signed, for one admin key and the new words it moves to, so that it signs one operation per number: requests and answers, nothing secret.")
         p.button("Make new words") {
@@ -843,7 +843,7 @@ class MainActivity : ComponentActivity() {
         }
         p.error(e.message ?: e.toString())
         p.text("The list of what this phone signed doesn't read as it was written, so the phone can't tell which numbers it signed for. It signs nothing, for any words, until the list is emptied.")
-        p.text("To empty it, clear this app's data in the phone's settings (Apps, Winterlock admin, Storage). That sets this phone up again: like a new phone, it no longer knows what it signed, so under a number it signed for before it could sign another operation. Do it only once the computer has handed in every answer this phone gave.")
+        p.text("To empty it, clear this app's data in the phone's settings (Apps, ${getString(R.string.app_name)}, Storage). That sets this phone up again: like a new phone, it no longer knows what it signed, so under a number it signed for before it could sign another operation. Do it only once the computer has handed in every answer this phone gave.")
         p.button("Back") { session() }
         show(p) { session() }
     }
@@ -892,7 +892,7 @@ class MainActivity : ComponentActivity() {
         p.heading("OWNER")
         p.mono(addressText(owner), 15f)
         p.text("To move that admin key to new words, type its words here and scan the computer's request: this phone makes the new words.")
-        p.text("Other words sign here only once the list is emptied: clear this app's data in the phone's settings (Apps, Winterlock admin, Storage). An emptied phone no longer knows what it signed, so under a number it signed for before it could sign another operation. Do it only once the computer has handed in every answer this phone gave.")
+        p.text("Other words sign here only once the list is emptied: clear this app's data in the phone's settings (Apps, ${getString(R.string.app_name)}, Storage). An emptied phone no longer knows what it signed, so under a number it signed for before it could sign another operation. Do it only once the computer has handed in every answer this phone gave.")
         if (words) {
             p.button("Forget the words and close") { forget() }
             show(p) { forget() }

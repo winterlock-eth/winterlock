@@ -1,5 +1,5 @@
 // The admin key moved to new words (#14). From this browser to an offline device: the board, or the
-// phone's admin app, with 12 new words of its own (a key that has been in this browser stays as
+// phone's signer app, with 12 new words of its own (a key that has been in this browser stays as
 // exposed as the browser was); then this browser deletes its admin key's words. From the phone or
 // the board that holds it: to new words, the step recommended after the phone's data was cleared or
 // a board was set up again from its words (from a browser, this move is that step): on the same phone
@@ -294,7 +294,7 @@ export function MoveAdminKey() {
       await putOp(env.db, request)
       const k = shortKey((st.rec.op as { key: KeyRef }).key)
       const admin = deviceName(source as Device)
-      const out = source === 'phone' ? 'to clear the admin app’s data and enter your admin words again' : 'to erase it from its menu and set it up again from its words'
+      const out = source === 'phone' ? 'to clear Winterlock Signer’s data and enter your admin words again' : 'to erase it from its menu and set it up again from its words'
       setStage({
         kind: 'choose',
         note: `This browser gave the move to key ${k} up and can no longer finish it. Start the move again with another device. If your ${admin} had already signed its half, it refuses anything else under number ${st.rec.number} and shows that half: don’t hand that half in anywhere. Its way out is then ${out}: it then no longer knows what it signed, with the risk named there, and the move takes number ${st.rec.number} again.`,
@@ -474,7 +474,7 @@ function Choose(props: { onChoose(d: Device): void }) {
           To the board
         </button>
         <button type="button" class="secondary" data-testid="move-phone" onClick={() => props.onChoose('phone')}>
-          To the admin app on an offline phone
+          To Winterlock Signer on an offline phone
         </button>
       </div>
       <p class="muted small">Not with the 12 words this browser holds: a key that has been in this browser stays as exposed as the browser was.</p>
@@ -513,7 +513,7 @@ function ChooseFromDevice(props: { source: Device; busy: boolean; onChoose(d: De
               New words on this board
             </button>
             <button type="button" class="secondary" data-testid="move-phone" onClick={() => props.onChoose('phone')}>
-              To the admin app on an offline phone
+              To Winterlock Signer on an offline phone
             </button>
             <button type="button" class="secondary" data-testid="move-board" onClick={() => props.onChoose('board')}>
               To another board
@@ -603,11 +603,11 @@ function BoardForMove(props: { onRead(r: BoardRead): void }) {
   )
 }
 
-/** The phone's admin app with new words: its setup code, read. */
+/** The phone's signer app with new words: its setup code, read. */
 function PhoneForMove(props: { onRead(k: KeyRef): void }) {
   const [error, setError] = useState<string | null>(null)
   function onText(text: string): boolean {
-    if (!/^ur:winterlock-admin-key\//i.test(text.trim())) throw new Error('That isn’t the admin app’s setup code.')
+    if (!/^ur:winterlock-admin-key\//i.test(text.trim())) throw new Error('That isn’t Winterlock Signer’s setup code.')
     setError(null)
     readAdminKey(text)
       .then((r) => {
@@ -621,7 +621,7 @@ function PhoneForMove(props: { onRead(k: KeyRef): void }) {
     <>
       <Panel>
         <p>
-          On the offline phone, open the Winterlock admin app and make <strong>12 new words</strong> there. Write them down: they are your admin key’s backup from now on. Then it shows a setup code.
+          On the offline phone, open Winterlock Signer and make <strong>12 new words</strong> there. Write them down: they are your admin key’s backup from now on. Then it shows a setup code.
         </p>
       </Panel>
       <CodeReader what="its setup code" onText={onText} testid="move-key-reader" />
@@ -744,7 +744,7 @@ function DeviceSigns(props: { stage: Extract<Stage, { kind: 'sign' }>; source: S
   }
 
   function onText(text: string): boolean {
-    if (!/^ur:winterlock-admin-signature\//i.test(text.trim())) throw new Error('That isn’t the admin app’s answer: it shows an animated code after you sign.')
+    if (!/^ur:winterlock-admin-signature\//i.test(text.trim())) throw new Error('That isn’t Winterlock Signer’s answer: it shows an animated code after you sign.')
     const r = reader!.take(text)
     setProgress(r.done ? 'All parts are in.' : `${r.have} of ${r.of || '?'} parts`)
     if (!r.done) return false
@@ -786,7 +786,7 @@ function DeviceSigns(props: { stage: Extract<Stage, { kind: 'sign' }>; source: S
     <>
       <Panel title={`Operation ${st.number}: your admin key to the phone`} testid="move-sign-phone">
         {what}
-        <p>Open “Sign a request” in the admin app and scan this code.</p>
+        <p>Open “Sign a request” in Winterlock Signer and scan this code.</p>
         <div class="qr-box" data-testid="move-request-qr" data-value={st.request}>
           <Qr text={st.request} size={260} />
         </div>

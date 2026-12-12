@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Builds the Rust side (android/rust) for the phone's ABIs and generates its Kotlin bindings:
-#   app/build/rust/jniLibs/<abi>/libwinterlock_admin.so
-#   app/build/rust/kotlin/eth/winterlock/admin/core/winterlock_admin.kt
-#   app/build/rust/host/libwinterlock_admin.so (this computer's, for the unit tests)
+#   signer/build/rust/jniLibs/<abi>/libwinterlock_admin.so
+#   signer/build/rust/kotlin/eth/winterlock/admin/core/winterlock_admin.kt
+#   signer/build/rust/host/libwinterlock_admin.so (this computer's, for the unit tests)
 # Gradle runs it before each build (task buildRust); it can also run alone. Needs the NDK
 # (ANDROID_NDK_HOME, or the newest under $ANDROID_HOME/ndk) and the three Rust targets.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/.." && pwd)"
-out="$here/app/build/rust"
+out="$here/signer/build/rust"
 profile="${RUST_PROFILE:-release}"
 min_api="${MIN_API:-23}"
 
@@ -35,7 +35,7 @@ for t in "${targets[@]}"; do
   "$tools/llvm-strip" --strip-unneeded "$out/jniLibs/$abi/libwinterlock_admin.so"
 done
 
-# The library for this computer, for the JVM unit tests of the bindings (app/src/test)
+# The library for this computer, for the JVM unit tests of the bindings (signer/src/test)
 (cd "$root" && cargo build -q -p winterlock-admin --lib --profile "$profile")
 mkdir -p "$out/host"
 cp "$root/target/$profile/libwinterlock_admin.so" "$out/host/"

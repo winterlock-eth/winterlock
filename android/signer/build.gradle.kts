@@ -17,7 +17,7 @@ android {
         val companion = providers.gradleProperty("companionPhone").orNull == "true"
         buildConfigField("boolean", "COMPANION_PHONE", companion.toString())
         applicationId = if (companion) "eth.winterlock.admin.testnet" else "eth.winterlock.admin"
-        manifestPlaceholders["appLabel"] = if (companion) "Winterlock testnet" else "@string/app_name"
+        resValue("string", "app_name", if (companion) "Winterlock Signer (Testnet)" else "Winterlock Signer")
         minSdk = 23
         targetSdk = 35
         versionCode = if (companion) 5 else 3

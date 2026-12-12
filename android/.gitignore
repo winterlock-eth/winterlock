@@ -1,6 +1,6 @@
 .gradle/
 build/
-app/build/
+signer/build/
 local.properties
 *.apk
 *.keystore

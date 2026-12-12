@@ -209,7 +209,7 @@ signer signing something it didn't show or didn't compute itself".)
     `extension-dapp.spec.ts`, `admin-solo.spec.ts`).
   - **The phone and the board as admin devices:** they show the owner, the operation's number, what it does, and the
     five-word check code of a slot's new key. Tests: `android/rust/src/lib.rs`, the Kotlin tests in
-    `android/app/src/test/`, `hardware/board-signer/logic/tests/admin.rs` (`the_pages_of_each_operation`),
+    `android/signer/src/test/`, `hardware/board-signer/logic/tests/admin.rs` (`the_pages_of_each_operation`),
     `flows.rs`, `app/test/board.test.ts` and QEMU (`hardware/board-signer/README.md`, "What was verified, and how"). The
     digests match the contract's and the proof's (`core/tests/vectors/admin_owner.json`, claim 1).
 - **Not covered:**
@@ -385,7 +385,7 @@ that owner state as what it was planned on, only once the member confirms it.
     refuses a replaced request's number and signs the earlier request again);
   - the phone's log: `android/rust/src/lib.rs` (`the_log_is_one_admin_keys_run_of_the_rules`,
     `a_move_to_new_words_opened_or_abandoned`, `an_adoption_as_the_new_key`,
-    `the_file_reads_as_written_and_the_rules_take_it`), `android/app/src/test` (`BindingsTest`, its file and a
+    `the_file_reads_as_written_and_the_rules_take_it`), `android/signer/src/test` (`BindingsTest`, its file and a
     move), `app/e2e/admin-move.spec.ts` (a move on the phone's stand-in, its list emptied first), and
     `app/e2e/admin-ops.spec.ts` with the phone's stand-in keeping its log (refused under a number it signed, that
     answer shown again, confirmed and handed in by a browser that never asked for it);

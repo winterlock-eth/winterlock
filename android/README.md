@@ -1,6 +1,6 @@
-# Winterlock admin (Android)
+# Winterlock Signer for Android
 
-An app for an old Android phone kept offline: the one place where the owner's 12 words are used.
+Winterlock Signer runs on a dedicated Android phone kept offline. Enter the owner’s 12 words only on that phone.
 By default it signs the admin key's operations only: setting device slot 1 to 3 to a key (or to empty), and
 replacing the admin key (keeping the devices, or emptying their slots). The optional
 [testnet companion](#testnet-companion) also holds a separate transaction key.
@@ -13,8 +13,8 @@ to its bytes.
 
 ## Testnet companion
 
-Use **fresh disposable test words and test assets only**. This optional build of the Android admin
-app installs separately as **Winterlock testnet** (`eth.winterlock.admin.testnet`). Keep the
+Use **fresh disposable test words and test assets only**. The optional companion build
+installs separately as **Winterlock Signer (Testnet)** (`eth.winterlock.admin.testnet`). Keep the
 phone offline. Use a secure lock screen. Unlock with a PIN or password within 15 minutes of signing.
 If Android requires new authentication, leave the app, lock and unlock the phone, then start a
 new session. Never use the same admin words on two active devices or in both app variants.
@@ -97,7 +97,7 @@ cd android
 cargo test --locked --release -p winterlock-admin -p winterlock-admin-tool --all-targets
 ```
 
-The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. A later default build overwrites
+The debug APK is `signer/build/outputs/apk/debug/signer-debug.apk`. A later default build overwrites
 this path. Use this build only for isolated testing.
 
 ### Storage and failure handling
@@ -224,9 +224,10 @@ No Google services.
 - `rust/`: crate `winterlock-admin`, what the app calls through UniFFI. The messages themselves are
   in `core/src/admin.rs` and nowhere else.
 - `build-rust.sh`: builds `rust/` for arm64-v8a, armeabi-v7a and x86_64 with the NDK, plus this
-  computer's library for the unit tests, and generates the Kotlin bindings into `app/build/rust`.
+  computer's library for the unit tests, and generates the Kotlin bindings into `signer/build/rust`.
   Gradle runs it before each build.
-- `app/`: the Kotlin app (Views, CameraX, ZXing, JNA). Its minimum is Android 6 (API 23).
+- [`signer/`](signer/) contains Winterlock Signer (Kotlin, CameraX, ZXing and JNA). Its minimum is Android 6 (API 23).
+- [`wallet/`](wallet/) reserves space for Winterlock Wallet. It has no Gradle module.
 - `rust/fixtures/`: a request (its text, and its QR modules as the test tool draws them), written
   by the Rust tests and read by the Kotlin ones.
 - `testtool/`: the computer's side, for testing. A web page over a wasm crate that:
@@ -247,7 +248,7 @@ the targets `aarch64-linux-android`, `armv7-linux-androideabi` and `x86_64-linux
 ```sh
 cd android
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties
-./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleDebug          # signer/build/outputs/apk/debug/signer-debug.apk
 ./gradlew testDebugUnitTest      # the bindings on this computer's JVM
 ./gradlew lintDebug
 cargo test -p winterlock-core -p winterlock-admin   # from the repository's root
@@ -266,14 +267,14 @@ try the page without a phone, run
 show: its setup code, a request, the answer's parts, and the animated answer as a Y4M video, which
 Chromium can use as a fake camera (`--use-file-for-fake-video-capture`).
 
-Install on a phone with USB debugging: `adb install app/build/outputs/apk/debug/app-debug.apk`.
+Install on a phone with USB debugging: `adb install signer/build/outputs/apk/debug/signer-debug.apk`.
 Then turn the phone's network off for good.
 
 **Release builds** are signed with Winterlock's release key. Android installs an update over the
 app only if it carries the same key. Check a downloaded APK before installing it:
 
 ```sh
-$ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs winterlock-admin-<version>.apk
+$ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs winterlock-signer-<version>.apk
 # Signer #1 certificate DN: CN=Winterlock
 # Signer #1 certificate SHA-256 digest: c07ef398868293f9ae523225dc2e4d508ac839952a4a01cb46874ec7f0de4a03
 ```
