@@ -242,6 +242,26 @@ export const STATES: State[] = [
       await lock(db)
     },
   },
+  {
+    id: 'locked-idle',
+    label: 'Locked after you were away: the auto-lock',
+    route: '/',
+    seed: async (db, w) => {
+      await home(db, w)
+      await lock(db, 'idle')
+    },
+  },
+  {
+    id: 'locked-restart',
+    label: 'Locked after the browser restarted: no reason kept',
+    route: '/',
+    seed: async (db, w) => {
+      await home(db, w)
+      await lock(db)
+      // the browser session ended: storage.session is empty, so the lock has no reason
+      await (globalThis as any).chrome.storage.session.remove(null)
+    },
+  },
   { id: 'settings', label: 'Settings: networks, the relayer, outside services', route: '/settings', seed: home },
   { id: 'site-connect', label: 'A site asks to connect', route: '/', seed: home, then: ask(SITE, 'eth_requestAccounts') },
   { id: 'phishing', label: 'Phishing warning: a listed site', route: '/', seed: home, then: ask(LISTED, 'eth_requestAccounts') },
