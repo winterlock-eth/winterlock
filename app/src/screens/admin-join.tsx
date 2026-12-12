@@ -12,7 +12,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress } from 'viem'
 import { useApp } from '../app'
-import { type JoinState, addSafe, askToJoin, joinState } from '../lib/admin-join'
+import { type JoinState, addSafe, askToJoin, joinState, setupUnderWay } from '../lib/admin-join'
 import { ctxFor } from '../lib/chain'
 import { type ChainConfig, chainById, enabledChains } from '../lib/chains'
 import { chooseSafe } from '../lib/current'
@@ -106,7 +106,13 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
     try {
       const ctx = await ctxFor(env.db, chain.id)
       const st = await joinState(env, dev, ctx, at)
-      setState(st)
+      // The tree can appear on chain before the relayer has accounted for its setup.
+      // Keep following an active setup until a first payment can be quoted. Opening an
+      // already joined Safe later still works without contacting its original relayer.
+      const pending = st.kind === 'joined' && state?.kind === 'setup'
+        ? await setupUnderWay(env, chain.id, at)
+        : null
+      setState(pending ? { kind: 'setup', setup: pending } : st)
       if (st.kind === 'ready') ctx.client.getBalance({ address: at }).then(setBalance, () => setBalance(null))
       setReadError(null)
     } catch (e) {
@@ -216,6 +222,11 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
       )}
       {!wallet && <NoSafeApp chain={chain} />}
       <ErrorLine error={readError} />
+      {readError && safe && state?.kind === 'setup' && (
+        <button type="button" class="btn btn--secondary" onClick={() => read(safe)}>
+          Check setup again
+        </button>
+      )}
       {safe && !state && !readError && <p class="t-muted">Reading {it}…</p>}
       {safe && state && (
         <div data-testid="join-state" data-state={state.kind === 'setup' ? `setup-${state.setup.status}` : state.kind}>

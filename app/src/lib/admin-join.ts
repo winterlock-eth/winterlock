@@ -15,7 +15,7 @@ import { type Address, bytesToHex, getAddress, hexToBytes, isAddressEqual } from
 import { readAdminTree, readOwner, sameKey } from './admin-chain'
 import { carryFor } from './admin-apply'
 import { type Ctx, ownerCodeOf, safeState } from './chain'
-import { enabledChains } from './chains'
+import { chainEnabled, enabledChains } from './chains'
 import { type AdminDeviceRecord, type Hex, type TreeRecord, all, putSetting, putTree, setting, treeId, treesFor, txDeviceOf } from './db'
 import { phoneTree, requireCompanion } from './companion'
 import { TREE_HEIGHT, type Step } from './flows'
@@ -45,8 +45,13 @@ export interface JoinedSafe {
   solo?: boolean
 }
 
-export async function joinedSafes(db: IDBDatabase): Promise<JoinedSafe[]> {
+// Keep records for disabled networks intact when this build joins another Safe.
+async function savedSafes(db: IDBDatabase): Promise<JoinedSafe[]> {
   return (await setting<JoinedSafe[] | null>(db, 'adminSafes')) ?? []
+}
+
+export async function joinedSafes(db: IDBDatabase): Promise<JoinedSafe[]> {
+  return (await savedSafes(db)).filter((s) => chainEnabled(s.chain))
 }
 
 /** The chains this browser uses: those of its Safes and its wallet (joinedSafes), and of its key
@@ -57,7 +62,8 @@ export async function chainsInUse(db: IDBDatabase): Promise<Set<number>> {
 }
 
 export async function addSafe(db: IDBDatabase, chain: number, safe: Address, solo = false) {
-  const list = await joinedSafes(db)
+  if (!chainEnabled(chain)) throw new Error(`This app doesn’t use chain ${chain}.`)
+  const list = await savedSafes(db)
   if (!list.some((s) => s.chain === chain && isAddressEqual(s.safe, safe))) await putSetting(db, 'adminSafes', [...list, { chain, safe: getAddress(safe), at: Date.now(), ...(solo ? { solo: true } : {}) }])
 }
 
@@ -65,7 +71,6 @@ export async function addSafe(db: IDBDatabase, chain: number, safe: Address, sol
  * unless the member picked another): its address is known before it exists, the same on every
  * chain, and its screen is where it is created. */
 export async function addOwnSafe(db: IDBDatabase, owner: Address, chain: number = enabledChains()[0].id): Promise<{ chain: number; safe: Address }> {
-  if (!enabledChains().some((c) => c.id === chain)) throw new Error(`This app doesn’t use chain ${chain}.`)
   const safe = soloSafe(owner)
   await addSafe(db, chain, safe, true)
   return { chain, safe }

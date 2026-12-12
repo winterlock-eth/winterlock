@@ -221,14 +221,14 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?:
         <button type="button" class="btn btn--secondary" data-testid="admin-board" disabled={props.disabled} onClick={() => props.onChoose('board')}>
           The Winterlock board, over USB
         </button>
+        {__COMPANION_PHONE__ && (
+          <button type="button" class="btn btn--secondary" data-testid="companion-phone" disabled={props.disabled} onClick={() => props.onChoose('phone', true)}>
+            Both keys on an offline phone (testnet)
+          </button>
+        )}
         <button type="button" class="btn btn--secondary" data-testid="admin-browser" disabled={props.disabled} onClick={() => props.onChoose('browser')}>
           In this browser, to try Winterlock
         </button>
-        {__COMPANION_PHONE__ && (
-          <button type="button" class="btn btn--secondary" data-testid="companion-phone" disabled={props.disabled} onClick={() => props.onChoose('phone', true)}>
-            Companion only · Both keys on the offline phone (test)
-          </button>
-        )}
       </div>
       <p class="t-small" data-testid="admin-move-later">
         <Term tip="You can start in this browser and move your admin key to a phone or the board later: the device makes new words for it.">Start here, move it later</Term>
@@ -330,11 +330,9 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
   const [intent, setIntent] = useState<Intent | undefined>(undefined)
   useEffect(() => {
     pending(env.db).then((p) => {
+      setCompanion(!props.words && !!p?.companion)
       setIntent(p?.intent)
-      if (!props.words) {
-        setCompanion(!!p?.companion)
-        setDevice(p?.adminDevice ?? 'phone')
-      }
+      if (!props.words) setDevice(p?.adminDevice ?? 'phone')
     })
   }, [])
 
@@ -344,8 +342,8 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
   async function next() {
     await restartPending(env.db, {
       adminDevice: device ?? 'phone',
-      ...(intent ? { intent } : {}),
       ...(read!.phoneKey ? { companion: true, recoverPhone: read!.recoverPhone, device: { publicKey: read!.phoneKey } } : {}),
+      ...(intent ? { intent } : {}),
       firstAdmin: read!.firstAdmin,
       owner: read!.owner,
       adminSeed: read!.adminSeed,
@@ -860,7 +858,7 @@ async function plan(env: ReturnType<typeof useApp>['env'], p: PendingSetup): Pro
   if (p.companion && p.recoverPhone) {
     if (remote instanceof Error) throw new Error('Recovery requires the current admin history. Check the relayer and try again.')
     const slots = ownerSlots(list, states).filter(s => s.key)
-    if (!slots.length) throw new Error('No occupied slots for this Winterlock signer. Check the signer and network before recovering.')
+    if (!slots.length) throw new Error('No occupied slots for this owner. Check the owner and network before recovering.')
     if (slots.some(s => s.key!.key.toLowerCase() === p.device!.publicKey.toLowerCase()))
       throw new Error('This phone key is already paired. Use its ordinary setup code.')
     if (!p.replaces) return { full: slots }
@@ -968,7 +966,7 @@ function PairWallet(props: {
         </p>
         {qr && (
           <div class="qr-box" data-testid="request-qr" data-value={qr}>
-            <Qr text={qr} />
+            <Qr text={qr} label="Pairing request for the offline phone" />
           </div>
         )}
         <p class="qr-frame__code" data-testid="check-code">

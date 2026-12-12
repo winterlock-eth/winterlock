@@ -46,13 +46,12 @@ const TEXTS = {
   createMore: 'What it protects, and if you forget it',
   createKeys: 'These keys are this browser’s own key, its one-time keys and, if you keep it here, your admin key.',
   createCopy:
-    'Someone with a copy of this browser’s files then needs your password to get your keys. The copy still shows your Safes, the sites you connected and what you signed. The password doesn’t stop malware on this computer, or anyone using this browser while Winterlock is unlocked.',
+    'Someone with a copy of this browser’s files can try as many passwords as they like to unlock your keys. The copy still shows your Safes, the sites you connected and what you signed. The password doesn’t stop malware on this computer, or anyone using this browser while Winterlock is unlocked.',
   createWhen: 'You type it after the browser restarts or the extension updates, and after an hour without use. You can change the time in Settings → Password and lock.',
   problem: { short: `That password is too short: use at least ${MIN_LENGTH} characters.`, differ: 'The two passwords differ.' } satisfies Record<PasswordProblem, string>,
-  /** under the fields: the least length, and why longer is better in a tip */
+  /** Keep this hint inline so it cannot cover the submit button. */
   length: `At least ${MIN_LENGTH} characters;`,
   longer: 'longer is better',
-  longerTip: 'A copy of this browser’s files can be tried against it without limit.',
   // a forgotten password (Forgotten): `d` where the record says where the admin key is
   forgotLead: (d: AdminDevice | null) =>
     `Nobody can recover the password. To go on, delete Winterlock’s keys here, then set this browser up again with your admin key: ${d === 'browser' ? 'your 12 words' : d ? `your ${deviceName(d)}` : 'your 12 words, or the phone or board that holds it'}. Make sure you have ${d === 'browser' ? 'them' : 'it'} before you delete. Your Safes and their funds stay where they are.`,
@@ -290,7 +289,7 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
           <input class="input" type="password" data-testid="password-again" autocomplete="new-password" value={b} onInput={(e) => setB((e.target as HTMLInputElement).value)} />
         </label>
         <p class="t-muted t-small">
-          {TEXTS.length} <Term tip={TEXTS.longerTip}>{TEXTS.longer}</Term>.
+          {TEXTS.length} {TEXTS.longer}.
         </p>
         {problem && (
           <p class="error" role="alert" data-testid="password-problem" data-problem={problem}>

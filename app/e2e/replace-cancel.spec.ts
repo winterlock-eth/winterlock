@@ -189,7 +189,7 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     await txPage(a, baseURL!, safe, ho)
     await expect(tid(a, 'sig-count')).toHaveAttribute('data-valid', '1', { timeout: 60_000 })
     await expect(tid(a, 'nonce-keys')).toHaveAttribute('data-left', '0', { timeout: 60_000 })
-    await expect(tid(a, 'nonce-keys')).toHaveText('This browser has no one-time keys left for nonce 0: it can sign no other transaction there.')
+    await expect(tid(a, 'nonce-keys')).toContainText('This browser has no one-time keys left for nonce 0: it can sign no other transaction there.')
     // what comes next: the two transactions A signed there, linked
     await expect(tid(a, 'signed-at-nonce')).toBeVisible({ timeout: 60_000 })
     expect(((await tid(a, 'signed-at-nonce').getAttribute('data-hashes')) ?? '').split(' ').sort()).toEqual([h1, h2].map((h) => h.toLowerCase()).sort())

@@ -233,7 +233,7 @@ export async function newWords(p: Page, baseURL: string, snap: Snap = noSnap): P
 /** In the check of the 12 words, picks question `i`'s word among its four choices; `wrong`: another
  * of them. */
 export async function pickWord(p: Page, i: number, words: string[], wrong = false) {
-  const q = tid(p, `check-word-${i}`)
+  const q = p.getByTestId(`check-word-${i}`)
   const right = words[Number(await q.getAttribute('data-position')) - 1]
   const choices = await q.locator('[data-testid="check-choice"]').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))
   const word = wrong ? choices.find((c) => c !== right)! : right

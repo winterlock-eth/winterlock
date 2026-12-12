@@ -450,8 +450,8 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
           {!result && admin.txDevice === 'phone' && (
             <p class="t-muted t-small" data-testid="review-how">
               {av?.phonePrepared && !quoted
-                ? 'Your phone already approved the payment keys. After you review the fee, use the phone to sign this transfer.'
-                : 'Scan the request with the offline phone. This browser can submit the transaction only after it verifies the phone’s signature.'}
+                ? 'Your phone approved the payment keys. After you review the fee, use the phone to sign this transfer.'
+                : 'Scan the request with the offline phone. This browser verifies the phone’s signature before submitting the transaction.'}
             </p>
           )}
           <ErrorLine error={act.error} />

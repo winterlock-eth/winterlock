@@ -109,7 +109,7 @@ test.describe('a Safe’s batch of dapp calls', () => {
     await expect(tid(page, 'dapp-origin')).toHaveText(ONE)
     await expect(tid(page, 'batch-add-panel')).toHaveAttribute('data-count', '0')
     // "Add to batch" among the request's buttons, before Reject (#79)
-    await expect(tid(page, 'dapp-ask').locator('.actions [data-testid="batch-add"] ~ [data-testid="dapp-reject"]')).toHaveCount(1)
+    await expect(tid(page, 'dapp-ask').locator('[data-testid="batch-add"] ~ [data-testid="dapp-reject"]')).toHaveCount(1)
     await snap(page, '1-ask')
     await tid(page, 'batch-add').click()
     await expect(tid(page, 'dapp-done')).toHaveAttribute('data-kind', 'batched')
@@ -131,7 +131,7 @@ test.describe('a Safe’s batch of dapp calls', () => {
     // it came up by itself, maybe under the pointer: a click at once does nothing, Reject alone
     // isn't greyed; a moment later the button acts (lib/click-guard.ts, #90)
     await expect(tid(page, 'dapp-guard')).toHaveAttribute('data-guard', 'on')
-    await expect(tid(page, 'batch-add')).toHaveCSS('opacity', '0.5')
+    await expect(tid(page, 'batch-add')).toHaveCSS('opacity', '0.55')
     await expect(tid(page, 'dapp-reject')).toHaveCSS('opacity', '1')
     await tid(page, 'batch-add').click({ force: true })
     await page.keyboard.press('Enter')

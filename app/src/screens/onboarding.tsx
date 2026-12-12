@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useApp } from '../app'
 import { type Earlier, wipe } from '../lib/db'
-import { prototypeLine } from '../lib/l2'
+import { networksLine } from '../lib/l2'
 import { isIOS, mayHoldKeys } from '../lib/platform'
 import { PRIVACY_PAGE } from '../lib/services'
 import { Addr, Chevron, Panel, Screen, Term, go } from '../ui'
@@ -24,9 +24,13 @@ export function Welcome() {
         <p class="t-h2" data-testid="welcome-what">
           <strong>Your wallet for the quantum and AI era.</strong>
         </p>
-        <Term class="state-mark state-mark--chip state-mark--protected" testid="welcome-test-funds" tip={`${prototypeLine()} Audit under way, not audited yet.`}>
-          Test funds only
-        </Term>
+        {__PRODUCTION_NETWORKS__ ? (
+          <p class="t-small" data-testid="welcome-networks">{networksLine()}</p>
+        ) : (
+          <Term class="state-mark state-mark--chip state-mark--protected" testid="welcome-test-funds" tip={`${networksLine()} The contracts are unaudited.`}>
+            Test funds only
+          </Term>
+        )}
       </div>
       {!can && <InstallFirst />}
       <div class="actions" data-testid="welcome-choices">

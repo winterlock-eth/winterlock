@@ -114,17 +114,21 @@ export function App() {
 
   // the screen the member left for a site's request (#/dapp), and how far down it was: kept,
   // hidden, while the request is open, so that it is as it was when the panel comes back
+  const pages = useRef<HTMLDivElement>(null)
   const left = useRef<{ path: string; y: number } | null>(null)
   useEffect(() => {
     let prev = route()
     const on = () => {
       const next = route()
-      if (next === '/dapp' && prev !== '/dapp') left.current = keptUnder(prev) ? { path: prev, y: window.scrollY } : null
+      // The board dock gives the page its own scroll area on narrow screens.
+      const pane = pages.current
+      const scroll = pane && getComputedStyle(pane).overflowY === 'auto' ? pane : window
+      if (next === '/dapp' && prev !== '/dapp') left.current = keptUnder(prev) ? { path: prev, y: scroll instanceof HTMLElement ? scroll.scrollTop : window.scrollY } : null
       const back = prev === '/dapp' && left.current?.path === next ? left.current.y : 0
       prev = next
       setPath(next)
-      window.scrollTo(0, 0)
-      if (back) setTimeout(() => window.scrollTo(0, back))
+      scroll.scrollTo(0, 0)
+      if (back) setTimeout(() => scroll.scrollTo(0, back))
     }
     addEventListener('hashchange', on)
     return () => removeEventListener('hashchange', on)
@@ -196,16 +200,18 @@ export function App() {
         }
       >
         <div class={dock ? 'with-dock' : ''}>
-          <VaultGate path={path}>
-            {__COMPANION_PHONE__ && adminDevice?.txDevice === "phone" && <Companion key={path} db={env.db} />}
-            {adminDevice && <BatchBar />}
-            {earlierOwner && (path === '/' || path === '/owner') && <EarlierOwnerNotice />}
-            {/* a site's request over the screen the member left for it (keptUnder), first in the page */}
-            {kept && page(path, adminDevice, earlierOwner)}
-            <div class="kept" hidden={!!kept}>
-              {page(kept ?? path, adminDevice, earlierOwner)}
-            </div>
-          </VaultGate>
+          <div ref={pages} class="dock-pages">
+            <VaultGate path={path}>
+              {__COMPANION_PHONE__ && adminDevice?.txDevice === "phone" && <Companion key={path} db={env.db} />}
+              {adminDevice && <BatchBar />}
+              {earlierOwner && (path === '/' || path === '/owner') && <EarlierOwnerNotice />}
+              {/* a site's request over the screen the member left for it (keptUnder), first in the page */}
+              {kept && page(path, adminDevice, earlierOwner)}
+              <div class="kept" hidden={!!kept}>
+                {page(kept ?? path, adminDevice, earlierOwner)}
+              </div>
+            </VaultGate>
+          </div>
           {dock && <BoardDock />}
         </div>
       </HeaderAlerts.Provider>
