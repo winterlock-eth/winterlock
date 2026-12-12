@@ -85,7 +85,6 @@ const TEXTS = {
   },
   deletedNeed: (d: AdminDevice | null) => (d === 'phone' || d === 'board' ? `What you need now: your ${deviceName(d)}, which holds your admin key.` : 'What you need now: your 12 words.'),
   /** the old key left in its slot: one line, and what to do in its tip */
-  deletedSlotLine: (slot: number | null) => (slot ? `This browser’s old key is still in slot ${slot}` : 'This browser’s old key may still be in a slot'),
   deletedSlot: (slot: number | null) =>
     slot
       ? `This browser’s old key is still in slot ${slot} of your Winterlock signer. Once this browser is set up again, take it out under “Your Winterlock signer and keys”.`
@@ -406,7 +405,7 @@ export function KeysDeleted(props: { admin?: string; slot?: number; owner?: stri
           {companion ? 'Choose “Both keys on an offline phone” and scan the setup code from your phone.' : TEXTS.deletedNeed(admin)}
         </p>
         <p data-testid="keys-deleted-slot" data-slot={slot ?? ''}>
-          {companion ? 'Deleting the pairing doesn’t remove your phone’s key from your Winterlock signer.' : <><Term tip={TEXTS.deletedSlot(slot)}>{TEXTS.deletedSlotLine(slot)}</Term>.</>}
+          {companion ? 'Deleting the pairing doesn’t remove your phone’s key from your Winterlock signer.' : TEXTS.deletedSlot(slot)}
         </p>
       </Panel>
       <div class="actions">

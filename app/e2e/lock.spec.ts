@@ -332,6 +332,10 @@ test('a browser set up before keys were encrypted: its keys are sealed once it h
   await page.goto(`${baseURL}/#/`)
   await page.goto(`${baseURL}/#/keys-deleted/phone/1/${OWNER}`)
   await expect(t(page, 'keys-deleted-restore')).toHaveAttribute('data-to', `/setup/again/1/${OWNER}`)
+  // The slot guidance stays readable without opening a tooltip over the restore button.
+  await t(page, 'keys-deleted-slot').hover()
+  await expect(t(page, 'keys-deleted-slot')).toContainText('still in slot 1')
+  await expect(t(page, 'keys-deleted-slot').getByRole('tooltip')).toHaveCount(0)
   await t(page, 'keys-deleted-restore').click()
   await t(page, 'admin-phone').click()
   await expect(t(page, 'setup-key')).toBeVisible()
