@@ -2,11 +2,14 @@
 
 ## Release decision
 
-Hold the redesigned release until the merged package passes the reviewer journey and the
-regressions below. The best evidence today covers local Safe transactions, admin operations
-and recovery in the web app. The biggest unknowns are the installed release build, real devices
-and recovery after an interruption. Counts below describe test executions. Several journeys
-exercise the same code, so these counts cannot yield a percentage of user stories covered.
+Keep distribution on hold until the candidate passes the reviewer journey and device checks below.
+Counts describe test executions. Several journeys exercise the same code, so these counts cannot yield a percentage of user stories covered.
+
+### Integrated redesign on release/extension-integrated
+
+- The first integrated build at [9552661](https://github.com/winterlock-eth/winterlock/commit/9552661) combines main at 6197409 with PR #102 at 39e60dc. [Public CI](https://github.com/winterlock-eth/winterlock/actions/runs/49014291408) passed. The [first trusted run](https://github.com/winterlock-eth/relayer/actions/runs/49014293890) passed 63 of 64 web cases and all 10 installed cases. The batch guard test still expected the old opacity. Its two cases passed locally after matching the new disabled style. The immediate click and Enter checks remain in place.
+- The [Chromium welcome tests](../app/e2e/extension-welcome.spec.ts) exercise all three choices, compare the rendered QR to the expected Safe address and check the existing Safe route through membership verification. The create path now follows the store instructions through payment of 0.5 USDC and checks the recipient balance. Tests use saved Sepolia state and a local relayer with a grant. They cannot establish that the public relayer has funds.
+- The [installed lock test](../app/e2e/extension-lock.spec.ts) exercises two tabs, an idle alarm and a browser restart. The [recovery test](../app/e2e/extension-recovery.spec.ts) closes the original Chromium profile after a payment, restores into a fresh profile in slot 2, checks the same Safe, and verifies the next payment by nonce and recipient balance. The two web companion cases cover combined and separate pairing. Check the latest commit's complete results separately from the historical runs below.
 
 ### Evidence for release/extension-candidate at 14d8601
 
@@ -15,7 +18,7 @@ exercise the same code, so these counts cannot yield a percentage of user storie
 - The [runner](../app/scripts/regression.sh) uses saved Sepolia state, a local relayer, temporary packages with the virtual board and test companion enabled, and no live WalletConnect project. The installed tests launch browsers with the package loaded. Opening an extension URL does not exercise every toolbar or sidebar action.
 - The additional Chromium lock test and the separate redesign trial below postdate this run. Neither is included in those 69 cases.
 
-## What users can do
+## User stories at the 14d8601 baseline
 
 Each file name below refers to a [Playwright spec](../app/e2e/) with the suffix `.spec.ts`. Web tests drive the dev app in Chromium. The installed column only credits what the packaged tests actually exercise.
 
@@ -33,7 +36,7 @@ Each file name below refers to a [Playwright spec](../app/e2e/) with the suffix 
 
 ## Checks to run before release
 
-1. **Merge and review the redesign.** Run the full trusted suite against the exact merged commit. Check the three [welcome choices](https://github.com/winterlock-eth/winterlock/issues/68) in both packages, including the backup challenge, Receive QR destination and network, and existing Safe membership. Update the [store reviewer steps](../app/extension/store/README.md#test-instructions-for-the-reviewer) to match the actual buttons and backup challenge. Follow those steps from a clean toolbar launch to a 0.5 test USDC send. Verify the quote, recipient balance and transaction result.
+1. **Verify the final redesign.** Run the full trusted suite against the exact merged commit. Check the three [welcome choices](https://github.com/winterlock-eth/winterlock/issues/68) in both packages, including the backup challenge, Receive QR destination and network, and existing Safe membership. Follow the [store reviewer steps](../app/extension/store/README.md#test-instructions-for-the-reviewer) from a clean toolbar launch to a 0.5 test USDC send. Verify the quote, recipient balance and transaction result.
 2. **Exercise recovery on the release artifacts.** Lock during a pending send, close the panel and restart. Require re-authentication, confirm the same Safe, reconcile pending state and verify that retry does not send twice. Restore in a second profile from the words, replace the old slot and verify the old copy cannot spend. Repeat on Firefox including closing its sidebar.
 3. **Check each advertised device profile.** On physical USB, reconnect during pairing and refuse a signature. For [Android companion](../android/README.md#testnet-companion), use disposable data, scan in both directions, compare network, recipient and amount on the phone, cancel, restart the phone app, retry and verify exactly one transfer. Keep the experimental profile hidden outside the test build.
 4. **Before enabling a network or integration**, run first use, fee quote, transfer, receipt, cancellation, RPC failure and wrong-chain refusal against its actual deployment. Keep live WalletConnect, live Safe service, relayer downtime and key exhaustion/renewal as separate checks. The [offline selection](../app/e2e/ci.ts) excludes live specs, WalletConnect and store screenshots. A saved Sepolia run supplies no production evidence.
@@ -49,7 +52,7 @@ node e2e/compare-runs.ts /path/to/previous/ci-full.json test-results/ci-full.jso
 node e2e/compare-runs.ts /path/to/previous/ci-extension.json test-results/ci-extension.json
 ```
 
-## Local follow-up and redesign trial
+## Historical preview before integration
 
 The added [installed Chromium lock test](../app/e2e/extension-lock.spec.ts) checks that locking one page hides backup words in another, the background alarm locks with all wallet pages closed, and restarting Chromium requires the password. It shortens the scheduled alarm after verifying it exists. It passed three times with a default testnet package. The candidate's installed suite then passed all seven tests with the test flags enabled.
 

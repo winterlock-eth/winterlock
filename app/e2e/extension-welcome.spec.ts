@@ -6,7 +6,8 @@ import { soloSafe } from '../src/lib/solo'
 import { initSync, scan } from '../src/wasm/admin.js'
 import { deviceRecord, pickWord, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
-import { LocalChain, useLocalRpc } from './local'
+import { startGrantRelayer, usdcBalance } from './grant'
+import { BOB, LocalChain, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
 
 // Decode the rendered image, independently of the adjacent address and the SVG's label.
@@ -41,7 +42,8 @@ for (const intent of ['create', 'wallet', 'safe']) {
     try {
       await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, r => r.abort())
       await chain.fork('state')
-      await relayer.start(chain)
+      if (intent === 'create') await startGrantRelayer(chain, relayer)
+      else await relayer.start(chain)
       const sw = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker')
       const base = `chrome-extension://${new URL(sw.url()).host}/index.html?`
       const p = await ctx.newPage()
@@ -78,7 +80,23 @@ for (const intent of ['create', 'wallet', 'safe']) {
         await expect(tid(p, 'receive-network')).toContainText('Sepolia')
         expect(await receiveCode(p)).toEqual([wallet])
         await expect(tid(p, 'receive-move')).toHaveCount(intent === 'wallet' ? 1 : 0)
-        if (intent === 'wallet') {
+        if (intent === 'create') {
+          // Follow the store reviewer's first payment all the way to the recipient's balance.
+          await p.getByRole('link', { name: 'Back', exact: true }).click()
+          await tid(p, 'create-now').click()
+          await expect(tid(p, 'safe-balance')).toHaveAttribute('data-usdc', '10000000', { timeout: 120_000 })
+          const before = await usdcBalance(chain, BOB)
+          await tid(p, 'new-transfer').click()
+          await expect(tid(p, 'asset')).toHaveValue('usdc', { timeout: 30_000 })
+          await tid(p, 'to-input').fill(BOB)
+          await expect(tid(p, 'to-address')).toHaveAttribute('data-value', BOB)
+          await tid(p, 'amount-input').fill('0.5')
+          await tid(p, 'review').click()
+          await expect(tid(p, 'relayer-cost')).toContainText('USDC', { timeout: 60_000 })
+          await tid(p, 'sign-send').click()
+          await expect(tid(p, 'done')).toContainText('The relayer sent it: executed', { timeout: 120_000 })
+          expect(await usdcBalance(chain, BOB)).toBe(before + 500_000n)
+        } else {
           await tid(p, 'receive-done').click()
           await expect(tid(p, 'safe-address')).toHaveAttribute('data-value', wallet)
         }

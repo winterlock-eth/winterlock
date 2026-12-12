@@ -80,15 +80,15 @@ What the extension sends, and to whom, is on the privacy page. The keys never le
 
 ## Test instructions (for the reviewer)
 
-> Winterlock runs on the Sepolia test network. It needs no account and no funds: on Sepolia the relayer creates a Winterlock Wallet for free and gives it a few test USDC.
+> Use a fresh browser profile for this Sepolia build. The relayer offers test USDC for a new wallet while its supply lasts. Use only a new backup created for this review.
 >
-> 1. Click Winterlock's toolbar button: the side panel opens.
-> 2. "Set up this browser" → "In this browser, to try Winterlock" → "Make my 12 words".
-> 3. Note the 12 words, click "I wrote them down: hide them", type the three words it asks for, and click "Check".
-> 4. The owner's address appears: click "Continue". This browser pairs itself: its key goes into the owner.
-> 5. "Make my Winterlock Wallet", then "Create it now". The relayer creates the wallet on Sepolia (about a minute) and gives it test USDC.
-> 6. "New transfer": send 0.5 USDC to any address, check the quote, and click "Sign and send".
-> 7. Optional, a website: open a site that lists installed wallets (EIP-6963) and works on Sepolia, choose "Winterlock" in its wallet list, and approve the connection in the side panel. Its transactions and signature requests wait in the side panel for approval.
+> 1. Click Winterlock’s toolbar button. In the side panel, choose **Create a new wallet**.
+> 2. Enter a new password twice and select **Set the password**.
+> 3. Write down the 12 words privately. Select **I wrote them down**, choose the correct word for each of the three positions, then select **Check**.
+> 4. Review the signer address and select **Continue**. The browser pairs automatically.
+> 5. On the wallet screen, select **Create it now**. Wait for the Sepolia USDC balance to appear. If the relayer offers no grant, stop here.
+> 6. Select **Send** and check that USDC is selected. Enter a Sepolia recipient you control and 0.5 USDC. Select **Review**, check the amount, address and fee, then select **Sign and send**. Verify that the transaction executed and the recipient received 0.5 USDC.
+> 7. Optionally, open a Sepolia site that lists installed wallets through EIP-6963. Choose **Winterlock** and review the connection request in the side panel.
 
 ## Before submitting
 

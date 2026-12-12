@@ -15,14 +15,15 @@
 
 import { readFileSync } from 'node:fs'
 import { type Page, expect, test } from './fixtures'
-import { encodeAbiParameters, getAddress, keccak256, pad, parseAbi, parseEther, toHex } from 'viem'
+import { getAddress, parseAbi, parseEther, toHex } from 'viem'
 import { adminOwnerProxy } from '../src/lib/chain'
 import { SAFE_141, initializer, soloCreation } from '../src/lib/solo'
 import * as core from '../src/wasm/core.js'
 import { deviceRecord, haveWords, newWords, pairHere, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, shot, useLocalRpc } from './local'
-import { RELAYER_SENDER, TestRelayer, haveRelayerBuild } from './relayer'
+import { USDC, startGrantRelayer, usdcBalance } from './grant'
+import { TestRelayer, haveRelayerBuild } from './relayer'
 
 const FORK = process.env.E2E_FORK_URL
 const SEPOLIA = 11155111
@@ -172,27 +173,12 @@ test.describe('AdminOwner: a Safe of one’s own', () => {
 test.describe('AdminOwner: a Safe of one’s own where setups are free', () => {
   const chain = new LocalChain()
   const relayer = new TestRelayer()
-  const USDC = getAddress('0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238')
-  const ERC20 = parseAbi(['function balanceOf(address) view returns (uint256)'])
-  const usdcOf = (a: `0x${string}`) => chain.client().readContract({ address: USDC, abi: ERC20, functionName: 'balanceOf', args: [a] })
+  const usdcOf = (a: `0x${string}`) => usdcBalance(chain, a)
 
   test.beforeAll(async () => {
     test.skip(!FORK || !haveRelayerBuild(), 'needs E2E_FORK_URL and the relayer’s build')
     await chain.fork(FORK!)
-    await relayer.start(chain, { RELAYER_FREE_SETUPS_11155111: '1', RELAYER_GRANT_USDC_11155111: '10', RELAYER_GRANTS_PER_DAY_11155111: '20' })
-    // the relayer's sending account (anvil's public key) as a plain account holding 20 USDC: on
-    // Sepolia it holds an EIP-7702 delegation, and USDC would check its signature as a contract's
-    const sender = RELAYER_SENDER
-    await chain.client().request({ method: 'anvil_setCode' as any, params: [sender, '0x'] as any })
-    const want = 20_000_000n
-    for (let slot = 0n; slot < 20n; slot++) {
-      const key = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [sender, slot]))
-      const before = await chain.client().getStorageAt({ address: USDC, slot: key })
-      await chain.client().request({ method: 'anvil_setStorageAt' as any, params: [USDC, key, pad(toHex(want), { size: 32 })] as any })
-      if ((await usdcOf(sender)) === want) break
-      await chain.client().request({ method: 'anvil_setStorageAt' as any, params: [USDC, key, before ?? pad('0x0', { size: 32 })] as any })
-      if (slot === 19n) throw new Error('USDC’s balance slot was not found')
-    }
+    await startGrantRelayer(chain, relayer)
   })
 
   test.afterAll(async ({}, info) => {

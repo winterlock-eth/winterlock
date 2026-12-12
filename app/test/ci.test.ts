@@ -19,7 +19,7 @@ describe('browser regression coverage', () => {
     expect(partial).not.toContain('e2e/admin-queues.spec.ts')
     expect(smoke).toEqual(expect.arrayContaining([...partial, 'e2e/admin-queues.spec.ts', 'e2e/companion.spec.ts']))
     expect(full).toEqual(expect.arrayContaining([...smoke, 'e2e/admin-ops.spec.ts', 'e2e/admin-move.spec.ts']))
-    expect(extension).toEqual(expect.arrayContaining(['e2e/extension.spec.ts', 'e2e/extension-dapp.spec.ts', 'e2e/extension-firefox.spec.ts', 'e2e/extension-again.spec.ts', 'e2e/extension-companion.spec.ts', 'e2e/extension-lock.spec.ts', 'e2e/extension-welcome.spec.ts']))
+    expect(extension).toEqual(expect.arrayContaining(['e2e/extension.spec.ts', 'e2e/extension-dapp.spec.ts', 'e2e/extension-firefox.spec.ts', 'e2e/extension-again.spec.ts', 'e2e/extension-companion.spec.ts', 'e2e/extension-lock.spec.ts', 'e2e/extension-welcome.spec.ts', 'e2e/extension-recovery.spec.ts']))
     expect(extension.filter((file) => full.includes(file))).toEqual([])
     expect([...full, ...extension].filter((file) => /-live|walletconnect|store-shots/.test(file))).toEqual([])
     expect(summary('public', partial, new Map()).markdown).toContain('Partial check')

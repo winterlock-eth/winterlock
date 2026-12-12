@@ -131,7 +131,7 @@ test.describe('a Safe’s batch of dapp calls', () => {
     // it came up by itself, maybe under the pointer: a click at once does nothing, Reject alone
     // isn't greyed; a moment later the button acts (lib/click-guard.ts, #90)
     await expect(tid(page, 'dapp-guard')).toHaveAttribute('data-guard', 'on')
-    await expect(tid(page, 'batch-add')).toHaveCSS('opacity', '0.5')
+    await expect(tid(page, 'batch-add')).toHaveCSS('opacity', '0.55')
     await expect(tid(page, 'dapp-reject')).toHaveCSS('opacity', '1')
     await tid(page, 'batch-add').click({ force: true })
     await page.keyboard.press('Enter')
