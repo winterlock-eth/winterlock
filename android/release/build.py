@@ -33,8 +33,9 @@ def require(condition, message):
 
 def prop(path, key):
     for line in path.read_text().splitlines():
-        if line.startswith(key + "="):
-            return line.split("=", 1)[1].strip('"')
+        name, sep, value = line.partition("=")
+        if sep and name.strip() == key:
+            return value.strip().strip('"')
     raise SystemExit(f"Missing {key} in {path}")
 
 
