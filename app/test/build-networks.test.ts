@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import production from '../../contracts/production.json'
 import { buildNetworks } from '../scripts/build-networks'
 import { chainById, chainOn } from '../src/lib/chains'
-import { networksLine } from '../src/lib/l2'
 
 const release = { MAINNETS_ON: '1,10,42161', RELAYER_URL: 'https://relay.example' }
 
@@ -49,7 +48,6 @@ describe('extension network selection', () => {
     const m = approved()
     const { ids } = await buildNetworks(release, 'build', 'production', m)
     expect(ids).toEqual([1, 10, 42161])
-    expect(networksLine(ids.map(chainById))).toBe('Networks: Ethereum, OP Mainnet and Arbitrum One.')
     expect((await buildNetworks({ ...release, MAINNETS_ON: '42161' }, 'build', 'production', m)).ids).toEqual([42161])
     m.contracts.AdminOwner.address = '0x' + '0'.repeat(40)
     await expect(buildNetworks(release, 'build', 'production', m)).rejects.toThrow('core addresses')

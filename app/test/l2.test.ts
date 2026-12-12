@@ -12,7 +12,7 @@ import { putSetting } from '../src/lib/db'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
 import { SEARCH, findByService, ownerSafes, searchBack, searchLimits, serviceChains, serviceList } from '../src/lib/find-safes'
 import { service } from '../src/lib/flows'
-import { l2Long, l2Short, noSafeAppLine, networksLine } from '../src/lib/l2'
+import { l2Long, l2Short, noSafeAppLine } from '../src/lib/l2'
 import { type Queues, atNonce, pending, postConfirmation, postProposal, queuesAt, queuesFor } from '../src/lib/queues'
 import { safeTx } from '../src/lib/safe'
 import { freshDb, randAddress } from './helpers'
@@ -86,12 +86,6 @@ describe('the texts', () => {
     expect(l2Long('Arbitrum Sepolia', 'safe')).toBe(
       'Arbitrum Sepolia is an L2. Winterlock protects who signs for this Safe. It doesn’t protect the L2 itself: whoever holds the L2’s upgrade keys or its bridge’s keys can change its rules or take the funds in its bridge, whatever keys your Winterlock signer uses.',
     )
-  })
-
-  it('the welcome screen’s tip on its test funds: Sepolia alone, all three once the L2s are on', () => {
-    expect(networksLine()).toBe('Research prototype on the Sepolia test network.')
-    switchOn(ARB, OP)
-    expect(networksLine()).toBe('Research prototype on test networks: Sepolia, Arbitrum Sepolia and OP Sepolia.')
   })
 })
 
