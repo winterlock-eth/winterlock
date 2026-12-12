@@ -132,6 +132,11 @@ dev server port. Concurrent runs on one host need separate worktrees and ports. 
 on a prepared host, `REGRESSION_PREPARED=1 scripts/regression.sh smoke` reuses the installed modules,
 Wasm and phone example. Use `scripts/regression.sh extension` to run the packages alone.
 
+For #95, reserve a quiet slot on a prepared host. With `RELAYER_BUILD` still set, run
+`node e2e/ci.ts repeat` on its own. It runs the batch, checked queue and duplicate slot
+cases ten times each with two workers, saved state and zero retries. The command requires
+exactly ten passes per file and writes `test-results/ci-repeat.json`.
+
 To trigger a reviewed commit from another machine, provision a clean, dedicated clone on the
 host's main branch with the tools above. Adjust the SSH alias and paths to match that host.
 The remote command fetches only main, checks that the requested revision is on it, requires a

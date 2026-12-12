@@ -45,7 +45,7 @@ test.describe('AdminOwner: a queue’s confirmations, checked here', () => {
     chain.stop()
   })
 
-  test('forged, removed and duplicate confirmations don’t count; fields under another hash aren’t shown', async ({ browser, baseURL }) => {
+  test('forged, removed and duplicate confirmations don’t count; fields under another hash aren’t shown', { tag: '@issue-95' }, async ({ browser, baseURL }) => {
     test.setTimeout(600_000)
     const svc = new FakeService(chain.client() as any, await chain.client().getBlockNumber())
     const p = await (await browser.newContext()).newPage()

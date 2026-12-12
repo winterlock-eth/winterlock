@@ -87,7 +87,7 @@ test.describe('a Safe’s batch of dapp calls', () => {
     chain.stop()
   })
 
-  test('sites’ calls put in one batch, signed once and sent; answers, limits and floods', async ({ page, baseURL }) => {
+  test('sites’ calls put in one batch, signed once and sent; answers, limits and floods', { tag: '@issue-95' }, async ({ page, baseURL }) => {
     test.setTimeout(600_000)
     // the side panel's width (#79)
     await page.setViewportSize({ width: 360, height: 760 })
