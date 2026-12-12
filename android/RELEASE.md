@@ -184,3 +184,27 @@ and notify users through independent channels. Never replace a key silently.
 A lost Android signing key can prevent in-place updates. Preserve the installed
 app and signing state while investigating recovery. A metadata key change needs
 a new independently authenticated public pin and an explicit migration notice.
+
+## Website assembly
+
+The page at `/signer/` always identifies the historical 0.3.0 GitHub release
+separately. It predates the signed manifest. The testnet companion is selectable
+only after its own release passes verification. No debug APK belongs in this flow.
+
+For each newly approved official bundle, place the public PEM in
+`android/site/manifest-key.pem` and add a record to `android/site/releases.json`
+with `variant`, `tag`, `commit` and `sha256` from the reviewed manifest. Keep
+the latest approved release for each variant there. Keep prior versions available
+through GitHub Releases. Place the four verified files in a directory named by
+their tag under the bundle root. From the repository root run
+
+```sh
+SIGNER_BUNDLES=/path/to/bundle-root ./build-site.sh /path/to/fresh-site
+```
+
+With new bundles the site builder needs the same verification tools as the offline
+reviewer. It copies only the four release files, verifies their signatures, pins
+and checksums in staging, then exposes them under `/signer/downloads/<tag>/`.
+A preview build suppresses downloads. Test the final hosting provider for APK
+downloads before directing users to it. Verify the published bytes with
+`check_mirrors.py` using the HTTPS URL ending in `/signer/downloads`.
