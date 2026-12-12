@@ -4944,7 +4944,8 @@ select.input:focus {
      the still mark beside it hides. It turns as V-42 does: 12 s a turn, at most 20 frames a
      second, paused off screen, one still frame with reduced motion.
    - Hex along the foot of the balance's line: <text class="wallet-trend__ground" x="2" y="38"
-     textLength="288" lengthAdjust="spacing">…</text> in .wallet-trend, right after its area,
+     textLength="288" lengthAdjust="spacing">…</text> (68 characters at --text-glyph-fine, so their
+     spacing stays close) in .wallet-trend, right after its area,
      so the line draws over it: the hashes under the balance, a deeper dusk on its ground
      (--trend-ground). Still.
    - Frost on the Receive screen's QR stage: data-frost="…" on .qr-frame__stage, its characters in
@@ -4975,7 +4976,7 @@ select.input:focus {
 .wallet-trend__ground {
   fill: var(--trend-ground);
   font-family: var(--font-mono);
-  font-size: var(--text-glyph);
+  font-size: var(--text-glyph-fine);
 }
 
 .side-shot [data-frost] {
