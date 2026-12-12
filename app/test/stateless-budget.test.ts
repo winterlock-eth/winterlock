@@ -4,7 +4,7 @@
 import { toHex } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { type StatelessRecord, all, signaturesOf, writeStrict } from '../src/lib/db'
-import { Refused, budgetLockName, encodeDigests, recordStatelessThen } from '../src/lib/keylog'
+import { Refused, budgetLockName, deviceBudget, encodeDigests, recordStatelessThen } from '../src/lib/keylog'
 import { deviceWithTree, freshDb, hexBytes, rand } from './helpers'
 
 const BUDGET = 20_000
@@ -116,9 +116,16 @@ describe('a device key’s budget', () => {
 
   it('at the budget: refused before anything is recorded, pointing to a new device key', async () => {
     const { db, device, signMessage, digestOf, sign } = await setup()
-    await writeStrict(db, 'stateless', filler(device.publicKey, BUDGET - 1))
+    expect(await deviceBudget(db, { ...device, txDevice: 'phone' })).toBeNull()
+    await writeStrict(db, 'stateless', filler(device.publicKey, BUDGET - 201))
+    expect(await deviceBudget(db, device)).toEqual({ left: 201, low: false })
+    const last200 = filler(device.publicKey, 200)
+    await writeStrict(db, 'stateless', last200.slice(0, 1))
+    expect(await deviceBudget(db, device)).toEqual({ left: 200, low: true })
+    await writeStrict(db, 'stateless', last200.slice(1))
     const last = rand(32)
     await signMessage(last) // the 20,000th
+    expect(await deviceBudget(db, device)).toEqual({ left: 0, low: true })
     const m = rand(32)
     await expect(signMessage(m)).rejects.toThrow(Refused)
     await expect(signMessage(m)).rejects.toThrow(/20,000 signatures it is rated for.*take this browser’s key out of slot 2/)

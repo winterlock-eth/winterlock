@@ -26,7 +26,7 @@ import { type Address, getAddress, zeroAddress, zeroHash } from 'viem'
 import { relayerTerms, relayerUrl } from './relayer'
 import { refuseTakeover } from './takeover'
 import { ctxFor, safeState } from './chain'
-import { type AdminDeviceRecord, type Hex, type TreeRecord, type UseRecord, usesOf } from './db'
+import { type AdminDeviceRecord, type Hex, type TreeRecord, type UseRecord, txDeviceOf, usesOf } from './db'
 import { type Quoted, type Sent, adminProposeTx, adminQuote, adminReject, adminSendTx, adminTree, transferCall } from './admin-flows'
 import { type Env, type Proposed, type Rejected, type Step, type Transfer, queue } from './flows'
 import { Refused } from './keylog'
@@ -65,6 +65,8 @@ export interface NonceOption {
 }
 
 export interface NonceChoices {
+  /** Offline counts reflect only the signatures returned to this browser. */
+  offline?: true
   /** the Safe's nonce */
   safeNonce: number
   /** the next free nonce */
@@ -112,6 +114,7 @@ export async function nonceChoices(env: Env, dev: AdminDeviceRecord, chainId: nu
     tree,
     uses,
   )
+  if (txDeviceOf(dev) !== 'browser') c.offline = true
   const owner = getAddress(dev.owner)
   for (const o of c.options) {
     o.hashes = countingAt(st.nonce, items, o.nonce)
@@ -133,6 +136,8 @@ export function refusal(c: NonceChoices, nonce: number, what: NewAt): string | n
   const o = c.options.find((x) => x.nonce === nonce)
   if (!o) return `Nothing is pending at nonce ${nonce}, and it isn’t the next free one (${c.next}). A new transaction goes at a nonce where one is pending, to replace it, or at the next free one.`
   if (what !== 'replace' && o.next) return `Nothing is pending at nonce ${nonce}: there is nothing to ${what === 'cancel' ? 'cancel' : 'sign again'}.`
+  if (c.offline && o.left === null) return `Nonce ${nonce} is outside the offline device’s key tree.`
+  if (c.offline && o.left === 0) return `The offline device has already signed twice at nonce ${nonce}. Use a previously signed transaction or another paired device.`
   if (o.left === null) return `Nonce ${nonce} is outside this browser’s key tree for the Safe: it can’t sign there.`
   if (o.left === 0) return `This browser has used both its one-time keys for nonce ${nonce}: it can sign no other transaction there.`
   if (what === 'replace' && o.room) return o.room
@@ -145,7 +150,7 @@ export function recheck(c: NonceChoices, nonce: number, shown: number, what: New
   if (why) throw new Refused(why)
   const left = c.options.find((o) => o.nonce === nonce)!.left
   if (left !== shown)
-    throw new Refused(`This browser’s one-time keys for nonce ${nonce} changed since the screen showed them: ${left} left now. Look at the screen again before you sign.`)
+    throw new Refused(`The one-time keys for nonce ${nonce} changed since the screen showed them: ${left} left now. Look at the screen again before you sign.`)
 }
 
 /** A quote at a chosen nonce, with this browser's keys left there, and the transactions pending
@@ -167,7 +172,7 @@ export async function quoteTransferAt(env: Env, dev: AdminDeviceRecord, chainId:
 
 /** Proposes a transfer quoted at a chosen nonce, once its choice and keys are as shown. */
 export async function proposeAt(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, q: QuotedAt, step: Step): Promise<Proposed> {
-  step('Checking this browser’s keys for the nonce')
+  step('Checking the one-time keys for this nonce')
   recheck(await nonceChoices(env, dev, chainId, safe), Number(q.tx.nonce), q.left, 'replace')
   return adminProposeTx(env, dev, chainId, safe, q.tx, step)
 }
@@ -175,7 +180,7 @@ export async function proposeAt(env: Env, dev: AdminDeviceRecord, chainId: numbe
 /** A 1-of-1 Safe's transfer quoted at a chosen nonce, signed and handed to the relayer, once its
  * choice and keys are as shown. */
 export async function sendAt(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, q: QuotedAt, step: Step, signal?: AbortSignal): Promise<Sent> {
-  step('Checking this browser’s keys for the nonce')
+  step('Checking the one-time keys for this nonce')
   recheck(await nonceChoices(env, dev, chainId, safe), Number(q.tx.nonce), q.left, 'replace')
   return adminSendTx(env, dev, chainId, safe, q.tx, step, signal)
 }
@@ -183,7 +188,7 @@ export async function sendAt(env: Env, dev: AdminDeviceRecord, chainId: number, 
 /** Cancels the transactions pending at `nonce` (adminReject: the queue's cancel shape, confirmed
  * if a queue holds one, else proposed), once the choice and keys are as shown. */
 export async function cancelAt(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, nonce: number, shown: number, step: Step): Promise<Rejected> {
-  step('Checking this browser’s keys for the nonce')
+  step('Checking the one-time keys for this nonce')
   recheck(await nonceChoices(env, dev, chainId, safe), nonce, shown, 'cancel')
   return adminReject(env, dev, chainId, safe, nonce, step)
 }
@@ -221,7 +226,7 @@ export async function sendResign(env: Env, dev: AdminDeviceRecord, chainId: numb
   const ctx = await ctxFor(env.db, chainId)
   step('Checking what the transaction can change in the Safe')
   await refuseTakeover(ctx, safe, q.tx, 'queue', async () => relayerTerms(await relayerUrl(env.db)))
-  step('Checking this browser’s keys for the nonce')
+  step('Checking the one-time keys for this nonce')
   recheck(await nonceChoices(env, dev, chainId, safe), Number(q.tx.nonce), q.left, 'resign')
   return adminSendTx(env, dev, chainId, safe, q.tx, step, signal)
 }

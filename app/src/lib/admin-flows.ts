@@ -36,13 +36,14 @@ import {
 } from './flows'
 import type { MessageView } from './dapp-ext'
 import { phoneMessage, phoneSign, requireCompanion } from './companion'
-import { Refused, recordStatelessThen, recordThenSign } from './keylog'
-import { type Quote, type RelayedView, type RelayerTerms, type SafeTxJson, askQuote, chainOffer, handIn, relayedStatus, relayerTerms, relayerUrl } from './relayer'
+import { assertUnlocked } from './sealed'
+import { Refused, lockName, recordStatelessThen, recordThenSign } from './keylog'
+import { type Quote, type RelayedView, type RelayerTerms, type SafeTxJson, type SetupView, askQuote, chainOffer, handIn, relayedStatus, relayerTerms, relayerUrl } from './relayer'
 import { amountAttrs } from './amounts'
 import { ERC20_ABI, SAFE_ABI, type SafeTx, batchCalls, contractSignature, encodeForCore, fmtFee, fromService, mostPaid, pack, parseSignature, signatureDevice } from './safe'
 import { postConfirmation, postProposal, type Queues, queuesFor, roomAt, transaction, withData } from './queues'
 import { chainById } from './chains'
-import { askToJoin, hasPhoneEnrollment, setupUnderWay, untilJoined } from './admin-join'
+import { askToJoin, buildBrowserTree, enrollment, hasPhoneEnrollment, myTrees, setupUnderWay, submitEnrollment, untilJoined } from './admin-join'
 import { factoryProblem, isSoloSafe } from './solo'
 import { sources, staleLogCheck } from './stale'
 import { refuseTakeover } from './takeover'
@@ -89,7 +90,7 @@ export async function adminTree(env: Env, dev: AdminDeviceRecord, ctx: Ctx, safe
   const onchain = await readAdminTree(ctx, env.core, getAddress(dev.owner), safe, dev.slot, block)
   if (!onchain || onchain.setting !== dev.setting) return null
   const mine = (await treesFor(env.db, ctx.chain.id, safe)).filter((t) => t.device === dev.slot && t.generation === dev.setting && isAddressEqual(t.owner, dev.owner))
-  return mine.find((t) => t.start === onchain.start && t.root.toLowerCase().startsWith(onchain.root.toLowerCase())) ?? null
+  return mine.find((t) => t.start === onchain.start && t.height === onchain.height && t.root.toLowerCase().startsWith(onchain.root.toLowerCase())) ?? null
 }
 
 export interface AdminSafeView {
@@ -133,6 +134,48 @@ export async function adminSafeView(env: Env, dev: AdminDeviceRecord, chainId: n
   const capacity = tree ? 2 ** (tree.height - 1) : 0
   const left = tree ? Math.max(0, Math.min(capacity, tree.start + capacity - state.nonce)) : 0
   return { state, isOwner, problem, behind, catchUpOnly: behind && !!enrolled, tree, left, capacity, balance }
+}
+
+/**
+ * Renew only after the Safe itself has passed the whole enrolled range. An empty queue cannot
+ * tell us whether someone still holds an executable signature. Spending both keys at a single
+ * nonce is a different case and never grants another pair here.
+ */
+export async function renewPaymentKeys(env: Env, dev: AdminDeviceRecord, previous: TreeRecord, step: Step): Promise<SetupView> {
+  if (txDeviceOf(dev) !== 'browser' || !dev.seed || !dev.keptLeaves) throw new Refused('This profile cannot renew payment keys in the browser.')
+  const { chain, safe } = previous
+  const check = async () => {
+    assertUnlocked(env.db)
+    const v = await adminSafeView(env, dev, chain, safe)
+    if (v.problem) throw new Refused(v.problem)
+    if (!v.isOwner || !v.tree || v.tree.id !== previous.id) throw new Refused('The signer or its enrolled keys changed. Open the Safe again to check them.')
+    if (v.left > 0) throw new Refused('The current payment keys still cover Safe nonces. Wait for the Safe to pass the entire range.')
+    if (!Number.isSafeInteger(v.state.nonce) || v.state.nonce >= 2 ** 32) throw new Refused('The Safe nonce is too high to enrol new payment keys.')
+    return { nonce: v.state.nonce, end: v.tree.start + v.capacity }
+  }
+
+  // Serialise across tabs, including the first write. A timeout after submission must leave
+  // exactly one candidate to retry, even if the Safe has advanced in the meantime.
+  return navigator.locks.request(lockName(dev), { mode: 'exclusive' }, async () => {
+    step('Checking the enrolled keys and Safe nonce')
+    const { nonce, end } = await check()
+    const newer = (await myTrees(env.db, dev, chain, safe)).filter((t) => t.start > previous.start)
+    if (newer.length > 1) throw new Refused('Several renewals are recorded. Check which keys are enrolled before continuing.')
+    if (newer.length) {
+      const pending = await setupUnderWay(env, chain, safe)
+      if (pending) return pending
+    }
+    const tree = newer[0] ?? (await buildBrowserTree(env, dev, chain, safe, nonce, step))
+    if (tree.start < end || !tree.salt || !tree.cache || tree.phoneEnroll) throw new Refused('The recorded renewal cannot be used with this browser’s keys.')
+    const covers = (n: number) => tree.start <= n && n < tree.start + 2 ** (tree.height - 1)
+    if (!covers((await check()).nonce)) throw new Refused('The recorded renewal does not cover the current nonce. Use another paired device or pair a new profile.')
+    const enroll = await enrollment(env, dev, tree, step)
+    if (!covers((await check()).nonce)) throw new Refused('The Safe nonce moved outside this renewal. Open the Safe again.')
+    step('Asking the relayer to enrol the new payment keys')
+    const setup = await submitEnrollment(env, dev, chain, safe, await relayerUrl(env.db), enroll, [], false)
+    if (setup.status === 'refused') throw new Refused(setup.reason || 'The relayer refused the renewal. Check the Safe and try again.')
+    return setup
+  })
 }
 
 // --- before a one-time signature ---

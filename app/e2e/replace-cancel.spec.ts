@@ -28,7 +28,7 @@
 // relayer's build.
 
 import { type BrowserContext, type Page, expect, test } from './fixtures'
-import { type Address, type Hex, parseEther, zeroAddress } from 'viem'
+import { type Address, type Hex, parseEther, toHex, zeroAddress } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { haveWords, newWords, pairHere, settingOf, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
@@ -104,6 +104,55 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
   }
 
   const txPage = (p: Page, baseURL: string, safe: Address, h: Hex) => p.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/tx/${h}`)
+
+  test('renew payment keys only after the last nonce, then sign with the new tree', async ({ browser, baseURL }) => {
+    const svc = new FakeService(chain.client() as any, await chain.client().getBlockNumber())
+    const ctx = await browser.newContext()
+    const p = await page(ctx, baseURL!, svc)
+    const { owner } = await newWords(p, baseURL!)
+    await pairHere(p, 1)
+    const safe = await chain.createSafe([owner, privateKeyToAccount(generatePrivateKey()).address], 52n, 2n)
+    await join(p, baseURL!, safe)
+    const setupKey = `adminSetup:${SEPOLIA}:${safe.toLowerCase()}`
+    const first = (await settingOf(p, setupKey)).id
+
+    // Advance only this fixture Safe's nonce. Both enrolments and the proposal use the
+    // normal flows against the local contracts and relayer.
+    const nonceSlot = 5n // Safe v1.4.1 (src/lib/balance-changes.ts)
+    async function moveTo(nonce: number) {
+      await chain.client().request({
+        method: 'anvil_setStorageAt' as any,
+        params: [safe, toHex(nonceSlot, { size: 32 }), toHex(nonce, { size: 32 })] as any,
+      })
+      expect(await chain.nonceOf(safe)).toBe(nonce)
+    }
+    await moveTo(511)
+    await p.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}`)
+    await expect(tid(p, 'tree-state')).toHaveAttribute('data-left', '1', { timeout: 30_000 })
+    await expect(tid(p, 'renew-review')).toHaveCount(0)
+    await expect(tid(p, 'new-transfer')).toBeEnabled()
+    await moveTo(512)
+    await p.reload()
+    await expect(tid(p, 'tree-state')).toHaveAttribute('data-left', '0', { timeout: 30_000 })
+    await expect(tid(p, 'new-transfer')).toBeDisabled()
+    await tid(p, 'renew-review').click()
+    await expect(tid(p, 'tree-panel')).toContainText('gas cost')
+    await tid(p, 'tree-panel').getByRole('button', { name: 'Cancel' }).click()
+    expect((await settingOf(p, setupKey)).id).toBe(first)
+    await tid(p, 'renew-review').click()
+    await tid(p, 'renew-confirm').click()
+    await expect.poll(async () => (await settingOf(p, setupKey)).id, { timeout: 120_000 }).not.toBe(first)
+    const second = (await settingOf(p, setupKey)).id
+    await expect.poll(async () => (await relayer.get(`/setup/${second}`)).status, { timeout: 60_000 }).toBe('included')
+    await p.reload()
+    await expect(tid(p, 'tree-state')).toHaveAttribute('data-left', '512', { timeout: 30_000 })
+    await tid(p, 'new-transfer').click()
+    await review(p, '0.01')
+    await expect(tid(p, 'relayer-cost')).toHaveAttribute('data-nonce', '512')
+    await tid(p, 'sign-propose').click()
+    await expect(tid(p, 'done')).toContainText('Proposed at nonce 512 and signed with your first one-time key', { timeout: 120_000 })
+    await ctx.close()
+  })
 
   test('a replacement uses the last key; a copy’s cancel is refused; the same signer’s second browser cancels with its own', async ({ browser, baseURL }) => {
     test.setTimeout(900_000)
@@ -190,6 +239,7 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     await expect(tid(a, 'sig-count')).toHaveAttribute('data-valid', '1', { timeout: 60_000 })
     await expect(tid(a, 'nonce-keys')).toHaveAttribute('data-left', '0', { timeout: 60_000 })
     await expect(tid(a, 'nonce-keys')).toContainText('This browser has no one-time keys left for nonce 0: it can sign no other transaction there.')
+    await expect(tid(a, 'nonce-recovery')).toContainText('another paired device')
     // what comes next: the two transactions A signed there, linked
     await expect(tid(a, 'signed-at-nonce')).toBeVisible({ timeout: 60_000 })
     expect(((await tid(a, 'signed-at-nonce').getAttribute('data-hashes')) ?? '').split(' ').sort()).toEqual([h1, h2].map((h) => h.toLowerCase()).sort())
