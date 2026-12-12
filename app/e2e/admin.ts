@@ -214,30 +214,29 @@ export async function newWords(p: Page, baseURL: string, snap: Snap = noSnap): P
   const words = (await tid(p, 'admin-words').getAttribute('data-value'))!.split(' ')
   expect(words).toHaveLength(12)
   await tid(p, 'admin-words-written').click()
-  // a wrong pick first: the check says so, and the words show again, then three new questions
+  // a wrong pick first: the check says so, and the words show again, then three new questions,
+  // a word at a time
   const first = Number(await tid(p, 'check-word-0').getAttribute('data-position'))
   await pickWord(p, 0, words, true)
-  for (let i = 1; i < 3; i++) await pickWord(p, i, words)
-  await tid(p, 'check-submit').click()
   await expect(p.getByText(`That isn’t word #${first}.`)).toBeVisible()
+  await expect(tid(p, 'check-word-0').getByTestId('check-choice').first()).toBeDisabled()
   await snap(p, '4-check-wrong')
   await tid(p, 'check-show-again').click()
   await tid(p, 'admin-words-written').click()
   for (let i = 0; i < 3; i++) await pickWord(p, i, words)
-  await tid(p, 'check-submit').click()
   await expect(tid(p, 'owner-read')).toBeVisible({ timeout: 60_000 })
   await snap(p, '5-owner')
   return { words, owner: getAddress((await tid(p, 'owner-address').getAttribute('data-value'))!) }
 }
 
-/** In the check of the 12 words, picks question `i`'s word among its four choices; `wrong`: another
- * of them. */
+/** In the check of the 12 words, a word at a time, picks question `i`'s word among its four
+ * choices once it shows; `wrong`: another of them. A right pick shows the next question. */
 export async function pickWord(p: Page, i: number, words: string[], wrong = false) {
   const q = p.getByTestId(`check-word-${i}`)
   const right = words[Number(await q.getAttribute('data-position')) - 1]
-  const choices = await q.locator('[data-testid="check-choice"]').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))
+  const choices = await q.locator('[data-testid="check-choice"]').evaluateAll((els) => els.map((e) => (e as HTMLButtonElement).value))
   const word = wrong ? choices.find((c) => c !== right)! : right
-  await q.locator(`[data-testid="check-choice"][value="${word}"]`).check()
+  await q.locator(`[data-testid="check-choice"][value="${word}"]`).click()
 }
 
 /** Setup with the admin key in this browser, from 12 words the member has: the owner. */

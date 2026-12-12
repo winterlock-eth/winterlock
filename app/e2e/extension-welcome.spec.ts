@@ -58,9 +58,10 @@ for (const intent of ['create', 'wallet', 'safe']) {
       expect(words.length).toBe(12)
       await tid(p, 'admin-words-written').click()
       await expect(tid(p, 'admin-words')).toHaveCount(0)
-      await expect(tid(p, 'check-submit')).toBeDisabled()
+      // one word at a time: the first of three asked, the next one not yet
+      await expect(tid(p, 'check-word-0')).toBeVisible()
+      await expect(tid(p, 'check-word-1')).toHaveCount(0)
       for (let i = 0; i < 3; i++) await pickWord(p, i, words)
-      await tid(p, 'check-submit').click()
       const owner = getAddress((await tid(p, 'owner-address').getAttribute('data-value'))!)
       await tid(p, 'key-next').click()
       if (intent === 'safe') {

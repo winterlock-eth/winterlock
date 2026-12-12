@@ -72,7 +72,6 @@ const isIntent = (x: unknown): x is Intent => x === 'create' || x === 'wallet' |
 
 /** The sentences of the setup again after a forgotten password's delete (`again`), in one place. */
 const TEXTS = {
-  wordsAgain: 'Type your 12 words to set this browser up again.',
   wordsAgainSubmit: 'Set this browser up again',
   ownerSame: 'This is the Winterlock signer this browser had before you deleted its keys.',
   ownerDiffers: (before: string) => `This isn’t the Winterlock signer this browser had before you deleted its keys (${shortAddress(before)}).`,
@@ -156,6 +155,20 @@ export function passwordSteps(path: string): StepSpec {
 }
 
 const isDevice = (x: unknown): x is AdminDevice => x === 'phone' || x === 'board' || x === 'browser'
+
+/** Where the 12 words in this browser stand: the choice of new or moved words, the new ones shown,
+ * their check, or the words entered. */
+type WordsStage = 'choose' | 'show' | 'check' | 'enter'
+
+/** The admin key's screen's heading at each stage of the words in this browser; `again`: the words
+ * entered after a forgotten password's delete. */
+const WORDS_TITLES: Record<WordsStage | 'again', string> = {
+  choose: 'Your admin key',
+  show: 'Write down your 12 words',
+  check: 'Check your words',
+  enter: 'Move your 12 words here',
+  again: 'Enter your 12 words',
+}
 
 /** The More options choice that keeps both keys on the offline phone (testnet builds only). */
 export const COMPANION = 'companion'
@@ -256,7 +269,7 @@ export function ChooseAdminDevice(props: { again?: Again } = {}) {
     go(props.again ? `/setup/key/again${againPath(props.again)}` : '/setup/key')
   }
   return (
-    <Screen title="More options" back="/" testid="setup-choose" steps={setupSteps('key', { newWords: false })}>
+    <Screen title="Your admin key" back="/" testid="setup-choose" steps={setupSteps('key', { newWords: false })}>
       <AdminDeviceChoices onChoose={choose} />
     </Screen>
   )
@@ -327,8 +340,8 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
   }
 
   const [device, setDevice] = useState<AdminDevice | null>(props.words ? 'browser' : null)
-  /** in this browser: the check of the 12 words is under way, which the screen's heading names */
-  const [checking, setChecking] = useState(false)
+  /** in this browser: where the 12 words stand, which the screen's heading names */
+  const [stage, setStage] = useState<WordsStage>(props.words ? 'enter' : 'choose')
   const [intent, setIntent] = useState<Intent | undefined>(undefined)
   useEffect(() => {
     pending(env.db).then((p) => {
@@ -400,9 +413,11 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
     : device && device !== 'browser'
       ? setupSteps('key', { intent, newWords: false, companion })
       : null
+  // the heading names the step: once read, the signer the admin key gives
+  const title = read ? 'Your Winterlock signer' : device !== 'browser' ? 'Read your admin key' : WORDS_TITLES[stage === 'enter' && again ? 'again' : stage]
   return (
     <Screen
-      title={device !== 'browser' ? 'Read your admin key' : checking && !read ? 'Check your words' : 'Your admin key'}
+      title={title}
       back={again ? (props.words ? `/keys-deleted/browser${againPath(again)}` : `/setup/again${againPath(again)}`) : intent ? '/' : '/setup'}
       testid="setup-key"
       steps={steps}
@@ -414,20 +429,20 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
           <ErrorLine error={error} />
         </>
       )}
-      {!read && device === 'browser' && <BrowserKey intent={intent} onRead={setRead} onCheck={setChecking} enter={props.words} again={!!again} />}
+      {!read && device === 'browser' && <BrowserKey intent={intent} onRead={setRead} onStage={setStage} enter={props.words} again={!!again} />}
       {!read && device === 'phone' ? (
         <>
           <Panel>
             {companion ? (
               <p>Scan the setup code in Winterlock testnet. To replace a lost phone, enter the original 12 words on the new offline phone and choose Testnet companion → Recover a lost phone. Keep the words off this computer.</p>
-            ) : <p>On the phone, open the Winterlock admin app. Make your 12 words there and write them down, or enter the ones you have. Then it shows a setup code.</p>}
+            ) : <p>On your phone, open the Winterlock admin app. Make your 12 words there and write them down, or enter the ones you have. Then it shows a setup code.</p>}
           </Panel>
           <CodeReader what="its setup code" onText={onText} testid="key-reader" />
           <ErrorLine error={error} />
         </>
       ) : !read || moved ? null : (
         <>
-          <Panel title="Your Winterlock signer" tone={same === false ? 'warn' : 'ok'} testid="owner-read">
+          <Panel tone={same === false ? 'warn' : 'ok'} testid="owner-read">
             <OwnerAddress address={read.owner} />
             {read.moved !== undefined && (
               <p data-testid="owner-moved">
@@ -502,11 +517,14 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
  * made from the copy shown. The words belong in one place (one browser profile, one phone or one
  * board): the same words in two places can sign two operations under one number, so moving them
  * here asks the member to say they are nowhere else; the extension can't check that. */
-function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; owner: Hex; adminSeed: Hex; wordsMovedIn?: boolean }): void; onCheck?(checking: boolean): void; enter?: boolean; again?: boolean }) {
-  const [stage, setStage] = useState<'choose' | 'show' | 'check' | 'enter'>(props.enter ? 'enter' : 'choose')
+function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; owner: Hex; adminSeed: Hex; wordsMovedIn?: boolean }): void; onStage?(stage: WordsStage): void; enter?: boolean; again?: boolean }) {
+  const [stage, setStage] = useState<WordsStage>(props.enter ? 'enter' : 'choose')
   const [words, setWords] = useState<string[]>([])
   const [questions, setQuestions] = useState<WordQuestion[]>([])
-  const [picks, setPicks] = useState<string[]>([])
+  /** the check, a word at a time: the question at hand, and a pick being checked */
+  const [at, setAt] = useState(0)
+  const [checking, setChecking] = useState(false)
+  const firstChoice = useRef<HTMLButtonElement>(null)
   const [text, setText] = useState('')
   const [nowhereElse, setNowhereElse] = useState(false)
   const [wrong, setWrong] = useState<string | null>(null)
@@ -518,7 +536,11 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
     if (props.intent) void makeWords()
   }, [])
   useSteps(setupSteps(stage === 'check' ? 'check' : 'key', { intent: props.intent, newWords: stage === 'show' || stage === 'check' || !!props.intent }), [stage])
-  useEffect(() => props.onCheck?.(stage === 'check'), [stage])
+  useEffect(() => props.onStage?.(stage), [stage])
+  // the next word's choices take the focus from the pick that went
+  useEffect(() => {
+    if (stage === 'check' && at > 0) firstChoice.current?.focus()
+  }, [at])
 
   function fresh() {
     session.current?.end()
@@ -535,7 +557,7 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
   }
   function hide() {
     setQuestions(wordCheck(words))
-    setPicks([])
+    setAt(0)
     setWrong(null)
     setStage('check')
   }
@@ -553,16 +575,20 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
     setWords([])
     if (r) props.onRead(r)
   }
-  async function check(e: Event) {
-    e.preventDefault()
-    const s = session.current!
-    for (const [i, q] of questions.entries()) {
-      if (!(await s.call<boolean>('checkWord', { position: q.position, answer: picks[i] ?? '' }))) {
-        setWrong(`That isn’t word #${q.position}. Look at your words again.`)
-        return
-      }
+  /** A pick for the word at hand: a wrong one stops the check, until the words are shown again;
+   * a right one goes on to the next word, and after the last the admin key is made. */
+  async function pick(answer: string) {
+    const q = questions[at]
+    setChecking(true)
+    let right: boolean
+    try {
+      right = await session.current!.call<boolean>('checkWord', { position: q.position, answer })
+    } finally {
+      setChecking(false)
     }
-    await done()
+    if (!right) return setWrong(`That isn’t word #${q.position}. Look at your words again.`)
+    if (at + 1 < questions.length) setAt(at + 1)
+    else await done()
   }
   async function enter(e: Event) {
     e.preventDefault()
@@ -584,27 +610,26 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
   if (stage === 'show')
     return (
       <>
-        <Panel testid="admin-words-card">
-          <p>
-            <strong>Write your 12 words down, with their numbers:</strong> they’re your{' '}
-            <Term
-              tip={`They decide which browsers can sign. Try Winterlock with it in this browser, and move it to an old phone or the Winterlock board whenever you like: the device makes new words for it. ${props.intent === 'safe' ? 'Your Safe' : 'Your wallet'}, its address and its funds stay as they are.`}
-            >
-              admin key
-            </Term>
-            .
-          </p>
-          <div class="word-grid">
-            <ol class="word-grid__list" data-testid="admin-words" data-value={words.join(' ')}>
-              {words.map((w, i) => (
-                <li key={i} class="word-grid__item">
-                  <span class="word-grid__num">{String(i + 1).padStart(2, '0')}</span>
-                  <span class="word-grid__word">{w}</span>
-                </li>
-              ))}
-            </ol>
+        <div class="word-grid" data-testid="admin-words-card">
+          <ol class="word-grid__list" data-testid="admin-words" data-value={words.join(' ')}>
+            {words.map((w, i) => (
+              <li key={i} class="word-grid__item">
+                <span class="word-grid__num">{String(i + 1).padStart(2, '0')}</span>
+                <span class="word-grid__word">{w}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <details class="disclosure" data-testid="admin-words-what">
+          <summary class="disclosure__summary">What these words are</summary>
+          <div class="disclosure__body">
+            <p class="t-small">They’re your admin key: they decide which browsers can sign. Keep each word with its number. If this browser’s data is lost, they’re the way back to your Winterlock signer.</p>
+            <p class="t-small">
+              Try Winterlock with your admin key in this browser, and move it to an old phone or the Winterlock board whenever you like: the device makes new words for it. {props.intent === 'safe' ? 'Your Safe' : 'Your wallet'}, its address and its funds stay as
+              they are.
+            </p>
           </div>
-        </Panel>
+        </details>
         <div class="actions">
           <button class="btn btn--primary" type="button" data-testid="admin-words-written" onClick={hide}>
             I wrote them down
@@ -612,55 +637,42 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
         </div>
       </>
     )
-  if (stage === 'check')
+  if (stage === 'check') {
+    const q = questions[at]
     return (
-      <form class="panel" onSubmit={check} data-testid="admin-words-check">
-        <p>
-          Your words are hidden. <Term tip="Your 12 words are the way back to your Winterlock signer if this browser’s data is lost.">Pick each one from your written copy.</Term>
-        </p>
-        {questions.map((q, i) => (
-          <fieldset key={q.position} class="choice-group choice-group--across" data-testid={`check-word-${i}`} data-position={q.position} disabled={!!wrong}>
-            <legend class="field__label">Word #{q.position}</legend>
-            {q.choices.map((c) => (
-              <label key={c} class="choice">
-                <input
-                  type="radio"
-                  name={`check-word-${q.position}`}
-                  value={c}
-                  data-testid="check-choice"
-                  checked={picks[i] === c}
-                  onChange={() => {
-                    const p = [...picks]
-                    p[i] = c
-                    setPicks(p)
-                  }}
-                />
-                <span class="mono">{c}</span>
-              </label>
+      <div class="spaced" data-testid="admin-words-check">
+        <fieldset key={q.position} class="word-check" data-testid={`check-word-${at}`} data-position={q.position} disabled={checking || !!wrong}>
+          <legend class="word-check__ask">
+            Word #{q.position}{' '}
+            <span class="word-check__count">
+              <span class="sr-only">, </span>
+              {at + 1} of {questions.length}
+            </span>
+          </legend>
+          <div class="word-check__choices">
+            {q.choices.map((c, i) => (
+              <button key={c} ref={i === 0 ? firstChoice : undefined} type="button" class="btn btn--secondary word-check__choice" data-testid="check-choice" value={c} onClick={() => pick(c)}>
+                {c}
+              </button>
             ))}
-          </fieldset>
-        ))}
+          </div>
+        </fieldset>
         <ErrorLine error={wrong ?? act.error} />
-        <div class="actions row">
-          {wrong ? (
+        {wrong && (
+          <div class="actions">
             <button type="button" class="btn btn--primary" data-testid="check-show-again" onClick={() => setStage('show')}>
               Show my words again
             </button>
-          ) : (
-            <button class="btn btn--primary" type="submit" data-testid="check-submit" disabled={questions.some((_, i) => !picks[i])}>
-              Check
-            </button>
-          )}
-        </div>
-      </form>
+          </div>
+        )}
+      </div>
     )
+  }
   if (stage === 'enter')
     return (
-      <form class="panel" onSubmit={enter}>
-        {props.again ? (
-          // this browser's keys were deleted a moment ago: the words come back to it
-          <p data-testid="admin-words-again">{TEXTS.wordsAgain}</p>
-        ) : (
+      // after the delete (`again`), the words come back to this browser: the heading says so
+      <form class="panel" onSubmit={enter} data-testid={props.again ? 'admin-words-again' : undefined}>
+        {!props.again && (
           <p>
             Only if{' '}
             <Term tip="The same words in two places can sign two different operations under one number, and then your chains can differ.">no other place holds these words</Term>: the
@@ -691,7 +703,10 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
   return (
     <>
       <Panel>
-        <p>Your admin key comes from 12 words. Make new ones, or move the 12 words of a signer you have to this browser: then this browser pairs as one more of its devices.</p>
+        <p>
+          It comes from{' '}
+          <Term tip="Make new ones, or move the 12 words of a signer you have to this browser: then this browser pairs as one more of its devices.">12 words</Term>.
+        </p>
       </Panel>
       <ErrorLine error={act.error} />
       <div class="actions">
@@ -767,7 +782,7 @@ export function BoardKey(props: { onRead(r: BoardRead): void; fresh?: boolean })
     return (
       <>
         <Panel>
-          <p>Connect the board by its USB cable, in an up-to-date Chrome, Edge or Brave on a computer.</p>
+          <p>Connect your board by its USB cable, in an up-to-date Chrome, Edge or Brave on a computer.</p>
         </Panel>
         <div class="actions">
           <button class="btn btn--primary" type="button" data-testid="connect-usb" disabled={!serialSupported() || act.busy} onClick={() => connectTo('serial')}>
@@ -967,7 +982,7 @@ function PairWallet(props: {
           </div>
         </details>
         <p>
-          On the phone, tap <strong>Scan pairing request</strong>. Compare the wallet address and these five words before approving.
+          On your phone, tap <strong>Scan pairing request</strong>. Compare the wallet address and these five words before approving.
         </p>
         {qr && (
           <div class="qr-box" data-testid="request-qr" data-value={qr}>
@@ -1282,7 +1297,7 @@ export function PairDevice(props: { again?: number } = {}) {
           firstAdmin={p.firstAdmin!}
           adminDevice={p.adminDevice}
           adminSeed={p.adminSeed}
-          phonePrompt={p.companion ? 'On the phone, tap “Scan pairing request” and scan this code. You can enable payments separately when setting up a wallet or joining a Safe.' : undefined}
+          phonePrompt={p.companion ? 'On your phone, tap “Scan pairing request” and scan this code. You can enable payments separately when setting up a wallet or joining a Safe.' : undefined}
           title={p.companion ? `Operation ${op.number}: pair the phone’s key in slot ${p.slot}` : auto ? '' : `Operation ${op.number}: slot ${p.slot} holds this browser’s key`}
           what={
             auto ? (

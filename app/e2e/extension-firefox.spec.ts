@@ -122,7 +122,6 @@ test.describe('the extension in Firefox', () => {
            const at = Number(await wl.attr('check-word-' + i, 'data-position'))
            document.querySelector('[data-testid="check-word-' + i + '"] [data-testid="check-choice"][value="' + words[at - 1] + '"]').click()
          }
-         await wl.click('check-submit')
          const signer = await wl.attr('owner-address', 'data-value', 60000)
          await wl.click('key-next')
          await wl.el('admin-in-browser', 120000)
