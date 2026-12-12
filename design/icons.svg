@@ -20,7 +20,8 @@
   </symbol>
 
   <!-- Navigation (extension): back to the screen before, in the screen bar's back control; the row chevron of a
-       row or a toggle that opens something (list rows that open, the switcher). -->
+       row or a toggle that opens something (list rows that open, the switcher). The disclosure's chevron is
+       nav-next turned down, drawn by CSS from the same outline (components.css, 18): change both together. -->
   <symbol id="nav-back" viewBox="0 0 24 24">
     <path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="3"/>
   </symbol>

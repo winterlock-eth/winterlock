@@ -4,6 +4,8 @@ This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
 http://scripts.sil.org/OFL
 
+alpenglow-mask.woff2, family Alpenglow Mask, is a Modified Version of DM Mono Regular (dm-mono-400.woff2): its number sign alone, mapped to the characters browsers draw in a password field. It is under this license too; the design system's tools/make-mask-font.py makes it.
+
 
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007

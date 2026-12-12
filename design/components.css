@@ -1125,6 +1125,16 @@
   visibility: visible;
 }
 
+/* A browser's logo before the label, in the label's colour, on a button that gets the extension
+   for that browser (12 Dec): one path from browser-logos/, never alone, aria-hidden.
+   <a class="btn btn--primary" href="…"><svg class="btn__icon" viewBox="0 0 24 24" aria-hidden="true"
+   focusable="false"><use href="../design/browser-logos/chrome.svg#chrome"/></svg>Get it for Chrome</a> */
+.btn__icon {
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+}
+
 /* ---- Button behaviour: the light pass (V-34), B-1 ------------------------------------------------
    Chosen on 10 Dec: one gesture on every button. On hover or keyboard focus one band
    of light crosses the button at the slant, once, linear. Pressed keeps the hover colour. While
@@ -1903,9 +1913,13 @@ select.input:focus {
 
 /* The turning mark (V-42) in a band of a side-panel screen, over the words it opens, as the
    welcome's opening on sky (12 Dec): half the band's width, at most --mark-panel, so it is 148 px in
-   Chrome's 320 px side panel and never grows past 160 px in a wider column.
+   Chrome's 320 px side panel and never grows past 160 px in a wider column. Its characters are
+   --mark-panel-char, 6 px, one size under the 7 px turn.js draws in a box that small, so more of
+   them fill it (12 Dec): 41 × 20 in the 148 px box, where 7 px gave 35 × 17. turn.js reads the
+   size from --turn-char; the site hero's mark sets none and keeps its own.
    <div class="hero-mark hero-mark--panel" data-v="V-42"></div> */
 .hero-mark--panel {
+  --turn-char: var(--mark-panel-char);
   width: min(50%, var(--mark-panel));
 }
 
@@ -3221,7 +3235,8 @@ select.input:focus {
 /* =============================================================================================
    18. Disclosure: a section that opens and closes, on the native <details>, so a keyboard, a
    screen reader and a page without JavaScript all work as they are. Ruled above and below on the
-   stratum, no box; a 44 px summary with + at its end, − while open. One disclosure after another
+   stratum, no box; a 44 px summary with a chevron at its end, pointing down while closed and up
+   while open (12 Dec; it was + and −). One disclosure after another
    shares a rule. The body is as wide as its column: add .prose to keep its text to the measure,
    leave it off for a table or two columns. A heading in the summary takes the summary's look.
    For a longer section only; a short explanation behind a tap is the reveal (23).
@@ -3268,29 +3283,32 @@ select.input:focus {
   color: inherit;
 }
 
-/* The sign is decoration: its alternative text is empty, so it isn't read with the summary. */
-.disclosure__summary::after {
-  content: "+";
-  content: "+" / "";
+/* The chevron (12 Dec, in place of + and −), drawn by CSS, so every disclosure has it with no
+   markup of its own: icons.svg's row chevron (nav-next, a stroke of 3 on the 24 px grid with
+   square-cut ends and a mitred corner) turned to point down, cut out of a --space-4 box and centred
+   in it, so it turns about its middle. Closed it points down; open it turns to point up, over
+   --duration on --ease, and at once with reduced motion. It fills with the summary's colour, so it
+   follows the text (the heading ink on hover), and keeps it in forced colours. Decoration: it has
+   no words. The link variant draws it after its words instead (.disclosure__link, below). */
+.disclosure__summary::after,
+.disclosure__link::after {
+  content: "";
   flex: none;
-  font-family: var(--font-display);
-  font-size: var(--text-h3);
-  font-weight: var(--weight-medium);
-  line-height: 1;
-  color: var(--text-muted);
+  width: var(--space-4);
+  height: var(--space-4);
+  background: currentColor;
+  clip-path: polygon(25.25% 28.79%, 50% 53.54%, 74.75% 28.79%, 83.59% 37.63%, 50% 71.21%, 16.41% 37.63%);
+  forced-color-adjust: none;
+  transition: transform var(--duration) var(--ease);
 }
 
-.disclosure[open] > .disclosure__summary::after {
-  content: "\2212";
-  content: "\2212" / "";
+.disclosure[open] > .disclosure__summary::after,
+.disclosure[open] > .disclosure__summary .disclosure__link::after {
+  transform: rotate(180deg);
 }
 
 .disclosure__summary:is(:hover, .is-hover) {
   background: var(--tint-hover);
-  color: var(--heading-color);
-}
-
-.disclosure__summary:is(:hover, .is-hover)::after {
   color: var(--heading-color);
 }
 
@@ -3302,14 +3320,14 @@ select.input:focus {
 }
 
 /* The link variant (12 Dec): a few more choices folded under a link that opens in place, as the
-   welcome's "More options" over its three admin-key choices. No rules and no + sign: the summary
-   reads as a link in the label size, semibold, as a link on its own line does (24), and one
-   underline runs under its words and the row chevron after them together. Open, the chevron
-   turns down and the choices show below; with reduced motion it turns at once. The summary stays
-   a 44 px target, as wide as its words.
+   welcome's "More options" over its three admin-key choices. No rules: the summary reads as a
+   link in the label size, semibold, as a link on its own line does (24), and one underline runs
+   under its words and the disclosure's chevron after them together, the chevron drawn by
+   .disclosure__link in place of the summary's. Closed it points down; open, it turns to point up
+   and the choices show below; with reduced motion it turns at once. The summary stays a 44 px
+   target, as wide as its words.
    <details class="disclosure disclosure--link">
-     <summary class="disclosure__summary"><span class="disclosure__link">More options<svg
-       class="disclosure__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span></summary>
+     <summary class="disclosure__summary"><span class="disclosure__link">More options</span></summary>
      <div class="disclosure__body">…</div>
    </details> */
 .disclosure--link {
@@ -3339,24 +3357,13 @@ select.input:focus {
   border-bottom: var(--rule-w) solid currentColor;
 }
 
-.disclosure__chevron {
-  display: block;
-  flex: none;
-  width: var(--space-4);
-  height: var(--space-4);
-  transition: transform var(--duration) var(--ease);
-}
-
-.disclosure--link[open] > .disclosure__summary .disclosure__chevron {
-  transform: rotate(90deg);
-}
-
 .disclosure--link > .disclosure__body {
   padding-block: var(--space-2) 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .disclosure__chevron {
+  .disclosure__summary::after,
+  .disclosure__link::after {
     transition: none;
   }
 }
