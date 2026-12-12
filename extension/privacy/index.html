@@ -98,25 +98,26 @@
           <h2 id="h-leaves">What leaves it, and to whom</h2>
           <p class="t-muted">Services see your IP address when contacted. Explorer and Safe links open only on click. The extension lists services and available switches in Settings under “Outside services”.</p>
           <ul class="ruled-list">
-            <li><b>Ethereum node (RPC).</b> Receives addresses and queries for balances, nonces, events and connected sites’ chain reads. Settings lists the RPC provider for each network and lets you choose another.
+            <li><b>An Ethereum node (RPC).</b> It receives addresses and queries for balances, nonces, events and connected sites’ chain reads. Settings lists the RPC provider for each network and lets you choose another.
               <p>ENS lookups where supported reveal addresses shown for transactions and messages. Balance simulations send the proposed transaction before approval. The node sees these even if you decline. Opening Settings sends each active chain endpoint a simulation capability check without your data. “Search the chain” in Find your Safes queries past blocks for your signer address.</p>
             </li>
-            <li class="stack stack--sm">
-              <p><b>The relayer</b> (by default relayer.offbearin.gs; Settings can name another).</p>
-              <b>What it does</b>
-              <ul class="ruled-list">
-                <li>It sets your signer up in your Safes, quotes its fee, and sends your Safe's transactions to the chain.</li>
-                <li>For that it receives your Safe and signer addresses, your signer's admin operations, the transactions you approve and their signatures, and it keeps them in its queue so that other signers can confirm, no one-time key signs twice, and a browser of yours can read your admin operations before it pairs.</li>
-                <li>The extension also asks it for your Safes' pending transactions when it reads their queues.</li>
-                <li>When you click "Ask the relayer" under Find your Safes, it gets your signer's address and answers with the Safes it knows for it.</li>
-              </ul>
-              <b>What it keeps</b>
-              <p>What is kept, and for how long, is said here for the default relayer; another relayer's operator decides that for theirs.</p>
-              <ul class="ruled-list">
-                <li>It keeps these records while the service runs, and its backups keep a copy for 14 days; most of its queue can be read by anyone, and what it sends is public on the chain.</li>
-                <li>The relayer uses your IP address only to limit how often one address may call it, in memory, and doesn't store it; the web server in front of it keeps no logs.</li>
-                <li>When the relayer or its node fails on a request, the relayer's log can hold the request's URL (which can name a Safe, a signer or a transaction), for about eight weeks. When the relayer itself fails, its operator gets an alert through Telegram, which can include the same URL.</li>
-              </ul>
+            <li><b>The relayer.</b> The default is relayer.offbearin.gs. You can choose another in Settings.
+              <div class="stack stack--sm">
+                <b>What it does</b>
+                <ul class="ruled-list">
+                  <li>It sets your signer up in your Safes, quotes its fee, and sends your Safe's transactions to the chain.</li>
+                  <li>For that it receives your Safe and signer addresses, your signer's admin operations, the transactions you approve and their signatures, and it keeps them in its queue so that other signers can confirm, no one-time key signs twice, and a browser of yours can read your admin operations before it pairs.</li>
+                  <li>The extension also asks it for your Safes' pending transactions when it reads their queues.</li>
+                  <li>When you click "Ask the relayer" under Find your Safes, it gets your signer's address and answers with the Safes it knows for it.</li>
+                </ul>
+                <b>What it keeps</b>
+                <p>What is kept, and for how long, is said here for the default relayer; another relayer's operator decides that for theirs.</p>
+                <ul class="ruled-list">
+                  <li>It keeps these records while the service runs, and its backups keep a copy for 14 days; most of its queue can be read by anyone, and what it sends is public on the chain.</li>
+                  <li>The relayer uses your IP address only to limit how often one address may call it, in memory, and doesn't store it; the web server in front of it keeps no logs.</li>
+                  <li>When the relayer or its node fails on a request, the relayer's log can hold the request's URL (which can name a Safe, a signer or a transaction), for about eight weeks. When the relayer itself fails, its operator gets an alert through Telegram, which can include the same URL.</li>
+                </ul>
+              </div>
             </li>
             <li><b>Safe’s Transaction Service</b> (api.safe.global, run by Safe). The extension reads pending transactions and shares signed proposals and confirmations for other signers in Safe’s app, after sending them to the relayer. These records are public.
               <p>Sharing applies when more than one signature is required. “Ask Safe’s service” in Find your Safes sends your signer address even if you never proposed or confirmed a transaction. Turning off this service in Settings stops both sides from seeing each other’s proposals and confirmations through it.</p>
