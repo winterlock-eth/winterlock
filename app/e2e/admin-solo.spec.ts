@@ -209,14 +209,14 @@ test.describe('AdminOwner: a Safe of one’s own where setups are free', () => {
     await useLocalRpc(page, baseURL!, chain.url)
     await useRelayer(page, baseURL!, relayer.url)
     // the welcome, for someone with nothing yet; More options opens in place: the phone, the
-    // board, then this browser
+    // board, then this browser (and after them, in a testnet build, the phone alone)
     await page.goto(`${baseURL}/#/`)
     await expect(tid(page, 'welcome')).toBeVisible()
     await expect(page.locator('.screen-bar__title')).toHaveText('Winterlock')
     await snap(page, 'free-welcome')
     await newWords(page, baseURL!, async (p, name) => {
       if (name === '1-choose') {
-        await expect(p.locator('[data-testid="welcome-more"] [data-testid="admin-choices"] button').last()).toHaveAttribute('data-testid', 'admin-browser')
+        await expect(p.locator('[data-testid="welcome-more"] [data-testid="admin-choices"] button:not([data-testid="companion-phone"])').last()).toHaveAttribute('data-testid', 'admin-browser')
         await expect(tid(p, 'admin-move-later')).toBeVisible()
         await snap(p, 'free-setup-choose')
       }

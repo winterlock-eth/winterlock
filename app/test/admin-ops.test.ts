@@ -39,7 +39,7 @@ import { earlierOps } from '../src/lib/admin'
 import { deleteEverything } from '../src/lib/vault'
 import { freshDb } from './helpers'
 import { Stopped, handInUnsent, keepEarlier } from '../src/lib/admin-apply'
-import { type Basis, type Hex, type OpRecord, dropAnswer, markCarried, openDb, ops, putOp } from '../src/lib/db'
+import { type Basis, type Hex, type OpRecord, type TreeRecord, dropAnswer, markCarried, openDb, ops, putOp, treeId, treesFor } from '../src/lib/db'
 
 const key = (n: number) => ({ verifier: '0x00000000000000000000000000000000000000f1' as Hex, key: `0x${n.toString(16).padStart(64, '0')}` as Hex })
 /** A plan without the owner it was planned on, which its own tests check. */
@@ -87,6 +87,35 @@ describe('the list of admin operations', () => {
     expect(list[0].replaced).toBeUndefined()
     // an answered record is never replaced, by an unanswered operation either
     await expect(putOp(db, set(1, 0xd))).rejects.toThrow(/already another operation/)
+  })
+
+  it('keeps only the public enrollment for the winning phone pairing, including after reload', async () => {
+    const factory = new IDBFactory()
+    const db = await openDb(factory)
+    const tree = (k: number): TreeRecord => {
+      const root = `0x${k.toString(16).padStart(48, '0')}` as Hex
+      return {
+        id: treeId(11155111, OTHER, root), chain: 11155111, safe: OTHER, owner: OWNER, device: 1,
+        generation: 1, start: 0, height: 10, root, phoneEnroll: '0x1234', createdAt: 1, relayerFirst: true,
+      }
+    }
+    const a = answer(set(1, 0xa))
+    const b = answer(set(1, 0xb))
+    for (const invalid of [{ salt: Z32 }, { cache: Z32 }, { owner: OTHER }, { start: 1 }, { generation: 2 }] as const) {
+      await expect(putOp(db, a, { ...tree(0xa), ...invalid })).rejects.toThrow()
+    }
+    expect(await ops(db, OWNER)).toHaveLength(0)
+    expect(await treesFor(db, 11155111, OTHER)).toHaveLength(0)
+    const [first, second] = await Promise.allSettled([putOp(db, a, tree(0xa)), putOp(db, b, tree(0xb))])
+    expect([first.status, second.status].sort()).toEqual(['fulfilled', 'rejected'])
+    const [winner, cert] = first.status === 'fulfilled' ? [a, tree(0xa)] : [b, tree(0xb)]
+    db.close()
+    const reopened = await openDb(factory)
+    expect((await ops(reopened, OWNER))[0].call).toBe(winner.call)
+    expect(await treesFor(reopened, 11155111, OTHER)).toMatchObject([cert])
+    await putOp(reopened, winner, cert)
+    expect(await treesFor(reopened, 11155111, OTHER)).toHaveLength(1)
+    reopened.close()
   })
 
   it('many tabs at once, over a few numbers: never two operations answered under one number', async () => {

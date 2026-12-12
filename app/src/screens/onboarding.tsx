@@ -9,7 +9,7 @@ import { prototypeLine } from '../lib/l2'
 import { isIOS, mayHoldKeys } from '../lib/platform'
 import { PRIVACY_PAGE } from '../lib/services'
 import { Addr, Chevron, Panel, Screen, Term, go } from '../ui'
-import { AdminDeviceChoices } from './setup'
+import { AdminDeviceChoices, COMPANION } from './setup'
 
 /** The last release with the earlier setup. */
 export const EARLIER_RELEASE = 'https://github.com/winterlock-eth/winterlock/releases/tag/extension-v0.1.0'
@@ -43,7 +43,7 @@ export function Welcome() {
           </span>
         </summary>
         <div class="disclosure__body">
-          <AdminDeviceChoices disabled={!can} onChoose={(d) => go(`/setup/device/${d}`)} />
+          <AdminDeviceChoices disabled={!can} onChoose={(d, companion) => go(`/setup/device/${companion ? COMPANION : d}`)} />
         </div>
       </details>
       <p class="t-small">

@@ -25,6 +25,9 @@
 //!   ADMIN_SEED=<new words' seed> PHONE_LOG=… phone finish   the new words of the pending move typed:
 //!                                                  the log's key from here on
 //!   ADMIN_SEED=… PHONE_LOG=… phone abandon            the pending move given up
+#[path = "phone/companion.rs"]
+mod companion;
+
 use std::io::{Read, Write};
 
 use winterlock_admin::{LogKind, Logged, Verdict, log_new, log_text, logged_answer, logged_request, read_log_file, read_request};
@@ -34,12 +37,17 @@ use winterlock_core::{admin, hex};
 /// The log, as the app reads it: damaged, the phone signs nothing (exit 4).
 fn log() -> Option<(std::path::PathBuf, Vec<Logged>)> {
     let path = std::path::PathBuf::from(std::env::var_os("PHONE_LOG")?);
+    let logged = read_log(&path);
+    Some((path, logged))
+}
+
+fn read_log(path: &std::path::Path) -> Vec<Logged> {
     // a write that didn't finish left its file: deleted, never read (a signature is outside memory
     // only in the log)
     let _ = std::fs::remove_file(path.with_extension("log.new"));
-    let text = std::fs::read(&path).ok().map(|b| String::from_utf8_lossy(&b).into_owned());
-    match read_log_file(text, started(&path).exists()) {
-        Ok(l) => Some((path, l)),
+    let text = std::fs::read(path).ok().map(|b| String::from_utf8_lossy(&b).into_owned());
+    match read_log_file(text, started(path).exists()) {
+        Ok(l) => l,
         Err(e) => {
             eprintln!("{e}");
             std::process::exit(4)
@@ -111,6 +119,36 @@ fn new_seed() -> [u8; 16] {
         .expect("NEW_SEED: 32 hex characters, for a move to new words")
 }
 
+/// The same durable admin approval for standalone and combined pairing.
+fn logged_sign(
+    path: &std::path::Path,
+    logged: Vec<Logged>,
+    seed: &[u8; 16],
+    text: &str,
+    new_seed: Option<[u8; 16]>,
+) -> Result<Vec<u8>, String> {
+    let k = winterlock_admin::AdminKey::from_seed(seed.to_vec()).unwrap();
+    let r = read_request(text.trim().to_string()).map_err(|e| e.to_string())?;
+    match k.verdict(logged.clone(), r.clone()).map_err(|e| e.to_string())? {
+        Verdict::Sign => {}
+        Verdict::ShowAgain { rec } => return Ok(logged_answer(rec).unwrap().bytes()),
+        Verdict::Refused { rec: Some(c), .. } => {
+            return Err(format!("under number {} this phone signed another operation for {}: {}", c.number, c.owner, what(&c)));
+        }
+        Verdict::Refused { why, rec: None } => return Err(why),
+    }
+    prepare(path);
+    let new_key = new_seed.map(|s| winterlock_admin::AdminKey::from_seed(s.to_vec()).unwrap());
+    let signed = k.sign(r.clone(), new_key).map_err(|e| e.to_string())?;
+    let new = log_new(logged.clone(), k.log_records(logged.clone(), r.clone(), signed.clone()).unwrap());
+    if !new.is_empty() {
+        replace_log(path, [logged, new].concat());
+    }
+    // Read back as the app does before releasing either signature.
+    assert!(k.recorded(read_log(path), r, signed.clone()).unwrap(), "the log holds the answer");
+    Ok(signed.bytes())
+}
+
 fn main() {
     let seed: [u8; 16] = std::env::var("ADMIN_SEED")
         .ok()
@@ -118,6 +156,12 @@ fn main() {
         .expect("ADMIN_SEED: 32 hex characters");
     let key = admin::admin_key(&seed).expect("the admin key");
     match std::env::args().nth(1).as_deref() {
+        Some(cmd @ ("cold-setup" | "cold-sign" | "cold-pair")) => {
+            if let Err(e) = companion::run(cmd, admin::admin_key_info(&key).unwrap(), &seed) {
+                eprintln!("refused: {e}");
+                std::process::exit(3);
+            }
+        }
         Some("setup") => {
             let info = admin::admin_key_info(&key).unwrap();
             println!("{}", ur::ur::encode(&info.to_cbor(), &ur::Type::Custom(KEY_TYPE)).to_uppercase());
@@ -134,31 +178,13 @@ fn main() {
                 let new_key = new_seed.map(|s| admin::admin_key(&s).expect("the new words' key"));
                 return print_answer(&admin::sign(&key, &req, new_key.as_ref()).expect("signed").to_cbor());
             };
-            let k = winterlock_admin::AdminKey::from_seed(seed.to_vec()).unwrap();
-            let r = read_request(text.trim().to_string()).unwrap();
-            match k.verdict(logged.clone(), r.clone()).unwrap() {
-                Verdict::Sign => {}
-                Verdict::ShowAgain { rec } => return print_answer(&logged_answer(rec).unwrap().bytes()),
-                Verdict::Refused { rec: Some(c), .. } => {
-                    eprintln!("refused: under number {} this phone signed another operation for {}: {}", c.number, c.owner, what(&c));
-                    std::process::exit(3);
-                }
-                Verdict::Refused { why, rec: None } => {
+            match logged_sign(&path, logged, &seed, &text, new_seed) {
+                Ok(bytes) => print_answer(&bytes),
+                Err(why) => {
                     eprintln!("refused: {why}");
-                    std::process::exit(3);
+                    std::process::exit(3)
                 }
             }
-            prepare(&path);
-            let new_key = new_seed.map(|s| winterlock_admin::AdminKey::from_seed(s.to_vec()).unwrap());
-            let signed = k.sign(r.clone(), new_key).expect("signed");
-            let new = log_new(logged.clone(), k.log_records(logged.clone(), r.clone(), signed.clone()).unwrap());
-            if !new.is_empty() {
-                replace_log(&path, [logged, new].concat());
-            }
-            // read back as the app does before it shows the answer: the rules sign it as the log is
-            let (_, back) = log().unwrap();
-            assert!(k.recorded(back, r, signed.clone()).unwrap(), "the log holds the answer");
-            print_answer(&signed.bytes());
         }
         Some("signed") => {
             for r in log().expect("PHONE_LOG").1 {
@@ -189,7 +215,7 @@ fn main() {
             }
         }
         _ => {
-            eprintln!("phone setup | phone sign | phone signed | phone again <number> [owner] | phone finish | phone abandon");
+            eprintln!("phone setup | phone sign | phone cold-setup | phone cold-pair | phone cold-sign | phone signed | phone again <number> [owner] | phone finish | phone abandon");
             std::process::exit(2);
         }
     }

@@ -23,7 +23,7 @@ export default defineConfig({
   fullyParallel: false,
   projects: [
     // the extension's test runs its own browser: playwright.extension.config.ts
-    { name: 'local', testIgnore: [/extension(-dapp|-walletconnect|-firefox)?\.spec\.ts$/, /-live\.spec\.ts$/] },
+    { name: 'local', testIgnore: [/extension(-dapp|-walletconnect|-firefox|-companion)?\.spec\.ts$/, /-live\.spec\.ts$/] },
     // the live runs on Sepolia, one at a time: they pay from one funding key and share E2E_DIR
     { name: 'live', testMatch: /-live\.spec\.ts$/, workers: 1 },
   ],

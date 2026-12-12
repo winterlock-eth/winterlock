@@ -54,17 +54,15 @@ export interface KeyRef {
  * without an offline device; anything that controls the browser then controls the owner). */
 export type AdminDevice = 'phone' | 'board' | 'browser'
 
-/** Where the key that signs the Safe's transactions lives. Today only 'browser': this record holds
- * it (seed, publicKey, keptLeaves, slot). Later a board or phone too, with the extension as their
- * companion holding no key (cold/cold): not built yet. */
+/** Offline phone companions store only the public key. Board signing remains reserved. */
 export type TxDevice = 'browser' | 'board' | 'phone'
 
 /** Where this owner's transaction key lives: a record from before the field is this browser. */
 export const txDeviceOf = (d: Pick<AdminDeviceRecord, 'txDevice'>): TxDevice => d.txDevice ?? 'browser'
 
 /** This browser's device key under an AdminOwner: the admin key (12 words) is on the admin device,
- * or here; this browser holds a device key, in one of the owner's slots. Three setups follow:
- * hot/hot (both keys in the browser), hot/cold (the admin key on a board or phone) and, later,
+ * or here. The slot holds the transaction public key. Three setups follow:
+ * hot/hot (both keys in the browser), hot/cold (the admin key on a board or phone) and
  * cold/cold (`txDevice` a board or phone too). */
 export interface AdminDeviceRecord {
   id: 'this'
@@ -80,9 +78,9 @@ export interface AdminDeviceRecord {
   adminSeed?: Hex
   /** the 12 words were moved here from elsewhere: this browser knows nothing they signed before */
   wordsMovedIn?: boolean
-  seed: Hex
+  seed?: Hex
   publicKey: Hex
-  keptLeaves: Hex
+  keptLeaves?: Hex
   /** the slot this device's key is in, and the operation that set it there */
   slot: number
   setting: number
@@ -158,9 +156,11 @@ export interface TreeRecord {
   generation: number
   start: number
   height: number
-  salt: Hex
+  salt?: Hex
   root: Hex
-  cache: Hex
+  cache?: Hex
+  /** Public signed enrollment, kept atomically with a phone tree for retries. */
+  phoneEnroll?: Hex
   createdAt: number
   enrolTx?: Hex
   /** made under the rule that each of its signatures goes out only once the relayer's queue has
@@ -378,10 +378,17 @@ export async function ops(db: IDBDatabase, owner: string): Promise<OpRecord[]> {
  * one readwrite transaction: IndexedDB runs those on one store one after another, so of two tabs'
  * answers under one number one is kept and the other refused (formal/keylog/Keylog/Admin.lean,
  * `answered_one`, its key being the owner and the number). */
-export async function putOp(db: IDBDatabase, rec: OpRecord): Promise<void> {
+export async function putOp(db: IDBDatabase, rec: OpRecord, firstTree?: TreeRecord): Promise<void> {
   if (!/^0x[0-9a-f]{40}$/i.test(rec.owner)) throw new Error('an admin operation is kept with its signer')
   rec = { ...rec, owner: rec.owner.toLowerCase() }
-  const t = db.transaction('ops', 'readwrite', STRICT)
+  // A reload can resume an answered pairing immediately. Keep its verified public certificate
+  // in the same commit, before handing anything to the relayer. Never store phone secrets.
+  if (firstTree && (
+    !rec.call || rec.op.kind !== 'set' || rec.op.was || rec.number !== 1 || rec.op.slot !== 1 ||
+    firstTree.owner.toLowerCase() !== rec.owner || firstTree.generation !== rec.number || firstTree.device !== rec.op.slot ||
+    firstTree.start !== 0 || !firstTree.phoneEnroll || firstTree.salt || firstTree.sealed || firstTree.cache
+  )) throw new Error('The initial signing keys do not belong to this phone pairing.')
+  const t = db.transaction(firstTree ? ['ops', 'trees'] : 'ops', 'readwrite', STRICT)
   const s = t.objectStore('ops')
   const fin = done(t)
   let refused: Error | undefined
@@ -395,6 +402,8 @@ export async function putOp(db: IDBDatabase, rec: OpRecord): Promise<void> {
       t.abort()
       return
     }
+    // The same pairing may have been answered separately in a second tab.
+    if (firstTree) t.objectStore('trees').put({ ...firstTree, safeLower: firstTree.safe.toLowerCase() })
     // the same operation answered already: the record stays as it is
     if (had?.call) return
     const { replaced: _, carried: _c, ...out } = rec
@@ -405,7 +414,7 @@ export async function putOp(db: IDBDatabase, rec: OpRecord): Promise<void> {
       const replaced = earlier.filter((r) => !seen.has(JSON.stringify(r.op)) && !!seen.add(JSON.stringify(r.op)))
       if (replaced.length) Object.assign(out, { replaced })
     }
-    s.put(out).onerror = (e) => e.preventDefault()
+    s.put(out)
   }
   try {
     await fin

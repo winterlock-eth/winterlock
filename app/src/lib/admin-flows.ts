@@ -34,13 +34,15 @@ import {
   refusePaymentToOwner,
   safeTxHash,
 } from './flows'
+import type { MessageView } from './dapp-ext'
+import { phoneMessage, phoneSign, requireCompanion } from './companion'
 import { Refused, recordStatelessThen, recordThenSign } from './keylog'
 import { type Quote, type RelayedView, type RelayerTerms, type SafeTxJson, askQuote, chainOffer, handIn, relayedStatus, relayerTerms, relayerUrl } from './relayer'
 import { amountAttrs } from './amounts'
 import { ERC20_ABI, SAFE_ABI, type SafeTx, batchCalls, contractSignature, encodeForCore, fmtFee, fromService, mostPaid, pack, parseSignature, signatureDevice } from './safe'
 import { postConfirmation, postProposal, type Queues, queuesFor, roomAt, transaction, withData } from './queues'
 import { chainById } from './chains'
-import { askToJoin, setupUnderWay, untilJoined } from './admin-join'
+import { askToJoin, hasPhoneEnrollment, setupUnderWay, untilJoined } from './admin-join'
 import { factoryProblem, isSoloSafe } from './solo'
 import { sources, staleLogCheck } from './stale'
 import { refuseTakeover } from './takeover'
@@ -102,6 +104,8 @@ export interface AdminSafeView {
   capacity: number
   /** the member's own Safe, not deployed on this chain yet: its first transfer creates it */
   toCreate?: boolean
+  /** The phone has already approved the initial keys. They still need to go on-chain. */
+  phonePrepared?: boolean
   /** the Safe's ETH, in wei */
   balance: bigint
 }
@@ -115,7 +119,8 @@ export async function adminSafeView(env: Env, dev: AdminDeviceRecord, chainId: n
   if ((!code || code === '0x') && isSoloSafe(safe, getAddress(dev.owner))) {
     // its parameters are known: one owner, this member's, threshold 1
     const state = { nonce: 0, threshold: 1, owners: [getAddress(dev.owner)], version: '1.4.1' }
-    return { state, isOwner: true, problem: await factoryProblem(ctx), tree: null, left: 0, capacity: 0, toCreate: true, balance }
+    const phonePrepared = await hasPhoneEnrollment(env.db, dev, chainId, safe)
+    return { state, isOwner: true, problem: await factoryProblem(ctx), tree: null, left: 0, capacity: 0, toCreate: true, phonePrepared, balance }
   }
   const state = await safeState(ctx, safe, block)
   const isOwner = isOwnerOf(state.owners, dev.owner)
@@ -140,7 +145,7 @@ interface Prepared {
  * the chain in place of a device's, then the stale-log check. */
 async function adminPrepare(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, tx: SafeTx, step: Step, expect?: Hex): Promise<Prepared> {
   const where = txDeviceOf(dev)
-  if (where !== 'browser') throw new Refused(`This signer’s transaction key is on its ${where}: this version of the extension signs only with a key in the browser.`)
+  if (where !== 'browser') requireCompanion(dev)
   const ctx = await ctxFor(env.db, chainId)
   step('Checking the Safe and this browser’s key')
   const block = await ctx.client.getBlockNumber({ cacheTime: 0 })
@@ -178,8 +183,11 @@ async function adminPrepare(env: Env, dev: AdminDeviceRecord, chainId: number, s
 
 /** Signs a prepared transaction with a one-time key of the tree, recorded first. */
 async function adminSign(env: Env, dev: AdminDeviceRecord, p: Prepared, tx: SafeTx, step: Step): Promise<{ data: Uint8Array; slot: number; signature: Hex }> {
-  step('Recording the one-time key’s use, then signing')
-  const s = await recordThenSign(env.db, env.core, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash)
+  const phone = txDeviceOf(dev) !== 'browser'
+  step(phone ? 'Waiting for the offline phone’s signature' : 'Recording the one-time key’s use, then signing')
+  const s = phone
+    ? await phoneSign(env, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash)
+    : await recordThenSign(env.db, env.core, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash)
   step('Your Winterlock signer contract checks the signature')
   if (!(await isValidSignature(p.ctx, getAddress(dev.owner), p.hash, s.data))) throw new Error('Your Winterlock signer contract refuses the signature (isValidSignature): not sending it.')
   return { ...s, signature: contractSignature(getAddress(dev.owner), s.data) }
@@ -478,10 +486,13 @@ export async function safeAccepts(ctx: Ctx, safe: Address, hash: Hex, signature:
  * stateless key's signature counts against its budget, so it is recorded first (`what`: what it
  * was for, in the record); the Safe itself must accept it before it is given out.
  */
-export async function adminSignMessage(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, hash: Hex, what: string, step: Step): Promise<Hex> {
+export async function adminSignMessage(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, hash: Hex, what: string, step: Step, review?: { site: string; view: MessageView }): Promise<Hex> {
+  const { seed, keptLeaves } = dev
+  const phone = txDeviceOf(dev) !== 'browser'
+  if (phone) requireCompanion(dev)
   const ctx = await ctxFor(env.db, chainId)
   const name = chainById(chainId).name
-  step('Checking the Safe and this browser’s key')
+  step(phone ? 'Checking the Safe and the offline phone’s key' : 'Checking the Safe and this browser’s key')
   const block = await ctx.client.getBlockNumber({ cacheTime: 0 })
   const code = await ctx.client.getCode({ address: safe, blockNumber: block })
   if (!code || code === '0x') {
@@ -500,17 +511,25 @@ export async function adminSignMessage(env: Env, dev: AdminDeviceRecord, chainId
   if (state.threshold !== 1) throw new Refused(`This Safe needs ${state.threshold} signers’ signatures for a message: Winterlock signs messages for 1-of-1 Safes only, for now.`)
   const problem = await chainProblem(env, dev, ctx, block)
   if (problem) throw new Refused(problem)
-  step('Recording the signature, then signing')
-  const at = { chain: chainId, owner: hexToBytes(dev.owner), safe: hexToBytes(safe), slot: dev.slot, setting: dev.setting, message: hexToBytes(hash) }
-  const digest = await env.core.call<Uint8Array>('adminMessageDigest', at)
-  const data = await recordStatelessThen(
-    env.db,
-    env.core,
-    dev,
-    digest,
-    { kind: 'message', chain: chainId, detail: `${getAddress(safe)} slot ${dev.slot} setting ${dev.setting} ${what} ${hash}` },
-    (records) => env.core.call<Uint8Array>('adminSignMessage', { seed: hexToBytes(dev.seed), keptLeaves: hexToBytes(dev.keptLeaves), publicKey: hexToBytes(dev.publicKey), ...at, records }),
-  )
+  let data: Uint8Array
+  if (phone) {
+    if (!review) throw new Refused('The phone needs the complete message to review.')
+    step('Review and sign the message on the offline phone')
+    data = await phoneMessage(env, dev, chainId, safe, hash, review.site, review.view)
+  } else {
+    if (!seed || !keptLeaves) throw new Refused('This browser has no signing key.')
+    step('Recording the signature, then signing')
+    const at = { chain: chainId, owner: hexToBytes(dev.owner), safe: hexToBytes(safe), slot: dev.slot, setting: dev.setting, message: hexToBytes(hash) }
+    const digest = await env.core.call<Uint8Array>('adminMessageDigest', at)
+    data = await recordStatelessThen(
+      env.db,
+      env.core,
+      dev,
+      digest,
+      { kind: 'message', chain: chainId, detail: `${getAddress(safe)} slot ${dev.slot} setting ${dev.setting} ${what} ${hash}` },
+      (records) => env.core.call<Uint8Array>('adminSignMessage', { seed: hexToBytes(seed), keptLeaves: hexToBytes(keptLeaves), publicKey: hexToBytes(dev.publicKey), ...at, records }),
+    )
+  }
   const signature = pack([{ owner: getAddress(dev.owner), data, contract: true }])
   const it = isSoloSafe(safe, getAddress(dev.owner)) ? 'Your wallet' : 'This Safe'
   step(TEXTS.checksSignature(it))

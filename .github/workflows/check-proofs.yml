@@ -20,6 +20,9 @@ on:
       - "contracts/src/WotsVerifierD6.sol"
       - "contracts/src/LeanSphincsFVerifier.sol"
       - "contracts/src/safe/AdminOwner.sol"
+      - "contracts/script/CheckSignerProxy.s.sol"
+      - "contracts/script/DeployAdminOwner.s.sol"
+      - "contracts/script/Create2Deployment.sol"
       - "contracts/foundry.toml"
       # the Rust sources formal/device is translated from (Device/SOURCES.sha256)
       - "device/Cargo.toml"

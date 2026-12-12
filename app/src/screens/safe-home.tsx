@@ -37,10 +37,12 @@ const TEXTS = {
    * and the tips of its line */
   toCreate: (chain: string) => `Your wallet isn’t on ${chain} yet`,
   receivesNow: (chain: string) => `Its address is fixed already, so it can receive ETH and tokens on ${chain} now. Your Winterlock signer is its only signer.`,
-  createFree: (chain: string, grant: string | null) =>
-    `On ${chain} the relayer creates your wallet, your Winterlock signer on it and this browser’s keys, in one transaction at its own cost, which your wallet never pays back.${grant ? ` It also gives your wallet ${grant} test USDC to start, once for each signer, while its supply lasts: enough for a few transactions and their fees.` : ''}`,
-  createsOnFirst:
-    'The relayer creates your wallet, sets up your Winterlock signer on it and enrols this browser’s keys, in one transaction at its own cost. That first transfer pays it back. It needs at least 0.001 ETH for that.',
+  createFree: (chain: string, grant: string | null, keys: string) =>
+    `On ${chain} the relayer creates your wallet, your Winterlock signer on it and ${keys}, in one transaction at its own cost, which your wallet never pays back.${grant ? ` It also gives your wallet ${grant} test USDC to start, once for each signer, while its supply lasts: enough for a few transactions and their fees.` : ''}`,
+  createsOnFirst: (keys: string) =>
+    `The relayer creates your wallet, sets up your Winterlock signer on it and enrols ${keys}, in one transaction at its own cost. That first transfer pays it back. It needs at least 0.001 ETH for that.`,
+  /** data-testid="phone-prepared": the phone approved the wallet's first keys when it was paired */
+  phonePrepared: 'Your phone has already approved the payment keys for this wallet. You’ll use it again to sign your transfer.',
   /** data-testid="not-owner": how a signer of the Safe adds the member's Winterlock signer */
   addHow: (safeApp: boolean) =>
     `One of its current signers adds your Winterlock signer’s address: in their Winterlock extension, under the Safe’s Signers and threshold${safeApp ? ', or in Safe’s app under Settings, Setup, choosing the threshold the team agrees on' : ''}. The signers sign and execute that change as usual.`,
@@ -230,6 +232,8 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
     </p>
   )
   const relayerAway = away.some((a) => a.source === 'relayer')
+  // whose keys the relayer enrols when it creates the member's wallet
+  const keysOf = admin.txDevice === 'phone' ? 'the phone’s keys' : 'this browser’s keys'
   // #88: the entries this browser hides, while the app still judges them broken or forged; the list
   // waits for the kept hashes, so that a hidden entry doesn't flash up
   const split = items && hidden ? splitHidden(items, hidden) : null
@@ -357,6 +361,11 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
       {aview?.toCreate && (
         <Panel title={TEXTS.toCreate(c.name)} tone={aview.problem ? 'danger' : 'plain'} testid="to-create">
+          {aview.phonePrepared && !aview.problem && (
+            <p class="okline" data-testid="phone-prepared">
+              {TEXTS.phonePrepared}
+            </p>
+          )}
           {aview.problem ? (
             <p class="error" data-testid="chain-problem">
               {aview.problem}
@@ -365,7 +374,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
             <>
               <p data-testid="create-free">
                 <Term tip={TEXTS.receivesNow(c.name)}>It can receive now.</Term> The relayer creates it{' '}
-                <Term tip={TEXTS.createFree(c.name, offer.grantUsdc ? fmtBalance(offer.grantUsdc, 6) : null)}>for free</Term>.
+                <Term tip={TEXTS.createFree(c.name, offer.grantUsdc ? fmtBalance(offer.grantUsdc, 6) : null, keysOf)}>for free</Term>.
               </p>
               <ErrorLine error={create.error} />
               {create.busy ? (
@@ -378,7 +387,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
             </>
           ) : (
             <p>
-              <Term tip={TEXTS.receivesNow(c.name)}>It can receive now.</Term> <Term tip={TEXTS.createsOnFirst}>Your first transfer creates it.</Term>
+              <Term tip={TEXTS.receivesNow(c.name)}>It can receive now.</Term> <Term tip={TEXTS.createsOnFirst(keysOf)}>Your first transfer creates it.</Term>
             </p>
           )}
           <L2Short chain={c} whose="wallet" />

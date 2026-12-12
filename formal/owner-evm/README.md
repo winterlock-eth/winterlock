@@ -36,6 +36,36 @@ model's state (`stateOf`). Then, given `Sound`, one of two things holds:
 
 A call with any other selector does not succeed (`selector_cases`).
 
+## The signer proxy and its creation code
+
+`OwnerEvm.Proxy` checks the opcodes at their actual offsets in Jaune, using Blanc's instruction lemmas on
+the same four forks as the implementation. There is no separate lift certificate for these two short programs.
+
+- **Creation.** `ProxyCreation.lean` proves `install` for any 20-byte verifier address and 32-byte key. Start at
+  a nonstatic, zero-value creation message with the 128-byte `creation (adminWord verifier) key` as its code
+  and at least `deployGas` available. `constructor_run` executes both SSTOREs, CODECOPY and RETURN. After
+  Jaune's code-deposit settlement the target has exactly the 45 bytes of `runtime` and initially empty
+  storage with slot 0 set to the verifier followed by 12 zero bytes (`adminWord_bytes`) and slot 1 to the key.
+  The gas bound includes 42 gas for the fixed steps, both state-dependent SSTORE prices and 9,000 for deposit.
+- **Forwarding.** `ProxyRuntime.lean` and `Proxy.lean` prove `spawn`, `child_context` and `forward`. Start at
+  the runtime with an empty stack, memory and return buffer, no error, depth for a child and the proved
+  AdminOwner bytes at `0xE84aFA7209adE375D34b3BC64c03158Cf3e71eA8`. The proxy copies the whole calldata
+  and delegates once at pc 31. The resulting frame uses the proxy's storage context, caller, value and
+  static flag. The access charge and 63/64 gas rule determine the child's gas. Given a clean return or
+  REVERT from **that frame**, the proxy relays its exact output and status, keeping the child's state on
+  success and restoring the original state on revert. Gas at the call and input and output lengths must
+  fit an EVM word. The caller must afford the prefix, access and suffix including both memory copies
+  (`beforeCost`, `access`, `afterCost`). The suffix can use gas returned by the child.
+- **Connection to the owner.** `OwnerEvm.Proxy.refines` applies `OwnerEvm.refines` to a clean child execution
+  under `Sound` at that child. It yields the corresponding step or query for the proxy's own storage and output.
+  This is a forward theorem. It does not assert that a particular child call will complete, or describe
+  exceptional halts, depth exhaustion or out-of-gas paths.
+- **Deployment cross-check.** `./check-proofs.py bytes` runs `contracts/script/CheckSignerProxy.s.sol` locally.
+  It calls the production `AdminOwnerDeployment.initCode` with the predicted implementation and verifier
+  addresses and one key with distinct bytes. `matchesDeployment` ties the resulting 128-byte test vector to
+  the same definitions used by `install`. This comparison tests the Solidity encoder on one input. The Lean
+  proof of the parameterized creation code covers every verifier and key.
+
 ## A correctly signed call succeeds
 
 The converse, liveness, for every call that passes the code's checks. Those are stricter than the model: a tree's
@@ -129,12 +159,12 @@ All theorems depend only on Lean's three standard axioms (`propext`, `Classical.
 - **Liveness rests on the callee's answer.** That the called contract answers (`Runs`) is an assumption here, not
   joined to the verifiers' own liveness theorems (issue #48). Gas is a sufficient amount for each call, not the
   least, and nothing is proved about a call with less.
-- The proxy: the ERC-1167 bytes that forward to these, and the creation code that stores the first admin key,
-  are outside the proof.
+- CREATE2 address derivation, the external deployer, agreement of all encoders for every input and the actual
+  code at individual proxy addresses. The creation theorem starts at the creation message.
 - Logs (the events) are not described.
 - **One call at a time.** That the model's properties hold for the owner's storage over time is a step outside
-  Lean: it also needs the proxy to start each owner as the model does and to pass every call to these bytes,
-  `Sound` at every call with the same model world, and that nothing else changes this storage.
+  Lean. It needs the creation and forwarding premises whenever they apply, `Sound` at every call with the same
+  model world, and assurance that nothing else changes this storage.
 - The verifiers: what they accept is the assumption `Sound`, not a theorem here. `../joint` derives it from the
   verifiers' proofs (`../wots-evm`, `../lsf-evm`).
 - Hashing is the EVM model's keccak256. That it has no collisions is not proved; `digest_collision` says what
