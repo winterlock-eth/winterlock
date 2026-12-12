@@ -55,6 +55,7 @@ export class LocalChain {
   private proc: ChildProcess | undefined
   url = ''
   deployed!: Deployed
+  private chainId = 11155111
 
   async start() {
     const port = await freePort()
@@ -81,11 +82,13 @@ export class LocalChain {
    * Safe v1.4.1's canonical release among them. `rpc` is E2E_FORK_URL: `state` (the default,
    * playwright.config.ts) loads the saved state (sepolia-state.ts), without the network; an RPC URL
    * forks Sepolia there at its latest block. Spends nothing on Sepolia. */
-  async fork(rpc: string) {
+  async fork(rpc: string, chainId: 11155111 | 421614 = 11155111) {
+    if (rpc !== 'state' && chainId !== 11155111) throw new Error('only the offline fixture supports a second chain id')
+    this.chainId = chainId
     const port = await freePort()
     this.url = `http://127.0.0.1:${port}`
     const saved = rpc === 'state'
-    const args = saved ? ['--load-state', await ensureState(), ...anvilArgs()] : ['--fork-url', rpc, '--hardfork', 'osaka', '--silent']
+    const args = saved ? ['--load-state', await ensureState(), ...anvilArgs(chainId)] : ['--fork-url', rpc, '--hardfork', 'osaka', '--silent']
     this.proc = spawn(ANVIL, ['--port', String(port), ...args], { stdio: 'ignore' })
     for (let i = 0; ; i++) {
       try {
@@ -124,7 +127,7 @@ export class LocalChain {
     return createWalletClient({
       account: privateKeyToAccount(ANVIL_KEY),
       transport: http(url),
-      chain: { id: 11155111, name: 'anvil', nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [url] } } },
+      chain: { id: this.chainId, name: 'anvil', nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [url] } } },
     })
   }
 

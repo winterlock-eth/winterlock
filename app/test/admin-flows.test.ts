@@ -10,7 +10,7 @@
 
 import { type Hex, decodeFunctionData, getAddress, hexToBytes, parseAbi, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { adminConfirm, adminProposeTx, adminReject, quoteTransfer } from '../src/lib/admin-flows'
+import { adminSafeView, adminConfirm, adminProposeTx, adminReject, quoteTransfer } from '../src/lib/admin-flows'
 import { putSetting, putTree } from '../src/lib/db'
 import { collect } from '../src/lib/flows'
 import { Refused } from '../src/lib/keylog'
@@ -167,6 +167,17 @@ describe('adminConfirm', () => {
         }
       })
       await refusedBeforeSigning(w, () => adminConfirm(w.env, w.dev, w.chain.id, w.address, h, w.step), /^The Safe computes 0x0909.* for these fields, not 0x[0-9a-f]{64}: refusing\.$/)
+    })
+
+    it('identifies the phone key correctly when a chain lags or the slot is cleared', async () => {
+      const w = await adminWorld()
+      const phone = { ...w.dev, txDevice: 'phone' as const }
+      const view = () => adminSafeView(w.env, phone, w.chain.id, w.address)
+      w.owner.counter--
+      expect((await view()).problem).toContain('signing with your phone')
+      w.owner.counter++
+      w.owner.slots[phone.slot] = null
+      expect((await view()).problem).toContain('no longer holds your phone’s key')
     })
 
     it('the chain, the signer and its tree as this browser expects them, or nothing is signed', async () => {

@@ -70,16 +70,17 @@ export async function chainProblem(env: Env, dev: AdminDeviceRecord, ctx: Ctx, b
 async function chainCheck(env: Env, dev: AdminDeviceRecord, ctx: Ctx, block?: bigint): Promise<{ problem: string | null; behind: boolean }> {
   const st = await readOwner(ctx, env.core, getAddress(dev.owner), block)
   const name = ctx.chain.name
+  const phone = txDeviceOf(dev) === 'phone'
   if (!st.exists) return { problem: `Your Winterlock signer isn’t on ${name} yet: join a Safe there first.`, behind: true }
   const known = Math.max(dev.setting, ...(await ops(env.db, dev.owner)).filter((o) => o.call).map((o) => o.number))
   if (st.counter < known)
     return {
-      problem: `${name} has applied ${st.counter} of the ${known} admin operations this browser knows. It signs nothing on ${name} until the chain has applied all of them: one of them may take a key out.`,
+      problem: `${name} has applied ${st.counter} of the ${known} admin operations this browser knows. Wait until ${name} has applied them all before signing with ${phone ? 'your phone' : 'this browser'}. One of them may remove a key.`,
       behind: true,
     }
   const slot = st.slots[dev.slot]
   if (!slot || slot.setting !== dev.setting || slot.key.key.toLowerCase() !== dev.publicKey.toLowerCase())
-    return { problem: `Slot ${dev.slot} of your Winterlock signer no longer holds this browser’s key on ${name}: an admin operation took it out. This browser signs nothing more there.`, behind: false }
+    return { problem: `Slot ${dev.slot} of your Winterlock signer no longer holds ${phone ? 'your phone' : 'this browser'}’s key on ${name}. Signing with this key is no longer possible there.`, behind: false }
   return { problem: null, behind: false }
 }
 
@@ -96,8 +97,10 @@ export interface AdminSafeView {
   isOwner: boolean
   /** why this browser can't sign on this chain, if it can't */
   problem: string | null
-  /** the problem is only admin operations the chain hasn't applied: joining the Safe sends them */
+  /** The chain hasn't applied every known admin operation. */
   behind?: boolean
+  /** Joining again would only report the existing tree. Send the operations separately. */
+  catchUpOnly?: boolean
   tree: TreeRecord | null
   /** the nonces the tree has left from the Safe's nonce on, and how many it covers */
   left: number
@@ -125,10 +128,11 @@ export async function adminSafeView(env: Env, dev: AdminDeviceRecord, chainId: n
   const state = await safeState(ctx, safe, block)
   const isOwner = isOwnerOf(state.owners, dev.owner)
   const { problem, behind } = isOwner ? await chainCheck(env, dev, ctx, block) : { problem: null, behind: false }
-  const tree = isOwner && !problem ? await adminTree(env, dev, ctx, safe, block) : null
+  const enrolled = isOwner && (!problem || behind) ? await adminTree(env, dev, ctx, safe, block) : null
+  const tree = problem ? null : enrolled
   const capacity = tree ? 2 ** (tree.height - 1) : 0
   const left = tree ? Math.max(0, Math.min(capacity, tree.start + capacity - state.nonce)) : 0
-  return { state, isOwner, problem, behind, tree, left, capacity, balance }
+  return { state, isOwner, problem, behind, catchUpOnly: behind && !!enrolled, tree, left, capacity, balance }
 }
 
 // --- before a one-time signature ---
@@ -147,7 +151,7 @@ async function adminPrepare(env: Env, dev: AdminDeviceRecord, chainId: number, s
   const where = txDeviceOf(dev)
   if (where !== 'browser') requireCompanion(dev)
   const ctx = await ctxFor(env.db, chainId)
-  step('Checking the Safe and this browser’s key')
+  step(where === 'phone' ? 'Checking the Safe and the offline phone’s key' : 'Checking the Safe and this browser’s key')
   const block = await ctx.client.getBlockNumber({ cacheTime: 0 })
   const state = await safeState(ctx, safe, block)
   if (!isOwnerOf(state.owners, dev.owner)) throw new Refused(`Your Winterlock signer ${dev.owner} isn’t a signer of this Safe.`)
@@ -170,10 +174,10 @@ async function adminPrepare(env: Env, dev: AdminDeviceRecord, chainId: number, s
   const problem = await chainProblem(env, dev, ctx, block)
   if (problem) throw new Refused(problem)
   const tree = await adminTree(env, dev, ctx, safe, block)
-  if (!tree) throw new Refused('This browser has no key tree for this Safe on this chain: join the Safe first.')
+  if (!tree) throw new Refused(where === 'phone' ? 'No key tree from your phone is enrolled for this Safe on this chain. Join the Safe first.' : 'This browser has no key tree for this Safe on this chain: join the Safe first.')
   const cap = 2 ** (tree.height - 1)
   if (tx.nonce < BigInt(tree.start) || tx.nonce >= BigInt(tree.start + cap)) {
-    throw new Refused(`Nonce ${tx.nonce} is outside this browser’s key tree for the Safe (nonces ${tree.start} to ${tree.start + cap - 1}).`)
+    throw new Refused(`Nonce ${tx.nonce} is outside ${where === 'phone' ? 'your phone' : 'this browser'}’s key tree for the Safe (nonces ${tree.start} to ${tree.start + cap - 1}).`)
   }
   step('Checking for signatures this browser doesn’t know (the stale-log check)')
   const queues = await queuesFor(env.db, chainId)
@@ -320,7 +324,8 @@ export async function adminConfirm(env: Env, dev: AdminDeviceRecord, chainId: nu
     }
     if (p.contract && p.owner && isAddressEqual(p.owner, owner) && (await isValidSignature(ctx, owner, hash, p.data))) {
       const d = signatureDevice(p.data)
-      return { note: d === dev.slot ? 'You already confirmed it from this browser.' : `Your Winterlock signer already confirmed it with the key in slot ${d}: the Safe counts each signer once.` }
+      if (d === dev.slot) return { note: txDeviceOf(dev) === 'phone' ? 'You already confirmed it with your phone.' : 'You already confirmed it from this browser.' }
+      return { note: `Your Winterlock signer already confirmed it with the key in slot ${d}: the Safe counts each signer once.` }
     }
   }
   // a transaction from the queue may be built elsewhere: what could take the Safe over is refused

@@ -28,6 +28,19 @@ forge test --offline --match-path test/Production.t.sol
 
 The tests install the [deterministic deployment proxy](https://github.com/Arachnid/deterministic-deployment-proxy) in local EVM state. They check chain identity, blocked deployment, partial deployment, wrong bytecode and the three compiled contracts against their proof inputs.
 
+### Recover a network that missed an admin operation
+
+In `app/`, with its dependencies, Wasm, Chromium, Anvil and a reviewed relayer build installed, run the browser regression for [#17](https://github.com/winterlock-eth/winterlock/issues/17).
+
+```sh
+E2E_FORK_URL=state RELAYER_BUILD=/path/to/dist/relayer.js \
+  npx playwright test e2e/admin-catchup.spec.ts --project=local --workers=1
+```
+
+The test loads two independent copies of the saved Sepolia state under chain IDs 11155111 and 421614. It drops one delivery, checks that signing is refused without spending a signature, replays the missing operations in order and verifies a message and a payment. The second ID provides a separate signing domain. This exercise cannot validate rollup fees or finality.
+
+An operation takes effect on each chain separately. On a network where the signer already has the Safe’s key tree, open **Review pending admin operations**, choose **Send them now** for that network, and verify the applied counter and slots. A first setup includes the missing operations with the new tree. Keep the original signed operations if a number is missing. Never sign a replacement under the same number. Until the removal lands on a chain, that chain may still accept the old key.
+
 ## Rehearse on an isolated fork
 
 From `contracts/`, select the intended chain ID from the table and a matching RPC. Record the block number with each run. The RPC supplies chain state. Forge runs the deployment calls, a second attempt and a sample signer creation entirely in its local test state. The test verifies the three runtimes, the proxy and both initial storage words. It uses no signer or release approval.
