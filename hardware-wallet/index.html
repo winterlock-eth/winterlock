@@ -56,7 +56,7 @@
           <a href="../docs/">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../extension/">Get the extension</a>
+          <a class="btn btn--secondary" href="../extension/">Get the extension</a>
         </div>
       </div>
     </div>
@@ -78,7 +78,7 @@
           </div>
           <div class="stack">
             <h2 class="t-h3">Experiment with offline keys</h2>
-            <p>Use a spare Android phone or ESP32 for admin approvals. Explore the companion for payments and our plans for a live USB.</p>
+            <p>Keep your admin key on a spare Android phone or an ESP32 board, try the companion on a test network, or read our plans for a live USB.</p>
             <div class="cluster">
               <a class="btn btn--secondary" href="#experiments">Explore experiments</a>
             </div>
@@ -92,24 +92,24 @@
     <section class="stratum stratum--dusk stratum--grain" aria-labelledby="experiments">
       <div class="wrap stack stack--lg">
         <h2 id="experiments">Which device signs?</h2>
-        <p class="t-lead">An admin key decides which devices can sign. A transaction key approves payments. If only the admin key is offline, a paired browser can still sign payments.</p>
+        <p class="t-lead">An admin key decides which devices can sign, and a transaction key signs each transfer. With only the admin key offline, your browser still signs transfers.</p>
         <div class="columns device-options">
           <div class="stack" id="android">
             <p class="t-label">Android · Admin key</p>
             <h3>Offline Android admin</h3>
             <p>Keep a spare phone offline and scan QR codes to approve key changes. The browser signs transfers.</p>
-            <a class="more-link" href="https://github.com/winterlock-eth/winterlock/releases/tag/android-v0.3.0" rel="noopener noreferrer">Android admin app · Developer release →</a>
+            <a class="more-link" href="https://github.com/winterlock-eth/winterlock/releases/tag/android-v0.3.0" rel="noopener noreferrer">Android admin app · Developer release<span aria-hidden="true"> →</span></a>
           </div>
           <div class="stack" id="esp32">
             <p class="t-label">Released firmware · Experimental board</p>
             <h3>ESP32 over USB</h3>
-            <p>Use a development board with a screen and two buttons to review admin changes. Your browser signs payments. Keep the board physically secure. It has no secure element.</p>
-            <a class="more-link" href="../board/">Check compatibility and flash firmware →</a>
+            <p>A development board with a screen and two buttons shows each admin change for you to approve; your browser signs transfers. It has no secure element, so keep it out of others’ hands.</p>
+            <a class="more-link" href="../board/">Check compatibility and flash firmware<span aria-hidden="true"> →</span></a>
           </div>
           <div class="stack" id="companion">
             <p class="t-label">Experimental · Companion</p>
             <h3>Android for both keys</h3>
-            <p>The offline phone signs key changes and transfers. A matching browser build exchanges requests and signatures by QR.</p>
+            <p>The offline phone signs key changes and transfers; a matching browser build exchanges requests and signatures with it by QR. Test networks only.</p>
           </div>
           <div class="stack" id="usb">
             <p class="t-label">Planned</p>
@@ -119,7 +119,7 @@
         </div>
         <div class="cluster">
           <a class="btn btn--primary" href="../extension/">Get the extension</a>
-          <a class="more-link" href="../how-it-works/#signers">How keys work →</a>
+          <a class="more-link" href="../how-it-works/#signers">How keys work<span aria-hidden="true"> →</span></a>
         </div>
       </div>
     </section>
