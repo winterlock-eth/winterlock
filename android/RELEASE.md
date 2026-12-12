@@ -212,3 +212,6 @@ downloads before directing users to it. Verify the published bytes with
 ## In-place updates
 
 Run the [upgrade checks](UPGRADES.md) before approving a release.
+
+Before public distribution, check [Android developer verification](DEVELOPER-VERIFICATION.md)
+and record the certified-device installation results for each supported package.
