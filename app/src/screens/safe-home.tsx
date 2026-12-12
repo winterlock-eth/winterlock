@@ -408,14 +408,21 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
         </Panel>
       )}
       {aview && !aview.toCreate && aview.isOwner && aview.problem && (
-        <Panel title="This browser can’t sign here" tone="danger" testid="tree-panel">
+        <Panel title="Signing unavailable here" tone="danger" testid="tree-panel">
           <p data-testid="chain-problem">{aview.problem}</p>
-          {aview.behind && (
+          {aview.catchUpOnly && (
             <p>
-              <a href={`#/join/${props.safe}`} data-testid="go-join-safe">
+              <a href="#/owner" data-testid="go-catch-up">
+                Review pending admin operations
+              </a>{' '}
+              and choose “Send them now” on {c.name}.
+            </p>
+          )}
+          {aview.behind && !aview.catchUpOnly && (
+            <p>
+              <a href={`#/join/${props.safe}/${props.chain}`} data-testid="go-join-safe">
                 {wallet ? 'Set up this browser for your wallet' : 'Join the Safe'}
-              </a>
-              : the relayer sends the admin operations this browser holds with its setup.
+              </a>. The relayer includes the pending admin operations in the setup.
             </p>
           )}
         </Panel>
@@ -434,7 +441,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
               <p data-testid="tree-state" data-left="0">
                 This browser has no <Term tip={TEXTS.keyTreeTip}>key tree</Term> for {wallet ? 'your wallet' : 'this Safe'} yet.
               </p>
-              <a href={`#/join/${props.safe}`} data-testid="go-join-safe">
+              <a href={`#/join/${props.safe}/${props.chain}`} data-testid="go-join-safe">
                 {wallet ? 'Set up this browser for your wallet' : 'Join the Safe'}
               </a>
             </>
