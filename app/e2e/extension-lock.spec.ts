@@ -30,10 +30,10 @@ test('Chromium locks every open page, locks while closed and requires a password
     const setup = await ctx.newPage()
     await setup.goto(app)
     await setup.getByTestId('go-setup').click()
+    await setup.getByTestId('admin-browser').click()
     await setup.getByTestId('password-new').fill(PASSWORD)
     await setup.getByTestId('password-again').fill(PASSWORD)
     await setup.getByTestId('password-set').click()
-    await setup.getByTestId('admin-browser').click()
     await setup.getByTestId('browser-new').click()
     await expect(setup.getByTestId('admin-words')).toBeVisible()
 
