@@ -137,6 +137,13 @@ key for release metadata. Pin the SHA-256 of the **exact PEM file** exported wit
 `openssl pkey -in "$WINTERLOCK_METADATA_PRIVATE" -pubout -out "$WINTERLOCK_METADATA_PUBLIC"`.
 Record the public key and its fingerprint on independent trusted channels.
 
+Before preparing an admin update, the custodian can compare the public
+certificate to the reviewed policy in a private terminal. Run
+`android/check-admin-certificate.sh /path/to/keystore.p12` on the offline
+machine. Enter the password only at the keytool prompt. A match confirms
+the public certificate. The signing rehearsal with the actual key still
+requires separate approval.
+
 1. Choose a new version and advance the minimum version code per package beyond
    all previously published versions. Confirm extension compatibility and complete
    upgrade tests. Review the exact release commit, create a versioned tag, and

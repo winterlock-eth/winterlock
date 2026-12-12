@@ -22,16 +22,19 @@ counts as a successful ordinary installation in our test matrix.
 
 ## Owner and registration
 
-The Winterlock project account owner is responsible for registration. Identity
-verification and account type are unconfirmed. The release key custodian handles
-any proof of signing authority offline. The release maintainer records public
-status and checks the package on real devices.
+The publisher has selected an organization account. Its authorized representative
+is responsible for registration. Identity verification remains unconfirmed.
+The release key custodian handles proof of signing authority offline. The release
+maintainer records public status and checks the package on real devices.
 
 1. For distribution exclusively outside Play, select **full distribution** in
    [Android Developer Console](https://developer.android.com/developer-verification/guides/android-developer-console).
    If the publisher also distributes through Play, use its existing Play Console
-   and check off-Play keys there. Pick individual or organization to match the
-   actual publisher. Complete identity verification privately in the console.
+   and check off-Play keys there. Select **Organization**. Confirm the full registered
+   name and address against the legal records. Prepare the organization’s D-U-N-S
+   number, verify its website through Google Search Console and gather the
+   applicable corporate documents. Follow the [full distribution requirements](https://developer.android.com/developer-verification/guides/full-distribution)
+   and complete verification privately in the console.
    A limited invitation-based account does not fit public downloads.
 2. On the Packages page check each application ID separately. Compare the
    SHA-256 certificate fingerprint from `apksigner verify --print-certs` on
