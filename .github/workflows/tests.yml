@@ -66,6 +66,8 @@ jobs:
           persist-credentials: false
       - name: What the claims page cites exists
         run: python3 docs/check-claims.py
+      - name: Browser download links and unpublished store fallbacks
+        run: node --test extension/stores.test.mjs
 
   contracts:
     needs: changes

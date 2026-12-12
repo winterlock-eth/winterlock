@@ -52,10 +52,10 @@
           <p class="t-label">Wallet</p>
           <h1 id="h-title" class="t-display">The gateway to post-quantum crypto</h1>
           <p class="t-lead">An Ethereum wallet that runs in Chrome and Firefox. Sign with hash-based keys, on a new <span class="term"><button type="button" class="term__label" aria-describedby="term-safe">Safe</button><span class="term__tip" role="tooltip" id="term-safe">Safe is a smart-contract account whose signers approve its transactions; teams and DAOs use it for treasuries. Your Winterlock Wallet is a Safe too.</span></span> or one you already use.</p>
-          <!-- The store pages aren't published yet: both buttons open the Extension page's download until the release fills in each store's link. -->
+          <!-- The site build replaces each fallback only when its listing is published. -->
           <div class="cluster">
-            <a class="btn btn--primary" href="../extension/#h-get"><svg class="btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="../design/browser-logos/chrome.svg#chrome"/></svg>Get it for Chrome</a>
-            <a class="btn btn--secondary" href="../extension/#h-get"><svg class="btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="../design/browser-logos/firefox.svg#firefox"/></svg>Get it for Firefox</a>
+            <a class="btn btn--primary" data-store="chrome" href="../extension/#chrome">Get it for Chrome</a>
+            <a class="btn btn--secondary" data-store="firefox" href="../extension/#firefox">Get it for Firefox</a>
           </div>
           <a class="more-link" href="../security/">8/8 parts of the signing core verified in Lean<span aria-hidden="true"> →</span></a>
         </div>

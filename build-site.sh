@@ -69,6 +69,7 @@ if $preview; then
   echo "Local launch preview only. No extension download."
 else
   node "$here/extension/zip.mjs" "$here/extension/release.json" "$out/extension/index.html" --render
+  node "$here/extension/stores.mjs" "$here/extension/release.json" "$out"
   cp "$here/extension/release.json" "$out/extension/"
 fi
 echo "site in $out: $(find "$out" -type f | wc -l) files, $(du -sh "$out" | cut -f1)"

@@ -59,7 +59,7 @@
       <div class="wrap stack">
         <p class="t-label">Browser extension</p>
         <h1 id="page-title">Winterlock in your browser</h1>
-        <p class="t-lead">Create your wallet, connect to sites and approve payments from Chrome’s side panel.</p>
+        <p class="t-lead">Create your wallet, connect to sites and approve payments in Chrome’s side panel or Firefox’s sidebar.</p>
         <a class="more-link" href="../hardware-wallet/#experiments">Compare offline signing options →</a>
       </div>
     </section>
@@ -67,16 +67,22 @@
     <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-get">
       <div class="wrap stack stack--lg">
         <div class="stack">
-          <h2 id="h-get">Download</h2>
+          <h2 id="h-get">Choose your desktop browser</h2>
+          <div class="cluster">
+            <a class="btn btn--primary" data-store="chrome" href="#chrome">Get it for Chrome</a>
+            <a class="btn btn--secondary" data-store="firefox" href="#firefox">Get it for Firefox</a>
+          </div>
+        </div>
+
+        <div class="stack rule-top">
+          <h2 id="chrome">Chrome</h2>
+          <!-- chrome-listing -->
+          <h3 id="h-install">Load a Chrome ZIP manually</h3>
           <div class="cluster">
             <button type="button" class="btn btn--primary" disabled data-release-download>Download Winterlock</button>
           </div>
           <p class="prose t-small t-muted">Verify the ZIP against the SHA-256 checksum in the release before unpacking it.</p>
           <!-- release-details -->
-        </div>
-
-        <div class="stack rule-top">
-          <h2 id="h-install">Load it</h2>
           <div class="columns">
             <ol class="step-list" role="list">
               <li>Unpack the ZIP and keep the extension folder where Chrome can load it.</li>
@@ -94,6 +100,23 @@
             </div>
           </div>
         </div>
+
+        <div class="stack rule-top">
+          <h2 id="firefox">Firefox</h2>
+          <p class="prose" data-firefox-status>The Firefox listing is pending. The ZIP above is for Chrome.</p>
+          <p class="prose">Pin Winterlock to the toolbar. Its button opens the sidebar. When a site asks to connect, open the sidebar to review the request.</p>
+          <details class="disclosure">
+            <summary class="disclosure__summary">Try a temporary Firefox build</summary>
+            <div class="disclosure__body">
+              <p>For testing only, use a separate profile with a disposable wallet. Firefox removes temporary add-ons when it restarts.</p>
+              <ol class="step-list" role="list">
+                <li>Use the <code>-firefox.zip</code> package if supplied with your build. Verify its own checksum, then unpack it.</li>
+                <li>Open <code>about:debugging</code> and choose <b>This Firefox</b>.</li>
+                <li>Click <b>Load Temporary Add-on</b> and select <code>manifest.json</code> in the unpacked folder.</li>
+              </ol>
+            </div>
+          </details>
+        </div>
       </div>
     </section>
 
@@ -102,7 +125,7 @@
         <div class="stack">
           <h2 id="h-need">What you need</h2>
           <ul class="ruled-list">
-            <li><b>A desktop browser.</b> Use Chrome, Edge or Brave.</li>
+            <li><b>A desktop browser.</b> Use Chrome or Firefox on desktop. USB board pairing requires Chrome.</li>
             <li><b>An admin key.</b> Choose where to keep it. Your admin key decides which devices can sign.</li>
             <li><b>A Safe.</b> Create a personal wallet or join an existing Safe.</li>
           </ul>
@@ -110,12 +133,12 @@
         <div class="stack">
           <h2 id="h-inside">Your first payment</h2>
           <ol class="step-list">
-            <li>Write down your new admin words in order and complete the backup check.</li>
-            <li>Choose <b>Make my Winterlock Wallet</b>. Open Receive to find your Safe’s address.</li>
+            <li>Choose <b>Create a new wallet</b>, set a password, write down the 12 words in order and complete the backup check.</li>
+            <li>Choose <b>Continue</b>, then <b>Receive</b> to find your wallet’s address. Check the network before funding it.</li>
             <li>Choose Send. Check the recipient, network, amount and fee, then sign the payment.</li>
           </ol>
           <h3>How the extension connects</h3>
-          <p class="prose">This Manifest V3 extension uses the side panel. A page script offers the wallet to sites. Scripts load locally. See <a href="privacy/">privacy</a> for network requests, WalletConnect and data retention.</p>
+          <p class="prose">This Manifest V3 extension runs in a side panel or sidebar. A page script offers the wallet to sites. Scripts load locally. See <a href="privacy/">privacy</a> for network requests, WalletConnect and data retention.</p>
         </div>
       </div>
     </section>
