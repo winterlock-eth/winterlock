@@ -233,6 +233,37 @@ export async function paired(db: IDBDatabase) {
   await putTree(db, { id: treeId(CHAIN, SAFE, ROOT), chain: CHAIN, safe: SAFE, owner: OWNER, device: 1, generation: 1, start: 0, height: 10, salt: fixed('tree salt'), root: ROOT, cache: '0x', createdAt: at, relayerFirst: true })
 }
 
+/** Both keys on the offline phone (a testnet companion): the same owner and slot, this browser
+ * holding no key; `prepared`: the phone approved the Winterlock Wallet's first keys when it was
+ * paired. */
+export async function companion(db: IDBDatabase, prepared = true) {
+  const at = Date.now()
+  const dev: AdminDeviceRecord = {
+    id: 'this',
+    kind: 'admin',
+    keys: ADMIN_KEYS,
+    owner: OWNER,
+    firstAdmin: FIRST_ADMIN,
+    adminDevice: 'phone',
+    txDevice: 'phone',
+    publicKey: KEY,
+    slot: 1,
+    setting: 1,
+    createdAt: at,
+  }
+  await writeStrict(db, 'device', [dev])
+  await putOp(db, { owner: OWNER, number: 1, op: { kind: 'set', slot: 1, was: null, key: { verifier: VERIFIER_F, key: KEY } }, request: '', signer: FIRST_ADMIN, call: setSlotCall(1, KEY), at })
+  if (!prepared) return
+  const root = fixed('phone tree root')
+  await putTree(db, { id: treeId(CHAIN, WALLET, root), chain: CHAIN, safe: WALLET, owner: OWNER, device: 1, generation: 1, start: 0, height: 10, root, phoneEnroll: fixed('phone enrollment'), createdAt: at, relayerFirst: true })
+}
+
+/** A companion setup under way from More options: both keys on the offline phone, its setup code
+ * read for an owner with nothing set yet, so the pairing also prepares the wallet's payments. */
+export const COMPANION_ADMIN: KeyRef = { verifier: VERIFIER_F, key: fixed('companion admin key') }
+export const COMPANION_OWNER = ownerOf(COMPANION_ADMIN.verifier, COMPANION_ADMIN.key)
+export const PHONE_KEY = fixed('the phone’s transaction key')
+
 /** The team Safe and the Winterlock Wallet in the member's list; `first` shows at the start. */
 export async function safes(db: IDBDatabase, first: Address = SAFE) {
   await addSafe(db, CHAIN, SAFE)

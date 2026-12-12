@@ -46,7 +46,7 @@ npm ci
 npm run play        # http://127.0.0.1:5190 (another port: npm run play -- --port 5191)
 ```
 
-It needs no WebAssembly (no `npm run wasm`): the core's workers run a stand-in, `src/play/core.ts`, that answers the screens' reads with fixed values. The chain, the relayer and Safe's service are the unit tests' stand-ins (`test/chain-stand-in.ts`, `test/queue-stand-in.ts`), in the page's memory; any other network address is refused, and the console names it. Each pick of a state empties the page's storage and seeds the state again; what you do in the panel stays until the next pick. If the panel locks, its password is `play password`. Signing, building key trees and the admin phone's QR codes don't work here.
+It needs no WebAssembly (no `npm run wasm`): the core's workers run a stand-in, `src/play/core.ts`, that answers the screens' reads with fixed values. The chain, the relayer and Safe's service are the unit tests' stand-ins (`test/chain-stand-in.ts`, `test/queue-stand-in.ts`), in the page's memory; any other network address is refused, and the console names it. Each pick of a state empties the page's storage and seeds the state again; what you do in the panel stays until the next pick. If the panel locks, its password is `play password`. Signing, building key trees and the admin phone's QR codes don't work here; the offline phone's pairings and its request over the screen (`companion-pair`, `companion-pair-only`, `companion-enroll`) show their codes once `npm run wasm` has built the admin WebAssembly.
 
 It is the real app, so an edit to a screen or to `src/styles.css` shows at once. Development only: the page is served by `vite.play.config.ts` and exists nowhere else, so `npm run build` and `npm run extension` don't contain it.
 

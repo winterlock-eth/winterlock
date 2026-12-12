@@ -7,7 +7,7 @@ import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'vie
 import { putSetting } from '../lib/db'
 import { lock } from '../lib/vault'
 import { siteAsks } from './chrome'
-import { BOB, CAROL, CHAIN, PAYEE, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, paired, password, safes, settings, site, waiting } from './world'
+import { BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, paired, password, safes, settings, site, waiting } from './world'
 
 export interface State {
   id: string
@@ -144,6 +144,38 @@ async function withPhone(db: IDBDatabase) {
   await putSetting(db, 'adminSetup', { adminDevice: 'phone' })
 }
 
+/** More options' companion choice (testnet builds): both keys on the offline phone. */
+async function companionSetup(db: IDBDatabase) {
+  await password(db)
+  await putSetting(db, 'adminSetup', { adminDevice: 'phone', companion: true })
+}
+
+/** The same, the phone's setup code read for an owner with nothing set yet: the pairing comes
+ * next, with the wallet's payments in the same approval. */
+async function companionRead(db: IDBDatabase, w: World) {
+  await password(db)
+  await settings(db, w)
+  await putSetting(db, 'adminSetup', { adminDevice: 'phone', companion: true, firstAdmin: COMPANION_ADMIN, owner: COMPANION_OWNER, device: { publicKey: PHONE_KEY } })
+}
+
+/** A new offline phone's recovery code read for the sample owner, whose slots 1 and 2 hold keys:
+ * the lost phone's slot to choose. */
+async function companionRecover(db: IDBDatabase, w: World) {
+  await password(db)
+  await settings(db, w)
+  await putSetting(db, 'adminSetup', { adminDevice: 'phone', companion: true, recoverPhone: true, firstAdmin: FIRST_ADMIN, owner: OWNER, device: { publicKey: PHONE_KEY } })
+}
+
+/** Both keys on the offline phone, the Winterlock Wallet chosen; `prepared`: its first keys
+ * approved at pairing. */
+const companionHome = (prepared: boolean) => async (db: IDBDatabase, w: World) => {
+  await password(db)
+  await settings(db, w)
+  await companion(db, prepared)
+  await safes(db, WALLET)
+  await book(db)
+}
+
 /** A site asks once the home shows (the panel listens for sites by then); its answer is logged. */
 const ask = (origin: string, method: string, params: unknown[] = []) => async () => {
   await shown('[data-testid="safe"]')
@@ -155,12 +187,30 @@ const ask = (origin: string, method: string, params: unknown[] = []) => async ()
 
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome: three choices, nothing set up', route: '/' },
-  { id: 'welcome-more', label: 'Welcome: More options open in place, the admin key’s three places', route: '/', then: () => click('[data-testid="go-setup"]') },
+  { id: 'welcome-more', label: 'Welcome: More options open in place, the admin key’s three places and the phone alone (test)', route: '/', then: () => click('[data-testid="go-setup"]') },
   { id: 'password', label: 'Setup, step 1: choose a password', route: '/setup/start/create' },
   { id: 'words', label: 'The 12 words, to write down', route: '/setup/key', seed: newWords },
   { id: 'words-check', label: 'The backup check: each word from four', route: '/setup/key', seed: newWords, then: () => click('[data-testid="admin-words-written"]') },
-  { id: 'more-options', label: 'More options: a phone, the board, this browser', route: '/setup', seed: password },
+  { id: 'more-options', label: 'More options: a phone, the board, this browser, the phone alone (test)', route: '/setup', seed: password },
   { id: 'read-key', label: 'Setup with the phone: read its setup code', route: '/setup/key', seed: withPhone },
+  { id: 'companion-key', label: 'Companion only: read the offline phone’s setup code', route: '/setup/key', seed: companionSetup },
+  { id: 'companion-pair', label: 'Companion only: pair your phone and enable payments in one approval', route: '/setup/pair', seed: companionRead },
+  {
+    id: 'companion-pair-only',
+    label: 'Companion only: pair the phone alone (team Safe or older phone)',
+    route: '/setup/pair',
+    seed: companionRead,
+    then: () => click('[data-testid="companion-pair-separate"]'),
+  },
+  { id: 'companion-recover', label: 'Companion only: a lost phone replaced, its slot to choose', route: '/setup/pair', seed: companionRecover },
+  { id: 'companion-wallet', label: 'Companion only: the wallet’s payments approved at pairing, not created yet', route: '/', seed: companionHome(true) },
+  {
+    id: 'companion-enroll',
+    label: 'Companion only: the offline phone’s request over the screen',
+    route: `/join/${WALLET}/${CHAIN}`,
+    seed: companionHome(false),
+    then: () => click('[data-testid="join-ask"]'),
+  },
   { id: 'slots', label: 'Your signer and its three slots', route: '/owner', seed: home },
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 waiting', route: '/', seed: home },
   { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },

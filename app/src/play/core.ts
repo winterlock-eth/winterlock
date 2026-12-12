@@ -14,9 +14,11 @@ type Op = (args: any, progress: (done: number, total: number) => void) => unknow
 /** The 12 words the play page's member session makes. */
 export const WORDS = ['winter', 'frost', 'ridge', 'cabin', 'harbor', 'valley', 'orbit', 'snow', 'north', 'timber', 'canyon', 'river']
 
-/** AdminOwner's code and the key verifier, as the stand-in core names them. */
+/** AdminOwner's code, as the stand-in core names it, and the leanSphincs-f key verifier at its real
+ * address (core/src/admin.rs), which the admin WebAssembly expects in a pairing's request (the
+ * companion's pairing with the wallet's payments). */
 export const OWNER_CODE: Address = '0x000000000000000000000000000000000000C0DE'
-export const VERIFIER_F: Address = '0x00000000000000000000000000000000000F00F0'
+export const VERIFIER_F: Address = '0x065259C4799A415065184B1e4d622517859A2adf'
 
 /** The owner an admin key gives, as the stand-in core computes it (the real one is CREATE2). */
 export function ownerOf(verifier: Hex, key: Hex): Address {
@@ -69,6 +71,8 @@ const device: Record<string, Op> = {
   safeTxHash: (a: { chain: number; safe: Uint8Array; tx: Uint8Array }) => safeTxHash(a.chain, a.safe, a.tx),
   adminOwnerAddress: (a: { verifier: Uint8Array; key: Uint8Array }) => hexToBytes(ownerOf(bytesToHex(a.verifier), bytesToHex(a.key))),
   adminContracts: () => ({ code: hexToBytes(OWNER_CODE), verifierF: hexToBytes(VERIFIER_F) }),
+  // the five words the admin device shows beside a pairing's request: fixed here
+  adminCheckCode: () => 'winter frost ridge cabin harbor',
   // word 0: the admin key's verifier, then the counter in the low 3 bytes; word 1: the key
   adminState: (a: { word0: Uint8Array; word1: Uint8Array }) =>
     isZero(a.word0) && isZero(a.word1) ? null : { verifier: a.word0.slice(0, 20), key: a.word1.slice(), counter: num(a.word0.slice(29)) },

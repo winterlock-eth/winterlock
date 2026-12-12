@@ -143,6 +143,15 @@ describe('play states', () => {
     expect((await quoteCall(env, CHAIN, SAFE, call)).tx.nonce).toBe(5n)
   })
 
+  it('companion-wallet and companion-enroll: both keys on the phone, the wallet’s payment keys approved at pairing or not yet', async () => {
+    for (const [id, prepared] of [['companion-wallet', true], ['companion-enroll', false]] as const) {
+      const { env, dev } = await seeded(id)
+      expect({ tx: dev.txDevice, seed: dev.seed, keptLeaves: dev.keptLeaves }).toEqual({ tx: 'phone', seed: undefined, keptLeaves: undefined })
+      const v = await adminSafeView(env, dev, CHAIN, WALLET)
+      expect({ toCreate: v.toCreate, phonePrepared: v.phonePrepared }).toEqual({ toCreate: true, phonePrepared: prepared })
+    }
+  })
+
   it('phishing: the bundled list names the site', () => {
     const hosts = sortedHosts(readFileSync(new URL('../src/data/phishdestroy.txt', import.meta.url), 'utf8'))
     expect(hosts.has('aave-claim.io')).toBe(true)
