@@ -4,3 +4,5 @@ import OwnerEvm.LiveSetSlot
 import OwnerEvm.LiveUpdate
 import OwnerEvm.LiveEnroll
 import OwnerEvm.LiveQuery
+import OwnerEvm.ProxyCreation
+import OwnerEvm.Proxy

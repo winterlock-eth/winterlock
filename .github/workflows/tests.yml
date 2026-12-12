@@ -215,6 +215,10 @@ jobs:
         run: |
           python -m venv signer/.venv
           signer/.venv/bin/pip install -r signer/requirements.txt
+      - name: Build and test the offline phone before the app tests
+        run: |
+          cargo build --locked --release -p winterlock-admin-tool --example phone
+          cargo test --locked --release -p winterlock-admin -p winterlock-admin-tool --all-targets
       - name: The app
         working-directory: app
         run: |

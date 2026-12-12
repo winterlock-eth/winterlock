@@ -134,7 +134,7 @@ that verifies for the wrong Safe, chain, nonce or message".)
   - the code at the addresses is the proved bytes (claim 8).
 - **Not covered:**
   - Amsterdam, which Sepolia runs;
-  - the proxy and its creation code;
+  - proxy deployment and call paths outside the conditions of claim 8;
   - calls over time, since the owner's theorem is about one call (`Joint.tx_valid` takes the owner's history in the
     model as a premise);
   - the security of the signature schemes.
@@ -493,7 +493,7 @@ that owner state as what it was planned on, only once the member confirms it.
 
 ### 8. The code on chain is the code proved
 
-- **Proved:** each bytecode proof is about the bytes in one file, whose SHA-256 is in the proof's `scripts/lift.sh`:
+- **Proved:** each lifted contract proof is about the bytes in one file, whose SHA-256 is in the proof's `scripts/lift.sh`:
   - `formal/wots/test/WotsVerifierD6.runtime.hex`;
   - `formal/lsf/LeanSphincsFVerifier.runtime.hex`;
   - `formal/owner-evm/AdminOwner.runtime.hex`.
@@ -505,8 +505,17 @@ that owner state as what it was planned on, only once the member confirms it.
   - `eth_getCode` at the Sepolia address returns them.
 - **Tested:** `test_runtimeIsTheLiftedBytes` in `AdminOwner.t.sol`, `LeanSphincsFVerifier.t.sol` and
   `WotsVerifierD6.t.sol` checks that the source compiles to those bytes.
-- **Not covered:** the proxy's code, and its creation code (`AdminOwner.t.sol`: `test_deployment` and
-  `test_addressVector`).
+- **Proved for the signer proxy** in [formal/owner-evm](../formal/owner-evm/README.md#the-signer-proxy-and-its-creation-code)
+  on Prague, Osaka, BPO1 and BPO2. `OwnerEvm.Proxy.install` checks the 128-byte constructor for every verifier
+  address and key. A nonstatic, zero-value creation with sufficient gas initializes the verifier, counter
+  and key in two storage words and installs the 45-byte runtime. Given the pinned
+  AdminOwner code, `spawn` and `child_context` show that the proxy delegates its complete input in the
+  proxy's storage context. `forward` relays a clean return or revert, including the output and corresponding
+  state change or rollback. `OwnerEvm.Proxy.refines` transfers claim 1 to the clean branch under `Sound`.
+  These results require fresh frames, sufficient depth and gas and the indicated child execution.
+- **Checked for the proxy** by the `bytes` step of `./check-proofs.py`. A local Solidity script calls the deployment library
+  with one key and the predicted implementation and verifier addresses. All 128 bytes must match the vector
+  in `OwnerEvm.Proxy.matchesDeployment`. See also `test_deployment` and `test_addressVector` in `AdminOwner.t.sol`.
 
 ### 9. The relayer can delay or refuse a transaction, not change it
 
@@ -527,7 +536,7 @@ The relayer sends Safe transactions and is paid by Safe's gas refund.
 | The verifiers' liveness theorems are not joined to the owner's: `Runs` is an assumption | claim 7; [#48](https://github.com/winterlock-eth/winterlock/issues/48) |
 | A key that names a verifier other than the proved one: nothing is proved of what it signs, and a chain of keys through it stops there | claims 1 and 5 |
 | Amsterdam: the owner's proof covers Prague to BPO2, and Sepolia runs Amsterdam | waits for Blanc to cover Amsterdam |
-| The ERC-1167 proxy and its creation code: tested, not proved | `AdminOwner.t.sol` |
+| CREATE2 address derivation, the external deployer, Solidity encoder correctness for all inputs and individual deployed proxy addresses | claim 8 |
 | Calls over time: the owner's theorem is about one call | `formal/owner-evm/README.md`, "What is not proved" |
 | One admin operation per number when the admin words are in two places (not supported: the extension asks, it can't check) | claim 6 |
 | The key log's mapping from code to model is by reading; one log per tree | `formal/keylog/README.md`, "What is not proved" |

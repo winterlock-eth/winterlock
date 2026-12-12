@@ -9,9 +9,10 @@
             checked as the others', one small search is run, and its RESULTS.md must have been made from the model's
             Lean files and those they import, as they are (results.py --check: one SHA-256); the whole table takes
             about an hour and is not rerun here.
-  bytes     For each bytecode proof: its hex file has the SHA-256 that its scripts/lift.sh pins, its certificate
+  bytes     For each lifted contract: its hex file has the SHA-256 that its scripts/lift.sh pins, its certificate
             (the bytes Lean checks) holds exactly those bytes, and the contract's source compiles to them with the
-            repository's settings (contracts/foundry.toml).
+            repository's settings (contracts/foundry.toml). The signer proxy's parameterized constructor is
+            checked against a vector from the Solidity deployment library including the 45-byte runtime.
   deployed  The code at each contract's address is those bytes (eth_getCode), on Sepolia, Arbitrum Sepolia and OP
             Sepolia: the same address on each, through CREATE2 and the deterministic deployment proxy.
   spec      Each specification against code written apart from it, on generated cases: leanSphincs-f's against the
@@ -244,6 +245,27 @@ def check_proofs():
 
 # --- bytes ---
 
+def check_proxy_bytes(out, cache):
+    """The Solidity deployment template and the Lean definitions agree on all 128 bytes of the shared vector."""
+    code, stdout = run(["forge", "script", "script/CheckSignerProxy.s.sol:CheckSignerProxy", "--json",
+                        "--out", out, "--cache-path", cache], os.path.join(ROOT, "contracts"), "forge-proxy.log")
+    if code != 0:
+        return report(False, "bytes signer proxy", "forge script failed")
+    try:
+        result = json.loads(stdout)
+        actual = bytes.fromhex(result["returns"]["creation"]["value"].removeprefix("0x"))
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return report(False, "bytes signer proxy", "unexpected forge result, see forge-proxy.log")
+    with open(os.path.join(FORMAL, "owner-evm", "OwnerEvm", "ProxyCreation.lean")) as f:
+        m = re.search(r"def deploymentVector : ByteArray := ⟨#\[(.*?)\]⟩", f.read(), re.S)
+    if not m or not re.fullmatch(r"\s*0x[0-9a-fA-F]{2}(?:\s*,\s*0x[0-9a-fA-F]{2}){127}\s*", m.group(1)):
+        return report(False, "bytes signer proxy", "expected a 128-byte deploymentVector in ProxyCreation.lean")
+    proved = bytes(int(x, 16) for x in m.group(1).split(","))
+    ok = result.get("success") is True and actual == proved
+    report(ok, "bytes signer proxy: AdminOwnerDeployment.initCode matches Lean",
+           "128 bytes including the runtime" if ok else "the deployment vector differs")
+
+
 def check_bytes():
     out = os.path.join(LOGS, "forge-out")
     sources = [c["source"] for c in CONTRACTS]
@@ -270,6 +292,8 @@ def check_bytes():
                 built = bytes.fromhex(json.load(f)["deployedBytecode"]["object"].removeprefix("0x"))
         report(built == want, f"bytes {name}: {c['source']} compiles to it",
                "" if built == want else ("forge build failed" if code else f"compiled to {len(built)} other bytes"))
+
+    check_proxy_bytes(out, os.path.join(LOGS, "forge-cache"))
 
 
 # --- spec ---

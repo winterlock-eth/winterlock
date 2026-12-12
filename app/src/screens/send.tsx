@@ -480,7 +480,13 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
             </div>
           )}
           {/* how it goes on from here, below the button: not needed to decide (#93) */}
-          {result ? null : solo ? (
+          {result ? null : admin.txDevice === 'phone' ? (
+            <p class="muted small" data-testid="review-how">
+              {av?.phonePrepared && !quoted
+                ? 'Your phone already approved the payment keys. After you review the fee, use the phone to sign this transfer.'
+                : 'Scan the request with the offline phone. This browser can submit the transaction only after it verifies the phone’s signature.'}
+            </p>
+          ) : solo ? (
             <p class="muted small" data-testid="review-how">
               {TEXTS.solo(wallet)}
             </p>

@@ -52,6 +52,9 @@ function chainsOn(v: string | undefined): number[] {
 }
 
 export default defineConfig(({ command, mode }) => {
+  const extraChains = chainsOn(process.env.CHAINS_ON)
+  const testnetsOnly = !process.env.MAINNETS_ON && extraChains.every((id) => [11155111, 421614, 11155420].includes(id))
+  if (process.env.COMPANION_PHONE === '1' && !testnetsOnly) throw new Error('The experimental phone companion is testnet only')
   // Development only: SAFE_API_KEY from the environment, added by the dev server's proxy for
   // writes to Safe's service when VITE_SERVICE_PROXY=/safe-service is set. Never bundled: the
   // key stays in this Node process and only the dev server's proxy sees it.
@@ -69,7 +72,8 @@ export default defineConfig(({ command, mode }) => {
       __VIRTUAL_BOARD__: JSON.stringify(command === 'serve' || mode === 'test' || process.env.VIRTUAL_BOARD === '1'),
       __DEFAULT_RELAYER__: JSON.stringify(relayerOrigin(process.env.RELAYER_URL)),
       // more chains on for a local build or a test run: CHAINS_ON=421614,11155420 (src/lib/chains.ts)
-      __CHAINS_ON__: JSON.stringify(chainsOn(process.env.CHAINS_ON)),
+      __CHAINS_ON__: JSON.stringify(extraChains),
+      __COMPANION_PHONE__: JSON.stringify(testnetsOnly && (command === 'serve' || mode === 'test' || process.env.COMPANION_PHONE === '1')),
     },
     resolve: {
       // WalletKit's payments client (api.pay.walletconnect.com, with its own WebAssembly) stays out

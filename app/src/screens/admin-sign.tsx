@@ -38,6 +38,8 @@ export interface SignOperationProps {
   code?: string | null
   /** whose key those words are for */
   codeFor?: string
+  /** Instructions for a dedicated scan screen such as companion pairing. */
+  phonePrompt?: string
   /** what to check on the board before holding both buttons */
   boardCheck: string
   /** the checked answer's call; `step` shows what comes next */
@@ -447,7 +449,7 @@ export function SignOperation(props: SignOperationProps) {
       )}
       <Panel title={props.title}>
         {relearnedLine}
-        <p>Open “Sign a request” in the admin app and scan this code.</p>
+        <p>{props.phonePrompt ?? 'Open “Sign a request” in the admin app and scan this code.'}</p>
         <div class="qr-box" data-testid="request-qr" data-value={op.request}>
           <Qr text={op.request} size={260} />
         </div>
