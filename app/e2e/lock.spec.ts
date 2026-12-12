@@ -260,7 +260,7 @@ test('a browser set up before keys were encrypted: its keys are sealed once it h
   await put(page, 'trees', tree)
   await page.reload()
   await expect(t(page, 'vault-create')).toBeVisible()
-  await expect(t(page, 'vault-create')).toContainText('Winterlock now encrypts the keys it keeps in this browser.')
+  await expect(t(page, 'vault-create')).toContainText('Winterlock now encrypts your keys in this browser.')
   // every route waits for the password
   await page.goto(`${baseURL}/#/settings`)
   await expect(t(page, 'vault-create')).toBeVisible()
