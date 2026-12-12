@@ -210,7 +210,7 @@
   --docs-sidebar: 15.5rem; /* width of the desktop docs sidebar */
   --mark-size: 28px;
   --mark-size-sm: 22px; /* compact # mark inside the extension screen bar */
-  --mark-panel: 10rem; /* the turning mark (V-42) in a band of a side-panel screen (.hero-mark--panel): half the band, at most this */
+  --mark-panel: 9.75rem; /* 156 px: the turning mark (V-42) in a band of a side-panel screen (.hero-mark--panel): half the band, at most this; the most with which the welcome fits 360 × 600 px (12 Dec) */
   --mark-panel-char: 6px; /* its characters there: one size under the 7 px a box that small draws, so more of them fill it (12 Dec); turn.js reads it as --turn-char */
   --bands-h: 52px;
   --bands-h-small: 20px;

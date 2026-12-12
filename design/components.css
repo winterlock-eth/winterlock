@@ -1913,7 +1913,7 @@ select.input:focus {
 
 /* The turning mark (V-42) in a band of a side-panel screen, over the words it opens, as the
    welcome's opening on sky (12 Dec): half the band's width, at most --mark-panel, so it is 148 px in
-   Chrome's 320 px side panel and never grows past 160 px in a wider column. Its characters are
+   Chrome's 320 px side panel and never grows past 156 px in a wider column. Its characters are
    --mark-panel-char, 6 px, one size under the 7 px turn.js draws in a box that small, so more of
    them fill it (12 Dec): 41 × 20 in the 148 px box, where 7 px gave 35 × 17. turn.js reads the
    size from --turn-char; the site hero's mark sets none and keeps its own.
@@ -4001,12 +4001,17 @@ select.input:focus {
    last child of the screen's body, as wide as the screen; sticky, so at the end of the screen it
    rests in its place. The primary action first and widest, then the others. A notice that belongs
    to the action (the last one-time key at a nonce) may stand above the buttons, as wide as the foot;
-   a running action shows its signer bands and words there in place of the buttons. Nowhere else:
-   a home, a form or a setup screen keeps its buttons where they are.
+   a running action shows its signer bands and words there in place of the buttons. On a step of
+   a flow of three or more screens the step bar (34) is the foot's last line, under the buttons.
+   Nowhere else: a home, a form or a setup screen keeps its buttons where they are; a setup
+   screen's foot holds its step bar alone, on snow, the screen's own ground (no stratum class), a
+   slim line under the rule.
    <div class="screen-foot stratum--conifer">
      <button class="btn btn--primary" type="button">Sign and send</button>
      <button class="btn btn--secondary" type="button">Reject</button>
+     <div class="step-bar">…</div>
    </div>
+   A setup screen's: <div class="screen-foot"><div class="step-bar">…</div></div>
    ============================================================================================= */
 
 .screen-foot {
@@ -4037,6 +4042,11 @@ select.input:focus {
 
 .screen-foot > :not(.btn) {
   flex: 1 1 100%;
+}
+
+/* The step bar alone: a slim line. */
+.screen-foot:has(> .step-bar:only-child) {
+  padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
 }
 
 @container (min-width: 28rem) {
@@ -5007,19 +5017,17 @@ select.input:focus {
 
 /* =============================================================================================
    34. Step bar (extension, 12 Dec): where a flow of three or more screens stands (setting up this
-   browser, moving the admin key, a team's signing), in place of the route (29). One slanted band
-   a step, drawn as the Security page's proof bands and the signer bands (6) are: --bands-h tall,
-   at the slant, under the edge mask. Done: amber, filled. The step at hand: violet with an amber
-   outline (aria-current="step"). Still to come: violet. Under the bands one line: the step at
-   hand's count and title, and only its ("2 of 4 · Your 12 words"). Every step's name is in the
-   list for screen readers, after "Done:" or "Next:" in .sr-only words, so no step's state rests on
-   colour alone; the line under the bands says it again for the eye and is aria-hidden. One line
-   of bands and one line of words for three to six steps at 320 px, so a setup screen fits
-   360 × 600 px without scrolling; a title too long for its line ends in an ellipsis. It stands on
-   snow, the screen's own ground, as the first thing in the screen's body under the screen bar:
-   never on sky, dusk or conifer, where the violet or the amber sinks into the stratum. Amber is
-   1.9:1 on snow, so the words carry the meaning, as beside the signer bands. Amber means done here
-   as everywhere. Nothing moves: each screen draws the bar as it stands.
+   browser, moving the admin key, a team's signing), in place of the route (29). Slim, in the
+   screen's foot (28): its last line, at the bottom left, under the buttons (Max, 12 Dec; it was a
+   band at the top of the body, with the step's title). A small slanted band a step, drawn as the
+   signer bands (6) are, at the slant, under the edge mask, then the count beside them ("2 of 4").
+   Done: amber, filled. The step at hand: violet with an amber outline (aria-current="step").
+   Still to come: violet. No step's title shows: the screen's own heading names the step. Every
+   step's name is in the list for screen readers, after "Done:" or "Next:" in .sr-only words, so
+   no step's state rests on colour alone, and the count is read too ("Step 2 of 4"). One line for
+   three to six steps at 320 px. In a foot on conifer, as a signing screen's, violet is 2.3:1 and on
+   snow amber is 1.9:1: the count carries the meaning, as the words beside the signer bands do.
+   Amber means done here as everywhere. Nothing moves: each screen draws the bar as it stands.
    <div class="step-bar">
      <ol class="step-bar__bands" aria-label="Setting up this browser">
        <li class="step-bar__band" data-state="done"><span class="sr-only">Done: Choose a password</span></li>
@@ -5027,25 +5035,26 @@ select.input:focus {
        <li class="step-bar__band" data-state="next"><span class="sr-only">Next: Check your words</span></li>
        <li class="step-bar__band" data-state="next"><span class="sr-only">Next: Pair this browser</span></li>
      </ol>
-     <p class="step-bar__title" aria-hidden="true"><span class="step-bar__count">2 of 4 ·</span> Your 12 words</p>
+     <p class="step-bar__count"><span class="sr-only">Step </span>2 of 4</p>
    </div>
    ============================================================================================= */
 
 .step-bar {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: var(--space-2);
   min-width: 0;
 }
 
 .step-bar__bands {
   display: grid;
+  flex: none;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-template-rows: var(--bands-h);
-  column-gap: var(--space-2);
+  grid-auto-columns: var(--space-6);
+  grid-template-rows: var(--space-4);
+  column-gap: var(--space-1);
   margin: 0;
-  padding: 0 calc(var(--bands-h) * tan(var(--slant)) / -2);
+  padding: 0 calc(var(--space-4) * tan(var(--slant)) / -2);
   list-style: none;
 }
 
@@ -5067,19 +5076,12 @@ select.input:focus {
   box-shadow: inset 0 0 0 var(--rule-w-strong) var(--state-amber);
 }
 
-.step-bar__title {
-  overflow: hidden;
-  font-size: var(--text-label);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-label);
-  color: var(--heading-color);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .step-bar__count {
-  font-weight: var(--weight-regular);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 /* =============================================================================================
