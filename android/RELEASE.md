@@ -47,7 +47,8 @@ differences. Investigate any discrepancy before signing.
 First check the release metadata and the expected certificate fingerprint from an
 independent trusted copy. Check the signature using the [Android build tools](https://developer.android.com/tools/apksigner).
 For an APK produced by the signing script, align the rebuilt APK as the script does.
-Use [apksigcopier](https://github.com/obfusk/apksigcopier) to transfer the published
+The signing script preserves zipalign’s layout with `--alignment-preserved true`.
+Use [apksigcopier](https://github.com/obfusk/apksigcopier) 1.1.1 to transfer the published
 signature to a temporary copy of the aligned rebuild. No private key is needed.
 Run this in a fresh directory, with the paths set to the APKs under review.
 

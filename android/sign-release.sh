@@ -37,7 +37,7 @@ out="$dir/winterlock-signer-$version.apk"
 
 "$bt/zipalign" -P 16 -f 4 "$unsigned" "$aligned"
 "$bt/apksigner" sign --ks "$ks" --ks-key-alias winterlock-admin --ks-pass "file:$pass" \
-  --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
+  --alignment-preserved true --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
   --out "$out" "$aligned"
 rm -f "$aligned" "$out.idsig"
 "$bt/apksigner" verify --verbose --print-certs "$out" | grep -E '^Verified using|^Signer #1 certificate (DN|SHA-256)'
