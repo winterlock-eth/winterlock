@@ -1,0 +1,153 @@
+name: Android Signer
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'core/**'
+      - 'core-wasm/**'
+      - 'device/**'
+      - 'hardware/board-signer/**/Cargo.toml'
+      - 'Cargo.*'
+      - 'app/e2e/*companion*'
+      - '.github/workflows/android-signer.yml'
+      - '.github/actions/e2e-setup/**'
+      - '.github/scripts/build-relayer.sh'
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'core/**'
+      - 'core-wasm/**'
+      - 'device/**'
+      - 'hardware/board-signer/**/Cargo.toml'
+      - 'Cargo.*'
+      - 'app/e2e/*companion*'
+      - '.github/workflows/android-signer.yml'
+      - '.github/actions/e2e-setup/**'
+      - '.github/scripts/build-relayer.sh'
+  # Select a branch or tag when dispatching. All jobs use that same event SHA.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  RUST_TOOLCHAIN: '1.98.1'
+  WASM_BINDGEN: '0.2.130'
+  NODE_VERSION: '24'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  unsigned:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        builder: [first, independent]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: ${{ matrix.builder }}
+      - name: Install pinned build tools
+        run: ${{ matrix.builder }}/android/ci/toolchain.sh
+      - name: Build and verify both unsigned APKs
+        working-directory: ${{ matrix.builder }}
+        run: |
+          export TMPDIR="$RUNNER_TEMP/${{ matrix.builder }}"
+          mkdir -p "$TMPDIR"
+          python3 android/release/build.py both "$RUNNER_TEMP/out"
+          for variant in admin testnet; do
+            python3 android/release/inspect_apk.py "$RUNNER_TEMP/out/$variant" "$variant" "$GITHUB_SHA"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsigned-${{ matrix.builder }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          retention-days: 7
+
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: android/ci/toolchain.sh
+      - name: Run Kotlin, Rust, lint and release-tool tests
+        run: android/ci/checks.sh "$RUNNER_TEMP/results"
+      - name: Start and restart both debug builds on an isolated emulator
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator 'system-images;android-33;default;x86_64'
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          android/ci/emulator-smoke.sh "$RUNNER_TEMP/results/admin.apk" "$RUNNER_TEMP/results/testnet.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: android-test-results
+          path: |
+            ${{ runner.temp }}/results/*.txt
+            ${{ runner.temp }}/results/*-tests/*.xml
+          retention-days: 14
+
+  compare:
+    needs: unsigned
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: unsigned-*
+          path: builds
+      - name: Compare both independent builds
+        run: |
+          for variant in admin testnet; do
+            python3 android/release/compare.py "builds/unsigned-first/$variant" "builds/unsigned-independent/$variant"
+          done
+
+  payments:
+    # Private relayer access is restricted to the trusted main workflow.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/e2e-setup
+      - name: Build the relayer for local execution
+        env:
+          RELAYER_REPO_KEY: ${{ secrets.RELAYER_REPO_KEY }}
+        run: .github/scripts/build-relayer.sh
+      - name: Pair, reload and send on local Sepolia with the Rust phone stand-in
+        run: android/ci/payments.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: android-payment-summary
+          path: ${{ runner.temp }}/payment-summary.json
+          retention-days: 14
+
+  candidate:
+    needs: [compare, tests, payments]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && success()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: unsigned-first
+          path: candidate
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: signer-candidate-${{ github.sha }}
+          path: candidate/
+          if-no-files-found: error
+          retention-days: 14

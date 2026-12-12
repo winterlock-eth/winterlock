@@ -80,3 +80,32 @@ Review new dependencies and verify new checksums against trusted upstream artifa
 before committing. Gradle generates initial hashes from the local cache or downloaded
 files, which cannot establish their provenance by itself. Keep strict verification
 enabled for normal builds.
+
+## Candidate checks
+
+[Android Signer CI](../.github/workflows/android-signer.yml) runs on relevant pull
+requests and pushes to main. Use **Run workflow** to rebuild a selected branch or tag.
+The run records the selected SHA. It produces separate unsigned diagnostics and test
+reports. Only a successful main run can produce a `signer-candidate-<sha>` artifact.
+
+- Two GitHub-hosted runners independently build both packages. Each checks the actual
+  APK ID, version, permissions and debug flag. The comparison job checks both pairs.
+- The test job runs Kotlin and Rust tests, lint, release tooling tests and cold starts
+  of both debug APKs on a disposable Android 13 emulator with its own ADB server.
+- On main, the payment job also runs both companion journeys against a simulated
+  Sepolia chain with the Rust phone stand-in. The existing private relayer build
+  access is scoped to the relayer step. A missing build, skipped test or flaky result
+  prevents promotion. This browser test does not exercise a physical camera.
+- Candidate artifacts are unsigned. Signing and publication require separate approval.
+
+For a local test, use an empty results directory with the pinned tools. The emulator
+requires KVM and `system-images;android-33;default;x86_64`. From the repository root run
+
+```sh
+results=$(mktemp -d)
+android/ci/checks.sh "$results"
+android/ci/emulator-smoke.sh "$results/admin.apk" "$results/testnet.apk"
+RUNNER_TEMP="$results" RELAYER_BUILD=/path/to/dist/relayer.js android/ci/payments.sh
+```
+
+The last command needs the [browser test prerequisites](../app/README.md).
