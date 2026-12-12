@@ -175,6 +175,16 @@ textarea {
   color: inherit;
 }
 
+/* A password field shows "#" for each hidden character: the mask font comes first and holds only
+   the characters browsers draw as the mask (tokens.css, Alpenglow Mask), so anything else, as a
+   placeholder, stays in the body face. The field stays type="password", so password managers,
+   screen readers and the browser's own protections see no change. The mask font isn't the first
+   available font (it has no space), so the baseline, the line and the caret's height stay the
+   body face's; each "#" is DM Mono's, 0.6 em wide. */
+input[type="password"] {
+  font-family: var(--font-password);
+}
+
 /* ---- Focus: always visible on keyboard focus ------------------------------------------------- */
 
 :focus-visible,

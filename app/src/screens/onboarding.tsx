@@ -8,7 +8,7 @@ import { type Earlier, wipe } from '../lib/db'
 import { networksLine } from '../lib/l2'
 import { isIOS, mayHoldKeys } from '../lib/platform'
 import { PRIVACY_PAGE } from '../lib/services'
-import { Addr, Chevron, Panel, Screen, Term, go } from '../ui'
+import { Addr, Panel, Screen, Term, go } from '../ui'
 import { AdminDeviceChoices, COMPANION } from './setup'
 
 /** The last release with the earlier setup. */
@@ -41,10 +41,7 @@ export function Welcome() {
       {/* where else the admin key can live, opened in place; the password comes first (app.tsx) */}
       <details class="disclosure disclosure--link" data-testid="welcome-more">
         <summary class="disclosure__summary" data-testid="go-setup">
-          <span class="disclosure__link">
-            More options
-            <Chevron class="disclosure__chevron" />
-          </span>
+          <span class="disclosure__link">More options</span>
         </summary>
         <div class="disclosure__body">
           <AdminDeviceChoices disabled={!can} onChoose={(d, companion) => go(`/setup/device/${companion ? COMPANION : d}`)} />

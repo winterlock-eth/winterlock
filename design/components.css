@@ -1903,9 +1903,13 @@ select.input:focus {
 
 /* The turning mark (V-42) in a band of a side-panel screen, over the words it opens, as the
    welcome's opening on sky (12 Dec): half the band's width, at most --mark-panel, so it is 148 px in
-   Chrome's 320 px side panel and never grows past 160 px in a wider column.
+   Chrome's 320 px side panel and never grows past 160 px in a wider column. Its characters are
+   --mark-panel-char, 6 px, one size under the 7 px turn.js draws in a box that small, so more of
+   them fill it (12 Dec): 41 × 20 in the 148 px box, where 7 px gave 35 × 17. turn.js reads the
+   size from --turn-char; the site hero's mark sets none and keeps its own.
    <div class="hero-mark hero-mark--panel" data-v="V-42"></div> */
 .hero-mark--panel {
+  --turn-char: var(--mark-panel-char);
   width: min(50%, var(--mark-panel));
 }
 
@@ -3221,7 +3225,8 @@ select.input:focus {
 /* =============================================================================================
    18. Disclosure: a section that opens and closes, on the native <details>, so a keyboard, a
    screen reader and a page without JavaScript all work as they are. Ruled above and below on the
-   stratum, no box; a 44 px summary with + at its end, − while open. One disclosure after another
+   stratum, no box; a 44 px summary with a chevron at its end, pointing down while closed and up
+   while open (12 Dec; it was + and −). One disclosure after another
    shares a rule. The body is as wide as its column: add .prose to keep its text to the measure,
    leave it off for a table or two columns. A heading in the summary takes the summary's look.
    For a longer section only; a short explanation behind a tap is the reveal (23).
@@ -3268,29 +3273,32 @@ select.input:focus {
   color: inherit;
 }
 
-/* The sign is decoration: its alternative text is empty, so it isn't read with the summary. */
-.disclosure__summary::after {
-  content: "+";
-  content: "+" / "";
+/* The chevron (12 Dec, in place of + and −), drawn by CSS, so every disclosure has it with no
+   markup of its own: icons.svg's row chevron (nav-next, a stroke of 3 on the 24 px grid with
+   square-cut ends and a mitred corner) turned to point down, cut out of a --space-4 box and centred
+   in it, so it turns about its middle. Closed it points down; open it turns to point up, over
+   --duration on --ease, and at once with reduced motion. It fills with the summary's colour, so it
+   follows the text (the heading ink on hover), and keeps it in forced colours. Decoration: it has
+   no words. The link variant draws it after its words instead (.disclosure__link, below). */
+.disclosure__summary::after,
+.disclosure__link::after {
+  content: "";
   flex: none;
-  font-family: var(--font-display);
-  font-size: var(--text-h3);
-  font-weight: var(--weight-medium);
-  line-height: 1;
-  color: var(--text-muted);
+  width: var(--space-4);
+  height: var(--space-4);
+  background: currentColor;
+  clip-path: polygon(25.25% 28.79%, 50% 53.54%, 74.75% 28.79%, 83.59% 37.63%, 50% 71.21%, 16.41% 37.63%);
+  forced-color-adjust: none;
+  transition: transform var(--duration) var(--ease);
 }
 
-.disclosure[open] > .disclosure__summary::after {
-  content: "\2212";
-  content: "\2212" / "";
+.disclosure[open] > .disclosure__summary::after,
+.disclosure[open] > .disclosure__summary .disclosure__link::after {
+  transform: rotate(180deg);
 }
 
 .disclosure__summary:is(:hover, .is-hover) {
   background: var(--tint-hover);
-  color: var(--heading-color);
-}
-
-.disclosure__summary:is(:hover, .is-hover)::after {
   color: var(--heading-color);
 }
 
@@ -3302,14 +3310,14 @@ select.input:focus {
 }
 
 /* The link variant (12 Dec): a few more choices folded under a link that opens in place, as the
-   welcome's "More options" over its three admin-key choices. No rules and no + sign: the summary
-   reads as a link in the label size, semibold, as a link on its own line does (24), and one
-   underline runs under its words and the row chevron after them together. Open, the chevron
-   turns down and the choices show below; with reduced motion it turns at once. The summary stays
-   a 44 px target, as wide as its words.
+   welcome's "More options" over its three admin-key choices. No rules: the summary reads as a
+   link in the label size, semibold, as a link on its own line does (24), and one underline runs
+   under its words and the disclosure's chevron after them together, the chevron drawn by
+   .disclosure__link in place of the summary's. Closed it points down; open, it turns to point up
+   and the choices show below; with reduced motion it turns at once. The summary stays a 44 px
+   target, as wide as its words.
    <details class="disclosure disclosure--link">
-     <summary class="disclosure__summary"><span class="disclosure__link">More options<svg
-       class="disclosure__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span></summary>
+     <summary class="disclosure__summary"><span class="disclosure__link">More options</span></summary>
      <div class="disclosure__body">…</div>
    </details> */
 .disclosure--link {
@@ -3339,24 +3347,13 @@ select.input:focus {
   border-bottom: var(--rule-w) solid currentColor;
 }
 
-.disclosure__chevron {
-  display: block;
-  flex: none;
-  width: var(--space-4);
-  height: var(--space-4);
-  transition: transform var(--duration) var(--ease);
-}
-
-.disclosure--link[open] > .disclosure__summary .disclosure__chevron {
-  transform: rotate(90deg);
-}
-
 .disclosure--link > .disclosure__body {
   padding-block: var(--space-2) 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .disclosure__chevron {
+  .disclosure__summary::after,
+  .disclosure__link::after {
     transition: none;
   }
 }
@@ -4698,10 +4695,12 @@ select.input:focus {
      </div>
      <figcaption class="t-small t-muted">A mockup …</figcaption>
    </figure>
-   Inside a screen, .body, .panel, .panel__title and .spaced lay it out as the extension's own
-   styles do, a .screen-foot as the body's last child sits at the frame's foot, and a heading at
-   h1 takes the side panel's size (--text-h1-floor); the wallet home's figure reads the hero's own
-   width (--text-figure), so it shows at the side panel's size too. A screen's light, played by
+   Inside a screen, .body, .panel, .panel__title, .spaced, Receive's band (.receive-band: the code
+   and the address on sky, the address a step larger) and a token's amount at the body's size lay
+   it out as the extension's own styles do, a .screen-foot as the body's last child sits at the
+   frame's foot, and a heading at h1 or h2 takes the side panel's size (--text-h1-floor,
+   --text-h2-floor), as a leading summary's amount does; the wallet home's figure reads the hero's
+   own width (--text-figure), so it shows at the side panel's size too. A screen's light, played by
    shots.js when it comes forward on screen (in the row: when it scrolls into view): a figure with
    data-shot-play="count" counts up from 0 in four steps a beat (0.34 s) apart, once a page; an
    .addr-blocks with data-shot-play="light" lights its blocks in amber one after another, each for
@@ -4816,6 +4815,7 @@ select.input:focus {
    extension's components inside read the side panel's inks on any stratum. */
 .side-shot {
   --text-h1: var(--text-h1-floor);
+  --text-h2: var(--text-h2-floor);
   display: flex;
   flex-direction: column;
   width: calc(var(--panel-narrow) + 2 * var(--rule-w));
@@ -4890,8 +4890,8 @@ select.input:focus {
 
 .side-shot .panel__title {
   font-family: var(--font-display);
-  font-size: var(--text-body);
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
   line-height: var(--leading-h3);
   letter-spacing: var(--tracking-h3);
   color: var(--heading-color);
@@ -4901,6 +4901,24 @@ select.input:focus {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.side-shot .token-row__amount {
+  font-size: var(--text-body);
+}
+
+/* Receive: the code and the address in a band of sky, edge to edge
+   (<div class="receive-band stratum stratum--sky stratum--panel stratum--flush stratum--grain
+   stratum--bleed">), the address a step larger. */
+.side-shot .receive-band {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding-block: var(--space-6);
+}
+
+.side-shot .receive-band .addr-blocks {
+  font-size: var(--text-lead);
 }
 
 /* A block of an address, lit by its light (data-shot-play="light"). */
@@ -4923,7 +4941,8 @@ select.input:focus {
      the still mark beside it hides. It turns as V-42 does: 12 s a turn, at most 20 frames a
      second, paused off screen, one still frame with reduced motion.
    - Hex along the foot of the balance's line: <text class="wallet-trend__ground" x="2" y="38"
-     textLength="288" lengthAdjust="spacing">…</text> in .wallet-trend, right after its area,
+     textLength="288" lengthAdjust="spacing">…</text> (68 characters at --text-glyph-fine, so their
+     spacing stays close) in .wallet-trend, right after its area,
      so the line draws over it: the hashes under the balance, a deeper dusk on its ground
      (--trend-ground). Still.
    - Frost on the Receive screen's QR stage: data-frost="…" on .qr-frame__stage, its characters in
@@ -4954,7 +4973,7 @@ select.input:focus {
 .wallet-trend__ground {
   fill: var(--trend-ground);
   font-family: var(--font-mono);
-  font-size: var(--text-glyph);
+  font-size: var(--text-glyph-fine);
 }
 
 .side-shot [data-frost] {

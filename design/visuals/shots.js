@@ -4,9 +4,9 @@
 //
 // Which screen stands in front: hovering a screen with a mouse or pen brings it forward while the
 // pointer is over the stack; a click, a tap or keyboard focus brings it forward to stay. Each
-// item's data-depth is 0 for the screen in front and 1, 2 for the others, in their written order,
-// so a screen behind keeps its place when one in front of it comes forward; CSS stands each back
-// that far. Each keeps its place across, so a screen never moves out from under the pointer. The item
+// item's data-depth is 0 for the screen in front and 1, 2 for the others, the nearer one in the
+// written order first (on a tie, the earlier one): the second forward leaves the third behind it,
+// the third forward stands the second over the first; CSS stands each back that far. Each keeps its place across, so a screen never moves out from under the pointer. The item
 // written data-depth="0" stands in front first. In the row (a phone, a narrow column, reduced
 // motion) CSS ignores the depths.
 //
@@ -113,11 +113,18 @@
       later(seconds(stack, "--duration-stack", 0.7), () => { if (front === i) play(i); });
     };
 
+    // Screen i in front, the others behind it by their distance from it in the written order.
+    const stand = (i) => {
+      items[i].dataset.depth = "0";
+      items.map((_, j) => j).filter((j) => j !== i)
+        .sort((a, b) => Math.abs(a - i) - Math.abs(b - i) || a - b)
+        .forEach((j, k) => { items[j].dataset.depth = String(Math.min(2, k + 1)); });
+    };
+
     const show = (i) => {
       if (i === front) return;
       front = i;
-      let d = 0;
-      items.forEach((it, j) => { it.dataset.depth = String(j === i ? 0 : Math.min(2, ++d)); });
+      stand(i);
       playSoon(i);
     };
 
@@ -154,7 +161,7 @@
       items.forEach((it) => io.observe(it));
     }
     front = pinned;
-    items.forEach((it, j) => { it.dataset.depth = String(Math.min(2, Math.abs(j - pinned))); });
+    stand(pinned);
     stack.classList.add("is-live");
   };
 
