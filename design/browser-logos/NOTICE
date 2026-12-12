@@ -1,0 +1,22 @@
+Browser logos
+
+Google Chrome is a trademark of Google LLC. Firefox and the Firefox logo are trademarks of the
+Mozilla Foundation in the U.S. and other countries. The logos appear only beside the browser's name,
+to show which browsers the Winterlock extension runs in; that implies no endorsement or affiliation.
+
+Each file is one path in currentColor on a 24-unit grid, so it takes the colour of the words beside
+it, with the path's id named after the file (chrome.svg#chrome, firefox.svg#firefox) for <use>.
+
+From Simple Icons (https://simpleicons.org, https://github.com/simple-icons/simple-icons), the npm
+package simple-icons 16.40.0, read 12 Dec 2026; the path as published, the <title> and role left out
+and an id and fill="currentColor" added:
+  chrome.svg   from icons/googlechrome.svg ("Google Chrome"; its source: https://www.google.com/chrome,
+               its guidelines: https://partnermarketinghub.withgoogle.com/brands/chrome)
+  firefox.svg  from icons/firefoxbrowser.svg ("Firefox Browser"; its source:
+               https://mozilla.design/firefox/logos-usage/)
+
+--------------------------------------------------------------------------------------------------
+Simple Icons is released under CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/),
+its LICENSE.md. Its DISCLAIMER.md says that CC0 doesn't mean every icon in it is CC0, and that the
+brands' own guidelines and trademarks still apply; neither icon above has licence data of its own
+in the package's data/simple-icons.json.
