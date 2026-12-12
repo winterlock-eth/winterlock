@@ -2472,7 +2472,8 @@ select.input:focus {
 /* =============================================================================================
    12. Recovery-word grid (extension): numbered BIP-39 words in DM Mono, 2 columns in the side
    panel and 3 columns when wider. Supports visible, masked (.word-grid--hidden), verification
-   inputs (.word-grid--input), disabled, loading, error and empty states.
+   inputs (.word-grid--input), disabled, loading, error and empty states. The backup check of a
+   written copy, a word at a time, is the word check (.word-check, at the end of this section).
    ============================================================================================= */
 
 .word-grid {
@@ -2598,6 +2599,69 @@ select.input:focus {
     font-size: var(--text-mono);
     line-height: var(--leading-label);
   }
+}
+
+/* The word check (12 Dec): the backup check of the written words, a word at a time, so it fits
+   360 × 600 px without scrolling. One asked word shows: "Word #5" at h3's size, how far the check
+   has come beside it ("1 of 3", muted, read as "1 of 3" after the word), and its four choices as
+   secondary buttons in DM Mono, two by two. A right pick goes on to the next word; after the last
+   the check is done. A wrong one says so under the choices, the choices go dim (the fieldset
+   disabled) and the way on is the words again. A pick checks at once, so the choices are buttons,
+   not radios, whose arrow keys would pick as they move.
+   <fieldset class="word-check">
+     <legend class="word-check__ask">Word #5 <span class="word-check__count"><span class="sr-only">, </span>1 of 3</span></legend>
+     <div class="word-check__choices">
+       <button class="btn btn--secondary word-check__choice" type="button" value="harbor">harbor</button>
+       …three more…
+     </div>
+   </fieldset> */
+.word-check {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.word-check__ask {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  margin-bottom: var(--space-3);
+  padding: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h3);
+  letter-spacing: var(--tracking-h3);
+  color: var(--heading-color);
+}
+
+.word-check__count {
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-small);
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.word-check__choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.word-check__choice {
+  min-width: 0;
+  padding-inline: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
 }
 
 /* =============================================================================================
@@ -3239,7 +3303,8 @@ select.input:focus {
    while open (12 Dec; it was + and −). One disclosure after another
    shares a rule. The body is as wide as its column: add .prose to keep its text to the measure,
    leave it off for a table or two columns. A heading in the summary takes the summary's look.
-   For a longer section only; a short explanation behind a tap is the reveal (23).
+   For a longer section only; a short explanation behind a tap is the reveal (23). Inside the
+   extension's screens every fold is quiet: small, muted, no rules (the quiet fold, below).
    <details class="disclosure">
      <summary class="disclosure__summary">…</summary>
      <div class="disclosure__body prose">…</div>
@@ -3359,6 +3424,49 @@ select.input:focus {
 
 .disclosure--link > .disclosure__body {
   padding-block: var(--space-2) 0;
+}
+
+/* The quiet fold (extension, 12 Dec): inside a wallet screen (.screen, the extension's screen,
+   which holds its screen bar, body and foot), every disclosure but the link variant is quiet, as
+   the extension's folds were before they became disclosures, so a screen's title, its figure or
+   input and its action come first and what a fold explains stays out of their way. The summary
+   in the small size, muted, regular weight, as wide as its words, with a smaller chevron
+   (--space-3) right after them; on hover the words take the main colour. No rules above or below:
+   a fold nested in another's body, or one that ends a panel before the next one's rule, adds no
+   line. The summary stays a 44 px target. The website's disclosures don't change.
+   <main class="screen"> … <details class="disclosure">
+     <summary class="disclosure__summary">What it protects, and if you forget it</summary>
+     <div class="disclosure__body">…</div>
+   </details> … </main> */
+.screen .disclosure:not(.disclosure--link) {
+  border: 0;
+}
+
+.screen .disclosure:not(.disclosure--link) > .disclosure__summary {
+  justify-content: flex-start;
+  gap: var(--space-1);
+  width: fit-content;
+  padding: 0;
+  margin-inline: 0;
+  font-size: var(--text-small);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.screen .disclosure:not(.disclosure--link) > .disclosure__summary::after {
+  width: var(--space-3);
+  height: var(--space-3);
+}
+
+.screen .disclosure:not(.disclosure--link) > .disclosure__summary:is(:hover, .is-hover) {
+  background: none;
+  color: var(--text-main);
+}
+
+.screen .disclosure:not(.disclosure--link) > .disclosure__body {
+  gap: var(--space-2);
+  padding-block: 0 var(--space-2);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4005,7 +4113,11 @@ select.input:focus {
    a flow of three or more screens the step bar (34) is the foot's last line, under the buttons.
    Nowhere else: a home, a form or a setup screen keeps its buttons where they are; a setup
    screen's foot holds its step bar alone, on snow, the screen's own ground (no stratum class), a
-   slim line under the rule.
+   slim line under the rule, pinned at the bottom left of the panel whatever the body's height
+   (12 Dec): on a short screen its top margin takes
+   the room left, so it rests at the panel's foot, not under the buttons in the middle; on a long
+   one it sticks there while the body scrolls. For that, the body is a column that fills the
+   panel at least (the extension's .screen and .body, app/src/styles.css).
    <div class="screen-foot stratum--conifer">
      <button class="btn btn--primary" type="button">Sign and send</button>
      <button class="btn btn--secondary" type="button">Reject</button>
@@ -4044,8 +4156,9 @@ select.input:focus {
   flex: 1 1 100%;
 }
 
-/* The step bar alone: a slim line. */
+/* The step bar alone: a slim line, at the bottom of the panel on a short screen too. */
 .screen-foot:has(> .step-bar:only-child) {
+  margin-top: auto;
   padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
 }
 

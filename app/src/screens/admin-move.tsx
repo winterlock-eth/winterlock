@@ -107,6 +107,15 @@ function moveSteps(stage: Stage): StepSpec | null {
   }
 }
 
+/** The move's heading: its step at hand, which the step bar no longer names. */
+function moveTitle(stage: Stage): string {
+  const s = moveSteps(stage)
+  if (!s) return 'Move your admin key'
+  if (stage.kind === 'key') return `Your new ${deviceName(stage.device)}`
+  if (stage.kind === 'board-pending' && stage.decide === 'finish') return 'Finish the move'
+  return { 'Where it goes': 'Move your admin key', 'Sign the move': 'Sign the move', 'Send it': 'Send the move', 'New words': 'New words for your admin key' }[s.steps[s.at]] ?? 'Move your admin key'
+}
+
 export function MoveAdminKey() {
   const { env, reload } = useApp()
   const dev = useAdminDevice()
@@ -344,7 +353,7 @@ export function MoveAdminKey() {
   }
 
   return (
-    <Screen title="Move your admin key" back="/" testid="move-admin" steps={moveSteps(stage)}>
+    <Screen title={moveTitle(stage)} back="/" testid="move-admin" steps={moveSteps(stage)}>
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error} />
       {stage.kind === 'choose' && stage.note && (

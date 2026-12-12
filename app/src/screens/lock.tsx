@@ -66,6 +66,7 @@ const TEXTS = {
     'If you lose both your password and your admin key, nobody can give your Winterlock signer a new key, you included: a Safe that needs your Winterlock signer’s signature stays locked.',
   ],
   // the locked screen (Unlock)
+  lockedNothing: 'Nothing signs while Winterlock is locked.',
   lockedBy: (by: LockedBy, minutes: number) =>
     by.reason === 'now'
       ? `You locked it at ${clock(by.at ?? Date.now())}.`
@@ -74,7 +75,7 @@ const TEXTS = {
         : 'It locked when the browser restarted or Winterlock was updated.',
   // after the hold-to-delete (KeysDeleted)
   deletedTitle: 'Keys deleted',
-  deletedWhat: 'The keys Winterlock kept in this browser are deleted, with the list of your Safes and the settings.',
+  deletedWhat: 'The list of your Safes and your settings went with them.',
   deletedStays: 'One thing stays',
   deletedStaysTip: 'The record of what your admin key signed. It stops your admin key from signing two changes that clash.',
   // the settings went too: `link` is a link to Settings
@@ -269,7 +270,7 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
       <Panel>
         {props.migrate ? (
           <p>
-            <strong>Winterlock now encrypts the keys it keeps in this browser.</strong> Choose a password for them. Until you do, the app stays closed.
+            <strong>Winterlock now encrypts your keys in this browser.</strong> Until you set a password, the app stays closed.
           </p>
         ) : (
           <p data-testid="password-lead">{companion ? 'This password locks Winterlock in this browser. Both signing keys stay on your phone.' : TEXTS.createLead}</p>
@@ -349,7 +350,7 @@ export function Unlock() {
       )}
       <form class="panel" onSubmit={submit}>
         <p class="t-small" data-testid="lock-reason" data-reason={by.reason}>
-          {TEXTS.lockedBy(by, autoLockOf(db))}
+          <Term tip={TEXTS.lockedNothing}>{TEXTS.lockedBy(by, autoLockOf(db))}</Term>
         </p>
         <label>
           Your password
@@ -362,7 +363,6 @@ export function Unlock() {
             Unlock
           </button>
         </div>
-        <p class="t-muted t-small">Nothing signs while Winterlock is locked.</p>
       </form>
       <details class="disclosure" data-testid="forgot">
         <summary class="disclosure__summary">Forgot your password?</summary>

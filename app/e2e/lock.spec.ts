@@ -104,8 +104,8 @@ async function holdToDelete(p: Page) {
   await p.mouse.up()
 }
 
-/** The words entered on the words screen after the delete, which has a lead of its own; its box
- * sits beside its sentence, on the sentence's first line. */
+/** The words entered on the words screen after the delete, whose heading says so; its box sits
+ * beside its sentence, on the sentence's first line. */
 async function wordsAgain(p: Page, words: string) {
   await expect(t(p, 'admin-words-again')).toBeVisible({ timeout: 30_000 })
   const at = await t(p, 'admin-words-nowhere-else').evaluate((box) => {
@@ -170,7 +170,6 @@ test('a password before the setup; a reload locks; a wrong password; lock now; s
   const words = (await t(page, 'admin-words').getAttribute('data-value'))!.split(' ')
   await t(page, 'admin-words-written').click()
   for (let i = 0; i < 3; i++) await pickWord(page, i, words)
-  await t(page, 'check-submit').click()
   await expect(t(page, 'owner-read')).toBeVisible({ timeout: 60_000 })
   const owner = await t(page, 'owner-address').getAttribute('data-value')
   await t(page, 'key-next').click()
@@ -394,7 +393,7 @@ test('the auto-lock: an hour without input locks; input keeps it open', async ({
   await expect(t(page, 'setup-choose')).toBeVisible({ timeout: 30_000 })
   await page.clock.fastForward('50:00')
   // input: a click on the screen's title (the screen's middle is a button that goes on)
-  await page.getByRole('heading', { name: 'More options' }).click()
+  await page.getByRole('heading', { name: 'Your admin key' }).click()
   await page.clock.fastForward('50:00')
   await expect(t(page, 'setup-choose')).toBeVisible()
   await page.clock.fastForward('11:00')
