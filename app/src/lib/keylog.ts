@@ -115,6 +115,15 @@ export function encodeDigests(records: StatelessRecord[]): Uint8Array {
   return out
 }
 
+/** Display only. The core decides every signature, including retries at the limit. A phone
+ * owns its own log: the browser cannot calculate a remaining budget for it. */
+export async function deviceBudget(db: IDBDatabase, device: AdminDeviceRecord) {
+  if (txDeviceOf(device) !== 'browser') return null
+  const used = (await signaturesOf(db, device.publicKey)).length
+  const left = Math.max(0, 20_000 - used)
+  return { left, low: left <= 200 }
+}
+
 /** The lock over a device key's budget: its public key's, as the budget is the key's. */
 export function budgetLockName(device: Pick<AdminDeviceRecord, 'publicKey'>): string {
   return `winterlock-budget-${device.publicKey.toLowerCase()}`
@@ -147,7 +156,7 @@ export async function recordStatelessThen<T>(
     }
     if (step === 0)
       throw new Refused(
-        `This browser’s device key has given the 20,000 signatures it is rated for. It signs no more Safe messages and joins no more Safes; transactions of the Safes it has joined go on while their one-time keys last. For a new device key, pair a new browser profile (“Pair this browser” there; your admin key signs it), then take this browser’s key out of slot ${device.slot} under “Your Winterlock signer’s slots”.`,
+        `This browser’s device key has given the 20,000 signatures it is rated for. It can’t sign new Safe messages or enrol new payment keys. Existing payment keys still work while they last. Pair a new browser profile in a free slot with your admin key. Verify it works on every Safe before you take this browser’s key out of slot ${device.slot} under “Your Winterlock signer’s slots”.`,
       )
     if (step !== 1 && step !== 2) throw new Refused(`the core answered step ${step} for this signature, which this app doesn’t know. Nothing was signed.`)
     if (step === 1) {

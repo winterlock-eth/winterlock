@@ -5,6 +5,9 @@
 import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
+import { txDeviceOf } from '../lib/db'
+import { CurrentNonce } from './replace-cancel'
+import { DeviceBudget, PaymentKeys, useDeviceBudget } from './key-renewal'
 import { chooseSafe } from '../lib/current'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
@@ -47,10 +50,10 @@ const TEXTS = {
   addHow: (safeApp: boolean) =>
     `One of its current signers adds your Winterlock signer’s address: in their Winterlock extension, under the Safe’s Signers and threshold${safeApp ? ', or in Safe’s app under Settings, Setup, choosing the threshold the team agrees on' : ''}. The signers sign and execute that change as usual.`,
   /** the tip of "key tree" where this browser has none for the Safe */
-  keyTreeTip: 'The one-time keys this browser signs with here, one pair for each nonce. Joining the Safe makes it.',
+  keyTreeTip: 'The one-time keys for this Safe, one pair for each nonce. Joining the Safe makes it.',
   /** the key tree's line, under Details: the nonces it has left, from the Safe's nonce on (#70) */
-  keyTree: (left: number, capacity: number, from: number, to: number, wallet: boolean) =>
-    `Key tree: ${left} of ${capacity} nonces left for this browser on ${wallet ? 'your wallet' : 'this Safe'}${left > 0 ? ` (nonces ${from} to ${to})` : ''}.`,
+  keyTree: (left: number, capacity: number, from: number, to: number, wallet: boolean, device: string) =>
+    `Key tree: ${left} of ${capacity} nonces left for ${device} on ${wallet ? 'your wallet' : 'this Safe'}${left > 0 ? ` (nonces ${from} to ${to})` : ''}.`,
   /** #70: a queue entry with enough signatures (data-testid="queue-ready", its data-state) */
   readyTag: 'ready',
   ready: {
@@ -94,6 +97,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
   const [away, setAway] = useState<Away[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [k, setK] = useState(0)
+  const budget = useDeviceBudget(k)
   useEffect(() => {
     hiddenHashes(app.env.db, props.chain, props.safe)
       .then(setHidden)
@@ -217,7 +221,8 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
 
   const state = aview?.state
   const isOwner = aview?.isOwner
-  const canSign = !!aview?.tree || (!!aview?.toCreate && !aview.problem)
+  const device = txDeviceOf(admin) === 'browser' ? 'this browser' : 'the offline device'
+  const canSign = (!!aview?.tree && aview.left > 0) || (!!aview?.toCreate && !aview.problem)
   // the member's own 1-of-1 Safe (lib/solo.ts) is their Winterlock Wallet
   const wallet = isSoloSafe(props.safe, getAddress(admin.owner))
   // its short layout (lib/wallet-view.ts): an L2's long text goes under Details. While the Safe is
@@ -240,7 +245,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
   // the key tree shows on the home only while it runs low, or there is none
   const treeLow = !!aview && !aview.toCreate && !!aview.isOwner && !aview.problem && (!aview.tree || keysLow(aview.left, aview.capacity))
   // the key tree's line (#69, #70)
-  const treeText = aview && aview.isOwner && !aview.problem && aview.tree ? TEXTS.keyTree(aview.left, aview.capacity, Math.max(aview.tree.start, aview.state.nonce), aview.tree.start + aview.capacity - 1, wallet) : null
+  const treeText = aview && aview.isOwner && !aview.problem && aview.tree ? TEXTS.keyTree(aview.left, aview.capacity, Math.max(aview.tree.start, aview.state.nonce), aview.tree.start + aview.capacity - 1, wallet, device) : null
 
   // what waits for signatures, on its own screen
   if (props.view === 'waiting')
@@ -420,15 +425,17 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
           )}
         </Panel>
       )}
+      <DeviceBudget budget={budget} slot={admin.slot} />
+      {aview?.tree && aview.left > 0 && <CurrentNonce tree={aview.tree} nonce={aview.state.nonce} refresh={k} />}
       {treeLow && (
-        <Panel title={aview.tree ? 'Few one-time keys left' : 'No one-time keys here yet'} tone="warn" testid="tree-panel">
+        <Panel title={!aview.tree ? 'No one-time keys here yet' : aview.left ? 'Payment keys running low' : 'Payment keys exhausted'} tone="warn" testid="tree-panel">
           {aview.tree ? (
-            <p data-testid="tree-state" data-left={aview.left}>
-              <Term tip={treeText}>
-                {aview.left} of {aview.capacity} left
-              </Term>{' '}
-              for this browser on {wallet ? 'your wallet' : 'this Safe'}.
-            </p>
+            <>
+              <p data-testid="tree-state" data-left={aview.left}>
+                <Term tip={treeText}>{aview.left} of {aview.capacity} nonces left</Term> for {device} on {wallet ? 'your wallet' : 'this Safe'}.
+              </p>
+              <PaymentKeys budget={budget} key={aview.tree.id} tree={aview.tree} left={aview.left} refresh={() => setK((n) => n + 1)} />
+            </>
           ) : (
             <>
               <p data-testid="tree-state" data-left="0">
