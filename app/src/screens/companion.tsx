@@ -57,7 +57,7 @@ function PhoneScan({ scan }: { scan: Scan }) {
         <Qr text={qr} size={300} />
       </div>
       <CodeReader what="the phone’s reply" onText={take} progress={progress} testid="companion-reader" />
-      <button type="button" class="secondary" data-testid="companion-cancel" onClick={() => scan.finish()}>Cancel</button>
+      <button type="button" class="btn btn--secondary" data-testid="companion-cancel" onClick={() => scan.finish()}>Cancel</button>
     </dialog>
   )
 }
