@@ -86,7 +86,8 @@ test.describe('AdminOwner: joining a Safe', () => {
     await expect(tid(page, 'join-tree')).toHaveAttribute('data-start', '0')
     await expect(tid(page, 'join-tree')).toHaveAttribute('data-end', '511')
     // the way on is the main action, and the switcher names the Safe already
-    await expect(tid(page, 'open-safe')).toHaveClass(/\bbutton\b/)
+    await expect(tid(page, 'open-safe')).toHaveAttribute('href', `#/safe/11155111/${getAddress(safe)}`)
+    await expect(tid(page, 'open-safe')).toHaveClass(/\bbtn--primary\b/)
     await expect(tid(page, 'open-safe')).not.toHaveClass(/secondary/)
     await expect(tid(page, 'safe-switch')).toHaveAttribute('data-safe', getAddress(safe))
     await expect(page.locator('.screen-bar h1')).toHaveText('Safe joined')

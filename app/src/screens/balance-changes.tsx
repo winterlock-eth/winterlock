@@ -195,7 +195,7 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
   const endpoint = s?.kind === 'checked' || (s?.kind === 'not-run' && !!s.endpoint)
   const chainName = chainById(props.chain).name
   const toSettings = (
-    <a href="#/settings/networks" data-testid="balance-changes-settings">
+    <a href="#/settings/networks" class="balance-settings" data-testid="balance-changes-settings">
       {TEXTS.settings}
     </a>
   )

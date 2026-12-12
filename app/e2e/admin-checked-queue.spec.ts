@@ -92,7 +92,7 @@ test.describe('AdminOwner: a queue’s confirmations, checked here', () => {
     // a team Safe's home: named with its short address; no key tree here, so its panel with the Join
     // link, and no key tree line under its details
     await p.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}`)
-    await expect(p.locator('.screen-bar h1')).toHaveText(`Safe ${safe.slice(0, 6)}…${safe.slice(-4)}`)
+    await expect(p.locator('.screen-bar h1')).toHaveText(`Safe ${safe.slice(0, 8)}…${safe.slice(-6)}`)
     await expect(tid(p, 'tree-panel').getByTestId('go-join-safe')).toBeVisible()
     await expect(tid(p, 'safe-details').getByTestId('tree-state')).toHaveCount(0)
 
@@ -109,7 +109,7 @@ test.describe('AdminOwner: a queue’s confirmations, checked here', () => {
       ['false', 'invalid'],
       ['false', 'duplicate'],
     ])
-    await expect(sigs.nth(2)).toContainText(stranger.address)
+    await expect(sigs.nth(2)).toContainText(`${stranger.address.slice(0, 8)}…${stranger.address.slice(-6)}`)
     // who the queue listed each as, and whether that claim is false; the forged one under this
     // browser's owner isn't "you" (#69)
     const attrs = (name: string) => sigs.evaluateAll((l, n) => l.map((e) => e.getAttribute(n)), name)

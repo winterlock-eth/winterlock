@@ -273,7 +273,8 @@ test.describe('AdminOwner: find your Safes', () => {
     await expect(tid(p, 'join-state')).toHaveAttribute('data-state', 'joined', { timeout: 300_000 })
     expect(setups).toHaveLength(1)
     await expect(tid(p, 'safe-switch')).toHaveAttribute('data-safe', team)
-    await expect(tid(p, 'open-safe')).toHaveClass(/\bbutton\b/)
+    await expect(tid(p, 'open-safe')).toHaveAttribute('href', `#/safe/11155111/${team}`)
+    await expect(tid(p, 'open-safe')).toHaveClass(/\bbtn--primary\b/)
     // the title follows: joined; the field stays folded
     await expect(p.locator('.screen-bar h1')).toHaveText('Safe joined')
     await expect(tid(p, 'join-safe-input')).toBeHidden()

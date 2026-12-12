@@ -326,7 +326,7 @@ test.describe('AdminOwner: a Safe of one’s own where setups are free', () => {
     expect(6_000_000n - left).toBeLessThanOrEqual(fee)
     console.log(`a given balance's first transfer: 4 USDC sent, ${Number(6_000_000n - left) / 1e6} USDC to the relayer (at most ${Number(fee) / 1e6}), ${Number(left) / 1e6} left`)
     expect(svc.txs.size).toBe(0)
-    await tid(page, 'send-result').getByRole('button').click()
+    await tid(page, 'send-result').getByRole('button', { name: 'Back to your wallet' }).click()
     await expect(tid(page, 'safe-balance')).toHaveAttribute('data-usdc', left.toString(), { timeout: 60_000 })
     await snap(page, 'free-6-after')
   })

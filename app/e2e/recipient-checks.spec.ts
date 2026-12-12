@@ -69,9 +69,9 @@ function alike(a: Address): Address {
 /** Presses the hold button `id` for `ms` milliseconds. */
 async function press(p: Page, id: string, ms: number) {
   const b = tid(p, id)
-  await b.scrollIntoViewIfNeeded()
-  const box = (await b.boundingBox())!
-  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  // Moving between screens can leave the pointer over a tooltip on the new page.
+  await p.mouse.move(0, 0)
+  await b.hover()
   await p.mouse.down()
   await p.waitForTimeout(ms)
   await p.mouse.up()
@@ -184,8 +184,8 @@ test.describe('recipient checks before a transfer', () => {
     await page.goto(`/#/safe/11155111/${safe}/send`)
     await tid(page, 'to-input').fill(BOB.toLowerCase())
     await expect(tid(page, 'to-address')).toHaveAttribute('data-value', BOB)
-    await expect(tid(page, 'to-address').locator('.group')).toHaveCount(10)
-    await expect(tid(page, 'to-address').locator('strong')).toHaveText([BOB.slice(2, 6), BOB.slice(6, 10), BOB.slice(34, 38), BOB.slice(38)])
+    await expect(tid(page, 'to-address').locator('.addr-blocks__group')).toHaveCount(10)
+    await expect(tid(page, 'to-address').locator('.addr-blocks__group--end')).toHaveText([BOB.slice(0, 6), BOB.slice(6, 10), BOB.slice(34, 38), BOB.slice(38)])
 
     // a first transfer to an account: a notice, nothing to hold; added to the address book
     await review(page, safe, BOB, '0.001')

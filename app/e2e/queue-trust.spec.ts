@@ -140,7 +140,7 @@ test.describe('Two queues that disagree, and the lists the app chooses from', ()
     await expect(zero.getByTestId('queue-valid-pending')).toHaveAttribute('data-n', '1')
     // a team Safe's home: named with its short address; its key tree under Details, folded
     await p.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}`)
-    await expect(p.locator('.screen-bar h1')).toHaveText(`Safe ${safe.slice(0, 6)}…${safe.slice(-4)}`)
+    await expect(p.locator('.screen-bar h1')).toHaveText(`Safe ${safe.slice(0, 8)}…${safe.slice(-6)}`)
     await expect(tid(p, 'safe-details').getByTestId('tree-state')).toHaveAttribute('data-left', '512')
     await expect(tid(p, 'tree-state')).toBeHidden()
     await expect(tid(p, 'tree-panel')).toHaveCount(0)

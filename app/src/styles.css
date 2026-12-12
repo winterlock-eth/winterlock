@@ -137,6 +137,9 @@ ol.calls li {
   padding-bottom: 0;
 }
 
+/* The help label next to the networks link extends beyond its text. */
+.balance-settings { position: relative; }
+
 .with-dock .screen-foot {
   position: static;
 }
