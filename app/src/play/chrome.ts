@@ -60,6 +60,15 @@ export function installPanel() {
   }
   // an assignment: Chrome's own window.chrome is writable but may not be configurable
   Object.assign(globalThis, { chrome, __WINTERLOCK_PLAY_PANEL__: true })
+  // lib/extension.ts's ext() takes `browser` first when it has a runtime: a page global of that name
+  // (another extension's script in the page can leave one) would hide the stand-in, its
+  // storage.session with it, and every seeded state would open locked
+  const g = globalThis as any
+  try {
+    g.browser = chrome
+  } catch {
+    Object.defineProperty(g, 'browser', { value: chrome, configurable: true, writable: true })
+  }
 }
 
 /** A page of `origin` in this window's tab 7 asks the panel, as content.js passes it on. Waits

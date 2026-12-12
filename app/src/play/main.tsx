@@ -14,26 +14,52 @@ import '../../../design/visuals/kit.js'
 // the turning # mark (V-42), which the welcome shows
 import '../../../design/visuals/turn.js'
 
+/** One line to the play server's log (app/play-log.jsonl): what this browser did with a state. */
+function report(id: string, step: string, more: object = {}) {
+  const line = JSON.stringify({ at: new Date().toISOString(), state: id, step, ...more })
+  fetch('/__play-log', { method: 'POST', body: line, keepalive: true }).catch(() => undefined)
+}
+
 async function frame(id: string) {
   const state = STATES.find((s) => s.id === id) ?? STATES[0]
+  const g = globalThis as any
+  addEventListener('error', (e) => report(id, 'error', { message: e.message, source: `${e.filename}:${e.lineno}` }))
+  addEventListener('unhandledrejection', (e) => report(id, 'rejection', { message: String(e.reason?.message ?? e.reason) }))
+  report(id, 'start', {
+    agent: navigator.userAgent,
+    host: location.host,
+    secure: g.isSecureContext,
+    browserGlobal: typeof g.browser,
+    browserRuntime: !!g.browser?.runtime,
+    chromeGlobal: typeof g.chrome,
+    databases: (await indexedDB.databases?.())?.map((d) => d.name),
+  })
   installPanel()
   const w = standIns()
   network(w)
   // every database of this origin goes: the state starts from an empty browser
+  const blocked: string[] = []
   for (const d of await indexedDB.databases())
     if (d.name)
       await new Promise((done) => {
         const r = indexedDB.deleteDatabase(d.name!)
-        r.onsuccess = r.onerror = r.onblocked = done
+        r.onsuccess = r.onerror = done
+        r.onblocked = () => (blocked.push(d.name!), done(undefined))
       })
   const db = await openDb()
   await state.seed?.(db, w)
   db.close()
+  const kept = Object.keys(await g.chrome.storage.session.get(null))
+  report(id, 'seeded', { blocked, session: kept, standIn: g.browser === g.chrome })
   history.replaceState(null, '', `#${state.route}`)
   await import('../styles.css')
   const { App } = await import('../app')
   render(<App />, root)
   state.then?.(w).catch((e) => console.error('play:', e))
+  setTimeout(() => {
+    const h = document.querySelector('h1, h2')?.textContent?.trim()
+    report(id, 'shown', { route: location.hash, heading: h, locked: !!document.querySelector('[data-testid="vault-unlock"]') })
+  }, 3000)
 }
 
 const CSS = `

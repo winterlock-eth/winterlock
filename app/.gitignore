@@ -12,3 +12,4 @@ e2e/.state/
 # notes typed on the play page (vite.play.config.ts)
 play-notes.json
 play-notes.md
+play-log.jsonl

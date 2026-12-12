@@ -9,7 +9,7 @@
 //     reads the one file they read;
 //   - /__play-notes keeps the notes typed beside each state: GET answers them, POST saves them to
 //     play-notes.json and, readable, play-notes.md (both ignored by git).
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { type ConfigEnv, type Plugin, defineConfig, mergeConfig } from 'vite'
 import app from './vite.config'
@@ -43,6 +43,15 @@ function play(): Plugin {
     apply: 'serve',
     enforce: 'pre',
     configureServer(server) {
+      // what a browser did with a state (src/play/main.tsx, report): one JSON line each
+      server.middlewares.use('/__play-log', (req, res) => {
+        let body = ''
+        req.on('data', (c) => (body += c))
+        req.on('end', () => {
+          appendFileSync(at('play-log.jsonl'), body.replace(/\n/g, ' ') + '\n')
+          res.end('ok')
+        })
+      })
       server.middlewares.use('/__play-notes', (req, res) => {
         if (req.method !== 'POST') {
           res.setHeader('content-type', 'application/json')
