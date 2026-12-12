@@ -1,9 +1,21 @@
 #!/usr/bin/env bash
-# Run in a private terminal on the key custodian's machine.
+# Compare the public admin certificate on the key custodian's machine.
 set -euo pipefail
 umask 077
-if [[ $# != 1 || ! -f $1 || ! -t 0 || ! -t 1 ]]; then
-    echo "Usage in a private terminal: $0 /path/to/keystore.p12" >&2
+usage() {
+    echo "Usage: $0 KEYSTORE.p12 [--password-file FILE]" >&2
+    exit 2
+}
+[[ $# == 1 || ( $# == 3 && $2 == --password-file ) ]] || usage
+[[ -f $1 && -r $1 ]] || { echo "Cannot read keystore" >&2; exit 2; }
+password_args=()
+if (( $# == 3 )); then
+    [[ -f $3 && -r $3 && -s $3 ]] || { echo "Password file must be readable and nonempty" >&2; exit 2; }
+    password_args=(-storepass:file "$3")
+    # Never fall back to reading a password from the caller's stdin.
+    exec </dev/null
+elif [[ ! -t 0 || ! -t 1 ]]; then
+    echo "Use a private terminal or supply --password-file FILE" >&2
     exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
@@ -18,8 +30,9 @@ keytool=keytool
 if [[ -n ${JAVA_HOME:-} ]]; then keytool="$JAVA_HOME/bin/keytool"; fi
 work=$(mktemp -d)
 trap 'rm -f -- "$work/admin.der"; rmdir -- "$work"' EXIT
-# Let keytool prompt directly. Export only the public X.509 certificate.
-"$keytool" -exportcert -storetype PKCS12 -keystore "$1" -alias winterlock-admin -file "$work/admin.der"
+# Let keytool handle the password directly. Export only the public certificate.
+"$keytool" -exportcert -storetype PKCS12 -keystore "$1" -alias winterlock-admin \
+    "${password_args[@]}" -file "$work/admin.der"
 actual=$(sha256sum "$work/admin.der")
 if [[ ${actual%% *} != "$expected" ]]; then
     echo 'MISMATCH. Stop and check the admin signing identity.' >&2

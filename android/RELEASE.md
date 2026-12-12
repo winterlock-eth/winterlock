@@ -138,11 +138,19 @@ key for release metadata. Pin the SHA-256 of the **exact PEM file** exported wit
 Record the public key and its fingerprint on independent trusted channels.
 
 Before preparing an admin update, the custodian can compare the public
-certificate to the reviewed policy in a private terminal. Run
-`android/check-admin-certificate.sh /path/to/keystore.p12` on the offline
-machine. Enter the password only at the keytool prompt. A match confirms
-the public certificate. The signing rehearsal with the actual key still
-requires separate approval.
+certificate to the reviewed policy on the offline machine. Run
+`android/check-admin-certificate.sh /path/to/keystore.p12` in a private
+terminal to enter the password at the keytool prompt. For automation, pass
+the path to an owner-only file containing the password on its first line.
+
+```sh
+android/check-admin-certificate.sh "$WINTERLOCK_ANDROID_KEYSTORE" \
+  --password-file "$WINTERLOCK_ANDROID_PASS_FILE"
+```
+
+The script passes the file path directly to keytool and disables interactive
+input in file mode. A zero exit status confirms the public certificate matches
+the pin. Signing with the actual key still requires separate approval.
 
 1. Choose a new version and advance the minimum version code per package beyond
    all previously published versions. Confirm extension compatibility and complete
