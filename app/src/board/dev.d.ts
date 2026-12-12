@@ -13,5 +13,9 @@ declare const __DEFAULT_RELAYER__: string
 // src/lib/chains.ts).
 declare const __CHAINS_ON__: number[]
 
+// Verified mainnets in a production build, otherwise none (scripts/build-networks.ts).
+declare const __MAINNETS_ON__: number[]
+declare const __PRODUCTION_NETWORKS__: boolean
+
 // Experimental QR transaction signer, available only in explicitly selected testnet builds.
 declare const __COMPANION_PHONE__: boolean
