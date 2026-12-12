@@ -103,6 +103,10 @@ while true; do
 done
 # Verify ownership before installing anything, including after a potential port race.
 device emu avd name | tr -d '\r' | grep -Fx "$name" >/dev/null
+# Keep the disposable display awake during slow installs and signing checks.
+# Once the PIN is set, a screen timeout would lock the test activity behind it.
+device shell settings put system screen_off_timeout 1800000
+device shell input keyevent KEYCODE_WAKEUP
 device shell wm dismiss-keyguard
 if [[ -n $fixtures ]]; then
     # A disposable lock screen enables Android Keystore's authentication window.
@@ -193,7 +197,12 @@ smoke() {
                 echo "$title home screen verified on cold start $run"
                 break
             fi
-            if (( attempt == 10 )); then echo "$title home screen unavailable" >&2; exit 1; fi
+            if (( attempt == 10 )); then
+                echo "$title home screen unavailable" >&2
+                # Include only the foreground package name. UI text can contain words.
+                grep -Eo 'package="[A-Za-z0-9._]+"' "$work/ui" | sort -u >&2 || true
+                exit 1
+            fi
             sleep 1
         done
     done
