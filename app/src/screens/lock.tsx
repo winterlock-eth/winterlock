@@ -42,7 +42,7 @@ const deviceName = (d: AdminDevice) => (d === 'board' ? 'board' : 'phone')
 /** The sentences of these screens, in one place. */
 const TEXTS = {
   // the first password (CreatePassword)
-  createLead: 'Winterlock encrypts the keys it keeps in this browser with this password.',
+  createLead: 'This password locks your keys in this browser. If you forget it, nobody can get it back.',
   createMore: 'What it protects, and if you forget it',
   createKeys: 'These keys are this browser’s own key, its one-time keys and, if you keep it here, your admin key.',
   createCopy:
@@ -232,10 +232,10 @@ export function Forgotten(props: { later?: boolean } = {}) {
 }
 
 /** The first password: before the setup, or for the keys a browser holds from before encryption.
- * One sentence first; what it protects, when it is typed and what forgetting it means behind one
- * fold, so the screen fits a side panel without scrolling. A problem with what is typed shows on
- * "Set the password", and goes as soon as it no longer holds. `path`: where the setup opens, which
- * gives the setup's step bar its steps. */
+ * Two short sentences first; what it protects, when it is typed and what forgetting it means
+ * behind one fold, so the screen fits a side panel without scrolling. A problem with what is typed
+ * shows on "Set the password", and goes as soon as it no longer holds. `path`: where the setup
+ * opens, which gives the setup's step bar its steps. */
 export function CreatePassword(props: { migrate: boolean; path?: string }) {
   const db = useApp().env.db
   const [a, setA] = useState('')
@@ -267,9 +267,9 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
         ) : (
           <p data-testid="password-lead">{TEXTS.createLead}</p>
         )}
-        <details data-testid="password-what">
-          <summary class="t-small">{TEXTS.createMore}</summary>
-          <div class="spaced">
+        <details class="disclosure" data-testid="password-what">
+          <summary class="disclosure__summary">{TEXTS.createMore}</summary>
+          <div class="disclosure__body">
             {!props.migrate && <p class="t-small">{TEXTS.createKeys}</p>}
             <p class="t-small">{TEXTS.createCopy}</p>
             <p class="t-muted t-small">{TEXTS.createWhen}</p>
