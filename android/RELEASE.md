@@ -109,3 +109,78 @@ RUNNER_TEMP="$results" RELAYER_BUILD=/path/to/dist/relayer.js android/ci/payment
 ```
 
 The last command needs the [browser test prerequisites](../app/README.md).
+
+## Rehearse without release keys
+
+Use JDK 17, Android build tools 35.0.0 and OpenSSL 3. From the repository root run
+
+```sh
+python3 android/release/rehearse.py testnet ../first/testnet ../second/testnet ../practice
+```
+
+This creates disposable Android and Ed25519 keys in a temporary directory, signs
+the candidate and the manifest separately, checks both, then discards the private
+keys. The rehearsal output uses a distinct policy, a placeholder extension version
+and the `rehearsal` channel. Never distribute it. To test signature reconstruction,
+use the unsigned APK from the second builder and the signed APK in `../practice/bundle`.
+
+## Offline signing ceremony
+
+The default policy deliberately has empty pins for identities awaiting approval.
+Before tagging, have two maintainers independently review the public files in
+[release/policy.json](release/policy.json). Each application ID has its own signing
+history. Retain the published admin certificate and its existing alias
+`winterlock-admin`. Provision a distinct release certificate for the companion
+with alias `winterlock-signer-testnet`. Never promote a debug certificate.
+Pin the SHA-256 of each certificate in DER form. Use a separate offline Ed25519
+key for release metadata. Pin the SHA-256 of the **exact PEM file** exported with
+`openssl pkey -in "$WINTERLOCK_METADATA_PRIVATE" -pubout -out "$WINTERLOCK_METADATA_PUBLIC"`.
+Record the public key and its fingerprint on independent trusted channels.
+
+1. Choose a new version and advance the minimum version code per package beyond
+   all previously published versions. Confirm extension compatibility and complete
+   upgrade tests. Review the exact release commit, create a versioned tag, and
+   independently authenticate the tag and commit on the offline machine.
+2. Transfer the reviewed source including Git history, the candidate directory and
+   the independent build to that machine. Check out the tag. Ensure the signing
+   scripts and pins match the reviewed copies and use a clean, offline environment.
+3. Set `WINTERLOCK_ANDROID_KEYSTORE`, `WINTERLOCK_ANDROID_PASS_FILE`,
+   `WINTERLOCK_METADATA_PRIVATE` and `WINTERLOCK_METADATA_PUBLIC` to file paths
+   outside the checkout. Use the selected package's keystore. Keep secrets readable
+   only by their owner and out of logs, command arguments, CI and release files.
+4. Only after approval run the following, supplying the actual tag, variant and
+   tested extension version. Repeat `--extension` for additional compatible versions.
+
+```sh
+android/sign-release.sh "$variant" "$tag" "$candidate" "$independent" "$output" --extension "$tested_extension"
+python3 android/release/verify.py "$output" "$variant" "$tag" "$WINTERLOCK_METADATA_PUBLIC"
+```
+
+5. Check the signed APK against the independent unsigned build as above. Transfer
+   only the four files in the new output directory to a publication machine.
+   Review the manifest and verify the tag, commit, version, certificate and
+   compatibility list before publication. Keep the separately authenticated public
+   key available to reviewers.
+
+The manifest signature covers the exact bytes of `release.json`. Its trusted tag
+must come from outside the bundle. Enforce the local version floor and refuse any
+rollback, even with an otherwise valid old signature.
+
+## Publication and recovery
+
+After explicit release approval, publish the four identical files under
+`<download-base>/<tag>/` and in the matching GitHub Release. Use a new directory
+and a new release. Never overwrite an existing version or publish a debug build.
+Verify the two public copies on the connected machine with a reviewed checkout.
+
+```sh
+python3 android/release/check_mirrors.py "$output" "$variant" "$tag" "$trusted_public_key" "$download_base"
+```
+
+Keep encrypted offline backups of both signing identities with separately held
+recovery information. Rehearse restores in isolation and compare public fingerprints.
+On a mismatch or suspected compromise, pause distribution, retain the evidence,
+and notify users through independent channels. Never replace a key silently.
+A lost Android signing key can prevent in-place updates. Preserve the installed
+app and signing state while investigating recovery. A metadata key change needs
+a new independently authenticated public pin and an explicit migration notice.

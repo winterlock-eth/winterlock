@@ -274,16 +274,11 @@ Then turn the phone's network off for good.
 app only if it carries the same key. Check a downloaded APK before installing it:
 
 ```sh
-$ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs winterlock-signer-<version>.apk
+$ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs winterlock-signer-admin-<version>.apk
 # Signer #1 certificate DN: CN=Winterlock
 # Signer #1 certificate SHA-256 digest: c07ef398868293f9ae523225dc2e4d508ac839952a4a01cb46874ec7f0de4a03
 ```
 
-`./sign-release.sh` builds the release APK and signs it (v1, v2 and v3 schemes, for Android 6
-and later). The key and its password are files outside the repository
-(`WINTERLOCK_ANDROID_KEYSTORE`, `WINTERLOCK_ANDROID_PASS_FILE`); `apksigner` reads the password
-from its file. If the key were ever replaced, installing a build signed with the new one would
-mean uninstalling the old app first, which empties its list of what it signed: the phone then
-signs as a new one would.
-
-See [Rebuilding Winterlock Signer](RELEASE.md) for pinned tools and independent APK verification.
+Use the [offline release procedure](RELEASE.md) to compare two unsigned builds and
+sign the approved one. Keep the existing signing identity for updates. Uninstalling
+the app erases its signing history and can destroy the companion transaction key.
