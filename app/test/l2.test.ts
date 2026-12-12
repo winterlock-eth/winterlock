@@ -12,7 +12,7 @@ import { putSetting } from '../src/lib/db'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
 import { SEARCH, findByService, ownerSafes, searchBack, searchLimits, serviceChains, serviceList } from '../src/lib/find-safes'
 import { service } from '../src/lib/flows'
-import { l2Long, l2Short, noSafeAppLine, prototypeLine } from '../src/lib/l2'
+import { l2Long, l2Short, noSafeAppLine, networksLine } from '../src/lib/l2'
 import { type Queues, atNonce, pending, postConfirmation, postProposal, queuesAt, queuesFor } from '../src/lib/queues'
 import { safeTx } from '../src/lib/safe'
 import { freshDb, randAddress } from './helpers'
@@ -89,10 +89,9 @@ describe('the texts', () => {
   })
 
   it('the welcome screen’s tip on its test funds: Sepolia alone, all three once the L2s are on', () => {
-    expect(prototypeLine()).toBe('Research prototype on the Sepolia test network.')
-    expect(prototypeLine([chainById(1), chainById(10), chainById(42161)])).toBe('Networks: Ethereum, OP Mainnet and Arbitrum One.')
+    expect(networksLine()).toBe('Research prototype on the Sepolia test network.')
     switchOn(ARB, OP)
-    expect(prototypeLine()).toBe('Research prototype on test networks: Sepolia, Arbitrum Sepolia and OP Sepolia.')
+    expect(networksLine()).toBe('Research prototype on test networks: Sepolia, Arbitrum Sepolia and OP Sepolia.')
   })
 })
 

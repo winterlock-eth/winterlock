@@ -27,6 +27,8 @@ rust:
 app:
   - *ci
   - 'app/**'
+  - 'design/**'
+  - 'fonts/**'
   - 'extension/**'
   - 'Cargo.toml'
   - 'Cargo.lock'
