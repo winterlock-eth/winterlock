@@ -24,13 +24,7 @@ export function Welcome() {
         <p class="t-h2" data-testid="welcome-what">
           <strong>Your wallet for the quantum and AI era.</strong>
         </p>
-        {__PRODUCTION_NETWORKS__ ? (
-          <p class="t-small" data-testid="welcome-networks">{networksLine()}</p>
-        ) : (
-          <Term class="state-mark state-mark--chip state-mark--protected" testid="welcome-test-funds" tip={`${networksLine()} The contracts are unaudited.`}>
-            Test funds only
-          </Term>
-        )}
+        {__PRODUCTION_NETWORKS__ && <p class="t-small" data-testid="welcome-networks">{networksLine()}</p>}
       </div>
       {!can && <InstallFirst />}
       <div class="actions" data-testid="welcome-choices">
