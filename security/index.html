@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Verify the signing core · Winterlock</title>
+  <title>Security: don’t trust, verify · Winterlock</title>
   <meta name="description" content="All eight parts of Winterlock’s signing core have machine-checked Lean proofs. Inspect the models and contract code, then run the checks yourself.">
-  <meta property="og:title" content="Verify the Winterlock signing core">
+  <meta property="og:title" content="Don’t trust. Verify.">
   <meta property="og:description" content="All eight parts of Winterlock’s signing core have machine-checked Lean proofs. Inspect the models and contract code, then run the checks yourself.">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
@@ -49,16 +49,16 @@
     <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="h-title">
       <div class="wrap stack">
         <p class="t-label">Security</p>
-        <h1 id="h-title" class="t-display">Verify the signing core</h1>
-        <p class="t-lead">Winterlock is open source. Lean checks the proofs behind our Safe signer. You can run the same checks on your machine.</p>
+        <h1 id="h-title" class="t-display">Don’t trust. Verify.</h1>
+        <p class="t-lead">You don’t have to take our word for how Winterlock’s signer contract behaves: a machine has checked proofs about its code, and you can run that check yourself.</p>
       </div>
     </section>
 
     <section id="proved" class="stratum stratum--snow" aria-labelledby="h-proved">
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm">
-          <h2 id="h-proved">8/8 parts verified in Lean</h2>
-          <p class="prose">The signing core checks which keys may approve a Safe transaction. The eight parts below cover its models, two verifiers, signer contract and proxy.</p>
+          <h2 id="h-proved">What’s proved: 8 of 8 parts</h2>
+          <p class="prose">The signing core checks which keys may approve a <span class="term"><button type="button" class="term__label" aria-describedby="term-safe">Safe</button><span class="term__tip" role="tooltip" id="term-safe">Safe is a smart-contract account whose signers approve its transactions; teams and DAOs use it for treasuries. Your Winterlock Wallet is a Safe too.</span></span> transaction. The eight parts below cover its models, its two signature verifiers, its signer contract, <span class="term"><button type="button" class="term__label" aria-describedby="term-adminowner">AdminOwner</button><span class="term__tip" role="tooltip" id="term-adminowner">Winterlock’s current Safe signer: a contract whose 12-word admin key only manages three device slots. Browsers in the slots sign with one-time keys.</span></span>, and the proxy at each signer’s address.</p>
         </div>
 
         <!-- With security.js: the eight parts as bands; each opens its sentence, read from the list below, which steps aside. -->
@@ -160,17 +160,17 @@
           </li>
           <li id="part-proxy">
             <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-            <p><strong>The proxy at each signer’s address.</strong> The creation code sets the first admin key and verifier. The proxy forwards calls to the signer contract and passes back the result, including a revert.</p>
+            <p><strong>The proxy at each signer’s address.</strong> Each person’s signer is a 45-byte proxy: its creation sets the first admin key and verifier, and it hands every call to AdminOwner’s code and passes back the answer, a revert included.</p>
           </li>
         </ol>
 
         <div class="note">
           <p class="note__title">What Lean checks</p>
-          <p>The proofs cover the signing rules and the contracts that enforce them. They assume the cryptography holds. The app, devices and Safe contracts have separate security boundaries. <a href="../proof/#h-not">See the precise scope.</a></p>
+          <p>The proofs show that the contracts follow their written rules; they assume the cryptography holds. The app, the devices and Safe’s own contracts are outside them. <a href="../proof/#h-not">See the precise scope.</a></p>
         </div>
 
         <div class="note">
-          <p class="note__title">Compare signature size, gas and formal verification across post-quantum wallets.</p>
+          <p class="note__title">The only post-quantum Safe signer in our comparison with machine-checked proofs (as of December 2026)</p>
           <p><a class="more-link" href="../compare/">See the comparison</a></p>
         </div>
       </div>
@@ -180,7 +180,9 @@
       <div class="wrap stack">
         <h2 id="h-proofs">What a machine-checked proof is</h2>
         <div class="stack stack--sm prose">
-          <p>Lean verifies each step against a written specification. People still need to judge whether that specification asks the right question.</p>
+          <p>Unlike a test, a proof shows that code follows its written rules on every call its statement covers.</p>
+          <p>Winterlock’s proofs are written in <span class="term"><button type="button" class="term__label" aria-describedby="term-lean">Lean</button><span class="term__tip" role="tooltip" id="term-lean">A proof assistant: software that checks every step of a proof, so a proof needs no trust in its writer. Its statements still need reading.</span></span>: software checks every step and rejects the proof if one fails, so it needs no trust in whoever wrote it.</p>
+          <p>People still need to judge whether the rules ask the right question.</p>
         </div>
       </div>
     </section>
@@ -190,11 +192,24 @@
     <section id="check" class="stratum stratum--sky stratum--grain" aria-labelledby="h-check">
       <div class="wrap stack">
         <h2 id="h-check">Check it yourself</h2>
-        <p class="prose">Rebuild the Lean proofs and compare the compiled contracts with the bytecode they cover. Get <a href="https://github.com/winterlock-eth/winterlock">the source</a> and run the checks.</p>
+        <p class="prose">One command rebuilds every proof and checks that the contracts compile to the proved bytes. Get <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">the code from GitHub</a> and run it:</p>
         <pre class="code"><code>git clone https://github.com/winterlock-eth/winterlock
 cd winterlock
 ./check-proofs.py proofs bytes</code></pre>
-        <p class="prose">Review <a href="https://github.com/winterlock-eth/winterlock/actions/workflows/check-proofs.yml">the proof runs on GitHub</a> for the commit you’re checking.</p>
+        <figure class="stack stack--sm prose">
+          <figcaption class="t-small t-muted"><a href="https://github.com/winterlock-eth/winterlock/actions/runs/49004796630" rel="noopener noreferrer">The full check on GitHub</a> at commit <code>6197409</code>, 12 December 2026, in an excerpt: 44 of its 49 lines are left out, as are GitHub’s timestamps. <a href="https://github.com/winterlock-eth/winterlock/actions/workflows/check-proofs.yml" rel="noopener noreferrer">Every run of the check</a></figcaption>
+          <div class="code code--lines" id="sec-run-out">
+            <p class="code__line code__line--more">9 more PASS lines</p>
+            <samp class="code__line"><span class="code__pass">PASS</span>  bytes signer proxy: AdminOwnerDeployment.initCode matches Lean: 128 bytes including the runtime</samp>
+            <p class="code__line code__line--more">20 more PASS lines</p>
+            <samp class="code__line"><span class="code__pass">PASS</span>  proof owner-evm: lake build: 12 s</samp>
+            <samp class="code__line"><span class="code__pass">PASS</span>  proof owner-evm: axioms: 33 theorems, standard axioms only</samp>
+            <p class="code__line code__line--more">15 more PASS lines</p>
+            <samp class="code__line"></samp>
+            <samp class="code__line code__line--result">47 passed, 0 failed, in 320 s; logs in /tmp/check-proofs-f0lm5ikr</samp>
+          </div>
+        </figure>
+        <p class="prose">Each check prints PASS or FAIL; at the end, “0 failed” means every check passed. GitHub runs the full check on <a href="https://github.com/winterlock-eth/winterlock/actions/workflows/check-proofs.yml" rel="noopener noreferrer">every change to the main branch</a> that touches what it checks, so you can find the run for the commit you’re checking.</p>
         <p class="prose t-small t-muted">It needs Lean, Foundry and Rust installed, and a network connection: the top of <a href="https://github.com/winterlock-eth/winterlock/blob/main/check-proofs.py" rel="noopener noreferrer">check-proofs.py</a> lists them. It’s in the README’s <a href="https://github.com/winterlock-eth/winterlock#build-and-test" rel="noopener noreferrer">Build and test</a>.</p>
       </div>
     </section>
@@ -203,7 +218,7 @@ cd winterlock
       <div class="wrap stack stack--sm">
         <h2 id="h-open-source">Open source</h2>
         <p class="prose"><a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">Winterlock’s own code and documentation</a> are under the MIT licence. Code from other projects keeps its own licence.</p>
-        <p>Winterlock’s Johann Barbie authored <a href="https://eips.ethereum.org/EIPS/eip-8499" rel="noopener noreferrer">ERC-8499</a>, a draft for deriving post-quantum keys from BIP-39 recovery phrases. The scope of our proofs excludes this proposal.</p>
+        <p class="prose">Winterlock’s Johann Barbie wrote <a href="https://eips.ethereum.org/EIPS/eip-8499" rel="noopener noreferrer">ERC-8499</a>, a draft for deriving hash-based keys from a BIP-39 recovery phrase. Our proofs don’t cover it.</p>
       </div>
     </section>
 
