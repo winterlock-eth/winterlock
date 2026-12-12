@@ -74,8 +74,8 @@ const isIntent = (x: unknown): x is Intent => x === 'create' || x === 'wallet' |
 const TEXTS = {
   wordsAgain: 'Type your 12 words to set this browser up again.',
   wordsAgainSubmit: 'Set this browser up again',
-  ownerSame: 'This is the Winterlock signer this browser had before you deleted its keys.',
-  ownerDiffers: (before: string) => `This isn’t the Winterlock signer this browser had before you deleted its keys (${shortAddress(before)}).`,
+  ownerSame: 'This is the Winterlock signer this browser had before you reset it.',
+  ownerDiffers: (before: string) => `This isn’t the Winterlock signer this browser had before you reset it (${shortAddress(before)}).`,
   /** after ownerDiffers, for 12 words entered here */
   ownerDiffersWords: 'Check that these are the right 12 words.',
 }

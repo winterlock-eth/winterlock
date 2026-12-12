@@ -131,8 +131,8 @@ export const TEXTS = {
   /** the batch empty (data-testid="batch-empty") */
   empty: 'Nothing is in the batch: “Add to batch” on a site’s request puts its transaction here.',
   /** how the batch is sent, in a tip: by the relayer at once (one signature), or proposed */
-  sentSolo: 'This browser signs it with a single one-time key and hands it to the relayer, which sends it at once; then each waiting site gets its answer.',
-  sentTeam: 'This browser signs it with a single one-time key and proposes it at Safe’s Transaction Service; then each waiting site gets its answer. Nothing moves until enough signers confirm it.',
+  sentSolo: 'The app hands the batch to the relayer, which sends it at once. Each waiting site then gets its answer.',
+  sentTeam: 'The app proposes the batch at Safe’s Transaction Service. Each waiting site then gets its answer. Nothing moves until enough signers confirm it.',
   /** a request of several calls (data-testid="batch-together") */
   together: (n: number) => `${n} calls asked for together.`,
   /** a request's small button (data-testid="batch-remove") */
@@ -671,7 +671,7 @@ export function BatchScreen(props: { chain: number; safe: Address }) {
           )}
           {quoted && (
             <p class="t-muted t-small">
-              <Term tip={solo ? TEXTS.sentSolo : TEXTS.sentTeam}>How it’s sent</Term>
+              <Term tip={`${dev.txDevice === 'phone' ? 'Your phone' : 'This browser'} signs the batch with a single one-time key. ${solo ? TEXTS.sentSolo : TEXTS.sentTeam}`}>How it’s sent</Term>
             </p>
           )}
           {quoted && <TxDetails nonce={quoted.q.tx.nonce} />}

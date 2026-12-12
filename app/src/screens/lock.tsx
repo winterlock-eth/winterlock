@@ -33,7 +33,7 @@ import {
   watchVault,
 } from '../lib/vault'
 import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, Term, go, useAction } from '../ui'
-import { passwordSteps } from './setup'
+import { COMPANION, passwordSteps } from './setup'
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 const span = (m: number) => (m % 60 ? `${m} minutes` : m === 60 ? '1 hour' : `${m / 60} hours`)
@@ -42,9 +42,9 @@ const deviceName = (d: AdminDevice) => (d === 'board' ? 'board' : 'phone')
 /** The sentences of these screens, in one place. */
 const TEXTS = {
   // the first password (CreatePassword)
-  createLead: 'This password locks your keys in this browser. If you forget it, nobody can get it back.',
+  createLead: 'This password locks Winterlock in this browser. If you forget it, nobody can get it back.',
   createMore: 'What it protects, and if you forget it',
-  createKeys: 'These keys are this browser’s own key, its one-time keys and, if you keep it here, your admin key.',
+  createKeys: 'The password protects any keys this browser makes, including one-time keys and, if you keep it here, your admin key.',
   createCopy:
     'Someone with a copy of this browser’s files can try as many passwords as they like to unlock your keys. The copy still shows your Safes, the sites you connected and what you signed. The password doesn’t stop malware on this computer, or anyone using this browser while Winterlock is unlocked.',
   createWhen: 'You type it after the browser restarts or the extension updates, and after an hour without use. You can change the time in Settings → Password and lock.',
@@ -206,8 +206,15 @@ function AutoLock() {
 /** What a forgotten password means, and what the 12 words give back: the practical answer, with
  * the admin key this browser's record names (if there is one), then the details behind a fold.
  * `later`: on the first password, before this browser holds keys: what forgetting it would mean. */
-export function Forgotten(props: { later?: boolean } = {}) {
-  const admin = useApp().adminDevice?.adminDevice ?? null
+export function Forgotten(props: { later?: boolean; companion?: boolean } = {}) {
+  const dev = useApp().adminDevice
+  const admin = dev?.adminDevice ?? null
+  if (props.companion || dev?.txDevice === 'phone')
+    return (
+      <p data-testid={props.later ? 'forgot-later' : 'forgot-lead'} data-admin="phone">
+        Nobody can recover the password. Make sure you have your offline phone before deleting the local pairing and settings. You’ll need to pair again. Both signing keys stay on your phone.
+      </p>
+    )
   return (
     <>
       {props.later ? (
@@ -237,6 +244,7 @@ export function Forgotten(props: { later?: boolean } = {}) {
  * shows on "Set the password", and goes as soon as it no longer holds. `path`: where the setup
  * opens, which gives the setup's step bar its steps. */
 export function CreatePassword(props: { migrate: boolean; path?: string }) {
+  const companion = __COMPANION_PHONE__ && props.path === `/setup/device/${COMPANION}`
   const db = useApp().env.db
   const [a, setA] = useState('')
   const [b, setB] = useState('')
@@ -265,16 +273,16 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
             <strong>Winterlock now encrypts the keys it keeps in this browser.</strong> Choose a password for them. Until you do, the app stays closed.
           </p>
         ) : (
-          <p data-testid="password-lead">{TEXTS.createLead}</p>
+          <p data-testid="password-lead">{companion ? 'This password locks Winterlock in this browser. Both signing keys stay on your phone.' : TEXTS.createLead}</p>
         )}
         <details class="disclosure" data-testid="password-what">
           <summary class="disclosure__summary">{TEXTS.createMore}</summary>
           <div class="disclosure__body">
-            {!props.migrate && <p class="t-small">{TEXTS.createKeys}</p>}
-            <p class="t-small">{TEXTS.createCopy}</p>
+            {!props.migrate && !companion && <p class="t-small">{TEXTS.createKeys}</p>}
+            <p class="t-small">{companion ? 'Someone with a copy of this browser’s files can still see your Safes, connected sites and signing history.' : TEXTS.createCopy}</p>
             <p class="t-muted t-small">{TEXTS.createWhen}</p>
             <div class="spaced" data-testid="password-forget-note">
-              <Forgotten later={!props.migrate} />
+              <Forgotten later={!props.migrate} companion={companion} />
             </div>
           </div>
         </details>
@@ -330,7 +338,7 @@ export function Unlock() {
     await act.run(async () => {
       await deleteEverything(db)
       if (was) await noteAgain(db, was.owner, was.slot)
-      go(was ? `/keys-deleted/${was.adminDevice}/${was.slot}/${was.owner}` : '/keys-deleted')
+      go(was ? `/keys-deleted/${was.txDevice === 'phone' ? COMPANION : was.adminDevice}/${was.slot}/${was.owner}` : '/keys-deleted')
     })
   }
   return (
@@ -361,7 +369,7 @@ export function Unlock() {
         <summary class="disclosure__summary">Forgot your password?</summary>
         <div class="disclosure__body">
           <Forgotten />
-          <HoldButton label="Hold to delete Winterlock’s keys and settings here" tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
+          <HoldButton label={app.adminDevice?.txDevice === 'phone' ? 'Hold to delete the local pairing and settings' : 'Hold to delete Winterlock’s keys and settings here'} tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
         </div>
       </details>
     </Screen>
@@ -373,17 +381,19 @@ export function Unlock() {
  * and `owner` are the deleted record's, when there was one; the setup carries the slot and the
  * owner on (screens/setup.tsx, `again`), from the words or from the phone or board. */
 export function KeysDeleted(props: { admin?: string; slot?: number; owner?: string }) {
-  const admin: AdminDevice | null = props.admin === 'browser' || props.admin === 'phone' || props.admin === 'board' ? props.admin : null
+  const companion = props.admin === COMPANION
+  const kind = companion ? 'phone' : props.admin
+  const admin: AdminDevice | null = kind === 'browser' || kind === 'phone' || kind === 'board' ? kind : null
   const slot = props.slot && props.slot > 0 ? props.slot : null
   const owner = props.owner && isAddress(props.owner, { strict: false }) ? props.owner : null
   // the 12 words go into this browser only where they were kept: never a phone's or a board's
   const known = slot && owner ? `/${slot}/${owner}` : ''
   const to = admin === 'phone' || admin === 'board' ? (known ? `/setup/again${known}` : '/setup') : `/setup/words/again${known}`
   return (
-    <Screen title={TEXTS.deletedTitle} back="/" testid="keys-deleted">
+    <Screen title={companion ? 'Local pairing deleted' : TEXTS.deletedTitle} back="/" testid="keys-deleted">
       <Panel>
         <p data-testid="keys-deleted-what">
-          {TEXTS.deletedWhat} <Term tip={TEXTS.deletedStaysTip}>{TEXTS.deletedStays}</Term>.
+          {companion ? 'This browser’s pairing, list of Safes and settings are deleted. Both signing keys stay on your phone.' : TEXTS.deletedWhat} <Term tip={TEXTS.deletedStaysTip}>{TEXTS.deletedStays}</Term>.
         </p>
         <p data-testid="keys-deleted-settings">
           {TEXTS.deletedSettings.before}
@@ -393,10 +403,10 @@ export function KeysDeleted(props: { admin?: string; slot?: number; owner?: stri
           {TEXTS.deletedSettings.after}
         </p>
         <p data-testid="keys-deleted-need" data-admin={admin ?? ''}>
-          {TEXTS.deletedNeed(admin)}
+          {companion ? 'Choose “Both keys on an offline phone” and scan the setup code from your phone.' : TEXTS.deletedNeed(admin)}
         </p>
         <p data-testid="keys-deleted-slot" data-slot={slot ?? ''}>
-          <Term tip={TEXTS.deletedSlot(slot)}>{TEXTS.deletedSlotLine(slot)}</Term>.
+          {companion ? 'Deleting the pairing doesn’t remove your phone’s key from your Winterlock signer.' : <><Term tip={TEXTS.deletedSlot(slot)}>{TEXTS.deletedSlotLine(slot)}</Term>.</>}
         </p>
       </Panel>
       <div class="actions">
@@ -438,7 +448,9 @@ const LOCK_LABELS: Record<number, string> = { 10: 'after 10 minutes without use'
 
 /** Settings: the auto-lock, the lock now, and a new password. Nothing before a password is set. */
 export function LockSettings() {
-  const db = useApp().env.db
+  const app = useApp()
+  const db = app.env.db
+  const companion = app.adminDevice?.txDevice === 'phone'
   const v = useVault(db)
   const [m, setM] = useState(autoLockOf(db))
   const [error, setError] = useState<string | null>(null)
@@ -479,7 +491,7 @@ export function LockSettings() {
   return (
     <Panel title="Password and lock" testid="lock-panel">
       <p class="t-small">
-        {TEXTS.settingsIntro} <Term tip={TEXTS.settingsRisk}>{TEXTS.settingsRiskLabel}</Term>
+        {TEXTS.settingsIntro} <Term tip={companion ? 'The password locks Winterlock in this browser. Your offline phone holds the signing keys.' : TEXTS.settingsRisk}>{TEXTS.settingsRiskLabel}</Term>
       </p>
       <label>
         {TEXTS.autoLockLabel}
@@ -525,7 +537,7 @@ export function LockSettings() {
             </p>
           )}
           <p class="t-muted t-small">
-            A new password protects the same keys. If someone may have a copy of this browser’s files and your old password, replace this browser’s key from your admin key instead.
+            {companion ? 'Changing this password only affects this browser. Both signing keys stay on your phone.' : 'A new password protects the same keys. If someone may have a copy of this browser’s files and your old password, replace this browser’s key from your admin key instead.'}
           </p>
           <div class="actions">
             <button type="submit" class="btn btn--secondary" data-testid="password-change-submit" disabled={act.busy}>
