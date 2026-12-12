@@ -159,9 +159,11 @@ export function RecipientNotes(props: { check: RecipientCheck | null; away?: str
               {suggestToken(c.token) && ` ${WALLET_TEXTS.chooseToken(c.token)}`}
             </p>
           )}
-          <details class="t-small" data-testid="recipient-contract-kinds">
-            <summary>{TEXTS.kindsSummary}</summary>
-            <p>{TEXTS.kinds}</p>
+          <details class="disclosure t-small" data-testid="recipient-contract-kinds">
+            <summary class="disclosure__summary">{TEXTS.kindsSummary}</summary>
+            <div class="disclosure__body">
+              <p>{TEXTS.kinds}</p>
+            </div>
           </details>
         </div>
       )}
@@ -196,9 +198,9 @@ export function RecipientNotes(props: { check: RecipientCheck | null; away?: str
             {/* folded, so that the button stays within reach (#93); a contract's says what a name
                 doesn't do, so the offer doesn't read as vouching for it under its warning */}
             {offerBook && (
-              <details data-testid="book-offer-fold" data-what={c.unrecognised ? 'contract' : 'address'}>
-                <summary class="t-small">{c.unrecognised ? TEXTS.bookContractSummary : TEXTS.bookSummary}</summary>
-                <div class="spaced">
+              <details class="disclosure" data-testid="book-offer-fold" data-what={c.unrecognised ? 'contract' : 'address'}>
+                <summary class="disclosure__summary">{c.unrecognised ? TEXTS.bookContractSummary : TEXTS.bookSummary}</summary>
+                <div class="disclosure__body">
                   {c.unrecognised && <p class="t-small">{TEXTS.bookContract}</p>}
                   {bookOffer}
                 </div>

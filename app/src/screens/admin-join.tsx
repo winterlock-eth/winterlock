@@ -212,9 +212,9 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
               </span>
             </li>
           </ul>
-          <details data-testid="join-another">
-            <summary class="t-small t-muted">{TEXTS.another[wallet ? 'wallet' : stage === 'joined' ? 'safeJoined' : 'safe']}</summary>
-            <div class="fold">{form}</div>
+          <details class="disclosure" data-testid="join-another">
+            <summary class="disclosure__summary">{TEXTS.another[wallet ? 'wallet' : stage === 'joined' ? 'safeJoined' : 'safe']}</summary>
+            <div class="disclosure__body">{form}</div>
           </details>
         </div>
       ) : (
@@ -270,11 +270,13 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
               <button class="btn btn--primary" type="button" data-testid="join-ask" disabled={act.busy} onClick={ask}>
                 Set up this browser for {it}
               </button>
-              <details data-testid="join-details">
-                <summary class="t-small t-muted">{TEXTS.details}</summary>
-                <p class="t-muted t-small">
-                  {dev.txDevice === 'phone' ? 'The phone keeps the keys and signs the public tree.' : TEXTS.keysDetail(whose, chain.name)} Relayer: <code>{relayer}</code>
-                </p>
+              <details class="disclosure" data-testid="join-details">
+                <summary class="disclosure__summary">{TEXTS.details}</summary>
+                <div class="disclosure__body">
+                  <p class="t-muted t-small">
+                    {dev.txDevice === 'phone' ? 'The phone keeps the keys and signs the public tree.' : TEXTS.keysDetail(whose, chain.name)} Relayer: <code>{relayer}</code>
+                  </p>
+                </div>
               </details>
             </Panel>
           )}
@@ -287,9 +289,11 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
               <a class="btn btn--primary" href={`#/safe/${chain.id}/${safe}`} data-testid="open-safe">
                 {wallet ? 'Open your wallet' : 'Open the Safe'}
               </a>
-              <details>
-                <summary class="t-small t-muted">{TEXTS.details}</summary>
-                <p class="t-muted t-small">{TEXTS.joinedDetail(whose, state.tree.start, state.tree.start + 2 ** (state.tree.height - 1) - 1)}</p>
+              <details class="disclosure">
+                <summary class="disclosure__summary">{TEXTS.details}</summary>
+                <div class="disclosure__body">
+                  <p class="t-muted t-small">{TEXTS.joinedDetail(whose, state.tree.start, state.tree.start + 2 ** (state.tree.height - 1) - 1)}</p>
+                </div>
               </details>
             </Panel>
           )}

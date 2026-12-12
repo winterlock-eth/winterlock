@@ -254,13 +254,15 @@ export function CodeReader(props: { what: string; onText: (text: string) => bool
           {refused}
         </p>
       )}
-      <details open={props.paste?.open}>
-        <summary class="t-small">{props.paste?.label ?? 'Paste the text instead'}</summary>
-        <textarea class="input" data-testid="reader-paste" rows={4} value={pasted} onInput={(e) => setPasted((e.target as HTMLTextAreaElement).value)} placeholder={props.paste?.placeholder ?? 'UR:WINTERLOCK-…'} />
-        <div class="actions row">
-          <button type="button" class="btn btn--secondary" data-testid="reader-paste-read" onClick={paste}>
-            Read the text
-          </button>
+      <details class="disclosure" open={props.paste?.open}>
+        <summary class="disclosure__summary">{props.paste?.label ?? 'Paste the text instead'}</summary>
+        <div class="disclosure__body">
+          <textarea class="input" data-testid="reader-paste" rows={4} value={pasted} onInput={(e) => setPasted((e.target as HTMLTextAreaElement).value)} placeholder={props.paste?.placeholder ?? 'UR:WINTERLOCK-…'} />
+          <div class="actions row">
+            <button type="button" class="btn btn--secondary" data-testid="reader-paste-read" onClick={paste}>
+              Read the text
+            </button>
+          </div>
         </div>
       </details>
     </div>

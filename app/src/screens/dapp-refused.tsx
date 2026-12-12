@@ -108,11 +108,13 @@ export function RefusedBar() {
             </p>
             {/* the reason folded, closed at first: each refusal its own; Dismiss beside it */}
             <div class="row">
-              <details data-testid="dapp-refused-fold">
-                <summary class="t-small">{TEXTS.whyFold}</summary>
-                <p class="t-small" data-testid="dapp-refused-why" data-why={whyKind}>
-                  {whyText}
-                </p>
+              <details class="disclosure" data-testid="dapp-refused-fold">
+                <summary class="disclosure__summary">{TEXTS.whyFold}</summary>
+                <div class="disclosure__body">
+                  <p class="t-small" data-testid="dapp-refused-why" data-why={whyKind}>
+                    {whyText}
+                  </p>
+                </div>
               </details>
               <button type="button" class="btn btn--secondary" data-testid="dapp-refused-dismiss" onClick={() => dismissRefused(r.id)}>
                 {TEXTS.dismiss}

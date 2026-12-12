@@ -482,30 +482,32 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
             )}
             <details class="disclosure" data-testid="tx-details">
               <summary class="disclosure__summary">Details</summary>
-            <dl class="kv t-small disclosure__body">
-              <dt>Nonce</dt>
-              <dd class="mono">{String(t.nonce)}</dd>
-              <dt>SafeTx hash</dt>
-              <dd>
-                <code>{props.hash}</code> {hashOk === true ? <span class="state-mark state-mark--chip state-mark--protected">computed here</span> : hashOk === false ? <span class="state-mark state-mark--chip state-mark--danger">differs</span> : null}
-              </dd>
-              {rec.proposer && (
-                <>
-                  <dt>Proposed by</dt>
+              <div class="disclosure__body">
+                <dl class="kv t-small">
+                  <dt>Nonce</dt>
+                  <dd class="mono">{String(t.nonce)}</dd>
+                  <dt>SafeTx hash</dt>
                   <dd>
-                    <code>{rec.proposer}</code>
+                    <code>{props.hash}</code> {hashOk === true ? <span class="state-mark state-mark--chip state-mark--protected">computed here</span> : hashOk === false ? <span class="state-mark state-mark--chip state-mark--danger">differs</span> : null}
                   </dd>
-                </>
-              )}
-              {rec.isExecuted && rec.transactionHash && (
-                <>
-                  <dt>Executed</dt>
-                  <dd>
-                    <Explorer base={c.explorer} tx={rec.transactionHash} />
-                  </dd>
-                </>
-              )}
-            </dl>
+                  {rec.proposer && (
+                    <>
+                      <dt>Proposed by</dt>
+                      <dd>
+                        <code>{rec.proposer}</code>
+                      </dd>
+                    </>
+                  )}
+                  {rec.isExecuted && rec.transactionHash && (
+                    <>
+                      <dt>Executed</dt>
+                      <dd>
+                        <Explorer base={c.explorer} tx={rec.transactionHash} />
+                      </dd>
+                    </>
+                  )}
+                </dl>
+              </div>
             </details>
           </Panel>
           <Panel title="Signatures" testid="signatures">

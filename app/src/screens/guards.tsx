@@ -86,9 +86,11 @@ export function TakeoverCheck(props: { chain: number; safe: Address; tx: SafeTx;
         {reason}
       </p>
       {rule && (
-        <details class="t-small" data-testid="takeover-rule">
-          <summary class="t-muted">{RULE_FOLD}</summary>
-          <p class="t-small">{rule}</p>
+        <details class="disclosure t-small" data-testid="takeover-rule">
+          <summary class="disclosure__summary">{RULE_FOLD}</summary>
+          <div class="disclosure__body">
+            <p class="t-small">{rule}</p>
+          </div>
         </details>
       )}
     </>
@@ -229,11 +231,13 @@ export function SafeSettingsView(props: { chain: number; safe: Address; read: Se
       )}
       {/* the rule folded, all of it (#91) */}
       {!asked && (
-        <details class="t-small" data-testid="undo-rule-fold">
-          <summary class="t-muted">{RULE_FOLD}</summary>
-          <p class="t-muted t-small" data-testid="undo-rule">
-            {SIGNED_SELF_CALLS}
-          </p>
+        <details class="disclosure t-small" data-testid="undo-rule-fold">
+          <summary class="disclosure__summary">{RULE_FOLD}</summary>
+          <div class="disclosure__body">
+            <p class="t-muted t-small" data-testid="undo-rule">
+              {SIGNED_SELF_CALLS}
+            </p>
+          </div>
         </details>
       )}
     </div>

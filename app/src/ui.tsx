@@ -1,7 +1,7 @@
 // Small shared pieces of the screens.
 
 import { type ComponentChildren, createContext } from 'preact'
-import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
@@ -50,9 +50,10 @@ export interface StepSpec {
   at: number
 }
 
-/** The step bar, first in the screen's body: a band a step, done amber, the step at hand violet
- * with an amber outline, to come violet; under the bands only the step at hand's count and name.
- * Every step's name is in the list for screen readers. */
+/** The step bar, the last line of the screen's foot: a band a step, done amber, the step at hand
+ * violet with an amber outline, to come violet, and the count beside them ("2 of 5"). No step's
+ * name shows: the screen's heading names it. Every step's name is in the list for screen readers,
+ * and the count is read as "Step 2 of 5". */
 export function StepBar(props: StepSpec) {
   const n = props.steps.length
   const now = Math.min(props.at, n - 1)
@@ -71,11 +72,9 @@ export function StepBar(props: StepSpec) {
           )
         })}
       </ol>
-      <p class="step-bar__title" aria-hidden="true">
-        <span class="step-bar__count">
-          {now + 1} of {n} ·
-        </span>{' '}
-        {props.steps[now]}
+      <p class="step-bar__count">
+        <span class="sr-only">Step </span>
+        {now + 1} of {n}
       </p>
     </div>
   )
@@ -94,18 +93,30 @@ export function useSteps(spec: StepSpec | null, deps: unknown[]) {
   useEffect(() => () => set?.(null), [])
 }
 
+/** The screen's step bar for its foot, and how a foot says it is there: while a ScreenFoot is, the
+ * step bar is its last line and the screen draws no foot of its own. */
+const FootSteps = createContext<{ steps: StepSpec | null; held(by: number): void } | null>(null)
+
 /** The last call on a request or a signing screen, pinned to the bottom while the details scroll
- * (design/components.css, "The screen's foot"). Only there. */
+ * (design/components.css, "The screen's foot"). Only there. The screen's step bar, if it has one,
+ * is its last line, under the buttons. */
 export function ScreenFoot(props: { children: ComponentChildren; testid?: string }) {
+  const foot = useContext(FootSteps)
+  useLayoutEffect(() => {
+    foot?.held(1)
+    return () => foot?.held(-1)
+  }, [])
   return (
     <div class="screen-foot stratum--conifer stratum--grain" data-testid={props.testid}>
       {props.children}
+      {foot?.steps && <StepBar {...foot.steps} />}
     </div>
   )
 }
 
 /** A screen: the sticky screen bar on sky (the mark or a back control, the title) with the
- * switcher under it, then the body, with the step bar of a flow first in it. `switcher`: the
+ * switcher under it, then the body; a flow's step bar is the last line of the body's ScreenFoot,
+ * or, on a screen without one, the screen's own foot, the step bar alone. `switcher`: the
  * switcher takes the title's place in the bar, as on the home; the title is still there for screen
  * readers. `data`: data-* attributes for the screen's element, as tests read them. */
 export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; steps?: StepSpec | null; data?: Record<string, string> }) {
@@ -114,9 +125,12 @@ export function Screen(props: { title: string; back?: string; children: Componen
   const inBar = !!props.switcher && !!extra
   const [nested, setNested] = useState<StepSpec | null>(null)
   const steps = props.steps ?? nested
+  /** the ScreenFoots in the body, which then hold the step bar */
+  const [feet, setFeet] = useState(0)
   const data = Object.fromEntries(Object.entries(props.data ?? {}).map(([k, v]) => [`data-${k}`, v]))
   return (
     <StepSlot.Provider value={setNested}>
+    <FootSteps.Provider value={{ steps, held: (by) => setFeet((n) => n + by) }}>
     <main class="screen" data-testid={props.testid} {...data}>
       <div class="screen-bar screen-bar--sticky stratum--sky">
         <header class="screen-bar__row">
@@ -142,10 +156,15 @@ export function Screen(props: { title: string; back?: string; children: Componen
         {!inBar && extra}
       </div>
       <div class="body">
-        {steps && <StepBar {...steps} />}
         {props.children}
+        {steps && feet === 0 && (
+          <div class="screen-foot" data-testid="step-foot">
+            <StepBar {...steps} />
+          </div>
+        )}
       </div>
     </main>
+    </FootSteps.Provider>
     </StepSlot.Provider>
   )
 }

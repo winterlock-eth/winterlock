@@ -220,9 +220,9 @@ export function BatchNote(props: { s: AddState | null; primary?: boolean; more?:
         </p>
       )}
       {props.more && (
-        <details class="t-small" data-testid="batch-more">
-          <summary class="t-muted">{TEXTS.more}</summary>
-          {props.more}
+        <details class="disclosure t-small" data-testid="batch-more">
+          <summary class="disclosure__summary">{TEXTS.more}</summary>
+          <div class="disclosure__body">{props.more}</div>
         </details>
       )}
       {s.full ? (

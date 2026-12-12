@@ -66,35 +66,37 @@ export function ListWarning(props: { hits: Hit[]; onAllowed: (h: Hit) => void })
           <p class="t-small" data-testid="listed-why">
             <Term tip={h.kind === 'site' ? TEXTS.whySite : TEXTS.whyAddress}>{h.kind === 'site' ? TEXTS.whySiteLabel : TEXTS.whyAddressLabel}</Term>
           </p>
-          <details class="t-small" data-testid="listed-silence">
-            <summary>{TEXTS.mistakeSummary}</summary>
-            <p data-testid="listed-report">
-              Only the list’s publisher can take it off: report it to{' '}
-              {h.list.dispute ? (
-                <a href={h.list.dispute} target="_blank" rel="noreferrer noopener">
-                  {h.list.name}
+          <details class="disclosure t-small" data-testid="listed-silence">
+            <summary class="disclosure__summary">{TEXTS.mistakeSummary}</summary>
+            <div class="disclosure__body">
+              <p data-testid="listed-report">
+                Only the list’s publisher can take it off: report it to{' '}
+                {h.list.dispute ? (
+                  <a href={h.list.dispute} target="_blank" rel="noreferrer noopener">
+                    {h.list.name}
+                  </a>
+                ) : (
+                  h.list.name
+                )}
+                . Winterlock can leave the entry out of the copy it carries:{' '}
+                <a href={FALSE_LISTING_ISSUE} target="_blank" rel="noreferrer noopener">
+                  open an issue for Winterlock
                 </a>
-              ) : (
-                h.list.name
-              )}
-              . Winterlock can leave the entry out of the copy it carries:{' '}
-              <a href={FALSE_LISTING_ISSUE} target="_blank" rel="noreferrer noopener">
-                open an issue for Winterlock
-              </a>
-              .
-            </p>
-            <p>{TEXTS.silence(h.kind)}</p>
-            <div class="actions row">
-              <HoldButton
-                label={`Hold to stop all warnings about this ${h.kind === 'site' ? 'site' : 'address'}`}
-                tone="secondary"
-                testid="listed-allow"
-                onDone={() => {
-                  allow(app.env.db, h)
-                    .then(() => props.onAllowed(h))
-                    .catch(() => {})
-                }}
-              />
+                .
+              </p>
+              <p>{TEXTS.silence(h.kind)}</p>
+              <div class="actions row">
+                <HoldButton
+                  label={`Hold to stop all warnings about this ${h.kind === 'site' ? 'site' : 'address'}`}
+                  tone="secondary"
+                  testid="listed-allow"
+                  onDone={() => {
+                    allow(app.env.db, h)
+                      .then(() => props.onAllowed(h))
+                      .catch(() => {})
+                  }}
+                />
+              </div>
             </div>
           </details>
         </div>
@@ -197,9 +199,9 @@ export function WarningListsSetting() {
           <p class="t-small" data-testid="warning-lists-lead">
             {text[0]}
           </p>
-          <details class="t-small" data-testid="warning-lists-more">
-            <summary>{TEXTS.coverageSummary}</summary>
-            <div class="spaced">
+          <details class="disclosure t-small" data-testid="warning-lists-more">
+            <summary class="disclosure__summary">{TEXTS.coverageSummary}</summary>
+            <div class="disclosure__body">
               <p>{text.slice(1, cut).join(' ')}</p>
               {text.slice(cut).map((t) => (
                 <p key={t}>{t}</p>

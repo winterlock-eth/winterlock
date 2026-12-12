@@ -182,9 +182,11 @@ export function DappAskScreen() {
     <Screen title={title} testid="dapp-ask">
       {/* the last answer in one line, the rest folded: the request below is the screen's (#90) */}
       {done && (
-        <details class="t-small answered-last" data-testid="dapp-answered-last" data-kind={done.outcome.kind}>
-          <summary class="t-muted">{TEXTS.lastLine(done.via ?? done.origin, TEXTS.answeredTitle[done.outcome.kind].toLowerCase())}</summary>
-          <AnswerLine x={done} dev={dev} />
+        <details class="disclosure t-small" data-testid="dapp-answered-last" data-kind={done.outcome.kind}>
+          <summary class="disclosure__summary">{TEXTS.lastLine(done.via ?? done.origin, TEXTS.answeredTitle[done.outcome.kind].toLowerCase())}</summary>
+          <div class="disclosure__body">
+            <AnswerLine x={done} dev={dev} />
+          </div>
         </details>
       )}
       <Panel>
@@ -502,9 +504,9 @@ function MessageAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
       {message(false)}
       <MessageNotes a={a} />
       {/* one line in view, the rest folded; a permit's facts too (#92 point 3, #94 point 3) */}
-      <details class="t-small" data-testid="dapp-signature-note">
-        <summary class="t-muted">{TEXTS.signature(a.via ? 'dapp' : 'site', wallet)}</summary>
-        <div class="fold t-muted">
+      <details class="disclosure t-small" data-testid="dapp-signature-note">
+        <summary class="disclosure__summary">{TEXTS.signature(a.via ? 'dapp' : 'site', wallet)}</summary>
+        <div class="disclosure__body t-muted">
           {w.view.typed?.permit && <PermitFacts permit={w.view.typed.permit} reads={reads} />}
           <p data-testid="dapp-signature-more">{TEXTS.signatureMore(a.via ? 'dapp' : 'site', wallet)}</p>
         </div>

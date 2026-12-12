@@ -213,14 +213,6 @@ textarea.input {
   font-size: var(--text-mono);
 }
 
-/* A section that opens in place, where it isn't yet a disclosure (components.css, "Disclosure"). */
-details:not(.disclosure) > summary {
-  display: flex;
-  align-items: center;
-  min-height: var(--target);
-  cursor: pointer;
-}
-
 /* ---- The bars above a screen: a site's request, a batch, a quieted site ---------------------- */
 
 .alerts > .note {
@@ -473,11 +465,6 @@ canvas.oled {
   gap: var(--space-2);
 }
 
-details > .fold,
-details > .spaced {
-  margin-top: var(--space-2);
-}
-
 /* The message to sign, whole, in a fold of its own: no scroll box inside the scrolling panel. */
 .sign-msg__body.whole {
   max-height: none;
@@ -646,8 +633,8 @@ code.grouped .group {
   font-weight: var(--weight-semibold);
 }
 
-.service details > :not(summary) {
-  margin-top: var(--space-2);
+.service .disclosure__body {
+  gap: var(--space-2);
 }
 
 .service details h4 {
@@ -674,13 +661,6 @@ code.grouped .group {
 }
 
 /* ---- A site's request (screens/dapp-ask.tsx) ------------------------------------------------- */
-
-/* The last answer, one line above the next request, the rest folded (#90). */
-.answered-last[open] {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
 
 /* A request that appeared by itself: its acting buttons dimmed for a moment, Reject and Close not
    (AskGuard, #90); the wrapper lays nothing out itself. */

@@ -179,9 +179,9 @@ export function TypedMessage(props: { typed: Typed; chain: number; safe: Address
           {fields}
         </>
       )}
-      <details data-testid="typed-raw" data-read={read ? 'yes' : 'no'}>
-        <summary class="t-small">{read ? TEXTS.foldRead : TEXTS.fold}</summary>
-        <div class="fold">
+      <details class="disclosure" data-testid="typed-raw" data-read={read ? 'yes' : 'no'}>
+        <summary class="disclosure__summary">{read ? TEXTS.foldRead : TEXTS.fold}</summary>
+        <div class="disclosure__body">
           {t.permit && (
             <>
               {kind}

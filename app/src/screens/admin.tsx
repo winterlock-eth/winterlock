@@ -170,9 +170,9 @@ export function AdminHome(props: { back?: string }) {
         <p class="t-small" data-testid="owner-device" data-slot={dev.slot} data-setting={dev.setting} data-admin={dev.adminDevice} data-kept={answered}>
           {dev.txDevice === 'phone' ? 'Companion only. Your offline phone holds both keys and signs each transaction. This browser holds no signing key.' : <>{TEXTS.thisBrowser} {TEXTS.adminKey[dev.adminDevice]}</>}
         </p>
-        <details data-testid="owner-device-details">
-          <summary class="t-small t-muted">{TEXTS.details}</summary>
-          <div class="fold">
+        <details class="disclosure" data-testid="owner-device-details">
+          <summary class="disclosure__summary">{TEXTS.details}</summary>
+          <div class="disclosure__body">
             <p class="t-muted t-small">
               {dev.txDevice === 'phone' ? `The phone’s transaction key is in slot ${dev.slot}.` : TEXTS.slot(dev.slot, dev.setting)} {TEXTS.kept(answered)}
             </p>

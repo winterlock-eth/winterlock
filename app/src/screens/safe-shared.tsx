@@ -121,15 +121,17 @@ export function useSafeService(chain: number): boolean | undefined {
  * the fold's name where another "Details" is on the same screen (#91). */
 export function TxDetails(props: { nonce: bigint; summary?: string; children?: ComponentChildren }) {
   return (
-    <details class="t-small" data-testid="tx-details">
-      <summary class="t-muted">{props.summary ?? TEXTS.details}</summary>
-      <dl class="kv">
-        <dt>{TEXTS.nonce}</dt>
-        <dd>
-          <code data-testid="tx-nonce">{String(props.nonce)}</code>
-        </dd>
-        {props.children}
-      </dl>
+    <details class="disclosure t-small" data-testid="tx-details">
+      <summary class="disclosure__summary">{props.summary ?? TEXTS.details}</summary>
+      <div class="disclosure__body">
+        <dl class="kv">
+          <dt>{TEXTS.nonce}</dt>
+          <dd>
+            <code data-testid="tx-nonce">{String(props.nonce)}</code>
+          </dd>
+          {props.children}
+        </dl>
+      </div>
     </details>
   )
 }
@@ -137,9 +139,11 @@ export function TxDetails(props: { nonce: bigint; summary?: string; children?: C
 /** The jargon of a batch, behind a fold (#79): how its calls go out. */
 export function BatchHow(props: { wallet: boolean }) {
   return (
-    <details class="t-small" data-testid="batch-how">
-      <summary class="t-muted">{TEXTS.batchHowTitle}</summary>
-      <p class="t-muted">{TEXTS.batchHow(props.wallet ? 'your wallet' : 'the Safe')}</p>
+    <details class="disclosure t-small" data-testid="batch-how">
+      <summary class="disclosure__summary">{TEXTS.batchHowTitle}</summary>
+      <div class="disclosure__body">
+        <p class="t-muted">{TEXTS.batchHow(props.wallet ? 'your wallet' : 'the Safe')}</p>
+      </div>
     </details>
   )
 }
@@ -290,15 +294,17 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
       {name?.described ? (
         <>
           <CallReading reads={props.reads} k={k} />
-          <details data-testid="raw-call">
-            <summary class="t-small">{TEXTS.rawCall}</summary>
-            <p class="t-small t-muted">{call}</p>
-            {/* its data where it is more than the function's selector, said above (#87) */}
-            {d.data.length > d.selector.length && (
-              <p class="t-small" data-testid="raw-call-data">
-                <span class="t-muted">{TEXTS.callData((d.data.length - 2) / 2)}</span> <code>{d.data}</code>
-              </p>
-            )}
+          <details class="disclosure" data-testid="raw-call">
+            <summary class="disclosure__summary">{TEXTS.rawCall}</summary>
+            <div class="disclosure__body">
+              <p class="t-small t-muted">{call}</p>
+              {/* its data where it is more than the function's selector, said above (#87) */}
+              {d.data.length > d.selector.length && (
+                <p class="t-small" data-testid="raw-call-data">
+                  <span class="t-muted">{TEXTS.callData((d.data.length - 2) / 2)}</span> <code>{d.data}</code>
+                </p>
+              )}
+            </div>
           </details>
         </>
       ) : (
@@ -308,9 +314,11 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
             {name?.guesses.length ? '' : ` ${TEXTS.cantSay}`}
           </p>
           <CallReading reads={props.reads} k={k} />
-          <details data-testid="raw-call">
-            <summary class="t-small">{TEXTS.rawData((d.data.length - 2) / 2)}</summary>
-            <code class="t-small">{d.data}</code>
+          <details class="disclosure" data-testid="raw-call">
+            <summary class="disclosure__summary">{TEXTS.rawData((d.data.length - 2) / 2)}</summary>
+            <div class="disclosure__body">
+              <code class="t-small">{d.data}</code>
+            </div>
           </details>
         </>
       )}

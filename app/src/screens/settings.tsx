@@ -442,30 +442,32 @@ function OutsideServices(props: { at?: string; ready: boolean; onFlip?: (id: str
             While it is off: {whenOff(s)}
           </p>
         )}
-        <details class="t-small" data-testid={`service-more-${s.id}`} onToggle={s.defaultKeeps ? readRelayer : undefined}>
-          <summary aria-label={`More about ${s.name}`}>More</summary>
-          {s.defaultKeeps ? (
-            // the relayer's: what it does, then what the default one keeps, each a list; another
-            // relayer named in Settings is said first
-            <>
-              {otherRelayer && <p data-testid="service-other-relayer">{TEXTS.otherRelayer(host(relayer!))}</p>}
-              <h4 data-testid={`service-does-${s.id}`}>{TEXTS.relayerDoes}</h4>
-              <ul>
-                {s.more.map((m) => (
-                  <li key={m}>{m}</li>
-                ))}
-              </ul>
-              <h4 data-testid={`service-keeps-${s.id}`}>{TEXTS.relayerKeeps(host(DEFAULT_RELAYER))}</h4>
-              <ul>
-                {s.defaultKeeps.map((m) => (
-                  <li key={m}>{m}</li>
-                ))}
-              </ul>
-            </>
-          ) : (
-            s.more.map((m) => <p key={m}>{m}</p>)
-          )}
-          {s.switchable && isOn && s.whenOff && <p>While it is off: {whenOff(s)}</p>}
+        <details class="disclosure t-small" data-testid={`service-more-${s.id}`} onToggle={s.defaultKeeps ? readRelayer : undefined}>
+          <summary class="disclosure__summary" aria-label={`More about ${s.name}`}>More</summary>
+          <div class="disclosure__body">
+            {s.defaultKeeps ? (
+              // the relayer's: what it does, then what the default one keeps, each a list; another
+              // relayer named in Settings is said first
+              <>
+                {otherRelayer && <p data-testid="service-other-relayer">{TEXTS.otherRelayer(host(relayer!))}</p>}
+                <h4 data-testid={`service-does-${s.id}`}>{TEXTS.relayerDoes}</h4>
+                <ul>
+                  {s.more.map((m) => (
+                    <li key={m}>{m}</li>
+                  ))}
+                </ul>
+                <h4 data-testid={`service-keeps-${s.id}`}>{TEXTS.relayerKeeps(host(DEFAULT_RELAYER))}</h4>
+                <ul>
+                  {s.defaultKeeps.map((m) => (
+                    <li key={m}>{m}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              s.more.map((m) => <p key={m}>{m}</p>)
+            )}
+            {s.switchable && isOn && s.whenOff && <p>While it is off: {whenOff(s)}</p>}
+          </div>
         </details>
       </div>
     )

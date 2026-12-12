@@ -364,12 +364,14 @@ export function FindSafes(props: { owner: Address; onAdded: () => void }) {
 /** Under a fold over a way's button: who gets the address, then what it finds. */
 function WayLine(props: { testid: string; says: string; more: string }) {
   return (
-    <details data-testid={`${props.testid}-more`}>
-      <summary class="t-small t-muted">{TEXTS.more}</summary>
-      <p class="t-small t-muted" data-testid={`${props.testid}-says`}>
-        {props.says}
-      </p>
-      <p class="t-small t-muted">{props.more}</p>
+    <details class="disclosure" data-testid={`${props.testid}-more`}>
+      <summary class="disclosure__summary">{TEXTS.more}</summary>
+      <div class="disclosure__body">
+        <p class="t-small t-muted" data-testid={`${props.testid}-says`}>
+          {props.says}
+        </p>
+        <p class="t-small t-muted">{props.more}</p>
+      </div>
     </details>
   )
 }

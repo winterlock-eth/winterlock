@@ -217,9 +217,9 @@ export function Forgotten(props: { later?: boolean } = {}) {
           {TEXTS.forgotLead(admin)}
         </p>
       )}
-      <details data-testid="forgot-details">
-        <summary class="t-small">{TEXTS.forgotMore}</summary>
-        <div class="spaced">
+      <details class="disclosure" data-testid="forgot-details">
+        <summary class="disclosure__summary">{TEXTS.forgotMore}</summary>
+        <div class="disclosure__body">
           {TEXTS.forgotDetails.map((t) => (
             <p key={t} class="t-small">
               {t}
@@ -357,9 +357,9 @@ export function Unlock() {
         </div>
         <p class="t-muted t-small">Nothing signs while Winterlock is locked.</p>
       </form>
-      <details class="panel" data-testid="forgot">
-        <summary>Forgot your password?</summary>
-        <div class="spaced">
+      <details class="disclosure" data-testid="forgot">
+        <summary class="disclosure__summary">Forgot your password?</summary>
+        <div class="disclosure__body">
           <Forgotten />
           <HoldButton label="Hold to delete Winterlock’s keys and settings here" tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
         </div>
@@ -502,9 +502,9 @@ export function LockSettings() {
           Lock now
         </button>
       </div>
-      <details data-testid="password-change">
-        <summary>Change your password</summary>
-        <form onSubmit={change}>
+      <details class="disclosure" data-testid="password-change">
+        <summary class="disclosure__summary">Change your password</summary>
+        <form class="disclosure__body" onSubmit={change}>
           <label>
             Your password
             <input class="input" type="password" data-testid="password-current" autocomplete="current-password" value={cur} onInput={(e) => setCur((e.target as HTMLInputElement).value)} />

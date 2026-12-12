@@ -446,12 +446,16 @@ function ShownView(props: { s: Shown; ctx: Ctx }) {
       )
     case 'raw-call':
       return (
-        <details>
-          <summary>
-            Calls {s.to ? <code>{short(s.to)}</code> : 'a contract'}, function <code>{selectorOf(s.data) ?? 'none'}</code>: not read
+        <details class="disclosure">
+          <summary class="disclosure__summary">
+            <span>
+              Calls {s.to ? <code>{short(s.to)}</code> : 'a contract'}, function <code>{selectorOf(s.data) ?? 'none'}</code>: not read
+            </span>
           </summary>
-          <p>{s.why}</p>
-          <code class="t-small">{s.data}</code>
+          <div class="disclosure__body">
+            <p>{s.why}</p>
+            <code class="t-small">{s.data}</code>
+          </div>
         </details>
       )
   }

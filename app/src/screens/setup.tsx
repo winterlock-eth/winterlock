@@ -327,6 +327,8 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
   }
 
   const [device, setDevice] = useState<AdminDevice | null>(props.words ? 'browser' : null)
+  /** in this browser: the check of the 12 words is under way, which the screen's heading names */
+  const [checking, setChecking] = useState(false)
   const [intent, setIntent] = useState<Intent | undefined>(undefined)
   useEffect(() => {
     pending(env.db).then((p) => {
@@ -400,7 +402,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
       : null
   return (
     <Screen
-      title={device === 'browser' ? 'Your admin key' : 'Read your admin key'}
+      title={device !== 'browser' ? 'Read your admin key' : checking && !read ? 'Check your words' : 'Your admin key'}
       back={again ? (props.words ? `/keys-deleted/browser${againPath(again)}` : `/setup/again${againPath(again)}`) : intent ? '/' : '/setup'}
       testid="setup-key"
       steps={steps}
@@ -412,7 +414,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
           <ErrorLine error={error} />
         </>
       )}
-      {!read && device === 'browser' && <BrowserKey intent={intent} onRead={setRead} enter={props.words} again={!!again} />}
+      {!read && device === 'browser' && <BrowserKey intent={intent} onRead={setRead} onCheck={setChecking} enter={props.words} again={!!again} />}
       {!read && device === 'phone' ? (
         <>
           <Panel>
@@ -439,9 +441,11 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
             )}
             {same ? null : device === 'browser' && !read.wordsMovedIn ? (
               // the trial path: no other owners yet, so the comparison waits behind a click
-              <details data-testid="owner-compare">
-                <summary class="t-small">For joining a team’s Safe later</summary>
-                <p>When the signers of a team’s Safe add your Winterlock signer, compare the first 8 and the last 8 characters, in bold above, with the address their wallet shows.</p>
+              <details class="disclosure" data-testid="owner-compare">
+                <summary class="disclosure__summary">For joining a team’s Safe later</summary>
+                <div class="disclosure__body">
+                  <p>When the signers of a team’s Safe add your Winterlock signer, compare the first 8 and the last 8 characters, in bold above, with the address their wallet shows.</p>
+                </div>
               </details>
             ) : (
               <p>
@@ -498,7 +502,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
  * made from the copy shown. The words belong in one place (one browser profile, one phone or one
  * board): the same words in two places can sign two operations under one number, so moving them
  * here asks the member to say they are nowhere else; the extension can't check that. */
-function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; owner: Hex; adminSeed: Hex; wordsMovedIn?: boolean }): void; enter?: boolean; again?: boolean }) {
+function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; owner: Hex; adminSeed: Hex; wordsMovedIn?: boolean }): void; onCheck?(checking: boolean): void; enter?: boolean; again?: boolean }) {
   const [stage, setStage] = useState<'choose' | 'show' | 'check' | 'enter'>(props.enter ? 'enter' : 'choose')
   const [words, setWords] = useState<string[]>([])
   const [questions, setQuestions] = useState<WordQuestion[]>([])
@@ -514,6 +518,7 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
     if (props.intent) void makeWords()
   }, [])
   useSteps(setupSteps(stage === 'check' ? 'check' : 'key', { intent: props.intent, newWords: stage === 'show' || stage === 'check' || !!props.intent }), [stage])
+  useEffect(() => props.onCheck?.(stage === 'check'), [stage])
 
   function fresh() {
     session.current?.end()
@@ -952,9 +957,9 @@ function PairWallet(props: {
           <OwnerAddress address={safe} testid="pair-wallet-address" />
         </div>
         <p class="t-small">Pairing can authorize this phone across networks. These payment keys apply only to the wallet above on {chain.name}.</p>
-        <details data-testid="pair-wallet-details">
-          <summary class="t-small t-muted">Signer and signing details</summary>
-          <div class="fold">
+        <details class="disclosure" data-testid="pair-wallet-details">
+          <summary class="disclosure__summary">Signer and signing details</summary>
+          <div class="disclosure__body">
             <OwnerAddress address={phone.owner} testid="pair-owner-address" />
             <p class="t-muted t-small">
               Slot {phone.slot} · Admin operation {phone.setting} · Wallet transaction numbers 0–511

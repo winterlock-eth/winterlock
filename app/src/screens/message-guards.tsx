@@ -97,9 +97,9 @@ export function RefusedMessage(props: { a: Ask; account: ComponentChildren; chil
           {TEXTS.close}
         </button>
       </div>
-      <details data-testid="dapp-refusal-request">
-        <summary class="t-small">{TEXTS.whatAsked(who)}</summary>
-        <div class="fold">
+      <details class="disclosure" data-testid="dapp-refusal-request">
+        <summary class="disclosure__summary">{TEXTS.whatAsked(who)}</summary>
+        <div class="disclosure__body">
           {props.account}
           {props.children}
         </div>
