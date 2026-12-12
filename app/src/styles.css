@@ -120,8 +120,7 @@ ol.calls li {
 /* The screen's foot (ui.tsx, ScreenFoot) runs from edge to edge of the screen, out of the body's
    padding, and the screen ends with it. A part that wraps its buttons (a hold gate with its notice)
    lays them out in the foot's own row. While the board's dock holds the bottom of the window, the
-   foot isn't pinned, where the dock would cover it: it sits in its place at the end, and the screen
-   keeps its room for the dock under it (.with-dock .screen, below). */
+   foot stays in the scrollable page above the dock. */
 .body .screen-foot {
   margin-inline: calc(-1 * var(--space-3));
 }
@@ -136,9 +135,6 @@ ol.calls li {
 .screen:has(.screen-foot:not(:empty)) .body {
   padding-bottom: 0;
 }
-
-/* The help label next to the networks link extends beyond its text. */
-.balance-settings { position: relative; }
 
 .with-dock .screen-foot {
   position: static;
@@ -378,12 +374,33 @@ details:not(.disclosure) > summary {
   color: var(--text-amber);
 }
 
-.with-dock .screen {
-  padding-bottom: calc(var(--space-10) + env(safe-area-inset-bottom));
+/* Let the board take its actual height, leaving the sticky actions in the scrollable page. */
+@media (width < 84rem) {
+  .with-dock {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 100dvh;
+  }
+
+  .with-dock .dock-pages {
+    min-width: 0;
+    overflow-y: auto;
+  }
+
+  .with-dock .screen {
+    min-height: 100%;
+  }
+
+  .with-dock .dock {
+    position: static;
+    max-height: 50dvh;
+    overflow-y: auto;
+  }
 }
 
-.with-dock:has(.dock.with-board:not(.closed)) .screen {
-  padding-bottom: calc(var(--board-bar-dock) + env(safe-area-inset-bottom));
+/* The adjacent help label extends its hit area beyond the text. Keep the link clickable. */
+.balance-settings {
+  position: relative;
 }
 
 /* Beside the page on a wide screen. */
@@ -398,7 +415,7 @@ details:not(.disclosure) > summary {
     border-radius: var(--radius);
   }
 
-  .with-dock:has(.dock.with-board:not(.closed)) .screen {
+  .with-dock .screen {
     padding-bottom: calc(var(--space-10) + env(safe-area-inset-bottom));
   }
 }
@@ -691,4 +708,4 @@ code.grouped .group {
   border-radius: 12px;
 }
 .companion-dialog::backdrop { background: rgb(0 0 0 / 55%); }
-.companion-dialog .qr { display: block; max-width: 100%; height: auto; margin: auto; }
+.companion-dialog .qr-frame { margin-block: var(--space-3); }
