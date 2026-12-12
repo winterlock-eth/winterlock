@@ -185,6 +185,7 @@ export async function companionJourney(page: Page, baseURL: string, pairingMode:
         await expect(tid(next, 'replace-slot-1')).toHaveAttribute('data-key', dev.publicKey)
         await expect(tid(next, 'replace-slot-2')).toHaveCount(0)
         await tid(next, 'replace-slot-1').click()
+        await expect(tid(next, 'pair-replaces')).toContainText('Your phone’s key takes the place of the key in slot 1.')
         const req = (await tid(next, 'request-qr').getAttribute('data-value'))!
         expect(req).toMatch(/^UR:WINTERLOCK-ADMIN-REQUEST\//i)
         await expect(tid(next, 'companion-pair-wallet')).toHaveCount(0)
@@ -203,6 +204,7 @@ export async function companionJourney(page: Page, baseURL: string, pairingMode:
         }
         await waitIncluded('/admin-operations/apply', () => paste(next, 'answer-reader', response.parts.join('\n')))
         await expect(tid(next, 'owner-device')).toContainText('Companion only', { timeout: 60_000 })
+        await expect(tid(next, 'slot-1')).toContainText('your phone’s key')
         const restored = await deviceRecord(next)
         expect(restored).toMatchObject({ owner: dev.owner, slot: 1, setting: 2, txDevice: 'phone' })
         expect(restored.publicKey).not.toBe(dev.publicKey)
@@ -220,6 +222,8 @@ export async function companionJourney(page: Page, baseURL: string, pairingMode:
         }
         await next.goto(`${baseURL}/#/join/${safe}`)
         await expect(tid(next, 'join-state')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
+        await expect(tid(next, 'join-state')).toContainText('Your phone has no key tree for your wallet yet')
+        await expect(tid(next, 'join-ask')).toHaveText('Set up your phone for your wallet')
         await tid(next, 'join-ask').click()
         await waitIncluded('/setup', () => newAnswer('enroll'))
         await expect(tid(next, 'join-state')).toHaveAttribute('data-state', 'joined', { timeout: 90_000 })

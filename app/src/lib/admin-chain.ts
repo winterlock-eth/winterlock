@@ -341,7 +341,29 @@ export function planPairing(list: OpRecord[], key: Hex, firstAdmin: KeyRef, chai
   const { top, counter, number, signer, basis, open } = furthest(chains, firstAdmin, list)
   const held = ownerSlots(list, chains).find((s) => s.key?.key.toLowerCase() === key.toLowerCase())
   const wasIn = (slot: number) => basis!.slots[slot - 1]?.key ?? null
-  if (held) return { number: held.setting, slot: held.slot, was: null, signer: signer!, basis: basis!, done: list.find((o) => o.number === held.setting && o.call) ?? null }
+  if (held) {
+    const done = list.find((o) => o.number === held.setting && o.call) ?? null
+    if (done && (done.op.kind !== 'set' || done.op.slot !== held.slot || done.op.key.key.toLowerCase() !== key.toLowerCase()))
+      throw new Error(`The pairing in slot ${held.slot} doesn’t match operation ${held.setting}. Check the signer’s slots before pairing again.`)
+    return { number: held.setting, slot: held.slot, was: null, signer: signer!, basis: basis!, done }
+  }
+  // #67: a network can have passed a signed pairing while reporting another key in its
+  // slot. Before asking for a fresh signature, replay the history independently and from
+  // each other network. Removals, replacements and resets count in each view.
+  const views = [ownerSlots(list, [])]
+  for (const st of chains) if (st.exists && st !== top) views.push(ownerSlots(list, [st]))
+  // A signed set after a gap might also have applied. Check that possibility through its
+  // later operations, even when the relayer's record has no locally saved basis.
+  const prior = [...list].reverse().find((r) => r.call && r.op.kind === 'set' && r.op.key.key.toLowerCase() === key.toLowerCase())
+  if (prior?.op.kind === 'set' && !basisBelow([], firstAdmin, list, prior.number)) {
+    const slots: OwnerState['slots'] = [null, null, null, null]
+    slots[prior.op.slot] = { key: prior.op.key, setting: prior.number }
+    views.push(ownerSlots(list, [{ exists: true, counter: prior.number, slots }]))
+  }
+  for (const slots of views) {
+    const [slot] = slotsWith(slots, key)
+    if (slot) throw new Error(`The pairing records disagree. This key may already be in slot ${slot}. Check the signer’s slots and let every network catch up before pairing again.`)
+  }
   // an earlier try of this pairing under the number: its slot again, while that slot still holds
   // what the try expects there (and is the one to replace); a try whose answer was dropped
   // (`dropAnswer`) may name a slot another operation has filled since
