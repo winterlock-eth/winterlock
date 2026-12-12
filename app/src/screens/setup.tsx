@@ -74,8 +74,8 @@ const isIntent = (x: unknown): x is Intent => x === 'create' || x === 'wallet' |
 const TEXTS = {
   wordsAgain: 'Type your 12 words to set this browser up again.',
   wordsAgainSubmit: 'Set this browser up again',
-  ownerSame: 'This is the Winterlock signer this browser had before you deleted its keys.',
-  ownerDiffers: (before: string) => `This isn’t the Winterlock signer this browser had before you deleted its keys (${shortAddress(before)}).`,
+  ownerSame: 'This is the Winterlock signer this browser had before you reset it.',
+  ownerDiffers: (before: string) => `This isn’t the Winterlock signer this browser had before you reset it (${shortAddress(before)}).`,
   /** after ownerDiffers, for 12 words entered here */
   ownerDiffersWords: 'Check that these are the right 12 words.',
 }
@@ -206,11 +206,11 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?:
     <>
       <p>
         Where does your{' '}
-        <Term tip="Your 12 words give one admin key. It only manages keys: it puts this browser’s key into your Winterlock signer and can take it out again. It never signs for your wallet or your Safes.">
+        <Term tip="Your 12 words give one admin key. It adds and removes device keys. It never signs transactions for your wallet or your Safes.">
           admin key
         </Term>{' '}
         live?{' '}
-        <Term tip="Keep it on a device that stays offline: then it can take this browser’s key out again if this browser is lost or taken over. With a phone or the board, this browser makes its own key and never sees your words.">
+        <Term tip="Keep your admin key offline to protect your words. By default this browser makes a separate key for transactions. With both keys on an offline phone, the phone also signs transactions.">
           Offline is safest.
         </Term>
       </p>
@@ -865,17 +865,18 @@ async function plan(env: ReturnType<typeof useApp>['env'], p: PendingSetup): Pro
   const list = remote instanceof Error ? local : withRelayerOps(local, p.owner!, remote)
   if (p.companion && p.recoverPhone) {
     if (remote instanceof Error) throw new Error('Recovery requires the current admin history. Check the relayer and try again.')
-    const slots = ownerSlots(list, states).filter(s => s.key)
-    if (!slots.length) throw new Error('No occupied slots for this owner. Check the owner and network before recovering.')
-    if (slots.some(s => s.key!.key.toLowerCase() === p.device!.publicKey.toLowerCase()))
+    // Slot marks use slot numbers as indices. Keep all three slots until rendering.
+    const slots = ownerSlots(list, states)
+    if (!slots.some(s => s.key)) throw new Error('No occupied slots for this owner. Check the owner and network before recovering.')
+    if (slots.some(s => s.key?.key.toLowerCase() === p.device!.publicKey.toLowerCase()))
       throw new Error('This phone key is already paired. Use its ordinary setup code.')
     if (!p.replaces) return { full: slots }
     const selected = slots.find(s => s.slot === p.replaces!.slot)
-    if (!selected?.applied) throw new Error('Wait until the current slot is applied on every network before recovering.')
-    if (selected.setting !== p.replaces.setting || selected.key!.key !== p.replaces.previous)
+    if (!selected?.key || !selected.applied) throw new Error('Wait until the current slot is applied on every network before recovering.')
+    if (selected.setting !== p.replaces.setting || selected.key.key !== p.replaces.previous)
       throw new Error('This slot changed. Scan the recovery code again and check the key.')
     const planned = planPairing(list, p.device!.publicKey, p.firstAdmin!, states, selected.slot)
-    if (!planned.was || planned.was.key !== selected.key!.key || planned.number <= 1 || planned.signer.key !== p.firstAdmin!.key)
+    if (!planned.was || planned.was.key !== selected.key.key || planned.number <= 1 || planned.signer.key !== p.firstAdmin!.key)
       throw new Error('Check the current admin key and confirm all pending operations before replacing the phone.')
     return planned
   }
@@ -1134,6 +1135,7 @@ export function PairDevice(props: { again?: number } = {}) {
     // there: this one is never used. Neither yet (the relayer away, its list unread, any error
     // before an answer): no record; the screen waits here to ask the relayer again, and a reload
     // comes back here (the answer is in the list: `done`).
+    const device = p.companion ? 'Your phone' : 'This browser'
     setWaiting(null)
     if (rec?.call) {
       const owner = getAddress(p.owner!)
@@ -1151,11 +1153,11 @@ export function PairDevice(props: { again?: number } = {}) {
           return
         }
         if (e instanceof UsedUp) {
-          setClash(`${e.message} This browser is not paired. Pair it again: it gets the next number.`)
+          setClash(`${e.message} ${device} is not paired. Pair it again to get the next number.`)
           return
         }
         if (e instanceof RelayerError && e.status === 409) {
-          setClash(`${short(e)} This browser’s operation ${number} is never used. Pair it again: it gets the next number.`)
+          setClash(`${short(e)} ${device}’s operation ${number} is never used. Pair it again to get the next number.`)
           return
         }
         setWaiting({ number, rec, why: short(e) })
@@ -1164,8 +1166,8 @@ export function PairDevice(props: { again?: number } = {}) {
       if (whose.kind === 'other') {
         setClash(
           whose.unsure
-            ? `Number ${number} of your Winterlock signer is used up, and operation ${number} didn’t do this. This browser is not paired. Pair it again: it gets the next number.`
-            : `Operation ${number} of your Winterlock signer is another operation. This browser’s operation ${number} is never used. Pair it again: it gets the next number.`,
+            ? `Number ${number} of your Winterlock signer is used up, and operation ${number} didn’t do this. ${device} is not paired. Pair it again to get the next number.`
+            : `Operation ${number} of your Winterlock signer is another operation. ${device}’s operation ${number} is never used. Pair it again to get the next number.`,
         )
         return
       }
@@ -1179,18 +1181,18 @@ export function PairDevice(props: { again?: number } = {}) {
       step('Reading your Winterlock signer on each chain, and its operations at the relayer')
       const now = await ownerNow(env, owner)
       const out = outcomeOn(now.remote, now.states, rec, p.firstAdmin!)
-      const again = 'This browser is not paired. Pair again: it takes the next number and a slot that is empty now.'
+      const again = `${device} is not paired. Check the slots before pairing again.`
       if (out.kind === 'unchanged') {
         setClash(`${unchangedText(number, rec.op, out.held)} ${again}`)
         return
       }
-      const mineIn = ownerSlots(now.list, now.states).some((s) => s.key?.key.toLowerCase() === p.device!.publicKey.toLowerCase())
-      if (!mineIn) {
+      const marks = slotMarks(ownerSlots(now.list, now.states), { publicKey: p.device!.publicKey, setting: number })
+      if (marks[p.slot! - 1]?.holds !== 'this') {
         if (!walkTo(now.states, p.firstAdmin!, now.list, number).reaches) {
           setWaiting({ number, rec, why: `Your Winterlock signer’s operations below number ${number} can’t all be read yet.` })
           return
         }
-        setClash(`Slot ${p.slot} doesn’t hold this browser’s key. ${again}`)
+        setClash(`Slot ${p.slot} doesn’t hold ${device.toLowerCase()}’s key from operation ${number}. ${again}`)
         return
       }
     }
@@ -1242,12 +1244,12 @@ export function PairDevice(props: { again?: number } = {}) {
             <p>Compare the previous key with your records. Choose only the slot of the lost phone. Wait for the replacement on each network before relying on it.</p>
           ) : (
             <p>
-              Your Winterlock signer has three slots for browsers’ keys, and each holds one. If one of them is a browser you lost or no longer use, this browser’s key can take its place. Each browser of yours shows its slot on its home screen.
+              Each slot holds a device key. If you lost a device or no longer use it, {companion ? 'your phone’s key' : 'this browser’s key'} can take its place. Check each device’s slot before replacing a key.
             </p>
           )}
           <StopsSigning />
           <div class="actions">
-            {full.map((s) => (
+            {full.filter((s) => !p?.recoverPhone || s.key).map((s) => (
               <div class="actions" key={s.slot}>
                 <button type="button" class="btn btn--secondary" data-testid={`replace-slot-${s.slot}`} data-key={s.key?.key} onClick={() => start(s)}>
                   Replace the key in slot {s.slot}
@@ -1263,7 +1265,7 @@ export function PairDevice(props: { again?: number } = {}) {
       {waiting && p && !clash && (
         <Panel title={`Operation ${waiting.number}: signed, and waiting for the relayer`} tone="warn" testid="pair-waiting">
           <p>
-            Your admin key signed operation {waiting.number}: it puts this browser’s key into slot {p.slot}. This browser is paired once the relayer holds the operation, where your Winterlock signer’s other browsers read it before they pick a number.
+            Your admin key signed operation {waiting.number} to put {p.companion ? 'your phone’s key' : 'this browser’s key'} into slot {p.slot}. Pairing completes once the relayer has the operation so other devices can read it before they pick a number.
           </p>
           <p class="t-muted t-small" data-testid="pair-waiting-why">
             {waiting.why}
@@ -1315,12 +1317,12 @@ export function PairDevice(props: { again?: number } = {}) {
       )}
       {p && op && !clash && !waiting && p.replaces && (
         <Panel tone="warn" testid="pair-replaces">
-          <p>This browser’s key takes the place of the key in slot {p.slot}.</p>
+          <p>{p.companion ? 'Your phone’s key' : 'This browser’s key'} takes the place of the key in slot {p.slot}.</p>
           <StopsSigning />
         </Panel>
       )}
       {clash && (
-        <Panel title="Pair this browser again" testid="pair-clash">
+        <Panel title={companion ? 'Pair your phone again' : 'Pair this browser again'} testid="pair-clash">
           <p>{clash}</p>
           <button class="btn btn--primary" type="button" data-testid="pair-again" onClick={() => start()}>
             Pair again
@@ -1331,12 +1333,12 @@ export function PairDevice(props: { again?: number } = {}) {
         <>
           {unread && (
             <p class="t-muted t-small" data-testid="relayer-unread">
-              The relayer’s list of your admin operations wasn’t read: {unread} This number counts only this browser’s operations and your Winterlock signer on each chain, so pair no other browser until this one has joined a Safe.
+              The relayer’s list of your admin operations wasn’t read: {unread} This number counts only this browser’s operations and your Winterlock signer on each chain, so wait until you’ve joined a Safe before pairing another device.
             </p>
           )}
           {!auto && (
             <p class="t-muted t-small" data-testid="pair-one-at-a-time">
-              Pair one browser at a time, and join a Safe with this one before you pair the next: two browsers that pair at the same moment ask your admin key for the same number.
+              Pair one device at a time. Join a Safe before you pair the next device so the two requests use different operation numbers.
             </p>
           )}
         </>

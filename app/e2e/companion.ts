@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getAddress, parseEther } from 'viem'
 import { type Page, expect } from './fixtures'
-import { PHONE, deviceRecord, havePhone, newAdminSeed, paste, phoneWithLog, tid, useRelayer } from './admin'
+import { PHONE, deviceRecord, havePhone, newAdminSeed, paste, phoneWithLog, stopUnlocking, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -150,6 +150,7 @@ export async function companionJourney(page: Page, baseURL: string, pairingMode:
           m.answerSite({ db }, { origin, tabId: null }, site, ${JSON.stringify(method)}, ${JSON.stringify(params)})
             .then(r => window.__answer = r, e => window.__answer = e.message).finally(() => db.close())
         })()`)
+        await expect(tid(page, 'dapp-signature-more')).toContainText('Your phone’s key signs it.')
         await tid(page, 'dapp-sign').click()
         const qr = await request('message')
         await paste(page, 'companion-reader', cold(qr))
@@ -176,15 +177,18 @@ export async function companionJourney(page: Page, baseURL: string, pairingMode:
         await next.goto(`${baseURL}/#/`)
         await tid(next, 'go-setup').click()
         await tid(next, 'companion-phone').click()
-        const code = execFileSync(PHONE, ['cold-setup'], {
+        const phoneSetup = () => execFileSync(PHONE, ['cold-setup'], {
           env: { PATH: process.env.PATH, ADMIN_SEED: seed, COMPANION_DIR: newDir },
-        }).toString().trim().replace('WINTERLOCK-COMPANION-KEY/', 'WINTERLOCK-COMPANION-RECOVER/')
+        }).toString().trim()
+        const setup = phoneSetup()
+        const code = setup.replace('WINTERLOCK-COMPANION-KEY/', 'WINTERLOCK-COMPANION-RECOVER/')
         await paste(next, 'key-reader', code)
         await expect(tid(next, 'recover-phone')).toBeVisible()
         await tid(next, 'key-next').click()
         await expect(tid(next, 'replace-slot-1')).toHaveAttribute('data-key', dev.publicKey)
         await expect(tid(next, 'replace-slot-2')).toHaveCount(0)
         await tid(next, 'replace-slot-1').click()
+        await expect(tid(next, 'pair-replaces')).toContainText('Your phone’s key takes the place of the key in slot 1.')
         const req = (await tid(next, 'request-qr').getAttribute('data-value'))!
         expect(req).toMatch(/^UR:WINTERLOCK-ADMIN-REQUEST\//i)
         await expect(tid(next, 'companion-pair-wallet')).toHaveCount(0)
@@ -203,6 +207,7 @@ export async function companionJourney(page: Page, baseURL: string, pairingMode:
         }
         await waitIncluded('/admin-operations/apply', () => paste(next, 'answer-reader', response.parts.join('\n')))
         await expect(tid(next, 'owner-device')).toContainText('Companion only', { timeout: 60_000 })
+        await expect(tid(next, 'slot-1')).toContainText('your phone’s key')
         const restored = await deviceRecord(next)
         expect(restored).toMatchObject({ owner: dev.owner, slot: 1, setting: 2, txDevice: 'phone' })
         expect(restored.publicKey).not.toBe(dev.publicKey)
@@ -220,6 +225,8 @@ export async function companionJourney(page: Page, baseURL: string, pairingMode:
         }
         await next.goto(`${baseURL}/#/join/${safe}`)
         await expect(tid(next, 'join-state')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
+        await expect(tid(next, 'join-state')).toContainText('Your phone has no key tree for your wallet yet')
+        await expect(tid(next, 'join-ask')).toHaveText('Set up your phone for your wallet')
         await tid(next, 'join-ask').click()
         await waitIncluded('/setup', () => newAnswer('enroll'))
         await expect(tid(next, 'join-state')).toHaveAttribute('data-state', 'joined', { timeout: 90_000 })
@@ -233,6 +240,22 @@ export async function companionJourney(page: Page, baseURL: string, pairingMode:
         await newAnswer('sign')
         await expect(tid(next, 'done')).toContainText('executed', { timeout: 60_000 })
         expect(await chain.client().getBalance({ address: BOB })).toBe(before + parseEther('0.012'))
+
+        // Password changes and local resets must not suggest deleting the phone’s keys.
+        await next.goto(`${baseURL}/#/settings`)
+        await tid(next, 'password-change').locator('summary').click()
+        await expect(tid(next, 'password-change')).toContainText('Both signing keys stay on your phone.')
+        await stopUnlocking(next)
+        await tid(next, 'lock-now').click()
+        await tid(next, 'forgot').locator('summary').click()
+        await expect(tid(next, 'forgot-lead')).toContainText('Both signing keys stay on your phone.')
+        await expect(tid(next, 'forget-all')).toContainText('delete the local pairing and settings')
+        await tid(next, 'forget-all').press('Enter', { delay: 1_900 })
+        await expect(tid(next, 'keys-deleted-what')).toContainText('Both signing keys stay on your phone.')
+        await expect(tid(next, 'keys-deleted-slot')).toContainText('doesn’t remove your phone’s key')
+        await expect(tid(next, 'keys-deleted-restore')).toHaveAttribute('data-to', `/setup/again/1/${restored.owner}`)
+        expect(phoneSetup()).toBe(setup)
+        expect(await chain.client().getStorageAt({ address: getAddress(dev.owner), slot: '0x3' })).toBe(restored.publicKey)
       } finally {
         await ctx.close()
         rmSync(newDir, { recursive: true, force: true })

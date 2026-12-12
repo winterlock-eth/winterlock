@@ -326,6 +326,19 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   )
 }
 
+/** Who signs a proposed change, and who submits it after signing. */
+export function SigningNote(props: { solo: boolean }) {
+  const phone = useApp().adminDevice?.txDevice === 'phone'
+  return (
+    <p class="t-muted t-small">
+      {phone ? 'Your phone' : 'This browser'} signs with a one-time key.{' '}
+      {props.solo
+        ? 'The app hands the transaction to the relayer, which sends it at once. The Safe needs no other signature.'
+        : 'The app posts the proposal to Safe’s Transaction Service. Nothing changes until enough signers confirm it and it is handed to the relayer.'}
+    </p>
+  )
+}
+
 /** The queues that didn't answer, and what the list then is. `shared`: a Safe with more than one
  * owner, whose co-signers may read Safe's service. */
 export function QueuesAway(props: { away: Away[]; shared: boolean }) {
@@ -335,7 +348,7 @@ export function QueuesAway(props: { away: Away[]; shared: boolean }) {
     <>
       {relayer && (
         <p class="t-small error" data-testid="queue-away" data-source="relayer">
-          {relayer.error} This list is Safe’s service’s. This browser signs once the relayer’s queue answers: it records each signature there first.
+          {relayer.error} This list comes from Safe’s service. Signing can resume when the relayer’s queue responds. Winterlock records each signature there first.
         </p>
       )}
       {service && props.shared && (

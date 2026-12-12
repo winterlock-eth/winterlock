@@ -95,10 +95,10 @@ export const TEXTS = {
   /** a message's note (EIP-1271; data-testid="dapp-signature-note"): one line in view, the fold's
    * summary, and the rest in the fold (#92 point 3, #94 point 3) */
   signature: (who: 'site' | 'dapp', wallet: boolean) => (wallet ? `The ${who} gets your wallet’s signature (EIP-1271)` : `The ${who} gets this Safe’s signature (EIP-1271)`),
-  signatureMore: (who: 'site' | 'dapp', wallet: boolean) =>
+  signatureMore: (who: 'site' | 'dapp', wallet: boolean, phone = false) =>
     wallet
-      ? `Anyone the ${who} shows it to can check that your wallet signed this message. This browser’s key signs it. Before the ${who} gets it, Winterlock asks your wallet’s contract whether the signature holds: a read that costs nothing and sends no transaction.`
-      : `Anyone the ${who} shows it to can check that this Safe signed this message. This browser’s key signs it. Before the ${who} gets it, Winterlock asks the Safe’s contract whether the signature holds: a read that costs nothing and sends no transaction.`,
+      ? `Anyone the ${who} shows it to can check that your wallet signed this message. ${phone ? 'Your phone' : 'This browser'}’s key signs it. Before the ${who} gets it, Winterlock asks your wallet’s contract whether the signature holds: a read that costs nothing and sends no transaction.`
+      : `Anyone the ${who} shows it to can check that this Safe signed this message. ${phone ? 'Your phone' : 'This browser'}’s key signs it. Before the ${who} gets it, Winterlock asks the Safe’s contract whether the signature holds: a read that costs nothing and sends no transaction.`,
   /** data-testid="relayer-cost" with data-debt="create" */
   creating: 'creating your wallet and setting up your Winterlock signer on it',
   /** the cost's subject where the call could go in the batch instead (data-testid="relayer-cost"
@@ -508,7 +508,7 @@ function MessageAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
         <summary class="disclosure__summary">{TEXTS.signature(a.via ? 'dapp' : 'site', wallet)}</summary>
         <div class="disclosure__body t-muted">
           {w.view.typed?.permit && <PermitFacts permit={w.view.typed.permit} reads={reads} />}
-          <p data-testid="dapp-signature-more">{TEXTS.signatureMore(a.via ? 'dapp' : 'site', wallet)}</p>
+          <p data-testid="dapp-signature-more">{TEXTS.signatureMore(a.via ? 'dapp' : 'site', wallet, dev.txDevice === 'phone')}</p>
         </div>
       </details>
       <ErrorLine error={act.error} />

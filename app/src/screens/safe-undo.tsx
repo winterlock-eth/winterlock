@@ -17,7 +17,7 @@ import { ErrorLine, HoldButton, Progress, go, summaryClass, useAction } from '..
 import { putsBack } from '../lib/safe'
 import { defaultHandler } from '../lib/safe-settings'
 import { SentResult } from './send'
-import { TxDetails } from './safe-shared'
+import { SigningNote, TxDetails } from './safe-shared'
 
 const TEXTS = {
   /** #91: the fold with the nonce, named for it: the Safe's screen has a "Details" fold of its own */
@@ -291,12 +291,7 @@ export function UndoPanel(props: { chain: number; safe: Address; ask: UndoAsk; o
       )}
       {/* the nonce in Details, as on a site's request (#79) */}
       {quoted && <TxDetails nonce={quoted.tx.nonce} summary={TEXTS.nonceFold} />}
-      {quoted &&
-        (solo ? (
-          <p class="t-muted t-small">This browser signs with a one-time key and hands it to the relayer, which sends it at once: the Safe needs no other signature.</p>
-        ) : (
-          <p class="t-muted t-small">This browser signs with a one-time key, and the app posts the proposal to Safe’s Transaction Service. Nothing changes until enough signers confirm it and it is handed to the relayer.</p>
-        ))}
+      {quoted && <SigningNote solo={solo} />}
       {quoted && held && !sent && !done && (
         <p class="t-small" data-testid="undo-hold-why">
           {TEXTS.holdWhy(plan?.undo.kind === 'module-guard')}
