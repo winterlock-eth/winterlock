@@ -1,14 +1,21 @@
 /* The app on Alpenglow, Winterlock's design system (design/README.md, "In the extension"): its
    tokens, base styles and components, then what the app's own markup needs on top of them. Values
-   come from tokens.css only. Light only. Designed for Chrome's 320 px side panel first; the web
-   app's column is up to 640 px. */
+   come from tokens.css only. Night only (13 Dec): every screen on the night ground with its grain,
+   set on the body (app.tsx, index.html), whatever the system's setting. Designed for Chrome's
+   320 px side panel first; the web app's column is up to 640 px. */
 
 @import '../../design/tokens.css';
 @import '../../design/base.css';
 @import '../../design/components.css';
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
+}
+
+/* The night's grain (components.css, .stratum--grain) covers the whole page, not the first
+   window of it, as the body holds it. */
+body {
+  position: relative;
 }
 
 /* ---- A screen: the screen bar, then the body ------------------------------------------------- */

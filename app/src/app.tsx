@@ -2,7 +2,7 @@
 // hash router.
 
 import { createContext } from 'preact'
-import { useContext, useEffect, useRef, useState } from 'preact/hooks'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useLink } from './board/link'
 import { core } from './core/client'
 import { short } from './lib/chain'
@@ -61,6 +61,10 @@ function route(): string {
 }
 
 export function App() {
+  // Every screen stands on night, the design system's night context with its grain: on the page's
+  // body, so what stands outside a screen (the bars over it, the board's dock, a dialog) is on night
+  // too. index.html carries it for the first paint; a page without it, as the play page, gets it here.
+  useLayoutEffect(() => document.body.classList.add('stratum--night', 'stratum--grain'), [])
   const [env, setEnv] = useState<Env | null>(null)
   const [adminDevice, setAdminDevice] = useState<AdminDeviceRecord | null | undefined>(undefined)
   // a record of the earlier setup (a 24-word phrase, or a board as the member key)

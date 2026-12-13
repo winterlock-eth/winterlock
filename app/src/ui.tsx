@@ -98,8 +98,8 @@ export function useSteps(spec: StepSpec | null, deps: unknown[]) {
 const FootSteps = createContext<{ steps: StepSpec | null; held(by: number): void } | null>(null)
 
 /** The last call on a request or a signing screen, pinned to the bottom while the details scroll
- * (design/components.css, "The screen's foot"). Only there. The screen's step bar, if it has one,
- * is its last line, under the buttons. */
+ * (design/components.css, "The screen's foot"), on night with its grain, as the screen is. Only
+ * there. The screen's step bar, if it has one, is its last line, under the buttons. */
 export function ScreenFoot(props: { children: ComponentChildren; testid?: string }) {
   const foot = useContext(FootSteps)
   useLayoutEffect(() => {
@@ -107,16 +107,18 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
     return () => foot?.held(-1)
   }, [])
   return (
-    <div class="screen-foot stratum--conifer stratum--grain" data-testid={props.testid}>
+    <div class="screen-foot stratum--night stratum--grain" data-testid={props.testid}>
       {props.children}
       {foot?.steps && <StepBar {...foot.steps} />}
     </div>
   )
 }
 
-/** A screen: the sticky screen bar on sky (the mark or a back control, the title) with the
- * switcher under it, then the body; a flow's step bar is the last line of the body's ScreenFoot,
- * or, on a screen without one, the screen's own foot, the step bar alone. `switcher`: the
+/** A screen: the sticky screen bar (the mark or a back control, the title) with the switcher under
+ * it, then the body, all on the panel's night (app.tsx); the bar and a foot, which stay in view
+ * while the body scrolls under them, carry the night and its grain themselves. A flow's step bar
+ * is the last line of the body's ScreenFoot, or, on a screen without one, the screen's own foot,
+ * the step bar alone. `switcher`: the
  * switcher takes the title's place in the bar, as on the home; the title is still there for screen
  * readers. `data`: data-* attributes for the screen's element, as tests read them. */
 export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; steps?: StepSpec | null; data?: Record<string, string> }) {
@@ -132,7 +134,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
     <StepSlot.Provider value={setNested}>
     <FootSteps.Provider value={{ steps, held: (by) => setFeet((n) => n + by) }}>
     <main class="screen" data-testid={props.testid} {...data}>
-      <div class="screen-bar screen-bar--sticky stratum--sky">
+      <div class="screen-bar screen-bar--sticky stratum--night stratum--grain">
         <header class="screen-bar__row">
           {props.back !== undefined ? (
             <a class="screen-bar__back" href={`#${props.back}`} aria-label="Back">
@@ -158,7 +160,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
       <div class="body">
         {props.children}
         {steps && feet === 0 && (
-          <div class="screen-foot" data-testid="step-foot">
+          <div class="screen-foot stratum--night stratum--grain" data-testid="step-foot">
             <StepBar {...steps} />
           </div>
         )}
