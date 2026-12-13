@@ -7,7 +7,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
-import { type AdminSafeView, type Quoted, type Sent, adminProposeTx, adminSafeView, adminSendTx, adminSignMessage, createSolo, handInDirect, quoteCall } from '../lib/admin-flows'
+import { type AdminSafeView, type Quoted, type Sent, adminProposeTx, adminSafeView, adminSendTx, adminSignMessage, createSolo, handInDirect, mostPaid, quoteCall } from '../lib/admin-flows'
 import { type JoinedSafe, addSafe, joinedSafes } from '../lib/admin-join'
 import { ctxFor, safeCallFails } from '../lib/chain'
 import { chainById } from '../lib/chains'
@@ -53,7 +53,7 @@ import { MessageButtons, MessageNotes, RefusedMessage, TEXTS as GUARD_TEXTS, ask
 import { TypedMessage } from './typed-message'
 import { ReadableBlock, useReadable } from './readable'
 import { undescribed } from '../lib/readable'
-import { Describe, TxDetails, useChainOffer, useTokens } from './safe-shared'
+import { Describe, FeeUsd, TxDetails, useChainOffer, useTokens } from './safe-shared'
 import { BatchButton, BatchNote, CallsAsk, TEXTS as BATCH, initial, useAddToBatch } from './batch'
 import { relayedLine } from './send'
 import { AskListGate, ListedNote } from './warning-lists'
@@ -692,6 +692,7 @@ function TxAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
           </Term>
           : at most <strong {...quoted.mostAttrs}>{quoted.most}</strong>
           {quoted.debt ? (wallet && created ? ', with your wallet’s creation' : ', with the first set-up') : ''}
+          {quoted.quote.currency === 'ETH' && <FeeUsd chain={site.chain} wei={mostPaid(quoted.tx)} />}
         </p>
       )}
       {quoted && <TxDetails nonce={quoted.tx.nonce} />}

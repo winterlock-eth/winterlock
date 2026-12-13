@@ -18,7 +18,7 @@ import { shortAddress } from '../lib/wallet-view'
 import { ApprovalLine, type Tokens } from './approvals'
 import { exactUnits } from '../lib/safe'
 import type { Held } from '../lib/held-tokens'
-import { type Quotes, changeText, dayChangeOf, emptyRows, usdOf, usdText } from '../lib/prices'
+import { type Quotes, changeText, dayChangeOf, emptyRows, feeUsdText, nativeUsdFor, usdOf, usdText } from '../lib/prices'
 import { AddrBlocks, AddrPic, Amount, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, posterFigureClass, summaryClass } from '../ui'
 import { amountAttrs, outUnits } from '../lib/amounts'
 import { callKey, undescribed } from '../lib/readable'
@@ -496,6 +496,36 @@ export function Holdings(props: { eth: bigint; usdc: bigint | null; held: Held[]
           <strong>{x}</strong>
         </Fragment>
       ))}
+    </>
+  )
+}
+
+/** A fee's value in dollars, on a line of its own under the fee in a review (design/components.css,
+ * 35, .fee-usd): `wei` of the chain's ETH at its price now (lib/prices.ts, nativeUsdFor), small and
+ * muted. Nothing where the chain has no prices (a test network), while the price service is off,
+ * or until the price is read. */
+export function FeeUsd(props: { chain: number; wei: bigint }) {
+  const { env } = useApp()
+  const [price, setPrice] = useState<number | null>(null)
+  useEffect(() => {
+    let live = true
+    setPrice(null)
+    nativeUsdFor(env.db, props.chain).then(
+      (p) => live && setPrice(p),
+      () => live && setPrice(null),
+    )
+    return () => {
+      live = false
+    }
+  }, [props.chain])
+  if (price === null) return null
+  const usd = feeUsdText(props.wei, price)
+  return (
+    <>
+      {' '}
+      <span class="fee-usd" data-testid="fee-usd" data-usd={usd}>
+        ${usd}
+      </span>
     </>
   )
 }

@@ -166,6 +166,16 @@ export async function quotesFor(db: IDBDatabase, chain: number, now = Date.now()
   return { usd, pct, days }
 }
 
+/** The price in dollars of `chain`'s own coin (its ETH) now, for a fee's value under a review: null
+ * where the chain has no prices (a test network), while the service is off, or if it can't be read.
+ * Only the prices are asked, the same fixed list, kept as Home's are. */
+export async function nativeUsdFor(db: IDBDatabase, chain: number, now = Date.now()): Promise<number | null> {
+  const coin = coinOf(chain, null)
+  if (!coin || !(await serviceOn(db, PRICE_SERVICE_ID))) return null
+  const usd = await kept(db, 'prices:current', currentUrl(), PRICE_MINUTES * MINUTE, now, parseCurrent).catch(() => null)
+  return usd?.[coin] ?? null
+}
+
 // --- valuing what a wallet holds ---
 
 /** A token a wallet holds (token null: the chain's ETH), and how much. */
@@ -267,6 +277,14 @@ const USD = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFr
 
 /** A value in dollars as Home writes it, after its sign: "5,392.23". */
 export const usdText = (v: number) => USD.format(v)
+
+/** A fee's value in dollars as a review writes it, after its sign: `wei` of the chain's ETH at
+ * `price`, rounded up to the cent, as the fee is at most its amount ("0.32", and "0.01" for less
+ * than a cent); a billionth of the value is let go first, so a float's error never adds a cent. */
+export function feeUsdText(wei: bigint, price: number): string {
+  const cents = Number(formatUnits(wei, 18)) * price * 100
+  return usdText(Math.max(0, Math.ceil(cents * (1 - 1e-9))) / 100)
+}
 
 /** A change in % as Home writes it, with two decimals and its sign ("+1.24%", "−0.50%"), and
  * whether it is up or down; one that rounds to 0 is "+0.00%", neither. */

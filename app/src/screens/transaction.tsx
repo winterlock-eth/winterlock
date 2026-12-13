@@ -31,7 +31,7 @@ import { ListWarning, useListHits } from './warning-lists'
 import { LastKeyGate, useKeysAt } from './last-key'
 import { targetsOf } from '../lib/warning-lists'
 import { removesGuard } from '../lib/safe-undo'
-import { Describe, FieldsDiffer, NotAtService, QueuesAway, useSafeService, useTokens } from './safe-shared'
+import { Describe, FeeUsd, FieldsDiffer, NotAtService, QueuesAway, useSafeService, useTokens } from './safe-shared'
 import { SentResult, relayedLine } from './send'
 import { shortAddress } from '../lib/wallet-view'
 
@@ -468,7 +468,10 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
                 <Term tip={<>{relayable ? `${wallet ? 'Your wallet' : 'The Safe'} pays the relayer` : <>{wallet ? 'Your wallet' : 'The Safe'} repays <code>{t.refundReceiver}</code></>} at most this for executing it.</>}>Fee</Term>: at most{' '}
                 {/* at most: three digits, rounded up, exact in its title and data-value (lib/amounts.ts) */}
                 {!BigInt(t.gasToken) ? (
-                  <Amount value={mostPaid(t)} decimals={18} unit="ETH" round="fee" />
+                  <>
+                    <Amount value={mostPaid(t)} decimals={18} unit="ETH" round="fee" />
+                    <FeeUsd chain={props.chain} wei={mostPaid(t)} />
+                  </>
                 ) : tokens[t.gasToken.toLowerCase()] ? (
                   <Amount value={mostPaid(t)} decimals={tokens[t.gasToken.toLowerCase()].decimals} unit={tokens[t.gasToken.toLowerCase()].symbol} round="fee" />
                 ) : (

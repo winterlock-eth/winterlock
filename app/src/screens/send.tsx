@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { type Address, encodeFunctionData, getAddress } from 'viem'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
-import { type AdminSafeView, type Quoted, type Sent, createSolo, adminProposeTx, adminSafeView, adminSendTx, handInDirect, quoteTransfer } from '../lib/admin-flows'
+import { type AdminSafeView, type Quoted, type Sent, createSolo, adminProposeTx, adminSafeView, adminSendTx, handInDirect, mostPaid, quoteTransfer } from '../lib/admin-flows'
 import { type ChainOffer, type RelayedView, chainOffer } from '../lib/relayer'
 import { ctxFor, safeCallFails } from '../lib/chain'
 import { chainById } from '../lib/chains'
@@ -17,7 +17,7 @@ import { AddrBlocks, AddrPic, Amount, ErrorLine, Explorer, Panel, Progress, Scre
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, withoutEstimate } from '../lib/balance-changes'
 import { type Held, knownHoldings, noteTokens } from '../lib/held-tokens'
-import { Holdings, PosterAmount, TxDetails } from './safe-shared'
+import { FeeUsd, Holdings, PosterAmount, TxDetails } from './safe-shared'
 import { KeysNotice, NonceChoice } from './replace-cancel'
 import { type QuotedAt, proposeAt, quoteTransferAt, sendAt } from '../lib/replace'
 import { AddressBookOptions, HoldGate, RecipientAddress, RecipientNotes, TokenInstead } from './recipients'
@@ -457,6 +457,7 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
               <Term tip={`${wallet ? 'It' : 'The Safe'} pays the relayer at most ${quoted.most} for sending it${quoted.debt ? `, ${wallet && created ? TEXTS.createIncluded : TEXTS.setupIncluded(wallet)}` : ''}.`}>Fee</Term>: at most{' '}
               <strong {...quoted.mostAttrs}>{quoted.most}</strong>
               {quoted.debt ? (wallet && created ? ', with your wallet’s creation' : ', with the first set-up') : ''}
+              {quoted.quote.currency === 'ETH' && <FeeUsd chain={props.chain} wei={mostPaid(quoted.tx)} />}
             </p>
           )}
           {/* the nonce and the setup's gas under Details, as on the other quotes (#79, #93) */}

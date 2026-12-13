@@ -1,6 +1,6 @@
 // Home's prices (lib/prices.ts): the same fixed list asked by every member, kept for a while, nothing
 // asked while the service is off or on a test network; the total and what it leaves out, the
-// 24-hour changes in words, and the ridge's series from the history.
+// 24-hour changes in words, and the ridge's series from the history; a review's fee in dollars.
 
 import { type Address, getAddress, parseEther, parseUnits } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -24,8 +24,10 @@ import {
   currentUrl,
   dayChangeOf,
   emptyRows,
+  feeUsdText,
   historyStart,
   historyUrl,
+  nativeUsdFor,
   quotesFor,
   ridgeOf,
   ridgeShape,
@@ -258,5 +260,42 @@ describe('valuing a wallet', () => {
     expect(q.pct).toEqual({ 'coingecko:ethereum': -2.5 })
     expect(Object.keys(q.days!)).toEqual(['coingecko:ethereum'])
     expect(q.days!['coingecko:ethereum']![29]).toBe(1429)
+  })
+})
+
+describe('a fee in dollars', () => {
+  it('prices the chain’s ETH from the prices alone, kept as Home’s are; nothing on a test network or with the service off', async () => {
+    const { db } = await freshDb()
+    const llama = new PriceStandIn(DATA)
+    stubNetwork(llama)
+    expect(await nativeUsdFor(db, 1, NOW)).toBe(2000)
+    expect(await nativeUsdFor(db, 42161, NOW)).toBe(2000)
+    // the same fixed list, the prices only, and asked once while they are kept
+    expect(llama.asked).toEqual([currentUrl()])
+    await quotesFor(db, 1, NOW + 60_000)
+    expect(llama.asked).toEqual([currentUrl(), changeUrl(), historyUrl(NOW)])
+    // a test network: nothing asked
+    const net = stubNetwork()
+    expect(await nativeUsdFor(db, 11155111, NOW)).toBeNull()
+    await setServiceOn(db, PRICE_SERVICE_ID, false)
+    expect(await nativeUsdFor(db, 1, NOW)).toBeNull()
+    expect(net.asked).toEqual([])
+  })
+
+  it('is null where the price can’t be read, or the answer has no ETH', async () => {
+    const { db } = await freshDb()
+    stubNetwork({ handles: () => true, handle: async () => new Response('busy', { status: 429 }) })
+    expect(await nativeUsdFor(db, 1, NOW)).toBeNull()
+    const { db: db2 } = await freshDb()
+    stubNetwork(new PriceStandIn({ usd: { 'coingecko:usd-coin': 1 } }))
+    expect(await nativeUsdFor(db2, 1, NOW)).toBeNull()
+  })
+
+  it('writes the fee rounded up to the cent, as the fee is at most its amount', () => {
+    expect(feeUsdText(parseEther('0.00022'), 1445.6)).toBe('0.32')
+    expect(feeUsdText(parseEther('0.0001'), 2000)).toBe('0.20')
+    expect(feeUsdText(1n, 2000)).toBe('0.01')
+    expect(feeUsdText(0n, 2000)).toBe('0.00')
+    expect(feeUsdText(parseEther('1.5'), 2000)).toBe('3,000.00')
   })
 })
