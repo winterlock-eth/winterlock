@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Winterlock: a post-quantum wallet, built on Safe</title>
-  <meta name="description" content="A post-quantum Ethereum wallet built on Safe. Give a new device fresh signing keys while keeping your wallet address and your place in a shared Safe.">
+  <meta name="description" content="A post-quantum Ethereum wallet built on Safe. Sign with hash-based keys, check your exposure and verify all eight parts of the signing core in Lean.">
   <meta property="og:title" content="Winterlock: a post-quantum wallet, built on Safe">
-  <meta property="og:description" content="A post-quantum Ethereum wallet built on Safe. Give a new device fresh signing keys while keeping your wallet address and your place in a shared Safe.">
+  <meta property="og:description" content="A post-quantum Ethereum wallet built on Safe. Sign with hash-based keys, check your exposure and verify all eight parts of the signing core in Lean.">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="design/tokens.css">
@@ -48,25 +48,6 @@
     /* A canvas mounted in the box is a block, so the box never grows taller than it is wide. */
     .hero-mark > canvas {
       display: block;
-    }
-
-    .credentials {
-      display: grid;
-      gap: var(--space-6);
-      margin-top: var(--space-8);
-      padding-top: var(--space-6);
-      border-top: var(--rule-w) solid var(--rule);
-    }
-
-    @media (min-width: 48em) {
-      .credentials {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-      }
-
-      .credentials > * + * {
-        padding-left: var(--space-6);
-        border-left: var(--rule-w) solid var(--rule);
-      }
     }
 
     /* The check form: at most two thirds of the page wide, with the network select in its row. */
@@ -143,32 +124,15 @@
     <section class="stratum stratum--snow stratum--flush stratum--grain home-hero" aria-labelledby="hero-title">
       <div class="wrap hero">
         <div class="stack hero__text" id="try">
-          <p class="t-label">Post-quantum Ethereum wallet built on Safe</p>
-          <h1 id="hero-title" class="t-display">A wallet designed to outlive its keys.</h1>
-          <p class="hero__sub">Switch devices without copying your signing keys. Each device creates fresh ones. Your wallet address and your role in each Safe stay the same.</p>
+          <h1 id="hero-title" class="t-display">Your post-quantum wallet, built on Safe.</h1>
+          <p class="hero__sub">Be ready before <span class="term"><button type="button" class="term__label" aria-describedby="term-fork">the fork</button><span class="term__tip" id="term-fork">Hegotá: a planned Ethereum upgrade that could let accounts sign without elliptic curves. Its date is unconfirmed. <span class="term__links"><a href="https://ethereum.org/roadmap/hegota/" rel="noopener noreferrer">Hegotá on ethereum.org</a> · <a href="freeze-or-fork/">Freeze or fork</a></span></span></span>. Run a personal <span class="term"><button type="button" class="term__label" aria-describedby="term-pqai">PQAI</button><span class="term__tip" role="tooltip" id="term-pqai">PQAI is the Ethereum Foundation’s term for post-quantum and post-AI security. Winterlock signers use hash-based keys, not elliptic-curve ones.</span></span> wallet, or protect a shared <span class="term"><button type="button" class="term__label" aria-describedby="term-safe">Safe</button><span class="term__tip" role="tooltip" id="term-safe">Safe is a smart-contract account whose signers approve its transactions; teams and DAOs use it for treasuries. Your Winterlock Wallet is a Safe too.</span></span> — signed with hash functions.</p>
           <div class="cluster">
             <a class="btn btn--primary" href="wallet/">Get the wallet</a>
             <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
           </div>
-          <p class="t-small t-muted">Ethereum mainnet · <a href="wallet/#h-inside">How to change devices</a></p>
+          <p class="t-small t-muted">Ethereum mainnet · <a href="security/#proved">8/8 parts of the signing core verified in Lean</a></p>
         </div>
         <div class="hero-mark" data-v="V-42" aria-hidden="true"></div>
-      </div>
-      <div class="wrap">
-        <div class="credentials">
-          <div class="stack stack--sm">
-            <h2 class="t-h3"><a href="security/#proved">Formally verified signing core</a></h2>
-            <p>We proved that our contracts check the exact payment and the key that signed it. <a href="security/#system">How we check recovery</a></p>
-          </div>
-          <div class="stack stack--sm">
-            <h2 class="t-h3"><a href="https://eips.ethereum.org/EIPS/eip-8499" rel="noopener noreferrer">Our ERC-8499 proposal</a></h2>
-            <p>We proposed a standard for deriving hash-based keys from a BIP-39 recovery phrase.</p>
-          </div>
-          <div class="stack stack--sm">
-            <h2 class="t-h3"><a href="wallet/#h-ways">Built on Safe</a></h2>
-            <p>Run a personal wallet, or protect a shared Safe while keeping its address and balances.</p>
-          </div>
-        </div>
       </div>
     </section>
 
@@ -254,24 +218,25 @@
           <h2 id="reasons-title" class="t-h3">Why Winterlock</h2>
           <ul class="questions__list" aria-labelledby="reasons-title">
             <li class="questions__item">
-              <h3 class="questions__q">Why start before Ethereum upgrades?</h3>
+              <h3 class="questions__q">What if quantum computers crack today’s wallets?</h3>
               <div class="questions__a">
-                <p>You can use hash-based signatures in your Safe today. As standards evolve, your Winterlock signer can adopt new rules for checking device signatures, one device at a time.</p>
-                <a class="more-link" href="how-it-works/#agility">How your signer adapts<span aria-hidden="true"> →</span></a>
+                <p><strong>Built for that day:</strong> your wallet signs with <span class="term"><button type="button" class="term__label" aria-describedby="term-hash-based">hash-based keys</button><span class="term__tip" role="tooltip" id="term-hash-based">Built on a hash function alone, with no elliptic curve, so breaking elliptic curves gives nothing to sign with. Winterlock’s keys use keccak.</span></span>, designed to resist quantum computers.</p>
+                <p>We proposed <a href="https://eips.ethereum.org/EIPS/eip-8499" rel="noopener noreferrer">ERC-8499</a>, a standard for deriving hash-based keys from a BIP-39 recovery phrase.</p>
+                <a class="more-link" href="wallet/#h-inside">How it signs<span aria-hidden="true"> →</span></a>
               </div>
             </li>
             <li class="questions__item">
               <h3 class="questions__q">Does my Safe have to move?</h3>
               <div class="questions__a">
-                <p><strong>No.</strong> It keeps its address and balances when you change its signers.</p>
+                <p><strong>No.</strong> It keeps its address and balances; only its signers change.</p>
                 <a class="more-link" href="wallet/#h-ways">Two ways in<span aria-hidden="true"> →</span></a>
               </div>
             </li>
             <li class="questions__item">
-              <h3 class="questions__q">Do I need a hardware wallet?</h3>
+              <h3 class="questions__q">Why trust new contracts?</h3>
               <div class="questions__a">
-                <p><strong>No.</strong> You can sign in your browser. Our experimental Android companion also lets you sign offline on a dedicated phone.</p>
-                <a class="more-link" href="wallet/#devices">Compare signing options<span aria-hidden="true"> →</span></a>
+                <p><strong>Don’t.</strong> All 8 parts of the signing core are machine-checked in Lean.</p>
+                <a class="more-link" href="security/#check">Verify it yourself<span aria-hidden="true"> →</span></a>
               </div>
             </li>
           </ul>

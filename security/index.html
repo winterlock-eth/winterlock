@@ -120,12 +120,12 @@
             </div>
           </details>
           <details class="disclosure">
-            <summary class="disclosure__summary">What if two owners want to cancel the same Safe payment?</summary>
+            <summary class="disclosure__summary">What if two signers want to cancel the same Safe payment?</summary>
             <div class="disclosure__body">
               <div class="columns" id="cancel">
                 <div class="stack stack--sm">
-                  <h3>Two owners need one shared request.</h3>
-                  <p>Ana signed a payment and Ben signed a replacement. Their Safe needs both owners. Each has one key left for this position in the queue and no other device.</p>
+                  <h3>Two signers need one shared request.</h3>
+                  <p>Ana signed a payment and Ben signed a replacement. Their Safe needs both signers. Each has one key left for this position in the queue and no other device.</p>
                   <p>Winterlock reserves that key for cancellation by default. Even the fee refund is part of what they sign, so they need to share the exact same request before signing.</p>
                 </div>
                 <fieldset class="sec-example">
@@ -138,7 +138,7 @@
                     <div class="stack sec-split">
                       <div class="sec-vote"><span>Ana · Cancel without a refund</span><strong>1 of 2</strong></div>
                       <div class="sec-vote"><span>Ben · Cancel with a refund</span><strong>1 of 2</strong></div>
-                      <p><strong>Stuck.</strong> Each request has one approval. Even if every message arrives, neither owner has a key left to sign the other’s request at this position.</p>
+                      <p><strong>Stuck.</strong> Each request has one approval. Even if every message arrives, neither signer has a key left to sign the other’s request at this position.</p>
                     </div>
                     <div class="stack sec-same">
                       <div class="sec-vote"><span>Ana and Ben · Cancel without a refund</span><strong>2 of 2</strong></div>
@@ -147,7 +147,7 @@
                   </div>
                 </fieldset>
               </div>
-              <p class="prose">A separate proof shows when the Safe can move forward. Enough owners must cooperate, keep working keys and complete records, and agree on one request. Their signatures must arrive and a funded transaction must be allowed and included on chain. Another payment could still go through first.</p>
+              <p class="prose">A separate proof shows when the Safe can move forward. Enough signers must cooperate, keep working keys and complete records, and agree on one request. Their signatures must arrive and a funded transaction must be allowed and included on chain. Another payment could still go through first.</p>
               <p><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/recovery/README.md" rel="noopener noreferrer">Read the recovery proof</a> · <a href="https://github.com/winterlock-eth/winterlock/blob/main/app/e2e/replace-cancel.spec.ts" rel="noopener noreferrer">See the related browser tests</a></p>
             </div>
           </details>
