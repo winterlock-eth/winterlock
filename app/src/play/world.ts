@@ -3,7 +3,8 @@
 // waiting (ETH to bob.eth, USDC to carol.eth), and the member's own Winterlock Wallet, funded, not
 // created yet. Bob and Carol have ENS names and are in the address book. The team Safe's other two
 // owners are ordinary keys: the proposer has sent transactions, the third owner none, and Safe's
-// service holds no signature of either (what lib/safe-check.ts reads). The chain, the relayer and
+// service holds no signature of either (what lib/safe-check.ts reads); `history` gives the team
+// Safe a past there for Activity. The chain, the relayer and
 // Safe's service are the unit tests' stand-ins (#62), in this page's memory, with USDC, WETH and
 // ENS's resolver as contracts on the chain; every other address on the network is refused.
 // Everything is fixed, so each visit to a state looks the same.
@@ -11,11 +12,12 @@
 import { type Address, type Hex, concat, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, isAddressEqual, keccak256, padHex, parseAbi, parseEther, parseUnits, size, slice, toBytes, toEventSelector, toHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { type CallHandler, ChainStandIn, type Endpoint, revert, safeTxHashOf, stubNetwork } from '../../test/chain-stand-in'
-import { QueueStandIn, RelayerStandIn } from '../../test/queue-stand-in'
+import { QueueStandIn, RelayerStandIn, listing } from '../../test/queue-stand-in'
 import { addSafe } from '../lib/admin-join'
 import { ETH_LOG_SIMULATE, WETH as WETHS } from '../lib/balance-changes'
 import { ENS_RESOLVER } from '../lib/ens'
 import { putBookEntry } from '../lib/recipients'
+import { ownerChangeData } from '../lib/owner-calls'
 import { chainById } from '../lib/chains'
 import { chooseSafe } from '../lib/current'
 import { ADMIN_KEYS, type AdminDeviceRecord, type KeyRef, putOp, putSetting, putTree, treeId, writeStrict } from '../lib/db'
@@ -54,6 +56,8 @@ export const WETH = WETHS[CHAIN]
 export const PAYEE: Address = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
 /** The sample site: `site` connects it to the team Safe. */
 export const SITE = 'https://app.example.org'
+/** The contract the sample site's call went to, in the team Safe's history. */
+export const SITE_CONTRACT = address('a site’s contract')
 const ROOT = fixed('key tree root')
 
 const ERC20 = parseAbi([
@@ -297,3 +301,23 @@ export async function book(db: IDBDatabase) {
 
 /** `origin` connected to the team Safe. */
 export const site = (db: IDBDatabase, origin = SITE) => putSetting(db, 'dappSites', [{ origin, chain: CHAIN, safe: SAFE, at: Date.now() }])
+
+/** The team Safe's history at Safe's service, for Activity: your Winterlock signer added at nonce 0
+ * twelve days ago, 200 USDC to Bob at nonce 1 four days ago, a site's call with 0.02 ETH that
+ * failed at nonce 2 yesterday, and 0.5 ETH from Carol today. Each at a fixed time of its day (today's
+ * at 09:41, or a minute ago before then). */
+export function history(w: World, now = Date.now()) {
+  const at = (back: number, h: number, m: number) => {
+    const d = new Date(now)
+    d.setDate(d.getDate() - back)
+    d.setHours(h, m, 0, 0)
+    return Math.min(d.getTime(), now - 60_000)
+  }
+  const done = (tx: SafeTx, label: string, when: number, ok = true) =>
+    w.service.put(listing(SAFE, tx, safeTxHashOf(CHAIN, SAFE, tx), { isExecuted: true, isSuccessful: ok, transactionHash: fixed(label), executionDate: new Date(when).toISOString(), confirmationsRequired: 2 }))
+  w.service.token(USDC, 'USDC', 6)
+  done(safeTx({ to: SAFE, data: ownerChangeData([], { kind: 'add', owner: OWNER, threshold: 2 }), nonce: 0n }), 'your signer added', at(12, 10, 2))
+  done(safeTx({ to: USDC, data: encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [BOB, parseUnits('200', 6)] }), nonce: 1n }), '200 USDC to Bob', at(4, 11, 20))
+  done(safeTx({ to: SITE_CONTRACT, value: parseEther('0.02'), data: concat(['0x3593564c', word(0)]), nonce: 2n }), 'a site’s call', at(1, 16, 5), false)
+  w.service.receive(SAFE, { from: CAROL, value: parseEther('0.5'), hash: fixed('0.5 ETH from Carol'), at: new Date(at(0, 9, 41)).toISOString() })
+}

@@ -24,6 +24,7 @@ import { SafeScreen } from './screens/safe-home'
 import { TxScreen } from './screens/transaction'
 import { Send } from './screens/send'
 import { Receive } from './screens/receive'
+import { ActivityScreen } from './screens/activity'
 import { AdminHome } from './screens/admin'
 import { EmptySlot } from './screens/slots'
 import { OwnersScreen } from './screens/owners'
@@ -320,6 +321,7 @@ function safePage(p: string[]) {
     )
   if (p[3] === 'owners') return <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} />
   if (p[3] === 'batch') return <BatchScreen key={`${chain}/${safe}/batch`} chain={chain} safe={safe} />
+  if (p[3] === 'activity') return <ActivityScreen key={`${chain}/${safe}/activity`} chain={chain} safe={safe} />
   if (p[3] === 'receive') return <Receive key={`${chain}/${safe}/receive/${p[4] ?? ''}`} chain={chain} safe={safe} move={p[4] === 'move'} />
   if (p[3] === 'waiting') return <SafeScreen key={`${chain}/${safe}/waiting`} chain={chain} safe={safe} view="waiting" />
   return <SafeHome key={`${chain}/${safe}`} chain={chain} safe={safe} />

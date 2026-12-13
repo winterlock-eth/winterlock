@@ -7,7 +7,7 @@ import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'vie
 import { putSetting } from '../lib/db'
 import { lock } from '../lib/vault'
 import { siteAsks } from './chrome'
-import { BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, paired, password, safes, settings, site, waiting } from './world'
+import { BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, paired, password, safes, settings, site, waiting } from './world'
 
 export interface State {
   id: string
@@ -236,6 +236,15 @@ export const STATES: State[] = [
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
   { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
+  {
+    id: 'activity',
+    label: 'Activity: the team Safe’s history, 0.5 ETH in, 200 USDC out, your signer added, a site’s call that failed',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: async (db, w) => {
+      await home(db, w)
+      history(w)
+    },
+  },
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
   { id: 'join-first', label: 'I have a Safe: the setup’s last step, join it', route: '/join/first', seed: home },
   { id: 'safe-check', label: 'The Safe check: the team Safe named to join it, 2 of 3, not quantum-protected yet', route: `/join/${SAFE}/${CHAIN}`, seed: beforeJoin },
@@ -342,6 +351,7 @@ export const SCREENS: [string, string][] = [
   ['The waiting transfer', `${safe}/tx/${WAITING_HASH}`],
   ['New transfer', `${safe}/send`],
   ['Receive', `${safe}/receive`],
+  ['Activity', `${safe}/activity`],
   ['Signers and threshold', `${safe}/owners`],
   ['Batch', `${safe}/batch`],
   ['Winterlock Wallet', `/safe/${CHAIN}/${WALLET}`],

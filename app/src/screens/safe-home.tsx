@@ -474,17 +474,23 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
               <Chevron />
             </a>
           </li>
-          {!aview?.toCreate && !!c.safeApp && (
+          {!aview?.toCreate && !!c.service && (
             <li>
-              <a class="list-row list-row--link" href={`${c.safeApp}/home?safe=${c.shortName}:${props.safe}`} target="_blank" rel="noreferrer noopener" data-testid="wallet-is-safe">
+              <a class="list-row list-row--link" href={`#${here}/activity`} data-testid="go-activity">
                 <span class="list-row__main">
-                  <span class="list-row__title">Activity and all balances</span>
+                  <span class="list-row__title">Activity</span>
                 </span>
                 <Chevron />
               </a>
             </li>
           )}
         </ul>
+        {/* every balance, the tokens Home doesn't read too, in Safe's app, on the networks it lists */}
+        {!aview?.toCreate && !!c.safeApp && (
+          <a class="more-link" href={`${c.safeApp}/balances?safe=${c.shortName}:${props.safe}`} target="_blank" rel="noreferrer noopener" data-testid="wallet-is-safe">
+            All balances in Safe’s app<span aria-hidden="true"> →</span>
+          </a>
+        )}
         <details class="disclosure" data-testid={plain ? 'wallet-details' : 'safe-details'}>
           <summary class="disclosure__summary">Details</summary>
           <div class="disclosure__body">

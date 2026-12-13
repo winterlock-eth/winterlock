@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { bytesToHex, hexToBytes, parseEther, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { joinedSafes } from '../src/lib/admin-join'
+import { readActivity } from '../src/lib/activity'
 import { readOwner } from '../src/lib/admin-chain'
 import { adminSafeView, quoteCall } from '../src/lib/admin-flows'
 import { ctxFor } from '../src/lib/chain'
@@ -22,7 +23,7 @@ import { wordCheck } from '../src/lib/word-check'
 import { sortedHosts } from '../src/lib/warnlist-bundled'
 import { standInOps } from '../src/play/core'
 import { PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
-import { BOB, CAROL, CHAIN, PAYEE, SAFE, SITE, USDC, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
+import { BOB, CAROL, CHAIN, OWNER, PAYEE, SAFE, SITE, SITE_CONTRACT, USDC, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
 import { slotStatus } from '../src/screens/admin'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -150,6 +151,20 @@ describe('play states', () => {
       const v = await adminSafeView(env, dev, CHAIN, WALLET)
       expect({ toCreate: v.toCreate, phonePrepared: v.phonePrepared }).toEqual({ toCreate: true, phonePrepared: prepared })
     }
+  })
+
+  it('activity: the team Safe’s history at Safe’s service, newest first: 0.5 ETH in, a site’s call that failed, 200 USDC out, your signer added', async () => {
+    const { db } = await seeded('activity')
+    expect(STATES.find((s) => s.id === 'activity')!.route).toBe(`/safe/${CHAIN}/${SAFE}/activity`)
+    const p = await readActivity(db, CHAIN, SAFE)
+    if (p.status !== 'ok') throw new Error(p.status)
+    expect(p.entries.map((e) => [e.kind, e.party, e.amount ? `${e.amount.value} ${e.amount.symbol}` : null, e.ok])).toEqual([
+      ['received', CAROL, `${parseEther('0.5')} ETH`, true],
+      ['call', SITE_CONTRACT, `${parseEther('0.02')} ETH`, false],
+      ['sent', BOB, '200000000 USDC', true],
+      ['signers', OWNER, null, true],
+    ])
+    expect(p.next).toBeNull()
   })
 
   it('phishing: the bundled list names the site', () => {
