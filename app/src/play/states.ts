@@ -130,6 +130,12 @@ async function manySafes(db: IDBDatabase, w: World) {
   await hideSafe(db, CHAIN, MORE_SAFES[2], true)
 }
 
+/** The same, the team Safe given a long name in the account menu, so the bar cuts it. */
+async function namedSafe(db: IDBDatabase, w: World) {
+  await home(db, w)
+  await renameSafe(db, CHAIN, SAFE, 'Family savings Safe for the house')
+}
+
 /** A team Safe before this browser joins it: paired, with no key tree for it here. */
 async function beforeJoin(db: IDBDatabase, w: World) {
   await password(db)
@@ -261,6 +267,7 @@ export const STATES: State[] = [
   },
   { id: 'slots', label: 'Your signer and its three slots', route: '/owner', seed: home },
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 waiting', route: '/', seed: home },
+  { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
   { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },
   { id: 'sign', label: 'Team signing: 0.25 ETH to bob.eth, Confirm pinned', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'send', label: 'Send: 0.001 ETH to Bob, filled in', route: `/safe/${CHAIN}/${SAFE}/send`, seed: home, then: sendToBob },

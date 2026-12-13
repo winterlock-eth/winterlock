@@ -15,6 +15,8 @@ export const TEXTS = {
   /** the member's own wallet, and a team Safe, whose short address is the line under its name */
   wallet: 'Winterlock Wallet',
   team: 'Safe',
+  /** a team Safe given a name, on the toggle's first line (barName) */
+  teamNamed: (name: string) => `Safe: ${name}`,
   /** switcher-uncreated: the member's own wallet before its first transaction creates it on the
    * chain (#99); the note is said with the network, for a screen reader and in the mark's tip */
   uncreated: { name: 'Your wallet', note: 'not created yet' },
@@ -81,6 +83,15 @@ export function accountLines(s: { chain: number; safe: Address; name?: string },
     said: `${tip} · `,
     tip,
   }
+}
+
+/** The account at hand's first line on the switcher's toggle, in the bar: a team Safe "Safe: " and
+ * the name it was given, or "Safe" while it has none, so it isn't taken for the member's own wallet,
+ * which keeps its name alone (as before it is created). A long name is cut with "…" by the line's
+ * CSS (design/components.css, 27), never here. The menu's rows keep accountLines' name. */
+export function barName(s: { chain: number; safe: Address; name?: string }, owner: Address, uncreated = false): string {
+  if (uncreated || isSoloSafe(s.safe, owner)) return accountLines(s, owner, uncreated).name
+  return s.name ? TEXTS.teamNamed(s.name) : TEXTS.team
 }
 
 /** What a Safe's own menu holds, in order; the explorer's link only on a chain with one. */

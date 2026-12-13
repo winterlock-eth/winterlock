@@ -1,14 +1,17 @@
 // The switcher's pieces (lib/account-menu.ts) and the screen bar's menu (ui.tsx, barActions): the
-// account's two lines on each network, the three Safes used last and "Show all", hiding a Safe and
-// showing it again, renaming it, and what each menu holds, in order.
+// account's two lines on each network, a team Safe as "Safe: Name" on the toggle and its cut, the
+// three Safes used last and "Show all", hiding a Safe and showing it again, renaming it, and what
+// each menu holds, in order.
 
+import { readFileSync } from 'node:fs'
 import { getAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
-import { RECENT, TEXTS, accountLines, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../src/lib/account-menu'
+import { RECENT, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../src/lib/account-menu'
 import { type JoinedSafe, addSafe, joinedSafes, updateSafe } from '../src/lib/admin-join'
 import { CHAINS } from '../src/lib/chains'
 import { chooseSafe } from '../src/lib/current'
 import { soloSafe } from '../src/lib/solo'
+import { Who } from '../src/screens/switcher'
 import { BAR_TEXTS, barActions } from '../src/ui'
 import { freshDb, randAddress } from './helpers'
 
@@ -35,6 +38,79 @@ describe('the account on two lines', () => {
     const safe = randAddress()
     expect(accountLines({ chain: SEPOLIA, safe, name: 'Treasury' }, owner).name).toBe('Treasury')
     expect(accountLines({ chain: SEPOLIA, safe }, owner).name).not.toContain(safe.slice(0, 8))
+  })
+})
+
+/** A component's tree with every function component called; the elements whose class list has
+ * `c`; an element's children; its text. Nothing here renders preact. */
+type Node = { type: unknown; props: { children?: unknown; class?: string } }
+const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
+function expand(n: unknown): unknown {
+  if (Array.isArray(n)) return n.flatMap((c) => expand(c) as never)
+  if (!isNode(n)) return n
+  if (typeof n.type === 'function') return expand((n.type as (p: unknown) => unknown)(n.props))
+  return { ...n, props: { ...n.props, children: expand(n.props.children) } }
+}
+const kids = (n: unknown): unknown[] => (isNode(n) ? [n.props.children].flat().filter((c) => c !== undefined && c !== null && c !== false) : [])
+const find = (n: unknown, c: string): Node[] => [...(isNode(n) && String(n.props.class ?? '').split(' ').includes(c) ? [n] : []), ...(Array.isArray(n) ? n : kids(n)).flatMap((x) => find(x, c))]
+const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(text).join('') : kids(n).map(text).join(''))
+
+/** A CSS rule of the design system's copy (design/components.css), its declarations. */
+const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
+const rule = (selector: string) => {
+  const at = css.indexOf(`\n${selector} {`)
+  expect(at, selector).toBeGreaterThan(-1)
+  return css.slice(at, css.indexOf('}', at))
+}
+
+describe('the account at hand in the bar', () => {
+  const LONG = 'Family savings Safe for the house'
+
+  it('a team Safe reads “Safe: ” and the name given to it, or “Safe” without one; the wallet its name alone', () => {
+    const safe = randAddress()
+    for (const c of CHAINS) {
+      expect(barName({ chain: c.id, safe, name: 'Treasury' }, owner)).toBe('Safe: Treasury')
+      expect(barName({ chain: c.id, safe }, owner)).toBe('Safe')
+      expect(barName({ chain: c.id, safe: wallet }, owner)).toBe('Winterlock Wallet')
+    }
+    // the wallet before it is created, as its row says
+    expect(barName({ chain: SEPOLIA, safe: wallet }, owner, true)).toBe('Your wallet')
+    // whole here, a long one too: the line's CSS cuts it
+    expect(barName({ chain: SEPOLIA, safe, name: LONG }, owner)).toBe(`Safe: ${LONG}`)
+    expect(TEXTS.teamNamed('Ops')).toBe('Safe: Ops')
+  })
+
+  it('the menu’s rows under “Safes” keep the name without “Safe: ”', () => {
+    const safe = randAddress()
+    expect(accountLines({ chain: SEPOLIA, safe, name: 'Treasury' }, owner).name).toBe('Treasury')
+    expect(accountLines({ chain: SEPOLIA, safe }, owner).name).toBe('Safe')
+  })
+
+  it('a rename shows on the toggle at once, and an empty name gives back “Safe”', async () => {
+    const { db } = await freshDb()
+    const safe = randAddress()
+    await addSafe(db, SEPOLIA, safe)
+    await renameSafe(db, SEPOLIA, safe, 'Treasury fund')
+    expect(barName((await joinedSafes(db))[0], owner)).toBe('Safe: Treasury fund')
+    await renameSafe(db, SEPOLIA, safe, '  ')
+    expect(barName((await joinedSafes(db))[0], owner)).toBe('Safe')
+  })
+
+  it('a long name is cut with “…”, the chevron right after it: the name first on its line, cut by the line’s CSS, the chevron never shrunk', () => {
+    const safe = randAddress()
+    const s = { chain: SEPOLIA, safe, name: LONG }
+    const tree = expand(Who({ lines: { ...accountLines(s, owner), name: barName(s, owner) }, address: safe, title: 'switcher__name', chevron: true }))
+    const [line] = find(tree, 'switcher__line')
+    const parts = kids(line)
+    expect(parts.map((p) => (isNode(p) ? p.props.class : p))).toEqual(['switcher__name', 'switcher__chevron'])
+    expect(text(parts[0])).toBe(`Safe: ${LONG}`)
+    // the line's second line keeps the network's mark and the short address, no signer counts
+    expect(text(find(tree, 'switcher__meta')[0])).toBe(`Sepolia · ${safe.slice(0, 8)}…${safe.slice(-6)}`)
+    // the cut (design/components.css, 27): the line's first child shrinks and ends in "…"
+    const cut = rule('.switcher__line > :first-child')
+    for (const d of ['min-width: 0;', 'overflow: hidden;', 'text-overflow: ellipsis;', 'white-space: nowrap;']) expect(cut).toContain(d)
+    expect(rule('.switcher__line')).toContain('display: flex;')
+    expect(rule('.switcher__chevron')).toContain('flex: none;')
   })
 })
 

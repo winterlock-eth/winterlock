@@ -1,6 +1,7 @@
 // The Safe switcher at the top of every screen, once the browser has an owner: it names the chosen
-// Safe (lib/current.ts) on two lines, its name, then its network's mark and its short address, and
-// opens a menu of the member's wallet and Safes (lib/account-menu.ts): the wallet, a row for each
+// Safe (lib/current.ts) on two lines, its name (a team Safe's after "Safe: "), then its network's
+// mark and its short address, and opens a menu of the member's wallet and Safes
+// (lib/account-menu.ts): the wallet, a row for each
 // network it is on; the Safes used last, the others under "Show all"; each Safe with its own menu
 // (rename it, copy its address, see it on the explorer, hide it from the list); then joining one and
 // the owner's screen. Settings, the lock and feedback are the screen bar's menu (ui.tsx). The
@@ -14,7 +15,7 @@ import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { type JoinedSafe, addOwnSafe, joinedSafes } from '../lib/admin-join'
-import { type Lines, TEXTS, accountLines, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../lib/account-menu'
+import { type Lines, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../lib/account-menu'
 import { ctxFor } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
@@ -35,7 +36,7 @@ const COPIED_MS = 1600
 /** An account's two lines: its name, with `tags` beside it and, where `chevron` (the toggle), the
  * chevron right after it; then its network's mark and its short address, the network said for a
  * screen reader. `title`: the name's class; `addressId`: the address's test id. */
-function Who(props: { lines: Lines; address: Address; title: string; addressId?: string; chevron?: boolean; tags?: ComponentChildren }) {
+export function Who(props: { lines: Lines; address: Address; title: string; addressId?: string; chevron?: boolean; tags?: ComponentChildren }) {
   return (
     <>
       <span class="switcher__line">
@@ -318,7 +319,7 @@ export function SafeSwitch() {
           <>
             <AddrPic address={shown.safe} class="switcher__picture" />
             <span class="switcher__who" data-testid={uncreated(shown) ? 'switcher-uncreated' : undefined}>
-              <Who lines={lines(shown)} address={getAddress(shown.safe)} title="switcher__name" addressId="switcher-address" chevron />
+              <Who lines={{ ...lines(shown), name: barName(shown, owner, uncreated(shown)) }} address={getAddress(shown.safe)} title="switcher__name" addressId="switcher-address" chevron />
             </span>
           </>
         ) : (
