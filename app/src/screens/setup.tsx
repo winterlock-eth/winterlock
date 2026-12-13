@@ -533,6 +533,9 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
   const [wrong, setWrong] = useState<string | null>(null)
   const session = useRef<MemberSession | null>(null)
   const act = useAction()
+  /** the 12 words being made, from the first render on with a choice from the welcome: the choice
+   * of making or moving them stays hidden meanwhile, so a tap on it can't be overtaken by the words */
+  const [making, setMaking] = useState(!!props.intent)
   useEffect(() => () => session.current?.end(), [])
   // the welcome's choices make new words: at once
   useEffect(() => {
@@ -551,11 +554,16 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
     return session.current
   }
   async function makeWords() {
-    await persist()
-    const ws = await act.run(() => fresh().call<string[]>('newAdminPhrase'))
-    if (ws) {
-      setWords(ws)
-      setStage('show')
+    setMaking(true)
+    try {
+      await persist()
+      const ws = await act.run(() => fresh().call<string[]>('newAdminPhrase'))
+      if (ws) {
+        setWords(ws)
+        setStage('show')
+      }
+    } finally {
+      setMaking(false)
     }
   }
   function hide() {
@@ -609,7 +617,7 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
     await done(true)
   }
 
-  if (act.busy) return <Progress step={act.step} started={act.started} />
+  if (act.busy || making) return <Progress step={act.step} started={act.started} />
   if (stage === 'show')
     return (
       <>

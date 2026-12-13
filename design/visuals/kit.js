@@ -606,13 +606,17 @@
     });
   };
 
-  // Terms (.term in components.css): CSS shows a term's tip on hover and focus. This fixes the tip
-  // to the viewport beside its label (.term--placed): below it, or above it when it doesn't fit
-  // below and there is more room above, and moved left or right to stay whole, so a box that
-  // scrolls or clips, such as a .table-wrap, never cuts it. The tip follows its label while
-  // anything scrolls, and hides when a box scrolls the label out of sight. It hides on Escape until
-  // the pointer or focus comes back; a tap focuses the label (Safari doesn't) and a tap elsewhere
-  // hides the tip. Listens on the document, so terms rendered later work too.
+  // Terms (.term in components.css): CSS shows a term's tip on hover, on focus and while the term
+  // is open (.term--open). A click on the label (a tap, a mouse click, Enter or Space) opens it and
+  // the next one closes it, whether or not the browser focuses the button; the click keeps that
+  // state itself, as a tap hovers the term just before it clicks. A tap or click elsewhere, Escape,
+  // or a box scrolling the label out of sight closes it too, and focus leaving it ends its open
+  // state. A closed term is .is-dismissed, which beats hover and focus until the pointer or focus
+  // comes back; a tap or click that closes it also takes focus off its label, a key doesn't. This
+  // fixes the tip to the viewport beside its label (.term--placed): below it, or above it when it
+  // doesn't fit below and there is more room above, and moved left or right to stay whole, so a box
+  // that scrolls or clips, such as a .table-wrap, never cuts it. The tip follows its label while
+  // anything scrolls. Listens on the document, so terms rendered later work too.
   const termOf = (n) => (n && n.closest ? n.closest(".term") : null);
   const resetTip = (term) => {
     const tip = term && term.querySelector(".term__tip");
@@ -637,14 +641,18 @@
     tip.style.top = (above ? l.top - gap - r.height : l.bottom + gap) - r.top + "px";
     tip.style.left = Math.max(edge, Math.min(l.left, vw - edge - r.width)) - r.left + "px";
   };
+  const closeTerm = (term) => {
+    term.classList.remove("term--open");
+    term.classList.add("is-dismissed");
+    resetTip(term);
+  };
   const follow = (e) => {
     const box = e && e.target && e.target.nodeType === 1 ? e.target : null;
     document.querySelectorAll(".term--placed").forEach((term) => {
       if (box && box.contains(term)) {
         const b = box.getBoundingClientRect(), l = term.querySelector(".term__label").getBoundingClientRect();
         if (l.right <= b.left || l.left >= b.right || l.bottom <= b.top || l.top >= b.bottom) {
-          term.classList.add("is-dismissed");
-          resetTip(term);
+          closeTerm(term);
           return;
         }
       }
@@ -666,29 +674,41 @@
   });
   document.addEventListener("pointerout", (e) => {
     const term = termOf(e.target);
-    if (term && !term.contains(e.relatedTarget) && !term.matches(":focus-within")) resetTip(term);
+    if (term && !term.contains(e.relatedTarget) && !term.matches(":focus-within, .term--open")) resetTip(term);
   });
   document.addEventListener("focusin", (e) => { const term = termOf(e.target); if (term) openTerm(term); });
   document.addEventListener("focusout", (e) => {
     const term = termOf(e.target);
-    if (term && !term.contains(e.relatedTarget) && !term.matches(":hover")) resetTip(term);
+    if (!term || term.contains(e.relatedTarget)) return;
+    term.classList.remove("term--open");
+    if (!term.matches(":hover")) resetTip(term);
   });
   document.addEventListener("click", (e) => {
     const label = e.target.closest && e.target.closest(".term__label");
-    if (label && document.activeElement !== label) label.focus({ focusVisible: false });
+    const term = termOf(label);
+    if (!term) return;
+    if (!term.classList.contains("term--open")) {
+      term.classList.add("term--open");
+      openTerm(term);
+      if (document.activeElement !== label) label.focus({ focusVisible: false });
+    } else {
+      closeTerm(term);
+      // A tap or a mouse click takes focus off the label; Enter or Space (detail 0) leaves it there.
+      if (e.detail && term.contains(document.activeElement)) document.activeElement.blur();
+    }
   });
   document.addEventListener("pointerdown", (e) => {
-    // Focus on the label or on a link in the tip: a tap outside the term hides the tip.
-    const a = document.activeElement, term = termOf(a);
-    if (term && !term.contains(e.target)) a.blur();
+    // A tap or click outside a term closes it.
+    document.querySelectorAll(".term").forEach((term) => {
+      if (term.contains(e.target) || !term.matches(":hover, :focus-within, .term--open")) return;
+      closeTerm(term);
+      if (term.contains(document.activeElement)) document.activeElement.blur();
+    });
   });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     document.querySelectorAll(".term").forEach((term) => {
-      if (term.matches(":hover, :focus-within")) {
-        term.classList.add("is-dismissed");
-        resetTip(term);
-      }
+      if (term.matches(":hover, :focus-within, .term--open")) closeTerm(term);
     });
   });
 

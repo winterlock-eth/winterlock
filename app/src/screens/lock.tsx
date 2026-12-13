@@ -43,6 +43,7 @@ const deviceName = (d: AdminDevice) => (d === 'board' ? 'board' : 'phone')
 const TEXTS = {
   // the first password (CreatePassword)
   createLead: 'This password locks Winterlock in this browser. If you forget it, nobody can get it back.',
+  createWallet: 'Winterlock makes you a new wallet. At the end, you move your funds into it.',
   createMore: 'What it protects, and if you forget it',
   createKeys: 'The password protects any keys this browser makes, including one-time keys and, if you keep it here, your admin key.',
   createCopy:
@@ -273,7 +274,10 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
             <strong>Winterlock now encrypts your keys in this browser.</strong> Until you set a password, the app stays closed.
           </p>
         ) : (
-          <p data-testid="password-lead">{companion ? 'This password locks Winterlock in this browser. Both signing keys stay on your phone.' : TEXTS.createLead}</p>
+          <>
+            {props.path === '/setup/start/wallet' && <p data-testid="password-goal">{TEXTS.createWallet}</p>}
+            <p data-testid="password-lead">{companion ? 'This password locks Winterlock in this browser. Both signing keys stay on your phone.' : TEXTS.createLead}</p>
+          </>
         )}
         <details class="disclosure" data-testid="password-what">
           <summary class="disclosure__summary">{TEXTS.createMore}</summary>
