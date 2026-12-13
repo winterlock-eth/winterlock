@@ -502,7 +502,9 @@ function Choose(props: { onChoose(d: Device): void }) {
   return (
     <>
       <Panel tone="warn" testid="move-why">
-        <p>Your admin key is in this browser now: anything that takes over this browser controls your Winterlock signer.</p>
+        <p>
+          <strong>Your admin key is in this browser now:</strong> anything that takes over this browser controls your Winterlock signer.
+        </p>
         <p>
           Move it to an offline device, which makes{' '}
           <Term tip="Their key becomes your admin key on every chain where your Winterlock signer is. There the words this browser holds then control nothing, and this browser deletes them: a key that has been in this browser stays as exposed as the browser was. The slots stay as they are: this browser and your other devices go on signing.">
@@ -523,24 +525,33 @@ function Choose(props: { onChoose(d: Device): void }) {
   )
 }
 
-/** The admin key on the phone or the board, to new words: when it is recommended, and where the new
- * words go. A board makes no new words for its own move: another device holds them. */
+/** When moving the admin key to new words is recommended, for the device that holds it only. */
+const RECOMMENDED: Record<Device, string> = {
+  phone: 'after your phone’s app data was cleared.',
+  board: 'after your board was set up again from its words.',
+}
+
+/** The admin key on the phone or the board, to new words: what that device does, in words that need
+ * no tip; when the move is recommended, for that device; and where the new words go. A board makes
+ * no new words for its own move: another device holds them. */
 function ChooseFromDevice(props: { source: Device; busy: boolean; onChoose(d: Device): void; onNewWords(): void }) {
+  const name = deviceName(props.source)
   return (
     <>
-      <Panel testid="move-why">
+      <div class="spaced" data-testid="move-why">
         <p>
-          Your admin key is on your {deviceName(props.source)}. Moving it to{' '}
-          <Term
-            tip={`Their key becomes your admin key on every chain where your Winterlock signer is; there the words your ${deviceName(props.source)} holds now then control nothing. The slots stay as they are: your devices go on signing.`}
-          >
+          <strong>Your admin key is on your {name}.</strong> It adds and takes out the keys of the devices that sign for you: this extension shows which, under “Your Winterlock signer and keys”.
+        </p>
+        <p>
+          Moving it to{' '}
+          <Term tip={`Their key becomes your admin key on every chain where your Winterlock signer is; there the words your ${name} holds now then control nothing. The slots stay as they are: your devices go on signing.`}>
             12 new words
           </Term>{' '}
           is{' '}
-          <Term tip="A device that no longer knows what its words signed could sign another operation under a number they signed for before. New words start with a complete list.">recommended</Term> after the
-          phone’s app data was cleared, or a board was set up again from its words.
+          <Term tip={`A ${name} that no longer knows what its words signed could sign another operation under a number they signed for before. New words start with a complete list.`}>recommended</Term>{' '}
+          {RECOMMENDED[props.source]}
         </p>
-      </Panel>
+      </div>
       <div class="actions">
         {props.source === 'phone' ? (
           <>

@@ -3,6 +3,7 @@
 // admin device as pairing's is, handed to the relayer, and sent by it at once on every chain where
 // the owner is (lib/admin-apply.ts). The owner's next transaction through the relayer pays it back.
 
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Hex, getAddress } from 'viem'
 import { useApp } from '../app'
@@ -13,7 +14,7 @@ import { type SlotMark, type SlotView, outcomeOn, ownerSlots, planEmpty, sameKey
 import { type ChainConfig, enabledChains } from '../lib/chains'
 import { type AdminDeviceRecord, type KeyRef, type OpRecord, ops, putOp } from '../lib/db'
 import { RelayerError } from '../lib/relayer'
-import { ErrorLine, Panel, Progress, Screen, Term, go, useAction } from '../ui'
+import { ErrorLine, Panel, Progress, Screen, go, useAction } from '../ui'
 import { SignOperation, StopsSigning } from './admin-sign'
 import { OwnerAddress } from './setup'
 
@@ -62,22 +63,30 @@ export function SlotTwice(props: { slot: number; marks: SlotMark[] }) {
   )
 }
 
-/** The home screen's list of the three slots; `slots` null while the chains are read. */
-export function OwnerSlots(props: { dev: AdminDeviceRecord; slots: SlotView[] | null; onChain: boolean }) {
+/** Who a slot's key is, in the slots' picture. */
+const HOLDS = { this: 'this browser', same: 'this browser', other: 'another browser', empty: 'empty' } as const
+
+/** The slots' picture on the signer's screen: `head` (where the admin key is), and under it, in
+ * small ASCII branches, the three slots, each with whose key it holds and that key, short, so a
+ * slot's value reads as a device's key, not as the signer's address above it. A slot that holds a
+ * key not this browser's own can have it taken out. Which operation put a key there is history, in
+ * SlotHistory under the screen's Details. `slots` null while the chains are read. */
+export function OwnerSlots(props: { dev: AdminDeviceRecord; slots: SlotView[] | null; onChain: boolean; head: ComponentChildren }) {
   const { dev, slots } = props
   const marks = slots && slotMarks(slots, dev)
   return (
-    <Panel title="Your Winterlock signer’s slots" testid="owner-slots">
-      <p class="t-muted t-small">
-        <Term tip="Your Winterlock signer signs with the keys in its three slots: one for each browser you paired. Once no slot holds a key, it signs nothing more.">One key a browser</Term>: take out the key of a browser you lost or no longer use.
-      </p>
-      {!slots && <p class="t-muted">Reading…</p>}
-      {slots?.map((s) => {
+    <div class="spaced" data-testid="owner-slots">
+      {props.head}
+      {!slots && <p class="t-muted t-small">Reading…</p>}
+      {slots?.map((s, i) => {
         const { holds, also } = marks![s.slot - 1]
         return (
-          <div key={s.slot} data-testid={`slot-${s.slot}`} data-holds={holds} data-applied={s.applied ? 'yes' : 'no'} data-key={s.key?.key}>
+          <div key={s.slot} class="spaced" data-testid={`slot-${s.slot}`} data-holds={holds} data-applied={s.applied ? 'yes' : 'no'} data-key={s.key?.key}>
             <p class="t-small">
-              <strong>Slot {s.slot}:</strong> {holds === 'this' || holds === 'same' ? 'this browser’s key' : holds === 'other' ? 'another browser’s key' : 'empty'}
+              <code class="t-muted" aria-hidden="true">
+                {i === slots.length - 1 ? '`--' : '|--'}
+              </code>{' '}
+              <strong>Slot {s.slot}</strong> · {HOLDS[holds]}
               {s.key && (
                 <>
                   {' '}
@@ -85,19 +94,31 @@ export function OwnerSlots(props: { dev: AdminDeviceRecord; slots: SlotView[] | 
                 </>
               )}
               {holds === 'same' && also.length ? TWICE_TEXT.thisAlso(also) : ''}
-              {s.setting ? `, by operation ${s.setting}` : ''}
-              {s.applied ? '.' : props.onChain ? '. Not yet on every chain where your Winterlock signer is.' : '. Your Winterlock signer is on no chain yet.'}
+              {s.applied ? '' : props.onChain ? '. Not yet on every chain where your Winterlock signer is.' : '. Your Winterlock signer is on no chain yet.'}
             </p>
             <SlotTwice slot={s.slot} marks={marks!} />
             {(holds === 'other' || holds === 'same') && (
-              <button type="button" class="btn btn--secondary" data-testid={`empty-slot-${s.slot}`} onClick={() => go(`/slot/${s.slot}/${s.key!.key}`)}>
-                Take this key out
-              </button>
+              <div class="row">
+                <button type="button" class="btn btn--secondary" data-testid={`empty-slot-${s.slot}`} onClick={() => go(`/slot/${s.slot}/${s.key!.key}`)}>
+                  Take this key out
+                </button>
+              </div>
             )}
           </div>
         )
       })}
-    </Panel>
+    </div>
+  )
+}
+
+/** Under the signer's Details: which operation put each slot's key there, or emptied it. */
+export function SlotHistory(props: { slots: SlotView[] }) {
+  const set = props.slots.filter((s) => s.setting)
+  if (!set.length) return null
+  return (
+    <p class="t-muted t-small" data-testid="slot-history">
+      {set.map((s) => `Slot ${s.slot}: ${s.key ? 'its key put there' : 'emptied'} by operation ${s.setting}.`).join(' ')}
+    </p>
   )
 }
 

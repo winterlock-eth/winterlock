@@ -630,8 +630,10 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     await home(p1)
     await expect(tid(p1, 'slot-1')).toHaveAttribute('data-holds', 'this', { timeout: 60_000 })
     await expect(tid(p1, 'slot-3')).toHaveAttribute('data-holds', 'same')
-    await expect(tid(p1, 'slot-3')).toContainText('this browser’s key')
-    await expect(tid(p1, 'slot-3')).toContainText(', also in slot 1, by operation 3')
+    await expect(tid(p1, 'slot-3')).toContainText('Slot 3 · this browser')
+    await expect(tid(p1, 'slot-3')).toContainText(', also in slot 1')
+    // which operation put it there: under the signer's Details
+    await expect(tid(p1, 'slot-history')).toContainText('Slot 3: its key put there by operation 3.')
     for (const slot of [1, 3])
       await expect(tid(p1, `slot-twice-${slot}`)).toContainText('This browser’s key is in slots 1 and 3. It can sign through each of them, but this browser was paired into slot 1 only: take its key out of slot 3.')
     await expect(tid(p1, 'empty-slot-1')).toHaveCount(0)

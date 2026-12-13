@@ -210,10 +210,10 @@ export function OwnerAddress(props: { address: string; testid?: string }) {
 
 // --- 1: where the admin key is ---
 
-/** Where the admin key lives: the question, the three places, and what keeping it in this browser
- * risks. The welcome's More options opens them in place; the screen of their own (/setup) shows them
- * after a forgotten password's delete and on the way back from the admin key's screen. Laid out by
- * the column they stand in. */
+/** Where the admin key lives: the question and its two tips, the three places, and what keeping it
+ * in this browser risks, the one line under the choices. The welcome's More options opens them in
+ * place; the screen of their own (/setup) shows them after a forgotten password's delete and on the
+ * way back from the admin key's screen. Laid out by the column they stand in. */
 export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?: boolean): void; disabled?: boolean }) {
   return (
     <>
@@ -225,6 +225,13 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?:
         live?{' '}
         <Term tip="Keep it on a device that stays offline: then it can take this browser’s key out again if this browser is lost or taken over. With a phone or the board, this browser makes its own key and never sees your words.">
           Offline is safest.
+        </Term>
+      </p>
+      <p class="t-small" data-testid="admin-move-later">
+        <Term tip="You can start in this browser and move your admin key to a phone or the board later: the device makes new words for it.">Start here, move it later</Term>
+        {' · '}
+        <Term tip="The phone and this browser talk through QR codes: one code to the phone, an animated code back. The board talks over its USB cable and needs firmware 0.4.0 or newer. It keeps nothing but your 12 words, and shows each operation before it signs.">
+          How the phone and the board connect
         </Term>
       </p>
       <div class="actions" data-testid="admin-choices">
@@ -243,13 +250,6 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?:
           In this browser, to try Winterlock
         </button>
       </div>
-      <p class="t-small" data-testid="admin-move-later">
-        <Term tip="You can start in this browser and move your admin key to a phone or the board later: the device makes new words for it.">Start here, move it later</Term>
-        {' · '}
-        <Term tip="The phone and this browser talk through QR codes: one code to the phone, an animated code back. The board talks over its USB cable and needs firmware 0.4.0 or newer. It keeps nothing but your 12 words, and shows each operation before it signs.">
-          How the phone and the board connect
-        </Term>
-      </p>
       <p class="t-small" data-testid="admin-browser-note">
         In this browser, your admin key sits beside this browser’s key: whatever takes over this browser can spend from your wallet and Safes, and{' '}
         <Term tip="That locks your words out. Your password encrypts both keys in this browser’s files; it doesn’t stop malware on this computer or anything that takes over this browser. Your 12 words are the way back if this browser’s data is lost.">
@@ -432,11 +432,11 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
       {!read && device === 'browser' && <BrowserKey intent={intent} onRead={setRead} onStage={setStage} enter={props.words} again={!!again} />}
       {!read && device === 'phone' ? (
         <>
-          <Panel>
-            {companion ? (
-              <p>Scan the setup code in Winterlock testnet. To replace a lost phone, enter the original 12 words on the new offline phone and choose Testnet companion → Recover a lost phone. Keep the words off this computer.</p>
-            ) : <p>On your phone, open the Winterlock admin app. Make your 12 words there and write them down, or enter the ones you have. Then it shows a setup code.</p>}
-          </Panel>
+          {companion ? (
+            <p>Scan the setup code in Winterlock testnet. To replace a lost phone, enter the original 12 words on the new offline phone and choose Testnet companion → Recover a lost phone. Keep the words off this computer.</p>
+          ) : (
+            <p>Open the Winterlock admin app on your phone. Make your 12 words there and write them down, or enter yours. Then read the setup code it shows.</p>
+          )}
           <CodeReader what="its setup code" onText={onText} testid="key-reader" />
           <ErrorLine error={error} />
         </>
@@ -710,12 +710,10 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
     )
   return (
     <>
-      <Panel>
-        <p>
-          It comes from{' '}
-          <Term tip="Make new ones, or move the 12 words of a signer you have to this browser: then this browser pairs as one more of its devices.">12 words</Term>.
-        </p>
-      </Panel>
+      <p>
+        It comes from{' '}
+        <Term tip="Make new ones, or move the 12 words of a signer you have to this browser: then this browser pairs as one more of its devices.">12 words</Term>.
+      </p>
       <ErrorLine error={act.error} />
       <div class="actions">
         <button class="btn btn--primary" type="button" data-testid="browser-new" onClick={makeWords}>
@@ -789,16 +787,14 @@ export function BoardKey(props: { onRead(r: BoardRead): void; fresh?: boolean })
   if (s.phase !== 'connected')
     return (
       <>
-        <Panel>
-          <p>Connect your board by its USB cable, in an up-to-date Chrome, Edge or Brave on a computer.</p>
-        </Panel>
+        <p>Connect your board by its USB cable, in an up-to-date Chrome, Edge or Brave on a computer.</p>
         <div class="actions">
-          <button class="btn btn--primary" type="button" data-testid="connect-usb" disabled={!serialSupported() || act.busy} onClick={() => connectTo('serial')}>
-            Connect the board
-          </button>
           <label class="t-small row-label">
             <input type="checkbox" checked={all} onChange={(e) => setAll((e.target as HTMLInputElement).checked)} /> Show all serial ports (if your board’s USB chip isn’t listed)
           </label>
+          <button class="btn btn--primary" type="button" data-testid="connect-usb" disabled={!serialSupported() || act.busy} onClick={() => connectTo('serial')}>
+            Connect the board
+          </button>
           {__VIRTUAL_BOARD__ && (
             <button type="button" class="btn btn--secondary" data-testid="connect-virtual" disabled={act.busy} onClick={() => connectTo('virtual')}>
               Use the virtual board (development)

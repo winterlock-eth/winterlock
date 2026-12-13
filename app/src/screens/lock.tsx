@@ -234,10 +234,12 @@ export function Forgotten(props: { later?: boolean } = {}) {
 }
 
 /** The first password: before the setup, or for the keys a browser holds from before encryption.
- * Two short sentences first; what it protects, when it is typed and what forgetting it means
- * behind one fold, so the screen fits a side panel without scrolling. A problem with what is typed
- * shows on "Set the password", and goes as soon as it no longer holds. `path`: where the setup
- * opens, which gives the setup's step bar its steps. */
+ * Two short sentences first, then the two fields at the large controls' height, as Lock's field is
+ * (design/components.css, 36), and "Set the password"; what it protects, when it is typed and what
+ * forgetting it means in the fold under it, so the screen fits a side panel without scrolling. The
+ * length hint shows until both fields are long enough. A problem with what is typed shows on "Set
+ * the password", and goes as soon as it no longer holds; while "too short" shows, the hint doesn't
+ * repeat it. `path`: where the setup opens, which gives the setup's step bar its steps. */
 export function CreatePassword(props: { migrate: boolean; path?: string }) {
   const db = useApp().env.db
   const [a, setA] = useState('')
@@ -248,6 +250,8 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
   useEffect(() => {
     if (problem && newPasswordProblem(a, b) !== problem) setProblem(null)
   }, [a, b])
+  const long = (s: string) => [...s].length >= MIN_LENGTH
+  const hint = !(long(a) && long(b)) && problem !== 'short'
   async function submit(e: Event) {
     e.preventDefault()
     const p = newPasswordProblem(a, b)
@@ -261,41 +265,30 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
   }
   return (
     <Screen title="Choose a password" back={props.migrate ? undefined : '/'} testid="vault-create" steps={!props.migrate && props.path?.startsWith('/setup') ? passwordSteps(props.path) : null}>
-      <Panel>
-        {props.migrate ? (
-          <p>
-            <strong>Winterlock now encrypts your keys in this browser.</strong> Until you set a password, the app stays closed.
-          </p>
-        ) : (
-          <>
-            {props.path === '/setup/start/wallet' && <p data-testid="password-goal">{TEXTS.createWallet}</p>}
-            <p data-testid="password-lead">{TEXTS.createLead}</p>
-          </>
-        )}
-        <details class="disclosure" data-testid="password-what">
-          <summary class="disclosure__summary">{TEXTS.createMore}</summary>
-          <div class="disclosure__body">
-            {!props.migrate && <p class="t-small">{TEXTS.createKeys}</p>}
-            <p class="t-small">{TEXTS.createCopy}</p>
-            <p class="t-muted t-small">{TEXTS.createWhen}</p>
-            <div class="spaced" data-testid="password-forget-note">
-              <Forgotten later={!props.migrate} />
-            </div>
-          </div>
-        </details>
-      </Panel>
-      <form class="panel" onSubmit={submit}>
-        <label>
-          Password
-          <input class="input" type="password" data-testid="password-new" autocomplete="new-password" value={a} onInput={(e) => setA((e.target as HTMLInputElement).value)} />
-        </label>
-        <label>
-          The same again
-          <input class="input" type="password" data-testid="password-again" autocomplete="new-password" value={b} onInput={(e) => setB((e.target as HTMLInputElement).value)} />
-        </label>
-        <p class="t-muted t-small">
-          {TEXTS.length} {TEXTS.longer}.
+      {props.migrate ? (
+        <p>
+          <strong>Winterlock now encrypts your keys in this browser.</strong> Until you set a password, the app stays closed.
         </p>
+      ) : (
+        <div class="spaced">
+          {props.path === '/setup/start/wallet' && <p data-testid="password-goal">{TEXTS.createWallet}</p>}
+          <p data-testid="password-lead">{TEXTS.createLead}</p>
+        </div>
+      )}
+      <form class="spaced" onSubmit={submit}>
+        <label class="lock__field">
+          Password
+          <input class="input lock__input" type="password" data-testid="password-new" autocomplete="new-password" value={a} onInput={(e) => setA((e.target as HTMLInputElement).value)} />
+        </label>
+        <label class="lock__field">
+          The same again
+          <input class="input lock__input" type="password" data-testid="password-again" autocomplete="new-password" value={b} onInput={(e) => setB((e.target as HTMLInputElement).value)} />
+        </label>
+        {hint && (
+          <p class="t-muted t-small" data-testid="password-hint">
+            {TEXTS.length} {TEXTS.longer}.
+          </p>
+        )}
         {problem && (
           <p class="error" role="alert" data-testid="password-problem" data-problem={problem}>
             {TEXTS.problem[problem]}
@@ -303,12 +296,23 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
         )}
         <ErrorLine error={act.error} />
         <Progress step={act.step} started={act.started} />
-        <div class="actions">
-          <button class="btn btn--primary" type="submit" data-testid="password-set" disabled={act.busy}>
-            {props.migrate ? 'Encrypt my keys' : 'Set the password'}
-          </button>
-        </div>
+        <button class="btn btn--primary lock__unlock" type="submit" data-testid="password-set" disabled={act.busy}>
+          {props.migrate ? 'Encrypt my keys' : 'Set the password'}
+        </button>
       </form>
+      <details class="disclosure disclosure--link lock__forgot" data-testid="password-what">
+        <summary class="disclosure__summary">
+          <span class="disclosure__link">{TEXTS.createMore}</span>
+        </summary>
+        <div class="disclosure__body">
+          {!props.migrate && <p class="t-small">{TEXTS.createKeys}</p>}
+          <p class="t-small">{TEXTS.createCopy}</p>
+          <p class="t-muted t-small">{TEXTS.createWhen}</p>
+          <div class="spaced" data-testid="password-forget-note">
+            <Forgotten later={!props.migrate} />
+          </div>
+        </div>
+      </details>
     </Screen>
   )
 }

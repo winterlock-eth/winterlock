@@ -20,6 +20,7 @@ import { chooseSafe } from '../lib/current'
 import { TREE_HEIGHT } from '../lib/flows'
 import { type ChainOffer, chainOffer, relayerUrl } from '../lib/relayer'
 import { chainTrouble, plainErrors } from '../lib/rpc-errors'
+import { checkSafeSigners } from '../lib/safe-check'
 import { isSoloSafe } from '../lib/solo'
 import { fmtBalance } from '../lib/safe'
 import { ErrorLine, Explorer, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
@@ -28,7 +29,7 @@ import { useAdminDevice } from './admin'
 import { SafeSettingsCheck } from './guards'
 import { ChainPicker, NoSafeApp } from './l2'
 import { OwnerAddress, setupSteps } from './setup'
-import { SafeCheck } from './safe-check'
+import { SafeCheck, checkWords } from './safe-check'
 
 const POLL_MS = { listed: 15_000, setup: 5_000 }
 
@@ -52,10 +53,20 @@ const TEXTS = {
   needs: (it: string) => `: ${it} needs at least 0.001 ETH`,
   /** after the 0.001 ETH it needs (join-cost) */
   holds: (eth: string) => ` and holds ${eth} ETH now`,
-  /** a Safe that doesn't list the owner yet (join-state "not-listed"): what its signers do, in a tip */
+  /** a Safe that doesn't list the owner yet (join-state "not-listed"): its title, the owner's
+   * address under it, and what the Safe's signers do, in a tip */
+  notListed: 'You’re not a signer of this Safe yet',
   addsLine: 'One of the Safe’s signers adds this address',
   addsTip: (safeApp: boolean) =>
     `In their wallet, one of the Safe’s signers adds this address as a signer${safeApp ? ' (in Safe{Wallet}: Settings, then Setup, then Add new signer)' : ''}, and as many signers as the Safe needs sign that.`,
+  /** the same where the Safe check finds the Safe not quantum-protected (#136): its signers replace
+   * a key with this address, the one the check names, as the check's way forward says */
+  replacesLine: { before: 'One of the Safe’s signers replaces', key: 'a key', after: 'with this address' },
+  replacesTip: (safeApp: boolean) =>
+    `In their wallet, one of the Safe’s signers replaces that key with this address${safeApp ? ' (in Safe{Wallet}: Settings, then Setup)' : ''}, and as many signers as the Safe needs sign that. Added beside the keys it has, with the threshold as it is, your Winterlock signer protects nothing: they could still sign without it.`,
+  compare: 'Compare the first and last 8 characters',
+  compareWith: 'with the ones you wrote down.',
+  looksAgain: 'This page looks again every 15 seconds.',
   /** once joined (join-tree) */
   joined: (count: number, whose: string) => `Its keys are enough for ${count} of ${whose} transactions.`,
   /** under Details once joined */
@@ -177,6 +188,28 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
   const it = wallet ? 'your wallet' : 'the Safe'
   const whose = wallet ? 'your wallet’s' : 'this Safe’s'
 
+  // a team's Safe that doesn't list the owner yet: whether the Safe check finds it not
+  // quantum-protected, and the key its way forward names, so the signers are asked to replace a key
+  // rather than add one (#136). Read here as well as in the check, which shows it and gives this
+  // screen nothing back; while it reads, or where the check can't answer, adding stays the ask.
+  const listed = state?.kind !== 'not-listed'
+  const [replace, setReplace] = useState<{ key: Address | null } | null>(null)
+  useEffect(() => {
+    setReplace(null)
+    if (!safe || wallet || listed) return
+    let live = true
+    checkSafeSigners(chain.id, safe, { db: env.db }).then(
+      (r) => {
+        const way = checkWords(r).way
+        if (live && r.verdict.kind === 'not-protected' && way) setReplace({ key: way.replace.key })
+      },
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [safe, wallet, listed])
+
   // where the join is, for the title: joining once the relayer has it, joined once the chain says so
   const stage = state?.kind === 'joined' ? 'joined' : state?.kind === 'setup' ? 'joining' : 'join'
   // a Safe named and not refused: the screen leads with it, the field folded away under it
@@ -187,7 +220,7 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
         {wallet ? 'Your wallet’s' : 'The Safe’s'} address on {chain.name}
       </label>
       <input class="input" id="join-safe" data-testid="join-safe-input" autocomplete="off" placeholder="0x…" value={draft} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} />
-      <button type="submit" class={safe ? 'btn btn--secondary' : undefined} data-testid="join-check">
+      <button type="submit" class={safe ? 'btn btn--secondary' : 'btn btn--primary'} data-testid="join-check">
         Check
       </button>
     </form>
@@ -235,12 +268,19 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
       {safe && state && (
         <div data-testid="join-state" data-state={state.kind === 'setup' ? `setup-${state.setup.status}` : state.kind}>
           {state.kind === 'not-listed' && (
-            <Panel title="Your Safe’s signers add your Winterlock signer first">
+            <Panel title={TEXTS.notListed}>
               <OwnerAddress address={dev.owner} />
-              <p>
-                <Term tip={TEXTS.addsTip(!!chain.safeApp)}>{TEXTS.addsLine}</Term>. <strong>Compare the first and last 8 characters</strong> with the ones you wrote down.
+              <p data-testid="join-ask-signers" data-ask={replace ? 'replace' : 'add'}>
+                {replace ? (
+                  <Term tip={TEXTS.replacesTip(!!chain.safeApp)}>
+                    {TEXTS.replacesLine.before} {replace.key ? <ShortAddr value={replace.key} /> : TEXTS.replacesLine.key} {TEXTS.replacesLine.after}
+                  </Term>
+                ) : (
+                  <Term tip={TEXTS.addsTip(!!chain.safeApp)}>{TEXTS.addsLine}</Term>
+                )}
+                . <strong>{TEXTS.compare}</strong> {TEXTS.compareWith}
               </p>
-              <p class="t-muted t-small">This page looks again every 15 seconds.</p>
+              <p class="t-muted t-small">{TEXTS.looksAgain}</p>
               <button type="button" class="btn btn--secondary" onClick={() => read(safe)}>
                 Look again now
               </button>
@@ -253,11 +293,9 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
               </p>
             </Panel>
           )}
+          {/* no title: the check's "You" row, or the screen's title for your wallet, says it */}
           {state.kind === 'ready' && (
-            <Panel title={wallet ? 'This browser has no key tree for your wallet yet' : 'Your Winterlock signer is a signer of this Safe'}>
-              <p data-testid="join-keys" data-count={LEAVES}>
-                {dev.txDevice === 'phone' ? `Your phone makes the next ${LEAVES} pairs of one-time keys.` : TEXTS.makesKeys(whose)}
-              </p>
+            <Panel>
               <p class="t-muted t-small" data-testid="join-cost" data-balance={balance?.toString()}>
                 {offer?.freeSetups ? (
                   <>
@@ -277,6 +315,9 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
               <details class="disclosure" data-testid="join-details">
                 <summary class="disclosure__summary">{TEXTS.details}</summary>
                 <div class="disclosure__body">
+                  <p class="t-small" data-testid="join-keys" data-count={LEAVES}>
+                    {dev.txDevice === 'phone' ? `Your phone makes the next ${LEAVES} pairs of one-time keys.` : TEXTS.makesKeys(whose)}
+                  </p>
                   <p class="t-muted t-small">
                     {dev.txDevice === 'phone' ? 'The phone keeps the keys and signs the public tree.' : TEXTS.keysDetail(whose, chain.name)} Relayer: <code>{relayer}</code>
                   </p>
