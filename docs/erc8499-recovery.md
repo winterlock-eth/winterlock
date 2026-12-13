@@ -50,7 +50,10 @@ The [selector tests](../core/tests/erc8499_versions.rs) model only the selection
 
 ## Repeat the comparison
 
+Use the [signer environment](../signer/README.md) for the Python comparison. It checks published seed examples and recomputes all six device tree seeds using the core’s AdminOwner contexts.
+
 ```sh
+(cd signer && .venv/bin/python -m unittest tests.test_erc8499_versions)
 cargo test --locked --release -p winterlock-core --test erc8499_versions
 (cd core && WASM_BINDGEN_TEST_ONLY_NODE=1 cargo test --locked --release --target wasm32-unknown-unknown --test erc8499_versions)
 cargo test --locked --release -p winterlock-admin -p winterlock-board --test erc8499_compat
