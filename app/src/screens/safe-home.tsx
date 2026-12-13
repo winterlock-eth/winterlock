@@ -45,9 +45,10 @@ const TEXTS = {
   /** the tip of the balance in dollars where it leaves tokens out (data-left) */
   leftOut: (symbols: string[]) =>
     `The total of your tokens with a price. It leaves out ${symbols.length === 1 ? symbols[0] : `${symbols.slice(0, -1).join(', ')} and ${symbols.at(-1)}`}: ${symbols.length === 1 ? 'it has' : 'they have'} no price here.`,
-  /** the panel of the member's own Safe before it is created (data-testid="to-create"), its title
-   * and the tips of its line */
-  toCreate: (chain: string) => `Your wallet isn’t on ${chain} yet`,
+  /** the panel of the member's own Safe before it is created (data-testid="to-create"), its title,
+   * its one line, and the tip of the line: what it receives now, then how it is created */
+  toCreate: 'Ready to receive',
+  createdWith: 'Your wallet is created with your first transfer out.',
   receivesNow: (chain: string) => `Its address is fixed already, so it can receive ETH and tokens on ${chain} now. Your Winterlock signer is its only signer.`,
   createFree: (chain: string, grant: string | null) =>
     `On ${chain} the relayer creates your wallet, your Winterlock signer on it and its signing keys, in one transaction at its own cost, which your wallet never pays back.${grant ? ` It also gives your wallet ${grant} test USDC to start, once for each signer, while its supply lasts: enough for a few transactions and their fees.` : ''}`,
@@ -449,7 +450,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={!!aview.tree && !aview.problem} part="rest" />}
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
       {aview?.toCreate && (
-        <Panel title={TEXTS.toCreate(c.name)} tone={aview.problem ? 'danger' : 'plain'} testid="to-create">
+        <Panel title={TEXTS.toCreate} tone={aview.problem ? 'danger' : 'plain'} testid="to-create">
           {aview.phonePrepared && !aview.problem && (
             <p class="okline" data-testid="phone-prepared">
               {TEXTS.phonePrepared}
@@ -462,8 +463,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
           ) : offer?.freeSetups ? (
             <>
               <p data-testid="create-free">
-                <Term tip={TEXTS.receivesNow(c.name)}>It can receive now.</Term> The relayer creates it{' '}
-                <Term tip={TEXTS.createFree(c.name, offer.grantUsdc ? fmtBalance(offer.grantUsdc, 6) : null)}>for free</Term>.
+                <Term tip={`${TEXTS.receivesNow(c.name)} ${TEXTS.createFree(c.name, offer.grantUsdc ? fmtBalance(offer.grantUsdc, 6) : null)}`}>{TEXTS.createdWith}</Term>
               </p>
               <ErrorLine error={create.error} />
               {create.busy ? (
@@ -476,7 +476,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
             </>
           ) : (
             <p>
-              <Term tip={TEXTS.receivesNow(c.name)}>It can receive now.</Term> <Term tip={TEXTS.createsOnFirst}>Your first transfer creates it.</Term>
+              <Term tip={`${TEXTS.receivesNow(c.name)} ${TEXTS.createsOnFirst}`}>{TEXTS.createdWith}</Term>
             </p>
           )}
           <L2Short chain={c} whose="wallet" />
