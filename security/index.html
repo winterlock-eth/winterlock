@@ -74,8 +74,8 @@
           </div>
           <div class="stack stack--sm">
             <h2>What if I lose my laptop?</h2>
-            <p>If you’ve paired a browser on a second device, you can still sign with it. It has its own keys.</p>
-            <p>Pair each browser separately. Copying a browser profile can leave two devices using the same one-time key for different payments.</p>
+            <p>If you’ve set up a second device to sign for this wallet, you can keep using it. Each device you pair gets its own keys.</p>
+            <p>With your admin key on a separate device, you can remove the lost laptop’s access on each network. Your wallet address stays the same.</p>
             <a class="more-link" href="#system">How we check recovery<span aria-hidden="true"> →</span></a>
           </div>
         </div>
@@ -179,7 +179,7 @@
       <div class="wrap stack">
         <h2 id="h-proved">What’s verified today</h2>
         <div class="columns">
-          <p>We use Lean to check mathematical proofs for <strong>all eight parts of Winterlock’s signing core</strong>, down to the compiled Ethereum contract code. We also prove rules for how devices record signatures and use one-time keys.</p>
+          <p>We use Lean to check mathematical proofs for <strong>all eight parts of Winterlock’s signing core</strong>, down to the compiled Ethereum contract code. We also prove rules for how a device keeps track of what it has signed.</p>
           <p>The proofs assume the cryptography holds and the contract state follows the rules we modelled. The proofs don’t cover the entire wallet, its screens, the hardware or Safe’s own contracts.</p>
         </div>
         <div class="cluster">
@@ -195,7 +195,7 @@
                 <p class="t-small t-muted">Choose a part to read what’s proved about it.</p>
                 <div class="sec-board" role="group" aria-labelledby="h-proved">
                   <div class="sec-group sec-group--3">
-                    <p class="sec-group__name" id="sec-g-wots">One-time verifier</p>
+                    <p class="sec-group__name" id="sec-g-wots">Payment signature check</p>
                     <button type="button" class="sec-tile reveal__trigger" id="sec-t-spec" data-part="part-spec" aria-labelledby="sec-g-wots sec-t-spec" aria-expanded="false" aria-controls="sec-panel">
                       <span class="sec-band" data-state="proved" aria-hidden="true"></span>
                       <span class="sec-tile__name">Its rules</span>
@@ -261,15 +261,15 @@
               <ol class="sec-parts" aria-label="The eight parts">
                 <li id="part-spec">
                   <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-                  <p><strong>The one-time verifier’s rules.</strong> What the contract that checks transaction signatures must compute, in Lean, with five properties proved.</p>
+                  <p><strong>Rules for checking a payment signature.</strong> We define the check in Lean and prove five properties of those rules.</p>
                 </li>
                 <li id="part-answer">
                   <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-                  <p><strong>The one-time verifier’s answer.</strong> Every call that returns gives exactly the answer those rules give.</p>
+                  <p><strong>Does the payment check follow the rules?</strong> Whenever the contract returns an answer, it matches the answer the rules give.</p>
                 </li>
                 <li id="part-gas">
                   <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-                  <p><strong>The one-time verifier’s gas.</strong> Every call that passes its input checks finishes, given enough gas, at an exact cost.</p>
+                  <p><strong>Gas for the payment check.</strong> Every call that passes its input checks finishes, given enough gas, at an exact cost.</p>
                 </li>
                 <li id="part-keys">
                   <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
