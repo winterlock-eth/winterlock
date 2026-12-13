@@ -132,6 +132,18 @@
      into the night, L* 23.1: the fills #74A0F3, #CBA7F5, #CABCF8 and #8FFCF3 are 4.56, 5.88, 6.82
      and 9.84:1 on it; the disc is 1.47:1 on night, decoration. */
   --logo-disc-night: color-mix(in srgb, var(--stratum-sky) 50%, var(--stratum-night));
+  /* Address pictures (13 Dec; components.css, 40, and visuals/addr-pic.js): the five colours a
+     picture's three bands take, light to dark, each an existing colour named once here, so a
+     picture needs nothing from the scene tokens. Grey under a grayscale filter, of 255: 240, 193,
+     132, 81, 51. Bands side by side are at least 3:1 apart. On night (#141929): 15.3, 9.9, 4.67,
+     2.34 and 1.41:1, so the last two sink and every picture takes the ring (components.css, 40).
+     Amber, violet and red are left out: they mean signed, pending and danger. */
+  --picture-1: var(--stratum-snow);
+  --picture-2: var(--stratum-dusk);
+  --picture-3: var(--scene-duo-mid); /* #8281A6, dusk over sky as the duotone overprints them */
+  --picture-4: var(--stratum-sky);
+  --picture-5: var(--stratum-conifer);
+  --picture-cue: var(--state-amber); /* the badge's # on a picture of a signer that signs with hash-based keys: 8.3:1 on night, always on a disc of the ground, never on the picture's bands */
 
   /* Materials: frosted resin (the exposure slab's case). */
   --resin: color-mix(in srgb, var(--stratum-snow) 86%, var(--stratum-sky));
@@ -232,6 +244,11 @@
   --mark-lock: 25rem; /* 400 px: the turning mark on Lock, wider than the panel, rising from its foot and cropped by it as it turns (13 Dec) */
   --mark-lock-below: 7.5rem; /* 120 px of that box under the panel's bottom edge */
   --mark-panel-char: 6px; /* its characters there: one size under the 7 px a box that small draws, so more of them fill it (12 Dec); turn.js reads it as --turn-char */
+  --picture-sm: var(--space-4); /* 16 px: an address picture in a line of text (components.css, 40): who proposed, a recipient in a list, Activity's other party; it takes no badge, the # goes after the address */
+  --picture: var(--space-6); /* 24 px: an address picture in a row of its own: a signer's row (the Safe check, a Safe's signers), the account in the switcher, a recipient in blocks where 32 px has no room */
+  --picture-lg: 2rem; /* 32 px: an address picture beside an address in blocks: a transfer's recipient, on its form and on the screen that signs it; no other token is 32 px */
+  --picture-cue-size: var(--space-3); /* 12 px: the badge's disc of the ground, centred on a 24 or 32 px picture's bottom-right corner; the # in it is the disc less two --picture-cue-gap, times 32 / 36.2: 8 px, the smallest that still reads as a # at 1x */
+  --picture-cue-gap: var(--rule-w); /* 1.5 px: the ground between the badge's # and the picture's bands */
   --bands-h: 52px;
   --bands-h-small: 20px;
   --slab-max: 26rem;
@@ -262,7 +279,7 @@
   /* ---- Geometry ---- */
   --radius: 2px;
   --radius-object: 12px; /* physical objects drawn in the UI, such as the slab's resin case */
-  --radius-round: 50%; /* round controls only: the wallet home's action discs and token marks (components.css, 30) */
+  --radius-round: 50%; /* round controls only: the wallet home's action discs and token marks (components.css, 30); and the address picture's badge, a disc of the ground (40) */
   --rule-w: 1.5px;
   --rule-w-strong: 3px;
   --slant: -18.3deg; /* the one diagonal: light and progress, nothing else */
@@ -411,6 +428,12 @@
        --ink-on-dark on the mark's disc (#1D2232)       13.9:1  the direction mark's icon
        --state-danger-text-dark on night                11.5:1  "Failed", a failure's sentence
        on a hovered row (--tint-hover, #262A39): --ink-on-dark 12.5:1, --ink-muted-night 5.1:1, --state-danger-text-dark 9.4:1
+     Address pictures (13 Dec; components.css, 40)
+       --rule-field on night                             4.7:1  the ring round every picture, which keeps its square where sky or conifer sinks
+       --picture-cue (--state-amber) on night            8.3:1  the badge's #, on its disc of night
+       --state-amber-text-dark on night                 12.1:1  the # after an address
+       the pictures' own colours on night (decoration, aria-hidden): --picture-1 15.3, --picture-2
+       9.9, --picture-3 4.67, --picture-4 2.34, --picture-5 1.41:1; the ring carries the square
      Decoration (exempt)
        --rule-night #333746 on night                     1.5:1  rules, the foot's rule, a step to come (the check, the outline and the count carry the step bar)
        --logo-disc-night #21375C on night               1.47:1  ETH's disc, as a letter disc's ring is (the fills on it carry the logo)
