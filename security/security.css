@@ -185,3 +185,188 @@
     grid-template-columns: repeat(8, minmax(0, 1fr));
   }
 }
+
+/* Two questions, then two ways a pairing can finish. */
+.sec-questions {
+  border-top: var(--rule-w) solid var(--rule);
+  margin-top: var(--space-4);
+  padding-top: var(--space-8);
+}
+
+.sec-questions > * {
+  align-self: stretch;
+}
+
+.sec-questions .more-link {
+  margin-top: auto;
+}
+
+.sec-path {
+  align-self: center;
+  align-items: center;
+  text-align: center;
+}
+
+.sec-point {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--weight-semibold);
+  padding: var(--space-3) var(--space-4);
+  color: var(--heading-color);
+  border: var(--rule-w-strong) solid currentColor;
+  border-radius: var(--radius);
+}
+
+.sec-point svg {
+  flex: none;
+  width: var(--space-6);
+  height: var(--space-6);
+}
+
+.sec-branches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: var(--space-3);
+  width: 100%;
+}
+
+.sec-branches > * {
+  padding-inline: var(--space-3);
+}
+
+.sec-branches > * + * {
+  border-inline-start: var(--rule-w) solid var(--rule);
+}
+
+.sec-branches::before,
+.sec-branches::after {
+  content: "";
+  grid-column: 1 / -1;
+  width: 50%;
+  justify-self: center;
+  height: var(--space-5);
+  border: var(--rule-w) solid var(--text-main);
+  border-bottom: 0;
+}
+
+.sec-branches::after {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 37.5em) {
+  .sec-branches > * {
+    padding-inline: var(--space-2);
+  }
+}
+
+/* Two owners cancelling a Safe payment. */
+.sec-example {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sec-example legend {
+  padding: 0;
+}
+
+.sec-example label {
+  display: flex;
+  align-items: center;
+  min-height: var(--target);
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.sec-example input {
+  margin: 0;
+  accent-color: var(--text-main);
+}
+
+.sec-vote {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: var(--rule-w) solid var(--rule);
+}
+
+.sec-vote strong {
+  white-space: nowrap;
+}
+
+/* Keep both outcomes readable on browsers without :has(). */
+.sec-example:has([value="split"]:checked) .sec-same,
+.sec-example:has([value="same"]:checked) .sec-split {
+  display: none;
+}
+
+@media (scripting: none) {
+  .sec-snow {
+    display: none;
+  }
+}
+
+/* The proof gears share the turning mark’s character grid and motion preferences. */
+.sec-machine {
+  display: none;
+  position: relative;
+  max-width: 100%;
+  width: min(100%, 32rem);
+  justify-self: center;
+}
+
+.sec-hero:has(.sec-gears canvas) {
+  display: grid;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.sec-machine:has(canvas),
+.sec-gears canvas {
+  display: block;
+}
+
+.sec-gears {
+  aspect-ratio: 5 / 3;
+}
+
+.sec-motion:not([hidden]) {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.sec-motion:hover {
+  background: var(--tint-hover);
+}
+
+.sec-motion[data-paused] .sec-pause,
+.sec-motion:not([data-paused]) .sec-play {
+  display: none;
+}
+
+@media (min-width: 53em) {
+  .sec-hero:has(.sec-gears canvas) {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sec-motion:not([hidden]) {
+    display: none;
+  }
+}

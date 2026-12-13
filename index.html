@@ -130,7 +130,7 @@
             <a class="btn btn--primary" href="wallet/">Get the wallet</a>
             <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
           </div>
-          <p class="t-small t-muted">Ethereum mainnet · <a href="security/">8/8 parts of the signing core verified in Lean</a></p>
+          <p class="t-small t-muted">Ethereum mainnet · <a href="security/#proved">8/8 parts of the signing core verified in Lean</a></p>
         </div>
         <div class="hero-mark" data-v="V-42" aria-hidden="true"></div>
       </div>
@@ -221,6 +221,7 @@
               <h3 class="questions__q">What if quantum computers crack today’s wallets?</h3>
               <div class="questions__a">
                 <p><strong>Built for that day:</strong> your wallet signs with <span class="term"><button type="button" class="term__label" aria-describedby="term-hash-based">hash-based keys</button><span class="term__tip" role="tooltip" id="term-hash-based">Built on a hash function alone, with no elliptic curve, so breaking elliptic curves gives nothing to sign with. Winterlock’s keys use keccak.</span></span>, designed to resist quantum computers.</p>
+                <p>We proposed <a href="https://eips.ethereum.org/EIPS/eip-8499" rel="noopener noreferrer">ERC-8499</a>, a standard for deriving hash-based keys from a BIP-39 recovery phrase.</p>
                 <a class="more-link" href="wallet/#h-inside">How it signs<span aria-hidden="true"> →</span></a>
               </div>
             </li>
@@ -239,7 +240,6 @@
               </div>
             </li>
           </ul>
-          <p class="t-small">Winterlock’s Johann Barbie wrote <a href="https://eips.ethereum.org/EIPS/eip-8499" rel="noopener noreferrer">ERC-8499</a>, a draft for deriving hash-based keys from a BIP-39 recovery phrase.</p>
         </div>
       </div>
     </section>

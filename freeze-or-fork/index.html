@@ -242,9 +242,9 @@
                   <h4 class="t-h3">The fork</h4>
                 </div>
                 <ol class="step-list">
-                  <li><span><b>Upgrade.</b> Hash-based signers already work in contract code.</span></li>
-                  <li><span><b>Planned.</b> We aim to use Ethereum’s verifier at the same signer address.</span></li>
-                  <li><span><b>Today.</b> The current signer cannot make this switch.</span></li>
+                  <li><span><b>Today.</b> Winterlock checks hash-based signatures in contract code.</span></li>
+                  <li><span><b>Your choice.</b> Each device key can use its own verifier at the same signer address.</span></li>
+                  <li><span><b>After a fork.</b> We aim to support Ethereum’s verifier for compatible keys.</span></li>
                 </ol>
               </div>
             </div>
@@ -283,11 +283,11 @@
             <span>If Ethereum moves first · planned</span>
           </span>
           <h2 id="fork-title" class="t-h1">The fork</h2>
-          <p class="t-lead">Hegotá could let accounts choose how Ethereum verifies transactions. Each wallet would still need to migrate.</p>
+          <p class="t-lead">Hegotá could give accounts new ways to verify transactions. The upgrade alone would leave your keys and your Safe’s signers in place.</p>
         </div>
 
         <div class="note note--pending">
-          <p>We demonstrated a change of verifier with an earlier signer and a stand-in. A switch for the current signer and sending without a relayer are <a href="https://github.com/winterlock-eth/winterlock/issues/66">planned</a>.</p>
+          <p>Winterlock already lets each admin and device key use <a href="../how-it-works/#agility">its own signature check</a>. If Ethereum adds a compatible verifier, you could adopt it as you replace keys and keep your signer address. We tested the idea with an earlier signer and a stand-in. <a href="https://github.com/winterlock-eth/winterlock/issues/66">Sending without a relayer</a> is a separate goal.</p>
         </div>
 
         <div class="cluster">
