@@ -1,12 +1,14 @@
 // The play page's sample data: one owner whose admin key is on a phone, this browser's key in slot 1
 // and another browser's in slot 2, a team Safe (2 of 3) holding ETH, USDC and WETH with two transfers
 // waiting (ETH to bob.eth, USDC to carol.eth), and the member's own Winterlock Wallet, funded, not
-// created yet. Bob and Carol have ENS names and are in the address book. The chain, the relayer and
+// created yet. Bob and Carol have ENS names and are in the address book. The team Safe's other two
+// owners are ordinary keys: the proposer has sent transactions, the third owner none, and Safe's
+// service holds no signature of either (what lib/safe-check.ts reads). The chain, the relayer and
 // Safe's service are the unit tests' stand-ins (#62), in this page's memory, with USDC, WETH and
 // ENS's resolver as contracts on the chain; every other address on the network is refused.
 // Everything is fixed, so each visit to a state looks the same.
 
-import { type Address, type Hex, concat, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, keccak256, padHex, parseAbi, parseEther, parseUnits, size, slice, toBytes, toEventSelector } from 'viem'
+import { type Address, type Hex, concat, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, isAddressEqual, keccak256, padHex, parseAbi, parseEther, parseUnits, size, slice, toBytes, toEventSelector, toHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { type CallHandler, ChainStandIn, type Endpoint, revert, safeTxHashOf, stubNetwork } from '../../test/chain-stand-in'
 import { QueueStandIn, RelayerStandIn } from '../../test/queue-stand-in'
@@ -18,7 +20,7 @@ import { chainById } from '../lib/chains'
 import { chooseSafe } from '../lib/current'
 import { ADMIN_KEYS, type AdminDeviceRecord, type KeyRef, putOp, putSetting, putTree, treeId, writeStrict } from '../lib/db'
 import { type SafeTx, safeTx, toService } from '../lib/safe'
-import { soloSafe } from '../lib/solo'
+import { SAFE_141, soloSafe } from '../lib/solo'
 import { createVault } from '../lib/vault'
 import { VERIFIER_F, ownerOf, standInCore } from './core'
 
@@ -36,6 +38,8 @@ const KEY = fixed('this browser’s key')
 const OTHER_KEY = fixed('another browser’s key')
 /** The Safe's other two owners: ordinary accounts. The first proposed the waiting transfer. */
 export const PROPOSER = privateKeyToAccount(fixed('proposer'))
+/** The transactions the proposer has sent: its transaction count on the chain. */
+export const PROPOSER_SENT = 4
 export const THIRD_OWNER = address('third owner')
 export const SAFE = address('team safe')
 export const WALLET = soloSafe(OWNER)
@@ -161,6 +165,9 @@ export function standIns() {
   const relayer = new RelayerStandIn({ chain, currencies: { ETH: null, USDC } })
   const service = new QueueStandIn({ kind: 'service', base: chainById(CHAIN).service!, chain })
   chain.addSafe({ address: SAFE, owners: [OWNER, PROPOSER.address, THIRD_OWNER], threshold: 2, nonce: 3, balance: parseEther('1.42') })
+  // its singleton in slot 0, as a Safe proxy keeps it: Safe v1.4.1's (L2)
+  chain.setStorage(SAFE, 0n, SAFE_141.singletonL2)
+  chain.intercept((method, params) => (method === 'eth_getTransactionCount' && isAddressEqual(params[0], PROPOSER.address) ? toHex(PROPOSER_SENT) : undefined))
   chain.setBalance(WALLET, parseEther('0.3'))
   chain.setContract(USDC, token('USDC', 'USDC', 6, [[SAFE, parseUnits('2480', 6)], [WALLET, parseUnits('120', 6)]]))
   chain.setContract(WETH, token('WETH', 'Wrapped Ether', 18, [[SAFE, parseEther('0.75')], [WALLET, parseEther('0.05')]]))

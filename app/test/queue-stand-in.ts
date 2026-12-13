@@ -12,7 +12,8 @@
 //     for a transaction; a signature of at most `signatureBytes`; a confirmation keeps every new
 //     signature;
 //   - Safe's service: no limits; an owner's first confirmation is kept and a later one dropped
-//     (get_or_create), as flows.ts's keptCheck expects.
+//     (get_or_create), as flows.ts's keptCheck expects. Its list of a Safe's off-chain messages
+//     (GET /v1/safes/{safe}/messages/) is always empty.
 // `put` lists rows as they are, unchecked, for a queue that holds what it shouldn't.
 // Faults: `down` (fetch fails), `failReads` and `failWrites` (an HTTP status), `rewrite` (each
 // listing changed as it is answered: a queue that lies), `intercept` (any answer in its place).
@@ -304,6 +305,7 @@ export class QueueStandIn implements Endpoint {
         const known = this.o.chain ? !!this.o.chain.safeNow(m[1] as Address) : [...this.rows.values()].some((r) => lower(r.safe) === lower(m![1]))
         return known ? json({ address: getAddress(m[1]) }) : json({ detail: 'Not found.' }, 404)
       }
+      if (this.kind === 'service' && /^\/v1\/safes\/0x[0-9a-fA-F]{40}\/messages\/$/.test(path)) return json({ count: 0, next: null, previous: null, results: [] })
       return json({ detail: 'Not found.' }, 404)
     }
     let a: Answer
