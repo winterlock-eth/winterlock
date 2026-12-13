@@ -232,3 +232,47 @@
   top: calc(50% - var(--space-5) / 2);
   opacity: 1;
 }
+
+/* ---- The product shots on night ---------------------------------------------------------------
+   The extension stands on night, every screen (13 Dec); the side panel's own bar above a screen
+   stays the browser's light one. Until the shot stack (components.css, 33) draws night screens
+   itself, these lines lay them out from its components and tokens. */
+
+/* A screen on night, with its grain, under the side panel's light bar. */
+.side-shot__screen.stratum--night {
+  position: relative;
+  background: var(--surface);
+  color: var(--text-main);
+}
+
+/* The body's first part draws no rule of its own, as in the extension. */
+.side-shot .body > .panel:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* A screen with a foot ends at the frame, and its foot stays pinned there over what runs on under
+   it, as the extension's sticky foot does. */
+.side-shot .body:has(> .screen-foot) {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The screen bar's menu at its end (Settings, Lock, Feedback), in place of the feedback control:
+   the site's menu mark, two lines, in a target's size. */
+.shot-menu {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  color: var(--text-main);
+}
+
+/* Home's three round actions, Send, Receive and Activity, their discs a little smaller than the
+   poster's (--action-disc). */
+.side-shot .wallet-actions--poster .wallet-action__disc {
+  width: var(--space-9);
+  height: var(--space-9);
+}
