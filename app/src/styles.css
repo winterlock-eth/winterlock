@@ -395,26 +395,6 @@ textarea.input {
   border-top: 0;
 }
 
-/* ---- Receive (screens/receive.tsx): the code and the address on night, whole and a step larger - */
-
-.receive-band {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  padding-block: var(--space-6);
-}
-
-.receive-band .addr-blocks {
-  font-size: var(--text-lead);
-}
-
-/* The address centred under the code, and Copy centred under the address, a row of its own: the
-   address and Copy side by side need 386 px, the side panel gives 336. */
-.receive-band .addr__row {
-  flex-direction: column;
-  align-items: center;
-}
-
 /* ---- QR codes, the owner's address and the camera -------------------------------------------- */
 
 .qr-box {

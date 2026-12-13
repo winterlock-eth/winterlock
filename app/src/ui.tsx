@@ -226,12 +226,13 @@ export function useCopy(text: string): [boolean, () => Promise<void>] {
   return [done, copy]
 }
 
-/** A Copy button with its done state, said in a polite live region. */
-export function CopyButton(props: { text: string; testid?: string; label?: string }) {
+/** A Copy button with its done state, said in a polite live region. `primary`: the amber primary,
+ * where copying is the screen's one action (Receive). */
+export function CopyButton(props: { text: string; testid?: string; label?: string; primary?: boolean }) {
   const [done, copy] = useCopy(props.text)
   return (
     <>
-      <button type="button" class={`btn btn--secondary addr__copy${done ? ' is-done' : ''}`} data-testid={props.testid} onClick={copy}>
+      <button type="button" class={`btn ${props.primary ? 'btn--primary' : 'btn--secondary'} addr__copy${done ? ' is-done' : ''}`} data-testid={props.testid} onClick={copy}>
         <span class="btn__labels">
           <span data-s="rest">{props.label ?? 'Copy'}</span>
           <span data-s="done">Copied</span>
