@@ -123,6 +123,33 @@ async function wordsAgain(p: Page, words: string) {
   await expect(t(p, 'owner-read')).toBeVisible({ timeout: 60_000 })
 }
 
+test('moving an existing wallet explains the new address and distinguishes setup steps without colour', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto(`${baseURL}/#/`)
+  await t(page, 'welcome-wallet').click()
+  await expect(t(page, 'password-goal')).toContainText('new wallet')
+  await expect(t(page, 'password-goal')).toContainText('move your funds')
+  await setPassword(page, PASSWORD)
+  await expect(t(page, 'admin-words')).toBeVisible({ timeout: 30_000 })
+
+  const bar = t(page, 'step-bar')
+  await expect(bar).toBeVisible()
+  await expect(bar).toContainText('2 of 5')
+  const bands = bar.getByRole('listitem')
+  await expect(bands).toHaveCount(5)
+  await expect(bands.nth(1)).toHaveAttribute('aria-current', 'step')
+  // An e-ink display must still show the check, the outline and the remaining plain bands.
+  const shapes = await bands.evaluateAll(items => items.map(item => ({
+    check: getComputedStyle(item, '::after').clipPath !== 'none',
+    outline: getComputedStyle(item).boxShadow !== 'none',
+  })))
+  expect(shapes).toEqual([
+    { check: true, outline: false },
+    { check: false, outline: true },
+    ...Array(3).fill({ check: false, outline: false }),
+  ])
+})
+
 test('a password before the setup; a reload locks; a wrong password; lock now; starting again without it, from the 12 words', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 430, height: 760 })
   await page.goto(`${baseURL}/#/`)
