@@ -5955,7 +5955,7 @@ select.input:focus {
    by a slanted band at the row's height in its state's colour (drawn by CSS, decoration): who it
    is (.safe-check__who: "You", or its short address, .addr-short, 31) over a state mark (5) whose
    word is the signer's short line, "Winterlock signer", "Ordinary key · has signed before",
-   "Ordinary key · not known to have signed", "Passkey", "Another Safe · …". The line is a term
+   "Key, or a signer not created yet · not known to have signed", "Passkey", "Another Safe · …". The line is a term
    (1) whose tip says why: a key "not known to have signed" may have signed off chain, which
    leaves no trace, so it is never "never signed"; a key whose signatures weren't read is "not
    checked". data-state on the row, the state mark's four:
@@ -5998,7 +5998,7 @@ select.input:focus {
          <span class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="icons.svg#state-yes"/></svg>Winterlock signer</span></li>
        <li class="safe-check__signer" data-state="danger"><span class="safe-check__who"><code class="addr-short">…</code></span>
          <span class="state-mark state-mark--danger"><svg …><use href="icons.svg#state-no"/></svg><span class="term"><button type="button" class="term__label" aria-describedby="…">Ordinary key · has signed before</button><span class="term__tip" role="tooltip" id="…">It has sent 4 transactions on Sepolia, so its public key is known.</span></span></span></li>
-       <li class="safe-check__signer" data-state="pending">… #state-part … Ordinary key · not known to have signed …</li>
+       <li class="safe-check__signer" data-state="pending">… #state-part … Key, or a signer not created yet · not known to have signed …</li>
      </ul>
      <h2 class="safe-check__verdict" data-verdict="not-protected"><span class="term"><button type="button" class="term__label" aria-describedby="…">Not quantum-protected yet</button><span class="term__tip" role="tooltip" id="…">…</span></span></h2>
      <div class="safe-check__way">
