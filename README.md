@@ -35,7 +35,7 @@ Before AdminOwner came owner v2 (`WinterlockOwner`) and the combined owner (`Com
 |---|---|
 | `contracts/` | The contracts (Foundry): AdminOwner and its two verifiers, the verifiers they grew from, the SPHINCS- project's standard owner and verifiers (vendored), their tests and deployment helpers |
 | `app/` | The browser extension (Chromium, Manifest V3) on the core in WebAssembly; `app/README.md`, `app/extension/README.md` |
-| `android/` | The admin app for an offline Android phone (Kotlin, the core over UniFFI); `android/README.md` |
+| `android/` | [Winterlock Signer](android/README.md) for an offline Android phone and a [Winterlock Wallet placeholder](android/wallet/README.md) |
 | `hardware/board-signer/` | The board: ESP32 firmware, its logic as a library, and a virtual board in WebAssembly; its README |
 | `core/`, `core-wasm/` | The keys' cryptography and rules in `no_std` Rust, for the browser, the board and the phone, and its WebAssembly bindings |
 | `formal/` | Machine-checked proofs in Lean, one project each: `wots` and `wots-evm` (the one-time keys' verifier), `lsf` and `lsf-evm` (the admin keys' verifier), `owner` and `owner-evm` (AdminOwner), `keylog` (key logs), `joint` (the proofs joined), `device` (the devices' rules, from their Rust code); and `system`, a model of the whole system searched up to a bound, not proved |

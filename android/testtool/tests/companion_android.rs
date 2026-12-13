@@ -384,7 +384,7 @@ fn first_wallet_two_commits_and_one_answer() {
     let qr = encode(&raw);
     assert_eq!(
         qr,
-        include_str!("../../app/src/test/resources/companion-pair.txt").trim()
+        include_str!("../../signer/src/test/resources/companion-pair.txt").trim()
     );
     let admin_qr = ur::ur::encode(
         &pairing.to_cbor(),

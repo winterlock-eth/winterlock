@@ -8,6 +8,7 @@ plugins {
 android {
     namespace = "eth.winterlock.admin"
     compileSdk = 35
+    ndkVersion = "27.3.13750724"
     buildToolsVersion = "35.0.0"
 
     buildFeatures { buildConfig = true }
@@ -17,11 +18,12 @@ android {
         val companion = providers.gradleProperty("companionPhone").orNull == "true"
         buildConfigField("boolean", "COMPANION_PHONE", companion.toString())
         applicationId = if (companion) "eth.winterlock.admin.testnet" else "eth.winterlock.admin"
-        manifestPlaceholders["appLabel"] = if (companion) "Winterlock testnet" else "@string/app_name"
+        resValue("string", "app_name", if (companion) "Winterlock Signer (Testnet)" else "Winterlock Signer")
         minSdk = 23
         targetSdk = 35
-        versionCode = if (companion) 5 else 3
-        versionName = if (companion) "0.3.0-testnet.3" else "0.3.0"
+        versionCode = if (companion) 6 else 4
+        versionName = if (companion) "0.4.0-testnet.1" else "0.4.0"
+        testInstrumentationRunner = "eth.winterlock.admin.UpgradeCheck"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
@@ -41,6 +43,8 @@ android {
     // The Rust side and its Kotlin bindings, built by ../build-rust.sh (task buildRust)
     sourceSets["main"].jniLibs.srcDir("build/rust/jniLibs")
     sourceSets["main"].java.srcDir("build/rust/kotlin")
+
+    sourceSets["androidTest"].assets.srcDir("../rust/fixtures")
 
     // The unit tests call the bindings on this computer's JVM, through its own build of the library
     testOptions.unitTests.all {
@@ -78,7 +82,9 @@ val buildRust by tasks.registering(Exec::class) {
         "../../core/Cargo.toml",
         fileTree("../../device/src"),
         "../../device/Cargo.toml",
+        "../../Cargo.toml",
         "../../Cargo.lock",
+        "../release/toolchain.json",
         "../build-rust.sh",
         "../rust/fixtures",
         "../rust/uniffi.toml",
@@ -106,6 +112,15 @@ abstract class CheckPermissions : DefaultTask() {
 }
 
 androidComponents {
+    // Exercise package replacement in CI without ever lowering a release version.
+    if (providers.gradleProperty("upgradeBaseline").orNull == "true") {
+        onVariants(selector().withBuildType("debug")) { variant ->
+            variant.outputs.forEach { output ->
+                output.versionCode.set(if (providers.gradleProperty("companionPhone").orNull == "true") 5 else 3)
+                output.versionName.set("0.3.0-upgrade-fixture")
+            }
+        }
+    }
     onVariants { variant ->
         val name = variant.name.replaceFirstChar { it.uppercase() }
         val check = tasks.register<CheckPermissions>("check${name}Permissions") {
@@ -117,3 +132,5 @@ androidComponents {
         tasks.configureEach { if (this.name == "assemble$name") dependsOn(check) }
     }
 }
+
+dependencyLocking { lockAllConfigurations() }

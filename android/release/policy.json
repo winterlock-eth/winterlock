@@ -1,0 +1,14 @@
+{
+  "channel": "release",
+  "metadataKeySha256": null,
+  "variants": {
+    "admin": {
+      "certificateSha256": "c07ef398868293f9ae523225dc2e4d508ac839952a4a01cb46874ec7f0de4a03",
+      "minVersionCode": 4
+    },
+    "testnet": {
+      "certificateSha256": null,
+      "minVersionCode": 6
+    }
+  }
+}

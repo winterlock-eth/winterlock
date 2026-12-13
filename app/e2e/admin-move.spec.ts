@@ -269,7 +269,7 @@ test.describe('AdminOwner: the admin key moved to the board', () => {
     expect((await adminOf(owner)).counter).toBe(3)
   })
 
-  test('browser to the phone’s admin app (its stand-in): QR codes both ways; then on to new words the phone makes', async ({ browser, baseURL }) => {
+  test('browser to the phone’s signer app (its stand-in): QR codes both ways; then on to new words the phone makes', async ({ browser, baseURL }) => {
     test.skip(!havePhone(), 'needs the phone stand-in (cargo build --release -p winterlock-admin-tool --example phone)')
     test.setTimeout(600_000)
     const svc = new FakeService(chain.client() as any, await chain.client().getBlockNumber())
@@ -627,7 +627,7 @@ test.describe('AdminOwner: the admin key moved to the board', () => {
     // the board is gone: given up, the board's half leaves the record, which stays a request
     await tid(a, 'move-give-up').click()
     await expect(tid(a, 'move-given-up')).toContainText('This browser gave the move to key', { timeout: 60_000 })
-    await expect(tid(a, 'move-given-up')).toContainText('to clear the admin app’s data and enter your admin words again')
+    await expect(tid(a, 'move-given-up')).toContainText('to clear Winterlock Signer’s data and enter your admin words again')
     await expect(tid(a, 'move-current')).toHaveCount(0)
     const kept = await a.evaluate(
       () =>

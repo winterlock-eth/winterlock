@@ -229,7 +229,7 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?:
       </p>
       <div class="actions" data-testid="admin-choices">
         <button type="button" class="btn btn--secondary" data-testid="admin-phone" disabled={props.disabled} onClick={() => props.onChoose('phone')}>
-          An old phone with the Winterlock admin app
+          An old phone with Winterlock Signer
         </button>
         <button type="button" class="btn btn--secondary" data-testid="admin-board" disabled={props.disabled} onClick={() => props.onChoose('board')}>
           The Winterlock board, over USB
@@ -324,7 +324,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
   }
 
   function onText(text: string): boolean {
-    if (companion ? !/^ur:winterlock-companion-(?:key|recover)\//i.test(text.trim()) : !/^ur:winterlock-admin-key\//i.test(text.trim())) throw new Error('That isn’t the admin app’s setup code.')
+    if (companion ? !/^ur:winterlock-companion-(?:key|recover)\//i.test(text.trim()) : !/^ur:winterlock-admin-key\//i.test(text.trim())) throw new Error('That isn’t Winterlock Signer’s setup code.')
     if (busy) return true
     setBusy(true)
     readSetup(text)
@@ -437,8 +437,8 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
         <>
           <Panel>
             {companion ? (
-              <p>Scan the setup code in Winterlock testnet. To replace a lost phone, enter the original 12 words on the new offline phone and choose Testnet companion → Recover a lost phone. Keep the words off this computer.</p>
-            ) : <p>On your phone, open the Winterlock admin app. Make your 12 words there and write them down, or enter the ones you have. Then it shows a setup code.</p>}
+              <p>Scan the setup code in Winterlock Signer on the offline phone. To replace a lost phone, enter the original 12 words on the new offline phone and choose Testnet companion → Recover a lost phone. Keep the words off this computer.</p>
+            ) : <p>On your phone, open Winterlock Signer. Make your 12 words there and write them down, or enter the ones you have. Then it shows a setup code.</p>}
           </Panel>
           <CodeReader what="its setup code" onText={onText} testid="key-reader" />
           <ErrorLine error={error} />
@@ -449,7 +449,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
             <OwnerAddress address={read.owner} />
             {read.moved !== undefined && (
               <p data-testid="owner-moved">
-                The {device === 'phone' ? 'admin app' : 'board'} became this signer’s admin key with operation {read.moved}: it signs for this signer only.
+                The {device === 'phone' ? 'signer app' : 'board'} became this signer’s admin key with operation {read.moved}: it signs for this signer only.
               </p>
             )}
             {same !== null && (

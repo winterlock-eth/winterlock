@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Winterlock Signer for Android · Downloads and verification</title>
+  <meta name="description" content="Download and check the Winterlock Signer APK for a dedicated offline Android phone. Developer builds for test networks only.">
+  <style>
+    @font-face { font-family: Atkinson; src: url('../fonts/atkinson-next.woff2') format('woff2'); font-weight: 200 800; font-display: swap }
+    @font-face { font-family: AtkinsonMono; src: url('../fonts/atkinson-mono.woff2') format('woff2'); font-weight: 200 800; font-display: swap }
+    :root {
+      --navy: #10243e; --ice: #eff5fa; --muted: #435976; --link: #205592;
+      --amber: #ffbd59; --line: #cbd9e6; --mono: AtkinsonMono, monospace;
+      scroll-padding-top: 1.5rem;
+    }
+    * { box-sizing: border-box }
+    body { margin: 0; font: 1.125rem/1.53 Atkinson, system-ui, sans-serif; color: var(--navy); background: var(--ice) }
+    :where(h1,h2,h3,p,pre,dl,dd) { margin: 0 }
+    :where(h1,h2,h3) { line-height: 1.1; text-wrap: balance; letter-spacing: -.025em }
+    h1 { font-size: clamp(2.6rem, 6vw, 4.7rem); margin-block: .75rem 1rem }
+    h2 { font-size: clamp(1.7rem, 3.5vw, 2.2rem); margin-bottom: 1.5rem }
+    h3 { font-size: 1.42rem }
+    a { color: var(--link); text-underline-offset: .18em; text-decoration-thickness: .075em }
+    a:hover { text-decoration-thickness: .15em }
+    :focus-visible { outline: 3px solid #1672be; outline-offset: 5px }
+    header :focus-visible { outline-color: var(--amber) }
+    .skip { position: absolute; top: -10rem; left: 1rem; padding: 1rem; background: white; z-index: 1 }
+    .skip:focus { top: 1rem }
+    .wrap { width: min(72rem, 90%); margin-inline: auto }
+    header { background: var(--navy); color: white; border-bottom: .28rem solid var(--amber) }
+    header a { color: inherit }
+    .bar, nav, .brand, .hero, footer { display: flex; align-items: center; flex-wrap: wrap }
+    .bar, footer { justify-content: space-between; gap: .75rem; padding-block: 1.25rem }
+    .bar { border-bottom: 1px solid #405673 }
+    .brand { gap: .56rem; text-decoration: none; font-weight: 720; font-size: 1.35rem; letter-spacing: -.025em }
+    nav { gap: .6rem 1.5rem; font-size: 1rem }
+    .hero { justify-content: space-between; padding-block: clamp(2.25rem, 4vw, 3.6rem); gap: 1.5rem }
+    .hero > div { flex: 1 1 31rem }
+    .hero > svg { width: min(20vw, 14rem); height: auto }
+    .eyebrow, dt { font: 650 .85rem/1.45 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+    .hero .eyebrow { color: var(--amber) }
+    .lead { max-width: 46ch; font-size: clamp(1.14rem, 2vw, 1.4rem); color: #d7e8f7 }
+    main { padding-block: clamp(2.25rem, 5vw, 4rem); display: grid; align-items: start; grid-template-columns: minmax(0, .94fr) minmax(0, 1.06fr); gap: clamp(2rem, 6vw, 5rem) }
+    .release { background: white; border: 1px solid var(--line); border-radius: .85rem; padding: clamp(1.2rem, 3vw, 2rem); margin-bottom: 1.5rem }
+    .release h3 { font-size: 1.7rem; margin-block: .48rem .7rem }
+    .release > p + p, .guide p + p { margin-top: .8rem }
+    .download { display: inline-block; padding: .8rem 1.2rem; background: #204e86; color: white; border-radius: .42rem; text-decoration: none; font-weight: 700; margin-block: 1.35rem .85rem }
+    .download:hover { background: var(--navy) }
+    .links, details, footer { font-size: 1rem }
+    .links { line-height: 1.9 }
+    dl, details { border-top: 1px solid var(--line); margin-top: 1.2rem; padding-top: 1.15rem }
+    dt { font-size: .79rem }
+    dd { margin-top: .25rem; font-size: 1rem }
+    dd + dt { margin-top: .95rem }
+    summary { cursor: pointer; color: var(--link); font-weight: 650; padding-block: .25rem }
+    details[open] summary { margin-bottom: .7rem }
+    .guide { counter-reset: stage }
+    .step { position: relative; padding-left: 2.8rem; counter-increment: stage }
+    .step + .step { border-top: 1px solid var(--line); padding-top: 1.65rem; margin-top: 1.65rem }
+    .step::before { content: counter(stage); position: absolute; left: 0; width: 1.95rem; line-height: 1.95rem; font-size: 1rem; text-align: center; border-radius: 50%; color: white; background: var(--navy); font-weight: 700 }
+    .step h3 { padding-block: .13rem .7rem }
+    .step p { color: #253e59 }
+    code { font: .9em/1.55 var(--mono) }
+    code, a, .release { overflow-wrap: anywhere }
+    pre { font-size: .99rem; background: #dfeaf4; border-radius: .4rem; padding: .8rem; margin-block: .7rem; white-space: pre-wrap; overflow-wrap: anywhere }
+    .notice { margin-top: 1.3rem; padding: .95rem 1.1rem; border-left: .28rem solid #c57d11; background: #fff6e6 }
+    footer { border-top: 1px solid var(--line); color: var(--muted) }
+    @media (max-width: 53rem) {
+      main { grid-template-columns: minmax(0, 1fr) }
+      .wrap { max-width: 39rem }
+      .hero > svg { display: none }
+    }
+    @media (max-width: 32rem) {
+      .step { padding-left: 0 }
+      .step h3 { padding-left: 2.55rem }
+      nav { gap: .5rem 1rem }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#downloads">Skip to downloads</a>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="../">
+        <svg width="30" height="30" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+          <path d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+          <path fill="#ffbd59" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+        </svg>
+        Winterlock
+      </a>
+      <nav aria-label="Resources">
+        <a href="../extension/">Browser extension</a>
+        <a href="https://github.com/winterlock-eth/winterlock">GitHub</a>
+      </nav>
+    </div>
+    <div class="wrap hero">
+      <div>
+        <p class="eyebrow">Android &nbsp; / &nbsp; Test networks only</p>
+        <h1>Winterlock Signer</h1>
+        <p class="lead">Review and sign requests on a dedicated offline phone. Exchange QR codes with the browser extension.</p>
+      </div>
+      <svg viewBox="0 0 218 162" fill="none" stroke="#90b5d8" stroke-width="2.5" aria-hidden="true">
+        <rect x="4" y="32" width="147" height="100" rx="8"/>
+        <path d="M4 54h147M74 132v15m-27 0h54"/>
+        <path d="M15 43h4m4 0h4m4 0h4" stroke-linecap="round"/>
+        <g transform="translate(52 69)" stroke-width="5">
+          <path d="M0 0h15v15H0zM30 0h15v15H30zM0 30h15v15H0z" stroke="#e2effd"/>
+          <path d="M22 0v9m0 7v9H1m21 6v14m6-22h17m0 8v14h-8m-8 0V31h8" stroke="#ffbd59"/>
+        </g>
+        <rect x="125" y="6" width="87" height="149" rx="14" fill="#10243e" stroke="#e2effd" stroke-width="3"/>
+        <path d="M159 17h19m-24 125h29" stroke-linecap="round"/>
+        <circle cx="168" cy="79" r="25" stroke="#ffbd59"/>
+        <path d="m156 79 8 8 16-17" stroke="#ffbd59" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+  </header>
+  <main class="wrap">
+    <!-- RELEASES -->
+    <section class="guide" id="install" aria-labelledby="guide-title">
+      <h2 id="guide-title">Verify and install</h2>
+      <div class="step">
+        <h3>Choose the right APK</h3>
+        <p>The admin app approves key changes. The browser signs payments. Only the separate testnet companion can also hold a transaction key and sign payments.</p>
+        <p>Use disposable test words and test assets. Keep the signer phone offline and enter its words only on that device.</p>
+      </div>
+      <div class="step" id="verify">
+        <h3>Check the file on your computer</h3>
+        <p>Replace <code>FILE.apk</code> with the downloaded filename. Compare the complete result with the release’s APK SHA-256.</p>
+        <pre><code># Linux
+sha256sum FILE.apk
+
+# macOS
+shasum -a 256 FILE.apk</code></pre>
+        <p>Use <a href="https://developer.android.com/tools/apksigner">Android SDK Build Tools</a> to verify the APK signature.</p>
+        <pre><code>apksigner verify --verbose --print-certs FILE.apk</code></pre>
+        <p>Match the signer certificate’s SHA-256 fingerprint against an independently trusted record, such as a previously verified release of the same package.</p>
+        <details>
+          <summary>Check a signed release manifest</summary>
+          <p>Version 0.3.0 predates separate manifest signatures. For releases that include them, save the APK, <code>SHA256SUMS</code>, <code>release.json</code> and <code>release.json.sig</code> together.</p>
+          <p>Get the public key and expected tag through an independent trusted channel. From a trusted checkout of the matching Winterlock source, follow the <a href="https://github.com/winterlock-eth/winterlock/blob/main/android/RELEASE.md">verification guide</a>. Replace the four arguments below with your download directory, package variant (<code>admin</code> or <code>testnet</code>), expected tag and public key file.</p>
+          <pre><code>python3 android/release/verify.py DIRECTORY VARIANT TAG PUBLIC_KEY.pem</code></pre>
+        </details>
+        <p class="notice"><strong>Stop if a check fails.</strong> Keep any existing installation intact. Obtain a verified copy before proceeding.</p>
+      </div>
+      <div class="step">
+        <h3>Transfer to the offline phone</h3>
+        <p>Copy the verified APK by USB or microSD. On the phone, open it in the file manager and choose <strong>Install</strong>. If Android requests permission to install from this source, grant it only to that file manager and revoke it afterwards.</p>
+        <p>We have tested installation with Android developer tools on an emulator. Offline installation and updates through a phone’s file manager still need testing on certified devices. Rules vary by phone, Android version and region.</p>
+        <p>If Android asks for a connection or a developer check, stop. Keep any phone that holds keys offline. Review <a href="https://developer.android.com/developer-verification">Android’s developer verification guidance</a> on your computer. Check installation on an empty phone before creating or entering words.</p>
+      </div>
+      <div class="step">
+        <h3>Update in place</h3>
+        <p>Verify a newer APK for the same package and signing certificate. Transfer it as above and choose <strong>Update</strong>. If the phone offers a separate install or rejects the update, stop and check the package and certificate again.</p>
+        <p><strong>Keep the app and its data.</strong> Uninstalling or clearing storage can destroy signing history and the companion’s transaction key. The 12 words alone cannot restore that key.</p>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <a href="https://github.com/winterlock-eth/winterlock/releases">All releases</a>
+    <a href="https://github.com/winterlock-eth/winterlock/tree/main/android">Android source</a>
+    <a href="#downloads">Back to downloads ↑</a>
+  </footer>
+</body>
+</html>

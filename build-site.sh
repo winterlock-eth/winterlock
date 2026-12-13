@@ -15,6 +15,7 @@
 #   proof/                     proofs: which parts of the core are proved in Lean
 #   board/                     the board's firmware: the page, esptool-js, and the images that
 #                              board/release.json names, checked against their SHA-256
+#   signer/                    offline Android instructions and approved APKs (Python 3.11+)
 #   extension/                 the browser extension's page and its privacy page; its zip stays on the GitHub release
 #                              (eth.limo serves no .zip), checked there against release.json
 # Usage: ./build-site.sh [out-dir]   (default: site-dist, which must not exist yet)
@@ -63,6 +64,10 @@ node "$here/board/images.mjs" "$here/board/release.json" \
 mkdir -p "$out/extension"
 cp "$here/extension/index.html" "$out/extension/"
 mkdir -p "$out/extension/privacy"
+signer_args=()
+if [[ "${preview:-false}" == true ]]; then signer_args+=(--preview); fi
+if [[ -n "${SIGNER_BUNDLES:-}" ]]; then signer_args+=(--bundles "$SIGNER_BUNDLES"); fi
+python3 "$here/android/release/signer_site.py" "$out" "${signer_args[@]}"
 cp "$here/extension/privacy/index.html" "$out/extension/privacy/"
 if $preview; then
   printf 'User-agent: *\nDisallow: /\n' > "$out/robots.txt"
