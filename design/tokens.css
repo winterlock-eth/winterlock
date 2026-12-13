@@ -63,6 +63,7 @@
   --stratum-dusk: #E8B6C2;
   --stratum-sky: #2E5590;
   --stratum-conifer: #1F3A2E;
+  --stratum-night: color-mix(in srgb, var(--ink) 70%, black); /* #141929, the ink deepened toward black: the ground of every screen of the extension, with grain (.stratum--night, 13 Dec) */
   --field: #FFFFFF;
 
   /* ---- Colour: inks ---- */
@@ -74,12 +75,14 @@
   --ink-on-dark: var(--stratum-snow);
   --ink-muted-on-dark: #D5DFF0;
   --ink-muted-on-conifer: #CFE0D8;
+  --ink-muted-night: color-mix(in srgb, var(--stratum-snow) 60%, var(--stratum-night)); /* #9999A5, muted text on night: meta lines, hints, a fold's summary, the step bar's count; 6.2:1 */
 
   /* ---- Colour: rules (1.5 px dividers, one per stratum) ---- */
   --rule-snow: #CCC5DC;
   --rule-dusk: #C48E9D;
   --rule-sky: #4C72AC;
   --rule-conifer: #385B4B;
+  --rule-night: color-mix(in srgb, var(--stratum-snow) 14%, var(--stratum-night)); /* #333746, a rule on night and a step to come in the step bar: decoration, 1.5:1, as the rule on snow is */
   --rule-field: #83839E; /* an input's edge: 3.7:1 on white, 3.2:1 on snow, 3.4:1 on conifer */
   --rule-field-dusk: #6E5E71; /* an input's edge on dusk: 3.4:1 on dusk, 6.0:1 on white */
 
@@ -103,6 +106,7 @@
   --state-danger-ink: var(--stratum-snow);
   --state-danger-text-dusk: #851D28;
   --state-danger-text-dark: #FFC2C7;
+  --state-danger-night: color-mix(in srgb, var(--state-danger) 80%, var(--state-danger-text-dark)); /* #B94C56, a red mark on night (a band, a note's bar, an error's rule): 3.5:1, where --state-danger is 2.6:1 */
 
   /* ---- Colour: tints, mixed from the tokens above ---- */
   --tint-hover: color-mix(in srgb, currentColor 8%, transparent);
@@ -118,6 +122,16 @@
   --shot-shade: color-mix(in srgb, var(--state-violet) 18%, var(--stratum-snow)); /* the flat, hard-edged shade a screen of the shot stack casts on snow */
   --trend-area: var(--scene-ground); /* under the wallet home's balance line (.wallet-trend): a flat alpenglow ground */
   --trend-ground: var(--rule-dusk); /* the hex characters along that line's foot (.wallet-trend__ground), a deeper dusk on its ground */
+  /* The horizon (13 Dec): alpenglow behind the ridge that the balance's 30-day line draws on the
+     wallet home, from the night through sky to dusk at the ridge. The one gradient in the system,
+     used behind Home's chart only; everything else stays flat. */
+  --horizon: linear-gradient(to bottom, var(--stratum-night), var(--stratum-sky) 30%, color-mix(in srgb, var(--state-violet) 55%, var(--stratum-dusk)) 58%, var(--stratum-dusk) 76%);
+  /* The disc behind a logo that needs one on night (13 Dec; .token-row__logo--disc, components.css,
+     30): today only ETH's native logo, whose diamond is drawn by its four light fills, its dark
+     colour only a hairline outline, so a light disc loses the shape. #21375C, sky mixed halfway
+     into the night, L* 23.1: the fills #74A0F3, #CBA7F5, #CABCF8 and #8FFCF3 are 4.56, 5.88, 6.82
+     and 9.84:1 on it; the disc is 1.47:1 on night, decoration. */
+  --logo-disc-night: color-mix(in srgb, var(--stratum-sky) 50%, var(--stratum-night));
 
   /* Materials: frosted resin (the exposure slab's case). */
   --resin: color-mix(in srgb, var(--stratum-snow) 86%, var(--stratum-sky));
@@ -159,6 +173,8 @@
 
   --text-display-floor: 2.125rem; /* --text-display in a narrow window, as in Chrome's 320 px side panel */
   --text-display: clamp(var(--text-display-floor), 5vw, 4.125rem);
+  --text-poster: 4.5rem; /* 72 px, the poster figure (13 Dec): the balance on the wallet home, a Safe's threshold in its check and a single transfer's amount on a signing screen (components.css, 35); its "$" is half of it, raised */
+  --text-poster-long: 3rem; /* 48 px: the poster figure of more than six characters ("1,234.5", "0.123456"), its digits, commas and point counted, not its unit, so it stays on one line in the 320 px side panel (components.css, 30, "When the long size applies") */
   --text-figure: max(var(--text-display-floor), min(var(--text-display), 11cqi)); /* the wallet home's balance figure (components.css, 30): the display size, at most 11 % of the hero's width, so a 320 px side panel, the shot stack and the reference page's frames show it at the floor whatever the window */
   --leading-display: 1.04;
   --tracking-display: -0.025em;
@@ -204,6 +220,7 @@
 
   /* ---- Sizes ---- */
   --target: 44px; /* the smallest thing a finger or pointer has to hit */
+  --action-disc: 3.5rem; /* 56 px (13 Dec): the wallet home's round actions, and the large controls on Lock and in a Safe's check: the password field, Unlock, the last call */
   --wrap-max: 1200px;
   --header-min: 68px;
   --nav-popover-max: 22rem; /* widest the mobile navigation popover grows */
@@ -211,6 +228,9 @@
   --mark-size: 28px;
   --mark-size-sm: 22px; /* compact # mark inside the extension screen bar */
   --mark-panel: 9.75rem; /* 156 px: the turning mark (V-42) in a band of a side-panel screen (.hero-mark--panel): half the band, at most this; the most with which the welcome fits 360 × 600 px (12 Dec) */
+  --mark-welcome: 15rem; /* 240 px: the turning mark on the welcome, centred (13 Dec) */
+  --mark-lock: 25rem; /* 400 px: the turning mark on Lock, wider than the panel, rising from its foot and cropped by it as it turns (13 Dec) */
+  --mark-lock-below: 7.5rem; /* 120 px of that box under the panel's bottom edge */
   --mark-panel-char: 6px; /* its characters there: one size under the 7 px a box that small draws, so more of them fill it (12 Dec); turn.js reads it as --turn-char */
   --bands-h: 52px;
   --bands-h-small: 20px;
@@ -224,6 +244,7 @@
   --panel-wide: 40rem; /* 640 px: web app column maximum */
   --screen-bar-h: 52px; /* compact sticky extension screen bar */
   --qr-size: 240px; /* QR code stage target size */
+  --qr-size-small: 160px; /* 10rem (13 Dec): the small stage (.qr-frame--small), where the code shares a screen that must fit 360 × 600 px, as the last setup step's address; two thirds of the stage, about 3.5 px a module for an address */
   --shot-h: 36rem; /* a side-panel screen in the shot stack (components.css, 33): the panel cropped to this height */
   --trend-w: 18.5rem; /* the widest the wallet home's balance line gets: 296 px, the side panel's 320 less its padding */
   --shot-zoom-narrow: 0.82; /* the shot stack's screens in its swipe row, on a phone: smaller, so the next one shows */
@@ -324,6 +345,91 @@
   --field-edge: var(--rule-field);
   --text-main: var(--ink-on-dark);
   --text-muted: var(--ink-muted-on-conifer);
+  --heading-color: var(--ink-on-dark);
+  --text-amber: var(--state-amber-text-dark);
+  --text-violet: var(--state-violet-text-dark);
+  --text-danger: var(--state-danger-text-dark);
+  --focus-ring: var(--state-violet-text-dark);
+}
+
+/* Night (13 Dec): the extension's one ground, every screen, with grain at --grain-opacity-dark
+   (components.css, 1); the website stays light. Components that read the names below work on night
+   unchanged; the few that hold a colour of their own (a field's white fill, a term's white tip, a
+   red mark at --state-danger, the off switch's white track, the select's chevron) take a night
+   form in components.css, each beside its component. A layer over the screen on night (a term's
+   tip, the switcher's menu, a dialog) is the night inside the field's edge, --rule-field, never
+   the night's faint rule; an object drawn in the screen (the virtual board's display) is framed
+   the same way.
+   WCAG contrast on night (#141929), computed from these values with color-mix resolved; a field
+   on night is --tint-surface over it, #1D2232. Text needs 4.5:1, large figures and marks 3:1.
+     Text
+       --ink-on-dark #F2EFF7 on night                   15.3:1  text, headings, the bar's title, a secondary button
+       --ink-on-dark on a field                         13.9:1  what is typed
+       --ink-muted-night #9999A5 on night                6.2:1  meta lines, hints, a quiet fold, the step bar's count
+       --ink-muted-night on a field                      5.6:1  a field's placeholder
+       --state-amber-text-dark #FFD084 on night         12.1:1  a step that worked, "Saved", a protected mark
+       --state-violet-text-dark #D0D4FA on night        12.0:1  a caution line, a pending mark
+       --state-danger-text-dark #FFC2C7 on night        11.5:1  an error, warnings, a field's error, a danger button
+       --state-amber-ink #1D243B on amber                7.3:1  the primary button, the alert strip, a yes chip (6.0:1 hovered)
+       --state-danger-ink on --state-danger              5.9:1  a danger button hovered
+     Large figures and marks
+       --state-amber #F0A23A on night                    8.3:1  signed bands, the step bar's done, the primary disc, a switch on
+       --state-violet #5A62C4 on night                   3.3:1  pending bands, a pending note's bar, a checked box
+       --state-danger-night #B94C56 on night             3.5:1  danger and failed bands, a danger note's bar, an error's rule
+       --rule-field #83839E on night / on a field   4.7 / 4.3:1  a field's edge, a switch's track, a tip's edge, a hidden word
+       --state-violet-text-dark on night                12.0:1  the focus ring, a field in focus, the step at hand's outline
+       --state-danger-text-dark on a field              10.4:1  an invalid field's edge
+       --ink-muted-night on a field                      5.6:1  an off switch's thumb
+     Home and Lock (13 Dec; components.css, 30 and 36): the same pairs
+       --ink-on-dark on night                           15.3:1  the poster figure, Receive's ring and icon, Lock's title
+       --ink-muted-night on night                        6.2:1  the poster's decimals, unit, account and network lines; Lock's reason and label, "Forgot your password?"
+       --state-amber on night, --state-amber-ink on it  8.3 / 7.3:1  Send's disc and its icon, Unlock
+       --ink-on-dark on a field                         13.9:1  the "#" of each character in Lock's field
+     The Safe check (13 Dec; components.css, 37): the same pairs
+       --ink-on-dark on night                           15.3:1  the threshold's numerals, a signer's name, a verdict it can't give, the quiet raise button
+       --ink-muted-night on night                        6.2:1  the "of", "signers must sign", a signer not checked and its dashed band
+       --state-amber-text-dark on night                 12.1:1  a Winterlock signer's mark, "A Winterlock signer must sign"
+       --state-danger-text-dark on night                11.5:1  a key known to have signed, a passkey; a failure's sentence
+       --state-violet-text-dark on night                12.0:1  a key not known to have signed, "Not quantum-protected yet"
+       --state-amber, --state-danger-night, --state-violet on night  8.3 / 3.5 / 3.3:1  the signers' bands
+       --state-amber on night, --state-amber-ink on it  8.3 / 7.3:1  "Replace a key with a Winterlock signer"
+     Who asks, the last call, the switcher's menu, layers and logos (13 Dec; components.css, 27,
+     28, 30, 35 and 38): the same pairs
+       --ink-on-dark on night                           15.3:1  the origin row's "From" and host, the switcher's rows, a secondary in the foot
+       --ink-muted-night on night                        6.2:1  the origin row's meta lines and a dapp's URL, the switcher's label
+       --ink-on-dark on a letter disc (#1D2232)         13.9:1  the origin row's letter
+       --state-amber on night, --state-amber-ink on it  8.3 / 7.3:1  the primary in the foot, at --action-disc
+       --rule-field on night                             4.7:1  the switcher's menu's edge, a dialog's edge, the virtual board's frame
+       --rule-field on the board's dark display          5.5:1  the virtual board's frame
+       ETH's fills on --logo-disc-night #21375C    4.56–9.84:1  its logo on its disc (.token-row__logo--disc): #74A0F3 4.56,
+       #CBA7F5 5.88, #CABCF8 6.82, #8FFCF3 9.84:1; its hairline outline, #202699, 1.0:1 on the disc
+       the dusk band's inks on dusk: --ink-headline-dusk 5.5:1 the poster amount, --ink-muted-dusk
+       6.2:1 its unit, --ink 8.7:1 "Send" and "to"
+     Activity (13 Dec; components.css, 39): the same pairs, and a row hovered
+       --ink-on-dark on night                           15.3:1  a row's title, a received amount, "Nothing yet", the note, "Show more"
+       --ink-muted-night on night                        6.2:1  the time, a day's heading, a sent or failed amount, a short address's middle
+       --ink-on-dark on the mark's disc (#1D2232)       13.9:1  the direction mark's icon
+       --state-danger-text-dark on night                11.5:1  "Failed", a failure's sentence
+       on a hovered row (--tint-hover, #262A39): --ink-on-dark 12.5:1, --ink-muted-night 5.1:1, --state-danger-text-dark 9.4:1
+     Decoration (exempt)
+       --rule-night #333746 on night                     1.5:1  rules, the foot's rule, a step to come (the check, the outline and the count carry the step bar)
+       --logo-disc-night #21375C on night               1.47:1  ETH's disc, as a letter disc's ring is (the fills on it carry the logo)
+       the grain; a sky band 2.3:1 and the dusk band 9.9:1 inside a screen, each with its own inks;
+       a letter disc filled with conifer, 1.4:1 (its letter, 10.8:1 on it, is the mark)
+       the horizon (30): the night under the ridge on its dusk 9.9:1, on violet mixed into dusk
+       5.5:1, on sky 2.3:1; the ridge's line on dusk 1.6:1 (15.3:1 on the night under it); the
+       words beside the poster say what the line shows
+       the turning mark on Lock (36): violet 3.3:1, its cell of light amber 8.3:1 and in shade
+       --state-amber-text 2.8:1
+     Not used for a mark on night: --state-danger, 2.6:1; --rule-night for a layer's edge, 1.5:1;
+     a light disc behind ETH's logo, its fills 1.06–2.29:1 on snow, the shape left to its outline;
+     ETH's logo straight on night, with no coin, its outline 1.5:1. */
+.stratum--night {
+  --surface: var(--stratum-night);
+  --rule: var(--rule-night);
+  --field-edge: var(--rule-field); /* 4.7:1 on night */
+  --text-main: var(--ink-on-dark);
+  --text-muted: var(--ink-muted-night);
   --heading-color: var(--ink-on-dark);
   --text-amber: var(--state-amber-text-dark);
   --text-violet: var(--state-violet-text-dark);

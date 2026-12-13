@@ -32,12 +32,19 @@
     27. Switcher: the account at hand and its menu (extension)
     28. The screen's foot: the last call kept in view (extension)
     29. Route: the steps of a flow (extension; superseded by the step bar, 34)
-    30. Wallet home: the balance hero, round actions, token rows (extension)
+    30. Wallet home: the balance hero, round actions, token rows; on night the poster and the
+        horizon (extension)
     31. Addresses, whole in blocks and short with both ends (extension)
     32. Switch: a setting on or off (extension)
     33. The shot stack: product shots of the extension
     34. Step bar: where a flow of three or more screens stands (extension)
-    35. A transaction's summary: what it does and to whom (extension)
+    35. A transaction's summary: what it does and to whom; the poster amount (extension)
+    36. Lock: the locked screen, the turning mark rising from its foot (extension)
+    37. The Safe check: the threshold as numerals, each signer a slanted band, the verdict and the
+        way forward (extension)
+    38. Who asks: the origin row of a site's or a dapp's request (extension)
+    39. Activity: past transactions by day, each row a direction mark, the other party, the time
+        and the amount (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -96,7 +103,8 @@
 }
 
 /* Strata: full-width flat bands of landscape colour. Horizontal layers make the structure.
-   Add one of .stratum--snow, --dusk, --sky or --conifer (tokens.css sets its inks). */
+   Add one of .stratum--snow, --dusk, --sky, --conifer or --night (tokens.css sets its inks). Night
+   is the extension's ground, every screen of it (13 Dec); the website stays light. */
 .stratum {
   position: relative;
   padding-block: var(--space-10);
@@ -163,7 +171,8 @@
 }
 
 .stratum--sky.stratum--grain::before,
-.stratum--conifer.stratum--grain::before {
+.stratum--conifer.stratum--grain::before,
+.stratum--night.stratum--grain::before {
   opacity: var(--grain-opacity-dark);
 }
 
@@ -188,6 +197,11 @@
 
 .note--danger {
   border-inline-start-color: var(--state-danger);
+}
+
+/* On night (13 Dec) the danger bar is the night's red: --state-danger is 2.6:1 there. */
+.stratum--night .note--danger {
+  border-inline-start-color: var(--state-danger-night);
 }
 
 .note__title {
@@ -287,6 +301,17 @@
   text-decoration: underline;
   text-decoration-thickness: var(--rule-w);
   text-underline-offset: var(--underline-offset);
+}
+
+/* On night (13 Dec) the tip is no white box: the ground it stands on, inside the field's edge
+   (4.7:1), in the main ink. */
+.stratum--night .term__tip {
+  background: var(--surface);
+  color: var(--text-main);
+}
+
+.stratum--night .term__tip a {
+  color: var(--text-main);
 }
 
 /* A bridge over the gap, so the pointer can cross from the label onto the tip. */
@@ -1271,8 +1296,11 @@
 
 /* =============================================================================================
    4. Input fields: label above, a hint, an error; a white field with a 1.5 px rule; mono for
-   addresses (.input--mono). Mark an invalid field with aria-invalid="true" and point
-   aria-describedby at its hint and error. Radio choices (.choice) for one of a few options.
+   addresses (.input--mono). On night (13 Dec) the field is the night lifted by its own text
+   colour, never a white box. Mark an invalid field with aria-invalid="true" and point
+   aria-describedby at its hint and error. Radio choices (.choice) for one of a few options. An
+   amount typed as the poster figure, underlined with no box: the amount field (.amount-field, at
+   the end of this section).
    ============================================================================================= */
 
 .field {
@@ -1353,6 +1381,31 @@ textarea.input {
   resize: vertical;
 }
 
+/* A field on night: filled with --tint-surface (#1D2232 on night), its text in the main ink. In
+   focus its edge takes the focus ring's colour, as --state-violet would be fainter there (3.3:1)
+   than the edge at rest (4.7:1); invalid, the light red of the night's danger text. */
+.stratum--night .input {
+  background-color: var(--tint-surface);
+  color: var(--text-main);
+}
+
+.stratum--night .input::placeholder {
+  color: var(--text-muted);
+}
+
+.stratum--night .input:is(:focus, .is-focus) {
+  border-color: var(--focus-ring);
+}
+
+.stratum--night .input[aria-invalid="true"] {
+  border-color: var(--text-danger);
+}
+
+.stratum--night .input:disabled {
+  background-color: transparent;
+  color: var(--text-muted);
+}
+
 /* A native select: its own chevron (--ink-muted, the one colour written outside tokens.css,
    because a data URI can't read a token) a step in from the right edge, and room on the right so
    the text stops before it. 44 px tall like every input, with the same focus ring. */
@@ -1370,6 +1423,12 @@ select.input {
 select.input:focus {
   outline: var(--focus-w) solid var(--focus-ring);
   outline-offset: var(--focus-offset);
+}
+
+/* On night the chevron is --ink-muted-night's value, #9999A5 (6.2:1), written here for the same
+   reason. */
+.stratum--night select.input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239999A5' stroke-width='1.5'/%3E%3C/svg%3E");
 }
 
 /* The address check form: label, hint, then the input and its button in one row that wraps
@@ -1458,6 +1517,66 @@ select.input:focus {
   }
 }
 
+/* The amount field (13 Dec, A · Night summit): the amount a person types, Send's, as the poster
+   figure, in a field with no box: one underline under the figure and its unit, the field's edge
+   (--rule-field on night, 4.7:1), the focus ring's colour while it is in focus and the danger
+   text's while it is invalid; the focus ring itself as every field's. The figure at --text-poster,
+   72 px, past six characters --text-poster-long, 48 px, decided as for every poster figure (30,
+   "When the long size applies"): the row carries .poster__figure, and .poster__figure--long past
+   six, and the input takes its type. The unit after it at half its size, muted (.poster__unit),
+   beside the digits where the browser sizes a field to what it holds (field-sizing), else at the
+   row's end; aria-hidden, as the label names it for a screen reader. Its label, hint and error as
+   any field's (.field). About 80 px tall at the poster size, where a boxed .input with the figure
+   in it is 94.
+   <div class="field">
+     <label class="field__label" for="amount">Amount<span class="sr-only"> in ETH</span></label>
+     <div class="amount-field poster__figure">
+       <input class="amount-field__input" id="amount" inputmode="decimal" autocomplete="off" placeholder="0.01" aria-describedby="amount-hint">
+       <span class="poster__unit" aria-hidden="true">ETH</span>
+     </div>
+     <p class="field__hint" id="amount-hint">Your wallet holds 1.42 ETH.</p>
+   </div>
+   Contrast on night (#141929): the figure --ink-on-dark, 15.3:1; the placeholder and the unit
+   --ink-muted-night, 6.2:1; the underline --rule-field, 4.7:1, in focus --state-violet-text-dark,
+   12.0:1, invalid --state-danger-text-dark, 11.5:1. */
+.amount-field {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-bottom: var(--space-1);
+  border-bottom: var(--rule-w) solid var(--field-edge);
+  transition: border-color var(--duration) var(--ease);
+}
+
+.amount-field:focus-within {
+  border-bottom-color: var(--focus-ring);
+}
+
+.amount-field:has(> [aria-invalid="true"]) {
+  border-bottom-color: var(--text-danger);
+}
+
+.amount-field__input {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  font-variant-numeric: inherit;
+  field-sizing: content;
+}
+
+.amount-field__input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
 /* =============================================================================================
    5. State marks: a glyph and a word, so a state never rests on colour alone. Four states, the
    same on every stratum, each with its glyph from icons.svg:
@@ -1511,6 +1630,11 @@ select.input:focus {
 
 .state-mark--danger .state-mark__bar {
   background: var(--state-danger);
+}
+
+/* On night (13 Dec) the bar is the night's red. */
+.stratum--night .state-mark--danger .state-mark__bar {
+  background: var(--state-danger-night);
 }
 
 /* The glyph takes the word's colour. */
@@ -1673,6 +1797,13 @@ select.input:focus {
   transform: translateY(42%) scaleY(0.16) skewX(0deg);
   transition-duration: var(--duration-flat);
   animation: none;
+}
+
+/* On night (13 Dec) a red band is the night's red, 3.5:1 where --state-danger is 2.6:1. */
+.stratum--night .band[data-state="danger"],
+.stratum--night .bands--failed > .band,
+.stratum--night .bands--failed > .band[data-state] {
+  background-color: var(--state-danger-night);
 }
 
 /* V-39 filling. */
@@ -2023,7 +2154,10 @@ select.input:focus {
    meta, compact trailing actions, and an optional flat amber alert strip (.screen-bar__alert)
    when a site request is waiting. The bar may stand on sky (12 Dec): add the context class alone,
    <div class="screen-bar screen-bar--sticky stratum--sky">, and what stands in it takes sky's
-   inks; the screen under it stays on snow.
+   inks; the screen under it stays on snow. In the extension it stands on night (13 Dec), as every
+   screen does, with the night's grain and no rule under it, so at rest the bar and the screen are
+   one ground with no seam; the sticky bar keeps its ground, so what scrolls goes under it:
+   <div class="screen-bar screen-bar--sticky stratum--night stratum--grain">
    ============================================================================================= */
 
 .screen-bar {
@@ -2043,6 +2177,14 @@ select.input:focus {
 
 .screen-bar--error {
   border-bottom-color: var(--state-danger);
+}
+
+.screen-bar.stratum--night {
+  border-bottom-color: transparent;
+}
+
+.screen-bar--error.stratum--night {
+  border-bottom-color: var(--state-danger-night);
 }
 
 .screen-bar__row {
@@ -2354,6 +2496,10 @@ select.input:focus {
   border-inline-start: var(--rule-w-strong) solid var(--state-danger);
 }
 
+.stratum--night .list-row--error {
+  border-inline-start-color: var(--state-danger-night);
+}
+
 .list-row__main {
   display: flex;
   flex-direction: column;
@@ -2603,6 +2749,26 @@ select.input:focus {
   }
 }
 
+/* On night (13 Dec, the extension): the words straight on the ground, no rule above the list or
+   between the rows. Each word in DM Mono at --text-body, its number muted at --text-small on the
+   same baseline; --space-2 between rows and --space-6 between columns, so twelve words in two
+   columns are about 190 px tall (six rows of 25 px and five gaps). The input mode keeps its own
+   rows. Contrast on night: the word --ink-on-dark, 15.3:1; its number --ink-muted-night, 6.2:1. */
+.stratum--night .word-grid:not(.word-grid--input) .word-grid__list {
+  gap: var(--space-2) var(--space-6);
+  border-top: 0;
+}
+
+.stratum--night .word-grid:not(.word-grid--input) .word-grid__item {
+  padding-block: 0;
+  border-bottom: 0;
+}
+
+.stratum--night .word-grid__word {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
 /* The word check (12 Dec): the backup check of the written words, a word at a time, so it fits
    360 × 600 px without scrolling. One asked word shows: "Word #5" at h3's size, how far the check
    has come beside it ("1 of 3", muted, read as "1 of 3" after the word), and its four choices as
@@ -2697,6 +2863,13 @@ select.input:focus {
   border-radius: var(--radius);
 }
 
+/* The small stage (13 Dec), --qr-size-small, 160 px: where the code shares a screen with a step's
+   words and its button, as the last setup step's address ("Move your funds in").
+   <div class="qr-frame qr-frame--small"> … </div> */
+.qr-frame--small .qr-frame__stage {
+  width: min(100%, var(--qr-size-small));
+}
+
 .qr-frame__stage > .bands {
   width: 100%;
 }
@@ -2769,6 +2942,10 @@ select.input:focus {
   color: var(--text-danger);
 }
 
+.stratum--night .qr-frame--error .qr-frame__stage {
+  border-color: var(--state-danger-night);
+}
+
 .qr-frame--empty .qr-frame__stage {
   background: var(--tint-surface);
   border-style: dashed;
@@ -2784,6 +2961,11 @@ select.input:focus {
     align-items: center;
     text-align: start;
     gap: var(--space-6);
+  }
+
+  .qr-frame--small .qr-frame__inner:has(.qr-frame__aside),
+  .qr-frame--small.qr-frame--split .qr-frame__inner {
+    grid-template-columns: var(--qr-size-small) minmax(0, 1fr);
   }
 
   .qr-frame__aside {
@@ -2893,6 +3075,10 @@ select.input:focus {
   border-color: var(--state-danger);
 }
 
+.stratum--night .sign-msg--error .sign-msg__body {
+  border-color: var(--state-danger-night);
+}
+
 .sign-msg--error .sign-msg__status {
   color: var(--text-danger);
   font-weight: var(--weight-semibold);
@@ -2948,6 +3134,10 @@ select.input:focus {
 
 .board-bar--error {
   border-top-color: var(--state-danger);
+}
+
+.stratum--night .board-bar--error {
+  border-top-color: var(--state-danger-night);
 }
 
 .board-bar--disabled .board-bar__live {
@@ -3971,7 +4161,14 @@ select.input:focus {
    is open (aria-expanded). The menu lies over the screen, as wide as the bar: its rows are list
    rows that open (11), the account at hand marked with a state mark and aria-current, then the
    rows that make or join one, and the settings. A choice, a click outside or a new screen closes
-   it.
+   it. Where the rows are more than the window holds, they scroll under the label.
+   On night (13 Dec) the menu is a layer over the screen: the night with its grain, as the bar it
+   hangs from, inside the field's edge on every side, as a term's tip is, so the screen under it
+   doesn't run into it. Nothing in the markup changes: it reads the night it stands in.
+   Contrast on night (#141929): the rows' words and the account's name --ink-on-dark, 15.3:1; the
+   label and the meta lines --ink-muted-night, 6.2:1; the menu's edge --rule-field, 4.7:1; the
+   rules between the rows --rule-night, 1.5:1 (decoration); the focus ring
+   --state-violet-text-dark, 12.0:1.
    <div class="switcher">
      <button class="switcher__toggle" type="button" aria-expanded="false">
        <svg class="switcher__picture">…</svg>
@@ -4064,11 +4261,35 @@ select.input:focus {
   inset-inline: 0;
   top: 100%;
   z-index: 3;
+  display: flex;
+  flex-direction: column;
   max-height: calc(100dvh - var(--screen-bar-h) * 2);
-  overflow-y: auto;
   border-block: var(--rule-w) solid var(--rule);
   background: var(--surface);
   color: var(--text-main);
+}
+
+/* The rows scroll, the label stays: so the menu itself never scrolls, and its grain on night
+   covers it whole. */
+.switcher__menu > .list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.stratum--night .switcher__menu {
+  isolation: isolate;
+  border: var(--rule-w) solid var(--field-edge);
+}
+
+.stratum--night .switcher__menu::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  opacity: var(--grain-opacity-dark);
+  pointer-events: none;
 }
 
 .switcher__label {
@@ -4105,27 +4326,43 @@ select.input:focus {
 }
 
 /* =============================================================================================
-   28. The screen's foot (extension): the last call kept in view. On a request or a signing screen
-   only, Confirm and Reject (or Sign and Change) stay pinned to the bottom of the panel while the
+   28. The screen's foot (extension): the last call kept in view. On a request or a signing
+   screen, Confirm and Reject (or Sign and Change) stay pinned to the bottom of the panel while the
    details scroll above them, on conifer, the forest floor, as the page's last call is. It is the
    last child of the screen's body, as wide as the screen; sticky, so at the end of the screen it
    rests in its place. The primary action first and widest, then the others. A notice that belongs
    to the action (the last one-time key at a nonce) may stand above the buttons, as wide as the foot;
    a running action shows its signer bands and words there in place of the buttons. On a step of
    a flow of three or more screens the step bar (34) is the foot's last line, under the buttons.
-   Nowhere else: a home, a form or a setup screen keeps its buttons where they are; a setup
+   A form whose one action leads to a review keeps that action pinned here too, as a request's
+   last call is (13 Dec: Send's Review), so the review's Sign then stands where Review stood.
+   Nowhere else: a home, any other form or a setup screen keeps its buttons where they are; a setup
    screen's foot holds its step bar alone, on snow, the screen's own ground (no stratum class), a
    slim line under the rule, pinned at the bottom left of the panel whatever the body's height
    (12 Dec): on a short screen its top margin takes
    the room left, so it rests at the panel's foot, not under the buttons in the middle; on a long
    one it sticks there while the body scrolls. For that, the body is a column that fills the
    panel at least (the extension's .screen and .body, app/src/styles.css).
-   <div class="screen-foot stratum--conifer">
+   On night (13 Dec), as every screen of the extension now is, the foot is night too, conifer's
+   last call and the setup screen's step bar alike: the night and its grain, ruled above in the
+   night's rule, so amber never sits on conifer. The sticky foot keeps its ground, so what scrolls
+   goes under it.
+   The last call is a large control (13 Dec, --action-disc): every button in the foot is 56 px tall,
+   its words at the body's size, 16 px, as Lock's Unlock and the Safe check's replace button are; a
+   button that a part of the screen lays out in the foot's row (inside an element with
+   display: contents) too. The primary amber, the others outlined (3).
+   Contrast on night (#141929): the primary --state-amber, 8.3:1, its words --state-amber-ink on
+   it, 7.3:1; a secondary's outline and words --ink-on-dark, 15.3:1; a danger button's
+   --state-danger-text-dark, 11.5:1; the rule above the foot --rule-night, 1.5:1 (decoration); the
+   focus ring --state-violet-text-dark, 12.0:1.
+   <div class="screen-foot stratum--night stratum--grain">
      <button class="btn btn--primary" type="button">Sign and send</button>
      <button class="btn btn--secondary" type="button">Reject</button>
      <div class="step-bar">…</div>
    </div>
-   A setup screen's: <div class="screen-foot"><div class="step-bar">…</div></div>
+   A setup screen's: <div class="screen-foot stratum--night stratum--grain"><div class="step-bar">…</div></div>
+   On the light ground, as before: <div class="screen-foot stratum--conifer">, and a setup
+   screen's <div class="screen-foot"> on snow.
    ============================================================================================= */
 
 .screen-foot {
@@ -4152,6 +4389,12 @@ select.input:focus {
 
 .screen-foot > .btn--primary {
   flex-grow: 2;
+}
+
+/* The last call at the large controls' height. */
+.screen-foot .btn {
+  min-height: var(--action-disc);
+  font-size: var(--text-body);
 }
 
 .screen-foot > :not(.btn) {
@@ -4352,6 +4595,9 @@ select.input:focus {
      <path class="wallet-trend__line" d="M2 16.2 L… L290 7.2"/>
      <circle class="wallet-trend__ring" cx="290" cy="7.2" r="6"/><circle class="wallet-trend__end" cx="290" cy="7.2" r="4"/>
    </svg>
+   On night (13 Dec) the extension's Home is a poster in place of the hero: the balance poster
+   (.poster), the horizon (.horizon), the round actions at --action-disc (.wallet-actions--poster)
+   and the token rows on the ground (.token-list), at the end of this section.
    ============================================================================================= */
 
 .wallet-hero {
@@ -4647,6 +4893,282 @@ select.input:focus {
   color: var(--text-muted);
 }
 
+/* ---- On night: Home as a poster (13 Dec, A · Night summit) -------------------------------------
+   The extension's Home on night, in place of the hero on sky. Four parts, top to bottom:
+   The balance poster (.poster): the account's name and short address over it (.poster__account,
+   the name in .poster__name), the figure in Bricolage Grotesque at --text-poster, 72 px, and the
+   network under it (.poster__sub). The figure is the main asset's amount, "2.5 ETH", while there is
+   no price source, and its value in dollars once there is one. A currency sign that leads it, "$"
+   (.poster__sign), is half its size and raised a quarter of it, so its top meets the digits' tops;
+   a unit that follows it, "ETH" (.poster__unit), is half its size on the baseline, muted. The
+   decimals, or a dollar figure's cents, are muted (.poster__decimals) where the whole part carries
+   the amount; under 1 the decimals are the amount, so "0.3" stays whole in the heading ink. Past
+   six characters ("1,234.5", "0.123456") the figure takes --text-poster-long, 48 px
+   (.poster__figure--long), so it stays on one line in the 320 px side panel; a longer one lets its
+   unit go under it. While the balance is read, .poster__loading holds the figure's line.
+   When the long size applies (13 Dec): count the amount as it is written, its digits, group
+   commas and point, not the unit after it: "12.345" is six, the poster size; "1,234.5" is seven,
+   the long size. The rule is the same for every poster figure with a unit after it, the balance
+   here and a single transfer's amount on a signing screen (35), so a page decides it in one place
+   (the extension: one helper both screens call).
+   The horizon (.horizon), edge to edge under the poster (.stratum--bleed, 1): a thin band of
+   --horizon, the one gradient, cut by a ridge, the balance's value over 30 days, a point a day.
+   Above the ridge the alpenglow (.horizon__sky), from the night through sky to dusk at the ridge,
+   with the night's grain; under it the night ground. It takes a series where there is a price
+   history and stands flat where there isn't, its ridge where the glow reaches dusk (the gradient's
+   76 % stop), with no line and no dot: never a made-up curve that looks like data. With a series,
+   its highest value at 33 % of the band and its lowest at 76 %, the sky is clipped to the ridge
+   (an inline clip-path polygon) and the ridge is drawn as the line (.horizon__line: an <svg> of
+   100 × 100 units stretched to the band, its stroke 2 px at any width), ending --space-6 short of
+   the right edge in a dot ringed in the surface (.horizon__end), so the dot is whole. The line draws
+   in once, from the left, over --duration-trend, and its dot shows after it; with reduced motion
+   nothing draws in and it stands whole. Decoration (aria-hidden): the words beside the figure say
+   what it shows, the month's change as .wallet-hero__change does.
+   The round actions at --action-disc, 56 px, wider apart (.wallet-actions--poster): Send's disc
+   amber, the one bright thing on Home; Receive's the ruled disc, an outline in the text colour
+   (never the snow-filled disc, .wallet-action--filled, on night).
+   The tokens straight on the ground (.token-list on the .list): no rules between the rows or above
+   them, each row --space-2 above and below, the logo and the letter disc a third larger (the disc
+   --space-9, the logo's box a third more, so its coin is the disc's size). The letter disc stays
+   ruled, so nothing but Send is bright.
+   A logo drawn with no coin of its own (13 Dec): ETH's diamond, 1-native.svg, drawn by its four
+   light fills, #74A0F3, #CBA7F5, #CABCF8 and #8FFCF3; its dark colour, #202699, is only a hairline
+   outline. On night it stands on a disc the coin's size (.token-row__logo--disc), so its row keeps
+   a coin in the letter disc's place: --logo-disc-night, sky mixed halfway into the night (#21375C),
+   the file as published (token-logos/NOTICE). The fills are 4.56, 5.88, 6.82 and 9.84:1 on the
+   disc; the disc is 1.47:1 on night, decoration, as the letter disc's ring is, so it needs no ring
+   of its own (a ring in --rule would be 1.0:1 on it). A light disc loses the shape: on snow the
+   fills are 1.06 to 2.29:1 and the diamond hangs on its outline. The drawing fills five sixths of
+   the disc, so the diamond's points keep clear of its edge. A logo whose coin is drawn (USDC's
+   blue, WETH's white) needs no disc. Never a recoloured logo.
+     <img class="token-row__logo token-row__logo--disc" src="token-logos/1-native.svg" width="48" height="48" alt="">
+   Contrast on night (#141929): the figure, the name, Receive's ring and icon, the token names and
+   amounts --ink-on-dark, 15.3:1; the decimals, the unit, the account and network lines
+   --ink-muted-night, 6.2:1; Send's disc --state-amber, 8.3:1, its icon --state-amber-ink on it,
+   7.3:1; a letter on its ruled disc 13.9:1, the disc's rule 1.5:1 (decoration). The horizon is
+   decoration: the night under the ridge on its dusk 9.9:1, on violet mixed into dusk 5.5:1, on sky
+   2.3:1; the ridge's line on dusk 1.6:1 and 15.3:1 on the night under it; the dot's ring on dusk
+   9.9:1.
+   <section class="poster" aria-label="Balance">
+     <p class="poster__account"><span class="poster__name">Winterlock Wallet</span> <code class="addr-short">…</code></p>
+     <p class="poster__figure">2<span class="poster__decimals">.5</span> <span class="poster__unit">ETH</span></p>
+     <p class="poster__sub">Ethereum</p>
+   </section>
+   <div class="horizon stratum--bleed" aria-hidden="true"><div class="horizon__sky"></div></div>
+   <div class="wallet-actions wallet-actions--poster">… the two .wallet-action …</div>
+   <ul class="list token-list" aria-label="Tokens"><li class="list-row token-row">…</li></ul>
+   A value in dollars leads with its sign:
+     <p class="poster__figure"><span class="poster__sign">$</span>5,392<span class="poster__decimals">.23</span></p>
+   The horizon with a series (y in % of the band; x in % of the line's box, which the sky's polygon
+   reaches as a share of calc(100% - var(--space-6))), oldest first:
+     <div class="horizon stratum--bleed" aria-hidden="true">
+       <div class="horizon__sky" style="clip-path: polygon(0 0, 100% 0, 100% 35.6%, calc(100% - var(--space-6)) 35.6%, calc((100% - var(--space-6)) * 0.9655) 40.7%, …, 0 54.8%)"></div>
+       <div class="horizon__line">
+         <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false"><polyline class="horizon__ridge" points="0,54.8 3.45,49.8 … 100,35.6"/></svg>
+         <svg class="horizon__end" viewBox="0 0 12 12" style="top: 35.6%" focusable="false"><circle class="horizon__ring" cx="6" cy="6" r="6"/><circle class="horizon__dot" cx="6" cy="6" r="4"/></svg>
+       </div>
+     </div> */
+
+.poster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  text-align: center;
+}
+
+.poster__account {
+  margin: 0;
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+}
+
+.poster__name {
+  font-weight: var(--weight-semibold);
+  color: var(--text-main);
+}
+
+.poster__figure {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-poster);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--heading-color);
+  overflow-wrap: anywhere;
+}
+
+.poster__figure--long {
+  font-size: var(--text-poster-long);
+}
+
+.poster__decimals {
+  color: var(--text-muted);
+}
+
+/* "ETH" after the figure: half its size, on the baseline. */
+.poster__unit {
+  font-size: 0.5em;
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+/* "$" before it: half its size, raised by half its own size, a quarter of the figure. */
+.poster__sign {
+  font-size: 0.5em;
+  line-height: 1;
+  letter-spacing: normal;
+  vertical-align: 0.5em;
+}
+
+.poster__sub {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.poster__loading {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  min-height: calc(var(--text-poster) * var(--leading-display));
+  color: var(--text-muted);
+}
+
+.horizon {
+  position: relative;
+  height: var(--space-10);
+}
+
+/* The alpenglow over the band, clipped at the ridge: flat, where the gradient reaches dusk. */
+.horizon__sky {
+  position: absolute;
+  inset: 0;
+  background: var(--horizon);
+  clip-path: inset(0 0 24% 0);
+}
+
+.horizon__sky::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  opacity: var(--grain-opacity-dark);
+  pointer-events: none;
+}
+
+.horizon__line {
+  position: absolute;
+  inset: 0 var(--space-6) 0 0;
+}
+
+.horizon__line > svg:not(.horizon__end) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.horizon__ridge {
+  fill: none;
+  stroke: var(--heading-color);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.horizon__end {
+  position: absolute;
+  left: 100%;
+  width: var(--space-3);
+  height: var(--space-3);
+  overflow: visible;
+  transform: translate(-50%, -50%);
+}
+
+.horizon__ring {
+  fill: var(--surface);
+}
+
+.horizon__dot {
+  fill: var(--heading-color);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .horizon__line > svg:not(.horizon__end) {
+    animation: horizon-draw var(--duration-trend) var(--ease-light) both;
+  }
+
+  .horizon__end {
+    animation: horizon-end var(--duration) var(--ease) var(--duration-trend) both;
+  }
+}
+
+@keyframes horizon-draw {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+@keyframes horizon-end {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.wallet-actions--poster {
+  gap: var(--space-2) var(--space-9);
+  margin-top: 0;
+}
+
+.wallet-actions--poster .wallet-action__disc {
+  width: var(--action-disc);
+  height: var(--action-disc);
+}
+
+.list.token-list {
+  border-top: 0;
+}
+
+.token-list > .token-row {
+  padding-block: var(--space-2);
+  border-bottom: 0;
+}
+
+.token-list .token-row__mark {
+  width: var(--space-9);
+  height: var(--space-9);
+  font-size: var(--text-h3);
+}
+
+.token-list .token-row__logo {
+  width: calc(var(--space-9) * 4 / 3);
+  height: calc(var(--space-9) * 4 / 3);
+  margin: calc(var(--space-9) / -6);
+}
+
+/* A logo with no coin of its own, on a disc of --logo-disc-night the coin's size: the letter
+   disc's place, the drawing inset by a twelfth on each side. */
+.token-row__logo--disc {
+  width: var(--space-8);
+  height: var(--space-8);
+  margin: 0;
+  padding: calc(var(--space-8) / 12);
+  border-radius: var(--radius-round);
+  background: var(--logo-disc-night);
+}
+
+.token-list .token-row__logo--disc {
+  width: var(--space-9);
+  height: var(--space-9);
+  margin: 0;
+  padding: calc(var(--space-9) / 12);
+}
+
 /* =============================================================================================
    31. Addresses, whole and short (extension). An address is never cut to its first and last four
    characters: address poisoning makes look-alikes with the same four at each end. Where the person
@@ -4775,6 +5297,12 @@ select.input:focus {
 .switch__input:checked {
   border-color: var(--state-amber);
   background: var(--state-amber);
+}
+
+/* Off on night (13 Dec): the track filled from night as a field is, not white; its thumb in the
+   muted ink, 5.6:1 on it. */
+.stratum--night .switch__input:not(:checked) {
+  background: var(--tint-surface);
 }
 
 .switch__input:checked::before {
@@ -5145,9 +5673,10 @@ select.input:focus {
      next   plain and quiet: filled with the stratum's rule colour (--rule), no mark.
    Lightness (CIE L*), on snow (95): done 73 with its check 15, now's outline 38 around 95, next 81.
    On conifer (22), a signing screen's foot: done 73 with its check 15, now's outline 86 around
-   22, next 36. So done is the mid-tone with a dark mark, now the strongest edge with the ground
-   inside, next a step off the ground. Next is as quiet as a divider (1.5:1 on snow, 1.6:1 on
-   conifer) and amber on snow is 1.9:1: the check, the outline and the count carry the meaning, as
+   22, next 36. On night (9), every foot in the extension (13 Dec): done 73 with its check 15,
+   now's outline 86 around 9, next 23. So done is the mid-tone with a dark mark, now the strongest
+   edge with the ground inside, next a step off the ground. Next is as quiet as a divider (1.5:1
+   on snow and on night, 1.6:1 on conifer) and amber on snow is 1.9:1: the check, the outline and the count carry the meaning, as
    the words beside the signer bands do. No step's title shows: the screen's own heading names
    the step. Every step's name is in the list for screen readers, after "Done:" or "Next:" in
    .sr-only words, so no step's state rests on colour alone, and the count is read too ("Step 2 of
@@ -5239,6 +5768,24 @@ select.input:focus {
      <p class="addr-blocks">…</p>
    </div>
    In a batch's list: <div class="tx-summary"><p>Send <strong class="tx-summary__amount">…</strong> to</p>…</div>
+   The poster amount (13 Dec, A · Night summit): where the lead summary sends a single amount of a
+   token it can name (ETH, a token whose symbol and decimals it read), the amount is the poster
+   figure (30) on the dusk band, and its line (.tx-summary__poster) puts "Send", the figure and
+   "to" each on a line of its own, from the start. The figure is a <strong class="poster__figure">
+   at --text-poster, 72 px, or past six characters --text-poster-long, 48 px (30, "When the long
+   size applies"); its unit after it at half its size, muted (.poster__unit). It is rounded up,
+   as what leaves is, and every digit keeps the figure's ink: no muted decimals, which a balance
+   has. Anything else the line says (a token's contract under its amount) is a line of its own
+   too. A call, an approval, a batch or an amount of a token it can't name keeps
+   .tx-summary__amount.
+   Contrast on dusk (#E8B6C2), the band's own inks: the figure --ink-headline-dusk, 5.5:1; its
+   unit --ink-muted-dusk, 6.2:1; "Send" and "to" --ink, 8.7:1. The band on night, 9.9:1, is
+   decoration.
+   <div class="tx-summary tx-summary--lead stratum stratum--dusk stratum--panel stratum--flush stratum--bleed">
+     <p class="tx-summary__poster">Send <strong class="poster__figure">0.05 <span class="poster__unit">ETH</span></strong> to</p>
+     <p class="addr-blocks">…</p>
+   </div>
+   Past six characters: <strong class="poster__figure poster__figure--long">1,234.5 <span class="poster__unit">USDC</span></strong>
    ============================================================================================= */
 
 .tx-summary {
@@ -5269,4 +5816,677 @@ select.input:focus {
   font-family: var(--font-display);
   font-size: var(--text-h3);
   line-height: var(--leading-h3);
+}
+
+/* The poster amount's line: "Send", the figure and "to", each a line, from the start. */
+.tx-summary__poster {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+/* =============================================================================================
+   36. Lock (extension, 13 Dec, A · Night summit): the locked screen, for each of its reasons. A
+   title, why it locked in one short line, one field, one primary Unlock and "Forgot your
+   password?" as a link, over the turning # mark (V-42) at poster size rising from the panel's foot.
+   Nothing else: no screen bar (the screen shows nothing of the owner, so the title stands in the
+   body), no switcher.
+   The screen (.lock, on the extension's .screen, which is at least as tall as the panel) crops the
+   mark: its box, --mark-lock (400 px), is wider than the side panel and centred, with
+   --mark-lock-below (120 px) of it under the foot, so the mark rises from the foot and is cropped
+   by it, and by both sides, as it turns, behind the words. The body (.lock__body) keeps clear of
+   the mark: under its last line it leaves the box's height over the foot less the box's top
+   eighth, which the mark (three quarters of its box) doesn't reach, so a body that grows, with the
+   fold open or a site's request waiting, makes the screen longer and takes the mark down with the
+   foot, never over the words.
+   The title (.lock__title) in the display face at --text-h1-floor; the reason (.lock__reason) muted
+   at the label size, a term whose tip says what being locked means; a site's request that waits, a
+   pending note (.note--pending, 1). The field (.lock__field: its label over the input) at
+   --action-disc, 56 px, its "#" for each hidden character (base.css, the mask font) at
+   --text-h2-floor, 24 px, so the characters are the picture as they are typed. Unlock is the view's
+   one primary button, as tall, across the column. "Forgot your password?" is the disclosure's link
+   variant (18), centred and muted, its way out folded under it. The mark is decoration
+   (aria-hidden, kit.js); with reduced motion it is one still frame (turn.js).
+   Contrast on night (#141929): the title --ink-on-dark, 15.3:1, and what is typed, 13.9:1 on the
+   field; the reason, the label and the link --ink-muted-night, 6.2:1; the field's edge
+   --rule-field, 4.7:1 on night and 4.3:1 on the field; Unlock --state-amber, 8.3:1, its words
+   --state-amber-ink, 7.3:1; the focus ring --state-violet-text-dark, 12.0:1. The mark: its bars and
+   strokes --ink-on-dark, 15.3:1, violet where they turn from the light, 3.3:1, its cell of light
+   amber, 8.3:1, and --state-amber-text in shade, 2.8:1.
+   <main class="screen lock">
+     <div class="lock__body">
+       <h1 class="lock__title">Winterlock is locked</h1>
+       <p class="lock__reason"><span class="term"><button type="button" class="term__label" aria-describedby="…">It locked at 09:21 PM, after 1 hour without use.</button><span class="term__tip" role="tooltip" id="…">Nothing signs while Winterlock is locked.</span></span></p>
+       <form class="lock__form">
+         <label class="lock__field">Your password <input class="input lock__input" type="password" autocomplete="current-password"></label>
+         <button class="btn btn--primary lock__unlock" type="submit">Unlock</button>
+       </form>
+       <details class="disclosure disclosure--link lock__forgot">
+         <summary class="disclosure__summary"><span class="disclosure__link">Forgot your password?</span></summary>
+         <div class="disclosure__body">…</div>
+       </details>
+     </div>
+     <div class="hero-mark lock__mark" data-v="V-42"></div>
+   </main>
+   ============================================================================================= */
+
+.lock {
+  position: relative;
+  overflow: clip;
+}
+
+.lock__body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4) calc(var(--mark-lock) * 7 / 8 - var(--mark-lock-below));
+}
+
+.lock__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h1-floor);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h1);
+  letter-spacing: var(--tracking-h1);
+  color: var(--heading-color);
+}
+
+.lock__reason {
+  margin: 0;
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+}
+
+.lock__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.lock__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-label);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+}
+
+.lock__input {
+  min-height: var(--action-disc);
+  font-size: var(--text-h2-floor);
+}
+
+.lock__unlock {
+  width: 100%;
+  min-height: var(--action-disc);
+  font-size: var(--text-body);
+}
+
+.lock__forgot > .disclosure__summary {
+  margin-inline: auto;
+  color: var(--text-muted);
+}
+
+.lock__forgot > .disclosure__summary:is(:hover, .is-hover) {
+  color: var(--text-main);
+}
+
+.lock__mark.hero-mark {
+  position: absolute;
+  bottom: calc(-1 * var(--mark-lock-below));
+  left: 50%;
+  width: var(--mark-lock);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* =============================================================================================
+   37. The Safe check (extension, 13 Dec, A · Night summit): whether a Safe's signers are
+   quantum-protected, shown once a Safe is named to join it, and on its signers' screen above
+   their list. Four parts, top to bottom, with no line under a heading and no text under a button
+   but a warning that protects:
+   The threshold as numerals (.safe-check__threshold): "2 of 3" in Bricolage Grotesque at the
+   poster size, --text-poster (.safe-check__numerals), its "of" at --text-h2-floor, muted
+   (.safe-check__of), and the words beside it, muted at the label size (.safe-check__needs,
+   "signers must sign"), so a screen reader reads one sentence.
+   The signers (.safe-check__signers), one row each in the Safe's order (.safe-check__signer), led
+   by a slanted band at the row's height in its state's colour (drawn by CSS, decoration): who it
+   is (.safe-check__who: "You", or its short address, .addr-short, 31) over a state mark (5) whose
+   word is the signer's short line, "Winterlock signer", "Ordinary key · has signed before",
+   "Key, or a signer not created yet · not known to have signed", "Passkey", "Another Safe · …". The line is a term
+   (1) whose tip says why: a key "not known to have signed" may have signed off chain, which
+   leaves no trace, so it is never "never signed"; a key whose signatures weren't read is "not
+   checked". data-state on the row, the state mark's four:
+     protected  amber band, amber mark, #state-yes      a Winterlock signer, another hash-based one
+     danger     red band, red mark, #state-no           a key known to have signed, a passkey
+     pending    violet band, violet mark, #state-part   a key not known to have signed
+     unknown    a dashed outline, muted, #state-unknown not checked, a contract it can't read
+   The verdict (.safe-check__verdict, an <h2>), at --text-h2-floor in the display face, a term
+   whose tip gives the reason in a sentence or two; data-verdict colours it: "not-protected",
+   "Not quantum-protected yet", in the violet text colour (not yet, as on the slab, V-09);
+   "protected", "A Winterlock signer must sign", in the amber text colour; "cannot-tell" (a
+   module, a signer it can't classify, not Safe's own contracts) in the text colour. A Safe with a
+   module is never protected: the verdict, or a pending note under the way forward
+   (.note--pending, 1), says a module can act without the signers.
+   The way forward (.safe-check__way), only while the signers that aren't quantum-safe can reach
+   the threshold: never adding a signer, which alone changes nothing. Where the person can start
+   the change, the view's one primary button at --action-disc across the column
+   (.safe-check__replace: "Replace 0x9A0fe0…D5Cfe9 with a Winterlock signer", the key in DM Mono
+   when the check names one), and raising the threshold as a quiet button under it
+   (.safe-check__raise: "Or require the Winterlock signer: 3 of 3"). Where the change is the
+   Safe's other signers' to make (before this browser joins), the same words as lines
+   (.safe-check__next), the first a term whose tip says who signs it.
+   While it reads (1 to 6 s at Safe's service), the signer bands loading (6, V-36) with their
+   words hold the numerals' line (.safe-check__reading, role="status"); a failure is one plain
+   sentence in the danger text (.safe-check__error) with a secondary "Check again" where trying
+   again can help.
+   Contrast on night (#141929): the numerals, a signer's name and the cannot-tell verdict
+   --ink-on-dark, 15.3:1; the "of", the words beside the numerals and an unknown mark and its
+   dashed outline --ink-muted-night, 6.2:1; the protected mark and verdict --state-amber-text-dark,
+   12.1:1; the danger mark and the error --state-danger-text-dark, 11.5:1; the pending mark and the
+   not-protected verdict --state-violet-text-dark, 12.0:1; the bands --state-amber, 8.3:1,
+   --state-danger-night, 3.5:1, and --state-violet, 3.3:1 (marks; the words beside them carry
+   them); the replace button --state-amber, 8.3:1, its words --state-amber-ink, 7.3:1; the raise
+   button's words --ink-on-dark, 15.3:1; the module note's bar --state-violet, 3.3:1; the focus
+   ring --state-violet-text-dark, 12.0:1.
+   <section class="safe-check" aria-label="Quantum check">
+     <p class="safe-check__threshold"><span class="safe-check__numerals">2 <span class="safe-check__of">of</span> 3</span> <span class="safe-check__needs">signers must sign</span></p>
+     <ul class="safe-check__signers">
+       <li class="safe-check__signer" data-state="protected"><span class="safe-check__who">You</span>
+         <span class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="icons.svg#state-yes"/></svg>Winterlock signer</span></li>
+       <li class="safe-check__signer" data-state="danger"><span class="safe-check__who"><code class="addr-short">…</code></span>
+         <span class="state-mark state-mark--danger"><svg …><use href="icons.svg#state-no"/></svg><span class="term"><button type="button" class="term__label" aria-describedby="…">Ordinary key · has signed before</button><span class="term__tip" role="tooltip" id="…">It has sent 4 transactions on Sepolia, so its public key is known.</span></span></span></li>
+       <li class="safe-check__signer" data-state="pending">… #state-part … Key, or a signer not created yet · not known to have signed …</li>
+     </ul>
+     <h2 class="safe-check__verdict" data-verdict="not-protected"><span class="term"><button type="button" class="term__label" aria-describedby="…">Not quantum-protected yet</button><span class="term__tip" role="tooltip" id="…">…</span></span></h2>
+     <div class="safe-check__way">
+       <button class="btn btn--primary safe-check__replace" type="button">Replace <code class="addr-short">…</code> with a Winterlock signer</button>
+       <button class="btn btn--quiet safe-check__raise" type="button">Or require the Winterlock signer: 3 of 3</button>
+     </div>
+   </section>
+   The way forward as lines, where the Safe's other signers make the change:
+     <div class="safe-check__way"><p class="safe-check__next"><span class="term">…Replace <code class="addr-short">…</code> with a Winterlock signer…</span></p><p class="safe-check__next">Or require the Winterlock signer: 3 of 3</p></div>
+   ============================================================================================= */
+
+.safe-check {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.safe-check__threshold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.safe-check__numerals {
+  font-family: var(--font-display);
+  font-size: var(--text-poster);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--heading-color);
+  white-space: nowrap;
+}
+
+.safe-check__of {
+  font-size: var(--text-h2-floor);
+  font-weight: var(--weight-semibold);
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+.safe-check__needs {
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+}
+
+.safe-check__signers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A row: the band at the slant over both lines, then who it is over its state mark. A band
+   leans out at its foot by half its height times the slant, so a row of two lines keeps that much
+   in at its start. */
+.safe-check__signer {
+  display: grid;
+  grid-template-columns: var(--space-4) minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  align-items: start;
+  padding-inline-start: calc(var(--space-8) * tan(var(--slant)) / -2);
+}
+
+.safe-check__signer::before {
+  content: "";
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  align-self: stretch;
+  background: var(--state-violet);
+  transform: skewX(var(--slant));
+  mask-image: var(--edge-band);
+  mask-size: 100% 100%;
+}
+
+.safe-check__signer[data-state="protected"]::before {
+  background: var(--state-amber);
+}
+
+.safe-check__signer[data-state="danger"]::before {
+  background: var(--state-danger);
+}
+
+.stratum--night .safe-check__signer[data-state="danger"]::before {
+  background: var(--state-danger-night);
+}
+
+.safe-check__signer[data-state="unknown"]::before {
+  background: none;
+  border: var(--rule-w) dashed var(--text-muted);
+}
+
+.safe-check__who {
+  grid-column: 2;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  color: var(--heading-color);
+}
+
+.safe-check__who .addr-short {
+  font-weight: var(--weight-medium);
+}
+
+.safe-check__signer > .state-mark {
+  grid-column: 2;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.safe-check__signer > .state-mark .state-mark__glyph {
+  margin-top: calc((var(--text-label) * var(--leading-label) - var(--space-4)) / 2);
+}
+
+.safe-check__verdict {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h2-floor);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h2);
+  letter-spacing: var(--tracking-h2);
+  color: var(--text-main);
+}
+
+.safe-check__verdict[data-verdict="not-protected"] {
+  color: var(--text-violet);
+}
+
+.safe-check__verdict[data-verdict="protected"] {
+  color: var(--text-amber);
+}
+
+.safe-check__way {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.safe-check__replace {
+  width: 100%;
+  min-height: var(--action-disc);
+  font-size: var(--text-body);
+}
+
+.safe-check__replace .addr-short,
+.safe-check__replace .addr-short__end {
+  font-size: var(--text-label);
+  color: inherit;
+}
+
+.safe-check__raise {
+  align-self: center;
+}
+
+.safe-check__next {
+  margin: 0;
+}
+
+/* While it reads: the signer bands loading (6) and their words, holding the numerals' line. */
+.safe-check__reading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  min-height: calc(var(--text-poster) * var(--leading-display));
+  color: var(--text-muted);
+}
+
+.safe-check__error {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  color: var(--text-danger);
+}
+
+/* =============================================================================================
+   38. Who asks (extension, 13 Dec, A · Night summit): the origin row, first on the screen of a
+   site's or a dapp's request (to connect, to send a transaction or calls, to sign a message), so
+   the person reads who asks before what it asks. A letter disc (.origin-row__disc, decoration,
+   aria-hidden): the first letter of the site's host, or of a dapp's name, on a ruled disc as a
+   token's letter is (30); beside it the words (.origin-row__who): "From" and the site as the
+   browser gives its origin, or "From" a dapp's name "through WalletConnect", the site or name in
+   the display face at --text-h3 (.origin-row__host); under it the meta lines (.origin-row__meta),
+   small and muted: a WalletConnect dapp's URL in DM Mono, then its warning, "Its name and address
+   are what it says of itself: nothing checks them.", which stays on screen as a warning that
+   protects; and how many more requests wait after this one. A site's origin needs no warning: the
+   browser gives it. The host and the URL break anywhere, so a long one never widens the panel.
+   Contrast on night (#141929): "From" and the host --ink-on-dark, 15.3:1; the meta lines and the
+   URL --ink-muted-night, 6.2:1; the letter --ink-on-dark on its disc (--tint-surface, #1D2232),
+   13.9:1; the disc's rule --rule-night, 1.5:1 (decoration).
+   <div class="origin-row">
+     <span class="origin-row__disc" aria-hidden="true">A</span>
+     <div class="origin-row__who">
+       <p>From <strong class="origin-row__host">https://app.example.org</strong></p>
+       <p class="origin-row__meta">2 more waiting after this one.</p>
+     </div>
+   </div>
+   A dapp through WalletConnect:
+     <div class="origin-row__who">
+       <p>From <strong class="origin-row__host">Example Dapp</strong> through WalletConnect</p>
+       <p class="origin-row__meta"><code>https://dapp.example</code></p>
+       <p class="origin-row__meta">Its name and address are what it says of itself: nothing checks them.</p>
+     </div>
+   ============================================================================================= */
+
+.origin-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.origin-row__disc {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  border: var(--rule-w) solid var(--rule);
+  border-radius: var(--radius-round);
+  background: var(--tint-surface);
+  color: var(--heading-color);
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.origin-row__who {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.origin-row__host {
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h3);
+  color: var(--heading-color);
+  overflow-wrap: anywhere;
+}
+
+.origin-row__meta {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* =============================================================================================
+   39. Activity (extension, 13 Dec, A · Night summit): an account's past transactions, newest
+   first, on a screen of their own that Home's "Activity" row opens. The rows stand straight on
+   the ground, grouped by day, as the token rows do on Home (30): no rules between them, and no
+   line under a day's heading.
+   A day (.activity__day): its heading, an <h2> (.activity__date: "Today", "Yesterday", "Fri 11
+   Dec", with the year when it isn't this year's) in the display face at the label size, muted;
+   then its rows (.activity__rows, a <ul>).
+   A row (.activity-row): the whole row is one link to the transaction on the chain's explorer, in
+   a new tab (target="_blank" rel="noreferrer noopener"); a <div> where the chain names no
+   explorer. So a row holds no term (a term's label is a button); the token behind a symbol is in
+   the amount's title. Three parts:
+     the direction mark (.activity-row__mark, decoration, aria-hidden): a ruled disc, the size of
+       a token's letter disc in a list, its icon from icons.svg in the text colour:
+       action-receive in, action-send out, activity-signers a change of the signers or the
+       threshold, activity-call a call, a batch or anything else. data-kind on the row names it
+       (received, sent, signers, call, batch, other) and picks the icon only: the mark has no
+       colour of its own, so nothing on the list is bright;
+     the words (.activity-row__main): what happened (.activity-row__title: "Received", "Sent",
+       "Signer added", "Contract call", "Batch of 2", "Rejection") over the other party as a
+       short address (.addr-short, 31) and the time (.activity-row__meta, a <time>), with no
+       label: no "From", "To" or "Amount" on each row, as the mark and the title say which way;
+     on the right (.activity-row__side), the amount where there is one, in DM Mono
+       (.activity-row__amount): received in the text colour, as it is; sent muted after a minus,
+       U+2212 (.activity-row__amount--out). A failed transaction says so in danger words under
+       it, never by colour alone: the state mark (5), #state-no and "Failed" (data-ok="false"
+       on the row); its amount muted without the minus, as nothing moved
+       (.activity-row__amount--failed).
+   Under the days, "Show more" for the next page, a secondary button (3) in the column's centre
+   (.activity__more), loading as B-1 does (aria-busy) while the page is read.
+   The screen's other states, each in place of the days: while it reads, the signer bands loading
+   (6, V-36) with their words (.activity__reading, role="status"); nothing yet, one line in the
+   display face (.activity__empty, "Nothing yet"); where the list can't be read here (its service
+   switched off, a network the service doesn't run on), one line (.activity__note) and, where the
+   person can change it, a link on its own line to the place (.more-link, 24), together in
+   .activity__state; a failure, one plain sentence in the danger text (.activity__error, role=
+   "alert") with a secondary "Try again", in .activity__state too. A failure on a later page shows
+   under the days, which stay.
+   Contrast on night (#141929): a row's title, a received amount, the short address's ends, the
+   "Nothing yet" line, the note and its link, and "Show more" with its ring --ink-on-dark,
+   15.3:1; the time, the day's heading, a sent or a failed amount and the address's middle
+   --ink-muted-night, 6.2:1; the mark's icon --ink-on-dark on its disc
+   (--tint-surface, #1D2232), 13.9:1, the disc's rule --rule-night, 1.5:1 (decoration); "Failed"
+   and the error --state-danger-text-dark, 11.5:1; on a hovered row (--tint-hover over night,
+   #262A39) the title 12.5:1, the muted words 5.1:1, "Failed" 9.4:1; the focus ring
+   --state-violet-text-dark, 12.0:1.
+   <section class="activity" aria-label="Activity">
+     <section class="activity__day" aria-labelledby="day-1">
+       <h2 class="activity__date" id="day-1">Today</h2>
+       <ul class="activity__rows">
+         <li><a class="activity-row" data-kind="received" href="https://sepolia.etherscan.io/tx/0x…" target="_blank" rel="noreferrer noopener">
+           <span class="activity-row__mark" aria-hidden="true"><svg class="activity-row__icon" focusable="false"><use href="icons.svg#action-receive"/></svg></span>
+           <span class="activity-row__main"><span class="activity-row__title">Received</span>
+             <span class="activity-row__meta"><code class="addr-short" title="0x…">…</code> · <time datetime="2026-12-13T09:41:00Z">09:41</time></span></span>
+           <span class="activity-row__side"><span class="activity-row__amount">0.5 ETH</span></span></a></li>
+         <li><a class="activity-row" data-kind="sent" …>… <span class="activity-row__amount activity-row__amount--out">−200 USDC</span> …</a></li>
+         <li><a class="activity-row" data-kind="call" data-ok="false" …>…
+           <span class="activity-row__side"><span class="state-mark state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="icons.svg#state-no"/></svg>Failed</span></span></a></li>
+       </ul>
+     </section>
+     <div class="activity__more"><button class="btn btn--secondary" type="button">Show more</button></div>
+   </section>
+   The other states:
+     <p class="activity__reading" role="status"><span class="bands bands--small bands--loading" aria-hidden="true">…</span><span>Reading your activity…</span></p>
+     <p class="activity__empty">Nothing yet</p>
+     <div class="activity__state"><p class="activity__note">…</p><a class="more-link" href="…">…<span aria-hidden="true"> →</span></a></div>
+     <div class="activity__state"><p class="activity__error" role="alert">…</p><button class="btn btn--secondary" type="button">Try again</button></div>
+   ============================================================================================= */
+
+.activity {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.activity__day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.activity__date {
+  margin: 0;
+  padding-inline: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+.activity__rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target);
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  color: var(--text-main);
+  text-decoration: none;
+  transition: background-color var(--duration) var(--ease);
+}
+
+a.activity-row:is(:hover, .is-hover) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+a.activity-row:is(:focus-visible, .is-focus) {
+  outline-offset: calc(-1 * var(--focus-w));
+}
+
+.activity-row__mark {
+  display: grid;
+  place-items: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  border: var(--rule-w) solid var(--rule);
+  border-radius: var(--radius-round);
+  background: var(--tint-surface);
+  color: var(--text-main);
+}
+
+.activity-row__icon {
+  display: block;
+  width: var(--space-5);
+  height: var(--space-5);
+}
+
+.activity-row__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.activity-row__title {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+}
+
+.activity-row__meta {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.activity-row__meta .addr-short {
+  font-size: var(--text-small);
+}
+
+.activity-row__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  text-align: end;
+}
+
+.activity-row__amount {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-label);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.activity-row__amount--out,
+.activity-row__amount--failed {
+  color: var(--text-muted);
+}
+
+.activity__more {
+  display: flex;
+  justify-content: center;
+}
+
+.activity__reading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.activity__empty {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h2-floor);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h2);
+  letter-spacing: var(--tracking-h2);
+  color: var(--heading-color);
+}
+
+.activity__state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.activity__note {
+  margin: 0;
+  color: var(--text-main);
+}
+
+.activity__error {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  color: var(--text-danger);
 }
