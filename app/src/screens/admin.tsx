@@ -31,7 +31,7 @@ const TEXTS = {
   /** owner-device, over the slots: where the admin key is, and that it manages the keys in them;
    * data-slot, data-setting, data-admin and data-kept hold the numbers */
   adminKey: {
-    browser: 'This browser holds your admin key too',
+    browser: 'This browser holds your admin key',
     phone: 'Your phone holds your admin key',
     board: 'Your board holds your admin key',
   } satisfies Record<AdminDeviceRecord['adminDevice'], string>,

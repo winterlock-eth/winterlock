@@ -337,10 +337,11 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
 }
 
 /** A single amount that leads a signing screen's summary, as the poster figure (design/components.css,
- * "A transaction's summary", the poster amount): rounded up, as what leaves is, every digit in the
- * figure's ink, the unit after it at half its size; exact in its title and data-value, as Amount's. */
-function PosterAmount(props: { value: bigint; decimals: number; unit: string }) {
-  const text = outUnits(props.value, props.decimals)
+ * "A transaction's summary", the poster amount): rounded up, as what leaves is, or `exact`, as
+ * typed on Send's review; every digit in the figure's ink, the unit after it at half its size;
+ * exact in its title and data-value, as Amount's. */
+export function PosterAmount(props: { value: bigint; decimals: number; unit: string; exact?: boolean }) {
+  const text = (props.exact ? exactUnits : outUnits)(props.value, props.decimals)
   return (
     <strong class={posterFigureClass(text)} {...amountAttrs(props.value, props.decimals, props.unit)}>
       {text} <span class="poster__unit">{props.unit}</span>

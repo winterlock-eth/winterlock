@@ -145,10 +145,11 @@ export const TEXTS = {
   /** the batch empty (data-testid="batch-empty") */
   empty: 'Nothing is in the batch: “Add to batch” on a site’s request puts its transaction here.',
   /** how the batch is sent, in a tip: by the relayer at once (one signature), or proposed.
-   * `holder`: "This browser" or, on the companion's path, "Your phone" (#109) */
-  sentSolo: (holder: string) => `${holder} signs it with a single one-time key and hands it to the relayer, which sends it at once; then each waiting site gets its answer.`,
+   * `holder`: "This browser" or, on the companion's path, "Your phone" (#109), which is offline:
+   * this browser does the network's part either way */
+  sentSolo: (holder: string) => `${holder} signs it with a single one-time key; this browser hands it to the relayer, which sends it at once; then each waiting site gets its answer.`,
   sentTeam: (holder: string) =>
-    `${holder} signs it with a single one-time key and proposes it at Safe’s Transaction Service; then each waiting site gets its answer. Nothing moves until enough signers confirm it.`,
+    `${holder} signs it with a single one-time key; this browser proposes it at Safe’s Transaction Service; then each waiting site gets its answer. Nothing moves until enough signers confirm it.`,
   /** a request of several calls (data-testid="batch-together") */
   together: (n: number) => `${n} calls asked for together.`,
   /** a request's small button (data-testid="batch-remove") */

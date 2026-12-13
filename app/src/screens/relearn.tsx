@@ -307,6 +307,8 @@ export function BoardRelearn(props: { owner: Address; boardKey: KeyRef; finding?
         <Panel title="The board relearns your Winterlock signer" testid="relearn-board" >
           <p>Check that the board shows operation {finding.number} and this signer:</p>
           <OwnerAddress address={props.owner} testid="relearn-owner" />
+          {/* where the number comes from signed updates, not the logs: on screen, not folded */}
+          {fromSigned(finding) && <ChainLines finding={finding} />}
           {/* why it signs that operation again, folded over the button */}
           <details class="disclosure" data-testid="relearn-board-more">
             <summary class="disclosure__summary">Why it signs operation {finding.number} again</summary>
@@ -315,7 +317,6 @@ export function BoardRelearn(props: { owner: Address; boardKey: KeyRef; finding?
                 The board’s key is your Winterlock signer’s admin key, but the board serves the signer its 12 words make: that is how a board starts after it is set up again from its words. It serves your Winterlock signer again once it has signed operation{' '}
                 {finding.number} again: the move of your admin key to its key, {moveSource(finding)}. That signs nothing new.
               </p>
-              {fromSigned(finding) && <ChainLines finding={finding} />}
             </div>
           </details>
           <ErrorLine error={sign.error} />
@@ -403,6 +404,8 @@ export function PhoneRelearn(props: { owner: Address; signer: KeyRef; back: stri
               <Qr text={request} />
             </div>
             <p class="t-muted t-small">Then sign on the phone. It shows an animated code: read it here.</p>
+            {/* where the number comes from signed updates, not the logs: on screen, not folded */}
+            {fromSigned(finding) && <ChainLines finding={finding} />}
             {/* why it signs that operation again, folded over the button */}
             <details class="disclosure" data-testid="relearn-phone-more">
               <summary class="disclosure__summary">Why it signs operation {finding.number} again</summary>
@@ -411,7 +414,6 @@ export function PhoneRelearn(props: { owner: Address; signer: KeyRef; back: stri
                   The admin app says it serves the signer its 12 words make: that is how it starts after its data was cleared, or after it was set up again from the same words. It serves your Winterlock signer again once it has signed operation{' '}
                   {finding.number} again: the move of your admin key to its key, {moveSource(finding)}. That signs nothing new.
                 </p>
-                {fromSigned(finding) && <ChainLines finding={finding} />}
               </div>
             </details>
             <button type="button" class="btn btn--secondary" data-testid="relearn-phone-refused" onClick={() => setRefused(true)}>

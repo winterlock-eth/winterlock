@@ -14,11 +14,10 @@ import type { Hex } from '../lib/db'
 import { parseAddress, refusePaymentToOwner, tokenInfo } from '../lib/flows'
 import { ERC20_ABI, parseUnits, safeTx } from '../lib/safe'
 import { AddrBlocks, Amount, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, Term, go, posterFigureClass, summaryClass, useAction } from '../ui'
-import { amountAttrs } from '../lib/amounts'
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, withoutEstimate } from '../lib/balance-changes'
 import { type Held, knownHoldings, noteTokens } from '../lib/held-tokens'
-import { Holdings, TxDetails } from './safe-shared'
+import { Holdings, PosterAmount, TxDetails } from './safe-shared'
 import { KeysNotice, NonceChoice } from './replace-cancel'
 import { type QuotedAt, proposeAt, quoteTransferAt, sendAt } from '../lib/replace'
 import { AddressBookOptions, HoldGate, RecipientAddress, RecipientNotes, TokenInstead } from './recipients'
@@ -432,7 +431,9 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
           <div class={summaryClass(true)} data-testid="review-summary">
             {/* the amount as typed, the poster figure, where its unit is known */}
             {!review.token || info ? (
-              <ReviewPoster value={review.amount} decimals={review.token ? info!.decimals : 18} unit={review.token ? info!.symbol : 'ETH'} />
+              <p class="tx-summary__poster">
+                Send <PosterAmount value={review.amount} decimals={review.token ? info!.decimals : 18} unit={review.token ? info!.symbol : 'ETH'} exact /> to
+              </p>
             ) : (
               <p>
                 Send{' '}
@@ -529,22 +530,6 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
         </Panel>
       )}
     </Screen>
-  )
-}
-
-/** The transfer's line on the review: "Send", the amount exactly as typed as the poster figure, its
- * unit at half its size, and "to", each a line (design/components.css, "A transaction's summary",
- * the poster amount); exact in its title and data-value, as Amount's. */
-function ReviewPoster(props: { value: bigint; decimals: number; unit: string }) {
-  const text = exactUnits(props.value, props.decimals)
-  return (
-    <p class="tx-summary__poster">
-      Send{' '}
-      <strong class={posterFigureClass(text)} {...amountAttrs(props.value, props.decimals, props.unit)}>
-        {text} <span class="poster__unit">{props.unit}</span>
-      </strong>{' '}
-      to
-    </p>
   )
 }
 

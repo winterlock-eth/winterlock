@@ -1,12 +1,18 @@
 // A Safe's owners and threshold (#40): the calls that change them, read back; what the owners and
 // threshold become, or why the Safe refuses (OwnerManager's checks); and what the member is told.
 
-import { type Address, type Hex, bytesToHex, concat, getAddress } from 'viem'
-import { describe, expect, it } from 'vitest'
-import { adminOwnerProxy } from '../src/lib/chain'
-import { SENTINEL, afterChange, decodeOwnerChange, ownerChangeData, prevOwnerOf } from '../src/lib/owner-calls'
+import { IDBFactory } from 'fake-indexeddb'
+import { type Address, type Hex, bytesToHex, concat, encodeFunctionData, getAddress } from 'viem'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { adminOwnerProxy, ctxFor, safeState } from '../src/lib/chain'
+import { openDb } from '../src/lib/db'
+import { OWNER_ABI, SENTINEL, afterChange, decodeOwnerChange, ownerChangeData, prevOwnerOf } from '../src/lib/owner-calls'
 import { explainOwnerChange } from '../src/lib/owners'
 import { decode, safeTx } from '../src/lib/safe'
+import { checkSafeSigners } from '../src/lib/safe-check'
+import { CHAIN, OWNER, PROPOSER, SAFE as TEAM, THIRD_OWNER, network, settings, standIns } from '../src/play/world'
+import { type Form, canReview, checkActions, formCall } from '../src/screens/owners'
+import { checkWords } from '../src/screens/safe-check'
 
 const a = (n: number) => getAddress(`0x${n.toString(16).padStart(40, '0')}`)
 const SAFE = a(0x5afe)
@@ -98,5 +104,42 @@ describe('what the member is told', () => {
     const v = await explain([A, B], 2, { kind: 'threshold', threshold: 3 })
     expect(v.fails).toMatch(/GS201/)
     expect(v.after).toBeUndefined()
+  })
+})
+
+// Nothing in this repository renders preact: the form's pure parts, as the screen calls them.
+describe('the replace form, from the Safe check’s button to the review', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('the button (safe-check-replace) opens it on the key the check names; another chosen (swap-owner); review needs the comparison', async () => {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    await settings(db, w)
+    const way = checkWords(await checkSafeSigners(CHAIN, TEAM, { db, you: OWNER }), { you: OWNER }).way!
+    // the button calls the check's act with where the change starts and the signers it may replace
+    const opened: [Form, number | undefined][] = []
+    checkActions((f, to) => opened.push([f, to])).replace(way.replace.first, way.replace.among)
+    expect(opened).toEqual([[{ kind: 'swap', owner: PROPOSER.address, among: [PROPOSER.address, THIRD_OWNER] }, undefined]])
+    // the select: the third owner instead
+    const [[opens]] = opened
+    if (opens.kind !== 'swap') throw new Error('not the replace form')
+    const form: Form = { ...opens, owner: THIRD_OWNER }
+    const NEW = a(0xe5)
+    // owner-review: only once the new signer's address is given and compared (owner-compared)
+    expect(canReview(form, null, false, 2, 2)).toBe(false)
+    expect(canReview(form, NEW, false, 2, 2)).toBe(false)
+    expect(canReview(form, NEW, true, 2, 2)).toBe(true)
+    const ctx = await ctxFor(db, CHAIN)
+    const st = await safeState(ctx, TEAM)
+    const data = formCall(st.owners, form, NEW, st.threshold)
+    expect(data).toBe(encodeFunctionData({ abi: OWNER_ABI, functionName: 'swapOwner', args: [PROPOSER.address, THIRD_OWNER, NEW] }))
+    expect(data.slice(0, 10)).toBe('0xe318b52b')
+    // the review: the change read back from the call, and the signers after it
+    const change = decodeOwnerChange(data)!
+    expect(change).toEqual({ kind: 'swap', prevOwner: PROPOSER.address, oldOwner: THIRD_OWNER, newOwner: NEW })
+    const view = await explainOwnerChange(ctx, w.core, TEAM, st, change, OWNER)
+    expect(view.fails).toBeUndefined()
+    expect(view.after).toEqual({ owners: [OWNER, PROPOSER.address, NEW], threshold: 2 })
   })
 })

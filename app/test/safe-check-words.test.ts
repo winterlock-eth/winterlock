@@ -9,6 +9,7 @@ import { joinState } from '../src/lib/admin-join'
 import { ctxFor } from '../src/lib/chain'
 import { getAdminDevice, openDb } from '../src/lib/db'
 import { type SafeSigners, SafeCheckError, type Signer, checkSafeSigners } from '../src/lib/safe-check'
+import { SAFE_141 } from '../src/lib/solo'
 import { STATES } from '../src/play/states'
 import { CHAIN, OWNER, PROPOSER, SAFE as TEAM, THIRD_OWNER, network, settings, standIns } from '../src/play/world'
 import { type CheckWords, TEXTS, checkWords, failureWords } from '../src/screens/safe-check'
@@ -23,7 +24,7 @@ const K1 = at(0xb1)
 const K2 = at(0xb2)
 const K3 = at(0xb3)
 
-const winterlock = (address: Address): Signer => ({ address, kind: 'winterlock', quantumSafe: true })
+const winterlock = (address: Address): Signer => ({ address, kind: 'winterlock', quantumSafe: true, toCreate: false })
 const key = (address: Address, signed: Extract<Signer, { kind: 'key' }>['signed'], extra: { delegated?: boolean; published?: boolean } = {}): Signer => ({
   address,
   kind: 'key',
@@ -69,11 +70,11 @@ describe('the play page’s team Safe', () => {
     expect(words.signers.map((s) => [s.you, s.state, s.line.text])).toEqual([
       [true, 'protected', 'Winterlock signer'],
       [false, 'danger', 'Ordinary key · has signed before'],
-      [false, 'pending', 'Ordinary key · not known to have signed'],
+      [false, 'pending', 'Key, or a signer not created yet · not known to have signed'],
     ])
     expect(words.signers[1].line.tip).toBe('It has sent 4 transactions on Sepolia, so its public key is known.')
     expect(words.signers[2].line.tip).toBe(
-      'No transaction by it on Sepolia, and no signature at Safe’s Transaction Service for this Safe. That isn’t “never signed”: it may have signed on another network, for another Safe, or off chain, as a sign-in or a permit, which leaves no trace.',
+      'No code on Sepolia: an ordinary key, or a Winterlock signer not created here yet. No transaction by it on Sepolia, and no signature at Safe’s Transaction Service for this Safe. That isn’t “never signed”: it may have signed on another network, for another Safe, or off chain, as a sign-in or a permit, which leaves no trace.',
     )
     expect(words.verdict).toEqual({
       kind: 'not-protected',
@@ -122,13 +123,13 @@ describe('the verdict', () => {
   it('not protected, 1 of 1, an ordinary key: replacing it is the only way', () => {
     const w = checkWords(answer({ threshold: 1, signers: [key(K1, notKnown)], serviceHistory: { state: 'read', complete: true }, wayForward: { replace: { count: 1, candidates: [K1], choice: [K1] }, raiseThreshold: null } }))
     expect(w.verdict.tip).toMatch(/^Its one signer isn’t designed to resist quantum computers\. Its signatures rest on an elliptic curve:/)
-    expect(w.way).toEqual({ replace: { text: `Replace ${short(K1)} with a Winterlock signer`, key: K1, tip: TEXTS.replaceTip, first: K1, among: [K1] }, raise: null })
+    expect(w.way).toEqual({ replace: { text: `Replace ${short(K1)} with a Winterlock signer`, key: K1, keys: true, tip: TEXTS.replaceTip, first: K1, among: [K1] }, raise: null })
     keepsTheRules(w)
   })
 
   it('not protected, no clear choice: a key, unnamed; two to replace: their number', () => {
     const both = checkWords(answer({ signers: [key(K1, sent(2)), key(K2, sent(1)), winterlock(W1)], wayForward: { replace: { count: 1, candidates: [K1, K2], choice: null }, raiseThreshold: { to: 3 } } }))
-    expect(both.way?.replace).toMatchObject({ text: 'Replace a key with a Winterlock signer', key: null, first: K1, among: [K1, K2] })
+    expect(both.way?.replace).toMatchObject({ text: 'Replace a key with a Winterlock signer', key: null, keys: true, first: K1, among: [K1, K2] })
     const two = checkWords(
       answer({ threshold: 2, signers: [key(K1, sent(2)), key(K2, sent(1)), key(K3, sent(1))], wayForward: { replace: { count: 2, candidates: [K1, K2, K3], choice: null }, raiseThreshold: null } }),
     )
@@ -189,9 +190,9 @@ describe('a signer’s line', () => {
   it('not known to have signed, with Safe’s service read only in part: not found in the part read', () => {
     const w = checkWords(answer({ signers: [key(K1, notKnown)], serviceHistory: { state: 'read', complete: false } }))
     expect(w.signers[0].state).toBe('pending')
-    expect(w.signers[0].line.text).toBe('Ordinary key · not known to have signed')
+    expect(w.signers[0].line.text).toBe('Key, or a signer not created yet · not known to have signed')
     expect(w.signers[0].line.tip).toBe(
-      'No transaction by it on Sepolia, and no signature in the part of this Safe’s history at Safe’s Transaction Service that was read: the service holds more. That isn’t “never signed”: it may have signed on another network, for another Safe, or off chain, as a sign-in or a permit, which leaves no trace.',
+      'No code on Sepolia: an ordinary key, or a Winterlock signer not created here yet. No transaction by it on Sepolia, and no signature in the part of this Safe’s history at Safe’s Transaction Service that was read: the service holds more. That isn’t “never signed”: it may have signed on another network, for another Safe, or off chain, as a sign-in or a permit, which leaves no trace.',
     )
     keepsTheRules(w)
   })
@@ -199,15 +200,15 @@ describe('a signer’s line', () => {
   it('Safe’s service not read: “not checked”, never “not known”, for each reason', () => {
     const tips = (['off', 'not-indexed', 'rate-limited', 'failed'] as const).map((why) => {
       const w = checkWords(answer({ signers: [key(K1, notRead)], serviceHistory: { state: 'not-read', why } }))
-      expect(w.signers[0]).toMatchObject({ state: 'unknown', line: { text: 'Ordinary key · signatures not checked' } })
+      expect(w.signers[0]).toMatchObject({ state: 'unknown', line: { text: 'Key, or a signer not created yet · signatures not checked' } })
       expect(w.signers[0].line.text + w.signers[0].line.tip).not.toMatch(/not known/)
       return w.signers[0].line.tip
     })
     expect(tips).toEqual([
-      'It has sent no transaction on Sepolia. Safe’s Transaction Service is switched off in Settings, so its signatures there weren’t checked.',
-      'It has sent no transaction on Sepolia. Safe’s Transaction Service has no record of this Safe yet, so its signatures there weren’t checked.',
-      'It has sent no transaction on Sepolia. Safe’s Transaction Service turned down more requests for now, so its signatures there weren’t checked. Check again in a minute.',
-      'It has sent no transaction on Sepolia. Safe’s Transaction Service didn’t answer, so its signatures there weren’t checked.',
+      'No code on Sepolia: an ordinary key, or a Winterlock signer not created here yet. It has sent no transaction on Sepolia. Safe’s Transaction Service is switched off in Settings, so its signatures there weren’t checked.',
+      'No code on Sepolia: an ordinary key, or a Winterlock signer not created here yet. It has sent no transaction on Sepolia. Safe’s Transaction Service has no record of this Safe yet, so its signatures there weren’t checked.',
+      'No code on Sepolia: an ordinary key, or a Winterlock signer not created here yet. It has sent no transaction on Sepolia. Safe’s Transaction Service turned down more requests for now, so its signatures there weren’t checked. Check again in a minute.',
+      'No code on Sepolia: an ordinary key, or a Winterlock signer not created here yet. It has sent no transaction on Sepolia. Safe’s Transaction Service didn’t answer, so its signatures there weren’t checked.',
     ])
   })
 
@@ -216,9 +217,10 @@ describe('a signer’s line', () => {
       answer({
         signers: [
           { address: at(0xd1), kind: 'passkey', quantumSafe: false },
-          { address: at(0xd2), kind: 'safe', quantumSafe: true },
-          { address: at(0xd3), kind: 'safe', quantumSafe: false },
-          { address: at(0xd4), kind: 'safe', quantumSafe: null },
+          { address: at(0xd2), kind: 'safe', quantumSafe: true, class: 'hash-based' },
+          { address: at(0xd3), kind: 'safe', quantumSafe: false, class: 'not-known' },
+          { address: at(0xd7), kind: 'safe', quantumSafe: false, class: 'exposed' },
+          { address: at(0xd4), kind: 'safe', quantumSafe: null, class: 'unknown' },
           { address: at(0xd5), kind: 'contract', quantumSafe: null },
           { address: at(0xd6), kind: 'unknown', quantumSafe: null },
         ],
@@ -228,12 +230,97 @@ describe('a signer’s line', () => {
       ['danger', 'Passkey'],
       ['protected', 'Another Safe · protected'],
       ['pending', 'Another Safe · not protected yet'],
+      // its own keys known to have signed can sign for it: danger, as a key that has signed
+      ['danger', 'Another Safe · its keys have signed'],
       ['unknown', 'Another Safe · can’t tell'],
       ['unknown', 'Contract · can’t tell how it signs'],
       ['unknown', 'Signer · not checked'],
     ])
     expect(w.signers.every((s) => s.line.tip)).toBe(true)
     keepsTheRules(w)
+  })
+})
+
+describe('your own Winterlock signer, and other signers without code', () => {
+  it('yours, not created on this chain yet: “You · Winterlock signer · created when you join”, and the verdict counts it', () => {
+    const w = checkWords(answer({ signers: [key(K1, sent(3)), { address: W1, kind: 'winterlock', quantumSafe: true, toCreate: true }], verdict: { kind: 'protected' } }), { you: W1 })
+    expect(w.signers[1]).toEqual({
+      address: W1,
+      you: true,
+      state: 'protected',
+      line: { text: 'Winterlock signer · created when you join', tip: 'It isn’t on Sepolia yet: it is created when you join this Safe. It signs with hash-based keys, designed to resist quantum computers.' },
+    })
+    expect(w.verdict.title).toBe('A Winterlock signer must sign')
+    expect(w.verdict.tip).toMatch(/^All 2 of its signers must sign, and at least one is a Winterlock signer/)
+    expect(w.way).toBeNull()
+    keepsTheRules(w)
+  })
+
+  it('read through the check: a 2 of 2 of a key that has signed and yours, not created yet, is protected once you join', async () => {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    await settings(db, w)
+    // your signer's address on a chain where it has no code yet
+    const you = at(0x7e5)
+    const safe = w.chain.addSafe({ owners: [PROPOSER.address, you], threshold: 2 }).address
+    w.chain.setStorage(safe, 0n, SAFE_141.singletonL2)
+    const words = checkWords(await checkSafeSigners(CHAIN, safe, { db, you }), { you })
+    expect(words.signers.map((s) => [s.you, s.state, s.line.text])).toEqual([
+      [false, 'danger', 'Ordinary key · has signed before'],
+      [true, 'protected', 'Winterlock signer · created when you join'],
+    ])
+    expect(words.verdict).toMatchObject({ kind: 'protected', title: 'A Winterlock signer must sign' })
+    expect(words.way).toBeNull()
+    // read without knowing it is yours, the same address is a key, and the Safe not protected yet
+    expect(checkWords(await checkSafeSigners(CHAIN, safe, { db })).verdict.title).toBe('Not quantum-protected yet')
+  })
+
+  it('another signer without code: never flatly an ordinary key; its tip says it may be a Winterlock signer not created here yet', () => {
+    const w = checkWords(answer({ signers: [winterlock(W1), key(K1, notKnown), key(K2, notRead)], serviceHistory: { state: 'read', complete: true } }), { you: W1 })
+    for (const s of w.signers.slice(1)) {
+      expect(s.line.text).toMatch(/^Key, or a signer not created yet · /)
+      expect(s.line.text).not.toMatch(/Ordinary key/)
+      expect(s.line.tip).toMatch(/^No code on Sepolia: an ordinary key, or a Winterlock signer not created here yet\. /)
+    }
+    keepsTheRules(w)
+  })
+})
+
+describe('a signer the check can’t tell', () => {
+  it('a Winterlock signer or a hash-based signer the library classes unknown: never protected, “can’t tell how it signs”', () => {
+    const w = checkWords(
+      answer({
+        signers: [
+          { address: W1, kind: 'winterlock', quantumSafe: null, toCreate: false },
+          { address: W2, kind: 'hash-based', quantumSafe: null },
+          { address: at(0xd8), kind: 'passkey', quantumSafe: null },
+        ],
+        verdict: { kind: 'cannot-tell', reasons: ['unknown-owners'] },
+      }),
+    )
+    expect(w.signers.map((s) => [s.state, s.line.text])).toEqual([
+      ['unknown', 'Winterlock signer · can’t tell how it signs'],
+      ['unknown', 'Signer of another make · can’t tell how it signs'],
+      // Safe's shared passkey signer with no key set up, worded as the library words it
+      ['unknown', 'Passkey · no key set up'],
+    ])
+    expect(w.signers[2].line.tip).toBe('A shared passkey signer with no key set up for this Safe: it can’t sign until one is.')
+    expect(w.signers.every((s) => s.state !== 'protected')).toBe(true)
+    keepsTheRules(w)
+  })
+
+  it('a way forward that may replace one: “a signer”, never “a key”', () => {
+    const c = at(0xc1)
+    const signers: Signer[] = [{ address: c, kind: 'contract', quantumSafe: null }, key(K1, sent(1)), key(K2, sent(1))]
+    const one = checkWords(answer({ signers, wayForward: { replace: { count: 1, candidates: [K1, K2, c], choice: null }, raiseThreshold: { to: 3 } } }))
+    expect(one.way?.replace).toMatchObject({ text: 'Replace a signer with a Winterlock signer', key: null, keys: false, first: K1 })
+    const two = checkWords(answer({ threshold: 1, signers, wayForward: { replace: { count: 2, candidates: [K1, K2, c], choice: null }, raiseThreshold: null } }))
+    expect(two.way?.replace.text).toBe('Replace 2 signers with Winterlock signers')
+    // the choice made: the words follow it
+    const named = checkWords(answer({ signers, wayForward: { replace: { count: 2, candidates: [K1, K2, c], choice: [K1, K2] }, raiseThreshold: null } }))
+    expect(named.way?.replace).toMatchObject({ text: 'Replace 2 keys with Winterlock signers', keys: true })
+    for (const w of [one, two, named]) keepsTheRules(w)
   })
 })
 

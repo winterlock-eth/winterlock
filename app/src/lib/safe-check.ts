@@ -18,16 +18,34 @@
 // again, so the library reads at the latest block (lag 0). Safe's service is asked only where a
 // key has sent no transaction, only while it is switched on (services.ts), and is asked again
 // before each request.
+//
+// The member's own Winterlock signer is created on a chain when they first join a Safe there
+// (admin.tsx); until then its address has no code, and the library reads it as a key. The check
+// counts it as the Winterlock signer it will be, hash-based as this app sets it up, before the
+// verdict and the way forward are worked out from the classes.
 
-import { type Address, type PublicClient, createPublicClient, custom } from 'viem'
-import { type CannotTellReason, type Change, CheckError, type Limit, type OwnerClass, type OwnerReport, type SafeReport, checkSafe, chainById as checkedChain, exposingCount } from '../../../exposure/src/lib'
+import { type Address, type PublicClient, createPublicClient, custom, isAddressEqual } from 'viem'
+import {
+  type CannotTellReason,
+  type Change,
+  CheckError,
+  type Limit,
+  type OwnerClass,
+  type OwnerReport,
+  type SafeReport,
+  changesFor,
+  checkSafe,
+  chainById as checkedChain,
+  exposingCount,
+  verdictOf as verdictOfClasses,
+} from '../../../exposure/src/lib'
 import { monotonicClient, rpcUrlFor } from './chain'
 import { CHAINS, chainOn } from './chains'
 import { type RpcReason, reverted, rpcReason } from './rpc-errors'
 import { SAFE_SERVICE_ID, needService, serviceOn } from './services'
 
 /** What a signer is:
- * - winterlock: a Winterlock signer (AdminOwner);
+ * - winterlock: a Winterlock signer (AdminOwner), or the member's own before it is created;
  * - key: an ordinary key (ECDSA), with or without an EIP-7702 delegation;
  * - passkey: Safe's passkey signer (P-256);
  * - hash-based: a hash-based signer of another make (SPHINCs-'s standard owner);
@@ -47,7 +65,8 @@ export type Signed = { state: 'sent'; transactions: number } | { state: 'at-serv
 
 /** A signer of the Safe. `quantumSafe`: true when it signs with hash-based keys only (for a Safe:
  * when that Safe is protected), false when its signatures rest on an elliptic curve (for a Safe:
- * when its own such signers can reach its threshold), null when the check can't tell. */
+ * when its own such signers can reach its threshold), null when the check can't tell (a verifier
+ * it doesn't know; for a passkey, Safe's shared passkey signer with no key set up for this Safe). */
 export type Signer =
   | {
       address: Address
@@ -59,7 +78,23 @@ export type Signer =
       /** its private key is published (a development key): anyone can sign with it */
       published: boolean
     }
-  | { address: Address; kind: Exclude<SignerKind, 'key'>; quantumSafe: boolean | null }
+  | {
+      address: Address
+      kind: 'winterlock'
+      quantumSafe: boolean | null
+      /** the member's own Winterlock signer, with no code on this chain yet: created when they join */
+      toCreate: boolean
+    }
+  | {
+      address: Address
+      kind: 'safe'
+      quantumSafe: boolean | null
+      /** the library's class of it, from its own verdict: exposed when its signers known to have
+       * signed can reach its threshold, not-known when its other signers that aren't quantum-safe
+       * can */
+      class: OwnerClass
+    }
+  | { address: Address; kind: Exclude<SignerKind, 'key' | 'winterlock' | 'safe'>; quantumSafe: boolean | null }
 
 /** - protected: the signers that aren't quantum-safe can't reach the threshold together;
  * - not-protected: they can, without a Winterlock signer ("not quantum-protected yet");
@@ -126,9 +161,10 @@ export class SafeCheckError extends Error {
   }
 }
 
-/** Reads the Safe `safe` on chain `chain` and its signers. Throws SafeCheckError. */
-export async function checkSafeSigners(chain: number, safe: Address, deps: { db: IDBDatabase }): Promise<SafeSigners> {
-  const { db } = deps
+/** Reads the Safe `safe` on chain `chain` and its signers. `you`: the member's own Winterlock
+ * signer, counted as one where it has no code yet. Throws SafeCheckError. */
+export async function checkSafeSigners(chain: number, safe: Address, deps: { db: IDBDatabase; you?: Address }): Promise<SafeSigners> {
+  const { db, you } = deps
   // the networks both lists have: the app's, on in this build, and the check's
   const config = CHAINS.find((c) => c.id === chain)
   if (!config || !chainOn(config) || !checkedChain(chain)) throw new SafeCheckError('unsupported-network')
@@ -163,24 +199,39 @@ export async function checkSafeSigners(chain: number, safe: Address, deps: { db:
     if (e instanceof CheckError) throw new SafeCheckError(e.code, e.code === 'rpc' ? (failure === undefined ? 'other' : rpcReason(failure)) : undefined)
     throw e
   }
+  report = withYours(report, you)
   return {
     chain,
     safe: report.address,
     block: report.block,
     threshold: report.threshold,
-    signers: report.owners.map(signerOf),
+    signers: report.owners.map((o) => signerOf(o, you)),
     verdict: verdictOf(report),
     wayForward: wayForwardOf(report),
-    serviceHistory: historyOf(report, asked),
+    serviceHistory: historyOf(report, asked, you),
     modules: report.modules.length,
   }
 }
 
+/** `o` is the member's own Winterlock signer, read as a key: its address has no code yet. */
+const toCreate = (o: OwnerReport, you: Address | undefined) => !!you && o.facts.kind === 'key' && isAddressEqual(o.address, you)
+
+/** The report with the member's own Winterlock signer, where it has no code yet, in the class it
+ * will have once created (hash-based: this app sets its keys up so), and the verdict and the
+ * changes worked out again from the classes, as the library works them out. */
+function withYours(r: SafeReport, you: Address | undefined): SafeReport {
+  if (!r.owners.some((o) => toCreate(o, you))) return r
+  const owners = r.owners.map((o): OwnerReport => (toCreate(o, you) ? { ...o, class: 'hash-based' } : o))
+  const verdict = verdictOfClasses({ threshold: r.threshold, classes: owners.map((o) => o.class), modules: r.modules.length, official: r.official.proxy && r.official.singleton })
+  return { ...r, owners, verdict, changes: changesFor(verdict) }
+}
+
 const quantumSafe = (c: OwnerClass): boolean | null => (c === 'hash-based' ? true : c === 'unknown' ? null : false)
 
-function signerOf(o: OwnerReport): Signer {
+function signerOf(o: OwnerReport, you: Address | undefined): Signer {
   const { address, facts: f } = o
-  const other = (kind: Exclude<SignerKind, 'key'>): Signer => ({ address, kind, quantumSafe: quantumSafe(o.class) })
+  const other = (kind: Exclude<SignerKind, 'key' | 'winterlock' | 'safe'>): Signer => ({ address, kind, quantumSafe: quantumSafe(o.class) })
+  if (toCreate(o, you)) return { address, kind: 'winterlock', quantumSafe: true, toCreate: true }
   switch (f.kind) {
     case 'key':
     case 'delegated-key': {
@@ -192,7 +243,7 @@ function signerOf(o: OwnerReport): Signer {
       return { address, kind: 'key', quantumSafe: false, signed, delegated: f.kind === 'delegated-key', published: !!f.published }
     }
     case 'admin':
-      return other('winterlock')
+      return { address, kind: 'winterlock', quantumSafe: quantumSafe(o.class), toCreate: false }
     case 'standard':
       return other('hash-based')
     case 'passkey':
@@ -201,7 +252,7 @@ function signerOf(o: OwnerReport): Signer {
     case 'safe':
     case 'cycle':
     case 'not-read':
-      return other('safe')
+      return { address, kind: 'safe', quantumSafe: quantumSafe(o.class), class: o.class }
     case 'contract':
       return other('contract')
     case 'unread':
@@ -241,9 +292,10 @@ function wayForwardOf(r: SafeReport): WayForward | null {
 
 const limitOf = <T extends Limit['type']>(r: SafeReport, type: T) => r.limits.find((l): l is Extract<Limit, { type: T }> => l.type === type)
 
-function historyOf(r: SafeReport, asked: boolean): ServiceHistory {
-  // the keys whose signing only the service can show, as the library decides to ask it
-  const keys = r.owners.flatMap((o) => (o.facts.kind === 'key' && o.facts.nonce === 0 ? [o.facts] : []))
+function historyOf(r: SafeReport, asked: boolean, you: Address | undefined): ServiceHistory {
+  // the keys whose signing only the service can show, as the library decides to ask it; the
+  // member's own Winterlock signer, not created yet, isn't one
+  const keys = r.owners.flatMap((o) => (o.facts.kind === 'key' && o.facts.nonce === 0 && !toCreate(o, you) ? [o.facts] : []))
   if (keys.length === 0) return { state: 'not-needed' }
   if (!asked) return { state: 'not-read', why: 'off' }
   const unavailable = limitOf(r, 'service-unavailable')

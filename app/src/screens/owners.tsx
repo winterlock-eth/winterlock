@@ -15,11 +15,12 @@ import { isSoloSafe } from '../lib/solo'
 import { parseAddress } from '../lib/flows'
 import { type OwnerChange, decodeOwnerChange, ownerChangeData } from '../lib/owner-calls'
 import { type OwnerChangeView, type OwnerKind, explainOwnerChange, kindText, ownerKinds } from '../lib/owners'
+import { shortAddress } from '../lib/wallet-view'
 import { ErrorLine, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { LastKeyGate } from './last-key'
 import { Describe, TxDetails, useChainOffer } from './safe-shared'
 import { SentResult } from './send'
-import { SafeCheck } from './safe-check'
+import { type CheckActions, SafeCheck } from './safe-check'
 import { OwnerAddress } from './setup'
 
 /** A change's owners and threshold after it, what each owner is, and what to look out for. */
@@ -82,7 +83,29 @@ export function OwnerChangeChecks(props: { chain: number; safe: Address; change:
 }
 
 /** `swap`: replacing `owner`, one of `among`, with another signer, as the Safe check asks. */
-type Form = { kind: 'add' } | { kind: 'remove'; owner: Address } | { kind: 'swap'; owner: Address; among: Address[] } | { kind: 'threshold' }
+export type Form = { kind: 'add' } | { kind: 'remove'; owner: Address } | { kind: 'swap'; owner: Address; among: Address[] } | { kind: 'threshold' }
+
+/** The Safe check's way forward as the forms it opens here: replacing a signer, raising the
+ * threshold (`to`, the threshold the form starts at). */
+export const checkActions = (open: (f: Form, to?: number) => void): CheckActions => ({ replace: (owner, among) => open({ kind: 'swap', owner, among }), raise: (to) => open({ kind: 'threshold' }, to) })
+
+/** The call a filled form makes: `owners` the Safe's, `parsed` the new signer's address where the
+ * form asks for one. */
+export function formCall(owners: Address[], f: Form, parsed: Address | null, threshold: number): Hex {
+  if (f.kind === 'add' || f.kind === 'swap') {
+    if (!parsed) throw new Error('That isn’t an address.')
+    return f.kind === 'add' ? ownerChangeData(owners, { kind: 'add', owner: parsed, threshold }) : ownerChangeData(owners, { kind: 'swap', oldOwner: f.owner, newOwner: parsed })
+  }
+  if (f.kind === 'remove') return ownerChangeData(owners, { kind: 'remove', owner: f.owner, threshold })
+  return ownerChangeData(owners, { kind: 'threshold', threshold })
+}
+
+/** Whether the form goes on to its review: a new signer's address given and compared, read back
+ * by the new signer; a threshold that changes. `current`: the Safe's threshold. */
+export function canReview(f: Form, parsed: Address | null, compared: boolean, threshold: number, current: number): boolean {
+  if (f.kind === 'add' || f.kind === 'swap') return !!parsed && compared
+  return f.kind !== 'threshold' || threshold !== current
+}
 
 export function OwnersScreen(props: { chain: number; safe: Address }) {
   const app = useApp()
@@ -148,13 +171,7 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
     act.setError(null)
     const f = form!
     await act.run(async (step) => {
-      const owners = st!.owners
-      let data: Hex
-      if (f.kind === 'add' || f.kind === 'swap') {
-        if (!parsed) throw new Error('That isn’t an address.')
-        data = f.kind === 'add' ? ownerChangeData(owners, { kind: 'add', owner: parsed, threshold }) : ownerChangeData(owners, { kind: 'swap', oldOwner: f.owner, newOwner: parsed })
-      } else if (f.kind === 'remove') data = ownerChangeData(owners, { kind: 'remove', owner: f.owner, threshold })
-      else data = ownerChangeData(owners, { kind: 'threshold', threshold })
+      const data = formCall(st!.owners, f, parsed, threshold)
       const change = decodeOwnerChange(data)!
       step('Checking the change against the chain')
       const ctx = await ctxFor(app.env.db, props.chain)
@@ -225,7 +242,7 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
           chain={props.chain}
           safe={props.safe}
           you={me}
-          act={canSign ? { replace: (owner, among) => open({ kind: 'swap', owner, among }), raise: (to) => open({ kind: 'threshold' }, to) } : undefined}
+          act={canSign ? checkActions(open) : undefined}
         />
       )}
       {st && kinds && !av?.toCreate && !review && (
@@ -271,16 +288,20 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
         <form class="panel" onSubmit={toReview} data-testid="owner-form">
           {form.kind === 'swap' &&
             (form.among.length > 1 ? (
-              <label>
-                The signer to replace
-                <select class="input" data-testid="swap-owner" value={form.owner} onChange={(e) => setForm({ ...form, owner: (e.target as HTMLSelectElement).value as Address })}>
-                  {form.among.map((o) => (
-                    <option key={o} value={o}>
-                      {`${o.slice(0, 8)}…${o.slice(-6)}`}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <>
+                <label>
+                  The signer to replace
+                  <select class="input" data-testid="swap-owner" value={form.owner} onChange={(e) => setForm({ ...form, owner: (e.target as HTMLSelectElement).value as Address })}>
+                    {form.among.map((o) => (
+                      <option key={o} value={o}>
+                        {shortAddress(o)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {/* the chosen signer whole, as with one to choose from */}
+                <OwnerAddress address={form.owner} testid="swap-owner-address" />
+              </>
             ) : (
               <>
                 <p>Replace this signer:</p>
@@ -330,7 +351,7 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
               <button class="btn btn--primary"
                 type="submit"
                 data-testid="owner-review"
-                disabled={((form.kind === 'add' || form.kind === 'swap') && (!parsed || !compared)) || (form.kind === 'threshold' && threshold === st.threshold)}
+                disabled={!canReview(form, parsed, compared, threshold, st.threshold)}
               >
                 Review
               </button>

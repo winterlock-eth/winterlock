@@ -12,7 +12,7 @@
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import { type Address, getAddress, isAddress } from 'viem'
+import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { type JoinState, addSafe, askToJoin, joinState, setupUnderWay } from '../lib/admin-join'
 import { ctxFor } from '../lib/chain'
@@ -62,10 +62,13 @@ const TEXTS = {
   addsTip: (safeApp: boolean) =>
     `In their wallet, one of the Safe’s signers adds this address as a signer${safeApp ? ' (in Safe{Wallet}: Settings, then Setup, then Add new signer)' : ''}, and as many signers as the Safe needs sign that.`,
   /** the same where the Safe check finds the Safe not quantum-protected (#136): its signers replace
-   * a key with this address, the one the check names, as the check's way forward says */
-  replacesLine: { before: 'One of the Safe’s signers replaces', key: 'a key', after: 'with this address' },
-  replacesTip: (safeApp: boolean) =>
-    `In their wallet, one of the Safe’s signers replaces that key with this address${safeApp ? ' (in Safe{Wallet}: Settings, then Setup)' : ''}, and as many signers as the Safe needs sign that. Added beside the keys it has, with the threshold as it is, your Winterlock signer protects nothing: they could still sign without it.`,
+   * a key with this address, the one the check names, as the check's way forward says; "a signer"
+   * where one it may replace isn't a key */
+  replacesLine: { before: 'One of the Safe’s signers replaces', key: 'a key', signer: 'a signer', after: 'with this address' },
+  replacesTip: (safeApp: boolean, keys: boolean) =>
+    `In their wallet, one of the Safe’s signers replaces that ${keys ? 'key' : 'signer'} with this address${safeApp ? ' (in Safe{Wallet}: Settings, then Setup)' : ''}, and as many signers as the Safe needs sign that. Added beside the ${keys ? 'keys' : 'signers'} it has, with the threshold as it is, your Winterlock signer protects nothing: they could still sign without it.`,
+  /** the ready panel's line while the check's rows don't show "You": its result not read, or none */
+  listed: 'Your Winterlock signer is a signer of this Safe.',
   compare: 'Compare the first and last 8 characters',
   compareWith: 'with the ones you wrote down.',
   looksAgain: 'This page looks again every 15 seconds.',
@@ -197,11 +200,18 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
   // rather than add one (#136). Taken from the check's own result (its onRead), so the chain and
   // Safe's service are read once; while it reads, or where the check can't answer, adding stays the
   // ask.
-  const [replace, setReplace] = useState<{ key: Address | null } | null>(null)
-  useEffect(() => setReplace(null), [safe])
+  const [replace, setReplace] = useState<{ key: Address | null; keys: boolean } | null>(null)
+  // whether the check's rows show the member's signer as "You"; until they do, the ready panel says
+  // the Safe lists it
+  const [youShown, setYouShown] = useState(false)
+  useEffect(() => {
+    setReplace(null)
+    setYouShown(false)
+  }, [safe])
   function onCheck(r: SafeSigners) {
     const way = checkWords(r).way
-    setReplace(r.verdict.kind === 'not-protected' && way ? { key: way.replace.key } : null)
+    setReplace(r.verdict.kind === 'not-protected' && way ? { key: way.replace.key, keys: way.replace.keys } : null)
+    setYouShown(r.signers.some((s) => isAddressEqual(s.address, getAddress(dev.owner))))
   }
 
   // where the join is, for the title: joining once the relayer has it, joined once the chain says so
@@ -257,8 +267,9 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
         </button>
       )}
       {safe && !state && !readError && <p class="t-muted">Reading {it}…</p>}
-      {/* before joining a team's Safe: whether its signers are quantum-protected */}
-      {safe && !readError && !wallet && (state?.kind === 'not-listed' || state?.kind === 'ready') && <SafeCheck chain={chain.id} safe={safe} you={getAddress(dev.owner)} onRead={onCheck} />}
+      {/* before joining a team's Safe: whether its signers are quantum-protected; read again once
+          the Safe lists the member's signer */}
+      {safe && !readError && !wallet && (state?.kind === 'not-listed' || state?.kind === 'ready') && <SafeCheck key={state.kind} chain={chain.id} safe={safe} you={getAddress(dev.owner)} onRead={onCheck} />}
       {safe && state && (
         <div data-testid="join-state" data-state={state.kind === 'setup' ? `setup-${state.setup.status}` : state.kind}>
           {state.kind === 'not-listed' && (
@@ -266,8 +277,8 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
               <OwnerAddress address={dev.owner} />
               <p data-testid="join-ask-signers" data-ask={replace ? 'replace' : 'add'}>
                 {replace ? (
-                  <Term tip={TEXTS.replacesTip(!!chain.safeApp)}>
-                    {TEXTS.replacesLine.before} {replace.key ? <ShortAddr value={replace.key} /> : TEXTS.replacesLine.key} {TEXTS.replacesLine.after}
+                  <Term tip={TEXTS.replacesTip(!!chain.safeApp, replace.keys)}>
+                    {TEXTS.replacesLine.before} {replace.key ? <ShortAddr value={replace.key} /> : replace.keys ? TEXTS.replacesLine.key : TEXTS.replacesLine.signer} {TEXTS.replacesLine.after}
                   </Term>
                 ) : (
                   <Term tip={TEXTS.addsTip(!!chain.safeApp)}>{TEXTS.addsLine}</Term>
@@ -287,9 +298,11 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
               </p>
             </Panel>
           )}
-          {/* no title: the check's "You" row, or the screen's title for your wallet, says it */}
+          {/* no title: the check's "You" row says it, or this line until the check shows one; for
+              your wallet, the screen's title */}
           {state.kind === 'ready' && (
             <Panel>
+              {!wallet && !youShown && <p data-testid="join-listed">{TEXTS.listed}</p>}
               <p class="t-muted t-small" data-testid="join-cost" data-balance={balance?.toString()}>
                 {offer?.freeSetups ? (
                   <>

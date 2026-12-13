@@ -17,15 +17,17 @@ import { useApp } from '../app'
 import { CHAINS } from '../lib/chains'
 import { TEXTS as RPC_TEXTS } from '../lib/rpc-errors'
 import { type SafeSigners, SafeCheckError, type ServiceHistory, type Signer, type Verdict, checkSafeSigners } from '../lib/safe-check'
+import { shortAddress } from '../lib/wallet-view'
 import { Glyph, ShortAddr, Term } from '../ui'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-/** An address as ShortAddr shows it, for the words' plain text. */
-const short = (a: Address) => `${a.slice(0, 8)}…${a.slice(-6)}`
 const chainName = (id: number) => CHAINS.find((c) => c.id === id)?.name ?? `chain ${id}`
 
 /** Never "never signed": the end of the tip of a key with no signature found. */
 const OFF_CHAIN = 'That isn’t “never signed”: it may have signed on another network, for another Safe, or off chain, as a sign-in or a permit, which leaves no trace.'
+/** The start of the tip of a key with no transaction: an address with no code may be a Winterlock
+ * signer not created on this chain yet, as Signers and threshold says too (lib/owners.ts). */
+const noCode = (chain: string) => `No code on ${chain}: an ordinary key, or a Winterlock signer not created here yet.`
 /** What the protected verdict covers, and no more. */
 const SCOPE = 'The check covers who can sign for this Safe, nothing more.'
 
@@ -36,18 +38,25 @@ export const TEXTS = {
   you: 'You',
   /** a signer's short line, and its tip */
   winterlock: { text: 'Winterlock signer', tip: 'It signs with hash-based keys, designed to resist quantum computers.' },
+  /** the member's own, with no code on this chain yet */
+  toCreate: (chain: string) => ({ text: 'Winterlock signer · created when you join', tip: `It isn’t on ${chain} yet: it is created when you join this Safe. It signs with hash-based keys, designed to resist quantum computers.` }),
+  /** a Winterlock signer with a verifier the check doesn't know */
+  winterlockUnknown: { text: 'Winterlock signer · can’t tell how it signs', tip: 'A verifier it names isn’t one the check knows, so the check can’t tell how it signs.' },
   hashBased: { text: 'Hash-based signer', tip: 'A signer of another make that signs with a hash-based key, designed to resist quantum computers.' },
+  /** a signer of another make whose verifier the check doesn't know, or with a frame module */
+  hashBasedUnknown: { text: 'Signer of another make · can’t tell how it signs', tip: 'Its verifier isn’t one the check knows, or a frame module can also sign for it, so the check can’t tell how it signs.' },
   signed: 'Ordinary key · has signed before',
   sent: (n: number, chain: string) => `It has sent ${plural(n, 'transaction')} on ${chain}, so its public key is known.`,
   atService: (n: number) => `Safe’s Transaction Service holds ${plural(n, 'signature')} by it for this Safe, which anyone can read, so its public key is known.`,
   delegated: 'It signed an EIP-7702 delegation, so its public key is known.',
   published: { text: 'Ordinary key · its private key is public', tip: 'Its private key is published, as a development tool’s default account is: anyone can sign with it.' },
-  notKnown: 'Ordinary key · not known to have signed',
+  /** an address with no code and no transaction: a key, or a signer not created on this chain yet */
+  notKnown: 'Key, or a signer not created yet · not known to have signed',
   notKnownTip: (chain: string, complete: boolean) =>
-    `${complete ? `No transaction by it on ${chain}, and no signature at Safe’s Transaction Service for this Safe.` : `No transaction by it on ${chain}, and no signature in the part of this Safe’s history at Safe’s Transaction Service that was read: the service holds more.`} ${OFF_CHAIN}`,
-  notChecked: 'Ordinary key · signatures not checked',
+    `${noCode(chain)} ${complete ? `No transaction by it on ${chain}, and no signature at Safe’s Transaction Service for this Safe.` : `No transaction by it on ${chain}, and no signature in the part of this Safe’s history at Safe’s Transaction Service that was read: the service holds more.`} ${OFF_CHAIN}`,
+  notChecked: 'Key, or a signer not created yet · signatures not checked',
   notCheckedTip: (chain: string, why: Extract<ServiceHistory, { state: 'not-read' }>['why']) =>
-    `It has sent no transaction on ${chain}. ${
+    `${noCode(chain)} It has sent no transaction on ${chain}. ${
       {
         off: 'Safe’s Transaction Service is switched off in Settings, so its signatures there weren’t checked.',
         'not-indexed': 'Safe’s Transaction Service has no record of this Safe yet, so its signatures there weren’t checked.',
@@ -56,9 +65,14 @@ export const TEXTS = {
       }[why]
     }`,
   passkey: { text: 'Passkey', tip: 'A passkey signs with an elliptic curve, and its public key is stored on the chain.' },
+  /** Safe's shared passkey signer with no key set up for this Safe */
+  passkeyNone: { text: 'Passkey · no key set up', tip: 'A shared passkey signer with no key set up for this Safe: it can’t sign until one is.' },
   safe: {
     protected: { text: 'Another Safe · protected', tip: 'Its own signers can’t sign without one designed to resist quantum computers.' },
-    exposed: { text: 'Another Safe · not protected yet', tip: 'Its own ordinary keys can sign for it without a Winterlock signer.' },
+    /** its own keys known to have signed can reach its threshold */
+    signed: { text: 'Another Safe · its keys have signed', tip: 'Its own ordinary keys can sign for it without a Winterlock signer, and enough of them are known to have signed.' },
+    /** its own signers that aren't quantum-safe can reach its threshold, but not those known to have signed alone */
+    notYet: { text: 'Another Safe · not protected yet', tip: 'Its own ordinary keys can sign for it without a Winterlock signer.' },
     unknown: { text: 'Another Safe · can’t tell', tip: 'The check can’t tell how its own signers sign.' },
   },
   contract: { text: 'Contract · can’t tell how it signs', tip: 'A contract the check doesn’t recognise: how it signs depends on its code.' },
@@ -89,6 +103,9 @@ export const TEXTS = {
   replaceOne: { before: 'Replace', after: 'with a Winterlock signer' },
   replaceAKey: 'Replace a key with a Winterlock signer',
   replaceKeys: (n: number) => `Replace ${n} keys with Winterlock signers`,
+  /** where a signer it may replace isn't a key: one the check can't tell, another Safe */
+  replaceASigner: 'Replace a signer with a Winterlock signer',
+  replaceSigners: (n: number) => `Replace ${n} signers with Winterlock signers`,
   replaceTip: 'The Safe’s signers sign this change, as any change of its signers. Adding a Winterlock signer alone doesn’t do it: the signers it has could still sign without one.',
   raise: (which: string, to: number, n: number) => `Or require ${which}: ${to} of ${n}`,
   raiseTo: (to: number, n: number) => `Or raise the threshold to ${to} of ${n}`,
@@ -126,9 +143,10 @@ export interface CheckWords {
   verdict: { kind: Verdict['kind']; title: string; tip: string }
   /** null while the signers that aren't quantum-safe can't reach the threshold */
   way: {
-    /** `key`: the one key the check would replace, named in the words; `first` and `among`: where
-     * a change of signers starts, and the signers it may replace */
-    replace: { text: string; key: Address | null; tip: string; first: Address; among: Address[] }
+    /** `key`: the one signer the check would replace, named in the words; `keys`: every signer it
+     * may replace is a key, so the words say "key"; `first` and `among`: where a change of signers
+     * starts, and the signers it may replace */
+    replace: { text: string; key: Address | null; keys: boolean; tip: string; first: Address; among: Address[] }
     raise: { text: string; to: number } | null
   } | null
   /** a module the verdict doesn't name: said under the way forward */
@@ -138,15 +156,27 @@ export interface CheckWords {
 function signerWords(s: Signer, r: SafeSigners, chain: string, you?: Address): SignerWords {
   const own = !!you && isAddressEqual(s.address, you)
   const out = (state: MarkState, line: Words): SignerWords => ({ address: s.address, you: own, state, line })
+  // protected only where the library classes it hash-based
   switch (s.kind) {
     case 'winterlock':
-      return out('protected', TEXTS.winterlock)
+      if (s.toCreate) return out('protected', TEXTS.toCreate(chain))
+      return s.quantumSafe === true ? out('protected', TEXTS.winterlock) : out('unknown', TEXTS.winterlockUnknown)
     case 'hash-based':
-      return out('protected', TEXTS.hashBased)
+      return s.quantumSafe === true ? out('protected', TEXTS.hashBased) : out('unknown', TEXTS.hashBasedUnknown)
     case 'passkey':
-      return out('danger', TEXTS.passkey)
+      // the library can't tell only for the shared passkey signer with no key set up
+      return s.quantumSafe === false ? out('danger', TEXTS.passkey) : out('unknown', TEXTS.passkeyNone)
     case 'safe':
-      return s.quantumSafe === true ? out('protected', TEXTS.safe.protected) : s.quantumSafe === false ? out('pending', TEXTS.safe.exposed) : out('unknown', TEXTS.safe.unknown)
+      switch (s.class) {
+        case 'hash-based':
+          return out('protected', TEXTS.safe.protected)
+        case 'exposed':
+          return out('danger', TEXTS.safe.signed)
+        case 'not-known':
+          return out('pending', TEXTS.safe.notYet)
+        case 'unknown':
+          return out('unknown', TEXTS.safe.unknown)
+      }
     case 'contract':
       return out('unknown', TEXTS.contract)
     case 'unknown':
@@ -197,9 +227,12 @@ export function checkWords(r: SafeSigners, opts: { you?: Address } = {}): CheckW
   if (w) {
     const { count, candidates, choice } = w.replace
     const key = choice?.length === 1 ? choice[0] : null
-    const text = key ? `${TEXTS.replaceOne.before} ${short(key)} ${TEXTS.replaceOne.after}` : count === 1 ? TEXTS.replaceAKey : TEXTS.replaceKeys(count)
+    // "key" only where every signer the words may mean is one: never for a signer the check can't
+    // tell, or another Safe
+    const keys = (choice ?? candidates).every((a) => r.signers.some((s) => isAddressEqual(s.address, a) && (s.kind === 'key' || s.kind === 'passkey') && s.quantumSafe === false))
+    const text = key ? `${TEXTS.replaceOne.before} ${shortAddress(key)} ${TEXTS.replaceOne.after}` : count === 1 ? (keys ? TEXTS.replaceAKey : TEXTS.replaceASigner) : (keys ? TEXTS.replaceKeys : TEXTS.replaceSigners)(count)
     const raise = w.raiseThreshold ? { to: w.raiseThreshold.to, text: safe.length > 0 ? TEXTS.raise(the, w.raiseThreshold.to, n) : TEXTS.raiseTo(w.raiseThreshold.to, n) } : null
-    way = { replace: { text, key, tip: TEXTS.replaceTip, first: choice?.[0] ?? candidates[0], among: candidates }, raise }
+    way = { replace: { text, key, keys, tip: TEXTS.replaceTip, first: choice?.[0] ?? candidates[0], among: candidates }, raise }
   }
   return {
     needs: TEXTS.needs(n),
@@ -251,7 +284,7 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
     let live = true
     setResult(null)
     setFailure(null)
-    checkSafeSigners(props.chain, props.safe, { db: env.db }).then(
+    checkSafeSigners(props.chain, props.safe, { db: env.db, you: props.you }).then(
       (r) => {
         if (!live) return
         setResult(r)
@@ -262,7 +295,7 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
     return () => {
       live = false
     }
-  }, [props.chain, props.safe, round])
+  }, [props.chain, props.safe, props.you, round])
 
   if (failure) {
     const f = failureWords(failure.e, props.chain)
