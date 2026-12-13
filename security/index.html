@@ -161,13 +161,13 @@
         <h2 id="h-future">Could I safely retire this phone?</h2>
         <p class="t-lead">We want your wallet to answer that question before you remove a device. It could show which devices would still let you pay, how you could recover access and what you’d lose if you went ahead.</p>
         <p class="prose">Our goal is to prove that the change you see on screen is the one that takes effect on chain, and that you retain a way to sign.</p>
-        <details class="disclosure">
-          <summary class="disclosure__summary">What if the cryptography itself needs to change?</summary>
+        <details id="agility" class="disclosure">
+          <summary class="disclosure__summary">What if signing standards change?</summary>
           <div class="disclosure__body prose">
-            <p>You can already change devices and rotate keys yourself. Your Winterlock signer keeps its address. Every Safe that lists it still recognizes you as the same owner.</p>
-            <p>Today the contract uses a fixed algorithm to verify payment signatures. Our goal is <strong>cryptographic agility</strong>. We want you to be able to change that algorithm, too, while keeping the same signer address.</p>
-            <p>Before offering that change, we want to show who can approve it, how you can finish if interrupted and when the old keys stop working.</p>
-            <p><a href="../how-it-works/#agility">What can change at the same address?</a></p>
+            <p>Your Winterlock signer can already check signatures differently for each device. If a new laptop uses updated signing rules, your other devices can keep using theirs. Every Safe still recognizes you at the same signer address.</p>
+            <p>That’s <strong>cryptographic agility</strong>. Your admin key approves both the new device key and the rules for checking its signatures. The signer also supports changing the rules for the admin key itself.</p>
+            <p>We want to extend that flexibility to the signatures on individual payments and prove you can finish a change even if it gets interrupted.</p>
+            <p><a href="../how-it-works/#agility">How signing rules can change one device at a time</a></p>
           </div>
         </details>
       </div>

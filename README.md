@@ -2,7 +2,7 @@
 
 **Winterlock lets you change your keys while keeping your place in every Safe.** Each Safe lists a signer contract as your owner address. You decide which devices can sign for it. A new device generates fresh keys, and the Safe keeps its address, balances and approval threshold.
 
-Winterlock uses hash-based signatures. Our [cryptographic agility roadmap](docs/overview.md#cryptographic-agility) explains which checks can change today and why switching payment algorithms at the same address remains a goal.
+Winterlock’s [cryptographic agility](docs/overview.md#cryptographic-agility) starts with a separate choice of verifier for each admin and device key. The signer contract can adopt new signing parameters one device at a time while keeping the same address in every Safe.
 
 **Unaudited research prototype on test networks only.** To report a vulnerability, see [SECURITY.md](SECURITY.md).
 

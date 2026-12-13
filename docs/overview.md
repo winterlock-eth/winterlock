@@ -6,7 +6,7 @@ An existing Safe needs its usual approvals to add your signer or replace an old 
 
 ## Cryptographic agility
 
-Our goal is to keep that same signer address even when the cryptography needs to change. The [current contract](../contracts/src/safe/AdminOwner.sol) gives each kind of key a different role.
+The [signer contract](../contracts/src/safe/AdminOwner.sol) stores a verifier address alongside the admin key and each of the three device keys. A new laptop can use a key with updated signing parameters while another device keeps its existing key and verifier. Neither the signer’s code nor its address needs to change.
 
 | What changes | Who approves it today | What stays the same |
 |---|---|---|
@@ -14,11 +14,13 @@ Our goal is to keep that same signer address even when the cryptography needs to
 | Control moves to a new admin key | The current and new admin keys both sign `update`. | The signer address. The [move to an offline device](../app/src/screens/admin-move.tsx) keeps paired devices. The contract also supports an explicit reset of all slots. |
 | A browser renews its payment keys | The device key certifies a fresh tree (`enroll`) for that Safe and network. | The signer address, device key and WOTS signature algorithm. |
 
-**Which checks can change?** The signed admin and device key changes include a verifier address. The contract can use another verifier that accepts the same call format. The clients use leanSphincs-f, and the [joined proof](../formal/joint/README.md) covers specific verifier code. The WOTS payment verifier is fixed in the current implementation. Renewing a tree, installing new software or upgrading Ethereum cannot switch it.
+**How a change works.** The admin signature on `setSlot` binds the replacement key and its verifier address together. The other slots keep their verifiers. To change the admin key or its verifier, the current and replacement keys sign the same `update`. Each signature goes through its respective verifier. Apply the operation on each network.
 
-**What would a future switch require?** A signer would need a way to authorize the new payment algorithm while the old authorization method is still trustworthy. The current proxy points to a fixed implementation. Deploying a new implementation would leave existing proxies pointing to the old one. How to preserve an existing signer address through this change remains open.
+**What a new parameter set needs.** The clients use leanSphincs-f today. A new parameter set needs signing software and a compatible verifier deployed on each network. The [interface](../formal/owner/README.md) takes a 32-byte key, a 32-byte digest and the signature. The [signer proof](../formal/owner-evm/README.md) assumes the verifier answers correctly. The [joined proof](../formal/joint/README.md) discharges that assumption for specific verifier bytecode. A new verifier needs its own evidence.
 
-We want to prove who can authorize the switch and when signatures under the retired scheme stop counting. We also want to model an interrupted migration across two networks, resume it with the original approvals and check that the user can still sign for both a personal and a shared Safe. These are goals for the [system model](../formal/system/README.md).
+**Where we’re headed.** Device keys certify payment keys. Individual payments use a separate WOTS check built into the current implementation. Extending agility to this step while preserving the signer address is an open design question. The proxy points to a specific implementation, so deploying a new version alone leaves existing signers unchanged.
+
+We want to prove who can authorize a transition and when retired signatures stop counting. In the [system model](../formal/system/README.md), we want to interrupt a migration between two networks, resume with the original approvals and check that the user can still sign for a personal and a shared Safe.
 
 **What about recovery?** The 12 words recover the corresponding admin key under its original derivation rules. They cannot recreate a device’s random keys or signing history. Changing key derivation or deployment code can produce a different initial signer address from the same words. See the [ERC-8499 recovery examples](erc8499-recovery.md#which-identities-change).
 

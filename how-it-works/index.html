@@ -485,15 +485,15 @@
         </div>
         <div class="columns">
           <div class="stack stack--sm">
-            <h3>Today · Change your keys</h3>
+            <h3>Change your keys</h3>
             <p>A new laptop makes fresh keys. You approve the device with your admin key, then set up payment keys for each Safe on each network. Both Safes keep you as an owner. You never need to copy a private key between laptops.</p>
             <p>You can also replace the admin key itself. The current and new admin keys both sign the change. Moving it offline keeps your paired devices in place.</p>
             <p><a href="../wallet/#h-inside">How to retire the old laptop</a></p>
           </div>
           <div class="stack stack--sm">
-            <h3>Our goal · Change the algorithm</h3>
-            <p>What if a stronger way to sign payments comes along? We want you to be able to adopt it while your current keys are still trustworthy. You’d keep your signer address and your place in both Safes.</p>
-            <p>Today the payment check is fixed. Before offering a switch, we want to prove that it requires your admin key’s approval, that you can resume after an interruption and that retired keys stop working.</p>
+            <h3>Change how a key is checked</h3>
+            <p>Suppose a new signing standard arrives. Your signer can accept a laptop key that uses the new parameters while your other devices keep using the old ones. Neither Safe needs to vote on the change.</p>
+            <p>Each device key has a <a href="../docs/glossary/#verifier">verifier</a>, the code that checks its signatures. Your admin key approves the device key and its verifier together. The admin key has its own verifier, which can change too.</p>
             <p><a href="../proof/#h-plain">What the proofs cover today</a></p>
           </div>
         </div>
@@ -504,10 +504,10 @@
           </div>
         </details>
         <details class="disclosure">
-          <summary class="disclosure__summary">Which signature checks can change today?</summary>
+          <summary class="disclosure__summary">What does it take to support new signing parameters?</summary>
           <div class="disclosure__body prose">
-            <p>The signer contract lets an authorized key change specify a compatible <a href="../docs/glossary/#verifier">verifier</a> for an admin or device key. The extension uses leanSphincs-f for both. It has no general algorithm selector.</p>
-            <p>Safe payments use one-time keys. The current contract always checks them with the same WOTS verifier, even after you renew those keys. An <a href="../freeze-or-fork/#fork">Ethereum upgrade</a> won’t change that check by itself.</p>
+            <p>The extension uses leanSphincs-f for admin and device keys. To use different signing parameters, the device needs software that can sign with them and a compatible verifier on each network. The signer contract already supports this change for each key independently.</p>
+            <p>Your device key certifies a batch of payment keys. The signer checks individual payments separately using WOTS. Our goal is to bring the same flexibility to that step while keeping your signer address. <a href="../freeze-or-fork/#fork">What an Ethereum upgrade could add</a>.</p>
           </div>
         </details>
       </div>
