@@ -237,6 +237,9 @@ export async function pickWord(p: Page, i: number, words: string[], wrong = fals
   const choices = await q.locator('[data-testid="check-choice"]').evaluateAll((els) => els.map((e) => (e as HTMLButtonElement).value))
   const word = wrong ? choices.find((c) => c !== right)! : right
   await q.locator(`[data-testid="check-choice"][value="${word}"]`).click()
+  // The signer explanation can appear under the last word's pointer in a
+  // narrow panel. Move off it so its hover tip closes before the next click.
+  if (i === 2) await p.mouse.move(1, 1)
 }
 
 /** Setup with the admin key in this browser, from 12 words the member has: the owner. */
