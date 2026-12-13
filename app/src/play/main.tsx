@@ -20,7 +20,14 @@ function report(id: string, step: string, more: object = {}) {
   fetch('/__play-log', { method: 'POST', body: line, keepalive: true }).catch(() => undefined)
 }
 
-async function frame(id: string) {
+async function frame(id: string, ns: string | null) {
+  // With ?ns=, this frame's databases get names of their own ("winterlock@<ns>"), so frames of
+  // several states can run side by side in one page without emptying each other's.
+  const tag = ns ? `@${ns}` : ''
+  if (ns) {
+    const open = indexedDB.open.bind(indexedDB)
+    indexedDB.open = (name: string, version?: number) => open(name + tag, version)
+  }
   const state = STATES.find((s) => s.id === id) ?? STATES[0]
   const g = globalThis as any
   addEventListener('error', (e) => report(id, 'error', { message: e.message, source: `${e.filename}:${e.lineno}` }))
@@ -37,10 +44,11 @@ async function frame(id: string) {
   installPanel()
   const w = standIns()
   network(w)
-  // every database of this origin goes: the state starts from an empty browser
+  // this frame's databases go (with ?ns=, the names that end in it; without, every name without
+  // one): the state starts from an empty browser
   const blocked: string[] = []
   for (const d of await indexedDB.databases())
-    if (d.name)
+    if (d.name && (ns ? d.name.endsWith(tag) : !d.name.includes('@')))
       await new Promise((done) => {
         const r = indexedDB.deleteDatabase(d.name!)
         r.onsuccess = r.onerror = done
@@ -185,10 +193,11 @@ function Bar() {
 
 // last: the bar reads CSS above as it renders
 const root = document.getElementById('app')!
-const asked = new URLSearchParams(location.search).get('state')
+const query = new URLSearchParams(location.search)
+const asked = query.get('state')
 if (asked === null) render(<Bar />, root)
 else
-  frame(asked).catch((e) => {
+  frame(asked, query.get('ns')).catch((e) => {
     console.error(e)
     root.textContent = `play: ${e instanceof Error ? e.message : String(e)}`
   })
