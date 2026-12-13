@@ -168,6 +168,7 @@
   --text-display-floor: 2.125rem; /* --text-display in a narrow window, as in Chrome's 320 px side panel */
   --text-display: clamp(var(--text-display-floor), 5vw, 4.125rem);
   --text-poster: 4.5rem; /* 72 px, the poster figure (13 Dec): the balance on the wallet home and a Safe's threshold in its check; its "$" is half of it, raised */
+  --text-poster-long: 3rem; /* 48 px: the poster figure of more than six characters ("1,234.5", "0.123456"), so it stays on one line in the 320 px side panel (components.css, 30) */
   --text-figure: max(var(--text-display-floor), min(var(--text-display), 11cqi)); /* the wallet home's balance figure (components.css, 30): the display size, at most 11 % of the hero's width, so a 320 px side panel, the shot stack and the reference page's frames show it at the floor whatever the window */
   --leading-display: 1.04;
   --tracking-display: -0.025em;
@@ -369,10 +370,20 @@
        --state-violet-text-dark on night                12.0:1  the focus ring, a field in focus, the step at hand's outline
        --state-danger-text-dark on a field              10.4:1  an invalid field's edge
        --ink-muted-night on a field                      5.7:1  an off switch's thumb
+     Home and Lock (13 Dec; components.css, 30 and 36): the same pairs
+       --ink-on-dark on night                           15.3:1  the poster figure, Receive's ring and icon, Lock's title
+       --ink-muted-night on night                        6.2:1  the poster's decimals, unit, account and network lines; Lock's reason and label, "Forgot your password?"
+       --state-amber on night, --state-amber-ink on it  8.3 / 7.3:1  Send's disc and its icon, Unlock
+       --ink-on-dark on a field                         14.0:1  the "#" of each character in Lock's field
      Decoration (exempt)
        --rule-night #333746 on night                     1.5:1  rules, the foot's rule, a step to come (the check, the outline and the count carry the step bar)
        the grain; a sky band 2.3:1 and the dusk band 9.9:1 inside a screen, each with its own inks;
        a letter disc filled with conifer, 1.4:1 (its letter, 10.8:1 on it, is the mark)
+       the horizon (30): the night under the ridge on its dusk 9.9:1, on violet mixed into dusk
+       5.5:1, on sky 2.3:1; the ridge's line on dusk 1.6:1 (15.3:1 on the night under it); the
+       words beside the poster say what the line shows
+       the turning mark on Lock (36): violet 3.3:1, its cell of light amber 8.3:1 and in shade
+       --state-amber-text 2.8:1
      Not used for a mark on night: --state-danger, 2.6:1. */
 .stratum--night {
   --surface: var(--stratum-night);

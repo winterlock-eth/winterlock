@@ -32,12 +32,14 @@
     27. Switcher: the account at hand and its menu (extension)
     28. The screen's foot: the last call kept in view (extension)
     29. Route: the steps of a flow (extension; superseded by the step bar, 34)
-    30. Wallet home: the balance hero, round actions, token rows (extension)
+    30. Wallet home: the balance hero, round actions, token rows; on night the poster and the
+        horizon (extension)
     31. Addresses, whole in blocks and short with both ends (extension)
     32. Switch: a setting on or off (extension)
     33. The shot stack: product shots of the extension
     34. Step bar: where a flow of three or more screens stands (extension)
     35. A transaction's summary: what it does and to whom (extension)
+    36. Lock: the locked screen, the turning mark rising from its foot (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -4447,6 +4449,9 @@ select.input:focus {
      <path class="wallet-trend__line" d="M2 16.2 L… L290 7.2"/>
      <circle class="wallet-trend__ring" cx="290" cy="7.2" r="6"/><circle class="wallet-trend__end" cx="290" cy="7.2" r="4"/>
    </svg>
+   On night (13 Dec) the extension's Home is a poster in place of the hero: the balance poster
+   (.poster), the horizon (.horizon), the round actions at --action-disc (.wallet-actions--poster)
+   and the token rows on the ground (.token-list), at the end of this section.
    ============================================================================================= */
 
 .wallet-hero {
@@ -4740,6 +4745,248 @@ select.input:focus {
   font-size: var(--text-small);
   line-height: var(--leading-small);
   color: var(--text-muted);
+}
+
+/* ---- On night: Home as a poster (13 Dec, A · Night summit) -------------------------------------
+   The extension's Home on night, in place of the hero on sky. Four parts, top to bottom:
+   The balance poster (.poster): the account's name and short address over it (.poster__account,
+   the name in .poster__name), the figure in Bricolage Grotesque at --text-poster, 72 px, and the
+   network under it (.poster__sub). The figure is the main asset's amount, "2.5 ETH", while there is
+   no price source, and its value in dollars once there is one. A currency sign that leads it, "$"
+   (.poster__sign), is half its size and raised a quarter of it, so its top meets the digits' tops;
+   a unit that follows it, "ETH" (.poster__unit), is half its size on the baseline, muted. The
+   decimals, or a dollar figure's cents, are muted (.poster__decimals) where the whole part carries
+   the amount; under 1 the decimals are the amount, so "0.3" stays whole in the heading ink. Past
+   six characters ("1,234.5", "0.123456") the figure takes --text-poster-long, 48 px
+   (.poster__figure--long), so it stays on one line in the 320 px side panel; a longer one lets its
+   unit go under it. While the balance is read, .poster__loading holds the figure's line.
+   The horizon (.horizon), edge to edge under the poster (.stratum--bleed, 1): a thin band of
+   --horizon, the one gradient, cut by a ridge, the balance's value over 30 days, a point a day.
+   Above the ridge the alpenglow (.horizon__sky), from the night through sky to dusk at the ridge,
+   with the night's grain; under it the night ground. It takes a series where there is a price
+   history and stands flat where there isn't, its ridge where the glow reaches dusk (the gradient's
+   76 % stop), with no line and no dot: never a made-up curve that looks like data. With a series,
+   its highest value at 33 % of the band and its lowest at 76 %, the sky is clipped to the ridge
+   (an inline clip-path polygon) and the ridge is drawn as the line (.horizon__line: an <svg> of
+   100 × 100 units stretched to the band, its stroke 2 px at any width), ending --space-6 short of
+   the right edge in a dot ringed in the surface (.horizon__end), so the dot is whole. The line draws
+   in once, from the left, over --duration-trend, and its dot shows after it; with reduced motion
+   nothing draws in and it stands whole. Decoration (aria-hidden): the words beside the figure say
+   what it shows, the month's change as .wallet-hero__change does.
+   The round actions at --action-disc, 56 px, wider apart (.wallet-actions--poster): Send's disc
+   amber, the one bright thing on Home; Receive's the ruled disc, an outline in the text colour
+   (never the snow-filled disc, .wallet-action--filled, on night).
+   The tokens straight on the ground (.token-list on the .list): no rules between the rows or above
+   them, each row --space-2 above and below, the logo and the letter disc a third larger (the disc
+   --space-9, the logo's box a third more, so its coin is the disc's size). The letter disc stays
+   ruled, so nothing but Send is bright.
+   Contrast on night (#141929): the figure, the name, Receive's ring and icon, the token names and
+   amounts --ink-on-dark, 15.3:1; the decimals, the unit, the account and network lines
+   --ink-muted-night, 6.2:1; Send's disc --state-amber, 8.3:1, its icon --state-amber-ink on it,
+   7.3:1; a letter on its ruled disc 14.0:1, the disc's rule 1.5:1 (decoration). The horizon is
+   decoration: the night under the ridge on its dusk 9.9:1, on violet mixed into dusk 5.5:1, on sky
+   2.3:1; the ridge's line on dusk 1.6:1 and 15.3:1 on the night under it; the dot's ring on dusk
+   9.9:1.
+   <section class="poster" aria-label="Balance">
+     <p class="poster__account"><span class="poster__name">Winterlock Wallet</span> <code class="addr-short">…</code></p>
+     <p class="poster__figure">2<span class="poster__decimals">.5</span> <span class="poster__unit">ETH</span></p>
+     <p class="poster__sub">Ethereum</p>
+   </section>
+   <div class="horizon stratum--bleed" aria-hidden="true"><div class="horizon__sky"></div></div>
+   <div class="wallet-actions wallet-actions--poster">… the two .wallet-action …</div>
+   <ul class="list token-list" aria-label="Tokens"><li class="list-row token-row">…</li></ul>
+   A value in dollars leads with its sign:
+     <p class="poster__figure"><span class="poster__sign">$</span>5,392<span class="poster__decimals">.23</span></p>
+   The horizon with a series (y in % of the band; x in % of the line's box, which the sky's polygon
+   reaches as a share of calc(100% - var(--space-6))), oldest first:
+     <div class="horizon stratum--bleed" aria-hidden="true">
+       <div class="horizon__sky" style="clip-path: polygon(0 0, 100% 0, 100% 35.6%, calc(100% - var(--space-6)) 35.6%, calc((100% - var(--space-6)) * 0.9655) 40.7%, …, 0 54.8%)"></div>
+       <div class="horizon__line">
+         <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false"><polyline class="horizon__ridge" points="0,54.8 3.45,49.8 … 100,35.6"/></svg>
+         <svg class="horizon__end" viewBox="0 0 12 12" style="top: 35.6%" focusable="false"><circle class="horizon__ring" cx="6" cy="6" r="6"/><circle class="horizon__dot" cx="6" cy="6" r="4"/></svg>
+       </div>
+     </div> */
+
+.poster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  text-align: center;
+}
+
+.poster__account {
+  margin: 0;
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+}
+
+.poster__name {
+  font-weight: var(--weight-semibold);
+  color: var(--text-main);
+}
+
+.poster__figure {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-poster);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--heading-color);
+  overflow-wrap: anywhere;
+}
+
+.poster__figure--long {
+  font-size: var(--text-poster-long);
+}
+
+.poster__decimals {
+  color: var(--text-muted);
+}
+
+/* "ETH" after the figure: half its size, on the baseline. */
+.poster__unit {
+  font-size: 0.5em;
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+/* "$" before it: half its size, raised by half its own size, a quarter of the figure. */
+.poster__sign {
+  font-size: 0.5em;
+  line-height: 1;
+  letter-spacing: normal;
+  vertical-align: 0.5em;
+}
+
+.poster__sub {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.poster__loading {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  min-height: calc(var(--text-poster) * var(--leading-display));
+  color: var(--text-muted);
+}
+
+.horizon {
+  position: relative;
+  height: var(--space-10);
+}
+
+/* The alpenglow over the band, clipped at the ridge: flat, where the gradient reaches dusk. */
+.horizon__sky {
+  position: absolute;
+  inset: 0;
+  background: var(--horizon);
+  clip-path: inset(0 0 24% 0);
+}
+
+.horizon__sky::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  opacity: var(--grain-opacity-dark);
+  pointer-events: none;
+}
+
+.horizon__line {
+  position: absolute;
+  inset: 0 var(--space-6) 0 0;
+}
+
+.horizon__line > svg:not(.horizon__end) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.horizon__ridge {
+  fill: none;
+  stroke: var(--heading-color);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.horizon__end {
+  position: absolute;
+  left: 100%;
+  width: var(--space-3);
+  height: var(--space-3);
+  overflow: visible;
+  transform: translate(-50%, -50%);
+}
+
+.horizon__ring {
+  fill: var(--surface);
+}
+
+.horizon__dot {
+  fill: var(--heading-color);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .horizon__line > svg:not(.horizon__end) {
+    animation: horizon-draw var(--duration-trend) var(--ease-light) both;
+  }
+
+  .horizon__end {
+    animation: horizon-end var(--duration) var(--ease) var(--duration-trend) both;
+  }
+}
+
+@keyframes horizon-draw {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+@keyframes horizon-end {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.wallet-actions--poster {
+  gap: var(--space-2) var(--space-9);
+  margin-top: 0;
+}
+
+.wallet-actions--poster .wallet-action__disc {
+  width: var(--action-disc);
+  height: var(--action-disc);
+}
+
+.list.token-list {
+  border-top: 0;
+}
+
+.token-list > .token-row {
+  padding-block: var(--space-2);
+  border-bottom: 0;
+}
+
+.token-list .token-row__mark {
+  width: var(--space-9);
+  height: var(--space-9);
+  font-size: var(--text-h3);
+}
+
+.token-list .token-row__logo {
+  width: calc(var(--space-9) * 4 / 3);
+  height: calc(var(--space-9) * 4 / 3);
+  margin: calc(var(--space-9) / -6);
 }
 
 /* =============================================================================================
@@ -5371,4 +5618,126 @@ select.input:focus {
   font-family: var(--font-display);
   font-size: var(--text-h3);
   line-height: var(--leading-h3);
+}
+
+/* =============================================================================================
+   36. Lock (extension, 13 Dec, A · Night summit): the locked screen, for each of its reasons. A
+   title, why it locked in one short line, one field, one primary Unlock and "Forgot your
+   password?" as a link, over the turning # mark (V-42) at poster size rising from the panel's foot.
+   Nothing else: no screen bar (the screen shows nothing of the owner, so the title stands in the
+   body), no switcher.
+   The screen (.lock, on the extension's .screen, which is at least as tall as the panel) crops the
+   mark: its box, --mark-lock (400 px), is wider than the side panel and centred, with
+   --mark-lock-below (120 px) of it under the foot, so the mark rises from the foot and is cropped
+   by it, and by both sides, as it turns, behind the words. The body (.lock__body) keeps clear of
+   the mark: under its last line it leaves the box's height over the foot less the box's top
+   eighth, which the mark (three quarters of its box) doesn't reach, so a body that grows, with the
+   fold open or a site's request waiting, makes the screen longer and takes the mark down with the
+   foot, never over the words.
+   The title (.lock__title) in the display face at --text-h1-floor; the reason (.lock__reason) muted
+   at the label size, a term whose tip says what being locked means; a site's request that waits, a
+   pending note (.note--pending, 1). The field (.lock__field: its label over the input) at
+   --action-disc, 56 px, its "#" for each hidden character (base.css, the mask font) at
+   --text-h2-floor, 24 px, so the characters are the picture as they are typed. Unlock is the view's
+   one primary button, as tall, across the column. "Forgot your password?" is the disclosure's link
+   variant (18), centred and muted, its way out folded under it. The mark is decoration
+   (aria-hidden, kit.js); with reduced motion it is one still frame (turn.js).
+   Contrast on night (#141929): the title --ink-on-dark, 15.3:1, and what is typed, 14.0:1 on the
+   field; the reason, the label and the link --ink-muted-night, 6.2:1; the field's edge
+   --rule-field, 4.7:1 on night and 4.3:1 on the field; Unlock --state-amber, 8.3:1, its words
+   --state-amber-ink, 7.3:1; the focus ring --state-violet-text-dark, 12.0:1. The mark: its bars and
+   strokes --ink-on-dark, 15.3:1, violet where they turn from the light, 3.3:1, its cell of light
+   amber, 8.3:1, and --state-amber-text in shade, 2.8:1.
+   <main class="screen lock">
+     <div class="lock__body">
+       <h1 class="lock__title">Winterlock is locked</h1>
+       <p class="lock__reason"><span class="term"><button type="button" class="term__label" aria-describedby="…">It locked at 09:21 PM, after 1 hour without use.</button><span class="term__tip" role="tooltip" id="…">Nothing signs while Winterlock is locked.</span></span></p>
+       <form class="lock__form">
+         <label class="lock__field">Your password <input class="input lock__input" type="password" autocomplete="current-password"></label>
+         <button class="btn btn--primary lock__unlock" type="submit">Unlock</button>
+       </form>
+       <details class="disclosure disclosure--link lock__forgot">
+         <summary class="disclosure__summary"><span class="disclosure__link">Forgot your password?</span></summary>
+         <div class="disclosure__body">…</div>
+       </details>
+     </div>
+     <div class="hero-mark lock__mark" data-v="V-42"></div>
+   </main>
+   ============================================================================================= */
+
+.lock {
+  position: relative;
+  overflow: clip;
+}
+
+.lock__body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4) calc(var(--mark-lock) * 7 / 8 - var(--mark-lock-below));
+}
+
+.lock__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h1-floor);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h1);
+  letter-spacing: var(--tracking-h1);
+  color: var(--heading-color);
+}
+
+.lock__reason {
+  margin: 0;
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+}
+
+.lock__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+.lock__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-label);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+}
+
+.lock__input {
+  min-height: var(--action-disc);
+  font-size: var(--text-h2-floor);
+}
+
+.lock__unlock {
+  width: 100%;
+  min-height: var(--action-disc);
+  font-size: var(--text-body);
+}
+
+.lock__forgot > .disclosure__summary {
+  margin-inline: auto;
+  color: var(--text-muted);
+}
+
+.lock__forgot > .disclosure__summary:is(:hover, .is-hover) {
+  color: var(--text-main);
+}
+
+.lock__mark.hero-mark {
+  position: absolute;
+  bottom: calc(-1 * var(--mark-lock-below));
+  left: 50%;
+  width: var(--mark-lock);
+  transform: translateX(-50%);
+  pointer-events: none;
 }
