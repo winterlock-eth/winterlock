@@ -79,7 +79,7 @@ jobs:
       - run: android/ci/toolchain.sh
       - name: Run Kotlin, Rust, lint and release-tool tests
         run: android/ci/checks.sh "$RUNNER_TEMP/results"
-      - name: Check upgrades and restart both debug builds on an isolated emulator
+      - name: Check upgrades, restart and side-by-side installation of the preview
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install emulator 'system-images;android-33;default;x86_64'
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm

@@ -133,6 +133,9 @@ class MainActivity : ComponentActivity() {
     private fun home() {
         val p = Page(this)
         p.title(getString(R.string.app_name))
+        if (BuildConfig.COMPANION_PHONE) {
+            p.warn("Test networks only. Use new words on a spare phone. Never enter a real wallet’s words.")
+        }
         p.text("This phone signs a Winterlock owner's admin operations: which device keys may sign for it, and which key is its admin key.")
         p.text("It never keeps your 12 words: you type or scan them each time, and it forgets them when you are done or leave the app. It keeps a list of what it signed, for one admin key and the new words it moves to, so that it signs one operation per number: requests and answers, nothing secret.")
         p.button("Make new words") {
@@ -230,7 +233,7 @@ class MainActivity : ComponentActivity() {
         check(BuildConfig.COMPANION_PHONE)
         val p = Page(this)
         p.title("Testnet companion")
-        p.text("Use Companion only in the extension. This phone signs both the admin pairing and the transactions. No private key goes to the computer.")
+        p.text("In the extension, open More options and choose Both keys on an offline phone (testnet). This phone signs both the admin pairing and the transactions. No private key goes to the computer.")
         p.warn("Use throwaway test funds only. A transaction key and its signing history stay encrypted on this phone. The 12 words cannot restore them. Never copy or roll back the files.")
         p.note("Use a secure screen lock. Unlock the phone with its PIN or password within 15 minutes of signing. If it expires, close the app, lock and unlock the phone, then start a new session.")
         p.button("Pair or show this phone's key") { prepareCompanion() }
@@ -268,7 +271,7 @@ class MainActivity : ComponentActivity() {
         p.text("Use this on a fresh phone after entering the original 12 admin words. Verify the owner against your records.")
         admin?.let { p.mono(addressText(it.view().owner)) }
         p.warn("The words restore the owner. This phone creates a fresh transaction key. The old key can still sign until its slot is replaced on each network.")
-        p.text("Use a new browser profile. Choose Companion only and scan the recovery code. Select the old phone’s slot. Check the slot and previous public key on both screens.")
+        p.text("Use a new browser profile. Open More options, choose Both keys on an offline phone (testnet) and scan the recovery code. Select the old phone’s slot. Check the slot and previous public key on both screens.")
         p.warn("Stop if another device can still use the admin words, the admin key moved, or there are any unresolved admin requests. Never restore an old signing log.")
         p.button("Show recovery code") {
             val history = runCatching { log.read() }.getOrElse { return@button trouble(it) }
@@ -290,7 +293,7 @@ class MainActivity : ComponentActivity() {
         }) { identity ->
             val p = Page(this)
             p.title(if (recovery) "Replace the lost key" else "Pair this phone")
-            p.text("Scan this code in Companion only. It contains two public keys and the owner address.")
+            p.text("Scan this code in the extension on the computer. It contains two public keys and the owner address.")
             p.add(QrView(this), bottom = 10).show(qrBitmap(if (recovery) identity.recoveryQr else identity.qr, ErrorCorrectionLevel.M))
             p.heading("OWNER")
             p.mono(addressText(k.view().owner))

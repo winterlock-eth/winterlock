@@ -25,3 +25,8 @@ for variant in admin testnet; do
   mkdir -p "$out/$variant-tests"
   cp signer/build/test-results/testDebugUnitTest/*.xml "$out/$variant-tests/"
 done
+
+# Install the preview alongside both existing package IDs in the emulator.
+./gradlew "${options[@]}" --max-workers=4 --dependency-verification strict \
+  -PcompanionPhone=true -PtesterPreview=true :signer:assembleDebug
+cp signer/build/outputs/apk/debug/signer-debug.apk "$out/upgrades/preview.apk"

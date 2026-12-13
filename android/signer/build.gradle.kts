@@ -16,13 +16,28 @@ android {
     defaultConfig {
         // Explicit opt-in for the offline testnet signer. Default APK stays admin-only.
         val companion = providers.gradleProperty("companionPhone").orNull == "true"
+        // A separate installation for invited testers, outside both release signing histories.
+        val preview = providers.gradleProperty("testerPreview").orNull == "true"
+        require(!preview || companion) { "A tester preview requires -PcompanionPhone=true" }
         buildConfigField("boolean", "COMPANION_PHONE", companion.toString())
-        applicationId = if (companion) "eth.winterlock.admin.testnet" else "eth.winterlock.admin"
-        resValue("string", "app_name", if (companion) "Winterlock Signer (Testnet)" else "Winterlock Signer")
+        applicationId = when {
+            preview -> "eth.winterlock.admin.testnet.preview"
+            companion -> "eth.winterlock.admin.testnet"
+            else -> "eth.winterlock.admin"
+        }
+        resValue("string", "app_name", when {
+            preview -> "Winterlock Signer (Preview)"
+            companion -> "Winterlock Signer (Testnet)"
+            else -> "Winterlock Signer"
+        })
         minSdk = 23
         targetSdk = 35
         versionCode = if (companion) 6 else 4
-        versionName = if (companion) "0.4.0-testnet.1" else "0.4.0"
+        versionName = when {
+            preview -> "0.4.0-preview.1"
+            companion -> "0.4.0-testnet.1"
+            else -> "0.4.0"
+        }
         testInstrumentationRunner = "eth.winterlock.admin.UpgradeCheck"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }

@@ -26,7 +26,9 @@ android/ci/checks.sh "$out"
 android/ci/emulator-smoke.sh "$out/admin.apk" "$out/testnet.apk" "$out/upgrades"
 ```
 
-CI builds two debug versions of the current code. Only the baseline debug build
+CI installs the separate tester preview beside the admin and testnet builds,
+checks two cold starts and verifies that both original packages remain installed.
+For the upgrade tests CI builds two debug versions of the current code. Only the baseline debug build
 overrides version information. This exercises Android package replacement and
 state persistence. For a storage format change, also supply historical debug
 APKs signed with the same test key as the replacement and instrumentation.

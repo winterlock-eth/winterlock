@@ -100,6 +100,16 @@ cargo test --locked --release -p winterlock-admin -p winterlock-admin-tool --all
 The debug APK is `signer/build/outputs/apk/debug/signer-debug.apk`. A later default build overwrites
 this path. Use this build only for isolated testing.
 
+For a separate installation on invited testers’ phones, run
+`./gradlew --dependency-verification strict -PcompanionPhone=true -PtesterPreview=true :signer:assembleRelease`.
+This produces an unsigned, non-debuggable preview under `signer/build/outputs/apk/release/`.
+Its package is `eth.winterlock.admin.testnet.preview`. Sign it with a dedicated preview
+certificate and verify it before sharing. Keep signing material outside the package.
+This installation has its own data and cannot update either of the other variants.
+Pair it with a Sepolia extension built with `COMPANION_PHONE=1` and `VIRTUAL_BOARD=0`.
+Use new test words and disposable funds. Give feedback through the extension on the computer.
+The offline phone does not contact GitHub.
+
 ### Storage and failure handling
 
 The phone generates an independent random transaction seed and a fresh salt per tree. Android

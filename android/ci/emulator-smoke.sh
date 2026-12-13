@@ -8,7 +8,7 @@ if [[ $# != 2 && $# != 3 ]]; then
 fi
 fixtures=${3:-}
 if [[ $# == 3 ]]; then
-    for fixture in "$fixtures"/{admin,testnet}-{before,after,test}.apk; do
+    for fixture in "$fixtures"/{admin,testnet}-{before,after,test}.apk "$fixtures/preview.apk"; do
         [[ -n $fixtures && -s $fixture ]] || { echo "Missing fixture: $fixture" >&2; exit 2; }
     done
 fi
@@ -180,7 +180,7 @@ upgrade() {
 smoke() {
     local apk=$1 pkg=$2 title=$3 run attempt
     check_debug "$apk" "$pkg"
-    if [[ -n $fixtures ]]; then
+    if [[ -n $fixtures && $# -gt 3 ]]; then
         upgrade "$pkg" "${@:4}"
     else
         device install -g "$apk"
@@ -209,3 +209,8 @@ smoke() {
 }
 smoke "$1" eth.winterlock.admin 'Winterlock Signer' admin 3 4
 smoke "$2" eth.winterlock.admin.testnet 'Winterlock Signer (Testnet)' testnet 5 6
+if [[ -n $fixtures ]]; then
+    smoke "$fixtures/preview.apk" eth.winterlock.admin.testnet.preview 'Winterlock Signer (Preview)'
+    check_code eth.winterlock.admin 4
+    check_code eth.winterlock.admin.testnet 6
+fi
