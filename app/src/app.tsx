@@ -32,7 +32,7 @@ import { MoveAdminKey } from './screens/admin-move'
 import { AdminJoin } from './screens/admin-join'
 import { ChooseAdminDevice, PairDevice, ReadAdminKey, StartSetup } from './screens/setup'
 import { Intro, introAt } from './screens/intro'
-import { HeaderAlerts, HeaderExtra, Screen, ScreenDb, panelBusy } from './ui'
+import { BAR_TEXTS, HeaderAlerts, HeaderExtra, Screen, ScreenDb, panelBusy } from './ui'
 import { joinedSafes } from './lib/admin-join'
 import { type Chosen, currentSafe } from './lib/current'
 import { SafeSwitch } from './screens/switcher'
@@ -239,7 +239,8 @@ function keptUnder(path: string): boolean {
 /** A route's slot and owner after a forgotten password's delete (screens/setup.tsx, Again). */
 const againOf = (slot?: string, owner?: string) => ({ slot: Number(slot) || undefined, owner: owner && isAddress(owner, { strict: false }) ? owner : undefined })
 
-function page(path: string, adminDevice: AdminDeviceRecord | null, earlierOwner = false) {
+/** The screen at `path`, the hash router's route. */
+export function page(path: string, adminDevice: AdminDeviceRecord | null, earlierOwner = false) {
   const p = path.split('/').filter(Boolean)
   if (p[0] === 'install') return <Install />
   if (p[0] === 'settings') return <Settings at={p[1]} />
@@ -297,18 +298,19 @@ function Home() {
   return chosen ? <SafeHome chain={chosen.chain} safe={chosen.safe} /> : <AdminHome />
 }
 
-/** A Safe's home, with the sites connected to it and WalletConnect in a row that opens. */
+/** A Safe's home, started afresh for another Safe. */
 function SafeHome(props: { chain: number; safe: `0x${string}` }) {
+  return <SafeScreen key={`${props.chain}/${props.safe}`} chain={props.chain} safe={props.safe} />
+}
+
+/** Connected sites, from the bar's menu on a Safe's home: the sites connected through the
+ * extension, then the dapps through WalletConnect. */
+function SitesScreen(props: { chain: number; safe: `0x${string}` }) {
   return (
-    <SafeScreen key={`${props.chain}/${props.safe}`} chain={props.chain} safe={props.safe}>
-      <details class="disclosure" data-testid="home-sites">
-        <summary class="disclosure__summary">Sites and dapps</summary>
-        <div class="disclosure__body">
-          <ConnectedSites here={{ chain: props.chain, safe: props.safe }} />
-          <WalletConnectPanel />
-        </div>
-      </details>
-    </SafeScreen>
+    <Screen title={BAR_TEXTS.sites} back={`/safe/${props.chain}/${props.safe}`} testid="home-sites">
+      <ConnectedSites here={{ chain: props.chain, safe: props.safe }} />
+      <WalletConnectPanel />
+    </Screen>
   )
 }
 
@@ -333,5 +335,6 @@ function safePage(p: string[]) {
   if (p[3] === 'receive') return <Receive key={`${chain}/${safe}/receive/${p[4] ?? ''}`} chain={chain} safe={safe} move={p[4] === 'move'} />
   if (p[3] === 'waiting') return <SafeScreen key={`${chain}/${safe}/waiting`} chain={chain} safe={safe} view="waiting" />
   if (p[3] === 'details') return <SafeScreen key={`${chain}/${safe}/details`} chain={chain} safe={safe} view="details" />
+  if (p[3] === 'sites') return <SitesScreen key={`${chain}/${safe}/sites`} chain={chain} safe={safe} />
   return <SafeHome key={`${chain}/${safe}`} chain={chain} safe={safe} />
 }

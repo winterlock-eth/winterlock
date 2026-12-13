@@ -198,17 +198,18 @@ export const BAR_TEXTS = {
   thisWallet: 'This wallet',
   owners: 'Signers and threshold',
   details: 'Details',
+  sites: 'Connected sites',
   safeApp: 'Open in Safe’s app',
   signer: 'Your Winterlock signer and keys',
 }
 
 /** The account's section of the bar's menu on its home, its label and its actions in order: a team
  * Safe's, "This Safe", Signers and threshold where the member's Winterlock signer is one of its
- * signers, Details, and Safe's app where `safeApp` (a network it serves, the Safe created); the
- * member's own wallet's, "This wallet", their signer and keys alone. */
-export function homeSection(p: { wallet: boolean; member: boolean; safeApp: boolean }): { label: string; actions: ('owners' | 'details' | 'safe-app' | 'signer')[] } {
-  if (p.wallet) return { label: BAR_TEXTS.thisWallet, actions: ['signer'] }
-  return { label: BAR_TEXTS.thisSafe, actions: [...(p.member ? (['owners'] as const) : []), 'details', ...(p.safeApp ? (['safe-app'] as const) : [])] }
+ * signers, Details, Connected sites, and Safe's app where `safeApp` (a network it serves, the Safe
+ * created); the member's own wallet's, "This wallet", their signer and keys, then Connected sites. */
+export function homeSection(p: { wallet: boolean; member: boolean; safeApp: boolean }): { label: string; actions: ('owners' | 'details' | 'sites' | 'safe-app' | 'signer')[] } {
+  if (p.wallet) return { label: BAR_TEXTS.thisWallet, actions: ['signer', 'sites'] }
+  return { label: BAR_TEXTS.thisSafe, actions: [...(p.member ? (['owners'] as const) : []), 'details', 'sites', ...(p.safeApp ? (['safe-app'] as const) : [])] }
 }
 
 /** What the screen bar's menu holds, in order: Settings and, while there is a key to lock, Lock now

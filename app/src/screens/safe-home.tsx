@@ -3,7 +3,7 @@
 // screen (transaction.tsx), and so are a new transfer (send.tsx) and the Safe's owners and threshold
 // (owners.tsx).
 
-import { type ComponentChildren, Fragment } from 'preact'
+import { Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { CurrentNonce } from './replace-cancel'
@@ -96,9 +96,9 @@ const TEXTS = {
 }
 
 /** A Safe's screen, at the top of the app: the home shows the chosen Safe here, and opening a Safe
- * chooses it (lib/current.ts). `children` come last: the sites connected to it (app.tsx). `view`:
- * what waits for signatures, or its Details, on a screen of its own. */
-export function SafeScreen(props: { chain: number; safe: Address; children?: ComponentChildren; view?: 'home' | 'waiting' | 'details' }) {
+ * chooses it (lib/current.ts). `view`: what waits for signatures, or its Details, on a screen of
+ * its own. */
+export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' | 'waiting' | 'details' }) {
   const app = useApp()
   const admin = app.adminDevice!
   // who holds the one-time keys, in the key tree's lines: this browser, or the offline phone (#109)
@@ -322,11 +322,12 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
     )
 
   // the account's section of the bar's menu on its home (ui.tsx, homeSection): the rows that stood
-  // under the tokens, with their test ids
+  // under the tokens, with their test ids, and Connected sites, the fold that ended Home (app.tsx)
   const section = homeSection({ wallet, member: !!isOwner && !!state, safeApp: !aview?.toCreate && !!c.safeApp })
   const sectionActions: Record<(typeof section.actions)[number], MenuAction> = {
     owners: { label: BAR_TEXTS.owners, href: `#${here}/owners`, testid: 'go-owners' },
     details: { label: BAR_TEXTS.details, href: `#${here}/details`, testid: 'menu-details' },
+    sites: { label: BAR_TEXTS.sites, href: `#${here}/sites`, testid: 'menu-sites' },
     'safe-app': { label: BAR_TEXTS.safeApp, href: `${c.safeApp}/home?safe=${c.shortName}:${props.safe}`, external: true, arrow: true, testid: 'wallet-is-safe' },
     signer: { label: BAR_TEXTS.signer, href: '#/owner', testid: 'go-owner' },
   }
@@ -583,7 +584,6 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
       <div hidden data-testid={detailsId}>
         {details}
       </div>
-      {props.children && <div class="home-rows">{props.children}</div>}
     </Screen>
   )
 }

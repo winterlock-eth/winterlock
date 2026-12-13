@@ -1,18 +1,25 @@
 // The switcher's pieces (lib/account-menu.ts) and the screen bar's menu (ui.tsx, barActions and
 // homeSection): the account's two lines on each network, a team Safe as "Safe: Name" on the toggle
 // and its cut, the three Safes used last and "Show all", hiding a Safe and showing it again,
-// renaming it, and what each menu holds, in order: on an account's home its section first.
+// renaming it, and what each menu holds, in order: on an account's home its section first, with
+// Connected sites on a screen of its own (app.tsx, page).
 
 import { readFileSync } from 'node:fs'
+import type { VNode } from 'preact'
 import { getAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
+import { page } from '../src/app'
 import { RECENT, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../src/lib/account-menu'
 import { type JoinedSafe, addSafe, joinedSafes, updateSafe } from '../src/lib/admin-join'
 import { CHAINS } from '../src/lib/chains'
 import { chooseSafe } from '../src/lib/current'
+import type { AdminDeviceRecord } from '../src/lib/db'
 import { soloSafe } from '../src/lib/solo'
+import { ConnectedSites } from '../src/screens/dapp-ask'
+import { SafeScreen } from '../src/screens/safe-home'
 import { Who } from '../src/screens/switcher'
-import { BAR_TEXTS, barActions, homeSection } from '../src/ui'
+import { WalletConnectPanel } from '../src/screens/walletconnect'
+import { BAR_TEXTS, Screen, barActions, homeSection } from '../src/ui'
 import { freshDb, randAddress } from './helpers'
 
 const SEPOLIA = 11155111
@@ -221,22 +228,42 @@ describe('the menus', () => {
     expect(BAR_TEXTS.menu).toBe('Menu')
   })
 
-  it('on a team Safe’s home, “This Safe” first: Signers and threshold, Details, Open in Safe’s app', () => {
+  it('on a team Safe’s home, “This Safe” first: Signers and threshold, Details, Connected sites, Open in Safe’s app', () => {
     const words = (p: Parameters<typeof homeSection>[0]) => {
       const s = homeSection(p)
-      return [s.label, s.actions.map((k) => BAR_TEXTS[({ owners: 'owners', details: 'details', 'safe-app': 'safeApp', signer: 'signer' } as const)[k]])]
+      return [s.label, s.actions.map((k) => BAR_TEXTS[({ owners: 'owners', details: 'details', sites: 'sites', 'safe-app': 'safeApp', signer: 'signer' } as const)[k]])]
     }
-    expect(words({ wallet: false, member: true, safeApp: true })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Open in Safe’s app']])
+    expect(words({ wallet: false, member: true, safeApp: true })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Connected sites', 'Open in Safe’s app']])
     // a network Safe's app doesn't serve: no link to it
-    expect(words({ wallet: false, member: true, safeApp: false })).toEqual(['This Safe', ['Signers and threshold', 'Details']])
+    expect(words({ wallet: false, member: true, safeApp: false })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Connected sites']])
     // the member's Winterlock signer not one of its signers yet: nothing to change there
-    expect(words({ wallet: false, member: false, safeApp: true })).toEqual(['This Safe', ['Details', 'Open in Safe’s app']])
+    expect(words({ wallet: false, member: false, safeApp: true })).toEqual(['This Safe', ['Details', 'Connected sites', 'Open in Safe’s app']])
   })
 
-  it('on the wallet’s home, “This wallet”: Your Winterlock signer and keys alone, no link to Safe’s app', () => {
+  it('on the wallet’s home, “This wallet”: Your Winterlock signer and keys, then Connected sites, no link to Safe’s app', () => {
     for (const safeApp of [true, false])
-      for (const member of [true, false]) expect(homeSection({ wallet: true, member, safeApp })).toEqual({ label: 'This wallet', actions: ['signer'] })
+      for (const member of [true, false]) expect(homeSection({ wallet: true, member, safeApp })).toEqual({ label: 'This wallet', actions: ['signer', 'sites'] })
     expect(BAR_TEXTS.signer).toBe('Your Winterlock signer and keys')
+  })
+
+  it('Connected sites opens a screen of its own at /safe/<chain>/<safe>/sites, with what Home’s fold held; Home has no fold', () => {
+    const dev = {} as AdminDeviceRecord
+    const safe = randAddress()
+    const sites = page(`/safe/${SEPOLIA}/${safe}/sites`, dev) as VNode<{ chain: number; safe: string }>
+    expect(sites.props).toMatchObject({ chain: SEPOLIA, safe })
+    // the screen it draws: "Connected sites", back to the Safe's home, the fold's test id kept
+    const screen = (sites.type as (p: unknown) => VNode<Record<string, unknown>>)(sites.props)
+    expect(screen.type).toBe(Screen)
+    expect(screen.props).toMatchObject({ title: 'Connected sites', back: `/safe/${SEPOLIA}/${safe}`, testid: 'home-sites' })
+    // the sites connected through the extension, for this Safe, then the dapps through WalletConnect
+    const body = [screen.props.children].flat() as VNode<Record<string, unknown>>[]
+    expect(body.map((c) => c.type)).toEqual([ConnectedSites, WalletConnectPanel])
+    expect(body[0].props.here).toEqual({ chain: SEPOLIA, safe })
+    // the Safe's home is its screen alone, nothing after it
+    const home = page(`/safe/${SEPOLIA}/${safe}`, dev) as VNode<Record<string, unknown>>
+    const drawn = (home.type as (p: unknown) => VNode<Record<string, unknown>>)(home.props)
+    expect(drawn.type).toBe(SafeScreen)
+    expect(drawn.props.children).toBeUndefined()
   })
 
   it('a Safe’s own: Rename, Copy address, View on the explorer, Hide from this list, in that order', () => {

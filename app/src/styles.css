@@ -384,15 +384,11 @@ textarea.input {
   margin-top: auto;
 }
 
-/* ---- The home (screens/safe-home.tsx): the wallet home (components.css, 30), then rows -------- */
+/* ---- The home (screens/safe-home.tsx): the wallet home (components.css, 30) ------------------- */
 
 /* A token's amount at the body's size. */
 .token-row__amount {
   font-size: var(--text-body);
-}
-
-.home-rows > .disclosure {
-  border-top: 0;
 }
 
 /* ---- QR codes, the owner's address and the camera -------------------------------------------- */
