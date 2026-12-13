@@ -258,27 +258,42 @@
   overflow: hidden;
 }
 
-/* The screen bar's menu at its end (Settings, Lock, Feedback), in place of the feedback control:
-   the site's menu mark, two lines, in a target's size. */
-.shot-menu {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--target);
-  min-height: var(--target);
-  color: var(--text-main);
-}
-
-/* Home's three round actions, Send, Receive and Activity, their discs a little smaller than the
-   poster's (--action-disc). */
-.side-shot .wallet-actions--poster .wallet-action__disc {
-  width: var(--space-9);
-  height: var(--space-9);
-}
-
-/* A screen shown scrolled by its body's top padding, under the screen bar, so its last call stands
-   above the crop. */
+/* A screen shown scrolled by its body's top padding, under the screen bar, so all it holds stands
+   above the crop: the Safe check, and Send's review over its pinned foot. */
 .side-shot .body--scrolled {
   padding-top: 0;
+}
+
+/* A run of words kept on one line, so a long line breaks where its parts meet, at its " · " or
+   before "with a Winterlock signer". */
+.side-shot .shot-keep {
+  white-space: nowrap;
+}
+
+/* The Safe check's signers: the picture on the line of who it is, and the signer's line under both,
+   across the row, so it has the picture's room too and breaks less in the side panel's 320 px. */
+.side-shot .safe-check__signer:has(> .addr-pic) > .addr-pic {
+  grid-row: 1;
+}
+
+.side-shot .safe-check__signer:has(> .addr-pic) > .safe-check__who {
+  align-self: center;
+}
+
+.side-shot .safe-check__signer:has(> .addr-pic) > .state-mark {
+  grid-column: 2 / -1;
+}
+
+/* Raising the threshold, a quiet button: no room of its own around its words, so they stay on one
+   line under the replace button and the check ends above the crop. */
+.side-shot .safe-check__raise {
+  min-height: 0;
+  padding: 0;
+}
+
+/* Send's review: the address in blocks at the body's size, a step under the lead summary's, so its
+   five blocks a line fit beside the 24 px picture in 320 px (at the lead size they need about
+   283 px of the 264 there). */
+.side-shot .tx-summary--lead .addr-pic-row > .addr-blocks {
+  font-size: var(--text-body);
 }
