@@ -186,22 +186,81 @@
   }
 }
 
-/* The shortest replay and a two-owner Safe example. */
-.sec-trace {
-  padding: 0;
-  list-style-position: inside;
-}
-
-.sec-trace li {
+/* Two questions, then two ways a pairing can finish. */
+.sec-questions {
   border-top: var(--rule-w) solid var(--rule);
-  padding-block: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-8);
 }
 
-.sec-trace li::marker {
+.sec-questions > * {
+  align-self: stretch;
+}
+
+.sec-questions .more-link {
+  margin-top: auto;
+}
+
+.sec-path {
+  align-self: center;
+  align-items: center;
+  text-align: center;
+}
+
+.sec-point {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   font-weight: var(--weight-semibold);
+  padding: var(--space-3) var(--space-4);
   color: var(--heading-color);
+  border: var(--rule-w-strong) solid currentColor;
+  border-radius: var(--radius);
 }
 
+.sec-point svg {
+  flex: none;
+  width: var(--space-6);
+  height: var(--space-6);
+}
+
+.sec-branches {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: var(--space-3);
+  width: 100%;
+}
+
+.sec-branches > * {
+  padding-inline: var(--space-3);
+}
+
+.sec-branches > * + * {
+  border-inline-start: var(--rule-w) solid var(--rule);
+}
+
+.sec-branches::before,
+.sec-branches::after {
+  content: "";
+  grid-column: 1 / -1;
+  width: 50%;
+  justify-self: center;
+  height: var(--space-5);
+  border: var(--rule-w) solid var(--text-main);
+  border-bottom: 0;
+}
+
+.sec-branches::after {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 37.5em) {
+  .sec-branches > * {
+    padding-inline: var(--space-2);
+  }
+}
+
+/* Two owners cancelling a Safe payment. */
 .sec-example {
   min-width: 0;
   margin: 0;
@@ -243,4 +302,10 @@
 .sec-example:has([value="split"]:checked) .sec-same,
 .sec-example:has([value="same"]:checked) .sec-split {
   display: none;
+}
+
+@media (scripting: none) {
+  .sec-snow {
+    display: none;
+  }
 }
