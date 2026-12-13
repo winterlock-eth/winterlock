@@ -4931,12 +4931,16 @@ select.input:focus {
    them, each row --space-2 above and below, the logo and the letter disc a third larger (the disc
    --space-9, the logo's box a third more, so its coin is the disc's size). The letter disc stays
    ruled, so nothing but Send is bright.
-   A logo drawn with no coin of its own, for a light ground (13 Dec): ETH's diamond, 1-native.svg,
-   whose dark facets, #202699, are 1.5:1 on night and vanish. On night it stands on a snow disc
-   the coin's size (.token-row__logo--disc), the ground it was drawn for, the file as published
-   (token-logos/NOTICE): its dark facets 10.3:1 on the disc, the disc 15.3:1 on night. The
-   drawing fills five sixths of the disc, so the diamond's points keep clear of its edge. A logo
-   whose coin is drawn (USDC's blue, WETH's white) needs no disc. Never a recoloured logo.
+   A logo drawn with no coin of its own (13 Dec): ETH's diamond, 1-native.svg, drawn by its four
+   light fills, #74A0F3, #CBA7F5, #CABCF8 and #8FFCF3; its dark colour, #202699, is only a hairline
+   outline. On night it stands on a disc the coin's size (.token-row__logo--disc), so its row keeps
+   a coin in the letter disc's place: --logo-disc-night, sky mixed halfway into the night (#21375C),
+   the file as published (token-logos/NOTICE). The fills are 4.56, 5.88, 6.82 and 9.84:1 on the
+   disc; the disc is 1.47:1 on night, decoration, as the letter disc's ring is, so it needs no ring
+   of its own (a ring in --rule would be 1.0:1 on it). A light disc loses the shape: on snow the
+   fills are 1.06 to 2.29:1 and the diamond hangs on its outline. The drawing fills five sixths of
+   the disc, so the diamond's points keep clear of its edge. A logo whose coin is drawn (USDC's
+   blue, WETH's white) needs no disc. Never a recoloured logo.
      <img class="token-row__logo token-row__logo--disc" src="token-logos/1-native.svg" width="48" height="48" alt="">
    Contrast on night (#141929): the figure, the name, Receive's ring and icon, the token names and
    amounts --ink-on-dark, 15.3:1; the decimals, the unit, the account and network lines
@@ -5147,15 +5151,15 @@ select.input:focus {
   margin: calc(var(--space-9) / -6);
 }
 
-/* A logo with no coin of its own, on a snow disc the coin's size: the letter disc's place, the
-   drawing inset by a twelfth on each side. */
+/* A logo with no coin of its own, on a disc of --logo-disc-night the coin's size: the letter
+   disc's place, the drawing inset by a twelfth on each side. */
 .token-row__logo--disc {
   width: var(--space-8);
   height: var(--space-8);
   margin: 0;
   padding: calc(var(--space-8) / 12);
   border-radius: var(--radius-round);
-  background: var(--stratum-snow);
+  background: var(--logo-disc-night);
 }
 
 .token-list .token-row__logo--disc {

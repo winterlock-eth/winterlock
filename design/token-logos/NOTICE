@@ -14,8 +14,8 @@ From SmolDapp/tokenAssets (https://github.com/SmolDapp/tokenAssets), tokens/1/<a
 read 12 Dec 2026; the viewBox widened so the coin sits on web3icons' 24-unit grid (18 units across):
   1-0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2.svg (WETH)
 
-On a dark ground, a logo drawn for a light one is shown unchanged on a light disc the page draws
-behind it, never recoloured: 1-native.svg (ETH, its dark facets drawn for a light ground).
+On a dark ground, a logo with no coin of its own is shown unchanged on a disc the page draws
+behind it, never recoloured: 1-native.svg (ETH, a diamond with no coin).
 
 --------------------------------------------------------------------------------------------------
 web3icons, its LICENCE file:
