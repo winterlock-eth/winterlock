@@ -357,32 +357,10 @@ textarea.input {
   text-align: center;
 }
 
-/* ---- Lock with a passkey (screens/lock.tsx): the passkey's button first, the view's primary
-   (components.css, "Lock"); under it the password's field with a secondary Unlock beside it, as
-   tall; "Forgot your password?" and Feedback in one row, so the screen with its one more button
-   fits 360 × 600 px -------------------------------------------------------------------------- */
-
-/* The field's label stands apart from the row, as a label of its own: the field's words as Lock
-   sets them, not the app's labels' (Fields, above). */
-.lock__field > label {
-  font-weight: inherit;
-  color: inherit;
-}
-
-.lock-password {
-  display: flex;
-  gap: var(--space-2);
-}
-
-.lock-password > .lock__input {
-  flex: 1 1 auto;
-}
-
-.lock-password > .btn {
-  flex: none;
-  min-height: var(--action-disc);
-  font-size: var(--text-body);
-}
+/* ---- The lock with a passkey (screens/lock.tsx, screens/passkey.tsx) --------------------------
+   On Lock, where the passkey is the lock: its one button, the view's primary (components.css,
+   "Lock"), and "Can't unlock?" and Feedback in one row. At the setup, the choice of the lock: its
+   two ways side by side in one row, as wide as each other, neither the primary. */
 
 .lock-ways {
   display: flex;
@@ -400,6 +378,16 @@ textarea.input {
 
 .lock-ways > .feedback {
   color: var(--text-muted);
+}
+
+.lock-choice {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.lock-choice > .btn {
+  padding-inline: var(--space-3);
 }
 
 /* ---- The home (screens/safe-home.tsx): the wallet home (components.css, 30), then rows -------- */

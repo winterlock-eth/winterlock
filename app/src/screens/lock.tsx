@@ -4,14 +4,14 @@
 // screen, and a site's request waits in the queue until the member unlocks.
 
 import type { ComponentChildren } from 'preact'
-import { useEffect, useId, useRef, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { isAddress } from 'viem'
 import { useApp } from '../app'
 import { clearAgain, noteAgain } from '../lib/again'
 import { short } from '../lib/chain'
 import { asks, watchAsks } from '../lib/dapp-ext'
 import type { AdminDevice } from '../lib/db'
-import { passkey } from '../lib/passkey'
+import { offersPasskey, passkey } from '../lib/passkey'
 import { osOf } from '../lib/platform'
 import {
   AUTO_LOCK_CHOICES,
@@ -36,7 +36,7 @@ import {
 } from '../lib/vault'
 import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, Term, TurningMark, go, useAction } from '../ui'
 import { COMPANION, passwordSteps } from './setup'
-import { TEXTS as PASSKEY, unlockName, useUnlockPasskey } from './passkey'
+import { LockChoice, TEXTS as PASSKEY, lockFace, useLockWay } from './passkey'
 import { Feedback } from '../feedback'
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -60,18 +60,20 @@ const TEXTS = {
   /** Keep this hint inline so it cannot cover the submit button. */
   length: `At least ${MIN_LENGTH} characters;`,
   longer: 'longer is better',
-  // a forgotten password (Forgotten): `d` where the record says where the admin key is
-  forgotLead: (d: AdminDevice | null) =>
-    `Nobody can recover the password. To go on, delete Winterlock’s keys here, then set this browser up again with your admin key: ${d === 'browser' ? 'your 12 words' : d ? `your ${deviceName(d)}` : 'your 12 words, or the phone or board that holds it'}. Make sure you have ${d === 'browser' ? 'them' : 'it'} before you delete. Your Safes and their funds stay where they are.`,
+  // a forgotten password (Forgotten): `d` where the record says where the admin key is; `passkey`:
+  // the passkey is the lock, and it is lost
+  forgotLead: (d: AdminDevice | null, passkey = false) =>
+    `${passkey ? 'Without your passkey, nobody can open this browser’s keys.' : 'Nobody can recover the password.'} To go on, delete Winterlock’s keys here, then set this browser up again with your admin key: ${d === 'browser' ? 'your 12 words' : d ? `your ${deviceName(d)}` : 'your 12 words, or the phone or board that holds it'}. Make sure you have ${d === 'browser' ? 'them' : 'it'} before you delete. Your Safes and their funds stay where they are.`,
   // the first password, before this browser holds keys (Forgotten, `later`)
   forgotLater:
     'Nobody can recover the password. Forgetting it later means deleting Winterlock’s keys in this browser and setting it up again with your admin key: your 12 words, or the phone or board that holds it. Your Safes and their funds stay where they are.',
   forgotMore: 'What is lost, and why',
-  forgotDetails: [
-    'Your 12 words give back your admin key, and with it your Winterlock signer. They don’t give back this browser’s own keys: those were made here at random and exist nowhere else. Without the password, nobody can open them.',
+  /** `lock`: what was lost, the password or the passkey */
+  forgotDetails: (lock: 'password' | 'passkey') => [
+    `Your 12 words give back your admin key, and with it your Winterlock signer. They don’t give back this browser’s own keys: those were made here at random and exist nowhere else. Without the ${lock}, nobody can open them.`,
     'So you start again: delete Winterlock’s keys here, with the list of your Safes and the settings, and set this browser up with your admin key. It gives this browser a new key; then you take the old one out and join your Safes again.',
     'One thing stays: the record of what your admin key signed. It stops your admin key from signing two changes that clash. Removing the extension deletes this record too.',
-    'If you lose both your password and your admin key, nobody can give your Winterlock signer a new key, you included: a Safe that needs your Winterlock signer’s signature stays locked.',
+    `If you lose both your ${lock} and your admin key, nobody can give your Winterlock signer a new key, you included: a Safe that needs your Winterlock signer’s signature stays locked.`,
   ],
   // the locked screen (Unlock)
   lockedNothing: 'Nothing signs while Winterlock is locked.',
@@ -104,10 +106,12 @@ const TEXTS = {
   againSlot: (slot: number) => `This browser’s old key is still in slot ${slot} of your Winterlock signer. Take it out now: it is of no use any more, and it takes up one of your Winterlock signer’s three slots.`,
   againTakeOut: (slot: number) => `Take the old key out of slot ${slot}`,
   againLater: 'Later',
-  // Settings (LockSettings)
+  // Settings (LockSettings); `passkey`: the passkey is the lock
   settingsIntro: 'Choose when Winterlock locks by itself, lock it now, or change your password.',
+  settingsIntroPasskey: 'Choose when Winterlock locks by itself, or lock it now.',
   settingsRiskLabel: 'What the lock protects',
   settingsRisk: 'The keys Winterlock keeps in this browser are encrypted with your password. While it is unlocked, malware on this computer or anything that takes over this browser can use them.',
+  settingsRiskPasskey: 'The keys Winterlock keeps in this browser are encrypted with a secret only your passkey gives. While it is unlocked, malware on this computer or anything that takes over this browser can use them.',
   autoLockLabel: 'Lock automatically',
   saved: 'Saved',
 }
@@ -213,14 +217,15 @@ function AutoLock() {
 
 /** What a forgotten password means, and what the 12 words give back: the practical answer, with
  * the admin key this browser's record names (if there is one), then the details behind a fold.
- * `later`: on the first password, before this browser holds keys: what forgetting it would mean. */
-export function Forgotten(props: { later?: boolean; companion?: boolean } = {}) {
+ * `later`: on the first password, before this browser holds keys: what forgetting it would mean.
+ * `passkey`: the passkey is the lock, and what losing it means, the same way on. */
+export function Forgotten(props: { later?: boolean; companion?: boolean; passkey?: boolean } = {}) {
   const dev = useApp().adminDevice
   const admin = dev?.adminDevice ?? null
   if (props.companion || dev?.txDevice === 'phone')
     return (
       <p data-testid={props.later ? 'forgot-later' : 'forgot-lead'} data-admin="phone">
-        Nobody can recover the password. Make sure you have your offline phone before deleting the local pairing and settings. You’ll need to pair again. Both signing keys stay on your phone.
+        {props.passkey ? 'Without your passkey, nobody can open this browser’s pairing.' : 'Nobody can recover the password.'} Make sure you have your offline phone before deleting the local pairing and settings. You’ll need to pair again. Both signing keys stay on your phone.
       </p>
     )
   return (
@@ -229,13 +234,13 @@ export function Forgotten(props: { later?: boolean; companion?: boolean } = {}) 
         <p data-testid="forgot-later">{TEXTS.forgotLater}</p>
       ) : (
         <p data-testid="forgot-lead" data-admin={admin ?? ''}>
-          {TEXTS.forgotLead(admin)}
+          {TEXTS.forgotLead(admin, props.passkey)}
         </p>
       )}
       <details class="disclosure" data-testid="forgot-details">
         <summary class="disclosure__summary">{TEXTS.forgotMore}</summary>
         <div class="disclosure__body">
-          {TEXTS.forgotDetails.map((t) => (
+          {TEXTS.forgotDetails(props.passkey ? 'passkey' : 'password').map((t) => (
             <p key={t} class="t-small">
               {t}
             </p>
@@ -247,6 +252,8 @@ export function Forgotten(props: { later?: boolean; companion?: boolean } = {}) 
 }
 
 /** The first password: before the setup, or for the keys a browser holds from before encryption.
+ * Where this browser can keep a passkey, the setup asks first how to lock it (screens/passkey.tsx,
+ * LockChoice); "A password" there leads here.
  * Two short sentences first, then the two fields at the large controls' height, as Lock's field is
  * (design/components.css, 36), and "Set the password"; what it protects, when it is typed and what
  * forgetting it means in the fold under it, so the screen fits a side panel without scrolling. The
@@ -264,6 +271,8 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
   useEffect(() => {
     if (problem && newPasswordProblem(a, b) !== problem) setProblem(null)
   }, [a, b])
+  // the setup's choice of the lock first, where this browser can keep a passkey
+  const [chosen, setChosen] = useState(false)
   const long = (s: string) => [...s].length >= MIN_LENGTH
   const hint = !(long(a) && long(b)) && problem !== 'short'
   async function submit(e: Event) {
@@ -277,6 +286,7 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
       await createVault(db, a)
     })
   }
+  if (!props.migrate && !chosen && offersPasskey()) return <LockChoice path={props.path ?? ''} goal={props.path === '/setup/start/wallet' ? TEXTS.createWallet : null} onPassword={() => setChosen(true)} />
   return (
     <Screen title="Choose a password" back={props.migrate ? undefined : '/'} testid="vault-create" steps={!props.migrate && props.path?.startsWith('/setup') ? passwordSteps(props.path) : null}>
       {props.migrate ? (
@@ -332,10 +342,10 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
 }
 
 /** The locked screen: why it locked, the requests that wait, the password, and a way out without
- * the password, over the turning # mark. Where this browser has a passkey (screens/passkey.tsx),
- * its button first, the view's primary, named for what it was made on; it never starts by itself.
- * Under it "or use your password" over the field, with Unlock beside it, so the password is always
- * one step away; then the fold and Feedback in one row, so the screen still fits 360 × 600 px. */
+ * the password, over the turning # mark. Where the passkey is this browser's lock
+ * (screens/passkey.tsx), only its button, the view's primary, named for what it was made on, with
+ * no password field; it never starts by itself. Its way out is "Can't unlock?", the same delete and
+ * setup again as a forgotten password's, beside Feedback in one row. */
 export function Unlock() {
   const app = useApp()
   const db = app.env.db
@@ -343,9 +353,7 @@ export function Unlock() {
   const act = useAction()
   const waiting = useWaiting()
   const by = lockedBy(db)
-  const key = useUnlockPasskey(db)
-  const name = key && unlockName(osOf(), key)
-  const fieldId = useId()
+  const face = lockFace(osOf(), useLockWay(db).rec)
   async function submit(e: Event) {
     e.preventDefault()
     if (await act.run(async (step) => (step('Unlocking'), await unlock(db, pw), true))) setPw('')
@@ -369,17 +377,17 @@ export function Unlock() {
   const forgot = (
     <details class="disclosure disclosure--link lock__forgot" data-testid="forgot">
       <summary class="disclosure__summary">
-        <span class="disclosure__link">Forgot your password?</span>
+        <span class="disclosure__link">{face ? face.stuck : 'Forgot your password?'}</span>
       </summary>
       <div class="disclosure__body">
-        <Forgotten />
+        <Forgotten passkey={!!face} />
         <HoldButton label={app.adminDevice?.txDevice === 'phone' ? 'Hold to delete the local pairing and settings' : 'Hold to delete Winterlock’s keys and settings here'} tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
       </div>
     </details>
   )
   // the lock screen (design/components.css, "Lock"): no screen bar, the title in the body, the
   // turning mark rising from the panel's foot behind it; Feedback under the fold, as there is no
-  // bar to hold it; with a passkey, beside it (styles.css, "Lock with a passkey")
+  // bar to hold it; with the passkey, beside it (styles.css, "The lock with a passkey")
   return (
     <main class="screen lock" data-testid="vault-unlock">
       <div class="lock__body">
@@ -392,23 +400,14 @@ export function Unlock() {
             <p class="t-small">{waiting === 1 ? 'A site is waiting for you. Unlock to see its request.' : `${waiting} requests are waiting for you. Unlock to see them.`}</p>
           </div>
         )}
-        {key ? (
-          <form class="lock__form" onSubmit={submit}>
-            <button class="btn btn--primary lock__unlock" type="button" data-testid="unlock-passkey" data-name={name ?? 'passkey'} disabled={act.busy} onClick={viaPasskey}>
-              {PASSKEY.unlock(name)}
+        {face ? (
+          <div class="lock__form">
+            <button class="btn btn--primary lock__unlock" type="button" data-testid="unlock-passkey" data-name={face.name ?? 'passkey'} disabled={act.busy} onClick={viaPasskey}>
+              {face.unlock}
             </button>
-            <div class="lock__field">
-              <label for={fieldId}>{PASSKEY.orPassword}</label>
-              <div class="lock-password">
-                <input id={fieldId} class="input lock__input" type="password" data-testid="password" autocomplete="current-password" value={pw} onInput={(e) => setPw((e.target as HTMLInputElement).value)} />
-                <button class="btn btn--secondary" type="submit" data-testid="unlock" disabled={act.busy || !pw}>
-                  Unlock
-                </button>
-              </div>
-            </div>
             <ErrorLine error={act.error} />
             <Progress step={act.step} started={act.started} />
-          </form>
+          </div>
         ) : (
           <form class="lock__form" onSubmit={submit}>
             <label class="lock__field">
@@ -422,7 +421,7 @@ export function Unlock() {
             </button>
           </form>
         )}
-        {key ? (
+        {face ? (
           <div class="lock-ways">
             {forgot}
             <Feedback labelled />
@@ -509,12 +508,15 @@ export function AgainDone(props: { slot: number }) {
 
 const LOCK_LABELS: Record<number, string> = { 10: 'after 10 minutes without use', 60: 'after 1 hour without use', 480: 'after 8 hours without use', 0: 'only when the browser closes' }
 
-/** Settings: the auto-lock, the lock now, and a new password. Nothing before a password is set. */
+/** Settings: the auto-lock, the lock now, and a new password. Where the passkey is the lock
+ * (screens/passkey.tsx), no password to change, and the group named for the lock alone. Nothing
+ * before a lock is set. */
 export function LockSettings() {
   const app = useApp()
   const db = app.env.db
   const companion = app.adminDevice?.txDevice === 'phone'
   const v = useVault(db)
+  const viaPasskey = !!useLockWay(db).rec
   const [m, setM] = useState(autoLockOf(db))
   const [error, setError] = useState<string | null>(null)
   const [cur, setCur] = useState('')
@@ -552,9 +554,10 @@ export function LockSettings() {
     }
   }
   return (
-    <Panel title="Password and lock" testid="lock-panel">
+    <Panel title={viaPasskey ? 'Lock' : 'Password and lock'} testid="lock-panel">
       <p class="t-small">
-        {TEXTS.settingsIntro} <Term tip={companion ? 'The password locks Winterlock in this browser. Your offline phone holds the signing keys.' : TEXTS.settingsRisk}>{TEXTS.settingsRiskLabel}</Term>
+        {viaPasskey ? TEXTS.settingsIntroPasskey : TEXTS.settingsIntro}{' '}
+        <Term tip={companion ? `The ${viaPasskey ? 'passkey' : 'password'} locks Winterlock in this browser. Your offline phone holds the signing keys.` : viaPasskey ? TEXTS.settingsRiskPasskey : TEXTS.settingsRisk}>{TEXTS.settingsRiskLabel}</Term>
       </p>
       <label>
         {TEXTS.autoLockLabel}
@@ -577,38 +580,40 @@ export function LockSettings() {
           Lock now
         </button>
       </div>
-      <details class="disclosure" data-testid="password-change">
-        <summary class="disclosure__summary">Change your password</summary>
-        <form class="disclosure__body" onSubmit={change}>
-          <label>
-            Your password
-            <input class="input" type="password" data-testid="password-current" autocomplete="current-password" value={cur} onInput={(e) => setCur((e.target as HTMLInputElement).value)} />
-          </label>
-          <label>
-            A new password
-            <input class="input" type="password" data-testid="password-next" autocomplete="new-password" value={next} onInput={(e) => setNext((e.target as HTMLInputElement).value)} />
-          </label>
-          <label>
-            The new one again
-            <input class="input" type="password" data-testid="password-next-again" autocomplete="new-password" value={again} onInput={(e) => setAgain((e.target as HTMLInputElement).value)} />
-          </label>
-          <ErrorLine error={act.error} />
-          <Progress step={act.step} started={act.started} />
-          {changed && (
-            <p class="t-small" data-testid="password-changed">
-              Your password is changed.
+      {!viaPasskey && (
+        <details class="disclosure" data-testid="password-change">
+          <summary class="disclosure__summary">Change your password</summary>
+          <form class="disclosure__body" onSubmit={change}>
+            <label>
+              Your password
+              <input class="input" type="password" data-testid="password-current" autocomplete="current-password" value={cur} onInput={(e) => setCur((e.target as HTMLInputElement).value)} />
+            </label>
+            <label>
+              A new password
+              <input class="input" type="password" data-testid="password-next" autocomplete="new-password" value={next} onInput={(e) => setNext((e.target as HTMLInputElement).value)} />
+            </label>
+            <label>
+              The new one again
+              <input class="input" type="password" data-testid="password-next-again" autocomplete="new-password" value={again} onInput={(e) => setAgain((e.target as HTMLInputElement).value)} />
+            </label>
+            <ErrorLine error={act.error} />
+            <Progress step={act.step} started={act.started} />
+            {changed && (
+              <p class="t-small" data-testid="password-changed">
+                Your password is changed.
+              </p>
+            )}
+            <p class="t-muted t-small">
+              {companion ? 'Changing this password only affects this browser. Both signing keys stay on your phone.' : 'A new password protects the same keys. If someone may have a copy of this browser’s files and your old password, replace this browser’s key from your admin key instead.'}
             </p>
-          )}
-          <p class="t-muted t-small">
-            {companion ? 'Changing this password only affects this browser. Both signing keys stay on your phone.' : 'A new password protects the same keys. If someone may have a copy of this browser’s files and your old password, replace this browser’s key from your admin key instead.'}
-          </p>
-          <div class="actions">
-            <button type="submit" class="btn btn--secondary" data-testid="password-change-submit" disabled={act.busy}>
-              Change it
-            </button>
-          </div>
-        </form>
-      </details>
+            <div class="actions">
+              <button type="submit" class="btn btn--secondary" data-testid="password-change-submit" disabled={act.busy}>
+                Change it
+              </button>
+            </div>
+          </form>
+        </details>
+      )}
     </Panel>
   )
 }

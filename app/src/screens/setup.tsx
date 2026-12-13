@@ -44,7 +44,7 @@ import { type AnswerCall, addressParts, adminWasm, answers, readAdminKey, readAn
 import { type Outcome, type PairingPlan, type SlotView, SlotsFull, outcomeOn, ownerSlots, planPairing, readOwner, sameKey, shortKey, slotMarks, unchangedText, walkTo, withRelayerOps } from '../lib/admin-chain'
 import { Stopped, UsedUp, applyEverywhere, firstAdminOf, handInUnsent, keepEarlier, ownerNow, whoseNumber } from '../lib/admin-apply'
 import { ctxFor, short } from '../lib/chain'
-import { canOffer, offersPasskey } from '../lib/passkey'
+import { offersPasskey } from '../lib/passkey'
 import { persist } from '../lib/platform'
 import { type ChainConfig, enabledChains } from '../lib/chains'
 import { type PhoneKey, phoneRequest, phoneTreeRecord } from '../lib/companion'
@@ -122,10 +122,10 @@ async function restartPending(db: IDBDatabase, fresh: PendingSetup): Promise<voi
   await putSetting(db, PENDING, { ...fresh, ...(device ? { device } : {}) } satisfies PendingSetup)
 }
 
-/** Where a setup stands: the password, the admin key (12 words made here, or read), their check
- * (only for words made here), the pairing, the offer of a passkey (only where this browser can keep
- * one), and what follows it. */
-type SetupAt = 'password' | 'key' | 'check' | 'pair' | 'passkey' | 'last'
+/** Where a setup stands: the lock (the password, or where this browser can keep a passkey, the
+ * choice of the two), the admin key (12 words made here, or read), their check (only for words
+ * made here), the pairing, and what follows it. */
+type SetupAt = 'password' | 'key' | 'check' | 'pair' | 'last'
 
 /** The pairing's name when both keys are on the offline phone. */
 const PAIR_PHONE = 'Pair your phone'
@@ -143,15 +143,14 @@ const LAST: Record<Intent | 'none', string> = {
 }
 
 /** The setup's step bar, its step at hand `at`; `companion`: both keys on the offline phone, so the
- * phone is paired, not this browser. The passkey's offer (screens/passkey.tsx, PasskeyOffer) is a
- * step only where this browser can keep a passkey, so the count is the steps the person sees. */
+ * phone is paired, not this browser. The first step is the choice of the lock where this browser
+ * can keep a passkey (screens/passkey.tsx, LockChoice), else the password. */
 export function setupSteps(at: SetupAt, o: { intent?: Intent; newWords: boolean; companion?: boolean }): StepSpec {
   const steps: [SetupAt, string][] = [
-    ['password', 'Choose a password'],
+    ['password', offersPasskey() ? 'Choose a lock' : 'Choose a password'],
     ['key', o.newWords ? 'Your 12 words' : 'Your admin key'],
     ...(o.newWords ? [['check', 'Check your words'] as [SetupAt, string]] : []),
     ['pair', o.companion ? PAIR_PHONE : 'Pair this browser'],
-    ...(offersPasskey() ? [['passkey', 'Unlock with a passkey'] as [SetupAt, string]] : []),
     ['last', LAST[o.intent ?? 'none']],
   ]
   return { label: 'Setting up this browser', at: steps.findIndex(([k]) => k === at), steps: steps.map(([, name]) => name) }
@@ -1256,13 +1255,10 @@ export function PairDevice(props: { again?: number } = {}) {
     await clearAgain(env.db)
     // on to what the welcome's choice leads to: the wallet, its address to move funds in, or
     // joining a Safe; else the home
-    let to = p.intent === 'safe' ? '/join/first' : '/'
     if (p.intent === 'create' || p.intent === 'wallet') {
       const o = await addOwnSafe(env.db, getAddress(p.owner!))
-      to = `/safe/${o.chain}/${o.safe}${p.intent === 'wallet' ? '/receive/move' : ''}`
-    }
-    // the offer of a passkey first, where this browser can keep one (#/setup/passkey/{intent}{to})
-    go((await canOffer(env.db).catch(() => false)) ? `/setup/passkey/${p.intent ?? 'none'}${to === '/' ? '' : to}` : to)
+      go(`/safe/${o.chain}/${o.safe}${p.intent === 'wallet' ? '/receive/move' : ''}`)
+    } else go(p.intent === 'safe' ? '/join/first' : '/')
   }
 
   // the device the pairing puts a key in, named in the lines below (#109)
