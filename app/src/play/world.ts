@@ -4,9 +4,10 @@
 // created yet. Bob and Carol have ENS names and are in the address book. The team Safe's other two
 // owners are ordinary keys: the proposer has sent transactions, the third owner none, and Safe's
 // service holds no signature of either (what lib/safe-check.ts reads); `history` gives the team
-// Safe a past there for Activity. The chain, the relayer and
-// Safe's service are the unit tests' stand-ins (#62), in this page's memory, with USDC, WETH and
-// ENS's resolver as contracts on the chain; every other address on the network is refused.
+// Safe a past there for Activity. A second team Safe has the same three owners, all of whom must
+// sign (3 of 3), so the check finds it protected; it has no past at Safe's service. The chain, the
+// relayer and Safe's service are the unit tests' stand-ins (#62), in this page's memory, with USDC,
+// WETH and ENS's resolver as contracts on the chain; every other address on the network is refused.
 // Everything is fixed, so each visit to a state looks the same.
 
 import { type Address, type Hex, concat, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, isAddressEqual, keccak256, padHex, parseAbi, parseEther, parseUnits, size, slice, toBytes, toEventSelector, toHex } from 'viem'
@@ -44,6 +45,8 @@ export const PROPOSER = privateKeyToAccount(fixed('proposer'))
 export const PROPOSER_SENT = 4
 export const THIRD_OWNER = address('third owner')
 export const SAFE = address('team safe')
+/** A second team Safe of the same three owners, 3 of 3: a Winterlock signer must sign. */
+export const ALL_SIGN_SAFE = address('second team safe')
 export const WALLET = soloSafe(OWNER)
 /** The people the sample data pays, each with an ENS name, and in the address book. */
 export const BOB = address('bob')
@@ -171,6 +174,9 @@ export function standIns() {
   chain.addSafe({ address: SAFE, owners: [OWNER, PROPOSER.address, THIRD_OWNER], threshold: 2, nonce: 3, balance: parseEther('1.42') })
   // its singleton in slot 0, as a Safe proxy keeps it: Safe v1.4.1's (L2)
   chain.setStorage(SAFE, 0n, SAFE_141.singletonL2)
+  // nothing executed yet, so Safe's service holds no signature of its owners
+  chain.addSafe({ address: ALL_SIGN_SAFE, owners: [OWNER, PROPOSER.address, THIRD_OWNER], threshold: 3, nonce: 0, balance: parseEther('0.6') })
+  chain.setStorage(ALL_SIGN_SAFE, 0n, SAFE_141.singletonL2)
   chain.intercept((method, params) => (method === 'eth_getTransactionCount' && isAddressEqual(params[0], PROPOSER.address) ? toHex(PROPOSER_SENT) : undefined))
   chain.setBalance(WALLET, parseEther('0.3'))
   chain.setContract(USDC, token('USDC', 'USDC', 6, [[SAFE, parseUnits('2480', 6)], [WALLET, parseUnits('120', 6)]]))

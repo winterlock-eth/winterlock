@@ -5,7 +5,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { readFileSync } from 'node:fs'
 import { bytesToHex, hexToBytes, parseEther, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { joinedSafes } from '../src/lib/admin-join'
+import { joinState, joinedSafes } from '../src/lib/admin-join'
 import { readActivity } from '../src/lib/activity'
 import { readOwner } from '../src/lib/admin-chain'
 import { adminSafeView, quoteCall } from '../src/lib/admin-flows'
@@ -19,12 +19,14 @@ import { currentSafe } from '../src/lib/current'
 import { answer, asks, reject } from '../src/lib/dapp-ext'
 import { getAdminDevice, openDb, setting } from '../src/lib/db'
 import { collect, queue } from '../src/lib/flows'
+import { checkSafeSigners } from '../src/lib/safe-check'
 import { wordCheck } from '../src/lib/word-check'
 import { sortedHosts } from '../src/lib/warnlist-bundled'
 import { standInOps } from '../src/play/core'
 import { PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
-import { BOB, CAROL, CHAIN, OWNER, PAYEE, SAFE, SITE, SITE_CONTRACT, USDC, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
 import { slotStatus } from '../src/screens/admin'
+import { checkWords } from '../src/screens/safe-check'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -165,6 +167,29 @@ describe('play states', () => {
       ['signers', OWNER, null, true],
     ])
     expect(p.next).toBeNull()
+  })
+
+  it('safe-check-protected: the second team Safe, 3 of 3, read through the check: a Winterlock signer must sign, no way forward', async () => {
+    const { db, env, dev } = await seeded('safe-check-protected')
+    expect(STATES.find((s) => s.id === 'safe-check-protected')!.route).toBe(`/join/${ALL_SIGN_SAFE}/${CHAIN}`)
+    // the join screen shows the check while the Safe is ready to join
+    expect((await joinState(env, dev, await ctxFor(db, CHAIN), ALL_SIGN_SAFE)).kind).toBe('ready')
+    const r = await checkSafeSigners(CHAIN, ALL_SIGN_SAFE, { db, you: OWNER })
+    expect({ threshold: r.threshold, signers: r.signers.map((s) => [s.address, s.kind, 'signed' in s ? s.signed.state : null]) }).toEqual({
+      threshold: 3,
+      signers: [
+        [OWNER, 'winterlock', null],
+        [PROPOSER.address, 'key', 'sent'],
+        [THIRD_OWNER, 'key', 'not-known'],
+      ],
+    })
+    expect(r.signers[1]).toMatchObject({ signed: { transactions: PROPOSER_SENT } })
+    expect(r.verdict.kind).toBe('protected')
+    expect(r.wayForward).toBeNull()
+    // the third owner sent nothing, so Safe's service was asked, and holds nothing of it
+    expect(r.serviceHistory).toEqual({ state: 'read', complete: true })
+    const words = checkWords(r, { you: OWNER })
+    expect({ title: words.verdict.title, way: words.way }).toEqual({ title: 'A Winterlock signer must sign', way: null })
   })
 
   it('phishing: the bundled list names the site', () => {

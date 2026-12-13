@@ -7,7 +7,7 @@ import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'vie
 import { putSetting } from '../lib/db'
 import { lock } from '../lib/vault'
 import { siteAsks } from './chrome'
-import { BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, paired, password, safes, settings, site, waiting } from './world'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, paired, password, safes, settings, site, waiting } from './world'
 
 export interface State {
   id: string
@@ -114,7 +114,7 @@ async function home(db: IDBDatabase, w: World) {
   await book(db)
 }
 
-/** The team Safe before this browser joins it: paired, with no key tree for it here. */
+/** A team Safe before this browser joins it: paired, with no key tree for it here. */
 async function beforeJoin(db: IDBDatabase, w: World) {
   await password(db)
   await settings(db, w)
@@ -248,6 +248,7 @@ export const STATES: State[] = [
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
   { id: 'join-first', label: 'I have a Safe: the setup’s last step, join it', route: '/join/first', seed: home },
   { id: 'safe-check', label: 'The Safe check: the team Safe named to join it, 2 of 3, not quantum-protected yet', route: `/join/${SAFE}/${CHAIN}`, seed: beforeJoin },
+  { id: 'safe-check-protected', label: 'I have a Safe: the check says a Winterlock signer must sign', route: `/join/${ALL_SIGN_SAFE}/${CHAIN}`, seed: beforeJoin },
   { id: 'join-wallet', label: 'Keys for your wallet: this browser joins the Winterlock Wallet', route: `/join/${WALLET}/${CHAIN}`, seed: wallet },
   { id: 'move-admin', label: 'Move your admin key: from the phone to new words', route: '/admin-key/move', seed: home },
   {
