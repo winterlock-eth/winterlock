@@ -490,7 +490,7 @@ function OutsideServices(props: { at?: string; ready: boolean; onFlip?: (id: str
       {SERVICES.map(entry)}
       {entry(CONNECTED_SITES)}
       <p class="t-small t-muted" data-testid="services-besides">
-        Besides them, your board or phone gets requests over USB or QR codes, not over the internet, and links to a block explorer or to Safe’s app open only when you click them.
+        Besides them, your board or phone gets requests over USB or QR codes, not over the internet, and links to GitHub, a block explorer or Safe’s app open only when you click them.
       </p>
       <ErrorLine error={error} />
     </Panel>

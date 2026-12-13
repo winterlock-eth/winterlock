@@ -24,6 +24,11 @@ export function Welcome() {
           <strong>Your wallet for the quantum and AI era.</strong>
         </p>
       </div>
+      {__COMPANION_PHONE__ && (
+        <p class="t-small" data-testid="companion-preview">
+          <strong>Test networks only.</strong> Use new words. To pair the offline phone, open More options and choose Both keys on an offline phone.
+        </p>
+      )}
       {!can && <InstallFirst />}
       <div class="actions" data-testid="welcome-choices">
         <Choice testid="welcome-create" primary disabled={!can} to="/setup/start/create" label="Create a new wallet" />

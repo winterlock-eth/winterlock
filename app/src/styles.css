@@ -31,6 +31,30 @@
   padding-top: calc(var(--space-1) + env(safe-area-inset-top));
 }
 
+.feedback {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: 0 var(--space-1);
+  background: transparent;
+  color: var(--text-main);
+  border: none;
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+.feedback:hover,
+.feedback:focus-visible {
+  background: var(--surface);
+  text-decoration: underline;
+}
+
 .body {
   display: flex;
   flex: 1 0 auto;
@@ -689,6 +713,7 @@ code.grouped .group {
 
 /* ---- The offline phone's request and its reply (screens/companion.tsx), over any screen ------ */
 
+.feedback-dialog,
 .companion-dialog {
   width: min(100vw - 2 * var(--space-3), var(--panel-wide));
   max-height: calc(100dvh - 2 * var(--space-3));
@@ -700,6 +725,7 @@ code.grouped .group {
   border-radius: var(--radius);
 }
 
+.feedback-dialog::backdrop,
 .companion-dialog::backdrop {
   background: var(--scrim);
 }

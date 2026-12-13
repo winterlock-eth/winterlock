@@ -1,0 +1,44 @@
+name: Winterlock tester feedback
+description: Tell us about the extension, the offline Android signer, or using them together.
+title: "[Feedback] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Your issue and GitHub username will be public.** Describe the experience in words.
+        Leave out recovery words, passwords, keys, QR codes, screenshots, logs, addresses and transaction links.
+        Report sensitive security issues privately to the person who invited you.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where were you?
+      options:
+        - Browser extension
+        - Android signer
+        - Pairing or signing with both
+        - Installation
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: experience
+    attributes:
+      label: What happened?
+      description: What were you trying to do? What worked well, or what got in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: improvement
+    attributes:
+      label: What would you change?
+  - type: input
+    id: version
+    attributes:
+      label: Browser, Android or app version (optional)
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before posting
+      options:
+        - label: I checked that this public report contains no private or wallet information.
+          required: true
