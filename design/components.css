@@ -4173,8 +4173,12 @@ select.input:focus {
    (.switcher__line), the chevron turned down while the menu is open (aria-expanded); under it the
    network's mark (43) and the short address (31), on one line that never wraps (.switcher__meta).
    The network's name, and a note such as "not created yet", are words for a screen reader
-   (.sr-only) and the mark's tip, not shown. A team Safe is "Safe", its short address the line
-   under it, or the name the person gave it. The account's picture comes first (its address
+   (.sr-only) and the mark's tip, not shown. On the toggle a team Safe reads "Safe: " and the
+   name the person gave it ("Safe: Treasury"), or "Safe" alone while it has none, its short
+   address the line under it; the person's own wallet keeps its name, "Winterlock Wallet", with
+   nothing before it (13 Dec). A long name is cut with "…" (the line's first child), so the
+   chevron stays right after it. In the menu's rows, under "Safes", a Safe's name stands without
+   "Safe: ". The account's picture comes first (its address
    picture, 40, at 24 px, .addr-pic.switcher__picture, 13 Dec; it was the blockie Safe's app
    draws).
    The menu lies over the screen, as wide as the bar. Its rows scroll (.switcher__rows), in this
