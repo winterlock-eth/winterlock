@@ -50,8 +50,8 @@ export interface StepSpec {
   at: number
 }
 
-/** The step bar, the last line of the screen's foot: a band a step, done amber, the step at hand
- * violet with an amber outline, to come violet, and the count beside them ("2 of 5"). No step's
+/** The step bar, the last line of the screen's foot: a band a step, done amber with a check, the
+ * step at hand hollow, to come plain and quiet, and the count beside them ("2 of 5"). No step's
  * name shows: the screen's heading names it. Every step's name is in the list for screen readers,
  * and the count is read as "Step 2 of 5". */
 export function StepBar(props: StepSpec) {

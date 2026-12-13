@@ -5136,13 +5136,24 @@ select.input:focus {
    screen's foot (28): its last line, at the bottom left, under the buttons (Max, 12 Dec; it was a
    band at the top of the body, with the step's title). A small slanted band a step, drawn as the
    signer bands (6) are, at the slant, under the edge mask, then the count beside them ("2 of 4").
-   Done: amber, filled. The step at hand: violet with an amber outline (aria-current="step").
-   Still to come: violet. No step's title shows: the screen's own heading names the step. Every
-   step's name is in the list for screen readers, after "Done:" or "Next:" in .sr-only words, so
-   no step's state rests on colour alone, and the count is read too ("Step 2 of 4"). One line for
-   three to six steps at 320 px. In a foot on conifer, as a signing screen's, violet is 2.3:1 and on
-   snow amber is 1.9:1: the count carries the meaning, as the words beside the signer bands do.
-   Amber means done here as everywhere. Nothing moves: each screen draws the bar as it stands.
+   The three states differ in shape and lightness, not in hue alone, so the bar reads in grayscale
+   too (13 Dec):
+     done   filled amber, with a small check in ink (--state-amber-ink): icons.svg's state-yes,
+            upright, cut out of a --space-4 box centred in the band;
+     now    hollow: a --rule-w-strong outline inside the band in the stratum's violet text colour
+            (--text-violet), its ground showing through (aria-current="step");
+     next   plain and quiet: filled with the stratum's rule colour (--rule), no mark.
+   Lightness (CIE L*), on snow (95): done 73 with its check 15, now's outline 38 around 95, next 81.
+   On conifer (22), a signing screen's foot: done 73 with its check 15, now's outline 86 around
+   22, next 36. So done is the mid-tone with a dark mark, now the strongest edge with the ground
+   inside, next a step off the ground. Next is as quiet as a divider (1.5:1 on snow, 1.6:1 on
+   conifer) and amber on snow is 1.9:1: the check, the outline and the count carry the meaning, as
+   the words beside the signer bands do. No step's title shows: the screen's own heading names
+   the step. Every step's name is in the list for screen readers, after "Done:" or "Next:" in
+   .sr-only words, so no step's state rests on colour alone, and the count is read too ("Step 2 of
+   4"). One line for three to six steps at 320 px: six bands and the count take about 217 px of
+   the foot's 296. Amber means done here as everywhere. Nothing moves: each screen draws the bar
+   as it stands.
    <div class="step-bar">
      <ol class="step-bar__bands" aria-label="Setting up this browser">
        <li class="step-bar__band" data-state="done"><span class="sr-only">Done: Choose a password</span></li>
@@ -5176,7 +5187,7 @@ select.input:focus {
 .step-bar__band {
   position: relative;
   display: block;
-  background: var(--state-violet);
+  background: var(--rule);
   transform: skewX(var(--slant));
   mask-image: var(--edge-band);
   mask-size: 100% 100%;
@@ -5186,9 +5197,25 @@ select.input:focus {
   background: var(--state-amber);
 }
 
-/* The outline lies inside the band, so the edge mask never cuts it. */
+/* Done's check: icons.svg's state-yes (a stroke of 3 on the 24 px grid, square-cut ends, a mitred
+   corner) as an outline, centred in its box, as the disclosure's chevron is drawn (18). Turned
+   back by the slant, so it stands upright in the slanted band. */
+.step-bar__band[data-state="done"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin: auto;
+  background: var(--state-amber-ink);
+  clip-path: polygon(25.25% 45.34%, 39.47% 59.56%, 74.64% 22.54%, 83.7% 31.15%, 39.7% 77.46%, 16.41% 54.18%);
+  transform: skewX(calc(var(--slant) * -1));
+}
+
+/* Hollow: the outline lies inside the band, so the edge mask never cuts it. */
 .step-bar__band[data-state="now"] {
-  box-shadow: inset 0 0 0 var(--rule-w-strong) var(--state-amber);
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--rule-w-strong) var(--text-violet);
 }
 
 .step-bar__count {
