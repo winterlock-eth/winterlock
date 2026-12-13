@@ -14,6 +14,13 @@ From SmolDapp/tokenAssets (https://github.com/SmolDapp/tokenAssets), tokens/1/<a
 read 12 Dec 2026; the viewBox widened so the coin sits on web3icons' 24-unit grid (18 units across):
   1-0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2.svg (WETH)
 
+On a dark ground, a logo with no coin of its own is shown unchanged on a disc the page draws
+behind it, never recoloured: 1-native.svg (ETH, a diamond with no coin).
+
+1-native.svg also marks the Ethereum network in the extension, beside the network's name (for a
+screen reader and in its tip), unchanged on the same disc, shrunk to the mark's size. No other
+network's logo is used: the other networks' marks are letters on discs of Winterlock's own colours.
+
 --------------------------------------------------------------------------------------------------
 web3icons, its LICENCE file:
 
