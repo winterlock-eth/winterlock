@@ -42,6 +42,8 @@ export interface OutsideService {
 export const SAFE_SERVICE_ID = 'safe-service'
 /** 4byte.directory, for names of functions no bundled list names (lib/selectors.ts) */
 export const SELECTOR_SERVICE_ID = 'selector-names'
+/** DefiLlama's price API, for Home's values in dollars (lib/prices.ts) */
+export const PRICE_SERVICE_ID = 'prices'
 
 const host = (u: string) => {
   try {
@@ -142,6 +144,20 @@ export const SERVICES: OutsideService[] = [
     switchable: true,
     defaultOn: false,
     whenOff: 'a function that nothing coming with the app names shows only its selector.',
+  },
+  {
+    id: PRICE_SERVICE_ID,
+    name: 'DefiLlama’s price API',
+    gets: 'Gets a request for the prices of a fixed list of common tokens, the same from everyone, when Home opens on a main network: it sees your IP address and that you use Winterlock, never your addresses or what you hold.',
+    getsOff: 'Off: this browser asks it nothing until you switch it on again.',
+    more: [
+      'It is coins.llama.fi, DefiLlama’s public price API, asked without a key.',
+      'Home asks it for the dollar prices of ETH, USDT, USDC, WETH, DAI and WBTC now, their change over 24 hours, and their prices on each of the last 30 days. Each request names the same tokens, whatever your wallet holds and whichever network it is on, and no address.',
+      'This browser keeps the prices for 5 minutes and the 30 days for 6 hours, and works out your tokens’ values itself. A token outside the list has no price, and a test network’s tokens have none, so it isn’t asked there.',
+    ],
+    switchable: true,
+    defaultOn: true,
+    whenOff: 'Home shows your tokens’ amounts without their values in dollars, and the ridge under the balance stays flat.',
   },
 ]
 
