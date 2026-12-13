@@ -38,10 +38,11 @@
     32. Switch: a setting on or off (extension)
     33. The shot stack: product shots of the extension
     34. Step bar: where a flow of three or more screens stands (extension)
-    35. A transaction's summary: what it does and to whom (extension)
+    35. A transaction's summary: what it does and to whom; the poster amount (extension)
     36. Lock: the locked screen, the turning mark rising from its foot (extension)
     37. The Safe check: the threshold as numerals, each signer a slanted band, the verdict and the
         way forward (extension)
+    38. Who asks: the origin row of a site's or a dapp's request (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -4064,7 +4065,14 @@ select.input:focus {
    is open (aria-expanded). The menu lies over the screen, as wide as the bar: its rows are list
    rows that open (11), the account at hand marked with a state mark and aria-current, then the
    rows that make or join one, and the settings. A choice, a click outside or a new screen closes
-   it.
+   it. Where the rows are more than the window holds, they scroll under the label.
+   On night (13 Dec) the menu is a layer over the screen: the night with its grain, as the bar it
+   hangs from, inside the field's edge on every side, as a term's tip is, so the screen under it
+   doesn't run into it. Nothing in the markup changes: it reads the night it stands in.
+   Contrast on night (#141929): the rows' words and the account's name --ink-on-dark, 15.3:1; the
+   label and the meta lines --ink-muted-night, 6.2:1; the menu's edge --rule-field, 4.7:1; the
+   rules between the rows --rule-night, 1.5:1 (decoration); the focus ring
+   --state-violet-text-dark, 12.0:1.
    <div class="switcher">
      <button class="switcher__toggle" type="button" aria-expanded="false">
        <svg class="switcher__picture">…</svg>
@@ -4157,11 +4165,35 @@ select.input:focus {
   inset-inline: 0;
   top: 100%;
   z-index: 3;
+  display: flex;
+  flex-direction: column;
   max-height: calc(100dvh - var(--screen-bar-h) * 2);
-  overflow-y: auto;
   border-block: var(--rule-w) solid var(--rule);
   background: var(--surface);
   color: var(--text-main);
+}
+
+/* The rows scroll, the label stays: so the menu itself never scrolls, and its grain on night
+   covers it whole. */
+.switcher__menu > .list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.stratum--night .switcher__menu {
+  isolation: isolate;
+  border: var(--rule-w) solid var(--field-edge);
+}
+
+.stratum--night .switcher__menu::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  opacity: var(--grain-opacity-dark);
+  pointer-events: none;
 }
 
 .switcher__label {
@@ -4217,6 +4249,14 @@ select.input:focus {
    last call and the setup screen's step bar alike: the night and its grain, ruled above in the
    night's rule, so amber never sits on conifer. The sticky foot keeps its ground, so what scrolls
    goes under it.
+   The last call is a large control (13 Dec, --action-disc): every button in the foot is 56 px tall,
+   its words at the body's size, 16 px, as Lock's Unlock and the Safe check's replace button are; a
+   button that a part of the screen lays out in the foot's row (inside an element with
+   display: contents) too. The primary amber, the others outlined (3).
+   Contrast on night (#141929): the primary --state-amber, 8.3:1, its words --state-amber-ink on
+   it, 7.3:1; a secondary's outline and words --ink-on-dark, 15.3:1; a danger button's
+   --state-danger-text-dark, 11.5:1; the rule above the foot --rule-night, 1.5:1 (decoration); the
+   focus ring --state-violet-text-dark, 12.0:1.
    <div class="screen-foot stratum--night stratum--grain">
      <button class="btn btn--primary" type="button">Sign and send</button>
      <button class="btn btn--secondary" type="button">Reject</button>
@@ -4251,6 +4291,12 @@ select.input:focus {
 
 .screen-foot > .btn--primary {
   flex-grow: 2;
+}
+
+/* The last call at the large controls' height. */
+.screen-foot .btn {
+  min-height: var(--action-disc);
+  font-size: var(--text-body);
 }
 
 .screen-foot > :not(.btn) {
@@ -4762,6 +4808,11 @@ select.input:focus {
    six characters ("1,234.5", "0.123456") the figure takes --text-poster-long, 48 px
    (.poster__figure--long), so it stays on one line in the 320 px side panel; a longer one lets its
    unit go under it. While the balance is read, .poster__loading holds the figure's line.
+   When the long size applies (13 Dec): count the amount as it is written, its digits, group
+   commas and point, not the unit after it: "12.345" is six, the poster size; "1,234.5" is seven,
+   the long size. The rule is the same for every poster figure with a unit after it, the balance
+   here and a single transfer's amount on a signing screen (35), so a page decides it in one place
+   (the extension: one helper both screens call).
    The horizon (.horizon), edge to edge under the poster (.stratum--bleed, 1): a thin band of
    --horizon, the one gradient, cut by a ridge, the balance's value over 30 days, a point a day.
    Above the ridge the alpenglow (.horizon__sky), from the night through sky to dusk at the ridge,
@@ -4782,6 +4833,13 @@ select.input:focus {
    them, each row --space-2 above and below, the logo and the letter disc a third larger (the disc
    --space-9, the logo's box a third more, so its coin is the disc's size). The letter disc stays
    ruled, so nothing but Send is bright.
+   A logo drawn with no coin of its own, for a light ground (13 Dec): ETH's diamond, 1-native.svg,
+   whose dark facets, #202699, are 1.5:1 on night and vanish. On night it stands on a snow disc
+   the coin's size (.token-row__logo--disc), the ground it was drawn for, the file as published
+   (token-logos/NOTICE): its dark facets 10.3:1 on the disc, the disc 15.3:1 on night. The
+   drawing fills five sixths of the disc, so the diamond's points keep clear of its edge. A logo
+   whose coin is drawn (USDC's blue, WETH's white) needs no disc. Never a recoloured logo.
+     <img class="token-row__logo token-row__logo--disc" src="token-logos/1-native.svg" width="48" height="48" alt="">
    Contrast on night (#141929): the figure, the name, Receive's ring and icon, the token names and
    amounts --ink-on-dark, 15.3:1; the decimals, the unit, the account and network lines
    --ink-muted-night, 6.2:1; Send's disc --state-amber, 8.3:1, its icon --state-amber-ink on it,
@@ -4989,6 +5047,24 @@ select.input:focus {
   width: calc(var(--space-9) * 4 / 3);
   height: calc(var(--space-9) * 4 / 3);
   margin: calc(var(--space-9) / -6);
+}
+
+/* A logo with no coin of its own, on a snow disc the coin's size: the letter disc's place, the
+   drawing inset by a twelfth on each side. */
+.token-row__logo--disc {
+  width: var(--space-8);
+  height: var(--space-8);
+  margin: 0;
+  padding: calc(var(--space-8) / 12);
+  border-radius: var(--radius-round);
+  background: var(--stratum-snow);
+}
+
+.token-list .token-row__logo--disc {
+  width: var(--space-9);
+  height: var(--space-9);
+  margin: 0;
+  padding: calc(var(--space-9) / 12);
 }
 
 /* =============================================================================================
@@ -5590,6 +5666,24 @@ select.input:focus {
      <p class="addr-blocks">…</p>
    </div>
    In a batch's list: <div class="tx-summary"><p>Send <strong class="tx-summary__amount">…</strong> to</p>…</div>
+   The poster amount (13 Dec, A · Night summit): where the lead summary sends a single amount of a
+   token it can name (ETH, a token whose symbol and decimals it read), the amount is the poster
+   figure (30) on the dusk band, and its line (.tx-summary__poster) puts "Send", the figure and
+   "to" each on a line of its own, from the start. The figure is a <strong class="poster__figure">
+   at --text-poster, 72 px, or past six characters --text-poster-long, 48 px (30, "When the long
+   size applies"); its unit after it at half its size, muted (.poster__unit). It is rounded up,
+   as what leaves is, and every digit keeps the figure's ink: no muted decimals, which a balance
+   has. Anything else the line says (a token's contract under its amount) is a line of its own
+   too. A call, an approval, a batch or an amount of a token it can't name keeps
+   .tx-summary__amount.
+   Contrast on dusk (#E8B6C2), the band's own inks: the figure --ink-headline-dusk, 5.5:1; its
+   unit --ink-muted-dusk, 6.2:1; "Send" and "to" --ink, 8.7:1. The band on night, 9.9:1, is
+   decoration.
+   <div class="tx-summary tx-summary--lead stratum stratum--dusk stratum--panel stratum--flush stratum--bleed">
+     <p class="tx-summary__poster">Send <strong class="poster__figure">0.05 <span class="poster__unit">ETH</span></strong> to</p>
+     <p class="addr-blocks">…</p>
+   </div>
+   Past six characters: <strong class="poster__figure poster__figure--long">1,234.5 <span class="poster__unit">USDC</span></strong>
    ============================================================================================= */
 
 .tx-summary {
@@ -5620,6 +5714,14 @@ select.input:focus {
   font-family: var(--font-display);
   font-size: var(--text-h3);
   line-height: var(--leading-h3);
+}
+
+/* The poster amount's line: "Send", the figure and "to", each a line, from the start. */
+.tx-summary__poster {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
 }
 
 /* =============================================================================================
@@ -5982,4 +6084,80 @@ select.input:focus {
   margin: 0;
   font-weight: var(--weight-semibold);
   color: var(--text-danger);
+}
+
+/* =============================================================================================
+   38. Who asks (extension, 13 Dec, A · Night summit): the origin row, first on the screen of a
+   site's or a dapp's request (to connect, to send a transaction or calls, to sign a message), so
+   the person reads who asks before what it asks. A letter disc (.origin-row__disc, decoration,
+   aria-hidden): the first letter of the site's host, or of a dapp's name, on a ruled disc as a
+   token's letter is (30); beside it the words (.origin-row__who): "From" and the site as the
+   browser gives its origin, or "From" a dapp's name "through WalletConnect", the site or name in
+   the display face at --text-h3 (.origin-row__host); under it the meta lines (.origin-row__meta),
+   small and muted: a WalletConnect dapp's URL in DM Mono, then its warning, "Its name and address
+   are what it says of itself: nothing checks them.", which stays on screen as a warning that
+   protects; and how many more requests wait after this one. A site's origin needs no warning: the
+   browser gives it. The host and the URL break anywhere, so a long one never widens the panel.
+   Contrast on night (#141929): "From" and the host --ink-on-dark, 15.3:1; the meta lines and the
+   URL --ink-muted-night, 6.2:1; the letter --ink-on-dark on its disc (--tint-surface, #1D2232),
+   14.0:1; the disc's rule --rule-night, 1.5:1 (decoration).
+   <div class="origin-row">
+     <span class="origin-row__disc" aria-hidden="true">A</span>
+     <div class="origin-row__who">
+       <p>From <strong class="origin-row__host">https://app.example.org</strong></p>
+       <p class="origin-row__meta">2 more waiting after this one.</p>
+     </div>
+   </div>
+   A dapp through WalletConnect:
+     <div class="origin-row__who">
+       <p>From <strong class="origin-row__host">Example Dapp</strong> through WalletConnect</p>
+       <p class="origin-row__meta"><code>https://dapp.example</code></p>
+       <p class="origin-row__meta">Its name and address are what it says of itself: nothing checks them.</p>
+     </div>
+   ============================================================================================= */
+
+.origin-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.origin-row__disc {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  border: var(--rule-w) solid var(--rule);
+  border-radius: var(--radius-round);
+  background: var(--tint-surface);
+  color: var(--heading-color);
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+}
+
+.origin-row__who {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.origin-row__host {
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h3);
+  color: var(--heading-color);
+  overflow-wrap: anywhere;
+}
+
+.origin-row__meta {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
 }

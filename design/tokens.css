@@ -167,8 +167,8 @@
 
   --text-display-floor: 2.125rem; /* --text-display in a narrow window, as in Chrome's 320 px side panel */
   --text-display: clamp(var(--text-display-floor), 5vw, 4.125rem);
-  --text-poster: 4.5rem; /* 72 px, the poster figure (13 Dec): the balance on the wallet home and a Safe's threshold in its check; its "$" is half of it, raised */
-  --text-poster-long: 3rem; /* 48 px: the poster figure of more than six characters ("1,234.5", "0.123456"), so it stays on one line in the 320 px side panel (components.css, 30) */
+  --text-poster: 4.5rem; /* 72 px, the poster figure (13 Dec): the balance on the wallet home, a Safe's threshold in its check and a single transfer's amount on a signing screen (components.css, 35); its "$" is half of it, raised */
+  --text-poster-long: 3rem; /* 48 px: the poster figure of more than six characters ("1,234.5", "0.123456"), its digits, commas and point counted, not its unit, so it stays on one line in the 320 px side panel (components.css, 30, "When the long size applies") */
   --text-figure: max(var(--text-display-floor), min(var(--text-display), 11cqi)); /* the wallet home's balance figure (components.css, 30): the display size, at most 11 % of the hero's width, so a 320 px side panel, the shot stack and the reference page's frames show it at the floor whatever the window */
   --leading-display: 1.04;
   --tracking-display: -0.025em;
@@ -349,7 +349,10 @@
    (components.css, 1); the website stays light. Components that read the names below work on night
    unchanged; the few that hold a colour of their own (a field's white fill, a term's white tip, a
    red mark at --state-danger, the off switch's white track, the select's chevron) take a night
-   form in components.css, each beside its component.
+   form in components.css, each beside its component. A layer over the screen on night (a term's
+   tip, the switcher's menu, a dialog) is the night inside the field's edge, --rule-field, never
+   the night's faint rule; an object drawn in the screen (the virtual board's display) is framed
+   the same way.
    WCAG contrast on night (#141929), computed from these values with color-mix resolved; a field
    on night is --tint-surface over it, #1D2232. Text needs 4.5:1, large figures and marks 3:1.
      Text
@@ -383,6 +386,17 @@
        --state-violet-text-dark on night                12.0:1  a key not known to have signed, "Not quantum-protected yet"
        --state-amber, --state-danger-night, --state-violet on night  8.3 / 3.5 / 3.3:1  the signers' bands
        --state-amber on night, --state-amber-ink on it  8.3 / 7.3:1  "Replace a key with a Winterlock signer"
+     Who asks, the last call, the switcher's menu, layers and logos (13 Dec; components.css, 27,
+     28, 30, 35 and 38): the same pairs
+       --ink-on-dark on night                           15.3:1  the origin row's "From" and host, the switcher's rows, a secondary in the foot
+       --ink-muted-night on night                        6.2:1  the origin row's meta lines and a dapp's URL, the switcher's label
+       --ink-on-dark on a letter disc (#1D2232)         14.0:1  the origin row's letter
+       --state-amber on night, --state-amber-ink on it  8.3 / 7.3:1  the primary in the foot, at --action-disc
+       --rule-field on night                             4.7:1  the switcher's menu's edge, a dialog's edge, the virtual board's frame
+       --rule-field on the board's dark display          5.5:1  the virtual board's frame
+       ETH's dark facets (#202699) on --stratum-snow    10.3:1  its logo on its snow disc (.token-row__logo--disc), the disc 15.3:1 on night
+       the dusk band's inks on dusk: --ink-headline-dusk 5.5:1 the poster amount, --ink-muted-dusk
+       6.2:1 its unit, --ink 8.7:1 "Send" and "to"
      Decoration (exempt)
        --rule-night #333746 on night                     1.5:1  rules, the foot's rule, a step to come (the check, the outline and the count carry the step bar)
        the grain; a sky band 2.3:1 and the dusk band 9.9:1 inside a screen, each with its own inks;
@@ -392,7 +406,8 @@
        words beside the poster say what the line shows
        the turning mark on Lock (36): violet 3.3:1, its cell of light amber 8.3:1 and in shade
        --state-amber-text 2.8:1
-     Not used for a mark on night: --state-danger, 2.6:1. */
+     Not used for a mark on night: --state-danger, 2.6:1; --rule-night for a layer's edge, 1.5:1;
+     ETH's logo straight on night, its dark facets 1.5:1. */
 .stratum--night {
   --surface: var(--stratum-night);
   --rule: var(--rule-night);
