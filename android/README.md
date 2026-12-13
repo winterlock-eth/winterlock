@@ -112,6 +112,11 @@ Android storage and Keystore semantics. Secure hardware is device-dependent. A c
 a complete rollback including Keystore, and rollback of the separate admin list are outside
 these guarantees.
 
+The phone reserves the last one-time key at each nonce for a zero-value call to the Safe
+with empty data. It checks its own log even when a QR reply never reached the browser.
+The same transaction hash can be signed again without a new use. Coordinate the exact
+cancellation hash, including the refund, with the other Safe owners.
+
 The Rust interoperability test uses the extension’s QR collector and verifies tree, transaction
 and message signatures. JVM tests use the generated bindings, synthetic camera frames and
 a temporary key ring. Before relying on a particular phone, exercise both camera directions,

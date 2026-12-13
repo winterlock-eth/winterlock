@@ -421,6 +421,13 @@ fn preview(
         let hash = tx.hash(at.chain, &at.safe);
         let nonce = payment.nonce;
         let pick = keylog::pick_slot(&s, &tree_ref(at, expected), nonce, &hash).map_err(refuse)?;
+        // The browser may never have received the first QR response. Enforce
+        // the reserve on the device before returning a review or writing state.
+        if pick.slot == 1 && !pick.already && !payment.cancel {
+            return Err(refuse(
+                "The last key at this nonce is reserved for cancellation.",
+            ));
+        }
         let index = keylog::key_index(nonce, at.start, pick.slot, wire::HEIGHT).map_err(refuse)?;
         let (tree, mut secret) = s.tree(at)?;
         secret.fill(0);

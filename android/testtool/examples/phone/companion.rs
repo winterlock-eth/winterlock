@@ -16,7 +16,7 @@ use winterlock_core::{
     hex,
     keccak::keccak256,
     keylog::{self, KeyLogStore, KeyUse, TreeRef},
-    safe::decode_tx,
+    safe::{Operation, decode_tx},
     stateless::DEVICE_KEY_BUDGET,
     wots,
 };
@@ -212,8 +212,16 @@ fn answer(command: &str, info: AdminKeyInfo, path: PathBuf, seed: &[u8; 16]) -> 
             start: at.start,
             height: HEIGHT,
         };
-        let rec = keylog::record(&mut device, &tref, nonce, &tx.hash(at.chain, &at.safe))
-            .map_err(|e| format!("{e:?}"))?;
+        let hash = tx.hash(at.chain, &at.safe);
+        let pick = keylog::pick_slot(&device, &tref, nonce, &hash).map_err(|e| format!("{e:?}"))?;
+        let cancel = tx.operation == Operation::Call
+            && tx.to == at.safe
+            && tx.value.is_zero()
+            && tx.data.is_empty();
+        if pick.slot == 1 && !pick.already && !cancel {
+            return Err("The last key at this nonce is reserved for cancellation.".into());
+        }
+        let rec = keylog::record(&mut device, &tref, nonce, &hash).map_err(|e| format!("{e:?}"))?;
         reply.extend(admin_owner::sign_transaction(
             &rec, &tree, &secret, at.slot, &tx,
         )?);
