@@ -173,13 +173,6 @@ ol.calls li {
   flex: 1 1 100%;
 }
 
-/* The last call on night (A · Night summit) as tall as the large controls, its words at the body's
-   size, as Lock's Unlock: the primary amber, Reject and the others outlined (components.css, 3). */
-.screen-foot .btn {
-  min-height: var(--action-disc);
-  font-size: var(--text-body);
-}
-
 .actions {
   display: flex;
   flex-direction: column;
@@ -357,45 +350,6 @@ textarea.input {
   font-size: var(--text-h2);
 }
 
-/* ---- A site's request (screens/dapp-ask.tsx): the site that asks, first, in the display face,
-   beside its letter on a ruled disc (components.css, 30, .token-row__mark; decoration) ---------- */
-
-.origin {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.origin > .token-row__mark {
-  flex: none;
-}
-
-.origin__who {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.dapp-origin {
-  font-family: var(--font-display);
-  font-size: var(--text-h3);
-  line-height: var(--leading-h3);
-  color: var(--heading-color);
-  overflow-wrap: anywhere;
-}
-
-/* ---- What a transaction does (screens/safe-shared.tsx, Describe): a single amount that leads a
-   signing screen's summary on dusk is the poster figure (components.css, 30), the words before
-   and after it each on a line of their own ------------------------------------------------------ */
-
-.tx-summary--lead > p:has(> .poster__figure) {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-}
-
 /* ---- QR codes, the owner's address and the camera -------------------------------------------- */
 
 .qr-box {
@@ -504,7 +458,7 @@ textarea.input {
   position: relative;
 }
 
-/* Beside the page on a wide screen. */
+/* Beside the page on a wide screen, a box over it in the field's edge, 4.7:1 on night. */
 @media (min-width: 84rem) {
   .dock.with-board:not(.closed) {
     inset-inline-start: auto;
@@ -512,7 +466,7 @@ textarea.input {
     top: var(--space-10);
     bottom: auto;
     width: var(--board-bar-dock);
-    border: var(--rule-w) solid var(--rule);
+    border: var(--rule-w) solid var(--field-edge);
     border-radius: var(--radius);
   }
 
@@ -535,13 +489,14 @@ textarea.input {
 }
 
 /* The virtual board's screen: a physical object drawn in the UI. Its pixels are fixed by the
-   board's display, 128 × 64, drawn twice over. */
+   board's display, 128 × 64, drawn twice over. Framed in the field's edge, as an object on night is
+   (tokens.css, the night context): 4.7:1 on night, 5.5:1 on the display's dark. */
 canvas.oled {
   width: 256px;
   height: 128px;
   image-rendering: pixelated;
   background: var(--ink);
-  border: var(--space-1) solid var(--ink-muted);
+  border: var(--space-1) solid var(--field-edge);
   border-radius: var(--radius-object);
 }
 
@@ -789,6 +744,7 @@ code.grouped .group {
 
 /* ---- The offline phone's request and its reply (screens/companion.tsx), over any screen ------ */
 
+/* A layer over the screen: the night inside the field's edge, 4.7:1 (tokens.css, the night context). */
 .companion-dialog {
   width: min(100vw - 2 * var(--space-3), var(--panel-wide));
   max-height: calc(100dvh - 2 * var(--space-3));
@@ -796,7 +752,7 @@ code.grouped .group {
   padding: 0;
   background: var(--surface);
   color: var(--text-main);
-  border: var(--rule-w) solid var(--rule);
+  border: var(--rule-w) solid var(--field-edge);
   border-radius: var(--radius);
 }
 

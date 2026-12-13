@@ -189,33 +189,33 @@ export function DappAskScreen() {
           </div>
         </details>
       )}
-      {/* who asks, first: its letter on a disc beside its name (styles.css, .origin) */}
+      {/* who asks, first: its letter on a disc beside its name (design/components.css, "Who asks") */}
       <Panel>
-        <div class="origin">
-          <span class="token-row__mark" aria-hidden="true">
+        <div class="origin-row">
+          <span class="origin-row__disc" aria-hidden="true">
             {initial(a.via ? a.via.name : a.origin)}
           </span>
-          <div class="origin__who">
+          <div class="origin-row__who">
             {a.via ? (
               <>
                 <p>
-                  From <strong class="dapp-origin" data-testid="dapp-origin">{a.via.name}</strong> through WalletConnect
+                  From <strong class="origin-row__host" data-testid="dapp-origin">{a.via.name}</strong> through WalletConnect
                 </p>
                 {a.via.url && (
-                  <p class="t-small">
+                  <p class="origin-row__meta">
                     <code data-testid="dapp-url">{a.via.url}</code>
                   </p>
                 )}
-                <p class="t-muted t-small" data-testid="dapp-claim">
+                <p class="origin-row__meta" data-testid="dapp-claim">
                   Its name and address are what it says of itself: nothing checks them.
                 </p>
               </>
             ) : (
               <p>
-                From <strong class="dapp-origin" data-testid="dapp-origin">{a.origin}</strong>
+                From <strong class="origin-row__host" data-testid="dapp-origin">{a.origin}</strong>
               </p>
             )}
-            {list.length > 1 && <p class="t-muted t-small">{list.length - 1} more waiting after this one.</p>}
+            {list.length > 1 && <p class="origin-row__meta">{list.length - 1} more waiting after this one.</p>}
           </div>
         </div>
       </Panel>

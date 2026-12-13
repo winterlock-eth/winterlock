@@ -18,7 +18,7 @@ import { shortAddress } from '../lib/wallet-view'
 import { ApprovalLine, type Tokens } from './approvals'
 import { exactUnits } from '../lib/safe'
 import type { Held } from '../lib/held-tokens'
-import { AddrBlocks, Amount, Panel, ShortAddr, Term, summaryClass } from '../ui'
+import { AddrBlocks, Amount, Panel, ShortAddr, Term, posterFigureClass, summaryClass } from '../ui'
 import { amountAttrs, outUnits } from '../lib/amounts'
 import { callKey, undescribed } from '../lib/readable'
 import { isSoloSafe } from '../lib/solo'
@@ -182,7 +182,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   if (d.kind === 'cancel') return <p>Cancel: an empty transaction that only uses up this nonce.</p>
   if (d.kind === 'eth')
     return (
-      <SendTo to={d.to} reads={props.reads} lead={props.lead}>
+      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={props.lead}>
         Send{' '}
         {props.lead ? (
           <PosterAmount value={d.value} decimals={18} unit="ETH" />
@@ -197,7 +197,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   if (d.kind === 'erc20') {
     const t = props.tokens[d.token.toLowerCase()]
     return (
-      <SendTo to={d.to} reads={props.reads} lead={props.lead}>
+      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={!!t && props.lead}>
         Send{' '}
         {t && props.lead ? (
           <PosterAmount value={d.amount} decimals={t.decimals} unit={t.symbol} />
@@ -336,17 +336,13 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   )
 }
 
-/** The most characters the poster figure shows at the poster size; past them it takes the long
- * size, so it stays on one line in the 320 px side panel (design/components.css, 30). */
-const POSTER_CHARS = 6
-
 /** A single amount that leads a signing screen's summary, as the poster figure (design/components.css,
- * 30): rounded up, as what leaves is, every digit in the figure's ink, the unit after it at half
- * its size; exact in its title and data-value, as Amount's. */
+ * "A transaction's summary", the poster amount): rounded up, as what leaves is, every digit in the
+ * figure's ink, the unit after it at half its size; exact in its title and data-value, as Amount's. */
 function PosterAmount(props: { value: bigint; decimals: number; unit: string }) {
   const text = outUnits(props.value, props.decimals)
   return (
-    <strong class={text.length > POSTER_CHARS ? 'poster__figure poster__figure--long' : 'poster__figure'} {...amountAttrs(props.value, props.decimals, props.unit)}>
+    <strong class={posterFigureClass(text)} {...amountAttrs(props.value, props.decimals, props.unit)}>
       {text} <span class="poster__unit">{props.unit}</span>
     </strong>
   )
@@ -421,20 +417,22 @@ export function FieldsDiffer(props: { other?: Source[]; panel?: boolean }) {
 
 /** A transfer's line and its recipient: on a screen that signs (one that reads the calls, `reads`),
  * the recipient whole in blocks with its ENS name over it; in a list, cut short, its name before
- * it. `lead`: Describe's. */
-function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean }) {
+ * it. `lead`: Describe's. `poster`: its amount is the poster figure (PosterAmount), so its line puts
+ * each of its parts on a line of its own (.tx-summary__poster). */
+function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean; poster?: boolean }) {
   const ens = props.reads?.ctx.names[props.to.toLowerCase()]
+  const line = props.poster ? 'tx-summary__poster' : undefined
   if (!props.reads)
     return (
       <div class={summaryClass(props.lead)} data-testid="tx-summary">
-        <p>
+        <p class={line}>
           {props.children} {ens && <strong>{ens}</strong>} <ShortAddr value={props.to} />
         </p>
       </div>
     )
   return (
     <div class={summaryClass(props.lead)} data-testid="tx-summary">
-      <p>{props.children}</p>
+      <p class={line}>{props.children}</p>
       <div data-testid="tx-to" data-address={props.to}>
         {ens && (
           <p class="named__name">

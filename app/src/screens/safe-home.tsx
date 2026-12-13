@@ -17,7 +17,7 @@ import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import type { Away } from '../lib/queues'
 import { ERC20_ABI, fmtBalance, tokensOf } from '../lib/safe'
-import { Addr, Chevron, ErrorLine, Glyph, Panel, Progress, RoundAction, Screen, Term, go, useAction } from '../ui'
+import { Addr, Chevron, ErrorLine, Glyph, Panel, Progress, RoundAction, Screen, Term, go, posterFigureClass, useAction } from '../ui'
 import { amountAttrs, roundUnits } from '../lib/amounts'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
@@ -493,10 +493,6 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
 /** A test network's name: its ETH and tokens have no value, so the home shows no value in dollars. */
 const testnet = (name: string) => /sepolia/i.test(name)
 
-/** The most characters the poster's figure shows at the poster size; past them it takes the long
- * size, so it stays on one line in the 320 px side panel (design/components.css, 30). */
-const POSTER_CHARS = 6
-
 /** The balance on the poster: its ETH rounded down, the decimals muted where the whole part carries
  * the amount (under 1 they are the amount, so they keep the figure's ink), then the unit; exact in
  * its title. */
@@ -504,7 +500,7 @@ function PosterFigure(props: { wei: bigint }) {
   const amount = roundUnits(props.wei, 18, 'down')
   const [whole, decimals] = amount.split('.')
   return (
-    <p class={amount.length > POSTER_CHARS ? 'poster__figure poster__figure--long' : 'poster__figure'} data-testid="balance-figure" {...amountAttrs(props.wei, 18, 'ETH')}>
+    <p class={posterFigureClass(amount)} data-testid="balance-figure" {...amountAttrs(props.wei, 18, 'ETH')}>
       {decimals && whole !== '0' ? (
         <>
           {whole}
