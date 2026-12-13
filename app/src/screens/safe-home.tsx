@@ -269,7 +269,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
     </p>
   )
   const relayerAway = away.some((a) => a.source === 'relayer')
-  // Activity, as a round action and as a row under the tokens: once the Safe is created, on a chain
+  // Activity, as a round action (no row under the tokens): once the Safe is created, on a chain
   // where Safe's Transaction Service keeps its history
   const hasActivity = !aview?.toCreate && !!c.service
   // what it holds, valued where there are prices: the balance in dollars, its change, its 30 days
@@ -560,16 +560,6 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
               <Chevron />
             </a>
           </li>
-          {hasActivity && (
-            <li>
-              <a class="list-row list-row--link" href={`#${here}/activity`} data-testid="go-activity">
-                <span class="list-row__main">
-                  <span class="list-row__title">Activity</span>
-                </span>
-                <Chevron />
-              </a>
-            </li>
-          )}
         </ul>
         {/* every balance, the tokens Home doesn't read too, in Safe's app, on the networks it lists */}
         {!aview?.toCreate && !!c.safeApp && (

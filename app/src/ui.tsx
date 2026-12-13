@@ -480,8 +480,8 @@ export function Term(props: { tip: ComponentChildren; children: ComponentChildre
   )
 }
 
-/** The round actions' icons (design/icons.svg), in one place: Activity's is the mark of a call in
- * Activity's rows, until one of its own is drawn. */
+/** The round actions' icons (design/icons.svg), in one place: Send's up arrow, Receive's down
+ * arrow, and for Activity the angle brackets that mark a call in Activity's rows. */
 export const ACTION_ICONS = { send: 'action-send', receive: 'action-receive', activity: 'activity-call' } as const
 
 /** A round action of an account's home (design/components.css, "Wallet home"): its disc and icon
