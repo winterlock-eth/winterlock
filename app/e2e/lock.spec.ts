@@ -127,8 +127,10 @@ test('moving an existing wallet explains the new address and distinguishes setup
   await page.setViewportSize({ width: 320, height: 720 })
   await page.goto(`${baseURL}/#/`)
   await t(page, 'welcome-wallet').click()
-  await expect(t(page, 'password-goal')).toContainText('new wallet')
-  await expect(t(page, 'password-goal')).toContainText('move your funds')
+  // the intro says what happens first, then Next goes on to the password
+  await expect(t(page, 'intro-lines')).toContainText('new wallet')
+  await expect(t(page, 'intro-lines')).toContainText('send your funds')
+  await t(page, 'intro-next').click()
   await setPassword(page, PASSWORD)
   await expect(t(page, 'admin-words')).toBeVisible({ timeout: 30_000 })
 

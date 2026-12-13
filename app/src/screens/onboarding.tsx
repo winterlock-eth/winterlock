@@ -16,7 +16,8 @@ export const EARLIER_RELEASE = 'https://github.com/winterlock-eth/winterlock/rel
 
 /** The welcome on night (styles.css, "The welcome"): no screen bar, as on Lock, its title for
  * screen readers; the turning # mark centred over the claim, one door and two side doors, then
- * More options and the links at the panel's foot, Feedback with them. */
+ * More options and the links at the panel's foot, Feedback with them as a link. A test build's note
+ * on the offline phone stands in More options, under the choice it explains. */
 export function Welcome() {
   const can = mayHoldKeys()
   return (
@@ -27,11 +28,6 @@ export function Welcome() {
         <p class="t-h1 welcome__claim" data-testid="welcome-what">
           Your wallet for the quantum and AI era.
         </p>
-        {__COMPANION_PHONE__ && (
-          <p class="t-small welcome__note" data-testid="companion-preview">
-            <strong>Test networks only.</strong> Use new words. To pair the offline phone, open More options and choose Both keys on an offline phone.
-          </p>
-        )}
         {!can && <InstallFirst />}
         <div class="welcome__go" data-testid="welcome-choices">
           <Choice testid="welcome-create" primary disabled={!can} to="/setup/start/create" label="Create a new wallet" />
@@ -46,7 +42,15 @@ export function Welcome() {
             <span class="disclosure__link">More options</span>
           </summary>
           <div class="disclosure__body">
-            <AdminDeviceChoices disabled={!can} onChoose={(d, companion) => go(`/setup/device/${companion ? COMPANION : d}`)} />
+            <AdminDeviceChoices
+              disabled={!can}
+              onChoose={(d, companion) => go(`/setup/device/${companion ? COMPANION : d}`)}
+              companionNote={
+                <p class="t-small" data-testid="companion-preview">
+                  <strong>Test networks only.</strong> Use new words. To pair the offline phone, open More options and choose Both keys on an offline phone.
+                </p>
+              }
+            />
           </div>
         </details>
         <div class="t-small welcome__links">
@@ -54,7 +58,7 @@ export function Welcome() {
           <a href={PRIVACY_PAGE} target="_blank" rel="noopener noreferrer" data-testid="welcome-privacy">
             Privacy
           </a>{' '}
-          · <Feedback labelled />
+          · <Feedback link />
         </div>
       </div>
     </main>

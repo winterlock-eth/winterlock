@@ -31,6 +31,7 @@ import { OwnersScreen } from './screens/owners'
 import { MoveAdminKey } from './screens/admin-move'
 import { AdminJoin } from './screens/admin-join'
 import { ChooseAdminDevice, PairDevice, ReadAdminKey, StartSetup } from './screens/setup'
+import { Intro, introAt } from './screens/intro'
 import { HeaderAlerts, HeaderExtra, Screen, panelBusy } from './ui'
 import { joinedSafes } from './lib/admin-join'
 import { type Chosen, currentSafe } from './lib/current'
@@ -259,6 +260,9 @@ function page(path: string, adminDevice: AdminDeviceRecord | null, earlierOwner 
     if (p[0] === 'again-done' && Number(p[1]) > 0) return <AgainDone slot={Number(p[1])} />
     return <Home />
   }
+  // "I have a wallet" and "I have a Safe": the intro first, its Next on to /setup/start/{intent}/next
+  const intro = introAt(path)
+  if (intro) return <Intro key={intro} kind={intro} />
   if (p[0] === 'setup' && p[1] === 'start') return <StartSetup intent={p[2]} />
   if (p[0] === 'setup' && p[1] === 'device') return <StartSetup device={p[2]} />
   // after a forgotten password's hold-to-delete (screens/lock.tsx), and the setup from 12 words it leads to

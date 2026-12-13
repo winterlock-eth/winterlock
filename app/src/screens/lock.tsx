@@ -34,6 +34,7 @@ import {
 } from '../lib/vault'
 import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, Term, TurningMark, go, useAction } from '../ui'
 import { COMPANION, passwordSteps } from './setup'
+import { passwordBack, passwordFirst } from './intro'
 import { Feedback } from '../feedback'
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -44,7 +45,6 @@ const deviceName = (d: AdminDevice) => (d === 'board' ? 'board' : 'phone')
 const TEXTS = {
   // the first password (CreatePassword)
   createLead: 'This password locks Winterlock in this browser. If you forget it, nobody can get it back.',
-  createWallet: 'Winterlock makes you a new wallet. At the end, you move your funds into it.',
   createMore: 'What it protects, and if you forget it',
   createKeys: 'The password protects any keys this browser makes, including one-time keys and, if you keep it here, your admin key.',
   /** the same where both signing keys are on the offline phone (the companion's setup) */
@@ -129,8 +129,9 @@ const Bare = (props: { children: ComponentChildren }) => (
 )
 
 /** Between the routes and their screens: the locked screen while locked; the password's screen
- * before a setup starts, or while records still hold keys in the clear and no password is set; the
- * screens otherwise, once the app has read this browser's record again. */
+ * before a setup starts (after its intro, for the welcome's choices that have one), or while records
+ * still hold keys in the clear and no password is set; the screens otherwise, once the app has read
+ * this browser's record again. */
 export function VaultGate(props: { path: string; children: ComponentChildren }) {
   const app = useApp()
   const v = useVault(app.env.db)
@@ -160,7 +161,7 @@ export function VaultGate(props: { path: string; children: ComponentChildren }) 
         <Unlock />
       </Bare>
     )
-  if (v.status === 'none' && (v.plain || props.path.startsWith('/setup')))
+  if (v.status === 'none' && (v.plain || passwordFirst(props.path)))
     return (
       <Bare>
         <CreatePassword migrate={v.plain} path={props.path} />
@@ -249,7 +250,8 @@ export function Forgotten(props: { later?: boolean; companion?: boolean } = {}) 
  * forgetting it means in the fold under it, so the screen fits a side panel without scrolling. The
  * length hint shows until both fields are long enough. A problem with what is typed shows on "Set
  * the password", and goes as soon as it no longer holds; while "too short" shows, the hint doesn't
- * repeat it. `path`: where the setup opens, which gives the setup's step bar its steps. */
+ * repeat it. `path`: where the setup opens, which gives the setup's step bar its steps and Back its
+ * screen: the intro the path came from, or the welcome. */
 export function CreatePassword(props: { migrate: boolean; path?: string }) {
   const companion = __COMPANION_PHONE__ && props.path === `/setup/device/${COMPANION}`
   const db = useApp().env.db
@@ -275,14 +277,13 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
     })
   }
   return (
-    <Screen title="Choose a password" back={props.migrate ? undefined : '/'} testid="vault-create" steps={!props.migrate && props.path?.startsWith('/setup') ? passwordSteps(props.path) : null}>
+    <Screen title="Choose a password" back={props.migrate ? undefined : passwordBack(props.path)} testid="vault-create" steps={!props.migrate && props.path?.startsWith('/setup') ? passwordSteps(props.path) : null}>
       {props.migrate ? (
         <p>
           <strong>Winterlock now encrypts your keys in this browser.</strong> Until you set a password, the app stays closed.
         </p>
       ) : (
         <div class="spaced">
-          {props.path === '/setup/start/wallet' && <p data-testid="password-goal">{TEXTS.createWallet}</p>}
           <p data-testid="password-lead">{companion ? TEXTS.createLeadCompanion : TEXTS.createLead}</p>
         </div>
       )}

@@ -76,18 +76,27 @@ export function feedbackEnv(): FeedbackEnv {
   }
 }
 
-export function Feedback({ labelled }: { labelled: boolean }) {
+/** Feedback: the icon, with its word where `labelled`; or, as `link`, the word alone, a plain link
+ * among the links beside it (the welcome's "Settings · Privacy · Feedback"). Either opens the
+ * dialog. */
+export function Feedback({ labelled = false, link = false }: { labelled?: boolean; link?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const details = feedbackDetails(feedbackEnv())
+  const open = () => dialog.current?.showModal()
   return (
     <>
-      <button type="button" class="feedback" aria-label="Feedback" title="Feedback" aria-haspopup="dialog"
-        data-testid="feedback" onClick={() => dialog.current?.showModal()}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path d="M3 4h18v13H10l-5 4v-4H3zM7 9h10M7 13h6" />
-        </svg>
-        {labelled && 'Feedback'}
-      </button>
+      {link ? (
+        <button type="button" class="feedback-link" aria-haspopup="dialog" data-testid="feedback" onClick={open}>
+          Feedback
+        </button>
+      ) : (
+        <button type="button" class="feedback" aria-label="Feedback" title="Feedback" aria-haspopup="dialog" data-testid="feedback" onClick={open}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M3 4h18v13H10l-5 4v-4H3zM7 9h10M7 13h6" />
+          </svg>
+          {labelled && 'Feedback'}
+        </button>
+      )}
       <dialog ref={dialog} class="feedback-dialog" aria-label="Give feedback">
         <div class="body">
           <h2 class="panel__title">Give feedback</h2>

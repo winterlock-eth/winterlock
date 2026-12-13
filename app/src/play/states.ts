@@ -195,6 +195,8 @@ const ask = (origin: string, method: string, params: unknown[] = []) => async ()
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome: three choices, nothing set up', route: '/' },
   { id: 'welcome-more', label: 'Welcome: More options open in place, the admin key’s three places and the phone alone (test)', route: '/', then: () => click('[data-testid="go-setup"]') },
+  { id: 'intro-wallet', label: 'I have a wallet: the intro before the password, funds into the Winterlock Wallet', route: '/setup/start/wallet' },
+  { id: 'intro-safe', label: 'I have a Safe: the intro before the password, your signer joins the Safe', route: '/setup/start/safe' },
   { id: 'password', label: 'Setup, step 1: choose a password', route: '/setup/start/create' },
   { id: 'words', label: 'The 12 words, to write down', route: '/setup/key', seed: newWords },
   { id: 'words-check', label: 'The backup check: each word from four', route: '/setup/key', seed: newWords, then: () => click('[data-testid="admin-words-written"]') },

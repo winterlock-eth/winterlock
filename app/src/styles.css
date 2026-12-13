@@ -71,6 +71,23 @@ body {
   color: var(--text-muted);
 }
 
+/* Feedback as a plain link, among the welcome's links: the word alone, as a link is (base.css, a). */
+.feedback-link {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-w);
+  text-underline-offset: var(--underline-offset);
+  cursor: pointer;
+}
+
+.feedback-link:hover {
+  color: var(--heading-color);
+}
+
 .body {
   display: flex;
   flex: 1 0 auto;
@@ -307,11 +324,6 @@ textarea.input {
   text-align: center;
 }
 
-/* A preview build's line under the claim (the offline phone's companion), centred as the claim is. */
-.welcome__note {
-  text-align: center;
-}
-
 .welcome__go {
   display: flex;
   flex-direction: column;
@@ -355,6 +367,21 @@ textarea.input {
 
 .welcome__links {
   text-align: center;
+}
+
+/* ---- The intro before the password (screens/intro.tsx): the picture (components.css, 41), the
+   lines, and Next alone in the foot, which rests at the panel's foot on a short screen ---------- */
+
+.intro__lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* The picture and the lines in the middle of the room the bar and the foot leave. */
+.body > .intro-pic:first-child,
+.intro__lines + .screen-foot {
+  margin-top: auto;
 }
 
 /* ---- The home (screens/safe-home.tsx): the wallet home (components.css, 30), then rows -------- */

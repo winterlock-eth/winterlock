@@ -6,7 +6,8 @@
 //   /setup/start/{create|wallet|safe}
 //                 the welcome's three choices: the admin key in this browser, from 12 new words,
 //                 and what follows the pairing (the wallet; the wallet's address to move funds in;
-//                 joining a Safe)
+//                 joining a Safe). /setup/start/{wallet|safe} first shows the intro
+//                 (screens/intro.tsx), whose Next goes on to /setup/start/{wallet|safe}/next
 //   /setup/device/{phone|board|browser|companion}
 //                 one of the welcome's More options, which open in place: where the admin key is;
 //                 `companion` (testnet builds only): both keys on the offline phone, this browser
@@ -33,6 +34,7 @@
 // Until the answer is in, the setup's state is kept in settings ('adminSetup'); the operation itself
 // goes into the owner's list (db.ts, ops) before its request is shown, and keeps its number.
 
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, bytesToHex, getAddress, hexToBytes } from 'viem'
 import { useApp } from '../app'
@@ -218,8 +220,9 @@ export function OwnerAddress(props: { address: string; testid?: string }) {
 /** Where the admin key lives: the question and its two tips, the three places, and what keeping it
  * in this browser risks, the one line under the choices. The welcome's More options opens them in
  * place; the screen of their own (/setup) shows them after a forgotten password's delete and on the
- * way back from the admin key's screen. Laid out by the column they stand in. */
-export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?: boolean): void; disabled?: boolean }) {
+ * way back from the admin key's screen. Laid out by the column they stand in. `companionNote`: a
+ * line right under the choice of both keys on the offline phone, which it explains. */
+export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?: boolean): void; disabled?: boolean; companionNote?: ComponentChildren }) {
   return (
     <>
       <p>
@@ -247,9 +250,12 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?:
           The Winterlock board, over USB
         </button>
         {__COMPANION_PHONE__ && (
-          <button type="button" class="btn btn--secondary" data-testid="companion-phone" disabled={props.disabled} onClick={() => props.onChoose('phone', true)}>
-            Both keys on an offline phone (testnet)
-          </button>
+          <>
+            <button type="button" class="btn btn--secondary" data-testid="companion-phone" disabled={props.disabled} onClick={() => props.onChoose('phone', true)}>
+              Both keys on an offline phone (testnet)
+            </button>
+            {props.companionNote}
+          </>
         )}
         <button type="button" class="btn btn--secondary" data-testid="admin-browser" disabled={props.disabled} onClick={() => props.onChoose('browser')}>
           In this browser, to try Winterlock

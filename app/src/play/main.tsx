@@ -14,6 +14,8 @@ import { network, standIns } from './world'
 import '../../../design/visuals/kit.js'
 // the turning # mark (V-42), which the welcome shows
 import '../../../design/visuals/turn.js'
+// the intro pictures (V-43), before the password
+import '../../../design/visuals/intro.js'
 
 /** One line to the play server's log (app/play-log.jsonl): what this browser did with a state. */
 function report(id: string, step: string, more: object = {}) {
