@@ -66,15 +66,15 @@ test.describe('AdminOwner: a Safe of one’s own', () => {
     await pairHere(page, 1)
 
     // the home offers the member's own Safe; its address is Safe's factory's for its parameters.
-    // The switcher names it before and after it is chosen, as not created yet (#99)
+    // The switcher names it before and after it is chosen as it will once created: no note (#99)
     await page.goto(`${baseURL}/#/`)
-    await expect(tid(page, 'switcher-uncreated')).toHaveText(/^Your wallet\s*Sepolia · not created yet/u, { timeout: 30_000 })
+    await expect(tid(page, 'switcher-uncreated')).toHaveText(/^Winterlock Wallet\s*Sepolia · 0x/u, { timeout: 30_000 })
     await snap(page, '1-home')
     await tid(page, 'make-own').click()
     await expect(tid(page, 'to-create')).toBeVisible({ timeout: 30_000 })
     const safe = getAddress((await tid(page, 'safe-address').getAttribute('data-value'))!)
     await expect(tid(page, 'safe-switch')).toHaveAttribute('data-safe', safe)
-    await expect(tid(page, 'switcher-uncreated')).toHaveText(/^Your wallet\s*Sepolia · not created yet/u)
+    await expect(tid(page, 'switcher-uncreated')).toHaveText(/^Winterlock Wallet\s*Sepolia · 0x/u)
     await expect(tid(page, 'switcher-address')).toHaveText(`${safe.slice(0, 8)}…${safe.slice(-6)}`)
     const c = soloCreation(owner)
     const { result } = await chain.client().simulateContract({

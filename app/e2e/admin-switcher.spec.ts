@@ -1,6 +1,6 @@
 // The Safe switcher (screens/switcher.tsx, lib/current.ts), on a local fork of Sepolia with the
 // relayer's build running against it and Safe's service played by fake-service.ts: before any Safe,
-// the switcher names the member's Winterlock Wallet as not created yet, with its address (#99); the
+// the switcher names the member's Winterlock Wallet, not created yet, with its address (#99); the
 // member chooses it from the menu, which opens its screen, and joins a team's Safe; the switcher at
 // the top names the chosen Safe and lists both; the home shows the one chosen, also after a reload;
 // the owner's screen is one step away. Spends nothing: nothing is sent to Sepolia itself.
@@ -55,18 +55,18 @@ test.describe('the Safe switcher', () => {
     await pairHere(p, 1)
 
     // no Safe yet: the home is the owner's screen, led by making the Winterlock Wallet; the switcher
-    // names that wallet, not created yet, with its address, and its menu offers it (#99)
+    // names that wallet, not created yet, with its address and no note, and its menu offers it (#99)
     await p.goto(`${baseURL}/#/`)
     await expect(tid(p, 'admin-home')).toBeVisible()
     await expect(tid(p, 'make-own-first').getByTestId('make-own')).toBeVisible()
     await expect(tid(p, 'safe-switch')).toHaveAttribute('data-safe', '')
-    await expect(tid(p, 'switcher-uncreated')).toHaveText(/^Your wallet\s*Sepolia · not created yet/u, { timeout: 30_000 })
+    await expect(tid(p, 'switcher-uncreated')).toHaveText(/^Winterlock Wallet\s*Sepolia · 0x/u, { timeout: 30_000 })
     await tid(p, 'safe-switch').click()
     const own = getAddress((await tid(p, 'menu-wallet').getAttribute('data-safe'))!)
     const short = `${own.slice(0, 8)}…${own.slice(-6)}`
     await expect(tid(p, 'switcher-address')).toHaveText(short)
     await expect(tid(p, 'menu-wallet')).toHaveAttribute('data-made', 'no')
-    await expect(tid(p, 'menu-uncreated')).toHaveText(/^Your wallet\s*Sepolia · not created yet/u)
+    await expect(tid(p, 'menu-uncreated')).toHaveText(/^Winterlock Wallet\s*Sepolia · 0x/u)
     await expect(tid(p, 'menu-wallet')).toContainText(short)
     await expect(tid(p, 'safe-option')).toHaveCount(0)
     await shot(p, '1-no-safe-menu')
@@ -82,7 +82,7 @@ test.describe('the Safe switcher', () => {
     await expect(tid(p, 'safe')).toBeVisible({ timeout: 60_000 })
     await expect(tid(p, 'safe-address')).toHaveAttribute('data-value', own)
     await expect(tid(p, 'safe-switch')).toHaveAttribute('data-safe', own)
-    await expect(tid(p, 'switcher-uncreated')).toHaveText(/^Your wallet\s*Sepolia · not created yet/u)
+    await expect(tid(p, 'switcher-uncreated')).toHaveText(/^Winterlock Wallet\s*Sepolia · 0x/u)
     await expect(tid(p, 'switcher-address')).toHaveText(short)
 
     // a team's Safe joined: the switcher names it as soon as the join is done, and opening it

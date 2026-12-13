@@ -30,8 +30,9 @@ describe('the account on two lines', () => {
     }
   })
 
-  it('the wallet before it is created: “Your wallet”, the note with the network, not on its own line', () => {
-    expect(accountLines({ chain: SEPOLIA, safe: wallet }, owner, true)).toEqual({ name: 'Your wallet', mark: 'sepolia', said: 'Sepolia · not created yet · ', tip: 'Sepolia · not created yet' })
+  it('the wallet before its first transfer out creates it reads the same: no note, in the tip or for a screen reader', () => {
+    expect(accountLines({ chain: SEPOLIA, safe: wallet }, owner)).toEqual({ name: 'Winterlock Wallet', mark: 'sepolia', said: 'Sepolia · ', tip: 'Sepolia' })
+    expect(JSON.stringify(TEXTS)).not.toMatch(/created yet|Your wallet/)
   })
 
   it('a renamed Safe by its name; a team Safe’s address is its second line, not part of its name', () => {
@@ -73,8 +74,6 @@ describe('the account at hand in the bar', () => {
       expect(barName({ chain: c.id, safe }, owner)).toBe('Safe')
       expect(barName({ chain: c.id, safe: wallet }, owner)).toBe('Winterlock Wallet')
     }
-    // the wallet before it is created, as its row says
-    expect(barName({ chain: SEPOLIA, safe: wallet }, owner, true)).toBe('Your wallet')
     // whole here, a long one too: the line's CSS cuts it
     expect(barName({ chain: SEPOLIA, safe, name: LONG }, owner)).toBe(`Safe: ${LONG}`)
     expect(TEXTS.teamNamed('Ops')).toBe('Safe: Ops')

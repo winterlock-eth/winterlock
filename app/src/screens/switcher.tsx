@@ -162,9 +162,10 @@ export function SafeSwitch() {
     const o = await addOwnSafe(app.env.db, owner!)
     go(`/safe/${o.chain}/${o.safe}`)
   }
-  /** Whether it is the member's own wallet before its first transaction creates it (#99). */
+  /** Whether it is the member's own wallet before its first transaction creates it (#99): in a test
+   * id only, as its lines read the same either way. */
   const uncreated = (s: { chain: number; safe: Address }) => own(s) && made[madeKey(s)] === false
-  const lines = (s: { chain: number; safe: Address; name?: string }) => accountLines(s, owner, uncreated(s))
+  const lines = (s: { chain: number; safe: Address; name?: string }) => accountLines(s, owner)
   const here = (s: { chain: number; safe: Address }) => !!chosen && chosen.chain === s.chain && chosen.safe.toLowerCase() === s.safe.toLowerCase()
   const shown = chosen ? (list.find((s) => here(s)) ?? chosen) : wallet
   const parts = menuParts(list, owner, chosen)
@@ -319,7 +320,7 @@ export function SafeSwitch() {
           <>
             <AddrPic address={shown.safe} class="switcher__picture" />
             <span class="switcher__who" data-testid={uncreated(shown) ? 'switcher-uncreated' : undefined}>
-              <Who lines={{ ...lines(shown), name: barName(shown, owner, uncreated(shown)) }} address={getAddress(shown.safe)} title="switcher__name" addressId="switcher-address" chevron />
+              <Who lines={{ ...lines(shown), name: barName(shown, owner) }} address={getAddress(shown.safe)} title="switcher__name" addressId="switcher-address" chevron />
             </span>
           </>
         ) : (
