@@ -40,6 +40,8 @@
     34. Step bar: where a flow of three or more screens stands (extension)
     35. A transaction's summary: what it does and to whom (extension)
     36. Lock: the locked screen, the turning mark rising from its foot (extension)
+    37. The Safe check: the threshold as numerals, each signer a slanted band, the verdict and the
+        way forward (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -5740,4 +5742,244 @@ select.input:focus {
   width: var(--mark-lock);
   transform: translateX(-50%);
   pointer-events: none;
+}
+
+/* =============================================================================================
+   37. The Safe check (extension, 13 Dec, A · Night summit): whether a Safe's signers are
+   quantum-protected, shown once a Safe is named to join it, and on its signers' screen above
+   their list. Four parts, top to bottom, with no line under a heading and no text under a button
+   but a warning that protects:
+   The threshold as numerals (.safe-check__threshold): "2 of 3" in Bricolage Grotesque at the
+   poster size, --text-poster (.safe-check__numerals), its "of" at --text-h2-floor, muted
+   (.safe-check__of), and the words beside it, muted at the label size (.safe-check__needs,
+   "signers must sign"), so a screen reader reads one sentence.
+   The signers (.safe-check__signers), one row each in the Safe's order (.safe-check__signer), led
+   by a slanted band at the row's height in its state's colour (drawn by CSS, decoration): who it
+   is (.safe-check__who: "You", or its short address, .addr-short, 31) over a state mark (5) whose
+   word is the signer's short line, "Winterlock signer", "Ordinary key · has signed before",
+   "Ordinary key · not known to have signed", "Passkey", "Another Safe · …". The line is a term
+   (1) whose tip says why: a key "not known to have signed" may have signed off chain, which
+   leaves no trace, so it is never "never signed"; a key whose signatures weren't read is "not
+   checked". data-state on the row, the state mark's four:
+     protected  amber band, amber mark, #state-yes      a Winterlock signer, another hash-based one
+     danger     red band, red mark, #state-no           a key known to have signed, a passkey
+     pending    violet band, violet mark, #state-part   a key not known to have signed
+     unknown    a dashed outline, muted, #state-unknown not checked, a contract it can't read
+   The verdict (.safe-check__verdict, an <h2>), at --text-h2-floor in the display face, a term
+   whose tip gives the reason in a sentence or two; data-verdict colours it: "not-protected",
+   "Not quantum-protected yet", in the violet text colour (not yet, as on the slab, V-09);
+   "protected", "A Winterlock signer must sign", in the amber text colour; "cannot-tell" (a
+   module, a signer it can't classify, not Safe's own contracts) in the text colour. A Safe with a
+   module is never protected: the verdict, or a pending note under the way forward
+   (.note--pending, 1), says a module can act without the signers.
+   The way forward (.safe-check__way), only while the signers that aren't quantum-safe can reach
+   the threshold: never adding a signer, which alone changes nothing. Where the person can start
+   the change, the view's one primary button at --action-disc across the column
+   (.safe-check__replace: "Replace 0x9A0fe0…D5Cfe9 with a Winterlock signer", the key in DM Mono
+   when the check names one), and raising the threshold as a quiet button under it
+   (.safe-check__raise: "Or require the Winterlock signer: 3 of 3"). Where the change is the
+   Safe's other signers' to make (before this browser joins), the same words as lines
+   (.safe-check__next), the first a term whose tip says who signs it.
+   While it reads (1 to 6 s at Safe's service), the signer bands loading (6, V-36) with their
+   words hold the numerals' line (.safe-check__reading, role="status"); a failure is one plain
+   sentence in the danger text (.safe-check__error) with a secondary "Check again" where trying
+   again can help.
+   Contrast on night (#141929): the numerals, a signer's name and the cannot-tell verdict
+   --ink-on-dark, 15.3:1; the "of", the words beside the numerals and an unknown mark and its
+   dashed outline --ink-muted-night, 6.2:1; the protected mark and verdict --state-amber-text-dark,
+   12.1:1; the danger mark and the error --state-danger-text-dark, 11.5:1; the pending mark and the
+   not-protected verdict --state-violet-text-dark, 12.0:1; the bands --state-amber, 8.3:1,
+   --state-danger-night, 3.5:1, and --state-violet, 3.3:1 (marks; the words beside them carry
+   them); the replace button --state-amber, 8.3:1, its words --state-amber-ink, 7.3:1; the raise
+   button's words --ink-on-dark, 15.3:1; the module note's bar --state-violet, 3.3:1; the focus
+   ring --state-violet-text-dark, 12.0:1.
+   <section class="safe-check" aria-label="Quantum check">
+     <p class="safe-check__threshold"><span class="safe-check__numerals">2 <span class="safe-check__of">of</span> 3</span> <span class="safe-check__needs">signers must sign</span></p>
+     <ul class="safe-check__signers">
+       <li class="safe-check__signer" data-state="protected"><span class="safe-check__who">You</span>
+         <span class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="icons.svg#state-yes"/></svg>Winterlock signer</span></li>
+       <li class="safe-check__signer" data-state="danger"><span class="safe-check__who"><code class="addr-short">…</code></span>
+         <span class="state-mark state-mark--danger"><svg …><use href="icons.svg#state-no"/></svg><span class="term"><button type="button" class="term__label" aria-describedby="…">Ordinary key · has signed before</button><span class="term__tip" role="tooltip" id="…">It has sent 4 transactions on Sepolia, so its public key is known.</span></span></span></li>
+       <li class="safe-check__signer" data-state="pending">… #state-part … Ordinary key · not known to have signed …</li>
+     </ul>
+     <h2 class="safe-check__verdict" data-verdict="not-protected"><span class="term"><button type="button" class="term__label" aria-describedby="…">Not quantum-protected yet</button><span class="term__tip" role="tooltip" id="…">…</span></span></h2>
+     <div class="safe-check__way">
+       <button class="btn btn--primary safe-check__replace" type="button">Replace <code class="addr-short">…</code> with a Winterlock signer</button>
+       <button class="btn btn--quiet safe-check__raise" type="button">Or require the Winterlock signer: 3 of 3</button>
+     </div>
+   </section>
+   The way forward as lines, where the Safe's other signers make the change:
+     <div class="safe-check__way"><p class="safe-check__next"><span class="term">…Replace <code class="addr-short">…</code> with a Winterlock signer…</span></p><p class="safe-check__next">Or require the Winterlock signer: 3 of 3</p></div>
+   ============================================================================================= */
+
+.safe-check {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.safe-check__threshold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+.safe-check__numerals {
+  font-family: var(--font-display);
+  font-size: var(--text-poster);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  font-variant-numeric: tabular-nums;
+  color: var(--heading-color);
+  white-space: nowrap;
+}
+
+.safe-check__of {
+  font-size: var(--text-h2-floor);
+  font-weight: var(--weight-semibold);
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+.safe-check__needs {
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+}
+
+.safe-check__signers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A row: the band at the slant over both lines, then who it is over its state mark. A band
+   leans out at its foot by half its height times the slant, so a row of two lines keeps that much
+   in at its start. */
+.safe-check__signer {
+  display: grid;
+  grid-template-columns: var(--space-4) minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+  align-items: start;
+  padding-inline-start: calc(var(--space-8) * tan(var(--slant)) / -2);
+}
+
+.safe-check__signer::before {
+  content: "";
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  align-self: stretch;
+  background: var(--state-violet);
+  transform: skewX(var(--slant));
+  mask-image: var(--edge-band);
+  mask-size: 100% 100%;
+}
+
+.safe-check__signer[data-state="protected"]::before {
+  background: var(--state-amber);
+}
+
+.safe-check__signer[data-state="danger"]::before {
+  background: var(--state-danger);
+}
+
+.stratum--night .safe-check__signer[data-state="danger"]::before {
+  background: var(--state-danger-night);
+}
+
+.safe-check__signer[data-state="unknown"]::before {
+  background: none;
+  border: var(--rule-w) dashed var(--text-muted);
+}
+
+.safe-check__who {
+  grid-column: 2;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-body);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  color: var(--heading-color);
+}
+
+.safe-check__who .addr-short {
+  font-weight: var(--weight-medium);
+}
+
+.safe-check__signer > .state-mark {
+  grid-column: 2;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.safe-check__signer > .state-mark .state-mark__glyph {
+  margin-top: calc((var(--text-label) * var(--leading-label) - var(--space-4)) / 2);
+}
+
+.safe-check__verdict {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h2-floor);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h2);
+  letter-spacing: var(--tracking-h2);
+  color: var(--text-main);
+}
+
+.safe-check__verdict[data-verdict="not-protected"] {
+  color: var(--text-violet);
+}
+
+.safe-check__verdict[data-verdict="protected"] {
+  color: var(--text-amber);
+}
+
+.safe-check__way {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.safe-check__replace {
+  width: 100%;
+  min-height: var(--action-disc);
+  font-size: var(--text-body);
+}
+
+.safe-check__replace .addr-short,
+.safe-check__replace .addr-short__end {
+  font-size: var(--text-label);
+  color: inherit;
+}
+
+.safe-check__raise {
+  align-self: center;
+}
+
+.safe-check__next {
+  margin: 0;
+}
+
+/* While it reads: the signer bands loading (6) and their words, holding the numerals' line. */
+.safe-check__reading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  min-height: calc(var(--text-poster) * var(--leading-display));
+  color: var(--text-muted);
+}
+
+.safe-check__error {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  color: var(--text-danger);
 }

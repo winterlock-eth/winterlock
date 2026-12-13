@@ -375,6 +375,14 @@
        --ink-muted-night on night                        6.2:1  the poster's decimals, unit, account and network lines; Lock's reason and label, "Forgot your password?"
        --state-amber on night, --state-amber-ink on it  8.3 / 7.3:1  Send's disc and its icon, Unlock
        --ink-on-dark on a field                         14.0:1  the "#" of each character in Lock's field
+     The Safe check (13 Dec; components.css, 37): the same pairs
+       --ink-on-dark on night                           15.3:1  the threshold's numerals, a signer's name, a verdict it can't give, the quiet raise button
+       --ink-muted-night on night                        6.2:1  the "of", "signers must sign", a signer not checked and its dashed band
+       --state-amber-text-dark on night                 12.1:1  a Winterlock signer's mark, "A Winterlock signer must sign"
+       --state-danger-text-dark on night                11.5:1  a key known to have signed, a passkey; a failure's sentence
+       --state-violet-text-dark on night                12.0:1  a key not known to have signed, "Not quantum-protected yet"
+       --state-amber, --state-danger-night, --state-violet on night  8.3 / 3.5 / 3.3:1  the signers' bands
+       --state-amber on night, --state-amber-ink on it  8.3 / 7.3:1  "Replace a key with a Winterlock signer"
      Decoration (exempt)
        --rule-night #333746 on night                     1.5:1  rules, the foot's rule, a step to come (the check, the outline and the count carry the step bar)
        the grain; a sky band 2.3:1 and the dusk band 9.9:1 inside a screen, each with its own inks;
