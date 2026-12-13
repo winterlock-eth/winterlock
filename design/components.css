@@ -4939,7 +4939,7 @@ select.input:focus {
    Contrast on night (#141929): the figure, the name, Receive's ring and icon, the token names and
    amounts --ink-on-dark, 15.3:1; the decimals, the unit, the account and network lines
    --ink-muted-night, 6.2:1; Send's disc --state-amber, 8.3:1, its icon --state-amber-ink on it,
-   7.3:1; a letter on its ruled disc 14.0:1, the disc's rule 1.5:1 (decoration). The horizon is
+   7.3:1; a letter on its ruled disc 13.9:1, the disc's rule 1.5:1 (decoration). The horizon is
    decoration: the night under the ridge on its dusk 9.9:1, on violet mixed into dusk 5.5:1, on sky
    2.3:1; the ridge's line on dusk 1.6:1 and 15.3:1 on the night under it; the dot's ring on dusk
    9.9:1.
@@ -5294,7 +5294,7 @@ select.input:focus {
 }
 
 /* Off on night (13 Dec): the track filled from night as a field is, not white; its thumb in the
-   muted ink, 5.7:1 on it. */
+   muted ink, 5.6:1 on it. */
 .stratum--night .switch__input:not(:checked) {
   background: var(--tint-surface);
 }
@@ -5842,7 +5842,7 @@ select.input:focus {
    one primary button, as tall, across the column. "Forgot your password?" is the disclosure's link
    variant (18), centred and muted, its way out folded under it. The mark is decoration
    (aria-hidden, kit.js); with reduced motion it is one still frame (turn.js).
-   Contrast on night (#141929): the title --ink-on-dark, 15.3:1, and what is typed, 14.0:1 on the
+   Contrast on night (#141929): the title --ink-on-dark, 15.3:1, and what is typed, 13.9:1 on the
    field; the reason, the label and the link --ink-muted-night, 6.2:1; the field's edge
    --rule-field, 4.7:1 on night and 4.3:1 on the field; Unlock --state-amber, 8.3:1, its words
    --state-amber-ink, 7.3:1; the focus ring --state-violet-text-dark, 12.0:1. The mark: its bars and
@@ -6196,7 +6196,7 @@ select.input:focus {
    browser gives it. The host and the URL break anywhere, so a long one never widens the panel.
    Contrast on night (#141929): "From" and the host --ink-on-dark, 15.3:1; the meta lines and the
    URL --ink-muted-night, 6.2:1; the letter --ink-on-dark on its disc (--tint-surface, #1D2232),
-   14.0:1; the disc's rule --rule-night, 1.5:1 (decoration).
+   13.9:1; the disc's rule --rule-night, 1.5:1 (decoration).
    <div class="origin-row">
      <span class="origin-row__disc" aria-hidden="true">A</span>
      <div class="origin-row__who">

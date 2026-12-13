@@ -358,9 +358,9 @@
    on night is --tint-surface over it, #1D2232. Text needs 4.5:1, large figures and marks 3:1.
      Text
        --ink-on-dark #F2EFF7 on night                   15.3:1  text, headings, the bar's title, a secondary button
-       --ink-on-dark on a field                         14.0:1  what is typed
+       --ink-on-dark on a field                         13.9:1  what is typed
        --ink-muted-night #9999A5 on night                6.2:1  meta lines, hints, a quiet fold, the step bar's count
-       --ink-muted-night on a field                      5.7:1  a field's placeholder
+       --ink-muted-night on a field                      5.6:1  a field's placeholder
        --state-amber-text-dark #FFD084 on night         12.1:1  a step that worked, "Saved", a protected mark
        --state-violet-text-dark #D0D4FA on night        12.0:1  a caution line, a pending mark
        --state-danger-text-dark #FFC2C7 on night        11.5:1  an error, warnings, a field's error, a danger button
@@ -373,12 +373,12 @@
        --rule-field #83839E on night / on a field   4.7 / 4.3:1  a field's edge, a switch's track, a tip's edge, a hidden word
        --state-violet-text-dark on night                12.0:1  the focus ring, a field in focus, the step at hand's outline
        --state-danger-text-dark on a field              10.4:1  an invalid field's edge
-       --ink-muted-night on a field                      5.7:1  an off switch's thumb
+       --ink-muted-night on a field                      5.6:1  an off switch's thumb
      Home and Lock (13 Dec; components.css, 30 and 36): the same pairs
        --ink-on-dark on night                           15.3:1  the poster figure, Receive's ring and icon, Lock's title
        --ink-muted-night on night                        6.2:1  the poster's decimals, unit, account and network lines; Lock's reason and label, "Forgot your password?"
        --state-amber on night, --state-amber-ink on it  8.3 / 7.3:1  Send's disc and its icon, Unlock
-       --ink-on-dark on a field                         14.0:1  the "#" of each character in Lock's field
+       --ink-on-dark on a field                         13.9:1  the "#" of each character in Lock's field
      The Safe check (13 Dec; components.css, 37): the same pairs
        --ink-on-dark on night                           15.3:1  the threshold's numerals, a signer's name, a verdict it can't give, the quiet raise button
        --ink-muted-night on night                        6.2:1  the "of", "signers must sign", a signer not checked and its dashed band
@@ -391,7 +391,7 @@
      28, 30, 35 and 38): the same pairs
        --ink-on-dark on night                           15.3:1  the origin row's "From" and host, the switcher's rows, a secondary in the foot
        --ink-muted-night on night                        6.2:1  the origin row's meta lines and a dapp's URL, the switcher's label
-       --ink-on-dark on a letter disc (#1D2232)         14.0:1  the origin row's letter
+       --ink-on-dark on a letter disc (#1D2232)         13.9:1  the origin row's letter
        --state-amber on night, --state-amber-ink on it  8.3 / 7.3:1  the primary in the foot, at --action-disc
        --rule-field on night                             4.7:1  the switcher's menu's edge, a dialog's edge, the virtual board's frame
        --rule-field on the board's dark display          5.5:1  the virtual board's frame
