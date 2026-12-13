@@ -68,6 +68,7 @@ PROJECTS = [
     ("joint", []),
     ("device", []),
     ("system", []),
+    ("recovery", []),
 ]
 # Projects with a search: the executable, one small search whose every check must hold, and a check of the results.
 SEARCHES = {"system": ("search", ["move-board", "10"], ["python3", "results.py", "--check"])}

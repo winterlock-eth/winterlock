@@ -7,6 +7,7 @@
 import { type Address, getAddress } from 'viem'
 import type { CheckedConfirmation } from './confirmations'
 import type { Hex } from './db'
+import { isQueueCancel } from './queues'
 import { type Checked, forNonces } from './queue-trust'
 
 /** Who an address is to the member: their owner, another owner of the Safe, or neither. */
@@ -197,4 +198,13 @@ export function countingAt(safeNonce: number, items: Checked[], nonce: number): 
   return forNonces(safeNonce, items)
     .filter((i) => Number(i.tx.nonce) === nonce)
     .map((i) => i.hash)
+}
+
+/** Two backed cancels of one Safe nonce can only differ in gas or refund
+ * fields. Signatures on different hashes cannot be pooled. */
+export function splitCancelApprovals(safe: Address, items: Checked[], nonce: bigint): boolean {
+  const hashes = new Set(items
+    .filter(i => i.hashOk && i.confirmations > 0 && i.tx.nonce === nonce && isQueueCancel(safe, i.tx))
+    .map(i => i.hash.toLowerCase()))
+  return hashes.size > 1
 }

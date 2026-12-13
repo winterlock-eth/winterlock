@@ -60,4 +60,5 @@ exposure:
 signer:
   - *ci
   - 'signer/**'
+  - 'core/tests/vectors/erc8499_versions.json'
   - 'contracts/test/fixtures/**'

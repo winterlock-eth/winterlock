@@ -540,6 +540,31 @@ describe('a pairing or a move that stopped after its answer was kept', () => {
     expect(planPairing([], mine.key, first, [at(2, key(0xad), [0x51, 0xa, null])])).toEqual({ number: 2, slot: 2, was: null, signer: key(0xad), done: null })
   })
 
+  it('refuses another pairing when a network contradicts the signed history (#67)', () => {
+    const signed = pairing(1, 1)
+    const retry = { ...pairing(2, 2), call: undefined }
+    for (const reported of [null, 0x51]) {
+      const network = at(1, first, [reported, null, null])
+      expect(() => planPairing([signed], mine.key, first, [network])).toThrow('already be in slot 1')
+      expect(() => planPairing([signed, retry], mine.key, first, [network])).toThrow('already be in slot 1')
+      expect(() => planPairing([signed], mine.key, first, [network], 3)).toThrow('already be in slot 1')
+    }
+    const partial = pairing(5, 2)
+    expect(() => planPairing([partial], mine.key, first, [at(5, first)])).toThrow('already be in slot 2')
+    expect(planPairing([partial, empty(6, 2)], mine.key, first, [at(6, first)])).toMatchObject({ number: 7, slot: 1 })
+    expect(() => planPairing([pairing(1, 2)], mine.key, first, [at(1, first, [0xa, null, null])])).toThrow('doesn’t match operation 1')
+  })
+
+  it('checks other networks for the same key bytes and respects a pending removal (#67)', () => {
+    const behind = at(1, first, [0xa, null, null])
+    behind.slots[1]!.key = { ...mine, verifier: Z20 }
+    const ahead = at(2, first)
+    expect(() => planPairing([], mine.key, first, [ahead, behind])).toThrow('already be in slot 1')
+    const removal = empty(2, 1, behind.slots[1]!.key)
+    expect(planPairing([removal], mine.key, first, [ahead, behind])).toMatchObject({ number: 3, slot: 2 })
+    expect(planPairing([pairing(1, 1), empty(2, 1)], mine.key, first, [ahead])).toMatchObject({ number: 3, slot: 1 })
+  })
+
   it('not done when a later operation of the walk emptied that slot, or reset the slots', () => {
     expect(planPairing([pairing(1, 1), empty(2, 1)], mine.key, first, [none])).toEqual({ number: 3, slot: 1, was: null, signer: first })
     const reset: OpRecord = { owner: OWNER, number: 2, op: { kind: 'update', key: key(0xde), reset: true }, request: 'r', signer: first, call: '0x13', at: 0 }

@@ -10,6 +10,13 @@ can miss a run that is longer, or bigger, than the bound. The model is written f
 links to the devices' rules and to the owner's step are proved (below). `RESULTS.md` has every search's result,
 `results.txt` their output.
 
+## Safe transaction liveness
+
+The [recovery proof](../recovery/README.md) extends the transaction picker with mixed
+owners and Safe thresholds. It proves conditional nonce progress without a search
+bound and gives counterexamples to unconditional progress. P4 and P6 below concern
+completion of administrative operations.
+
 ## The model
 
 - **Devices.** Browsers 0 and 1 run the extension, device 2 is the admin phone app and device 3 the board. Each keeps

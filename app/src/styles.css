@@ -38,6 +38,39 @@ body {
   padding-top: calc(var(--space-1) + env(safe-area-inset-top));
 }
 
+.feedback {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: 0 var(--space-1);
+  background: transparent;
+  color: var(--text-main);
+  border: none;
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+/* Hovered, its tint as the screen bar's back control has it on night (components.css, the screen
+   bar). */
+.feedback:hover,
+.feedback:focus-visible {
+  background: var(--tint-hover);
+  text-decoration: underline;
+}
+
+/* Where a screen has no screen bar: on Lock, centred and muted under "Forgot your password?", as
+   that link is (components.css, "Lock"). */
+.lock__body > .feedback {
+  align-self: center;
+  color: var(--text-muted);
+}
+
 .body {
   display: flex;
   flex: 1 0 auto;
@@ -271,6 +304,11 @@ textarea.input {
 .welcome__claim {
   font-size: var(--text-h1-floor);
   font-weight: var(--weight-bold);
+  text-align: center;
+}
+
+/* A preview build's line under the claim (the offline phone's companion), centred as the claim is. */
+.welcome__note {
   text-align: center;
 }
 
@@ -747,6 +785,7 @@ code.grouped .group {
 /* ---- The offline phone's request and its reply (screens/companion.tsx), over any screen ------ */
 
 /* A layer over the screen: the night inside the field's edge, 4.7:1 (tokens.css, the night context). */
+.feedback-dialog,
 .companion-dialog {
   width: min(100vw - 2 * var(--space-3), var(--panel-wide));
   max-height: calc(100dvh - 2 * var(--space-3));
@@ -758,6 +797,7 @@ code.grouped .group {
   border-radius: var(--radius);
 }
 
+.feedback-dialog::backdrop,
 .companion-dialog::backdrop {
   background: var(--scrim);
 }

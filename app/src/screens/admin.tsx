@@ -278,9 +278,13 @@ function ChainStatus(props: { row: ChainRow; dev: AdminDeviceRecord; list: OpRec
         <p class="t-muted">Reading…</p>
       </Panel>
     )
-  const status = slotStatus(props.dev, state)
+  const slot = slotStatus(props.dev, state)
+  const device = props.dev.txDevice === 'phone' ? 'your phone' : 'this browser'
+  const pending = props.list.some((o) => o.call && o.number > state.counter)
+  const status = slot === 'active' && pending ? 'behind' : slot
   const free = !!offer?.freeSetups
   const behind = catchUp(props.list, state.counter).length
+  const gap = props.list.some((o) => o.call && o.number > state.counter + behind)
   /** The relayer sends the operations this chain lacks (#39), followed until it has applied them. */
   const sendNow = () =>
     apply.run(async (step, signal) => {
@@ -289,22 +293,27 @@ function ChainStatus(props: { row: ChainRow; dev: AdminDeviceRecord; list: OpRec
       await props.reread()
     })
   return (
-    <Panel title={chain.name} tone={status === 'removed' ? 'warn' : 'plain'} testid={`chain-${chain.id}`}>
+    <Panel title={chain.name} tone={status === 'removed' || status === 'behind' ? 'warn' : 'plain'} testid={`chain-${chain.id}`}>
       <p data-testid={`chain-${chain.id}-status`} data-status={status}>
         {status === 'not-created' &&
           (free
             ? 'Your Winterlock signer isn’t on this chain yet. The relayer sets it up, for free here, when you create your Winterlock Wallet or first join a Safe.'
             : 'Your Winterlock signer isn’t on this chain yet. It is created when you first join a Safe here, or send from your Winterlock Wallet.')}
-        {status === 'waiting' && `Your Winterlock signer is here, but hasn’t applied operation ${props.dev.setting} yet, which puts this browser in its slot. It is sent when you next use this chain.`}
-        {status === 'active' && `This browser signs here: slot ${props.dev.slot} holds its key.`}
-        {status === 'removed' && `Slot ${props.dev.slot} doesn’t hold this browser’s key here: it doesn’t sign for your wallet or your Safes on ${chain.name}.`}
+        {status === 'waiting' && `Your Winterlock signer is here, but hasn’t applied operation ${props.dev.setting} yet, which puts ${device}’s key in its slot.`}
+        {status === 'active' && `Slot ${props.dev.slot} holds ${device}’s key on ${chain.name}.`}
+        {status === 'behind' && `Apply the pending admin operations on ${chain.name} before using ${device} to sign here.`}
+        {status === 'removed' && `Slot ${props.dev.slot} no longer holds ${device}’s key on ${chain.name}.`}
       </p>
       {/* how many operations it applied: under the signer's Details; here only what it lacks */}
-      {state.exists && behind > 0 && (
+      {state.exists && gap && (
+        <p class="error">Admin operation {state.counter + behind + 1} is missing. Open the browser that requested it and send it to the relayer first.</p>
+      )}
+      {state.exists && !gap && behind > 0 && (
         <>
           <p class="t-small" data-testid={`chain-${chain.id}-behind`} data-behind={behind}>
             {TEXTS.behind(behind)}
           </p>
+          {offer && !free && <p class="t-small">The relayer pays for gas now. Your next transaction through it on {chain.name} repays that cost.</p>}
           {sent && <ApplyRow chain={chain} state={sent} />}
           <ErrorLine error={apply.error} />
           {apply.busy ? (

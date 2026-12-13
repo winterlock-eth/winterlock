@@ -135,7 +135,7 @@ test('another relayer: Settings says whose the kept-data lines are; the joined-b
     'You chose another relayer (relayer.example). What it keeps, and for how long, is its operator’s to say: the lines below describe the default relayer.',
   )
   // at the top of the fold, above what it does (#85)
-  await expect(more.locator('summary + p')).toHaveAttribute('data-testid', 'service-other-relayer')
+  await expect(more.locator('summary + div > :first-child')).toHaveAttribute('data-testid', 'service-other-relayer')
   if (process.env.E2E_DIR) {
     await page.setViewportSize({ width: 360, height: 640 })
     await more.screenshot({ path: `${process.env.E2E_DIR}/shots/services-relayer-more.png` })

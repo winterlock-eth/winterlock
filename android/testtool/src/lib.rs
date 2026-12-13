@@ -476,7 +476,7 @@ mod tests {
     }
 
     /// The request fixture (android/rust/fixtures) as this page draws it, one line of 0/1 a row:
-    /// the phone's reader (ZXing) reads it in app/src/test. Written with WRITE_FIXTURES=1.
+    /// the phone's reader (ZXing) reads it in signer/src/test. Written with WRITE_FIXTURES=1.
     #[test]
     fn the_phones_request_as_drawn_here() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../rust/fixtures");

@@ -18,7 +18,7 @@ import { type OwnerChangeView, type OwnerKind, explainOwnerChange, kindText, own
 import { shortAddress } from '../lib/wallet-view'
 import { ErrorLine, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { LastKeyGate } from './last-key'
-import { Describe, TxDetails, useChainOffer } from './safe-shared'
+import { Describe, SigningNote, TxDetails, useChainOffer } from './safe-shared'
 import { SentResult } from './send'
 import { type CheckActions, SafeCheck } from './safe-check'
 import { OwnerAddress } from './setup'
@@ -110,6 +110,7 @@ export function canReview(f: Form, parsed: Address | null, compared: boolean, th
 export function OwnersScreen(props: { chain: number; safe: Address }) {
   const app = useApp()
   const admin = app.adminDevice!
+  const device = admin.txDevice === 'phone' ? 'Your phone' : 'This browser'
   const me = getAddress(admin.owner)
   const c = chainById(props.chain)
   const offer = useChainOffer(props.chain)
@@ -267,7 +268,7 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
           </ul>
           {!canSign && av && (
             <p class="t-muted t-small" data-testid="owners-cant-sign">
-              {av.problem ?? (av.isOwner ? 'This browser has no key tree for this Safe yet: join it first.' : 'Your Winterlock signer isn’t a signer of this Safe.')} Changes need this browser’s signature.
+              {av.problem ?? (av.isOwner ? `${device} has no key tree for this Safe yet. Join it first.` : 'Your Winterlock signer isn’t a signer of this Safe.')} Changes need {device.toLowerCase()}’s signature.
             </p>
           )}
           {canSign && !form && (
@@ -378,12 +379,7 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
           )}
           {/* the nonce in Details, as on a site's request (#79) */}
           {quoted && <TxDetails nonce={quoted.tx.nonce} />}
-          {quoted &&
-            (solo ? (
-              <p class="t-muted t-small">This browser signs with a one-time key and hands it to the relayer, which sends it at once: the Safe needs no other signature.</p>
-            ) : (
-              <p class="t-muted t-small">This browser signs with a one-time key, and the app posts the proposal to Safe’s Transaction Service. Nothing changes until enough signers confirm it and it is handed to the relayer.</p>
-            ))}
+          {quoted && <SigningNote solo={solo} />}
           <ErrorLine error={act.error} />
           {sent ? (
             <SentResult sent={sent} explorer={c.explorer} busy={act.busy} onAgain={handInAgain} back={back} wallet={isSoloSafe(props.safe, me)} />

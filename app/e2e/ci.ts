@@ -2,7 +2,7 @@
 // relayer. Trusted runs require the relayer and run all the requested tests without skips.
 // The extension tier excludes live WalletConnect. Live Sepolia and store screenshots are separate.
 //
-// In app/: node e2e/ci.ts public|smoke|full|extension [--workers=N]
+// In app/: node e2e/ci.ts public|smoke|full|extension [--workers=N] or node e2e/ci.ts repeat
 // For all offline browser checks together, see scripts/regression.sh.
 
 import { spawnSync } from 'node:child_process'
@@ -29,7 +29,10 @@ const SMOKE = [
   'admin-switcher',
   'queue-trust',
 ]
-type Tier = 'public' | 'smoke' | 'full' | 'extension'
+// Issue #95 needs a quiet host, independent of the full suite. Tag just one case per file.
+const REPEAT = ['admin-batch', 'admin-checked-queue', 'admin-ops']
+const REPETITIONS = 10
+type Tier = 'public' | 'smoke' | 'full' | 'extension' | 'repeat'
 
 /** Use the Playwright configs for discovery. Non-extension files may be added without editing CI. */
 export function specs(tier: Tier, ignore: RegExp[], extension: RegExp): string[] {
@@ -38,7 +41,7 @@ export function specs(tier: Tier, ignore: RegExp[], extension: RegExp): string[]
     .filter((f) => f !== 'store-shots.spec.ts' && f !== 'extension-walletconnect.spec.ts')
     .filter((f) => (tier === 'extension' ? extension.test(f) : !ignore.some((r) => r.test(f))))
     .map((f) => f.slice(0, -'.spec.ts'.length))
-  const names = tier === 'public' ? PUBLIC : tier === 'smoke' ? SMOKE : all
+  const names = tier === 'public' ? PUBLIC : tier === 'smoke' ? SMOKE : tier === 'repeat' ? REPEAT : all
   if (!names.length) throw new Error(`No specs for ${tier}`)
   for (const n of names) if (!all.includes(n)) throw new Error(`No spec e2e/${n}.spec.ts in ${tier}`)
   return names.map((n) => `e2e/${n}.spec.ts`)
@@ -108,7 +111,7 @@ export function summary(tier: Tier, files: string[], res: Map<string, FileResult
   for (const f of files) {
     const name = basename(f, '.spec.ts')
     const r = res.get(basename(f))
-    if (!r || !r.passed || r.failed || r.skipped || r.flaky) incomplete.push(name)
+    if (!r || !r.passed || r.failed || r.skipped || r.flaky || (tier === 'repeat' && r.passed !== REPETITIONS)) incomplete.push(name)
     if (!r) {
       lines.push(`| ${name} | | | | | not run |`)
       continue
@@ -136,8 +139,8 @@ export function preflight(tier: Tier, env: NodeJS.ProcessEnv) {
 
 async function main() {
   const [tier, ...args] = process.argv.slice(2)
-  if (!['public', 'smoke', 'full', 'extension'].includes(tier) || args.some((a) => !/^--workers=[1-9]\d*$/.test(a))) {
-    throw new Error('usage: node e2e/ci.ts public|smoke|full|extension [--workers=N]')
+  if (!['public', 'smoke', 'full', 'extension', 'repeat'].includes(tier) || (tier === 'repeat' && args.length) || args.some((a) => !/^--workers=[1-9]\d*$/.test(a))) {
+    throw new Error('usage: node e2e/ci.ts public|smoke|full|extension [--workers=N] or node e2e/ci.ts repeat')
   }
   const mode = tier as Tier
   preflight(mode, process.env)
@@ -146,6 +149,9 @@ async function main() {
   const ignore = config.projects.find((p: { name: string }) => p.name === 'local').testIgnore
   const files = specs(mode, [ignore].flat(), packages.testMatch)
   const selector = mode === 'extension' ? ['--config=playwright.extension.config.ts'] : ['--project=local']
+  if (mode === 'repeat') {
+    selector.push('--grep=@issue-95$', '--workers=2', `--repeat-each=${REPETITIONS}`, '--retries=0')
+  }
   const json = join(app, 'test-results', `ci-${tier}.json`)
   rmSync(json, { force: true })
   const run = spawnSync(

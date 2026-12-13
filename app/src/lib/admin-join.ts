@@ -85,7 +85,7 @@ export async function deployed(ctx: Ctx, safe: Address): Promise<boolean> {
 const pendingKey = (chain: number, safe: Address) => `adminSetup:${chain}:${safe.toLowerCase()}`
 
 /** This device's trees for the Safe, under its slot and setting; the newest last. */
-async function myTrees(db: IDBDatabase, dev: AdminDeviceRecord, chain: number, safe: Address): Promise<TreeRecord[]> {
+export async function myTrees(db: IDBDatabase, dev: AdminDeviceRecord, chain: number, safe: Address): Promise<TreeRecord[]> {
   return (await treesFor(db, chain, safe)).filter((t) => t.device === dev.slot && t.generation === dev.setting && isAddressEqual(t.owner, dev.owner))
 }
 
@@ -117,7 +117,7 @@ export async function joinState(env: Env, dev: AdminDeviceRecord, ctx: Ctx, safe
 }
 
 /** A setup asked for: its state, refused ones included (they may be asked for again). */
-async function pendingSetup(env: Env, chain: number, safe: Address): Promise<JoinState | null> {
+export async function pendingSetup(env: Env, chain: number, safe: Address): Promise<{ kind: 'setup'; setup: SetupView } | null> {
   const pending = await setting<{ id: Hex; relayer: string } | null>(env.db, pendingKey(chain, safe))
   return pending ? { kind: 'setup', setup: await setupStatus(pending.relayer, pending.id) } : null
 }
@@ -171,37 +171,61 @@ export async function askToJoin(env: Env, dev: AdminDeviceRecord, ctx: Ctx, safe
     }
     if (!tree.phoneEnroll) throw new Error('The offline tree certificate is missing. Pair the phone again.')
   }
-  if (!tree) {
-    if (!dev.seed) throw new Error('This browser has no signing key.')
-    const start = s.nonce
-    const salt = crypto.getRandomValues(new Uint8Array(32))
-    const built = await env.core.call<{ cache: Uint8Array; root: Uint8Array }>(
-      'adminBuildTree',
-      { seed: hexToBytes(dev.seed), chain, owner: hexToBytes(dev.owner), safe: hexToBytes(safe), slot: dev.slot, setting: dev.setting, start, salt, height: TREE_HEIGHT },
-      (done, total) => step('Making a key tree for this Safe', { done, total }),
-    )
-    tree = {
-      id: treeId(chain, safe, bytesToHex(built.root)),
-      chain,
-      safe,
-      owner: dev.owner,
-      device: dev.slot,
-      generation: dev.setting,
-      start,
-      height: TREE_HEIGHT,
-      salt: bytesToHex(salt),
-      root: bytesToHex(built.root),
-      cache: bytesToHex(built.cache),
-      createdAt: Date.now(),
-      relayerFirst: true,
-    }
-    salt.fill(0)
-    await putTree(env.db, tree)
-  }
+  if (!tree) tree = await buildBrowserTree(env, dev, chain, safe, s.nonce, step)
   // the member's own Safe is listed as theirs whether this setup creates it or it exists already
   // (Find your Safes opens this flow for it)
   await addSafe(env.db, chain, safe, isSoloSafe(safe, getAddress(dev.owner)))
 
+  const enroll = await enrollment(env, dev, tree, step)
+
+  step('Reading your Winterlock signer on this chain')
+  // this browser's operations, with those its owner's other browsers handed to the relayer (#28):
+  // one paired before this one may not be on this chain yet. The setup carries them as a hand-in
+  // does (carryFor): this browser's only while the owner below each is the one it was planned on,
+  // marked carried before the request leaves.
+  const c = await carryFor(env, getAddress(dev.owner), dev.firstAdmin, ctx.chain, {})
+  const url = c.url
+  const operations = c.ops.map((o) => o.call!)
+  if (c.stopped && c.stopped.number <= dev.setting) throw c.stopped
+  if (c.st.counter + operations.length < dev.setting) throw new Error(`This browser lacks the signed admin operations ${c.st.counter + operations.length + 1} to ${dev.setting}, which this chain hasn’t applied yet.`)
+
+  step(create ? 'Asking the relayer to create your Winterlock Wallet and set up your Winterlock signer on it' : 'Asking the relayer to set up your Winterlock signer on this Safe')
+  return submitEnrollment(env, dev, chain, safe, url, enroll, operations, create)
+}
+
+/** The first enrolment and later renewals use the same durable tree and certificate records. */
+export async function buildBrowserTree(env: Env, dev: AdminDeviceRecord, chain: number, safe: Address, start: number, step: Step): Promise<TreeRecord> {
+  if (txDeviceOf(dev) !== 'browser') throw new Error('Offline keys cannot sign in this browser.')
+  if (!dev.seed) throw new Error('This browser has no signing key.')
+  const salt = crypto.getRandomValues(new Uint8Array(32))
+  const built = await env.core.call<{ cache: Uint8Array; root: Uint8Array }>(
+    'adminBuildTree',
+    { seed: hexToBytes(dev.seed), chain, owner: hexToBytes(dev.owner), safe: hexToBytes(safe), slot: dev.slot, setting: dev.setting, start, salt, height: TREE_HEIGHT },
+    (done, total) => step('Making a key tree for this Safe', { done, total }),
+  )
+  const tree = {
+    id: treeId(chain, safe, bytesToHex(built.root)),
+    chain,
+    safe,
+    owner: dev.owner,
+    device: dev.slot,
+    generation: dev.setting,
+    start,
+    height: TREE_HEIGHT,
+    salt: bytesToHex(salt),
+    root: bytesToHex(built.root),
+    cache: bytesToHex(built.cache),
+    createdAt: Date.now(),
+    relayerFirst: true,
+  }
+  salt.fill(0)
+  await putTree(env.db, tree)
+  return tree
+}
+
+export async function enrollment(env: Env, dev: AdminDeviceRecord, tree: TreeRecord, step: Step): Promise<Hex> {
+  const phone = txDeviceOf(dev) !== 'browser'
+  const { chain, safe } = tree
   const key = `enroll:${tree.id}`
   let enroll = phone ? tree.phoneEnroll : await setting<Hex | null>(env.db, key)
   if (!enroll) {
@@ -222,19 +246,10 @@ export async function askToJoin(env: Env, dev: AdminDeviceRecord, ctx: Ctx, safe
     ) as Hex
     await putSetting(env.db, key, enroll)
   }
+  return enroll
+}
 
-  step('Reading your Winterlock signer on this chain')
-  // this browser's operations, with those its owner's other browsers handed to the relayer (#28):
-  // one paired before this one may not be on this chain yet. The setup carries them as a hand-in
-  // does (carryFor): this browser's only while the owner below each is the one it was planned on,
-  // marked carried before the request leaves.
-  const c = await carryFor(env, getAddress(dev.owner), dev.firstAdmin, ctx.chain, {})
-  const url = c.url
-  const operations = c.ops.map((o) => o.call!)
-  if (c.stopped && c.stopped.number <= dev.setting) throw c.stopped
-  if (c.st.counter + operations.length < dev.setting) throw new Error(`This browser lacks the signed admin operations ${c.st.counter + operations.length + 1} to ${dev.setting}, which this chain hasn’t applied yet.`)
-
-  step(create ? 'Asking the relayer to create your Winterlock Wallet and set up your Winterlock signer on it' : 'Asking the relayer to set up your Winterlock signer on this Safe')
+export async function submitEnrollment(env: Env, dev: AdminDeviceRecord, chain: number, safe: Address, url: string, enroll: Hex, operations: Hex[], create: boolean): Promise<SetupView> {
   const setup = await askSetup(url, { chainId: chain, safe, firstAdmin: dev.firstAdmin, ownerCode: await ownerCodeOf(env.core), operations, enroll, ...(create ? { safeCreation: soloCreation(getAddress(dev.owner)) } : {}) })
   await putSetting(env.db, pendingKey(chain, safe), { id: setup.id, relayer: url })
   return setup

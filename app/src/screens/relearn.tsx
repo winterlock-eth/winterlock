@@ -161,7 +161,7 @@ function SignedForOwn(props: { device: Device; deviceKey: KeyRef }) {
   const board = props.device === 'board'
   const erase = (
     <p data-testid="refused-erase">
-      {board ? 'Erase the board and recover it from the same 12 words: then it can relearn your Winterlock signer.' : 'Clear the admin app’s data and enter the same 12 words there again: then it can relearn your Winterlock signer.'} That makes it forget what it
+      {board ? 'Erase the board and recover it from the same 12 words: then it can relearn your Winterlock signer.' : 'Clear Winterlock Signer’s data and enter the same 12 words there again: then it can relearn your Winterlock signer.'} That makes it forget what it
       signed for the signer its words make. That signer controls nothing unless you made it a signer of a Safe; if you did, don’t do this, and ask for help instead: {issuesLink('refused-erase-issues')}
     </p>
   )
@@ -198,7 +198,7 @@ function SignedForOwn(props: { device: Device; deviceKey: KeyRef }) {
             ))}
           </ul>
           <p data-testid="refused-help">
-            <strong>{board ? 'Don’t erase the board' : 'Don’t clear the admin app’s data'}</strong>: its record of what it signed for this signer protects {safes.safes.length === 1 ? 'that Safe' : 'those Safes'}. Ask for help instead:{' '}
+            <strong>{board ? 'Don’t erase the board' : 'Don’t clear Winterlock Signer’s data'}</strong>: its record of what it signed for this signer protects {safes.safes.length === 1 ? 'that Safe' : 'those Safes'}. Ask for help instead:{' '}
             {issuesLink('refused-help-issues')}
           </p>
         </div>
@@ -238,13 +238,13 @@ export function RelearnRefused(props: { device: Device; deviceKey: KeyRef; why?:
     </p>
   )
   return (
-    <Panel title={`The ${props.device === 'board' ? 'board' : 'admin app'} can’t relearn your Winterlock signer`} tone="warn" testid="relearn-refused">
+    <Panel title={`The ${props.device === 'board' ? 'board' : 'signer app'} can’t relearn your Winterlock signer`} tone="warn" testid="relearn-refused">
       <p data-testid="relearn-refused-why" data-why={props.why ?? 'said'}>
         {props.why === 'signed-for-own'
           ? 'The board refused: since it was set up again, it has signed for the signer its words make, and so it can’t serve your Winterlock signer.'
           : props.why === 'adopted-once'
             ? 'The board refused: it became another signer’s admin key already, and serves that signer only.'
-            : 'If the admin app says these words have signed for the signer they make, or became another signer’s admin key already, the admin app can’t serve your Winterlock signer.'}
+            : 'If Winterlock Signer says these words have signed for the signer they make, or became another signer’s admin key already, Winterlock Signer can’t serve your Winterlock signer.'}
       </p>
       {props.why === 'adopted-once' && newWords}
       {props.why === 'signed-for-own' && <SignedForOwn device={props.device} deviceKey={props.deviceKey} />}
@@ -361,7 +361,7 @@ export function PhoneRelearn(props: { owner: Address; signer: KeyRef; back: stri
   }, [finding])
 
   function onText(text: string): boolean {
-    if (!/^ur:winterlock-admin-signature\//i.test(text.trim())) throw new Error('That isn’t the admin app’s answer: it shows an animated code after you sign.')
+    if (!/^ur:winterlock-admin-signature\//i.test(text.trim())) throw new Error('That isn’t Winterlock Signer’s answer: it shows an animated code after you sign.')
     const r = reader!.take(text)
     setProgress(r.done ? 'All parts are in.' : `${r.have} of ${r.of || '?'} parts`)
     if (!r.done) return false
@@ -397,8 +397,8 @@ export function PhoneRelearn(props: { owner: Address; signer: KeyRef; back: stri
       {finding && finding.kind !== 'found' && <NotFound finding={finding} device="phone" deviceKey={props.signer} busy={act.busy} onFurther={further} onAgain={again} />}
       {finding?.kind === 'found' && request && (
         <>
-          <Panel title={`Operation ${finding.number} again: the admin app relearns your Winterlock signer`} testid="relearn-phone-panel">
-            <p>Open “Sign a request” in the admin app and scan this code. Check that it shows operation {finding.number} and this signer:</p>
+          <Panel title={`Operation ${finding.number} again: Winterlock Signer relearns your Winterlock signer`} testid="relearn-phone-panel">
+            <p>Open “Sign a request” in Winterlock Signer and scan this code. Check that it shows operation {finding.number} and this signer:</p>
             <OwnerAddress address={props.owner} testid="relearn-phone-owner" />
             <div class="qr-box" data-testid="relearn-request-qr" data-value={request}>
               <Qr text={request} />
@@ -411,13 +411,13 @@ export function PhoneRelearn(props: { owner: Address; signer: KeyRef; back: stri
               <summary class="disclosure__summary">Why it signs operation {finding.number} again</summary>
               <div class="disclosure__body">
                 <p class="t-small" data-testid="relearn-phone-why" data-number={finding.number} data-reset={finding.reset ? 'yes' : 'no'}>
-                  The admin app says it serves the signer its 12 words make: that is how it starts after its data was cleared, or after it was set up again from the same words. It serves your Winterlock signer again once it has signed operation{' '}
+                  Winterlock Signer says it serves the signer its 12 words make: that is how it starts after its data was cleared, or after it was set up again from the same words. It serves your Winterlock signer again once it has signed operation{' '}
                   {finding.number} again: the move of your admin key to its key, {moveSource(finding)}. That signs nothing new.
                 </p>
               </div>
             </details>
             <button type="button" class="btn btn--secondary" data-testid="relearn-phone-refused" onClick={() => setRefused(true)}>
-              The admin app refused it
+              Winterlock Signer refused it
             </button>
           </Panel>
           {reader && <CodeReader key={readerKey} what="its animated answer" onText={onText} progress={progress} testid="relearn-answer-reader" />}
@@ -486,7 +486,7 @@ export function MovedHere(props: { device: Device; deviceKey: KeyRef; ownOwner: 
           <summary class="disclosure__summary">What happens next</summary>
           <div class="disclosure__body">
             <p class="t-small" data-testid="moved-form-says">
-              Winterlock looks on each chain for the operation that moved your admin key to these words; then the {props.device === 'board' ? 'board' : 'admin app'} relearns that signer. Nothing is signed for the signer these words make.
+              Winterlock looks on each chain for the operation that moved your admin key to these words; then the {props.device === 'board' ? 'board' : 'signer app'} relearns that signer. Nothing is signed for the signer these words make.
             </p>
           </div>
         </details>

@@ -192,6 +192,7 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
   // the member's own Safe, their Winterlock Wallet (its screen links here without a key tree):
   // "your wallet" in the lines
   const wallet = !!safe && isSoloSafe(safe, getAddress(dev.owner))
+  const device = dev.txDevice === 'phone' ? 'Your phone' : 'This browser'
   const it = wallet ? 'your wallet' : 'the Safe'
   const whose = wallet ? 'your wallet’s' : 'this Safe’s'
 
@@ -235,7 +236,7 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
       title={TEXTS.title[wallet ? 'wallet' : 'safe'][stage]}
       back="/"
       testid="admin-join"
-      steps={props.first ? setupSteps('last', { intent: 'safe', newWords: dev.adminDevice === 'browser' && !dev.wordsMovedIn }) : null}
+      steps={props.first ? setupSteps('last', { intent: 'safe', newWords: dev.adminDevice === 'browser' && !dev.wordsMovedIn, companion: dev.txDevice === 'phone' }) : null}
     >
       {props.pick && <ChainPicker chains={enabledChains()} value={chain.id} onChange={props.pick} whose={wallet ? 'wallet' : 'safe'} />}
       {named ? (
@@ -292,9 +293,9 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
             </Panel>
           )}
           {state.kind === 'removed' && (
-            <Panel title="This browser’s key isn’t in its slot" tone="danger">
+            <Panel title={`${device}’s key isn’t in its slot`} tone="danger">
               <p>
-                On {chain.name}, slot {dev.slot} no longer holds this browser’s key. {wallet ? 'It can’t be set up for your wallet there.' : 'It can’t join Safes there.'}
+                On {chain.name}, slot {dev.slot} no longer holds {device.toLowerCase()}’s key. {wallet ? 'It can’t be set up for your wallet there.' : 'It can’t join Safes there.'}
               </p>
             </Panel>
           )}

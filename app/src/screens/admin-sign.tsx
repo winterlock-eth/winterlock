@@ -94,7 +94,7 @@ export function SignOperation(props: SignOperationProps) {
   /** the board serves another owner, and a chain says its key is this owner's admin key: it relearns
    * the owner first (`finding`: the chains as read) */
   const [boardRelearn, setBoardRelearn] = useState<{ key: KeyRef; finding: Finding } | null>(null)
-  /** the member says the admin app answers that its words sign for one owner: it relearns the owner */
+  /** the member says Winterlock Signer answers that its words sign for one owner: it relearns the owner */
   const [phoneRelearn, setPhoneRelearn] = useState(false)
   /** the device relearned the owner */
   const [relearned, setRelearned] = useState(false)
@@ -170,7 +170,7 @@ export function SignOperation(props: SignOperationProps) {
   }
 
   function onText(text: string): boolean {
-    if (!/^ur:winterlock-admin-signature\//i.test(text.trim())) throw new Error('That isn’t the admin app’s answer: it shows an animated code after you sign.')
+    if (!/^ur:winterlock-admin-signature\//i.test(text.trim())) throw new Error('That isn’t Winterlock Signer’s answer: it shows an animated code after you sign.')
     const r = reader!.take(text)
     setProgress(r.done ? 'All parts are in.' : `${r.have} of ${r.of || '?'} parts`)
     if (!r.done) return false
@@ -305,7 +305,7 @@ export function SignOperation(props: SignOperationProps) {
 
   const relearnedLine = relearned && (
     <p class="okline" data-testid="relearn-done">
-      The {adminDevice === 'board' ? 'board' : 'admin app'} serves your Winterlock signer again.
+      The {adminDevice === 'board' ? 'board' : 'signer app'} serves your Winterlock signer again.
     </p>
   )
 
@@ -440,20 +440,20 @@ export function SignOperation(props: SignOperationProps) {
   const asked = earlierOps(op)
   const toRelearn = props.relearn !== false && (
     <button type="button" class="btn btn--secondary" data-testid="relearn-phone" onClick={() => setPhoneRelearn(true)}>
-      My admin app says this request is for another owner
+      Winterlock Signer says this request is for another owner
     </button>
   )
   return (
     <>
       {props.relearn === 'first' && !relearned && (
         <Panel testid="relearn-first">
-          <p>Was the admin app’s data cleared, or the app set up again from the same 12 words? Then it serves the signer its words make, and refuses this request until it has relearned your Winterlock signer.</p>
+          <p>Was Winterlock Signer’s data cleared, or the app set up again from the same 12 words? Then it serves the signer its words make, and refuses this request until it has relearned your Winterlock signer.</p>
           {toRelearn}
         </Panel>
       )}
       <Panel title={props.title}>
         {relearnedLine}
-        <p>{props.phonePrompt ?? 'Open “Sign a request” in the admin app and scan this code.'}</p>
+        <p>{props.phonePrompt ?? 'Open “Sign a request” in Winterlock Signer and scan this code.'}</p>
         <div class="qr-box" data-testid="request-qr" data-value={op.request}>
           <Qr text={op.request} />
         </div>
@@ -480,7 +480,7 @@ export function SignOperation(props: SignOperationProps) {
           <p data-testid="phone-earlier-why">
             Under number {op.number} the phone signed another operation, and it signs no other under that number.{' '}
             {asked.length ? `This browser asked for ${asked.map((r) => opWords(r.op)).join(', or ')} under it before. ` : 'This browser didn’t ask for it: another browser of yours may have. '}
-            In the admin app, open “What this phone signed”, pick operation {op.number} and show its answer again: read it here. Then this one gets the next number.
+            In Winterlock Signer, open “What this phone signed”, pick operation {op.number} and show its answer again: read it here. Then this one gets the next number.
           </p>
         </Panel>
       )}

@@ -12,7 +12,7 @@
 
 The [manifest](../contracts/production.json) records two SHA-256 digests as 32-byte hexadecimal strings starting with `0x`. Zero means pending. The gates check that the digests are present. Reviewers must check what the digests identify. Keep the source URLs, immutable revisions, exact documents and audit scope with the release record. Record the SHA-256 of each document's bytes, without reformatting.
 
-1. For `erc8499Sha256`, review the settled [ERC-8499 proposal](https://eips.ethereum.org/EIPS/eip-8499) for hash-based key derivation from BIP-39. Compare [HBKD](../core/src/hbkd.rs), [key derivation](../core/src/derive.rs), labels, encodings and vectors across the browser, phone, board and reference implementation. A final version that derives different keys needs a versioned recovery plan.
+1. For `erc8499Sha256`, review the settled [ERC-8499 proposal](https://eips.ethereum.org/EIPS/eip-8499) for hash-based key derivation from BIP-39. Compare [HBKD](../core/src/hbkd.rs), [key derivation](../core/src/derive.rs), labels, encodings and vectors across the browser, phone, board and reference implementation. A final version that derives different keys needs a [versioned recovery plan](erc8499-recovery.md).
 2. For `leanSphincsSha256`, record the EF's frozen specification ([upstream work](https://github.com/ethereum/lean-sphincs)), including the parameters, public key and signature encodings, domains and test vectors. The [current signer](../core/src/leansphincs_f.rs) follows the [SPHINCs- candidate](https://github.com/nconsigny/SPHINCs-/tree/61b63f1) with Keccak, one height-26 layer, 20 FORS trees of height 9, WOTS+C target 122, kept height 13 and 4,660-byte signatures. Compare the specification with the signer, contracts and proofs before accepting this candidate. If anything differs, update all affected components, remeasure gas and sizes, and regenerate vectors and proofs.
 3. Before recommending use with real funds, arrange an independent audit and record the disposition of findings. The build cannot establish audit coverage. Review the [proof assumptions and exclusions](claims.md) against each target's actual fork and execution rules.
 4. Rebuild from a clean checkout. Run the [repository checks](../README.md#build-and-test), including `./check-proofs.py proofs bytes spec`, and the local deployment tests below. Check the predicted addresses against every client and the relayer. Changes to compiler settings, creation code or verifier addresses can change the addresses of owners derived from the same words. Use the Ethereum Keccak-256 of **runtime bytes** for each `runtimeKeccak256`. Keep any previous version's recovery path available.
@@ -27,6 +27,19 @@ forge test --offline --match-path test/Production.t.sol
 ```
 
 The tests install the [deterministic deployment proxy](https://github.com/Arachnid/deterministic-deployment-proxy) in local EVM state. They check chain identity, blocked deployment, partial deployment, wrong bytecode and the three compiled contracts against their proof inputs.
+
+### Recover a network that missed an admin operation
+
+In `app/`, with its dependencies, Wasm, Chromium, Anvil and a reviewed relayer build installed, run the browser regression for [#17](https://github.com/winterlock-eth/winterlock/issues/17).
+
+```sh
+E2E_FORK_URL=state RELAYER_BUILD=/path/to/dist/relayer.js \
+  npx playwright test e2e/admin-catchup.spec.ts --project=local --workers=1
+```
+
+The test loads two independent copies of the saved Sepolia state under chain IDs 11155111 and 421614. It drops one delivery, checks that signing is refused without spending a signature, replays the missing operations in order and verifies a message and a payment. The second ID provides a separate signing domain. This exercise cannot validate rollup fees or finality.
+
+An operation takes effect on each chain separately. On a network where the signer already has the Safe’s key tree, open **Review pending admin operations**, choose **Send them now** for that network, and verify the applied counter and slots. A first setup includes the missing operations with the new tree. Keep the original signed operations if a number is missing. Never sign a replacement under the same number. Until the removal lands on a chain, that chain may still accept the old key.
 
 ## Rehearse on an isolated fork
 

@@ -92,9 +92,9 @@ const copy = (): Copy => JSON.parse(readFileSync(INPUTS.copy, 'utf8'))
 
 /** anvil's options for this chain, when the state is built and when it is loaded: Sepolia's chain
  * id and its block's base fee and gas limit, on Osaka (mainnet's rules, as LocalChain.fork). */
-export function anvilArgs(): string[] {
+export function anvilArgs(chainId = 11155111): string[] {
   const b = copy().block
-  return ['--chain-id', '11155111', '--hardfork', 'osaka', '--base-fee', BigInt(b.baseFee).toString(), '--gas-limit', BigInt(b.gasLimit).toString(), '--silent']
+  return ['--chain-id', String(chainId), '--hardfork', 'osaka', '--base-fee', BigInt(b.baseFee).toString(), '--gas-limit', BigInt(b.gasLimit).toString(), '--silent']
 }
 
 function inputsHash(): string {

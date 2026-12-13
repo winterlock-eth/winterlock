@@ -5,6 +5,8 @@
 import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
+import { CurrentNonce } from './replace-cancel'
+import { DeviceBudget, PaymentKeys, useDeviceBudget } from './key-renewal'
 import { chooseSafe } from '../lib/current'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
@@ -15,13 +17,13 @@ import { TokenList } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
-import type { Away } from '../lib/queues'
+import { type Away, isQueueCancel } from '../lib/queues'
 import { ERC20_ABI, fmtBalance, tokensOf } from '../lib/safe'
 import { Addr, Chevron, ErrorLine, Glyph, Panel, Progress, RoundAction, Screen, ShortAddr, Term, go, posterFigureClass, useAction } from '../ui'
 import { amountAttrs, roundUnits } from '../lib/amounts'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
-import { type ListedCounts, countingAt, hideable, listedCounts, listedHash, splitHidden } from '../lib/queue-view'
+import { type ListedCounts, countingAt, splitCancelApprovals, hideable, listedCounts, listedHash, splitHidden } from '../lib/queue-view'
 import { hiddenHashes, hideEntry, unhideEntry } from '../lib/queue-hidden'
 import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSafeService, useTokens } from './safe-shared'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
@@ -101,6 +103,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
   const [away, setAway] = useState<Away[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [k, setK] = useState(0)
+  const budget = useDeviceBudget(k)
   useEffect(() => {
     hiddenHashes(app.env.db, props.chain, props.safe)
       .then(setHidden)
@@ -224,7 +227,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
 
   const state = aview?.state
   const isOwner = aview?.isOwner
-  const canSign = !!aview?.tree || (!!aview?.toCreate && !aview.problem)
+  const canSign = (!!aview?.tree && aview.left > 0) || (!!aview?.toCreate && !aview.problem)
   // the member's own 1-of-1 Safe (lib/solo.ts) is their Winterlock Wallet
   const wallet = isSoloSafe(props.safe, getAddress(admin.owner))
   // its short layout (lib/wallet-view.ts): an L2's long text goes under Details. While the Safe is
@@ -263,7 +266,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
             {listed?.map((it, i) => (
               <Fragment key={it.hash}>
                 {/* the entries at one nonce compete: said once, before the first of them (#75) */}
-                {state && items && (i === 0 || listed[i - 1].tx.nonce !== it.tx.nonce) && <Competing n={countingAt(state.nonce, items, Number(it.tx.nonce)).length} nonce={Number(it.tx.nonce)} />}
+                {state && items && (i === 0 || listed[i - 1].tx.nonce !== it.tx.nonce) && <Competing split={splitCancelApprovals(props.safe, items, it.tx.nonce)} n={countingAt(state.nonce, items, Number(it.tx.nonce)).length} nonce={Number(it.tx.nonce)} />}
                 <li class="entry">
                   <a class="list-row list-row--link" href={`#${here}/tx/${it.hashOk ? it.hash : it.service.safeTxHash}`} data-testid="queue-item" data-hash={it.hash}>
                     <span class="list-row__main">
@@ -274,6 +277,9 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
                         <Describe d={it.decoding.decoded} tokens={tokens} safe={props.safe} />
                       ) : (
                         <HashDiffers valid={state && items ? countingAt(state.nonce, items, Number(it.tx.nonce)).length : 0} />
+                      )}
+                      {it.hashOk && isQueueCancel(props.safe, it.tx) && (
+                        <span class="list-row__meta mono" style={{ overflowWrap: 'anywhere' }}>{it.hash}</span>
                       )}
                       {it.hashOk && <FieldsDiffer other={it.service.otherFields} />}
                       <span class="list-row__meta" data-testid="queue-count" data-valid={it.confirmations}>
@@ -422,33 +428,42 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
         </Panel>
       )}
       {aview && !aview.toCreate && aview.isOwner && aview.problem && (
-        <Panel title="This browser can’t sign here" tone="danger" testid="tree-panel">
+        <Panel title="Signing unavailable here" tone="danger" testid="tree-panel">
           <p data-testid="chain-problem">{aview.problem}</p>
-          {aview.behind && (
+          {aview.catchUpOnly && (
             <p>
-              <a href={`#/join/${props.safe}`} data-testid="go-join-safe">
+              <a href="#/owner" data-testid="go-catch-up">
+                Review pending admin operations
+              </a>{' '}
+              and choose “Send them now” on {c.name}.
+            </p>
+          )}
+          {aview.behind && !aview.catchUpOnly && (
+            <p>
+              <a href={`#/join/${props.safe}/${props.chain}`} data-testid="go-join-safe">
                 {wallet ? TEXTS.setUp(who) : 'Join the Safe'}
-              </a>
-              : the relayer sends the admin operations this browser holds with its setup.
+              </a>. The relayer includes the pending admin operations in the setup.
             </p>
           )}
         </Panel>
       )}
+      <DeviceBudget budget={budget} slot={admin.slot} />
+      {aview?.tree && aview.left > 0 && <CurrentNonce tree={aview.tree} nonce={aview.state.nonce} refresh={k} />}
       {treeLow && (
-        <Panel title={aview.tree ? 'Few one-time keys left' : 'No one-time keys here yet'} tone="warn" testid="tree-panel">
+        <Panel title={!aview.tree ? 'No one-time keys here yet' : aview.left ? 'Payment keys running low' : 'Payment keys exhausted'} tone="warn" testid="tree-panel">
           {aview.tree ? (
-            <p data-testid="tree-state" data-left={aview.left}>
-              <Term tip={treeText}>
-                {aview.left} of {aview.capacity} left
-              </Term>{' '}
-              for {who} on {wallet ? 'your wallet' : 'this Safe'}.
-            </p>
+            <>
+              <p data-testid="tree-state" data-left={aview.left}>
+                <Term tip={treeText}>{aview.left} of {aview.capacity} nonces left</Term> for {who} on {wallet ? 'your wallet' : 'this Safe'}.
+              </p>
+              <PaymentKeys budget={budget} key={aview.tree.id} tree={aview.tree} left={aview.left} refresh={() => setK((n) => n + 1)} />
+            </>
           ) : (
             <>
               <p data-testid="tree-state" data-left="0">
                 {holder} has no <Term tip={TEXTS.keyTreeTip(who)}>key tree</Term> for {wallet ? 'your wallet' : 'this Safe'} yet.
               </p>
-              <a href={`#/join/${props.safe}`} data-testid="go-join-safe">
+              <a href={`#/join/${props.safe}/${props.chain}`} data-testid="go-join-safe">
                 {wallet ? TEXTS.setUp(who) : 'Join the Safe'}
               </a>
             </>
@@ -550,11 +565,13 @@ function SignatureBands(props: { n: number; of: number }) {
   )
 }
 
-function Competing(props: { n: number; nonce: number }) {
+function Competing(props: { n: number; nonce: number; split: boolean }) {
   if (props.n < 2) return null
   return (
     <li class="list-row" data-testid="queue-competing" data-nonce={props.nonce} data-n={props.n}>
-      <span class="t-small t-muted">{TEXTS.competing(props.n, props.nonce)}</span>
+      <span class="t-small t-muted">{TEXTS.competing(props.n, props.nonce)}
+        {props.split && ' Cancels have different fee details. Each needs enough signatures on its own hash.'}
+      </span>
     </li>
   )
 }

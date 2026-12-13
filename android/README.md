@@ -1,6 +1,6 @@
-# Winterlock admin (Android)
+# Winterlock Signer for Android
 
-An app for an old Android phone kept offline: the one place where the owner's 12 words are used.
+Winterlock Signer runs on a dedicated Android phone kept offline. Enter the owner’s 12 words only on that phone.
 By default it signs the admin key's operations only: setting device slot 1 to 3 to a key (or to empty), and
 replacing the admin key (keeping the devices, or emptying their slots). The optional
 [testnet companion](#testnet-companion) also holds a separate transaction key.
@@ -13,8 +13,8 @@ to its bytes.
 
 ## Testnet companion
 
-Use **fresh disposable test words and test assets only**. This optional build of the Android admin
-app installs separately as **Winterlock testnet** (`eth.winterlock.admin.testnet`). Keep the
+Use **fresh disposable test words and test assets only**. The optional companion build
+installs separately as **Winterlock Signer (Testnet)** (`eth.winterlock.admin.testnet`). Keep the
 phone offline. Use a secure lock screen. Unlock with a PIN or password within 15 minutes of signing.
 If Android requires new authentication, leave the app, lock and unlock the phone, then start a
 new session. Never use the same admin words on two active devices or in both app variants.
@@ -97,8 +97,18 @@ cd android
 cargo test --locked --release -p winterlock-admin -p winterlock-admin-tool --all-targets
 ```
 
-The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. A later default build overwrites
+The debug APK is `signer/build/outputs/apk/debug/signer-debug.apk`. A later default build overwrites
 this path. Use this build only for isolated testing.
+
+For a separate installation on invited testers’ phones, run
+`./gradlew --dependency-verification strict -PcompanionPhone=true -PtesterPreview=true :signer:assembleRelease`.
+This produces an unsigned, non-debuggable preview under `signer/build/outputs/apk/release/`.
+Its package is `eth.winterlock.admin.testnet.preview`. Sign it with a dedicated preview
+certificate and verify it before sharing. Keep signing material outside the package.
+This installation has its own data and cannot update either of the other variants.
+Pair it with a Sepolia extension built with `COMPANION_PHONE=1` and `VIRTUAL_BOARD=0`.
+Use new test words and disposable funds. Give feedback through the extension on the computer.
+The offline phone does not contact GitHub.
 
 ### Storage and failure handling
 
@@ -111,6 +121,11 @@ after a successful signature fails because its sealing key has been deleted. Thi
 Android storage and Keystore semantics. Secure hardware is device-dependent. A compromised OS,
 a complete rollback including Keystore, and rollback of the separate admin list are outside
 these guarantees.
+
+The phone reserves the last one-time key at each nonce for a zero-value call to the Safe
+with empty data. It checks its own log even when a QR reply never reached the browser.
+The same transaction hash can be signed again without a new use. Coordinate the exact
+cancellation hash, including the refund, with the other Safe owners.
 
 The Rust interoperability test uses the extension’s QR collector and verifies tree, transaction
 and message signatures. JVM tests use the generated bindings, synthetic camera frames and
@@ -224,9 +239,10 @@ No Google services.
 - `rust/`: crate `winterlock-admin`, what the app calls through UniFFI. The messages themselves are
   in `core/src/admin.rs` and nowhere else.
 - `build-rust.sh`: builds `rust/` for arm64-v8a, armeabi-v7a and x86_64 with the NDK, plus this
-  computer's library for the unit tests, and generates the Kotlin bindings into `app/build/rust`.
+  computer's library for the unit tests, and generates the Kotlin bindings into `signer/build/rust`.
   Gradle runs it before each build.
-- `app/`: the Kotlin app (Views, CameraX, ZXing, JNA). Its minimum is Android 6 (API 23).
+- [`signer/`](signer/) contains Winterlock Signer (Kotlin, CameraX, ZXing and JNA). Its minimum is Android 6 (API 23).
+- [`wallet/`](wallet/) reserves space for Winterlock Wallet. It has no Gradle module.
 - `rust/fixtures/`: a request (its text, and its QR modules as the test tool draws them), written
   by the Rust tests and read by the Kotlin ones.
 - `testtool/`: the computer's side, for testing. A web page over a wasm crate that:
@@ -247,7 +263,7 @@ the targets `aarch64-linux-android`, `armv7-linux-androideabi` and `x86_64-linux
 ```sh
 cd android
 echo "sdk.dir=$HOME/Android/Sdk" > local.properties
-./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleDebug          # signer/build/outputs/apk/debug/signer-debug.apk
 ./gradlew testDebugUnitTest      # the bindings on this computer's JVM
 ./gradlew lintDebug
 cargo test -p winterlock-core -p winterlock-admin   # from the repository's root
@@ -266,21 +282,18 @@ try the page without a phone, run
 show: its setup code, a request, the answer's parts, and the animated answer as a Y4M video, which
 Chromium can use as a fake camera (`--use-file-for-fake-video-capture`).
 
-Install on a phone with USB debugging: `adb install app/build/outputs/apk/debug/app-debug.apk`.
+Install on a phone with USB debugging: `adb install signer/build/outputs/apk/debug/signer-debug.apk`.
 Then turn the phone's network off for good.
 
 **Release builds** are signed with Winterlock's release key. Android installs an update over the
 app only if it carries the same key. Check a downloaded APK before installing it:
 
 ```sh
-$ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs winterlock-admin-<version>.apk
+$ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs winterlock-signer-admin-<version>.apk
 # Signer #1 certificate DN: CN=Winterlock
 # Signer #1 certificate SHA-256 digest: c07ef398868293f9ae523225dc2e4d508ac839952a4a01cb46874ec7f0de4a03
 ```
 
-`./sign-release.sh` builds the release APK and signs it (v1, v2 and v3 schemes, for Android 6
-and later). The key and its password are files outside the repository
-(`WINTERLOCK_ANDROID_KEYSTORE`, `WINTERLOCK_ANDROID_PASS_FILE`); `apksigner` reads the password
-from its file. If the key were ever replaced, installing a build signed with the new one would
-mean uninstalling the old app first, which empties its list of what it signed: the phone then
-signs as a new one would.
+Use the [offline release procedure](RELEASE.md) to compare two unsigned builds and
+sign the approved one. Keep the existing signing identity for updates. Uninstalling
+the app erases its signing history and can destroy the companion transaction key.

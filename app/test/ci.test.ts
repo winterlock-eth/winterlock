@@ -25,7 +25,16 @@ describe('browser regression coverage', () => {
     expect(summary('public', partial, new Map()).markdown).toContain('Partial check')
   })
 
-  it.each(['smoke', 'full', 'extension'] as const)('requires the private relayer for %s', (tier) => {
+  it('requires all ten passes in each of the three isolated repeat cases', () => {
+    const selected = files('repeat')
+    expect(selected).toEqual(['e2e/admin-batch.spec.ts', 'e2e/admin-checked-queue.spec.ts', 'e2e/admin-ops.spec.ts'])
+    const report = new Map(selected.map(file => [file.slice(4), { passed: 10, failed: 0, skipped: 0, flaky: 0, reasons: new Set<string>() }]))
+    expect(summary('repeat', selected, report).incomplete).toEqual([])
+    report.get('admin-ops.spec.ts')!.passed--
+    expect(summary('repeat', selected, report).incomplete).toEqual(['admin-ops'])
+  })
+
+  it.each(['smoke', 'full', 'extension', 'repeat'] as const)('requires the private relayer for %s', (tier) => {
     expect(() => preflight(tier, {})).toThrow('RELAYER_BUILD')
   })
 

@@ -1,0 +1,2 @@
+# Preserve the Chromium version label when reviewers rebuild a source ZIP.
+app/scripts/build-extension.mjs export-subst

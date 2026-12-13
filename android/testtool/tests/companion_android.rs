@@ -153,8 +153,9 @@ fn pairing_certificate_payment_and_retries() {
     }
     let mut bad = raw.clone();
     bad.push(1);
+    assert!(review(&used, qr(&bad)).is_err());
     assert!(
-        review(&used, qr(&bad))
+        review(&enrolled, qr(&bad))
             .unwrap()
             .details()
             .transfer
@@ -344,12 +345,17 @@ fn pairing_certificate_payment_and_retries() {
     revoked.extend(k.log_records(log.clone(), clear, signature).unwrap());
     assert!(review_companion(k.clone(), revoked, used.clone(), qr(&raw), vec![5; 32]).is_err());
     raw[111 + 51] ^= 1;
-    let second = review(&used, qr(&raw)).unwrap();
+    // A changed transfer cannot consume the reserve, even if the browser
+    // missed the first response. Two competing cancel reviews still race.
+    assert!(review(&used, qr(&raw)).is_err());
+    cancel[111 + 116] ^= 1; // change the base gas
+    let second = review(&used, qr(&cancel)).unwrap();
     assert!(second.details().transfer.unwrap().second);
     let both = second.reserve(used).unwrap();
     assert!(alternative.reserve(both.clone()).is_err());
     assert!(alternative.sign_reserved(both.clone()).is_err());
     assert!(second.sign_reserved(both.clone()).is_ok());
+    assert!(review(&both, qr(&cancel)).unwrap().details().repeat);
     raw[111 + 51] ^= 2;
     assert!(review(&both, qr(&raw)).is_err());
 }
@@ -378,7 +384,7 @@ fn first_wallet_two_commits_and_one_answer() {
     let qr = encode(&raw);
     assert_eq!(
         qr,
-        include_str!("../../app/src/test/resources/companion-pair.txt").trim()
+        include_str!("../../signer/src/test/resources/companion-pair.txt").trim()
     );
     let admin_qr = ur::ur::encode(
         &pairing.to_cbor(),

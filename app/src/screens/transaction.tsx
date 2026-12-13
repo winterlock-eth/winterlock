@@ -3,17 +3,17 @@
 
 import { type ComponentChildren, Fragment, toChildArray } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import { type Address, getAddress } from 'viem'
+import { type Address, formatEther, getAddress } from 'viem'
 import { ctxFor, short } from '../lib/chain'
 import { useApp } from '../app'
 import { type RawReceipt, outcome } from '../lib/dapp'
-import { type Sent, adminConfirm, adminRelay, handInDirect, mostPaid, paysRelayer, relayed } from '../lib/admin-flows'
+import { type CancelPlan, reviewCancel, type Sent, adminConfirm, adminRelay, handInDirect, mostPaid, paysRelayer, relayed } from '../lib/admin-flows'
 import { type RelayedView, relayerTerms, relayerUrl } from '../lib/relayer'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import type { Hex } from '../lib/db'
 import { type Collected, collect, listingHash, type Rejected, safeTxHash } from '../lib/flows'
-import { type Away, queuesFor, transaction } from '../lib/queues'
+import { type Away, isQueueCancel, queuesFor, transaction } from '../lib/queues'
 import { type Reason, type SignatureView, type Who, invalidListed, notRelayableCase, signatureView } from '../lib/queue-view'
 import { NOT_DECODED, type SafeTx, decode, formatUnits, fromService, parseSignature, signatureDevice, tokensOf } from '../lib/safe'
 import { suppliesIn } from '../lib/approvals'
@@ -151,7 +151,7 @@ const TEXTS = {
   competesTitle: 'Only one transaction per nonce is executed',
   competes: (holder: string) => `${holder} signed `,
   competesNext: (n: number, nonce: number, its: string) =>
-    ` at nonce ${nonce} already. Only one transaction at a nonce is executed, and then the others there can’t be. Signing this one too uses ${low(its)} last one-time key for nonce ${nonce}, on a transaction that competes with ${n === 1 ? 'it' : 'them'}.`,
+    ` at nonce ${nonce} already. Only one transaction at a nonce is executed, and then the others there can’t be. A new signature here would use ${low(its)} last one-time key for nonce ${nonce}, on a transaction that competes with ${n === 1 ? 'it' : 'them'}.`,
 }
 
 type OwnKind = 'cancel' | 'copy' | 'other'
@@ -248,6 +248,11 @@ function signatureDetail(v: SignatureView, wallet: boolean): string | null {
   return why[0].toUpperCase() + why.slice(1)
 }
 
+function cancelFee(tx: SafeTx): string {
+  if (tx.gasPrice === 0n) return '0 (the executor pays gas)'
+  return BigInt(tx.gasToken) === 0n ? `${formatEther(mostPaid(tx))} ETH` : `${mostPaid(tx)} units of token ${tx.gasToken}`
+}
+
 export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
   const app = useApp()
   const admin = app.adminDevice!
@@ -258,7 +263,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [k, setK] = useState(0)
   const [done, setDone] = useState<{ text: string; tx?: string } | null>(null)
-  const [rejecting, setRejecting] = useState(false)
+  const [rejecting, setRejecting] = useState<CancelPlan | null>(null)
   const [rejected, setRejected] = useState<Rejected | null>(null)
   // why Winterlock doesn't sign it, if it doesn't (lib/takeover.ts)
   const [refused, setRefused] = useState<string | null>(null)
@@ -306,10 +311,15 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
     if (r) setDone({ text: r.note ?? `Confirmed with your ${r.slot === 0 ? 'first' : 'second and last'} one-time key for this nonce.` })
     setK(k + 1)
   }
+  async function openReject() {
+    const plan = await act.run((step) => reviewCancel(app.env, admin, props.chain, props.safe, Number(t!.nonce), step))
+    if (plan) setRejecting(plan)
+  }
   async function doReject() {
+    if (!rejecting) return
     const n = Number(t!.nonce)
-    const r = await act.run((step) => cancelAt(app.env, admin, props.chain, props.safe, n, leftAt(keys)!, step))
-    setRejecting(false)
+    const r = await act.run((step) => cancelAt(app.env, admin, props.chain, props.safe, n, leftAt(keys)!, step, rejecting))
+    setRejecting(null)
     if (r) setRejected(r)
     setK(k + 1)
   }
@@ -395,7 +405,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
     keys.state === 'ready' &&
     !!keys.option &&
     !keys.option.next &&
-    !!keys.option.left &&
+    keys.option.left === 2 &&
     listed.hits !== null
   // #75: a Safe whose one owner is this browser's: no other owner to execute what the relayer won't
   // send, and no line about it while a copy can still be signed (resign)
@@ -669,6 +679,23 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
                   <p class="t-small" data-testid="reject-what">
                     {TEXTS.reject(Number(t.nonce), col?.threshold ?? 1)}
                   </p>
+                  <p class="t-small" data-testid="cancel-review">
+                    {rejecting.options.length ? 'Confirm this queued cancel' : 'Propose this cancel'}{' '}
+                    <code style={{ overflowWrap: 'anywhere' }}>{rejecting.hash}</code>
+                    <br />Maximum refund {cancelFee(rejecting.tx)}.
+                    {rejecting.tx.gasPrice > 0n && <> Paid to <code style={{ overflowWrap: 'anywhere' }}>{rejecting.tx.refundReceiver}</code>.</>}
+                  </p>
+                  {rejecting.options.length > 1 && (
+                    <p class="t-small" data-testid="cancel-conflict">
+                      The fee details differ. Signatures only count together on the same full hash. Check with the other signers before spending a key.
+                    </p>
+                  )}
+                  {rejecting.options.length > 1 && rejecting.options.map(o => (
+                    <p class="t-small" key={o.hash}>
+                      <a href={`#/safe/${props.chain}/${props.safe}/tx/${o.hash}`} style={{ overflowWrap: 'anywhere' }}>{o.hash}</a>
+                      {' · '}{cancelFee(o.tx)} maximum refund · {o.confirmations} of {col?.threshold} signatures{o.mine && ' including yours'}
+                    </p>
+                  ))}
                   {leftAt(keys) !== null && <KeysNotice nonce={Number(t.nonce)} left={leftAt(keys)!} />}
                 </div>
               )}
@@ -694,12 +721,12 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
                 <Progress step={act.step} started={act.started} />
               ) : rejecting ? (
                 <>
-                  <LastKeyGate chain={props.chain} safe={props.safe} nonce={Number(t.nonce)} refresh={k} noted={leftAt(keys) !== null} label="Hold to sign the cancel" onDone={doReject}>
+                  <LastKeyGate chain={props.chain} safe={props.safe} nonce={Number(t.nonce)} hash={rejecting.hash} refresh={k} noted={leftAt(keys) !== null} cancel label="Hold to sign the cancel" onDone={doReject}>
                     <button class="btn btn--primary" type="button" data-testid="reject-sign" onClick={doReject}>
                       Sign the cancel
                     </button>
                   </LastKeyGate>
-                  <button type="button" class="btn btn--secondary" onClick={() => setRejecting(false)}>
+                  <button type="button" class="btn btn--secondary" onClick={() => setRejecting(null)}>
                     Keep it
                   </button>
                 </>
@@ -729,7 +756,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
               ) : (
                 <>
                   {!mineValid && hashOk && !refused && !resign && !resent && col && Number(t.nonce) >= col.nonce && listed.hits !== null && (
-                    <LastKeyGate chain={props.chain} safe={props.safe} nonce={Number(t.nonce)} hash={props.hash} refresh={k} noted={leftAt(keys) !== null} label={listed.hits.length > 0 ? 'Hold to confirm anyway' : 'Hold to confirm'} onDone={doConfirm}>
+                    <LastKeyGate chain={props.chain} safe={props.safe} nonce={Number(t.nonce)} hash={props.hash} cancel={isQueueCancel(props.safe, t)} reserveNoted={keys.state === 'ready' && keys.option?.left === 1 && !keys.option.backup} refresh={k} noted={leftAt(keys) !== null} label={listed.hits.length > 0 ? 'Hold to confirm anyway' : 'Hold to confirm'} onDone={doConfirm}>
                       <HoldGate need={listed.hits.length > 0 || removesGuard(t, props.safe)} label={listed.hits.length > 0 ? 'Hold to confirm anyway' : 'Hold to confirm'} onDone={doConfirm} testid="hold-confirm">
                         <button class="btn btn--primary" type="button" data-testid="confirm" onClick={doConfirm}>
                           {TEXTS.confirm(holder)}
@@ -751,7 +778,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
                   )}
                   {/* never on an entry whose fields don't hash to its hash (#69): a cancel there would replace what is valid at its nonce */}
                   {!rejected && !resent && hashOk === true && decoding.decoded.kind !== 'cancel' && col && Number(t.nonce) >= col.nonce && canCancel(keys) && (
-                    <button type="button" class="btn btn--secondary" data-testid="reject" onClick={() => setRejecting(true)}>
+                    <button type="button" class="btn btn--secondary" data-testid="reject" onClick={openReject}>
                       Reject…
                     </button>
                   )}

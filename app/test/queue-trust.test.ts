@@ -177,7 +177,15 @@ describe('a queued cancel to confirm, from the checked list', () => {
     expect(cancelToConfirm([item(4, { hash: PLAIN, hashOk: false })], 4, PLAIN)).toBeNull()
     expect(cancelToConfirm([item(4, { hash: PLAIN, confirmations: 0 })], 4, PLAIN)).toBeNull()
   })
-  it('takes the plain one first, else the first listed; only at the nonce asked', () => {
+  it('converges on a full hash across queue orders and prefers an existing signature', () => {
+    const a = item(4, { hash: toHex(new Uint8Array(32).fill(0xaa)) })
+    const b = item(4, { hash: toHex(new Uint8Array(32).fill(0xbb)) })
+    expect(cancelToConfirm([a, b], 4, PLAIN)).toBe(a.hash)
+    expect(cancelToConfirm([b, a], 4, PLAIN)).toBe(a.hash)
+    expect(cancelToConfirm([a, { ...b, confirmations: 2 }], 4, PLAIN)).toBe(b.hash)
+    expect(cancelToConfirm([{ ...a, mine: true }, { ...b, confirmations: 2 }], 4, PLAIN)).toBe(a.hash)
+  })
+  it('breaks ties in favour of plain cancels only at the requested nonce', () => {
     const refund = item(4, { hash: toHex(new Uint8Array(32).fill(0xaa)) })
     expect(cancelToConfirm([refund, item(4, { hash: PLAIN })], 4, PLAIN)).toBe(PLAIN)
     expect(cancelToConfirm([refund, item(4, { hash: PLAIN, confirmations: 0 })], 4, PLAIN)).toBe(refund.hash)

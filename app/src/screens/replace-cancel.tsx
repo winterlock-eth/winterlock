@@ -5,10 +5,12 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Address } from 'viem'
 import { useApp } from '../app'
+import { type TreeRecord, txDeviceOf, usesOf } from '../lib/db'
 import { short } from '../lib/chain'
-import { txDeviceOf } from '../lib/db'
-import { KEYS_PER_NONCE, type NonceChoices, type NonceOption, nonceChoices, refusal } from '../lib/replace'
-import { Term, go } from '../ui'
+import { type Quoted, adminProposeTx, adminQuote } from '../lib/admin-flows'
+import { reserved } from '../lib/reserve'
+import { KEYS_PER_NONCE, type NonceChoices, type NonceOption, checkUnlisted, keysLeft, nonceChoices, refusal } from '../lib/replace'
+import { ErrorLine, HoldButton, Panel, Progress, Term, go, useAction } from '../ui'
 
 /** The sentences this file adds or changes (#70, #124), in one place for the wording read. */
 const TEXTS = {
@@ -17,9 +19,10 @@ const TEXTS = {
   /** an open nonce in the new transfer's choice, short enough for the 360 px panel */
   inPlaceOf: (nonce: number, pending: number) => `${nonce}, in place of ${pending === 1 ? 'the one' : `the ${pending}`} pending`,
   /** the keys left at a pending transaction's nonce, out of its two (KeysLine, #124): the term,
-   * then "for nonce 3: 2 of 2 left" */
+   * then "for nonce 3: 2 of 2 left"; "up to" where the offline phone holds them, as this browser
+   * sees only the uses it was told of */
   yourKeys: 'Your one-time keys',
-  keysLeft: (nonce: number, left: number) => `for nonce ${nonce}: ${Math.max(0, left)} of ${KEYS_PER_NONCE} left`,
+  keysLeft: (nonce: number, left: number, upTo: boolean) => `for nonce ${nonce}: ${upTo && left > 0 ? 'up to ' : ''}${Math.max(0, left)} of ${KEYS_PER_NONCE} left`,
 }
 
 type Loaded<T> = { state: 'loading' } | { state: 'error'; error: string } | ({ state: 'ready' } & T)
@@ -69,6 +72,75 @@ export function useKeyHolder(): { holder: string; its: string } {
   return dev && txDeviceOf(dev) === 'phone' ? { holder: 'Your phone', its: 'Your phone’s' } : { holder: 'This browser', its: 'This browser’s' }
 }
 
+/** No new signature is available here, even if the queue has lost both transactions. */
+function SpentNonce({ nonce }: { nonce: number }) {
+  return (
+    <p class="t-small" data-testid="nonce-recovery">
+      Both keys for nonce {nonce} are spent. Later transactions must wait. Review a transaction already signed at this nonce and execute it only if you still want it.
+      Otherwise, use another paired device or pair a fresh key in a free slot with your admin key and join this Safe. Keep your current profile.
+    </p>
+  )
+}
+
+/** The home still shows how to recover if neither signed transaction is in the queue. */
+export function CurrentNonce(props: { tree: TreeRecord; nonce: number; refresh: number }) {
+  const { env } = useApp()
+  const { tree, nonce } = props
+  const [left, setLeft] = useState<number | null>(null)
+  useEffect(() => {
+    let live = true
+    usesOf(env.db, tree.chain, tree.safe, tree.root).then(
+      (uses) => live && setLeft(keysLeft(tree, uses, nonce)),
+      () => live && setLeft(null),
+    )
+    return () => { live = false }
+  }, [env.db, tree.id, nonce, props.refresh])
+  if (left === 1) return <ReserveNotice key={tree.id + '/' + nonce} chain={tree.chain} safe={tree.safe} nonce={nonce} />
+  return left === 0 ? <SpentNonce nonce={nonce} /> : null
+}
+
+// With no queue entry there is no transaction screen to reach Reject from. A plain part of the
+// home, ruled above.
+function ReserveNotice({ chain, safe, nonce }: { chain: number; safe: Address; nonce: number }) {
+  const { env, adminDevice } = useApp()
+  const act = useAction()
+  const [quote, setQuote] = useState<Quoted | null>(null)
+  if (!adminDevice) return null
+  const check = () => checkUnlisted(env, adminDevice, chain, safe, nonce)
+  const review = async () => {
+    const q = await act.run(async (step) => {
+      step('Checking the queue for an existing transaction')
+      await check()
+      return adminQuote(env, chain, safe, { to: safe, value: 0n, data: '0x', operation: 0 }, nonce)
+    })
+    if (q) setQuote(q)
+  }
+  const sign = async () => {
+    if (!quote) return
+    const result = await act.run(async (step) => {
+      step('Checking the queue again')
+      await check()
+      return adminProposeTx(env, adminDevice, chain, safe, quote.tx, step)
+    })
+    if (result) go(`/safe/${chain}/${safe}/tx/${result.hash}`)
+  }
+  return (
+    <Panel testid="nonce-reserve">
+      <p class="t-small">The last key for nonce {nonce} is reserved for cancellation. Check the <a href={`#/safe/${chain}/${safe}/waiting`}>queue</a> first.</p>
+      <ErrorLine error={act.error} />
+      {act.busy ? <Progress step={act.step} /> : quote ? (
+        <>
+          <p>Signing this cancel uses the last key here. It sends nothing and pays the relayer up to <span {...quote.mostAttrs}>{quote.most}</span>.
+            The original can still execute until this cancel is executed. Collect the required signatures on this exact hash.</p>
+          <code style={{ overflowWrap: 'anywhere' }}>{quote.quote.safeTxHash}</code>
+          <HoldButton label="Hold to propose cancellation" onDone={sign} testid="unlisted-cancel" />
+          <button type="button" class="btn btn--secondary" onClick={() => setQuote(null)}>Keep it</button>
+        </>
+      ) : <button type="button" class="btn btn--secondary" onClick={review}>Review a cancel for a missing transaction</button>}
+    </Panel>
+  )
+}
+
 /** On a pending transaction's screen, before the member chooses an action: how many of the two
  * one-time keys at its nonce are left (#124), in the screen's foot over its buttons. `wallet`: the
  * member's own Safe, "your wallet" in the line. */
@@ -83,6 +155,7 @@ export function KeysLine(props: { keys: NonceKeys; nonce: number; wallet?: boole
     )
   if (props.keys.state !== 'ready' || !props.keys.option) return null
   const left = props.keys.option.left
+  const offline = props.keys.choices.offline
   if (left === null)
     return (
       <p class="t-small t-muted" data-testid="nonce-keys" data-left="">
@@ -90,14 +163,17 @@ export function KeysLine(props: { keys: NonceKeys; nonce: number; wallet?: boole
       </p>
     )
   return (
-    <p class="t-small" data-testid="nonce-keys" data-left={left}>
-      <Term
-        tip={`${holder} has ${keysWord(left)} left for nonce ${n}${left >= 2 ? '. Each new transaction it signs at this nonce (a confirmation, a replacement or a cancel) uses one.' : left === 1 ? ': it can sign one more transaction there, and no other after that.' : ': it can sign no other transaction there.'}`}
-      >
-        {TEXTS.yourKeys}
-      </Term>{' '}
-      {TEXTS.keysLeft(n, left)}
-    </p>
+    <>
+      <p class="t-small" data-testid="nonce-keys" data-left={left}>
+        <Term
+          tip={offline ? `This browser has seen ${2 - left} of two keys used at nonce ${n}. ${holder} checks its own records before signing.` : `${holder} has ${keysWord(left)} left for nonce ${n}${left >= 2 ? '. Each new transaction it signs at this nonce (a confirmation, a replacement or a cancel) uses one.' : left === 1 ? ': it can sign one more transaction there, and no other after that.' : ': it can sign no other transaction there.'}`}
+        >
+          {TEXTS.yourKeys}
+        </Term>{' '}
+        {TEXTS.keysLeft(n, left, !!offline)}
+      </p>
+      {left === 0 && <SpentNonce nonce={n} />}
+    </>
   )
 }
 
@@ -106,6 +182,7 @@ export function KeysLine(props: { keys: NonceKeys; nonce: number; wallet?: boole
 export function KeysNotice(props: { nonce: number; left: number }) {
   const n = props.nonce
   const { holder } = useKeyHolder()
+  const offline = txDeviceOf(useApp().adminDevice!) !== 'browser'
   return (
     <p class={props.left >= 2 ? 't-small' : undefined} data-testid="keys-notice" data-left={props.left}>
       {props.left === 1 && (
@@ -113,8 +190,8 @@ export function KeysNotice(props: { nonce: number; left: number }) {
           <span class="state-mark state-mark--chip state-mark--pending">{TEXTS.lastKey}</span>{' '}
         </>
       )}
-      {holder} has {keysWord(props.left)} left for nonce {n}
-      {props.left >= 2 && '. Signing this uses one and leaves one.'}
+      {holder} has {offline && props.left > 0 ? 'at most ' : ''}{keysWord(props.left)} left for nonce {n}
+      {props.left >= 2 && (offline ? `. Check the remaining keys on ${holder.toLowerCase()} before signing.` : '. Signing this uses one and leaves one.')}
       {props.left === 1 && `, and signing this uses it. After this, ${holder.toLowerCase()} can sign no other transaction at nonce ${n}.`}
       {props.left <= 0 && ': it can’t sign this.'}
     </p>
@@ -127,6 +204,7 @@ export function KeysNotice(props: { nonce: number; left: number }) {
 export function ReplaceAction(props: { chain: number; safe: Address; nonce: number; keys: NonceKeys; hash?: string }) {
   const k = props.keys
   if (k.state !== 'ready' || !k.option || !k.option.left) return null
+  if (k.option.left === 1 && !k.option.backup) return <p class="t-small" data-testid="replace-reserved">{reserved}</p>
   if (k.option.room)
     return (
       <p class="t-muted t-small" data-testid="replace-room">
@@ -152,13 +230,14 @@ export function NonceChoice(props: { chain: number; safe: Address; value: number
     )
   if (got.state !== 'ready') return null
   const c = got.choices
-  if (c.options.length < 2 && props.value === null) return null
+  const spent = c.options.some((o) => o.nonce === c.safeNonce && o.left === 0)
+  if (c.options.length < 2 && props.value === null) return spent ? <SpentNonce nonce={c.safeNonce} /> : null
   const chosen = props.value ?? c.next
   const why = props.value !== null ? refusal(c, props.value, 'replace') : null
   const label = (o: NonceOption) => {
     if (o.next) return `${o.nonce}, the next free one`
-    if (o.left === null) return `${o.nonce}: outside this browser’s key tree`
-    if (o.left === 0) return `${o.nonce}: no keys left in this browser`
+    if (o.left === null) return `${o.nonce}: outside the key tree`
+    if (o.left === 0) return `${o.nonce}: no keys left here`
     if (o.room) return `${o.nonce}: no room for yours in the relayer’s queue`
     return TEXTS.inPlaceOf(o.nonce, o.pending)
   }
@@ -175,7 +254,7 @@ export function NonceChoice(props: { chain: number; safe: Address; value: number
           }}
         >
           {c.options.map((o) => (
-            <option key={o.nonce} value={String(o.nonce)} disabled={!o.next && (!o.left || !!o.room)}>
+            <option key={o.nonce} value={String(o.nonce)} disabled={!o.next && !!refusal(c, o.nonce, 'replace')}>
               {label(o)}
             </option>
           ))}
@@ -186,6 +265,7 @@ export function NonceChoice(props: { chain: number; safe: Address; value: number
           )}
         </select>
       </label>
+      {spent && <SpentNonce nonce={c.safeNonce} />}
       {why ? (
         <p class="error" data-testid="nonce-choice-error">
           {why}

@@ -73,8 +73,8 @@ const isIntent = (x: unknown): x is Intent => x === 'create' || x === 'wallet' |
 /** The sentences of the setup again after a forgotten password's delete (`again`), in one place. */
 const TEXTS = {
   wordsAgainSubmit: 'Set this browser up again',
-  ownerSame: 'This is the Winterlock signer this browser had before you deleted its keys.',
-  ownerDiffers: (before: string) => `This isn’t the Winterlock signer this browser had before you deleted its keys (${shortAddress(before)}).`,
+  ownerSame: 'This is the Winterlock signer this browser had before you reset it.',
+  ownerDiffers: (before: string) => `This isn’t the Winterlock signer this browser had before you reset it (${shortAddress(before)}).`,
   /** after ownerDiffers, for 12 words entered here */
   ownerDiffersWords: 'Check that these are the right 12 words.',
 }
@@ -224,11 +224,11 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?:
     <>
       <p>
         Where does your{' '}
-        <Term tip="Your 12 words give one admin key. It only manages keys: it puts this browser’s key into your Winterlock signer and can take it out again. It never signs for your wallet or your Safes.">
+        <Term tip="Your 12 words give one admin key. It adds and removes device keys. It never signs transactions for your wallet or your Safes.">
           admin key
         </Term>{' '}
         live?{' '}
-        <Term tip="Keep it on a device that stays offline: then it can take this browser’s key out again if this browser is lost or taken over. With a phone or the board, this browser makes its own key and never sees your words.">
+        <Term tip="Keep your admin key offline to protect your words. By default this browser makes a separate key for transactions. With both keys on an offline phone, the phone also signs transactions.">
           Offline is safest.
         </Term>
       </p>
@@ -241,7 +241,7 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?:
       </p>
       <div class="actions" data-testid="admin-choices">
         <button type="button" class="btn btn--secondary" data-testid="admin-phone" disabled={props.disabled} onClick={() => props.onChoose('phone')}>
-          An old phone with the Winterlock admin app
+          An old phone with Winterlock Signer
         </button>
         <button type="button" class="btn btn--secondary" data-testid="admin-board" disabled={props.disabled} onClick={() => props.onChoose('board')}>
           The Winterlock board, over USB
@@ -329,7 +329,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
   }
 
   function onText(text: string): boolean {
-    if (companion ? !/^ur:winterlock-companion-(?:key|recover)\//i.test(text.trim()) : !/^ur:winterlock-admin-key\//i.test(text.trim())) throw new Error('That isn’t the admin app’s setup code.')
+    if (companion ? !/^ur:winterlock-companion-(?:key|recover)\//i.test(text.trim()) : !/^ur:winterlock-admin-key\//i.test(text.trim())) throw new Error('That isn’t Winterlock Signer’s setup code.')
     if (busy) return true
     setBusy(true)
     readSetup(text)
@@ -358,6 +358,9 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
 
   // set up again after the delete: the owner the admin key gives, against the deleted record's
   const same = known?.owner && read ? known.owner.toLowerCase() === read.owner.toLowerCase() : null
+  // Only fold the comparison on a first setup. Restoring different words can lead to
+  // a different signer, so show the comparison and ask for acknowledgement there.
+  const foldComparison = same === null && device === 'browser' && !read?.wordsMovedIn
 
   async function next() {
     await restartPending(env.db, {
@@ -438,9 +441,9 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
       {!read && device === 'phone' ? (
         <>
           {companion ? (
-            <p>Scan the setup code in Winterlock testnet. To replace a lost phone, enter the original 12 words on the new offline phone and choose Testnet companion → Recover a lost phone. Keep the words off this computer.</p>
+            <p>Scan the setup code in Winterlock Signer on the offline phone. To replace a lost phone, enter the original 12 words on the new offline phone and choose Testnet companion → Recover a lost phone. Keep the words off this computer.</p>
           ) : (
-            <p>Open the Winterlock admin app on your phone. Make your 12 words there and write them down, or enter yours. Then read the setup code it shows.</p>
+            <p>Open Winterlock Signer on your phone. Make your 12 words there and write them down, or enter yours. Then read the setup code it shows.</p>
           )}
           <CodeReader what="its setup code" onText={onText} testid="key-reader" />
           <ErrorLine error={error} />
@@ -451,7 +454,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
             <OwnerAddress address={read.owner} />
             {read.moved !== undefined && (
               <p data-testid="owner-moved">
-                The {device === 'phone' ? 'admin app' : 'board'} became this signer’s admin key with operation {read.moved}: it signs for this signer only.
+                The {device === 'phone' ? 'signer app' : 'board'} became this signer’s admin key with operation {read.moved}: it signs for this signer only.
               </p>
             )}
             {same !== null && (
@@ -459,7 +462,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
                 {same ? TEXTS.ownerSame : `${TEXTS.ownerDiffers(getAddress(known!.owner!))}${read.wordsMovedIn ? ` ${TEXTS.ownerDiffersWords}` : ''}`}
               </p>
             )}
-            {same ? null : device === 'browser' && !read.wordsMovedIn ? (
+            {same ? null : foldComparison ? (
               // the trial path: no other owners yet, so the comparison waits behind a click
               <details class="disclosure" data-testid="owner-compare">
                 <summary class="disclosure__summary">For joining a team’s Safe later</summary>
@@ -469,7 +472,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
               </details>
             ) : (
               <p>
-                <strong>Write down the first 8 and the last 8 characters</strong> in bold.{device === 'browser' || (device === 'phone' && read.moved !== undefined) ? '' : ` The ${device === 'board' ? 'board' : 'phone'} shows the same.`} When your Safe’s other signers add your Winterlock signer, compare these 16 characters with the address their wallet shows.
+                <strong data-testid="owner-write-down">Write down the first 8 and the last 8 characters</strong> in bold.{device === 'browser' || (device === 'phone' && read.moved !== undefined) ? '' : ` The ${device === 'board' ? 'board' : 'phone'} shows the same.`} When your Safe’s other signers add your Winterlock signer, compare these 16 characters with the address their wallet shows.
               </p>
             )}
             {!same && (
@@ -494,7 +497,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
           <div class="actions">
             <button class="btn btn--primary" type="button" data-testid="key-next" disabled={read.recoverPhone && same === false} onClick={next}>
               {/* the trial path folds the 16 characters away: nothing to have written down */}
-              {same || (device === 'browser' && !read.wordsMovedIn) ? 'Continue' : 'I wrote them down'}
+              {same || foldComparison ? 'Continue' : 'I wrote them down'}
             </button>
             {mayHaveMoved && (
               <button type="button" class="btn btn--secondary" data-testid="moved-yes" onClick={() => setMovedHere(true)}>
@@ -886,17 +889,18 @@ async function plan(env: ReturnType<typeof useApp>['env'], p: PendingSetup): Pro
   const list = remote instanceof Error ? local : withRelayerOps(local, p.owner!, remote)
   if (p.companion && p.recoverPhone) {
     if (remote instanceof Error) throw new Error('Recovery requires the current admin history. Check the relayer and try again.')
-    const slots = ownerSlots(list, states).filter(s => s.key)
-    if (!slots.length) throw new Error('No occupied slots for this owner. Check the owner and network before recovering.')
-    if (slots.some(s => s.key!.key.toLowerCase() === p.device!.publicKey.toLowerCase()))
+    // Slot marks use slot numbers as indices. Keep all three slots until rendering.
+    const slots = ownerSlots(list, states)
+    if (!slots.some(s => s.key)) throw new Error('No occupied slots for this owner. Check the owner and network before recovering.')
+    if (slots.some(s => s.key?.key.toLowerCase() === p.device!.publicKey.toLowerCase()))
       throw new Error('This phone key is already paired. Use its ordinary setup code.')
     if (!p.replaces) return { full: slots }
     const selected = slots.find(s => s.slot === p.replaces!.slot)
-    if (!selected?.applied) throw new Error('Wait until the current slot is applied on every network before recovering.')
-    if (selected.setting !== p.replaces.setting || selected.key!.key !== p.replaces.previous)
+    if (!selected?.key || !selected.applied) throw new Error('Wait until the current slot is applied on every network before recovering.')
+    if (selected.setting !== p.replaces.setting || selected.key.key !== p.replaces.previous)
       throw new Error('This slot changed. Scan the recovery code again and check the key.')
     const planned = planPairing(list, p.device!.publicKey, p.firstAdmin!, states, selected.slot)
-    if (!planned.was || planned.was.key !== selected.key!.key || planned.number <= 1 || planned.signer.key !== p.firstAdmin!.key)
+    if (!planned.was || planned.was.key !== selected.key.key || planned.number <= 1 || planned.signer.key !== p.firstAdmin!.key)
       throw new Error('Check the current admin key and confirm all pending operations before replacing the phone.')
     return planned
   }
@@ -1201,18 +1205,18 @@ export function PairDevice(props: { again?: number } = {}) {
       step('Reading your Winterlock signer on each chain, and its operations at the relayer')
       const now = await ownerNow(env, owner)
       const out = outcomeOn(now.remote, now.states, rec, p.firstAdmin!)
-      const again = `${d.it} is not paired. Pair again: it takes the next number and a slot that is empty now.`
+      const again = `${d.it} is not paired. Check the slots before pairing again.`
       if (out.kind === 'unchanged') {
         setClash(`${unchangedText(number, rec.op, out.held)} ${again}`)
         return
       }
-      const mineIn = ownerSlots(now.list, now.states).some((s) => s.key?.key.toLowerCase() === p.device!.publicKey.toLowerCase())
-      if (!mineIn) {
+      const marks = slotMarks(ownerSlots(now.list, now.states), { publicKey: p.device!.publicKey, setting: number })
+      if (marks[p.slot! - 1]?.holds !== 'this') {
         if (!walkTo(now.states, p.firstAdmin!, now.list, number).reaches) {
           setWaiting({ number, rec, why: `Your Winterlock signer’s operations below number ${number} can’t all be read yet.` })
           return
         }
-        setClash(`Slot ${p.slot} doesn’t hold ${d.its} key. ${again}`)
+        setClash(`Slot ${p.slot} doesn’t hold ${d.its} key from operation ${number}. ${again}`)
         return
       }
     }
@@ -1266,12 +1270,12 @@ export function PairDevice(props: { again?: number } = {}) {
             <p>Compare the previous key with your records. Choose only the slot of the lost phone. Wait for the replacement on each network before relying on it.</p>
           ) : (
             <p>
-              Your Winterlock signer has three slots for browsers’ keys, and each holds one. If one of them is a browser you lost or no longer use, {device.its} key can take its place. Each browser of yours shows its slot on its home screen.
+              Each slot holds a device key. If you lost a device or no longer use it, {device.its} key can take its place. Check each device’s slot before replacing a key.
             </p>
           )}
           <StopsSigning />
           <div class="actions">
-            {full.map((s) => (
+            {full.filter((s) => !p?.recoverPhone || s.key).map((s) => (
               <div class="actions" key={s.slot}>
                 <button type="button" class="btn btn--secondary" data-testid={`replace-slot-${s.slot}`} data-key={s.key?.key} onClick={() => start(s)}>
                   Replace the key in slot {s.slot}
@@ -1287,7 +1291,7 @@ export function PairDevice(props: { again?: number } = {}) {
       {waiting && p && !clash && (
         <Panel title={`Operation ${waiting.number}: signed, and waiting for the relayer`} tone="warn" testid="pair-waiting">
           <p>
-            Your admin key signed operation {waiting.number}: it puts {device.its} key into slot {p.slot}. {device.it} is paired once the relayer holds the operation, where your Winterlock signer’s other browsers read it before they pick a number.
+            Your admin key signed operation {waiting.number}: it puts {device.its} key into slot {p.slot}. {device.it} is paired once the relayer holds the operation, where your Winterlock signer’s other devices read it before they pick a number.
           </p>
           <p class="t-muted t-small" data-testid="pair-waiting-why">
             {waiting.why}
@@ -1355,12 +1359,12 @@ export function PairDevice(props: { again?: number } = {}) {
         <>
           {unread && (
             <p class="t-muted t-small" data-testid="relayer-unread">
-              The relayer’s list of your admin operations wasn’t read: {unread} This number counts only this browser’s operations and your Winterlock signer on each chain, so pair no other browser until this one has joined a Safe.
+              The relayer’s list of your admin operations wasn’t read: {unread} This number counts only this browser’s operations and your Winterlock signer on each chain, so wait until you’ve joined a Safe before pairing another device.
             </p>
           )}
           {!auto && (
             <p class="t-muted t-small" data-testid="pair-one-at-a-time">
-              Pair one browser at a time, and join a Safe with this one before you pair the next: two browsers that pair at the same moment ask your admin key for the same number.
+              Pair one device at a time. Join a Safe before you pair the next device so the two requests use different operation numbers.
             </p>
           )}
         </>

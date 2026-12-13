@@ -581,7 +581,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     await expect(tid(p4, 'slot-2')).toHaveAttribute('data-holds', 'this')
   })
 
-  test('one browser’s key in two slots: both lists mark it, and emptying one says it is still in the other (#67)', async ({ browser, baseURL }) => {
+  test('one browser’s key in two slots: both lists mark it, and emptying one says it is still in the other (#67)', { tag: '@issue-95' }, async ({ browser, baseURL }) => {
     // the second slot's operation is signed in the page by the app's own modules
     test.skip(!!process.env.E2E_PREVIEW, 'needs the development build')
     test.setTimeout(900_000)

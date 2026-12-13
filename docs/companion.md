@@ -2,7 +2,7 @@
 
 The browser can manage a Safe while a separate device holds both the admin key and the transaction key. The automated stand-in is the Rust [phone example](../android/testtool/examples/phone.rs) in the Android project. It reuses the phone's QR pairing and admin signing. The ESP32 would also need a new USB protocol for the current transaction keys and firmware changes.
 
-**Use throwaway test data only.** The example automatically approves requests and stores test state on disk. It runs in a separate process on the test machine. This proves the exchange between the browser and the signer. It does not provide physical isolation. For a manual QR trial, see the [opt-in Android test build](../android/README.md#testnet-companion). It requires a device check before relying on it even for a testnet demo. The normal Android build and ESP32 firmware do not offer this profile.
+**Use throwaway test data only.** The example automatically approves requests and stores test state on disk. It runs in a separate process on the test machine. This proves the exchange between the browser and the signer. It does not provide physical isolation. For a manual QR trial, see [Winterlock Signer (Testnet)](../android/README.md#testnet-companion). It requires a device check before relying on it even for a testnet demo. The default Winterlock Signer build and ESP32 firmware do not offer this profile.
 
 ## Run the journey
 

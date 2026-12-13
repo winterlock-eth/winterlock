@@ -25,6 +25,7 @@ import { type RecipientCheck, checkRecipient, needsHold, recordRecipient, refuse
 import { TEXTS as CHAIN_TEXTS, chainErrorReason } from '../lib/chain-errors'
 import { type TokenAt, TokenRefused, refuseEthNotTaken } from '../lib/recipient-wallets'
 import { ListWarning } from './warning-lists'
+import type { ReplacementOverride } from '../lib/reserve'
 import { LastKeyGate } from './last-key'
 import { type Hit, listHits } from '../lib/warning-lists'
 import { defaultAsset } from '../lib/wallet-view'
@@ -285,9 +286,9 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
     }
   }
 
-  async function signAndSend() {
+  async function signAndSend(approval?: ReplacementOverride) {
     const q = quoted!
-    const r = await act.run((step, signal) => (q.left !== undefined ? sendAt(app.env, admin, props.chain, props.safe, q as QuotedAt, step, signal) : adminSendTx(app.env, admin, props.chain, props.safe, q.tx, step, signal)))
+    const r = await act.run((step, signal) => (q.left !== undefined ? sendAt(app.env, admin, props.chain, props.safe, q as QuotedAt, step, signal, approval) : adminSendTx(app.env, admin, props.chain, props.safe, q.tx, step, signal)))
     if (r) setSent(r)
     if (r) recordRecipient(app.env.db, props.chain, props.safe, review!.to).catch(() => {})
     if (r && review!.token) noteTokens(app.env.db, props.chain, props.safe, [review!.token]).catch(() => {})
@@ -298,9 +299,9 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
     if (v) setSent({ ...sent!, relay: v, handInError: undefined })
   }
 
-  async function sign() {
+  async function sign(approval?: ReplacementOverride) {
     const q = quoted!
-    const r = await act.run((step) => (q.left !== undefined ? proposeAt(app.env, admin, props.chain, props.safe, q as QuotedAt, step) : adminProposeTx(app.env, admin, props.chain, props.safe, q.tx, step)))
+    const r = await act.run((step) => (q.left !== undefined ? proposeAt(app.env, admin, props.chain, props.safe, q as QuotedAt, step, approval) : adminProposeTx(app.env, admin, props.chain, props.safe, q.tx, step)))
     if (r && review!.token) noteTokens(app.env.db, props.chain, props.safe, [review!.token]).catch(() => {})
     if (r) recordRecipient(app.env.db, props.chain, props.safe, review!.to).catch(() => {})
     if (r) setDone({ text: `Proposed at nonce ${r.nonce} and signed with your ${r.slot === 0 ? 'first' : 'second'} one-time key for it. ${r.note ?? 'The other signers confirm it in Safe’s app or this app.'}${r.refund ? ` ${r.refund}` : ''}`, hash: r.hash })
@@ -509,14 +510,14 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
             </ScreenFoot>
           ) : (
             <ScreenFoot testid="send-foot">
-              <LastKeyGate chain={props.chain} safe={props.safe} nonce={quoted ? Number(quoted.tx.nonce) : null} hash={quoted?.quote.safeTxHash} noted={quoted?.left !== undefined} label={`${solo ? 'Hold to sign and send' : 'Hold to sign and propose'}${needsHold(checks, listed.length > 0) ? ' anyway' : ''}`} onDone={solo ? signAndSend : sign}>
+              <LastKeyGate chain={props.chain} safe={props.safe} nonce={quoted ? Number(quoted.tx.nonce) : null} hash={quoted?.quote.safeTxHash} backup={quoted?.backup} noted={quoted?.left !== undefined} label={`${solo ? 'Hold to sign and send' : 'Hold to sign and propose'}${needsHold(checks, listed.length > 0) ? ' anyway' : ''}`} onDone={() => (solo ? signAndSend : sign)(quoted?.backup ? { ...quoted.backup, hash: quoted.quote.safeTxHash } : undefined)}>
               <HoldGate need={needsHold(checks, listed.length > 0)} label={solo ? 'Hold to sign and send anyway' : 'Hold to sign and propose anyway'} onDone={solo ? signAndSend : sign} testid="hold-send">
                 {solo ? (
-                  <button class="btn btn--primary" type="button" data-testid="sign-send" data-estimate={withoutEstimate(estimated) ? 'none' : undefined} onClick={signAndSend}>
+                  <button class="btn btn--primary" type="button" data-testid="sign-send" data-estimate={withoutEstimate(estimated) ? 'none' : undefined} onClick={() => signAndSend()}>
                     {signLabel('Sign and send', estimated)}
                   </button>
                 ) : (
-                  <button class="btn btn--primary" type="button" data-testid="sign-propose" data-estimate={withoutEstimate(estimated) ? 'none' : undefined} onClick={sign}>
+                  <button class="btn btn--primary" type="button" data-testid="sign-propose" data-estimate={withoutEstimate(estimated) ? 'none' : undefined} onClick={() => sign()}>
                     {signLabel('Sign and propose', estimated)}
                   </button>
                 )}

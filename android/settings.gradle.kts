@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "winterlock-admin"
-include(":app")
+rootProject.name = "winterlock-android"
+include(":signer")

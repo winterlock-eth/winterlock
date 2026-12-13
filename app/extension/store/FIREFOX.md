@@ -76,8 +76,9 @@ content leaves the browser: the list of connected sites stays in it.
 
 - **Name, summary:** from the manifest. Firefox's summary says "sidebar" where Chrome's says "side
   panel".
-- **Description, screenshots, support and homepage URLs:** as for Chrome (`README.md`). The
-  screenshots show Chrome's side panel; Firefox's sidebar shows the same page.
+- **Description, screenshots, support and homepage URLs:** use `README.md`, replacing “Chrome’s side panel”
+  with “Firefox’s sidebar” and “side panel” with “sidebar”. Keep the sidebar open during site
+  requests. The USB board option requires Chrome.
 - **Privacy policy:** https://winterlock.eth.limo/extension/privacy/
 - **Firefox for Android:** not supported (no sidebar there); leave Android unticked. The validator
   then still warns that Firefox for Android 140 doesn't know `data_collection_permissions` (it
@@ -85,26 +86,29 @@ content leaves the browser: the list of connected sites stays in it.
 
 ## Source code for the reviewers
 
-Mozilla asks for the source of bundled or generated code, and reviewers must be able to build the
-same files. The build here is reproducible: the same commit and tools give the same bytes.
+Follow [Mozilla’s source submission instructions](https://extensionworkshop.com/documentation/publish/source-code-submission/).
+Upload the matching source ZIP alongside the Firefox package. Record the full commit from the
+build in the submission notes. These commands apply to the standard Sepolia review build.
 
-- **Source:** the tagged commit as a zip, without the submodules (they are the contracts'
-  libraries, which the extension doesn't use):
+**Reviewer notes**
 
-  ```sh
-  git archive --format=zip --prefix=winterlock-<version>/ -o winterlock-extension-<version>-source.zip extension-v<version>
-  ```
-
-- **Notes for the reviewer** (paste into the version's notes):
-
-  > The source is the repository at the tag extension-v<version> (https://github.com/winterlock-eth/winterlock). The add-on's JavaScript is bundled by Vite; its WebAssembly is compiled from the Rust crates in the same repository. To build:
+  > The source ZIP contains the Winterlock repository at the submitted commit. Vite bundles the
+  > JavaScript and Rust compiles the WebAssembly. Rebuild on Linux with Node 24.14.0, npm 11.9.0,
+  > Rust 1.98.1, the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130.
   >
-  > 1. Node 24.14.0 and npm; Rust 1.98.1 (rustup) with the target wasm32-unknown-unknown (`rustup target add wasm32-unknown-unknown`); wasm-bindgen-cli 0.2.130 (`cargo install wasm-bindgen-cli --version 0.2.130`).
-  > 2. The WalletConnect project ID is part of the build, and public in the package, as in every WalletConnect wallet's code. From the submitted package: `WC=$(unzip -p winterlock-extension-<version>-firefox.zip 'assets/index-*.js' | grep -oE '"[0-9a-f]{32}"' | tr -d '"')`
-  > 3. In app/: `npm ci`, then `VITE_WALLETCONNECT_PROJECT_ID=$WC RELAYER_URL=https://relayer.offbearin.gs npm run extension:zip`.
-  > 4. The add-on is release-extension/winterlock-extension-<version>-firefox.zip: the same bytes as the submitted package (SHA-256 in release-extension/SHA256SUMS).
+  > From the extracted source directory, run the following in Bash.
   >
-  > app/extension/README.md and the page https://winterlock.eth.limo/extension/ describe the build in full.
+  > ```sh
+  > rustup target add wasm32-unknown-unknown
+  > cargo install wasm-bindgen-cli --version 0.2.130 --locked
+  > cd app
+  > npm ci
+  > RELAYER_URL=https://relayer.offbearin.gs VITE_WALLETCONNECT_PROJECT_ID='' COMPANION_PHONE=0 VIRTUAL_BOARD=0 npm run extension:zip
+  > sha256sum release-extension/*-firefox.zip
+  > ```
+  >
+  > Compare the hash with the Firefox submission. This build uses no WalletConnect project ID.
+  > Only the Chromium manifest includes the Git revision. A source ZIP omits the Git history.
   >
   > The large file assets/phishdestroy-*.txt is a text file of hosts, one per line, that the add-on reads from its own package: the warning list it checks sites against, a copy of PhishDestroy's list of reported sites (MIT, its license in third-party/phishdestroy-destroylist.txt), committed as app/src/data/phishdestroy.txt.
   >
@@ -112,7 +116,3 @@ same files. The build here is reproducible: the same commit and tools give the s
   > - `sidePanel.setPanelBehavior` and `sidePanel.open` (background.js): the same background script serves Chrome; in Firefox it takes the other branch (`browser.sidebarAction`), and those two calls never run.
   > - `innerHTML` (assets/index-*.js): Preact's renderer, which sets it only for an element given `dangerouslySetInnerHTML`; the add-on's code never passes that property (app/src has no such use).
   > - `data_collection_permissions` and Firefox for Android: the add-on is for Firefox on the desktop only (Android has no sidebar), and Android isn't selected.
-
-  The build has been checked to give the same bytes on x86-64 Linux. The reviewers' default
-  machine is ARM64 Ubuntu; a WebAssembly build should not depend on the host, but that hasn't been
-  checked on ARM64.

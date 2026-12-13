@@ -10,10 +10,11 @@
 
 import { type Hex, decodeFunctionData, getAddress, hexToBytes, parseAbi, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { adminConfirm, adminProposeTx, adminReject, quoteTransfer } from '../src/lib/admin-flows'
+import { adminSafeView, adminConfirm, adminProposeTx, adminReject, reviewCancel, quoteTransfer } from '../src/lib/admin-flows'
 import { putSetting, putTree } from '../src/lib/db'
 import { collect } from '../src/lib/flows'
 import { Refused } from '../src/lib/keylog'
+import { checkUnlisted, nonceChoices } from '../src/lib/replace'
 import { readKeysAt, signStep } from '../src/lib/last-key'
 import { cancelTx, parseSignature, safeTx } from '../src/lib/safe'
 import { StaleLog } from '../src/lib/stale'
@@ -169,6 +170,17 @@ describe('adminConfirm', () => {
       await refusedBeforeSigning(w, () => adminConfirm(w.env, w.dev, w.chain.id, w.address, h, w.step), /^The Safe computes 0x0909.* for these fields, not 0x[0-9a-f]{64}: refusing\.$/)
     })
 
+    it('identifies the phone key correctly when a chain lags or the slot is cleared', async () => {
+      const w = await adminWorld()
+      const phone = { ...w.dev, txDevice: 'phone' as const }
+      const view = () => adminSafeView(w.env, phone, w.chain.id, w.address)
+      w.owner.counter--
+      expect((await view()).problem).toContain('signing with your phone')
+      w.owner.counter++
+      w.owner.slots[phone.slot] = null
+      expect((await view()).problem).toContain('no longer holds your phone’s key')
+    })
+
     it('the chain, the signer and its tree as this browser expects them, or nothing is signed', async () => {
       const cases: [bigint, (w: World) => void, RegExp][] = [
         // the Safe's nonce moved past it
@@ -283,10 +295,48 @@ describe('adminProposeTx', () => {
     await expect(adminProposeTx(w.env, w.dev, w.chain.id, w.address, t, w.step)).rejects.toThrow(/This browser gave the signature to no one else\.$/)
     expect(await w.uses()).toHaveLength(1)
     expect([w.relayer.queue.rows.size, w.service.writes]).toEqual([0, []])
+    w.relayer.queue.failWrites = undefined
+    const check = () => checkUnlisted(w.env, w.dev, w.chain.id, w.address, 5)
+    await check()
+    await w.propose(w.others[0], cancelTx(w.address, 5n))
+    await expect(check()).rejects.toThrow(/pending/)
+    expect(await w.uses()).toHaveLength(1)
   })
 })
 
 describe('adminReject', () => {
+  it('joins one full refund hash in a mixed 2-of-2 Safe with two conflicting fee quotes', async () => {
+    const w = await adminWorld({ others: 1, threshold: 2 })
+    await adminProposeTx(w.env, w.dev, w.chain.id, w.address, transfer(5n), w.step)
+    const refund = (gasPrice: bigint) => safeTx({ to: w.address, nonce: 5n, gasPrice, baseGas: 50_000n, refundReceiver: w.relayer.feeAccount })
+    const a = await w.propose(w.others[0], refund(1n))
+    const b = await w.propose(w.others[0], refund(2n), w.service)
+    const args = [w.env, w.dev, w.chain.id, w.address, 5, w.step] as const
+    const plan = await reviewCancel(...args)
+    const [chosen, other] = [a, b].sort()
+    expect(plan.options.map(o => o.hash).sort()).toEqual([chosen, other])
+    expect(plan.hash).toBe(chosen)
+    expect(await adminReject(...args, plan)).toMatchObject({ hash: chosen, slot: 1, confirmed: true })
+    expect((await collect(w.env, w.chain.id, w.address, chosen)).sigs).toHaveLength(2)
+    expect((await collect(w.env, w.chain.id, w.address, other)).sigs).toHaveLength(1)
+    const again = await reviewCancel(...args)
+    expect(again.options.find(o => o.mine)?.hash).toBe(chosen)
+    expect((await adminReject(...args, again)).hash).toBe(chosen)
+    await expect(adminConfirm(w.env, w.dev, w.chain.id, w.address, other, w.step)).rejects.toThrow()
+    expect(w.relayer.quotes).toEqual([])
+    expect(await w.uses()).toHaveLength(2)
+  })
+
+  it('requires a new review if another owner proposes a different cancel during review', async () => {
+    const w = await adminWorld()
+    const args = [w.env, w.dev, w.chain.id, w.address, 5, w.step] as const
+    const plan = await reviewCancel(...args)
+    await w.propose(w.others[0], cancelTx(w.address, 5n))
+    await expect(adminReject(...args, plan)).rejects.toThrow(/queued cancellation changed/)
+    expect(await w.uses()).toHaveLength(0)
+    expect(w.relayer.quotes).toHaveLength(1)
+  })
+
   it('a queued cancel whose refund this browser wouldn’t sign is left; the member’s own, paying the relayer, is proposed', async () => {
     const w = await adminWorld({ others: 2 })
     const [, bob] = w.others
@@ -323,12 +373,47 @@ describe('adminReject', () => {
 })
 
 describe('the last key at a nonce', () => {
+  it('two simultaneous proposals cannot both use the first key', async () => {
+    const w = await adminWorld()
+    const attempts = await Promise.allSettled([1n, 2n].map(value =>
+      adminProposeTx(w.env, w.dev, w.chain.id, w.address, transfer(5n, value), w.step)))
+    expect(attempts.filter(x => x.status === 'fulfilled')).toHaveLength(1)
+    const refused = attempts.find(x => x.status === 'rejected')
+    expect(refused?.reason.message).toMatch(/reserved for cancellation/)
+    expect(await w.uses()).toHaveLength(1)
+  })
+
+  it('a replacement override is bound to the reviewed hash and a different active tree covering this nonce', async () => {
+    const w = await adminWorld()
+    await adminProposeTx(w.env, w.dev, w.chain.id, w.address, transfer(5n), w.step)
+    const second = transfer(5n, 2n)
+    const hash = w.hash(second)
+    const backup = async () => (await nonceChoices(w.env, w.dev, w.chain.id, w.address)).options[0].backup
+    const slot = 1
+    const setting = 2
+    const peer = { ...w.owner.trees[0], slot, setting, start: 6, root: toHex(42n, { size: 24 }) }
+    w.owner.trees.push(peer)
+    w.owner.slots[slot] = { key: w.dev.firstAdmin.key, verifier: randAddress(), setting }
+    expect(await backup()).toBeUndefined()
+    peer.start = 5
+    const verified = await backup()
+    expect(verified).toMatchObject({ slot, setting, root: peer.root })
+    const replace = (approved: Hex) => adminProposeTx(w.env, w.dev, w.chain.id, w.address, second, w.step, { ...verified!, hash: approved })
+    await expect(replace(w.hash(transfer(5n, 3n)))).rejects.toThrow(/reserved for cancellation/)
+    peer.root = toHex(43n, { size: 24 })
+    await expect(replace(hash)).rejects.toThrow(/backup device changed/)
+    w.owner.slots[slot] = null
+    await expect(replace(hash)).rejects.toThrow(/backup device changed/)
+    expect(await w.uses()).toHaveLength(1)
+  })
+
   it('two keys a nonce: a click, then a hold for the last, then none; a third transaction there is refused before anything is given out', async () => {
     const w = await adminWorld({ others: 2 })
     const [alice, bob] = w.others
     const [t1, t2, t3] = [transfer(5n, 1n), transfer(5n, 2n), transfer(5n, 3n)]
     const h1 = await w.propose(alice, t1)
-    const h2 = await w.propose(bob, t2)
+    const payment = await w.propose(bob, t2)
+    const h2 = await w.propose(bob, cancelTx(w.address, 5n))
     const h3 = await w.propose(alice, t3)
     const keys = () => readKeysAt(w.env, w.dev, w.chain.id, w.address, 5)
 
@@ -338,6 +423,9 @@ describe('the last key at a nonce', () => {
     expect(k).toEqual({ nonce: 5, left: 1, signed: [h1.toLowerCase()] })
     expect([signStep(k, h2), signStep(k, h1), signStep(k)]).toEqual(['hold', 'click', 'hold'])
 
+    await expect(adminConfirm(w.env, w.dev, w.chain.id, w.address, payment, w.step)).rejects.toThrow(/reserved for cancellation/)
+    await expect(adminProposeTx(w.env, w.dev, w.chain.id, w.address, t3, w.step)).rejects.toThrow(/reserved for cancellation/)
+    expect(await w.uses()).toHaveLength(1)
     expect(await adminConfirm(w.env, w.dev, w.chain.id, w.address, h2, w.step)).toMatchObject({ slot: 1 })
     k = await keys()
     expect(k?.left).toBe(0)
@@ -357,7 +445,7 @@ describe('the last key at a nonce', () => {
   it('the last key signed, and the relayer’s queue refused the write: the same hash again uses no key, and goes out', async () => {
     const w = await adminWorld({ others: 2 })
     const h1 = await w.propose(w.others[0], transfer(5n, 1n))
-    const h2 = await w.propose(w.others[1], transfer(5n, 2n))
+    const h2 = await w.propose(w.others[1], cancelTx(w.address, 5n))
     await adminConfirm(w.env, w.dev, w.chain.id, w.address, h1, w.step)
     w.relayer.queue.failWrites = 409
     await expect(adminConfirm(w.env, w.dev, w.chain.id, w.address, h2, w.step)).rejects.toThrow(/This browser gave the signature to no one else\.$/)

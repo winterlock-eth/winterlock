@@ -123,6 +123,33 @@ async function wordsAgain(p: Page, words: string) {
   await expect(t(p, 'owner-read')).toBeVisible({ timeout: 60_000 })
 }
 
+test('moving an existing wallet explains the new address and distinguishes setup steps without colour', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.goto(`${baseURL}/#/`)
+  await t(page, 'welcome-wallet').click()
+  await expect(t(page, 'password-goal')).toContainText('new wallet')
+  await expect(t(page, 'password-goal')).toContainText('move your funds')
+  await setPassword(page, PASSWORD)
+  await expect(t(page, 'admin-words')).toBeVisible({ timeout: 30_000 })
+
+  const bar = t(page, 'step-bar')
+  await expect(bar).toBeVisible()
+  await expect(bar).toContainText('2 of 5')
+  const bands = bar.getByRole('listitem')
+  await expect(bands).toHaveCount(5)
+  await expect(bands.nth(1)).toHaveAttribute('aria-current', 'step')
+  // An e-ink display must still show the check, the outline and the remaining plain bands.
+  const shapes = await bands.evaluateAll(items => items.map(item => ({
+    check: getComputedStyle(item, '::after').clipPath !== 'none',
+    outline: getComputedStyle(item).boxShadow !== 'none',
+  })))
+  expect(shapes).toEqual([
+    { check: true, outline: false },
+    { check: false, outline: true },
+    ...Array(3).fill({ check: false, outline: false }),
+  ])
+})
+
 test('a password before the setup; a reload locks; a wrong password; lock now; starting again without it, from the 12 words', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 430, height: 760 })
   await page.goto(`${baseURL}/#/`)
@@ -260,7 +287,7 @@ test('a browser set up before keys were encrypted: its keys are sealed once it h
   await put(page, 'trees', tree)
   await page.reload()
   await expect(t(page, 'vault-create')).toBeVisible()
-  await expect(t(page, 'vault-create')).toContainText('Winterlock now encrypts the keys it keeps in this browser.')
+  await expect(t(page, 'vault-create')).toContainText('Winterlock now encrypts your keys in this browser.')
   // every route waits for the password
   await page.goto(`${baseURL}/#/settings`)
   await expect(t(page, 'vault-create')).toBeVisible()
@@ -321,6 +348,8 @@ test('a browser set up before keys were encrypted: its keys are sealed once it h
   await setPassword(page, PASSWORD)
   await wordsAgain(page, WORDS)
   await expect(t(page, 'owner-again')).toHaveAttribute('data-same', 'no')
+  await expect(t(page, 'owner-write-down')).toBeVisible()
+  await expect(t(page, 'owner-compare')).toHaveCount(0)
   await expect(t(page, 'owner-what')).toBeVisible()
   await expect(t(page, 'key-next')).toHaveText('I wrote them down')
 
@@ -329,6 +358,10 @@ test('a browser set up before keys were encrypted: its keys are sealed once it h
   await page.goto(`${baseURL}/#/`)
   await page.goto(`${baseURL}/#/keys-deleted/phone/1/${OWNER}`)
   await expect(t(page, 'keys-deleted-restore')).toHaveAttribute('data-to', `/setup/again/1/${OWNER}`)
+  // The slot guidance stays readable without opening a tooltip over the restore button.
+  await t(page, 'keys-deleted-slot').hover()
+  await expect(t(page, 'keys-deleted-slot')).toContainText('still in slot 1')
+  await expect(t(page, 'keys-deleted-slot').getByRole('tooltip')).toHaveCount(0)
   await t(page, 'keys-deleted-restore').click()
   await t(page, 'admin-phone').click()
   await expect(t(page, 'setup-key')).toBeVisible()

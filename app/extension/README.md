@@ -58,7 +58,8 @@ If it says that meta.json was built from another commit, their `dist` branch has
 `main` yet: run it with the commit it names. The build reads only the committed copy, offline.
 
 ```sh
-VITE_WALLETCONNECT_PROJECT_ID=… RELAYER_URL=https://… npm run extension:zip   # the same, then release-extension/: the zip and SHA256SUMS
+# Standard review build. The companion package is tested separately.
+RELAYER_URL=https://relayer.offbearin.gs VITE_WALLETCONNECT_PROJECT_ID='' COMPANION_PHONE=0 VIRTUAL_BOARD=0 npm run extension:zip
 ```
 
 `scripts/pack-extension.mjs` packs `dist-extension/` into `winterlock-extension-<version>.zip`,
@@ -69,8 +70,20 @@ root and the manifest without `key` (`store/README.md` has the listing); and
 the files sorted, stored without compression, one fixed date. It refuses a build with uncommitted
 changes, whose commit wouldn't say what is in it. `RELAYER_URL` is the build's default relayer
 (`src/lib/relayer.ts`) and the project ID is WalletConnect's; both are part of the build, so a
-rebuild needs the same ones. The site's page
-`extension/` (at the repository's root) names the release and its SHA-256.
+rebuild needs the same ones. Leave the ID empty for the standard store build.
+
+From the repository root, create the matching reviewer source archive from the same commit.
+
+```sh
+version=$(node -p "require('./app/extension/manifest.json').version")
+git archive --format=zip --prefix="winterlock-$version/" -o "winterlock-extension-$version-source.zip" HEAD
+```
+
+Rebuild from the extracted archive following `store/FIREFOX.md` and compare all three ZIPs
+byte for byte. Git embeds the revision in the archived build script for the Chromium label. After approval, set each listing URL independently in `extension/release.json`
+at the repository root under `stores.chrome` or `stores.firefox`. Leave pending listings at
+`null`. Run `node --test extension/stores.test.mjs`. The site build publishes listing URLs
+only after validating the production ZIP. Launch previews keep installation instructions.
 
 The extension is a new origin with its own storage: a browser is set up again there, with a new
 device key paired by the admin key.

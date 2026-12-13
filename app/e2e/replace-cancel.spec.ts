@@ -5,7 +5,7 @@
 // both), and an ordinary key.
 //   - browser A proposes a transfer at nonce 0 (its first key there, a click), then replaces it
 //     from the transaction's screen: the form starts from that transfer, the review says it
-//     competes with it and uses the last key there, and signing it (its second key) is a hold.
+//     competes with it and uses the last key there, and signing requires a backup check and a hold.
 //     Then neither Replace nor Reject is offered at nonce 0, nor Confirm on another owner's
 //     transfer there, whose screen links the two A signed; a new transfer can't take nonce 0;
 //   - a copy of A from before the replacement still counts a key at nonce 0, and its cancel (a
@@ -15,12 +15,11 @@
 //     BOB says that three signed transactions pending at nonce 0 pay BOB too. The relayer's queue
 //     holds the owner's two proposals there, its most for one owner, so B gets no Replace; while
 //     B's Reject panel is open, Confirm is hidden; B's cancel is proposed with its first key; its
-//     Confirm of the other owner's transfer is then a hold, with the warning that it competes with
-//     that cancel, and after it, no Confirm is left there;
+//     last key is reserved even when a different owner proposes a payment;
 //   - with B's signatures at nonce 0 in the queue, A still has none left there, and signs at nonce
 //     1; the cancel already counts the owner, so A has nothing to confirm;
-//   - the ordinary key confirms the cancel: the queue marks it ready, and the other owner's transfer
-//     fully signed but paying the relayer nothing; B hands the cancel to the relayer, nonce 0 is
+//   - the ordinary key confirms the cancel. Only the cancel reaches threshold.
+//     B hands the cancel to the relayer, nonce 0 is
 //     used up, and A's key tree line counts from nonce 1.
 // Spends nothing: nothing is sent to Sepolia itself.
 //
@@ -28,7 +27,7 @@
 // relayer's build.
 
 import { type BrowserContext, type Page, expect, test } from './fixtures'
-import { type Address, type Hex, parseEther, zeroAddress } from 'viem'
+import { type Address, type Hex, parseEther, toHex, zeroAddress } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { haveWords, newWords, pairHere, settingOf, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
@@ -105,6 +104,82 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
 
   const txPage = (p: Page, baseURL: string, safe: Address, h: Hex) => p.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/tx/${h}`)
 
+  test('renew payment keys only after the last nonce, then sign with the new tree', async ({ browser, baseURL }) => {
+    const svc = new FakeService(chain.client() as any, await chain.client().getBlockNumber())
+    const ctx = await browser.newContext()
+    const p = await page(ctx, baseURL!, svc)
+    const { owner } = await newWords(p, baseURL!)
+    await pairHere(p, 1)
+    const safe = await chain.createSafe([owner, privateKeyToAccount(generatePrivateKey()).address], 52n, 2n)
+    await join(p, baseURL!, safe)
+    const setupKey = `adminSetup:${SEPOLIA}:${safe.toLowerCase()}`
+    const first = (await settingOf(p, setupKey)).id
+
+    // Advance only this fixture Safe's nonce. Both enrolments and the proposal use the
+    // normal flows against the local contracts and relayer.
+    const nonceSlot = 5n // Safe v1.4.1 (src/lib/balance-changes.ts)
+    async function moveTo(nonce: number) {
+      await chain.client().request({
+        method: 'anvil_setStorageAt' as any,
+        params: [safe, toHex(nonceSlot, { size: 32 }), toHex(nonce, { size: 32 })] as any,
+      })
+      expect(await chain.nonceOf(safe)).toBe(nonce)
+    }
+    await moveTo(511)
+    await p.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}`)
+    await expect(tid(p, 'tree-state')).toHaveAttribute('data-left', '1', { timeout: 30_000 })
+    await expect(tid(p, 'renew-review')).toHaveCount(0)
+    await expect(tid(p, 'new-transfer')).toBeEnabled()
+    await moveTo(512)
+    await p.reload()
+    await expect(tid(p, 'tree-state')).toHaveAttribute('data-left', '0', { timeout: 30_000 })
+    await expect(tid(p, 'new-transfer')).toBeDisabled()
+    await tid(p, 'renew-review').click()
+    await expect(tid(p, 'tree-panel')).toContainText('gas cost')
+    await tid(p, 'tree-panel').getByRole('button', { name: 'Cancel' }).click()
+    expect((await settingOf(p, setupKey)).id).toBe(first)
+    await tid(p, 'renew-review').click()
+    await tid(p, 'renew-confirm').click()
+    await expect.poll(async () => (await settingOf(p, setupKey)).id, { timeout: 120_000 }).not.toBe(first)
+    const second = (await settingOf(p, setupKey)).id
+    await expect.poll(async () => (await relayer.get(`/setup/${second}`)).status, { timeout: 60_000 }).toBe('included')
+    await p.reload()
+    await expect(tid(p, 'tree-state')).toHaveAttribute('data-left', '512', { timeout: 30_000 })
+    await tid(p, 'new-transfer').click()
+    await review(p, '0.01')
+    await expect(tid(p, 'relayer-cost')).toHaveAttribute('data-nonce', '512')
+    await tid(p, 'sign-propose').click()
+    await expect(tid(p, 'done')).toContainText('Proposed at nonce 512 and signed with your first one-time key', { timeout: 120_000 })
+    await ctx.close()
+  })
+
+  test('a lost proposal still leaves a path to cancel from the Safe home', async ({ browser, baseURL }) => {
+    const svc = new FakeService(chain.client() as any, await chain.client().getBlockNumber())
+    const ctx = await browser.newContext()
+    const p = await page(ctx, baseURL!, svc)
+    const { owner } = await newWords(p, baseURL!)
+    await pairHere(p, 1)
+    const safe = await chain.createSafe([owner, privateKeyToAccount(generatePrivateKey()).address], 53n, 2n)
+    await join(p, baseURL!, safe)
+    const home = `${baseURL}/#/safe/${SEPOLIA}/${safe}`
+    await p.goto(home)
+    await tid(p, 'new-transfer').click()
+    await review(p, '0.01')
+    const queue = `${relayer.url}/queue/**`
+    await p.route(queue, route => route.request().method() === 'POST'
+      ? route.fulfill({ status: 409, json: { error: 'refused write' } }) : route.fallback())
+    await tid(p, 'sign-propose').click()
+    await expect(tid(p, 'error')).toContainText('gave the signature to no one else', { timeout: 60_000 })
+    await p.unroute(queue)
+    await p.goto(home)
+    await tid(p, 'nonce-reserve').getByRole('button').click()
+    await expect(tid(p, 'unlisted-cancel')).toBeVisible({ timeout: 60_000 })
+    await press(p, 'unlisted-cancel', HOLD)
+    await expect(tid(p, 'sig-count')).toHaveAttribute('data-valid', '1', { timeout: 60_000 })
+    await expect(tid(p, 'nonce-keys')).toHaveAttribute('data-left', '0')
+    await ctx.close()
+  })
+
   test('a replacement uses the last key; a copy’s cancel is refused; the same signer’s second browser cancels with its own', async ({ browser, baseURL }) => {
     test.setTimeout(900_000)
     const svc = new FakeService(chain.client() as any, await chain.client().getBlockNumber())
@@ -133,6 +208,19 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     await expect(tid(a, 'nonce-keys')).toHaveAttribute('data-left', '1', { timeout: 60_000 })
     await expect(tid(a, 'nonce-keys')).toContainText('it can sign one more transaction there, and no other after that.')
     await expect(tid(a, 'reject')).toBeVisible()
+    await expect(tid(a, 'replace-reserved')).toContainText('reserved for cancellation')
+    await expect(tid(a, 'replace')).toHaveCount(0)
+    await a.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/send/0`)
+    await expect(tid(a, 'nonce-choice-error')).toContainText('reserved for cancellation', { timeout: 60_000 })
+    await expect(tid(a, 'nonce-choice').locator('option[value="0"]')).toBeDisabled()
+
+    // browser B: the same words, slot 2, its own tree for the Safe
+    const ctxB = await browser.newContext()
+    const b = await page(ctxB, baseURL!, svc)
+    expect(await haveWords(b, baseURL!, words)).toBe(owner)
+    await pairHere(b, 2)
+    await join(b, baseURL!, safe)
+    await txPage(a, baseURL!, safe, h1)
     await tid(a, 'replace').click()
     await expect(tid(a, 'nonce-choice')).toHaveValue('0', { timeout: 60_000 })
     await expect(tid(a, 'nonce-replaces')).toBeVisible()
@@ -154,6 +242,9 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     await expect(tid(a, 'keys-notice')).toHaveAttribute('data-left', '1')
     await expect(tid(a, 'keys-notice')).toContainText('last key at this nonce')
     await expect(tid(a, 'keys-notice')).toContainText('After this, this browser can sign no other transaction at nonce 0.')
+    await expect(tid(a, 'confirm-backup')).toBeVisible()
+    await expect(tid(a, 'last-key-hold')).toHaveCount(0)
+    await tid(a, 'confirm-backup').check()
     await expect(tid(a, 'last-key-hold').locator('[data-s="rest"]')).toHaveText('Hold to sign and propose')
     await expect(tid(a, 'keys-notice')).toHaveCount(1)
     await expect(tid(a, 'sign-propose')).toHaveCount(0)
@@ -190,6 +281,7 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     await expect(tid(a, 'sig-count')).toHaveAttribute('data-valid', '1', { timeout: 60_000 })
     await expect(tid(a, 'nonce-keys')).toHaveAttribute('data-left', '0', { timeout: 60_000 })
     await expect(tid(a, 'nonce-keys')).toContainText('This browser has no one-time keys left for nonce 0: it can sign no other transaction there.')
+    await expect(tid(a, 'nonce-recovery')).toContainText('another paired device')
     // what comes next: the two transactions A signed there, linked
     await expect(tid(a, 'signed-at-nonce')).toBeVisible({ timeout: 60_000 })
     expect(((await tid(a, 'signed-at-nonce').getAttribute('data-hashes')) ?? '').split(' ').sort()).toEqual([h1, h2].map((h) => h.toLowerCase()).sort())
@@ -230,12 +322,6 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     await expect(tid(pa, 'error')).toContainText('nonce 0')
     await ca.close()
 
-    // browser B: the same words, slot 2, its own tree for the Safe
-    const ctxB = await browser.newContext()
-    const b = await page(ctxB, baseURL!, svc)
-    expect(await haveWords(b, baseURL!, words)).toBe(owner)
-    await pairHere(b, 2)
-    await join(b, baseURL!, safe)
     // a first transfer of B's to BOB: the three signed transfers pending at nonce 0 pay BOB too
     await b.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/send`)
     await review(b, '0.001')
@@ -259,27 +345,23 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     await expect(tid(b, 'confirm')).toHaveCount(0)
     await expect(tid(b, 'keys-notice')).toHaveAttribute('data-left', '2')
     await expect(tid(b, 'keys-notice')).toContainText('Signing this uses one and leaves one.')
+    const cancelReview = tid(b, 'cancel-review')
+    await expect(cancelReview).toContainText('Maximum refund')
+    const reviewedHash = await cancelReview.getByText(/^0x[0-9a-f]{64}$/i).innerText()
     await tid(b, 'reject-sign').click()
     await expect(tid(b, 'rejected')).toContainText('Proposed a cancel at nonce 0, signed with your first one-time key', { timeout: 120_000 })
     const hc = (await tid(b, 'rejected').getAttribute('data-hash')) as Hex
+    expect(hc.toLowerCase()).toBe(reviewedHash.toLowerCase())
     await expect(tid(b, 'nonce-keys')).toHaveAttribute('data-left', '1', { timeout: 60_000 })
 
-    // B's Confirm of the other owner's transfer at nonce 0 is its last key there: a hold, with the
-    // line; then no Confirm is left
+    // A competing confirmation cannot consume B’s reserve.
     await txPage(b, baseURL!, safe, ho)
     await expect(tid(b, 'nonce-keys')).toHaveAttribute('data-left', '1', { timeout: 60_000 })
     await expect(tid(b, 'nonce-keys')).toContainText('it can sign one more transaction there, and no other after that.')
     // it competes with the cancel B signed there (#75)
     await expect(tid(b, 'competes-line')).toHaveAttribute('data-hashes', hc.toLowerCase(), { timeout: 60_000 })
     await expect(tid(b, 'signed-at-link')).toHaveText('your cancel', { timeout: 60_000 })
-    await expect(tid(b, 'last-key-hold').locator('[data-s="rest"]')).toHaveText('Hold to confirm')
-    await expect(tid(b, 'confirm')).toHaveCount(0)
-    await press(b, 'last-key-hold', 300)
-    await b.waitForTimeout(500)
-    await expect(tid(b, 'done')).toHaveCount(0)
-    await press(b, 'last-key-hold', HOLD)
-    await expect(tid(b, 'done')).toContainText('Confirmed with your second and last one-time key for this nonce.', { timeout: 120_000 })
-    await expect(tid(b, 'nonce-keys')).toHaveAttribute('data-left', '0', { timeout: 60_000 })
+    await expect(tid(b, 'cancel-reserve')).toContainText('reserved for cancellation')
     await expect(tid(b, 'last-key-hold')).toHaveCount(0)
     await expect(tid(b, 'confirm')).toHaveCount(0)
 
@@ -300,12 +382,12 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
 
     // the ordinary key confirms the cancel; B hands it to the relayer, which uses nonce 0 up
     svc.txs.get(hc.toLowerCase())!.confirmations.push({ owner: other.address, signature: await other.sign({ hash: hc }), signatureType: 'EOA', submissionDate: new Date().toISOString() })
-    // the queue marks both fully signed transactions at nonce 0: the cancel pays the relayer, the
-    // other owner's transfer doesn't
+    // Only the cancel has both owners’ signatures.
     await b.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/waiting`)
     const entry = (h: Hex) => b.locator(`[data-testid="queue-item"][data-hash="${h}" i]`)
     await expect(entry(hc).getByTestId('queue-ready')).toHaveAttribute('data-state', 'send', { timeout: 60_000 })
-    await expect(entry(ho).getByTestId('queue-ready')).toHaveAttribute('data-state', 'no-relayer')
+    await expect(entry(ho).getByTestId('queue-count')).toHaveAttribute('data-valid', '1')
+    await expect(entry(ho).getByTestId('queue-ready')).toHaveCount(0)
     await expect(entry(h1).getByTestId('queue-count')).toHaveAttribute('data-valid', '1')
     await expect(entry(h1).getByTestId('queue-ready')).toHaveCount(0)
     await txPage(b, baseURL!, safe, hc)

@@ -13,7 +13,7 @@
 //     The wallet needs one signature, so each removal is offered signed again to pay the relayer in
 //     place of Confirm (#75): the guard's is held to sign, and the member keeps it unsigned. Reject
 //     signs a cancel there with the first key; the module's removal then warns that it competes
-//     with that cancel, and signed again with the second key, as a hold, it is executed. A guard
+//     with that cancel. Only after executing the cancel can a fresh quote be signed. A guard
 //     set to a stranger and another fallback handler are refused with their reasons
 //   - a site asking to remove a module: refused in the panel's list, and refused at once through the
 //     site's provider, which the panel then shows until the member dismisses it
@@ -190,7 +190,7 @@ test.describe('Putting a Safe’s settings back', () => {
     await expect(tid(page, 'safe-handler')).toHaveCount(0, { timeout: 30_000 })
 
     // from the queue, as Safe's app or another wallet would propose them
-    const nonce = await chain.nonceOf(safe)
+    let nonce = await chain.nonceOf(safe)
     async function queued(data: Hex) {
       const t = { to: safe, value: 0n, data, operation: 0, safeTxGas: 0n, baseGas: 0n, gasPrice: 0n, gasToken: zeroAddress, refundReceiver: zeroAddress }
       const hash = await chain.client().readContract({
@@ -202,9 +202,9 @@ test.describe('Putting a Safe’s settings back', () => {
       svc.add(safe, { ...t, value: '0', safeTxGas: '0', baseGas: '0', gasPrice: '0', data, nonce }, hash)
       return hash
     }
-    const removeModule = await queued(encodeFunctionData({ abi: SETTINGS, functionName: 'disableModule', args: [SENTINEL, PLAIN] }))
+    let removeModule = await queued(encodeFunctionData({ abi: SETTINGS, functionName: 'disableModule', args: [SENTINEL, PLAIN] }))
     const removeGuard = await queued(encodeFunctionData({ abi: SETTINGS, functionName: 'setGuard', args: [zeroAddress] }))
-    const setGuard = await queued(encodeFunctionData({ abi: SETTINGS, functionName: 'setGuard', args: [STRANGER] }))
+    let setGuard = await queued(encodeFunctionData({ abi: SETTINGS, functionName: 'setGuard', args: [STRANGER] }))
     const setHandler = await queued(encodeFunctionData({ abi: SETTINGS, functionName: 'setFallbackHandler', args: [STRANGER] }))
 
     // the queue: four entries at one nonce, only one of which can be executed; the removals' tags
@@ -246,8 +246,7 @@ test.describe('Putting a Safe’s settings back', () => {
     await expect(tid(page, 'rejected')).toContainText(`Proposed a cancel at nonce ${nonce}, signed with your first one-time key`, { timeout: 120_000 })
     const cancel = (await tid(page, 'rejected').getAttribute('data-hash')) as Hex
 
-    // the module's removal: it competes with the cancel this browser signed, and signed again to
-    // pay the relayer it uses the second and last key there, as a hold; then it is executed
+    // A new refund quote for the module removal cannot spend the reserved key.
     await page.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/tx/${removeModule}`)
     await expect(tid(page, 'tx-summary')).toContainText(`Removes the module ${PLAIN}`, { timeout: 30_000 })
     await expect(tid(page, 'self-tag')).toHaveAttribute('data-tone', 'plain')
@@ -264,19 +263,25 @@ test.describe('Putting a Safe’s settings back', () => {
     await expect(tid(page, 'keys-notice')).toHaveCount(1)
     await tid(page, 'tx-foot').getByRole('button', { name: 'Keep it' }).click()
     await expect(tid(page, 'competes')).toBeVisible()
+    await expect(tid(page, 'resign-offer')).toHaveCount(0)
+    await expect(tid(page, 'resign')).toHaveCount(0)
+    // Execute the cancel and sign the removal with a fresh nonce.
+    await page.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/tx/${cancel}`)
+    await tid(page, 'execute').click()
+    await expect(tid(page, 'done')).toContainText('The relayer sent it: executed', { timeout: 300_000 })
+    nonce++
+    expect(await chain.nonceOf(safe)).toBe(nonce)
+    removeModule = await queued(encodeFunctionData({ abi: SETTINGS, functionName: 'disableModule', args: [SENTINEL, PLAIN] }))
+    setGuard = await queued(encodeFunctionData({ abi: SETTINGS, functionName: 'setGuard', args: [STRANGER] }))
+    await page.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/tx/${removeModule}`)
     await expect(tid(page, 'resign-offer')).toHaveAttribute('data-signed', 'false')
     await expect(tid(page, 'resign')).toHaveText('Sign a copy that pays the relayer…')
     await expect(tid(page, 'confirm')).toHaveCount(0)
     await tid(page, 'resign').click()
-    await expect(tid(page, 'resign-keys')).toHaveAttribute('data-left', '1', { timeout: 120_000 })
-    await expect(tid(page, 'resign-keys')).toContainText(`second and last one-time key for nonce ${nonce}`)
-    await expect(tid(page, 'last-key-hold').locator('[data-s="rest"]')).toHaveText('Hold to sign and send')
-    await expect(tid(page, 'resign-sign')).toHaveCount(0)
+    await expect(tid(page, 'resign-keys')).toHaveAttribute('data-left', '2', { timeout: 120_000 })
+    await expect(tid(page, 'last-key-hold')).toHaveCount(0)
     await snap(page, '6-queue-resign')
-    await press(page, 'last-key-hold', 300)
-    await page.waitForTimeout(1_000)
-    await expect(tid(page, 'done')).toHaveCount(0)
-    await press(page, 'last-key-hold', 2_000)
+    await tid(page, 'resign-sign').click()
     await expect(tid(page, 'done')).toContainText('The relayer sent it: executed.', { timeout: 300_000 })
     // done: its copy was executed at the nonce; no keys line, no "used up" (#91)
     await expect(tid(page, 'copy-done')).toHaveText(`Done: its copy that pays the relayer was executed at nonce ${nonce}.`)
@@ -288,10 +293,6 @@ test.describe('Putting a Safe’s settings back', () => {
     await expect(tid(page, 'own-done')).toHaveText(`Done: your copy of it that pays the relayer was executed at nonce ${nonce}.`, { timeout: 60_000 })
     await expect(tid(page, 'own-done')).toHaveAttribute('data-kind', 'copy')
     await expect(page.locator('[data-testid="nonce-keys"], [data-testid="nonce-used"], [data-testid="reject"], [data-testid="replace"]')).toHaveCount(0)
-    await page.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/tx/${cancel}`)
-    await expect(tid(page, 'nonce-used')).toBeVisible({ timeout: 60_000 })
-    await expect(tid(page, 'own-done')).toHaveCount(0)
-
     await page.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/tx/${setGuard}`)
     await expect(tid(page, 'takeover-refused')).toContainText(`Winterlock doesn’t sign this. It calls the Safe itself (setGuard to ${STRANGER}).`, { timeout: 30_000 })
     // the reason first; the rule folded under it, all of it (#91)

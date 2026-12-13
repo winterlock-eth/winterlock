@@ -3,6 +3,7 @@
 import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'
+import { Feedback } from './feedback'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
 import { addressGroups } from './lib/recipients'
@@ -153,6 +154,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
               <h1 class="screen-bar__title">{props.title}</h1>
             </div>
           )}
+          <Feedback labelled={props.testid === 'welcome' || props.testid === 'settings'} />
         </header>
         {alerts}
         {!inBar && extra}

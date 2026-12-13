@@ -30,19 +30,22 @@ import {
   keptCheck,
   listingHash,
   nextNonce,
-  queuedCancel,
+  type QueueItem,
+  queuedCancellations,
   refusePaymentToOwner,
   safeTxHash,
 } from './flows'
 import type { MessageView } from './dapp-ext'
 import { phoneMessage, phoneSign, requireCompanion } from './companion'
-import { Refused, recordStatelessThen, recordThenSign } from './keylog'
-import { type Quote, type RelayedView, type RelayerTerms, type SafeTxJson, askQuote, chainOffer, handIn, relayedStatus, relayerTerms, relayerUrl } from './relayer'
+import { assertUnlocked } from './sealed'
+import { Refused, lockName, recordStatelessThen, recordThenSign } from './keylog'
+import { type Quote, type RelayedView, type RelayerTerms, type SafeTxJson, type SetupView, askQuote, chainOffer, handIn, relayedStatus, relayerTerms, relayerUrl } from './relayer'
 import { amountAttrs } from './amounts'
 import { ERC20_ABI, SAFE_ABI, type SafeTx, batchCalls, contractSignature, encodeForCore, fmtFee, fromService, mostPaid, pack, parseSignature, signatureDevice } from './safe'
-import { postConfirmation, postProposal, type Queues, queuesFor, roomAt, transaction, withData } from './queues'
+import { checkOverride, type ReplacementOverride } from './reserve'
+import { isQueueCancel, postConfirmation, postProposal, type Queues, queuesFor, roomAt, transaction, withData } from './queues'
 import { chainById } from './chains'
-import { askToJoin, hasPhoneEnrollment, setupUnderWay, untilJoined } from './admin-join'
+import { askToJoin, buildBrowserTree, enrollment, hasPhoneEnrollment, myTrees, setupUnderWay, submitEnrollment, untilJoined } from './admin-join'
 import { factoryProblem, isSoloSafe } from './solo'
 import { sources, staleLogCheck } from './stale'
 import { refuseTakeover } from './takeover'
@@ -70,16 +73,17 @@ export async function chainProblem(env: Env, dev: AdminDeviceRecord, ctx: Ctx, b
 async function chainCheck(env: Env, dev: AdminDeviceRecord, ctx: Ctx, block?: bigint): Promise<{ problem: string | null; behind: boolean }> {
   const st = await readOwner(ctx, env.core, getAddress(dev.owner), block)
   const name = ctx.chain.name
+  const phone = txDeviceOf(dev) === 'phone'
   if (!st.exists) return { problem: `Your Winterlock signer isn’t on ${name} yet: join a Safe there first.`, behind: true }
   const known = Math.max(dev.setting, ...(await ops(env.db, dev.owner)).filter((o) => o.call).map((o) => o.number))
   if (st.counter < known)
     return {
-      problem: `${name} has applied ${st.counter} of the ${known} admin operations this browser knows. It signs nothing on ${name} until the chain has applied all of them: one of them may take a key out.`,
+      problem: `${name} has applied ${st.counter} of the ${known} admin operations this browser knows. Wait until ${name} has applied them all before signing with ${phone ? 'your phone' : 'this browser'}. One of them may remove a key.`,
       behind: true,
     }
   const slot = st.slots[dev.slot]
   if (!slot || slot.setting !== dev.setting || slot.key.key.toLowerCase() !== dev.publicKey.toLowerCase())
-    return { problem: `Slot ${dev.slot} of your Winterlock signer no longer holds this browser’s key on ${name}: an admin operation took it out. This browser signs nothing more there.`, behind: false }
+    return { problem: `Slot ${dev.slot} of your Winterlock signer no longer holds ${phone ? 'your phone' : 'this browser'}’s key on ${name}. Signing with this key is no longer possible there.`, behind: false }
   return { problem: null, behind: false }
 }
 
@@ -88,7 +92,7 @@ export async function adminTree(env: Env, dev: AdminDeviceRecord, ctx: Ctx, safe
   const onchain = await readAdminTree(ctx, env.core, getAddress(dev.owner), safe, dev.slot, block)
   if (!onchain || onchain.setting !== dev.setting) return null
   const mine = (await treesFor(env.db, ctx.chain.id, safe)).filter((t) => t.device === dev.slot && t.generation === dev.setting && isAddressEqual(t.owner, dev.owner))
-  return mine.find((t) => t.start === onchain.start && t.root.toLowerCase().startsWith(onchain.root.toLowerCase())) ?? null
+  return mine.find((t) => t.start === onchain.start && t.height === onchain.height && t.root.toLowerCase().startsWith(onchain.root.toLowerCase())) ?? null
 }
 
 export interface AdminSafeView {
@@ -96,8 +100,10 @@ export interface AdminSafeView {
   isOwner: boolean
   /** why this browser can't sign on this chain, if it can't */
   problem: string | null
-  /** the problem is only admin operations the chain hasn't applied: joining the Safe sends them */
+  /** The chain hasn't applied every known admin operation. */
   behind?: boolean
+  /** Joining again would only report the existing tree. Send the operations separately. */
+  catchUpOnly?: boolean
   tree: TreeRecord | null
   /** the nonces the tree has left from the Safe's nonce on, and how many it covers */
   left: number
@@ -125,10 +131,53 @@ export async function adminSafeView(env: Env, dev: AdminDeviceRecord, chainId: n
   const state = await safeState(ctx, safe, block)
   const isOwner = isOwnerOf(state.owners, dev.owner)
   const { problem, behind } = isOwner ? await chainCheck(env, dev, ctx, block) : { problem: null, behind: false }
-  const tree = isOwner && !problem ? await adminTree(env, dev, ctx, safe, block) : null
+  const enrolled = isOwner && (!problem || behind) ? await adminTree(env, dev, ctx, safe, block) : null
+  const tree = problem ? null : enrolled
   const capacity = tree ? 2 ** (tree.height - 1) : 0
   const left = tree ? Math.max(0, Math.min(capacity, tree.start + capacity - state.nonce)) : 0
-  return { state, isOwner, problem, behind, tree, left, capacity, balance }
+  return { state, isOwner, problem, behind, catchUpOnly: behind && !!enrolled, tree, left, capacity, balance }
+}
+
+/**
+ * Renew only after the Safe itself has passed the whole enrolled range. An empty queue cannot
+ * tell us whether someone still holds an executable signature. Spending both keys at a single
+ * nonce is a different case and never grants another pair here.
+ */
+export async function renewPaymentKeys(env: Env, dev: AdminDeviceRecord, previous: TreeRecord, step: Step): Promise<SetupView> {
+  if (txDeviceOf(dev) !== 'browser' || !dev.seed || !dev.keptLeaves) throw new Refused('This profile cannot renew payment keys in the browser.')
+  const { chain, safe } = previous
+  const check = async () => {
+    assertUnlocked(env.db)
+    const v = await adminSafeView(env, dev, chain, safe)
+    if (v.problem) throw new Refused(v.problem)
+    if (!v.isOwner || !v.tree || v.tree.id !== previous.id) throw new Refused('The signer or its enrolled keys changed. Open the Safe again to check them.')
+    if (v.left > 0) throw new Refused('The current payment keys still cover Safe nonces. Wait for the Safe to pass the entire range.')
+    if (!Number.isSafeInteger(v.state.nonce) || v.state.nonce >= 2 ** 32) throw new Refused('The Safe nonce is too high to enrol new payment keys.')
+    return { nonce: v.state.nonce, end: v.tree.start + v.capacity }
+  }
+
+  // Serialise across tabs, including the first write. A timeout after submission must leave
+  // exactly one candidate to retry, even if the Safe has advanced in the meantime.
+  return navigator.locks.request(lockName(dev), { mode: 'exclusive' }, async () => {
+    step('Checking the enrolled keys and Safe nonce')
+    const { nonce, end } = await check()
+    const newer = (await myTrees(env.db, dev, chain, safe)).filter((t) => t.start > previous.start)
+    if (newer.length > 1) throw new Refused('Several renewals are recorded. Check which keys are enrolled before continuing.')
+    if (newer.length) {
+      const pending = await setupUnderWay(env, chain, safe)
+      if (pending) return pending
+    }
+    const tree = newer[0] ?? (await buildBrowserTree(env, dev, chain, safe, nonce, step))
+    if (tree.start < end || !tree.salt || !tree.cache || tree.phoneEnroll) throw new Refused('The recorded renewal cannot be used with this browser’s keys.')
+    const covers = (n: number) => tree.start <= n && n < tree.start + 2 ** (tree.height - 1)
+    if (!covers((await check()).nonce)) throw new Refused('The recorded renewal does not cover the current nonce. Use another paired device or pair a new profile.')
+    const enroll = await enrollment(env, dev, tree, step)
+    if (!covers((await check()).nonce)) throw new Refused('The Safe nonce moved outside this renewal. Open the Safe again.')
+    step('Asking the relayer to enrol the new payment keys')
+    const setup = await submitEnrollment(env, dev, chain, safe, await relayerUrl(env.db), enroll, [], false)
+    if (setup.status === 'refused') throw new Refused(setup.reason || 'The relayer refused the renewal. Check the Safe and try again.')
+    return setup
+  })
 }
 
 // --- before a one-time signature ---
@@ -147,7 +196,7 @@ async function adminPrepare(env: Env, dev: AdminDeviceRecord, chainId: number, s
   const where = txDeviceOf(dev)
   if (where !== 'browser') requireCompanion(dev)
   const ctx = await ctxFor(env.db, chainId)
-  step('Checking the Safe and this browser’s key')
+  step(where === 'phone' ? 'Checking the Safe and the offline phone’s key' : 'Checking the Safe and this browser’s key')
   const block = await ctx.client.getBlockNumber({ cacheTime: 0 })
   const state = await safeState(ctx, safe, block)
   if (!isOwnerOf(state.owners, dev.owner)) throw new Refused(`Your Winterlock signer ${dev.owner} isn’t a signer of this Safe.`)
@@ -170,10 +219,10 @@ async function adminPrepare(env: Env, dev: AdminDeviceRecord, chainId: number, s
   const problem = await chainProblem(env, dev, ctx, block)
   if (problem) throw new Refused(problem)
   const tree = await adminTree(env, dev, ctx, safe, block)
-  if (!tree) throw new Refused('This browser has no key tree for this Safe on this chain: join the Safe first.')
+  if (!tree) throw new Refused(where === 'phone' ? 'No key tree from your phone is enrolled for this Safe on this chain. Join the Safe first.' : 'This browser has no key tree for this Safe on this chain: join the Safe first.')
   const cap = 2 ** (tree.height - 1)
   if (tx.nonce < BigInt(tree.start) || tx.nonce >= BigInt(tree.start + cap)) {
-    throw new Refused(`Nonce ${tx.nonce} is outside this browser’s key tree for the Safe (nonces ${tree.start} to ${tree.start + cap - 1}).`)
+    throw new Refused(`Nonce ${tx.nonce} is outside ${where === 'phone' ? 'your phone' : 'this browser'}’s key tree for the Safe (nonces ${tree.start} to ${tree.start + cap - 1}).`)
   }
   step('Checking for signatures this browser doesn’t know (the stale-log check)')
   const queues = await queuesFor(env.db, chainId)
@@ -182,12 +231,14 @@ async function adminPrepare(env: Env, dev: AdminDeviceRecord, chainId: number, s
 }
 
 /** Signs a prepared transaction with a one-time key of the tree, recorded first. */
-async function adminSign(env: Env, dev: AdminDeviceRecord, p: Prepared, tx: SafeTx, step: Step): Promise<{ data: Uint8Array; slot: number; signature: Hex }> {
+async function adminSign(env: Env, dev: AdminDeviceRecord, p: Prepared, tx: SafeTx, step: Step, approval?: ReplacementOverride): Promise<{ data: Uint8Array; slot: number; signature: Hex }> {
   const phone = txDeviceOf(dev) !== 'browser'
   step(phone ? 'Waiting for the offline phone’s signature' : 'Recording the one-time key’s use, then signing')
+  const beforeLast = isQueueCancel(getAddress(p.tree.safe), tx) ? undefined
+    : () => checkOverride(env, dev, p.ctx, p.tree, Number(tx.nonce), p.hash, approval)
   const s = phone
-    ? await phoneSign(env, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash)
-    : await recordThenSign(env.db, env.core, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash)
+    ? await phoneSign(env, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash, beforeLast)
+    : await recordThenSign(env.db, env.core, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash, navigator.locks, beforeLast)
   step('Your Winterlock signer contract checks the signature')
   if (!(await isValidSignature(p.ctx, getAddress(dev.owner), p.hash, s.data))) throw new Error('Your Winterlock signer contract refuses the signature (isValidSignature): not sending it.')
   return { ...s, signature: contractSignature(getAddress(dev.owner), s.data) }
@@ -288,11 +339,11 @@ export async function createSolo(env: Env, dev: AdminDeviceRecord, chainId: numb
 
 /** Propose a quoted transaction, signed by this browser: recorded in the relayer's queue, then
  * proposed at Safe's service too. */
-export async function adminProposeTx(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, tx: SafeTx, step: Step): Promise<Proposed> {
+export async function adminProposeTx(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, tx: SafeTx, step: Step, approval?: ReplacementOverride): Promise<Proposed> {
   const p = await adminPrepare(env, dev, chainId, safe, tx, step)
   // a proposal the relayer's queue can't take would use the nonce's key for nothing
   await roomAt(p.queues, safe, tx, p.hash, getAddress(dev.owner))
-  const s = await adminSign(env, dev, p, tx, step)
+  const s = await adminSign(env, dev, p, tx, step, approval)
   const { mirror } = await postProposal(p.queues, safe, tx, p.hash, getAddress(dev.owner), s.signature, step)
   const note = mirror ?? (await keptCheck(env, dev, chainId, safe, p.hash, s.signature))
   return { hash: p.hash, nonce: Number(tx.nonce), slot: s.slot, note }
@@ -320,7 +371,8 @@ export async function adminConfirm(env: Env, dev: AdminDeviceRecord, chainId: nu
     }
     if (p.contract && p.owner && isAddressEqual(p.owner, owner) && (await isValidSignature(ctx, owner, hash, p.data))) {
       const d = signatureDevice(p.data)
-      return { note: d === dev.slot ? 'You already confirmed it from this browser.' : `Your Winterlock signer already confirmed it with the key in slot ${d}: the Safe counts each signer once.` }
+      if (d === dev.slot) return { note: txDeviceOf(dev) === 'phone' ? 'You already confirmed it with your phone.' : 'You already confirmed it from this browser.' }
+      return { note: `Your Winterlock signer already confirmed it with the key in slot ${d}: the Safe counts each signer once.` }
     }
   }
   // a transaction from the queue may be built elsewhere: what could take the Safe over is refused
@@ -355,22 +407,47 @@ export function cancelSignable(ctx: Ctx, safe: Address, terms: () => Promise<Rel
   }
 }
 
-/**
- * Rejects the transactions at `nonce` with a cancel there (as flows.ts's reject does): another
- * owner's cancel that a queue holds is confirmed, if this browser would sign its refund; otherwise
- * a cancel that pays the relayer is proposed.
- */
-export async function adminReject(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, nonce: number, step: Step): Promise<Rejected> {
+export interface CancelPlan {
+  hash: Hex
+  tx: SafeTx
+  options: QueueItem[]
+  /** Only a newly quoted proposal has a formatted maximum refund. */
+  most?: string
+}
+
+async function cancelChoices(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, nonce: number) {
   const ctx = await ctxFor(env.db, chainId)
-  const existing = await queuedCancel(env, chainId, safe, nonce, cancelSignable(ctx, safe, async () => (await relayerOf(env)).terms))
-  if (existing) {
-    const r = await adminConfirm(env, dev, chainId, safe, existing, step)
-    return { hash: existing, nonce, slot: r.slot ?? 0, note: r.note, confirmed: true }
-  }
+  const signable = cancelSignable(ctx, safe, async () => (await relayerOf(env)).terms)
+  return queuedCancellations(env, chainId, safe, nonce, signable, dev)
+}
+
+/** Fix the complete transaction, including all refund fields, before the hold to sign. */
+export async function reviewCancel(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, nonce: number, step: Step): Promise<CancelPlan> {
+  step('Checking which cancels already have signatures')
+  const { hash, options } = await cancelChoices(env, dev, chainId, safe, nonce)
+  if (hash) return { hash, tx: options.find(o => o.hash.toLowerCase() === hash)!.tx, options }
   step('Asking the relayer for its refund of the cancel')
   const q = await adminQuote(env, chainId, safe, { to: getAddress(safe), value: 0n, data: '0x', operation: 0 }, nonce)
-  const p = await adminProposeTx(env, dev, chainId, safe, q.tx, step)
-  return { ...p, refund: `It pays the relayer at most ${q.most} if it is executed.`, confirmed: false }
+  return { hash: q.quote.safeTxHash, tx: q.tx, options, most: q.most }
+}
+
+export async function adminReject(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, nonce: number, step: Step, reviewed?: CancelPlan): Promise<Rejected> {
+  const plan = reviewed ?? await reviewCancel(env, dev, chainId, safe, nonce, step)
+  const { hash, tx } = plan
+  if (tx.nonce !== BigInt(nonce) || !isQueueCancel(safe, tx) || (await safeTxHash(env.core, chainId, safe, tx)).toLowerCase() !== hash.toLowerCase())
+    throw new Refused('The cancellation changed. Review it again before signing.')
+  // Never substitute a different hash, even if a better backed proposal arrived during review.
+  const current = (await cancelChoices(env, dev, chainId, safe, nonce)).hash
+  if (current ? current.toLowerCase() !== hash.toLowerCase() : !plan.most)
+    throw new Refused('The queued cancellation changed. Review the fee and hash again before signing.')
+  if (current) {
+    const r = await adminConfirm(env, dev, chainId, safe, hash, step)
+    return { hash, nonce, slot: r.slot ?? 0, note: r.note, confirmed: true }
+  }
+  const ctx = await ctxFor(env.db, chainId)
+  await refuseTakeover(ctx, safe, tx, 'queue', async () => (await relayerOf(env)).terms)
+  const p = await adminProposeTx(env, dev, chainId, safe, tx, step)
+  return { ...p, refund: `It pays the relayer at most ${plan.most} if it is executed.`, confirmed: false }
 }
 
 // --- through the relayer ---
@@ -438,12 +515,12 @@ export interface Sent {
 }
 
 /** Signs a quoted transaction of a 1-of-1 Safe and hands it to the relayer, then follows it. */
-export async function adminSendTx(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, tx: SafeTx, step: Step, signal?: AbortSignal): Promise<Sent> {
+export async function adminSendTx(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, tx: SafeTx, step: Step, signal?: AbortSignal, approval?: ReplacementOverride): Promise<Sent> {
   const p = await adminPrepare(env, dev, chainId, safe, tx, step)
   if (p.state.threshold !== 1) throw new Refused(`This Safe needs ${p.state.threshold} signers’ signatures: propose it, and the other signers confirm it.`)
   const { terms } = await relayerOf(env)
   if (!paysRelayer(tx, terms.feeAccount)) throw new Refused('This transaction pays the relayer nothing: it wouldn’t send it.')
-  const s = await adminSign(env, dev, p, tx, step)
+  const s = await adminSign(env, dev, p, tx, step, approval)
   const d: Direct = { chainId, safe: getAddress(safe), safeTx: toJson(tx), signatures: pack([{ owner: getAddress(dev.owner), data: s.data, contract: true }]) }
   await putSetting(env.db, directKey(p.hash), d)
   const sent = { hash: p.hash, nonce: Number(tx.nonce), slot: s.slot }

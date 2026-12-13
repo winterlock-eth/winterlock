@@ -30,19 +30,29 @@ export const TWICE_TEXT = {
   twice: (also: number[]) => `This key is also in ${slotList(also)}. Whoever holds it can sign through ${also.length === 1 ? 'either slot' : 'any of them'}: to take it out, empty ${also.length === 1 ? 'both' : 'all three'}.`,
   /** slot-twice-{slot}, in the browser whose key it is while the slot of its pairing holds it:
    * `extra`, the other slots that hold it */
-  twiceThis: (pairing: number, extra: number[]) =>
-    `This browser’s key is in ${slotList([pairing, ...extra].sort((a, b) => a - b))}. It can sign through each of them, but this browser was paired into slot ${pairing} only: take its key out of ${slotList(extra)}.`,
+  twiceThis: (pairing: number, extra: number[], phone = false) => {
+    const all = slotList([pairing, ...extra].sort((a, b) => a - b))
+    return phone
+      ? `Your phone’s key is in ${all}. Keep its pairing in slot ${pairing} and remove its copy from ${slotList(extra)}.`
+      : `This browser’s key is in ${all}. It can sign through each of them, but this browser was paired into slot ${pairing} only: take its key out of ${slotList(extra)}.`
+  },
   /** empty-also: the key the operation takes out is also in the slots `others` */
   emptyAlso: (others: number[]) => `Its key is also in ${slotList(others)}: it can still sign through ${others.length === 1 ? 'that slot until you empty it' : 'those slots until you empty them'} too.`,
   /** empty-also: the key the operation takes out is this browser's, whose pairing put it in `pairing` */
-  emptyAlsoThis: (pairing: number) => `It is this browser’s key, which stays in slot ${pairing}, where this browser was paired: this browser goes on signing through that slot.`,
+  emptyAlsoThis: (pairing: number, phone = false) =>
+    phone
+      ? `Your phone’s key stays in slot ${pairing}. Your phone can still sign through that slot.`
+      : `It is this browser’s key, which stays in slot ${pairing}, where this browser was paired: this browser goes on signing through that slot.`,
   /** empty-done, the slot emptied and its key still in the slots `others` */
   doneStill: (slot: number, others: number[]) =>
     `Slot ${slot} is empty on every chain where your Winterlock signer is. Its key is still in ${slotList(others)}: empty ${others.length === 1 ? 'that one' : 'those'} too.`,
   /** empty-done, the slot emptied and its key, this browser's, still in `pairing` */
-  doneThis: (slot: number, pairing: number) => `Slot ${slot} is empty on every chain where your Winterlock signer is. This browser’s key stays in slot ${pairing}, where this browser was paired.`,
+  doneThis: (slot: number, pairing: number, phone = false) =>
+    `Slot ${slot} is empty on every chain where your Winterlock signer is. ` +
+    (phone ? `Your phone’s key stays in slot ${pairing}.` : `This browser’s key stays in slot ${pairing}, where this browser was paired.`),
   /** empty-done, both of the above: after doneStill */
-  doneThisToo: (pairing: number) => `This browser’s key also stays in slot ${pairing}, where this browser was paired.`,
+  doneThisToo: (pairing: number, phone = false) =>
+    phone ? `Your phone’s key also stays in slot ${pairing}.` : `This browser’s key also stays in slot ${pairing}, where this browser was paired.`,
   /** empty-next-{slot}: the button that opens the emptying of the next slot holding the key */
   next: (slot: number) => `Take the key out of slot ${slot}`,
 }
@@ -51,20 +61,22 @@ export const TWICE_TEXT = {
 const isMine = (dev: AdminDeviceRecord, s: SlotView) => !!s.key && s.setting === dev.setting && s.key.key.toLowerCase() === dev.publicKey.toLowerCase()
 
 /** The warning under a slot whose key other slots hold too (#67); `marks` every slot's. */
-export function SlotTwice(props: { slot: number; marks: SlotMark[] }) {
+export function SlotTwice(props: { slot: number; marks: SlotMark[]; phone?: boolean }) {
   const m = props.marks[props.slot - 1]
   if (!m.also.length) return null
   // this browser's key, and its pairing's slot holds it: the other slots are the ones to empty
   const pairing = m.holds === 'this' ? props.slot : m.holds === 'same' ? m.also.find((n) => props.marks[n - 1].holds === 'this') : undefined
   return (
     <p class="t-small error" data-testid={`slot-twice-${props.slot}`} data-also={m.also.join(',')}>
-      {pairing ? TWICE_TEXT.twiceThis(pairing, [props.slot, ...m.also].filter((n) => n !== pairing)) : TWICE_TEXT.twice(m.also)}
+      {pairing ? TWICE_TEXT.twiceThis(pairing, [props.slot, ...m.also].filter((n) => n !== pairing), props.phone) : TWICE_TEXT.twice(m.also)}
     </p>
   )
 }
 
-/** Who a slot's key is, in the slots' picture. */
-const HOLDS = { this: 'this browser', same: 'this browser', other: 'another browser', empty: 'empty' } as const
+/** Whose key a slot holds, in the slots' picture: this browser's, or the offline phone's where the
+ * transaction key is on it; another device's; or none. */
+const holdsWord = (holds: SlotMark['holds'], phone: boolean) =>
+  holds === 'this' || holds === 'same' ? (phone ? 'your phone’s key' : 'this browser’s key') : holds === 'other' ? 'another device’s key' : 'empty'
 
 /** The slots' picture on the signer's screen: `head` (where the admin key is), and under it, in
  * small ASCII branches, the three slots, each with whose key it holds and that key, short, so a
@@ -73,6 +85,7 @@ const HOLDS = { this: 'this browser', same: 'this browser', other: 'another brow
  * SlotHistory under the screen's Details. `slots` null while the chains are read. */
 export function OwnerSlots(props: { dev: AdminDeviceRecord; slots: SlotView[] | null; onChain: boolean; head: ComponentChildren }) {
   const { dev, slots } = props
+  const phone = dev.txDevice === 'phone'
   const marks = slots && slotMarks(slots, dev)
   return (
     <div class="spaced" data-testid="owner-slots">
@@ -86,7 +99,7 @@ export function OwnerSlots(props: { dev: AdminDeviceRecord; slots: SlotView[] | 
               <code class="t-muted" aria-hidden="true">
                 {i === slots.length - 1 ? '`--' : '|--'}
               </code>{' '}
-              <strong>Slot {s.slot}</strong> · {HOLDS[holds]}
+              <strong>Slot {s.slot}</strong> · {holdsWord(holds, phone)}
               {s.key && (
                 <>
                   {' '}
@@ -96,7 +109,7 @@ export function OwnerSlots(props: { dev: AdminDeviceRecord; slots: SlotView[] | 
               {holds === 'same' && also.length ? TWICE_TEXT.thisAlso(also) : ''}
               {s.applied ? '' : props.onChain ? '. Not yet on every chain where your Winterlock signer is.' : '. Your Winterlock signer is on no chain yet.'}
             </p>
-            <SlotTwice slot={s.slot} marks={marks!} />
+            <SlotTwice slot={s.slot} marks={marks!} phone={phone} />
             {(holds === 'other' || holds === 'same') && (
               <div class="row">
                 <button type="button" class="btn btn--secondary" data-testid={`empty-slot-${s.slot}`} onClick={() => go(`/slot/${s.slot}/${s.key!.key}`)}>
@@ -135,6 +148,7 @@ interface Elsewhere {
 export function EmptySlot(props: { slot: number; chosen?: Hex }) {
   const { env, adminDevice } = useApp()
   const dev = adminDevice!
+  const phone = dev.txDevice === 'phone'
   const owner = getAddress(dev.owner)
   const act = useAction()
   const send = useAction()
@@ -189,7 +203,7 @@ export function EmptySlot(props: { slot: number; chosen?: Hex }) {
         }
         throw new Error(`Slot ${props.slot} is empty${t.applied ? ' on every chain where your Winterlock signer is' : ''}.`)
       }
-      if (isMine(dev, t)) throw new Error(`Slot ${props.slot} holds this browser’s own key. Take it out from another browser of yours.`)
+      if (isMine(dev, t)) throw new Error(`Slot ${props.slot} holds ${phone ? 'your phone’s' : 'this browser’s'} own key. Remove it from another paired device.`)
       const pl = planEmpty(list, props.slot, dev.firstAdmin, states)
       // the key the member takes out: the operation expects it in the slot, and changes nothing if
       // the slot holds anything else when it applies. The key the walk gives there, which must be the
@@ -304,19 +318,18 @@ export function EmptySlot(props: { slot: number; chosen?: Hex }) {
                   , which holds key {shortKey(held.key)} (put there by operation {held.setting})
                 </span>
               )}
-              . Use it for a browser you lost or no longer use, or to take a key out of a slot that holds it a second time.
+              . Use it for a device you lost or no longer use, or to take a key out of a slot that holds it a second time.
             </p>
             {elsewhere && (elsewhere.pairing || elsewhere.others.length > 0) && (
               <p data-testid="empty-also" data-also={[...(elsewhere.pairing ? [elsewhere.pairing] : []), ...elsewhere.others].sort((a, b) => a - b).join(',')}>
-                {elsewhere.pairing ? TWICE_TEXT.emptyAlsoThis(elsewhere.pairing) : ''}
+                {elsewhere.pairing ? TWICE_TEXT.emptyAlsoThis(elsewhere.pairing, phone) : ''}
                 {elsewhere.pairing && elsewhere.others.length ? ' ' : ''}
                 {elsewhere.others.length ? TWICE_TEXT.emptyAlso(elsewhere.others) : ''}
               </p>
             )}
-            <StopsSigning />
+            {(!elsewhere || (!elsewhere.pairing && !elsewhere.others.length)) && <StopsSigning />}
             <p data-testid="empty-admin-key">
-              If that browser also held your admin key (set up with the admin key in the browser), taking its key out isn’t enough: whoever has that browser can sign a key into a slot again, or move your admin key themselves. Move your admin key
-              to an offline device at once, from a browser with your 12 words; if someone may have that browser, also move your funds to Safes of a new signer.
+              If the lost device also held your admin key, removing its transaction key isn’t enough. Someone with the admin key could add a device or move the admin key. Move your admin key to a secure offline device at once. If someone may have the lost device, also move your funds to Safes with a new signer.
             </p>
           </Panel>
           <SignOperation
@@ -368,8 +381,8 @@ export function EmptySlot(props: { slot: number; chosen?: Hex }) {
           {done && elsewhere && (elsewhere.pairing || elsewhere.others.length > 0) && (
             <>
               <p data-testid="empty-done" data-still={elsewhere.others.join(',')}>
-                {elsewhere.others.length ? TWICE_TEXT.doneStill(props.slot, elsewhere.others) : TWICE_TEXT.doneThis(props.slot, elsewhere.pairing!)}
-                {elsewhere.others.length && elsewhere.pairing ? ` ${TWICE_TEXT.doneThisToo(elsewhere.pairing)}` : ''} <a href="#/">Back</a>
+                {elsewhere.others.length ? TWICE_TEXT.doneStill(props.slot, elsewhere.others) : TWICE_TEXT.doneThis(props.slot, elsewhere.pairing!, phone)}
+                {elsewhere.others.length && elsewhere.pairing ? ` ${TWICE_TEXT.doneThisToo(elsewhere.pairing, phone)}` : ''} <a href="#/">Back</a>
               </p>
               {elsewhere.others.length > 0 && (
                 <div class="actions">

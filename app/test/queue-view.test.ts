@@ -7,7 +7,7 @@ import { getAddress, toHex } from 'viem'
 import { describe, expect, it } from 'vitest'
 import type { CheckedConfirmation } from '../src/lib/confirmations'
 import type { Checked } from '../src/lib/queue-trust'
-import { type HideableEntry, countingAt, countingOnlyAtRelayer, hideable, invalidListed, listedCounts, listedHash, notRelayableCase, signatureView, splitHidden } from '../src/lib/queue-view'
+import { type HideableEntry, splitCancelApprovals, countingAt, countingOnlyAtRelayer, hideable, invalidListed, listedCounts, listedHash, notRelayableCase, signatureView, splitHidden } from '../src/lib/queue-view'
 import { hiddenHashes, hideEntry, unhideEntry } from '../src/lib/queue-hidden'
 import { freshDb } from './helpers'
 import { safeTx } from '../src/lib/safe'
@@ -93,6 +93,16 @@ describe('the transactions that count at a nonce', () => {
     hashOk: true,
     confirmations: 1,
     ...more,
+  })
+
+  it('warns only for distinct checked cancels backed at this Safe nonce', () => {
+    const tx = safeTx({ to: alice, value: 0n, nonce: 0n })
+    const a = item(0, 1, { tx })
+    const b = item(0, 2, { tx: { ...tx, baseGas: 1n } })
+    expect(splitCancelApprovals(alice, [a, b], 0n)).toBe(true)
+    expect(splitCancelApprovals(me, [a, b], 0n)).toBe(false)
+    expect(splitCancelApprovals(alice, [a, b], 1n)).toBe(false)
+    expect(splitCancelApprovals(alice, [a, a, item(0, 3), { ...b, confirmations: 0 }, { ...b, hashOk: false }], 0n)).toBe(false)
   })
 
   it('a valid one beside an entry under another hash; none where only that entry is', () => {
