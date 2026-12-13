@@ -38,6 +38,7 @@ import { SafeSwitch } from './screens/switcher'
 import { EarlierOwnerNotice, EarlierOwnerScreen } from './screens/earlier-owner'
 import { resumeVault } from './lib/vault'
 import { AgainDone, KeysDeleted, VaultGate } from './screens/lock'
+import { PasskeyOffer } from './screens/passkey'
 import { bytesToHex, hexToBytes, isAddress } from 'viem'
 
 export interface AppState {
@@ -257,6 +258,8 @@ function page(path: string, adminDevice: AdminDeviceRecord | null, earlierOwner 
     if (p[0] === 'owner') return <AdminHome back="/" />
     // paired again after a forgotten password's delete, with the same owner: the old key's slot
     if (p[0] === 'again-done' && Number(p[1]) > 0) return <AgainDone slot={Number(p[1])} />
+    // the setup's optional step once paired: the offer of a passkey, then where its choice leads
+    if (p[0] === 'setup' && p[1] === 'passkey') return <PasskeyOffer intent={p[2] === 'create' || p[2] === 'wallet' || p[2] === 'safe' ? p[2] : undefined} next={`/${p.slice(3).join('/')}`} />
     return <Home />
   }
   if (p[0] === 'setup' && p[1] === 'start') return <StartSetup intent={p[2]} />

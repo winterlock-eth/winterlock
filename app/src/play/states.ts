@@ -7,7 +7,8 @@ import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'vie
 import { putSetting } from '../lib/db'
 import { lock } from '../lib/vault'
 import { siteAsks } from './chrome'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, paired, password, safes, settings, site, waiting } from './world'
+import { seedPasskey } from './passkey'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PASSWORD, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, paired, password, safes, settings, site, waiting } from './world'
 
 export interface State {
   id: string
@@ -249,6 +250,15 @@ export const STATES: State[] = [
   { id: 'join-first', label: 'I have a Safe: the setup’s last step, join it', route: '/join/first', seed: home },
   { id: 'safe-check', label: 'The Safe check: the team Safe named to join it, 2 of 3, not quantum-protected yet', route: `/join/${SAFE}/${CHAIN}`, seed: beforeJoin },
   { id: 'safe-check-protected', label: 'I have a Safe: the check says a Winterlock signer must sign', route: `/join/${ALL_SIGN_SAFE}/${CHAIN}`, seed: beforeJoin },
+  {
+    id: 'passkey-offer',
+    label: 'Setup’s optional last step, once paired: unlock with a passkey next time? (a device that can keep one)',
+    route: `/setup/passkey/create/safe/${CHAIN}/${WALLET}`,
+    seed: async (db, w) => {
+      seedPasskey('without')
+      await wallet(db, w)
+    },
+  },
   { id: 'join-wallet', label: 'Keys for your wallet: this browser joins the Winterlock Wallet', route: `/join/${WALLET}/${CHAIN}`, seed: wallet },
   { id: 'move-admin', label: 'Move your admin key: from the phone to new words', route: '/admin-key/move', seed: home },
   {
@@ -280,7 +290,46 @@ export const STATES: State[] = [
       await (globalThis as any).chrome.storage.session.remove(null)
     },
   },
+  {
+    id: 'locked-passkey',
+    label: 'Locked, with a passkey: unlock with it (Touch ID on a Mac, Windows Hello on Windows), or use your password',
+    route: '/',
+    seed: async (db, w) => {
+      seedPasskey('with')
+      await home(db, w)
+      await lock(db, 'idle')
+    },
+  },
+  {
+    id: 'locked-passkey-password',
+    label: 'Locked, with a passkey: your password typed in its field instead',
+    route: '/',
+    seed: async (db, w) => {
+      seedPasskey('with')
+      await home(db, w)
+      await lock(db, 'idle')
+    },
+    then: () => type('[data-testid="password"]', PASSWORD),
+  },
   { id: 'settings', label: 'Settings: networks, the relayer, outside services', route: '/settings', seed: home },
+  {
+    id: 'settings-passkey',
+    label: 'Settings, Unlock under Password and lock: the passkey on this device, to remove (then set up again with the password)',
+    route: '/settings/unlock',
+    seed: async (db, w) => {
+      seedPasskey('with')
+      await home(db, w)
+    },
+  },
+  {
+    id: 'passkey-unavailable',
+    label: 'Settings, Unlock: this device can’t keep your keys safe with a passkey',
+    route: '/settings/unlock',
+    seed: async (db, w) => {
+      seedPasskey('unable')
+      await home(db, w)
+    },
+  },
   { id: 'site-connect', label: 'A site asks to connect', route: '/', seed: home, then: ask(SITE, 'eth_requestAccounts') },
   { id: 'phishing', label: 'Phishing warning: a listed site', route: '/', seed: home, then: ask(LISTED, 'eth_requestAccounts') },
   {

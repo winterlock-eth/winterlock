@@ -4,13 +4,15 @@
 // screen, and a site's request waits in the queue until the member unlocks.
 
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useRef, useState } from 'preact/hooks'
 import { isAddress } from 'viem'
 import { useApp } from '../app'
 import { clearAgain, noteAgain } from '../lib/again'
 import { short } from '../lib/chain'
 import { asks, watchAsks } from '../lib/dapp-ext'
 import type { AdminDevice } from '../lib/db'
+import { passkey } from '../lib/passkey'
+import { osOf } from '../lib/platform'
 import {
   AUTO_LOCK_CHOICES,
   type LockedBy,
@@ -34,6 +36,7 @@ import {
 } from '../lib/vault'
 import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, Term, TurningMark, go, useAction } from '../ui'
 import { COMPANION, passwordSteps } from './setup'
+import { TEXTS as PASSKEY, unlockName, useUnlockPasskey } from './passkey'
 import { Feedback } from '../feedback'
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -329,7 +332,10 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
 }
 
 /** The locked screen: why it locked, the requests that wait, the password, and a way out without
- * the password, over the turning # mark. */
+ * the password, over the turning # mark. Where this browser has a passkey (screens/passkey.tsx),
+ * its button first, the view's primary, named for what it was made on; it never starts by itself.
+ * Under it "or use your password" over the field, with Unlock beside it, so the password is always
+ * one step away; then the fold and Feedback in one row, so the screen still fits 360 × 600 px. */
 export function Unlock() {
   const app = useApp()
   const db = app.env.db
@@ -337,9 +343,16 @@ export function Unlock() {
   const act = useAction()
   const waiting = useWaiting()
   const by = lockedBy(db)
+  const key = useUnlockPasskey(db)
+  const name = key && unlockName(osOf(), key)
+  const fieldId = useId()
   async function submit(e: Event) {
     e.preventDefault()
     if (await act.run(async (step) => (step('Unlocking'), await unlock(db, pw), true))) setPw('')
+  }
+  // a closed prompt answers false: no error, the screen as it was
+  async function viaPasskey() {
+    await act.run(async (step) => (step(PASSKEY.asking), await passkey().unlock(db)))
   }
   async function startAgain() {
     // what the next screens tell: where the admin key was, the slot this browser's key is in, and
@@ -353,9 +366,20 @@ export function Unlock() {
       go(was ? `/keys-deleted/${was.txDevice === 'phone' ? COMPANION : was.adminDevice}/${was.slot}/${was.owner}` : '/keys-deleted')
     })
   }
+  const forgot = (
+    <details class="disclosure disclosure--link lock__forgot" data-testid="forgot">
+      <summary class="disclosure__summary">
+        <span class="disclosure__link">Forgot your password?</span>
+      </summary>
+      <div class="disclosure__body">
+        <Forgotten />
+        <HoldButton label={app.adminDevice?.txDevice === 'phone' ? 'Hold to delete the local pairing and settings' : 'Hold to delete Winterlock’s keys and settings here'} tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
+      </div>
+    </details>
+  )
   // the lock screen (design/components.css, "Lock"): no screen bar, the title in the body, the
   // turning mark rising from the panel's foot behind it; Feedback under the fold, as there is no
-  // bar to hold it
+  // bar to hold it; with a passkey, beside it (styles.css, "Lock with a passkey")
   return (
     <main class="screen lock" data-testid="vault-unlock">
       <div class="lock__body">
@@ -368,27 +392,47 @@ export function Unlock() {
             <p class="t-small">{waiting === 1 ? 'A site is waiting for you. Unlock to see its request.' : `${waiting} requests are waiting for you. Unlock to see them.`}</p>
           </div>
         )}
-        <form class="lock__form" onSubmit={submit}>
-          <label class="lock__field">
-            Your password
-            <input class="input lock__input" type="password" data-testid="password" autocomplete="current-password" autofocus value={pw} onInput={(e) => setPw((e.target as HTMLInputElement).value)} />
-          </label>
-          <ErrorLine error={act.error} />
-          <Progress step={act.step} started={act.started} />
-          <button class="btn btn--primary lock__unlock" type="submit" data-testid="unlock" disabled={act.busy || !pw}>
-            Unlock
-          </button>
-        </form>
-        <details class="disclosure disclosure--link lock__forgot" data-testid="forgot">
-          <summary class="disclosure__summary">
-            <span class="disclosure__link">Forgot your password?</span>
-          </summary>
-          <div class="disclosure__body">
-            <Forgotten />
-            <HoldButton label={app.adminDevice?.txDevice === 'phone' ? 'Hold to delete the local pairing and settings' : 'Hold to delete Winterlock’s keys and settings here'} tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
+        {key ? (
+          <form class="lock__form" onSubmit={submit}>
+            <button class="btn btn--primary lock__unlock" type="button" data-testid="unlock-passkey" data-name={name ?? 'passkey'} disabled={act.busy} onClick={viaPasskey}>
+              {PASSKEY.unlock(name)}
+            </button>
+            <div class="lock__field">
+              <label for={fieldId}>{PASSKEY.orPassword}</label>
+              <div class="lock-password">
+                <input id={fieldId} class="input lock__input" type="password" data-testid="password" autocomplete="current-password" value={pw} onInput={(e) => setPw((e.target as HTMLInputElement).value)} />
+                <button class="btn btn--secondary" type="submit" data-testid="unlock" disabled={act.busy || !pw}>
+                  Unlock
+                </button>
+              </div>
+            </div>
+            <ErrorLine error={act.error} />
+            <Progress step={act.step} started={act.started} />
+          </form>
+        ) : (
+          <form class="lock__form" onSubmit={submit}>
+            <label class="lock__field">
+              Your password
+              <input class="input lock__input" type="password" data-testid="password" autocomplete="current-password" autofocus value={pw} onInput={(e) => setPw((e.target as HTMLInputElement).value)} />
+            </label>
+            <ErrorLine error={act.error} />
+            <Progress step={act.step} started={act.started} />
+            <button class="btn btn--primary lock__unlock" type="submit" data-testid="unlock" disabled={act.busy || !pw}>
+              Unlock
+            </button>
+          </form>
+        )}
+        {key ? (
+          <div class="lock-ways">
+            {forgot}
+            <Feedback labelled />
           </div>
-        </details>
-        <Feedback labelled />
+        ) : (
+          <>
+            {forgot}
+            <Feedback labelled />
+          </>
+        )}
       </div>
       <TurningMark class="lock__mark" />
     </main>

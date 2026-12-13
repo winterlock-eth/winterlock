@@ -16,6 +16,7 @@ import { CONNECTED_SITES, type OutsideService, PRIVACY_PAGE, SAFE_SERVICE_ID, SE
 import { holdsTreeBeforeRule } from '../lib/stale'
 import { ErrorLine, Panel, Progress, Screen, Switch, Term, useAction } from '../ui'
 import { LockSettings } from './lock'
+import { UnlockSettings } from './passkey'
 import { BrowserStorage } from './browser-storage'
 import { AddressBookSetting } from './recipients'
 import { WarningListsSetting } from './warning-lists'
@@ -246,6 +247,7 @@ export function Settings(props: { at?: string }) {
       <RelayerSetting safeService={safeOn} />
       <OutsideServices at={props.at} ready={Object.keys(urls).length > 0} onFlip={(id, on) => id === SAFE_SERVICE_ID && setSafeOn(on)} />
       <LockSettings />
+      <UnlockSettings />
       <AddressBookSetting />
       <WarningListsSetting />
       <BrowserStorage stored={stored} />
@@ -350,10 +352,10 @@ function RelayerSetting(props: { safeService: boolean | undefined }) {
   )
 }
 
-/** Scrolls to a part of Settings, `networks`, `relayer` or an outside service's id, and marks it for
- * a moment; a service's switch takes the focus. */
+/** Scrolls to a part of Settings, `networks`, `relayer`, `unlock` or an outside service's id, and
+ * marks it for a moment; a service's switch takes the focus. */
 function reveal(at: string) {
-  const el = document.querySelector<HTMLElement>(`[data-testid="${at === 'networks' || at === 'relayer' ? `${at}-panel` : `service-${at}`}"]`)
+  const el = document.querySelector<HTMLElement>(`[data-testid="${at === 'networks' || at === 'relayer' || at === 'unlock' ? `${at}-panel` : `service-${at}`}"]`)
   if (!el) return
   el.scrollIntoView({ block: 'center' })
   el.querySelector<HTMLElement>('[role="switch"]')?.focus({ preventScroll: true })

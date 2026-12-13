@@ -357,6 +357,51 @@ textarea.input {
   text-align: center;
 }
 
+/* ---- Lock with a passkey (screens/lock.tsx): the passkey's button first, the view's primary
+   (components.css, "Lock"); under it the password's field with a secondary Unlock beside it, as
+   tall; "Forgot your password?" and Feedback in one row, so the screen with its one more button
+   fits 360 × 600 px -------------------------------------------------------------------------- */
+
+/* The field's label stands apart from the row, as a label of its own: the field's words as Lock
+   sets them, not the app's labels' (Fields, above). */
+.lock__field > label {
+  font-weight: inherit;
+  color: inherit;
+}
+
+.lock-password {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.lock-password > .lock__input {
+  flex: 1 1 auto;
+}
+
+.lock-password > .btn {
+  flex: none;
+  min-height: var(--action-disc);
+  font-size: var(--text-body);
+}
+
+.lock-ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+/* Open, the fold takes the row's width, its summary centred over its body as on Lock, and
+   Feedback goes under it. */
+.lock-ways > .lock__forgot[open] {
+  flex-basis: 100%;
+}
+
+.lock-ways > .feedback {
+  color: var(--text-muted);
+}
+
 /* ---- The home (screens/safe-home.tsx): the wallet home (components.css, 30), then rows -------- */
 
 /* A token's amount at the body's size. */
