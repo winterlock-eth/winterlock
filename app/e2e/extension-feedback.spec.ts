@@ -39,12 +39,17 @@ test('feedback warns before leaving the extension and sends no wallet or screen 
     await expect(warning).not.toBeVisible()
     expect(requests).toEqual([])
     await feedback.click()
+    // the form with its version field filled in from the folded details, and nothing else
+    const details = await warning.getByTestId('feedback-details').textContent()
+    expect(details).toMatch(/^Winterlock \d+\.\d+\.\d+ \([^)]+\), testnet build \(.+\); .+ on .+$/)
+    expect(details).not.toMatch(/never-share|index\.html|#\/|0x/)
+    const url = `${form}&version=${encodeURIComponent(details!)}`
     const opened = ctx.waitForEvent('page', { timeout: 15_000 })
     await warning.getByRole('link', { name: 'Open GitHub issue' }).click()
     const draft = await opened
-    await expect(draft).toHaveURL(form)
+    await expect(draft).toHaveURL(url)
     await expect(draft.locator('body')).toHaveText('GitHub draft')
-    expect(requests).toEqual([form])
+    expect(requests).toEqual([url])
     expect(await draft.evaluate(() => window.opener)).toBeNull()
     await expect(page.getByTestId('password-new')).toHaveValue('disposable test text')
   } finally {

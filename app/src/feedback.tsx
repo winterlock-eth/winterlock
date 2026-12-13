@@ -1,10 +1,84 @@
 import { useRef } from 'preact/hooks'
+import { enabledChains } from './lib/chains'
+import { ext } from './lib/extension'
 
-// A fixed destination. Even a screen name or URL may contain account or site details.
+// A fixed destination. Even a screen name or URL may contain account or site details: only the
+// form's version field is filled in, with the app's version and network build, the browser and the
+// operating system (feedbackDetails).
 const FORM = 'https://github.com/winterlock-eth/winterlock/issues/new?template=tester-feedback.yml'
+
+type Brand = { brand: string; version: string }
+
+/** What the details are made of: the manifest's version (none outside the extension), the networks
+ * the build serves, and the browser's own short description of itself, where it gives one. */
+export type FeedbackEnv = {
+  version?: string
+  networks: readonly { name: string; mainnet?: boolean }[]
+  userAgent: string
+  userAgentData?: { brands?: readonly Brand[]; platform?: string }
+}
+
+// The first match names the browser: Edge, Opera and Chrome all say "Chrome/" too.
+const BROWSERS: [string, RegExp][] = [
+  ['Firefox', /Firefox\/(\d+)/],
+  ['Edge', /Edg\/(\d+)/],
+  ['Opera', /OPR\/(\d+)/],
+  ['Chrome', /Chrome\/(\d+)/],
+  ['Safari', /Version\/(\d+).* Safari\//],
+]
+// Android says "Linux" too, and an iPhone "Mac OS X".
+const SYSTEMS: [string, RegExp][] = [
+  ['Android', /Android/],
+  ['iOS', /iPhone|iPad|iPod/],
+  ['ChromeOS', /CrOS/],
+  ['Windows', /Windows/],
+  ['macOS', /Macintosh|Mac OS X/],
+  ['Linux', /Linux/],
+]
+
+/** The browser's name and major version: from its brands (other than the made-up "Not A Brand" and,
+ * when there's another, Chromium), else from the user agent. */
+function browser(ua: string, brands: readonly Brand[] = []): string {
+  const named = brands.filter((b) => !/not.a.brand/i.test(b.brand))
+  const b = named.find((x) => x.brand !== 'Chromium') ?? named[0]
+  if (b) return `${b.brand.replace(/^(Google|Microsoft) /, '')} ${b.version}`
+  for (const [name, re] of BROWSERS) {
+    const m = re.exec(ua)
+    if (m) return `${name} ${m[1]}`
+  }
+  return 'an unknown browser'
+}
+
+function system(ua: string): string {
+  return SYSTEMS.find(([, re]) => re.test(ua))?.[0] ?? 'an unknown system'
+}
+
+/** One line for the form's version field, e.g. "Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build
+ * (Sepolia); Chrome 131 on macOS". Never the full user agent. */
+export function feedbackDetails(env: FeedbackEnv): string {
+  const app = env.version ? `Winterlock ${env.version}` : 'Winterlock web app'
+  const build = `${env.networks.some((n) => n.mainnet) ? 'mainnet' : 'testnet'} build (${env.networks.map((n) => n.name).join(', ')})`
+  const os = env.userAgentData?.platform || system(env.userAgent)
+  return `${app}, ${build}; ${browser(env.userAgent, env.userAgentData?.brands)} on ${os}`
+}
+
+/** The form with the details in its version field (GitHub's issue forms take `&<field id>=`). */
+export const feedbackUrl = (details: string) => `${FORM}&version=${encodeURIComponent(details)}`
+
+/** This browser's: the version and build (version_name) from the extension's manifest. */
+export function feedbackEnv(): FeedbackEnv {
+  const manifest = ext()?.runtime?.getManifest?.()
+  return {
+    version: manifest?.version_name ?? manifest?.version,
+    networks: enabledChains(),
+    userAgent: navigator.userAgent,
+    userAgentData: (navigator as Navigator & { userAgentData?: FeedbackEnv['userAgentData'] }).userAgentData,
+  }
+}
 
 export function Feedback({ labelled }: { labelled: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const details = feedbackDetails(feedbackEnv())
   return (
     <>
       <button type="button" class="feedback" aria-label="Feedback" title="Feedback" aria-haspopup="dialog"
@@ -23,8 +97,15 @@ export function Feedback({ labelled }: { labelled: boolean }) {
             <p>Leave out recovery words, passwords, keys, QR codes, screenshots, logs, addresses and transaction links.</p>
           </div>
           <p class="t-small">For a private report, contact the person who invited you. Winterlock attaches no wallet data.</p>
+          <details class="disclosure" data-testid="feedback-filled">
+            <summary class="disclosure__summary">What’s filled in</summary>
+            <div class="disclosure__body">
+              <p class="t-small" data-testid="feedback-details">{details}</p>
+              <p class="t-small t-muted">GitHub puts it in the form’s version field, where you can edit or remove it before you post.</p>
+            </div>
+          </details>
           <div class="actions">
-            <a class="btn btn--primary" href={FORM} target="_blank" rel="noopener noreferrer" data-testid="feedback-github"
+            <a class="btn btn--primary" href={feedbackUrl(details)} target="_blank" rel="noopener noreferrer" data-testid="feedback-github"
               onClick={() => dialog.current?.close()}>Open GitHub issue</a>
             <button type="button" class="btn btn--secondary" onClick={() => dialog.current?.close()}>Cancel</button>
           </div>
