@@ -103,7 +103,7 @@ export type Signer =
 export const signsHashBased = (s: Signer): boolean => (s.kind === 'winterlock' || s.kind === 'hash-based') && s.quantumSafe === true
 
 /** - protected: the signers that aren't quantum-safe can't reach the threshold together;
- * - not-protected: they can, without a Winterlock signer ("not quantum-protected yet");
+ * - not-protected: they can, without a Winterlock signer ("Not protected yet" on the screen);
  * - cannot-tell: the check can't judge, for `reasons` (the library's: unofficial-safe, no-threshold,
  *   unknown-owners where signers the check can't classify could make up the difference, modules). */
 export type Verdict = { kind: 'protected' } | { kind: 'not-protected' } | { kind: 'cannot-tell'; reasons: CannotTellReason[] }
