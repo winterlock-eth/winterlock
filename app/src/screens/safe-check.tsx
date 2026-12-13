@@ -16,9 +16,9 @@ import { type Address, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { CHAINS } from '../lib/chains'
 import { TEXTS as RPC_TEXTS } from '../lib/rpc-errors'
-import { type SafeSigners, SafeCheckError, type ServiceHistory, type Signer, type Verdict, checkSafeSigners } from '../lib/safe-check'
+import { type SafeSigners, SafeCheckError, type ServiceHistory, type Signer, type Verdict, checkSafeSigners, signsHashBased } from '../lib/safe-check'
 import { shortAddress } from '../lib/wallet-view'
-import { Glyph, ShortAddr, Term } from '../ui'
+import { AddrPic, Glyph, ShortAddr, Term } from '../ui'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const chainName = (id: number) => CHAINS.find((c) => c.id === id)?.name ?? `chain ${id}`
@@ -344,8 +344,10 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
         <span class="safe-check__needs">{w.needs}</span>
       </p>
       <ul class="safe-check__signers">
-        {w.signers.map((s) => (
+        {w.signers.map((s, i) => (
           <li key={s.address} class="safe-check__signer" data-state={s.state} data-testid="safe-check-signer" data-address={s.address}>
+            {/* the cue only where the check read that it signs with hash-based keys: its line says so in words */}
+            <AddrPic address={s.address} hash={signsHashBased(result.signers[i])} />
             <span class="safe-check__who">{s.you ? TEXTS.you : <ShortAddr value={s.address} />}</span>
             <span class={`state-mark state-mark--${s.state}`}>
               <Glyph id={GLYPH[s.state]} />

@@ -19,7 +19,7 @@ import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
 import { ERC20_ABI, fmtBalance, tokensOf } from '../lib/safe'
-import { Addr, Chevron, ErrorLine, Glyph, Panel, Progress, RoundAction, Screen, ShortAddr, Term, go, posterFigureClass, useAction } from '../ui'
+import { Addr, AddrPic, Chevron, ErrorLine, Glyph, HashCue, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, posterFigureClass, useAction } from '../ui'
 import { amountAttrs, roundUnits } from '../lib/amounts'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
@@ -290,7 +290,17 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
                           title and under the transaction's Details */}
                       {it.service.proposer && (
                         <span class="list-row__meta" data-testid="queue-proposer" data-address={it.service.proposer}>
-                          By {it.service.proposer.toLowerCase() === admin.owner.toLowerCase() ? 'you' : <ShortAddr value={it.service.proposer} />}
+                          By{' '}
+                          {it.service.proposer.toLowerCase() === admin.owner.toLowerCase() ? (
+                            // the member's own Winterlock signer: its picture, and the # after it
+                            <>
+                              <AddrPic address={admin.owner} size={16} />
+                              you
+                              <HashCue />
+                            </>
+                          ) : (
+                            <PicAddr value={it.service.proposer} />
+                          )}
                         </span>
                       )}
                       {it.hashOk && state && feeAccount && it.confirmations >= state.threshold && <Ready item={it} nonce={state.nonce} feeAccount={feeAccount} />}

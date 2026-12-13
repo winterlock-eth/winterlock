@@ -96,6 +96,12 @@ export type Signer =
     }
   | { address: Address; kind: Exclude<SignerKind, 'key' | 'winterlock' | 'safe'>; quantumSafe: boolean | null }
 
+/** Whether the check read that `s` signs with hash-based keys: a Winterlock signer, or a
+ * hash-based signer of another make, that the library classes quantum-safe (the member's own
+ * before it is created too). Never a key, a passkey, another Safe, or a signer it can't tell. The
+ * address pictures' cue rests on it (ui.tsx, AddrPic). */
+export const signsHashBased = (s: Signer): boolean => (s.kind === 'winterlock' || s.kind === 'hash-based') && s.quantumSafe === true
+
 /** - protected: the signers that aren't quantum-safe can't reach the threshold together;
  * - not-protected: they can, without a Winterlock signer ("not quantum-protected yet");
  * - cannot-tell: the check can't judge, for `reasons` (the library's: unofficial-safe, no-threshold,

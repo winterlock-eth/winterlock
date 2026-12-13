@@ -16,7 +16,8 @@ import { parseAddress } from '../lib/flows'
 import { type OwnerChange, decodeOwnerChange, ownerChangeData } from '../lib/owner-calls'
 import { type OwnerChangeView, type OwnerKind, explainOwnerChange, kindText, ownerKinds } from '../lib/owners'
 import { shortAddress } from '../lib/wallet-view'
-import { ErrorLine, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
+import { type SafeSigners, signsHashBased } from '../lib/safe-check'
+import { AddrPic, ErrorLine, HASH_WORDS, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { LastKeyGate } from './last-key'
 import { Describe, SigningNote, TxDetails, useChainOffer } from './safe-shared'
 import { SentResult } from './send'
@@ -116,6 +117,8 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
   const offer = useChainOffer(props.chain)
   const [av, setAv] = useState<AdminSafeView | null>(null)
   const [kinds, setKinds] = useState<Map<string, OwnerKind> | null>(null)
+  /** the Safe check's reading above the list: which signers sign with hash-based keys */
+  const [checked, setChecked] = useState<SafeSigners | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [k, setK] = useState(0)
   const [form, setForm] = useState<Form | null>(null)
@@ -217,6 +220,9 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
   }
 
   const n = st?.owners.length ?? 0
+  /** a signer the address picture marks as signing with hash-based keys: as the check read it, and
+   * until it has, the member's own Winterlock signer */
+  const hashed = (o: Address) => (checked ? checked.signers.some((s) => isAddressEqual(s.address, o) && signsHashBased(s)) : isAddressEqual(o, me))
   const options = (from: number, to: number) => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i)
   return (
     <Screen title="Signers and threshold" back={`/safe/${props.chain}/${props.safe}`} testid="owners">
@@ -244,6 +250,7 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
           safe={props.safe}
           you={me}
           act={canSign ? checkActions(open) : undefined}
+          onRead={setChecked}
         />
       )}
       {st && kinds && !av?.toCreate && !review && (
@@ -251,17 +258,21 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
           <ul class="list t-small">
             {st.owners.map((o, i) => (
               <li key={o} class="list-row" data-testid={`owner-${i}`} data-kind={kinds.get(o.toLowerCase())}>
-                <ShortAddr value={o} />
-                <span>
-                  {kinds.get(o.toLowerCase()) === 'no-code' ? <Term tip={kindText['no-code']}>an ordinary account</Term> : kindText[kinds.get(o.toLowerCase()) ?? 'no-code']}
-                  {canSign && n > 1 && !form && (
-                    <>
-                      {' '}
-                      <button type="button" class="btn btn--secondary" data-testid={`remove-owner-${i}`} onClick={() => open({ kind: 'remove', owner: o })}>
-                        Remove
-                      </button>
-                    </>
-                  )}
+                <AddrPic address={o} hash={hashed(o)} />
+                <span class="list-row__main">
+                  <ShortAddr value={o} />
+                  {hashed(o) && <span class="sr-only">, {HASH_WORDS}</span>}
+                  <span>
+                    {kinds.get(o.toLowerCase()) === 'no-code' ? <Term tip={kindText['no-code']}>an ordinary account</Term> : kindText[kinds.get(o.toLowerCase()) ?? 'no-code']}
+                    {canSign && n > 1 && !form && (
+                      <>
+                        {' '}
+                        <button type="button" class="btn btn--secondary" data-testid={`remove-owner-${i}`} onClick={() => open({ kind: 'remove', owner: o })}>
+                          Remove
+                        </button>
+                      </>
+                    )}
+                  </span>
                 </span>
               </li>
             ))}

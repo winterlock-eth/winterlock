@@ -28,8 +28,7 @@ import { type BookEntry, addressBook } from '../lib/recipients'
 import { relayerUrl } from '../lib/relayer'
 import { type RpcReason, plainErrors } from '../lib/rpc-errors'
 import { SAFE_SERVICE_ID, serviceOn } from '../lib/services'
-import { ErrorLine, Panel, Progress, ShortAddr, Term, go, useAction } from '../ui'
-import { Blockie } from './switcher'
+import { AddrPic, ErrorLine, Panel, Progress, ShortAddr, Term, go, useAction } from '../ui'
 
 type Way = 'relayer' | 'service' | 'chain'
 const WAYS: Way[] = ['relayer', 'service', 'chain']
@@ -413,7 +412,7 @@ function FoundSafe(props: { row: Row; have: boolean; busy: boolean; nameOf: (o: 
       data-balance={f.balance?.toString()}
     >
       <div class="found-head">
-        <Blockie address={f.safe} />
+        <AddrPic address={f.safe} />
         <span class="who">
           {f.solo && <strong>{TEXTS.wallet}</strong>}
           <code data-testid="found-address">{`${f.safe.slice(0, 10)}…${f.safe.slice(-8)}`}</code>

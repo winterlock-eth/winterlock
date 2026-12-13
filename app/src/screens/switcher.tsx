@@ -10,14 +10,13 @@ import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { type JoinedSafe, addOwnSafe, joinedSafes } from '../lib/admin-join'
-import { blockie } from '../lib/blockie'
 import { ctxFor } from '../lib/chain'
 import { chainById, enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { lock, vaultView } from '../lib/vault'
 import { safeName } from '../lib/wallet-view'
-import { Chevron, Glyph, ShortAddr, go } from '../ui'
+import { AddrPic, Chevron, Glyph, ShortAddr, go } from '../ui'
 
 const TEXTS = {
   /** the menu's entry that locks Winterlock, as Settings' "Lock now" does */
@@ -34,21 +33,6 @@ const madeKey = (s: { chain: number; safe: string }) => `${s.chain}:${s.safe.toL
 /** While the switcher names a wallet not created yet, how often it looks again (the relayer
  * creates it with its first transaction). */
 const MADE_POLL_MS = 20_000
-
-/** An address's blockie, as Etherscan and Safe's app draw it. */
-export function Blockie(props: { address: string; size?: number }) {
-  const b = blockie(props.address)
-  const path = (v: number) =>
-    b.cells.reduce((d, c, i) => (c === v ? `${d}M${i % 8} ${Math.floor(i / 8)}h1v1h-1z` : d), '')
-  const size = props.size ?? 24
-  return (
-    <svg class="switcher__picture" width={size} height={size} viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true">
-      <rect width="8" height="8" fill={b.bgcolor} />
-      <path d={path(1)} fill={b.color} />
-      <path d={path(2)} fill={b.spotcolor} />
-    </svg>
-  )
-}
 
 export function SafeSwitch() {
   const app = useApp()
@@ -168,7 +152,7 @@ export function SafeSwitch() {
       <button type="button" class="switcher__toggle" data-testid="safe-switch" data-safe={chosen?.safe ?? ''} aria-expanded={open} onClick={() => setOpen(!open)}>
         {shown ? (
           <>
-            <Blockie address={shown.safe} />
+            <AddrPic address={shown.safe} class="switcher__picture" />
             <span class="switcher__who" data-testid={uncreated(shown) ? 'switcher-uncreated' : undefined}>
               {who(shown, 'switcher__name', 'switcher__meta', 'switcher-address')}
             </span>
@@ -190,7 +174,7 @@ export function SafeSwitch() {
               // the member's own wallet, not in the list yet: chosen, it is put there and its screen opens
               <li>
                 <a class="list-row list-row--link" href={`#/safe/${wallet.chain}/${wallet.safe}`} data-testid="menu-wallet" data-safe={wallet.safe} data-made={madeKey(wallet) in made ? (made[madeKey(wallet)] ? 'yes' : 'no') : ''} onClick={makeOwn}>
-                  <Blockie address={wallet.safe} size={20} />
+                  <AddrPic address={wallet.safe} class="switcher__picture" />
                   <span class="list-row__main" data-testid={uncreated(wallet) ? 'menu-uncreated' : undefined}>
                     {who(wallet, 'list-row__title', 'list-row__meta')}
                   </span>
@@ -203,7 +187,7 @@ export function SafeSwitch() {
               return (
                 <li key={`${s.chain}:${s.safe}`}>
                   <a class="list-row list-row--link" href={`#/safe/${s.chain}/${getAddress(s.safe)}`} data-testid="safe-option" data-safe={getAddress(s.safe)} aria-current={here}>
-                    <Blockie address={s.safe} size={20} />
+                    <AddrPic address={s.safe} class="switcher__picture" />
                     <span class="list-row__main" data-testid={uncreated(s) ? 'menu-uncreated' : undefined}>
                       {who(s, 'list-row__title', 'list-row__meta')}
                     </span>

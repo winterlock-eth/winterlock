@@ -9,7 +9,7 @@ import { short } from '../lib/chain'
 import { parseAddress } from '../lib/flows'
 import { type TokenAt, TEXTS as WALLET_TEXTS, suggestToken } from '../lib/recipient-wallets'
 import { type BookEntry, NAME_MAX, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, howAlike, putBookEntry, removeBookEntry } from '../lib/recipients'
-import { AddrBlocks, ErrorLine, HoldButton, Panel } from '../ui'
+import { AddrBlocks, AddrPic, ErrorLine, HoldButton, Panel } from '../ui'
 
 export const TEXTS = {
   /** a first transfer, when no red warning is shown */
@@ -68,9 +68,16 @@ export function GroupedAddress(props: { address: string; other?: string }) {
   )
 }
 
-/** A transfer's recipient under the address field: grouped as the look-alike warning speaks of it. */
+/** A transfer's recipient under the address field, its picture beside it: grouped as the look-alike
+ * warning speaks of it. */
 export function RecipientAddress(props: { address: string; testid?: string }) {
-  return <AddrBlocks value={getAddress(props.address)} testid={props.testid} />
+  const a = getAddress(props.address)
+  return (
+    <div class="addr-pic-row">
+      <AddrPic address={a} size={32} />
+      <AddrBlocks value={a} testid={props.testid} />
+    </div>
+  )
 }
 
 /** Two addresses one under the other, grouped, in lower case, their differences marked (a spender's
@@ -283,6 +290,7 @@ export function AddressBookSetting() {
       {book?.length === 0 && <p class="t-muted t-small">None yet.</p>}
       {book?.map((e) => (
         <div key={e.address} class="t-small book-entry" data-testid="book-entry" data-address={e.address}>
+          <AddrPic address={e.address} />
           <p>
             {e.name && (
               <>

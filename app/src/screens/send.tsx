@@ -13,7 +13,7 @@ import { isSoloSafe } from '../lib/solo'
 import type { Hex } from '../lib/db'
 import { parseAddress, refusePaymentToOwner, tokenInfo } from '../lib/flows'
 import { ERC20_ABI, parseUnits, safeTx } from '../lib/safe'
-import { AddrBlocks, Amount, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, Term, go, posterFigureClass, summaryClass, useAction } from '../ui'
+import { AddrBlocks, AddrPic, Amount, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, Term, go, posterFigureClass, summaryClass, useAction } from '../ui'
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, withoutEstimate } from '../lib/balance-changes'
 import { type Held, knownHoldings, noteTokens } from '../lib/held-tokens'
@@ -444,7 +444,10 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
                 to
               </p>
             )}
-            <AddrBlocks value={review.to} />
+            <div class="addr-pic-row">
+              <AddrPic address={review.to} size={32} />
+              <AddrBlocks value={review.to} />
+            </div>
           </div>
           {/* a listing's warning first, then the recipient checks */}
           {!result && <ListWarning hits={listed} onAllowed={(h) => setListed((l) => l.filter((x) => x !== h))} />}

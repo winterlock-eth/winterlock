@@ -4,13 +4,13 @@
 // "Activity"). Home's "Activity" row leads here.
 
 import { useEffect, useState } from 'preact/hooks'
-import type { Address } from 'viem'
+import { type Address, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { type ActivityEntry, type ActivityPage, byDay, readActivity } from '../lib/activity'
 import { exactUnits } from '../lib/amounts'
 import { chainById } from '../lib/chains'
 import { SAFE_SERVICE_ID } from '../lib/services'
-import { Amount, Glyph, Screen, ShortAddr, icon } from '../ui'
+import { AddrPic, Amount, Glyph, HashCue, Screen, ShortAddr, icon } from '../ui'
 
 /** The sentences of this screen, in one place for the wording read. */
 export const TEXTS = {
@@ -119,7 +119,7 @@ export function ActivityScreen(props: { chain: number; safe: Address }) {
               <ul class="activity__rows">
                 {d.entries.map((e) => (
                   <li key={e.id}>
-                    <Row e={e} />
+                    <Row e={e} you={app.adminDevice?.owner} />
                   </li>
                 ))}
               </ul>
@@ -182,9 +182,11 @@ function Stopped(props: { stop: Stop; chain: string; again: () => void }) {
   )
 }
 
-/** One entry: its direction mark, what happened over the other party and the time, and its amount;
- * a link to the transaction on the explorer, where the chain names one. */
-function Row(props: { e: ActivityEntry }) {
+/** One entry: its direction mark, what happened (led by the other party's picture) over the other
+ * party (where it is the member's own Winterlock signer `you`, the # after it) and the time, and
+ * its amount; a link to the transaction on the explorer, where the chain names one. The picture
+ * leads the title's line, which has room for it: beside the address, the time would wrap. */
+function Row(props: { e: ActivityEntry; you?: string }) {
   const e = props.e
   const a = e.amount
   const out = e.kind === 'sent' || e.kind === 'call'
@@ -198,11 +200,15 @@ function Row(props: { e: ActivityEntry }) {
         </svg>
       </span>
       <span class="activity-row__main">
-        <span class="activity-row__title">{titleOf(e)}</span>
+        <span class="activity-row__title">
+          {e.party && <AddrPic address={e.party} size={16} />}
+          {titleOf(e)}
+        </span>
         <span class="activity-row__meta">
           {e.party && (
             <>
               <ShortAddr value={e.party} />
+              {!!props.you && isAddressEqual(e.party, props.you as Address) && <HashCue />}
               {' · '}
             </>
           )}

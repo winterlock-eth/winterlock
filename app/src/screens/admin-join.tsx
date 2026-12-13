@@ -24,8 +24,7 @@ import { chainTrouble, plainErrors } from '../lib/rpc-errors'
 import { allDefault } from '../lib/safe-settings'
 import { isSoloSafe } from '../lib/solo'
 import { fmtBalance } from '../lib/safe'
-import { ErrorLine, Explorer, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
-import { Blockie } from './switcher'
+import { AddrPic, ErrorLine, Explorer, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { useAdminDevice } from './admin'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { ChainPicker, NoSafeApp } from './l2'
@@ -243,7 +242,7 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
         <div class="actions">
           <ul class="list">
             <li class="list-row" data-testid="join-target" data-safe={safe} data-chain={chain.id}>
-              <Blockie address={safe} size={20} />
+              <AddrPic address={safe} />
               <span class="list-row__main">
                 <span class="list-row__title">{wallet ? TEXTS.walletName : TEXTS.safeName}</span>
                 <span class="list-row__meta">

@@ -14,14 +14,13 @@ import { type ChainConfig, chainById, enabledChains } from '../lib/chains'
 import { type JoinedSafe, addOwnSafe, joinedSafes } from '../lib/admin-join'
 import { soloSafe } from '../lib/solo'
 import type { AdminDeviceRecord, OpRecord } from '../lib/db'
-import { Chevron, ErrorLine, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
+import { AddrPic, Chevron, ErrorLine, HASH_WORDS, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { OwnerAddress } from './setup'
 import { ConnectedSites } from './dapp-ask'
 import { WalletConnectPanel } from './walletconnect'
 import { ApplyRow, OwnerSlots, SlotHistory } from './slots'
 import { FindSafes } from './find-safes'
 import { ChainPicker } from './l2'
-import { Blockie } from './switcher'
 import { useChainOffer } from './safe-shared'
 
 /** The owner panel's sentences on this browser, in one place (wl-market reads them). */
@@ -149,7 +148,7 @@ export function AdminHome(props: { back?: string }) {
           {safes.map((s) => (
             <li key={`${s.chain}:${s.safe}`}>
               <a class="list-row list-row--link" href={`#/safe/${s.chain}/${getAddress(s.safe)}`} data-testid="joined-safe" data-solo={s.solo ? 'yes' : 'no'} data-safe={getAddress(s.safe)} data-chain={s.chain}>
-                <Blockie address={s.safe} size={20} />
+                <AddrPic address={s.safe} />
                 <span class="list-row__main">
                   <span class="list-row__title">{s.solo ? 'Winterlock Wallet' : 'Safe'}</span>
                   <span class="list-row__meta">
@@ -182,7 +181,12 @@ export function AdminHome(props: { back?: string }) {
       <Panel title="Your Winterlock signer">
         <div class="addr">
           <span class="addr__label">{TEXTS.address}</span>
-          <OwnerAddress address={dev.owner} />
+          {/* its picture with the cue from the start, before it is on a chain: this app made it */}
+          <div class="addr-pic-row">
+            <AddrPic address={dev.owner} size={32} hash />
+            <OwnerAddress address={dev.owner} />
+            <span class="sr-only">{HASH_WORDS}</span>
+          </div>
         </div>
         <OwnerSlots
           dev={dev}

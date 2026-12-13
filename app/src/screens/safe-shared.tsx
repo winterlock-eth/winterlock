@@ -4,7 +4,7 @@
 
 import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import { type Address, getAddress } from 'viem'
+import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { type ChainOffer, chainOffer } from '../lib/relayer'
 import { ctxFor } from '../lib/chain'
@@ -18,7 +18,7 @@ import { shortAddress } from '../lib/wallet-view'
 import { ApprovalLine, type Tokens } from './approvals'
 import { exactUnits } from '../lib/safe'
 import type { Held } from '../lib/held-tokens'
-import { AddrBlocks, Amount, Panel, ShortAddr, Term, posterFigureClass, summaryClass } from '../ui'
+import { AddrBlocks, AddrPic, Amount, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, posterFigureClass, summaryClass } from '../ui'
 import { amountAttrs, outUnits } from '../lib/amounts'
 import { callKey, undescribed } from '../lib/readable'
 import { isSoloSafe } from '../lib/solo'
@@ -258,6 +258,18 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
     )
   if (d.kind === 'owners') {
     const ch = d.change
+    // a signer it adds, removes or swaps, its picture beside it; the member's own Winterlock signer
+    // with the cue, which the app knows from the start
+    const signer = (a: Address, testid: string) => {
+      const own = !!app.adminDevice && isAddressEqual(a, getAddress(app.adminDevice.owner))
+      return (
+        <div class="addr-pic-row">
+          <AddrPic address={a} hash={own} />
+          <OwnerAddress address={a} testid={testid} />
+          {own && <span class="sr-only">{HASH_WORDS}</span>}
+        </div>
+      )
+    }
     return (
       <div class={cls} data-testid="tx-summary" data-change={ch.kind}>
         <p>
@@ -270,13 +282,13 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
             </>
           )}
         </p>
-        {(ch.kind === 'add' || ch.kind === 'remove') && <OwnerAddress address={ch.owner} testid="change-owner" />}
+        {(ch.kind === 'add' || ch.kind === 'remove') && signer(ch.owner, 'change-owner')}
         {ch.kind === 'swap' && (
           <>
             <p class="t-small">Out:</p>
-            <OwnerAddress address={ch.oldOwner} testid="change-old-owner" />
+            {signer(ch.oldOwner, 'change-old-owner')}
             <p class="t-small">In:</p>
-            <OwnerAddress address={ch.newOwner} testid="change-owner" />
+            {signer(ch.newOwner, 'change-owner')}
           </>
         )}
       </div>
@@ -440,20 +452,23 @@ function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentC
     return (
       <div class={summaryClass(props.lead)} data-testid="tx-summary">
         <p class={line}>
-          {props.children} {ens && <strong>{ens}</strong>} <ShortAddr value={props.to} />
+          {props.children} {ens && <strong>{ens}</strong>} <PicAddr value={props.to} />
         </p>
       </div>
     )
   return (
     <div class={summaryClass(props.lead)} data-testid="tx-summary">
       <p class={line}>{props.children}</p>
-      <div data-testid="tx-to" data-address={props.to}>
-        {ens && (
-          <p class="named__name">
-            <Term tip={TEXTS.ens}>{ens}</Term>
-          </p>
-        )}
-        <AddrBlocks value={props.to} />
+      <div class="addr-pic-row" data-testid="tx-to" data-address={props.to}>
+        <AddrPic address={props.to} size={32} />
+        <div>
+          {ens && (
+            <p class="named__name">
+              <Term tip={TEXTS.ens}>{ens}</Term>
+            </p>
+          )}
+          <AddrBlocks value={props.to} />
+        </div>
       </div>
     </div>
   )

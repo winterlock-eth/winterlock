@@ -3,11 +3,13 @@
 import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'
+import { type Hex, keccak256 } from 'viem'
 import { Feedback } from './feedback'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
 import { addressGroups } from './lib/recipients'
 import icons from '../../design/icons.svg'
+import { CUE, picture } from '../../design/visuals/addr-pic.js'
 
 export function go(path: string) {
   location.hash = path
@@ -595,5 +597,68 @@ export function ShortAddr(props: { value: string }) {
     <code class="addr-short" title={props.value} data-address={props.value}>
       <span class="addr-short__end">{props.value.slice(0, 8)}</span>…<span class="addr-short__end">{props.value.slice(-6)}</span>
     </code>
+  )
+}
+
+/** Where an address picture stands (design/components.css, "Address pictures"): 16 px in a line of
+ * text, 24 px in a row of its own, 32 px beside an address in blocks. */
+export type PicSize = 16 | 24 | 32
+
+/** What the cue says, for a screen reader, where the row doesn't say it in words. */
+export const HASH_WORDS = 'signs with hash-based keys'
+
+/** An address's picture (design/components.css, "Address pictures"; design/visuals/addr-pic.js),
+ * drawn from keccak-256 of its 20 bytes, so it shows at once and the checksum's capitals don't
+ * change it. Decoration, never a check: the address stays beside it, whole or cut short. `hash`:
+ * what signs for the address is known to sign with hash-based keys, from what the screen already
+ * knows (the Safe check's reading, the member's own signer), so a 24 or 32 px picture takes the
+ * badge; at 16 px the # goes after the address instead (HashCue). */
+export function AddrPic(props: { address: string; size?: PicSize; hash?: boolean; class?: string }) {
+  const size = props.size ?? 24
+  const cls = ['addr-pic', size === 16 && 'addr-pic--sm', size === 32 && 'addr-pic--lg', props.class].filter(Boolean).join(' ')
+  return (
+    <span class={cls} aria-hidden="true" data-testid="addr-pic" data-size={size}>
+      <svg class="addr-pic__svg" viewBox="0 0 8 8" shape-rendering="crispEdges" focusable="false">
+        {picture(keccak256(props.address.toLowerCase() as Hex, 'bytes')).map((s, i) => (
+          <path key={i} style={{ fill: `var(${s.fill})` }} d={s.d} />
+        ))}
+      </svg>
+      {props.hash && size > 16 && (
+        <span class="addr-pic__cue" data-testid="addr-cue">
+          <svg viewBox={CUE.badge} focusable="false">
+            <path d={CUE.path} />
+          </svg>
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** The # after an address, where a 16 px picture or none stands beside it: the # mark at the
+ * text's cap height, outside the address's element, aria-hidden and left out of a copy, so it is
+ * never part of the address. With the cue's words for a screen reader, unless the line says them
+ * (`words={false}`). */
+export function HashCue(props: { words?: boolean }) {
+  return (
+    <>
+      <span class="addr-cue" aria-hidden="true" data-testid="addr-cue">
+        <svg viewBox={CUE.text} focusable="false">
+          <path d={CUE.path} />
+        </svg>
+      </span>
+      {props.words !== false && <span class="sr-only">, {HASH_WORDS}</span>}
+    </>
+  )
+}
+
+/** An address cut short in a line of text, its 16 px picture before it and, where `hash`, the #
+ * after it. */
+export function PicAddr(props: { value: string; hash?: boolean }) {
+  return (
+    <>
+      <AddrPic address={props.value} size={16} />
+      <ShortAddr value={props.value} />
+      {props.hash && <HashCue />}
+    </>
   )
 }
