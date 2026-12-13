@@ -232,7 +232,8 @@
 
   /* ---- Sizes ---- */
   --target: 44px; /* the smallest thing a finger or pointer has to hit */
-  --action-disc: 3.5rem; /* 56 px (13 Dec): the wallet home's round actions, and the large controls on Lock and in a Safe's check: the password field, Unlock, the last call */
+  --action-disc: 3.5rem; /* 56 px (13 Dec): the large controls on Lock and in a Safe's check: the password field, Unlock, the last call; Home's round actions were this size until Activity joined them, three on --space-9 (13 Dec) */
+  --menu-min: 11rem; /* 176 px: the narrowest a small menu over the screen gets, as the screen bar's (components.css, 44) */
   --wrap-max: 1200px;
   --header-min: 68px;
   --nav-popover-max: 22rem; /* widest the mobile navigation popover grows */
@@ -246,9 +247,10 @@
   --mark-panel-char: 6px; /* its characters there: one size under the 7 px a box that small draws, so more of them fill it (12 Dec); turn.js reads it as --turn-char */
   --picture-sm: var(--space-4); /* 16 px: an address picture in a line of text (components.css, 40): who proposed, a recipient in a list, Activity's other party; it takes no badge, the # goes after the address */
   --picture: var(--space-6); /* 24 px: an address picture in a row of its own: a signer's row (the Safe check, a Safe's signers), the account in the switcher, a recipient in blocks where 32 px has no room */
-  --picture-lg: 2rem; /* 32 px: an address picture beside an address in blocks: a transfer's recipient, on its form and on the screen that signs it; no other token is 32 px */
+  --picture-lg: 2rem; /* 32 px: an address picture beside an address in blocks: a transfer's recipient, on its form and on the screen that signs it, and Receive's address (components.css, 42); no other token is 32 px */
   --picture-cue-size: var(--space-3); /* 12 px: the badge's disc of the ground, centred on a 24 or 32 px picture's bottom-right corner; the # in it is the disc less two --picture-cue-gap, times 32 / 36.2: 8 px, the smallest that still reads as a # at 1x */
   --picture-cue-gap: var(--rule-w); /* 1.5 px: the ground between the badge's # and the picture's bands */
+  --net-mark: var(--picture-sm); /* 16 px: a network's mark before the short address, in the screen bar and the switcher (components.css, 43): a mark in a line of text, as a small address picture is */
   --bands-h: 52px;
   --bands-h-small: 20px;
   --slab-max: 26rem;
@@ -434,14 +436,34 @@
        --state-amber-text-dark on night                 12.1:1  the # after an address
        the pictures' own colours on night (decoration, aria-hidden): --picture-1 15.3, --picture-2
        9.9, --picture-3 4.67, --picture-4 2.34, --picture-5 1.41:1; the ring carries the square
+     Receive (13 Dec; components.css, 42)
+       --ink-on-dark on night                           15.3:1  the network's name, the address's ends, a secondary Copy
+       --state-violet-text-dark on night                12.0:1  "Send only on Sepolia."
+       --state-violet on night                           3.3:1  the network note's bar
+       --qr-bg on night, --qr-fg on it            17.5 / 15.1:1  the stage, the code
+       --rule-field on night                             4.7:1  the stage's edge, the 32 px picture's ring
+       --ink-muted-night on night                        6.2:1  the address's middle blocks and 0x
+       --state-amber on night, --state-amber-ink on it  8.3 / 7.3:1  Copy, the one primary
+     Network marks and menus (13 Dec; components.css, 43 and 44)
+       --ink on --stratum-dusk                           8.7:1  Sepolia's S
+       --ink on --scene-duo-mid #8281A6                  4.1:1  OP's O (a mark: 3:1)
+       --ink-on-dark on --stratum-sky                    6.6:1  Arbitrum's A
+       ETH's fills on --logo-disc-night           4.56–9.84:1  Ethereum's diamond, as in a token row
+       --ink-on-dark on night                           15.3:1  a menu's actions, the menu control's icon
+       --rule-field on night                             4.7:1  a menu's edge, as every layer's
+       on a hovered or focused action (--tint-hover): --ink-on-dark 12.5:1
      Decoration (exempt)
        --rule-night #333746 on night                     1.5:1  rules, the foot's rule, a step to come (the check, the outline and the count carry the step bar)
+       the network marks' discs on night: dusk 9.9, --scene-duo-mid 4.7, sky 2.35, --logo-disc-night 1.47:1 (the letter or the diamond is the mark)
        --logo-disc-night #21375C on night               1.47:1  ETH's disc, as a letter disc's ring is (the fills on it carry the logo)
        the grain; a sky band 2.3:1 and the dusk band 9.9:1 inside a screen, each with its own inks;
        a letter disc filled with conifer, 1.4:1 (its letter, 10.8:1 on it, is the mark)
        the horizon (30): the night under the ridge on its dusk 9.9:1, on violet mixed into dusk
        5.5:1, on sky 2.3:1; the ridge's line on dusk 1.6:1 (15.3:1 on the night under it); the
        words beside the poster say what the line shows
+       Receive's strata (42), flat: sky 2.35, --scene-duo-mid 4.70, dusk 9.91:1 on night, each
+       2.0:1 from the next; the white stage on them 7.45, 3.72, 1.76:1, its edge 2.02, 1.01,
+       2.09:1, its shape held by the night above them
        the turning mark on Lock (36): violet 3.3:1, its cell of light amber 8.3:1 and in shade
        --state-amber-text 2.8:1
      Not used for a mark on night: --state-danger, 2.6:1; --rule-night for a layer's edge, 1.5:1;
