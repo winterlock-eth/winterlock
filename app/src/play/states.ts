@@ -114,6 +114,13 @@ async function home(db: IDBDatabase, w: World) {
   await book(db)
 }
 
+/** The team Safe before this browser joins it: paired, with no key tree for it here. */
+async function beforeJoin(db: IDBDatabase, w: World) {
+  await password(db)
+  await settings(db, w)
+  await paired(db, false)
+}
+
 /** The same, with the sample site connected to the team Safe. */
 async function withSite(db: IDBDatabase, w: World) {
   await home(db, w)
@@ -231,6 +238,7 @@ export const STATES: State[] = [
   { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
   { id: 'join-first', label: 'I have a Safe: the setup’s last step, join it', route: '/join/first', seed: home },
+  { id: 'safe-check', label: 'The Safe check: the team Safe named to join it, 2 of 3, not quantum-protected yet', route: `/join/${SAFE}/${CHAIN}`, seed: beforeJoin },
   { id: 'join-wallet', label: 'Keys for your wallet: this browser joins the Winterlock Wallet', route: `/join/${WALLET}/${CHAIN}`, seed: wallet },
   { id: 'move-admin', label: 'Move your admin key: from the phone to new words', route: '/admin-key/move', seed: home },
   {

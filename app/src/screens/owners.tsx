@@ -1,7 +1,9 @@
 // A Safe's owners and threshold (#40): who they are, and changing them as a transaction of the
 // Safe like a transfer (quoted by the relayer, signed with a one-time key; sent at once in a 1-of-1
 // Safe, proposed otherwise). A change's checks (lib/owners.ts) also show on a proposal made
-// elsewhere, in Safe's app say, before this browser confirms it.
+// elsewhere, in Safe's app say, before this browser confirms it. Above the list, the Safe check
+// (safe-check.tsx) says whether the signers are quantum-protected; where this browser can sign, its
+// way forward starts the change here: replacing a key, or raising the threshold.
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, type Hex, getAddress, isAddressEqual } from 'viem'
@@ -17,6 +19,7 @@ import { ErrorLine, Panel, Progress, Screen, ShortAddr, Term, go, useAction } fr
 import { LastKeyGate } from './last-key'
 import { Describe, TxDetails, useChainOffer } from './safe-shared'
 import { SentResult } from './send'
+import { SafeCheck } from './safe-check'
 import { OwnerAddress } from './setup'
 
 /** A change's owners and threshold after it, what each owner is, and what to look out for. */
@@ -78,7 +81,8 @@ export function OwnerChangeChecks(props: { chain: number; safe: Address; change:
   return view ? <OwnerChangeFacts view={view} /> : <p class="t-muted t-small">Reading the Safe’s signers…</p>
 }
 
-type Form = { kind: 'add' } | { kind: 'remove'; owner: Address } | { kind: 'threshold' }
+/** `swap`: replacing `owner`, one of `among`, with another signer, as the Safe check asks. */
+type Form = { kind: 'add' } | { kind: 'remove'; owner: Address } | { kind: 'swap'; owner: Address; among: Address[] } | { kind: 'threshold' }
 
 export function OwnersScreen(props: { chain: number; safe: Address }) {
   const app = useApp()
@@ -128,13 +132,14 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
     parsed = null
   }
 
-  function open(f: Form) {
+  /** `to`: the threshold the form starts at, where the Safe check names one. */
+  function open(f: Form, to?: number) {
     act.setError(null)
     setForm(f)
     setAddress('')
     setCompared(false)
     const n = st!.owners.length
-    setThreshold(f.kind === 'remove' ? Math.min(st!.threshold, n - 1) : st!.threshold)
+    setThreshold(to ?? (f.kind === 'remove' ? Math.min(st!.threshold, n - 1) : st!.threshold))
   }
 
   /** The change as a call, its checks, the Safe's call simulated, and the relayer's quote. */
@@ -145,9 +150,9 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
     await act.run(async (step) => {
       const owners = st!.owners
       let data: Hex
-      if (f.kind === 'add') {
+      if (f.kind === 'add' || f.kind === 'swap') {
         if (!parsed) throw new Error('That isn’t an address.')
-        data = ownerChangeData(owners, { kind: 'add', owner: parsed, threshold })
+        data = f.kind === 'add' ? ownerChangeData(owners, { kind: 'add', owner: parsed, threshold }) : ownerChangeData(owners, { kind: 'swap', oldOwner: f.owner, newOwner: parsed })
       } else if (f.kind === 'remove') data = ownerChangeData(owners, { kind: 'remove', owner: f.owner, threshold })
       else data = ownerChangeData(owners, { kind: 'threshold', threshold })
       const change = decodeOwnerChange(data)!
@@ -214,6 +219,15 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
           )}
         </Panel>
       )}
+      {!av?.toCreate && !form && !review && (
+        <SafeCheck
+          key={k}
+          chain={props.chain}
+          safe={props.safe}
+          you={me}
+          act={canSign ? { replace: (owner, among) => open({ kind: 'swap', owner, among }), raise: (to) => open({ kind: 'threshold' }, to) } : undefined}
+        />
+      )}
       {st && kinds && !av?.toCreate && !review && (
         <Panel title={`${st.threshold} of ${n} signer${n === 1 ? '' : 's'} must sign`} testid="owners-list">
           <ul class="list t-small">
@@ -241,7 +255,7 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
           )}
           {canSign && !form && (
             <div class="actions row">
-              <button class="btn btn--primary" type="button" data-testid="add-owner" onClick={() => open({ kind: 'add' })}>
+              <button class="btn btn--secondary" type="button" data-testid="add-owner" onClick={() => open({ kind: 'add' })}>
                 Add a signer
               </button>
               {n > 1 && (
@@ -255,7 +269,25 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
       )}
       {st && form && !review && (
         <form class="panel" onSubmit={toReview} data-testid="owner-form">
-          {form.kind === 'add' && (
+          {form.kind === 'swap' &&
+            (form.among.length > 1 ? (
+              <label>
+                The signer to replace
+                <select class="input" data-testid="swap-owner" value={form.owner} onChange={(e) => setForm({ ...form, owner: (e.target as HTMLSelectElement).value as Address })}>
+                  {form.among.map((o) => (
+                    <option key={o} value={o}>
+                      {`${o.slice(0, 8)}…${o.slice(-6)}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <>
+                <p>Replace this signer:</p>
+                <OwnerAddress address={form.owner} testid="swap-owner-address" />
+              </>
+            ))}
+          {(form.kind === 'add' || form.kind === 'swap') && (
             <>
               <label>
                 The new signer’s address: their Winterlock signer, which their setup showed them
@@ -278,16 +310,18 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
               <OwnerAddress address={form.owner} testid="remove-owner-address" />
             </>
           )}
-          <label>
-            Signers who must sign each transaction, {form.kind === 'threshold' ? 'from now on' : 'after it'}
-            <select class="input" data-testid="threshold-input" value={threshold} onChange={(e) => setThreshold(Number((e.target as HTMLSelectElement).value))}>
-              {options(1, form.kind === 'add' ? n + 1 : form.kind === 'remove' ? n - 1 : n).map((t) => (
-                <option key={t} value={t}>
-                  {t} of {form.kind === 'add' ? n + 1 : form.kind === 'remove' ? n - 1 : n}
-                </option>
-              ))}
-            </select>
-          </label>
+          {form.kind !== 'swap' && (
+            <label>
+              Signers who must sign each transaction, {form.kind === 'threshold' ? 'from now on' : 'after it'}
+              <select class="input" data-testid="threshold-input" value={threshold} onChange={(e) => setThreshold(Number((e.target as HTMLSelectElement).value))}>
+                {options(1, form.kind === 'add' ? n + 1 : form.kind === 'remove' ? n - 1 : n).map((t) => (
+                  <option key={t} value={t}>
+                    {t} of {form.kind === 'add' ? n + 1 : form.kind === 'remove' ? n - 1 : n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <ErrorLine error={act.error} />
           {act.busy ? (
             <Progress step={act.step} started={act.started} />
@@ -296,7 +330,7 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
               <button class="btn btn--primary"
                 type="submit"
                 data-testid="owner-review"
-                disabled={(form.kind === 'add' && (!parsed || !compared)) || (form.kind === 'threshold' && threshold === st.threshold)}
+                disabled={((form.kind === 'add' || form.kind === 'swap') && (!parsed || !compared)) || (form.kind === 'threshold' && threshold === st.threshold)}
               >
                 Review
               </button>

@@ -6,8 +6,9 @@
 // and read, the screen leads with it (its picture, chain and address), the address field and
 // "Check" folded away under it; setting up this browser is the main action; once joined, opening
 // the Safe is, and the Safe is the chosen one (lib/current.ts), so the switcher names it at once.
-// The title follows: joining, then joined. The chain's errors are shown as known reasons
-// (lib/rpc-errors.ts), never in the endpoint's own words.
+// The title follows: joining, then joined. Before a team's Safe is joined, the Safe check
+// (safe-check.tsx) says whether its signers are quantum-protected. The chain's errors are shown as
+// known reasons (lib/rpc-errors.ts), never in the endpoint's own words.
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress } from 'viem'
@@ -27,6 +28,7 @@ import { useAdminDevice } from './admin'
 import { SafeSettingsCheck } from './guards'
 import { ChainPicker, NoSafeApp } from './l2'
 import { OwnerAddress, setupSteps } from './setup'
+import { SafeCheck } from './safe-check'
 
 const POLL_MS = { listed: 15_000, setup: 5_000 }
 
@@ -228,6 +230,8 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
         </button>
       )}
       {safe && !state && !readError && <p class="t-muted">Reading {it}…</p>}
+      {/* before joining a team's Safe: whether its signers are quantum-protected */}
+      {safe && !readError && !wallet && (state?.kind === 'not-listed' || state?.kind === 'ready') && <SafeCheck chain={chain.id} safe={safe} you={getAddress(dev.owner)} />}
       {safe && state && (
         <div data-testid="join-state" data-state={state.kind === 'setup' ? `setup-${state.setup.status}` : state.kind}>
           {state.kind === 'not-listed' && (

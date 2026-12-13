@@ -216,8 +216,9 @@ const word = (n: number | Hex) => padHex(typeof n === 'number' ? `0x${n.toString
 const setSlotCall = (slot: number, key: Hex) => concat(['0x8acdb3b6', word(slot), word(0), word(0), word(VERIFIER_F), key, word(0)])
 
 /** This browser paired: its key in slot 1 by operation 1, another browser's in slot 2 by operation
- * 2, both signed on the phone; its key tree for the team Safe. */
-export async function paired(db: IDBDatabase) {
+ * 2, both signed on the phone; its key tree for the team Safe, unless `tree` is false (the team
+ * Safe not joined from this browser yet). */
+export async function paired(db: IDBDatabase, tree = true) {
   const at = Date.now()
   const dev: AdminDeviceRecord = {
     id: 'this',
@@ -237,6 +238,7 @@ export async function paired(db: IDBDatabase) {
   await writeStrict(db, 'device', [dev])
   for (const [number, key] of [KEY, OTHER_KEY].entries())
     await putOp(db, { owner: OWNER, number: number + 1, op: { kind: 'set', slot: number + 1, was: null, key: { verifier: VERIFIER_F, key } }, request: '', signer: FIRST_ADMIN, call: setSlotCall(number + 1, key), at })
+  if (!tree) return
   await putTree(db, { id: treeId(CHAIN, SAFE, ROOT), chain: CHAIN, safe: SAFE, owner: OWNER, device: 1, generation: 1, start: 0, height: 10, salt: fixed('tree salt'), root: ROOT, cache: '0x', createdAt: at, relayerFirst: true })
 }
 
