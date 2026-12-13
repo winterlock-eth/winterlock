@@ -189,27 +189,35 @@ export function DappAskScreen() {
           </div>
         </details>
       )}
+      {/* who asks, first: its letter on a disc beside its name (styles.css, .origin) */}
       <Panel>
-        {a.via ? (
-          <>
-            <p>
-              From <strong class="dapp-origin" data-testid="dapp-origin">{a.via.name}</strong> through WalletConnect
-            </p>
-            {a.via.url && (
-              <p class="t-small">
-                <code data-testid="dapp-url">{a.via.url}</code>
+        <div class="origin">
+          <span class="token-row__mark" aria-hidden="true">
+            {initial(a.via ? a.via.name : a.origin)}
+          </span>
+          <div class="origin__who">
+            {a.via ? (
+              <>
+                <p>
+                  From <strong class="dapp-origin" data-testid="dapp-origin">{a.via.name}</strong> through WalletConnect
+                </p>
+                {a.via.url && (
+                  <p class="t-small">
+                    <code data-testid="dapp-url">{a.via.url}</code>
+                  </p>
+                )}
+                <p class="t-muted t-small" data-testid="dapp-claim">
+                  Its name and address are what it says of itself: nothing checks them.
+                </p>
+              </>
+            ) : (
+              <p>
+                From <strong class="dapp-origin" data-testid="dapp-origin">{a.origin}</strong>
               </p>
             )}
-            <p class="t-muted t-small" data-testid="dapp-claim">
-              Its name and address are what it says of itself: nothing checks them.
-            </p>
-          </>
-        ) : (
-          <p>
-            From <strong class="dapp-origin" data-testid="dapp-origin">{a.origin}</strong>
-          </p>
-        )}
-        {list.length > 1 && <p class="t-muted t-small">{list.length - 1} more waiting after this one.</p>}
+            {list.length > 1 && <p class="t-muted t-small">{list.length - 1} more waiting after this one.</p>}
+          </div>
+        </div>
       </Panel>
       <AskGuard key={a.id} id={a.id}>
         <AskListGate key={a.id} a={a}>
@@ -226,6 +234,18 @@ export function DappAskScreen() {
       </AskGuard>
     </Screen>
   )
+}
+
+/** The letter on the disc of the site or dapp that asks: its host's first letter, or its name's.
+ * Decoration: the origin beside it is what to read. */
+function initial(who: string): string {
+  let host = who
+  try {
+    host = new URL(who).hostname
+  } catch {
+    /* a dapp's name, not a URL */
+  }
+  return host.charAt(0).toUpperCase() || '?'
 }
 
 /** the buttons that work at once on a request that appeared by itself: they only say no */

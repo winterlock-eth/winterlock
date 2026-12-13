@@ -198,7 +198,7 @@ test.describe('AdminOwner: a Safe of one’s own where setups are free', () => {
     // board, then this browser
     await page.goto(`${baseURL}/#/`)
     await expect(tid(page, 'welcome')).toBeVisible()
-    await expect(page.locator('.screen-bar__title')).toHaveText('Winterlock')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Winterlock')
     await snap(page, 'free-welcome')
     await newWords(page, baseURL!, async (p, name) => {
       if (name === '1-choose') {

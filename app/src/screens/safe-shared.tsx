@@ -19,6 +19,7 @@ import { ApprovalLine, type Tokens } from './approvals'
 import { exactUnits } from '../lib/safe'
 import type { Held } from '../lib/held-tokens'
 import { AddrBlocks, Amount, Panel, ShortAddr, Term, summaryClass } from '../ui'
+import { amountAttrs, outUnits } from '../lib/amounts'
 import { callKey, undescribed } from '../lib/readable'
 import { isSoloSafe } from '../lib/solo'
 import { CallReading, type Reads } from './readable'
@@ -183,9 +184,13 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
     return (
       <SendTo to={d.to} reads={props.reads} lead={props.lead}>
         Send{' '}
-        <strong class="tx-summary__amount">
-          <Amount value={d.value} decimals={18} unit="ETH" round="up" />
-        </strong>{' '}
+        {props.lead ? (
+          <PosterAmount value={d.value} decimals={18} unit="ETH" />
+        ) : (
+          <strong class="tx-summary__amount">
+            <Amount value={d.value} decimals={18} unit="ETH" round="up" />
+          </strong>
+        )}{' '}
         to
       </SendTo>
     )
@@ -193,7 +198,12 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
     const t = props.tokens[d.token.toLowerCase()]
     return (
       <SendTo to={d.to} reads={props.reads} lead={props.lead}>
-        Send <strong class="tx-summary__amount">{t ? <Amount value={d.amount} decimals={t.decimals} unit={t.symbol} round="up" /> : `${d.amount} units of token ${d.token}`}</strong>
+        Send{' '}
+        {t && props.lead ? (
+          <PosterAmount value={d.amount} decimals={t.decimals} unit={t.symbol} />
+        ) : (
+          <strong class="tx-summary__amount">{t ? <Amount value={d.amount} decimals={t.decimals} unit={t.symbol} round="up" /> : `${d.amount} units of token ${d.token}`}</strong>
+        )}
         {t && (
           <span class="t-muted t-small">
             {' '}
@@ -323,6 +333,22 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
         </>
       )}
     </div>
+  )
+}
+
+/** The most characters the poster figure shows at the poster size; past them it takes the long
+ * size, so it stays on one line in the 320 px side panel (design/components.css, 30). */
+const POSTER_CHARS = 6
+
+/** A single amount that leads a signing screen's summary, as the poster figure (design/components.css,
+ * 30): rounded up, as what leaves is, every digit in the figure's ink, the unit after it at half
+ * its size; exact in its title and data-value, as Amount's. */
+function PosterAmount(props: { value: bigint; decimals: number; unit: string }) {
+  const text = outUnits(props.value, props.decimals)
+  return (
+    <strong class={text.length > POSTER_CHARS ? 'poster__figure poster__figure--long' : 'poster__figure'} {...amountAttrs(props.value, props.decimals, props.unit)}>
+      {text} <span class="poster__unit">{props.unit}</span>
+    </strong>
   )
 }
 

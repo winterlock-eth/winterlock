@@ -173,6 +173,13 @@ ol.calls li {
   flex: 1 1 100%;
 }
 
+/* The last call on night (A · Night summit) as tall as the large controls, its words at the body's
+   size, as Lock's Unlock: the primary amber, Reject and the others outlined (components.css, 3). */
+.screen-foot .btn {
+  min-height: var(--action-disc);
+  font-size: var(--text-body);
+}
+
 .actions {
   display: flex;
   flex-direction: column;
@@ -250,15 +257,72 @@ textarea.input {
   border-bottom: var(--rule-w) solid var(--rule);
 }
 
-/* ---- The welcome (screens/onboarding.tsx): the opening on sky, the turning mark over the claim,
-   centred --------------------------------------------------------------------------------------- */
+/* ---- The welcome (screens/onboarding.tsx): no screen bar, as on Lock; the turning mark centred
+   at --mark-welcome, or the column's width where that is less, over the claim; one door and two
+   side doors; More options and the links at the panel's foot, so it fits 360 × 600 px ---------- */
 
-.welcome-band {
-  display: flex;
-  flex-direction: column;
+.welcome {
   align-items: center;
   gap: var(--space-3);
-  padding-block: var(--space-4) var(--space-5);
+  padding-top: var(--space-6);
+}
+
+/* Its characters one size under the box's own, as the welcome's mark had them in its band
+   (--mark-panel-char, 12 Dec). */
+.welcome__mark {
+  --turn-char: var(--mark-panel-char);
+  flex: none;
+  width: min(100%, var(--mark-welcome));
+}
+
+.welcome__claim {
+  font-size: var(--text-h1-floor);
+  font-weight: var(--weight-bold);
+  text-align: center;
+}
+
+.welcome__go {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  margin-top: var(--space-3);
+}
+
+/* The one door, amber, as tall as the large controls. */
+.welcome__go > .btn--primary {
+  min-height: var(--action-disc);
+  font-size: var(--text-body);
+}
+
+/* The two side doors, outlined, side by side. */
+.welcome__doors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.welcome__doors > .btn {
+  min-height: var(--space-9);
+  padding-inline: var(--space-2);
+}
+
+/* What follows the doors runs the column's width, its words from the start; More options
+   centred over the links, both at the panel's foot. */
+.welcome > .panel,
+.welcome__more {
+  align-self: stretch;
+}
+
+.welcome__more {
+  margin-top: auto;
+}
+
+.welcome__more > .disclosure__summary {
+  margin-inline: auto;
+}
+
+.welcome__links {
   text-align: center;
 }
 
@@ -293,7 +357,25 @@ textarea.input {
   font-size: var(--text-h2);
 }
 
-/* ---- A site's request (screens/dapp-ask.tsx): the site that asks, in the display face -------- */
+/* ---- A site's request (screens/dapp-ask.tsx): the site that asks, first, in the display face,
+   beside its letter on a ruled disc (components.css, 30, .token-row__mark; decoration) ---------- */
+
+.origin {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.origin > .token-row__mark {
+  flex: none;
+}
+
+.origin__who {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
 
 .dapp-origin {
   font-family: var(--font-display);
@@ -301,6 +383,17 @@ textarea.input {
   line-height: var(--leading-h3);
   color: var(--heading-color);
   overflow-wrap: anywhere;
+}
+
+/* ---- What a transaction does (screens/safe-shared.tsx, Describe): a single amount that leads a
+   signing screen's summary on dusk is the poster figure (components.css, 30), the words before
+   and after it each on a line of their own ------------------------------------------------------ */
+
+.tx-summary--lead > p:has(> .poster__figure) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
 }
 
 /* ---- QR codes, the owner's address and the camera -------------------------------------------- */
