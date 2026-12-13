@@ -109,7 +109,7 @@ export const SERVICES: OutsideService[] = [
     ],
     switchable: true,
     defaultOn: true,
-    whenOff: 'co-signers who use Safe’s app don’t see your proposals and confirmations, and you don’t see theirs; a check of a Safe’s signers doesn’t look there for their signatures; Activity doesn’t show a Safe’s past transactions.',
+    whenOff: 'co-signers who use Safe’s app don’t see your proposals and confirmations, and you don’t see theirs. A check of a Safe’s signers doesn’t look there for their signatures, and Activity doesn’t show a Safe’s past transactions.',
     // a key tree without relayerFirst (stale.ts), made before the relayer-first rule of 2026-12-10,
     // which extension 0.2.2 was the first to ship
     whenOffBeforeRule:
