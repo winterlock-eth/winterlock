@@ -406,12 +406,12 @@
        --ink-on-dark on a field                         13.9:1  the "#" of each character in Lock's field
      The Safe check (13 Dec; components.css, 37): the same pairs
        --ink-on-dark on night                           15.3:1  the threshold's numerals, a signer's name, a verdict it can't give, the quiet raise button
-       --ink-muted-night on night                        6.2:1  the "of", "signers must sign", a signer not checked and its dashed band
+       --ink-muted-night on night                        6.2:1  the "of", "signers must sign", a signer not checked and its dashed band, "Quantum check", the "To replace" chip
        --state-amber-text-dark on night                 12.1:1  a Winterlock signer's mark, "A Winterlock signer must sign"
        --state-danger-text-dark on night                11.5:1  a key known to have signed, a passkey; a failure's sentence
-       --state-violet-text-dark on night                12.0:1  a key not known to have signed, "Not quantum-protected yet"
+       --state-violet-text-dark on night                12.0:1  "No signature seen", "Not protected yet"
        --state-amber, --state-danger-night, --state-violet on night  8.3 / 3.5 / 3.3:1  the signers' bands
-       --state-amber on night, --state-amber-ink on it  8.3 / 7.3:1  "Replace a key with a Winterlock signer"
+       --state-amber on night, --state-amber-ink on it  8.3 / 7.3:1  "Replace with a Winterlock signer"
      Who asks, the last call, the switcher's menu, layers and logos (13 Dec; components.css, 27,
      28, 30, 35 and 38): the same pairs
        --ink-on-dark on night                           15.3:1  the origin row's "From" and host, the switcher's rows, a secondary in the foot
