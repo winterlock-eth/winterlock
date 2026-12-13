@@ -1,0 +1,59 @@
+# ERC-8499 compatibility and recovery
+
+[Issue #129](https://github.com/winterlock-eth/winterlock/issues/129) tracks this comparison. The proposed derivation and restore selector live in tests only. Keep the existing derivation for creation, pairing and recovery until review. Neither snapshot approves a deployment.
+
+## Two pinned drafts
+
+| Test name | ERCs revision | Input to key derivation | First published fingerprint |
+|---|---|---|---|
+| `direct` | [5e3b94f9487900962002d7daa7b3310e799a78e3](https://github.com/ethereum/ERCs/blob/5e3b94f9487900962002d7daa7b3310e799a78e3/ERCS/erc-8499.md) | Root R | `35d10f26` |
+| `subroot` | [dc736dbe1922713efdc6d1f21503432f78b1c1c1](https://github.com/ethereum/ERCs/blob/dc736dbe1922713efdc6d1f21503432f78b1c1c1/ERCS/erc-8499.md) | EVM sub-root K | `bfa2d783` |
+
+Both drafts extract R with the salt `HBKD/v1` from the BIP-39 seed or a device's 32 random bytes. [PR 2370](https://github.com/ethereum/ERCs/pull/2370) inserts a step before deriving any stateless key, stateful key or application secret.
+
+```
+K = HKDF-Expand(R, 0x04 || be16(64) || len8(label) || label, 64)
+```
+
+All three launch networks use the ASCII label `slip44:60`. Chain labels can only appear directly under R. Named children can nest. The test checks label syntax and depth, without checking coin registration. The fingerprints above use the first published 24-word example. The suite derives SLH-DSA seeds, checks the public seed and hashes the published full public key. It does not implement full SLH-DSA key generation.
+
+## Which identities change
+
+The [core derivations](../core/src/derive.rs) use account zero. The test keeps all parameter sets and labels constant.
+
+| Path | Effect of inserting K |
+|---|---|
+| [Admin](../core/src/admin.rs), [WASM](../core-wasm/src/lib.rs), [Android](../android/rust/src/lib.rs), [board](../hardware/board-signer/logic/src/keys.rs) | The same 12 words via `phrase_root_12` yield a different `winterlock.eth/leanSPHINCS-f-keccak/b13` key. A first admin key determines the original owner through CREATE2. |
+| WASM device and [Android companion](../android/rust/src/companion.rs) | The same saved random input via `device_root` yields a different device key. The existing owner's slot still names the previous key. |
+| WASM and Android trees | `tree_secret_seed_in` changes even with the same tree height, salt and place. The place digest binds chain ID, owner, Safe, slot, setting and start. Keep per-chain logs separate. |
+| [Python reference](../signer/winterlock_signer/erc8499.py) and the older core paths | The 24-word member and device derivations use the b10 key type. The gas application secret changes too. Compare generic HBKD outputs across implementations. The older Keccak-only CLI has its own recovery rules. |
+
+The Winterlock example uses 16 zero bytes of entropy (11 repetitions of `abandon` followed by `about`), empty passphrase, device input `07` repeated 32 times, Safe `22` repeated 20 times, slot and setting 1, start 0, height 10 and salt `a5` repeated 32 times. The exact same first admin identity applies on chains 1, 10 and 42161 for identical creation inputs. Tree contexts and seeds differ across those chains.
+
+| Single change from the direct example | Predicted original owner |
+|---|---|
+| Baseline | `0xbbffcbbc0164edec8cc55717bf13bff83b5438a5` |
+| EVM sub-root | `0x08a3608fc925f5ade09b9d81acb56037418cd495` |
+| First verifier address set to 20 bytes of `33` | `0xbbb7eb22d9784a90540a515f407ec70dd7fe5ab5` |
+| Owner implementation address set to 20 bytes of `44` | `0xded200bbc57722dd480305510b7c990aed823a25` |
+
+These are synthetic predictions. Rotating a key in an existing owner preserves its address.
+
+## Recovery protocol to review
+
+1. Give each reviewed derivation an immutable identifier covering the exact draft and label path. The short names above are fixture names. Store the identifier per admin and per device, key type, account, original owner address, first key and verifier, creation manifest including deployer, salt and implementation, and authenticated update history. Bind each Safe, chain and slot to that identity. Preserve existing records through upgrades.
+2. Include those identifiers, public keys and original owner in the authenticated pairing transcript. Require agreement before enrollment. An older peer can use its known legacy format only for an explicitly compatible legacy profile. Stop on unknown identifiers or conflicting data.
+3. On restore, check saved creation inputs and independently trusted owner evidence, then verify the recovered key against the owner's history, including rotations. Collapse duplicate chain evidence for the same identity. For unversioned backups check supported historical paths without writing. Require a unique verified match, show the original owner for confirmation and stop on zero or multiple matches. A phrase checksum or short fingerprint cannot select an owner. Creation is a separate explicit action.
+4. Keep local device seed, consumed leaves, tree salts, signed operation log, counters and signature budgets intact. Restoring words alone cannot reconstruct device state. If current, exclusive signing state cannot be established, block signing and use explicit device replacement with fresh trees. Never resume from a stale log or initialize one over an existing identity.
+
+The [selector tests](../core/tests/erc8499_versions.rs) model only the selection step after evidence verification. Before adoption, exercise real backup readers, pairing, rotated admins and stale-state rejection through the clients. Coordinate Android persistence with [#107](https://github.com/winterlock-eth/winterlock/issues/107) and verifier changes with [#46](https://github.com/winterlock-eth/winterlock/issues/46).
+
+## Repeat the comparison
+
+```sh
+cargo test --locked --release -p winterlock-core --test erc8499_versions
+(cd core && WASM_BINDGEN_TEST_ONLY_NODE=1 cargo test --locked --release --target wasm32-unknown-unknown --test erc8499_versions)
+cargo test --locked --release -p winterlock-admin -p winterlock-board --test erc8499_compat
+```
+
+These run core on native Rust and WASM under Node, plus the Android Rust and board logic on the host. The latter two check existing admin recovery only. The [fixtures](../core/tests/vectors/erc8499_versions.json) record the SHA-256 of each original Markdown file, the four published test cases in document order, SLH-DSA vectors and separate Winterlock predictions. When the proposal changes, retain the original fixtures, check the exact new document bytes and reference outputs, and repeat the comparison before [release review](production.md).
