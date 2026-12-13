@@ -449,10 +449,11 @@ export function Holdings(props: { eth: bigint; usdc: bigint | null; held: Held[]
 /** What a Safe holds, a row for each asset as a wallet lists them (design/components.css, "Wallet
  * home"): ETH, the relayer's USDC where it holds some, then the other tokens it is known to hold,
  * each token with its contract's address cut short under its symbol, as a token's symbol is its
- * own to choose. No value: the app has no price source. */
+ * own to choose. No value: the app has no price source. The rows stand on the night with no rules
+ * between them (.token-list). */
 export function TokenList(props: { eth: bigint; usdc: bigint | null; usdcToken: Address | null; held: Held[] }) {
   return (
-    <ul class="list" aria-label="Tokens" data-testid="safe-balance" data-wei={props.eth.toString()} data-usdc={props.usdc?.toString()}>
+    <ul class="list token-list" aria-label="Tokens" data-testid="safe-balance" data-wei={props.eth.toString()} data-usdc={props.usdc?.toString()}>
       <TokenRow symbol="ETH">
         <Amount value={props.eth} decimals={18} unit="ETH" round="down" testid="held-eth" />
       </TokenRow>
@@ -470,12 +471,13 @@ export function TokenList(props: { eth: bigint; usdc: bigint | null; usdcToken: 
   )
 }
 
-/** A token's row: its letter on a disc filled with a stratum, its symbol, its amount. `meta`: where
- * a token's symbol comes from, its contract's address, in the symbol's tip; ETH has none. */
+/** A token's row: its letter on a ruled disc, so that Send stays the home's one bright thing, its
+ * symbol, its amount. `meta`: where a token's symbol comes from, its contract's address, in the
+ * symbol's tip; ETH has none. */
 function TokenRow(props: { symbol: string; meta?: ComponentChildren; children: ComponentChildren; testid?: string; token?: Address }) {
   return (
     <li class="list-row token-row" data-testid={props.testid} data-token={props.token}>
-      <span class="token-row__mark token-row__mark--filled" aria-hidden="true">
+      <span class="token-row__mark" aria-hidden="true">
         {[...props.symbol][0] ?? '?'}
       </span>
       <span class="list-row__main">

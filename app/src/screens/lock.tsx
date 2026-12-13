@@ -32,7 +32,7 @@ import {
   vaultView,
   watchVault,
 } from '../lib/vault'
-import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, Term, go, useAction } from '../ui'
+import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, Term, TurningMark, go, useAction } from '../ui'
 import { passwordSteps } from './setup'
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -313,8 +313,8 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
   )
 }
 
-/** The locked screen: why it locked, the password, the requests that wait, and a way out without
- * the password. */
+/** The locked screen: why it locked, the requests that wait, the password, and a way out without
+ * the password, over the turning # mark. */
 export function Unlock() {
   const app = useApp()
   const db = app.env.db
@@ -338,37 +338,43 @@ export function Unlock() {
       go(was ? `/keys-deleted/${was.adminDevice}/${was.slot}/${was.owner}` : '/keys-deleted')
     })
   }
+  // the lock screen (design/components.css, "Lock"): no screen bar, the title in the body, the
+  // turning mark rising from the panel's foot behind it
   return (
-    <Screen title="Winterlock is locked" testid="vault-unlock">
-      {waiting > 0 && (
-        <Panel testid="unlock-waiting">
-          <p>{waiting === 1 ? 'A site is waiting for you. Unlock to see its request.' : `${waiting} requests are waiting for you. Unlock to see them.`}</p>
-        </Panel>
-      )}
-      <form class="panel" onSubmit={submit}>
-        <p class="t-small" data-testid="lock-reason" data-reason={by.reason}>
+    <main class="screen lock" data-testid="vault-unlock">
+      <div class="lock__body">
+        <h1 class="lock__title">Winterlock is locked</h1>
+        <p class="lock__reason" data-testid="lock-reason" data-reason={by.reason}>
           <Term tip={TEXTS.lockedNothing}>{TEXTS.lockedBy(by, autoLockOf(db))}</Term>
         </p>
-        <label>
-          Your password
-          <input class="input" type="password" data-testid="password" autocomplete="current-password" autofocus value={pw} onInput={(e) => setPw((e.target as HTMLInputElement).value)} />
-        </label>
-        <ErrorLine error={act.error} />
-        <Progress step={act.step} started={act.started} />
-        <div class="actions">
-          <button class="btn btn--primary" type="submit" data-testid="unlock" disabled={act.busy || !pw}>
+        {waiting > 0 && (
+          <div class="note note--pending" data-testid="unlock-waiting">
+            <p class="t-small">{waiting === 1 ? 'A site is waiting for you. Unlock to see its request.' : `${waiting} requests are waiting for you. Unlock to see them.`}</p>
+          </div>
+        )}
+        <form class="lock__form" onSubmit={submit}>
+          <label class="lock__field">
+            Your password
+            <input class="input lock__input" type="password" data-testid="password" autocomplete="current-password" autofocus value={pw} onInput={(e) => setPw((e.target as HTMLInputElement).value)} />
+          </label>
+          <ErrorLine error={act.error} />
+          <Progress step={act.step} started={act.started} />
+          <button class="btn btn--primary lock__unlock" type="submit" data-testid="unlock" disabled={act.busy || !pw}>
             Unlock
           </button>
-        </div>
-      </form>
-      <details class="disclosure" data-testid="forgot">
-        <summary class="disclosure__summary">Forgot your password?</summary>
-        <div class="disclosure__body">
-          <Forgotten />
-          <HoldButton label="Hold to delete Winterlock’s keys and settings here" tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
-        </div>
-      </details>
-    </Screen>
+        </form>
+        <details class="disclosure disclosure--link lock__forgot" data-testid="forgot">
+          <summary class="disclosure__summary">
+            <span class="disclosure__link">Forgot your password?</span>
+          </summary>
+          <div class="disclosure__body">
+            <Forgotten />
+            <HoldButton label="Hold to delete Winterlock’s keys and settings here" tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
+          </div>
+        </details>
+      </div>
+      <TurningMark class="lock__mark" />
+    </main>
   )
 }
 

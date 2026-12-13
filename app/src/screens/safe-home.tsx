@@ -17,7 +17,7 @@ import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import type { Away } from '../lib/queues'
 import { ERC20_ABI, fmtBalance, tokensOf } from '../lib/safe'
-import { Addr, Chevron, ErrorLine, Glyph, Panel, Progress, RoundAction, Screen, Term, go, useAction } from '../ui'
+import { Addr, Chevron, ErrorLine, Glyph, Panel, Progress, RoundAction, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { amountAttrs, roundUnits } from '../lib/amounts'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
@@ -310,24 +310,33 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
       </Screen>
     )
 
-  // the home, as a wallet's: the balance and its two actions, the tokens, what waits, what needs
-  // doing, then rows that open; the Safe's address, threshold and modules under Details
+  // the home, as a wallet's: the balance as the poster over the horizon, its two actions, the
+  // tokens, what waits, what needs doing, then rows that open; the Safe's address, threshold and
+  // modules under Details
   return (
     <Screen title={safeName(wallet, props.safe)} testid="safe" switcher>
-      <section class="wallet-hero stratum stratum--sky stratum--panel stratum--flush stratum--grain stratum--bleed" aria-label="Balance">
-        {aview ? (
-          <p class="wallet-hero__figure" data-testid="balance-figure" {...amountAttrs(aview.balance, 18, 'ETH')}>
-            <span class="wallet-hero__amount">{roundUnits(aview.balance, 18, 'down')}</span> <span class="wallet-hero__unit">ETH</span>
-          </p>
-        ) : (
-          !loadError && <p class="wallet-hero__loading">Reading…</p>
-        )}
-        <p class="wallet-hero__sub">{testnet(c.name) ? <Term tip={TEXTS.testnet}>{c.name}</Term> : c.name}</p>
-        <div class="wallet-actions">
-          <RoundAction icon="action-send" label="Send" primary={!createFirst} disabled={!canSign} onClick={() => go(`${here}/send`)} testid="new-transfer" />
-          <RoundAction icon="action-receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
-        </div>
+      <section class="poster" aria-label="Balance">
+        {/* a team Safe's name holds its short address already; the wallet's follows its name */}
+        <p class="poster__account">
+          <span class="poster__name">{safeName(wallet, props.safe)}</span>
+          {wallet && (
+            <>
+              {' '}
+              <ShortAddr value={props.safe} />
+            </>
+          )}
+        </p>
+        {aview ? <PosterFigure wei={aview.balance} /> : !loadError && <p class="poster__loading">Reading…</p>}
+        <p class="poster__sub">{testnet(c.name) ? <Term tip={TEXTS.testnet}>{c.name}</Term> : c.name}</p>
       </section>
+      {/* the balance's 30 days: flat, as the app has no price history */}
+      <div class="horizon stratum--bleed" aria-hidden="true">
+        <div class="horizon__sky" />
+      </div>
+      <div class="wallet-actions wallet-actions--poster">
+        <RoundAction icon="action-send" label="Send" primary={!createFirst} disabled={!canSign} onClick={() => go(`${here}/send`)} testid="new-transfer" />
+        <RoundAction icon="action-receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
+      </div>
       {loadError && <p class="error">{loadError}</p>}
       {aview && <TokenList eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held} />}
       {showWaiting(pending, relayerAway) && (
@@ -493,6 +502,31 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
 
 /** A test network's name: its ETH and tokens have no value, so the home shows no value in dollars. */
 const testnet = (name: string) => /sepolia/i.test(name)
+
+/** The most characters the poster's figure shows at the poster size; past them it takes the long
+ * size, so it stays on one line in the 320 px side panel (design/components.css, 30). */
+const POSTER_CHARS = 6
+
+/** The balance on the poster: its ETH rounded down, the decimals muted where the whole part carries
+ * the amount (under 1 they are the amount, so they keep the figure's ink), then the unit; exact in
+ * its title. */
+function PosterFigure(props: { wei: bigint }) {
+  const amount = roundUnits(props.wei, 18, 'down')
+  const [whole, decimals] = amount.split('.')
+  return (
+    <p class={amount.length > POSTER_CHARS ? 'poster__figure poster__figure--long' : 'poster__figure'} data-testid="balance-figure" {...amountAttrs(props.wei, 18, 'ETH')}>
+      {decimals && whole !== '0' ? (
+        <>
+          {whole}
+          <span class="poster__decimals">.{decimals}</span>
+        </>
+      ) : (
+        amount
+      )}{' '}
+      <span class="poster__unit">ETH</span>
+    </p>
+  )
+}
 
 /** The line before the queue's entries at a nonce where more than one counts (#75). */
 function Competing(props: { n: number; nonce: number }) {

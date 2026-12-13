@@ -300,10 +300,10 @@ export function Term(props: { tip: ComponentChildren; children: ComponentChildre
 }
 
 /** A round action of an account's home (design/components.css, "Wallet home"): its disc and icon
- * over its word, on the hero's sky: the primary's disc amber, another's filled with snow. A link
- * with `href`, else a button. */
+ * over its word, on the night: the primary's disc amber, another's an outline. A link with `href`,
+ * else a button. */
 export function RoundAction(props: { icon: 'action-send' | 'action-receive'; label: string; href?: string; onClick?: () => void; primary?: boolean; disabled?: boolean; testid?: string }) {
-  const cls = `wallet-action ${props.primary ? 'wallet-action--primary' : 'wallet-action--filled'}`
+  const cls = props.primary ? 'wallet-action wallet-action--primary' : 'wallet-action'
   const inner = (
     <>
       <span class="wallet-action__disc">
@@ -323,6 +323,18 @@ export function RoundAction(props: { icon: 'action-send' | 'action-receive'; lab
       {inner}
     </button>
   )
+}
+
+/** The turning # mark (V-42, design/visuals/turn.js, which src/main.tsx loads), mounted once its box
+ * is in the page; `class`: the box's own classes beside hero-mark, which give its size and place. */
+export function TurningMark(props: { class: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const wlv = (window as unknown as { WLV?: { mountAll(root: Element): void } }).WLV
+    const box = ref.current?.parentElement
+    if (wlv && box) wlv.mountAll(box)
+  }, [])
+  return <div class={`hero-mark ${props.class}`} data-v="V-42" ref={ref} />
 }
 
 /** A setting on or off that takes effect at once (design/components.css, "Switch"). */
