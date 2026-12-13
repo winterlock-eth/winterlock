@@ -41,11 +41,14 @@ export function nextFree(safeNonce: number, items: Checked[], also: number[] = [
   return Math.max(safeNonce, ...forNonces(safeNonce, items).map((i) => nonceOf(i) + 1), ...also.filter((n) => n >= safeNonce).map((n) => n + 1))
 }
 
-/** Of the cancels listed at `nonce`, the one to confirm, or null: one whose fields hash to its hash
- * and a confirmation of which counts; the one without refund fields (`plain`, as Safe's app makes
- * it) first, else the first listed. */
-export function cancelToConfirm(cancels: Checked[], nonce: number, plain: Hex): Hex | null {
+/** Prefer an existing signature from this owner. Among the rest choose the most
+ * backed hash, then the plain cancel, then full hash order so different queue
+ * orders cannot split approvals between two refund quotes. */
+export function cancelToConfirm(cancels: (Checked & { mine?: boolean })[], nonce: number, plain: Hex): Hex | null {
   const ok = cancels.filter((c) => c.hashOk && c.confirmations > 0 && nonceOf(c) === nonce)
-  const c = ok.find((x) => x.hash.toLowerCase() === plain.toLowerCase()) ?? ok[0]
+  const isPlain = (c: Checked) => Number(c.hash.toLowerCase() === plain.toLowerCase())
+  const [c] = ok.sort((a, b) =>
+    Number(!!b.mine) - Number(!!a.mine) || b.confirmations - a.confirmations || isPlain(b) - isPlain(a) ||
+    (a.hash.toLowerCase() < b.hash.toLowerCase() ? -1 : a.hash.toLowerCase() > b.hash.toLowerCase() ? 1 : 0))
   return c ? (c.hash.toLowerCase() as Hex) : null
 }

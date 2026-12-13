@@ -2,13 +2,13 @@
 // key signs, and the signatures that count. The AdminOwner's own flows (admin-flows.ts) build on
 // these; screens report progress through `step`.
 
-import { type Address, getAddress, hexToBytes, isAddress, keccak256, size, toHex } from 'viem'
+import { type Address, getAddress, hexToBytes, isAddress, keccak256, toHex } from 'viem'
 import { chainById } from './chains'
 import { type Ctx, ctxFor, isOwnerContract, isValidSignature, safeState } from './chain'
 import { type CheckedConfirmation, checkConfirmations } from './confirmations'
 import { type HeldRecord, type Hex, get, writeStrict } from './db'
 import { type Core, Refused } from './keylog'
-import { type Away, type FieldsHash, pending, queuesFor, transaction } from './queues'
+import { type Away, type FieldsHash, isQueueCancel, pending, queuesFor, transaction } from './queues'
 import { cancelToConfirm, nextFree } from './queue-trust'
 import { type SignatureView, signatureView } from './queue-view'
 import { type Decoded, ERC20_ABI, MULTISEND, type SafeTx, cancelTx, decode, encodeForCore, fromService, parseSignature, stripMetadata } from './safe'
@@ -185,23 +185,19 @@ export interface Rejected extends Proposed {
   confirmed: boolean
 }
 
-/** Whether a SafeTx is a cancel (cancelTx), with or without a refund in ETH. */
-export function isCancel(tx: SafeTx, safe: Address): boolean {
-  return tx.to.toLowerCase() === safe.toLowerCase() && tx.value === 0n && (tx.data === '0x' || size(tx.data) === 0) && tx.operation === 0 && BigInt(tx.gasToken) === 0n
+/** Only count verified approvals at the requested nonce. Token refunds must
+ * pass the same relayer terms check as the confirmation flow. */
+export async function queuedCancellations(env: Env, chainId: number, safe: Address, nonce: number, signable?: (tx: SafeTx) => Promise<boolean>, dev: { owner: Hex } | null = null) {
+  const plain = await safeTxHash(env.core, chainId, safe, cancelTx(safe, BigInt(nonce)))
+  const { items } = await queue(env, dev, chainId, safe, nonce)
+  const cancels = items.filter((i) => i.hashOk && i.confirmations > 0 && i.tx.nonce === BigInt(nonce) && isQueueCancel(safe, i.tx))
+  const ok = await Promise.all(cancels.map((c) => signable ? signable(c.tx) : BigInt(c.tx.gasToken) === 0n))
+  const options = cancels.filter((_, i) => ok[i])
+  return { hash: cancelToConfirm(options, nonce, plain), options }
 }
 
-/** The SafeTx hash of a cancel at `nonce` that a queue holds, if any: the one without refund
- * fields (as Safe's app makes it), else the first proposed. Cancels made here carry a refund to
- * the relayer, so two members' cancels may differ; the second member confirms the first one's
- * rather than proposing another. Only a cancel whose fields hash to its hash and a confirmation of
- * which counts (queue-trust.ts), and, given `signable`, one it accepts (admin-flows.ts's
- * cancelSignable: a refund Winterlock would sign). */
 export async function queuedCancel(env: Env, chainId: number, safe: Address, nonce: number, signable?: (tx: SafeTx) => Promise<boolean>): Promise<Hex | null> {
-  const plain = await safeTxHash(env.core, chainId, safe, cancelTx(safe, BigInt(nonce)))
-  const { items } = await queue(env, null, chainId, safe, nonce)
-  const cancels = items.filter((i) => isCancel(i.tx, safe))
-  const ok = signable ? (await Promise.all(cancels.map(async (c) => ((await signable(c.tx)) ? [c] : [])))).flat() : cancels
-  return cancelToConfirm(ok, nonce, plain)
+  return (await queuedCancellations(env, chainId, safe, nonce, signable)).hash
 }
 
 export interface Transfer {
