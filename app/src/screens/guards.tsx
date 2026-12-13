@@ -80,8 +80,9 @@ export function TakeoverCheck(props: { chain: number; safe: Address; tx: SafeTx;
   if (!why) return null
   // the refusal's own reason first; the rule it ends with folded under it (#91)
   const { reason, rule } = splitRule(why)
+  // a danger note: the refusal on screen, its rule folded under it
   return (
-    <>
+    <div class="note note--danger">
       <p class="error" data-testid="takeover-refused">
         {reason}
       </p>
@@ -93,7 +94,7 @@ export function TakeoverCheck(props: { chain: number; safe: Address; tx: SafeTx;
           </div>
         </details>
       )}
-    </>
+    </div>
   )
 }
 

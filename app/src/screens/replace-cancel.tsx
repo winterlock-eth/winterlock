@@ -6,15 +6,20 @@ import { useEffect, useState } from 'preact/hooks'
 import type { Address } from 'viem'
 import { useApp } from '../app'
 import { short } from '../lib/chain'
-import { type NonceChoices, type NonceOption, nonceChoices, refusal } from '../lib/replace'
+import { txDeviceOf } from '../lib/db'
+import { KEYS_PER_NONCE, type NonceChoices, type NonceOption, nonceChoices, refusal } from '../lib/replace'
 import { Term, go } from '../ui'
 
-/** The sentences this file adds or changes (#70), in one place for the wording read. */
+/** The sentences this file adds or changes (#70, #124), in one place for the wording read. */
 const TEXTS = {
   /** the tag before the last key's notice (KeysNotice): the tag is shown in capitals */
   lastKey: 'last key at this nonce',
   /** an open nonce in the new transfer's choice, short enough for the 360 px panel */
   inPlaceOf: (nonce: number, pending: number) => `${nonce}, in place of ${pending === 1 ? 'the one' : `the ${pending}`} pending`,
+  /** the keys left at a pending transaction's nonce, out of its two (KeysLine, #124): the term,
+   * then "for nonce 3: 2 of 2 left" */
+  yourKeys: 'Your one-time keys',
+  keysLeft: (nonce: number, left: number) => `for nonce ${nonce}: ${Math.max(0, left)} of ${KEYS_PER_NONCE} left`,
 }
 
 type Loaded<T> = { state: 'loading' } | { state: 'error'; error: string } | ({ state: 'ready' } & T)
@@ -57,14 +62,23 @@ export const canCancel = (k: NonceKeys): boolean => k.state === 'ready' && !!k.o
 
 const keysWord = (n: number) => (n <= 0 ? 'no one-time keys' : `${n} one-time key${n === 1 ? '' : 's'}`)
 
-/** On a pending transaction's screen: this browser's keys left at its nonce. `wallet`: the
+/** Who holds the one-time keys, as a line's subject: the offline phone where the transaction keys
+ * are on it (lib/companion.ts), else this browser (#109). */
+export function useKeyHolder(): { holder: string; its: string } {
+  const dev = useApp().adminDevice
+  return dev && txDeviceOf(dev) === 'phone' ? { holder: 'Your phone', its: 'Your phone’s' } : { holder: 'This browser', its: 'This browser’s' }
+}
+
+/** On a pending transaction's screen, before the member chooses an action: how many of the two
+ * one-time keys at its nonce are left (#124), in the screen's foot over its buttons. `wallet`: the
  * member's own Safe, "your wallet" in the line. */
 export function KeysLine(props: { keys: NonceKeys; nonce: number; wallet?: boolean }) {
   const n = props.nonce
+  const { holder, its } = useKeyHolder()
   if (props.keys.state === 'error')
     return (
       <p class="t-small t-muted" data-testid="nonce-keys-error">
-        This browser’s keys for nonce {n} can’t be read now, so it offers no replacement or cancel: {props.keys.error}
+        {its} keys for nonce {n} can’t be read now, so it offers no replacement or cancel: {props.keys.error}
       </p>
     )
   if (props.keys.state !== 'ready' || !props.keys.option) return null
@@ -72,17 +86,17 @@ export function KeysLine(props: { keys: NonceKeys; nonce: number; wallet?: boole
   if (left === null)
     return (
       <p class="t-small t-muted" data-testid="nonce-keys" data-left="">
-        Nonce {n} is outside this browser’s key tree for {props.wallet ? 'your wallet' : 'the Safe'}: it can’t sign there.
+        Nonce {n} is outside {its.toLowerCase()} key tree for {props.wallet ? 'your wallet' : 'the Safe'}: it can’t sign there.
       </p>
     )
   return (
     <p class="t-small" data-testid="nonce-keys" data-left={left}>
       <Term
-        tip={`This browser has ${keysWord(left)} left for nonce ${n}${left >= 2 ? '. Each new transaction it signs at this nonce (a confirmation, a replacement or a cancel) uses one.' : left === 1 ? ': it can sign one more transaction there, and no other after that.' : ': it can sign no other transaction there.'}`}
+        tip={`${holder} has ${keysWord(left)} left for nonce ${n}${left >= 2 ? '. Each new transaction it signs at this nonce (a confirmation, a replacement or a cancel) uses one.' : left === 1 ? ': it can sign one more transaction there, and no other after that.' : ': it can sign no other transaction there.'}`}
       >
-        {keysWord(left)} left
+        {TEXTS.yourKeys}
       </Term>{' '}
-      for nonce {n}
+      {TEXTS.keysLeft(n, left)}
     </p>
   )
 }

@@ -99,7 +99,7 @@ function Rows(props: { rows: Row[]; wallet: boolean; name?: (a: Address) => stri
   )
 }
 
-/** The typed data's domain and message, their values named. */
+/** The typed data's message and domain, their values named: what it says first, then who checks it. */
 export function TypedFields(props: { typed: Typed; safe: Address; wallet: boolean; name?: (a: Address) => string | undefined }) {
   const td = props.typed.data
   if (!td) return null
@@ -108,6 +108,10 @@ export function TypedFields(props: { typed: Typed; safe: Address; wallet: boolea
   return (
     <>
       <dl class="kv t-small" data-testid="typed-fields">
+        <Heading>
+          <strong>{TEXTS.message(props.typed.primaryType)}</strong>
+        </Heading>
+        <Rows rows={message} wallet={props.wallet} name={props.name} />
         {domain.length > 0 && (
           <>
             <Heading>
@@ -116,10 +120,6 @@ export function TypedFields(props: { typed: Typed; safe: Address; wallet: boolea
             <Rows rows={domain} wallet={props.wallet} name={props.name} />
           </>
         )}
-        <Heading>
-          <strong>{TEXTS.message(props.typed.primaryType)}</strong>
-        </Heading>
-        <Rows rows={message} wallet={props.wallet} name={props.name} />
       </dl>
       {cut(message) && (
         <p class="t-muted t-small" data-testid="typed-cut">
