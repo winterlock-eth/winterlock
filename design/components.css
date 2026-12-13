@@ -201,12 +201,14 @@
 
 /* Terms: a word in running text with its explanation in a tip, in place of an info icon. The
    label reads as text with a dotted underline, in the text's own colour; it is a button, so a
-   keyboard or a tap reaches it. The tip shows below it on hover and on focus, above it when there
-   is more room there, and the pointer can cross onto it. visuals/kit.js fixes the tip to the
-   viewport beside its label (.term--placed), moved left or right to stay whole, so a box that
-   scrolls or clips, such as a .table-wrap, never cuts it; it follows the label while anything
-   scrolls. It also hides the tip on Escape, and makes a tap show it and a tap elsewhere hide it.
-   Without the script the tip sits under its label.
+   keyboard or a tap reaches it. The tip shows below it on hover, on focus and while the term is
+   open (.term--open), above it when there is more room there, and the pointer can cross onto it.
+   visuals/kit.js fixes the tip to the viewport beside its label (.term--placed), moved left or
+   right to stay whole, so a box that scrolls or clips, such as a .table-wrap, never cuts it; it
+   follows the label while anything scrolls. The script also opens the term on a tap or click on
+   its label and closes it on the next one, on a tap or click elsewhere and on Escape; a closed
+   term is .is-dismissed, which hides the tip over hover and focus until the pointer or focus comes
+   back. Without the script the tip sits under its label.
    <span class="term"><button type="button" class="term__label" aria-describedby="term-ID">Label</button><span class="term__tip" role="tooltip" id="term-ID">Text</span></span>
    A tip with links: no role="tooltip" (a tooltip holds text only), and the links on one line at
    its end, in .term__links. The tip stays open while focus is inside it, so Tab goes from the
@@ -319,16 +321,16 @@
   margin: 0;
 }
 
-.term:is(:hover, :focus-within):not(.is-dismissed) .term__label {
+.term:is(:hover, :focus-within, .term--open):not(.is-dismissed) .term__label {
   text-decoration-style: solid;
 }
 
-.term:is(:hover, :focus-within):not(.is-dismissed) .term__tip {
+.term:is(:hover, :focus-within, .term--open):not(.is-dismissed) .term__tip {
   display: block;
 }
 
 /* A tip that reaches past the end of its stratum stays above the next one. */
-.stratum:has(.term:is(:hover, :focus-within)) {
+.stratum:has(.term:is(:hover, :focus-within, .term--open)) {
   z-index: 1;
 }
 
@@ -434,7 +436,7 @@
 /* Tips in a table: a header's tip asks the column's question and says what each answer means; a
    cell shows one answer, and its tip carries the detail (Terms, above, for the markup). A cell whose
    tip is open sits above the sticky cells around it. */
-.table :is(th, td):has(.term:is(:hover, :focus-within)) {
+.table :is(th, td):has(.term:is(:hover, :focus-within, .term--open)) {
   z-index: 3;
 }
 
