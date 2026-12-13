@@ -96,7 +96,8 @@
 }
 
 /* Strata: full-width flat bands of landscape colour. Horizontal layers make the structure.
-   Add one of .stratum--snow, --dusk, --sky or --conifer (tokens.css sets its inks). */
+   Add one of .stratum--snow, --dusk, --sky, --conifer or --night (tokens.css sets its inks). Night
+   is the extension's ground, every screen of it (13 Dec); the website stays light. */
 .stratum {
   position: relative;
   padding-block: var(--space-10);
@@ -163,7 +164,8 @@
 }
 
 .stratum--sky.stratum--grain::before,
-.stratum--conifer.stratum--grain::before {
+.stratum--conifer.stratum--grain::before,
+.stratum--night.stratum--grain::before {
   opacity: var(--grain-opacity-dark);
 }
 
@@ -188,6 +190,11 @@
 
 .note--danger {
   border-inline-start-color: var(--state-danger);
+}
+
+/* On night (13 Dec) the danger bar is the night's red: --state-danger is 2.6:1 there. */
+.stratum--night .note--danger {
+  border-inline-start-color: var(--state-danger-night);
 }
 
 .note__title {
@@ -287,6 +294,17 @@
   text-decoration: underline;
   text-decoration-thickness: var(--rule-w);
   text-underline-offset: var(--underline-offset);
+}
+
+/* On night (13 Dec) the tip is no white box: the ground it stands on, inside the field's edge
+   (4.7:1), in the main ink. */
+.stratum--night .term__tip {
+  background: var(--surface);
+  color: var(--text-main);
+}
+
+.stratum--night .term__tip a {
+  color: var(--text-main);
 }
 
 /* A bridge over the gap, so the pointer can cross from the label onto the tip. */
@@ -1271,7 +1289,8 @@
 
 /* =============================================================================================
    4. Input fields: label above, a hint, an error; a white field with a 1.5 px rule; mono for
-   addresses (.input--mono). Mark an invalid field with aria-invalid="true" and point
+   addresses (.input--mono). On night (13 Dec) the field is the night lifted by its own text
+   colour, never a white box. Mark an invalid field with aria-invalid="true" and point
    aria-describedby at its hint and error. Radio choices (.choice) for one of a few options.
    ============================================================================================= */
 
@@ -1353,6 +1372,31 @@ textarea.input {
   resize: vertical;
 }
 
+/* A field on night: filled with --tint-surface (#1D2232 on night), its text in the main ink. In
+   focus its edge takes the focus ring's colour, as --state-violet would be fainter there (3.3:1)
+   than the edge at rest (4.7:1); invalid, the light red of the night's danger text. */
+.stratum--night .input {
+  background-color: var(--tint-surface);
+  color: var(--text-main);
+}
+
+.stratum--night .input::placeholder {
+  color: var(--text-muted);
+}
+
+.stratum--night .input:is(:focus, .is-focus) {
+  border-color: var(--focus-ring);
+}
+
+.stratum--night .input[aria-invalid="true"] {
+  border-color: var(--text-danger);
+}
+
+.stratum--night .input:disabled {
+  background-color: transparent;
+  color: var(--text-muted);
+}
+
 /* A native select: its own chevron (--ink-muted, the one colour written outside tokens.css,
    because a data URI can't read a token) a step in from the right edge, and room on the right so
    the text stops before it. 44 px tall like every input, with the same focus ring. */
@@ -1370,6 +1414,12 @@ select.input {
 select.input:focus {
   outline: var(--focus-w) solid var(--focus-ring);
   outline-offset: var(--focus-offset);
+}
+
+/* On night the chevron is --ink-muted-night's value, #9999A5 (6.2:1), written here for the same
+   reason. */
+.stratum--night select.input {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%239999A5' stroke-width='1.5'/%3E%3C/svg%3E");
 }
 
 /* The address check form: label, hint, then the input and its button in one row that wraps
@@ -1511,6 +1561,11 @@ select.input:focus {
 
 .state-mark--danger .state-mark__bar {
   background: var(--state-danger);
+}
+
+/* On night (13 Dec) the bar is the night's red. */
+.stratum--night .state-mark--danger .state-mark__bar {
+  background: var(--state-danger-night);
 }
 
 /* The glyph takes the word's colour. */
@@ -1673,6 +1728,13 @@ select.input:focus {
   transform: translateY(42%) scaleY(0.16) skewX(0deg);
   transition-duration: var(--duration-flat);
   animation: none;
+}
+
+/* On night (13 Dec) a red band is the night's red, 3.5:1 where --state-danger is 2.6:1. */
+.stratum--night .band[data-state="danger"],
+.stratum--night .bands--failed > .band,
+.stratum--night .bands--failed > .band[data-state] {
+  background-color: var(--state-danger-night);
 }
 
 /* V-39 filling. */
@@ -2023,7 +2085,10 @@ select.input:focus {
    meta, compact trailing actions, and an optional flat amber alert strip (.screen-bar__alert)
    when a site request is waiting. The bar may stand on sky (12 Dec): add the context class alone,
    <div class="screen-bar screen-bar--sticky stratum--sky">, and what stands in it takes sky's
-   inks; the screen under it stays on snow.
+   inks; the screen under it stays on snow. In the extension it stands on night (13 Dec), as every
+   screen does, with the night's grain and no rule under it, so at rest the bar and the screen are
+   one ground with no seam; the sticky bar keeps its ground, so what scrolls goes under it:
+   <div class="screen-bar screen-bar--sticky stratum--night stratum--grain">
    ============================================================================================= */
 
 .screen-bar {
@@ -2043,6 +2108,14 @@ select.input:focus {
 
 .screen-bar--error {
   border-bottom-color: var(--state-danger);
+}
+
+.screen-bar.stratum--night {
+  border-bottom-color: transparent;
+}
+
+.screen-bar--error.stratum--night {
+  border-bottom-color: var(--state-danger-night);
 }
 
 .screen-bar__row {
@@ -2352,6 +2425,10 @@ select.input:focus {
 .list-row--error {
   padding-inline-start: var(--space-3);
   border-inline-start: var(--rule-w-strong) solid var(--state-danger);
+}
+
+.stratum--night .list-row--error {
+  border-inline-start-color: var(--state-danger-night);
 }
 
 .list-row__main {
@@ -2769,6 +2846,10 @@ select.input:focus {
   color: var(--text-danger);
 }
 
+.stratum--night .qr-frame--error .qr-frame__stage {
+  border-color: var(--state-danger-night);
+}
+
 .qr-frame--empty .qr-frame__stage {
   background: var(--tint-surface);
   border-style: dashed;
@@ -2893,6 +2974,10 @@ select.input:focus {
   border-color: var(--state-danger);
 }
 
+.stratum--night .sign-msg--error .sign-msg__body {
+  border-color: var(--state-danger-night);
+}
+
 .sign-msg--error .sign-msg__status {
   color: var(--text-danger);
   font-weight: var(--weight-semibold);
@@ -2948,6 +3033,10 @@ select.input:focus {
 
 .board-bar--error {
   border-top-color: var(--state-danger);
+}
+
+.stratum--night .board-bar--error {
+  border-top-color: var(--state-danger-night);
 }
 
 .board-bar--disabled .board-bar__live {
@@ -4120,12 +4209,18 @@ select.input:focus {
    the room left, so it rests at the panel's foot, not under the buttons in the middle; on a long
    one it sticks there while the body scrolls. For that, the body is a column that fills the
    panel at least (the extension's .screen and .body, app/src/styles.css).
-   <div class="screen-foot stratum--conifer">
+   On night (13 Dec), as every screen of the extension now is, the foot is night too, conifer's
+   last call and the setup screen's step bar alike: the night and its grain, ruled above in the
+   night's rule, so amber never sits on conifer. The sticky foot keeps its ground, so what scrolls
+   goes under it.
+   <div class="screen-foot stratum--night stratum--grain">
      <button class="btn btn--primary" type="button">Sign and send</button>
      <button class="btn btn--secondary" type="button">Reject</button>
      <div class="step-bar">…</div>
    </div>
-   A setup screen's: <div class="screen-foot"><div class="step-bar">…</div></div>
+   A setup screen's: <div class="screen-foot stratum--night stratum--grain"><div class="step-bar">…</div></div>
+   On the light ground, as before: <div class="screen-foot stratum--conifer">, and a setup
+   screen's <div class="screen-foot"> on snow.
    ============================================================================================= */
 
 .screen-foot {
@@ -4777,6 +4872,12 @@ select.input:focus {
   background: var(--state-amber);
 }
 
+/* Off on night (13 Dec): the track filled from night as a field is, not white; its thumb in the
+   muted ink, 5.7:1 on it. */
+.stratum--night .switch__input:not(:checked) {
+  background: var(--tint-surface);
+}
+
 .switch__input:checked::before {
   background: var(--state-amber-ink);
   transform: translateX(calc(var(--target) - var(--space-4) - 2 * var(--space-1)));
@@ -5145,9 +5246,10 @@ select.input:focus {
      next   plain and quiet: filled with the stratum's rule colour (--rule), no mark.
    Lightness (CIE L*), on snow (95): done 73 with its check 15, now's outline 38 around 95, next 81.
    On conifer (22), a signing screen's foot: done 73 with its check 15, now's outline 86 around
-   22, next 36. So done is the mid-tone with a dark mark, now the strongest edge with the ground
-   inside, next a step off the ground. Next is as quiet as a divider (1.5:1 on snow, 1.6:1 on
-   conifer) and amber on snow is 1.9:1: the check, the outline and the count carry the meaning, as
+   22, next 36. On night (9), every foot in the extension (13 Dec): done 73 with its check 15,
+   now's outline 86 around 9, next 23. So done is the mid-tone with a dark mark, now the strongest
+   edge with the ground inside, next a step off the ground. Next is as quiet as a divider (1.5:1
+   on snow and on night, 1.6:1 on conifer) and amber on snow is 1.9:1: the check, the outline and the count carry the meaning, as
    the words beside the signer bands do. No step's title shows: the screen's own heading names
    the step. Every step's name is in the list for screen readers, after "Done:" or "Next:" in
    .sr-only words, so no step's state rests on colour alone, and the count is read too ("Step 2 of
