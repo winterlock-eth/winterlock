@@ -328,10 +328,11 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
   const w = checkWords(result, { you: props.you })
   const replace = w.way?.replace
   const raise = w.way?.raise
+  // one inline run, so the words wrap as a sentence inside a button rather than as three flex items
   const replaceWords = replace?.key ? (
-    <>
+    <span>
       {TEXTS.replaceOne.before} <ShortAddr value={replace.key} /> {TEXTS.replaceOne.after}
-    </>
+    </span>
   ) : (
     replace?.text
   )
