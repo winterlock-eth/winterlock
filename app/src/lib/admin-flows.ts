@@ -30,7 +30,8 @@ import {
   keptCheck,
   listingHash,
   nextNonce,
-  queuedCancel,
+  type QueueItem,
+  queuedCancellations,
   refusePaymentToOwner,
   safeTxHash,
 } from './flows'
@@ -406,22 +407,47 @@ export function cancelSignable(ctx: Ctx, safe: Address, terms: () => Promise<Rel
   }
 }
 
-/**
- * Rejects the transactions at `nonce` with a cancel there (as flows.ts's reject does): another
- * owner's cancel that a queue holds is confirmed, if this browser would sign its refund; otherwise
- * a cancel that pays the relayer is proposed.
- */
-export async function adminReject(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, nonce: number, step: Step): Promise<Rejected> {
+export interface CancelPlan {
+  hash: Hex
+  tx: SafeTx
+  options: QueueItem[]
+  /** Only a newly quoted proposal has a formatted maximum refund. */
+  most?: string
+}
+
+async function cancelChoices(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, nonce: number) {
   const ctx = await ctxFor(env.db, chainId)
-  const existing = await queuedCancel(env, chainId, safe, nonce, cancelSignable(ctx, safe, async () => (await relayerOf(env)).terms))
-  if (existing) {
-    const r = await adminConfirm(env, dev, chainId, safe, existing, step)
-    return { hash: existing, nonce, slot: r.slot ?? 0, note: r.note, confirmed: true }
-  }
+  const signable = cancelSignable(ctx, safe, async () => (await relayerOf(env)).terms)
+  return queuedCancellations(env, chainId, safe, nonce, signable, dev)
+}
+
+/** Fix the complete transaction, including all refund fields, before the hold to sign. */
+export async function reviewCancel(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, nonce: number, step: Step): Promise<CancelPlan> {
+  step('Checking which cancels already have signatures')
+  const { hash, options } = await cancelChoices(env, dev, chainId, safe, nonce)
+  if (hash) return { hash, tx: options.find(o => o.hash.toLowerCase() === hash)!.tx, options }
   step('Asking the relayer for its refund of the cancel')
   const q = await adminQuote(env, chainId, safe, { to: getAddress(safe), value: 0n, data: '0x', operation: 0 }, nonce)
-  const p = await adminProposeTx(env, dev, chainId, safe, q.tx, step)
-  return { ...p, refund: `It pays the relayer at most ${q.most} if it is executed.`, confirmed: false }
+  return { hash: q.quote.safeTxHash, tx: q.tx, options, most: q.most }
+}
+
+export async function adminReject(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, nonce: number, step: Step, reviewed?: CancelPlan): Promise<Rejected> {
+  const plan = reviewed ?? await reviewCancel(env, dev, chainId, safe, nonce, step)
+  const { hash, tx } = plan
+  if (tx.nonce !== BigInt(nonce) || !isQueueCancel(safe, tx) || (await safeTxHash(env.core, chainId, safe, tx)).toLowerCase() !== hash.toLowerCase())
+    throw new Refused('The cancellation changed. Review it again before signing.')
+  // Never substitute a different hash, even if a better backed proposal arrived during review.
+  const current = (await cancelChoices(env, dev, chainId, safe, nonce)).hash
+  if (current ? current.toLowerCase() !== hash.toLowerCase() : !plan.most)
+    throw new Refused('The queued cancellation changed. Review the fee and hash again before signing.')
+  if (current) {
+    const r = await adminConfirm(env, dev, chainId, safe, hash, step)
+    return { hash, nonce, slot: r.slot ?? 0, note: r.note, confirmed: true }
+  }
+  const ctx = await ctxFor(env.db, chainId)
+  await refuseTakeover(ctx, safe, tx, 'queue', async () => (await relayerOf(env)).terms)
+  const p = await adminProposeTx(env, dev, chainId, safe, tx, step)
+  return { ...p, refund: `It pays the relayer at most ${plan.most} if it is executed.`, confirmed: false }
 }
 
 // --- through the relayer ---

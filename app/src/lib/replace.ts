@@ -29,7 +29,7 @@ import { relayerTerms, relayerUrl } from './relayer'
 import { refuseTakeover } from './takeover'
 import { ctxFor, safeState } from './chain'
 import { type AdminDeviceRecord, type Hex, type TreeRecord, type UseRecord, txDeviceOf, usesOf } from './db'
-import { type Quoted, type Sent, adminProposeTx, adminQuote, adminReject, adminSendTx, adminTree, transferCall } from './admin-flows'
+import { type CancelPlan, type Quoted, type Sent, adminProposeTx, adminQuote, adminReject, adminSendTx, adminTree, transferCall } from './admin-flows'
 import { type Env, type Proposed, type Rejected, type Step, type Transfer, queue } from './flows'
 import { backupAt, type Backup, reserved, type ReplacementOverride } from './reserve'
 import { Refused } from './keylog'
@@ -195,10 +195,10 @@ export async function sendAt(env: Env, dev: AdminDeviceRecord, chainId: number, 
 
 /** Cancels the transactions pending at `nonce` (adminReject: the queue's cancel shape, confirmed
  * if a queue holds one, else proposed), once the choice and keys are as shown. */
-export async function cancelAt(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, nonce: number, shown: number, step: Step): Promise<Rejected> {
+export async function cancelAt(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, nonce: number, shown: number, step: Step, reviewed: CancelPlan): Promise<Rejected> {
   step('Checking the one-time keys for this nonce')
   recheck(await nonceChoices(env, dev, chainId, safe), nonce, shown, 'cancel')
-  return adminReject(env, dev, chainId, safe, nonce, step)
+  return adminReject(env, dev, chainId, safe, nonce, step, reviewed)
 }
 
 /** A failed queue write can leave one local use with nothing to open or

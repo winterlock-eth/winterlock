@@ -18,13 +18,13 @@ import { TokenList } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
-import type { Away } from '../lib/queues'
+import { type Away, isQueueCancel } from '../lib/queues'
 import { ERC20_ABI, fmtBalance, tokensOf } from '../lib/safe'
 import { Addr, Chevron, ErrorLine, Glyph, Panel, Progress, RoundAction, Screen, Term, go, useAction } from '../ui'
 import { amountAttrs, roundUnits } from '../lib/amounts'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
-import { type ListedCounts, countingAt, hideable, listedCounts, listedHash, splitHidden } from '../lib/queue-view'
+import { type ListedCounts, countingAt, splitCancelApprovals, hideable, listedCounts, listedHash, splitHidden } from '../lib/queue-view'
 import { hiddenHashes, hideEntry, unhideEntry } from '../lib/queue-hidden'
 import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSafeService, useTokens } from './safe-shared'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
@@ -261,7 +261,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
             {listed?.map((it, i) => (
               <Fragment key={it.hash}>
                 {/* the entries at one nonce compete: said once, before the first of them (#75) */}
-                {state && items && (i === 0 || listed[i - 1].tx.nonce !== it.tx.nonce) && <Competing n={countingAt(state.nonce, items, Number(it.tx.nonce)).length} nonce={Number(it.tx.nonce)} />}
+                {state && items && (i === 0 || listed[i - 1].tx.nonce !== it.tx.nonce) && <Competing split={splitCancelApprovals(props.safe, items, it.tx.nonce)} n={countingAt(state.nonce, items, Number(it.tx.nonce)).length} nonce={Number(it.tx.nonce)} />}
                 <li class="entry">
                   <a class="list-row list-row--link" href={`#${here}/tx/${it.hashOk ? it.hash : it.service.safeTxHash}`} data-testid="queue-item" data-hash={it.hash}>
                     <span class="list-row__main">
@@ -272,6 +272,9 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
                         <Describe d={it.decoding.decoded} tokens={tokens} safe={props.safe} />
                       ) : (
                         <HashDiffers valid={state && items ? countingAt(state.nonce, items, Number(it.tx.nonce)).length : 0} />
+                      )}
+                      {it.hashOk && isQueueCancel(props.safe, it.tx) && (
+                        <span class="list-row__meta mono" style={{ overflowWrap: 'anywhere' }}>{it.hash}</span>
                       )}
                       {it.hashOk && <FieldsDiffer other={it.service.otherFields} />}
                       <span class="list-row__meta" data-testid="queue-count" data-valid={it.confirmations}>
@@ -509,11 +512,13 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
 const testnet = (name: string) => /sepolia/i.test(name)
 
 /** The line before the queue's entries at a nonce where more than one counts (#75). */
-function Competing(props: { n: number; nonce: number }) {
+function Competing(props: { n: number; nonce: number; split: boolean }) {
   if (props.n < 2) return null
   return (
     <li class="list-row" data-testid="queue-competing" data-nonce={props.nonce} data-n={props.n}>
-      <span class="t-small t-muted">{TEXTS.competing(props.n, props.nonce)}</span>
+      <span class="t-small t-muted">{TEXTS.competing(props.n, props.nonce)}
+        {props.split && ' Cancels have different fee details. Each needs enough signatures on its own hash.'}
+      </span>
     </li>
   )
 }

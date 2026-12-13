@@ -10,7 +10,7 @@
 
 import { type Hex, decodeFunctionData, getAddress, hexToBytes, parseAbi, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { adminSafeView, adminConfirm, adminProposeTx, adminReject, quoteTransfer } from '../src/lib/admin-flows'
+import { adminSafeView, adminConfirm, adminProposeTx, adminReject, reviewCancel, quoteTransfer } from '../src/lib/admin-flows'
 import { putSetting, putTree } from '../src/lib/db'
 import { collect } from '../src/lib/flows'
 import { Refused } from '../src/lib/keylog'
@@ -305,6 +305,38 @@ describe('adminProposeTx', () => {
 })
 
 describe('adminReject', () => {
+  it('joins one full refund hash in a mixed 2-of-2 Safe with two conflicting fee quotes', async () => {
+    const w = await adminWorld({ others: 1, threshold: 2 })
+    await adminProposeTx(w.env, w.dev, w.chain.id, w.address, transfer(5n), w.step)
+    const refund = (gasPrice: bigint) => safeTx({ to: w.address, nonce: 5n, gasPrice, baseGas: 50_000n, refundReceiver: w.relayer.feeAccount })
+    const a = await w.propose(w.others[0], refund(1n))
+    const b = await w.propose(w.others[0], refund(2n), w.service)
+    const args = [w.env, w.dev, w.chain.id, w.address, 5, w.step] as const
+    const plan = await reviewCancel(...args)
+    const [chosen, other] = [a, b].sort()
+    expect(plan.options.map(o => o.hash).sort()).toEqual([chosen, other])
+    expect(plan.hash).toBe(chosen)
+    expect(await adminReject(...args, plan)).toMatchObject({ hash: chosen, slot: 1, confirmed: true })
+    expect((await collect(w.env, w.chain.id, w.address, chosen)).sigs).toHaveLength(2)
+    expect((await collect(w.env, w.chain.id, w.address, other)).sigs).toHaveLength(1)
+    const again = await reviewCancel(...args)
+    expect(again.options.find(o => o.mine)?.hash).toBe(chosen)
+    expect((await adminReject(...args, again)).hash).toBe(chosen)
+    await expect(adminConfirm(w.env, w.dev, w.chain.id, w.address, other, w.step)).rejects.toThrow()
+    expect(w.relayer.quotes).toEqual([])
+    expect(await w.uses()).toHaveLength(2)
+  })
+
+  it('requires a new review if another owner proposes a different cancel during review', async () => {
+    const w = await adminWorld()
+    const args = [w.env, w.dev, w.chain.id, w.address, 5, w.step] as const
+    const plan = await reviewCancel(...args)
+    await w.propose(w.others[0], cancelTx(w.address, 5n))
+    await expect(adminReject(...args, plan)).rejects.toThrow(/queued cancellation changed/)
+    expect(await w.uses()).toHaveLength(0)
+    expect(w.relayer.quotes).toHaveLength(1)
+  })
+
   it('a queued cancel whose refund this browser wouldn’t sign is left; the member’s own, paying the relayer, is proposed', async () => {
     const w = await adminWorld({ others: 2 })
     const [, bob] = w.others

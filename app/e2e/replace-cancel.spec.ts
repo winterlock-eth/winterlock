@@ -345,9 +345,11 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     await expect(tid(b, 'confirm')).toHaveCount(0)
     await expect(tid(b, 'keys-notice')).toHaveAttribute('data-left', '2')
     await expect(tid(b, 'keys-notice')).toContainText('Signing this uses one and leaves one.')
+    const reviewedHash = await tid(b, 'cancel-review').locator('code').innerText()
     await tid(b, 'reject-sign').click()
     await expect(tid(b, 'rejected')).toContainText('Proposed a cancel at nonce 0, signed with your first one-time key', { timeout: 120_000 })
     const hc = (await tid(b, 'rejected').getAttribute('data-hash')) as Hex
+    expect(hc.toLowerCase()).toBe(reviewedHash.toLowerCase())
     await expect(tid(b, 'nonce-keys')).toHaveAttribute('data-left', '1', { timeout: 60_000 })
 
     // A competing confirmation cannot consume B’s reserve.
