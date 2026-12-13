@@ -17,7 +17,7 @@ import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import type { Away } from '../lib/queues'
 import { ERC20_ABI, fmtBalance, tokensOf } from '../lib/safe'
-import { Addr, Chevron, ErrorLine, Glyph, Panel, Progress, RoundAction, Screen, ShortAddr, Term, go, useAction } from '../ui'
+import { Addr, Chevron, ErrorLine, Glyph, Panel, Progress, RoundAction, Screen, Term, go, useAction } from '../ui'
 import { amountAttrs, roundUnits } from '../lib/amounts'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
@@ -316,16 +316,6 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
   return (
     <Screen title={safeName(wallet, props.safe)} testid="safe" switcher>
       <section class="poster" aria-label="Balance">
-        {/* a team Safe's name holds its short address already; the wallet's follows its name */}
-        <p class="poster__account">
-          <span class="poster__name">{safeName(wallet, props.safe)}</span>
-          {wallet && (
-            <>
-              {' '}
-              <ShortAddr value={props.safe} />
-            </>
-          )}
-        </p>
         {aview ? <PosterFigure wei={aview.balance} /> : !loadError && <p class="poster__loading">Reading…</p>}
         <p class="poster__sub">{testnet(c.name) ? <Term tip={TEXTS.testnet}>{c.name}</Term> : c.name}</p>
       </section>
