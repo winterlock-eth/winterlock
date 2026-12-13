@@ -133,8 +133,9 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
  * is the last line of the body's ScreenFoot, or, on a screen without one, the screen's own foot,
  * the step bar alone. `switcher`: the
  * switcher takes the title's place in the bar, as on the home; the title is still there for screen
- * readers. `data`: data-* attributes for the screen's element, as tests read them. */
-export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; steps?: StepSpec | null; data?: Record<string, string> }) {
+ * readers. `menu`: the bar's menu's first section, the account's (an account's home only). `data`:
+ * data-* attributes for the screen's element, as tests read them. */
+export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
   const extra = useContext(HeaderExtra)
   const alerts = useContext(HeaderAlerts)
   const inBar = !!props.switcher && !!extra
@@ -167,7 +168,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
               <h1 class="screen-bar__title">{props.title}</h1>
             </div>
           )}
-          <BarMenu />
+          <BarMenu section={props.menu} />
         </header>
         {alerts}
         {!inBar && extra}
@@ -186,8 +187,29 @@ export function Screen(props: { title: string; back?: string; children: Componen
   )
 }
 
-/** The screen bar's menu's words, in one place for the wording read. */
-export const BAR_TEXTS = { menu: 'Menu', settings: 'Settings', lock: 'Lock now', feedback: 'Feedback' }
+/** The screen bar's menu's words, in one place for the wording read: the app's actions, then the
+ * account's section on its home (homeSection). */
+export const BAR_TEXTS = {
+  menu: 'Menu',
+  settings: 'Settings',
+  lock: 'Lock now',
+  feedback: 'Feedback',
+  thisSafe: 'This Safe',
+  thisWallet: 'This wallet',
+  owners: 'Signers and threshold',
+  details: 'Details',
+  safeApp: 'Open in Safe’s app',
+  signer: 'Your Winterlock signer and keys',
+}
+
+/** The account's section of the bar's menu on its home, its label and its actions in order: a team
+ * Safe's, "This Safe", Signers and threshold where the member's Winterlock signer is one of its
+ * signers, Details, and Safe's app where `safeApp` (a network it serves, the Safe created); the
+ * member's own wallet's, "This wallet", their signer and keys alone. */
+export function homeSection(p: { wallet: boolean; member: boolean; safeApp: boolean }): { label: string; actions: ('owners' | 'details' | 'safe-app' | 'signer')[] } {
+  if (p.wallet) return { label: BAR_TEXTS.thisWallet, actions: ['signer'] }
+  return { label: BAR_TEXTS.thisSafe, actions: [...(p.member ? (['owners'] as const) : []), 'details', ...(p.safeApp ? (['safe-app'] as const) : [])] }
+}
 
 /** What the screen bar's menu holds, in order: Settings and, while there is a key to lock, Lock now
  * (what Settings' "Lock now" does), but not over a site's request, which decides for one Safe as the
@@ -198,8 +220,9 @@ export function barActions(p: { unlocked: boolean; request: boolean }): ('settin
 }
 
 /** The screen bar's menu, at the bar's right on every screen (design/components.css, "Menus"):
- * Settings, Lock now and Feedback, which keeps its dialog. */
-function BarMenu() {
+ * on an account's home its `section` first, then Settings, Lock now and Feedback, which keeps its
+ * dialog. */
+function BarMenu(props: { section?: MenuSection }) {
   const db = useContext(ScreenDb)
   const [open, setOpen] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -211,32 +234,42 @@ function BarMenu() {
   const shown = barActions({ unlocked: !!db && vaultView(db).status === 'unlocked', request: location.hash === '#/dapp' })
   return (
     <span class="menu-anchor">
-      <Menu label={BAR_TEXTS.menu} icon="nav-menu" open={open} onOpen={setOpen} actions={shown.map((k) => actions[k])} testid="bar-menu" buttonTestid="bar-menu-button" />
+      <Menu label={BAR_TEXTS.menu} icon="nav-menu" open={open} onOpen={setOpen} section={props.section} actions={shown.map((k) => actions[k])} testid="bar-menu" buttonTestid="bar-menu-button" />
       <FeedbackDialog dialog={dialog} />
     </span>
   )
 }
 
 /** An action of a menu (Menu): a link, `href` (`external`: in a new tab, with no referrer and no
- * opener; `current`: the screen shown), or a button, `run`. Chosen, the menu closes and focus goes
- * back to its button, unless the action `moves` it on (as Rename, to its field). */
+ * opener; `arrow`: " ↗" after its words, for the eye only; `current`: the screen shown), or a
+ * button, `run`. Chosen, the menu closes and focus goes back to its button, unless the action
+ * `moves` it on (as Rename, to its field). */
 export interface MenuAction {
   label: string
   href?: string
   external?: boolean
+  arrow?: boolean
   current?: boolean
   run?: () => void
   moves?: boolean
   testid?: string
 }
 
+/** A section of a menu, above its other actions and ruled off from them: a group named by its
+ * label, which shows over its actions and isn't read twice (design/components.css, "Menus"). */
+export interface MenuSection {
+  label: string
+  actions: MenuAction[]
+}
+
 /** A menu that opens from its button (design/components.css, "Menus"): the button names it and says
  * whether it is open; open, focus is on its first action, the arrow keys, Home and End move it round
  * them, and Escape, Tab, a tap outside or a choice close it, focus back on the button but for Tab.
  * It follows its button in the page, so focus keeps its order. `head`: what stands above the
- * actions and is none of them (a Safe's whole address); `inline`: it opens in place under its row
- * rather than hanging from its button. */
-export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open: boolean; onOpen: (open: boolean) => void; actions: MenuAction[]; head?: ComponentChildren; inline?: boolean; testid?: string; buttonTestid?: string; data?: Record<string, string> }) {
+ * actions and is none of them (a Safe's whole address); `section`: actions in a group of their own
+ * before the others, the menu then as wide as its longest action; `inline`: it opens in place under
+ * its row rather than hanging from its button. */
+export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open: boolean; onOpen: (open: boolean) => void; actions: MenuAction[]; section?: MenuSection; head?: ComponentChildren; inline?: boolean; testid?: string; buttonTestid?: string; data?: Record<string, string> }) {
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -278,6 +311,21 @@ export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open
     a.run?.()
   }
   const data = Object.fromEntries(Object.entries(props.data ?? {}).map(([k, v]) => [`data-${k}`, v]))
+  const item = (a: MenuAction) => (
+    <li role="none" key={a.label}>
+      {a.href ? (
+        <a class="menu__item" role="menuitem" tabIndex={-1} href={a.href} target={a.external ? '_blank' : undefined} rel={a.external ? 'noreferrer noopener' : undefined} aria-current={a.current ? 'page' : undefined} data-testid={a.testid} onClick={() => choose(a)}>
+          {a.label}
+          {a.arrow && <span aria-hidden="true"> ↗</span>}
+        </a>
+      ) : (
+        <button type="button" class="menu__item" role="menuitem" tabIndex={-1} data-testid={a.testid} onClick={() => choose(a)}>
+          {a.label}
+        </button>
+      )}
+    </li>
+  )
+  const section = props.section?.actions.length ? props.section : null
   return (
     <>
       <button
@@ -307,22 +355,23 @@ export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open
         </svg>
       </button>
       {props.open && (
-        <div ref={box} class={props.inline ? 'menu menu--inline' : 'menu'} data-testid={props.testid} onKeyDown={keys}>
+        <div ref={box} class={props.inline ? 'menu menu--inline' : section ? 'menu menu--wide' : 'menu'} data-testid={props.testid} onKeyDown={keys}>
           {props.head && <div class="menu__head">{props.head}</div>}
           <ul class="menu__list" role="menu" id={id} aria-label={props.label}>
-            {props.actions.map((a) => (
-              <li role="none" key={a.label}>
-                {a.href ? (
-                  <a class="menu__item" role="menuitem" tabIndex={-1} href={a.href} target={a.external ? '_blank' : undefined} rel={a.external ? 'noreferrer noopener' : undefined} aria-current={a.current ? 'page' : undefined} data-testid={a.testid} onClick={() => choose(a)}>
-                    {a.label}
-                  </a>
-                ) : (
-                  <button type="button" class="menu__item" role="menuitem" tabIndex={-1} data-testid={a.testid} onClick={() => choose(a)}>
-                    {a.label}
-                  </button>
-                )}
-              </li>
-            ))}
+            {section && (
+              <>
+                <li role="none">
+                  <ul class="menu__group" role="group" aria-label={section.label} data-testid="menu-section" data-label={section.label}>
+                    <li role="presentation" class="menu__label" aria-hidden="true">
+                      {section.label}
+                    </li>
+                    {section.actions.map(item)}
+                  </ul>
+                </li>
+                <li role="separator" class="menu__rule" />
+              </>
+            )}
+            {props.actions.map(item)}
           </ul>
         </div>
       )}

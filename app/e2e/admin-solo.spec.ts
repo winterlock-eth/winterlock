@@ -254,10 +254,9 @@ test.describe('AdminOwner: a Safe of one’s own where setups are free', () => {
     await expect(tid(page, 'safe-balance')).toHaveAttribute('data-wei', '0')
     await expect(tid(page, 'safe-balance').getByTestId('held-usdc')).toHaveAttribute('data-value', '10000000')
     expect(await usdcOf(safe)).toBe(10_000_000n)
-    // the wallet's screen: address, balances and Send first; version, nonce, settings and key tree
-    // under Details; no empty "Waiting for signatures"
+    // the wallet's screen: balances and Send first; address, version, nonce, settings and key tree
+    // on its Details screen, which its menu doesn't list; no empty "Waiting for signatures"
     await expect(tid(page, 'new-transfer')).toBeEnabled()
-    await expect(tid(page, 'wallet-details')).toBeVisible()
     await expect(tid(page, 'safe-state')).toBeHidden()
     await expect(tid(page, 'tree-state')).toHaveAttribute('data-left', '512', { timeout: 30_000 })
     await expect(tid(page, 'tree-state')).toBeHidden()
@@ -265,10 +264,12 @@ test.describe('AdminOwner: a Safe of one’s own where setups are free', () => {
     await expect(tid(page, 'safe-settings')).toBeHidden()
     await expect(tid(page, 'queue')).toHaveCount(0)
     await snap(page, 'free-2-created')
-    await tid(page, 'wallet-details').locator('summary').click()
+    await page.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/details`)
+    await expect(tid(page, 'wallet-details')).toBeVisible()
     await expect(tid(page, 'safe-state')).toBeVisible()
     await expect(tid(page, 'tree-state')).toBeVisible()
     await snap(page, 'free-2-created-details')
+    await page.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}`)
 
     // the first transfer: USDC out, the relayer paid in USDC, nothing owed for the setup
     const bob = await usdcOf(BOB)

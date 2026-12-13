@@ -1,7 +1,7 @@
-// The switcher's pieces (lib/account-menu.ts) and the screen bar's menu (ui.tsx, barActions): the
-// account's two lines on each network, a team Safe as "Safe: Name" on the toggle and its cut, the
-// three Safes used last and "Show all", hiding a Safe and showing it again, renaming it, and what
-// each menu holds, in order.
+// The switcher's pieces (lib/account-menu.ts) and the screen bar's menu (ui.tsx, barActions and
+// homeSection): the account's two lines on each network, a team Safe as "Safe: Name" on the toggle
+// and its cut, the three Safes used last and "Show all", hiding a Safe and showing it again,
+// renaming it, and what each menu holds, in order: on an account's home its section first.
 
 import { readFileSync } from 'node:fs'
 import { getAddress } from 'viem'
@@ -12,7 +12,7 @@ import { CHAINS } from '../src/lib/chains'
 import { chooseSafe } from '../src/lib/current'
 import { soloSafe } from '../src/lib/solo'
 import { Who } from '../src/screens/switcher'
-import { BAR_TEXTS, barActions } from '../src/ui'
+import { BAR_TEXTS, barActions, homeSection } from '../src/ui'
 import { freshDb, randAddress } from './helpers'
 
 const SEPOLIA = 11155111
@@ -219,6 +219,24 @@ describe('the menus', () => {
     expect(words({ unlocked: false, request: false })).toEqual(['Settings', 'Feedback'])
     expect(words({ unlocked: true, request: true })).toEqual(['Feedback'])
     expect(BAR_TEXTS.menu).toBe('Menu')
+  })
+
+  it('on a team Safe’s home, “This Safe” first: Signers and threshold, Details, Open in Safe’s app', () => {
+    const words = (p: Parameters<typeof homeSection>[0]) => {
+      const s = homeSection(p)
+      return [s.label, s.actions.map((k) => BAR_TEXTS[({ owners: 'owners', details: 'details', 'safe-app': 'safeApp', signer: 'signer' } as const)[k]])]
+    }
+    expect(words({ wallet: false, member: true, safeApp: true })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Open in Safe’s app']])
+    // a network Safe's app doesn't serve: no link to it
+    expect(words({ wallet: false, member: true, safeApp: false })).toEqual(['This Safe', ['Signers and threshold', 'Details']])
+    // the member's Winterlock signer not one of its signers yet: nothing to change there
+    expect(words({ wallet: false, member: false, safeApp: true })).toEqual(['This Safe', ['Details', 'Open in Safe’s app']])
+  })
+
+  it('on the wallet’s home, “This wallet”: Your Winterlock signer and keys alone, no link to Safe’s app', () => {
+    for (const safeApp of [true, false])
+      for (const member of [true, false]) expect(homeSection({ wallet: true, member, safeApp })).toEqual({ label: 'This wallet', actions: ['signer'] })
+    expect(BAR_TEXTS.signer).toBe('Your Winterlock signer and keys')
   })
 
   it('a Safe’s own: Rename, Copy address, View on the explorer, Hide from this list, in that order', () => {

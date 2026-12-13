@@ -332,5 +332,6 @@ function safePage(p: string[]) {
   if (p[3] === 'activity') return <ActivityScreen key={`${chain}/${safe}/activity`} chain={chain} safe={safe} />
   if (p[3] === 'receive') return <Receive key={`${chain}/${safe}/receive/${p[4] ?? ''}`} chain={chain} safe={safe} move={p[4] === 'move'} />
   if (p[3] === 'waiting') return <SafeScreen key={`${chain}/${safe}/waiting`} chain={chain} safe={safe} view="waiting" />
+  if (p[3] === 'details') return <SafeScreen key={`${chain}/${safe}/details`} chain={chain} safe={safe} view="details" />
   return <SafeHome key={`${chain}/${safe}`} chain={chain} safe={safe} />
 }

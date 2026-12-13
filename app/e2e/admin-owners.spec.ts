@@ -96,6 +96,7 @@ test.describe('AdminOwner: a Safe’s signers and threshold', () => {
 
     // the first member adds the second's owner, which has no code here yet, with threshold 2
     await a.p.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}`)
+    await tid(a.p, 'bar-menu-button').click()
     await tid(a.p, 'go-owners').click()
     await expect(tid(a.p, 'owners-list')).toContainText('1 of 1 signer must sign', { timeout: 60_000 })
     await expect(tid(a.p, 'owner-0')).toHaveAttribute('data-kind', 'you')

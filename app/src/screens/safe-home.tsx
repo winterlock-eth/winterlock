@@ -1,6 +1,7 @@
-// A Safe's home: its address and balances, its key tree and its queue. A transaction of the queue is
-// on its own screen (transaction.tsx), and so are a new transfer (send.tsx) and the Safe's owners and
-// threshold (owners.tsx).
+// A Safe's home: its balances and what needs the member, its address, threshold and modules on its
+// Details screen, the rows of each in the bar's menu. A transaction of the queue is on its own
+// screen (transaction.tsx), and so are a new transfer (send.tsx) and the Safe's owners and threshold
+// (owners.tsx).
 
 import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
@@ -20,7 +21,7 @@ import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
 import { ERC20_ABI, fmtBalance, tokensOf } from '../lib/safe'
-import { Addr, AddrPic, Chevron, ErrorLine, Glyph, HashCue, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, posterFigureClass, useAction } from '../ui'
+import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, HashCue, type MenuAction, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, posterFigureClass, useAction } from '../ui'
 import { amountAttrs, roundUnits } from '../lib/amounts'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
@@ -95,8 +96,9 @@ const TEXTS = {
 }
 
 /** A Safe's screen, at the top of the app: the home shows the chosen Safe here, and opening a Safe
- * chooses it (lib/current.ts). `children` come last: the sites connected to it (app.tsx). */
-export function SafeScreen(props: { chain: number; safe: Address; children?: ComponentChildren; view?: 'home' | 'waiting' }) {
+ * chooses it (lib/current.ts). `children` come last: the sites connected to it (app.tsx). `view`:
+ * what waits for signatures, or its Details, on a screen of its own. */
+export function SafeScreen(props: { chain: number; safe: Address; children?: ComponentChildren; view?: 'home' | 'waiting' | 'details' }) {
   const app = useApp()
   const admin = app.adminDevice!
   // who holds the one-time keys, in the key tree's lines: this browser, or the offline phone (#109)
@@ -296,6 +298,40 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
   // the key tree's line (#69, #70)
   const treeText = aview && aview.isOwner && !aview.problem && aview.tree ? TEXTS.keyTree(aview.left, aview.capacity, Math.max(aview.tree.start, aview.state.nonce), aview.tree.start + aview.capacity - 1, wallet, who) : null
 
+  // its Details, on their own screen from the bar's menu, and in Home's page unseen
+  const detailsId = plain ? 'wallet-details' : 'safe-details'
+  const details = (
+    <>
+      <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe), c.name, wallet)} value={props.safe} testid="safe-address" full />
+      {stateLine}
+      {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} part="default" />}
+      {plain && <L2Long chain={c} whose="wallet" />}
+      {treeText && !treeLow && (
+        <p class="t-small" data-testid="tree-state" data-left={aview?.left}>
+          {treeText}
+        </p>
+      )}
+    </>
+  )
+  if (props.view === 'details')
+    return (
+      <Screen title={BAR_TEXTS.details} back={here} testid={detailsId}>
+        {loadError && <p class="error">{loadError}</p>}
+        <section class="panel">{details}</section>
+      </Screen>
+    )
+
+  // the account's section of the bar's menu on its home (ui.tsx, homeSection): the rows that stood
+  // under the tokens, with their test ids
+  const section = homeSection({ wallet, member: !!isOwner && !!state, safeApp: !aview?.toCreate && !!c.safeApp })
+  const sectionActions: Record<(typeof section.actions)[number], MenuAction> = {
+    owners: { label: BAR_TEXTS.owners, href: `#${here}/owners`, testid: 'go-owners' },
+    details: { label: BAR_TEXTS.details, href: `#${here}/details`, testid: 'menu-details' },
+    'safe-app': { label: BAR_TEXTS.safeApp, href: `${c.safeApp}/home?safe=${c.shortName}:${props.safe}`, external: true, arrow: true, testid: 'wallet-is-safe' },
+    signer: { label: BAR_TEXTS.signer, href: '#/owner', testid: 'go-owner' },
+  }
+  const menu = { label: section.label, actions: section.actions.map((k) => sectionActions[k]) }
+
   // what waits for signatures, on its own screen
   if (props.view === 'waiting')
     return (
@@ -386,10 +422,10 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
     )
 
   // the home, as a wallet's: the balance as the poster over the horizon, its round actions, the
-  // tokens, what waits, what needs doing, then rows that open; the Safe's address, threshold and
-  // modules under Details
+  // tokens, then only what waits and what needs doing; its rows in the bar's menu, its address,
+  // threshold and modules on its Details screen
   return (
-    <Screen title={safeName(wallet, props.safe)} testid="safe" switcher>
+    <Screen title={safeName(wallet, props.safe)} testid="safe" switcher menu={menu}>
       <section class="poster" aria-label="Balance">
         {aview && quotes !== undefined && (!quotes || heldRead) ? (
           total ? (
@@ -542,47 +578,12 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
         </Panel>
       )}
       {!aview?.toCreate && !c.safeApp && !wallet && <NoSafeApp chain={c} />}
-      <div class="home-rows">
-        <ul class="list">
-          {isOwner && state && (
-            <li>
-              <a class="list-row list-row--link" href={`#${here}/owners`} data-testid="go-owners">
-                <span class="list-row__main">
-                  <span class="list-row__title">Signers and threshold</span>
-                </span>
-                <Chevron />
-              </a>
-            </li>
-          )}
-          <li>
-            <a class="list-row list-row--link" href="#/owner" data-testid="go-owner">
-              <span class="list-row__title">Your Winterlock signer and keys</span>
-              <Chevron />
-            </a>
-          </li>
-        </ul>
-        {/* every balance, the tokens Home doesn't read too, in Safe's app, on the networks it lists */}
-        {!aview?.toCreate && !!c.safeApp && (
-          <a class="more-link" href={`${c.safeApp}/balances?safe=${c.shortName}:${props.safe}`} target="_blank" rel="noreferrer noopener" data-testid="wallet-is-safe">
-            All balances in Safe’s app<span aria-hidden="true"> →</span>
-          </a>
-        )}
-        <details class="disclosure" data-testid={plain ? 'wallet-details' : 'safe-details'}>
-          <summary class="disclosure__summary">Details</summary>
-          <div class="disclosure__body">
-            <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe), c.name, wallet)} value={props.safe} testid="safe-address" full />
-            {stateLine}
-            {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} part="default" />}
-            {plain && <L2Long chain={c} whose="wallet" />}
-            {treeText && !treeLow && (
-              <p class="t-small" data-testid="tree-state" data-left={aview?.left}>
-                {treeText}
-              </p>
-            )}
-          </div>
-        </details>
-        {props.children}
+      {/* Details' lines in the page, unseen, as the closed fold kept them: the browser checks read
+          the account's address, state and key tree from its home (#149) */}
+      <div hidden data-testid={detailsId}>
+        {details}
       </div>
+      {props.children && <div class="home-rows">{props.children}</div>}
     </Screen>
   )
 }
