@@ -96,18 +96,19 @@ export const SERVICES: OutsideService[] = [
   {
     id: SAFE_SERVICE_ID,
     name: 'Safe’s Transaction Service',
-    gets: 'Gets your Safes’ addresses when the app reads their queues, and a copy of each proposal and confirmation you sign in a Safe that needs more than one signer’s signature.',
+    gets: 'Gets your Safes’ addresses when the app reads their queues or checks their signers, and a copy of each proposal and confirmation you sign in a Safe that needs more than one signer’s signature.',
     getsOff: 'Off: this browser sends it nothing until you switch it on again.',
     more: [
       'It is run by Safe, at api.safe.global.',
       'The app asks it for a Safe’s pending transactions when it reads the Safe’s queue.',
+      'When you add or join a Safe, and on a Safe’s Signers and threshold screen, the app checks whether the Safe’s signers are quantum-protected: it sends it the Safe’s address and reads the Safe’s transactions and messages there, to see which of its keys have signed. It asks only when a key has sent no transaction.',
       'For a Safe that needs more than one signer’s signature, it keeps a copy of your proposals and confirmations, with their signatures (the relayer’s queue gets them first), for co-signers who use Safe’s app.',
       'When you click “Ask Safe’s service” under Find your Safes, it is asked which Safes have your Winterlock signer as a signer, so it gets your Winterlock signer’s address even if you sent it no proposal or confirmation.',
       'What it keeps is public.',
     ],
     switchable: true,
     defaultOn: true,
-    whenOff: 'co-signers who use Safe’s app don’t see your proposals and confirmations, and you don’t see theirs.',
+    whenOff: 'co-signers who use Safe’s app don’t see your proposals and confirmations, and you don’t see theirs; a check of a Safe’s signers doesn’t look there for their signatures.',
     // a key tree without relayerFirst (stale.ts), made before the relayer-first rule of 2026-12-10,
     // which extension 0.2.2 was the first to ship
     whenOffBeforeRule:
