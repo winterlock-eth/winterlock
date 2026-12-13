@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { adminProposeTx, adminSafeView, renewPaymentKeys } from '../src/lib/admin-flows'
+import { adminProposeTx, adminReject, adminSafeView, renewPaymentKeys } from '../src/lib/admin-flows'
 import { signaturesOf, treesFor, usesOf } from '../src/lib/db'
 import type { SetupRequest, SetupView } from '../src/lib/relayer'
 import { safeTx } from '../src/lib/safe'
@@ -17,7 +17,8 @@ describe('payment key renewal', () => {
   it('two spent keys at the last nonce do not authorise a new tree', async () => {
     const w = await adminWorld({ start: 5, nonce: 12 })
     await propose(w)
-    await propose(w)
+    await expect(propose(w)).rejects.toThrow(/reserved for cancellation/)
+    await adminReject(w.env, w.dev, w.chain.id, w.address, 12, w.step)
     expect(await w.uses()).toHaveLength(2)
     expect((await view(w)).left).toBe(1)
     await expect(renew(w)).rejects.toThrow(/entire range/)

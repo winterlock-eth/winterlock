@@ -139,9 +139,11 @@ that verifies for the wrong Safe, chain, nonce or message".)
     model as a premise);
   - the security of the signature schemes.
 
-### 2. A one-time key signs one hash, and a Safe nonce gets at most two
+### 2. A one-time key signs one hash, and a tree signs at most two hashes per Safe nonce
 
-Each Safe nonce has two one-time keys, for a transaction and one replacement. Each key signs at most one hash. A
+Each enrolled tree has two one-time keys per Safe nonce. The extension reserves the last one for cancellation by
+default. Other devices of the same owner have their own trees. The [nonce recovery proof](../formal/recovery/README.md)
+states the agreement, availability and inclusion assumptions needed for progress. Each key signs at most one hash. A
 key that signs two lets anyone holding both signatures sign a third message, and the contract can't tell. Only the
 signers' key logs prevent it. (`SECURITY.md`: "a one-time key signing twice for the same Safe nonce".)
 

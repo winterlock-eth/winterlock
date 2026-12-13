@@ -62,6 +62,7 @@ export async function recordThenSign(
   nonce: number,
   hash: Hex,
   locks: LockManager = navigator.locks,
+  beforeLast?: () => Promise<void>,
 ): Promise<Signed> {
   // a tree belongs to a slot and its setting (TreeRecord's device and generation)
   const at = { chain: tree.chain, safe: hexToBytes(tree.safe), root: hexToBytes(tree.root) }
@@ -79,6 +80,12 @@ export async function recordThenSign(
     }
     // 2. record, durably
     if (!pick.already) {
+      // Check inside the same lock as the durable write, even if another tab
+      // spent the first key after review. Retrying an existing hash is free.
+      if (beforeLast && before.some(u => Math.floor(u.keyIndex / 2) === nonce - tree.start)) {
+        await beforeLast()
+        assertUnlocked(db)
+      }
       const use: UseRecord = {
         chain: tree.chain,
         safe: tree.safe.toLowerCase(),

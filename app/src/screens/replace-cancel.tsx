@@ -7,8 +7,10 @@ import type { Address } from 'viem'
 import { useApp } from '../app'
 import { type TreeRecord, txDeviceOf, usesOf } from '../lib/db'
 import { short } from '../lib/chain'
-import { type NonceChoices, type NonceOption, keysLeft, nonceChoices, refusal } from '../lib/replace'
-import { Term, go } from '../ui'
+import { type Quoted, adminProposeTx, adminQuote } from '../lib/admin-flows'
+import { reserved } from '../lib/reserve'
+import { type NonceChoices, type NonceOption, checkUnlisted, keysLeft, nonceChoices, refusal } from '../lib/replace'
+import { ErrorLine, HoldButton, Progress, Term, go, useAction } from '../ui'
 
 /** The sentences this file adds or changes (#70), in one place for the wording read. */
 const TEXTS = {
@@ -72,16 +74,58 @@ function SpentNonce({ nonce }: { nonce: number }) {
 export function CurrentNonce(props: { tree: TreeRecord; nonce: number; refresh: number }) {
   const { env } = useApp()
   const { tree, nonce } = props
-  const [spent, setSpent] = useState(false)
+  const [left, setLeft] = useState<number | null>(null)
   useEffect(() => {
     let live = true
     usesOf(env.db, tree.chain, tree.safe, tree.root).then(
-      (uses) => live && setSpent(keysLeft(tree, uses, nonce) === 0),
-      () => live && setSpent(false),
+      (uses) => live && setLeft(keysLeft(tree, uses, nonce)),
+      () => live && setLeft(null),
     )
     return () => { live = false }
   }, [env.db, tree.id, nonce, props.refresh])
-  return spent ? <SpentNonce nonce={nonce} /> : null
+  if (left === 1) return <ReserveNotice key={tree.id + '/' + nonce} chain={tree.chain} safe={tree.safe} nonce={nonce} />
+  return left === 0 ? <SpentNonce nonce={nonce} /> : null
+}
+
+// With no queue entry there is no transaction screen to reach Reject from.
+function ReserveNotice({ chain, safe, nonce }: { chain: number; safe: Address; nonce: number }) {
+  const { env, adminDevice } = useApp()
+  const act = useAction()
+  const [quote, setQuote] = useState<Quoted | null>(null)
+  if (!adminDevice) return null
+  const check = () => checkUnlisted(env, adminDevice, chain, safe, nonce)
+  const review = async () => {
+    const q = await act.run(async (step) => {
+      step('Checking the queue for an existing transaction')
+      await check()
+      return adminQuote(env, chain, safe, { to: safe, value: 0n, data: '0x', operation: 0 }, nonce)
+    })
+    if (q) setQuote(q)
+  }
+  const sign = async () => {
+    if (!quote) return
+    const result = await act.run(async (step) => {
+      step('Checking the queue again')
+      await check()
+      return adminProposeTx(env, adminDevice, chain, safe, quote.tx, step)
+    })
+    if (result) go(`/safe/${chain}/${safe}/tx/${result.hash}`)
+  }
+  return (
+    <div data-testid="nonce-reserve">
+      <p class="t-small">The last key for nonce {nonce} is reserved for cancellation. Check the <a href={`#/safe/${chain}/${safe}/waiting`}>queue</a> first.</p>
+      <ErrorLine error={act.error} />
+      {act.busy ? <Progress step={act.step} /> : quote ? (
+        <>
+          <p>Signing this cancel uses the last key here. It sends nothing and pays the relayer up to <span {...quote.mostAttrs}>{quote.most}</span>.
+            The original can still execute until this cancel is executed. Collect the required signatures on this exact hash.</p>
+          <code style={{ overflowWrap: 'anywhere' }}>{quote.quote.safeTxHash}</code>
+          <HoldButton label="Hold to propose cancellation" onDone={sign} testid="unlisted-cancel" />
+          <button type="button" class="btn btn--secondary" onClick={() => setQuote(null)}>Keep it</button>
+        </>
+      ) : <button type="button" class="btn btn--secondary" onClick={review}>Review a cancel for a missing transaction</button>}
+    </div>
+  )
 }
 
 /** On a pending transaction's screen: this browser's keys left at its nonce. `wallet`: the
@@ -144,6 +188,7 @@ export function KeysNotice(props: { nonce: number; left: number }) {
 export function ReplaceAction(props: { chain: number; safe: Address; nonce: number; keys: NonceKeys; hash?: string }) {
   const k = props.keys
   if (k.state !== 'ready' || !k.option || !k.option.left) return null
+  if (k.option.left === 1 && !k.option.backup) return <p class="t-small" data-testid="replace-reserved">{reserved}</p>
   if (k.option.room)
     return (
       <p class="t-muted t-small" data-testid="replace-room">
@@ -193,7 +238,7 @@ export function NonceChoice(props: { chain: number; safe: Address; value: number
           }}
         >
           {c.options.map((o) => (
-            <option key={o.nonce} value={String(o.nonce)} disabled={!o.next && (!o.left || !!o.room)}>
+            <option key={o.nonce} value={String(o.nonce)} disabled={!o.next && !!refusal(c, o.nonce, 'replace')}>
               {label(o)}
             </option>
           ))}

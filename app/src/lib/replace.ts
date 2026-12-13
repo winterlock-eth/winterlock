@@ -1,6 +1,8 @@
 // Replace and cancel at a Safe nonce, within the one-time keys' limit (docs/claims.md, claim 2): a
 // nonce gets at most two signatures from this browser's key tree for the Safe, so a transaction
 // pending there can be replaced or cancelled from this browser only while it has a key left there.
+// The last key is reserved for a cancellation unless a member explicitly opts into
+// a transfer replacement with an independent, enrolled backup device.
 //
 // What this browser has left at a nonce comes from the key log's uses of its tree (usesOf), the
 // records recordThenSign reads before it signs (keylog.ts): a nonce's two keys are 2·(nonce − start)
@@ -29,6 +31,7 @@ import { ctxFor, safeState } from './chain'
 import { type AdminDeviceRecord, type Hex, type TreeRecord, type UseRecord, txDeviceOf, usesOf } from './db'
 import { type Quoted, type Sent, adminProposeTx, adminQuote, adminReject, adminSendTx, adminTree, transferCall } from './admin-flows'
 import { type Env, type Proposed, type Rejected, type Step, type Transfer, queue } from './flows'
+import { backupAt, type Backup, reserved, type ReplacementOverride } from './reserve'
 import { Refused } from './keylog'
 import { forNonces } from './queue-trust'
 import { countingAt } from './queue-view'
@@ -51,6 +54,7 @@ export function keysLeft(tree: Pick<TreeRecord, 'start' | 'height'>, uses: Pick<
 }
 
 export interface NonceOption {
+  backup?: Backup
   nonce: number
   /** the next free nonce: nothing is pending there */
   next: boolean
@@ -118,6 +122,8 @@ export async function nonceChoices(env: Env, dev: AdminDeviceRecord, chainId: nu
   const owner = getAddress(dev.owner)
   for (const o of c.options) {
     o.hashes = countingAt(st.nonce, items, o.nonce)
+    if (tree && o.left === 1 && !o.next && !c.offline)
+      o.backup = await backupAt(env, dev, ctx, safe, tree, o.nonce, block).catch(() => undefined)
     if (!o.next) o.room = await roomFor(q, safe, o.nonce, owner)
   }
   return c
@@ -140,6 +146,7 @@ export function refusal(c: NonceChoices, nonce: number, what: NewAt): string | n
   if (c.offline && o.left === 0) return `The offline device has already signed twice at nonce ${nonce}. Use a previously signed transaction or another paired device.`
   if (o.left === null) return `Nonce ${nonce} is outside this browser’s key tree for the Safe: it can’t sign there.`
   if (o.left === 0) return `This browser has used both its one-time keys for nonce ${nonce}: it can sign no other transaction there.`
+  if (o.left === 1 && what !== 'cancel' && !(what === 'replace' && !o.next && o.backup && !c.offline)) return reserved
   if (what === 'replace' && o.room) return o.room
   return null
 }
@@ -156,6 +163,7 @@ export function recheck(c: NonceChoices, nonce: number, shown: number, what: New
 /** A quote at a chosen nonce, with this browser's keys left there, and the transactions pending
  * there that it competes with (0 at the next free nonce). */
 export interface QuotedAt extends Quoted {
+  backup?: Backup
   left: number
   pending: number
 }
@@ -167,22 +175,22 @@ export async function quoteTransferAt(env: Env, dev: AdminDeviceRecord, chainId:
   if (why) throw new Refused(why)
   const q = await adminQuote(env, chainId, safe, transferCall(t), nonce)
   const o = c.options.find((x) => x.nonce === nonce)!
-  return { ...q, left: o.left!, pending: o.pending }
+  return { ...q, left: o.left!, pending: o.pending, backup: o.backup }
 }
 
 /** Proposes a transfer quoted at a chosen nonce, once its choice and keys are as shown. */
-export async function proposeAt(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, q: QuotedAt, step: Step): Promise<Proposed> {
+export async function proposeAt(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, q: QuotedAt, step: Step, approval?: ReplacementOverride): Promise<Proposed> {
   step('Checking the one-time keys for this nonce')
   recheck(await nonceChoices(env, dev, chainId, safe), Number(q.tx.nonce), q.left, 'replace')
-  return adminProposeTx(env, dev, chainId, safe, q.tx, step)
+  return adminProposeTx(env, dev, chainId, safe, q.tx, step, approval)
 }
 
 /** A 1-of-1 Safe's transfer quoted at a chosen nonce, signed and handed to the relayer, once its
  * choice and keys are as shown. */
-export async function sendAt(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, q: QuotedAt, step: Step, signal?: AbortSignal): Promise<Sent> {
+export async function sendAt(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, q: QuotedAt, step: Step, signal?: AbortSignal, approval?: ReplacementOverride): Promise<Sent> {
   step('Checking the one-time keys for this nonce')
   recheck(await nonceChoices(env, dev, chainId, safe), Number(q.tx.nonce), q.left, 'replace')
-  return adminSendTx(env, dev, chainId, safe, q.tx, step, signal)
+  return adminSendTx(env, dev, chainId, safe, q.tx, step, signal, approval)
 }
 
 /** Cancels the transactions pending at `nonce` (adminReject: the queue's cancel shape, confirmed
@@ -191,6 +199,17 @@ export async function cancelAt(env: Env, dev: AdminDeviceRecord, chainId: number
   step('Checking the one-time keys for this nonce')
   recheck(await nonceChoices(env, dev, chainId, safe), nonce, shown, 'cancel')
   return adminReject(env, dev, chainId, safe, nonce, step)
+}
+
+/** A failed queue write can leave one local use with nothing to open or
+ * reject. Only offer a fresh cancel at the current nonce in that case.
+ * If a transaction appears meanwhile, use the normal queue and Reject flow. */
+export async function checkUnlisted(env: Env, dev: AdminDeviceRecord, chain: number, safe: Address, nonce: number) {
+  const c = await nonceChoices(env, dev, chain, safe)
+  if (c.safeNonce !== nonce || c.options.find(o => o.nonce === nonce)?.left !== 1)
+    throw new Refused('The nonce or its keys changed. Refresh the Safe before signing.')
+  if (c.options.some(o => o.nonce === nonce && o.pending))
+    throw new Refused('A transaction is pending. Open it in the queue and choose Reject to use the shared cancellation.')
 }
 
 // --- a 1-of-1 Safe's queued transaction that pays the relayer nothing, signed again (#75) ---

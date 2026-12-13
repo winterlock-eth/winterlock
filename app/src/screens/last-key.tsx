@@ -8,6 +8,7 @@ import { useEffect, useState } from 'preact/hooks'
 import type { Address } from 'viem'
 import { useApp } from '../app'
 import { type KeysAt, readKeysAt, signStep } from '../lib/last-key'
+import { type Backup, reserved } from '../lib/reserve'
 import { HoldButton } from '../ui'
 import { KeysNotice } from './replace-cancel'
 
@@ -25,6 +26,9 @@ export function LastKeyGate(props: {
   nonce: number | null
   /** the SafeTx hash it signs, when known: this browser's key there that signed it signs it again */
   hash?: string
+  cancel?: boolean
+  backup?: Backup
+  reserveNoted?: boolean
   label: string
   onDone: () => void
   noted?: boolean
@@ -36,6 +40,7 @@ export function LastKeyGate(props: {
   const dev = app.adminDevice
   // what was read, and for which chain, Safe, nonce and refresh: a reading for another is no reading
   const at = `${props.chain}:${props.safe}:${props.nonce}:${String(props.refresh)}`
+  const [confirmed, setConfirmed] = useState('')
   const [got, setGot] = useState<{ at: string; keys: KeysAt | null } | { at: string; error: true } | null>(null)
   useEffect(() => {
     if (props.nonce === null || !dev) return
@@ -53,10 +58,21 @@ export function LastKeyGate(props: {
   const step = signStep(got.keys, props.hash)
   if (step === 'none') return props.noted ? null : <KeysNotice nonce={props.nonce} left={0} />
   if (step !== 'hold') return <>{props.children}</>
+  const backup = !props.cancel && props.hash && props.backup
+  if (!props.cancel && !backup) return props.reserveNoted ? null : <p class="t-small" data-testid="cancel-reserve">{reserved}</p>
+  const review = JSON.stringify([at, props.hash, backup])
   return (
     <div class="actions" data-testid="last-key" data-nonce={props.nonce}>
       {!props.noted && <KeysNotice nonce={props.nonce} left={1} />}
-      <HoldButton label={props.label} onDone={props.onDone} testid="last-key-hold" />
+      {backup && (
+        <label>
+          <input type="checkbox" data-testid="confirm-backup" checked={confirmed === review}
+            onChange={(e) => setConfirmed(e.currentTarget.checked ? review : '')} />
+          I have the device in slot {backup.slot} available and checked it has a key left to cancel at nonce {props.nonce}.
+          This browser can’t verify its remaining keys.
+        </label>
+      )}
+      {(!backup || confirmed === review) && <HoldButton key={review} label={props.label} onDone={props.onDone} testid="last-key-hold" />}
     </div>
   )
 }

@@ -41,7 +41,8 @@ import { Refused, lockName, recordStatelessThen, recordThenSign } from './keylog
 import { type Quote, type RelayedView, type RelayerTerms, type SafeTxJson, type SetupView, askQuote, chainOffer, handIn, relayedStatus, relayerTerms, relayerUrl } from './relayer'
 import { amountAttrs } from './amounts'
 import { ERC20_ABI, SAFE_ABI, type SafeTx, batchCalls, contractSignature, encodeForCore, fmtFee, fromService, mostPaid, pack, parseSignature, signatureDevice } from './safe'
-import { postConfirmation, postProposal, type Queues, queuesFor, roomAt, transaction, withData } from './queues'
+import { checkOverride, type ReplacementOverride } from './reserve'
+import { isQueueCancel, postConfirmation, postProposal, type Queues, queuesFor, roomAt, transaction, withData } from './queues'
 import { chainById } from './chains'
 import { askToJoin, buildBrowserTree, enrollment, hasPhoneEnrollment, myTrees, setupUnderWay, submitEnrollment, untilJoined } from './admin-join'
 import { factoryProblem, isSoloSafe } from './solo'
@@ -229,12 +230,14 @@ async function adminPrepare(env: Env, dev: AdminDeviceRecord, chainId: number, s
 }
 
 /** Signs a prepared transaction with a one-time key of the tree, recorded first. */
-async function adminSign(env: Env, dev: AdminDeviceRecord, p: Prepared, tx: SafeTx, step: Step): Promise<{ data: Uint8Array; slot: number; signature: Hex }> {
+async function adminSign(env: Env, dev: AdminDeviceRecord, p: Prepared, tx: SafeTx, step: Step, approval?: ReplacementOverride): Promise<{ data: Uint8Array; slot: number; signature: Hex }> {
   const phone = txDeviceOf(dev) !== 'browser'
   step(phone ? 'Waiting for the offline phone’s signature' : 'Recording the one-time key’s use, then signing')
+  const beforeLast = isQueueCancel(getAddress(p.tree.safe), tx) ? undefined
+    : () => checkOverride(env, dev, p.ctx, p.tree, Number(tx.nonce), p.hash, approval)
   const s = phone
-    ? await phoneSign(env, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash)
-    : await recordThenSign(env.db, env.core, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash)
+    ? await phoneSign(env, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash, beforeLast)
+    : await recordThenSign(env.db, env.core, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash, navigator.locks, beforeLast)
   step('Your Winterlock signer contract checks the signature')
   if (!(await isValidSignature(p.ctx, getAddress(dev.owner), p.hash, s.data))) throw new Error('Your Winterlock signer contract refuses the signature (isValidSignature): not sending it.')
   return { ...s, signature: contractSignature(getAddress(dev.owner), s.data) }
@@ -335,11 +338,11 @@ export async function createSolo(env: Env, dev: AdminDeviceRecord, chainId: numb
 
 /** Propose a quoted transaction, signed by this browser: recorded in the relayer's queue, then
  * proposed at Safe's service too. */
-export async function adminProposeTx(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, tx: SafeTx, step: Step): Promise<Proposed> {
+export async function adminProposeTx(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, tx: SafeTx, step: Step, approval?: ReplacementOverride): Promise<Proposed> {
   const p = await adminPrepare(env, dev, chainId, safe, tx, step)
   // a proposal the relayer's queue can't take would use the nonce's key for nothing
   await roomAt(p.queues, safe, tx, p.hash, getAddress(dev.owner))
-  const s = await adminSign(env, dev, p, tx, step)
+  const s = await adminSign(env, dev, p, tx, step, approval)
   const { mirror } = await postProposal(p.queues, safe, tx, p.hash, getAddress(dev.owner), s.signature, step)
   const note = mirror ?? (await keptCheck(env, dev, chainId, safe, p.hash, s.signature))
   return { hash: p.hash, nonce: Number(tx.nonce), slot: s.slot, note }
@@ -486,12 +489,12 @@ export interface Sent {
 }
 
 /** Signs a quoted transaction of a 1-of-1 Safe and hands it to the relayer, then follows it. */
-export async function adminSendTx(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, tx: SafeTx, step: Step, signal?: AbortSignal): Promise<Sent> {
+export async function adminSendTx(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, tx: SafeTx, step: Step, signal?: AbortSignal, approval?: ReplacementOverride): Promise<Sent> {
   const p = await adminPrepare(env, dev, chainId, safe, tx, step)
   if (p.state.threshold !== 1) throw new Refused(`This Safe needs ${p.state.threshold} signers’ signatures: propose it, and the other signers confirm it.`)
   const { terms } = await relayerOf(env)
   if (!paysRelayer(tx, terms.feeAccount)) throw new Refused('This transaction pays the relayer nothing: it wouldn’t send it.')
-  const s = await adminSign(env, dev, p, tx, step)
+  const s = await adminSign(env, dev, p, tx, step, approval)
   const d: Direct = { chainId, safe: getAddress(safe), safeTx: toJson(tx), signatures: pack([{ owner: getAddress(dev.owner), data: s.data, contract: true }]) }
   await putSetting(env.db, directKey(p.hash), d)
   const sent = { hash: p.hash, nonce: Number(tx.nonce), slot: s.slot }

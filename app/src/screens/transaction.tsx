@@ -13,7 +13,7 @@ import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import type { Hex } from '../lib/db'
 import { type Collected, collect, listingHash, type Rejected, safeTxHash } from '../lib/flows'
-import { type Away, queuesFor, transaction } from '../lib/queues'
+import { type Away, isQueueCancel, queuesFor, transaction } from '../lib/queues'
 import { type Reason, type SignatureView, type Who, invalidListed, notRelayableCase, signatureView } from '../lib/queue-view'
 import { NOT_DECODED, type SafeTx, decode, formatUnits, fromService, parseSignature, signatureDevice, tokensOf } from '../lib/safe'
 import { suppliesIn } from '../lib/approvals'
@@ -144,7 +144,7 @@ const TEXTS = {
   competesTitle: 'Only one transaction per nonce is executed',
   competes: 'This browser signed ',
   competesNext: (n: number, nonce: number) =>
-    ` at nonce ${nonce} already. Only one transaction at a nonce is executed, and then the others there can’t be. Signing this one too uses this browser’s last one-time key for nonce ${nonce}, on a transaction that competes with ${n === 1 ? 'it' : 'them'}.`,
+    ` at nonce ${nonce} already. Only one transaction at a nonce is executed, and then the others there can’t be. A new signature here would use this browser’s last one-time key for nonce ${nonce}, on a transaction that competes with ${n === 1 ? 'it' : 'them'}.`,
 }
 
 type OwnKind = 'cancel' | 'copy' | 'other'
@@ -386,7 +386,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
     keys.state === 'ready' &&
     !!keys.option &&
     !keys.option.next &&
-    !!keys.option.left &&
+    keys.option.left === 2 &&
     listed.hits !== null
   // #75: a Safe whose one owner is this browser's: no other owner to execute what the relayer won't
   // send, and no line about it while a copy can still be signed (resign)
@@ -683,7 +683,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
                 <Progress step={act.step} started={act.started} />
               ) : rejecting ? (
                 <>
-                  <LastKeyGate chain={props.chain} safe={props.safe} nonce={Number(t.nonce)} refresh={k} noted={leftAt(keys) !== null} label="Hold to sign the cancel" onDone={doReject}>
+                  <LastKeyGate chain={props.chain} safe={props.safe} nonce={Number(t.nonce)} refresh={k} noted={leftAt(keys) !== null} cancel label="Hold to sign the cancel" onDone={doReject}>
                     <button class="btn btn--primary" type="button" data-testid="reject-sign" onClick={doReject}>
                       Sign the cancel
                     </button>
@@ -718,7 +718,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
               ) : (
                 <>
                   {!mineValid && hashOk && !refused && !resign && !resent && col && Number(t.nonce) >= col.nonce && listed.hits !== null && (
-                    <LastKeyGate chain={props.chain} safe={props.safe} nonce={Number(t.nonce)} hash={props.hash} refresh={k} noted={leftAt(keys) !== null} label={listed.hits.length > 0 ? 'Hold to confirm anyway' : 'Hold to confirm'} onDone={doConfirm}>
+                    <LastKeyGate chain={props.chain} safe={props.safe} nonce={Number(t.nonce)} hash={props.hash} cancel={isQueueCancel(props.safe, t)} reserveNoted={keys.state === 'ready' && keys.option?.left === 1 && !keys.option.backup} refresh={k} noted={leftAt(keys) !== null} label={listed.hits.length > 0 ? 'Hold to confirm anyway' : 'Hold to confirm'} onDone={doConfirm}>
                       <HoldGate need={listed.hits.length > 0 || removesGuard(t, props.safe)} label={listed.hits.length > 0 ? 'Hold to confirm anyway' : 'Hold to confirm'} onDone={doConfirm} testid="hold-confirm">
                         <button class="btn btn--primary" type="button" data-testid="confirm" onClick={doConfirm}>
                           Confirm with this browser

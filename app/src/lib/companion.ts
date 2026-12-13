@@ -63,8 +63,14 @@ export function phoneTreeRecord(dev: PhoneKey, chain: number, safe: Hex, start: 
   }
 }
 
-export function phoneSign(env: Env, dev: AdminDeviceRecord, tree: TreeRecord, fields: Uint8Array, nonce: number, hash: Hex) {
+export function phoneSign(env: Env, dev: AdminDeviceRecord, tree: TreeRecord, fields: Uint8Array, nonce: number, hash: Hex, beforeLast?: () => Promise<void>) {
   return navigator.locks.request(lockName(dev), { mode: 'exclusive' }, async () => {
+    // Refuse before displaying a QR request. Only returned signatures are
+    // mirrored here. The phone owns the authoritative log.
+    if (beforeLast) {
+      const known = (await usesOf(env.db, tree.chain, tree.safe, tree.root)).filter(u => Math.floor(u.keyIndex / 2) === nonce - tree.start)
+      if (known.length && !known.some(u => u.hash.toLowerCase() === hash.toLowerCase())) await beforeLast()
+    }
     const data = await ask(env.db, dev, tree.chain, tree.safe, tree.start, 1, concatBytes([hexToBytes(tree.root), fields]))
     const use = await treeUse(env.core, tree, data)
     if (!use || use.nonce !== nonce || use.hash.toLowerCase() !== hash.toLowerCase())
