@@ -238,6 +238,7 @@
   --panel-wide: 40rem; /* 640 px: web app column maximum */
   --screen-bar-h: 52px; /* compact sticky extension screen bar */
   --qr-size: 240px; /* QR code stage target size */
+  --qr-size-small: 160px; /* 10rem (13 Dec): the small stage (.qr-frame--small), where the code shares a screen that must fit 360 × 600 px, as the last setup step's address; two thirds of the stage, about 3.5 px a module for an address */
   --shot-h: 36rem; /* a side-panel screen in the shot stack (components.css, 33): the panel cropped to this height */
   --trend-w: 18.5rem; /* the widest the wallet home's balance line gets: 296 px, the side panel's 320 less its padding */
   --shot-zoom-narrow: 0.82; /* the shot stack's screens in its swipe row, on a phone: smaller, so the next one shows */

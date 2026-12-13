@@ -1296,7 +1296,9 @@
    4. Input fields: label above, a hint, an error; a white field with a 1.5 px rule; mono for
    addresses (.input--mono). On night (13 Dec) the field is the night lifted by its own text
    colour, never a white box. Mark an invalid field with aria-invalid="true" and point
-   aria-describedby at its hint and error. Radio choices (.choice) for one of a few options.
+   aria-describedby at its hint and error. Radio choices (.choice) for one of a few options. An
+   amount typed as the poster figure, underlined with no box: the amount field (.amount-field, at
+   the end of this section).
    ============================================================================================= */
 
 .field {
@@ -1511,6 +1513,66 @@ select.input:focus {
   .choice-group--across {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+
+/* The amount field (13 Dec, A · Night summit): the amount a person types, Send's, as the poster
+   figure, in a field with no box: one underline under the figure and its unit, the field's edge
+   (--rule-field on night, 4.7:1), the focus ring's colour while it is in focus and the danger
+   text's while it is invalid; the focus ring itself as every field's. The figure at --text-poster,
+   72 px, past six characters --text-poster-long, 48 px, decided as for every poster figure (30,
+   "When the long size applies"): the row carries .poster__figure, and .poster__figure--long past
+   six, and the input takes its type. The unit after it at half its size, muted (.poster__unit),
+   beside the digits where the browser sizes a field to what it holds (field-sizing), else at the
+   row's end; aria-hidden, as the label names it for a screen reader. Its label, hint and error as
+   any field's (.field). About 80 px tall at the poster size, where a boxed .input with the figure
+   in it is 94.
+   <div class="field">
+     <label class="field__label" for="amount">Amount<span class="sr-only"> in ETH</span></label>
+     <div class="amount-field poster__figure">
+       <input class="amount-field__input" id="amount" inputmode="decimal" autocomplete="off" placeholder="0.01" aria-describedby="amount-hint">
+       <span class="poster__unit" aria-hidden="true">ETH</span>
+     </div>
+     <p class="field__hint" id="amount-hint">Your wallet holds 1.42 ETH.</p>
+   </div>
+   Contrast on night (#141929): the figure --ink-on-dark, 15.3:1; the placeholder and the unit
+   --ink-muted-night, 6.2:1; the underline --rule-field, 4.7:1, in focus --state-violet-text-dark,
+   12.0:1, invalid --state-danger-text-dark, 11.5:1. */
+.amount-field {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-bottom: var(--space-1);
+  border-bottom: var(--rule-w) solid var(--field-edge);
+  transition: border-color var(--duration) var(--ease);
+}
+
+.amount-field:focus-within {
+  border-bottom-color: var(--focus-ring);
+}
+
+.amount-field:has(> [aria-invalid="true"]) {
+  border-bottom-color: var(--text-danger);
+}
+
+.amount-field__input {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  font-variant-numeric: inherit;
+  field-sizing: content;
+}
+
+.amount-field__input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
 }
 
 /* =============================================================================================
@@ -2685,6 +2747,26 @@ select.input:focus {
   }
 }
 
+/* On night (13 Dec, the extension): the words straight on the ground, no rule above the list or
+   between the rows. Each word in DM Mono at --text-body, its number muted at --text-small on the
+   same baseline; --space-2 between rows and --space-6 between columns, so twelve words in two
+   columns are about 190 px tall (six rows of 25 px and five gaps). The input mode keeps its own
+   rows. Contrast on night: the word --ink-on-dark, 15.3:1; its number --ink-muted-night, 6.2:1. */
+.stratum--night .word-grid:not(.word-grid--input) .word-grid__list {
+  gap: var(--space-2) var(--space-6);
+  border-top: 0;
+}
+
+.stratum--night .word-grid:not(.word-grid--input) .word-grid__item {
+  padding-block: 0;
+  border-bottom: 0;
+}
+
+.stratum--night .word-grid__word {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
 /* The word check (12 Dec): the backup check of the written words, a word at a time, so it fits
    360 × 600 px without scrolling. One asked word shows: "Word #5" at h3's size, how far the check
    has come beside it ("1 of 3", muted, read as "1 of 3" after the word), and its four choices as
@@ -2779,6 +2861,13 @@ select.input:focus {
   border-radius: var(--radius);
 }
 
+/* The small stage (13 Dec), --qr-size-small, 160 px: where the code shares a screen with a step's
+   words and its button, as the last setup step's address ("Move your funds in").
+   <div class="qr-frame qr-frame--small"> … </div> */
+.qr-frame--small .qr-frame__stage {
+  width: min(100%, var(--qr-size-small));
+}
+
 .qr-frame__stage > .bands {
   width: 100%;
 }
@@ -2870,6 +2959,11 @@ select.input:focus {
     align-items: center;
     text-align: start;
     gap: var(--space-6);
+  }
+
+  .qr-frame--small .qr-frame__inner:has(.qr-frame__aside),
+  .qr-frame--small.qr-frame--split .qr-frame__inner {
+    grid-template-columns: var(--qr-size-small) minmax(0, 1fr);
   }
 
   .qr-frame__aside {
@@ -4230,15 +4324,17 @@ select.input:focus {
 }
 
 /* =============================================================================================
-   28. The screen's foot (extension): the last call kept in view. On a request or a signing screen
-   only, Confirm and Reject (or Sign and Change) stay pinned to the bottom of the panel while the
+   28. The screen's foot (extension): the last call kept in view. On a request or a signing
+   screen, Confirm and Reject (or Sign and Change) stay pinned to the bottom of the panel while the
    details scroll above them, on conifer, the forest floor, as the page's last call is. It is the
    last child of the screen's body, as wide as the screen; sticky, so at the end of the screen it
    rests in its place. The primary action first and widest, then the others. A notice that belongs
    to the action (the last one-time key at a nonce) may stand above the buttons, as wide as the foot;
    a running action shows its signer bands and words there in place of the buttons. On a step of
    a flow of three or more screens the step bar (34) is the foot's last line, under the buttons.
-   Nowhere else: a home, a form or a setup screen keeps its buttons where they are; a setup
+   A form whose one action leads to a review keeps that action pinned here too, as a request's
+   last call is (13 Dec: Send's Review), so the review's Sign then stands where Review stood.
+   Nowhere else: a home, any other form or a setup screen keeps its buttons where they are; a setup
    screen's foot holds its step bar alone, on snow, the screen's own ground (no stratum class), a
    slim line under the rule, pinned at the bottom left of the panel whatever the body's height
    (12 Dec): on a short screen its top margin takes
