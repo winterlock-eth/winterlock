@@ -57,17 +57,18 @@ export function BrowserStorage(props: { stored: boolean | undefined }) {
       <p class="t-small" data-testid="storage-state" data-state={stored === true ? 'kept' : stored === false ? 'not-kept' : 'unknown'}>
         {stored === true ? TEXTS.kept : stored === false ? TEXTS.notKept : TEXTS.unknown}
       </p>
+      {/* the browser's answer over the button that asks again, never under it */}
+      {answer && (
+        <p class={answer === 'yes' ? 'okline t-small' : 't-small'} data-testid="storage-answer" data-answer={answer}>
+          {TEXTS[answer]}
+        </p>
+      )}
       {stored !== true && (
         <div class="actions row">
           <button type="button" class="btn btn--secondary" data-testid="storage-ask" disabled={asking} onClick={ask}>
             {TEXTS.ask}
           </button>
         </div>
-      )}
-      {answer && (
-        <p class={answer === 'yes' ? 'okline t-small' : 't-small'} data-testid="storage-answer" data-answer={answer}>
-          {TEXTS[answer]}
-        </p>
       )}
     </Panel>
   )

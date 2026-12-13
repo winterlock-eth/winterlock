@@ -474,24 +474,28 @@ function OutsideServices(props: { at?: string; ready: boolean; onFlip?: (id: str
   }
   return (
     <Panel title="Outside services" testid="services-panel">
-      <p class="t-small" data-testid="services-intro">
-        Everything Winterlock sends outside this browser.{' '}
-        <Term tip="These are all the services outside this browser that Winterlock sends anything to, and what the sites you connect get. Each service sees your IP address when it is asked.">
+      {/* what the list is in a tip, and the privacy page, on one line over the services */}
+      <p class="t-small t-muted" data-testid="services-intro">
+        <Term tip="This list names every service outside this browser that Winterlock sends anything to, and what the sites you connect get. Each service sees your IP address when it is asked. The privacy page has the same list, and what stays in this browser.">
           Each sees your IP address
         </Term>
-      </p>
-      <p class="t-small" data-testid="services-privacy">
-        This list, and what stays in this browser, is also on the{' '}
-        <a href={PRIVACY_PAGE} target="_blank" rel="noopener noreferrer" data-testid="privacy-link">
-          privacy page
-        </a>
-        .
+        {' · '}
+        <span data-testid="services-privacy">
+          <a href={PRIVACY_PAGE} target="_blank" rel="noopener noreferrer" data-testid="privacy-link">
+            Privacy page
+          </a>
+        </span>
       </p>
       {SERVICES.map(entry)}
       {entry(CONNECTED_SITES)}
-      <p class="t-small t-muted" data-testid="services-besides">
-        Besides them, your board or phone gets requests over USB or QR codes, not over the internet, and links to a block explorer or to Safe’s app open only when you click them.
-      </p>
+      <details class="disclosure" data-testid="services-besides-fold">
+        <summary class="disclosure__summary">What else gets requests</summary>
+        <div class="disclosure__body">
+          <p class="t-small" data-testid="services-besides">
+            Besides them, your board or phone gets requests over USB or QR codes, not over the internet, and links to a block explorer or to Safe’s app open only when you click them.
+          </p>
+        </div>
+      </details>
       <ErrorLine error={error} />
     </Panel>
   )

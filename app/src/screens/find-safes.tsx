@@ -41,8 +41,8 @@ type Stop = RpcReason | 'capped'
 type Linked = readonly [string, string, string]
 
 const TEXTS = {
-  /** the panel's one line (find-intro), and a term after it whose tip is the only place the
-   * owner's address is named */
+  /** what the panel does, and who gets the owner's address, in the tip of its one line (find-intro):
+   * the only place the owner's address is named */
   intro: 'Look for the Safes that list your Winterlock signer, to add them here.',
   onClick: 'Nothing is asked until you click',
   privacy: (owner: string) => `Each way below gets your Winterlock signer’s address, ${owner}, and your IP address, only when you click it.`,
@@ -323,8 +323,9 @@ export function FindSafes(props: { owner: Address; onAdded: () => void }) {
   const short = `${props.owner.slice(0, 10)}…${props.owner.slice(-8)}`
   return (
     <Panel title="Find your Safes" testid="find-safes">
-      <p class="t-small" data-testid="find-intro">
-        {TEXTS.intro} <Term tip={TEXTS.privacy(short)}>{TEXTS.onClick}</Term>.
+      {/* what the panel does and who gets the address, in the tip of one line */}
+      <p class="t-small t-muted" data-testid="find-intro">
+        <Term tip={`${TEXTS.intro} ${TEXTS.privacy(short)}`}>{TEXTS.onClick}</Term>
       </p>
       <div class="actions">
         <WayLine testid="find-relayer" says={TEXTS.relayerGets(relayerHost, names)} more={TEXTS.relayerMore} />

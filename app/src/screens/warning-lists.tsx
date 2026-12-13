@@ -8,7 +8,7 @@ import { useApp } from '../app'
 import { type Ask, reject } from '../lib/dapp-ext'
 import { decode, safeTx } from '../lib/safe'
 import { type Allowed, BUNDLED, type Hit, type ListMeta, FALSE_LISTING_ISSUE, TEXTS as LIST_TEXTS, activeLists, allow, allowlist, coverage, listHits, targetsOf, unallow } from '../lib/warning-lists'
-import { HoldButton, Panel, Term } from '../ui'
+import { HoldButton, Panel, ScreenFoot, Term } from '../ui'
 
 export const TEXTS = {
   /** what such a list is for, and what can happen if the member goes on, in a tip under the warning
@@ -116,16 +116,18 @@ function ListGate(props: { site: string | null; addresses: string[]; onReject: (
     <>
       <Panel title="On a warning list" tone="danger" testid="listed-panel">
         <ListWarning hits={hits} onAllowed={refresh} />
-        {!passed && (
-          <div class="actions row">
-            <HoldButton label="Hold to see the request anyway" tone="danger" testid="listed-continue" onDone={() => setPassed(true)} />
-            <button type="button" class="btn btn--secondary" data-testid="dapp-reject" onClick={props.onReject}>
-              Reject
-            </button>
-          </div>
-        )}
       </Panel>
-      {passed && props.children}
+      {/* the gate's last call pinned in the foot, as a request's is, until it is passed */}
+      {passed ? (
+        props.children
+      ) : (
+        <ScreenFoot testid="listed-foot">
+          <HoldButton label="Hold to see the request anyway" tone="danger" testid="listed-continue" onDone={() => setPassed(true)} />
+          <button type="button" class="btn btn--secondary" data-testid="dapp-reject" onClick={props.onReject}>
+            Reject
+          </button>
+        </ScreenFoot>
+      )}
     </>
   )
 }

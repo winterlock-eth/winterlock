@@ -181,7 +181,7 @@ const LABEL: Record<UndoAsk['kind'], string> = {
 /** The button under a setting that isn't the default, on a line of its own. */
 export function UndoButton(props: { ask: UndoAsk; onAsk: (a: UndoAsk) => void }) {
   return (
-    <div style={{ marginTop: '0.35rem' }}>
+    <div style={{ marginTop: 'var(--space-1)' }}>
       <button
         type="button"
         class="btn btn--secondary"
@@ -291,12 +291,19 @@ export function UndoPanel(props: { chain: number; safe: Address; ask: UndoAsk; o
       )}
       {/* the nonce in Details, as on a site's request (#79) */}
       {quoted && <TxDetails nonce={quoted.tx.nonce} summary={TEXTS.nonceFold} />}
-      {quoted &&
-        (solo ? (
-          <p class="t-muted t-small">This browser signs with a one-time key and hands it to the relayer, which sends it at once: the Safe needs no other signature.</p>
-        ) : (
-          <p class="t-muted t-small">This browser signs with a one-time key, and the app posts the proposal to Safe’s Transaction Service. Nothing changes until enough signers confirm it and it is handed to the relayer.</p>
-        ))}
+      {/* how it is signed and sent, folded */}
+      {quoted && (
+        <details class="disclosure" data-testid="undo-how">
+          <summary class="disclosure__summary">How it is signed</summary>
+          <div class="disclosure__body">
+            {solo ? (
+              <p class="t-small">This browser signs with a one-time key and hands it to the relayer, which sends it at once: the Safe needs no other signature.</p>
+            ) : (
+              <p class="t-small">This browser signs with a one-time key, and the app posts the proposal to Safe’s Transaction Service. Nothing changes until enough signers confirm it and it is handed to the relayer.</p>
+            )}
+          </div>
+        </details>
+      )}
       {quoted && held && !sent && !done && (
         <p class="t-small" data-testid="undo-hold-why">
           {TEXTS.holdWhy(plan?.undo.kind === 'module-guard')}

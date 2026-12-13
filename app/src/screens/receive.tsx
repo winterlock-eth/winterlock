@@ -6,7 +6,7 @@ import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
-import { Addr, Qr, Screen, Term, go } from '../ui'
+import { Addr, Qr, Screen, go } from '../ui'
 import { setupSteps } from './setup'
 
 export function Receive(props: { chain: number; safe: Address; move?: boolean }) {
@@ -24,19 +24,23 @@ export function Receive(props: { chain: number; safe: Address; move?: boolean })
       testid="receive"
       steps={move ? setupSteps('last', { intent: 'wallet', newWords: dev?.adminDevice === 'browser' && !dev.wordsMovedIn }) : null}
     >
+      {/* the step in one short line, why the address works already in a fold */}
       {move && (
-        <p data-testid="receive-move">
-          <strong>
-            Send your funds from your other wallet to{' '}
-            <Term tip={`Your Winterlock Wallet’s address is fixed already, so it can receive them on ${c.name} now, before it exists.`}>this address</Term>.
-          </strong>
-        </p>
+        <>
+          <p data-testid="receive-move">Send your funds here from your other wallet.</p>
+          <details class="disclosure" data-testid="receive-move-why">
+            <summary class="disclosure__summary">Why it can receive them already</summary>
+            <div class="disclosure__body">
+              <p class="t-small">Your Winterlock Wallet’s address is fixed already, so it can receive them on {c.name} now, before it exists.</p>
+            </div>
+          </details>
+        </>
       )}
-      {/* the code and the address on sky */}
-      <div class="receive-band stratum stratum--sky stratum--panel stratum--flush stratum--grain stratum--bleed">
+      {/* the poster: the code and the address whole, a step larger, on the night */}
+      <section class="receive-band" aria-label={`${name}’s address`}>
         <Qr text={props.safe} label={`${name}’s address as a QR code`} />
         <Addr value={props.safe} testid="receive-address" full />
-      </div>
+      </section>
       <div class="note note--pending">
         <p data-testid="receive-network">Send only on {c.name}.</p>
       </div>
