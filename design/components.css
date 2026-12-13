@@ -5135,8 +5135,8 @@ select.input:focus {
    no Activity row under the tokens (13 Dec). Home ends with its tokens (13 Dec): its rows (Signers
    and threshold, the signer and keys, Safe's app, Details) are the bar's menu's first section
    (44); under the tokens stays only what shows while something needs the person (what waits,
-   the notices, the key warnings) and, last, until its place is decided, the fold of the sites
-   and dapps connected to the account.
+   the notices, the key warnings). The fold of the sites and dapps connected to the account,
+   last on Home until then, is Connected sites in the same section, a screen of its own (13 Dec).
    The tokens straight on the ground (.token-list on the .list): no rules between the rows or above
    them, each row --space-2 above and below, every token's mark a third larger: the row's
    --logo-size is --space-9, 48 px, so the letter disc, a logo's coin and ETH's disc are all 48 px
@@ -7299,9 +7299,11 @@ a.activity-row:is(:focus-visible, .is-focus) {
    address, View on the explorer and Hide from this list.
    On an account's home, where the bar names the account, the bar's menu opens with a section for
    it (13 Dec, option A of explorations/home-menu/; Home ends with its tokens): "This Safe",
-   Signers and threshold, Details (a screen of its own) and Open in Safe's app ↗ (a new tab,
-   rel="noreferrer noopener", on networks Safe's app serves; the ↗ aria-hidden); "This wallet",
-   Your Winterlock signer and keys, alone. Then a rule (.menu__rule, role="separator") and
+   Signers and threshold, Details, Connected sites (each a screen of its own) and Open in Safe's
+   app (a new tab, on networks Safe's app serves); "This wallet", Your Winterlock signer and keys,
+   then Connected sites. Connected sites holds what Home's last fold, "Sites and dapps", held until
+   13 Dec: the sites connected through the extension, then the dapps through WalletConnect.
+   Then a rule (.menu__rule, role="separator") and
    Settings, Lock now, Feedback, as on every other screen, which has no section. The section is a
    role="group" (.menu__group) named by its label (aria-label), and the label (.menu__label, the
    muted small text, as the switcher's "Safes") is aria-hidden, so it isn't read twice; the arrow
@@ -7318,6 +7320,11 @@ a.activity-row:is(:focus-visible, .is-focus) {
    keeps its order. What heads a row's menu is not an action (.menu__head: the Safe's whole
    address in blocks, 31, its text selected whole at a tap so it can be copied): it stands above
    the list, ruled off from it.
+   An action that opens a new tab (Open in Safe's app; a Safe's View on the explorer; any other)
+   is a link with target="_blank" and rel="noreferrer noopener", and shows the new tab's mark
+   right after its words (.menu__external: nav-external, aria-hidden, the words' size and colour),
+   with "(opens in a new tab)" for a screen reader (.sr-only). Never "↗": none of the three faces
+   has U+2197, so a browser would draw it from another font.
    The bar's menu hangs from its button, under it, its end edge on the button's (.menu-anchor holds
    both); a row's menu opens in place under its row, inside the switcher's menu, which scrolls
    (.menu--inline). On night the menu is the night with its grain inside the field's edge on every
@@ -7342,7 +7349,9 @@ a.activity-row:is(:focus-visible, .is-focus) {
          <li role="presentation" class="menu__label" aria-hidden="true">This Safe</li>
          <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="…/owners">Signers and threshold</a></li>
          <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="…/details">Details</a></li>
-         <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="…" target="_blank" rel="noreferrer noopener">Open in Safe's app<span aria-hidden="true"> ↗</span></a></li>
+         <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="…/sites">Connected sites</a></li>
+         <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="…" target="_blank" rel="noreferrer noopener">Open in Safe's app
+           <svg class="menu__external" aria-hidden="true" focusable="false"><use href="icons.svg#nav-external"/></svg><span class="sr-only"> (opens in a new tab)</span></a></li>
        </ul></li>
        <li role="separator" class="menu__rule"></li>
        <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="#/settings">Settings</a></li>
@@ -7478,6 +7487,15 @@ a.activity-row:is(:focus-visible, .is-focus) {
 /* The screen the link opens is the one shown. */
 .menu__item[aria-current="page"] {
   font-weight: var(--weight-semibold);
+}
+
+/* The new tab's mark (nav-external) right after the words of an action that opens one, in their
+   colour; its box drawn to about their cap height. */
+.menu__external {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-inline-start: var(--space-1);
 }
 
 /* As wide as its longest action, up to .menu's max-width (the bar's menu, on an account's home). */
