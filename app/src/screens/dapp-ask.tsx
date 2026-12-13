@@ -764,7 +764,8 @@ function TxAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
 
 /** The connected sites, under a Safe's screen (`here`) and on the owner's: each can be
  * disconnected, and one on another Safe moved to `here`. Only in the extension. */
-export function ConnectedSites(props: { here?: { chain: number; safe: Address } }) {
+/** `untitled`: on the Connected sites screen, whose title already names it */
+export function ConnectedSites(props: { here?: { chain: number; safe: Address }; untitled?: boolean }) {
   const app = useApp()
   const [list, setList] = useState<Site[] | null>(null)
   const [n, setN] = useState(0)
@@ -776,7 +777,7 @@ export function ConnectedSites(props: { here?: { chain: number; safe: Address } 
   useEffect(() => watchAsks(() => setN((x) => x + 1)), [])
   if (!ext() || list === null) return null
   return (
-    <Panel title="Connected sites">
+    <Panel title={props.untitled ? undefined : 'Connected sites'}>
       {list.length === 0 ? (
         <p class="t-muted t-small" data-testid="dapp-sites-none">
           <Term tip="A site connects through Winterlock in its list of wallets, and asks here first.">None yet</Term>

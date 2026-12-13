@@ -308,7 +308,7 @@ function SafeHome(props: { chain: number; safe: `0x${string}` }) {
 function SitesScreen(props: { chain: number; safe: `0x${string}` }) {
   return (
     <Screen title={BAR_TEXTS.sites} back={`/safe/${props.chain}/${props.safe}`} testid="home-sites">
-      <ConnectedSites here={{ chain: props.chain, safe: props.safe }} />
+      <ConnectedSites here={{ chain: props.chain, safe: props.safe }} untitled />
       <WalletConnectPanel />
     </Screen>
   )
