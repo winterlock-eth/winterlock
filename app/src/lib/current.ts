@@ -3,7 +3,7 @@
 // in the profile's database). Opening a Safe's screen chooses it.
 
 import { type Address, getAddress } from 'viem'
-import type { JoinedSafe } from './admin-join'
+import { type JoinedSafe, updateSafe } from './admin-join'
 import { putSetting, setting } from './db'
 
 export interface Chosen {
@@ -23,11 +23,13 @@ export async function currentSafe(db: IDBDatabase, joined: JoinedSafe[]): Promis
   return s ? { chain: s.chain, safe: getAddress(s.safe) } : null
 }
 
+/** Chooses a Safe, and notes when, so the switcher lists the Safes used last first (lib/account-menu.ts). */
 export async function chooseSafe(db: IDBDatabase, chain: number, safe: Address): Promise<void> {
   const c = { chain, safe: getAddress(safe) }
   const was = await setting<Chosen>(db, KEY)
   if (was && was.chain === c.chain && was.safe.toLowerCase() === c.safe.toLowerCase()) return
   await putSetting(db, KEY, c)
+  await updateSafe(db, c.chain, c.safe, { used: Date.now() })
   for (const f of watchers) f(c)
 }
 

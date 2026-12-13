@@ -1,3 +1,4 @@
+import type { RefObject } from 'preact'
 import { useRef } from 'preact/hooks'
 import { enabledChains } from './lib/chains'
 import { ext } from './lib/extension'
@@ -76,12 +77,11 @@ export function feedbackEnv(): FeedbackEnv {
   }
 }
 
-/** Feedback: the icon, with its word where `labelled`; or, as `link`, the word alone, a plain link
- * among the links beside it (the welcome's "Settings · Privacy · Feedback"). Either opens the
- * dialog. */
-export function Feedback({ labelled = false, link = false }: { labelled?: boolean; link?: boolean }) {
+/** Feedback: the icon with its word (on Lock); or, as `link`, the word alone, a plain link among
+ * the links beside it (the welcome's "Settings · Privacy · Feedback"). Either opens the dialog. The
+ * screen bar's menu opens the same dialog (ui.tsx, BarMenu). */
+export function Feedback({ link = false }: { link?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const details = feedbackDetails(feedbackEnv())
   const open = () => dialog.current?.showModal()
   return (
     <>
@@ -94,32 +94,42 @@ export function Feedback({ labelled = false, link = false }: { labelled?: boolea
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M3 4h18v13H10l-5 4v-4H3zM7 9h10M7 13h6" />
           </svg>
-          {labelled && 'Feedback'}
+          Feedback
         </button>
       )}
-      <dialog ref={dialog} class="feedback-dialog" aria-label="Give feedback">
-        <div class="body">
-          <h2 class="panel__title">Give feedback</h2>
-          <p>Tell us about the extension or the offline phone app. GitHub will open a draft in a new tab. You choose what to post.</p>
-          <div class="note note--pending">
-            <p><strong>Your report and GitHub username will be public.</strong></p>
-            <p>Leave out recovery words, passwords, keys, QR codes, screenshots, logs, addresses and transaction links.</p>
-          </div>
-          <p class="t-small">For a private report, contact the person who invited you. Winterlock attaches no wallet data.</p>
-          <details class="disclosure" data-testid="feedback-filled">
-            <summary class="disclosure__summary">What’s filled in</summary>
-            <div class="disclosure__body">
-              <p class="t-small" data-testid="feedback-details">{details}</p>
-              <p class="t-small t-muted">GitHub puts it in the form’s version field, where you can edit or remove it before you post.</p>
-            </div>
-          </details>
-          <div class="actions">
-            <a class="btn btn--primary" href={feedbackUrl(details)} target="_blank" rel="noopener noreferrer" data-testid="feedback-github"
-              onClick={() => dialog.current?.close()}>Open GitHub issue</a>
-            <button type="button" class="btn btn--secondary" onClick={() => dialog.current?.close()}>Cancel</button>
-          </div>
-        </div>
-      </dialog>
+      <FeedbackDialog dialog={dialog} />
     </>
+  )
+}
+
+/** The warning before GitHub's form, and the form's link with the details filled in: `dialog`, its
+ * element, which the opener shows with showModal(). */
+export function FeedbackDialog(props: { dialog: RefObject<HTMLDialogElement> }) {
+  const dialog = props.dialog
+  const details = feedbackDetails(feedbackEnv())
+  return (
+    <dialog ref={dialog} class="feedback-dialog" aria-label="Give feedback">
+      <div class="body">
+        <h2 class="panel__title">Give feedback</h2>
+        <p>Tell us about the extension or the offline phone app. GitHub will open a draft in a new tab. You choose what to post.</p>
+        <div class="note note--pending">
+          <p><strong>Your report and GitHub username will be public.</strong></p>
+          <p>Leave out recovery words, passwords, keys, QR codes, screenshots, logs, addresses and transaction links.</p>
+        </div>
+        <p class="t-small">For a private report, contact the person who invited you. Winterlock attaches no wallet data.</p>
+        <details class="disclosure" data-testid="feedback-filled">
+          <summary class="disclosure__summary">What’s filled in</summary>
+          <div class="disclosure__body">
+            <p class="t-small" data-testid="feedback-details">{details}</p>
+            <p class="t-small t-muted">GitHub puts it in the form’s version field, where you can edit or remove it before you post.</p>
+          </div>
+        </details>
+        <div class="actions">
+          <a class="btn btn--primary" href={feedbackUrl(details)} target="_blank" rel="noopener noreferrer" data-testid="feedback-github"
+            onClick={() => dialog.current?.close()}>Open GitHub issue</a>
+          <button type="button" class="btn btn--secondary" onClick={() => dialog.current?.close()}>Cancel</button>
+        </div>
+      </div>
+    </dialog>
   )
 }

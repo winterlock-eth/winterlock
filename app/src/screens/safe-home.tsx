@@ -269,6 +269,9 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
     </p>
   )
   const relayerAway = away.some((a) => a.source === 'relayer')
+  // Activity, as a round action and as a row under the tokens: once the Safe is created, on a chain
+  // where Safe's Transaction Service keeps its history
+  const hasActivity = !aview?.toCreate && !!c.service
   // what it holds, valued where there are prices: the balance in dollars, its change, its 30 days
   const assets: Asset[] = aview
     ? [
@@ -381,7 +384,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
       </Screen>
     )
 
-  // the home, as a wallet's: the balance as the poster over the horizon, its two actions, the
+  // the home, as a wallet's: the balance as the poster over the horizon, its round actions, the
   // tokens, what waits, what needs doing, then rows that open; the Safe's address, threshold and
   // modules under Details
   return (
@@ -412,8 +415,9 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
       </section>
       <Horizon points={ridge} />
       <div class="wallet-actions wallet-actions--poster">
-        <RoundAction icon="action-send" label="Send" primary={!createFirst} disabled={!canSign} onClick={() => go(`${here}/send`)} testid="new-transfer" />
-        <RoundAction icon="action-receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
+        <RoundAction icon="send" label="Send" primary={!createFirst} disabled={!canSign} onClick={() => go(`${here}/send`)} testid="new-transfer" />
+        <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
+        {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
       {loadError && <p class="error">{loadError}</p>}
       {aview && <TokenList chain={props.chain} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held} read={heldRead} quotes={quotes} />}
@@ -556,7 +560,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
               <Chevron />
             </a>
           </li>
-          {!aview?.toCreate && !!c.service && (
+          {hasActivity && (
             <li>
               <a class="list-row list-row--link" href={`#${here}/activity`} data-testid="go-activity">
                 <span class="list-row__main">

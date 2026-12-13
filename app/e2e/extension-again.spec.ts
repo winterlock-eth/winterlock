@@ -78,7 +78,7 @@ test('a panel closed after "Keys deleted": the owner still compared, from storag
     await tab.reload()
     await setPassword(tab)
     await expect(t(tab, 'first-version-owner')).toBeVisible({ timeout: 30_000 })
-    await t(tab, 'safe-switch').click()
+    await t(tab, 'bar-menu-button').click()
     await t(tab, 'menu-lock').click()
     await t(tab, 'forgot').locator(':scope > summary').click()
     await t(tab, 'forget-all').hover()

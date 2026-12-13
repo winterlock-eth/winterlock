@@ -1,30 +1,26 @@
 // The Safe switcher at the top of every screen, once the browser has an owner: it names the chosen
-// Safe (lib/current.ts) and opens a menu of the member's Safes, with joining one, the owner's
-// screen, the settings and the lock (what Settings' "Lock now" does). The member's own Winterlock
-// Wallet is named before it is in the list, by its address, which is known before the relayer
-// creates it with its first transaction (#99): choosing it puts it in the list and opens its screen,
-// as the home's "Make my Winterlock Wallet" does. Not while a site's request is open (#/dapp): it
-// decides for one Safe.
+// Safe (lib/current.ts) on two lines, its name, then its network's mark and its short address, and
+// opens a menu of the member's wallet and Safes (lib/account-menu.ts): the wallet, a row for each
+// network it is on; the Safes used last, the others under "Show all"; each Safe with its own menu
+// (rename it, copy its address, see it on the explorer, hide it from the list); then joining one and
+// the owner's screen. Settings, the lock and feedback are the screen bar's menu (ui.tsx). The
+// member's own Winterlock Wallet is named before it is in the list, by its address, which is known
+// before the relayer creates it with its first transaction (#99): choosing it puts it in the list and
+// opens its screen, as the home's "Make my Winterlock Wallet" does. Not while a site's request is
+// open (#/dapp): it decides for one Safe.
 
-import { useEffect, useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
+import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { type JoinedSafe, addOwnSafe, joinedSafes } from '../lib/admin-join'
+import { type Lines, TEXTS, accountLines, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../lib/account-menu'
 import { ctxFor } from '../lib/chain'
-import { chainById, enabledChains } from '../lib/chains'
+import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
+import { NAME_MAX } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
-import { lock, vaultView } from '../lib/vault'
-import { safeName } from '../lib/wallet-view'
-import { AddrPic, Chevron, Glyph, ShortAddr, go } from '../ui'
-
-const TEXTS = {
-  /** the menu's entry that locks Winterlock, as Settings' "Lock now" does */
-  lock: 'Lock',
-  /** switcher-uncreated: the member's own wallet before its first transaction creates it on the
-   * chain (#99), as "{name} · {chain} · {note}", with its short address under it */
-  uncreated: { name: 'Your wallet', note: 'not created yet' },
-}
+import { AddrBlocks, AddrPic, Chevron, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMark, ShortAddr, go } from '../ui'
 
 /** The member's own wallets seen created, by chain and address: created stays created, so they
  * aren't read again. */
@@ -33,9 +29,34 @@ const madeKey = (s: { chain: number; safe: string }) => `${s.chain}:${s.safe.toL
 /** While the switcher names a wallet not created yet, how often it looks again (the relayer
  * creates it with its first transaction). */
 const MADE_POLL_MS = 20_000
+/** How long a copied address says so beside its Safe's name: a button's done state (ui.tsx, useCopy). */
+const COPIED_MS = 1600
+
+/** An account's two lines: its name, with `tags` beside it and, where `chevron` (the toggle), the
+ * chevron right after it; then its network's mark and its short address, the network said for a
+ * screen reader. `title`: the name's class; `addressId`: the address's test id. */
+function Who(props: { lines: Lines; address: Address; title: string; addressId?: string; chevron?: boolean; tags?: ComponentChildren }) {
+  return (
+    <>
+      <span class="switcher__line">
+        <span class={props.title}>{props.lines.name}</span>
+        {props.tags}
+        {props.chevron && <Chevron class="switcher__chevron" />}
+      </span>
+      <span class="switcher__meta">
+        <NetworkMark mark={props.lines.mark} tip={props.lines.tip} />
+        <span class="sr-only">{props.lines.said}</span>
+        <span data-testid={props.addressId}>
+          <ShortAddr value={props.address} />
+        </span>
+      </span>
+    </>
+  )
+}
 
 export function SafeSwitch() {
   const app = useApp()
+  const inBar = useContext(InBar)
   const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
   const [list, setList] = useState<JoinedSafe[] | null>(null)
   const [chosen, setChosen] = useState<Chosen | null>(null)
@@ -44,6 +65,18 @@ export function SafeSwitch() {
   /** whether the member's own wallets the switcher names are created (madeKey); missing: not read */
   const [made, setMade] = useState<{ [key: string]: boolean }>({})
   const [tick, setTick] = useState(0)
+  /** the Safes under "Show all" shown; the Safe whose own menu is open, or which is being renamed
+   * (madeKey); the one whose address was just copied */
+  const [all, setAll] = useState(false)
+  const [menuOf, setMenuOf] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [copied, setCopied] = useState<string | null>(null)
+  /** after a change, where focus goes: a Safe's own menu's button, or "Show all" where it is gone */
+  const [focusTo, setFocusTo] = useState<string | null>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const restId = useId()
+  const safesId = useId()
 
   useEffect(() => {
     const on = () => {
@@ -57,6 +90,12 @@ export function SafeSwitch() {
       stop()
     }
   }, [])
+  // closed, nothing in it stays open
+  useEffect(() => {
+    if (open) return
+    setMenuOf(null)
+    setRenaming(null)
+  }, [open])
   // read again on each screen and each opening: a Safe joined or made meanwhile shows
   useEffect(() => {
     ;(async () => {
@@ -102,135 +141,300 @@ export function SafeSwitch() {
     document.addEventListener('click', close)
     return () => document.removeEventListener('click', close)
   }, [open])
+  // focus where a change left it, once the list shows it
+  useEffect(() => {
+    if (!focusTo || !root.current) return
+    const to = root.current.querySelector<HTMLElement>(`[data-more="${focusTo}"]`) ?? root.current.querySelector<HTMLElement>('.switcher__all') ?? toggle.current
+    to?.focus()
+    setFocusTo(null)
+  }, [focusTo, list])
 
-  if (!owner || list === null || hash === '#/dapp') return null
-  // a team Safe's name carries its short address (#69): its line under the name would repeat it
+  if (!owner || list === null || hash === '#/dapp') return inBar ? <Mark /> : null
   const own = (s: { safe: Address }) => isSoloSafe(s.safe, owner)
-  // a team Safe's name is its address cut short, both ends stressed (lib/wallet-view.ts, safeName)
-  const name = (s: { safe: Address }) =>
-    own(s) ? (
-      safeName(true, s.safe)
-    ) : (
-      <>
-        Safe <ShortAddr value={getAddress(s.safe)} />
-      </>
-    )
-  const haveOwn = list.some((s) => isSoloSafe(s.safe, owner))
   /** the member's own wallet while it isn't in the list: its address is known before it is created
    * (lib/solo.ts), and the home offers to make it on this chain */
-  const wallet = !haveOwn && !app.earlierOwner ? { chain: enabledChains()[0].id, safe: soloSafe(owner) } : null
+  const wallet = !list.some(own) && !app.earlierOwner ? { chain: enabledChains()[0].id, safe: soloSafe(owner) } : null
   /** The member's own Safe, as the home's "Make my Winterlock Wallet" makes it: its screen next. */
   async function makeOwn(e: Event) {
     e.preventDefault()
+    setOpen(false)
     const o = await addOwnSafe(app.env.db, owner!)
     go(`/safe/${o.chain}/${o.safe}`)
   }
   /** Whether it is the member's own wallet before its first transaction creates it (#99). */
   const uncreated = (s: { chain: number; safe: Address }) => own(s) && made[madeKey(s)] === false
-  /** A Safe's name, and under it its chain and, for the member's own, its short address; the member's
-   * own wallet before it is created says so (#99). `title`, `meta`: the two lines' classes. */
-  const who = (s: { chain: number; safe: Address }, title: string, meta: string, addressId?: string) => (
-    <>
-      <span class={title}>{uncreated(s) ? TEXTS.uncreated.name : name(s)}</span>
-      <span class={meta}>
-        {chainById(s.chain).name}
-        {uncreated(s) ? ` · ${TEXTS.uncreated.note}` : ''}
-        {own(s) && (
-          <>
-            {' · '}
-            <span data-testid={addressId}>
-              <ShortAddr value={getAddress(s.safe)} />
-            </span>
-          </>
-        )}
-      </span>
-    </>
+  const lines = (s: { chain: number; safe: Address; name?: string }) => accountLines(s, owner, uncreated(s))
+  const here = (s: { chain: number; safe: Address }) => !!chosen && chosen.chain === s.chain && chosen.safe.toLowerCase() === s.safe.toLowerCase()
+  const shown = chosen ? (list.find((s) => here(s)) ?? chosen) : wallet
+  const parts = menuParts(list, owner, chosen)
+  const reload = async () => setList(await joinedSafes(app.env.db))
+  const openMark = (
+    <span class="state-mark state-mark--protected">
+      <Glyph id="state-yes" />
+      Open
+    </span>
   )
-  const shown = chosen ?? wallet
+
+  /** Hides a Safe from the list, or shows it again; focus then goes to its menu's button, or to "Show
+   * all" where its row went under it. */
+  async function hidden(s: JoinedSafe, on: boolean) {
+    try {
+      await hideSafe(app.env.db, s.chain, getAddress(s.safe), on)
+      await reload()
+    } catch {
+      /* not written: the row stays as it was */
+    }
+    setFocusTo(madeKey(s))
+  }
+
+  /** A Safe's own menu: its whole address, then what can be done with it (lib/account-menu.ts). */
+  function actionsOf(s: JoinedSafe): MenuAction[] {
+    const k = madeKey(s)
+    const address = getAddress(s.safe)
+    const of = {
+      rename: { label: TEXTS.rename, moves: true, testid: 'safe-rename', run: () => setRenaming(k) },
+      copy: {
+        label: TEXTS.copy,
+        testid: 'safe-copy',
+        run: async () => {
+          try {
+            await navigator.clipboard.writeText(address)
+            setCopied(k)
+            setTimeout(() => setCopied((c) => (c === k ? null : c)), COPIED_MS)
+          } catch {
+            /* no clipboard: the address at the menu's head is selectable */
+          }
+        },
+      },
+      explorer: { label: TEXTS.explorer, href: explorerUrl(s.chain, address) ?? undefined, external: true, testid: 'safe-explorer' },
+      hide: { label: TEXTS.hide, moves: true, testid: 'safe-hide', run: () => hidden(s, true) },
+      show: { label: TEXTS.show, moves: true, testid: 'safe-show', run: () => hidden(s, false) },
+    }
+    return safeActions(s).map((a) => of[a])
+  }
+
+  /** A Safe's entry: its row, which opens it, and its own menu; or, while it is renamed, the form. */
+  function entry(s: JoinedSafe) {
+    const k = madeKey(s)
+    const address = getAddress(s.safe)
+    const l = lines(s)
+    if (renaming === k)
+      return (
+        <li class="switcher__entry" key={k}>
+          <RenameForm
+            name={s.name ?? ''}
+            placeholder={TEXTS.team}
+            done={async (name) => {
+              if (name !== null)
+                try {
+                  await renameSafe(app.env.db, s.chain, address, name)
+                  await reload()
+                } catch {
+                  /* not written: the Safe keeps its name */
+                }
+              setRenaming(null)
+              setFocusTo(k)
+            }}
+          />
+        </li>
+      )
+    return (
+      <li class="switcher__entry" key={k}>
+        <a class="list-row list-row--link" href={`#/safe/${s.chain}/${address}`} data-testid="safe-option" data-safe={address} data-hidden={s.hidden ? 'yes' : undefined} aria-current={here(s)} onClick={() => setOpen(false)}>
+          <AddrPic address={s.safe} class="switcher__picture" />
+          <span class="list-row__main">
+            <Who
+              lines={l}
+              address={address}
+              title="list-row__title"
+              tags={
+                <>
+                  {here(s) && openMark}
+                  {s.hidden && <span class="switcher__tag">{TEXTS.hidden}</span>}
+                  {copied === k && (
+                    <span class="state-mark state-mark--protected" data-testid="safe-copied">
+                      <Glyph id="state-yes" />
+                      {TEXTS.copied}
+                    </span>
+                  )}
+                </>
+              }
+            />
+          </span>
+        </a>
+        <Menu
+          label={TEXTS.options(l.name)}
+          icon="nav-more"
+          inline
+          open={menuOf === k}
+          onOpen={(o) => setMenuOf(o ? k : null)}
+          head={<AddrBlocks value={address} testid="safe-menu-address" />}
+          actions={actionsOf(s)}
+          testid="safe-own-menu"
+          buttonTestid="safe-more"
+          data={{ more: k }}
+        />
+      </li>
+    )
+  }
+
+  /** A row of the member's own wallet: `listed`, in the list; else not yet, and choosing it puts it there. */
+  function walletRow(s: { chain: number; safe: Address }, listed: boolean) {
+    const address = getAddress(s.safe)
+    const testid = uncreated(s) ? 'menu-uncreated' : undefined
+    return (
+      <li key={madeKey(s)}>
+        <a
+          class="list-row list-row--link"
+          href={`#/safe/${s.chain}/${address}`}
+          {...(listed
+            ? { 'data-testid': 'safe-option', 'data-safe': address, 'aria-current': here(s), onClick: () => setOpen(false) }
+            : { 'data-testid': 'menu-wallet', 'data-safe': s.safe, 'data-made': madeKey(s) in made ? (made[madeKey(s)] ? 'yes' : 'no') : '', onClick: makeOwn })}
+        >
+          <AddrPic address={s.safe} class="switcher__picture" />
+          <span class="list-row__main" data-testid={testid}>
+            <Who lines={lines(s)} address={address} title="list-row__title" tags={listed && here(s) && openMark} />
+          </span>
+          {!(listed && here(s)) && <Chevron />}
+        </a>
+      </li>
+    )
+  }
+
   return (
-    <div class="switcher">
-      <button type="button" class="switcher__toggle" data-testid="safe-switch" data-safe={chosen?.safe ?? ''} aria-expanded={open} onClick={() => setOpen(!open)}>
+    <div
+      class="switcher"
+      ref={root}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) {
+          e.preventDefault()
+          setOpen(false)
+          toggle.current?.focus()
+        }
+      }}
+    >
+      <button ref={toggle} type="button" class="switcher__toggle" data-testid="safe-switch" data-safe={chosen?.safe ?? ''} aria-expanded={open} onClick={() => setOpen(!open)}>
         {shown ? (
           <>
             <AddrPic address={shown.safe} class="switcher__picture" />
             <span class="switcher__who" data-testid={uncreated(shown) ? 'switcher-uncreated' : undefined}>
-              {who(shown, 'switcher__name', 'switcher__meta', 'switcher-address')}
+              <Who lines={lines(shown)} address={getAddress(shown.safe)} title="switcher__name" addressId="switcher-address" chevron />
             </span>
           </>
         ) : (
-          <span class="switcher__who">
-            <span class="switcher__name">No wallet or Safe yet</span>
-          </span>
+          <>
+            {inBar && <Mark />}
+            <span class="switcher__who">
+              <span class="switcher__line">
+                <span class="switcher__name">No wallet or Safe yet</span>
+                <Chevron class="switcher__chevron" />
+              </span>
+            </span>
+          </>
         )}
-        <Chevron class="switcher__chevron" />
       </button>
       {open && (
-        // a choice closes it, also the one already chosen (the address doesn't change then)
-        <div class="switcher__menu" data-testid="safe-menu" onClick={() => setOpen(false)}>
-          <p class="switcher__label">Your wallet and Safes</p>
-          {list.length === 0 && !wallet && <p class="switcher__label">None yet.</p>}
-          <ul class="list">
-            {wallet && (
-              // the member's own wallet, not in the list yet: chosen, it is put there and its screen opens
+        <div class="switcher__menu" data-testid="safe-menu">
+          <div class="switcher__rows">
+            {(wallet || parts.wallets.length > 0) && (
+              <>
+                <ul class="list" aria-label={TEXTS.wallet}>
+                  {wallet && walletRow(wallet, false)}
+                  {parts.wallets.map((s) => walletRow(s, true))}
+                </ul>
+                <hr class="switcher__rule" />
+              </>
+            )}
+            <p class="switcher__label" id={safesId}>
+              {TEXTS.safes}
+            </p>
+            {list.length === 0 && !wallet && <p class="switcher__label">None yet.</p>}
+            {parts.recent.length > 0 && (
+              <ul class="list" aria-labelledby={safesId}>
+                {parts.recent.map(entry)}
+              </ul>
+            )}
+            {parts.more.length > 0 && (
+              <>
+                <button type="button" class="switcher__all" aria-expanded={all} aria-controls={restId} data-testid="safe-all" data-n={parts.more.length} onClick={() => setAll(!all)}>
+                  {TEXTS.all}
+                  <Chevron class="switcher__all-chevron" />
+                </button>
+                {all && (
+                  <ul class="list" id={restId} aria-labelledby={safesId}>
+                    {parts.more.map(entry)}
+                  </ul>
+                )}
+              </>
+            )}
+            <ul class="list">
               <li>
-                <a class="list-row list-row--link" href={`#/safe/${wallet.chain}/${wallet.safe}`} data-testid="menu-wallet" data-safe={wallet.safe} data-made={madeKey(wallet) in made ? (made[madeKey(wallet)] ? 'yes' : 'no') : ''} onClick={makeOwn}>
-                  <AddrPic address={wallet.safe} class="switcher__picture" />
-                  <span class="list-row__main" data-testid={uncreated(wallet) ? 'menu-uncreated' : undefined}>
-                    {who(wallet, 'list-row__title', 'list-row__meta')}
-                  </span>
+                <a class="list-row list-row--link" href="#/join" data-testid="menu-join" onClick={() => setOpen(false)}>
+                  <span class="list-row__title">Join a team’s Safe</span>
                   <Chevron />
                 </a>
               </li>
-            )}
-            {list.map((s) => {
-              const here = !!chosen && chosen.chain === s.chain && chosen.safe.toLowerCase() === s.safe.toLowerCase()
-              return (
-                <li key={`${s.chain}:${s.safe}`}>
-                  <a class="list-row list-row--link" href={`#/safe/${s.chain}/${getAddress(s.safe)}`} data-testid="safe-option" data-safe={getAddress(s.safe)} aria-current={here}>
-                    <AddrPic address={s.safe} class="switcher__picture" />
-                    <span class="list-row__main" data-testid={uncreated(s) ? 'menu-uncreated' : undefined}>
-                      {who(s, 'list-row__title', 'list-row__meta')}
-                    </span>
-                    {here ? (
-                      <span class="state-mark state-mark--protected">
-                        <Glyph id="state-yes" />
-                        Open
-                      </span>
-                    ) : (
-                      <Chevron />
-                    )}
-                  </a>
-                </li>
-              )
-            })}
-            <li>
-              <a class="list-row list-row--link" href="#/join" data-testid="menu-join">
-                <span class="list-row__title">Join a team’s Safe</span>
-                <Chevron />
-              </a>
-            </li>
-            <li>
-              <a class="list-row list-row--link" href="#/owner" data-testid="menu-owner">
-                <span class="list-row__title">Your Winterlock signer and keys</span>
-                <Chevron />
-              </a>
-            </li>
-            <li>
-              <a class="list-row list-row--link" href="#/settings" data-testid="menu-settings">
-                <span class="list-row__title">Settings</span>
-                <Chevron />
-              </a>
-            </li>
-            {vaultView(app.env.db).status === 'unlocked' && (
+            </ul>
+            <hr class="switcher__rule" />
+            <ul class="list">
               <li>
-                <button type="button" class="list-row list-row--link" data-testid="menu-lock" onClick={() => lock(app.env.db)}>
-                  <span class="list-row__title">{TEXTS.lock}</span>
-                </button>
+                <a class="list-row list-row--link" href="#/owner" data-testid="menu-owner" onClick={() => setOpen(false)}>
+                  <span class="list-row__title">Your Winterlock signer and keys</span>
+                  <Chevron />
+                </a>
               </li>
-            )}
-          </ul>
+            </ul>
+          </div>
+          <span class="sr-only" aria-live="polite">
+            {copied ? TEXTS.copied : ''}
+          </span>
         </div>
       )}
     </div>
+  )
+}
+
+/** A Safe's new name, in its entry's place: Save keeps it (left empty, the Safe has its own name
+ * back), Cancel or Escape keeps the old one; `done` gets the name, or null. */
+function RenameForm(props: { name: string; placeholder: string; done: (name: string | null) => void }) {
+  const id = useId()
+  const [name, setName] = useState(props.name)
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    field.current?.focus()
+    field.current?.select()
+  }, [])
+  return (
+    <form
+      class="switcher__rename"
+      data-testid="safe-rename-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        props.done(name)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          // the form only, not the switcher
+          e.preventDefault()
+          e.stopPropagation()
+          props.done(null)
+        }
+      }}
+    >
+      <div class="field">
+        <label class="field__label" for={id}>
+          {TEXTS.name}
+        </label>
+        <input ref={field} class="input" id={id} data-testid="safe-rename-input" maxLength={NAME_MAX} placeholder={props.placeholder} autocomplete="off" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+      </div>
+      <div class="switcher__rename-actions">
+        <button type="submit" class="btn btn--primary" data-testid="safe-rename-save">
+          {TEXTS.save}
+        </button>
+        <button type="button" class="btn btn--secondary" data-testid="safe-rename-cancel" onClick={() => props.done(null)}>
+          {TEXTS.cancel}
+        </button>
+      </div>
+    </form>
   )
 }

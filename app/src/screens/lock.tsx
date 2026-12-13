@@ -389,7 +389,7 @@ export function Unlock() {
             <HoldButton label={app.adminDevice?.txDevice === 'phone' ? 'Hold to delete the local pairing and settings' : 'Hold to delete Winterlock’s keys and settings here'} tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
           </div>
         </details>
-        <Feedback labelled />
+        <Feedback />
       </div>
       <TurningMark class="lock__mark" />
     </main>

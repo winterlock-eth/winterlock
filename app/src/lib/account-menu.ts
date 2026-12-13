@@ -1,0 +1,108 @@
+// What the switcher shows (screens/switcher.tsx), kept apart from the screen so it is tested: the
+// account's two lines, the parts of its menu (the member's wallet, then the Safes used last and the
+// others under "Show all"), a Safe's own menu, and its name and whether it is hidden, kept in the
+// list of the member's Safes (lib/admin-join.ts).
+
+import { type Address, isAddressEqual } from 'viem'
+import { type JoinedSafe, updateSafe } from './admin-join'
+import { type NetMark, chainById, netMarkOf } from './chains'
+import type { Chosen } from './current'
+import { bookName } from './recipients'
+import { isSoloSafe } from './solo'
+
+/** The switcher's words, in one place for the wording read. */
+export const TEXTS = {
+  /** the member's own wallet, and a team Safe, whose short address is the line under its name */
+  wallet: 'Winterlock Wallet',
+  team: 'Safe',
+  /** switcher-uncreated: the member's own wallet before its first transaction creates it on the
+   * chain (#99); the note is said with the network, for a screen reader and in the mark's tip */
+  uncreated: { name: 'Your wallet', note: 'not created yet' },
+  /** the label over the Safes, and the control that shows the rest of them */
+  safes: 'Safes',
+  all: 'Show all',
+  /** beside a hidden Safe's name, under "Show all" */
+  hidden: 'Hidden',
+  /** the name of a Safe's own menu and of its button */
+  options: (name: string) => `Options for ${name}`,
+  /** a Safe's own menu */
+  rename: 'Rename',
+  copy: 'Copy address',
+  explorer: 'View on the explorer',
+  hide: 'Hide from this list',
+  show: 'Show again',
+  /** said once the address is copied */
+  copied: 'Copied',
+  /** the rename form */
+  name: 'Name',
+  save: 'Save',
+  cancel: 'Cancel',
+}
+
+/** How many Safes the switcher lists before "Show all". */
+export const RECENT = 3
+
+/** The parts of the switcher's menu: the member's wallet, a row for each network it is on; the Safes
+ * used last, the one chosen first; and under "Show all" the other Safes, the hidden ones last. */
+export interface MenuParts {
+  wallets: JoinedSafe[]
+  recent: JoinedSafe[]
+  more: JoinedSafe[]
+}
+
+const same = (s: { chain: number; safe: Address }, c: Chosen | null) => !!c && s.chain === c.chain && isAddressEqual(s.safe, c.safe)
+
+export function menuParts(list: JoinedSafe[], owner: Address, chosen: Chosen | null): MenuParts {
+  const wallets = list.filter((s) => isSoloSafe(s.safe, owner))
+  // the one chosen is the one used last, also where it was chosen before the list noted its use
+  const last = (s: JoinedSafe) => (same(s, chosen) ? Infinity : (s.used ?? s.at))
+  const safes = list.filter((s) => !isSoloSafe(s.safe, owner)).sort((a, b) => last(b) - last(a))
+  const shown = safes.filter((s) => !s.hidden)
+  return { wallets, recent: shown.slice(0, RECENT), more: [...shown.slice(RECENT), ...safes.filter((s) => s.hidden)] }
+}
+
+/** An account's two lines in the switcher: its name (with the chevron, in the bar), then the
+ * network's mark and the short address. `said`: the words for a screen reader before the address,
+ * the network and any note; `tip`: the mark's tip. */
+export interface Lines {
+  name: string
+  mark: NetMark | null
+  said: string
+  tip: string
+}
+
+/** `uncreated`: the member's own wallet before its first transaction creates it (#99). */
+export function accountLines(s: { chain: number; safe: Address; name?: string }, owner: Address, uncreated = false): Lines {
+  const network = chainById(s.chain).name
+  const tip = uncreated ? `${network} · ${TEXTS.uncreated.note}` : network
+  return {
+    name: uncreated ? TEXTS.uncreated.name : s.name || (isSoloSafe(s.safe, owner) ? TEXTS.wallet : TEXTS.team),
+    mark: netMarkOf(s.chain),
+    said: `${tip} · `,
+    tip,
+  }
+}
+
+/** What a Safe's own menu holds, in order; the explorer's link only on a chain with one. */
+export type SafeAction = 'rename' | 'copy' | 'explorer' | 'hide' | 'show'
+
+export function safeActions(s: { chain: number; hidden?: boolean }): SafeAction[] {
+  return ['rename', 'copy', ...(chainById(s.chain).explorer ? (['explorer'] as const) : []), s.hidden ? 'show' : 'hide']
+}
+
+/** The Safe's page on its chain's explorer, or null on a chain with none. */
+export function explorerUrl(chain: number, safe: Address): string | null {
+  const base = chainById(chain).explorer
+  return base ? `${base}/address/${safe}` : null
+}
+
+/** Gives a Safe the name `name` in the switcher, as the address book keeps one (one line, no
+ * control characters, at most its length); left empty, the Safe has its own name back. */
+export function renameSafe(db: IDBDatabase, chain: number, safe: Address, name: string): Promise<void> {
+  return updateSafe(db, chain, safe, { name: bookName(name) || undefined })
+}
+
+/** Leaves a Safe out of the switcher's list (`hidden`), or puts it back. */
+export function hideSafe(db: IDBDatabase, chain: number, safe: Address, hidden: boolean): Promise<void> {
+  return updateSafe(db, chain, safe, { hidden: hidden || undefined })
+}

@@ -8,6 +8,7 @@ import { putSetting } from '../lib/db'
 import { lock } from '../lib/vault'
 import { siteAsks } from './chrome'
 import { addSafe } from '../lib/admin-join'
+import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, waiting, walletCreated, walletHistory } from './world'
 
@@ -114,6 +115,19 @@ async function home(db: IDBDatabase, w: World) {
   await safes(db)
   await waiting(w)
   await book(db)
+}
+
+/** Team Safes beside the sample's, for the switcher's list: no chain has them. */
+const MORE_SAFES = ['0x2c9b40d1e5a7f3b8c6d9e0f1a2b3c4d5e67f1d3a', '0x8e4f1c2b3a5d6e7f8091a2b3c4d5e6f708192a3b', '0x51d3a9e7c4b2f0e8d6c4a2b0f9e7d5c3b1a9f7e5'] as const
+
+/** The same, with five team Safes: the sample's chosen, the all-sign one named "Treasury", one
+ * hidden, so the switcher lists three, "Show all" and a hidden one under it. */
+async function manySafes(db: IDBDatabase, w: World) {
+  await home(db, w)
+  await addSafe(db, CHAIN, ALL_SIGN_SAFE)
+  for (const s of MORE_SAFES) await addSafe(db, CHAIN, s)
+  await renameSafe(db, CHAIN, ALL_SIGN_SAFE, 'Treasury')
+  await hideSafe(db, CHAIN, MORE_SAFES[2], true)
 }
 
 /** A team Safe before this browser joins it: paired, with no key tree for it here. */
@@ -261,6 +275,8 @@ export const STATES: State[] = [
     },
   },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
+  { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
+  { id: 'bar-menu', label: 'The screen bar’s menu open: Settings, Lock now, Feedback', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
   { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
   { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity', route: '/', seed: pricedWeek },

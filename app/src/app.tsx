@@ -32,7 +32,7 @@ import { MoveAdminKey } from './screens/admin-move'
 import { AdminJoin } from './screens/admin-join'
 import { ChooseAdminDevice, PairDevice, ReadAdminKey, StartSetup } from './screens/setup'
 import { Intro, introAt } from './screens/intro'
-import { HeaderAlerts, HeaderExtra, Screen, panelBusy } from './ui'
+import { HeaderAlerts, HeaderExtra, Screen, ScreenDb, panelBusy } from './ui'
 import { joinedSafes } from './lib/admin-join'
 import { type Chosen, currentSafe } from './lib/current'
 import { SafeSwitch } from './screens/switcher'
@@ -185,7 +185,9 @@ export function App() {
   if (earlier)
     return (
       <AppContext.Provider value={state}>
-        <EarlierSetup earlier={earlier} />
+        <ScreenDb.Provider value={env.db}>
+          <EarlierSetup earlier={earlier} />
+        </ScreenDb.Provider>
       </AppContext.Provider>
     )
   // the board's bar while a board is connected (the board as the admin device, during setup)
@@ -194,6 +196,7 @@ export function App() {
   const kept = path === '/dapp' && adminDevice && left.current ? left.current.path : null
   return (
     <AppContext.Provider value={state}>
+      <ScreenDb.Provider value={env.db}>
       <HeaderExtra.Provider value={adminDevice ? <SafeSwitch /> : null}>
       <HeaderAlerts.Provider
         value={
@@ -222,6 +225,7 @@ export function App() {
         </div>
       </HeaderAlerts.Provider>
       </HeaderExtra.Provider>
+      </ScreenDb.Provider>
     </AppContext.Provider>
   )
 }
