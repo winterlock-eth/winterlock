@@ -309,3 +309,64 @@
     display: none;
   }
 }
+
+/* The proof gears share the turning mark’s character grid and motion preferences. */
+.sec-machine {
+  display: none;
+  position: relative;
+  max-width: 100%;
+  width: min(100%, 32rem);
+  justify-self: center;
+}
+
+.sec-hero:has(.sec-gears canvas) {
+  display: grid;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.sec-machine:has(canvas),
+.sec-gears canvas {
+  display: block;
+}
+
+.sec-gears {
+  aspect-ratio: 5 / 3;
+}
+
+.sec-motion:not([hidden]) {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  background: none;
+  border: 0;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.sec-motion:hover {
+  background: var(--tint-hover);
+}
+
+.sec-motion[data-paused] .sec-pause,
+.sec-motion:not([data-paused]) .sec-play {
+  display: none;
+}
+
+@media (min-width: 53em) {
+  .sec-hero:has(.sec-gears canvas) {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sec-motion:not([hidden]) {
+    display: none;
+  }
+}

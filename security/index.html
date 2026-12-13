@@ -48,14 +48,28 @@
   <main>
     <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="h-title">
       <div class="wrap stack">
-        <p class="t-label">Security</p>
-        <h1 id="h-title" class="t-display">Security by construction.</h1>
-        <p class="t-lead">Moving to a post-quantum wallet means trusting new software with your money. We apply the same mathematical rigor to keeping you in control as we do to keeping attackers out.</p>
+        <div class="sec-hero">
+          <div class="stack">
+            <p class="t-label">Security</p>
+            <h1 id="h-title" class="t-display">Security by construction.</h1>
+            <p class="t-lead">Moving to a post-quantum wallet means trusting new software with your money. We apply the same mathematical rigor to keeping you in control as we do to keeping attackers out.</p>
+            <p class="prose">We write down the rules for signing, then prove that the code follows them. Lean checks how each step follows from the ones before it. A single gap invalidates the proof.</p>
+          </div>
+          <div class="sec-machine">
+            <div class="sec-gears" data-v="proof-gears" aria-hidden="true"></div>
+            <button type="button" class="sec-motion" aria-label="Pause gears" hidden>
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path class="sec-pause" d="M5 4h3v12H5zM12 4h3v12h-3z"/>
+                <path class="sec-play" d="M6 3l11 7-11 7z"/>
+              </svg>
+            </button>
+          </div>
+        </div>
         <div id="proofs" class="columns sec-questions">
           <div class="stack stack--sm">
-            <h2>Could someone change my payment?</h2>
-            <p>You sign a payment of 0.1 ETH to Sam. If someone changes the amount or recipient, Winterlock’s contract rejects that signature.</p>
-            <p>The proof links the exact payment to a registered device, and that device to the original key you used to set up your wallet.</p>
+            <h2>Who can approve a payment?</h2>
+            <p>For your approval to count, Winterlock requires a signature from a key you’ve authorized. Your signature is valid only for the exact payment you signed.</p>
+            <p>The proof traces that permission through your registered device all the way back to your original admin key.</p>
             <a class="more-link" href="#proved">What the proof covers<span aria-hidden="true"> →</span></a>
           </div>
           <div class="stack stack--sm">
@@ -346,6 +360,7 @@ cd winterlock
   <script src="../design/visuals/snowfield.js"></script>
   <script src="../design/visuals/mountain.js"></script>
   <script src="../design/visuals/reveal.js"></script>
+  <script src="gears.js"></script>
   <script src="security.js"></script>
 </body>
 </html>
