@@ -42,6 +42,12 @@
       display: inline;
     }
 
+    /* How many, on its own line under a cell's answer, so the chip keeps its word whole. */
+    .cmp-detail {
+      display: block;
+      margin-top: var(--space-1);
+    }
+
     .cmp-sources {
       display: flex;
       flex-direction: column;
@@ -179,7 +185,7 @@
                   <td class="table__best"><span class="term"><button type="button" class="term__label state-mark state-mark--chip state-mark--protected" aria-describedby="tip-wl-app"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Works</button><span class="term__tip" role="tooltip" id="tip-wl-app">Signers confirm in Safe’s app, as ordinary ones do: a transaction signature (1,832 bytes) fits Safe’s Transaction Service and coming Queue Service.</span></span><span class="sr-only"> Best in this column</span></td>
                   <td class="table__best"><span class="term"><button type="button" class="term__label state-mark state-mark--chip state-mark--protected" aria-describedby="tip-wl-status"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Mainnet</button><span class="term__tip" role="tooltip" id="tip-wl-status">Available on Ethereum mainnet.</span></span><span class="sr-only"> Best in this column</span></td>
                   <td class="table__best"><span class="term"><button type="button" class="term__label state-mark state-mark--chip state-mark--pending" aria-describedby="tip-wl-audit"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Under way</button><span class="term__tip" role="tooltip" id="tip-wl-audit">Audit in progress.</span></span><span class="sr-only"> Best in this column</span></td>
-                  <td class="table__best"><span class="term"><button type="button" class="term__label state-mark state-mark--chip state-mark--protected" aria-describedby="tip-wl-proofs"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Yes (8 of 8)</button><span class="term__tip" role="tooltip" id="tip-wl-proofs">Lean checks all eight parts of the signing core, including the signer proxy.</span></span><span class="sr-only"> Best in this column</span></td>
+                  <td class="table__best"><span class="term"><button type="button" class="term__label state-mark state-mark--chip state-mark--protected" aria-describedby="tip-wl-proofs"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Yes</button><span class="term__tip" role="tooltip" id="tip-wl-proofs">Lean checks all eight parts of the signing core, including the signer proxy.</span></span><span class="cmp-detail t-small t-muted">8 of 8</span><span class="sr-only"> Best in this column</span></td>
                   <td>
                     <ul class="cmp-sources">
                       <li><a class="more-link" href="https://github.com/winterlock-eth/winterlock/blob/main/README.md" rel="noopener noreferrer">Our README</a></li>
