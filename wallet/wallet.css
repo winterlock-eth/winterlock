@@ -276,3 +276,9 @@
   width: var(--space-9);
   height: var(--space-9);
 }
+
+/* A screen shown scrolled by its body's top padding, under the screen bar, so its last call stands
+   above the crop. */
+.side-shot .body--scrolled {
+  padding-top: 0;
+}
