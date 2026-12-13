@@ -114,18 +114,31 @@ function ListGate(props: { site: string | null; addresses: string[]; onReject: (
   if (!hits.length) return <>{props.children}</>
   return (
     <>
-      <Panel title="On a warning list" tone="danger" testid="listed-panel">
+      {/* the title led by a red band (design/components.css, "Signer bands"), which the title says in words */}
+      <Panel
+        title={
+          <>
+            <span class="bands bands--small" aria-hidden="true">
+              <span class="band" data-state="danger" />
+            </span>{' '}
+            On a warning list
+          </>
+        }
+        tone="danger"
+        testid="listed-panel"
+      >
         <ListWarning hits={hits} onAllowed={refresh} />
       </Panel>
-      {/* the gate's last call pinned in the foot, as a request's is, until it is passed */}
+      {/* the gate's last call pinned in the foot, as a request's is, until it is passed: the safe
+          action the strong one, Reject amber and first; going on a hold, outlined in the danger tone */}
       {passed ? (
         props.children
       ) : (
         <ScreenFoot testid="listed-foot">
-          <HoldButton label="Hold to see the request anyway" tone="danger" testid="listed-continue" onDone={() => setPassed(true)} />
-          <button type="button" class="btn btn--secondary" data-testid="dapp-reject" onClick={props.onReject}>
+          <button type="button" class="btn btn--primary" data-testid="dapp-reject" onClick={props.onReject}>
             Reject
           </button>
+          <HoldButton label="Hold to see the request anyway" tone="danger" testid="listed-continue" onDone={() => setPassed(true)} />
         </ScreenFoot>
       )}
     </>

@@ -300,7 +300,7 @@ test.describe('recipient checks before a transfer', () => {
     await expect(tid(page, 'amount-input')).toHaveValue('0.001')
     await expect(tid(page, 'error')).toHaveCount(0)
     await expect(tid(page, 'send-token-instead')).toHaveCount(0)
-    await expect(page.getByText('Amount in TST')).toBeVisible()
+    await expect(tid(page, 'amount-unit')).toHaveText('TST')
     // the token is now one this wallet dealt with: on the balance line at once, with what it holds,
     // and in "What" by its symbol (#98)
     await expect(tid(page, 'send-holds').getByTestId('held-token')).toHaveAttribute('data-token', token)

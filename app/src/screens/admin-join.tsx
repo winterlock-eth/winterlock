@@ -10,6 +10,7 @@
 // (safe-check.tsx) says whether its signers are quantum-protected. The chain's errors are shown as
 // known reasons (lib/rpc-errors.ts), never in the endpoint's own words.
 
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress } from 'viem'
 import { useApp } from '../app'
@@ -20,16 +21,17 @@ import { chooseSafe } from '../lib/current'
 import { TREE_HEIGHT } from '../lib/flows'
 import { type ChainOffer, chainOffer, relayerUrl } from '../lib/relayer'
 import { chainTrouble, plainErrors } from '../lib/rpc-errors'
-import { checkSafeSigners } from '../lib/safe-check'
+import { allDefault } from '../lib/safe-settings'
 import { isSoloSafe } from '../lib/solo'
 import { fmtBalance } from '../lib/safe'
 import { ErrorLine, Explorer, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { Blockie } from './switcher'
 import { useAdminDevice } from './admin'
-import { SafeSettingsCheck } from './guards'
+import { SafeSettingsView, useSafeSettings } from './guards'
 import { ChainPicker, NoSafeApp } from './l2'
 import { OwnerAddress, setupSteps } from './setup'
 import { SafeCheck, checkWords } from './safe-check'
+import type { SafeSigners } from '../lib/safe-check'
 
 const POLL_MS = { listed: 15_000, setup: 5_000 }
 
@@ -72,6 +74,8 @@ const TEXTS = {
   /** under Details once joined */
   joinedDetail: (whose: string, from: number, to: number) => `Its key tree covers ${whose} nonces ${from} to ${to}.`,
   details: 'Details',
+  /** the setup's button: the offline phone where it holds the keys (#109), else this browser */
+  setUp: (phone: boolean, it: string) => `Set up ${phone ? 'your phone' : 'this browser'} for ${it}`,
   /** the screen's title, by where the join is (a team's Safe, or the member's own wallet) */
   title: {
     safe: { join: 'Join a Safe', joining: 'Joining the Safe', joined: 'Safe joined' },
@@ -190,25 +194,15 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
 
   // a team's Safe that doesn't list the owner yet: whether the Safe check finds it not
   // quantum-protected, and the key its way forward names, so the signers are asked to replace a key
-  // rather than add one (#136). Read here as well as in the check, which shows it and gives this
-  // screen nothing back; while it reads, or where the check can't answer, adding stays the ask.
-  const listed = state?.kind !== 'not-listed'
+  // rather than add one (#136). Taken from the check's own result (its onRead), so the chain and
+  // Safe's service are read once; while it reads, or where the check can't answer, adding stays the
+  // ask.
   const [replace, setReplace] = useState<{ key: Address | null } | null>(null)
-  useEffect(() => {
-    setReplace(null)
-    if (!safe || wallet || listed) return
-    let live = true
-    checkSafeSigners(chain.id, safe, { db: env.db }).then(
-      (r) => {
-        const way = checkWords(r).way
-        if (live && r.verdict.kind === 'not-protected' && way) setReplace({ key: way.replace.key })
-      },
-      () => {},
-    )
-    return () => {
-      live = false
-    }
-  }, [safe, wallet, listed])
+  useEffect(() => setReplace(null), [safe])
+  function onCheck(r: SafeSigners) {
+    const way = checkWords(r).way
+    setReplace(r.verdict.kind === 'not-protected' && way ? { key: way.replace.key } : null)
+  }
 
   // where the join is, for the title: joining once the relayer has it, joined once the chain says so
   const stage = state?.kind === 'joined' ? 'joined' : state?.kind === 'setup' ? 'joining' : 'join'
@@ -264,7 +258,7 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
       )}
       {safe && !state && !readError && <p class="t-muted">Reading {it}…</p>}
       {/* before joining a team's Safe: whether its signers are quantum-protected */}
-      {safe && !readError && !wallet && (state?.kind === 'not-listed' || state?.kind === 'ready') && <SafeCheck chain={chain.id} safe={safe} you={getAddress(dev.owner)} />}
+      {safe && !readError && !wallet && (state?.kind === 'not-listed' || state?.kind === 'ready') && <SafeCheck chain={chain.id} safe={safe} you={getAddress(dev.owner)} onRead={onCheck} />}
       {safe && state && (
         <div data-testid="join-state" data-state={state.kind === 'setup' ? `setup-${state.setup.status}` : state.kind}>
           {state.kind === 'not-listed' && (
@@ -310,19 +304,8 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
                 )}
               </p>
               <button class="btn btn--primary" type="button" data-testid="join-ask" disabled={act.busy} onClick={ask}>
-                Set up this browser for {it}
+                {TEXTS.setUp(dev.txDevice === 'phone', it)}
               </button>
-              <details class="disclosure" data-testid="join-details">
-                <summary class="disclosure__summary">{TEXTS.details}</summary>
-                <div class="disclosure__body">
-                  <p class="t-small" data-testid="join-keys" data-count={LEAVES}>
-                    {dev.txDevice === 'phone' ? `Your phone makes the next ${LEAVES} pairs of one-time keys.` : TEXTS.makesKeys(whose)}
-                  </p>
-                  <p class="t-muted t-small">
-                    {dev.txDevice === 'phone' ? 'The phone keeps the keys and signs the public tree.' : TEXTS.keysDetail(whose, chain.name)} Relayer: <code>{relayer}</code>
-                  </p>
-                </div>
-              </details>
             </Panel>
           )}
           {state.kind === 'setup' && <SetupPanel state={state} explorer={chainById(chain.id).explorer} onAgain={ask} busy={act.busy} />}
@@ -334,20 +317,56 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
               <a class="btn btn--primary" href={`#/safe/${chain.id}/${safe}`} data-testid="open-safe">
                 {wallet ? 'Open your wallet' : 'Open the Safe'}
               </a>
-              <details class="disclosure">
-                <summary class="disclosure__summary">{TEXTS.details}</summary>
-                <div class="disclosure__body">
-                  <p class="t-muted t-small">{TEXTS.joinedDetail(whose, state.tree.start, state.tree.start + 2 ** (state.tree.height - 1) - 1)}</p>
-                </div>
-              </details>
             </Panel>
           )}
         </div>
       )}
-      {safe && state && state.kind !== 'removed' && <SafeSettingsCheck chain={chain.id} safe={safe} framed />}
+      {safe && state && state.kind !== 'removed' && (
+        <SettingsAndDetails
+          chain={chain.id}
+          safe={safe}
+          lines={
+            state.kind === 'ready' ? (
+              <>
+                <p class="t-small" data-testid="join-keys" data-count={LEAVES}>
+                  {dev.txDevice === 'phone' ? `Your phone makes the next ${LEAVES} pairs of one-time keys.` : TEXTS.makesKeys(whose)}
+                </p>
+                <p class="t-muted t-small">
+                  {dev.txDevice === 'phone' ? 'The phone keeps the keys and signs the public tree.' : TEXTS.keysDetail(whose, chain.name)} Relayer: <code>{relayer}</code>
+                </p>
+              </>
+            ) : state.kind === 'joined' ? (
+              <p class="t-muted t-small">{TEXTS.joinedDetail(whose, state.tree.start, state.tree.start + 2 ** (state.tree.height - 1) - 1)}</p>
+            ) : null
+          }
+        />
+      )}
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error} />
     </Screen>
+  )
+}
+
+/** The Safe's modules, guard and fallback handler, read once: what isn't the default framed on the
+ * screen, where it is never hidden; the default's line under Details, after the screen's own
+ * technical lines (`lines`: the keys this browser makes, the tree once joined), as the Safe's home
+ * has them. No Details while it would be empty. */
+function SettingsAndDetails(props: { chain: number; safe: Address; lines: ComponentChildren }) {
+  const read = useSafeSettings(props.chain, props.safe)
+  const defaults = !read.error && !!read.s && allDefault(read.s)
+  return (
+    <>
+      <SafeSettingsView chain={props.chain} safe={props.safe} read={read} framed part="rest" />
+      {(!!props.lines || defaults) && (
+        <details class="disclosure" data-testid="join-details">
+          <summary class="disclosure__summary">{TEXTS.details}</summary>
+          <div class="disclosure__body">
+            {props.lines}
+            <SafeSettingsView chain={props.chain} safe={props.safe} read={read} part="default" />
+          </div>
+        </details>
+      )}
+    </>
   )
 }
 

@@ -183,7 +183,7 @@ export function Mark() {
 
 /** A section of a screen: ruled above, a heading at the panel's size. A caution is a pending note,
  * a failure or a security warning a danger note, a success a protected one. */
-export function Panel(props: { title?: string; children: ComponentChildren; tone?: 'warn' | 'danger' | 'ok' | 'plain'; testid?: string }) {
+export function Panel(props: { title?: ComponentChildren; children: ComponentChildren; tone?: 'warn' | 'danger' | 'ok' | 'plain'; testid?: string }) {
   const note = { warn: ' note note--pending', danger: ' note note--danger', ok: ' note note--protected', plain: '' }[props.tone ?? 'plain']
   return (
     <section class={`panel${note}`} data-testid={props.testid}>
@@ -356,8 +356,9 @@ export function Switch(props: { checked: boolean; onChange: (on: boolean) => voi
   )
 }
 
-/** A QR code on the QR frame's white stage, in the frame's ink. */
-export function Qr(props: { text: string; label?: string; children?: ComponentChildren }) {
+/** A QR code on the QR frame's white stage, in the frame's ink. `small`: the small stage, where the
+ * code shares a step's screen with its words and button (design/components.css, "QR frame"). */
+export function Qr(props: { text: string; label?: string; children?: ComponentChildren; small?: boolean }) {
   const q = qrcode(0, 'M')
   q.addData(props.text)
   q.make()
@@ -365,7 +366,7 @@ export function Qr(props: { text: string; label?: string; children?: ComponentCh
   const cells: string[] = []
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) cells.push(`M${c + 4} ${r + 4}h1v1h-1z`)
   return (
-    <div class="qr-frame">
+    <div class={props.small ? 'qr-frame qr-frame--small' : 'qr-frame'}>
       <div class="qr-frame__inner">
         <div class="qr-frame__stage">
           <svg class="qr-frame__svg" viewBox={`0 0 ${n + 8} ${n + 8}`} role="img" aria-label={props.label ?? props.text} shape-rendering="crispEdges">

@@ -240,8 +240,9 @@ const BANDS = 5
 
 /** Reads the Safe's signers and shows the check. `you`: the member's Winterlock signer. `act`: the
  * way forward as buttons that start the change here; without it, as lines, the change being the
- * Safe's other signers' to make. */
-export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions }) {
+ * Safe's other signers' to make. `onRead`: called with each result the check has read, so the
+ * screen it is on reads the chain and Safe's service once. */
+export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions; onRead?: (r: SafeSigners) => void }) {
   const { env } = useApp()
   const [result, setResult] = useState<SafeSigners | null>(null)
   const [failure, setFailure] = useState<{ e: unknown } | null>(null)
@@ -251,7 +252,11 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
     setResult(null)
     setFailure(null)
     checkSafeSigners(props.chain, props.safe, { db: env.db }).then(
-      (r) => live && setResult(r),
+      (r) => {
+        if (!live) return
+        setResult(r)
+        props.onRead?.(r)
+      },
       (e) => live && setFailure({ e }),
     )
     return () => {

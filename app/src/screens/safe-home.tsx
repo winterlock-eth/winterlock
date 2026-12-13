@@ -17,7 +17,7 @@ import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import type { Away } from '../lib/queues'
 import { ERC20_ABI, fmtBalance, tokensOf } from '../lib/safe'
-import { Addr, Chevron, ErrorLine, Glyph, Panel, Progress, RoundAction, Screen, Term, go, posterFigureClass, useAction } from '../ui'
+import { Addr, Chevron, ErrorLine, Glyph, Panel, Progress, RoundAction, Screen, ShortAddr, Term, go, posterFigureClass, useAction } from '../ui'
 import { amountAttrs, roundUnits } from '../lib/amounts'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
@@ -26,6 +26,7 @@ import { hiddenHashes, hideEntry, unhideEntry } from '../lib/queue-hidden'
 import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSafeService, useTokens } from './safe-shared'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, L2Short, NoSafeApp } from './l2'
+import { useKeyHolder } from './replace-cancel'
 
 /** The sentences this file adds or changes (#69, #70, #75, #88), in one place for the wording read. */
 const TEXTS = {
@@ -46,11 +47,14 @@ const TEXTS = {
   /** data-testid="not-owner": how a signer of the Safe adds the member's Winterlock signer */
   addHow: (safeApp: boolean) =>
     `One of its current signers adds your Winterlock signer’s address: in their Winterlock extension, under the Safe’s Signers and threshold${safeApp ? ', or in Safe’s app under Settings, Setup, choosing the threshold the team agrees on' : ''}. The signers sign and execute that change as usual.`,
-  /** the tip of "key tree" where this browser has none for the Safe */
-  keyTreeTip: 'The one-time keys this browser signs with here, one pair for each nonce. Joining the Safe makes it.',
+  /** the tip of "key tree" where the keys' holder has none for the Safe; `who`: "this browser", or
+   * "your phone" where the offline phone holds the keys (#109) */
+  keyTreeTip: (who: string) => `The one-time keys ${who} signs with here, one pair for each nonce. Joining the Safe makes it.`,
   /** the key tree's line, under Details: the nonces it has left, from the Safe's nonce on (#70) */
-  keyTree: (left: number, capacity: number, from: number, to: number, wallet: boolean) =>
-    `Key tree: ${left} of ${capacity} nonces left for this browser on ${wallet ? 'your wallet' : 'this Safe'}${left > 0 ? ` (nonces ${from} to ${to})` : ''}.`,
+  keyTree: (left: number, capacity: number, from: number, to: number, wallet: boolean, who: string) =>
+    `Key tree: ${left} of ${capacity} nonces left for ${who} on ${wallet ? 'your wallet' : 'this Safe'}${left > 0 ? ` (nonces ${from} to ${to})` : ''}.`,
+  /** the link to the join screen for the member's own Safe */
+  setUp: (who: string) => `Set up ${who} for your wallet`,
   /** #70: a queue entry with enough signatures (data-testid="queue-ready", its data-state) */
   readyTag: 'ready',
   ready: {
@@ -83,6 +87,9 @@ const TEXTS = {
 export function SafeScreen(props: { chain: number; safe: Address; children?: ComponentChildren; view?: 'home' | 'waiting' }) {
   const app = useApp()
   const admin = app.adminDevice!
+  // who holds the one-time keys, in the key tree's lines: this browser, or the offline phone (#109)
+  const { holder } = useKeyHolder()
+  const who = holder.toLowerCase()
   useEffect(() => {
     chooseSafe(app.env.db, props.chain, props.safe).catch(() => {})
   }, [])
@@ -240,7 +247,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
   // the key tree shows on the home only while it runs low, or there is none
   const treeLow = !!aview && !aview.toCreate && !!aview.isOwner && !aview.problem && (!aview.tree || keysLow(aview.left, aview.capacity))
   // the key tree's line (#69, #70)
-  const treeText = aview && aview.isOwner && !aview.problem && aview.tree ? TEXTS.keyTree(aview.left, aview.capacity, Math.max(aview.tree.start, aview.state.nonce), aview.tree.start + aview.capacity - 1, wallet) : null
+  const treeText = aview && aview.isOwner && !aview.problem && aview.tree ? TEXTS.keyTree(aview.left, aview.capacity, Math.max(aview.tree.start, aview.state.nonce), aview.tree.start + aview.capacity - 1, wallet, who) : null
 
   // what waits for signatures, on its own screen
   if (props.view === 'waiting')
@@ -270,8 +277,16 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
                       )}
                       {it.hashOk && <FieldsDiffer other={it.service.otherFields} />}
                       <span class="list-row__meta" data-testid="queue-count" data-valid={it.confirmations}>
+                        {state && <SignatureBands n={it.confirmations} of={state.threshold} />}
                         {it.confirmations} of {state?.threshold ?? '?'} signatures{it.mine ? ', including yours' : ''}
                       </span>
+                      {/* who proposed it, short so the line doesn't wrap; the whole address in its
+                          title and under the transaction's Details */}
+                      {it.service.proposer && (
+                        <span class="list-row__meta" data-testid="queue-proposer" data-address={it.service.proposer}>
+                          By {it.service.proposer.toLowerCase() === admin.owner.toLowerCase() ? 'you' : <ShortAddr value={it.service.proposer} />}
+                        </span>
+                      )}
                       {it.hashOk && state && feeAccount && it.confirmations >= state.threshold && <Ready item={it} nonce={state.nonce} feeAccount={feeAccount} />}
                       {it.hashOk && <NotCounted n={it.notCounted} counts={listedCounts(it.signatures)} />}
                       {(state?.threshold ?? 1) > 1 && !!c.service && <NotAtService held={it.held} signatures={it.signatures} service={service} />}
@@ -412,7 +427,7 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
           {aview.behind && (
             <p>
               <a href={`#/join/${props.safe}`} data-testid="go-join-safe">
-                {wallet ? 'Set up this browser for your wallet' : 'Join the Safe'}
+                {wallet ? TEXTS.setUp(who) : 'Join the Safe'}
               </a>
               : the relayer sends the admin operations this browser holds with its setup.
             </p>
@@ -426,15 +441,15 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
               <Term tip={treeText}>
                 {aview.left} of {aview.capacity} left
               </Term>{' '}
-              for this browser on {wallet ? 'your wallet' : 'this Safe'}.
+              for {who} on {wallet ? 'your wallet' : 'this Safe'}.
             </p>
           ) : (
             <>
               <p data-testid="tree-state" data-left="0">
-                This browser has no <Term tip={TEXTS.keyTreeTip}>key tree</Term> for {wallet ? 'your wallet' : 'this Safe'} yet.
+                {holder} has no <Term tip={TEXTS.keyTreeTip(who)}>key tree</Term> for {wallet ? 'your wallet' : 'this Safe'} yet.
               </p>
               <a href={`#/join/${props.safe}`} data-testid="go-join-safe">
-                {wallet ? 'Set up this browser for your wallet' : 'Join the Safe'}
+                {wallet ? TEXTS.setUp(who) : 'Join the Safe'}
               </a>
             </>
           )}
@@ -515,6 +530,20 @@ function PosterFigure(props: { wei: bigint }) {
 }
 
 /** The line before the queue's entries at a nonce where more than one counts (#75). */
+/** The signatures an entry has, as the signer bands (V-39): a band for each signature the threshold
+ * needs, amber once given. The words after them say the count. */
+function SignatureBands(props: { n: number; of: number }) {
+  return (
+    <>
+      <span class="bands bands--small" aria-hidden="true">
+        {Array.from({ length: props.of }, (_, i) => (
+          <span key={i} class="band" data-state={i < props.n ? 'signed' : undefined} />
+        ))}
+      </span>{' '}
+    </>
+  )
+}
+
 function Competing(props: { n: number; nonce: number }) {
   if (props.n < 2) return null
   return (

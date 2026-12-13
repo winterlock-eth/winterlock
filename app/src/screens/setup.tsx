@@ -128,6 +128,11 @@ type SetupAt = 'password' | 'key' | 'check' | 'pair' | 'last'
 /** The pairing's name when both keys are on the offline phone. */
 const PAIR_PHONE = 'Pair your phone'
 
+/** The device whose key the pairing puts in a slot, in the pairing's lines: the offline phone on
+ * the companion's path, which holds the keys there, else this browser (#109). */
+const pairedDevice = (companion?: boolean) =>
+  companion ? { it: 'Your phone', its: 'your phone’s', Its: 'Your phone’s', again: 'Pair your phone again' } : { it: 'This browser', its: 'this browser’s', Its: 'This browser’s', again: 'Pair this browser again' }
+
 const LAST: Record<Intent | 'none', string> = {
   create: 'Your Winterlock Wallet',
   wallet: 'Move your funds in',
@@ -1151,6 +1156,7 @@ export function PairDevice(props: { again?: number } = {}) {
     // before an answer): no record; the screen waits here to ask the relayer again, and a reload
     // comes back here (the answer is in the list: `done`).
     setWaiting(null)
+    const d = pairedDevice(p.companion)
     if (rec?.call) {
       const owner = getAddress(p.owner!)
       const chain = enabledChains()[0]
@@ -1167,11 +1173,11 @@ export function PairDevice(props: { again?: number } = {}) {
           return
         }
         if (e instanceof UsedUp) {
-          setClash(`${e.message} This browser is not paired. Pair it again: it gets the next number.`)
+          setClash(`${e.message} ${d.it} is not paired. Pair it again: it gets the next number.`)
           return
         }
         if (e instanceof RelayerError && e.status === 409) {
-          setClash(`${short(e)} This browser’s operation ${number} is never used. Pair it again: it gets the next number.`)
+          setClash(`${short(e)} ${d.Its} operation ${number} is never used. Pair it again: it gets the next number.`)
           return
         }
         setWaiting({ number, rec, why: short(e) })
@@ -1180,8 +1186,8 @@ export function PairDevice(props: { again?: number } = {}) {
       if (whose.kind === 'other') {
         setClash(
           whose.unsure
-            ? `Number ${number} of your Winterlock signer is used up, and operation ${number} didn’t do this. This browser is not paired. Pair it again: it gets the next number.`
-            : `Operation ${number} of your Winterlock signer is another operation. This browser’s operation ${number} is never used. Pair it again: it gets the next number.`,
+            ? `Number ${number} of your Winterlock signer is used up, and operation ${number} didn’t do this. ${d.it} is not paired. Pair it again: it gets the next number.`
+            : `Operation ${number} of your Winterlock signer is another operation. ${d.Its} operation ${number} is never used. Pair it again: it gets the next number.`,
         )
         return
       }
@@ -1195,7 +1201,7 @@ export function PairDevice(props: { again?: number } = {}) {
       step('Reading your Winterlock signer on each chain, and its operations at the relayer')
       const now = await ownerNow(env, owner)
       const out = outcomeOn(now.remote, now.states, rec, p.firstAdmin!)
-      const again = 'This browser is not paired. Pair again: it takes the next number and a slot that is empty now.'
+      const again = `${d.it} is not paired. Pair again: it takes the next number and a slot that is empty now.`
       if (out.kind === 'unchanged') {
         setClash(`${unchangedText(number, rec.op, out.held)} ${again}`)
         return
@@ -1206,7 +1212,7 @@ export function PairDevice(props: { again?: number } = {}) {
           setWaiting({ number, rec, why: `Your Winterlock signer’s operations below number ${number} can’t all be read yet.` })
           return
         }
-        setClash(`Slot ${p.slot} doesn’t hold this browser’s key. ${again}`)
+        setClash(`Slot ${p.slot} doesn’t hold ${d.its} key. ${again}`)
         return
       }
     }
@@ -1248,6 +1254,8 @@ export function PairDevice(props: { again?: number } = {}) {
     } else go(p.intent === 'safe' ? '/join/first' : '/')
   }
 
+  // the device the pairing puts a key in, named in the lines below (#109)
+  const device = pairedDevice(companion)
   return (
     <Screen title={companion ? PAIR_PHONE : 'Pair this browser'} back="/setup/key" testid="setup-pair" steps={steps}>
       <Progress step={act.step} started={act.started} />
@@ -1258,7 +1266,7 @@ export function PairDevice(props: { again?: number } = {}) {
             <p>Compare the previous key with your records. Choose only the slot of the lost phone. Wait for the replacement on each network before relying on it.</p>
           ) : (
             <p>
-              Your Winterlock signer has three slots for browsers’ keys, and each holds one. If one of them is a browser you lost or no longer use, this browser’s key can take its place. Each browser of yours shows its slot on its home screen.
+              Your Winterlock signer has three slots for browsers’ keys, and each holds one. If one of them is a browser you lost or no longer use, {device.its} key can take its place. Each browser of yours shows its slot on its home screen.
             </p>
           )}
           <StopsSigning />
@@ -1279,7 +1287,7 @@ export function PairDevice(props: { again?: number } = {}) {
       {waiting && p && !clash && (
         <Panel title={`Operation ${waiting.number}: signed, and waiting for the relayer`} tone="warn" testid="pair-waiting">
           <p>
-            Your admin key signed operation {waiting.number}: it puts this browser’s key into slot {p.slot}. This browser is paired once the relayer holds the operation, where your Winterlock signer’s other browsers read it before they pick a number.
+            Your admin key signed operation {waiting.number}: it puts {device.its} key into slot {p.slot}. {device.it} is paired once the relayer holds the operation, where your Winterlock signer’s other browsers read it before they pick a number.
           </p>
           <p class="t-muted t-small" data-testid="pair-waiting-why">
             {waiting.why}
@@ -1331,12 +1339,12 @@ export function PairDevice(props: { again?: number } = {}) {
       )}
       {p && op && !clash && !waiting && p.replaces && (
         <Panel tone="warn" testid="pair-replaces">
-          <p>This browser’s key takes the place of the key in slot {p.slot}.</p>
+          <p>{device.Its} key takes the place of the key in slot {p.slot}.</p>
           <StopsSigning />
         </Panel>
       )}
       {clash && (
-        <Panel title="Pair this browser again" testid="pair-clash">
+        <Panel title={device.again} testid="pair-clash">
           <p>{clash}</p>
           <button class="btn btn--primary" type="button" data-testid="pair-again" onClick={() => start()}>
             Pair again

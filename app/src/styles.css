@@ -330,7 +330,7 @@ textarea.input {
   border-top: 0;
 }
 
-/* ---- Receive (screens/receive.tsx): the code and the address on sky, whole and a step larger --- */
+/* ---- Receive (screens/receive.tsx): the code and the address on night, whole and a step larger - */
 
 .receive-band {
   display: flex;
@@ -343,11 +343,11 @@ textarea.input {
   font-size: var(--text-lead);
 }
 
-/* ---- Send (screens/send.tsx): the amount typed, in DM Mono at h2's size ---------------------- */
-
-.amount-input {
-  font-family: var(--font-mono);
-  font-size: var(--text-h2);
+/* The address centred under the code, and Copy centred under the address, a row of its own: the
+   address and Copy side by side need 386 px, the side panel gives 336. */
+.receive-band .addr__row {
+  flex-direction: column;
+  align-items: center;
 }
 
 /* ---- QR codes, the owner's address and the camera -------------------------------------------- */
@@ -396,6 +396,8 @@ textarea.input {
 
 /* ---- The board: its bar on every screen, and the virtual board ------------------------------- */
 
+/* A layer over the screen: its top edge the field's edge, 4.7:1 on night (tokens.css, the night
+   context). */
 .dock {
   position: fixed;
   inset-inline: 0;
@@ -406,7 +408,7 @@ textarea.input {
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4) calc(var(--space-2) + env(safe-area-inset-bottom));
   background: var(--surface);
-  border-top: var(--rule-w-strong) solid var(--rule);
+  border-top: var(--rule-w-strong) solid var(--field-edge);
 }
 
 .dock-bar {

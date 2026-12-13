@@ -36,9 +36,10 @@ export function Receive(props: { chain: number; safe: Address; move?: boolean })
           </details>
         </>
       )}
-      {/* the poster: the code and the address whole, a step larger, on the night */}
+      {/* the poster: the code and the address whole, a step larger, on the night; on the move
+          step the code on the small stage, so the step's line and button share the screen */}
       <section class="receive-band" aria-label={`${name}’s address`}>
-        <Qr text={props.safe} label={`${name}’s address as a QR code`} />
+        <Qr text={props.safe} label={`${name}’s address as a QR code`} small={move} />
         <Addr value={props.safe} testid="receive-address" full />
       </section>
       <div class="note note--pending">

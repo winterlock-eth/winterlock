@@ -307,29 +307,38 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
     if (r) setDone({ text: `Proposed at nonce ${r.nonce} and signed with your ${r.slot === 0 ? 'first' : 'second'} one-time key for it. ${r.note ?? 'The other signers confirm it in Safe’s app or this app.'}${r.refund ? ` ${r.refund}` : ''}`, hash: r.hash })
   }
 
+  // the amount's unit, beside the figure: ETH, or the token's symbol once it is read
+  const unit = asset === 'eth' ? 'ETH' : (info?.symbol ?? '')
   // signed and handed in, or proposed: what happened leads the screen
   const result = !!sent || !!done
   return (
     <Screen title={chosen !== null ? TEXTS.replaceTitle(chosen) : 'New transfer'} back={`/safe/${props.chain}/${props.safe}`} testid="send">
       {!review ? (
         <form class="panel" onSubmit={next}>
-          {/* the amount first, typed at the poster figure's size (posterFigureClass), what the
-              Safe holds under it */}
+          {/* the amount first, in the amount field at the poster figure's size (posterFigureClass),
+              its unit beside it, what the Safe holds under it */}
           <div class="field">
             <label class="field__label" for={amountId}>
-              Amount{asset === 'eth' ? ' in ETH' : info ? ` in ${info.symbol}` : ''}
+              Amount{unit && <span class="sr-only"> in {unit}</span>}
             </label>
-            <input
-              id={amountId}
-              class={`input ${posterFigureClass(amount)}`}
-              data-testid="amount-input"
-              inputMode="decimal"
-              autocomplete="off"
-              aria-describedby={balance !== null ? holdsId : undefined}
-              value={amount}
-              onInput={(e) => setAmount((e.target as HTMLInputElement).value)}
-              placeholder="0.01"
-            />
+            <div class={`amount-field ${posterFigureClass(amount)}`}>
+              <input
+                id={amountId}
+                class="amount-field__input"
+                data-testid="amount-input"
+                inputMode="decimal"
+                autocomplete="off"
+                aria-describedby={balance !== null ? holdsId : undefined}
+                value={amount}
+                onInput={(e) => setAmount((e.target as HTMLInputElement).value)}
+                placeholder="0.01"
+              />
+              {unit && (
+                <span class="poster__unit" aria-hidden="true" data-testid="amount-unit">
+                  {unit}
+                </span>
+              )}
+            </div>
             {balance !== null && (
               <p class="field__hint" id={holdsId} data-testid="send-holds">
                 {TEXTS.holds(wallet)}

@@ -21,8 +21,6 @@ import { Names, UndoButton, UndoPanel } from './safe-undo'
 const TEXTS = {
   /** before the reason a read of them failed (rpc-errors.ts: a sentence of its own) */
   unread: (whose: string) => `${whose} modules, guard and fallback handler couldn’t be read.`,
-  /** in the join screen's box, above the default settings' line (safe-settings-means) */
-  meansDefault: (wallet: boolean) => (wallet ? 'Nothing but your Winterlock signer can move your wallet’s funds or block its transactions.' : 'Nothing but its signers can move this Safe’s funds or block its transactions.'),
   /** the heading over what isn't the default, a sentence for each kind there is: `wallet`, the
    * member's own Safe ("your wallet"), or another ("this Safe") */
   heading: {
@@ -175,20 +173,13 @@ export function useSafeSettings(chain: number, safe: Address, again = 0): Settin
 }
 
 /**
- * A Safe's modules, guard and fallback handler, read from the chain: one line when each is the
+ * A Safe's modules, guard and fallback handler, read by useSafeSettings: one line when each is the
  * default, each one that isn't said plainly. `framed`: in a panel of its own (the join screen);
  * otherwise inside the Safe's panel. `undo`: a way back to the default beside each that isn't, for
  * a member who can sign here (the Safe's screen). Nothing for a Safe that isn't on the chain yet.
- */
-export function SafeSettingsCheck(props: { chain: number; safe: Address; framed?: boolean; undo?: boolean }) {
-  const read = useSafeSettings(props.chain, props.safe)
-  return <SafeSettingsView {...props} read={read} />
-}
-
-/**
- * SafeSettingsCheck's lines for settings read elsewhere (useSafeSettings). `part`: only the line
- * that says each is the default ('default'), or only what isn't the default and a read that failed
- * ('rest'), for a screen that shows the first under its details and never hides the rest.
+ * `part`: only the line that says each is the default ('default'), or only what isn't the default
+ * and a read that failed ('rest'), for a screen that shows the first under its details and never
+ * hides the rest.
  */
 export function SafeSettingsView(props: { chain: number; safe: Address; read: SettingsRead; framed?: boolean; undo?: boolean; part?: 'default' | 'rest' }) {
   const { s, error } = props.read
@@ -246,7 +237,6 @@ export function SafeSettingsView(props: { chain: number; safe: Address; read: Se
   if (!props.framed) return body
   return (
     <Panel title="Modules, guard and fallback handler" tone={!error && s && !allDefault(s) ? 'warn' : 'plain'}>
-      {isDefault && <p data-testid="safe-settings-means">{TEXTS.meansDefault(wallet)}</p>}
       {body}
     </Panel>
   )

@@ -79,7 +79,8 @@ test.describe('AdminOwner: joining a Safe', () => {
     await expect(tid(page, 'join-cost')).toHaveAttribute('data-balance', (10n ** 18n).toString())
     await expect(tid(page, 'join-details')).not.toHaveAttribute('open')
     await expect(tid(page, 'safe-settings')).toHaveAttribute('data-state', 'default', { timeout: 30_000 })
-    await expect(tid(page, 'safe-settings-means')).toBeVisible()
+    // the default settings' line under Details, as on the Safe's home: no panel of its own
+    await expect(tid(page, 'join-details').getByTestId('safe-settings')).toBeHidden()
     await expect(tid(page, 'safe-switch')).toHaveAttribute('data-safe', '')
     await tid(page, 'join-ask').click()
     await expect(tid(page, 'join-state')).toHaveAttribute('data-state', 'joined', { timeout: 300_000 })

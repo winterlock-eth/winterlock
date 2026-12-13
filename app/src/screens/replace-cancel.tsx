@@ -102,9 +102,10 @@ export function KeysLine(props: { keys: NonceKeys; nonce: number; wallet?: boole
 }
 
 /** Before a replacement or cancel is signed: the keys left at its nonce, and whether this is the
- * last key there. */
+ * last key there; the phone named where it holds them (#109). */
 export function KeysNotice(props: { nonce: number; left: number }) {
   const n = props.nonce
+  const { holder } = useKeyHolder()
   return (
     <p class={props.left >= 2 ? 't-small' : undefined} data-testid="keys-notice" data-left={props.left}>
       {props.left === 1 && (
@@ -112,9 +113,9 @@ export function KeysNotice(props: { nonce: number; left: number }) {
           <span class="state-mark state-mark--chip state-mark--pending">{TEXTS.lastKey}</span>{' '}
         </>
       )}
-      This browser has {keysWord(props.left)} left for nonce {n}
+      {holder} has {keysWord(props.left)} left for nonce {n}
       {props.left >= 2 && '. Signing this uses one and leaves one.'}
-      {props.left === 1 && `, and signing this uses it. After this, this browser can sign no other transaction at nonce ${n}.`}
+      {props.left === 1 && `, and signing this uses it. After this, ${holder.toLowerCase()} can sign no other transaction at nonce ${n}.`}
       {props.left <= 0 && ': it can’t sign this.'}
     </p>
   )
