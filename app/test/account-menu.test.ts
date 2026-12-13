@@ -266,6 +266,12 @@ describe('the menus', () => {
     expect(drawn.props.children).toBeUndefined()
   })
 
+  it('an action that opens a new tab ends with the new tab’s mark from the sprite, in place of “↗”, which none of the faces has', () => {
+    expect(readFileSync(new URL('../../design/icons.svg', import.meta.url), 'utf8')).toContain('<symbol id="nav-external" viewBox="0 0 24 24">')
+    expect(rule('.menu__external')).toContain('width: var(--space-4)')
+    expect(readFileSync(new URL('../src/ui.tsx', import.meta.url), 'utf8')).not.toContain('↗')
+  })
+
   it('a Safe’s own: Rename, Copy address, View on the explorer, Hide from this list, in that order', () => {
     const labels = { rename: TEXTS.rename, copy: TEXTS.copy, explorer: TEXTS.explorer, hide: TEXTS.hide, show: TEXTS.show }
     expect(safeActions({ chain: SEPOLIA }).map((a) => labels[a])).toEqual(['Rename', 'Copy address', 'View on the explorer', 'Hide from this list'])

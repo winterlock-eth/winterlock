@@ -328,7 +328,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     owners: { label: BAR_TEXTS.owners, href: `#${here}/owners`, testid: 'go-owners' },
     details: { label: BAR_TEXTS.details, href: `#${here}/details`, testid: 'menu-details' },
     sites: { label: BAR_TEXTS.sites, href: `#${here}/sites`, testid: 'menu-sites' },
-    'safe-app': { label: BAR_TEXTS.safeApp, href: `${c.safeApp}/home?safe=${c.shortName}:${props.safe}`, external: true, arrow: true, testid: 'wallet-is-safe' },
+    'safe-app': { label: BAR_TEXTS.safeApp, href: `${c.safeApp}/home?safe=${c.shortName}:${props.safe}`, external: true, testid: 'wallet-is-safe' },
     signer: { label: BAR_TEXTS.signer, href: '#/owner', testid: 'go-owner' },
   }
   const menu = { label: section.label, actions: section.actions.map((k) => sectionActions[k]) }

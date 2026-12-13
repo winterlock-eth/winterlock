@@ -242,14 +242,13 @@ function BarMenu(props: { section?: MenuSection }) {
 }
 
 /** An action of a menu (Menu): a link, `href` (`external`: in a new tab, with no referrer and no
- * opener; `arrow`: " ↗" after its words, for the eye only; `current`: the screen shown), or a
- * button, `run`. Chosen, the menu closes and focus goes back to its button, unless the action
- * `moves` it on (as Rename, to its field). */
+ * opener, the new tab's mark after its words and "(opens in a new tab)" for a screen reader;
+ * `current`: the screen shown), or a button, `run`. Chosen, the menu closes and focus goes back to
+ * its button, unless the action `moves` it on (as Rename, to its field). */
 export interface MenuAction {
   label: string
   href?: string
   external?: boolean
-  arrow?: boolean
   current?: boolean
   run?: () => void
   moves?: boolean
@@ -317,7 +316,14 @@ export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open
       {a.href ? (
         <a class="menu__item" role="menuitem" tabIndex={-1} href={a.href} target={a.external ? '_blank' : undefined} rel={a.external ? 'noreferrer noopener' : undefined} aria-current={a.current ? 'page' : undefined} data-testid={a.testid} onClick={() => choose(a)}>
           {a.label}
-          {a.arrow && <span aria-hidden="true"> ↗</span>}
+          {a.external && (
+            <>
+              <svg class="menu__external" aria-hidden="true" focusable="false">
+                <use href={icon('nav-external')} />
+              </svg>
+              <span class="sr-only"> (opens in a new tab)</span>
+            </>
+          )}
         </a>
       ) : (
         <button type="button" class="menu__item" role="menuitem" tabIndex={-1} data-testid={a.testid} onClick={() => choose(a)}>
