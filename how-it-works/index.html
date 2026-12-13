@@ -311,7 +311,7 @@
       <div class="wrap stack">
         <p class="t-label">How it works</p>
         <h1 id="h-title" class="t-display">A wallet that signs with hash functions</h1>
-        <p class="t-lead">Follow a signature from your browser to your Safe.</p>
+        <p class="t-lead">Follow a signature from your browser to your Safe, or see <a href="#agility">what you can change while keeping your address</a>.</p>
       </div>
     </section>
 
@@ -345,21 +345,21 @@
     <section id="owners" class="stratum stratum--snow" aria-labelledby="h-owners">
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm">
-          <h2 id="h-owners">One signer per person</h2>
-          <p class="t-lead">Each person gets a Winterlock signer, a contract (<span class="term"><button type="button" class="term__label" aria-describedby="term-erc-1271">ERC-1271</button><span class="term__tip" role="tooltip" id="term-erc-1271">A standard for contracts to check signatures using <code>isValidSignature</code>.</span></span>) that checks hash-based signatures; Safe counts each signer once toward its threshold.</p>
+          <h2 id="h-owners">Which address is mine?</h2>
+          <p class="t-lead">Your Safe address is where you receive funds. Your Winterlock signer has its own address. It’s a contract (<span class="term"><button type="button" class="term__label" aria-describedby="term-erc-1271">ERC-1271</button><span class="term__tip" role="tooltip" id="term-erc-1271">A standard for contracts to check signatures using <code>isValidSignature</code>.</span></span>) that checks your signatures. Each Safe that lists it counts your approval once, even if you have three devices.</p>
         </div>
         <ol class="step-list">
           <li>
             <h3>A new wallet</h3>
-            <p>The extension sets up your Winterlock Wallet, a Safe of your own.</p>
+            <p>The extension creates a Safe with you as its only signer.</p>
           </li>
           <li>
-            <h3>A Safe you have</h3>
-            <p>Safe’s <code>swapOwner</code> replaces each old key one at a time, approved by your threshold. Same address, balances, people, and threshold.</p>
+            <h3>Joining an existing Safe</h3>
+            <p>The Safe’s current signers approve adding your Winterlock signer or replacing your old address. The usual approval threshold applies. The Safe keeps its address and balances.</p>
           </li>
           <li>
-            <h3>Safe unchanged</h3>
-            <p>Safe’s contracts, <span class="term"><button type="button" class="term__label" aria-describedby="term-transaction-service">Transaction Service</button><span class="term__tip" role="tooltip" id="term-transaction-service">Safe’s service for sharing pending transactions and confirmations.</span></span>, and app work as they are.</p>
+            <h3>Changing devices later</h3>
+            <p>You approve the new device with your admin key. The other signers don’t need to vote. You can keep using Safe’s <span class="term"><button type="button" class="term__label" aria-describedby="term-transaction-service">Transaction Service</button><span class="term__tip" role="tooltip" id="term-transaction-service">Safe’s service for sharing pending transactions and confirmations.</span></span> and app.</p>
           </li>
         </ol>
       </div>
@@ -467,12 +467,49 @@
         <details class="disclosure">
           <summary class="disclosure__summary">What if a transfer stalls or a device goes missing?</summary>
           <div class="disclosure__body prose">
-            <p><b>Pending transfer.</b> The Safe’s nonce identifies its next transaction. Two one-time keys cover that nonce so you can sign a second version. Either signed version can execute first. A replacement only settles the matter once the chain accepts it.</p>
-            <p><b>Lost browser.</b> The 12 words restore the admin identity. They cannot recreate a browser’s random transaction key or its signing history. Pair a fresh key, retire the lost one on every network and enroll a new tree for each Safe.</p>
+            <p><b>Pending transfer.</b> The Safe’s nonce identifies its next transaction. Your device has two one-time keys for that nonce. The extension saves the last one for cancellation by default. The original payment can still go through until the cancellation executes.</p>
+            <p><b>Lost browser.</b> Your 12 words recover the corresponding admin key. They can’t recreate the browser’s device key or its signing history. Check every slot and network where the lost key was active. If the browser also held the admin key, removing its device key alone leaves control of pairing at risk.</p>
             <p><b>Lost admin device.</b> Keep the backup private. Never operate two admin devices from the same words. Each device could sign a different change with the same operation number.</p>
           </div>
         </details>
         <p><a href="../hardware-wallet/#experiments">Compare offline devices</a> or see <a href="../wallet/#h-transfer">how the Safe repays gas</a>.</p>
+      </div>
+    </section>
+
+    <section id="agility" class="stratum stratum--sky stratum--grain" aria-labelledby="h-agility">
+      <div class="wrap stack stack--lg">
+        <div class="stack stack--sm">
+          <p class="t-label">Cryptographic agility</p>
+          <h2 id="h-agility">What can I change without changing my address?</h2>
+          <p class="t-lead">Suppose you sign for your own wallet and a family Safe. Both know you by the same Winterlock signer address. You decide which keys can act for it.</p>
+        </div>
+        <div class="columns">
+          <div class="stack stack--sm">
+            <h3>Change your keys</h3>
+            <p>A new laptop makes fresh keys. You approve the device with your admin key, then set up payment keys for each Safe on each network. You remain a signer in both Safes. You never need to copy a private key between laptops.</p>
+            <p>You can also replace the admin key itself. The current and new admin keys both sign the change. Moving it offline keeps your paired devices in place.</p>
+            <p><a href="../wallet/#h-inside">How to retire the old laptop</a></p>
+          </div>
+          <div class="stack stack--sm">
+            <h3>Change how a key is checked</h3>
+            <p>Suppose a new signing standard arrives. Your signer can accept a laptop key that uses the new parameters while your other devices keep using the old ones. Neither Safe needs to vote on the change.</p>
+            <p>Each device key has a <a href="../docs/glossary/#verifier">verifier</a>, the code that checks its signatures. Your admin key approves the device key and its verifier together. The admin key has its own verifier, which can change too.</p>
+            <p><a href="../proof/#h-plain">What the proofs cover today</a></p>
+          </div>
+        </div>
+        <details class="disclosure">
+          <summary class="disclosure__summary">When does the old device stop working?</summary>
+          <div class="disclosure__body prose">
+            <p>Pairing a new device leaves the old one active. Remove the old key from every slot it occupies and check the result on each network. Once a slot changes, the signer rejects pending approvals tied to its old setting across all your Safes on that network. Removing a key cannot reverse past payments.</p>
+          </div>
+        </details>
+        <details class="disclosure">
+          <summary class="disclosure__summary">What does it take to support new signing parameters?</summary>
+          <div class="disclosure__body prose">
+            <p>The extension uses leanSphincs-f for admin and device keys. To use different signing parameters, the device needs software that can sign with them and a compatible verifier on each network. The signer contract already supports this change for each key independently.</p>
+            <p>Your device key certifies a batch of payment keys. The signer checks individual payments separately using WOTS. Our goal is to bring the same flexibility to that step while keeping your signer address. <a href="../freeze-or-fork/#fork">What an Ethereum upgrade could add</a>.</p>
+          </div>
+        </details>
       </div>
     </section>
 

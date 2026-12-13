@@ -241,6 +241,25 @@
         <div class="wrap stack">
           <h2 id="h-keys">Keys and signatures</h2>
           <dl class="gloss">
+            <div class="gloss__item" id="cryptographic-agility">
+              <dt class="gloss__term">Cryptographic agility</dt>
+              <dd class="gloss__def">
+                <p>The ability to change the cryptography a system uses. Winterlock’s signer can adopt new signing parameters for one device key at a time. Your other devices and your signer address can stay the same.</p>
+                <p class="gloss__links"><a href="../../how-it-works/#agility">What can change today?</a></p>
+              </dd>
+            </div>
+            <div class="gloss__item" id="key-rotation">
+              <dt class="gloss__term">Key rotation</dt>
+              <dd class="gloss__def">
+                <p>Replacing a key with a fresh one. You can rotate a Winterlock key today while keeping the same signature algorithm and signer address.</p>
+              </dd>
+            </div>
+            <div class="gloss__item" id="verifier">
+              <dt class="gloss__term">Verifier</dt>
+              <dd class="gloss__def">
+                <p>Code that checks whether a signature is valid for a particular key and message.</p>
+              </dd>
+            </div>
             <div class="gloss__item" id="erc-8499">
               <dt class="gloss__term">ERC-8499</dt>
               <dd class="gloss__def">
@@ -346,7 +365,7 @@
             <div class="gloss__item" id="signer">
               <dt class="gloss__term">Signer</dt>
               <dd class="gloss__def">
-                <p>One seat in a Safe. Safe contracts call this an owner.</p>
+                <p>One seat in a Safe. Safe contracts call this an owner. A Winterlock signer keeps that seat when you change devices.</p>
               </dd>
             </div>
             <div class="gloss__item" id="threshold">
@@ -377,6 +396,18 @@
               <dt class="gloss__term">Relayer</dt>
               <dd class="gloss__def">
                 <p>A service that submits a signed transaction and pays gas. The Safe can reimburse it.</p>
+              </dd>
+            </div>
+            <div class="gloss__item" id="admin-key">
+              <dt class="gloss__term">Admin key</dt>
+              <dd class="gloss__def">
+                <p>The key that controls which devices can sign for you. It can authorize its own replacement. It cannot sign a Safe payment directly.</p>
+              </dd>
+            </div>
+            <div class="gloss__item" id="device-key">
+              <dt class="gloss__term">Device key</dt>
+              <dd class="gloss__def">
+                <p>A key generated on a device and approved by your admin key. It signs messages and certifies sets of one-time payment keys for each Safe and network.</p>
               </dd>
             </div>
             <div class="gloss__item" id="adminowner">
