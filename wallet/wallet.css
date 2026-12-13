@@ -264,12 +264,6 @@
   padding-top: 0;
 }
 
-/* A run of words kept on one line, so a long line breaks where its parts meet, at its " · " or
-   before "with a Winterlock signer". */
-.side-shot .shot-keep {
-  white-space: nowrap;
-}
-
 /* The Safe check's signers: the picture on the line of who it is, and the signer's line under both,
    across the row, so it has the picture's room too and breaks less in the side panel's 320 px. */
 .side-shot .safe-check__signer:has(> .addr-pic) > .addr-pic {
@@ -282,13 +276,6 @@
 
 .side-shot .safe-check__signer:has(> .addr-pic) > .state-mark {
   grid-column: 2 / -1;
-}
-
-/* Raising the threshold, a quiet button: no room of its own around its words, so they stay on one
-   line under the replace button and the check ends above the crop. */
-.side-shot .safe-check__raise {
-  min-height: 0;
-  padding: 0;
 }
 
 /* Send's review: the address in blocks at the body's size, a step under the lead summary's, so its
