@@ -398,6 +398,12 @@
        ETH's dark facets (#202699) on --stratum-snow    10.3:1  its logo on its snow disc (.token-row__logo--disc), the disc 15.3:1 on night
        the dusk band's inks on dusk: --ink-headline-dusk 5.5:1 the poster amount, --ink-muted-dusk
        6.2:1 its unit, --ink 8.7:1 "Send" and "to"
+     Activity (13 Dec; components.css, 39): the same pairs, and a row hovered
+       --ink-on-dark on night                           15.3:1  a row's title, a received amount, "Nothing yet", the note, "Show more"
+       --ink-muted-night on night                        6.2:1  the time, a day's heading, a sent or failed amount, a short address's middle
+       --ink-on-dark on the mark's disc (#1D2232)       13.9:1  the direction mark's icon
+       --state-danger-text-dark on night                11.5:1  "Failed", a failure's sentence
+       on a hovered row (--tint-hover, #262A39): --ink-on-dark 12.5:1, --ink-muted-night 5.1:1, --state-danger-text-dark 9.4:1
      Decoration (exempt)
        --rule-night #333746 on night                     1.5:1  rules, the foot's rule, a step to come (the check, the outline and the count carry the step bar)
        the grain; a sky band 2.3:1 and the dusk band 9.9:1 inside a screen, each with its own inks;

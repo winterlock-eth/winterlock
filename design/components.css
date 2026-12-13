@@ -43,6 +43,8 @@
     37. The Safe check: the threshold as numerals, each signer a slanted band, the verdict and the
         way forward (extension)
     38. Who asks: the origin row of a site's or a dapp's request (extension)
+    39. Activity: past transactions by day, each row a direction mark, the other party, the time
+        and the amount (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -6256,4 +6258,231 @@ select.input:focus {
   line-height: var(--leading-small);
   color: var(--text-muted);
   overflow-wrap: anywhere;
+}
+
+/* =============================================================================================
+   39. Activity (extension, 13 Dec, A · Night summit): an account's past transactions, newest
+   first, on a screen of their own that Home's "Activity" row opens. The rows stand straight on
+   the ground, grouped by day, as the token rows do on Home (30): no rules between them, and no
+   line under a day's heading.
+   A day (.activity__day): its heading, an <h2> (.activity__date: "Today", "Yesterday", "Fri 11
+   Dec", with the year when it isn't this year's) in the display face at the label size, muted;
+   then its rows (.activity__rows, a <ul>).
+   A row (.activity-row): the whole row is one link to the transaction on the chain's explorer, in
+   a new tab (target="_blank" rel="noreferrer noopener"); a <div> where the chain names no
+   explorer. So a row holds no term (a term's label is a button); the token behind a symbol is in
+   the amount's title. Three parts:
+     the direction mark (.activity-row__mark, decoration, aria-hidden): a ruled disc, the size of
+       a token's letter disc in a list, its icon from icons.svg in the text colour:
+       action-receive in, action-send out, activity-signers a change of the signers or the
+       threshold, activity-call a call, a batch or anything else. data-kind on the row names it
+       (received, sent, signers, call, batch, other) and picks the icon only: the mark has no
+       colour of its own, so nothing on the list is bright;
+     the words (.activity-row__main): what happened (.activity-row__title: "Received", "Sent",
+       "Signer added", "Contract call", "Batch of 2", "Rejection") over the other party as a
+       short address (.addr-short, 31) and the time (.activity-row__meta, a <time>), with no
+       label: no "From", "To" or "Amount" on each row, as the mark and the title say which way;
+     on the right (.activity-row__side), the amount where there is one, in DM Mono
+       (.activity-row__amount): received in the text colour, as it is; sent muted after a minus,
+       U+2212 (.activity-row__amount--out). A failed transaction says so in danger words under
+       it, never by colour alone: the state mark (5), #state-no and "Failed" (data-ok="false"
+       on the row); its amount muted without the minus, as nothing moved
+       (.activity-row__amount--failed).
+   Under the days, "Show more" for the next page, a secondary button (3) in the column's centre
+   (.activity__more), loading as B-1 does (aria-busy) while the page is read.
+   The screen's other states, each in place of the days: while it reads, the signer bands loading
+   (6, V-36) with their words (.activity__reading, role="status"); nothing yet, one line in the
+   display face (.activity__empty, "Nothing yet"); where the list can't be read here (its service
+   switched off, a network the service doesn't run on), one line (.activity__note) and, where the
+   person can change it, a link on its own line to the place (.more-link, 24), together in
+   .activity__state; a failure, one plain sentence in the danger text (.activity__error, role=
+   "alert") with a secondary "Try again", in .activity__state too. A failure on a later page shows
+   under the days, which stay.
+   Contrast on night (#141929): a row's title, a received amount, the short address's ends, the
+   "Nothing yet" line, the note and its link, and "Show more" with its ring --ink-on-dark,
+   15.3:1; the time, the day's heading, a sent or a failed amount and the address's middle
+   --ink-muted-night, 6.2:1; the mark's icon --ink-on-dark on its disc
+   (--tint-surface, #1D2232), 13.9:1, the disc's rule --rule-night, 1.5:1 (decoration); "Failed"
+   and the error --state-danger-text-dark, 11.5:1; on a hovered row (--tint-hover over night,
+   #262A39) the title 12.5:1, the muted words 5.1:1, "Failed" 9.4:1; the focus ring
+   --state-violet-text-dark, 12.0:1.
+   <section class="activity" aria-label="Activity">
+     <section class="activity__day" aria-labelledby="day-1">
+       <h2 class="activity__date" id="day-1">Today</h2>
+       <ul class="activity__rows">
+         <li><a class="activity-row" data-kind="received" href="https://sepolia.etherscan.io/tx/0x…" target="_blank" rel="noreferrer noopener">
+           <span class="activity-row__mark" aria-hidden="true"><svg class="activity-row__icon" focusable="false"><use href="icons.svg#action-receive"/></svg></span>
+           <span class="activity-row__main"><span class="activity-row__title">Received</span>
+             <span class="activity-row__meta"><code class="addr-short" title="0x…">…</code> · <time datetime="2026-12-13T09:41:00Z">09:41</time></span></span>
+           <span class="activity-row__side"><span class="activity-row__amount">0.5 ETH</span></span></a></li>
+         <li><a class="activity-row" data-kind="sent" …>… <span class="activity-row__amount activity-row__amount--out">−200 USDC</span> …</a></li>
+         <li><a class="activity-row" data-kind="call" data-ok="false" …>…
+           <span class="activity-row__side"><span class="state-mark state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="icons.svg#state-no"/></svg>Failed</span></span></a></li>
+       </ul>
+     </section>
+     <div class="activity__more"><button class="btn btn--secondary" type="button">Show more</button></div>
+   </section>
+   The other states:
+     <p class="activity__reading" role="status"><span class="bands bands--small bands--loading" aria-hidden="true">…</span><span>Reading your activity…</span></p>
+     <p class="activity__empty">Nothing yet</p>
+     <div class="activity__state"><p class="activity__note">…</p><a class="more-link" href="…">…<span aria-hidden="true"> →</span></a></div>
+     <div class="activity__state"><p class="activity__error" role="alert">…</p><button class="btn btn--secondary" type="button">Try again</button></div>
+   ============================================================================================= */
+
+.activity {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.activity__day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.activity__date {
+  margin: 0;
+  padding-inline: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+.activity__rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target);
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  color: var(--text-main);
+  text-decoration: none;
+  transition: background-color var(--duration) var(--ease);
+}
+
+a.activity-row:is(:hover, .is-hover) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+a.activity-row:is(:focus-visible, .is-focus) {
+  outline-offset: calc(-1 * var(--focus-w));
+}
+
+.activity-row__mark {
+  display: grid;
+  place-items: center;
+  width: var(--space-8);
+  height: var(--space-8);
+  border: var(--rule-w) solid var(--rule);
+  border-radius: var(--radius-round);
+  background: var(--tint-surface);
+  color: var(--text-main);
+}
+
+.activity-row__icon {
+  display: block;
+  width: var(--space-5);
+  height: var(--space-5);
+}
+
+.activity-row__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.activity-row__title {
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+}
+
+.activity-row__meta {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.activity-row__meta .addr-short {
+  font-size: var(--text-small);
+}
+
+.activity-row__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+  text-align: end;
+}
+
+.activity-row__amount {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-label);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.activity-row__amount--out,
+.activity-row__amount--failed {
+  color: var(--text-muted);
+}
+
+.activity__more {
+  display: flex;
+  justify-content: center;
+}
+
+.activity__reading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.activity__empty {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h2-floor);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-h2);
+  letter-spacing: var(--tracking-h2);
+  color: var(--heading-color);
+}
+
+.activity__state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.activity__note {
+  margin: 0;
+  color: var(--text-main);
+}
+
+.activity__error {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+  color: var(--text-danger);
 }
