@@ -343,8 +343,18 @@ gets <span class="g-a">====</span>
       <div class="wrap">
         <div class="stack prose reveal" data-reveal>
           <div class="stack stack--sm">
-            <h2 id="h-inside">What’s inside</h2>
-            <p class="t-lead">Four parts, each with one job.</p>
+            <h2 id="h-inside">New device. Same signer.</h2>
+            <p class="t-lead">Imagine you sign for your own Safe and a family Safe. Both know you by the same Winterlock signer address. You can change laptops without asking your family to add you again.</p>
+            <p>Your Safe decides whose approvals count. You decide which devices can sign for you. Even with three devices, you still have one vote in each Safe.</p>
+            <details class="disclosure">
+              <summary class="disclosure__summary">What changes when I replace my laptop?</summary>
+              <div class="disclosure__body">
+                <p><strong>Keep control of pairing.</strong> If your admin key lives in the old browser, move it to an offline phone or board first. Back up the new recovery words before retiring the old device.</p>
+                <p><strong>Make fresh keys.</strong> Pair the new browser with your existing signer. It creates its own device key and a set of one-time keys for each Safe you set up. Never copy a signing profile between computers.</p>
+                <p><strong>Retire the old browser.</strong> Check that you can sign for each Safe with the new device. Remove the old device from every slot it occupies and confirm the change on each network. Until the change takes effect there, the old key can still count.</p>
+                <p>Your signer address stays the same. Neither Safe needs to move funds, change its owner list or change how many approvals it requires.</p>
+              </div>
+            </details>
             <p class="t-small t-muted" data-reveal-hint hidden>Tap a part to see what it does.</p>
           </div>
           <div class="w2" data-w2 data-phase="still">
@@ -363,7 +373,7 @@ gets <span class="g-a">====</span>
                 <span class="w2__name">Three device slots</span>
                 <span class="w2__meta">one in use</span>
               </button></h3>
-              <p class="w2__say" id="w2-say-slots">A browser signs only while its key sits in a slot, so a lost one can be locked out: empty its slot on each network.</p>
+              <p class="w2__say" id="w2-say-slots">Each slot can hold a separate device key. The admin key authorizes devices and can revoke them. A removal takes effect separately on each network.</p>
             </div>
             <div class="w2__link"><span class="w2__line" aria-hidden="true"></span><span class="w2__link-text">let it sign</span></div>
             <div class="w2__node">
@@ -372,7 +382,7 @@ gets <span class="g-a">====</span>
                 <span class="w2__name">This browser</span>
                 <span class="w2__meta">the extension in Chrome or Firefox</span>
               </button></h3>
-              <p class="w2__say" id="w2-say-browser">The extension signs each transfer with a fresh one-time key. Sites find it in your browser or over WalletConnect, and nothing they ask is signed without you.</p>
+              <p class="w2__say" id="w2-say-browser">The browser’s device key authorizes a batch of one-time keys for each Safe. A fresh one-time key signs each new payment.</p>
             </div>
             <div class="w2__link w2__link--sign"><span class="w2__line" aria-hidden="true"><span class="w2-beam"></span></span><span class="w2__link-text">signs each transfer</span></div>
             <div class="w2__node">
@@ -381,7 +391,7 @@ gets <span class="g-a">====</span>
                 <span class="w2__name">Your Safe</span>
                 <span class="w2__meta">holds your funds</span>
               </button></h3>
-              <p class="w2__say" id="w2-say-safe">Your account is a Safe. It holds your funds and checks every signature before anything moves.</p>
+              <p class="w2__say" id="w2-say-safe">Your Safe address is where you receive funds. Your Winterlock signer address is the one the Safe lists as an owner. Changing devices keeps both addresses intact.</p>
             </div>
           </div>
           <a class="more-link" href="../how-it-works/#signers">Inside your wallet, step by step<span aria-hidden="true"> →</span></a>

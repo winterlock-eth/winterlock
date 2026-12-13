@@ -160,7 +160,15 @@
         <p class="t-label">Where we’re headed</p>
         <h2 id="h-future">Could I safely retire this phone?</h2>
         <p class="t-lead">We want your wallet to answer that question before you remove a device. It could show which devices would still let you pay, how you could recover access and what you’d lose if you went ahead.</p>
-        <p class="prose">Our goal is to prove that the change you see on screen is the one that takes effect on chain, and that you retain a way to sign. Each new feature would have to preserve those guarantees before it ships.</p>
+        <p class="prose">Our goal is to prove that the change you see on screen is the one that takes effect on chain, and that you retain a way to sign.</p>
+        <details class="disclosure">
+          <summary class="disclosure__summary">What if the cryptography itself needs to change?</summary>
+          <div class="disclosure__body prose">
+            <p>You can already replace keys while keeping your Winterlock signer address. The current contract still uses a fixed method to verify payment signatures.</p>
+            <p>Our longer-term goal is <strong>cryptographic agility</strong>. We want you to be able to authorize a move to a new signature scheme while the old one is still trustworthy, without asking each Safe to replace you as an owner.</p>
+            <p>Before offering that change, we want to show who can approve it, how you can finish if interrupted and when the old keys stop working.</p>
+          </div>
+        </details>
       </div>
     </section>
 
