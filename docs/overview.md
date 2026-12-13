@@ -1,15 +1,33 @@
 # Winterlock in one page
 
-**Winterlock gives a Safe owners whose signatures rest on hash functions alone, with the Safe, Safe's app and dapps working as before.** Hash-based signatures are the kind a quantum computer can't forge.
+**Each Safe decides whose approvals count. You decide which devices can sign for you.** Your Safe holds the funds. Your Winterlock signer is a separate contract with its own address. You can use that signer in several Safes. Each counts it once toward its approval threshold.
 
-Every Ethereum account today rests on ECDSA, which a large quantum computer would break. The protocol can replace its own signatures in a hard fork, and may first turn ECDSA off (a freeze), but it can't swap anyone's keys for them: each Safe has to change its owners itself, and that takes time. Hash-based signatures rest only on the security of a hash function, the most conservative assumption on offer.
+An existing Safe needs its usual approvals to add your signer or replace an old owner address. Once it lists your signer, you can change devices and rotate keys yourself. Each new device makes fresh keys. The Safe keeps its address, funds, owners and threshold throughout those key changes.
+
+## Cryptographic agility
+
+Our goal is to keep that same signer address even when the cryptography needs to change. The [current contract](../contracts/src/safe/AdminOwner.sol) gives each kind of key a different role.
+
+| What changes | Who approves it today | What stays the same |
+|---|---|---|
+| A device joins or leaves | The admin key signs a slot change (`setSlot`). | The signer address and other slots. A new device needs payment keys for each Safe on each network. |
+| Control moves to a new admin key | The current and new admin keys both sign `update`. | The signer address. The [move to an offline device](../app/src/screens/admin-move.tsx) keeps paired devices. The contract also supports an explicit reset of all slots. |
+| A browser renews its payment keys | The device key certifies a fresh tree (`enroll`) for that Safe and network. | The signer address, device key and WOTS signature algorithm. |
+
+**Which checks can change?** The signed admin and device key changes include a verifier address. The contract can use another verifier that accepts the same call format. The clients use leanSphincs-f, and the [joined proof](../formal/joint/README.md) covers specific verifier code. The WOTS payment verifier is fixed in the current implementation. Renewing a tree, installing new software or upgrading Ethereum cannot switch it.
+
+**What would a future switch require?** A signer would need a way to authorize the new payment algorithm while the old authorization method is still trustworthy. The current proxy points to a fixed implementation. Deploying a new implementation would leave existing proxies pointing to the old one. How to preserve an existing signer address through this change remains open.
+
+We want to prove who can authorize the switch and when signatures under the retired scheme stop counting. We also want to model an interrupted migration across two networks, resume it with the original approvals and check that the user can still sign for both a personal and a shared Safe. These are goals for the [system model](../formal/system/README.md).
+
+**What about recovery?** The 12 words recover the corresponding admin key under its original derivation rules. They cannot recreate a device’s random keys or signing history. Changing key derivation or deployment code can produce a different initial signer address from the same words. See the [ERC-8499 recovery examples](erc8499-recovery.md#which-identities-change).
 
 ## How it works
 
 ```mermaid
 flowchart LR
     words["12 words"] --> admin["Admin key<br/>(leanSphincs-f)"]
-    admin -- "sets or empties<br/>slots 1 to 3" --> device["Device key, one per browser<br/>(leanSphincs-f)"]
+    admin -- "sets or empties<br/>slots 1 to 3" --> device["Device key, one per device<br/>(leanSphincs-f)"]
     device -- "enrols, per Safe and chain" --> tree["Key tree<br/>one-time keys (WOTS),<br/>two per Safe nonce"]
     tree -- "signs" --> tx["Safe transaction"]
     device -- "signs" --> msg["Message or sign-in"]
@@ -20,16 +38,16 @@ flowchart LR
 
 - **Each person has an owner contract,** listed in the Safe as that person's owner. When the Safe checks a signature, it asks the owner, which verifies the hash-based signature (EIP-1271).
   - The owner is a 45-byte proxy in front of one shared contract, **AdminOwner** (`contracts/src/safe/AdminOwner.sol`).
-  - Its address follows from the person's first admin key, so it is the same on every chain.
-- **The admin key** comes from the person's 12 words (ERC-8499). It signs nothing for a Safe; it only manages the owner's keys:
-  - it sets each of three device slots to a device's key, or empties it;
-  - it can replace itself, with the new key signing too, and if asked empty every slot at the same time.
-  - Its operations are numbered and name no chain, so one signature applies on every chain where the owner exists.
+  - Identical deployment inputs give the same signer address across networks. Each network has its own state.
+- **The admin key** comes from the person’s 12 words. It manages keys and cannot sign a Safe transaction directly.
+  - It sets or clears each of three device slots.
+  - Both keys approve an admin key change.
+  - Admin operations are numbered. One signature can apply across networks, but each network must process the operations in order. [How to catch up a network](production.md#recover-a-network-that-missed-an-admin-operation).
   - It lives on an old Android phone kept offline (QR codes), on the board (USB), or, to try Winterlock, in the browser.
-- **A device key** is what a browser signs with. Each browser makes its own from a random seed, and the admin key puts it in a slot. It signs two things:
-  - for each Safe and chain, a tree of one-time keys, which then sign that Safe's transactions;
-  - the Safe's messages for dapps: sign-in, Permit2 and other typed data.
-  - Emptying or refilling a slot ends everything its earlier key signed, at once, on every Safe: trees and messages alike.
+- **A device key** comes from a random seed on the signing device. The admin key authorizes it in a slot. The device key signs two kinds of data.
+  - It certifies a tree of one-time keys for each Safe and chain.
+  - It signs Safe messages for dapps, including sign-in requests and Permit2 approvals.
+  - A slot change invalidates trees and signatures tied to its previous setting across all Safes on that network. Verify the resulting slots on each network before treating a device as retired.
 - **One-time keys sign transactions.** The extension's trees have height 10: 1,024 keys for 512 Safe nonces, two per nonce. A key signs for one nonce only, and once that nonce has executed, its key is useless. The extension records each key in its key log before the signature leaves it.
 - **Safe's contracts, Transaction Service and app are unchanged.** People propose and confirm through Safe's service; anyone can execute.
 - **The relayer** sends the transactions, since a Safe whose owners are all hash-based has no ordinary key to pay gas with. The Safe pays it back through Safe's own gas refund, in USDC or ETH.
@@ -54,40 +72,32 @@ Safe v1.4.1, Foundry under Prague pricing, each call its own transaction (`contr
 
 ## Live on Sepolia
 
-- **The contracts:** AdminOwner and its two verifiers, at the addresses in the [README](../README.md#how-it-works). The verifiers' addresses depend only on their code, so they will be the same on every chain.
-- **The browser extension** (release `extension-v0.1.0`, Chromium): setup with the admin key on an offline phone or on the board, joining a team's Safe, and proposing, confirming and sending through the relayer.
-- **The board** (firmware `board-v0.2.0`, an ESP32 with a small screen and two buttons) as the admin device over USB, flashed from the site's board page.
-- **The Android admin app** for an offline phone. Tested on an old phone; not released yet.
-- **The relayer,** paid back by the Safe's own refund; a full trial on Sepolia passed.
-- **The exposure check** at [winterlock.eth/check](https://winterlock.eth.limo/check/): how a wallet or a Safe stands against an attacker who can derive private keys from public keys.
-- **On main, not released yet:**
-  - the admin key in the browser, to try Winterlock without a device;
-  - a 1-of-1 Safe for one person, created by the relayer (the "Winterlock Wallet");
-  - dapps through EIP-6963 and WalletConnect, with messages for 1-of-1 Safes;
-  - a Safe's owners and threshold: adding, removing or swapping an owner and changing the threshold from the extension, sent at once in a 1-of-1 Safe and proposed otherwise, and such a proposal from Safe's app shown in plain words before this browser confirms it;
-  - the board and the phone signing as a new admin key;
-  - taking a lost browser's key out of its slot.
+The [testnet contracts](../README.md#how-it-works) support a personal Safe or one signer in a shared Safe. The [exposure check](https://winterlock.eth.limo/check/) examines which keys and other permissions can control an account.
+
+- **Choosing a build.** Check the [release notes and artifacts](https://github.com/winterlock-eth/winterlock/releases) for the version you use. For example, [extension v0.3.0](https://github.com/winterlock-eth/winterlock/blob/extension-v0.3.0/app/src/screens/admin-move.tsx) includes moving admin control to fresh words on an offline device.
+- **Trying the current source.** The [extension](../app/README.md) can keep the admin key in the browser or use an offline phone or USB board. In the experimental [companion setup](companion.md), the phone also holds the payment keys.
+- **Checking readiness.** See the [extension user stories](extension-coverage.md) and [production checklist](production.md) for what has been tested and what remains open.
 
 ## Proofs and tests
 
-- **Machine-checked proofs in Lean** are about the bytecode of both verifiers and of AdminOwner, and about a model of the signers' key logs. AdminOwner's proof takes its verifiers' answers as an assumption (joining the proofs is [#22](https://github.com/winterlock-eth/winterlock/issues/22)) and covers Prague to BPO2, not yet Amsterdam. What each proves, and what it assumes, is in [claims.md](claims.md).
+- **Machine-checked proofs in Lean** connect accepted calls to the signer and verifier specifications under stated assumptions. The [system model](../formal/system/README.md) separately explores user journeys within bounds. See [claims.md](claims.md) for proof scope, test evidence and remaining gaps.
 - **Tests** run on Safe v1.4.1 and v1.5.0, including after a freeze that turns off `ecrecover`: transfers, admin operations and messages keep working, since none of the owner's checks calls it.
 
 ## Security, briefly
 
-- **Hash functions only** (keccak). No ECDSA key controls an owner.
-- **One-time keys can't be silently reused.** Keys are tied to Safe nonces, and the extension records each key in its key log before the signature leaves it. The board records each admin operation's number the same way.
+- **Winterlock signers use hash-based signatures.** Other owners and modules can still control a Safe. Check the threshold and all paths that can move funds.
+- **One-time keys sign one hash each.** The extension records use before releasing the signature. Copies or rollbacks can lose that history. Never clone a signing profile.
 - **A device key has a budget:** the extension stops a device key at 20,000 enrolments and Safe messages, the number leanSphincs-f is rated for (about 31,500, estimated).
-- **Whoever controls a browser controls its device key,** and with the admin key in that browser, the owner. A lost browser's key is taken out with the admin key.
+- **Whoever controls a browser with a device key can sign with it.** If the browser also holds the admin key, clearing its slot alone leaves the ability to authorize new devices.
 - **Strength:** NIST category 1 overall, set by leanSphincs-f's 16-byte hashes. The one-time keys use 24-byte hashes.
 - **Not audited.** Testnet only.
 - **Found a vulnerability?** Report it privately: see [SECURITY.md](../SECURITY.md).
 
 ## Not yet
 
-- **Moving the admin key** from the browser to the phone or the board ([#14](https://github.com/winterlock-eth/winterlock/issues/14)).
+- **Switching payment algorithms** while retaining the same signer address. See [cryptographic agility](#cryptographic-agility).
 - **Messages for team Safes** from the extension: it signs messages for 1-of-1 Safes only.
-- **A new tree before the old one runs out** ([#16](https://github.com/winterlock-eth/winterlock/issues/16)), and, for a device key's budget, **showing the count, a warning before the stop, and a new device key in good time** ([#42](https://github.com/winterlock-eth/winterlock/issues/42)).
+- **Early renewal.** The [browser renewal flow](../app/src/screens/key-renewal.tsx) waits until the Safe has passed the tree’s nonce range. Replacing it earlier could invalidate pending signatures.
 - **Sending without the relayer** ([#11](https://github.com/winterlock-eth/winterlock/issues/11)), and **a post-quantum account for the relayer,** whose own key is ECDSA and would stop working after a freeze ([#38](https://github.com/winterlock-eth/winterlock/issues/38)).
 - **AdminOwner's proof on Amsterdam,** an audit, and mainnet.
 
@@ -98,7 +108,7 @@ The earlier owners (owner v2, the combined owner), the Kernel validator, the pro
 - **Owner:** a person's proxy in front of AdminOwner, the address listed in the Safe.
 - **Admin key:** the leanSphincs-f key from the person's 12 words. It manages the device slots and can replace itself.
 - **Admin device:** where the admin key lives: an offline Android phone, the board, or the browser.
-- **Device key** (also slot key): a leanSphincs-f key a browser makes from its own random seed, in one of the owner's three slots. It enrols key trees and signs messages.
+- **Device key** (also slot key): a leanSphincs-f key a signing device makes from its own random seed, in one of the owner's three slots. It enrols key trees and signs messages.
 - **Setting:** the number of the admin operation that filled a slot. Trees and messages count only while their slot keeps that setting.
 - **Key tree:** one-time keys for a range of one Safe's nonces on one chain, enrolled by a device key.
 - **Key log:** a signer's record of the keys it has used, written before a signature leaves it.

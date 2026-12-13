@@ -1,8 +1,12 @@
 <h1><img src="docs/brand/plate.svg" alt="winterlock.eth" width="340"></h1>
 
-**Winterlock gives a Safe owners whose signatures rest on hash functions alone,** signatures a quantum computer can't forge. The Safe keeps its address, and Safe's app and Transaction Service keep working: only the owners change. It's a **research prototype: unaudited, on Sepolia only.** To report a vulnerability, see [SECURITY.md](SECURITY.md).
+**Winterlock lets you change your keys while keeping your place in every Safe.** Each Safe lists a signer contract as your owner address. You decide which devices can sign for it. A new device generates fresh keys, and the Safe keeps its address, balances and approval threshold.
 
-- **Try it:** [winterlock.eth](https://winterlock.eth.limo) has the browser extension, the board's firmware, and a check of how a wallet or a Safe would stand against an attacker who can derive private keys from public keys.
+Winterlock uses hash-based signatures. Our [cryptographic agility roadmap](docs/overview.md#cryptographic-agility) explains which checks can change today and why switching payment algorithms at the same address remains a goal.
+
+**Unaudited research prototype on test networks only.** To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+- **Try it.** See the [wallet guide](https://winterlock.eth.limo/wallet/), [testnet releases](https://github.com/winterlock-eth/winterlock/releases) and [account exposure check](https://winterlock.eth.limo/check/).
 - **What is proved and what is tested,** claim by claim, with what each claim assumes: [docs/claims.md](docs/claims.md). The proofs, piece by piece: [winterlock.eth/proof](https://winterlock.eth.limo/proof/).
 - **Every decision, measurement and open question:** [docs/decisions.md](docs/decisions.md). What building it showed, with the numbers: [docs/findings.md](docs/findings.md).
 
@@ -10,8 +14,8 @@
 
 Each person's owner is a small proxy in front of **AdminOwner** (`contracts/src/safe/AdminOwner.sol`). The Safe counts it like any other owner, and Safe does the k-of-n.
 
-- **The admin key** (leanSphincs-f, from the person's 12 words) only manages the owner's keys: it sets each of three device slots to a key or empties it, and it can replace itself. It lives on an old Android phone kept offline (`android/`), on the board (`hardware/board-signer/`, over USB), or, to try Winterlock, in the browser; moving it from the browser to a device later is being built ([#14](https://github.com/winterlock-eth/winterlock/issues/14)).
-- **Device slots 1 to 3** each hold one device's key (leanSphincs-f, made in that browser, not from the 12 words). A device key signs two things: for each Safe, a tree of one-time keys (WOTS), which then sign the Safe's transactions, two keys per nonce; and the Safe's messages for dapps. Emptying or refilling a slot ends everything its earlier key signed. The browser extension keeps its device key and trees in the browser.
+- **The admin key** (leanSphincs-f, derived from 12 words) manages three device slots. It can replace itself with the new key’s approval. To [move control from the browser](app/src/screens/admin-move.tsx) to an offline Android phone or USB board, the device creates fresh recovery words. This move preserves the paired devices.
+- **Device slots 1 to 3** each hold one device’s leanSphincs-f key. A device generates its own key independently of the 12 words. It signs messages and certifies a tree of one-time payment keys (WOTS) for each Safe on each network. Clearing or refilling a slot invalidates signatures tied to its previous setting on each network where the change takes effect.
 - **The extension** (`app/`, Chromium) proposes and confirms through Safe's Transaction Service. It can set up a 1-of-1 Safe for one person (the "Winterlock Wallet"), and sites use it as their wallet through EIP-6963.
 - **The relayer** (in a repository of its own, private for now) sends the transactions, since a Safe with only hash-based owners has no ordinary key to pay gas with. The Safe pays it back through Safe's own gas refund, in USDC or ETH.
 
@@ -23,7 +27,7 @@ An owner's transaction signature is about 1.8 KB, and checking it costs about 71
 | WotsVerifierD6 | checks one-time keys' signatures | `0xE26788f72565bFf28a5Cc7a34a82585203E8e6d2` |
 | LeanSphincsFVerifier | checks admin keys' and device keys' signatures | `0x065259C4799A415065184B1e4d622517859A2adf` |
 
-Their addresses depend only on their code, through CREATE2 and the deterministic deployment proxy, so they are the same on every chain. A person's proxy is deployed the same way, so its address follows from the first admin key (`contracts/script/DeployAdminOwner.s.sol`).
+These contracts use CREATE2 with a deterministic deployment proxy. A person’s signer address depends on the initial admin key, verifier and deployment code. [Rotating keys in the existing signer and deriving a new signer](docs/erc8499-recovery.md#which-identities-change) have different effects on its address.
 
 ### The earlier owners
 
