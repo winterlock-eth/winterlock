@@ -7,7 +7,9 @@ import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'vie
 import { putSetting } from '../lib/db'
 import { lock } from '../lib/vault'
 import { siteAsks } from './chrome'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, paired, password, safes, settings, site, waiting } from './world'
+import { addSafe } from '../lib/admin-join'
+import { chooseSafe } from '../lib/current'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, waiting, walletCreated, walletHistory } from './world'
 
 export interface State {
   id: string
@@ -139,6 +141,29 @@ async function wallet(db: IDBDatabase, w: World) {
   await safes(db, WALLET)
 }
 
+/** Home priced as on mainnet (world.ts, pricedAsMainnet): the member's own Winterlock Wallet alone
+ * in the list, chosen, not created yet; it holds what the sample data gives it (0.3 ETH, 120 USDC
+ * and 0.05 WETH), or nothing (`empty`). */
+const pricedWallet = (empty: boolean) => async (db: IDBDatabase, w: World) => {
+  await password(db)
+  await settings(db, w)
+  await paired(db)
+  await addSafe(db, CHAIN, WALLET, true)
+  await chooseSafe(db, CHAIN, WALLET)
+  pricedAsMainnet()
+  if (empty) holds(w, WALLET, { eth: 0n, usdc: 0n, weth: 0n })
+}
+
+/** The same a week later: the wallet created and its first transfer sent, a week of Activity, and
+ * 0.42 ETH, 320 USDC, 0.05 WETH and 1,500 FROST, a token without a price. */
+async function pricedWeek(db: IDBDatabase, w: World) {
+  await pricedWallet(false)(db, w)
+  await walletCreated(db, w)
+  await walletHistory(db, w)
+  await book(db)
+  holds(w, WALLET, { eth: parseEther('0.42'), usdc: 320_000000n, frost: parseEther('1500') })
+}
+
 /** A setup under way from the welcome's "Create a new wallet": the words are made at once. */
 async function newWords(db: IDBDatabase) {
   await password(db)
@@ -236,6 +261,9 @@ export const STATES: State[] = [
     },
   },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
+  { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
+  { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
+  { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity', route: '/', seed: pricedWeek },
   { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
   { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
   {

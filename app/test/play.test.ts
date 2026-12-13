@@ -24,7 +24,8 @@ import { wordCheck } from '../src/lib/word-check'
 import { sortedHosts } from '../src/lib/warnlist-bundled'
 import { standInOps } from '../src/play/core'
 import { PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
+import { type Asset, balanceChangeOf, changeText, emptyRows, quotesFor, ridgeOf, totalOf } from '../src/lib/prices'
 import { slotStatus } from '../src/screens/admin'
 import { checkWords } from '../src/screens/safe-check'
 
@@ -190,6 +191,86 @@ describe('play states', () => {
     expect(r.serviceHistory).toEqual({ state: 'read', complete: true })
     const words = checkWords(r, { you: OWNER })
     expect({ title: words.verdict.title, way: words.way }).toEqual({ title: 'A Winterlock signer must sign', way: null })
+  })
+
+  it('home and wallet: a test network, no prices asked', async () => {
+    for (const id of ['home', 'wallet']) {
+      const { db, w } = await seeded(id)
+      expect(await quotesFor(db, CHAIN)).toBeNull()
+      expect(w.prices.asked).toEqual([])
+    }
+  })
+
+  /** What the Winterlock Wallet holds, as Home values it. */
+  async function walletAssets(db: IDBDatabase): Promise<Asset[]> {
+    const ctx = await ctxFor(db, CHAIN)
+    const usdc = await ctx.client.readContract({ address: USDC, abi: ERC20_ABI, functionName: 'balanceOf', args: [WALLET] })
+    const held = await knownHoldings(db, ctx, WALLET, [USDC])
+    return [{ token: null, symbol: 'ETH', decimals: 18, balance: await ctx.client.getBalance({ address: WALLET }) }, { token: USDC, symbol: 'USDC', decimals: 6, balance: usdc }, ...held]
+  }
+
+  it('home-empty: a new wallet that holds nothing, priced as on mainnet: ETH, USDT and USDC at $0, no change, a flat ridge', async () => {
+    const { db, env, dev, w } = await seeded('home-empty')
+    const v = await adminSafeView(env, dev, CHAIN, WALLET)
+    expect({ toCreate: v.toCreate, balance: v.balance }).toEqual({ toCreate: true, balance: 0n })
+    expect(await joinedSafes(db).then((s) => s.map((x) => x.safe))).toEqual([WALLET])
+    expect(emptyRows(CHAIN, USDC).map((t) => [t.symbol, t.token])).toEqual([
+      ['USDT', USDT],
+      ['USDC', USDC],
+    ])
+    const q = (await quotesFor(db, CHAIN))!
+    const assets = await walletAssets(db)
+    expect(assets.map((a) => a.balance)).toEqual([0n, 0n])
+    expect(totalOf(CHAIN, assets, q)).toEqual({ usd: 0, left: [] })
+    expect(balanceChangeOf(CHAIN, assets, q)).toBeNull()
+    expect(ridgeOf(CHAIN, assets, q)).toBeNull()
+    // the fixed list only
+    expect(w.prices.asked).toHaveLength(3)
+    for (const u of w.prices.asked) expect(u).not.toMatch(/0x/i)
+  })
+
+  it('home-funded: funds just in, a total in dollars, up on the day, a ridge of 31 points', async () => {
+    const { db } = await seeded('home-funded')
+    const q = (await quotesFor(db, CHAIN))!
+    const assets = await walletAssets(db)
+    expect(assets.map((a) => [a.symbol, a.balance])).toEqual([
+      ['ETH', parseEther('0.3')],
+      ['USDC', 120_000000n],
+      ['WETH', parseEther('0.05')],
+    ])
+    const t = totalOf(CHAIN, assets, q)
+    expect(t.usd).toBeCloseTo(0.3 * 3214.37 + 120 * 0.9999 + 0.05 * 3213.91, 6)
+    expect(t.left).toEqual([])
+    expect(changeText(balanceChangeOf(CHAIN, assets, q)!).sign).toBe('up')
+    expect(ridgeOf(CHAIN, assets, q)).toHaveLength(31)
+  })
+
+  it('home-week: the wallet created a week ago, a token without a price left out of the total, a week of Activity', async () => {
+    const { db, env, dev } = await seeded('home-week')
+    const v = await adminSafeView(env, dev, CHAIN, WALLET)
+    expect({ toCreate: v.toCreate, owner: v.isOwner, problem: v.problem, tree: !!v.tree, nonce: v.state.nonce, balance: v.balance }).toEqual({ toCreate: undefined, owner: true, problem: null, tree: true, nonce: 1, balance: parseEther('0.42') })
+    const q = (await quotesFor(db, CHAIN))!
+    const assets = await walletAssets(db)
+    expect(assets.map((a) => [a.symbol, a.balance])).toEqual([
+      ['ETH', parseEther('0.42')],
+      ['USDC', 320_000000n],
+      ['FROST', parseEther('1500')],
+      ['WETH', parseEther('0.05')],
+    ])
+    expect(assets[2].token).toBe(FROST)
+    expect(totalOf(CHAIN, assets, q).left).toEqual(['FROST'])
+    expect(ridgeOf(CHAIN, assets, q)).toHaveLength(31)
+    const p = await readActivity(db, CHAIN, WALLET)
+    if (p.status !== 'ok') throw new Error(p.status)
+    expect(p.entries.map((e) => [e.kind, e.party, e.amount ? `${e.amount.value} ${e.amount.symbol}` : null])).toEqual([
+      ['received', CAROL, `${parseEther('0.2')} ETH`],
+      ['received', BOB, '200000000 USDC'],
+      ['received', SITE_CONTRACT, `${parseEther('1500')} FROST`],
+      ['sent', BOB, `${parseEther('0.08')} ETH`],
+      ['received', CAROL, `${parseEther('0.05')} WETH`],
+      ['received', CAROL, '120000000 USDC'],
+      ['received', CAROL, `${parseEther('0.3')} ETH`],
+    ])
   })
 
   it('phishing: the bundled list names the site', () => {

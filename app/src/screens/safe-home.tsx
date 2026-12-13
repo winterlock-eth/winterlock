@@ -12,8 +12,9 @@ import { short } from '../lib/chain'
 import { useApp } from '../app'
 import { type AdminSafeView, createSolo, adminSafeView, paysRelayer } from '../lib/admin-flows'
 import { ctxFor } from '../lib/chain'
-import { type Held, knownHoldings, noteTokens } from '../lib/held-tokens'
-import { TokenList } from './safe-shared'
+import { type Held, heldTokens, knownHoldings, noteTokens } from '../lib/held-tokens'
+import { type Asset, type Quotes, balanceChangeOf, pricedTokens, quotesFor, ridgeOf, ridgeShape, totalOf, usdText } from '../lib/prices'
+import { Change, TokenList } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
@@ -34,8 +35,16 @@ import { useKeyHolder } from './replace-cancel'
 const TEXTS = {
   /** the address label above the Safe's address */
   addressLabel: (name: string, chain: string, wallet: boolean) => `${wallet ? `Your ${name}` : name} on ${chain}`,
-  /** the line under the balance on a test network, in its name's tip */
-  testnet: 'A test network: its ETH and tokens have no value, so no value in dollars shows.',
+  /** the line under the balance on a test network (data-testid="no-price") */
+  testnet: 'Test tokens have no price.',
+  /** the line under the balance in dollars: the balance's change, then how long it is over */
+  changeAfter: ' · 24h',
+  /** its tip; `ridge`: the ridge under it draws the balance's 30 days */
+  changeTip: (ridge: boolean) =>
+    `The change of your tokens’ value in dollars over 24 hours, at today’s amounts.${ridge ? ' The ridge under the balance draws their value over the last 30 days: today’s tokens at each day’s price, not what this wallet held then.' : ''}`,
+  /** the tip of the balance in dollars where it leaves tokens out (data-left) */
+  leftOut: (symbols: string[]) =>
+    `The total of your tokens with a price. It leaves out ${symbols.length === 1 ? symbols[0] : `${symbols.slice(0, -1).join(', ')} and ${symbols.at(-1)}`}: ${symbols.length === 1 ? 'it has' : 'they have'} no price here.`,
   /** the panel of the member's own Safe before it is created (data-testid="to-create"), its title
    * and the tips of its line */
   toCreate: (chain: string) => `Your wallet isn’t on ${chain} yet`,
@@ -142,6 +151,10 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
   const [usdc, setUsdc] = useState<bigint | null>(null)
   // the other tokens it is known to hold (lib/held-tokens.ts), read again with the rest
   const [held, setHeld] = useState<Held[]>([])
+  // whether they have been read once: the balance in dollars waits for them, so it doesn't change as they come in
+  const [heldRead, setHeldRead] = useState(false)
+  // the prices (lib/prices.ts): undefined while they are read, null where there are none
+  const [quotes, setQuotes] = useState<Quotes | null | undefined>(pricedTokens(props.chain).length ? undefined : null)
   const create = useAction()
   // its modules, guard and fallback handler, read again with the rest
   const settings = useSafeSettings(props.chain, props.safe, k)
@@ -170,15 +183,29 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
       try {
         const ctx = await ctxFor(app.env.db, props.chain)
         const h = await knownHoldings(app.env.db, ctx, props.safe, [offer?.usdc])
-        if (live) setHeld(h)
+        // and the tokens the chain prices (lib/prices.ts), where it holds some
+        const more = await heldTokens(ctx, props.safe, pricedTokens(props.chain).flatMap((t) => (t.token ? [t.token] : [])), [offer?.usdc, ...h.map((x) => x.token)])
+        if (live) setHeld([...h, ...more])
       } catch {
         /* not shown */
       }
+      if (live) setHeldRead(true)
     })()
     return () => {
       live = false
     }
   }, [offer, k])
+
+  useEffect(() => {
+    let live = true
+    quotesFor(app.env.db, props.chain).then(
+      (q) => live && setQuotes(q),
+      () => live && setQuotes(null),
+    )
+    return () => {
+      live = false
+    }
+  }, [k])
 
   /** The member's own Safe, created now at the relayer's cost: where setups are free, it needs nothing first. */
   async function createNow() {
@@ -242,6 +269,19 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
     </p>
   )
   const relayerAway = away.some((a) => a.source === 'relayer')
+  // what it holds, valued where there are prices: the balance in dollars, its change, its 30 days
+  const assets: Asset[] = aview
+    ? [
+        { token: null, symbol: 'ETH', decimals: 18, balance: aview.balance },
+        ...(usdc && offer?.usdc ? [{ token: offer.usdc, symbol: 'USDC', decimals: 6, balance: usdc }] : []),
+        ...held,
+      ]
+    : []
+  const total = quotes ? totalOf(props.chain, assets, quotes) : null
+  const change = quotes && total && total.usd > 0 ? balanceChangeOf(props.chain, assets, quotes) : null
+  const ridge = quotes ? ridgeShape(ridgeOf(props.chain, assets, quotes)) : null
+  // a test network: its tokens have no price
+  const noPrice = !c.mainnet && !pricedTokens(props.chain).length
   // #88: the entries this browser hides, while the app still judges them broken or forged; the list
   // waits for the kept hashes, so that a hidden entry doesn't flash up
   const split = items && hidden ? splitHidden(items, hidden) : null
@@ -347,19 +387,36 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
   return (
     <Screen title={safeName(wallet, props.safe)} testid="safe" switcher>
       <section class="poster" aria-label="Balance">
-        {aview ? <PosterFigure wei={aview.balance} /> : !loadError && <p class="poster__loading">Reading…</p>}
-        <p class="poster__sub">{testnet(c.name) ? <Term tip={TEXTS.testnet}>{c.name}</Term> : c.name}</p>
+        {aview && quotes !== undefined && (!quotes || heldRead) ? (
+          total ? (
+            <DollarFigure usd={total.usd} left={total.left} />
+          ) : (
+            <PosterFigure wei={aview.balance} />
+          )
+        ) : (
+          !loadError && <p class="poster__loading">Reading…</p>
+        )}
+        {noPrice ? (
+          <p class="poster__sub" data-testid="no-price">
+            {TEXTS.testnet}
+          </p>
+        ) : (
+          change !== null && (
+            <p class="poster__sub">
+              <Term tip={TEXTS.changeTip(!!ridge)}>
+                <Change pct={change} testid="balance-change" after={TEXTS.changeAfter} />
+              </Term>
+            </p>
+          )
+        )}
       </section>
-      {/* the balance's 30 days: flat, as the app has no price history */}
-      <div class="horizon stratum--bleed" aria-hidden="true">
-        <div class="horizon__sky" />
-      </div>
+      <Horizon points={ridge} />
       <div class="wallet-actions wallet-actions--poster">
         <RoundAction icon="action-send" label="Send" primary={!createFirst} disabled={!canSign} onClick={() => go(`${here}/send`)} testid="new-transfer" />
         <RoundAction icon="action-receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
       </div>
       {loadError && <p class="error">{loadError}</p>}
-      {aview && <TokenList eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held} />}
+      {aview && <TokenList chain={props.chain} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held} read={heldRead} quotes={quotes} />}
       {showWaiting(pending, relayerAway) && (
         <ul class="list">
           <li>
@@ -536,9 +593,6 @@ export function SafeScreen(props: { chain: number; safe: Address; children?: Com
   )
 }
 
-/** A test network's name: its ETH and tokens have no value, so the home shows no value in dollars. */
-const testnet = (name: string) => /sepolia/i.test(name)
-
 /** The balance on the poster: its ETH rounded down, the decimals muted where the whole part carries
  * the amount (under 1 they are the amount, so they keep the figure's ink), then the unit; exact in
  * its title. */
@@ -557,6 +611,63 @@ function PosterFigure(props: { wei: bigint }) {
       )}{' '}
       <span class="poster__unit">ETH</span>
     </p>
+  )
+}
+
+/** The balance in dollars on the poster (lib/prices.ts): the total of the tokens with a price, its
+ * sign before it at half its size, the cents muted where the dollars carry the amount; where it
+ * leaves tokens out, they are named in its tip. */
+function DollarFigure(props: { usd: number; left: string[] }) {
+  const text = usdText(props.usd)
+  const [whole, cents] = text.split('.')
+  const figure = (
+    <>
+      <span class="poster__sign">$</span>
+      {whole !== '0' ? (
+        <>
+          {whole}
+          <span class="poster__decimals">.{cents}</span>
+        </>
+      ) : (
+        text
+      )}
+    </>
+  )
+  return (
+    <p class={posterFigureClass(text)} data-testid="balance-figure" data-usd={props.usd.toFixed(2)} data-left={props.left.join(' ') || undefined}>
+      {props.left.length ? <Term tip={TEXTS.leftOut(props.left)}>{figure}</Term> : figure}
+    </p>
+  )
+}
+
+/** The horizon under the poster (design/components.css, 30): the alpenglow cut by the ridge, the
+ * balance's 30 days (lib/prices.ts, ridgeShape: x in % of the line's box, y in % of the band), the
+ * sky clipped to it and the ridge drawn as a line ending in a dot; flat, where the gradient reaches
+ * dusk, with no line and no dot, where there are no `points`. */
+function Horizon(props: { points: { x: number; y: number }[] | null }) {
+  const pts = props.points
+  if (!pts)
+    return (
+      <div class="horizon stratum--bleed" aria-hidden="true" data-testid="horizon" data-ridge="flat">
+        <div class="horizon__sky" />
+      </div>
+    )
+  const end = pts[pts.length - 1]
+  const at = (x: number) => (x === 0 ? '0' : `calc((100% - var(--space-6)) * ${Number((x / 100).toFixed(4))})`)
+  const sky = ['0 0', '100% 0', `100% ${end.y}%`, `calc(100% - var(--space-6)) ${end.y}%`, ...pts.slice(0, -1).reverse().map((p) => `${at(p.x)} ${p.y}%`)].join(', ')
+  return (
+    <div class="horizon stratum--bleed" aria-hidden="true" data-testid="horizon" data-ridge="drawn" data-points={pts.length}>
+      <div class="horizon__sky" style={{ clipPath: `polygon(${sky})` }} />
+      <div class="horizon__line">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
+          <polyline class="horizon__ridge" points={pts.map((p) => `${p.x},${p.y}`).join(' ')} />
+        </svg>
+        <svg class="horizon__end" viewBox="0 0 12 12" style={{ top: `${end.y}%` }} focusable="false">
+          <circle class="horizon__ring" cx="6" cy="6" r="6" />
+          <circle class="horizon__dot" cx="6" cy="6" r="4" />
+        </svg>
+      </div>
+    </div>
   )
 }
 
