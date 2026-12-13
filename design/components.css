@@ -6537,7 +6537,8 @@ a.activity-row:is(:focus-visible, .is-focus) {
                                          Activity's other party; never a badge
      .addr-pic      --picture, 24 px     in a row of its own: a signer's row (the Safe check, a
                                          Safe's signers), the account in the switcher
-     .addr-pic--lg  --picture-lg, 32 px  beside an address in blocks (31): a transfer's recipient
+     .addr-pic--lg  --picture-lg, 32 px  beside an address in blocks (31): a transfer's recipient,
+                                         Receive's address (42)
    The ring: a picture keeps its square with a rule round it, --rule-w in its ground's field edge
    (--field-edge; on night --rule-field, 4.7:1), as sky (2.34:1) and conifer (1.41:1) sink into
    night. Every picture takes it, so a list stays even; on a dusk band (a signing screen's summary)
@@ -6816,4 +6817,140 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 .intro-pic__beside > .intro-pic__label {
   grid-column: auto;
+}
+
+/* =============================================================================================
+   42. Receive (extension, 13 Dec; Max's note: "a bit more on brand", and "the network you need to
+   send it to more into focus"): a Winterlock Wallet's or a Safe's address, to scan or to copy, and
+   the one network it is on. Three parts in one section (.receive), top to bottom:
+     the network (.receive__network, on a .note.note--pending): it leads the screen, as the one
+       thing the person must get right; a transfer on another network can be lost. The pending
+       note's violet bar, a caution, the network's name in Bricolage Grotesque at --text-h1-floor,
+       32 px (.receive__network-name), the largest words on the screen, and under it the warning,
+       "Send only on Sepolia.", at the body's size, semibold, in the stratum's violet text
+       (.receive__network-line), a caution line. The name and the line on the left, as a note is.
+       Never a muted line, a caption or a chip under the code; never the network's logo (token
+       logos stand beside a token's name only).
+     the poster (.receive__poster): the code on the QR frame's white stage (13), --qr-size, or the
+       small stage where the code shares a step's screen with its words and button (the last
+       setup step, "Move your funds in"), standing on the alpenglow strata (.receive__strata, with
+       .stratum--bleed): three flat bands edge to edge behind the stage's foot, sky, dusk over sky
+       (--scene-duo-mid) and dusk, a third of --space-10 each, as tall in all as Home's horizon
+       (30), so the stage's foot rests on the dusk band's lower edge, with the night's grain over
+       them. Home's horizon flattened, as the strata of the site: hard stops, no blend; --horizon,
+       the one gradient, stays Home's. Outside the stage, so the code keeps its white quiet zone
+       and a camera reads it as before. Decoration: aria-hidden.
+     the address (.receive__address): whole, in blocks (31) at the lead size, the account's 32 px
+       picture beside it (.addr-pic-row, 40), the same picture as in the switcher; its two blocks at
+       each end in the main ink, medium, the rest muted. Where the blocks at the lead size and the
+       picture don't fit side by side (under 20.5rem: Chrome's 320 px side panel), the blocks take
+       the body's size, so five stay a line. Copy centred under it, a word, never an icon: the
+       view's one primary, amber, where copying is the screen's one action (Receive); a secondary
+       where the screen's primary is another (the last setup step's "Go to your wallet"). Its
+       "Copied" for 1.6 s (3), said in a polite live region.
+   Nothing on the screen moves. Never hex or a hash beside the address as texture: characters
+   that look like an address, next to the address, invite the wrong comparison (address
+   poisoning copies an address's ends); never anything on the stage but the code; never a second
+   gradient.
+   On the last setup step the screen's line and its fold come first, then this section, then the
+   step's button: the network still leads the address.
+   Contrast on night (#141929): the network's name --heading-color (--ink-on-dark) 15.3:1; the
+   warning --text-violet (--state-violet-text-dark) 12.0:1; the note's bar --state-violet 3.3:1, a
+   mark; the stage --qr-bg 17.5:1 on night, the code --qr-fg 15.1:1 on it (13); the stage's edge
+   --rule-field 4.7:1 on night; the address's ends 15.3:1, the rest and 0x --ink-muted-night
+   6.2:1; the picture's ring --rule-field 4.7:1; Copy --state-amber 8.3:1, its word --state-amber-ink
+   7.3:1 on it (a secondary Copy: --ink-on-dark 15.3:1). The strata are decoration: on night sky
+   2.35, dusk over sky 4.70 and dusk 9.91:1, each band 2.0:1 from the next; the stage on them
+   7.45, 3.72 and 1.76:1, its edge 2.02, 1.01 and 2.09:1, its shape held by the night above them.
+   <section class="receive" aria-label="Your Winterlock Wallet’s address">
+     <div class="note note--pending receive__network">
+       <p class="receive__network-name">Sepolia</p>
+       <p class="receive__network-line">Send only on Sepolia.</p>
+     </div>
+     <div class="receive__poster">
+       <div class="qr-frame"><div class="qr-frame__inner"><div class="qr-frame__stage"><svg class="qr-frame__svg" …>…</svg></div></div></div>
+       <div class="receive__strata stratum--bleed" aria-hidden="true"></div>
+     </div>
+     <div class="receive__address">
+       <div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span><p class="addr-blocks">…</p></div>
+       <button class="btn btn--primary" type="button"><span class="btn__labels"><span data-s="rest">Copy</span><span data-s="done">Copied</span></span></button>
+     </div>
+   </section>
+   The last setup step: .qr-frame--small in the poster, and btn--secondary on Copy.
+   ============================================================================================= */
+
+.receive {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.receive__network {
+  gap: var(--space-1);
+}
+
+.receive__network-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h1-floor);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h1);
+  letter-spacing: var(--tracking-h1);
+  color: var(--heading-color);
+  overflow-wrap: anywhere;
+}
+
+.receive__network-line {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-violet);
+}
+
+.receive__poster {
+  position: relative;
+  isolation: isolate;
+}
+
+/* The strata behind the stage's foot: three flat bands, hard stops. Not the first child, so
+   .stratum--bleed takes only the body's padding at each side. */
+.receive__strata {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: -1;
+  height: var(--space-10);
+  background: linear-gradient(to bottom, var(--stratum-sky) 0 calc(100% / 3), var(--scene-duo-mid) calc(100% / 3) calc(200% / 3), var(--stratum-dusk) calc(200% / 3) 100%);
+  pointer-events: none;
+}
+
+.receive__strata::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  opacity: var(--grain-opacity-dark);
+  pointer-events: none;
+}
+
+.receive__address {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.receive__address .addr-blocks {
+  font-size: var(--text-lead);
+}
+
+/* The blocks at the lead size beside the 32 px picture need 327 px. */
+@container (width < 20.5rem) {
+  .receive__address .addr-blocks {
+    font-size: var(--text-body);
+  }
 }
