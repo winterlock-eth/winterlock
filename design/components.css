@@ -4339,6 +4339,8 @@ select.input:focus {
    a flow of three or more screens the step bar (34) is the foot's last line, under the buttons.
    A form whose one action leads to a review keeps that action pinned here too, as a request's
    last call is (13 Dec: Send's Review), so the review's Sign then stands where Review stood.
+   The intro before a setup's password (41) has one action, Next, and it stands here alone, the
+   foot resting at the panel's foot (13 Dec).
    Nowhere else: a home, any other form or a setup screen keeps its buttons where they are; a setup
    screen's foot holds its step bar alone, on snow, the screen's own ground (no stratum class), a
    slim line under the rule, pinned at the bottom left of the panel whatever the body's height
@@ -6687,4 +6689,131 @@ a.activity-row:is(:focus-visible, .is-focus) {
 .list-row:has(> .addr-pic) {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+}
+
+/* =============================================================================================
+   41. The intro pictures (extension, 13 Dec; V-43, visuals/intro.js): what a setup does, drawn in
+   characters, on the short screen that the welcome's "I have a wallet" and "I have a Safe" open
+   before the password, so the person reads it first. Read top to bottom, in DM Mono at the mono
+   size (--text-mono, 14 px, a row 16.8 px), medium, large enough to read as words are:
+     .intro-pic--wallet  an ordinary wallet, "Your wallet now" beside it; a column of funds, "$" on
+                         a track of "·" with an arrowhead "v", running down into the Winterlock
+                         Wallet: the # mark in characters, 16 by 8, its bars "=" and its slanted
+                         strokes "##", the middle stroke on the right its cell of light, amber;
+                         "Winterlock Wallet" beside it. 17 rows, 255 px wide with its labels.
+     .intro-pic--safe    a vault, 28 by 5, its walls double, a dial "(+)" and the word "Safe" on it
+                         (never Safe's logo, which is their trademark), with a row of three signers
+                         ("o" over "/|\") and a dotted place for one more over a door in its floor;
+                         under the door your Winterlock signer, its head the # in amber, an
+                         arrowhead "^" between, and "Your Winterlock signer" beside it, to its left.
+                         8 rows, 235 px wide.
+   The motion, on the beat of the system's characters (0.34 s), each loop 24 beats, 8.16 s:
+     wallet  three "$" leave the wallet three rows apart and run down the column a row a beat; as
+             each reaches the mark its cell of light shows amber hex, new hex for each, until the
+             last has arrived (2.7 s); then the column rests, a "$" waiting under the wallet;
+     safe    the signer rests under the door 2 s, steps up through it into the empty place a row a
+             beat, stays there 4 s, and is back under the door.
+   No character changes more than 3 times a second, and only the characters that change are
+   touched. Off screen it pauses (WLV.loop). With reduced motion each is its still frame, the
+   picture complete: the wallet's column with a "$" under the wallet and its arrowhead; the signer
+   under the Safe's door, the arrowhead pointing up to its place. The box keeps its height (17 rows,
+   8 rows) before the script draws in it, so nothing moves when it does.
+   Decoration: kit.js sets aria-hidden, labels included; the screen's lines say what it shows. Never
+   a claim in the picture: the Safe's picture shows a signer joining, not a Safe protected (the
+   Safe check says later whether a key must be replaced).
+   The intro screen (the extension's styles): the picture, then two or three short lines in "you"
+   and "your", then Next, the amber primary, alone in the screen's foot (28), which rests at the
+   panel's foot; no step bar, as the setup's steps start with the password. It fits 360 × 600 px.
+   Contrast on night (#141929): the art --heading-color (--ink-on-dark), 15.3:1; the light, a "$",
+   the hex and the signer's # --state-amber, 8.3:1; the track, the arrowheads, the dotted place and
+   the labels --text-muted (--ink-muted-night), 6.2:1.
+   <div class="intro-pic intro-pic--wallet" data-v="V-43" data-from="Your wallet now" data-to="Winterlock Wallet"></div>
+   <div class="intro-pic intro-pic--safe" data-v="V-43" data-signer="Your Winterlock signer"></div>
+   What the script draws in it: an .intro-pic__art for each icon (on the wallet .intro-pic__wallet,
+   .intro-pic__flow, .intro-pic__mark), a <span> for each character, the light .g-a and muted .g-m;
+   a label, <span class="intro-pic__label">; on the Safe the label in a box of the art's cells
+   beside the signer, <span class="intro-pic__beside"><span class="intro-pic__label">…</span></span>.
+   ============================================================================================= */
+
+.intro-pic {
+  display: grid;
+  justify-content: center;
+  align-items: center;
+  column-gap: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-mono);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  color: var(--heading-color);
+}
+
+/* The wallet: each icon in the first column, its label in the second. */
+.intro-pic--wallet {
+  grid-template-columns: max-content max-content;
+  min-height: calc(17em * var(--leading-tight));
+}
+
+/* The Safe: one picture, its label laid over the picture's empty cells beside the signer. */
+.intro-pic--safe {
+  grid-template-columns: max-content;
+  min-height: calc(8em * var(--leading-tight));
+}
+
+.intro-pic__art {
+  grid-column: 1;
+  justify-self: center;
+  white-space: pre;
+}
+
+/* The wallet's rows: the wallet and its label, the column of funds, the mark and its label. */
+.intro-pic__wallet,
+.intro-pic__wallet + .intro-pic__label {
+  grid-row: 1;
+}
+
+.intro-pic__flow {
+  grid-row: 2;
+}
+
+.intro-pic__mark,
+.intro-pic__mark + .intro-pic__label {
+  grid-row: 3;
+}
+
+.intro-pic--safe > .intro-pic__art {
+  grid-row: 1;
+}
+
+.intro-pic .g-a {
+  color: var(--state-amber);
+}
+
+.intro-pic .g-m {
+  color: var(--text-muted);
+}
+
+.intro-pic__label {
+  grid-column: 2;
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* In the art's own cells (its font, so 1ch is a cell and --leading-tight em a row): the 18 cells left of the
+   signer and its two rows, the label at their right end, a cell short of the signer. */
+.intro-pic__beside {
+  grid-area: 1 / 1;
+  align-self: end;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 18ch;
+  height: calc(2em * var(--leading-tight));
+}
+
+.intro-pic__beside > .intro-pic__label {
+  grid-column: auto;
 }
