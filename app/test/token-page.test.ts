@@ -168,7 +168,7 @@ describe('Send off where this browser can’t sign, as on Home (#192)', () => {
     expect(find(on, byTestid('token-send-why'))).toEqual([])
   })
 
-  it('the page takes Home’s decision kept for this Safe, without reading it again; none kept: it reads', () => {
+  it('the page shows Home’s decision kept for this Safe at once (it reads the Safe too: test/send-kept.test.ts); none kept: off while it reads', () => {
     const exhausted = { state: { nonce: 8, threshold: 1, owners: [], version: '1.4.1' }, isOwner: true, problem: null, tree: { start: 0, height: 4 }, left: 0, capacity: 8, balance: 0n } as unknown as AdminSafeView
     noteSend({ owner: '0x00000000000000000000000000000000000000a1', publicKey: '0x01' } as unknown as AdminDeviceRecord, 1, SAFE, exhausted)
     const kept = TokenScreen({ chain: 1, safe: SAFE, token: USDC_1 }) as VNode<{ noSend?: string | null }>

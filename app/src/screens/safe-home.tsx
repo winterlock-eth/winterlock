@@ -241,10 +241,11 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     ;(async () => {
       try {
         const av = await adminSafeView(app.env, admin, props.chain, props.safe)
+        // kept for a token's page, whose Send is off the same way (#192): also where Home has moved
+        // on before the read came back, as a token's page opened meanwhile takes it
+        noteSend(admin, props.chain, props.safe, av)
         if (!live) return
         setAview(av)
-        // kept for a token's page, whose Send is off the same way (#192)
-        noteSend(admin, props.chain, props.safe, av)
         // a Safe still to be created has nothing at Safe's service
         if (av.toCreate) {
           setItems([])

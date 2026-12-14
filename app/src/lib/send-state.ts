@@ -1,8 +1,8 @@
 // Whether this browser can sign for an account, which turns its Send on or off (#192). Home decides
 // it from its read of the Safe (lib/admin-flows.ts, adminSafeView) and keeps the decision here for
 // the session, per signer, chain and Safe, so a token's page opened from Home's rows turns its Send
-// off the same way, with the same words, without reading the Safe again. Only the words are kept,
-// never the key tree.
+// off the same way, with the same words, at once; the page reads the Safe once too, and its decision
+// replaces the one kept. Only the words are kept, never the key tree.
 
 import type { Address } from 'viem'
 import type { AdminSafeView } from './admin-flows'

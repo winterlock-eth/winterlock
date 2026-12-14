@@ -4,7 +4,7 @@
 // for minutes, so opening the page asks the price service nothing new while they are; the token's
 // amount is one read at the chain's RPC, and an unpriced token's symbol and decimals two more. Send
 // is off where Home's is, with Home's reason (lib/send-state.ts, #192): Home's decision, kept for
-// the session, or the Safe read once where the page opens without it. At its foot, a token's (not
+// the session, at once, then the Safe's as the page reads it once. At its foot, a token's (not
 // ETH's) quiet action, "Hide this token", or "Show this token" where Home lists it under a fold
 // (#171, lib/hidden-tokens.ts): read from this browser's settings and what the page reads anyway.
 
@@ -132,15 +132,16 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
         },
         () => {},
       )
-    // opened without Home's decision (a reload here): the Safe read once, as Home reads it
-    if (noSend === undefined)
-      adminSafeView(app.env, app.adminDevice!, props.chain, props.safe).then(
-        (v) => {
-          const why = noteSend(app.adminDevice!, props.chain, props.safe, v)
-          if (live) setNoSend(why)
-        },
-        (e) => live && setNoSend(short(e)),
-      )
+    // Home's decision shows at once where it kept one; the Safe is read once all the same, as Home
+    // reads it, and its decision replaces Home's, which may be older than the page (a row tapped
+    // before Home's read came back). A read that fails shows why only where nothing was kept.
+    adminSafeView(app.env, app.adminDevice!, props.chain, props.safe).then(
+      (v) => {
+        const why = noteSend(app.adminDevice!, props.chain, props.safe, v)
+        if (live) setNoSend(why)
+      },
+      (e) => live && noSend === undefined && setNoSend(short(e)),
+    )
     return () => {
       live = false
     }
