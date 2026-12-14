@@ -6901,6 +6901,17 @@ select.input:focus {
    characters ("+160.12", 59 px) on its line; at 360 px, 252 px and 103 px, twelve characters
    (14 Dec, the 24 px picture; 61 and 101 with the 16 px picture and the #; with the screen's 12 px
    sides they had 220 and 69, 260 and 109).
+   A number never breaks inside where a line of its own holds it (14 Dec, issue #182 of the public
+   repository): where a piece of the amounts that keeps to one line is wider than their column,
+   they go on a line of their own under the words, at the row's end, 4 px under them, across the
+   words' column and their own, the mark centred beside both lines. The app sets it from the text
+   it shows: the row's longest piece, a sign with its figure ("+1,234.56", 9 characters) or a
+   symbol, over seven characters takes .activity-row--long, which moves the amounts under 20.5rem
+   (.activity is the container; Chrome's 320 px side panel); over twelve, .activity-row--longer,
+   which moves them at any width. Under the words they have 224 px at 320 px (one gap out, where
+   beside them two), 26 characters, so "+1,234,567,890 SHIB" keeps to one line; the row is 23.6
+   px taller for each line of amounts (19.6 and the 4 px). Only a piece over 26 characters still
+   breaks, as the last resort.
    Under the days, "Show more" for the next page, a secondary button (3) in the column's centre
    (.activity__more), loading as B-1 does (aria-busy) while the page is read.
    The screen's other states, each in place of the days: while it reads, the signer bands loading
@@ -6987,6 +6998,7 @@ select.input:focus {
 .activity-row {
   display: grid;
   grid-template-columns: auto minmax(min-content, 1fr) auto;
+  grid-template-areas: "mark main side";
   align-items: center;
   gap: var(--space-3);
   min-height: var(--target);
@@ -7007,6 +7019,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 .activity-row__mark {
+  grid-area: mark;
   display: grid;
   place-items: center;
   width: var(--space-8);
@@ -7024,6 +7037,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 .activity-row__main {
+  grid-area: main;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -7060,6 +7074,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 .activity-row__side {
+  grid-area: side;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -7080,6 +7095,24 @@ a.activity-row:is(:focus-visible, .is-focus) {
 .activity-row__amount--out,
 .activity-row__amount--failed {
   color: var(--text-muted);
+}
+
+/* A piece of the amounts wider than their column (14 Dec, #182): the amounts under the words, at
+   the row's end, 4 px under them, across the words' column and their own, the mark centred beside
+   both lines. Over seven characters under 20.5rem (Chrome's 320 px side panel: the column holds
+   seven there, twelve from 20.5rem); over twelve at any width. */
+@container (width < 20.5rem) {
+  .activity-row--long {
+    grid-template-columns: auto minmax(min-content, 1fr);
+    grid-template-areas: "mark main" "mark side";
+    row-gap: var(--space-1);
+  }
+}
+
+.activity-row--longer {
+  grid-template-columns: auto minmax(min-content, 1fr);
+  grid-template-areas: "mark main" "mark side";
+  row-gap: var(--space-1);
 }
 
 .activity__more {
@@ -8491,4 +8524,128 @@ a.site-bar__account:is(:focus-visible, .is-focus) {
   a.site-bar__account {
     transition: none;
   }
+}
+
+/* =============================================================================================
+   49. Draft for #195 (extension, 14 Dec; issue #195 of the public repository): all networks to
+   see, one network to act. A draft, not decided: the reference page shows it for review
+   (index.html#ext-networks), each choice beside the way not proposed, and nothing in the extension
+   takes it yet. Home adds up the networks the build uses (Ethereum, OP Mainnet and Arbitrum One
+   in the mainnet build); a Safe is still acted on one network at a time, as each network holds a
+   contract of its own with its own signers, threshold and queue. Four pieces:
+   The marks of several networks (.net-marks): the networks an account's Home covers, as their
+   marks (43), each a third over the one before it, in the build's order, ringed in the ground by
+   --rule-w so the edges read where they overlap. On the switcher's second line (27), where the
+   one mark stands today, for an account whose Home covers more than one network: the Winterlock
+   Wallet, at one address on every network; a team Safe at one address on two or more. A screen
+   that acts on one network (Send and its review, a Safe's signers, its check, its queue, a
+   signing screen) keeps the one mark, the network acted on: the indicator on top stays, and
+   says where the account at hand is acted on. Decoration (aria-hidden), its names in its title
+   for the tip and in words for a screen reader (.sr-only, "Ethereum, OP Mainnet and Arbitrum
+   One · "). The account menu's rows take it too: a row an address (the wallet one row, where it
+   is a row a network today), its networks' marks on its second line.
+   A token row's network (.token-row__art, .token-row__net): each row is one token on one
+   network, so the row's page, Send from it and its price line need no second choice. The logo
+   stands in a box of --logo-size (as .token-head__mark, 47), the network's mark on its edge, the
+   mark's centre on the coin's rim at 45° to the bottom right, ringed in the ground (the badge of
+   an address picture stands the same way, 40); and the network's name in words under the
+   symbol (.list-row__meta, 11): "USDC" over "Arbitrum One", so no mark has to be learned. The
+   two lines, 45 px, stand within the 48 px logo, so the row keeps its 64 px. The same token on
+   two networks is two rows, sorted by value with the others.
+   Receive's networks (.receive__networks): where the address works on more than one network,
+   the pending note (42) lists them in place of the one 32 px name: each its mark and its name in
+   the display face at --text-h3, a list that wraps as words do, a name never broken, no space
+   between its lines but their leading (the three take two lines in the note at 320 and 360 px:
+   Ethereum and OP Mainnet, then Arbitrum One; 49.6 px where the 32 px name took 34.6, so
+   Receive, about 582 px at 360 × 600, is estimated at 597 and still doesn't scroll; not yet
+   measured with the fonts), then "Send only on these networks.". A Safe lists the networks it is
+   on, never the build's others; on one network it keeps the 32 px name.
+   The network in a transfer's summary (.tx-summary__network): a line of the lead summary on dusk
+   (35), after the recipient: "on", the network's mark and its name in the display face at
+   --text-h3, so the band reads "Send 250 USDC to 0x… on Arbitrum One". The mark takes the field's
+   edge on dusk as its ring (Sepolia's disc is dusk itself).
+   Contrast on night (#141929): the network's name under the symbol --ink-muted-night, 6.2:1;
+   Receive's names --ink-on-dark, 15.3:1; the marks as in 43, their ring the night (decoration).
+   On dusk (#E8B6C2): "on" --ink, 8.7:1; the name --ink-headline-dusk, 5.5:1; the mark's ring
+   --rule-field-dusk, 3.4:1; the S --ink on dusk 8.7:1, the O 4.1:1 on its disc, the A 6.6:1 on
+   its disc.
+   <span class="net-marks" aria-hidden="true" title="Ethereum, OP Mainnet and Arbitrum One"><span class="net-mark net-mark--ethereum"><img src="token-logos/1-native.svg" alt=""></span><span class="net-mark net-mark--op"></span><span class="net-mark net-mark--arbitrum"></span></span><span class="sr-only">Ethereum, OP Mainnet and Arbitrum One · </span><code class="addr-short">…</code>
+   <a class="list-row list-row--link token-row" href="…"><span class="token-row__art"><img class="token-row__logo" src="token-logos/42161-0xaf88….svg" alt=""><span class="net-mark net-mark--arbitrum token-row__net" aria-hidden="true" title="Arbitrum One"></span></span>
+     <span class="list-row__main"><span class="list-row__title">USDC</span><span class="list-row__meta">Arbitrum One</span></span>…</a>
+   <div class="note note--pending receive__network"><ul class="receive__networks" role="list"><li><span class="net-mark net-mark--ethereum" …></span>Ethereum</li>…</ul>
+     <p class="receive__network-line">Send only on these networks.</p></div>
+   <p class="tx-summary__network">on <span class="net-mark net-mark--arbitrum" aria-hidden="true" title="Arbitrum One"></span><strong>Arbitrum One</strong></p>
+   ============================================================================================= */
+
+.net-marks {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.net-marks > .net-mark {
+  box-shadow: 0 0 0 var(--rule-w) var(--surface);
+}
+
+.net-marks > .net-mark + .net-mark {
+  margin-inline-start: calc(var(--net-mark) / -3);
+}
+
+/* The logo's box, as the token page's (47): a logo's coin overhangs it, a disc fills it. */
+.token-row__art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--logo-size);
+  height: var(--logo-size);
+}
+
+/* The mark's centre on the coin's rim at 45°: (1 - 1/√2) / 2 of the box in from its corner. */
+.token-row__net {
+  position: absolute;
+  inset-inline-end: calc(var(--logo-size) * 0.1464 - var(--net-mark) / 2);
+  inset-block-end: calc(var(--logo-size) * 0.1464 - var(--net-mark) / 2);
+  box-shadow: 0 0 0 var(--rule-w) var(--surface);
+}
+
+.receive__networks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.receive__networks > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h3);
+  color: var(--heading-color);
+  white-space: nowrap;
+}
+
+.tx-summary__network {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.tx-summary__network > strong {
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h3);
+  color: var(--heading-color);
+}
+
+.tx-summary__network > .net-mark {
+  box-shadow: 0 0 0 var(--rule-w) var(--field-edge);
 }

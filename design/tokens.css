@@ -271,6 +271,7 @@
   --peek-row: 4.5rem; /* a row in a table's preview window (.table-wrap--peek): two lines, or a figure and its bar */
   --peek-head: 3rem; /* the header row in that window */
   --panel-narrow: 320px; /* Chrome side panel default width */
+  --panel-window: 360px; /* the extension's window, 360 × 600 px, where a screen must fit without scrolling; the reference page's 360 px frames (14 Dec, first for the drafts for #195) */
   --panel-wide: 40rem; /* 640 px: web app column maximum */
   --screen-bar-h: 52px; /* compact sticky extension screen bar */
   --qr-size: 240px; /* QR code stage target size */
