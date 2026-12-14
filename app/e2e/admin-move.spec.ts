@@ -170,7 +170,7 @@ test.describe('AdminOwner: the admin key moved to the board', () => {
     const a = await browserFor(browser, baseURL!, svc)
     const { owner } = await newWords(a, baseURL!)
     await pairHere(a, 1)
-    const oldSeed = (await deviceRecord(a)).adminSeed as Hex
+    const { adminSeed: oldSeed, adminDerivation } = await deviceRecord(a)
     const oldKey = (await deviceRecord(a)).firstAdmin.key.toLowerCase() as Hex
     const safe = await chain.createSafe([owner], 41n)
     await join(a, baseURL!, safe)
@@ -256,7 +256,7 @@ test.describe('AdminOwner: the admin key moved to the board', () => {
 
     // the old words sign the next operation: AdminOwner refuses it
     const request = admin.makeRequest(owner, '4', 'set', 3, admin.verifierF(), toHex(new Uint8Array(32).fill(0x44)), false, '', '')
-    const answer = core.AdminKey.from_seed(hexToBytes(oldSeed)).sign(admin.requestCbor(request))
+    const answer = core.AdminKey.from_seed_versioned(hexToBytes(oldSeed), adminDerivation).sign(admin.requestCbor(request))
     const { call } = JSON.parse(admin.answerCall(answer)) as { call: Hex }
     const refused = await chain
       .client()

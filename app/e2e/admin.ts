@@ -243,12 +243,13 @@ export async function pickWord(p: Page, i: number, words: string[], wrong = fals
 }
 
 /** Setup with the admin key in this browser, from 12 words the member has: the owner. */
-export async function haveWords(p: Page, baseURL: string, words: string[]): Promise<Address> {
+export async function haveWords(p: Page, baseURL: string, words: string[], expected?: Address): Promise<Address> {
   await unlockWhenAsked(p)
   await p.goto(`${baseURL}/#/`)
   await tid(p, 'go-setup').click()
   await tid(p, 'admin-browser').click()
   await tid(p, 'browser-have').click()
+  if (expected) await tid(p, 'recovery-address').fill(expected)
   await tid(p, 'admin-phrase-input').fill(words.join(' '))
   await tid(p, 'admin-words-nowhere-else').check()
   await tid(p, 'admin-phrase-submit').click()

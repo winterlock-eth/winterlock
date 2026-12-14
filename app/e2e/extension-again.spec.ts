@@ -101,8 +101,8 @@ test('a panel closed after "Keys deleted": the owner still compared, from storag
     await t(tab, 'admin-phrase-input').fill(WORDS)
     await t(tab, 'admin-words-nowhere-else').check()
     await t(tab, 'admin-phrase-submit').click()
-    await expect(t(tab, 'owner-again')).toHaveAttribute('data-same', 'no', { timeout: 60_000 })
-    await expect(t(tab, 'owner-again')).toContainText('0x111111…111111')
+    await expect(tab.getByText('Neither version of these words')).toBeVisible({ timeout: 60_000 })
+    await expect(t(tab, 'key-next')).toHaveCount(0)
     expect(errors).toEqual([])
   } finally {
     await ctx.close()

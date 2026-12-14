@@ -43,9 +43,11 @@ import { type MemberSession, memberSession } from '../core/client'
 import { choosePort, serialSupported } from '../board/serial'
 import { link, useLink } from '../board/link'
 import { type AnswerCall, addressParts, adminWasm, answers, readAdminKey, readAnswer, requestText } from '../lib/admin'
-import { type Outcome, type PairingPlan, type SlotView, SlotsFull, outcomeOn, ownerSlots, planPairing, readOwner, sameKey, shortKey, slotMarks, unchangedText, walkTo, withRelayerOps } from '../lib/admin-chain'
+import { type Outcome, type PairingPlan, type SlotView, SlotsFull, adminKeyNow, outcomeOn, ownerSlots, planPairing, readOwner, sameKey, shortKey, slotMarks, unchangedText, walkTo, withRelayerOps } from '../lib/admin-chain'
 import { Stopped, UsedUp, applyEverywhere, firstAdminOf, handInUnsent, keepEarlier, ownerNow, whoseNumber } from '../lib/admin-apply'
 import { ctxFor, short } from '../lib/chain'
+import { type Derivation, derivation, EVM } from '../lib/derivation'
+import { type Identity, browserCandidates, deployedSigner, recoverBrowser } from '../lib/recover-browser'
 import { persist } from '../lib/platform'
 import { type ChainConfig, enabledChains } from '../lib/chains'
 import { type PhoneKey, phoneRequest, phoneTreeRecord } from '../lib/companion'
@@ -96,11 +98,12 @@ interface PendingSetup {
   owner?: Hex
   /** with the admin key in this browser: its 12 words' seed */
   adminSeed?: Hex
+  adminDerivation?: Derivation
   /** the 12 words were moved here, not made here: this browser's list starts empty for them */
   wordsMovedIn?: boolean
   companion?: boolean
   recoverPhone?: boolean
-  device?: { seed?: Hex; publicKey: Hex; keptLeaves?: Hex }
+  device?: { seed?: Hex; derivation?: Derivation; publicKey: Hex; keptLeaves?: Hex }
   /** the pairing operation, once planned: its number and slot, and the admin key that must sign it */
   number?: number
   slot?: number
@@ -110,7 +113,10 @@ interface PendingSetup {
 }
 
 async function pending(db: IDBDatabase): Promise<PendingSetup | undefined> {
-  return (await setting<PendingSetup | null>(db, PENDING)) ?? undefined
+  const setup = await setting<PendingSetup | null>(db, PENDING)
+  derivation(setup?.adminDerivation)
+  derivation(setup?.device?.derivation)
+  return setup ?? undefined
 }
 
 /** The pending setup, written again from an earlier screen. This browser's key stays, once made:
@@ -301,7 +307,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
   const known = again?.owner ? again : noted
   /** `deviceKey`: the board's or the phone's own key, which signs; `recovered`: a board recovered
    * from its words that adopted no owner */
-  const [read, setRead] = useState<{ firstAdmin: KeyRef; owner: Hex; adminSeed?: Hex; wordsMovedIn?: boolean; moved?: number; deviceKey?: KeyRef; recovered?: boolean; phoneKey?: Hex; recoverPhone?: boolean } | null>(null)
+  const [read, setRead] = useState<{ firstAdmin: KeyRef; owner: Hex; adminSeed?: Hex; adminDerivation?: Derivation; wordsMovedIn?: boolean; moved?: number; deviceKey?: KeyRef; recovered?: boolean; phoneKey?: Hex; recoverPhone?: boolean } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   /** the member says the admin key moved to these words (screens/relearn.tsx, MovedHere) */
@@ -364,8 +370,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
 
   // set up again after the delete: the owner the admin key gives, against the deleted record's
   const same = known?.owner && read ? known.owner.toLowerCase() === read.owner.toLowerCase() : null
-  // Only fold the comparison on a first setup. Restoring different words can lead to
-  // a different signer, so show the comparison and ask for acknowledgement there.
+  // Only fold the comparison on a first setup. Always confirm a restored signer.
   const foldComparison = same === null && device === 'browser' && !read?.wordsMovedIn
 
   async function next() {
@@ -376,6 +381,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
       firstAdmin: read!.firstAdmin,
       owner: read!.owner,
       adminSeed: read!.adminSeed,
+      adminDerivation: read!.adminDerivation,
       ...(read!.wordsMovedIn ? { wordsMovedIn: true } : {}),
     })
     // the same owner: its old key's slot is next, once paired
@@ -443,7 +449,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
           <ErrorLine error={error} />
         </>
       )}
-      {!read && device === 'browser' && <BrowserKey intent={intent} onRead={setRead} onStage={setStage} enter={props.words} again={!!again} />}
+      {!read && device === 'browser' && <BrowserKey knownOwner={known?.owner} intent={intent} onRead={setRead} onStage={setStage} enter={props.words} again={!!again} />}
       {!read && device === 'phone' ? (
         <>
           {companion ? (
@@ -458,6 +464,12 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
         <>
           <Panel tone={same === false ? 'warn' : 'ok'} testid="owner-read">
             <OwnerAddress address={read.owner} />
+            {read.adminDerivation && (
+              <p class="t-small" data-testid="backup-derivation">
+                {read.wordsMovedIn ? 'Check this signer against your records.' : 'Keep this signer address with your 12 words.'}
+                {' '}Key derivation · {read.adminDerivation === EVM ? 'ERC-8499 EVM (slip44:60)' : 'ERC-8499 legacy (direct)'}
+              </p>
+            )}
             {read.moved !== undefined && (
               <p data-testid="owner-moved">
                 The {device === 'phone' ? 'signer app' : 'board'} became this signer’s admin key with operation {read.moved}: it signs for this signer only.
@@ -501,9 +513,9 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
             )}
           </Panel>
           <div class="actions">
-            <button class="btn btn--primary" type="button" data-testid="key-next" disabled={read.recoverPhone && same === false} onClick={next}>
+            <button class="btn btn--primary" type="button" data-testid="key-next" disabled={(read.recoverPhone || read.wordsMovedIn) && same === false} onClick={next}>
               {/* the trial path folds the 16 characters away: nothing to have written down */}
-              {same || foldComparison ? 'Continue' : 'I wrote them down'}
+              {read.wordsMovedIn ? 'Confirm signer' : same || foldComparison ? 'Continue' : 'I wrote them down'}
             </button>
             {mayHaveMoved && (
               <button type="button" class="btn btn--secondary" data-testid="moved-yes" onClick={() => setMovedHere(true)}>
@@ -531,7 +543,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
  * made from the copy shown. The words belong in one place (one browser profile, one phone or one
  * board): the same words in two places can sign two operations under one number, so moving them
  * here asks the member to say they are nowhere else; the extension can't check that. */
-function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; owner: Hex; adminSeed: Hex; wordsMovedIn?: boolean }): void; onStage?(stage: WordsStage): void; enter?: boolean; again?: boolean }) {
+function BrowserKey(props: { knownOwner?: string; intent?: Intent; onRead(r: { firstAdmin: KeyRef; owner: Hex; adminSeed: Hex; adminDerivation: Derivation; wordsMovedIn?: boolean }): void; onStage?(stage: WordsStage): void; enter?: boolean; again?: boolean }) {
   const [stage, setStage] = useState<WordsStage>(props.enter ? 'enter' : 'choose')
   const [words, setWords] = useState<string[]>([])
   const [questions, setQuestions] = useState<WordQuestion[]>([])
@@ -540,6 +552,8 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
   const [checking, setChecking] = useState(false)
   const firstChoice = useRef<HTMLButtonElement>(null)
   const [text, setText] = useState('')
+  const { env } = useApp()
+  const [address, setAddress] = useState('')
   const [nowhereElse, setNowhereElse] = useState(false)
   const [wrong, setWrong] = useState<string | null>(null)
   const session = useRef<MemberSession | null>(null)
@@ -568,7 +582,7 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
     setMaking(true)
     try {
       await persist()
-      const ws = await act.run(() => fresh().call<string[]>('newAdminPhrase'))
+      const ws = await act.run(() => fresh().call<string[]>('newAdminPhrase', { derivation: EVM }))
       if (ws) {
         setWords(ws)
         setStage('show')
@@ -587,10 +601,19 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
     const r = await act.run(async (step) => {
       const s = session.current!
       step('Making your admin key from your words')
-      const k = await readAdminKey(await s.call<Uint8Array>('adminInfo'))
+      let k: Identity
+      if (wordsMovedIn) {
+        const candidates = await browserCandidates(s)
+        if (!props.knownOwner && !address.trim()) step('Checking both signer addresses on the enabled networks')
+        k = await recoverBrowser(candidates, props.knownOwner, address, candidate => deployedSigner(env, candidate))
+      } else {
+        k = { ...await readAdminKey(await s.call<Uint8Array>('adminInfo')), derivation: EVM }
+      }
       if (!k.ownerMatches) throw new Error('The signer doesn’t follow from this admin key: don’t use it.')
-      const seed = bytesToHex(await s.call<Uint8Array>('adminSeed')) as Hex
-      return { firstAdmin: { verifier: k.verifier, key: k.key }, owner: getAddress(k.owner) as Hex, adminSeed: seed, ...(wordsMovedIn ? { wordsMovedIn } : {}) }
+      const entropy = await s.call<Uint8Array>('adminSeed')
+      const seed = bytesToHex(entropy)
+      entropy.fill(0)
+      return { firstAdmin: { verifier: k.verifier, key: k.key }, owner: getAddress(k.owner) as Hex, adminSeed: seed, adminDerivation: k.derivation, ...(wordsMovedIn ? { wordsMovedIn } : {}) }
     })
     session.current?.end()
     session.current = null
@@ -645,7 +668,7 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
         <details class="disclosure" data-testid="admin-words-what">
           <summary class="disclosure__summary">What these words are</summary>
           <div class="disclosure__body">
-            <p class="t-small">They’re your admin key: they decide which browsers can sign. Keep each word with its number. If this browser’s data is lost, they’re the way back to your Winterlock signer.</p>
+            <p class="t-small">Keep each word with its number. Write down ERC-8499 EVM (slip44:60) and the full signer address shown after the word check. You can use that address to recover without a network search.</p>
             <p class="t-small">
               Try Winterlock with your admin key in this browser, and move it to an old phone or the Winterlock board whenever you like: the device makes new words for it. {props.intent === 'safe' ? 'Your Safe' : 'Your wallet'}, its address and its funds stay as
               they are.
@@ -705,6 +728,17 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
           Your 12 words
           <textarea class="input" data-testid="admin-phrase-input" rows={3} autocomplete="off" autocapitalize="none" spellcheck={false} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
         </label>
+        {props.knownOwner ? (
+          <p class="t-small">We’ll check both key versions against your previous signer {shortAddress(getAddress(props.knownOwner))}.</p>
+        ) : (
+          <>
+            <label>
+              Winterlock signer or personal wallet address (optional)
+              <input class="input" type="text" data-testid="recovery-address" placeholder="0x…" autocomplete="off" spellcheck={false} value={address} onInput={e => setAddress(e.currentTarget.value)} />
+            </label>
+            <p class="t-small">Use an address from your records, never a team Safe. Leave it blank to look up both possible signer addresses on the enabled networks. The network providers can link those addresses.</p>
+          </>
+        )}
         <label class="check">
           <input type="checkbox" data-testid="admin-words-nowhere-else" checked={nowhereElse} onChange={(e) => setNowhereElse((e.target as HTMLInputElement).checked)} />
           These words are in no other browser, and on no phone or board.
@@ -893,6 +927,11 @@ async function plan(env: ReturnType<typeof useApp>['env'], p: PendingSetup): Pro
   ])
   const local = await ops(env.db, p.owner!)
   const list = remote instanceof Error ? local : withRelayerOps(local, p.owner!, remote)
+  if (p.wordsMovedIn) {
+    if (remote instanceof Error) throw new Error('Check the relayer and try again. Recovery needs the current admin history.')
+    if (!sameKey(adminKeyNow(list, p.firstAdmin!, states), p.firstAdmin!))
+      throw new Error('The admin key has changed. Pair this browser with the current admin device.')
+  }
   if (p.companion && p.recoverPhone) {
     if (remote instanceof Error) throw new Error('Recovery requires the current admin history. Check the relayer and try again.')
     // Slot marks use slot numbers as indices. Keep all three slots until rendering.
@@ -1086,8 +1125,8 @@ export function PairDevice(props: { again?: number } = {}) {
         throw new Error('Restart companion setup with the offline phone.')
       if (!cur.device) {
         const seed = crypto.getRandomValues(new Uint8Array(32))
-        const k = await env.core.call<{ publicKey: Uint8Array; keptLeaves: Uint8Array }>('newDeviceKey', { seed }, (done, total) => step('Making this browser’s key', { done, total }))
-        cur = { ...cur, device: { seed: bytesToHex(seed) as Hex, publicKey: bytesToHex(k.publicKey) as Hex, keptLeaves: bytesToHex(k.keptLeaves) as Hex } }
+        const k = await env.core.call<{ publicKey: Uint8Array; keptLeaves: Uint8Array }>('newDeviceKey', { seed, derivation: EVM }, (done, total) => step('Making this browser’s key', { done, total }))
+        cur = { ...cur, device: { derivation: EVM, seed: bytesToHex(seed) as Hex, publicKey: bytesToHex(k.publicKey) as Hex, keptLeaves: bytesToHex(k.keptLeaves) as Hex } }
         seed.fill(0)
       }
       await putSetting(env.db, PENDING, cur)
@@ -1240,8 +1279,8 @@ export function PairDevice(props: { again?: number } = {}) {
       firstAdmin: p.firstAdmin!,
       adminDevice: p.adminDevice,
       txDevice: p.companion ? 'phone' : 'browser',
-      ...(p.adminDevice === 'browser' ? { adminSeed: p.adminSeed, ...(p.wordsMovedIn ? { wordsMovedIn: true } : {}) } : {}),
-      ...(p.companion ? {} : { seed: p.device!.seed, keptLeaves: p.device!.keptLeaves }),
+      ...(p.adminDevice === 'browser' ? { adminSeed: p.adminSeed, adminDerivation: derivation(p.adminDerivation), ...(p.wordsMovedIn ? { wordsMovedIn: true } : {}) } : {}),
+      ...(p.companion ? {} : { deviceDerivation: derivation(p.device!.derivation), seed: p.device!.seed, keptLeaves: p.device!.keptLeaves }),
       publicKey: p.device!.publicKey,
       slot: p.slot!,
       setting: number,
@@ -1319,6 +1358,7 @@ export function PairDevice(props: { again?: number } = {}) {
           firstAdmin={p.firstAdmin!}
           adminDevice={p.adminDevice}
           adminSeed={p.adminSeed}
+          adminDerivation={p.adminDerivation}
           phonePrompt={p.companion ? 'On your phone, tap “Scan pairing request” and scan this code. You can enable payments separately when setting up a wallet or joining a Safe.' : undefined}
           title={p.companion ? `Operation ${op.number}: pair the phone’s key in slot ${p.slot}` : auto ? '' : `Operation ${op.number}: slot ${p.slot} holds this browser’s key`}
           what={

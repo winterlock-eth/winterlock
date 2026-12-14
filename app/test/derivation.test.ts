@@ -1,0 +1,146 @@
+import { readFileSync } from 'node:fs'
+import { IDBFactory } from 'fake-indexeddb'
+import { getAddress, toHex } from 'viem'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { memberOps } from '../src/core/ops'
+import { readAdminKey } from '../src/lib/admin'
+import { derivation, DIRECT, EVM, type Derivation } from '../src/lib/derivation'
+import { ADMIN_KEYS, type AdminDeviceRecord, get, getAdminDevice, openDb, putSetting, setting, treesFor, usesOf, writeStrict } from '../src/lib/db'
+import { buildBrowserTree, enrollment } from '../src/lib/admin-join'
+import { type Core, recordThenSign } from '../src/lib/keylog'
+import { browserCandidates, recoverBrowser, type Identity } from '../src/lib/recover-browser'
+import { encodeForCore, safeTx } from '../src/lib/safe'
+import { soloSafe } from '../src/lib/solo'
+import { createVault, lock, unlock } from '../src/lib/vault'
+import * as adminWasm from '../src/wasm/admin.js'
+import { deviceWithTree, directCore, freshDb, hexBytes, TEST_PASSWORD, wasm } from './helpers'
+
+const fixture = JSON.parse(readFileSync(new URL('../../core/tests/vectors/erc8499_versions.json', import.meta.url), 'utf8'))
+const words = 'abandon '.repeat(11) + 'about'
+const member = (): Core => {
+  const ops = memberOps(wasm)
+  return { call: async (name, args = {}) => ops[name](args, () => {}) as any }
+}
+
+let candidates: Identity[]
+beforeAll(async () => {
+  adminWasm.initSync({ module: readFileSync(new URL('../src/wasm/admin_bg.wasm', import.meta.url)) })
+  const session = member()
+  await session.call('fromAdminPhrase', { text: words })
+  candidates = await browserCandidates(session)
+  await session.call('forget')
+}, 60_000)
+
+describe('ERC-8499 browser recovery', () => {
+  it('resolves both versions locally from a recorded signer or personal wallet', async () => {
+    const discover = vi.fn(async () => false)
+    for (const [path, vector] of [[DIRECT, fixture.direct], [EVM, fixture.subroot]] as const) {
+      const expected = getAddress(vector.winterlock.owner)
+      const found = await recoverBrowser(candidates, expected, '', discover)
+      expect(found.derivation).toBe(path)
+      expect(found.key.toLowerCase()).toBe(vector.winterlock.key)
+      expect(await recoverBrowser(candidates, undefined, soloSafe(expected), discover)).toBe(found)
+      const session = member()
+      await session.call('fromAdminSeed', { seed: new Uint8Array(16), derivation: path })
+      expect(getAddress((await readAdminKey(await session.call<Uint8Array>('adminInfo'))).owner)).toBe(expected)
+      await session.call('forget')
+    }
+    expect(discover).not.toHaveBeenCalled()
+  })
+
+  it('requires exactly one matching identity and never silently falls back', async () => {
+    const search = (predicate: (k: Identity) => Promise<boolean>) => recoverBrowser(candidates, undefined, '', predicate)
+    expect((await search(async k => k.derivation === DIRECT)).derivation).toBe(DIRECT)
+    await expect(search(async () => false)).rejects.toThrow(/No matching/)
+    await expect(search(async () => true)).rejects.toThrow(/Both versions/)
+    await expect(search(async () => { throw new Error('RPC unavailable') })).rejects.toThrow(/RPC unavailable/)
+    await expect(recoverBrowser(candidates, toHex(new Uint8Array(20)), candidates[0].owner, async () => true)).rejects.toThrow(/Neither/)
+    expect(derivation(undefined)).toBe(DIRECT)
+    for (const path of [null, '', 'slip44:60', 'future']) expect(() => derivation(path)).toThrow(/Unknown/)
+    const session = member()
+    await session.call('fromAdminPhrase', { text: words })
+    await expect(session.call('fromAdminSeed', { seed: new Uint8Array(16), derivation: 'future' })).rejects.toThrow(/Unknown/)
+    await expect(session.call('adminInfo')).rejects.toThrow(/no 12-word phrase/)
+  })
+
+  it('upgrades a version 4 vault without reinterpreting a device, tree or spent key', async () => {
+    const factory = new IDBFactory()
+    const old = await new Promise<IDBDatabase>((resolve, reject) => {
+      const r = factory.open('winterlock', 4)
+      r.onupgradeneeded = () => {
+        for (const [name, keyPath] of [['settings', 'key'], ['device', 'id']]) r.result.createObjectStore(name, { keyPath })
+        r.result.createObjectStore('trees', { keyPath: 'id' }).createIndex('place', ['chain', 'safeLower'])
+        r.result.createObjectStore('uses', { keyPath: ['chain', 'safe', 'root', 'keyIndex'] })
+      }
+      r.onsuccess = () => resolve(r.result)
+      r.onerror = () => reject(r.error)
+    })
+    await createVault(old, TEST_PASSWORD, 1)
+    const { device, tree, core } = await deviceWithTree(old)
+    await writeStrict(old, 'device', [device])
+    await putSetting(old, 'adminSetup', { device: { seed: device.seed } })
+    const before = await get(old, 'device', 'this')
+    const tx = encodeForCore(safeTx({ to: device.owner, value: 1n, nonce: 5n }))
+    const hash = toHex(wasm.safe_tx_hash(BigInt(tree.chain), hexBytes(tree.safe), tx))
+    const signed = await recordThenSign(old, core, device, tree, tx, 5, hash)
+    await lock(old)
+    old.close()
+
+    const db = await openDb(factory)
+    expect(await get(db, 'device', 'this')).toEqual(before)
+    await unlock(db, TEST_PASSWORD)
+    const kept = (await getAdminDevice(db))!
+    expect(await setting(db, 'adminSetup')).toEqual({ device: { seed: device.seed } })
+    const [active] = await treesFor(db, tree.chain, tree.safe)
+    expect(derivation(kept.deviceDerivation)).toBe(DIRECT)
+    const again = await recordThenSign(db, directCore(), kept, active, tx, 5, hash)
+    expect(again.already).toBe(true)
+    expect(again.data).toEqual(signed.data)
+    expect(await usesOf(db, tree.chain, tree.safe, tree.root)).toHaveLength(1)
+    db.close()
+    await expect(new Promise((resolve, reject) => {
+      const r = factory.open('winterlock', 4)
+      r.onsuccess = () => resolve(r.result)
+      r.onerror = () => reject(r.error)
+    })).rejects.toMatchObject({ name: 'VersionError' })
+  })
+
+  it('keeps a legacy admin and EVM device separate across unlock, enrollment and WOTS retries', async () => {
+    const { db } = await freshDb()
+    const core = directCore()
+    const seed = new Uint8Array(32).fill(7)
+    const { publicKey, keptLeaves } = await core.call<{ publicKey: Uint8Array; keptLeaves: Uint8Array }>('newDeviceKey', { seed, derivation: EVM })
+    expect(toHex(publicKey)).toBe(fixture.subroot.winterlock.device)
+    const owner = getAddress(fixture.direct.winterlock.owner)
+    const safe = soloSafe(owner)
+    const first = candidates.find(k => k.derivation === DIRECT)!
+    const device: AdminDeviceRecord = {
+      id: 'this', kind: 'admin', keys: ADMIN_KEYS, owner, firstAdmin: { key: first.key, verifier: first.verifier },
+      adminDevice: 'browser', adminDerivation: DIRECT, adminSeed: toHex(new Uint8Array(16)), deviceDerivation: EVM,
+      seed: toHex(seed), publicKey: toHex(publicKey), keptLeaves: toHex(keptLeaves), slot: 1, setting: 1, createdAt: 0,
+    }
+    await writeStrict(db, 'device', [device])
+    const tree = await buildBrowserTree({ db, core }, device, 1, safe, 0, () => {})
+    const t = encodeForCore(safeTx({ to: owner, value: 1n, nonce: 0n }))
+    const hash = toHex(wasm.safe_tx_hash(1n, hexBytes(safe), t))
+    await expect(recordThenSign(db, core, device, { ...tree, derivation: DIRECT }, t, 0, hash)).rejects.toThrow(/different derivations/)
+    expect(await usesOf(db, 1, safe, tree.root)).toHaveLength(0)
+    const firstUse = await recordThenSign(db, core, device, tree, t, 0, hash)
+    await core.call('forgetKeys')
+    await lock(db)
+    expect(await get(db, 'device', 'this')).not.toHaveProperty('deviceDerivation')
+    await unlock(db, TEST_PASSWORD)
+    const loaded = (await getAdminDevice(db))!
+    const [reopened] = await treesFor(db, 1, safe)
+    expect(loaded).toMatchObject({ adminDerivation: DIRECT, deviceDerivation: EVM })
+    expect(reopened.derivation).toBe(EVM)
+    const cert = await enrollment({ db, core }, loaded, reopened, () => {})
+    expect(cert).toMatch(/^0x811adf4f/)
+    const retry = await recordThenSign(db, core, loaded, reopened, t, 0, hash)
+    expect(retry.already).toBe(true)
+    expect(retry.data).toEqual(firstUse.data)
+    expect(await usesOf(db, 1, safe, tree.root)).toHaveLength(1)
+    await writeStrict(db, 'device', [{ ...loaded, deviceDerivation: 'future' as Derivation }])
+    await expect(getAdminDevice(db)).rejects.toThrow(/Unknown/)
+  })
+})

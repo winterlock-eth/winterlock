@@ -604,7 +604,7 @@ export async function adminSignMessage(env: Env, dev: AdminDeviceRecord, chainId
       dev,
       digest,
       { kind: 'message', chain: chainId, detail: `${getAddress(safe)} slot ${dev.slot} setting ${dev.setting} ${what} ${hash}` },
-      (records) => env.core.call<Uint8Array>('adminSignMessage', { seed: hexToBytes(seed), keptLeaves: hexToBytes(keptLeaves), publicKey: hexToBytes(dev.publicKey), ...at, records }),
+      (records) => env.core.call<Uint8Array>('adminSignMessage', { derivation: dev.deviceDerivation, seed: hexToBytes(seed), keptLeaves: hexToBytes(keptLeaves), publicKey: hexToBytes(dev.publicKey), ...at, records }),
     )
   }
   const signature = pack([{ owner: getAddress(dev.owner), data, contract: true }])

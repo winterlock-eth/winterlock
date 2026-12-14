@@ -217,7 +217,7 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     // browser B: the same words, slot 2, its own tree for the Safe
     const ctxB = await browser.newContext()
     const b = await page(ctxB, baseURL!, svc)
-    expect(await haveWords(b, baseURL!, words)).toBe(owner)
+    expect(await haveWords(b, baseURL!, words, owner)).toBe(owner)
     await pairHere(b, 2)
     await join(b, baseURL!, safe)
     await txPage(a, baseURL!, safe, h1)

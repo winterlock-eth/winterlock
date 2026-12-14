@@ -55,6 +55,8 @@ test.describe('AdminOwner: the admin key in this browser', () => {
     await pairHere(page, 1, snap)
     const dev = await deviceRecord(page)
     expect(dev.adminDevice).toBe('browser')
+    expect(dev.adminDerivation).toMatch(/:slip44:60$/)
+    expect(dev.deviceDerivation).toBe(dev.adminDerivation)
     expect(dev.adminSeed).toMatch(/^0x[0-9a-f]{32}$/)
     expect(dev.slot).toBe(1)
     expect(getAddress(dev.owner)).toBe(owner)
@@ -107,10 +109,26 @@ test.describe('AdminOwner: the admin key in this browser', () => {
     const dev2 = await deviceRecord(p2)
     expect(dev2.slot).toBe(2)
     expect(dev2.adminSeed).toBe(dev.adminSeed)
+    expect(dev2.adminDerivation).toBe(dev.adminDerivation)
+    expect(dev2.deviceDerivation).toBe(dev.deviceDerivation)
     expect(dev2.publicKey).not.toBe(dev.publicKey)
     expect(dev2.wordsMovedIn).toBe(true)
     await expect(tid(p2, 'admin-moved-in')).toBeVisible()
     await ctx2.close()
+  })
+
+  test('a legacy paper backup keeps the original signer and pairs a new EVM device', async ({ page, baseURL }) => {
+    await useLocalRpc(page, baseURL!, chain.url)
+    await useRelayer(page, baseURL!, relayer.url)
+    const owner = getAddress('0xbbffcbbc0164edec8cc55717bf13bff83b5438a5')
+    const words = [...Array(11).fill('abandon'), 'about']
+    expect(await haveWords(page, baseURL!, words, owner)).toBe(owner)
+    await expect(tid(page, 'backup-derivation')).toContainText('legacy')
+    await pairHere(page, 1)
+    const device = await deviceRecord(page)
+    expect(getAddress(device.owner)).toBe(owner)
+    expect(device.adminDerivation).toMatch(/:direct$/)
+    expect(device.deviceDerivation).toMatch(/:slip44:60$/)
   })
 
   test('a forgotten password: the same words set this browser up again, and the old key’s slot is next', async ({ page, baseURL }) => {

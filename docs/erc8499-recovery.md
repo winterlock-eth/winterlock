@@ -1,15 +1,27 @@
 # ERC-8499 compatibility and recovery
 
-[Issue #129](https://github.com/winterlock-eth/winterlock/issues/129) tracks this comparison. The proposed derivation and restore selector live in tests only. Keep the existing derivation for creation, pairing and recovery until review. Neither snapshot approves a deployment.
+[Issue #129](https://github.com/winterlock-eth/winterlock/issues/129) tracks recovery across versions. The Rust core and browser support both derivations. New browser admin keys and new browser device keys use the [EVM sub-root in PR #2370 at 95080db](https://github.com/ethereum/ERCs/blob/95080db7ff9030871dd8de2291bcab4810577681/ERCS/erc-8499.md). This is a draft. The contract, verifier, key type and account index are unchanged.
+
+## Browser backups
+
+Keep the 12 words, the derivation shown after the word check and the full Winterlock signer address. The personal Winterlock Wallet address also works for recovery. A team Safe address can belong to many signers.
+
+- **Existing installation.** Opening database version 5 leaves the records untouched and prevents version 4 clients from opening the upgraded database. The browser authenticates each new key’s derivation identifier with its encrypted seed and each tree’s identifier with its salt. Missing identifiers on earlier records mean direct derivation. Unknown identifiers stop signing. Tree renewal uses the device’s recorded path.
+- **After a password reset.** The previous signer address, when available, selects the matching version locally. A mismatch stops recovery. A fresh profile can use an address from a trusted record instead.
+- **With only the words.** Leaving the address blank queries the enabled networks for both candidate signers. RPC providers may link the addresses. The browser checks the expected proxy code and admin key, and requires one unique signer. If the signer was never deployed, enter its saved address. A failed or ambiguous lookup cannot create a new wallet. Review the full signer address before pairing.
+- **Pairing.** The browser checks the current admin key using the chain and the relayer’s history. If the admin has moved, use the current admin device. Restoring words pairs a fresh device with a new signing tree. It never reconstructs spent one-time keys. A restored direct admin can authorize an EVM-derived browser device.
+- **Offline devices.** Current phone and board firmware still derive directly. Recover an EVM browser phrase in a compatible browser. To move control to an offline signer, use the existing admin move with fresh words. Keep offline words on the offline device.
+
+The browser uses account zero with Winterlock’s key types. It displays the signer address as the restore check. The SLH-DSA fingerprints below are reference examples for the published test phrases.
 
 ## Two pinned drafts
 
 | Test name | ERCs revision | Input to key derivation | First published fingerprint |
 |---|---|---|---|
 | `direct` | [5e3b94f9487900962002d7daa7b3310e799a78e3](https://github.com/ethereum/ERCs/blob/5e3b94f9487900962002d7daa7b3310e799a78e3/ERCS/erc-8499.md) | Root R | `35d10f26` |
-| `subroot` | [dc736dbe1922713efdc6d1f21503432f78b1c1c1](https://github.com/ethereum/ERCs/blob/dc736dbe1922713efdc6d1f21503432f78b1c1c1/ERCS/erc-8499.md) | EVM sub-root K | `bfa2d783` |
+| `subroot` | [95080db7ff9030871dd8de2291bcab4810577681](https://github.com/ethereum/ERCs/blob/95080db7ff9030871dd8de2291bcab4810577681/ERCS/erc-8499.md) | EVM sub-root K | `bfa2d783` |
 
-Both drafts extract R with the salt `HBKD/v1` from the BIP-39 seed or a device's 32 random bytes. [PR 2370](https://github.com/ethereum/ERCs/pull/2370) inserts a step before deriving any stateless key, stateful key or application secret.
+The EVM revision differs from the original fixture at `dc736dbe` only in the author line. Both drafts extract R with the salt `HBKD/v1` from the BIP-39 seed or a device's 32 random bytes. [PR 2370](https://github.com/ethereum/ERCs/pull/2370) inserts a step before deriving any stateless key, stateful key or application secret.
 
 ```
 K = HKDF-Expand(R, 0x04 || be16(64) || len8(label) || label, 64)
@@ -39,14 +51,14 @@ The Winterlock example uses 16 zero bytes of entropy (11 repetitions of `abandon
 
 These are synthetic predictions. Rotating a key in an existing owner preserves its address.
 
-## Recovery protocol to review
+## Release review and future offline support
 
 1. Give each reviewed derivation an immutable identifier covering the exact draft and label path. The short names above are fixture names. Store the identifier per admin and per device, key type, account, original owner address, first key and verifier, creation manifest including deployer, salt and implementation, and authenticated update history. Bind each Safe, chain and slot to that identity. Preserve existing records through upgrades.
 2. Include those identifiers, public keys and original owner in the authenticated pairing transcript. Require agreement before enrollment. An older peer can use its known legacy format only for an explicitly compatible legacy profile. Stop on unknown identifiers or conflicting data.
 3. On restore, check saved creation inputs and independently trusted owner evidence, then verify the recovered key against the owner's history, including rotations. Collapse duplicate chain evidence for the same identity. For unversioned backups check supported historical paths without writing. Require a unique verified match, show the original owner for confirmation and stop on zero or multiple matches. A phrase checksum or short fingerprint cannot select an owner. Creation is a separate explicit action.
 4. Keep local device seed, consumed leaves, tree salts, signed operation log, counters and signature budgets intact. Restoring words alone cannot reconstruct device state. If current, exclusive signing state cannot be established, block signing and use explicit device replacement with fresh trees. Never resume from a stale log or initialize one over an existing identity.
 
-The [selector tests](../core/tests/erc8499_versions.rs) model only the selection step after evidence verification. Before adoption, exercise real backup readers, pairing, rotated admins and stale-state rejection through the clients. Coordinate Android persistence with [#107](https://github.com/winterlock-eth/winterlock/issues/107) and verifier changes with [#46](https://github.com/winterlock-eth/winterlock/issues/46).
+The [Rust tests](../core/tests/erc8499_versions.rs) exercise both derivations. [Browser tests](../app/test/derivation.test.ts) cover restore selection, vault upgrades, enrollment and WOTS retries. The [Chromium test](../app/e2e/extension-recovery.spec.ts) restores a wallet into a fresh profile and makes a second payment. Review any future cross-device backup format, authenticated version negotiation and deployment changes separately. Coordinate Android persistence with [#107](https://github.com/winterlock-eth/winterlock/issues/107) and verifier changes with [#46](https://github.com/winterlock-eth/winterlock/issues/46).
 
 ## Repeat the comparison
 
@@ -57,6 +69,7 @@ Use the [signer environment](../signer/README.md) for the Python comparison. It 
 cargo test --locked --release -p winterlock-core --test erc8499_versions
 (cd core && WASM_BINDGEN_TEST_ONLY_NODE=1 cargo test --locked --release --target wasm32-unknown-unknown --test erc8499_versions)
 cargo test --locked --release -p winterlock-admin -p winterlock-board --test erc8499_compat
+(cd app && npm run wasm && npm test -- test/derivation.test.ts test/browser-admin.test.ts)
 ```
 
 These run core on native Rust and WASM under Node, plus the Android Rust and board logic on the host. The latter two check existing admin recovery only. The [fixtures](../core/tests/vectors/erc8499_versions.json) record the SHA-256 of each original Markdown file, the four published test cases in document order, SLH-DSA vectors and separate Winterlock predictions. When the proposal changes, retain the original fixtures, check the exact new document bytes and reference outputs, and repeat the comparison before [release review](production.md).

@@ -174,7 +174,7 @@ export function MoveAdminKey() {
   async function browserKey(): Promise<KeyRef> {
     const s = memberSession()
     try {
-      await s.call('fromAdminSeed', { seed: hexToBytes(dev.adminSeed!) })
+      await s.call('fromAdminSeed', { seed: hexToBytes(dev.adminSeed!), derivation: dev.adminDerivation })
       const k = await readAdminKey(await s.call<Uint8Array>('adminInfo'))
       return { verifier: k.verifier, key: k.key }
     } finally {
@@ -202,7 +202,7 @@ export function MoveAdminKey() {
       const s = memberSession()
       let current: Uint8Array
       try {
-        await s.call('fromAdminSeed', { seed: hexToBytes(dev.adminSeed!) })
+        await s.call('fromAdminSeed', { seed: hexToBytes(dev.adminSeed!), derivation: dev.adminDerivation })
         current = await s.call<Uint8Array>('adminSign', { request: await requestCbor(rec.request) })
       } finally {
         s.end()
@@ -902,7 +902,7 @@ function SendMove(props: { rec: OpRecord; device: Device; source: Source; owner:
       // its record says where the admin key is
       const d = await getAdminDevice(env.db)
       if (d && d.adminDevice !== device) {
-        const { adminSeed: _gone, wordsMovedIn: _moved, ...rest } = d
+        const { adminSeed: _gone, adminDerivation: _path, wordsMovedIn: _moved, ...rest } = d
         await writeStrict(env.db, 'device', [{ ...rest, adminDevice: device }])
       }
       setMoved(true)

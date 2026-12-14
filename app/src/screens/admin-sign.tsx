@@ -14,6 +14,7 @@ import { type AnswerCall, type AnswerRead, AnswerReader, answers, boardAnswer, e
 import { type Other, ownerBelow } from '../lib/admin-apply'
 import { effectOn, opOfCall, sameKey, unfinishedMove } from '../lib/admin-chain'
 import { short } from '../lib/chain'
+import type { Derivation } from '../lib/derivation'
 import type { AdminDevice, Hex, KeyRef, OpRecord } from '../lib/db'
 import { type Finding, findAdoption } from '../lib/relearn'
 import { ErrorLine, Panel, Progress, Qr, useAction } from '../ui'
@@ -31,6 +32,7 @@ export interface SignOperationProps {
   adminDevice: AdminDevice
   /** with the admin key in this browser: its 12 words' seed */
   adminSeed?: Hex
+  adminDerivation?: Derivation
   title: string
   /** what the operation does, in the words of the panel for this browser's admin key */
   what: ComponentChildren
@@ -201,7 +203,10 @@ export function SignOperation(props: SignOperationProps) {
       const s = memberSession()
       let cbor: Uint8Array
       try {
-        await s.call('fromAdminSeed', { seed: hexToBytes(props.adminSeed) })
+        await s.call('fromAdminSeed', { seed: hexToBytes(props.adminSeed), derivation: props.adminDerivation })
+        const key = await readAdminKey(await s.call<Uint8Array>('adminInfo'))
+        if (!key.ownerMatches || key.owner.toLowerCase() !== props.owner.toLowerCase() || !sameKey(key, props.signer))
+          throw new Error('The recovered admin key does not match the signer. Check the backup and key version.')
         cbor = await s.call<Uint8Array>('adminSign', { request: await requestCbor(op.request) })
       } finally {
         s.end()
