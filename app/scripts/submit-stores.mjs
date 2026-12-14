@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 const chromeApi = 'https://chromewebstore.googleapis.com'
 const amoApi = 'https://addons.mozilla.org/api/v5/addons'
 const guid = 'winterlock@citizentech.de'
+const amoId = 3161425
 const addon = amoApi + '/addon/' + guid + '/'
 const sha = data => createHash('sha256').update(data).digest('hex')
 
@@ -55,7 +56,7 @@ function jwt(issuer, key) {
 
 // Never follow redirects with credentials or retry mutations after an ambiguous response.
 async function request(label, url, authorization, { method = 'GET', body, type } = {}) {
-  const headers = { Authorization: authorization }
+  const headers = authorization ? { Authorization: authorization } : {}
   if (type) headers['Content-Type'] = type
   const response = await fetch(url, { method, headers, body, redirect: 'error', signal: AbortSignal.timeout(90000) })
   requireThat(response.ok, label + ' failed (HTTP ' + response.status + '). Inspect the store before retrying.')
@@ -122,52 +123,62 @@ function chromeStore({ CWS_ACCESS_TOKEN, CWS_PUBLISHER_ID, CWS_EXTENSION_ID }, w
   }
 }
 
+// Check the public page separately. A developer can see disabled and hidden versions too.
+export async function publicFirefoxVersion() {
+  const page = await request('Firefox public listing', amoApi + '/addon/winterlock/')
+  const current = page.current_version
+  requireThat(page.id === amoId && page.guid === guid && page.slug === 'winterlock' &&
+    page.is_disabled === false && page.status === 'public' && current?.file?.status === 'public' &&
+    Number.isInteger(current.id) && /^\d+(\.\d+){0,3}$/.test(current.version),
+    'Winterlock does not have a verified public Firefox listing. Inspect AMO.')
+  return current
+}
+
 function firefoxStore({ AMO_JWT_ISSUER, AMO_JWT_SECRET, AMO_CHANNEL }, wait) {
   requireThat(AMO_JWT_ISSUER && AMO_JWT_SECRET, 'Missing Mozilla API credentials.')
   const call = (label, url, options) =>
     request('Firefox ' + label, url, 'JWT ' + jwt(AMO_JWT_ISSUER, AMO_JWT_SECRET), options)
   async function check(version) {
+    const current = await publicFirefoxVersion()
     const info = await call('add-on lookup', addon)
-    requireThat(info.guid === guid && Number.isInteger(info.id) && Array.isArray(info.channels),
-      'Firefox add-on identity or developer access could not be verified.')
-    const unlisted = info.channels.includes('unlisted')
-    report('Firefox ID matched. Listed channel ' + (info.channels.includes('listed') ? 'present' : 'absent') +
-      ', unlisted channel ' + (unlisted ? 'present' : 'absent') +
-      ', disabled ' + (info.is_disabled === true ? 'yes' : info.is_disabled === false ? 'no' : 'unknown') + '.')
+    requireThat(info.guid === guid && info.id === amoId && info.is_disabled === false &&
+      Array.isArray(info.channels) && info.channels.includes('listed') &&
+      info.latest_listed_version?.id === current.id && info.latest_listed_version.version === current.version,
+      'Firefox developer access, public listing or latest listed version could not be confirmed. Check for pending updates.')
+    report('Verified the public Winterlock Firefox listing at version ' + current.version + '.')
     if (!version) return
-    requireThat(AMO_CHANNEL === 'unlisted' && unlisted && info.latest_unlisted_version?.version &&
-      info.is_disabled === false, 'Firefox needs a confirmed, existing unlisted channel. No changes to listing visibility.')
-    higher(version, info.latest_unlisted_version.version)
-    higher(version, info.latest_listed_version?.version)
-    return info
+    requireThat(AMO_CHANNEL === 'listed', 'The protected environment must specify AMO_CHANNEL=listed.')
+    higher(version, current.version)
+    higher(version, info.latest_unlisted_version?.version)
+    return current.id
   }
   return {
     check,
-    async submit(files, info) {
+    async submit(files, previousId) {
       const form = new FormData()
-      form.set('channel', 'unlisted')
+      form.set('channel', 'listed')
       form.set('upload', new Blob([files.firefox], { type: 'application/zip' }), 'winterlock.zip')
       const { uuid } = await call('upload', amoApi + '/upload/', { method: 'POST', body: form })
       requireThat(/^[a-f0-9-]{32,36}$/i.test(uuid), 'Unexpected Mozilla upload identifier.')
-      const poll = amoApi + '/upload/' + uuid + '/?full_check=true&addon=' + info.id
+      const poll = amoApi + '/upload/' + uuid + '/?full_check=true&addon=' + amoId
       let result = await call('validation', poll)
       for (let i = 0; !result.processed && i < 60; i++) {
         await wait(5000)
         result = await call('validation', poll)
       }
       requireThat(result.uuid === uuid && result.processed === true && result.valid === true &&
-        result.channel === 'unlisted' && result.submitted === false && result.version === files.version,
+        result.channel === 'listed' && result.submitted === false && result.version === files.version,
         'Firefox validation failed or channel/version mismatch. Inspect the upload in AMO.')
       const current = await check(files.version)
-      requireThat(current.id === info.id, 'Firefox add-on changed during validation.')
+      requireThat(current === previousId, 'Firefox add-on changed during validation.')
       const version = new FormData()
       version.set('upload', uuid)
       version.set('source', new Blob([files.source], { type: 'application/zip' }), 'winterlock-source.zip')
       version.set('approval_notes', files.reviewer)
       const created = await call('version creation', addon + 'versions/', { method: 'POST', body: version })
-      requireThat(created.version === files.version && created.channel === 'unlisted' && Number.isInteger(created.id),
+      requireThat(created.version === files.version && created.channel === 'listed' && Number.isInteger(created.id),
         'Unexpected Firefox submission response. Inspect AMO before retrying.')
-      report('Firefox ' + files.version + ' submitted for unlisted signing with reviewer source.')
+      report('Firefox ' + files.version + ' submitted for public listing with reviewer source. Mozilla may publish it after approval.')
       // AMO requires a separate JSON request for translated fields after the multipart source upload.
       await call('release notes (version already submitted)', addon + 'versions/' + created.id + '/', {
         method: 'PATCH', type: 'application/json', body: JSON.stringify({ release_notes: { 'en-US': files.notes } }),
@@ -178,11 +189,12 @@ function firefoxStore({ AMO_JWT_ISSUER, AMO_JWT_SECRET, AMO_CHANNEL }, wait) {
 }
 
 export async function run(operation, env, files, wait = sleep) {
-  requireThat(/^(check|submit)-(both|chrome|firefox)$/.test(operation), 'Unknown store operation.')
+  requireThat(['check-both', 'check-chrome', 'check-firefox', 'submit-chrome', 'submit-public-firefox',
+    'submit-chrome-and-public-firefox'].includes(operation), 'Unknown store operation.')
   const submit = operation.startsWith('submit-')
   requireThat(!submit || files?.version, 'Missing tested candidate.')
   const stores = []
-  if (!operation.endsWith('-firefox')) stores.push(chromeStore(env, wait))
+  if (operation !== 'check-firefox' && operation !== 'submit-public-firefox') stores.push(chromeStore(env, wait))
   if (!operation.endsWith('-chrome')) stores.push(firefoxStore(env, wait))
   // Check every selected destination before the first write. Store APIs are not transactional.
   const states = await Promise.all(stores.map(s => s.check(submit ? files.version : undefined)))

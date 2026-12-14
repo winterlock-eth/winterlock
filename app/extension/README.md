@@ -48,8 +48,7 @@ panel. After a new build, click the extension's reload arrow on `chrome://extens
 
 The **Extension store release** workflow builds the standard Sepolia version. Its default
 **prepare** operation uses no store credentials. Optional [store checks and submissions](store/SUBMISSION.md)
-require approval in a separate protected job. Treat the run logs and artifacts as public even
-when the listings are private.
+require approval in a separate protected job. Treat the run logs and artifacts as public.
 
 1. Choose a version higher than both dashboards' last submissions. Update
    `app/extension/manifest.json`, run `npm version <version> --no-git-tag-version` in `app/`
@@ -72,7 +71,9 @@ when the listings are private.
 | Firefox desktop | `*-firefox.zip`, matching `*-source.zip` and reviewer instructions in `FIREFOX.md` |
 | Manual Chromium testing | `winterlock-extension-<version>.zip`, unpacked in a disposable profile |
 
-Keep both listings private for review. Record the version, commit and submitted hashes.
+Chrome uses staged review. [Firefox](https://addons.mozilla.org/en-US/firefox/addon/winterlock/)
+is public. Approving a Firefox submission can release the update to users after Mozilla review.
+Record the version, commit and submitted hashes.
 The workflow leaves tags, GitHub Releases and the website unchanged.
 
 To rehearse locally from a clean committed checkout, use the Linux tool versions in

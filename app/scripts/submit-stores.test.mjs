@@ -8,7 +8,7 @@ import { candidate, run } from './submit-stores.mjs'
 
 const env = {
   CWS_PUBLISHER_ID: 'publisher', CWS_EXTENSION_ID: 'a'.repeat(32), CWS_ACCESS_TOKEN: 'test',
-  AMO_CHANNEL: 'unlisted', AMO_JWT_ISSUER: 'test-issuer', AMO_JWT_SECRET: 'test-secret',
+  AMO_CHANNEL: 'listed', AMO_JWT_ISSUER: 'test-issuer', AMO_JWT_SECRET: 'test-secret',
 }
 const files = {
   version: '0.4.0', chrome: Buffer.from('Chrome'), firefox: Buffer.from('Firefox'),
@@ -16,13 +16,14 @@ const files = {
 }
 const item = { name: 'publishers/publisher/items/' + env.CWS_EXTENSION_ID, itemId: env.CWS_EXTENSION_ID }
 const published = { distributionChannels: [{ crxVersion: '0.2.0' }] }
-const firefox = {
-  guid: 'winterlock@citizentech.de', channels: ['unlisted'], is_disabled: false,
-  latest_unlisted_version: { version: '0.2' }, id: 123,
+const publicPage = {
+  id: 3161425, guid: 'winterlock@citizentech.de', slug: 'winterlock', status: 'public', is_disabled: false,
+  current_version: { id: 6838244, version: '0.2.2', file: { status: 'public' } },
 }
+const firefox = { ...publicPage, channels: ['listed'], latest_listed_version: publicPage.current_version }
 const uuid = 'ac10a9bd-8b84-4d80-81c0-f95ecdecd558'
-const validated = { uuid, channel: 'unlisted', valid: true, submitted: false, processed: true, version: files.version }
-const revision = { id: 654, version: files.version, channel: 'unlisted' }
+const validated = { uuid, channel: 'listed', valid: true, submitted: false, processed: true, version: files.version }
+const revision = { id: 654, version: files.version, channel: 'listed' }
 
 function stores(t, overrides = {}) {
   const calls = []
@@ -36,6 +37,9 @@ function stores(t, overrides = {}) {
       assert.equal(headers.Authorization, 'Bearer test')
       key = pathname.split(':')[1]
       assert.equal(pathname, (key === 'upload' ? '/upload' : '') + '/v2/' + item.name + ':' + key)
+    } else if (url === 'https://addons.mozilla.org/api/v5/addons/addon/winterlock/') {
+      assert.equal(headers.Authorization, undefined)
+      key = 'publicPage'
     } else {
       assert.equal(hostname, 'addons.mozilla.org')
       const [alg, payload, signature] = headers.Authorization.slice(4).split('.')
@@ -47,7 +51,7 @@ function stores(t, overrides = {}) {
       nonces.add(token.jti)
       key = pathname.replace('/api/v5/addons/', '').replace('addon/' + firefox.guid + '/', '') || 'addon'
       if (key === 'upload/' + uuid + '/') {
-        assert.match(url, /\?full_check=true&addon=123$/)
+        assert.match(url, /\?full_check=true&addon=3161425$/)
         key = 'validate'
       }
     }
@@ -56,7 +60,7 @@ function stores(t, overrides = {}) {
       fetchStatus: { ...item, publishedItemRevisionStatus: published },
       upload: { ...item, uploadState: 'SUCCEEDED', crxVersion: files.version },
       publish: { ...item, state: 'PENDING_REVIEW' },
-      addon: firefox, 'upload/': { uuid }, validate: validated,
+      publicPage, addon: firefox, 'upload/': { uuid }, validate: validated,
       'versions/': revision, 'versions/654/': revision,
       ...overrides,
     }[key]
@@ -68,21 +72,21 @@ function stores(t, overrides = {}) {
 }
 const writes = calls => calls.filter(c => c.method !== 'GET').map(c => c.key)
 
-test('check only reads status even with a disabled listed add-on', async t => {
-  const calls = stores(t, { addon: { ...firefox, channels: ['listed'], is_disabled: true } })
+test('check matches the public and authenticated listing without writing', async t => {
+  const calls = stores(t)
   await run('check-both', env)
-  assert.deepEqual(calls.map(c => c.key), ['fetchStatus', 'addon'])
+  assert.deepEqual(calls.map(c => c.key), ['fetchStatus', 'publicPage', 'addon'])
   assert.deepEqual(writes(calls), [])
 })
 
-test('both stores get tested bytes, staged Chrome review and unlisted Firefox with matching source', async t => {
+test('both stores get tested bytes, staged Chrome review and public Firefox with matching source', async t => {
   const calls = stores(t, { validate: [{ processed: false }, validated] })
-  await run('submit-both', env, files, async () => {})
+  await run('submit-chrome-and-public-firefox', env, files, async () => {})
   assert.deepEqual(writes(calls), ['upload', 'publish', 'upload/', 'versions/', 'versions/654/'])
   const body = key => calls.find(c => c.key === key).body
   assert.deepEqual(body('upload'), files.chrome)
   assert.deepEqual(JSON.parse(body('publish')), { publishType: 'STAGED_PUBLISH', skipReview: false })
-  assert.equal(body('upload/').get('channel'), 'unlisted')
+  assert.equal(body('upload/').get('channel'), 'listed')
   assert.equal(await body('upload/').get('upload').text(), 'Firefox')
   assert.equal(await body('versions/').get('source').text(), 'source')
   assert.equal(body('versions/').get('approval_notes'), files.reviewer)
@@ -104,13 +108,16 @@ for (const [label, overrides] of Object.entries({
   'Chrome version exists': { fetchStatus: { ...item, publishedItemRevisionStatus: { distributionChannels: [{ crxVersion: '0.4' }] } } },
   'Chrome identity mismatch': { fetchStatus: { ...item, itemId: 'b'.repeat(32) } },
   'Firefox disabled': { addon: { ...firefox, is_disabled: true } },
-  'Firefox only listed': { addon: { ...firefox, channels: ['listed'] } },
+  'Firefox only unlisted': { addon: { ...firefox, channels: ['unlisted'] } },
+  'Firefox page hidden': { publicPage: { ...publicPage, status: 'disabled' } },
+  'Firefox page points to another item': { publicPage: { ...publicPage, id: 98765 } },
+  'Firefox pending update': { addon: { ...firefox, latest_listed_version: { id: 654, version: '0.3.0' } } },
   'Firefox identity mismatch': { addon: { ...firefox, guid: 'different' } },
   'Firefox newer version': { addon: { ...firefox, latest_unlisted_version: { version: '0.10' } } },
 })) {
   test(label + ' blocks both writes', async t => {
     const calls = stores(t, overrides)
-    await assert.rejects(run('submit-both', env, files))
+    await assert.rejects(run('submit-chrome-and-public-firefox', env, files))
     assert.deepEqual(writes(calls), [])
   })
 }
@@ -123,19 +130,37 @@ test('do not publish if a staged revision appeared after upload', async t => {
 
 test('invalid Firefox validation never creates a version', async t => {
   const calls = stores(t, { validate: { ...validated, valid: false } })
-  await assert.rejects(run('submit-firefox', env, files), /validation/)
+  await assert.rejects(run('submit-public-firefox', env, files), /validation/)
+  assert.deepEqual(writes(calls), ['upload/'])
+})
+
+test('a visibility change during AMO validation blocks version creation', async t => {
+  const calls = stores(t, { publicPage: [publicPage, { ...publicPage, is_disabled: true }] })
+  await assert.rejects(run('submit-public-firefox', env, files), /public Firefox listing/)
+  assert.deepEqual(writes(calls), ['upload/'])
+})
+
+test('old operation names cannot authorize a public release', async t => {
+  const calls = stores(t)
+  for (const op of ['submit-both', 'submit-firefox']) await assert.rejects(run(op, env, files), /Unknown store/)
+  assert.deepEqual(calls, [])
+})
+
+test('unlisted upload cannot become a public version', async t => {
+  const calls = stores(t, { validate: { ...validated, channel: 'unlisted' } })
+  await assert.rejects(run('submit-public-firefox', env, files), /validation/)
   assert.deepEqual(writes(calls), ['upload/'])
 })
 
 test('unset channel blocks Firefox submission', async t => {
   const calls = stores(t)
-  await assert.rejects(run('submit-firefox', { ...env, AMO_CHANNEL: '' }, files), /unlisted/)
+  await assert.rejects(run('submit-public-firefox', { ...env, AMO_CHANNEL: '' }, files), /AMO_CHANNEL=listed/)
   assert.deepEqual(writes(calls), [])
 })
 
 test('a failed publish is never retried and does not expose a store error body', async t => {
   const calls = stores(t, { publish: new Response('sensitive', { status: 503 }) })
-  await assert.rejects(run('submit-both', env, files), e => e.message.includes('503') && !e.message.includes('sensitive'))
+  await assert.rejects(run('submit-chrome-and-public-firefox', env, files), e => e.message.includes('503') && !e.message.includes('sensitive'))
   assert.deepEqual(writes(calls), ['upload', 'publish'])
 })
 

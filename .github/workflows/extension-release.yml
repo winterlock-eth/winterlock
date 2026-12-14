@@ -8,7 +8,7 @@ on:
         type: choice
         default: prepare
         required: true
-        options: [prepare, check-chrome, check-firefox, check-both, submit-chrome, submit-firefox, submit-both]
+        options: [prepare, check-chrome, check-firefox, check-both, submit-chrome, submit-public-firefox, submit-chrome-and-public-firefox]
       version:
         description: Committed version (e.g. 0.4.0), ignored for check operations
         type: string
@@ -77,7 +77,8 @@ jobs:
           echo "sums=$(sha256sum SHA256SUMS | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           {
             echo "### Winterlock $VERSION on Sepolia at $GITHUB_SHA"
-            echo 'Download and extract the candidate. Keep both listings private.'
+            echo 'Chrome requests staged review. Approving a Firefox submission authorizes a PUBLIC update.'
+            echo 'Mozilla can release the update after review without another approval.'
             echo 'Use -store.zip for Chrome and -firefox.zip plus -source.zip for Firefox.'
             echo '~~~'
             cat SHA256SUMS
@@ -123,7 +124,7 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/candidate
       - name: Obtain a short-lived Chrome Web Store token
-        if: "!endsWith(inputs.operation, '-firefox')"
+        if: inputs.operation != 'check-firefox' && inputs.operation != 'submit-public-firefox'
         id: google
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
         with:
