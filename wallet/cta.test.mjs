@@ -59,7 +59,7 @@ test('without JavaScript: Chrome leads, Firefox and every option under "Other br
 })
 
 test('"Other browsers" and the Security link share one line; the choices open under it', () => {
-  const line = wallet.match(/<div class="cluster">\s*(<button[^>]*class="disclosure__button"[^>]*>.*?<\/button>)\s*(<a class="more-link" href="\.\.\/security\/">8\/8 parts of the signing core verified in Lean<span aria-hidden="true"> →<\/span><\/a>)\s*<\/div>/s)
+  const line = wallet.match(/<div class="cluster">\s*(<button[^>]*class="disclosure__button"[^>]*>.*?<\/button>)\s*(<a class="more-link" href="\.\.\/security\/"><strong>Signing core proved in Lean<\/strong><span aria-hidden="true"> →<\/span><\/a>)\s*<\/div>/s)
   assert.ok(line, 'the button and the link, alone in one .cluster')
   const button = line[1]
   assert.match(button, /^<button type="button"/)
@@ -74,6 +74,11 @@ test('"Other browsers" and the Security link share one line; the choices open un
   assert.ok(panel > end && wallet.slice(end, panel).trim() === '', 'the choices come right after the line')
   assert.ok(wallet.indexOf('data-store="firefox"') > panel)
   assert.ok(wallet.indexOf('<script src="cta.js"></script>') > wallet.indexOf('href="../extension/">All install options'))
+})
+
+test('the line keeps "Other browsers" and the Security link apart, and its two lines apart where it wraps', () => {
+  const css = readFileSync(new URL('wallet.css', import.meta.url), 'utf8')
+  assert.match(css, /\.cluster:has\(> \.disclosure__button \+ \.more-link\) \{\s*gap: var\(--space-5\) var\(--space-8\);\s*\}/)
 })
 
 test('on a phone: Share and Copy link, both secondary, Copy link always there', () => {
