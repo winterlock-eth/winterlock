@@ -219,13 +219,29 @@ jobs:
         run: |
           cargo build --locked --release -p winterlock-admin-tool --example phone
           cargo test --locked --release -p winterlock-admin -p winterlock-admin-tool --all-targets
+      - name: Build the flat owner and verifier profiles
+        working-directory: contracts
+        run: forge build --skip script
       - name: The app
         working-directory: app
+        env:
+          FLAT_OWNER_TESTS: "1"
         run: |
           npm ci --no-audit --no-fund
           npm run wasm
           npm run typecheck
           npm test
+      - name: Check the deployment manifest and real signatures on local Anvil
+        run: |
+          node contracts/script/flat-manifest.mjs
+          node formal/flat-owner/wire.mjs
+          node formal/flat-owner/d6.mjs
+          node formal/flat-owner/recover.mjs
+      - name: Create and reopen a flat Safe in Chromium
+        working-directory: app
+        run: |
+          npx --no-install playwright install --with-deps --only-shell chromium
+          npm run flat:browser
 
   # Public code has no access to the private relayer or its build.
   e2e-smoke:
