@@ -99,8 +99,8 @@ const TEXTS = {
     safe: { join: 'Join a Safe', joining: 'Joining the Safe', joined: 'Safe joined' },
     wallet: { join: 'Keys for your wallet', joining: 'Making keys for your wallet', joined: 'Your wallet’s keys are made' },
   },
-  /** the Safe named, at the top once read (join-target): the member's own wallet; a team's Safe by
-   * the name the member gave it, else "Safe" (lib/wallet-view.ts, accountName, #145) */
+  /** the Safe named, at the top once read (join-target): a team's Safe by the name the member gave
+   * it, else "Safe" (lib/wallet-view.ts, accountName, #145); the member's own wallet has no row */
   /** the fold over the address field once a Safe is read (join-another), after the screen's call to
    * action: for a team's Safe, before and after the join; for the member's own wallet, both */
   another: { safe: 'Check another Safe', safeJoined: 'Join another Safe', wallet: 'Check another address' },
@@ -333,20 +333,22 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
     >
       {props.pick && <ChainPicker chains={enabledChains()} value={chain.id} onChange={props.pick} whose={wallet ? 'wallet' : 'safe'} />}
       {named ? (
-        // the Safe's own row, over its check with no rule under it, so its signers read as its own
-        // (design/components.css, 37, .safe-check__safe); the member's own wallet with its badge (40)
-        <ul class="list safe-check__safe">
-          <li class="list-row" data-testid="join-target" data-safe={safe} data-chain={chain.id}>
-            <AddrPic address={safe} hash={wallet} />
-            <span class="list-row__main">
-              <span class="list-row__title">{accountName(wallet, wallet ? undefined : names(chain.id, safe))}</span>
-              <span class="list-row__meta">
-                {chain.name} · <ShortAddr value={safe} />
-                {wallet && <span class="sr-only">, {HASH_WORDS}</span>}
+        // a team's Safe: its own row, over its check with no rule under it, so its signers read as
+        // its own (design/components.css, 37, .safe-check__safe); the member's own wallet takes
+        // none: the title names it
+        !wallet && (
+          <ul class="list safe-check__safe">
+            <li class="list-row" data-testid="join-target" data-safe={safe} data-chain={chain.id}>
+              <AddrPic address={safe} />
+              <span class="list-row__main">
+                <span class="list-row__title">{accountName(false, names(chain.id, safe))}</span>
+                <span class="list-row__meta">
+                  {chain.name} · <ShortAddr value={safe} />
+                </span>
               </span>
-            </span>
-          </li>
-        </ul>
+            </li>
+          </ul>
+        )
       ) : (
         form
       )}

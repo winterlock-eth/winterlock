@@ -1,7 +1,7 @@
-// The address pictures (design/visuals/addr-pic.js, ui.tsx's AddrPic, PicAddr and HashCue): one
-// picture per address, the same in any case, unrelated for a look-alike; and the cue, shown only
-// for a signer known to sign with hash-based keys, never for a key or one the check can't tell,
-// its # never inside the address's text. Nothing here renders preact: the components are called as
+// The address pictures (design/visuals/addr-pic.js, ui.tsx's AddrPic and PicAddr): one picture per
+// address, the same in any case, unrelated for a look-alike; and the cue, shown only for a signer
+// known to sign with hash-based keys, never for a key or one the check can't tell: the badge on a
+// 24 or 32 px picture alone, never a # beside or inside the address's text. Nothing here renders preact: the components are called as
 // functions and their trees walked.
 
 import { readFileSync } from 'node:fs'
@@ -12,7 +12,7 @@ import { CUE, PICTURE_COLOURS, picture, pictureSvg, strata } from '../../design/
 import { openDb } from '../src/lib/db'
 import { type Signer, checkSafeSigners, signsHashBased } from '../src/lib/safe-check'
 import { CHAIN, OWNER, PROPOSER, SAFE as TEAM, THIRD_OWNER, network, settings, standIns } from '../src/play/world'
-import { AddrPic, HASH_WORDS, HashCue, PicAddr } from '../src/ui'
+import { AddrPic, HASH_WORDS, PicAddr } from '../src/ui'
 import { randAddress } from './helpers'
 
 const hashOf = (a: string) => keccak256(a.toLowerCase() as Hex, 'bytes')
@@ -141,31 +141,54 @@ describe('the cue', () => {
     expect(svg.props.viewBox).toBe(CUE.badge)
   })
 
-  it('at 16 px is the # after the address: outside its element, so never in its text, title or a copy', () => {
+  it('is one standard: in a line of text an address with the cue takes a 24 px picture with the badge, and nothing beside the address', () => {
     const tree = expand(PicAddr({ value: OWNER, hash: true }))
+    const [pic] = find(tree, 'addr-pic')
     const [address] = find(tree, 'addr-short')
-    const [cue] = find(tree, 'addr-cue')
+    expect(pic.props['data-size']).toBe(24)
+    expect(pic.props.class).toBe('addr-pic')
+    expect(find(pic, 'addr-pic__cue')).toHaveLength(1)
+    // the address whole in its title, cut short in its text, with no # in or after it
     expect(text(address)).toBe(`${OWNER.slice(0, 8)}…${OWNER.slice(-6)}`)
     expect(address.props.title).toBe(OWNER)
-    expect(find(address, 'addr-cue')).toHaveLength(0)
-    expect(cue.props['aria-hidden']).toBe('true')
-    // the # is a drawing, no character: nothing of it is read or copied as text
-    expect(text(cue)).toBe('')
-    // after the address, in the same line, with its words for a screen reader
-    const flat = kids(tree).filter((n) => n && typeof n === 'object')
-    expect(flat.indexOf(address)).toBeLessThan(flat.indexOf(cue))
+    expect(find(tree, 'addr-cue')).toHaveLength(0)
+    // the picture and the badge are a drawing: a screen reader hears the address and the words
+    expect(text(pic)).toBe('')
     expect(text(tree)).toBe(`${OWNER.slice(0, 8)}…${OWNER.slice(-6)}, ${HASH_WORDS}`)
-    // left out of a selection and a copy (design/components.css, 40)
+    // the second standard is gone from the design system: no # after an address (components.css, 40)
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
-    const rule = css.slice(css.indexOf('.addr-cue {'), css.indexOf('}', css.indexOf('.addr-cue {')))
-    expect(rule).toContain('user-select: none')
+    expect(css).not.toContain('\n.addr-cue {')
+    expect(css).not.toContain('class="addr-cue"')
+    // 8 px between it and the address: the badge reaches 6 px out of the picture
+    const at = css.indexOf('\n.addr-pic-inline > .addr-pic:not(.addr-pic--sm) {')
+    expect(at).toBeGreaterThan(-1)
+    expect(css.slice(at, css.indexOf('}', at))).toContain('margin-inline-end: var(--space-2);')
   })
 
   it('stays away from an address it isn’t asked for, and its words say what signs, never whose it is', () => {
-    expect(find(expand(PicAddr({ value: BOB })), 'addr-cue')).toHaveLength(0)
-    expect(text(expand(PicAddr({ value: BOB })))).toBe(`${BOB.slice(0, 8)}…${BOB.slice(-6)}`)
+    const plain = expand(PicAddr({ value: BOB }))
+    expect(find(plain, 'addr-pic__cue')).toHaveLength(0)
+    expect(find(plain, 'addr-pic')[0].props['data-size']).toBe(16)
+    expect(text(plain)).toBe(`${BOB.slice(0, 8)}…${BOB.slice(-6)}`)
     expect(HASH_WORDS).toBe('signs with hash-based keys')
-    expect(text(expand(HashCue({ words: false })))).toBe('')
+  })
+
+  it('covers a small corner of a 24 px picture: a quarter of its 12 px disc, 4.9 %, never the upper ridge nor the lower ridge’s first six columns', () => {
+    const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
+    const value = (name: string) => tokens.match(new RegExp(`\\n\\s*${name}: ([^;]+);`))![1].trim()
+    expect(value('--picture-cue-size')).toBe('var(--space-3)')
+    expect(value('--picture')).toBe('var(--space-6)')
+    const r = 12 / 2
+    const share = (Math.PI * r * r) / 4 / (24 * 24)
+    expect(share * 100).toBeCloseTo(4.9, 1)
+    // a cell of the 8 by 8 grid is 3 px: the disc reaches 2 cells in from the corner
+    const cells = r / (24 / 8)
+    expect(cells).toBe(2)
+    for (let i = 0; i < 300; i++) {
+      const { upper } = strata(hashOf(randAddress()))
+      // the upper ridge stands in rows 1 to 4, above the disc's rows 6 and 7
+      expect(Math.max(...upper)).toBeLessThanOrEqual(8 - cells - 2)
+    }
   })
 })
 
@@ -190,16 +213,47 @@ describe('in Chrome’s 320 px side panel (#139, #147)', () => {
   // the band edge to edge gives back the body's --space-3 at each side and takes it as its padding
   const row = (panel: number) => panel - 2 * px('--space-3')
 
-  it('a named account’s short address and the # after it never part across lines', () => {
+  it('a named account’s short address stays whole on its line, at the label size', () => {
     expect(rule('.addr-pic-named__addr')).toContain('white-space: nowrap;')
     expect(rule('.addr-pic-named__addr')).toContain('font-size: var(--text-label);')
   })
 
-  it('a 16 px picture, its short address and the # after it never part across lines', () => {
-    const tree = expand(PicAddr({ value: OWNER, hash: true })) as Node
-    expect(classOf(tree)).toBe('addr-pic-inline')
-    expect([find(tree, 'addr-pic'), find(tree, 'addr-short'), find(tree, 'addr-cue')].map((x) => x.length)).toEqual([1, 1, 1])
+  it('a picture and its short address in a line of text never part across lines', () => {
+    for (const hash of [false, true]) {
+      const tree = expand(PicAddr({ value: OWNER, hash })) as Node
+      expect(classOf(tree)).toBe('addr-pic-inline')
+      expect([find(tree, 'addr-pic'), find(tree, 'addr-short')].map((x) => x.length)).toEqual([1, 1])
+    }
     expect(rule('.addr-pic-inline')).toContain('white-space: nowrap;')
+  })
+
+  it('the Safes a site may connect to take 24 px pictures, centred on the name’s line, and the row keeps its 44 px', () => {
+    // the picture's margins take back what it stands over and under the name's 22.4 px line
+    expect(rule('.addr-pic-named > .addr-pic')).toContain('margin-block: calc((var(--text-body) * var(--leading-label) - var(--picture)) / 2);')
+    const line = px('--text-body') * 1.4
+    const over = (line - px('--picture')) / 2
+    expect(over).toBeCloseTo(-0.8, 5)
+    expect(px('--picture') + 2 * over).toBeCloseTo(line, 5)
+    expect(rule('.choice--account')).toContain('padding-block: calc((var(--target) - var(--text-body) * var(--leading-label)) / 2);')
+    // the words beside a radio (20 px and a 12 px gap) and the picture with its 8 px: 224 px at 320,
+    // 264 at 360; "Winterlock Wallet" (129.7 px, Atkinson Hyperlegible Next semibold at 16 px) and its
+    // short address (126 px) share a line at 360, not at 320
+    const words = (panel: number) => panel - 2 * px('--screen-side') - px('--space-5') - px('--space-3') - px('--picture') - px('--space-2')
+    expect(words(320)).toBe(224)
+    expect(words(360)).toBe(264)
+    const both = 129.7 + px('--space-2') + 15 * 0.6 * px('--text-label')
+    expect(both).toBeLessThanOrEqual(words(360))
+    expect(both).toBeGreaterThan(words(320))
+  })
+
+  it('Activity’s other party: its 24 px picture centred beside its words, 8 px before them, its narrowest piece 149 px', () => {
+    expect(rule('.activity-row__party')).toContain('align-items: center;')
+    expect(rule('.activity-row__party')).toContain('gap: var(--space-2);')
+    // the picture, its gap and the short address at the small size: the words' least width
+    const least = px('--picture') + px('--space-2') + 15 * 0.6 * px('--text-small')
+    expect(least).toBe(149)
+    // at 320 px a row's words and amounts share 212 px: the amounts keep at least 63
+    expect(212 - least).toBe(63)
   })
 
   it('a signing screen’s recipient in blocks takes the body’s size beside its 32 px picture where the lead size doesn’t fit', () => {
@@ -270,18 +324,17 @@ describe('in Chrome’s 320 px side panel (#139, #147)', () => {
     expect(digits - 0.984 * px('--text-label') - (words - 1.3 * px('--text-label')) / 2 + words).toBeLessThan(numerals)
   })
 
-  it('on joining, the Safe’s own row stands over its check with no rule under it, the check 32 px under its last line', () => {
+  it('on joining, the Safe’s own row stands over its check with no rule under it, the check 24 px under its last line', () => {
     expect(rule('.safe-check__safe > .list-row')).toContain('border-bottom: 0;')
     expect(rule('.list')).toContain('border-top: var(--rule-w) solid var(--rule);')
-    // the row's 12 px under its words and the screen's gap (the extension's body, 20 px): on the
-    // 8 px grid now the 1.5 px rule is gone
+    // the row's 4 px under its words and the screen's gap (the extension's body, 20 px): 24 px, on
+    // the 8 px grid (a list row's 12 px made it 32)
     const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
     expect(styles.slice(styles.indexOf('\n.body {'), styles.indexOf('}', styles.indexOf('\n.body {')))).toContain('gap: var(--space-5);')
-    expect(rule('.list-row')).toContain('padding: var(--space-3) var(--space-2);')
-    const below = px('--space-3') + px('--space-5')
-    expect(below).toBe(32)
+    expect(rule('.safe-check__safe > .list-row')).toContain('padding-bottom: var(--space-1);')
+    const below = px('--space-1') + px('--space-5')
+    expect(below).toBe(24)
     expect(below % 8).toBe(0)
-    expect(below + px('--rule-w')).toBe(33.5)
   })
 
   it('the Safe check’s parts stand 12 px apart, the verdict 24 px after the rows', () => {

@@ -167,6 +167,19 @@ describe('the intro’s picture (V-43)', () => {
     expect(pictureHeight()).toBeCloseTo(252)
   })
 
+  it('draws a plain wallet: its outline, the fold along its top and its clasp with one snap, nothing more inside', () => {
+    const wallet = drawn('wallet')[0].rows
+    expect(new Set(wallet.map((r) => r.length))).toEqual(new Set([30]))
+    expect(wallet[0]).toBe('.' + '-'.repeat(28) + '.')
+    expect(wallet[1]).toBe('|' + '_'.repeat(28) + '|')
+    expect(wallet.at(-1)).toBe("'" + '-'.repeat(28) + "'")
+    // under the fold only the clasp's edges and its snap: no cards, no stitching
+    const inside = wallet.slice(2, -1).map((r) => r.slice(1, -1)).join('')
+    expect(inside.replace(/[ .'|o-]/g, '')).toBe('')
+    expect(inside.split('o')).toHaveLength(2)
+    expect(inside).not.toContain('. .')
+  })
+
   it('draws the # mark in the brand mark’s shape: a column a unit of its 32, a row two, its bars two rows, its strokes at its lean', () => {
     const mark = drawn('wallet')[2].rows
     // 32 columns of the small characters are the 134.4 px the mark had in 16 at the mono size

@@ -21,7 +21,7 @@ import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
 import { ERC20_ABI, fmtBalance, tokensOf } from '../lib/safe'
-import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, HashCue, type MenuAction, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, posterFigureClass, useAction } from '../ui'
+import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, HASH_WORDS, type MenuAction, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, posterFigureClass, useAction } from '../ui'
 import { amountAttrs, roundUnits } from '../lib/amounts'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
@@ -416,11 +416,12 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
                         <span class="list-row__meta" data-testid="queue-proposer" data-address={it.service.proposer}>
                           By{' '}
                           {it.service.proposer.toLowerCase() === admin.owner.toLowerCase() ? (
-                            // the member's own Winterlock signer: its picture, and the # after it
+                            // the member's own Winterlock signer: its picture at 24 px with the badge
+                            // (design/components.css, 40)
                             <span class="addr-pic-inline">
-                              <AddrPic address={admin.owner} size={16} />
+                              <AddrPic address={admin.owner} hash />
                               you
-                              <HashCue />
+                              <span class="sr-only">, {HASH_WORDS}</span>
                             </span>
                           ) : (
                             <PicAddr value={it.service.proposer} />

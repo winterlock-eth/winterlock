@@ -925,7 +925,7 @@ export const HASH_WORDS = 'signs with hash-based keys'
  * change it. Decoration, never a check: the address stays beside it, whole or cut short. `hash`:
  * what signs for the address is known to sign with hash-based keys, from what the screen already
  * knows (the Safe check's reading, the member's own signer), so a 24 or 32 px picture takes the
- * badge; at 16 px the # goes after the address instead (HashCue). */
+ * badge, the one cue; a 16 px picture never does, so an address with the cue takes 24 px. */
 export function AddrPic(props: { address: string; size?: PicSize; hash?: boolean; class?: string }) {
   const size = props.size ?? 24
   const cls = ['addr-pic', size === 16 && 'addr-pic--sm', size === 32 && 'addr-pic--lg', props.class].filter(Boolean).join(' ')
@@ -947,31 +947,15 @@ export function AddrPic(props: { address: string; size?: PicSize; hash?: boolean
   )
 }
 
-/** The # after an address, where a 16 px picture or none stands beside it: the # mark at the
- * text's cap height, outside the address's element, aria-hidden and left out of a copy, so it is
- * never part of the address. With the cue's words for a screen reader, unless the line says them
- * (`words={false}`). */
-export function HashCue(props: { words?: boolean }) {
-  return (
-    <>
-      <span class="addr-cue" aria-hidden="true" data-testid="addr-cue">
-        <svg viewBox={CUE.text} focusable="false">
-          <path d={CUE.path} />
-        </svg>
-      </span>
-      {props.words !== false && <span class="sr-only">, {HASH_WORDS}</span>}
-    </>
-  )
-}
-
-/** An address cut short in a line of text, its 16 px picture before it and, where `hash`, the #
- * after it, the three on one line (design/components.css, 40, .addr-pic-inline). */
+/** An address cut short in a line of text, its picture before it, the two on one line
+ * (design/components.css, 40, .addr-pic-inline): 16 px, or where `hash`, 24 px with the badge and
+ * the cue's words for a screen reader after the address. */
 export function PicAddr(props: { value: string; hash?: boolean }) {
   return (
     <span class="addr-pic-inline">
-      <AddrPic address={props.value} size={16} />
+      <AddrPic address={props.value} size={props.hash ? 24 : 16} hash={props.hash} />
       <ShortAddr value={props.value} />
-      {props.hash && <HashCue />}
+      {props.hash && <span class="sr-only">, {HASH_WORDS}</span>}
     </span>
   )
 }

@@ -42,7 +42,7 @@ import { suppliesIn } from '../lib/approvals'
 import { refuseTakeover } from '../lib/takeover'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { accountName, theSafe } from '../lib/wallet-view'
-import { AddrPic, Chevron, ErrorLine, Explorer, HashCue, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
+import { AddrPic, Chevron, ErrorLine, Explorer, HASH_WORDS, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
 import { ApprovalEdit, ApprovalWarnings, PermitFacts, notApproval, usePermitReads } from './approvals'
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, withoutEstimate } from '../lib/balance-changes'
@@ -361,21 +361,20 @@ interface Choice {
   name?: string
 }
 
-/** A Safe to connect to, in one row (design/components.css, .addr-pic-named): its 16 px picture,
+/** A Safe to connect to, in one row (design/components.css, .addr-pic-named): its 24 px picture,
  * its name as the switcher gives it ("Winterlock Wallet" for the member's own) and its short
- * address, the address under the name where the two don't fit; on the member's own wallet the #
- * after the address, as its signer signs with hash-based keys (40: a 16 px picture takes no badge).
- * The name, the short address and the #'s words are what a screen reader hears as the radio's
- * name. */
+ * address, the address under the name where the two don't fit; on the member's own wallet the
+ * badge on its picture, as its signer signs with hash-based keys (40). The name, the short address
+ * and the badge's words are what a screen reader hears as the radio's name. */
 function choiceWords(c: Choice) {
   return (
     <>
-      <AddrPic address={c.safe} size={16} />
+      <AddrPic address={c.safe} hash={c.wallet} />
       <span class="addr-pic-named__words">
         <strong class="addr-pic-named__name">{accountName(c.wallet, c.name)}</strong>{' '}
         <span class="addr-pic-named__addr">
           <ShortAddr value={c.safe} />
-          {c.wallet && <HashCue />}
+          {c.wallet && <span class="sr-only">, {HASH_WORDS}</span>}
         </span>
       </span>
     </>

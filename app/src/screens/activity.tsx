@@ -15,7 +15,7 @@ import { ENS_RESOLVER } from '../lib/ens'
 import { addressBook } from '../lib/recipients'
 import { SAFE_SERVICE_ID } from '../lib/services'
 import { isSoloSafe, soloSafe } from '../lib/solo'
-import { AddrPic, Amount, Glyph, HashCue, PicAddr, Screen, ShortAddr, icon } from '../ui'
+import { AddrPic, Amount, Glyph, HASH_WORDS, Screen, ShortAddr, icon } from '../ui'
 import { useJoinedSafes } from './switcher'
 
 /** The sentences of this screen, in one place for the wording read. */
@@ -234,11 +234,11 @@ function usePartyNames(chain: number, entries: ActivityEntry[]): (party: Address
 
 /** One entry: its direction mark, what happened over the other party and the time, and on the
  * right what moved; a link to the transaction on the explorer, where the chain names one. The other
- * party: its 16 px picture with its short address (where it is the member's own Winterlock signer
- * `you`, or their own Winterlock Wallet, which that signer signs for, the # after it), the three
- * kept on one line; where it has a name (`name`), the picture
- * beside the name, which stands over the short address. What moved: the amount its call makes or
- * the transfer's, then in the Safe's own transaction what else moved in and out of it. */
+ * party: its 24 px picture (the badge where it is the member's own Winterlock signer `you`, or their
+ * own Winterlock Wallet, which that signer signs for) beside its short address and the time, or
+ * where it has a name (`name`), beside the name, which stands over the short address
+ * (design/components.css, 39). What moved: the amount its call makes or the transfer's, then in the
+ * Safe's own transaction what else moved in and out of it. */
 function Row(props: { e: ActivityEntry; you?: string; name?: PartyName | null }) {
   const e = props.e
   const a = e.amount
@@ -258,7 +258,7 @@ function Row(props: { e: ActivityEntry; you?: string; name?: PartyName | null })
         <span class="activity-row__title">{titleOf(e)}</span>
         {e.party && n ? (
           <span class="activity-row__meta activity-row__party">
-            <AddrPic address={e.party} size={16} />
+            <AddrPic address={e.party} hash={hash} />
             <span class="named" data-testid="activity-party" data-address={e.party}>
               <span>
                 <span class="named__name" data-testid="activity-name" data-from={n.from} title={n.from === 'book' ? TEXTS.bookName(n.name) : n.from === 'ens' ? TEXTS.ensName(n.name) : undefined}>
@@ -269,20 +269,22 @@ function Row(props: { e: ActivityEntry; you?: string; name?: PartyName | null })
               </span>
               <span class="named__addr">
                 <ShortAddr value={e.party} />
-                {hash && <HashCue />}
+                {hash && <span class="sr-only">, {HASH_WORDS}</span>}
               </span>
             </span>
           </span>
-        ) : (
-          <span class="activity-row__meta">
-            {e.party && (
-              <>
-                <PicAddr value={e.party} hash={hash} />
-                {' · '}
-              </>
-            )}
-            {time}
+        ) : e.party ? (
+          <span class="activity-row__meta activity-row__party">
+            <AddrPic address={e.party} hash={hash} />
+            <span>
+              <ShortAddr value={e.party} />
+              {hash && <span class="sr-only">, {HASH_WORDS}</span>}
+              {' · '}
+              {time}
+            </span>
           </span>
+        ) : (
+          <span class="activity-row__meta">{time}</span>
         )}
       </span>
       <span class="activity-row__side">

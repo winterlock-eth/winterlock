@@ -451,7 +451,7 @@ export function FieldsDiffer(props: { other?: Source[]; panel?: boolean }) {
  * the recipient whole in blocks with its ENS name over it; in a list, cut short, its name before
  * it. `lead`: Describe's. `poster`: its amount is the poster figure (PosterAmount), so its line puts
  * each of its parts on a line of its own (.tx-summary__poster). `hash`: the recipient is the
- * member's own Winterlock Wallet: the badge on its picture, or the # after its short address. */
+ * member's own Winterlock Wallet: the badge on its picture, 24 px in a list (PicAddr). */
 function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean; poster?: boolean; hash?: boolean }) {
   const ens = props.reads?.ctx.names[props.to.toLowerCase()]
   const line = props.poster ? 'tx-summary__poster' : undefined
