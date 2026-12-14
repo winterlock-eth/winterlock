@@ -27,13 +27,29 @@ RETIRE = ("RetireCalls", "RetireSlice", "RetireDecode", "RetireHash", "RowMemory
           "RetireVerify", "RetireBody", "RetirePacking", "RetireStores", "RetireWrite", "Retire",
           "RetireRows", "RetireModel", "RetireAuthority", "RetireReceipt", "RowLaw", "DigestProof",
           "AbiSelector", "AbiWire", "AbiArgs", "AbiPayload", "VerifierKey", "VerifierProfile",
-          "VerifierPayload", "RetireBridge")
+          "VerifierPayload", "Enrollment", "EnrollmentDecode", "EnrollmentKinds", "EnrollmentValid",
+          "EnrollmentCredential", "PresenceInstructions", "PresenceCheck", "PresenceProfile",
+          "PresenceEnvironment", "PresenceVerifier", "AdapterForward", "AdapterRun", "AdapterLsf",
+          "RetireBridge")
 RETIRE_RESULTS = ["rowLookup", "presence_memory", "manager_check", "verifier_answer", "digest_bytes",
                   "verifier_binding", "retire_checked", "retire_effect", "member_retire", "retire_live",
                   "retire_group", "other_group", "model_step", "preserve_lookup", "Retired.step",
                   "manager_pair", "invocation", "verifier_of_answer", "row_corresponds", "read_law",
                   "digest_law", "wire_bytes", "args_bytes", "payload_bytes", "invocation_key",
-                  "invocation_profile", "invocation_encoding", "verifier_payload", "retire_bridge"]
+                  "invocation_profile", "invocation_encoding", "verifier_payload",
+                  "enrollment_manager", "canonical_step", "canonical_reachable", "enrollment_valid_frame",
+                  "ValidEnrollment.manager", "ValidEnrollment.credential_facts", "presence_check",
+                  "observed_profile", "profile_law", "verifier_code", "verifier_direct",
+                  "adapter_dependency", "adapter_packed", "forwards_of_run", "lsf_of_answer",
+                  "adapter_lsf_verify", "adapter_lsf_sound", "retire_bridge"]
+OPERATIONS = ("Routes", "Trail", "Select", "Guards")
+OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks"]
+MUTATORS = (
+    "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,bytes,uint128)",
+    "edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)",
+    "reset(uint128,(uint64,uint128,bytes32,bytes32),bytes,bytes)",
+    "retireGroup(uint128,uint64,bytes,uint128)",
+)
 
 
 def generate(runtime, work):
@@ -59,6 +75,8 @@ def generate(runtime, work):
     shutil.copyfile(FLAT / "proxy/Forward.lean", src / "Forward.lean")
     shutil.copyfile(BLANC / "Blanc/Lift/FrameSkip.lean", src / "FrameSkip.lean")
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
+    for name in OPERATIONS:
+        shutil.copyfile(HERE / "operations" / f"{name}.lean", src / f"{name}.lean")
     for name in RETIRE:
         shutil.copyfile(HERE / "retire" / f"{name}.lean", src / f"{name}.lean")
     for name in ("Calls", "Execution", "Lift", "Dispatch"):
@@ -92,8 +110,10 @@ def check_files(work, runtime, methods, env, check_axioms):
     selectors = sorted(int(s, 16) for s in methods.values())
     verify_dispatch(compile_module("Dispatch"), selectors, check_axioms)
     check_retirement(compile_module, methods, check_axioms)
+    verify_operations("".join(compile_module(name) for name in OPERATIONS), methods, check_axioms)
     print(f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
-          f"Checked {len(RETIRE_RESULTS)} retirement results. Profile observation, enrollment and adapter soundness remain open.")
+          f"Checked {len(RETIRE_RESULTS)} retirement and helper results and {len(OPERATION_RESULTS)} path results. "
+          "Full state refinement and adapter forwarding remain open.")
 
 
 def check_retirement(compile_module, methods, check_axioms):
@@ -110,6 +130,13 @@ def verify_retire(output, methods, check_axioms):
         raise SystemExit("The proved retirement selector differs from the compiled method.")
 
 
+def verify_operations(output, methods, check_axioms):
+    lines = check_axioms(output, NAMESPACE, OPERATION_RESULTS)
+    if not all(name in methods for name in MUTATORS) or json.loads(" ".join(lines)) != [
+            int(methods[name], 16) for name in MUTATORS]:
+        raise SystemExit("The proved mutating selectors differ from the compiled methods.")
+
+
 def verify_dispatch(output, selectors, check_axioms):
     lines = check_axioms(output, NAMESPACE, ["selector_cases"])
     if json.loads(" ".join(lines)) != selectors:
@@ -122,6 +149,8 @@ def verify(runtime, methods, check_axioms):
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         generate(runtime, work)
-        paths = os.pathsep.join([tmp, str(FLAT / ".lake/build/lib/lean"), deps])
+        # check-proofs.py builds the verifier and the nested call semantics first.
+        projects = [FLAT, FLAT.parent / "joint", FLAT.parent / "lsf-evm"]
+        paths = os.pathsep.join([tmp, *(str(p / ".lake/build/lib/lean") for p in projects), deps])
         env = dict(os.environ, LEAN_PATH=paths, ELAN_TOOLCHAIN=(OWNER / "lean-toolchain").read_text().strip())
         check_files(work, runtime, methods, env, check_axioms)

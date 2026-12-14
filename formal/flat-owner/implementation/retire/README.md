@@ -6,7 +6,7 @@ The storage proof does **not** establish that only an authorized manager can tri
 
 ## From the actual runtime to two storage words
 
-[Run the implementation check](../README.md#run-locally). It binds the Solidity method `retireGroup(uint128,uint64,bytes,uint128)` to selector `0xeb616328`, checks the exact deployed code, compiles the modules here and audits 29 conclusions.
+[Run the implementation check](../README.md#run-locally). It binds the Solidity method `retireGroup(uint128,uint64,bytes,uint128)` to selector `0xeb616328`, checks the exact deployed code, compiles the modules here and audits 46 retirement and helper conclusions.
 
 [Retire.lean](Retire.lean) proves `retire_effect` for a successful execution starting at PC 0 of the pinned runtime with a fresh stack and memory on a covered fork. The signer and survivor fit in 128 bits, the target group fits in 64 bits, and the issuer belongs to a different group. For the executing account, let `era` be the low 64 bits of slot 0. Compute `slot` as follows, with each argument encoded as a 32-byte big-endian word.
 
@@ -98,6 +98,26 @@ The compiled code reads the stamp again using the signer's row, so a stale row c
 
 The EVM call evidence includes a successful child execution and exactly one 32-byte word equal to one. The target address alone does not establish which code implements the cryptography. The EVM model allows delegated code resolution. The profile and adapter laws below still matter.
 
+## Which code was checked
+
+[Presence](PresenceCheck.lean) follows EXTCODESIZE and EXTCODEHASH. Success requires nonempty adapter code of the expected hash. The dependency address and expected hash must both be zero, or the address must be nonzero with nonempty code of its expected hash. [Profile](PresenceProfile.lean) connects these tests to the profile in storage. [Environment](PresenceEnvironment.lean) derives the model presence law from registration and the model’s digest and observation functions.
+
+[Verifier code](PresenceVerifier.lean) proves the same runtime checks at the actual call site. A stored code hash does not identify the executed code under delegation. With delegation excluded, `verifier_direct` gives the child message with the adapter’s stored bytes.
+
+## Which keys may manage
+
+[Enrollment](Enrollment.lean) proves every reachable model state has only globally scoped, reusable managers, including after reset. The bridge uses a model history from an initial plan. Establishing that the deployed history corresponds to that run remains a separate proof.
+
+[Validation](EnrollmentValid.lean) follows the compiled `_valid` helper given its entry stack and allocation space. It checks the active profile, nonzero material and rights range. A one-time profile requires height 1 through 64, transaction rights alone and nonzero scope. A reusable key requires zero height and start. Management and recovery require zero scope. [Credential](EnrollmentCredential.lean) transfers these policy facts to a decoded row when scope, height and rights match. The [path proof](../operations/README.md) places validation before the eleven-write edit path. It still leaves the key arguments and written fields open.
+
+## What the reusable verifier proves
+
+[Adapter input](AdapterForward.lean) derives the dependency and packed key, digest and unpadded proof from the canonical ABI. [Adapter execution](AdapterRun.lean) isolates one forwarding obligation. A true outer reply on that input must imply a successful STATICCALL to that dependency with those packed bytes. The nested reply may be arbitrary in this premise.
+
+[Verifier execution](AdapterLsf.lean) applies the existing leanSphincs-f runtime proof. With exact code identities, ordinary direct dispatch and the forwarding obligation, Lean derives the nested return word one, the 4,660-byte signature length and acceptance by the reference verifier. Interpreting the model verifier as that algorithm for the key and statement gives `AdapterSound`. This is a result about verifier acceptance. It makes no claim about unforgeability or device custody.
+
+The pinned Blanc lift lacks a stack transfer for MCOPY at PC `0x02b2` of the 738-byte Solidity adapter. The current proof therefore leaves `ForwardsPacked` open. The adapter and release pins remain unchanged.
+
 ## Connecting the checks to the model
 
 [Bridge](RetireBridge.lean) derives `Authorized` and the successful model step under the interpretation laws below. It uses the decoded proof bytes as the model signature. [Authority](RetireAuthority.lean) derives both manager predicates and the survivor's different group. In particular, if the survivor were in the target group, the new epoch and the historical tag bound would make that row inactive. This contradicts the management bit derived from the returned row.
@@ -107,9 +127,9 @@ The EVM call evidence includes a successful child execution and exactly one 32-b
 | Remaining obligation | What still needs proof |
 |---|---|
 | `TargetEpoch` | Establish that the target's stored pre-state epoch agrees with the model, even when no target row is live. |
-| `ProfileLaw` | Connect profile presence to the model's observations of adapter code and dependencies. |
-| `Canonical` | Show initialization and installation preserve the invariant that every manager is unrestricted and reusable. The manager helper itself checks the management bit and active profile. |
-| `AdapterSound` | Show that a positive answer from the pinned adapter on a canonical input implies the modeled verification result for that signature. The execution proof establishes which bytes came back. It cannot establish cryptographic validity by inspecting a return word. |
+| `ProfileEnvironment` | Establish the registered descriptor hash at the observed ID and interpret the model digest and observations using the stored profile and code. |
+| Model history | Connect construction, installation and the other compiled transitions to a reachable model state. This supplies canonical manager rows. |
+| `AdapterSound` | For leanSphincs-f, prove forwarding on the actual adapter, supply byte identities and dispatch conditions and interpret the model verifier. Other profiles need their own argument. |
 | `Rep` and `Lookup` | Supply pre-state representation, lookup coverage, local slot separation, historical bounds, zero digest for a cleared group and stable commitments for untouched rows. |
 
 ## Exercising the proof boundary
