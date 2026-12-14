@@ -1,0 +1,55 @@
+import FlatV.EditPack
+
+namespace Blanc.Lift.FlatSafeOwner.Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
+set_option autoImplicit false
+set_option maxHeartbeats 2400000
+variable {s : Sevm} {b d : Devm} {M : Mem} {off ptr k G : Nat} {S : List B256}
+
+def RowPrefix (s : Sevm) (b : Devm) (k off : Nat) :=
+  sto b s.currentTarget k = keyWord s off 0 ∧ sto b s.currentTarget (k+1) = keyWord s off 32
+
+def Step (src dst : SFunc) (offset i n : Nat) : Prop :=
+  ∀ {s : Sevm} {b d : Devm} {M : Mem} {off ptr k G : Nat} {S : List B256},
+    ShanghaiOnwards s.benvStat.fork → ptr+192 < 2^256 → KeyAt s M ptr off →
+    mword M (ptr+offset) = Nat.toB256 (keyWord s off offset) →
+    keyWord s off offset < 2^n → RowPrefix s b k off →
+    SFunc.RunCut prog s [] (St b (Nat.toB256 k :: Nat.toB256 ptr :: S) M G) src (.done (.returned d)) →
+    ∃ c m gas, RowPrefix s c k off ∧
+      sto c s.currentTarget (k+2) = put i n (sto b s.currentTarget (k+2)) (keyWord s off offset) ∧
+      KeyAt s m ptr off ∧
+      SFunc.RunCut prog s [] (St c (Nat.toB256 k :: Nat.toB256 ptr :: S) m gas) dst (.done (.returned d))
+
+private theorem update {i n v : Nat} (pre : RowPrefix s b k off) (hv : v < 2^n) (h : i+n ≤ 256) :
+    let c := afterSstore s (afterSload s b (Nat.toB256 (2+k))) (Nat.toB256 (2+k))
+      (Nat.toB256 (put i n (sto b s.currentTarget (2+k)) v))
+    RowPrefix s c k off ∧ sto c s.currentTarget (k+2) = put i n (sto b s.currentTarget (k+2)) v := by
+  dsimp only
+  have ne : k % 2^256 ≠ (k+2) % 2^256 := by omega
+  have other : (k+1) % 2^256 ≠ (k+2) % 2^256 := by omega
+  simp only [RowPrefix,Nat.add_comm 2 k,sto_afterSstore,sto_afterSload,
+    ite_eq_right ne,ite_eq_right other,↓reduceIte,Nat.mod_eq_of_lt (put_lt (sto_lt ..) hv h)]
+  exact ⟨pre,trivial⟩
+
+private theorem readKey (key : KeyAt s M ptr off) (pos : Nat) :
+    KeyAt s (M.read pos 32).2 ptr off :=
+  ⟨key.id,key.material,key.account,key.first,key.depth,key.mask⟩
+
+local macro "storeField " i:num n:num m:num shift:num : tactic =>
+  `(tactic| (
+    intro s b d M off ptr k G S fork bound key value fits pre path
+    walk 26 at path
+    onorm at path
+    unfold mword at value
+    rw [value] at path
+    rw [insert (m := $m) (shift := $shift) (i := $i) (n := $n) (sto_lt ..) fits
+        (by decide) (by decide) (by decide +kernel) (by decide +kernel)] at path
+    have changed := update (i := $i) pre fits (by decide)
+    exact ⟨_,_,_,changed.1,changed.2,readKey key _,path⟩))
+
+theorem scope_step : Step scopeWrite startWrite 64 0 160 := by storeField 0 160 1461501637330902918203684832716283019655932542975 0
+theorem start_step : Step startWrite heightWrite 96 160 64 := by storeField 160 64 18446744073709551615 20
+theorem height_step : Step heightWrite rightsWrite 128 224 8 := by storeField 224 8 255 28
+theorem rights_step : Step rightsWrite metadata 160 232 8 := by storeField 232 8 255 29
+
+end Blanc.Lift.FlatSafeOwner.Edit

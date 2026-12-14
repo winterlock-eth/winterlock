@@ -9,7 +9,7 @@ theorem and128 (n : Nat) : n &&& 340282366920938463463374607431768211455 = n % 2
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-private theorem arg128 {off : Nat}
+theorem arg128 {off : Nat}
     (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_286f_c114 (.returned d)) :
     ∃ g, d = St b (Nat.toB256 (cdw s (off % 2^256)) :: S) M g ∧ cdw s (off % 2^256) < 2^128 := by
   have p := run.cut
@@ -25,7 +25,7 @@ private theorem arg128 {off : Nat}
   cases eq
   exact ⟨g,rfl,by simp only [Nat.reducePow]; omega⟩
 
-private theorem arg64 {off : Nat}
+theorem arg64 {off : Nat}
     (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_2c6e_c115 (.returned d)) :
     ∃ g, d = St b (Nat.toB256 (cdw s (off % 2^256)) :: S) M g ∧ cdw s (off % 2^256) < 2^64 := by
   have p := run.cut

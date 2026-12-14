@@ -8,7 +8,7 @@ set_option maxHeartbeats 4000000
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-private theorem arg8 {off : Nat}
+theorem arg8 {off : Nat}
     (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_2a9f_c133 (.returned d)) :
     ∃ g, d = St b (Nat.toB256 (cdw s (off % 2^256)) :: S) M g ∧ cdw s (off % 2^256) < 2^8 := by
   have p := run.cut
@@ -23,22 +23,7 @@ private theorem arg8 {off : Nat}
   cases eq
   exact ⟨g,rfl,by simp only [Nat.reducePow]; omega⟩
 
-private theorem arg64 {off : Nat}
-    (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_2c6e_c115 (.returned d)) :
-    ∃ g, d = St b (Nat.toB256 (cdw s (off % 2^256)) :: S) M g ∧ cdw s (off % 2^256) < 2^64 := by
-  have p := run.cut
-  ow at p
-  obrto p with h
-  · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
-  ow at p
-  obtain ⟨g,eq⟩ := ric_ret p
-  have bound := cdw_lt s (off % 2^256)
-  simp only [Nat.reducePow] at bound
-  onorm at h eq
-  cases eq
-  exact ⟨g,rfl,by simp only [Nat.reducePow]; omega⟩
-
-private theorem arg160 {x : Nat}
+theorem arg160 {x : Nat}
     (run : SFunc.Run prog s (St b (Nat.toB256 x :: tag :: S) M G) t_2a7e_c132 (.returned d))
     (bound : x < 2^256) : ∃ g, d = St b S M g ∧ x < 2^160 := by
   have p := run.cut

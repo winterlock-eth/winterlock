@@ -108,7 +108,7 @@ The EVM call evidence includes a successful child execution and exactly one 32-b
 
 [Enrollment](Enrollment.lean) proves every reachable model state has only globally scoped, reusable managers, including after reset. The bridge uses a model history from an initial plan. Establishing that the deployed history corresponds to that run remains a separate proof.
 
-[Validation](EnrollmentValid.lean) follows the compiled `_valid` helper given its entry stack and allocation space. It checks the active profile, nonzero material and rights range. A one-time profile requires height 1 through 64, transaction rights alone and nonzero scope. A reusable key requires zero height and start. Management and recovery require zero scope. [Credential](EnrollmentCredential.lean) transfers these policy facts to a decoded row when scope, height and rights match. The [path proof](../operations/README.md) places validation before the eleven-write edit path. It still leaves the key arguments and written fields open.
+[Validation](EnrollmentValid.lean) follows the compiled `_valid` helper given its entry stack and allocation space. It checks the active profile, nonzero material and rights range. A one-time profile requires height 1 through 64, transaction rights alone and nonzero scope. A reusable key requires zero height and start. Management and recovery require zero scope. [Credential](EnrollmentCredential.lean) transfers these policy facts to a decoded row when scope, height and rights match. The [path proof](../operations/README.md) places validation before the eleven-write edit path. The [edit proof](../edit/README.md) follows the shared calldata offset and proves the six written fields given two allocator bounds.
 
 ## What the reusable verifier proves
 

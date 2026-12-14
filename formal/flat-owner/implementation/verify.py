@@ -47,6 +47,10 @@ PACKED_RESULTS = ["decoded", "packed_input", "called", "cert_check", "forwards"]
 LSF_RESULTS = ["lsf_of_answer", "adapter_lsf_verify", "adapter_lsf_sound", "retirement_lsf"]
 OPERATIONS = ("Routes", "Trail", "Select", "Guards")
 OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks"]
+EDIT = ("EditDefs", "EditCalls", "EditFront", "EditReach", "EditCopy", "EditFact", "EditEnc",
+        "EditAdvance", "EditRegister", "EditRelay", "EditPack", "EditFields", "EditMetadata",
+        "EditKey", "EditLocate", "EditTransfer", "EditProof")
+EDIT_RESULTS = ["Edit.edit_path", "Edit.copy", "Edit.install", "Edit.Evidence.stored", "Edit.Evidence.credential"]
 MUTATORS = (
     "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,bytes,uint128)",
     "edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)",
@@ -97,6 +101,8 @@ def generate(runtime, adapter, work):
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
     for name in OPERATIONS:
         shutil.copyfile(HERE / "operations" / f"{name}.lean", src / f"{name}.lean")
+    for name in EDIT:
+        shutil.copyfile(HERE / "edit" / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
     for name in (*RETIRE, *PACKED, "AdapterLsf"):
         shutil.copyfile(HERE / "retire" / f"{name}.lean", src / f"{name}.lean")
@@ -133,7 +139,9 @@ def check_files(work, runtime, adapter, methods, env, check_axioms):
     check_retirement(compile_module, methods, check_axioms)
     check_adapter(compile_module, work, adapter, check_axioms)
     verify_operations("".join(compile_module(name) for name in OPERATIONS), methods, check_axioms)
-    print(f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
+    verify_edit("".join(compile_module(name) for name in EDIT), methods, check_axioms)
+    print(f"Checked {len(EDIT_RESULTS)} edit results. "
+          f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
           f"Checked {len(RETIRE_RESULTS)} retirement and helper results and {len(OPERATION_RESULTS)} path results. "
           f"Checked {len(PACKED_RESULTS) + len(LSF_RESULTS)} adapter and verifier results. "
           f"All {len(adapter)} adapter bytes match. Full state refinement remains open.")
@@ -170,6 +178,12 @@ def verify_operations(output, methods, check_axioms):
     if not all(name in methods for name in MUTATORS) or json.loads(" ".join(lines)) != [
             int(methods[name], 16) for name in MUTATORS]:
         raise SystemExit("The proved mutating selectors differ from the compiled methods.")
+
+
+def verify_edit(output, methods, check_axioms):
+    lines = check_axioms(output, NAMESPACE, EDIT_RESULTS)
+    if MUTATORS[1] not in methods or lines != [str(int(methods[MUTATORS[1]], 16))]:
+        raise SystemExit("The proved edit selector differs from the compiled method.")
 
 
 def verify_dispatch(output, selectors, check_axioms):

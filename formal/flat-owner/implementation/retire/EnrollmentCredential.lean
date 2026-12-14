@@ -1,10 +1,9 @@
 import FlatV.EnrollmentValid
 import FlatV.Enrollment
 
-/-! Interpretation of the enrollment checks under the storage codec. The three
-policy fields below are an explicit obligation for a future row-write proof.
-Neither the profile identifier nor the material is assumed to match here,
-so this result does not authenticate a particular key. -/
+/-! Interpretation of the enrollment checks under the storage codec. The edit proof
+supplies all three field equalities from the actual row writer. This helper
+alone does not identify a particular key. -/
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
 set_option autoImplicit false

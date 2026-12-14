@@ -95,6 +95,36 @@ contract FlatRetireTest is Test {
         vm.store(address(member), tags, bytes32(uint256(r.era) | uint256(r.epoch) << 64 | uint256(0xface) << 128));
     }
 
+    // Check both edit branches on the pinned proxy and implementation. Leave
+    // nonzero padding above the packed fields and replace an existing key twice.
+    function testFuzz_editStoredKey(uint128 target, address scope, uint64 start, uint8 depth, bytes32 material) public {
+        vm.assume(target != 0 && scope != address(0) && material != 0);
+        Profile memory tree = profile;
+        tree.oneTime = true;
+        member.configure(0, tree, true, sig("manager", member.configureDigest(0, tree.id(), true)), 0);
+        install(target);
+        bytes32 slot = keccak256(abi.encode(target, uint256(3)));
+        bytes32 options = following(following(slot));
+        vm.store(address(member), options, vm.load(address(member), options) | bytes32(uint256(0xabcd) << 240));
+
+        FlatOwner.Key memory next = FlatOwner.Key(tree.id(), material, scope, start, uint8(1 + depth % 64), 8);
+        editAndCheck(target, slot, next);
+        editAndCheck(target, slot, FlatOwner.Key(profile.id(), "replacement", address(0), 0, 0, 16));
+    }
+
+    function editAndCheck(uint128 target, bytes32 slot, FlatOwner.Key memory k) private {
+        bytes memory grant = sig("manager", member.editDigest(0, target, k, false));
+        bytes memory possession;
+        if (k.height == 0) possession = sig(k.material, member.editDigest(0, target, k, true));
+        member.edit(0, target, k, grant, possession, 0);
+        assertEq(vm.load(address(member), slot), k.profile);
+        assertEq(vm.load(address(member), following(slot)), k.material);
+        uint256 packed = uint160(k.scope) | uint256(k.start) << 160 | uint256(k.height) << 224 | uint256(k.rights)
+            << 232 | uint256(0xabcd) << 240;
+        assertEq(vm.load(address(member), following(following(slot))), bytes32(packed));
+        assertEq(abi.encode(member.rowAt(target).key), abi.encode(k));
+    }
+
     // Build the three fixed-length preimages without reading rowAt, head or planHash.
     function rawDigest(uint128 signer, uint64 group, uint64 epoch, bytes32 plan, bytes32 stamp)
         private
