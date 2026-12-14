@@ -33,6 +33,7 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   const home = server.resolvedUrls.local[0]
   const setups = []
+  const payments = []
   if (paid) {
     // All wallet access to Anvil must work with a read-only RPC. The relayer
     // signs and submits from separate accounts outside this browser context.
@@ -48,6 +49,15 @@ try {
         }
       }
       await route.continue()
+    })
+    await page.route(VITE_FLAT_RELAYER + '/transactions', async route => {
+      const response = await route.fetch()
+      const answer = await response.json()
+      assert.equal(response.status(), 200, answer.error)
+      payments.push(answer)
+      if (payments.length === 1) {
+        await route.fulfill({ response, status: 503, json: { error: 'Lost payment response' } })
+      } else await route.fulfill({ response })
     })
     await page.route(VITE_FLAT_RELAYER + '/flat/setup', async route => {
       const response = await route.fetch()
@@ -94,7 +104,7 @@ try {
   }
   if (paid) await checkSetup(0, parseEther('1'))
   const recipient = '0x0000000000000000000000000000000000001234'
-  async function pay(amount) {
+  async function pay(amount, index) {
     const balance = address => client.getBalance({ address, blockTag: 'latest' })
     const before = await balance(safe)
     const recipientBefore = await balance(recipient)
@@ -111,12 +121,19 @@ try {
       assert.ok(BigInt(q.total) > 0n)
       await by('flat-relayer').waitFor()
     }
-    const submission = paid && page.waitForResponse(VITE_FLAT_RELAYER + '/transactions')
     await by('flat-send').click()
+    if (paid && index === 0) {
+      await by('flat-pending').waitFor()
+      await reopen()
+      assert.equal(await by('flat-pending-hash').getAttribute('data-value'), payments[0].id)
+      assert.equal(await by('flat-review').count(), 0)
+      await by('flat-resume').click()
+    }
     await by('flat-done').waitFor()
     let fee = 0n
     if (paid) {
-      const tx = await (await submission).json()
+      assert.equal(payments.length, index + 1)
+      const tx = payments[index]
       const hash = await by('flat-tx').getAttribute('data-value')
       const receipt = await client.getTransactionReceipt({ hash })
       assert.equal(getAddress(receipt.from), FLAT_TEST_SENDER)
@@ -153,7 +170,7 @@ try {
     await page.getByText('The relayer changed the payment or misreported the refund.').waitFor()
     assert.equal(await by('flat-send').count(), 0)
   }
-  const remaining = await pay('0.2')
+  const remaining = await pay('0.2', 0)
   if (paid) await reopen()
   else {
     await page.reload()
@@ -181,7 +198,7 @@ try {
   await by('flat-message').fill('Hello from Anvil')
   await by('flat-sign').click()
   await by('flat-verified').waitFor()
-  await pay('0.05')
+  await pay('0.05', 1)
   if (!paid) {
     await page.evaluate(async () => {
       const { checkD6 } = await import('/test/flat-d6.browser.ts')

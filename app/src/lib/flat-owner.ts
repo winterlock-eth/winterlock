@@ -3,16 +3,16 @@
 import {
   type Address, type Hex, type TransactionReceipt, bytesToHex, concatHex, createWalletClient,
   encodeAbiParameters, encodeFunctionData, getAddress, getContractAddress, hexToBytes,
-  http, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
+  http, keccak256, parseAbi, parseAbiItem, parseAbiParameters, parseEventLogs, publicActions, toHex,
   zeroAddress, zeroHash,
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
-import { setting, writeStrict } from './db'
+import { get, remove, setting, writeStrict } from './db'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
-import { type FlatQuote, deliverFlat, flatRelayUrl, sponsorFlat, withFlatRefund } from './flat-relay'
+import { type FlatQuote, type RelayIdentity, deliverFlat, flatRelayUrl, flatTxJson, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, recordStatelessThen } from './keylog'
-import { assertUnlocked, keyOf } from './sealed'
-import { MULTISEND, SAFE_ABI, type SafeTx, contractSignature, encodeForCore, execCalldata, mostPaid } from './safe'
+import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
+import { MULTISEND, SAFE_ABI, type SafeTx, contractSignature, encodeForCore, execCalldata, fromService, mostPaid } from './safe'
 import { SAFE_141, creationAddress, initializer, soloCreation } from './solo'
 
 const OWNER_ABI = parseAbi([
@@ -37,6 +37,7 @@ const MESSAGE_ABI = parseAbi(['function isValidSignature(bytes32 hash, bytes sig
 const profile = manifest.profiles.leanSphincsF.id as Hex
 const deployer = getAddress(manifest.deployer)
 const SETTING = 'flat-owner.v1'
+const PAYMENT = 'flat-payment.v1'
 const DEVICE = 1n << 64n // First row of a group independent of the manager
 const RIGHTS = 8 | 16
 
@@ -230,6 +231,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   step('Checking the local deployment')
   const { owner, safe, creation, data } = await addresses(local, initial.manager)
   const replacing = !!(reviewed || initial.pending)
+  if (replacing) await requireNoPayment(db)
   const { relayer } = local
   if (relayer !== flatRelayUrl()) throw new Error('The configured relayer changed.')
   const [ownerCode, safeCode] = await Promise.all([client.getCode({ address: owner }), client.getCode({ address: safe })])
@@ -364,10 +366,43 @@ export async function flatMessage(env: Env, local: Local, hash: Hex) {
   return signature
 }
 
-/** Use the exact reviewed nonce. Simulate execTransaction including the Guard
- * and the Safe's nonce increment before handing the bytes to the gas payer. */
+interface PendingPayment extends RelayIdentity {
+  safeTx: ReturnType<typeof flatTxJson>
+  signatures: Hex
+  block: string
+}
+
+async function requireNoPayment(db: IDBDatabase) {
+  if (await get(db, 'settings', PAYMENT)) throw new Error('Check the pending payment first.')
+}
+
+async function pendingPayment(db: IDBDatabase, local: Local) {
+  assertUnlocked(db)
+  if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+  const raw = await get<{ key: string; sealed?: Sealed; value?: PendingPayment }>(db, 'settings', PAYMENT)
+  if (!raw) return
+  if (!raw.sealed || 'value' in raw) throw new Error('Invalid pending payment seal.')
+  const { value } = await openRecord(db, 'settings', raw)
+  if (!value || value.chain !== local.chain) throw new Error('The saved payment belongs to a different chain.')
+  return value
+}
+
+export async function readPendingFlat(env: Env, local: Local) {
+  const saved = await pendingPayment(env.db, local)
+  if (!saved) return
+  const tx = fromService(saved.safeTx)
+  return { to: tx.to, value: tx.value, nonce: tx.nonce, hash: saved.hash, total: mostPaid(tx) }
+}
+
+/** Enrollment, replacement, payment and recovery share this profile's lock.
+ * A second tab cannot replace an outstanding signature or its registration. */
 export async function flatPayment(env: Env, local: Local, intent: SafeTx, step = stepNone, quote?: FlatQuote): Promise<TransactionReceipt> {
-  const { client, account, chain } = local
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => submitPayment(env, local, intent, step, quote))
+}
+
+async function submitPayment(env: Env, local: Local, intent: SafeTx, step: typeof stepNone, quote?: FlatQuote) {
+  await requireNoPayment(env.db)
+  const { client, chain } = local
   const k = await stored(env.db)
   const { state: { owner, safe, nonce, balance, registration }, ctx } = await signingState(local, k)
   if (nonce !== intent.nonce) throw new Error('The Safe nonce changed. Review the payment again.')
@@ -375,7 +410,7 @@ export async function flatPayment(env: Env, local: Local, intent: SafeTx, step =
   if (to === zeroAddress || to === owner || to === safe || intent.operation || intent.data !== '0x' || intent.value <= 0n ||
       intent.safeTxGas || intent.baseGas || intent.gasPrice || intent.gasToken !== zeroAddress || intent.refundReceiver !== zeroAddress)
     throw new Error('Only a direct local ETH payment with optional relayer terms is supported.')
-  if (flatRelayUrl() !== quote?.url || (quote && (quote.chain !== chain || quote.safe !== safe || quote.registration !== registration)))
+  if (local.relayer !== quote?.url || flatRelayUrl() !== quote?.url || (quote && (quote.chain !== chain || quote.safe !== safe || quote.registration !== registration)))
     throw new Error('The relayer or wallet changed. Review the payment again.')
   const tx = quote ? withFlatRefund(intent, quote) : intent
   if (quote && mostPaid(tx) !== quote.total) throw new Error('The reviewed refund changed.')
@@ -393,25 +428,80 @@ export async function flatPayment(env: Env, local: Local, intent: SafeTx, step =
   const signatures = contractSignature(owner, envelope)
   const data = execCalldata(tx, signatures)
   step('Simulating the complete Safe transaction')
-  const result = await client.call({ to: safe, data, account, gasPrice: quote ? await client.getGasPrice() : undefined })
-  if (result.data !== toHex(1, { size: 32 })) throw new Error('Safe simulation failed.')
-  let receipt: TransactionReceipt
-  let payment = 0n
-  if (quote) {
-    step('Sending the signed transaction through the local relayer')
-    const included = await deliverFlat(quote, tx, signatures)
-    payment = included.payment
-    step('Checking the relayer receipt on Anvil')
-    const sent = await client.getTransaction({ hash: included.hash })
-    receipt = await client.getTransactionReceipt({ hash: included.hash })
-    if (receipt.status !== 'success' || receipt.transactionHash !== included.hash || sent.to?.toLowerCase() !== safe.toLowerCase() ||
-        sent.value !== 0n || sent.input !== data) throw new Error('The relayer transaction does not match the signed payment.')
-  } else {
+  await simulatePayment(local, safe, data)
+  if (!quote) {
     step('Sending the simulated transaction')
-    receipt = await local.send(safe, data)
+    const receipt = await local.send(safe, data)
+    checkSuccess(receipt, safe, hash, 0n)
+    return receipt
   }
+  // The sealed copy is durable before *any* hand-in. Read it back before
+  // sending so the first POST and every recovery use identical signed bytes.
+  const value: PendingPayment = {
+    url: quote.url, chain, safe, hash, registration, signatures,
+    safeTx: flatTxJson(tx), block: String(await client.getBlockNumber()),
+  }
+  await writeStrict(env.db, 'settings', [{ key: PAYMENT, value }], 'add')
+  return finishPayment(env, local, step, false)
+}
+
+async function simulatePayment(local: Local, safe: Address, data: Hex) {
+  const { client, account, relayer } = local
+  const result = await client.call({ to: safe, data, account, gasPrice: relayer ? await client.getGasPrice() : undefined })
+  if (result.data !== toHex(1, { size: 32 })) throw new Error('Safe simulation failed.')
+}
+
+function checkSuccess(receipt: TransactionReceipt, safe: Address, hash: Hex, payment: bigint) {
   const success = parseEventLogs({ abi: SAFE_ABI, eventName: 'ExecutionSuccess', logs: receipt.logs })
   if (!success.some(log => getAddress(log.address) === safe && log.args.txHash === hash && log.args.payment === payment))
     throw new Error('No matching Safe payment receipt.')
+}
+
+/** No key signs during recovery. If status disappeared after execution, the
+ * indexed event identifies the transaction, checked in full below. */
+export async function resumeFlatPayment(env: Env, local: Local, step = stepNone): Promise<TransactionReceipt> {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => finishPayment(env, local, step, true))
+}
+
+async function finishPayment(env: Env, local: Local, step: typeof stepNone, resume: boolean) {
+  const saved = await pendingPayment(env.db, local)
+  if (!saved) throw new Error('No pending payment.')
+  const { safe, hash, signatures } = saved
+  const { client } = local
+  if (saved.url !== local.relayer || await client.getChainId() !== saved.chain) throw new Error('The relayer or chain changed.')
+  const tx = fromService(saved.safeTx)
+  const data = execCalldata(tx, signatures)
+  const recover = async (missing: boolean) => {
+    const state = await readFlat(env, local)
+    if (state.safe !== safe) throw new Error('The pending payment belongs to another Safe.')
+    if (state.nonce > tx.nonce) {
+      const fromBlock = BigInt(saved.block)
+      const toBlock = await client.getBlockNumber()
+      if (fromBlock <= toBlock && toBlock - fromBlock < 1024n) {
+        const logs = await client.getLogs({
+          address: safe, event: parseAbiItem('event ExecutionSuccess(bytes32 indexed txHash, uint256 payment)'),
+          args: { txHash: hash }, fromBlock, toBlock, strict: true,
+        })
+        if (logs.length === 1) return { hash: logs[0].transactionHash, payment: logs[0].args.payment }
+      }
+      throw new Error('The Safe nonce advanced without a matching recent receipt. The payment remains pending.')
+    }
+    if (!missing) return
+    if (state.nonce !== tx.nonce || state.registration !== saved.registration || tx.value + mostPaid(tx) > state.balance)
+      throw new Error('The Safe or registration changed. The payment remains pending.')
+    step('Simulating the saved payment before resubmission')
+    await simulatePayment(local, safe, data)
+    assertUnlocked(env.db)
+  }
+
+  step(resume ? 'Checking the saved payment' : 'Sending the signed transaction through the local relayer')
+  const included = await deliverFlat(saved, tx, signatures, resume ? recover : undefined)
+  step('Checking the relayer receipt on Anvil')
+  const sent = await client.getTransaction({ hash: included.hash })
+  const receipt = await client.getTransactionReceipt({ hash: included.hash })
+  if (receipt.status !== 'success' || receipt.transactionHash !== included.hash || sent.to?.toLowerCase() !== safe.toLowerCase() ||
+      sent.value !== 0n || sent.input !== data) throw new Error('The relayer transaction does not match the signed payment.')
+  checkSuccess(receipt, safe, hash, included.payment)
+  await remove(env.db, 'settings', PAYMENT)
   return receipt
 }

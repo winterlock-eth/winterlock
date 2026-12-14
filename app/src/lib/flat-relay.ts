@@ -13,13 +13,17 @@ export function flatRelayUrl(config: string | undefined = import.meta.env.VITE_F
   return u.origin
 }
 
+class RelayError extends Error {
+  constructor(readonly status: number, message: string) { super(message) }
+}
+
 async function request<T>(url: string, path: string, body?: unknown, timeout = 15_000): Promise<T> {
   const response = await fetch(url + path, {
     redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(timeout),
     ...body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
   })
   const json = await response.json()
-  if (!response.ok) throw new Error(`The local relayer refused the request. ${json.error ?? response.status}`)
+  if (!response.ok) throw new RelayError(response.status, `The local relayer refused the request. ${json.error ?? response.status}`)
   return json
 }
 
@@ -54,12 +58,12 @@ function uint(n: string) {
   return BigInt(n)
 }
 
-function asJson(tx: SafeTx): SafeTxJson {
+export function flatTxJson(tx: SafeTx): SafeTxJson {
   return { ...toService(tx), nonce: tx.nonce.toString() }
 }
 
 function matches(tx: SafeTx, actual: SafeTxJson) {
-  const expected = asJson(tx)
+  const expected = flatTxJson(tx)
   return (Object.keys(expected) as (keyof SafeTxJson)[]).every(k => actual[k] === expected[k])
 }
 
@@ -109,12 +113,30 @@ export async function quoteFlat(chain: number, wallet: FlatAccount, tx: SafeTx):
   return quote
 }
 
-export async function deliverFlat(quote: FlatQuote, tx: SafeTx, signatures: Hex) {
+export type RelayIdentity = Pick<FlatQuote, 'url' | 'chain' | 'safe' | 'hash' | 'registration'>
+type Included = { hash: Hex; payment: bigint }
+
+/** On recovery look up the exact SafeTx first. The caller can find an
+ * already mined transaction, or authorize resubmission on a confirmed 404. */
+export async function deliverFlat(quote: RelayIdentity, tx: SafeTx, signatures: Hex,
+  recover?: (missing: boolean) => Promise<Included | undefined>) {
   const { safe, chain: chainId, hash, url } = quote
   if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
-  const safeTx = asJson(tx)
+  const safeTx = flatTxJson(tx)
   const deadline = Date.now() + 60_000
-  let rec = await request<RelayedView>(url, '/transactions', { chainId, safe, safeTx, signatures })
+  const send = () => request<RelayedView>(url, '/transactions', { chainId, safe, safeTx, signatures })
+  let rec: RelayedView
+  if (recover) {
+    try {
+      rec = await request<RelayedView>(url, `/transactions/${hash}`)
+    } catch (error) {
+      const missing = error instanceof RelayError && error.status === 404
+      const found = await recover(missing)
+      if (found) return found
+      if (!missing) throw error
+      rec = await send()
+    }
+  } else rec = await send()
   while (true) {
     if (rec.id !== hash || rec.chainId !== chainId || rec.safe !== safe || rec.nonce !== safeTx.nonce ||
         rec.currency !== 'ETH' || !matches(tx, rec.safeTx)) throw new Error('Relayer status does not match the signed payment.')

@@ -7,7 +7,8 @@
 //   device    an AdminOwner record's `seed` (this browser's device key, which its key trees derive
 //             from too) and `adminSeed` (the 12 words' seed, while the admin key is in this browser)
 //   trees     each key tree's `salt`: with the seed it gives the tree's one-time keys
-//   settings  'flat-tree.v1:' + material for each local D6 salt and authenticated log digest,
+//   settings  'flat-payment.v1' for the signed transaction awaiting a verified receipt,
+//             'flat-tree.v1:' + material for each local D6 salt and authenticated log digest,
 //             'adminSetup' for a setup in progress and 'flat-owner.v1' for both local test keys
 // A sealed record keeps its other fields as they were and its secrets in `sealed`: AES-GCM under the
 // main key, a fresh 12-byte IV each time, with the record's place (store and key) as associated
@@ -109,7 +110,10 @@ export function secretFields(store: string, rec: any): string[] {
   if (!rec || typeof rec !== 'object') return []
   if (store === 'device') return rec.kind === 'admin' ? ['seed', 'adminSeed'] : []
   if (store === 'trees') return ['salt']
-  if (store === 'settings') return SEALED_SETTINGS.includes(rec.key) || (typeof rec.key === 'string' && rec.key.startsWith(FLAT_TREE_PREFIX)) ? ['value'] : []
+  if (store === 'settings') {
+    const local = rec.key === 'flat-payment.v1' || (typeof rec.key === 'string' && rec.key.startsWith(FLAT_TREE_PREFIX))
+    return local || SEALED_SETTINGS.includes(rec.key) ? ['value'] : []
+  }
   return []
 }
 
