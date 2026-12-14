@@ -35,6 +35,9 @@ function zero(b: Uint8Array | undefined) {
 
 type FlatKey = { seed: Uint8Array; keptLeaves: Uint8Array; publicKey: Uint8Array }
 type FlatOperation = { ctx: Uint8Array; op: number; body: Uint8Array }
+type FlatSeed = { seed: Uint8Array; issuerCtx: Uint8Array; salt: Uint8Array }
+type FlatTree = { safe: Uint8Array; start: number }
+type FlatPayment = FlatTree & { ctx: Uint8Array; cache: Uint8Array; tx: Uint8Array; uses: Uint8Array }
 type FlatVote = { ctx: Uint8Array; safe: Uint8Array; message: boolean; payload: Uint8Array }
 
 export function deviceOps(w: typeof Wasm): Record<string, Op> {
@@ -87,6 +90,20 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
     },
     flatSignVote(a: FlatVote & FlatKey & { records: Uint8Array }) {
       return deviceKey(a.seed, a.keptLeaves, a.publicKey).flat_sign_vote(a.ctx, a.safe, a.message, a.payload, a.records)
+    },
+
+    flatBuildTree(a: FlatSeed & FlatTree & { row: Uint8Array; height: number }, progress) {
+      const b = w.TreeBuilder.flat(a.seed, a.issuerCtx, a.row, a.safe, BigInt(a.start), a.salt, a.height)
+      build(b, progress)
+      const cache = b.finish()
+      return { cache, root: w.tree_root(cache), material: w.flat_tree_material(cache) }
+    },
+    flatTreeUse(a: FlatPayment) {
+      const r = w.flat_tree_use(a.ctx, a.safe, BigInt(a.start), a.cache, a.tx, a.uses)
+      return { already: r[0] === 1, keyIndex: u64(r, 1), digest: r.slice(9) }
+    },
+    flatSignTree(a: FlatSeed & FlatPayment) {
+      return w.flat_sign_tree(a.seed, a.issuerCtx, a.ctx, a.safe, BigInt(a.start), a.salt, a.cache, a.tx, a.uses)
     },
 
     // --- AdminOwner: this device's key in a slot, and its trees ---
@@ -211,6 +228,10 @@ export function memberOps(w: typeof Wasm): Record<string, Op> {
     },
     flatManagerKey() {
       return adminKey().public_key()
+    },
+    flatSignConfigure(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 0) throw new Error('Expected a verifier configuration request.')
+      return adminKey().flat_sign_operation(a.ctx, a.op, a.body, a.records)
     },
     flatSignGrant(a: FlatOperation & { records: Uint8Array }) {
       if (a.op !== 1) throw new Error('Expected a grant request.')

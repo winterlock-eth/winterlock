@@ -25,7 +25,7 @@
 // Writes that a signature depends on use a strict-durability transaction and wait for it to
 // complete: the record is on disk before the signature exists.
 
-import { SECRET_STORES, type Sealed, openRecord, sealRecord } from './sealed'
+import { FLAT_TREE_PREFIX, SECRET_STORES, type Sealed, openRecord, sealRecord } from './sealed'
 
 export type Hex = `0x${string}`
 
@@ -185,7 +185,7 @@ export interface UseRecord {
 
 export interface StatelessRecord {
   id?: number
-  kind: 'device-cert' | 'revocation' | 'tree-cert' | 'message' | 'flat-grant' | 'flat-possession' | 'flat-payment'
+  kind: 'device-cert' | 'revocation' | 'tree-cert' | 'message' | 'flat-configure' | 'flat-grant' | 'flat-possession' | 'flat-payment'
   signer: 'member' | 'device'
   chain: number
   detail: string
@@ -504,6 +504,32 @@ export function usesOf(db: IDBDatabase, chain: number, safe: string, root: strin
   const s = safe.toLowerCase()
   const r = root.toLowerCase()
   return all<UseRecord>(db, 'uses', IDBKeyRange.bound([chain, s, r, 0], [chain, s, r, Number.MAX_SAFE_INTEGER]))
+}
+
+/** The sealed D6 descriptor commits to the complete set of reservations. Advance
+ * it together with one unique use, only if the descriptor we checked is still
+ * current. Never resurrect a deleted tree, including during a concurrent wipe. */
+export async function reserveFlatUse(db: IDBDatabase, key: string, previous: Sealed, value: unknown, use: UseRecord) {
+  if (!key.startsWith(FLAT_TREE_PREFIX)) throw new Error('Expected a local D6 tree.')
+  const next = await sealRecord(db, 'settings', { key, value })
+  const t = db.transaction(['settings', 'uses'], 'readwrite', STRICT)
+  if (t.durability !== 'strict') {
+    t.abort()
+    throw new Error('Strict durability is required for one-time keys.')
+  }
+  const fin = done(t)
+  const settings = t.objectStore('settings')
+  const read = settings.get(key)
+  read.onsuccess = () => {
+    const current = read.result?.sealed
+    if (!current || current.iv !== previous.iv || current.ct !== previous.ct) {
+      t.abort()
+      return
+    }
+    t.objectStore('uses').add(use)
+    settings.put(next)
+  }
+  await fin
 }
 
 /** A setting's value. Sealed settings are undefined while locked. */
