@@ -2168,6 +2168,10 @@ select.input:focus {
    screen does, with the night's grain and no rule under it, so at rest the bar and the screen are
    one ground with no seam; the sticky bar keeps its ground, so what scrolls goes under it:
    <div class="screen-bar screen-bar--sticky stratum--night stratum--grain">
+   A note in the bar (a request Winterlock refused, 14 Dec, winterlock#117), its danger bar
+   --state-danger-night on night (1), unsticks the bar while it is there: the note, read once and
+   several lines tall, scrolls away with the screen rather than staying over it. The amber strip
+   of a waiting request is no note: with it alone the bar stays put.
    ============================================================================================= */
 
 .screen-bar {
@@ -2183,6 +2187,10 @@ select.input:focus {
   position: sticky;
   top: 0;
   z-index: 2;
+}
+
+.screen-bar--sticky:has(.note) {
+  position: relative;
 }
 
 .screen-bar--error {
