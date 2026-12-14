@@ -18,6 +18,8 @@
 
 [All.initial and All.advance](AllInvariant.lean) connect the raw bootstrap postcondition to the represented model state and carry the representation, model reachability and live-key height bound across a successful call. The same owner, chain and read set must be used to pass this result to another call. Each call still needs the applicable local conditions.
 
+[Reach.member](../generations/README.md) strengthens this result with signed credential history, era and epoch bounds, descriptor identity and unused group heads. It requires the corresponding code pins and slot separation conditions for the selected reads.
+
 ## Digest binding across roles
 
 [Encoding.digest_collision](AllEncoding.lean) compares the actual compiled digests for configuration, grant, possession, group retirement, reset release, reset acceptance and approval. If different signed field tuples give the same digest, two different byte strings have equal Keccak hashes at the statement, domain or body. For different roles, `Encoding.cross_role` locates that collision in the outer statement. The proof derives field widths and makes no assumption of collision resistance. It treats the signed profile ID, plan, stamp, head and Safe digest as commitments. Their openings require separate arguments.

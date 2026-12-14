@@ -1,0 +1,37 @@
+import FlatV.TagMember
+
+#print axioms Blanc.Lift.FlatSafeOwner.Init.tags_of_reads
+#print axioms Blanc.Lift.FlatSafeOwner.Init.tags
+#print axioms Blanc.Lift.FlatSafeOwner.Config.tags
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.tags
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.tags_of_effect
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.tags
+#print axioms Blanc.Lift.FlatSafeOwner.All.retire_tags
+#print axioms Blanc.Lift.FlatSafeOwner.Tags.transport
+#print axioms Blanc.Lift.FlatSafeOwner.Watched.initial
+#print axioms Blanc.Lift.FlatSafeOwner.admission_collision
+#print axioms Blanc.Lift.FlatSafeOwner.separated_or_collision
+#print axioms Blanc.Lift.FlatSafeOwner.Watched.post
+#print axioms Blanc.Lift.FlatSafeOwner.Watched.advance
+#print axioms Blanc.Lift.FlatSafeOwner.Future.initial
+#print axioms Blanc.Lift.FlatSafeOwner.Future.keep
+#print axioms Blanc.Lift.FlatSafeOwner.Future.post
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.context_of_history
+#print axioms Blanc.Lift.FlatSafeOwner.Reach.initial
+#print axioms Blanc.Lift.FlatSafeOwner.Reach.advance
+#print axioms Blanc.Lift.FlatSafeOwner.profile_eq
+#print axioms Blanc.Lift.FlatSafeOwner.Registered.keep
+#print axioms Blanc.Lift.FlatSafeOwner.Config.registered
+#print axioms Blanc.Lift.FlatSafeOwner.All.retire_registered
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.registered
+#print axioms Blanc.Lift.FlatSafeOwner.Registered.inspection
+#print axioms Blanc.Lift.FlatSafeOwner.Registered.environment
+#print axioms Blanc.Lift.FlatSafeOwner.Init.registered_at
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.registered
+#print axioms Blanc.Lift.FlatSafeOwner.Registry.initial
+#print axioms Blanc.Lift.FlatSafeOwner.Registry.stable
+#print axioms Blanc.Lift.FlatSafeOwner.Registry.post
+#print axioms Blanc.Lift.FlatSafeOwner.Registry.binding
+#print axioms Blanc.Lift.FlatSafeOwner.Registry.interprets
+#print axioms Blanc.Lift.FlatSafeOwner.Registry.voter
+#print axioms Blanc.Lift.FlatSafeOwner.Reach.member

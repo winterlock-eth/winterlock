@@ -165,6 +165,21 @@ LIVE_RESULTS = [
     "Init.Cert.jumpsOk_suffix", "Init.Member.jumps_ok", "Init.Member.jumps_creation",
     "Init.Member.exact_frame", "Init.Member.installs_exact",
 ]
+TAGS = (
+    "TagState", "TagInit", "TagConfig", "TagEdit", "TagReset", "TagRetire", "TagCoverage",
+    "TagAdvance", "TagFuture", "TagRuntime", "RegistryState", "RegistryConfig", "RegistryEdit",
+    "RegistryReset", "RegistryAll", "RegistryVote", "TagMember", "TagReport",
+)
+TAG_RESULTS = [
+    "Init.tags_of_reads", "Init.tags", "Config.tags", "Edit.tags", "Reset.tags_of_effect", "Reset.tags",
+    "All.retire_tags", "Tags.transport", "Watched.initial", "admission_collision", "separated_or_collision",
+    "Watched.post", "Watched.advance", "Future.initial", "Future.keep", "Future.post",
+    "Reset.context_of_history", "Reach.initial", "Reach.advance",
+    "profile_eq", "Registered.keep", "Config.registered", "All.retire_registered", "Edit.registered",
+    "Registered.inspection", "Registered.environment", "Init.registered_at", "Reset.registered",
+    "Registry.initial", "Registry.stable", "Registry.post", "Registry.binding", "Registry.interprets",
+    "Registry.voter", "Reach.member",
+]
 MUTATORS = (
     "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,bytes,uint128)",
     "edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)",
@@ -235,7 +250,7 @@ def generate(runtime, adapter, work, d6):
                             ("signature", SIGNATURE), ("configure", CONFIGURE),
                             ("reset", RESET), ("refinement", REFINEMENT),
                             ("creation", CREATION), ("d6", D6), ("history", TRACE),
-                            ("liveness", LIVE)):
+                            ("liveness", LIVE), ("generations", TAGS)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -290,6 +305,8 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(HISTORY_RESULTS) + len(TRACE_RESULTS)} signed history results.")
     verify_live("".join(compile_module(name) for name in LIVE), check_axioms)
     print(f"Checked {len(LIVE_RESULTS)} forward execution results.")
+    verify_tags("".join(compile_module(name) for name in TAGS), check_axioms)
+    print(f"Checked {len(TAG_RESULTS)} generation and storage results.")
     compile_module("Fixture")
     if (work / "creation.bin").read_bytes() != fixture:
         raise SystemExit("The certified creation image differs from the deployment fixture.")
@@ -365,6 +382,12 @@ def verify_live(output, check_axioms):
     extra = check_axioms(output, "Blanc.Lift", LIVE_RESULTS)
     if extra:
         raise SystemExit(f"Unexpected forward execution output: {extra[:3]}")
+
+
+def verify_tags(output, check_axioms):
+    extra = check_axioms(output, NAMESPACE, TAG_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected generation output: {extra[:3]}")
 
 
 def verify_history(output, check_axioms):
