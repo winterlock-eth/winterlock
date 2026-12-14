@@ -8,7 +8,7 @@ import { type Earlier, wipe } from '../lib/db'
 import { isIOS, mayHoldKeys } from '../lib/platform'
 import { PRIVACY_PAGE } from '../lib/services'
 import { Feedback } from '../feedback'
-import { Addr, Panel, Screen, Term, TurningMark, go } from '../ui'
+import { Addr, Panel, Screen, Term, TurningMark, VersionLine, go } from '../ui'
 import { AdminDeviceChoices, COMPANION } from './setup'
 
 /** The last release with the earlier setup. */
@@ -16,8 +16,9 @@ export const EARLIER_RELEASE = 'https://github.com/winterlock-eth/winterlock/rel
 
 /** The welcome on night (styles.css, "The welcome"): no screen bar, as on Lock, its title for
  * screen readers; the turning # mark centred over the claim, one door and two side doors, then
- * More options and the links at the panel's foot, Feedback with them as a link. A test build's note
- * on the offline phone stands in More options, under the choice it explains. */
+ * More options and the links at the panel's foot, Feedback with them as a link, and under them the
+ * extension's version in short, which copies the build's whole line. A test build's note on the
+ * offline phone stands in More options, under the choice it explains. */
 export function Welcome() {
   const can = mayHoldKeys()
   return (
@@ -53,12 +54,15 @@ export function Welcome() {
             />
           </div>
         </details>
-        <div class="t-small welcome__links">
-          <a href="#/settings">Settings</a> ·{' '}
-          <a href={PRIVACY_PAGE} target="_blank" rel="noopener noreferrer" data-testid="welcome-privacy">
-            Privacy
-          </a>{' '}
-          · <Feedback link />
+        <div class="welcome__foot">
+          <div class="t-small welcome__links">
+            <a href="#/settings">Settings</a> ·{' '}
+            <a href={PRIVACY_PAGE} target="_blank" rel="noopener noreferrer" data-testid="welcome-privacy">
+              Privacy
+            </a>{' '}
+            · <Feedback link />
+          </div>
+          <VersionLine />
         </div>
       </div>
     </main>

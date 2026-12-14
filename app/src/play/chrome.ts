@@ -24,9 +24,10 @@ const onMessage = event()
 export type PlayBuild = { version: string; branch: string; commit: string }
 
 /** Installs the stand-in `chrome`; the app's lib/extension.ts then takes this page for the panel.
- * Its manifest names the play server's build where the extension's names its commit, so Settings'
- * Extension version reads "Winterlock 0.4.0 (play-tip 1a2b3c4), …" (feedback.tsx, buildEnv); a
- * server that tells no build gives no manifest. */
+ * Its manifest names the play server's build where the extension's names its commit, so the
+ * version at the foot of the bar's menu reads "Winterlock 0.4.0 (play-tip 1a2b3c4), …" and the
+ * welcome's "v0.4.0 · testnet" (feedback.tsx, buildEnv); a server that tells no build gives no
+ * manifest. */
 export function installPanel(build: PlayBuild | null) {
   const session = new Map<string, unknown>()
   const onChanged = event()

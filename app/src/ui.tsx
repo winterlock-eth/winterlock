@@ -4,7 +4,7 @@ import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'
 import { type Hex, keccak256 } from 'viem'
-import { FeedbackDialog } from './feedback'
+import { FeedbackDialog, buildEnv, buildLine, buildShort, versionLabel } from './feedback'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
 import type { NetMark } from './lib/chains'
@@ -222,11 +222,13 @@ export function barActions(p: { unlocked: boolean; request: boolean }): ('settin
 
 /** The screen bar's menu, at the bar's right on every screen (design/components.css, "Menus"):
  * on an account's home its `section` first, then Settings, Lock now and Feedback, which keeps its
- * dialog. */
+ * dialog, and at its foot the extension's version, which copies the build's line and keeps the menu
+ * open; "Copied" is said beside the menu, so it is still said once the menu closes. */
 function BarMenu(props: { section?: MenuSection }) {
   const db = useContext(ScreenDb)
   const [open, setOpen] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  const version = useVersion()
   const actions: Record<ReturnType<typeof barActions>[number], MenuAction> = {
     settings: { label: BAR_TEXTS.settings, href: '#/settings', current: location.hash.startsWith('#/settings'), testid: 'menu-settings' },
     lock: { label: BAR_TEXTS.lock, run: () => db && lock(db), testid: 'menu-lock' },
@@ -235,9 +237,55 @@ function BarMenu(props: { section?: MenuSection }) {
   const shown = barActions({ unlocked: !!db && vaultView(db).status === 'unlocked', request: location.hash === '#/dapp' })
   return (
     <span class="menu-anchor">
-      <Menu label={BAR_TEXTS.menu} icon="nav-menu" open={open} onOpen={setOpen} section={props.section} actions={shown.map((k) => actions[k])} testid="bar-menu" buttonTestid="bar-menu-button" />
+      <Menu label={BAR_TEXTS.menu} icon="nav-menu" open={open} onOpen={setOpen} section={props.section} actions={shown.map((k) => actions[k])} foot={<VersionButton menu {...version} />} testid="bar-menu" buttonTestid="bar-menu-button" />
+      <span class="sr-only" aria-live="polite">
+        {version.done ? 'Copied' : ''}
+      </span>
       <FeedbackDialog dialog={dialog} />
     </span>
+  )
+}
+
+/** The build's whole line (feedback.tsx, buildLine), and its copy with the done state (useCopy). */
+function useVersion() {
+  const line = buildLine(buildEnv())
+  const [done, copy] = useCopy(line)
+  return { line, done, copy }
+}
+
+/** The extension's version (design/components.css, "The version line"): a button that copies the
+ * build's whole `line`, named for it ("Copy the version: Winterlock 0.4.0 (…)"), its words "Copied"
+ * while `done`. `menu`: the bar's menu's foot, a menu item showing the whole line; else the
+ * welcome's, the short form alone ("v0.4.0 · testnet"). */
+export function VersionButton(props: { line: string; done: boolean; copy: () => void; menu?: boolean }) {
+  return (
+    <button
+      type="button"
+      class={`${props.menu ? 'menu__item menu__version' : 'version-line'}${props.done ? ' is-done' : ''}`}
+      role={props.menu ? 'menuitem' : undefined}
+      tabIndex={props.menu ? -1 : undefined}
+      aria-label={versionLabel(props.line)}
+      data-testid={props.menu ? 'menu-version' : 'welcome-version'}
+      onClick={props.copy}
+    >
+      <span class="btn__labels">
+        <span data-s="rest">{props.menu ? props.line : buildShort(buildEnv())}</span>
+        <span data-s="done">Copied</span>
+      </span>
+    </button>
+  )
+}
+
+/** The welcome's version, at its foot (VersionButton), with the live region that says "Copied". */
+export function VersionLine() {
+  const version = useVersion()
+  return (
+    <>
+      <VersionButton {...version} />
+      <span class="sr-only" aria-live="polite">
+        {version.done ? 'Copied' : ''}
+      </span>
+    </>
   )
 }
 
@@ -267,9 +315,10 @@ export interface MenuSection {
  * them, and Escape, Tab, a tap outside or a choice close it, focus back on the button but for Tab.
  * It follows its button in the page, so focus keeps its order. `head`: what stands above the
  * actions and is none of them (a Safe's whole address); `section`: actions in a group of their own
- * before the others, the menu then as wide as its longest action; `inline`: it opens in place under
- * its row rather than hanging from its button. */
-export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open: boolean; onOpen: (open: boolean) => void; actions: MenuAction[]; section?: MenuSection; head?: ComponentChildren; inline?: boolean; testid?: string; buttonTestid?: string; data?: Record<string, string> }) {
+ * before the others, the menu then as wide as its longest action; `foot`: a menu item of its own
+ * after them, under a rule, that doesn't close the menu (the bar's version); `inline`: it opens in
+ * place under its row rather than hanging from its button. */
+export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open: boolean; onOpen: (open: boolean) => void; actions: MenuAction[]; section?: MenuSection; foot?: ComponentChildren; head?: ComponentChildren; inline?: boolean; testid?: string; buttonTestid?: string; data?: Record<string, string> }) {
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -379,6 +428,12 @@ export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open
               </>
             )}
             {props.actions.map(item)}
+            {props.foot && (
+              <>
+                <li role="separator" class="menu__rule" />
+                <li role="none">{props.foot}</li>
+              </>
+            )}
           </ul>
         </div>
       )}

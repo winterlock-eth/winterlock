@@ -260,9 +260,9 @@ const ask = (origin: string, method: string, params: unknown[] = []) => async ()
 }
 
 export const STATES: State[] = [
-  { id: 'first-open', label: 'Welcome: three choices, nothing set up', route: '/' },
+  { id: 'first-open', label: 'Welcome: three choices, nothing set up; the version in short at the foot (v0.4.0 · testnet), a tap copies the whole line', route: '/' },
   { id: 'welcome-more', label: 'Welcome: More options open in place, the admin key’s three places and the phone alone (test)', route: '/', then: () => click('[data-testid="go-setup"]') },
-  { id: 'settings-first', label: 'Settings before setup, the welcome’s Settings link: the extension’s version last', route: '/settings' },
+  { id: 'settings-first', label: 'Settings before setup, the welcome’s Settings link: networks, the relayer, outside services, this browser’s storage last; the version is in the bar’s menu', route: '/settings' },
   { id: 'intro-wallet', label: 'I have a wallet: the intro before the password, funds into the Winterlock Wallet', route: '/setup/start/wallet' },
   { id: 'intro-safe', label: 'I have a Safe: the intro before the password, your signer joins the Safe', route: '/setup/start/safe' },
   { id: 'password', label: 'Setup, step 1: choose a password', route: '/setup/start/create' },
@@ -306,8 +306,8 @@ export const STATES: State[] = [
   },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
-  { id: 'bar-menu', label: 'The screen bar’s menu open on a team Safe’s home: This Safe (Signers and threshold, Details, Connected sites, Open in Safe’s app), then Settings, Lock now, Feedback', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
-  { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Your Winterlock signer and keys, Connected sites), then Settings, Lock now, Feedback', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
+  { id: 'bar-menu', label: 'The screen bar’s menu open on a team Safe’s home: This Safe (Signers and threshold, Details, Connected sites, Open in Safe’s app), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
+  { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Your Winterlock signer and keys, Connected sites), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler, key tree', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
@@ -398,7 +398,7 @@ export const STATES: State[] = [
       await (globalThis as any).chrome.storage.session.remove(null)
     },
   },
-  { id: 'settings', label: 'Settings, unlocked: networks, the relayer, outside services, the extension’s version last', route: '/settings', seed: home },
+  { id: 'settings', label: 'Settings, unlocked: networks, the relayer, outside services, this browser’s storage last; the version is in the bar’s menu', route: '/settings', seed: home },
   { id: 'site-connect', label: 'A site asks to connect', route: '/', seed: home, then: ask(SITE, 'eth_requestAccounts') },
   { id: 'phishing', label: 'Phishing warning: a listed site', route: '/', seed: home, then: ask(LISTED, 'eth_requestAccounts') },
   {
