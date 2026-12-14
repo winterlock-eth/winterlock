@@ -8,14 +8,15 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { type ActivityAmount, type ActivityEntry, type ActivityPage, type PartyName, byDay, partyEnsNames, partyName, readActivity } from '../lib/activity'
-import { exactUnits, outUnits, roundUnits } from '../lib/amounts'
+import { exactUnits, rowUnits } from '../lib/amounts'
 import { ctxFor } from '../lib/chain'
 import { chainById } from '../lib/chains'
 import { ENS_RESOLVER } from '../lib/ens'
 import { addressBook } from '../lib/recipients'
 import { SAFE_SERVICE_ID } from '../lib/services'
 import { isSoloSafe, soloSafe } from '../lib/solo'
-import { AddrPic, Amount, Glyph, HASH_WORDS, Screen, ShortAddr, icon } from '../ui'
+import { AddrPic, Glyph, HASH_WORDS, Screen, ShortAddr, icon } from '../ui'
+import { RowAmount } from './safe-shared'
 import { useJoinedSafes } from './switcher'
 
 /** The sentences of this screen, in one place for the wording read. */
@@ -71,11 +72,20 @@ export function titleOf(e: ActivityEntry): string {
  * 7 in Chrome's 320 px side panel (63 px), 12 from 20.5rem, a 360 px panel (103 px). */
 export const SIDE_CHARS = { narrow: 7, wide: 12 }
 
-/** An amount's text as its row shows it (Moved): the sign where it moved, the figure rounded as
- * Moved rounds it, and the symbol. */
+/** An amount's figure as its row shows it (Moved), as a row writes it (lib/amounts.ts, rowUnits):
+ * what left rounded up, what came in down. */
+const figureOf = (a: ActivityAmount, out: boolean) => rowUnits(a.value, a.decimals, out ? 'up' : 'down')
+
+/** An amount's sign as its row shows it (Moved): "+" for what came in, "−" for what left, none
+ * where nothing moved; before "< 0.000001", a no-break space, so the sign keeps its place at the
+ * amount's start, apart from the "<", and never parts from it: "+ < 0.000001 ETH". */
+function signOf(a: ActivityAmount, out: boolean, ok: boolean): string {
+  return ok ? `${out ? '−' : '+'}${figureOf(a, out).startsWith('<') ? '\u00a0' : ''}` : ''
+}
+
+/** An amount's text as its row shows it (Moved): the sign, the figure and the symbol. */
 export function amountText(a: ActivityAmount, out: boolean, ok: boolean): string {
-  const figure = out ? outUnits(a.value, a.decimals) : roundUnits(a.value, a.decimals, 'down')
-  return `${ok ? (out ? '−' : '+') : ''}${figure}${a.symbol ? ` ${a.symbol}` : ''}`
+  return `${signOf(a, out, ok)}${figureOf(a, out)}${a.symbol ? ` ${a.symbol}` : ''}`
 }
 
 /** A row's class for its amounts (design/components.css, 39): where their longest piece that keeps
@@ -331,9 +341,10 @@ function Row(props: { e: ActivityEntry; you?: string; name?: PartyName | null })
   )
 }
 
-/** An amount on a row's right: one that came in in the text colour after a plus, one that left
- * muted after a minus, one of a failed transaction muted without either, as nothing moved; exact in
- * its title, a token's with its contract. The sign is hidden from a screen reader, which hears
+/** An amount on a row's right, as a row writes it (RowAmount; #202): one that came in in the text
+ * colour after a plus, one that left muted after a minus, one of a failed transaction muted
+ * without either, as nothing moved; exact in its title, a token's with its contract, and below
+ * 0.000001 for a screen reader in its place. The sign is hidden from a screen reader, which hears
  * "received" or "sent" instead, unless the row's title says it already (`titled`). */
 export function Moved(props: { a: ActivityAmount; out: boolean; ok: boolean; titled?: boolean }) {
   const { a, out, ok } = props
@@ -343,10 +354,10 @@ export function Moved(props: { a: ActivityAmount; out: boolean; ok: boolean; tit
       {ok && (
         <>
           {!props.titled && <span class="sr-only">{out ? TEXTS.way.out : TEXTS.way.in} </span>}
-          <span aria-hidden="true">{out ? '−' : '+'}</span>
+          <span aria-hidden="true">{signOf(a, out, ok)}</span>
         </>
       )}
-      <Amount value={a.value} decimals={a.decimals} unit={a.symbol} round={out ? 'up' : 'down'} title={title} />
+      <RowAmount value={a.value} decimals={a.decimals} unit={a.symbol} how={out ? 'up' : 'down'} title={title} />
     </span>
   )
 }

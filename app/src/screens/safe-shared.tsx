@@ -653,12 +653,13 @@ export function TokenList(props: { chain: number; safe: Address; eth: bigint; us
   )
 }
 
-/** A token's amount in its row (lib/amounts.ts, rowUnits): rounded down, at most six decimals, and
- * below 0.000001 "< 0.000001", so it keeps beside its symbol in the 320 px side panel; exact in its
- * title (`title`: in place of the exact amount alone) and data-value, and below 0.000001 a screen
- * reader reads the exact amount in its place, as on the posters (#202). */
-export function RowAmount(props: { value: bigint; decimals: number; unit: string; testid?: string; title?: string }) {
-  const text = `${rowUnits(props.value, props.decimals)} ${props.unit}`
+/** An amount in a row (lib/amounts.ts, rowUnits): rounded down (`how`: up, for what left, in
+ * Activity), at most six decimals, and below 0.000001 "< 0.000001", so it keeps beside its symbol
+ * in the 320 px side panel; exact in its title (`title`: in place of the exact amount alone) and
+ * data-value, and below 0.000001 a screen reader reads the exact amount in its place, as on the
+ * posters (#202). */
+export function RowAmount(props: { value: bigint; decimals: number; unit: string; how?: 'down' | 'up'; testid?: string; title?: string }) {
+  const text = `${rowUnits(props.value, props.decimals, props.how)} ${props.unit}`
   const a = amountAttrs(props.value, props.decimals, props.unit)
   return (
     <span data-testid={props.testid} {...a} title={props.title ?? a.title}>

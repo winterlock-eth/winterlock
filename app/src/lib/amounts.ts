@@ -5,8 +5,8 @@
 // ETH, a token's page, a signing screen's single amount) has less room, 48 px in the 288 px the
 // 320 px side panel leaves, so it shows at most six decimals and "< 0.00001" below that
 // (posterUnits); a line of text wraps and keeps the finer floor, so a fee on a cheap network keeps
-// its figure, and a token's row on Home, a figure that doesn't wrap, keeps the line's floor in the
-// poster's form, "< 0.000001" (rowUnits; #202). A fee, and the most a transaction pays for its sending, shows FEE_SIGNIFICANT
+// its figure, and a row's figure, a token's on Home or an amount in Activity, keeps the line's
+// floor in the poster's form, "< 0.000001" (rowUnits; #202). A fee, and the most a transaction pays for its sending, shows FEE_SIGNIFICANT
 // digits only (feeUnits): its figure changes from one quote to the next, and more digits invite
 // comparing them (#83). An amount the member typed is shown exactly in a line (exactUnits); on Send's
 // review's poster it keeps the posters' rule, exact under Details (#202). The exact amount goes in
@@ -84,14 +84,15 @@ export function posterUnits(v: bigint, decimals: number, how: 'down' | 'up' = 'd
   return figureUnits(v, decimals, how, 5)
 }
 
-/** An amount held, as a token's row on Home writes it (figureUnits): rounded down, at most six
- * decimals as a poster, and a nonzero amount below LEAST_SHOWN, the floor of a line, as
- * "< 0.000001": the row's figure, DM Mono at 14 px, doesn't wrap, and a 320 px side panel leaves it
- * and its token's symbol 192 px. 1 wei, "0.000000000000000001 ETH", was 201.6 px, and "less than
- * 0.000001 ETH" would be 184.8 beside "ETH"'s 30.2; "< 0.000001 WETH" is 126.0 and "0.123456
- * WETH" 109.2, beside "WETH"'s 44.3 (#202). */
-export function rowUnits(v: bigint, decimals: number): string {
-  return figureUnits(v, decimals, 'down', 6)
+/** An amount as a row writes it (figureUnits): rounded down for an amount held (a token's row on
+ * Home) and what came in, up for what left (Activity's rows), at most six decimals as a poster,
+ * and a nonzero amount below LEAST_SHOWN, the floor of a line, as "< 0.000001": the row's figure,
+ * DM Mono at 14 px, doesn't wrap, and a 320 px side panel leaves it and its token's symbol 192 px.
+ * 1 wei, "0.000000000000000001 ETH", was 201.6 px, and "less than 0.000001 ETH" would be 184.8
+ * beside "ETH"'s 30.2; "< 0.000001 WETH" is 126.0 and "0.123456 WETH" 109.2, beside "WETH"'s 44.3
+ * (#202). */
+export function rowUnits(v: bigint, decimals: number, how: 'down' | 'up' = 'down'): string {
+  return figureUnits(v, decimals, how, 6)
 }
 
 /** How many significant digits a fee shows, unless its whole part has more. */

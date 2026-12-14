@@ -390,6 +390,49 @@ describe('an amount on a row', () => {
     // a failed transaction: nothing moved
     expect(amount({ a: { ...ETH, value: parseEther('0.02') }, out: true, ok: false })).toEqual(['0.02 ETH', '0.02 ETH'])
   })
+
+  /** The title on hover: the first an element of the amount carries. */
+  function hover(n: unknown): string | undefined {
+    if (Array.isArray(n)) return n.map(hover).find((t) => t !== undefined)
+    if (!n || typeof n !== 'object' || !('type' in n)) return undefined
+    const { type, props } = n as { type: unknown; props: Record<string, unknown> }
+    if (typeof type === 'function') return hover((type as (p: unknown) => unknown)(props))
+    return typeof props.title === 'string' ? props.title : hover(props.children)
+  }
+
+  it('as a row writes it, in and out (#202): at most six decimals, what left rounded up, below 0.000001 "< 0.000001" after the sign and a space, and the exact amount then read in its place', () => {
+    const NB = '\u00a0'
+    const usdc = (v: string) => ({ value: parseUnits(v, 6), decimals: 6, symbol: 'USDC', token: USDC })
+    for (const [a, way, shown, heard, title] of [
+      // 1 wei: it was "+0.000000000000000001 ETH" in and "−less than 0.000001 ETH" out
+      [{ ...ETH, value: 1n }, 'in', `+${NB}<${NB}0.000001 ETH`, 'received 0.000000000000000001 ETH', '0.000000000000000001 ETH'],
+      [{ ...ETH, value: 1n }, 'out', `−${NB}<${NB}0.000001 ETH`, 'sent 0.000000000000000001 ETH', '0.000000000000000001 ETH'],
+      // 0.0000005 ETH: it was "+0.0000005 ETH" in and "−less than 0.000001 ETH" out
+      [{ ...ETH, value: parseEther('0.0000005') }, 'in', `+${NB}<${NB}0.000001 ETH`, 'received 0.0000005 ETH', '0.0000005 ETH'],
+      [{ ...ETH, value: parseEther('0.0000005') }, 'out', `−${NB}<${NB}0.000001 ETH`, 'sent 0.0000005 ETH', '0.0000005 ETH'],
+      // as before: six decimals, down in and up out
+      [{ ...ETH, value: parseEther('0.123456789') }, 'in', '+0.123456 ETH', 'received 0.123456 ETH', '0.123456789 ETH'],
+      [{ ...ETH, value: parseEther('0.123456789') }, 'out', '−0.123457 ETH', 'sent 0.123457 ETH', '0.123456789 ETH'],
+      [usdc('1234.56'), 'in', '+1,234.56 USDC', 'received 1,234.56 USDC', `1,234.56 USDC, the token at ${USDC}`],
+      [usdc('1234.56'), 'out', '−1,234.56 USDC', 'sent 1,234.56 USDC', `1,234.56 USDC, the token at ${USDC}`],
+      // past six decimals: 0.0000012345 ETH was "+0.0000012345" and "−0.0000012345"
+      [{ ...ETH, value: parseEther('0.0000012345') }, 'in', '+0.000001 ETH', 'received 0.000001 ETH', '0.0000012345 ETH'],
+      [{ ...ETH, value: parseEther('0.0000012345') }, 'out', '−0.000002 ETH', 'sent 0.000002 ETH', '0.0000012345 ETH'],
+    ] as const) {
+      const out = way === 'out'
+      expect(amount({ a, out, ok: true }), `${a.value} ${way}`).toEqual([shown, heard])
+      expect(amountText(a, out, true)).toBe(shown)
+      expect(hover(Moved({ a, out, ok: true }))).toBe(title)
+      // a row titled "Received" or "Sent": the amount alone
+      expect(said(Moved({ a, out, ok: true, titled: true }), true)).toBe(heard.replace(/^(received|sent) /, ''))
+    }
+    // the exact amount 0.000001 shows as it is, one wei over it out as 0.000002
+    expect(amountText({ ...ETH, value: 10n ** 12n }, true, true)).toBe('−0.000001 ETH')
+    expect(amountText({ ...ETH, value: 10n ** 12n + 1n }, true, true)).toBe('−0.000002 ETH')
+    expect(amountText({ ...ETH, value: 10n ** 12n - 1n }, false, true)).toBe(`+${NB}<${NB}0.000001 ETH`)
+    // a failed transaction's dust: no sign, nothing moved
+    expect(amount({ a: { ...ETH, value: 1n }, out: true, ok: false })).toEqual([`<${NB}0.000001 ETH`, '0.000000000000000001 ETH'])
+  })
 })
 
 describe('the amounts under the words where a piece of them doesn’t fit beside them (#182)', () => {
@@ -421,21 +464,32 @@ describe('the amounts under the words where a piece of them doesn’t fit beside
     expect(cls(usdc('1234.56'))).toBe('activity-row--long')
     expect(cls(usdc('123456'))).toBe('activity-row--long')
     expect(cls(eth('0.123456'))).toBe('activity-row--long')
-    expect(amountText(eth('0.000012345'), false, true)).toBe('+0.000012345 ETH')
+    // at most six decimals as a row writes them (#202): "+0.000012", 9
+    expect(amountText(eth('0.000012345'), false, true)).toBe('+0.000012 ETH')
     expect(cls(eth('0.000012345'))).toBe('activity-row--long')
+    expect(amountText(usdc('123456789'), false, true)).toBe('+123,456,789 USDC')
     expect(cls(usdc('123456789'))).toBe('activity-row--long')
-    expect(amountText(eth('0.0000123456'), false, true)).toBe('+0.0000123456 ETH')
-    expect(cls(eth('0.0000123456'))).toBe('activity-row--longer')
+    expect(amountText(usdc('1234567890'), false, true)).toBe('+1,234,567,890 USDC')
     expect(cls(usdc('1234567890'))).toBe('activity-row--longer')
-    // the sign counts: sent, "−0.0000123456" is 13; failed, nothing moved and no sign, 12
-    expect(cls(eth('0.0000123456'), true)).toBe('activity-row--longer')
-    expect(amountText(eth('0.0000123456'), true, false)).toBe('0.0000123456 ETH')
-    expect(cls(eth('0.0000123456'), true, false)).toBe('activity-row--long')
+    expect(cls(usdc('1234567890'), true, false)).toBe('activity-row--longer')
+    // the sign counts: received or sent, "+0.12345" is 8; failed, nothing moved and no sign, 7
+    expect(cls(eth('0.12345'))).toBe('activity-row--long')
+    expect(cls(eth('0.12345'), true)).toBe('activity-row--long')
+    expect(amountText(eth('0.12345'), true, false)).toBe('0.12345 ETH')
+    expect(cls(eth('0.12345'), true, false)).toBe('')
   })
 
-  it('a piece is what keeps to one line: “less than” wraps before its figure, a symbol counts as one', () => {
-    expect(amountText({ ...ETH, value: 1n }, true, true)).toBe('−less than 0.000001 ETH')
-    expect(amountsClass([amountText({ ...ETH, value: 1n }, true, true)])).toBe('activity-row--long')
+  it('a piece is what keeps to one line: the sign, "<" and the figure are one, a symbol counts as one', () => {
+    const NB = '\u00a0'
+    // "+ < 0.000001", 12: under the words in the 320 px side panel, beside them from 20.5rem; 1 wei
+    // in was "+0.000000000000000001", 21, under them at any width (#202)
+    for (const out of [false, true]) {
+      expect(amountText({ ...ETH, value: 1n }, out, true)).toBe(`${out ? '−' : '+'}${NB}<${NB}0.000001 ETH`)
+      expect(amountsClass([amountText({ ...ETH, value: 1n }, out, true)])).toBe('activity-row--long')
+      expect(amountsClass([amountText({ ...ETH, value: parseEther('0.0000005') }, out, true)])).toBe('activity-row--long')
+    }
+    // failed, "< 0.000001", 10
+    expect(amountsClass([amountText({ ...ETH, value: 1n }, true, false)])).toBe('activity-row--long')
     expect(amountsClass(['+5 aEthWETH'])).toBe('activity-row--long')
     expect(amountsClass(['+5 USDC'])).toBe('')
     // the row's longest amount decides: a swap's USDC back
@@ -451,6 +505,11 @@ describe('the amounts under the words where a piece of them doesn’t fit beside
       [eth('0.0000123456'), true, false],
       [{ ...ETH, value: 1n }, true, true],
       [{ ...ETH, value: 1n }, false, true],
+      [{ ...ETH, value: 1n }, true, false],
+      [eth('0.0000005'), false, true],
+      [eth('0.123456789'), true, true],
+      [eth('0.123456789'), false, true],
+      [usdc('1234.56'), true, true],
     ] as const)
       expect(said(Moved({ a, out, ok, titled: true }), false)).toBe(amountText(a, out, ok))
   })
