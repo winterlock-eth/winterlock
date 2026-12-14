@@ -63,14 +63,23 @@ export class RelayerError extends Error {
   }
 }
 
+/** How long a request to the relayer may take, its answer read in full: one that takes longer
+ * fails as one that doesn't answer (as the toolbar badge's queue reads, extension/background.js). */
+const RELAYER_WAIT_MS = 20_000
+
 async function call<T>(url: string, path: string, body?: unknown): Promise<T> {
+  const signal = AbortSignal.timeout(RELAYER_WAIT_MS)
   let res: Response
   try {
-    res = await fetch(`${url}${path}`, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    res = await fetch(`${url}${path}`, body === undefined ? { signal } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal })
   } catch {
     throw new Error(`The relayer at ${url} doesn’t answer.`)
   }
-  const json = await res.json().catch(() => ({}))
+  const json = await res.json().catch(() => {
+    // an answer cut off by the time limit is no answer, never an empty one
+    if (signal.aborted) throw new Error(`The relayer at ${url} doesn’t answer.`)
+    return {}
+  })
   if (!res.ok) throw new RelayerError(json.error ? `The relayer: ${json.error}` : `The relayer answered ${res.status}.`, res.status)
   return json as T
 }
