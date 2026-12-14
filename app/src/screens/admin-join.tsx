@@ -60,12 +60,20 @@ const TEXTS = {
   addsLine: 'One of the Safe’s signers adds this address',
   addsTip: (safeApp: boolean) =>
     `In their wallet, one of the Safe’s signers adds this address as a signer${safeApp ? ' (in Safe{Wallet}: Settings, then Setup, then Add new signer)' : ''}, and as many signers as the Safe needs sign that.`,
-  /** the same where the Safe check finds the Safe not quantum-protected (#136): its signers replace
-   * a key with this address, the one the check names, as the check's way forward says; "a signer"
-   * where one it may replace isn't a key */
-  replacesLine: { before: 'One of the Safe’s signers replaces', key: 'a key', signer: 'a signer', after: 'with this address' },
-  replacesTip: (safeApp: boolean, keys: boolean) =>
-    `In their wallet, one of the Safe’s signers replaces that ${keys ? 'key' : 'signer'} with this address${safeApp ? ' (in Safe{Wallet}: Settings, then Setup)' : ''}, and as many signers as the Safe needs sign that. Added beside the ${keys ? 'keys' : 'signers'} it has, with the threshold as it is, your Winterlock signer protects nothing: they could still sign without it.`,
+  /** the same where the Safe check shows a way forward (#136), as it words it: its signers replace
+   * with this address the key the check names, else "a key" ("a signer" where one it may replace
+   * isn't a key), or as many as the check gives, this address one of the Winterlock signers; where
+   * the check also offers raising the threshold, adding this address with the threshold raised to
+   * the check's number, of one signer more. `them`: "that key" in the tip, or "those 2 keys with
+   * Winterlock signers, one"; `raise`: the line's part on raising, or nothing */
+  replacesLine: {
+    before: 'One of the Safe’s signers replaces',
+    what: (count: number, keys: boolean) => (count === 1 ? (keys ? 'a key' : 'a signer') : `${count} ${keys ? 'keys' : 'signers'} with Winterlock signers, one`),
+    after: 'with this address',
+    raise: (to: number, n: number) => `, or adds it and raises the threshold to ${to} of ${n}`,
+  },
+  replacesTip: (safeApp: boolean, them: string, raise: string, keys: boolean) =>
+    `In their wallet, one of the Safe’s signers replaces ${them} with this address${raise}${safeApp ? ' (in Safe{Wallet}: Settings, then Setup)' : ''}, and as many signers as the Safe needs sign that. Added beside the ${keys ? 'keys' : 'signers'} it has, with the threshold as it is, your Winterlock signer protects nothing: they could still sign without it.`,
   /** the ready panel's line while the check's rows don't show "You": its result not read, or none */
   listed: 'Your Winterlock signer is a signer of this Safe.',
   compare: 'Compare the first and last 8 characters',
@@ -89,6 +97,27 @@ const TEXTS = {
   /** the fold over the address field once a Safe is read (join-another): for a team's Safe, before
    * and after the join; for the member's own wallet, both */
   another: { safe: 'Check another Safe', safeJoined: 'Join another Safe', wallet: 'Check another address' },
+}
+
+/** What the not-listed panel asks the Safe's signers to do with this address (#136). */
+export type JoinAsk = { kind: 'add' } | { kind: 'replace'; key: Address | null; count: number; keys: boolean; raise: { to: number; of: number } | null }
+
+/** The ask from the Safe check's result: where the check shows a way forward, replacing as it says,
+ * and where it offers raising the threshold, that too, counting this address among the signers;
+ * else (the Safe protected, or the check with no way forward) adding. */
+export function joinAsk(r: SafeSigners): JoinAsk {
+  const way = checkWords(r).way
+  if (!way || !r.wayForward) return { kind: 'add' }
+  return { kind: 'replace', key: way.replace.key, count: r.wayForward.replace.count, keys: way.replace.keys, raise: way.raise ? { to: way.raise.to, of: r.signers.length + 1 } : null }
+}
+
+/** The ask in words: the line, around the key it names (`key`, shown short), and its tip. */
+export function askWords(a: JoinAsk, safeApp: boolean): { before: string; key: Address | null; after: string; tip: string } {
+  if (a.kind === 'add') return { before: TEXTS.addsLine, key: null, after: '', tip: TEXTS.addsTip(safeApp) }
+  const R = TEXTS.replacesLine
+  const raise = a.raise ? R.raise(a.raise.to, a.raise.of) : ''
+  const them = a.count === 1 ? `that ${a.keys ? 'key' : 'signer'}` : `those ${R.what(a.count, a.keys)}`
+  return { before: a.key ? R.before : `${R.before} ${R.what(a.count, a.keys)}`, key: a.key, after: `${R.after}${raise}`, tip: TEXTS.replacesTip(safeApp, them, raise, a.keys) }
 }
 
 /** `first`: the first screen after a setup that came from the welcome's "I have a Safe": the
@@ -195,24 +224,23 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
   const it = wallet ? 'your wallet' : 'the Safe'
   const whose = wallet ? 'your wallet’s' : 'this Safe’s'
 
-  // a team's Safe that doesn't list the owner yet: whether the Safe check finds it not
-  // quantum-protected, and the key its way forward names, so the signers are asked to replace a key
-  // rather than add one (#136). Taken from the check's own result (its onRead), so the chain and
-  // Safe's service are read once; while it reads, or where the check can't answer, adding stays the
-  // ask.
-  const [replace, setReplace] = useState<{ key: Address | null; keys: boolean } | null>(null)
+  // a team's Safe that doesn't list the owner yet: what its signers are asked to do with this
+  // address, as the Safe check's way forward says (#136; joinAsk). Taken from the check's own result
+  // (its onRead), so the chain and Safe's service are read once; while it reads, or where it has no
+  // answer, adding stays the ask.
+  const [signersAsk, setSignersAsk] = useState<JoinAsk>({ kind: 'add' })
   // whether the check's rows show the member's signer as "You"; until they do, the ready panel says
   // the Safe lists it
   const [youShown, setYouShown] = useState(false)
   useEffect(() => {
-    setReplace(null)
+    setSignersAsk({ kind: 'add' })
     setYouShown(false)
   }, [safe])
   function onCheck(r: SafeSigners) {
-    const way = checkWords(r).way
-    setReplace(r.verdict.kind === 'not-protected' && way ? { key: way.replace.key, keys: way.replace.keys } : null)
+    setSignersAsk(joinAsk(r))
     setYouShown(r.signers.some((s) => isAddressEqual(s.address, getAddress(dev.owner))))
   }
+  const asked = askWords(signersAsk, !!chain.safeApp)
 
   // where the join is, for the title: joining once the relayer has it, joined once the chain says so
   const stage = state?.kind === 'joined' ? 'joined' : state?.kind === 'setup' ? 'joining' : 'join'
@@ -280,14 +308,17 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
                 <OwnerAddress address={dev.owner} />
                 <span class="sr-only">{HASH_WORDS}</span>
               </div>
-              <p data-testid="join-ask-signers" data-ask={replace ? 'replace' : 'add'}>
-                {replace ? (
-                  <Term tip={TEXTS.replacesTip(!!chain.safeApp, replace.keys)}>
-                    {TEXTS.replacesLine.before} {replace.key ? <ShortAddr value={replace.key} /> : replace.keys ? TEXTS.replacesLine.key : TEXTS.replacesLine.signer} {TEXTS.replacesLine.after}
-                  </Term>
-                ) : (
-                  <Term tip={TEXTS.addsTip(!!chain.safeApp)}>{TEXTS.addsLine}</Term>
-                )}
+              <p data-testid="join-ask-signers" data-ask={signersAsk.kind}>
+                <Term tip={asked.tip}>
+                  {asked.before}
+                  {asked.key && (
+                    <>
+                      {' '}
+                      <ShortAddr value={asked.key} />
+                    </>
+                  )}
+                  {asked.after && ` ${asked.after}`}
+                </Term>
                 . <strong>{TEXTS.compare}</strong> {TEXTS.compareWith}
               </p>
               <p class="t-muted t-small">{TEXTS.looksAgain}</p>

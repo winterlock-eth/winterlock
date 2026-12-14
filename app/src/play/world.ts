@@ -5,7 +5,10 @@
 // owners are ordinary keys: the proposer has sent transactions, the third owner none, and Safe's
 // service holds no signature of either (what lib/safe-check.ts reads); `history` gives the team
 // Safe a past there for Activity. A second team Safe has the same three owners, all of whom must
-// sign (3 of 3), so the check finds it protected; it has no past at Safe's service. The chain, the
+// sign (3 of 3), so the check finds it protected; it has no past at Safe's service. Five more Safes
+// don't list the member's signer, for the join's not-listed panel: of ordinary keys (2 of 2, 2 of
+// 3), with a teammate's Winterlock signer (2 of 3 not protected, 3 of 3 protected), and one not of
+// Safe's official contracts (NOT_LISTED). The chain, the
 // relayer and Safe's service are the unit tests' stand-ins (#62), in this page's memory, with USDC,
 // WETH, a USDT, a token no price list names (FROST) and ENS's resolver as contracts on the chain;
 // DefiLlama's price API answers from fixed prices as it would on mainnet (MAINNET_PRICES), though
@@ -53,6 +56,21 @@ export const THIRD_OWNER = address('third owner')
 export const SAFE = address('team safe')
 /** A second team Safe of the same three owners, 3 of 3: a Winterlock signer must sign. */
 export const ALL_SIGN_SAFE = address('second team safe')
+/** A teammate's Winterlock signer, hash-based keys only, and an ordinary key with no transaction. */
+const TEAMMATE_ADMIN: KeyRef = { verifier: VERIFIER_F, key: fixed('teammate admin key') }
+export const TEAMMATE = ownerOf(TEAMMATE_ADMIN.verifier, TEAMMATE_ADMIN.key)
+export const FOURTH_OWNER = address('fourth owner')
+/** Safes that don't list the member's signer: the proposer's and the third owner's, 2 of 2; with the
+ * fourth owner's, 2 of 3; the teammate's with the third and fourth owners', 2 of 3; the teammate's
+ * with the proposer's and the third owner's, 3 of 3; and the proposer's and the third owner's, 2 of
+ * 2, its singleton not Safe's. */
+export const NOT_LISTED = {
+  keys: address('keys safe'),
+  threeKeys: address('three keys safe'),
+  teammate: address('teammate safe'),
+  teammateAllSign: address('teammate all-sign safe'),
+  unofficial: address('unofficial safe'),
+}
 export const WALLET = soloSafe(OWNER)
 /** The people the sample data pays, each with an ENS name, and in the address book. */
 export const BOB = address('bob')
@@ -221,6 +239,17 @@ export function standIns() {
   // nothing executed yet, so Safe's service holds no signature of its owners
   chain.addSafe({ address: ALL_SIGN_SAFE, owners: [OWNER, PROPOSER.address, THIRD_OWNER], threshold: 3, nonce: 0, balance: parseEther('0.6') })
   chain.setStorage(ALL_SIGN_SAFE, 0n, SAFE_141.singletonL2)
+  for (const [address, owners, threshold] of [
+    [NOT_LISTED.keys, [PROPOSER.address, THIRD_OWNER], 2],
+    [NOT_LISTED.threeKeys, [PROPOSER.address, THIRD_OWNER, FOURTH_OWNER], 2],
+    [NOT_LISTED.teammate, [TEAMMATE, THIRD_OWNER, FOURTH_OWNER], 2],
+    [NOT_LISTED.teammateAllSign, [TEAMMATE, PROPOSER.address, THIRD_OWNER], 3],
+    [NOT_LISTED.unofficial, [PROPOSER.address, THIRD_OWNER], 2],
+  ] as const) {
+    chain.addSafe({ address, owners: [...owners], threshold })
+    if (address !== NOT_LISTED.unofficial) chain.setStorage(address, 0n, SAFE_141.singletonL2)
+  }
+  chain.addAdminOwner({ address: TEAMMATE, admin: TEAMMATE_ADMIN, counter: 1, slots: { 1: { verifier: VERIFIER_F, key: fixed('teammate’s browser key'), setting: 1 } } })
   chain.intercept((method, params) => (method === 'eth_getTransactionCount' && isAddressEqual(params[0], PROPOSER.address) ? toHex(PROPOSER_SENT) : undefined))
   chain.setBalance(WALLET, parseEther('0.3'))
   const held = {

@@ -10,7 +10,7 @@ import { siteAsks } from './chrome'
 import { addSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, waiting, walletCreated, walletHistory } from './world'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, waiting, walletCreated, walletHistory } from './world'
 
 export interface State {
   id: string
@@ -306,6 +306,16 @@ export const STATES: State[] = [
   { id: 'join-first', label: 'I have a Safe: the setup’s last step, join it', route: '/join/first', seed: home },
   { id: 'safe-check', label: 'The Safe check: the team Safe named to join it, 2 of 3, not protected yet', route: `/join/${SAFE}/${CHAIN}`, seed: beforeJoin },
   { id: 'safe-check-protected', label: 'I have a Safe: the check says a Winterlock signer must sign', route: `/join/${ALL_SIGN_SAFE}/${CHAIN}`, seed: beforeJoin },
+  { id: 'join-replace', label: 'Join a Safe that doesn’t list you: 2 of 2 keys, its signers asked to replace the key that has signed with your signer', route: `/join/${NOT_LISTED.keys}/${CHAIN}`, seed: beforeJoin },
+  { id: 'join-replace-two', label: 'Join a Safe that doesn’t list you: 2 of 3 keys, 2 to replace with Winterlock signers, one with yours', route: `/join/${NOT_LISTED.threeKeys}/${CHAIN}`, seed: beforeJoin },
+  {
+    id: 'join-replace-raise',
+    label: 'Join a Safe that doesn’t list you: a teammate’s Winterlock signer and 2 keys, 2 of 3; replace a key with your signer, or add it and raise the threshold to 3 of 4',
+    route: `/join/${NOT_LISTED.teammate}/${CHAIN}`,
+    seed: beforeJoin,
+  },
+  { id: 'join-add', label: 'Join a Safe that doesn’t list you: protected (3 of 3, a teammate’s Winterlock signer must sign), its signers asked to add your signer', route: `/join/${NOT_LISTED.teammateAllSign}/${CHAIN}`, seed: beforeJoin },
+  { id: 'join-add-cant-tell', label: 'Join a Safe that doesn’t list you: not of Safe’s official contracts, the check can’t tell, its signers asked to add your signer', route: `/join/${NOT_LISTED.unofficial}/${CHAIN}`, seed: beforeJoin },
   { id: 'join-wallet', label: 'Keys for your wallet: this browser joins the Winterlock Wallet', route: `/join/${WALLET}/${CHAIN}`, seed: wallet },
   { id: 'move-admin', label: 'Move your admin key: from the phone to new words', route: '/admin-key/move', seed: home },
   {
