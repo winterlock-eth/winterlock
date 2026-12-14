@@ -1,4 +1,4 @@
-// Local flat wallets only relay plain ETH transfers. Never forward a signature
+// Local sponsorship and plain ETH transfers. Never forward a signature
 // across a redirect, or substitute direct execution if the relayer fails.
 import { type Address, type Hex, getAddress, zeroAddress } from 'viem'
 import type { FlatAccount } from './flat-owner'
@@ -13,14 +13,39 @@ export function flatRelayUrl(config: string | undefined = import.meta.env.VITE_F
   return u.origin
 }
 
-async function request<T>(url: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(url: string, path: string, body?: unknown, timeout = 15_000): Promise<T> {
   const response = await fetch(url + path, {
-    redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(15_000),
+    redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(timeout),
     ...body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
   })
   const json = await response.json()
   if (!response.ok) throw new Error(`The local relayer refused the request. ${json.error ?? response.status}`)
   return json
+}
+
+interface FlatSetup {
+  chainId: number
+  owner: Address
+  safe: Address
+  manager: Hex
+  device: Hex
+  grant: Hex
+  possession: Hex
+}
+
+type SetupResult = Pick<FlatSetup, 'chainId' | 'owner' | 'safe' | 'device'> & { txHash: Hex | null }
+
+/** No secret or cached key state crosses this boundary. A null transaction
+ * hash means another request already completed the same enrollment. */
+export async function sponsorFlat(url: string, setup: FlatSetup) {
+  if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
+  const { chainId, owner, safe, manager, device, grant, possession } = setup
+  const result = await request<SetupResult>(url, '/flat/setup',
+    { chainId, owner, safe, manager, device, grant, possession }, 45_000)
+  if (result.chainId !== chainId || result.owner !== owner || result.safe !== safe || result.device !== device ||
+      (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
+    throw new Error('The relayer returned a different setup.')
+  return result.txHash
 }
 
 function uint(n: string) {
