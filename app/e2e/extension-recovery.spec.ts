@@ -8,7 +8,7 @@ import { FakeService } from './fake-service'
 import { BOB, LocalChain, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
 
-test('Chromium recovers the same Safe in a fresh profile and sends the next payment once', async () => {
+test('Chromium recovers a funded Safe from words before its first payment and again after deployment', async () => {
   const dir = process.env.EXTENSION_DIR
   test.skip(!dir || !haveRelayerBuild(), 'needs the packaged extension and relayer')
   const chain = new LocalChain()
@@ -54,14 +54,24 @@ test('Chromium recovers the same Safe in a fresh profile and sends the next paym
     await expect(tid(first.page, 'safe-address')).toHaveAttribute('data-value', safe)
     await expect(tid(first.page, 'safe-balance')).toHaveAttribute('data-wei', parseEther('0.05').toString(), { timeout: 30_000 })
     const before = await chain.client().getBalance({ address: BOB })
-    await pay(first.page, '0.01', 0)
-    expect(await chain.client().getBalance({ address: BOB })).toBe(before + parseEther('0.01'))
+    expect(await chain.client().getCode({ address: owner })).toBeUndefined()
+    expect(await chain.client().getCode({ address: safe })).toBeUndefined()
     await first.browser.close()
+
+    const second = await freshProfile()
+    expect(await haveWords(second.page, second.base, words)).toBe(owner)
+    await pairHere(second.page, 2)
+    await tid(second.page, 'make-own').click()
+    await expect(tid(second.page, 'safe-address')).toHaveAttribute('data-value', safe)
+    await expect(tid(second.page, 'safe-balance')).toHaveAttribute('data-wei', parseEther('0.05').toString(), { timeout: 30_000 })
+    await pay(second.page, '0.01', 0)
+    expect(await chain.client().getBalance({ address: BOB })).toBe(before + parseEther('0.01'))
+    await second.browser.close()
 
     const { page, base } = await freshProfile()
     expect(await haveWords(page, base, words)).toBe(owner)
-    await pairHere(page, 2)
-    expect((await deviceRecord(page)).slot).toBe(2)
+    await pairHere(page, 3)
+    expect((await deviceRecord(page)).slot).toBe(3)
     await tid(page, 'make-own').click()
     await expect(tid(page, 'safe-address')).toHaveAttribute('data-value', safe)
     await tid(page, 'go-join-safe').click()

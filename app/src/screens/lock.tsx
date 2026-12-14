@@ -59,13 +59,13 @@ const TEXTS = {
   longer: 'longer is better',
   // a forgotten password (Forgotten): `d` where the record says where the admin key is
   forgotLead: (d: AdminDevice | null) =>
-    `Nobody can recover the password. To go on, delete Winterlock’s keys here, then set this browser up again with your admin key: ${d === 'browser' ? 'your 12 words' : d ? `your ${deviceName(d)}` : 'your 12 words, or the phone or board that holds it'}. Make sure you have ${d === 'browser' ? 'them' : 'it'} before you delete. Your Safes and their funds stay where they are.`,
+    `Nobody can recover the password. To go on, delete Winterlock’s keys here, then set this browser up again with your admin key: ${d === 'browser' ? 'your 12 words and key version' : d ? `your ${deviceName(d)}` : 'your 12 words and key version, or the phone or board that holds it'}. Make sure you have ${d === 'browser' ? 'them' : 'it'} before you delete. Your Safes and their funds stay where they are.`,
   // the first password, before this browser holds keys (Forgotten, `later`)
   forgotLater:
-    'Nobody can recover the password. Forgetting it later means deleting Winterlock’s keys in this browser and setting it up again with your admin key: your 12 words, or the phone or board that holds it. Your Safes and their funds stay where they are.',
+    'Nobody can recover the password. Forgetting it later means deleting Winterlock’s keys in this browser and setting it up again with your admin key: your 12 words and key version, or the phone or board that holds it. Your Safes and their funds stay where they are.',
   forgotMore: 'What is lost, and why',
   forgotDetails: [
-    'Your 12 words give back your admin key, and with it your Winterlock signer. They don’t give back this browser’s own keys: those were made here at random and exist nowhere else. Without the password, nobody can open them.',
+    'Your 12 words and key version determine your admin key. Check your original signer address when you recover. They don’t give back this browser’s own keys: those were made here at random and exist nowhere else. Without the password, nobody can open them.',
     'So you start again: delete Winterlock’s keys here, with the list of your Safes and the settings, and set this browser up with your admin key. It gives this browser a new key; then you take the old one out and join your Safes again.',
     'One thing stays: the record of what your admin key signed. It stops your admin key from signing two changes that clash. Removing the extension deletes this record too.',
     'If you lose both your password and your admin key, nobody can give your Winterlock signer a new key, you included: a Safe that needs your Winterlock signer’s signature stays locked.',
@@ -89,7 +89,7 @@ const TEXTS = {
     link: 'Settings',
     after: ' first: setting this browser up already sends requests to them.',
   },
-  deletedNeed: (d: AdminDevice | null) => (d === 'phone' || d === 'board' ? `What you need now: your ${deviceName(d)}, which holds your admin key.` : 'What you need now: your 12 words.'),
+  deletedNeed: (d: AdminDevice | null) => (d === 'phone' || d === 'board' ? `What you need now: your ${deviceName(d)}, which holds your admin key.` : 'Enter your 12 words. Winterlock checks both key versions against your previous signer when available.'),
   /** the old key left in its slot: one line, and what to do in its tip */
   deletedSlot: (slot: number | null) =>
     slot
@@ -349,8 +349,8 @@ export function Unlock() {
     // keeps the owner and the slot for a side panel closed in between (lib/again.ts)
     const was = app.adminDevice
     await act.run(async () => {
-      await deleteEverything(db)
       if (was) await noteAgain(db, was.owner, was.slot)
+      await deleteEverything(db)
       go(was ? `/keys-deleted/${was.txDevice === 'phone' ? COMPANION : was.adminDevice}/${was.slot}/${was.owner}` : '/keys-deleted')
     })
   }

@@ -1,5 +1,4 @@
-//! Offline compatibility check for #129. Candidate derivation exists only in
-//! this integration test. Inputs are published test phrases and synthetic bytes.
+//! Compatibility checks for #129 against published drafts and synthetic Winterlock examples.
 #![cfg(feature = "hbkd")]
 
 mod common;
@@ -9,64 +8,28 @@ use sha2::{Digest, Sha256};
 use winterlock_core::abi::create2;
 use winterlock_core::admin::{self, KeyRef};
 use winterlock_core::admin_owner::{TreePlace, tree_place_digest};
-use winterlock_core::derive::erc8499::{self as d, Root};
+use winterlock_core::derive::erc8499::{self as d, Derivation, EVM_LABEL};
+use winterlock_core::hbkd::SubRoot;
 use winterlock_core::{hbkd, hex, keccak::keccak256};
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
 const VECTORS: &str = include_str!("vectors/erc8499_versions.json");
-const EVM: &str = "slip44:60";
+const PATHS: [(Derivation, &str); 2] = [(Derivation::Direct, "direct"), (Derivation::Evm, "subroot")];
 const EXAMPLE: &str = "example.org/stateless/v1";
 
-// Carry depth because the draft forbids a second chain label anywhere below a sub-root.
-enum Parent {
-    Root(Root),
-    Child(Root),
-}
-
-impl Parent {
-    fn child(&self, label: &str) -> Option<Root> {
-        if !(1..=255).contains(&label.len()) || !label.bytes().all(|b| b.is_ascii_graphic()) {
-            return None;
-        }
-        let parent = match self {
-            Self::Root(k) | Self::Child(k) => k,
-        };
-        if !label.split_once('/').is_some_and(|(definer, _)| !definer.is_empty()) {
-            let digits = label.strip_prefix("slip44:")?;
-            let n = digits.parse::<u32>().ok()?;
-            if !matches!(self, Self::Root(_)) || n >= (1 << 31) || digits != n.to_string() {
-                return None;
-            }
-        }
-        let mut info = vec![4, 0, 64, label.len() as u8];
-        info.extend_from_slice(label.as_bytes());
-        let mut out = [0; 64];
-        hbkd::hkdf_expand_into(parent, &info, &mut out).unwrap();
-        Some(out)
+#[test]
+fn persisted_derivations_are_exact() {
+    let v = load(VECTORS);
+    assert_eq!(Derivation::Direct.id(), format!("erc8499:{}:direct", str_(&v["direct"]["commit"])));
+    assert_eq!(Derivation::Evm.id(), format!("erc8499:{}:slip44:60", str_(&v["subroot"]["pr2370"]["commit"])));
+    for (path, name) in PATHS {
+        assert_eq!(Derivation::from_id(path.id()).unwrap(), path);
+        assert!(Derivation::from_id(name).is_err());
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Version {
-    Direct,
-    Subroot,
-}
-
-impl Version {
-    fn evm(self, root: Root) -> Root {
-        match self {
-            Self::Direct => root,
-            Self::Subroot => Parent::Root(root).child(EVM).unwrap(),
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::Direct => "direct",
-            Self::Subroot => "subroot",
-        }
+    for bad in ["", "slip44:60", &Derivation::Evm.id().replace(":60", ":1"), &format!("{} ", Derivation::Direct.id())] {
+        assert!(Derivation::from_id(bad).is_err());
     }
 }
 
@@ -81,12 +44,15 @@ fn both_drafts_match_their_published_vectors() {
         d::device_root(&std::array::from_fn(|i| i as u8 + 32)),
     ];
     let context = std::array::from_fn(|i| i as u8);
-    for version in [Version::Direct, Version::Subroot] {
-        let suite = &v[version.name()];
+    for (version, name) in PATHS {
+        let suite = &v[name];
         for (i, root) in roots.iter().enumerate() {
-            let k = version.evm(*root);
+            let k = match version {
+                Derivation::Direct => *root,
+                Derivation::Evm => *SubRoot::from_root(root, EVM_LABEL).unwrap().as_bytes(),
+            };
             let case = &suite["cases"][i];
-            if version == Version::Subroot {
+            if version == Derivation::Evm {
                 assert_eq!(k, arr(&case["sub-root slip44:60"]));
             }
             let (n, key) = if i == 3 { (u32::MAX, "max account") } else { (0, "account 0") };
@@ -117,7 +83,7 @@ fn both_drafts_match_their_published_vectors() {
         }
         // The core derives seeds only. Use the published full public key for the
         // fingerprint, checking its PK.seed component against our derivation.
-        let k = version.evm(roots[0]);
+        let k = version.phrase_root(&[0; 32]).unwrap();
         let slh = suite["slh"].as_array().unwrap();
         assert_eq!(slh.len(), 4);
         for case in slh {
@@ -135,22 +101,20 @@ fn both_drafts_match_their_published_vectors() {
 
 #[test]
 fn label_namespace_and_depth() {
-    let root = Parent::Root(d::phrase_root(&[0; 32]).unwrap());
-    let evm = Parent::Child(root.child(EVM).unwrap());
-    for (parent, label, expected) in [
+    let root = d::phrase_root(&[0; 32]).unwrap();
+    let evm = SubRoot::from_root(&root, EVM_LABEL).unwrap();
+    for (k, expected) in [
         (
-            &root,
-            "slip44:0",
+            SubRoot::from_root(&root, "slip44:0").unwrap(),
             "9b495b151b34d458eb93a7bf3d1461f8a7f97b9ea52e3f2da6ba86bc4b33b541",
         ),
         (
-            &evm,
-            "example.org/signer/v1",
+            evm.child("example.org/signer/v1").unwrap(),
             "1e3d4aabb236fe071f5d270297f496c407167e0e3c77282dd1179b3294ef1eca",
         ),
     ] {
-        let k = parent.child(label).unwrap();
-        assert_eq!(hex::encode(&hbkd::stateless_seed(&k, EXAMPLE, 32, 0).unwrap()), expected);
+        assert_eq!(hex::encode(&hbkd::stateless_seed(k.as_bytes(), EXAMPLE, 32, 0).unwrap()), expected);
+        assert!(k.child(EVM_LABEL).is_err());
     }
     for bad in [
         "",
@@ -166,28 +130,27 @@ fn label_namespace_and_depth() {
         "slip44:2147483648",
         &format!("a/{}", "x".repeat(254)),
     ] {
-        assert!(root.child(bad).is_none(), "{bad:?}");
+        assert!(SubRoot::from_root(&root, bad).is_err(), "{bad:?}");
     }
-    assert!(root.child("slip44:2147483647").is_some());
-    assert!(root.child(&format!("a/{}", "x".repeat(253))).is_some());
-    assert!(evm.child(EVM).is_none());
-    assert!(evm.child("slip44:0").is_none());
+    assert!(SubRoot::from_root(&root, "slip44:2147483647").is_ok());
+    assert!(SubRoot::from_root(&root, &format!("a/{}", "x".repeat(253))).is_ok());
+    assert!(evm.child(EVM_LABEL).is_err());
+    assert!(evm.child("slip44:0").is_err());
 }
 
 #[test]
 fn same_evm_identity_separate_tree_contexts_and_creation_inputs() {
     let v = load(VECTORS);
-    let phrase = d::phrase_root_12(&[0; 16]).unwrap();
     let random = d::device_root(&[7; 32]);
     let mut variants = Vec::new();
-    for version in [Version::Direct, Version::Subroot] {
-        let w = &v[version.name()]["winterlock"];
-        let key = d::stateless_f_key(&version.evm(phrase)).unwrap();
+    for (version, name) in PATHS {
+        let w = &v[name]["winterlock"];
+        let key = admin::admin_key_versioned(&[0; 16], version).unwrap();
         let k = KeyRef::f(key.public_key());
         assert_eq!(k.key, arr(&w["key"]));
         let owner = admin::owner_address(&k).unwrap();
         assert_eq!(owner, arr(&w["owner"]));
-        if version == Version::Direct {
+        if version == Derivation::Direct {
             assert_eq!(admin::admin_key(&[0; 16]).unwrap().public_key(), k.key);
         }
         let predict = |first, code| {
@@ -203,7 +166,7 @@ fn same_evm_identity_separate_tree_contexts_and_creation_inputs() {
         assert_eq!(implementation_only, arr(&w["implementation_only"]));
         variants.extend([owner, verifier_only, implementation_only]);
 
-        let device = version.evm(random);
+        let device = version.device_root(&[7; 32]).unwrap();
         assert_eq!(d::stateless_f_key(&device).unwrap().public_key(), arr(&w["device"]));
         let mut contexts = Vec::new();
         for chain in [1, 10, 42161] {
@@ -223,7 +186,7 @@ fn same_evm_identity_separate_tree_contexts_and_creation_inputs() {
             assert!(!contexts.contains(&ctx));
             contexts.push(ctx);
             // Vary only the sub-root, holding the owner and context constant.
-            if version == Version::Subroot {
+            if version == Derivation::Evm {
                 assert_ne!(tree, d::tree_secret_seed_in(&random, &ctx, 10, &[0xa5; 32]).unwrap());
             }
         }
@@ -233,12 +196,25 @@ fn same_evm_identity_separate_tree_contexts_and_creation_inputs() {
     assert_eq!(variants.len(), 6);
 }
 
+#[test]
+fn legacy_member_type_and_gas_follow_the_same_path() {
+    let v = load(VECTORS);
+    for (version, name) in PATHS {
+        let w = &v[name]["winterlock"];
+        let phrase = version.phrase_root(&[0; 32]).unwrap();
+        let device = version.device_root(&[7; 32]).unwrap();
+        assert_eq!(d::gas_key(&phrase).unwrap(), arr(&w["gas"]));
+        assert_eq!(d::stateless_key_seed(&phrase).unwrap(), arr(&w["member_b10_seed"]));
+        assert_eq!(d::stateless_key_seed(&device).unwrap(), arr(&w["device_b10_seed"]));
+    }
+}
+
 // Recovery policy model, after validating original owner and key history.
 // Return a borrow of the existing record. Selection cannot create an empty
 // wallet, copy or alter log state, or decide that a device may resume signing.
 #[derive(Debug, PartialEq)]
 struct Record {
-    version: Version,
+    version: Derivation,
     original_owner: [u8; 20],
     used_leaves: Vec<u64>,
 }
@@ -251,12 +227,7 @@ enum Stop {
 }
 
 fn identify<'a>(tag: Option<&str>, owner: Option<[u8; 20]>, verified: &'a [Record]) -> Result<&'a Record, Stop> {
-    let version = match tag {
-        None => None,
-        Some("direct") => Some(Version::Direct),
-        Some("subroot") => Some(Version::Subroot),
-        Some(_) => return Err(Stop::UnknownVersion),
-    };
+    let version = tag.map(Derivation::from_id).transpose().map_err(|_| Stop::UnknownVersion)?;
     let mut matching = verified
         .iter()
         .filter(|r| version.is_none_or(|v| v == r.version) && owner.is_none_or(|o| o == r.original_owner));
@@ -274,12 +245,12 @@ fn recovery_requires_one_verified_identity_and_keeps_its_state() {
     let new = arr(&v["subroot"]["winterlock"]["owner"]);
     let records = [
         Record {
-            version: Version::Direct,
+            version: Derivation::Direct,
             original_owner: old,
             used_leaves: vec![0, 3, 5],
         },
         Record {
-            version: Version::Subroot,
+            version: Derivation::Evm,
             original_owner: new,
             used_leaves: vec![2],
         },
@@ -289,8 +260,8 @@ fn recovery_requires_one_verified_identity_and_keeps_its_state() {
     assert_eq!(legacy.used_leaves, [0, 3, 5]);
     assert_eq!(identify(None, None, &records), Err(Stop::Ambiguous));
     assert_eq!(identify(None, Some(old), &records), Ok(legacy));
-    assert_eq!(identify(Some("subroot"), Some(new), &records), Ok(&records[1]));
-    assert_eq!(identify(Some("subroot"), Some(old), &records), Err(Stop::NoMatch));
+    assert_eq!(identify(Some(Derivation::Evm.id()), Some(new), &records), Ok(&records[1]));
+    assert_eq!(identify(Some(Derivation::Evm.id()), Some(old), &records), Err(Stop::NoMatch));
     assert_eq!(identify(Some("unknown"), Some(old), &records), Err(Stop::UnknownVersion));
     assert_eq!(identify(None, None, &[]), Err(Stop::NoMatch));
 }

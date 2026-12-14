@@ -17,7 +17,9 @@
 //!
 //! Keys follow ERC-8499 (`derive::erc8499`): a 12-word phrase's seed gives the admin key
 //! ([`AdminKey`]); a device's 32 random bytes give its random root, from which come its device key
-//! and its trees. The earlier derivation (`derive`'s own functions, the app's builds up to 494703c)
+//! and its trees. The `_versioned` entry points require the holder's exact derivation identifier.
+//! Unversioned entry points retain the historical direct ERC-8499 path.
+//! The earlier derivation (`derive`'s own functions, the app's builds up to 494703c)
 //! isn't reachable from here.
 //!
 //! Owners and keys: a member's owner is an AdminOwner (`admin`, `admin_owner`). Its admin key sets
@@ -35,6 +37,7 @@
 
 use wasm_bindgen::prelude::*;
 use winterlock_core::derive::{self, erc8499};
+use winterlock_core::derive::erc8499::Derivation;
 use winterlock_core::keylog::{self, KeyLogStore, KeyUse, TreeRef, onetime};
 use winterlock_core::leansphincs::Node;
 use winterlock_core::safe::SafeTx;
@@ -56,19 +59,19 @@ fn wipe(b: &mut [u8]) {
 }
 
 /// The phrase root of a phrase's seed; the caller's copy of the seed is untouched.
-fn phrase_root(phrase_seed: &[u8]) -> Result<erc8499::Root, JsError> {
+fn phrase_root(phrase_seed: &[u8], derivation: Derivation) -> Result<erc8499::Root, JsError> {
     let mut s = arr::<32>(phrase_seed, "seed")?;
-    let r = erc8499::phrase_root(&s).map_err(js);
+    let r = derivation.phrase_root(&s).map_err(js);
     wipe(&mut s);
     r
 }
 
 /// The random root of a device's 32 random bytes.
-fn device_root(device_seed: &[u8]) -> Result<erc8499::Root, JsError> {
+fn device_root(device_seed: &[u8], derivation: Derivation) -> Result<erc8499::Root, JsError> {
     let mut s = arr::<32>(device_seed, "seed")?;
-    let r = erc8499::device_root(&s);
+    let r = derivation.device_root(&s).map_err(js);
     wipe(&mut s);
-    Ok(r)
+    r
 }
 
 /// The leanSphincs-f key seed of a root, wiping the root.
@@ -132,7 +135,13 @@ pub fn phrase_matches(words: &str, position: usize, answer: &str) -> bool {
 /// The gas account's private key for a phrase's seed (refused if zero or not below n).
 #[wasm_bindgen]
 pub fn gas_key(phrase_seed: &[u8]) -> Result<Vec<u8>, JsError> {
-    let mut root = phrase_root(phrase_seed)?;
+    gas_key_versioned(phrase_seed, Derivation::Direct.id())
+}
+
+/// The gas account key under the phrase's recorded path.
+#[wasm_bindgen]
+pub fn gas_key_versioned(phrase_seed: &[u8], id: &str) -> Result<Vec<u8>, JsError> {
+    let mut root = phrase_root(phrase_seed, Derivation::from_id(id).map_err(js)?)?;
     let k = erc8499::gas_key(&root).map_err(js);
     wipe(&mut root);
     Ok(k?.to_vec())
@@ -163,7 +172,13 @@ impl KeyBuilder {
 
     /// The device key of a device's random seed.
     pub fn device(device_seed: &[u8]) -> Result<KeyBuilder, JsError> {
-        KeyBuilder::with_seed(stateless_seed(device_root(device_seed)?)?)
+        Self::device_versioned(device_seed, Derivation::Direct.id())
+    }
+
+    /// Begin a device key under its recorded path.
+    pub fn device_versioned(device_seed: &[u8], id: &str) -> Result<KeyBuilder, JsError> {
+        let derivation = Derivation::from_id(id).map_err(js)?;
+        KeyBuilder::with_seed(stateless_seed(device_root(device_seed, derivation)?)?)
     }
 
     /// The kept nodes to compute.
@@ -207,7 +222,13 @@ impl StatelessKey {
     /// A device key from its seed and its cached kept nodes (public values), checked against the
     /// public key it must have.
     pub fn device_from_cache(device_seed: &[u8], kept: &[u8], public_key: &[u8]) -> Result<StatelessKey, JsError> {
-        let mut key_seed = stateless_seed(device_root(device_seed)?)?;
+        Self::device_from_cache_versioned(device_seed, kept, public_key, Derivation::Direct.id())
+    }
+
+    /// Reopen a device key under its recorded path, checking the cache against its public key.
+    pub fn device_from_cache_versioned(device_seed: &[u8], kept: &[u8], public_key: &[u8], id: &str) -> Result<StatelessKey, JsError> {
+        let derivation = Derivation::from_id(id).map_err(js)?;
+        let mut key_seed = stateless_seed(device_root(device_seed, derivation)?)?;
         let count = 1usize << (derive::STATELESS_F_B - leansphincs_f::DEFAULT_KEPT_LEVEL);
         if kept.len() != 16 * count {
             wipe(&mut key_seed);
@@ -417,9 +438,9 @@ fn admin_place(chain: u64, owner_addr: &[u8], safe_addr: &[u8], slot: u8, settin
 }
 
 /// A tree's secret seed under an AdminOwner: ERC-8499's, in the context of its place's digest.
-fn admin_tree_secret(device_seed: &[u8], at: &admin_owner::TreePlace, height: u32, salt: &[u8]) -> Result<[u8; 32], JsError> {
+fn admin_tree_secret(device_seed: &[u8], at: &admin_owner::TreePlace, height: u32, salt: &[u8], derivation: Derivation) -> Result<[u8; 32], JsError> {
     let salt = arr::<32>(salt, "salt")?;
-    let mut root = device_root(device_seed)?;
+    let mut root = device_root(device_seed, derivation)?;
     let sk = erc8499::tree_secret_seed_in(&root, &admin_owner::tree_place_digest(at), height, &salt).map_err(js);
     wipe(&mut root);
     sk
@@ -445,11 +466,29 @@ impl TreeBuilder {
         salt: &[u8],
         height: u32,
     ) -> Result<TreeBuilder, JsError> {
+        Self::admin_versioned(device_seed, chain, owner_addr, safe_addr, slot, setting, start, salt, height, Derivation::Direct.id())
+    }
+
+    /// Build a tree under the same derivation as the device key that enrolls it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn admin_versioned(
+        device_seed: &[u8],
+        chain: u64,
+        owner_addr: &[u8],
+        safe_addr: &[u8],
+        slot: u8,
+        setting: u32,
+        start: u64,
+        salt: &[u8],
+        height: u32,
+        id: &str,
+    ) -> Result<TreeBuilder, JsError> {
+        let derivation = Derivation::from_id(id).map_err(js)?;
         if height == 0 || height > wots::MAX_REAL_HEIGHT {
             return Err(JsError::new("a key tree here is 1 to 20 high"));
         }
         let at = admin_place(chain, owner_addr, safe_addr, slot, setting, start)?;
-        let sk = admin_tree_secret(device_seed, &at, height, salt)?;
+        let sk = admin_tree_secret(device_seed, &at, height, salt, derivation)?;
         Ok(TreeBuilder { seed: admin_owner::tree_seed(&at), sk, height, leaves: vec![[0u8; wots::N]; 1 << height], done: 0 })
     }
 }
@@ -472,6 +511,29 @@ pub fn admin_sign_transaction(
     uses: &[u8],
     tx: &[u8],
 ) -> Result<Vec<u8>, JsError> {
+    admin_sign_transaction_versioned(
+        device_seed, chain, owner_addr, safe_addr, slot, setting, start, salt, tree_cache, uses, tx, Derivation::Direct.id(),
+    )
+}
+
+/// Sign a recorded use under the device's recorded path, with the same checks as admin_sign_transaction.
+#[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn admin_sign_transaction_versioned(
+    device_seed: &[u8],
+    chain: u64,
+    owner_addr: &[u8],
+    safe_addr: &[u8],
+    slot: u8,
+    setting: u32,
+    start: u64,
+    salt: &[u8],
+    tree_cache: &[u8],
+    uses: &[u8],
+    tx: &[u8],
+    id: &str,
+) -> Result<Vec<u8>, JsError> {
+    let derivation = Derivation::from_id(id).map_err(js)?;
     let at = admin_place(chain, owner_addr, safe_addr, slot, setting, start)?;
     let t = decode_tx(tx)?;
     let tree = wots::Tree::from_bytes(tree_cache).map_err(js)?;
@@ -489,7 +551,7 @@ pub fn admin_sign_transaction(
         onetime::Decision::Refuse(r) => return Err(refused(&state, nonce, tree.height, r)),
     };
     let rec = keylog::record_sign(&mut store, &tref, nonce, (index % 2) as u8, &hash).map_err(js)?;
-    let mut sk = admin_tree_secret(device_seed, &at, tree.height, salt)?;
+    let mut sk = admin_tree_secret(device_seed, &at, tree.height, salt, derivation)?;
     let out = admin_owner::sign_transaction(&rec, &tree, &sk, slot, &t).map_err(js);
     wipe(&mut sk);
     let out = out?;
@@ -702,8 +764,14 @@ pub struct AdminKey {
 impl AdminKey {
     /// The admin key of a 12-word phrase's 16-byte seed.
     pub fn from_seed(seed: &[u8]) -> Result<AdminKey, JsError> {
+        Self::from_seed_versioned(seed, Derivation::Direct.id())
+    }
+
+    /// The admin key under the phrase's recorded path.
+    pub fn from_seed_versioned(seed: &[u8], id: &str) -> Result<AdminKey, JsError> {
+        let derivation = Derivation::from_id(id).map_err(js)?;
         let mut s = arr::<16>(seed, "seed")?;
-        let key = admin::admin_key(&s).map_err(js);
+        let key = admin::admin_key_versioned(&s, derivation).map_err(js);
         wipe(&mut s);
         Ok(AdminKey { key: key? })
     }

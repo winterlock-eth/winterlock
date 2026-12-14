@@ -71,6 +71,12 @@ vi.mock('preact/hooks', async (orig) => ({
   useContext: () => undefined,
 }))
 
+// the app's state: the words' screen reads its env only to look up a signer on the chains
+vi.mock('../src/app', async (orig) => ({
+  ...(await orig<typeof import('../src/app')>()),
+  useApp: () => ({ env: {} }),
+}))
+
 vi.mock('../src/core/client', async (orig) => {
   const { memberOps } = await import('../src/core/ops')
   const { wasm } = await import('./helpers')

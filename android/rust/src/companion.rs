@@ -11,7 +11,7 @@ use winterlock_core::{
     U256,
     admin::{self, AdminKeyInfo, KeyRef, Op},
     admin_owner::{self, TreePlace},
-    derive::erc8499,
+    derive::erc8499::{self, Derivation},
     hex,
     keccak::keccak256,
     keylog::{self, KeyLogStore, KeyUse, TreeRef},
@@ -28,6 +28,8 @@ fn refuse(reason: impl ToString) -> AdminError {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct State {
+    // Authenticated by CompanionStore. v1 is always direct, v2 always uses slip44:60.
+    // Older builds refuse v2. Never upgrade v1 in place or reset its usage records.
     version: u8,
     owner: [u8; 20],
     seed: [u8; 32],
@@ -51,12 +53,23 @@ impl State {
     fn read(bytes: &[u8]) -> Result<Self> {
         let state: Self = serde_json::from_slice(bytes)
             .map_err(|_| refuse("Unreadable companion state. Stop using this transaction key."))?;
-        if state.version != 1
-            || (state.salts.len() + state.messages.len()) as u64 > DEVICE_KEY_BUDGET
-        {
+        state.derivation()?;
+        if (state.salts.len() + state.messages.len()) as u64 > DEVICE_KEY_BUDGET {
             return Err(refuse("Unsupported companion state."));
         }
         Ok(state)
+    }
+
+    fn derivation(&self) -> Result<Derivation> {
+        match self.version {
+            1 => Ok(Derivation::Direct),
+            2 => Ok(Derivation::Evm),
+            _ => Err(refuse("Unknown companion key derivation.")),
+        }
+    }
+
+    fn root(&self) -> Result<erc8499::Root> {
+        self.derivation()?.device_root(&self.seed).map_err(refuse)
     }
 
     fn bytes(&self) -> Result<Vec<u8>> {
@@ -69,7 +82,7 @@ impl State {
             .salts
             .get(&hex::encode(&place))
             .ok_or_else(|| refuse("This phone did not enroll that tree."))?;
-        let root = erc8499::device_root(&self.seed);
+        let root = self.root()?;
         let secret =
             erc8499::tree_secret_seed_in(&root, &place, wire::HEIGHT, salt).map_err(refuse)?;
         let tree = wots::Tree::create(
@@ -112,12 +125,26 @@ fn entropy(mut random: Vec<u8>) -> Result<[u8; 32]> {
     v
 }
 
+/// Compatibility constructor for reproducing v1 installations and upgrade tests.
 #[uniffi::export]
 pub fn new_companion(admin: Arc<AdminKey>, random: Vec<u8>) -> Result<Vec<u8>> {
+    make_companion(admin, random, Derivation::Direct)
+}
+
+/// A fresh device uses the EVM path independently of its admin key's path.
+#[uniffi::export]
+pub fn new_evm_companion(admin: Arc<AdminKey>, random: Vec<u8>) -> Result<Vec<u8>> {
+    make_companion(admin, random, Derivation::Evm)
+}
+
+fn make_companion(admin: Arc<AdminKey>, random: Vec<u8>, path: Derivation) -> Result<Vec<u8>> {
     let seed = entropy(random)?;
-    let key = erc8499::stateless_f_key(&erc8499::device_root(&seed)).map_err(refuse)?;
+    let key = erc8499::stateless_f_key(&path.device_root(&seed).map_err(refuse)?).map_err(refuse)?;
     State {
-        version: 1,
+        version: match path {
+            Derivation::Direct => 1,
+            Derivation::Evm => 2,
+        },
         owner: admin.owner,
         seed,
         public: key.public_key(),
@@ -617,7 +644,7 @@ impl CompanionReview {
             if !s.messages.contains(&hex::encode(&digest)) {
                 return Err(refuse("Message reservation missing."));
             }
-            let key = erc8499::stateless_f_key(&erc8499::device_root(&s.seed)).map_err(refuse)?;
+            let key = erc8499::stateless_f_key(&s.root()?).map_err(refuse)?;
             if key.public_key() != r.key {
                 return Err(refuse("The device public key changed."));
             }
@@ -648,7 +675,7 @@ impl CompanionReview {
                     .map_err(refuse)?,
             );
         } else {
-            let key = erc8499::stateless_f_key(&erc8499::device_root(&s.seed)).map_err(refuse)?;
+            let key = erc8499::stateless_f_key(&s.root()?).map_err(refuse)?;
             if key.public_key() != r.key {
                 return Err(refuse("The device public key changed."));
             }

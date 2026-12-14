@@ -8,7 +8,7 @@
 //!   1   1  0xA5
 //!   2   2  payload length n (big-endian)
 //!   4   4  the bitwise complement of bytes 0..4
-//!   8   n  payload, then zero bytes up to a multiple of 4
+//!   8   n  payload, then padding up to a multiple of 4 (zero except for SEED's path)
 //!   ..  4  CRC-32 of everything before it in the record (big-endian)
 //! ```
 //! The header (8 bytes) is written first, on its own, then the rest. Programming NOR flash only
@@ -159,7 +159,8 @@ impl<F: NorFlash> Log<F> {
     }
 
     /// Reads the log from the start, calls `visit` with each valid record and its first bytes (up
-    /// to [`HEAD`]), and sets the append position after the last thing written.
+    /// to [`HEAD`], including CRC-checked padding), and sets the append position after the last
+    /// thing written. [`Found::len`] remains the length of the payload alone.
     pub fn scan(&mut self, mut visit: impl FnMut(Found, &[u8])) -> Result<Scanned, LogError> {
         let mut s = Scanned::default();
         let mut pos = 0u32;
@@ -204,7 +205,7 @@ impl<F: NorFlash> Log<F> {
             self.read(pos + total - 4, &mut c)?;
             if u32::from_be_bytes(c) == crc.finish() {
                 s.records += 1;
-                visit(Found { offset: pos, ty, len }, &head[..(len as usize).min(HEAD)]);
+                visit(Found { offset: pos, ty, len }, &head[..(body as usize).min(HEAD)]);
             } else {
                 s.skipped += total;
                 s.first_skip.get_or_insert(pos);
@@ -220,10 +221,15 @@ impl<F: NorFlash> Log<F> {
     /// only once the flash holds it exactly: durable. A failure other than `Full` (which writes
     /// nothing) stops the log until the next start: see the top of this file.
     pub fn append(&mut self, ty: u8, parts: &[&[u8]]) -> Result<u32, LogError> {
+        self.append_padded(ty, parts, [0; 3])
+    }
+
+    /// Like `append`, using the first 0 to 3 bytes of `padding` for alignment.
+    pub(super) fn append_padded(&mut self, ty: u8, parts: &[&[u8]], padding: [u8; 3]) -> Result<u32, LogError> {
         if self.stopped {
             return Err(LogError::Stopped);
         }
-        let r = self.write_record(ty, parts);
+        let r = self.write_record(ty, parts, padding);
         if matches!(r, Err(e) if e != LogError::Full) {
             self.stopped = true;
         }
@@ -232,7 +238,7 @@ impl<F: NorFlash> Log<F> {
 
     /// `append`'s write and read back. A failure leaves the append position past whatever was
     /// written.
-    fn write_record(&mut self, ty: u8, parts: &[&[u8]]) -> Result<u32, LogError> {
+    fn write_record(&mut self, ty: u8, parts: &[&[u8]], padding: [u8; 3]) -> Result<u32, LogError> {
         let len: usize = parts.iter().map(|p| p.len()).sum();
         assert!(len <= u16::MAX as usize, "record too long");
         let total = record_size(len as u32);
@@ -250,12 +256,11 @@ impl<F: NorFlash> Log<F> {
         self.flash.write(at, &h).map_err(|_| LogError::Flash)?;
         let mut crc = Crc32::new();
         crc.update(&h);
-        // the body: the payload, zero padding, the CRC, written through a buffer of CHUNK bytes
+        // the body: the payload, padding, the CRC, written through a buffer of CHUNK bytes
         let mut buf = [0u8; CHUNK];
         let mut fill = 0usize;
         let mut off = at + HEADER;
         let pad = (4 - len % 4) % 4;
-        let zeros = [0u8; 3];
         {
             let mut emit = |bytes: &[u8], crc: Option<&mut Crc32>, flash: &mut F| -> Result<(), LogError> {
                 if let Some(c) = crc {
@@ -278,7 +283,7 @@ impl<F: NorFlash> Log<F> {
             for p in parts {
                 emit(p, Some(&mut crc), &mut self.flash)?;
             }
-            emit(&zeros[..pad], Some(&mut crc), &mut self.flash)?;
+            emit(&padding[..pad], Some(&mut crc), &mut self.flash)?;
             let c = crc.finish().to_be_bytes();
             emit(&c, None, &mut self.flash)?;
         }
@@ -294,7 +299,7 @@ impl<F: NorFlash> Log<F> {
         let mut pos = at + HEADER;
         let mut check = Crc32::new();
         check.update(&h);
-        for p in parts.iter().copied().chain(core::iter::once(&zeros[..pad])) {
+        for p in parts.iter().copied().chain(core::iter::once(&padding[..pad])) {
             let mut b = p;
             while !b.is_empty() {
                 let n = b.len().min(CHUNK);
