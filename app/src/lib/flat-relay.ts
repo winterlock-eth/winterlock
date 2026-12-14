@@ -1,0 +1,107 @@
+// Local flat wallets only relay plain ETH transfers. Never forward a signature
+// across a redirect, or substitute direct execution if the relayer fails.
+import { type Address, type Hex, getAddress, zeroAddress } from 'viem'
+import type { FlatAccount } from './flat-owner'
+import type { Quote, RelayedView, RelayerTerms, SafeTxJson } from './relayer'
+import { type SafeTx, mostPaid, toService } from './safe'
+
+export function flatRelayUrl(config: string | undefined = import.meta.env.VITE_FLAT_RELAYER) {
+  if (config === undefined || config === '') return undefined
+  const u = new URL(config)
+  if (u.protocol !== 'http:' || u.hostname !== '127.0.0.1' || u.username || u.password || u.pathname !== '/' || u.search || u.hash)
+    throw new Error('Expected a local relayer at http://127.0.0.1 with an optional port.')
+  return u.origin
+}
+
+async function request<T>(url: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(url + path, {
+    redirect: 'error', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(15_000),
+    ...body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+  })
+  const json = await response.json()
+  if (!response.ok) throw new Error(`The local relayer refused the request. ${json.error ?? response.status}`)
+  return json
+}
+
+function uint(n: string) {
+  if (typeof n !== 'string' || !/^[1-9]\d{0,77}$/.test(n) || BigInt(n) >= 1n << 256n)
+    throw new Error('Invalid relayer gas fields.')
+  return BigInt(n)
+}
+
+function asJson(tx: SafeTx): SafeTxJson {
+  return { ...toService(tx), nonce: tx.nonce.toString() }
+}
+
+function matches(tx: SafeTx, actual: SafeTxJson) {
+  const expected = asJson(tx)
+  return (Object.keys(expected) as (keyof SafeTxJson)[]).every(k => actual[k] === expected[k])
+}
+
+export interface FlatQuote {
+  url: string
+  chain: number
+  safe: Address
+  registration: Hex
+  hash: Hex
+  receiver: Address
+  safeTxGas: bigint
+  baseGas: bigint
+  total: bigint
+}
+
+// Reconstruct the payment from the user's intent and only the reviewed
+// refund terms. A relayer cannot supply a different call, nonce or token.
+export function withFlatRefund(tx: SafeTx, quote: FlatQuote): SafeTx {
+  return {
+    ...tx, safeTxGas: quote.safeTxGas, baseGas: quote.baseGas, gasPrice: 1n,
+    gasToken: zeroAddress, refundReceiver: quote.receiver,
+  }
+}
+
+export async function quoteFlat(chain: number, wallet: FlatAccount, tx: SafeTx): Promise<FlatQuote | undefined> {
+  const url = flatRelayUrl()
+  if (!url) return
+  const { safe, owner, registration } = wallet
+  const terms = await request<RelayerTerms>(url, '/')
+  const receiver = getAddress(terms.feeAccount)
+  if (receiver === zeroAddress || !terms.chains.some(c => c.chainId === chain && c.currencies.ETH === null))
+    throw new Error('The local relayer does not serve this chain in ETH.')
+  const q = await request<Quote>(url, '/quote', {
+    chainId: chain, safe, to: tx.to, value: tx.value.toString(), nonce: tx.nonce.toString(), currency: 'ETH',
+  })
+  if (q.chainId !== chain || q.safe !== safe || q.currency !== 'ETH' || q.token !== null || q.decimals !== 18 ||
+      q.signers.length !== 1 || q.signers[0] !== owner || q.debt !== '0' || !/^0x[0-9a-f]{64}$/.test(q.safeTxHash))
+    throw new Error('The relayer quoted a different account or currency, or added setup debt.')
+  const quote = {
+    url, chain, safe, registration, hash: q.safeTxHash, receiver,
+    safeTxGas: uint(q.safeTx.safeTxGas), baseGas: uint(q.safeTx.baseGas), total: uint(q.total),
+  }
+  const payment = withFlatRefund(tx, quote)
+  if (!matches(payment, q.safeTx) || mostPaid(payment) !== quote.total)
+    throw new Error('The relayer changed the payment or misreported the refund.')
+  if (tx.value + quote.total > wallet.balance) throw new Error('Insufficient local Safe balance including the refund.')
+  return quote
+}
+
+export async function deliverFlat(quote: FlatQuote, tx: SafeTx, signatures: Hex) {
+  const { safe, chain: chainId, hash, url } = quote
+  if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
+  const safeTx = asJson(tx)
+  const deadline = Date.now() + 60_000
+  let rec = await request<RelayedView>(url, '/transactions', { chainId, safe, safeTx, signatures })
+  while (true) {
+    if (rec.id !== hash || rec.chainId !== chainId || rec.safe !== safe || rec.nonce !== safeTx.nonce ||
+        rec.currency !== 'ETH' || !matches(tx, rec.safeTx)) throw new Error('Relayer status does not match the signed payment.')
+    if (rec.status === 'refused') throw new Error(rec.reason || 'The relayer refused the transaction.')
+    if (rec.status === 'included') {
+      if (!rec.txHash || !/^0x[0-9a-f]{64}$/.test(rec.txHash) || rec.callSuccess !== true || !rec.payment)
+        throw new Error('The relayer did not report a successful payment.')
+      return { hash: rec.txHash, payment: uint(rec.payment) }
+    }
+    if (rec.status !== 'waiting' && rec.status !== 'sent') throw new Error('Unknown relayer status.')
+    if (Date.now() >= deadline) throw new Error('The transaction is still pending. Check the Safe before trying again.')
+    await new Promise(resolve => setTimeout(resolve, 500))
+    rec = await request<RelayedView>(url, `/transactions/${hash}`)
+  }
+}

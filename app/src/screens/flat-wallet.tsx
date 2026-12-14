@@ -3,18 +3,18 @@ import { type Hex, formatEther, getAddress, hashMessage, isAddress, parseEther }
 import { useApp } from '../app'
 import { memberSession } from '../core/client'
 import { type FlatAccount, connectFlat, flatMessage, flatPayment, readFlat, replaceFlatDevice, setupFlat } from '../lib/flat-owner'
+import { type FlatQuote, quoteFlat } from '../lib/flat-relay'
 import { type SafeTx, safeTx } from '../lib/safe'
 import { Addr, ErrorLine, Panel, Progress, Screen, useAction } from '../ui'
 
-/** Vite development route. One local sponsor pays for the member, Safe and
- * execution. Browser keys remain in the current profile's encrypted vault. */
+/** Local setup uses Anvil. Payments optionally go through a local relayer. */
 export default function FlatWallet() {
   const { env } = useApp()
   const act = useAction()
   const [wallet, setWallet] = useState<FlatAccount>()
   const [recipient, setRecipient] = useState('')
   const [amount, setAmount] = useState('')
-  const [review, setReview] = useState<SafeTx>()
+  const [review, setReview] = useState<{ tx: SafeTx; quote?: FlatQuote }>()
   const [receipt, setReceipt] = useState<Hex>()
   const [text, setText] = useState('')
   const [signed, setSigned] = useState(false)
@@ -69,14 +69,21 @@ export default function FlatWallet() {
     if (!/^\d+(\.\d{1,18})?$/.test(amount)) return act.setError('Enter an ETH amount with at most 18 decimal places.')
     const value = parseEther(amount)
     if (value <= 0n || value > wallet.balance) return act.setError('Enter a positive amount within your Safe balance.')
-    setReview(safeTx({ to: getAddress(recipient), nonce: wallet.nonce, value }))
+    const tx = safeTx({ to: getAddress(recipient), nonce: wallet.nonce, value })
     setReceipt(undefined)
+    if (!import.meta.env.VITE_FLAT_RELAYER) return setReview({ tx })
+    void act.run(async step => {
+      step('Checking the local relayer’s quote')
+      const local = await connectFlat()
+      const quote = await quoteFlat(local.chain, wallet, tx)
+      setReview({ tx, quote })
+    })
   }
   function send() {
     if (!review) return
     void act.run(async step => {
       const local = await connectFlat()
-      const result = await flatPayment(env, local, review, step)
+      const result = await flatPayment(env, local, review.tx, step, review.quote)
       setReceipt(result.transactionHash)
       setReview(undefined)
       setAmount('')
@@ -95,7 +102,7 @@ export default function FlatWallet() {
     <Screen title="Flat owner" back="/" testid="flat-wallet">
       <Panel title="Local Anvil only" tone="warn">
         <p>Use disposable test funds. Both keys live in this browser, encrypted by your password. There is no backup.</p>
-        {!wallet && <p class="t-small">Start <code>npm run flat:local</code> in the app folder. Anvil pays the network fees.</p>}
+        {!wallet && <p class="t-small">Start <code>npm run flat:local</code> in the app folder. Anvil pays for setup.</p>}
       </Panel>
       {!wallet ? (
         <Panel title="One signer, one Safe">
@@ -119,15 +126,23 @@ export default function FlatWallet() {
             </Panel>
           ) : review ? (
             <Panel title="Review payment">
-              <p>Send <strong>{formatEther(review.value)} ETH</strong> on local Anvil.</p>
-              <Addr value={review.to} label="Recipient" full />
-              <p class="t-small">The wallet checks the full Safe transaction before sending it. No refund is charged.</p>
+              <p>Send <strong>{formatEther(review.tx.value)} ETH</strong> on local Anvil.</p>
+              <Addr value={review.tx.to} label="Recipient" full />
+              {review.quote ? (
+                <>
+                  <p data-testid="flat-relayer">Local relayer at {review.quote.url}</p>
+                  <Addr value={review.quote.receiver} label="Refund recipient" full />
+                  <p data-testid="flat-fee" data-value={review.quote.total.toString()}>Estimated refund including fees {formatEther(review.quote.total)} ETH</p>
+                  <p>Total estimated debit {formatEther(review.tx.value + review.quote.total)} ETH</p>
+                  <p class="t-small">The Safe pays 1 wei per gas unit plus a base refund of {formatEther(review.quote.baseGas)} ETH. The final amount depends on gas used. A failed transfer can still cost the refund and use the nonce.</p>
+                </>
+              ) : <p class="t-small">Anvil pays for execution. No refund is charged.</p>}
               <button class="btn btn--primary" type="button" disabled={act.busy} onClick={send} data-testid="flat-send">Sign and send</button>
               <button class="btn btn--secondary" type="button" disabled={act.busy} onClick={() => setReview(undefined)}>Back</button>
             </Panel>
           ) : (
             <>
-              {receipt && <Panel title="Payment confirmed" tone="ok" testid="flat-done"><Addr label="Transaction" value={receipt} /></Panel>}
+              {receipt && <Panel title="Payment confirmed" tone="ok" testid="flat-done"><Addr label="Transaction" value={receipt} testid="flat-tx" /></Panel>}
               <form class="panel" onSubmit={preview}>
                 <label class="field">Recipient<input class="input" placeholder="0x…" value={recipient} disabled={act.busy} onInput={e => setRecipient(e.currentTarget.value)} data-testid="flat-to" /></label>
                 <label class="field">Amount in ETH<input class="input" inputMode="decimal" value={amount} disabled={act.busy} onInput={e => setAmount(e.currentTarget.value)} data-testid="flat-amount" /></label>

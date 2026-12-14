@@ -8,9 +8,10 @@ import {
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { setting, writeStrict } from './db'
+import { type FlatQuote, deliverFlat, flatRelayUrl, withFlatRefund } from './flat-relay'
 import { type Core, recordStatelessThen } from './keylog'
 import { assertUnlocked, keyOf } from './sealed'
-import { SAFE_ABI, type SafeTx, contractSignature, encodeForCore, execCalldata } from './safe'
+import { SAFE_ABI, type SafeTx, contractSignature, encodeForCore, execCalldata, mostPaid } from './safe'
 import { SAFE_141, creationAddress, initializer, soloCreation } from './solo'
 
 const OWNER_ABI = parseAbi([
@@ -306,32 +307,52 @@ export async function flatMessage(env: Env, local: Local, hash: Hex) {
 
 /** Use the exact reviewed nonce. Simulate execTransaction including the Guard
  * and the Safe's nonce increment before handing the bytes to the gas payer. */
-export async function flatPayment(env: Env, local: Local, tx: SafeTx, step = stepNone): Promise<TransactionReceipt> {
+export async function flatPayment(env: Env, local: Local, intent: SafeTx, step = stepNone, quote?: FlatQuote): Promise<TransactionReceipt> {
   const { client, account, chain } = local
   const k = await stored(env.db)
-  const { state: { owner, safe, nonce, balance }, ctx } = await signingState(local, k)
-  if (nonce !== tx.nonce) throw new Error('The Safe nonce changed. Review the payment again.')
-  if (tx.value > balance) throw new Error('Insufficient local Safe balance.')
-  const to = getAddress(tx.to)
-  if (to === zeroAddress || to === owner || to === safe || tx.operation || tx.data !== '0x' || tx.value <= 0n ||
-      tx.safeTxGas || tx.baseGas || tx.gasPrice || tx.gasToken !== zeroAddress || tx.refundReceiver !== zeroAddress)
-    throw new Error('Only a direct local ETH payment without a refund is supported.')
+  const { state: { owner, safe, nonce, balance, registration }, ctx } = await signingState(local, k)
+  if (nonce !== intent.nonce) throw new Error('The Safe nonce changed. Review the payment again.')
+  const to = getAddress(intent.to)
+  if (to === zeroAddress || to === owner || to === safe || intent.operation || intent.data !== '0x' || intent.value <= 0n ||
+      intent.safeTxGas || intent.baseGas || intent.gasPrice || intent.gasToken !== zeroAddress || intent.refundReceiver !== zeroAddress)
+    throw new Error('Only a direct local ETH payment with optional relayer terms is supported.')
+  if (flatRelayUrl() !== quote?.url || (quote && (quote.chain !== chain || quote.safe !== safe || quote.registration !== registration)))
+    throw new Error('The relayer or wallet changed. Review the payment again.')
+  const tx = quote ? withFlatRefund(intent, quote) : intent
+  if (quote && mostPaid(tx) !== quote.total) throw new Error('The reviewed refund changed.')
+  if (tx.value + mostPaid(tx) > balance) throw new Error('Insufficient local Safe balance.')
   const payload = encodeForCore(tx)
   const hash = bytesToHex(await env.core.call<Uint8Array>('safeTxHash', { chain, safe: hexToBytes(safe), tx: payload }))
   const onchain = await client.readContract({
     address: safe, abi: SAFE_ABI, functionName: 'getTransactionHash',
     args: [tx.to, tx.value, tx.data, tx.operation, tx.safeTxGas, tx.baseGas, tx.gasPrice, tx.gasToken, tx.refundReceiver, nonce],
   })
+  if (quote && hash !== quote.hash) throw new Error('The quoted payment hash does not match the reviewed fields.')
   if (hash !== onchain) throw new Error('The Safe disagrees with the payment hash.')
   step('Signing the payment')
   const envelope = await vote(env, k, chain, safe, ctx, false, payload)
-  const data = execCalldata(tx, contractSignature(owner, envelope))
+  const signatures = contractSignature(owner, envelope)
+  const data = execCalldata(tx, signatures)
   step('Simulating the complete Safe transaction')
-  const result = await client.call({ to: safe, data, account })
+  const result = await client.call({ to: safe, data, account, gasPrice: quote ? await client.getGasPrice() : undefined })
   if (result.data !== toHex(1, { size: 32 })) throw new Error('Safe simulation failed.')
-  step('Sending the simulated transaction')
-  const receipt = await local.send(safe, data)
+  let receipt: TransactionReceipt
+  let payment = 0n
+  if (quote) {
+    step('Sending the signed transaction through the local relayer')
+    const included = await deliverFlat(quote, tx, signatures)
+    payment = included.payment
+    step('Checking the relayer receipt on Anvil')
+    const sent = await client.getTransaction({ hash: included.hash })
+    receipt = await client.getTransactionReceipt({ hash: included.hash })
+    if (receipt.status !== 'success' || receipt.transactionHash !== included.hash || sent.to?.toLowerCase() !== safe.toLowerCase() ||
+        sent.value !== 0n || sent.input !== data) throw new Error('The relayer transaction does not match the signed payment.')
+  } else {
+    step('Sending the simulated transaction')
+    receipt = await local.send(safe, data)
+  }
   const success = parseEventLogs({ abi: SAFE_ABI, eventName: 'ExecutionSuccess', logs: receipt.logs })
-  if (!success.some(log => getAddress(log.address) === safe && log.args.txHash === hash)) throw new Error('No matching Safe payment receipt.')
+  if (!success.some(log => getAddress(log.address) === safe && log.args.txHash === hash && log.args.payment === payment))
+    throw new Error('No matching Safe payment receipt.')
   return receipt
 }
