@@ -154,10 +154,10 @@ describe('the signs of spam, on real and spam tokens', () => {
     expect(spamSigns(1, { token: VISIT, symbol: 'tokens', own: '', decimals: 18 })).toEqual(['symbol'])
   })
 
-  it('a copy: the symbol of the chain’s ETH or of a token the app names there, at another address, in any case and with spaces, dots, hyphens or underscores; not a bridged token’s own letters, not the token itself', () => {
+  it('a copy: the symbol of the chain’s ETH or of a token the app names there, at another address, in any case and with any sign that isn’t a letter or a digit; not a bridged token’s own letters, not the token itself', () => {
     const on = (chain: number, symbol: string, t: Address = VISIT) => spamSigns(chain, { token: t, symbol, decimals: 18 })
-    for (const s of ['USDC', 'usdc', 'Usdt', 'U.S.D.C', 'USDC ', ' DAI', 'W-ETH', 'wbtc_', 'ETH', 'eth', 'E.T.H']) expect(on(1, s), s).toEqual(['copy'])
-    for (const s of ['USDC.e', 'USDCe', 'USDT0', 'USD+', 'stETH', 'WETH9', 'cbBTC', 'DAI2', 'tokens']) expect(on(1, s), s).toEqual([])
+    for (const s of ['USDC', 'usdc', 'Usdt', 'U.S.D.C', 'USDC ', ' DAI', 'W-ETH', 'wbtc_', 'ETH', 'eth', 'E.T.H', 'USDC/', 'USDC:', "USDC'", 'USDC,', '$USDC', '(USDT)', 'W*ETH', 'DAI!']) expect(on(1, s), s).toEqual(['copy'])
+    for (const s of ['USDC.e', 'USDCe', 'USDT0', 'USD+', 'USD', 'stETH', 'WETH9', 'cbBTC', 'DAI2', 'tokens']) expect(on(1, s), s).toEqual([])
     for (const t of PRICED[1]) if (t.token) expect(on(1, t.symbol, t.token), t.symbol).toEqual([])
     // with the other signs
     expect(spamSigns(1, { token: VISIT, symbol: 'USDC', decimals: 0 })).toEqual(['decimals', 'copy'])

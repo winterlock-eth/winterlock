@@ -20,11 +20,11 @@
 //   - copy: its symbol is that of an original (originals): the chain's ETH, a token the app names
 //     on the chain (namedTokens: the tokens it prices, its WETH, the relayer's USDC, on a test
 //     network its only USDC) or one its ERC-7730 registry names with a ticker (uniBTC, WCT:
-//     lib/held-tokens.ts, registryTickers), at another address, in any case and but for spaces,
-//     dots, hyphens and underscores ("USDC", "usdc", "U.S.D.C"), as a contract made to pass for
-//     USDC answers; a bridged token's own letters keep it apart ("USDC.e", "USDT0"), but a bridged
-//     token that answers the same symbol doesn't (Arbitrum One's and OP Mainnet's bridged USDC
-//     answer "USDC") and is under the fold till the member shows it
+//     lib/held-tokens.ts, registryTickers), at another address, in any case and but for any sign
+//     that isn't a letter or a digit ("USDC", "usdc", "U.S.D.C", "USDC/", "$USDC"), as a contract
+//     made to pass for USDC answers; a bridged token's own letters keep it apart ("USDC.e",
+//     "USDT0"), but a bridged token that answers the same symbol doesn't (Arbitrum One's and OP
+//     Mainnet's bridged USDC answer "USDC") and is under the fold till the member shows it
 // A token's name, its supply and the transfers that brought it are not read for this.
 // The member's choice wins: a token they showed stays in the list, one they hid leaves it.
 //
@@ -105,8 +105,8 @@ export function originals(chain: number, usdc: Address | null = null, registry: 
   return [{ token: null, symbol: 'ETH' }, ...namedTokens(chain, usdc), ...registry]
 }
 
-/** A symbol as another is matched against it: in lower case, without spaces, dots, hyphens or underscores. */
-const folded = (symbol: string) => symbol.toLowerCase().replace(/[\s._-]/g, '')
+/** A symbol as another is matched against it: in lower case, its letters and digits only. */
+const folded = (symbol: string) => symbol.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 /** Whether `h`'s symbol is, folded, that of one of `of` (originals) at another address. */
 function isCopy(h: Pick<Held, 'token' | 'symbol'>, of: readonly Original[]): boolean {
