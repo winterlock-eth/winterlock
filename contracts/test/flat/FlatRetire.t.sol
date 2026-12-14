@@ -6,7 +6,7 @@ import {TestProfile} from "./FlatOwner.t.sol";
 import {FlatOwner} from "../../src/flat/FlatOwner.sol";
 import {FlatSafeOwner} from "../../src/flat/FlatSafeOwner.sol";
 import {FlatMember} from "../../src/flat/FlatMember.sol";
-import {Profile, Profiles} from "../../src/flat/Profiles.sol";
+import {IFlatVerifier, Profile, Profiles} from "../../src/flat/Profiles.sol";
 
 /// Exercise the proved runtime pair with a symbolic profile. These tests
 /// check storage and rollback, without assuming real cryptographic proofs.
@@ -107,5 +107,164 @@ contract FlatRetireTest is Test {
         assertEq(member.rowAt(row).stamp, stamp);
         member.retireGroup(0, 1, proof, 0);
         assertEq(member.rowAt(row).stamp, 0);
+    }
+
+    function test_liveManagerInRetiredGroupCannotSurvive() public {
+        uint128 other = 1 << 64;
+        FlatOwner.Key memory k = FlatOwner.Key(profile.id(), "other", address(0), 0, 0, 1);
+        bytes memory grant = sig("manager", member.editDigest(0, other, k, false));
+        member.edit(0, other, k, grant, sig("other", member.editDigest(0, other, k, true)), other);
+        bytes memory proof = sig("manager", member.retireDigest(0, 1));
+        vm.expectRevert(FlatOwner.NoManager.selector);
+        member.retireGroup(0, 1, proof, other);
+        assertEq(member.head(1).epoch, 0);
+        // Same group, valid manager, valid proof. The issuer cannot retire its own group.
+        bytes memory self = sig("other", member.retireDigest(other, 1));
+        vm.expectRevert(FlatOwner.Forbidden.selector);
+        member.retireGroup(other, 1, self, 0);
+        // A nonzero issuer works with a different target and survivor.
+        member.retireGroup(other, 2, sig("other", expectedDigest(other, 2)), 0);
+        member.retireGroup(0, 1, proof, 0);
+        vm.expectRevert(FlatOwner.NoManager.selector);
+        member.retireGroup(other, 2, self, 0);
+    }
+
+    function test_transactionRightAloneFailsBothChecks() public {
+        uint128 device = 1 << 64;
+        install(device);
+        bytes memory proof = sig("device", expectedDigest(device, 2));
+        vm.expectRevert(FlatOwner.NoManager.selector);
+        member.retireGroup(device, 2, proof, 0);
+        proof = sig("manager", expectedDigest(0, 2));
+        vm.expectRevert(FlatOwner.NoManager.selector);
+        member.retireGroup(0, 2, proof, device);
+        assertEq(member.head(2).epoch, 0);
+    }
+
+    function expectedDigest(uint128 signer, uint64 group) private view returns (bytes32) {
+        bytes32 domain =
+            keccak256(abi.encode(keccak256("Winterlock.flat.v1"), block.chainid, address(member), member.planHash()));
+        bytes32 body = keccak256(abi.encode(group, member.head(group).epoch));
+        return keccak256(abi.encode(domain, uint8(3), signer, member.rowAt(signer).stamp, body));
+    }
+
+    function test_replayAcrossDomainGroupOrEpochFails() public {
+        bytes memory proof = sig("manager", expectedDigest(0, 1));
+        uint256 chain = block.chainid;
+        vm.chainId(chain + 1);
+        vm.expectRevert(FlatOwner.InvalidProof.selector);
+        member.retireGroup(0, 1, proof, 0);
+        vm.chainId(chain);
+        vm.expectRevert(FlatOwner.InvalidProof.selector);
+        member.retireGroup(0, 2, proof, 0);
+        member.retireGroup(0, 1, proof, 0);
+        vm.expectRevert(FlatOwner.InvalidProof.selector);
+        member.retireGroup(0, 1, proof, 0);
+        assertEq(member.head(1).epoch, 1);
+    }
+
+    function test_managerRequiresCurrentAdmissionAndIntactProfile() public {
+        bytes memory proof = sig("manager", expectedDigest(0, 9));
+        // Perturb the two status words independently, leaving the row intact.
+        bytes32 admitted = keccak256(abi.encode(profile.id(), uint256(5)));
+        bytes32 retired = keccak256(abi.encode(profile.id(), uint256(6)));
+        bytes32 original = vm.load(address(member), admitted);
+        vm.store(address(member), admitted, bytes32(0));
+        vm.expectRevert(FlatOwner.NoManager.selector);
+        member.retireGroup(0, 9, proof, 0);
+        vm.store(address(member), admitted, original);
+        vm.store(address(member), retired, bytes32(uint256(1)));
+        vm.expectRevert(FlatOwner.NoManager.selector);
+        member.retireGroup(0, 9, proof, 0);
+        vm.store(address(member), retired, bytes32(0));
+        assertTrue(member.active(profile.id()));
+        vm.etch(profile.adapter, hex"00");
+        vm.expectRevert(FlatOwner.NoManager.selector);
+        member.retireGroup(0, 9, proof, 0);
+        assertEq(member.head(9).epoch, 0);
+    }
+
+    function test_retirementConstants() public pure {
+        assertEq(IFlatVerifier.verify.selector, bytes4(0x4cb63b89));
+        assertEq(keccak256("Winterlock.flat.v1"), 0xd2694cd36849ef46896d4701de31dd9b8832ce82e063e9fb0b76e5e65ecd4fac);
+    }
+
+    function useProbe() private returns (RetireProbe probe) {
+        probe = new RetireProbe();
+        profile =
+            Profile(address(probe), address(probe).codehash, implementation, implementation.codehash, "params", false);
+        member = FlatSafeOwner(address(new FlatMember(implementation, profile, "manager")));
+    }
+
+    function expectedInput(bytes memory proof) private view returns (bytes memory) {
+        return abi.encodeWithSelector(
+            bytes4(0x4cb63b89),
+            implementation,
+            bytes32("params"),
+            bytes32("manager"),
+            expectedDigest(0, 9),
+            uint64(0),
+            uint8(0),
+            proof
+        );
+    }
+
+    function testFuzz_exactVerifierPayload(bytes calldata proof) public {
+        vm.assume(proof.length <= 32768);
+        RetireProbe probe = useProbe();
+        probe.expect(expectedInput(proof), abi.encode(true));
+        // A gap and trailing bytes make an accidental fixed-offset copy observable.
+        bytes memory data = abi.encodePacked(
+            FlatOwner.retireGroup.selector,
+            abi.encode(uint128(0), uint64(9), uint256(160), uint128(0), bytes32("gap"), proof.length),
+            proof,
+            bytes32("tail")
+        );
+        (bool success,) = address(member).call(data);
+        assertTrue(success);
+        assertEq(member.head(9).epoch, 1);
+    }
+
+    function test_onlyExactTrueWordAccepted() public {
+        RetireProbe probe = useProbe();
+        bytes memory proof = hex"010203";
+        bytes memory expected = expectedInput(proof);
+        bytes[5] memory bad =
+            [bytes(""), bytes(hex"01"), abi.encode(false), abi.encode(uint256(2)), abi.encode(true, true)];
+        for (uint256 i; i < bad.length; i++) {
+            probe.expect(expected, bad[i]);
+            vm.expectRevert(FlatOwner.InvalidProof.selector);
+            member.retireGroup(0, 9, proof, 0);
+            assertEq(member.head(9).epoch, 0);
+        }
+        probe.expect(expected, abi.encode(true));
+        member.retireGroup(0, 9, proof, 0);
+    }
+
+    function test_proofSizeLimit() public {
+        RetireProbe probe = useProbe();
+        bytes memory proof = new bytes(32769);
+        probe.expect(expectedInput(proof), abi.encode(true));
+        vm.expectRevert(FlatOwner.InvalidProof.selector);
+        member.retireGroup(0, 9, proof, 0);
+        proof = new bytes(32768);
+        probe.expect(expectedInput(proof), abi.encode(true));
+        member.retireGroup(0, 9, proof, 0);
+    }
+}
+
+/// Compare the complete raw input and supply arbitrary raw return data.
+contract RetireProbe {
+    bytes32 private expected;
+    bytes private response;
+
+    function expect(bytes calldata input, bytes calldata output) external {
+        expected = keccak256(input);
+        response = output;
+    }
+
+    fallback(bytes calldata input) external returns (bytes memory) {
+        require(keccak256(input) == expected, "verifier input");
+        return response;
     }
 }

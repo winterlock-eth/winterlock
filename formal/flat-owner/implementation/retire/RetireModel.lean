@@ -180,4 +180,3 @@ end Blanc.Lift.FlatSafeOwner
 #print axioms Blanc.Lift.FlatSafeOwner.model_step
 #print axioms Blanc.Lift.FlatSafeOwner.preserve_lookup
 #print axioms Blanc.Lift.FlatSafeOwner.Retired.step
-#eval Blanc.Lift.FlatSafeOwner.retireSelector

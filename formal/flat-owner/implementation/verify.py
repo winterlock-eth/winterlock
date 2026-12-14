@@ -21,10 +21,15 @@ NAMESPACE = "Blanc.Lift.FlatSafeOwner"
 SHA256 = "a8b82e83e6ac3a7c63e22bc7ecee8b65996d6271fcedb12e8e98eae9e3e28af1"
 RESULTS = ["code_size", "cert_execs_staticcall", "cert_check", "jumps_ok", "lifted", "member_run"]
 PARTS = 3
-RETIRE = ("RetireCalls", "RetireDecode", "RetireFront", "RetireBody", "RetireHash",
-          "RetirePacking", "RetireStores", "RetireWrite", "Retire", "RetireRows", "RetireModel")
-RETIRE_RESULTS = ["retire_effect", "member_retire", "retire_live", "retire_group", "other_group",
-                  "model_step", "preserve_lookup", "Retired.step"]
+RETIRE = ("RetireCalls", "RetireSlice", "RetireDecode", "RetireFront", "RetireHash",
+          "RetireGate", "RetireManager", "RetireAnswer", "RetireEncode", "RetireCheck",
+          "RetireLoad", "RetireVerify", "RetireBody", "RetirePacking", "RetireStores",
+          "RetireWrite", "Retire", "RetireRows", "RetireModel", "RetireAuthority",
+          "RetireReceipt", "RetireBridge")
+RETIRE_RESULTS = ["manager_check", "verifier_answer", "verifier_binding", "retire_checked",
+                  "retire_effect", "member_retire", "retire_live", "retire_group", "other_group",
+                  "model_step", "preserve_lookup", "Retired.step", "manager_pair", "invocation",
+                  "verifier_of_answer", "retire_bridge"]
 
 
 def generate(runtime, work):
@@ -84,7 +89,7 @@ def check_files(work, runtime, methods, env, check_axioms):
     verify_dispatch(compile_module("Dispatch"), selectors, check_axioms)
     check_retirement(compile_module, methods, check_axioms)
     print(f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
-          f"Checked {len(RETIRE_RESULTS)} retirement results. Authorization remains open.")
+          f"Checked {len(RETIRE_RESULTS)} retirement results. Memory, profile and adapter laws remain open.")
 
 
 def check_retirement(compile_module, methods, check_axioms):

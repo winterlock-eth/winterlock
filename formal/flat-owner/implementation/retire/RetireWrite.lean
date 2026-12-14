@@ -41,12 +41,11 @@ private theorem lo64 (x : Nat) : 18446744073709551615 &&& x = x % 2^64 := by
 private theorem lowWord (x : Nat) :
     x % 115792089237316195423570985008687907853269984665640564039457584007913129639936 % 2^64 = x % 2^64 := by omega
 
-/-- Compute the nested mapping slot and invert the checked uint64 increment. -/
 theorem commitHead {a l ptr z t : B256} {group : Nat}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (a :: l :: ptr :: Nat.toB256 group :: z :: t :: S) M G)
       t_1125_c57 (.done (.returned d))) :
-    Effect s b d (headSlot (sto b s.currentTarget 0 % 2^64) (group % 2^64)) := by
+    Effect s b d (headSlot (sto b s.currentTarget 0 % 2^64) (group % 2^64)) ∧ Manager s d a := by
   have hS := fork.shanghaiOnwards
   have p := run
   clear run
@@ -66,10 +65,10 @@ theorem commitHead {a l ptr z t : B256} {group : Nat}
   have same : u.getStor = b.getStor := by
     funext addr
     simp only [u, afterSload_getStor]
-  apply Effect.transport same (v := d) rfl
   have e : epochOf s u k = epochOf s b k := by
     unfold epochOf
     rw [sto_of_stor (congrFun same)]
+  suffices q : Effect s u d k ∧ Manager s d a from ⟨q.1.transport same rfl,q.2⟩
   apply finish (a := a) (l := l) (ptr := ptr) (z := z) (t := t) (S := S)
     (group := Nat.toB256 group) (k := k) fork (by rw [e]; exact h)
   rw [e]

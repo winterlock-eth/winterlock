@@ -101,20 +101,21 @@ theorem enter {s : Sevm} {b : Devm} {S : List B256} {M : Mem} {G k : Nat}
   simp only [Bool.and_eq_true] at ok
   exact (h.not_halted returns ok.1 ok.2 rfl).elim
 
-theorem skipRead {s : Sevm} {b : Devm} {S : List B256} {M : Mem} {G k : Nat}
+theorem capture {s : Sevm} {b : Devm} {S : List B256} {M : Mem} {G k : Nat}
     {dd ρ : B256} {f g : SFunc} {r : Seg} {e : Entry}
     (fork : CoveredFork s.benvStat.fork) (mem : k ∈ helpers)
     (he : cert.entries[k]? = some e) (hg : prog[k]? = some g)
     (frame : FrameMatches ρ e.frame (S.take e.frame.length))
     (run : SFunc.RunCut prog s [] (St b (dd :: S) M G) (.callNext k f) r) :
     ∃ d Y G', d.getStor = b.getStor ∧ Y.length = e.rets ∧
+        (∃ gas, SFunc.Run prog s (St b S M gas) g (.returned d)) ∧ d.stack = Y ++ S.drop e.frame.length ∧
         SFunc.RunCut prog s [] (St d (Y ++ S.drop e.frame.length) d.memory G') f r := by
   have mem' : k ∈ allCalls := by simp [allCalls,mem]
   obtain ⟨_, d, h, c⟩ := enter mem' hg run
   obtain ⟨Y, hY, len⟩ := h.entry_stack_below id cert_check fork he hg
       (List.take_append_drop _ _).symm frame
-  refine ⟨d,Y,d.gasLeft,preserve fork (helper mem hg) h,len,?_⟩
   rw [St.stack] at hY
+  refine ⟨d,Y,d.gasLeft,preserve fork (helper mem hg) h,len,⟨_,h⟩,hY,?_⟩
   rwa [← St.self hY rfl]
 
 end Blanc.Lift.FlatSafeOwner

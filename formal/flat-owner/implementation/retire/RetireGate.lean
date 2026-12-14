@@ -1,0 +1,102 @@
+import FlatV.RetireHash
+import OwnerEvm.Call
+namespace Blanc.Lift.FlatSafeOwner
+open Jaune Blanc Blanc.Lift OwnerEvm
+set_option autoImplicit false
+set_option maxHeartbeats 6000000
+
+variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
+
+def Good (d : Devm) := ∃ x xs, d.stack = x :: xs ∧ x ≠ 0
+
+theorem Good.ne {x : B256} (h : Good d) (st : d.stack = x :: S) : x ≠ 0 := by
+  obtain ⟨_,_,a,n⟩ := h
+  rw [st] at a
+  exact (List.cons.inj a).1.symm ▸ n
+
+/-- Actual execution of the compiled profile-presence check. -/
+def Present (s : Sevm) (b : Devm) (ptr : B256) (m : Mem) : Prop :=
+  ∃ g t tail post, SFunc.Run prog s (St b (ptr :: t :: tail) m g) t_14bd_c101 (.returned post) ∧ Good post
+
+def profileImage (s : Sevm) (b : Devm) (m : Mem) (p : B256) (k : Nat) :=
+  let w := sto b s.currentTarget
+  let mask := 2^160-1
+  let m := m.write 64 (p + Nat.toB256 192).toBytes
+  let m := m.write p.toNat (Nat.toB256 (mask &&& w k)).toBytes
+  let m := m.write (p + Nat.toB256 32).toNat (Nat.toB256 (w (k+1))).toBytes
+  let m := m.write (p + Nat.toB256 64).toNat (Nat.toB256 (mask &&& w (k+2))).toBytes
+  let m := m.write (p + Nat.toB256 96).toNat (Nat.toB256 (w (k+3))).toBytes
+  let m := m.write (p + Nat.toB256 128).toNat (Nat.toB256 (w (k+4))).toBytes
+  m.write (p + Nat.toB256 160).toNat (Nat.toB256 (if ¬(255 &&& w (k+5)) % 2^256 = 0 then 1 else 0)).toBytes
+
+def Observed (s : Sevm) (b : Devm) (id : Nat) : Prop :=
+  ∃ u m p, u.getStor = b.getStor ∧ Present s u p (profileImage s b m p (mapSlot id 4))
+
+private theorem observed {id : Nat} {test zero : B256}
+    (fork : CoveredFork s.benvStat.fork)
+    (run : SFunc.RunCut prog s [] (St b (test :: zero :: Nat.toB256 id :: tag :: S) M G)
+      t_101e_c17 (.done (.returned d))) (ok : Good d) : Observed s b id := by
+  have hS := fork.shanghaiOnwards
+  have p := run
+  ow at p
+  okec at p
+  ow at p
+  obtain ⟨after,Y,_,_,len,⟨gas,pr⟩,st,p⟩ := capture (k := 101) fork (by decide) rfl rfl
+    (by exact .cons trivial (.cons rfl .nil)) p
+  change Y.length = 1 at len
+  obtain ⟨flag,rfl⟩ := List.length_eq_one_iff.mp len
+  ow at p
+  obtain ⟨_,eq⟩ := ric_ret p
+  cases eq
+  have good : Good after := ⟨flag,_,st,ok.ne (St.stack ..)⟩
+  onorm at pr
+  simp only [scratch] at pr
+  refine ⟨_,_,_,?_,_,_,_,_,pr,good⟩
+  funext a
+  simp only [afterSload_getStor]
+
+structure Gate (s : Sevm) (b : Devm) (id : Nat) : Prop where
+  admitted : sto b s.currentTarget (mapSlot id 5) % 2^64 = sto b s.currentTarget 0 % 2^64
+  unretired : sto b s.currentTarget (mapSlot id 6) % 256 = 0
+
+def Active (s : Sevm) (b : Devm) (id : Nat) : Prop :=
+  Gate s b id ∧ Observed s b id
+
+theorem active_gate {id : Nat} (fork : CoveredFork s.benvStat.fork)
+    (run : SFunc.Run prog s (St b (Nat.toB256 id :: tag :: S) M G) t_0fde_c54 (.returned d))
+    (ok : Good d) : Active s b id := by
+  have hS := fork.shanghaiOnwards
+  have p := run.cut
+  ow at p
+  okec at p
+  ow at p
+  obrto p with h
+  · ow at p
+    okec at p
+    ow at p
+    obrto p with h2
+    · onorm at h h2
+      simp only [scratch] at h h2
+      rw [Nat.and_comm, and_64] at h
+      rw [Nat.and_comm, and_8] at h2
+      have obs := observed fork p ok
+      refine ⟨⟨by omega,by omega⟩,?_⟩
+      obtain ⟨u,m,a,eq,checked⟩ := obs
+      refine ⟨u,m,a,?_,?_⟩
+      · funext addr
+        simp only [eq,afterSload_getStor]
+      · simp only [profileImage,sto_afterSload] at checked
+        exact checked
+    · ow at p
+      obtain ⟨_,eq⟩ := ric_ret p
+      cases eq
+      exact (ok.ne (St.stack ..) (eqCheck_ne_zero h2)).elim
+  · ow at p
+    obrto p with h2
+    · exact (h h2).elim
+    ow at p
+    obtain ⟨_,eq⟩ := ric_ret p
+    cases eq
+    exact (ok.ne (St.stack ..) (eqCheck_ne_zero h)).elim
+
+end Blanc.Lift.FlatSafeOwner
