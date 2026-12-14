@@ -28,7 +28,9 @@ import { type BookEntry, addressBook } from '../lib/recipients'
 import { relayerUrl } from '../lib/relayer'
 import { type RpcReason, plainErrors } from '../lib/rpc-errors'
 import { SAFE_SERVICE_ID, serviceOn } from '../lib/services'
+import { accountName } from '../lib/wallet-view'
 import { AddrPic, ErrorLine, HASH_WORDS, Panel, Progress, ShortAddr, Term, go, useAction } from '../ui'
+import { useSafeNames } from './switcher'
 
 type Way = 'relayer' | 'service' | 'chain'
 const WAYS: Way[] = ['relayer', 'service', 'chain']
@@ -104,7 +106,6 @@ const TEXTS = {
   } satisfies Record<string, Linked>,
   /** a found Safe (found-safe) */
   anyoneAdds: 'Anyone can add your Winterlock signer to a Safe of theirs without asking you. Add only a Safe you know.',
-  wallet: 'Your Winterlock Wallet',
   foundBy: (sources: string) => `Found by ${sources}.`,
   source: { relayer: 'the relayer', service: 'Safe’s service', chain: 'the chain' } satisfies Record<Way, string>,
   /** what the chain's events say, after "the chain" */
@@ -225,6 +226,8 @@ export function FindSafes(props: { owner: Address; onAdded: () => void }) {
   const [mine, setMine] = useState<JoinedSafe[] | null>(null)
   const [added, setAdded] = useState<string[]>([])
   const [book, setBook] = useState<BookEntry[]>([])
+  // the names given in the switcher, kept current (#145)
+  const safeNames = useSafeNames()
   const act = useAction()
 
   useEffect(() => {
@@ -308,7 +311,7 @@ export function FindSafes(props: { owner: Address; onAdded: () => void }) {
               <strong>{c.name}</strong>
             </p>
             {here.map((r) => (
-              <FoundSafe key={r.f.safe} row={r} have={have(r)} busy={act.busy} nameOf={nameOf} onAdd={() => addOne(c.id, r.f)} />
+              <FoundSafe key={r.f.safe} row={r} have={have(r)} name={safeNames(c.id, r.f.safe)} busy={act.busy} nameOf={nameOf} onAdd={() => addOne(c.id, r.f)} />
             ))}
             {notes.map(({ way, r }) => (
               <WayNote key={way} way={way} r={r} />
@@ -390,9 +393,10 @@ function WithLink(props: { text: Linked; href: string; testid?: string }) {
   )
 }
 
-/** A Safe in the one list: who found it, what the chain says of it, and Add (or Open, for one of
- * the member's own) at the right. */
-function FoundSafe(props: { row: Row; have: boolean; busy: boolean; nameOf: (o: Address) => ComponentChildren; onAdd: () => void }) {
+/** A Safe in the one list: its name over its short address, as the switcher names it (the name
+ * given there, else "Winterlock Wallet" or "Safe", lib/wallet-view.ts, accountName, #145), who
+ * found it, what the chain says of it, and Add (or Open, for one of the member's own) at the right. */
+function FoundSafe(props: { row: Row; have: boolean; name?: string; busy: boolean; nameOf: (o: Address) => ComponentChildren; onAdd: () => void }) {
   const { row, have } = props
   const { f } = row
   const chainHow = row.how.flatMap((h) => TEXTS.onChain[h] ?? [])
@@ -415,7 +419,7 @@ function FoundSafe(props: { row: Row; have: boolean; busy: boolean; nameOf: (o: 
         {/* the member's own wallet: its badge, as its signer signs with hash-based keys (design/components.css, 40) */}
         <AddrPic address={f.safe} hash={f.solo} />
         <span class="who">
-          {f.solo && <strong>{TEXTS.wallet}</strong>}
+          <strong data-testid="found-name">{accountName(f.solo, props.name)}</strong>
           <code data-testid="found-address">{`${f.safe.slice(0, 10)}…${f.safe.slice(-8)}`}</code>
           {f.solo && <span class="sr-only">, {HASH_WORDS}</span>}
         </span>

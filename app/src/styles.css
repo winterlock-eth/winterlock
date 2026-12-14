@@ -656,7 +656,8 @@ canvas.oled {
 }
 
 /* Its picture and short address, whole and on one line; the button beside them, or under them
-   where there is no room. */
+   where there is no room. The name over the address (#145) takes no room of its own: it wraps,
+   beside the picture, in the width the address and the button leave it. */
 .found-head {
   display: flex;
   flex-wrap: wrap;
@@ -666,8 +667,12 @@ canvas.oled {
 
 .found-head .who {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   flex-direction: column;
+}
+
+.found-head .who strong {
+  overflow-wrap: anywhere;
 }
 
 .found-head .who code {
