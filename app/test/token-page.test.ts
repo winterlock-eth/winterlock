@@ -1,9 +1,9 @@
 // A token's page (#170; screens/token.tsx; design/components.css, 47): its route from Home's rows,
 // and what it shows for a priced token, for ETH, and for a token without a price: the amount held,
 // its value, the price with its change over the range and C's control, the price over the range in
-// the blue hour, when the price was set, Send and Receive, the network and the contract. Nothing here
-// renders preact: the components are called as functions and their trees walked, the screen's frame
-// left out and its children kept.
+// the blue hour, when the price was set, Send and Receive, the network and the contract; Send off
+// where Home's is, with Home's reason (#192). Nothing here renders preact: the components are called
+// as functions and their trees walked, the screen's frame left out and its children kept.
 
 import { readFileSync } from 'node:fs'
 import type { VNode } from 'preact'
@@ -11,7 +11,9 @@ import { type Address, getAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/app'
 import type { AdminDeviceRecord } from '../src/lib/db'
+import type { AdminSafeView } from '../src/lib/admin-flows'
 import { DAYS, HOURS, PRICED, type Quotes, type Range, oneOf, rangeRidgeOf, ridgeShape } from '../src/lib/prices'
+import { noteSend } from '../src/lib/send-state'
 import { Send } from '../src/screens/send'
 import { TEXTS, TokenScreen, TokenView, knownLabel, priceWhen, routeToken } from '../src/screens/token'
 import { Screen } from '../src/ui'
@@ -21,6 +23,8 @@ vi.mock('preact/hooks', async (orig) => ({
   useState: (v: unknown) => [typeof v === 'function' ? (v as () => unknown)() : v, () => {}],
   useEffect: () => {},
   useId: () => 'id',
+  // the app's state, for TokenScreen: this signer
+  useContext: () => ({ adminDevice: { owner: '0x00000000000000000000000000000000000000a1', publicKey: '0x01' }, env: {} }),
 }))
 
 const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
@@ -58,11 +62,11 @@ const QUOTES: Quotes = {
   at: { 'coingecko:ethereum': AT, 'coingecko:usd-coin': AT },
 }
 
-function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void }) {
+function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null }) {
   const chain = p.chain ?? 1
   const label = p.label === undefined ? knownLabel(chain, p.token) : p.label
   return expand(
-    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), now: AT * 1000 + 3_600_000 }),
+    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, now: AT * 1000 + 3_600_000 }),
   ) as Node
 }
 
@@ -139,6 +143,38 @@ describe('a priced token: USDC on Ethereum', () => {
     expect(find(tree, (n) => n.type === 'dt').map(text)).toEqual(['Network', 'Contract'])
     expect(one(tree, 'token-activity').props.href).toBe(`#/safe/1/${SAFE}/activity`)
     expect(text(one(tree, 'token-activity'))).toBe('See in Activity')
+  })
+})
+
+describe('Send off where this browser can’t sign, as on Home (#192)', () => {
+  it('off with Home’s reason under the actions; Receive still on', () => {
+    const tree = view({ token: USDC_1, noSend: 'No one-time keys here yet' })
+    const send = one(tree, 'token-send')
+    expect(send.type).toBe('button')
+    expect(send.props.disabled).toBe(true)
+    expect(send.props.href).toBeUndefined()
+    expect(text(one(tree, 'token-send-why'))).toBe('No one-time keys here yet')
+    expect(one(tree, 'token-send-why').props.class).toBe('t-small t-muted')
+    expect(one(tree, 'token-receive').props.href).toBe(`#/safe/1/${SAFE}/receive`)
+  })
+
+  it('off while it is read, with no line; on, with no line, where this browser can sign', () => {
+    const reading = view({ token: USDC_1, noSend: undefined })
+    expect(one(reading, 'token-send').props.disabled).toBe(true)
+    expect(find(reading, byTestid('token-send-why'))).toEqual([])
+    const on = view({ token: USDC_1 })
+    expect(one(on, 'token-send').type).toBe('a')
+    expect(find(on, byTestid('token-send-why'))).toEqual([])
+  })
+
+  it('the page takes Home’s decision kept for this Safe, without reading it again; none kept: it reads', () => {
+    const exhausted = { state: { nonce: 8, threshold: 1, owners: [], version: '1.4.1' }, isOwner: true, problem: null, tree: { start: 0, height: 4 }, left: 0, capacity: 8, balance: 0n } as unknown as AdminSafeView
+    noteSend({ owner: '0x00000000000000000000000000000000000000a1', publicKey: '0x01' } as unknown as AdminDeviceRecord, 1, SAFE, exhausted)
+    const kept = TokenScreen({ chain: 1, safe: SAFE, token: USDC_1 }) as VNode<{ noSend?: string | null }>
+    expect(kept.type).toBe(TokenView)
+    expect(kept.props.noSend).toBe('Payment keys exhausted')
+    // another Safe, nothing kept for it: off while the page reads it
+    expect((TokenScreen({ chain: 1, safe: OTHER, token: USDC_1 }) as VNode<{ noSend?: string | null }>).props.noSend).toBeUndefined()
   })
 })
 

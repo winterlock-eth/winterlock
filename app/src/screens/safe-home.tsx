@@ -29,6 +29,7 @@ import { type ListedCounts, countingAt, splitCancelApprovals, hideable, listedCo
 import { hiddenHashes, hideEntry, unhideEntry } from '../lib/queue-hidden'
 import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSafeService, useTokens } from './safe-shared'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
+import { SEND_OFF, noteSend, whyNoSend } from '../lib/send-state'
 import { L2Long, L2Short, NoSafeApp } from './l2'
 import { useKeyHolder } from './replace-cancel'
 import { useSafeNames } from './switcher'
@@ -254,6 +255,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         const av = await adminSafeView(app.env, admin, props.chain, props.safe)
         if (!live) return
         setAview(av)
+        // kept for a token's page, whose Send is off the same way (#192)
+        noteSend(admin, props.chain, props.safe, av)
         // a Safe still to be created has nothing at Safe's service
         if (av.toCreate) {
           setItems([])
@@ -284,7 +287,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
 
   const state = aview?.state
   const isOwner = aview?.isOwner
-  const canSign = (!!aview?.tree && aview.left > 0) || (!!aview?.toCreate && !aview.problem)
+  const canSign = !!aview && whyNoSend(aview) === null
   // the member's own 1-of-1 Safe (lib/solo.ts) is their Winterlock Wallet
   const wallet = isSoloSafe(props.safe, getAddress(admin.owner))
   // its short layout (lib/wallet-view.ts): an L2's long text goes under Details. While the Safe is
@@ -546,7 +549,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         </Panel>
       )}
       {state && !isOwner && (
-        <Panel title="Ask your team to add you" tone="warn" testid="not-owner">
+        <Panel title={SEND_OFF.notSigner} tone="warn" testid="not-owner">
           <p>
             Your Winterlock signer isn’t <Term tip={TEXTS.addHow(!!c.safeApp)}>a signer of this Safe</Term> yet. Send its address to one of its signers.
           </p>
@@ -562,7 +565,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         </Panel>
       )}
       {aview && !aview.toCreate && aview.isOwner && aview.problem && (
-        <Panel title="Signing unavailable here" tone="danger" testid="tree-panel">
+        <Panel title={SEND_OFF.unavailable} tone="danger" testid="tree-panel">
           <p data-testid="chain-problem">{aview.problem}</p>
           {aview.catchUpOnly && (
             <p>
@@ -584,7 +587,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       <DeviceBudget budget={budget} slot={admin.slot} />
       {aview?.tree && aview.left > 0 && <CurrentNonce tree={aview.tree} nonce={aview.state.nonce} refresh={k} />}
       {treeLow && (
-        <Panel title={!aview.tree ? 'No one-time keys here yet' : aview.left ? 'Payment keys running low' : 'Payment keys exhausted'} tone="warn" testid="tree-panel">
+        <Panel title={!aview.tree ? SEND_OFF.noKeys : aview.left ? 'Payment keys running low' : SEND_OFF.exhausted} tone="warn" testid="tree-panel">
           {aview.tree ? (
             <>
               <p data-testid="tree-state" data-left={aview.left}>

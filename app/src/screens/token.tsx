@@ -2,17 +2,21 @@
 // token's price over the range Home keeps, and where the token lives, its network and its
 // contract. A token row on Home opens it. The prices are Home's (lib/prices.ts, quotesFor), kept
 // for minutes, so opening the page asks the price service nothing new while they are; the token's
-// amount is one read at the chain's RPC, and an unpriced token's symbol and decimals two more.
+// amount is one read at the chain's RPC, and an unpriced token's symbol and decimals two more. Send
+// is off where Home's is, with Home's reason (lib/send-state.ts, #192): Home's decision, kept for
+// the session, or the Safe read once where the page opens without it.
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress } from 'viem'
 import { useApp } from '../app'
 import { dayOf } from '../lib/activity'
+import { adminSafeView } from '../lib/admin-flows'
 import { tokenLabel } from '../lib/balance-changes'
 import { ctxFor, short } from '../lib/chain'
 import { chainById, netMarkOf } from '../lib/chains'
 import { type Quotes, type Range, RANGES, coinOf, oneOf, priceTimeOf, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, usdOf, usdText } from '../lib/prices'
 import { ERC20_ABI } from '../lib/safe'
+import { keptSend, noteSend } from '../lib/send-state'
 import { tokenLogo } from '../lib/token-logos'
 import { ExplorerAddr, NetworkMark, RoundAction, Screen } from '../ui'
 import { Horizon, PosterFigure, RangeCycle } from './safe-home'
@@ -73,6 +77,8 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
   const [quotes, setQuotes] = useState<Quotes | null | undefined>(token !== undefined && coinOf(props.chain, token) ? undefined : null)
   const [range, setRange] = useState<Range | undefined>(undefined)
   const [error, setError] = useState<string | null>(token === undefined ? TEXTS.notToken : null)
+  // why Send is off, as Home decided it: undefined while it is read, null where it is on
+  const [noSend, setNoSend] = useState<string | null | undefined>(() => keptSend(app.adminDevice!, props.chain, props.safe))
 
   useEffect(() => {
     if (token === undefined) return
@@ -101,6 +107,15 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
       (r) => live && setRange(r),
       () => live && setRange(RANGES[0]),
     )
+    // opened without Home's decision (a reload here): the Safe read once, as Home reads it
+    if (noSend === undefined)
+      adminSafeView(app.env, app.adminDevice!, props.chain, props.safe).then(
+        (v) => {
+          const why = noteSend(app.adminDevice!, props.chain, props.safe, v)
+          if (live) setNoSend(why)
+        },
+        (e) => live && setNoSend(short(e)),
+      )
     return () => {
       live = false
     }
@@ -112,7 +127,7 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
     putRange(app.env.db, r).catch(() => {})
   }
 
-  return <TokenView chain={props.chain} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} error={error} />
+  return <TokenView chain={props.chain} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} noSend={noSend} error={error} />
 }
 
 /** The page (design/components.css, 47), top to bottom: the bar, back to the account's home; the
@@ -121,7 +136,9 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
  * the range as the horizon in the blue hour, where the chain prices the token, and when the price
  * was set; Send, the token chosen, and Receive; the network and the contract; See in Activity. A
  * token without a price: its amount and a line that says so, no chart. `label` null while it is
- * read, `balance` null while it is, `quotes` undefined while they are, null where there are none. */
+ * read, `balance` null while it is, `quotes` undefined while they are, null where there are none.
+ * Send is off while `noSend` is undefined (read) or a reason, which shows under the actions; on
+ * where it is null. */
 export function TokenView(props: {
   chain: number
   safe: Address
@@ -131,6 +148,7 @@ export function TokenView(props: {
   quotes: Quotes | null | undefined
   range: Range | undefined
   choose: (r: Range) => void
+  noSend: string | null | undefined
   error?: string | null
   now?: number
 }) {
@@ -198,9 +216,14 @@ export function TokenView(props: {
         </div>
       )}
       <div class="wallet-actions wallet-actions--poster">
-        <RoundAction icon="send" label="Send" primary href={`#${here}/send/token/${token ?? 'native'}`} testid="token-send" />
+        <RoundAction icon="send" label="Send" primary disabled={props.noSend !== null} href={`#${here}/send/token/${token ?? 'native'}`} testid="token-send" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="token-receive" />
       </div>
+      {props.noSend && (
+        <p class="t-small t-muted" data-testid="token-send-why">
+          {props.noSend}
+        </p>
+      )}
       <dl class="kv token-facts" data-testid="token-facts">
         <div class="kv__row">
           <dt>{TEXTS.network}</dt>
