@@ -183,6 +183,27 @@ BUILD_RESULTS = [
     "build_locate", "build_fields", "build_meta", "build_relay", "build_events", "build_manager",
     "build_return", "build_book", "build_raw", "build_install",
 ]
+PROGRESS = (
+    "LivePresence", "LiveMemory", "LiveCap", "LiveDecode", "LiveDigestPack", "LiveEncodeBound",
+    "LiveArgsLoad", "LiveEnabled", "LiveActiveMemory", "LiveCommitEvent", "LivePrepare",
+    "LiveRowEpoch", "LiveRowWrite", "LiveEntry", "LiveEncode", "LiveRights", "LiveSurvival",
+    "LiveActiveFetch", "LiveActiveGate", "LiveVerifierFetch", "LiveCommitManager",
+    "LiveRowLoad", "LiveRowPrefix", "LiveArgs", "LiveActiveInit", "LiveVerifierGate",
+    "LiveCommitStores", "LiveRow", "LiveActive", "LiveVerifier", "LiveCommit", "LiveDigestRow",
+    "LiveManager", "LiveReply", "LiveDigestDomain", "LiveEnd", "LiveAnswer", "LiveDigest",
+    "LivePreserve", "LiveFront", "LiveApprove", "LiveRetire", "LiveRetireReport",
+)
+PROGRESS_RESULTS = [
+    "arg128", "arg64", "readSlice", "decode", "startRoom", "startSize", "retireEntry",
+    "presence_if", "profileSize", "activeGate", "activeInit", "activeFetch", "activeFinish",
+    "active", "row_compare", "row_prefix", "row_load", "row_lookup", "rights", "manager_return",
+    "manager", "CanManage.survives", "digestPack", "digestRow", "digestBody", "digest",
+    "retireFront", "verifierGate", "verifierFetch", "verifier", "Arguments.encoded_size",
+    "encode", "argsPrefix", "args", "endOfArgs_num", "prepare", "call_capped", "reply",
+    "answer", "approve", "Enabled.preserved", "CanManage.preserved", "Untouched.preserved",
+    "commitEvent", "commitManager", "commitStores", "commit", "survivor", "commit_survives",
+    "commit_after", "retire_body", "retire_succeeds",
+]
 TAGS = (
     "TagState", "TagInit", "TagConfig", "TagEdit", "TagReset", "TagRetire", "TagCoverage",
     "TagAdvance", "TagFuture", "TagRuntime", "RegistryState", "RegistryConfig", "RegistryEdit",
@@ -268,7 +289,8 @@ def generate(runtime, adapter, work, d6):
                             ("signature", SIGNATURE), ("configure", CONFIGURE),
                             ("reset", RESET), ("refinement", REFINEMENT),
                             ("creation", CREATION), ("d6", D6), ("history", TRACE),
-                            ("liveness", LIVE), ("construction", BUILD), ("generations", TAGS)):
+                            ("liveness", LIVE), ("construction", BUILD),
+                            ("progress", PROGRESS), ("generations", TAGS)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -325,6 +347,8 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(LIVE_RESULTS)} forward execution results.")
     verify_build("".join(compile_module(name) for name in BUILD), check_axioms)
     print(f"Checked {len(BUILD_RESULTS)} constructor execution results.")
+    verify_progress("".join(compile_module(name) for name in PROGRESS), check_axioms)
+    print(f"Checked {len(PROGRESS_RESULTS)} retirement execution results.")
     verify_tags("".join(compile_module(name) for name in TAGS), check_axioms)
     print(f"Checked {len(TAG_RESULTS)} generation and storage results.")
     compile_module("Fixture")
@@ -408,6 +432,12 @@ def verify_build(output, check_axioms):
     extra = check_axioms(output, "Blanc.Lift.Init.Member", BUILD_RESULTS)
     if extra:
         raise SystemExit(f"Unexpected constructor execution output: {extra[:3]}")
+
+
+def verify_progress(output, check_axioms):
+    extra = check_axioms(output, NAMESPACE + ".Live", PROGRESS_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected retirement execution output: {extra[:3]}")
 
 
 def verify_tags(output, check_axioms):
