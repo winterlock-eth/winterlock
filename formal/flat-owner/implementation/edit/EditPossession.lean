@@ -10,7 +10,7 @@ variable {s : Sevm} {b d initial : Devm} {M : Mem} {G : Nat} {tag : B256} {S : L
 def possessionSpace := 192 + (editDigestSpace + (192 + (abiSpace + (128 + writeSpace))))
 
 def Possession (s : Sevm) (b : Devm) : Prop :=
-  (keyWord s 68 128 = 0 ∧ Answer s b 1 292) ∨ (keyWord s 68 128 ≠ 0 ∧ sliceLen s 292 = 0)
+  (keyWord s 68 128 = 0 ∧ Answer s b (proposedKey s) 1 292) ∨ (keyWord s 68 128 ≠ 0 ∧ sliceLen s 292 = 0)
 
 def Installed (s : Sevm) (d : Devm) := Stored s d (mapSlot (cdw s 36) 3) 68
 
@@ -32,13 +32,17 @@ theorem finishEdit {empty issuer survivor : B256} (fork : CoveredFork s.benvStat
     obtain ⟨_,_,a,p⟩ := call (k := 96) (by decide) rfl p
     obtain ⟨ptr,room⟩ := space
     obtain ⟨_,_,rfl,_,key⟩ := copy (n := editDigestSpace + (192 + (abiSpace + (128 + writeSpace)))) room.free a
-    obtain ⟨_,free,_⟩ := key room
+    obtain ⟨copied,free,_⟩ := key room
+    have high := free.high
+    have frame : KeyFrame _ ptr (proposedKey s) :=
+      ⟨room.low,by omega,cdw_lt ..,height,copied.id,copied.material,copied.depth⟩
     ow at p
     onorm at p
-    obtain ⟨_,_,_,hash,left,p⟩ := runDigest (n := 192 + (abiSpace + (128 + writeSpace))) fork hs ⟨_,free⟩ p
+    obtain ⟨_,_,same,preserved,left,p⟩ := runDigest (role := 1) (n := 192 + (abiSpace + (128 + writeSpace)))
+      fork hs ht (by decide) init free frame le_rfl p
     ow at p
     onorm at p
-    obtain ⟨_,_,_,left,answer,p⟩ := verifyDigest (field := 292) (n := 128+writeSpace) fork init hash left p
+    obtain ⟨_,_,_,left,answer,p⟩ := verifyDigest (field := 292) (n := 128+writeSpace) (role := 1) fork same preserved left p
     ow at p
     obtain ⟨u,Y,_,_,len,⟨_,reg⟩,p⟩ := skip (k := 99) fork (by decide) (by decide) rfl rfl
       (by exact .cons trivial (.cons trivial (.cons rfl .nil))) p

@@ -24,7 +24,8 @@ theorem invocation_encoding {k : Credential} {g : Local.Group}
   unfold Invocation.input invocationBytes
   dsimp only
   rw [key.key,key.height]
-  exact payload_bytes room x.bound profile.dep profile.params profile.fits
+  exact payload_bytes (idx := 0) (height := 0) room x.bound profile.dep profile.params
+    profile.fits (by decide) (by decide)
 
 /-- The child message carries exactly these bytes to the configured
 address and reports success with exactly one true word. -/

@@ -63,20 +63,23 @@ private theorem preserve {s : Sevm} {b : Devm} {f : SFunc} {o : Outcome} {ks : L
 private def helpers := [4, 8, 21, 26, 27, 28, 29, 30, 31, 38, 105, 106, 120, 132, 133]
 private theorem helpers_checked : closed helpers = true := by decide +kernel
 
-theorem allowed_space {s : Sevm} {b d : Devm} {M : Mem} {G n : Nat} {S : List B256}
-    {x y z u v tag : B256} (space : Space M n)
+theorem allowed_memory {s : Sevm} {b d : Devm} {M : Mem} {G f n : Nat} {S : List B256}
+    {x y z u v tag : B256} (space : Room M f n)
     (run : SFunc.Run prog s (St b (x :: y :: z :: u :: v :: tag :: S) M G)
-      t_1a10_c120 (.returned d)) : Space d.memory n := by
+      t_1a10_c120 (.returned d)) : Room d.memory f n ∧ Keeps M d.memory f := by
   obtain ⟨eq,le⟩ := preserve helpers_checked (entry (k := 120) helpers_checked (by decide) rfl) run
   change d.memory.data = M.data at eq
   change M.size ≤ d.memory.size at le
-  obtain ⟨f,wf,fp,lo,hi⟩ := space
-  refine ⟨f,?_,?_,lo,hi⟩
+  obtain ⟨wf,fp,lo,hi⟩ := space
+  refine ⟨⟨?_,?_,lo,hi⟩,?_⟩
   · unfold Mem.Wf
     rw [eq]
     exact le_trans wf le
   · unfold Mem.read
     rw [eq]
     exact fp
+  · intro i _ _
+    unfold mword Mem.read
+    rw [eq]
 
 end Blanc.Lift.FlatSafeOwner.Edit

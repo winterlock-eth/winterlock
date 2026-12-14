@@ -11,6 +11,43 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G n : Nat} {tag : B256} {S : List B2
 def lookup (s : Sevm) (b : Devm) (offset : Nat) :=
   lookupData (sto b s.currentTarget) (cdw s offset)
 
+/-- The three key fields read by the verifier. -/
+structure SigningKey where
+  id : Nat
+  material : Nat
+  height : Nat
+
+def issuerKey (s : Sevm) (b : Devm) : SigningKey :=
+  let r := lookup s b 4
+  ⟨r.id,r.material,r.height⟩
+
+def proposedKey (s : Sevm) : SigningKey :=
+  ⟨keyWord s 68 0,keyWord s 68 32,keyWord s 68 128⟩
+
+structure KeyFrame (m : Mem) (ptr : Nat) (k : SigningKey) : Prop where
+  lo : 128 ≤ ptr
+  hi : ptr+192 < 2^256
+  bound : k.id < 2^256
+  fits : k.height < 256
+  id : mword m ptr = Nat.toB256 k.id
+  material : mword m (ptr+32) = Nat.toB256 k.material
+  height : mword m (ptr+128) = Nat.toB256 k.height
+
+theorem KeyFrame.transport {m m' : Mem} {ptr f : Nat} {k : SigningKey}
+    (key : KeyFrame m ptr k) (keep : Keeps m m' f) (le : ptr+192 ≤ f) : KeyFrame m' ptr k := by
+  obtain ⟨lo,hi,bound,fits,id,material,height⟩ := key
+  refine ⟨lo,hi,bound,fits,?_,?_,?_⟩ <;> rw [keep _ (by omega) (by omega)]
+  · exact id
+  · exact material
+  · exact height
+
+private theorem issuer_bounds (s : Sevm) (b : Devm) :
+    (issuerKey s b).id < 2^256 ∧ (issuerKey s b).height < 256 := by
+  simp only [issuerKey,lookup,lookupData]
+  split_ifs
+  · exact ⟨sto_lt ..,Nat.mod_lt _ (by decide)⟩
+  all_goals exact ⟨by decide,by decide⟩
+
 def checkRun (s : Sevm) (b : Devm) : Prop :=
   let issuer := lookup s b 4
   let target := lookup s b 36
@@ -26,8 +63,10 @@ theorem rows {a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
     (space : Space M (960+(960+n)))
     (run : SFunc.Run prog s (St b (a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0ce6_c61 (.returned d)) :
-    checkRun s b ∧ ∃ base g empty ptr, base.getStor = b.getStor ∧ Space base.memory n ∧
-    SFunc.RunCut prog s [] (St base (empty :: ptr :: a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
+    checkRun s b ∧ ∃ base g empty i next, base.getStor = b.getStor ∧
+    Room base.memory next n ∧ i+128+192 ≤ next ∧
+    mword base.memory i = Nat.toB256 (i+128) ∧ KeyFrame base.memory (i+128) (issuerKey s b) ∧
+    SFunc.RunCut prog s [] (St base (empty :: Nat.toB256 i :: a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) base.memory g)
         t_0d15_c61 (.done (.returned d)) := by
   obtain ⟨_,room⟩ := space
@@ -39,7 +78,7 @@ theorem rows {a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
   rw [St.self st1 rfl] at p
   ow at p
   obtain ⟨_,b2,r2,p⟩ := call (k := 74) (by decide) rfl p
-  obtain ⟨h2,j,st2,k2,_,keep⟩ := rowLookup fork k1.room ht r2
+  obtain ⟨h2,j,st2,k2,le,keep⟩ := rowLookup fork k1.room ht r2
   rw [St.self st2 rfl] at p
   ow at p
   obtain ⟨base,Y,_,h3,len,⟨gas,guard⟩,p⟩ := skip (k := 120) fork (by decide) (by decide) rfl rfl
@@ -47,15 +86,21 @@ theorem rows {a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
   change Y.length = 0 at len
   obtain rfl := List.length_eq_zero_iff.mp len
   have wf := k2.room.wf
-  have left := allowed_space (n := n) (run := guard)
-  have ready := left ⟨_,by mem_disch,k2.room.free,k2.room.low,k2.room.high⟩
-  refine ⟨?_,base,_,_,_,h3.trans (h2.trans h1),ready,p⟩
+  have left := allowed_memory (f := j+320) (n := n) (run := guard)
+  obtain ⟨ready,below⟩ := left ⟨by mem_disch,k2.room.free,k2.room.low,k2.room.high⟩
   have lo := k1.lo
   have high := k2.room.high
   have bound := k1.room.high
+  have ptr := (keep i lo (by omega)).trans k1.ptr
+  have intact : Keeps b2.memory base.memory (j+320) := below
+  have bounds := issuer_bounds s b
+  have old : KeyFrame b1'.memory (i+128) (issuerKey s b) :=
+    ⟨by omega,by omega,bounds.1,bounds.2,k1.id,k1.material,k1.height⟩
+  have finalKey := old.transport (keep.thenKeep intact (by omega)) (by omega)
+  refine ⟨?_,base,_,_,i,_,h3.trans (h2.trans h1),ready,by omega,
+    (intact _ lo (by omega)).trans ptr,finalKey,p⟩
   onorm at guard
   have st := k2.stamp
-  have ptr := (keep i lo (by omega)).trans k1.ptr
   have same : sto b1' s.currentTarget = sto b s.currentTarget :=
     funext (sto_of_stor (congrFun h1) s.currentTarget)
   rw [same] at st

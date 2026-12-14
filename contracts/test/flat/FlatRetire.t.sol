@@ -377,6 +377,46 @@ contract FlatRetireTest is Test {
         member.edit(0, signer, k, grant, possession, 0);
     }
 
+    // Build the two statements without calling editDigest. The issuer, old
+    // target, proposed key and surviving manager all have different material.
+    function test_exactEditPayloadsAcrossGroups() public {
+        uint128 signer = type(uint128).max;
+        uint128 target = (uint128(9) << 64) | 7;
+        RetireProbe issuer = installProbeManager(signer);
+        RetireProbe device = new RetireProbe();
+        Profile memory next = Profile(address(device), address(device).codehash, address(0), 0, "device params", false);
+        member.configure(0, next, true, sig("manager", member.configureDigest(0, next.id(), true)), 0);
+        member.retireGroup(0, 9, sig("manager", expectedDigest(0, 9)), 0);
+        install(target);
+        install(target + 1);
+        FlatOwner.Key memory k = FlatOwner.Key(next.id(), "new device", address(123), 0, 0, 8);
+        bytes32 domain =
+            keccak256(abi.encode(keccak256("Winterlock.flat.v1"), block.chainid, address(member), member.planHash()));
+        bytes32 body = keccak256(abi.encode(target, member.head(9), k));
+        bytes32 stamp = member.rowAt(signer).stamp;
+        bytes memory grant = hex"010203";
+        bytes memory possession = bytes.concat(bytes32("different"), hex"ff");
+        bytes32 edit = keccak256(abi.encode(domain, uint8(1), signer, stamp, body));
+        bytes32 possess = keccak256(abi.encode(domain, uint8(2), signer, stamp, body));
+        issuer.expect(
+            abi.encodeCall(
+                IFlatVerifier.verify,
+                (implementation, bytes32("second profile"), bytes32("second manager"), edit, 0, 0, grant)
+            ),
+            abi.encode(true)
+        );
+        device.expect(
+            abi.encodeCall(IFlatVerifier.verify, (address(0), next.parameters, k.material, possess, 0, 0, possession)),
+            abi.encode(true)
+        );
+        vm.expectRevert(FlatOwner.InvalidProof.selector);
+        member.edit(signer, target, k, grant, grant, 0);
+        vm.expectRevert(FlatOwner.InvalidProof.selector);
+        member.edit(signer, target, k, possession, possession, 0);
+        member.edit(signer, target, k, grant, possession, 0);
+        assertEq(abi.encode(member.rowAt(target).key), abi.encode(k));
+    }
+
     // The issuer has a different adapter, dependency and key from the survivor.
     // The probe compares all of msg.data, including the final padding bytes.
     function test_secondManagerAdapterReceivesExactPayloadAtWordBoundaries() public {

@@ -2,18 +2,35 @@
 
 The [entry theorems](EditProof.lean) start at PC 0 of the pinned implementation, with a fresh frame, a covered fork, the compiled edit selector and a successful execution. Lean derives all internal allocator bounds from that frame. The proof derives the old row contents from storage and verifies that the key copy survives until the writer reads it.
 
-[Permissions](EditPermission.lean) checks every successful edit, including deletion, against the issuer and target as they appeared in storage at entry. The following stronger results concern a **nonzero proposed profile**.
+[Permissions](EditPermission.lean) checks every successful edit, including deletion, against the issuer and target as they appeared in storage at entry. [Grant authorization](EditAuthorization.lean) covers deletion too. A successful edit requires a current issuer and a positive response from the adapter registered for its key. The adapter receives the exact grant digest and proof. Installation adds a second check when the proposed key is reusable.
+
+The following results concern a **nonzero proposed profile**.
 
 | Theorem | Conclusion |
 |---|---|
 | `edit_rotation` | Replacing the signer's own row requires ROTATE and preserves its mask and account scope. This applies to managers too. |
 | `edit_delegation` | A non-manager installing another row needs ISSUE and TX. The target must be in the same group with a zero stamp. The stored key has a one-time profile, height 1–64, TX alone and a nonzero scope matching the issuer's scope if restricted. The possession slice is empty. |
 | `edit_path` | Validation and the final copy use the tuple at byte 68. The grant and optional possession checks use the corresponding decoded slices and digest results. |
-| `edit_proofs` | Each verified proof is at most 32,768 bytes. A reusable profile requires a positive response for both grant and possession. A one-time profile requires a positive grant response and an empty possession slice. |
+| `edit_proofs` | The exact profile, key, digest and proof reach each required adapter. Each proof is at most 32,768 bytes. A reusable profile requires a positive response for both grant and possession. A one-time profile requires a positive grant response and an empty possession slice. |
 | `edit_credential` | The [storage codec](../../storage/Layout.lean) reads all six submitted words from the final row. The credential is valid, its kind agrees with the profile at entry and a manager is reusable and unscoped. |
-| `member_edit` | With the [proxy forwarding premises](../../proxy/README.md) and a clean delegated run, the member's storage satisfies the permission check before execution and contains the validated credential afterwards. |
+| `member_edit` | With the [proxy forwarding premises](../../proxy/README.md) and a clean delegated run, the delegated call satisfies the authorization checks in the member’s context and the member stores the validated credential. |
 
-The non-manager result concerns permission checks and storage. Authenticating the signer requires further proofs about which key and digest the verifier checked.
+## What the verifier checked
+
+The [grant theorem](EditAuthorization.lean) derives the issuer’s era and group epoch from the permission check. A stale issuer would have a zero permission mask. Lean follows the key pointer through the second lookup, the permission check and the digest computation. Possession uses a separate copy of the proposed key.
+
+| Check | Key | Signed operation | Proof offset field |
+|---|---|---|---:|
+| Grant, including deletion | Issuer row at entry | 1 (Edit) | 260 |
+| Possession for a reusable installation | Proposed key | 2 (Possess) | 292 |
+
+Both [digests](EditDigest.lean) commit to the same [ten words](EditDigestEncoding.lean). These are the target row ID, the target group’s [digest, epoch and write count](EditDigestHead.lean) before the edit, and all six proposed fields. The [statement](EditDomain.lean) binds the domain, operation, signer ID, issuer stamp and body hash. The domain covers the protocol tag, chain ID, owner address and plan hash. The survivor is an unsigned hint.
+
+[Accepted](EditAuthorization.lean) requires admission in the current era and no retirement. The [verifier proof](EditAnswer.lean) checks the stored adapter and dependency code conditions at the call site. It derives the exact ABI bytes, including dependency, parameters, material, digest, index zero, key height, proof length, contents and padding. The child call must succeed with exactly one true word.
+
+A positive response alone says nothing about an arbitrary adapter’s algorithm. For [leanSphincs-f](EditLsf.lean), `grant_lsf` and `possession_lsf` reach the [reference verifier](../retire/AdapterLsf.lean). Given the exact adapter and verifier runtimes at ordinary addresses at the actual call site, each corresponding proof is 4,660 bytes and verifies under the indicated key and digest. Grant requires a zero-height issuer. Enrollment establishes zero height for the reusable possession check. Each call has its own code assumptions, so the two keys may use different profiles. This proves acceptance, without assuming that a stored code hash uniquely identifies executable bytes.
+
+## Stored credential
 
 | Field | Calldata byte | Word relative to the mapping slot | Byte offset from the low end |
 |---|---:|---:|---:|
@@ -50,4 +67,4 @@ The [memory checker](EditAllowed.lean) proves that successful permission checks 
 
 ## Remaining proof obligations
 
-Bind the grant and possession digests to canonical preimages and the actual verifier inputs to the intended issuer and proposed key. Prove the exact registration stamp, era and epoch, the resulting live lookup, preservation of other rows, the final manager's identity and deletion effects. The edit proof does not establish off-chain one-time key custody or successful execution of every valid call.
+Prove the exact registration stamp, era and epoch, the resulting live lookup, preservation of other rows, the final manager’s identity and deletion effects. Connect the issuer’s key type to a reachable installation history. Other verifier algorithms need their own acceptance proofs. The edit proof does not establish off-chain one-time key custody or successful execution of every valid call.

@@ -1,5 +1,4 @@
-import FlatV.EditPermission
-import FlatV.EditReach
+import FlatV.EditAuthorization
 
 namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
@@ -8,34 +7,31 @@ set_option maxHeartbeats 1500000
 variable {s : Sevm} {b d : Devm}
 
 /-- All internal memory bounds follow from the fresh frame. The verifier
-witnesses use the returned digests and the slices decoded from this call. -/
+witnesses use the original storage and the slices decoded from this call. -/
 theorem edit_path (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
     (nz : keyWord s 68 0 ≠ 0) (run : Exec 0 s b (.ok d)) :
     ∃ checked, checked.getStor = b.getStor ∧ ValidEnrollment s checked 68 ∧
-      Answer s b 0 260 ∧ Possession s b ∧ Installed s d := by
+      Answer s b (issuerKey s b) 0 260 ∧ Possession s b ∧ Installed s d := by
   obtain ⟨_,_,_,_,_,_,init,finalStorage,hs,ht,_,start,body⟩ := dispatch image fresh sel run
-  obtain ⟨checked,same,v,answer,pos,post⟩ := reach fork hs ht nz init ⟨_,start _ (by decide)⟩ body
+  obtain ⟨answer,install⟩ := reach fork hs ht init ⟨_,start _ (by decide)⟩ body
+  obtain ⟨checked,same,v,pos,post⟩ := install nz
   exact ⟨checked,same,v,answer,pos,Stored.transport post finalStorage⟩
 
-private theorem Answer.limit {role field : Nat} (a : Answer s b role field) :
-    (sliceLen s field).toNat ≤ 32768 := by
-  obtain ⟨_,_,_,_,_,_,verified⟩ := a
-  obtain ⟨_,_,_,_,loaded⟩ := verified
-  obtain ⟨_,_,checked⟩ := loaded
-  exact checked.1
+def Authorizations (s : Sevm) (b : Devm) : Prop :=
+  CurrentIssuer s b ∧ Accepted s b (issuerKey s b) 0 260 ∧
+  if oneTimeByte s b (keyWord s 68 0) = 0 then
+    Accepted s b (proposedKey s) 1 292
+  else sliceLen s 292 = 0
 
 /-- Which proof slices received a positive response depends on the
 registered one-time flag, read from storage at entry. -/
 theorem edit_proofs (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
     (nz : keyWord s 68 0 ≠ 0) (run : Exec 0 s b (.ok d)) :
-    Answer s b 0 260 ∧ (sliceLen s 260).toNat ≤ 32768 ∧
-    if oneTimeByte s b (keyWord s 68 0) = 0 then
-      Answer s b 1 292 ∧ (sliceLen s 292).toNat ≤ 32768
-    else sliceLen s 292 = 0 := by
+    Authorizations s b := by
   obtain ⟨_,same,v,grantAnswer,pos,_⟩ := edit_path image fresh fork sel nz run
-  refine ⟨grantAnswer,grantAnswer.limit,?_⟩
+  refine ⟨(edit_permission image fresh fork sel run).current,grantAnswer.accepted fork,?_⟩
   have kind := v.kind
   unfold oneTimeByte
   unfold EnrollmentKind oneTimeByte at kind
@@ -45,7 +41,7 @@ theorem edit_proofs (image : s.code = code) (fresh : Exec.FreshEntry s b)
     exact (pos.resolve_left (fun h => positive.ne' h.1)).2
   rw [ite_eq_left reusable]
   have answer := (pos.resolve_right (fun h => h.1 zero)).2
-  exact ⟨answer,answer.limit⟩
+  exact answer.accepted fork
 
 /-- Profile classification uses the initial storage. The decoded fields
 refer to the final target row, independently of its previous contents. -/
@@ -119,19 +115,22 @@ theorem member_edit {raw : Devm} {g : Nat}
     (clean : raw.error = none) (size : raw.output.length < 2 ^ 256)
     (budget : afterCost (inputMem s) raw.output true ≤ (parent s b g).gasLeft + raw.gasLeft) :
     ∃ post, Runs 0 s b (.ok post) ∧ post.output = raw.output ∧ post.error = none ∧
-      Allowed s b ∧ Installed s post ∧
+      Allowed s b ∧ Authorizations (initSevm (child body s b g)) (initDevm (child body s b g)) ∧
+      Installed s post ∧
       (Flat.Storage.credential (chainOf s) (row s post (mapSlot (cdw s 36) 3))).valid = true := by
   obtain ⟨_,post,exec,output,state,err⟩ :=
     member_run image target fork depth fresh bound gasWord gas paid run clean size budget
   have allowed := edit_permission (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
     rfl ⟨rfl,rfl⟩ fork sel run.some
+  have auth := edit_proofs (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
+    rfl ⟨rfl,rfl⟩ fork sel nz run.some
   obtain ⟨installed,valid,_⟩ := edit_credential (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
     rfl ⟨rfl,rfl⟩ fork sel nz run.some
   have same : post.getStor = raw.getStor := by
     funext a
     show (post.state.get a).stor = (raw.state.get a).stor
     rw [state]
-  refine ⟨post,exec,output,err,allowed,?_,?_⟩
+  refine ⟨post,exec,output,err,allowed,auth,?_,?_⟩
   · have h : Installed s raw := ⟨installed.id,installed.material,installed.account,installed.first,
       installed.depth,installed.mask⟩
     exact Stored.transport h same
@@ -146,9 +145,9 @@ end Blanc.Lift.FlatSafeOwner.Edit
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_path
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.copy
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.install
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_grant
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_proofs
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_credential
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_rotation
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delegation
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.member_edit
-#eval Blanc.Lift.FlatSafeOwner.Edit.selector

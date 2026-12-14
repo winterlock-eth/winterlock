@@ -1,5 +1,5 @@
 import FlatV.PresenceCheck
-import FlatV.RowLaw
+import FlatV.VerifierProfile
 
 /-! Interpret the four checked words in the six-word profile image.
 The fields are read from the mapping rooted at slot 4. -/
@@ -20,8 +20,8 @@ private theorem maskAddress {x : Nat} {p : B256}
   rw [addrWord,h,and_eq,Nat.mod_eq_of_lt (by decide : 2^160-1 < 2^256),
     Nat.mod_eq_of_lt (by omega : x < 2^256),Nat.and_comm,and_low_mask,Nat.mod_eq_of_lt hx]
 
-private theorem profileWords {f id : Nat} (room : Room M f 192) (hash : c.slot = mapSlot) :
-    let p := profileOf c (words s b) id
+private theorem profileWords {f id : Nat} (room : Room M f 192) :
+    let p := evmProfile s b id
     let m := profileImage s b M (Nat.toB256 f) (mapSlot id 4)
     addrWord m (Nat.toB256 f) = Nat.toB256 p.adapter ∧
     mword m (Nat.toB256 f + Nat.toB256 32).toNat = Nat.toB256 p.runtime ∧
@@ -39,7 +39,7 @@ private theorem profileWords {f id : Nat} (room : Room M f 192) (hash : c.slot =
   refine ⟨maskAddress (Nat.mod_lt _ (by decide : 0 < 2^160)) ?_,?_,
     maskAddress (Nat.mod_lt _ (by decide : 0 < 2^160)) ?_,?_⟩
   all_goals
-    simp only [profileOf,profiles,hash,adapter,dependency,runtime,dependencyRuntime,Field.read,atSlot,
+    simp only [evmProfile,profiles,adapter,dependency,runtime,dependencyRuntime,Field.read,atSlot,
       Nat.add_zero,Nat.mul_zero,Nat.pow_zero,Nat.div_one,slot,show 8*32 = 256 by decide,
       show 8*20 = 160 by decide,value]
     unfold profileImage mword
@@ -48,16 +48,24 @@ private theorem profileWords {f id : Nat} (room : Room M f 192) (hash : c.slot =
     mem_simp
     rfl
 
+theorem evm_profile_run {f id G : Nat} {tag : B256} {S : List B256}
+    (fork : CoveredFork s.benvStat.fork)
+    (room : Room M f 192) (run : SFunc.Run prog s (St v (Nat.toB256 f :: tag :: S)
+      (profileImage s u M (Nat.toB256 f) (mapSlot id 4)) G) t_14bd_c101 (.returned d))
+    (ok : Good d) : d.state = v.state ∧ ProfileMatches v (evmProfile s u id) := by
+  obtain ⟨eq,a,p⟩ := presence_run fork run ok
+  obtain ⟨addr,rt,dep,drt⟩ := profileWords (s := s) (b := u) (id := id) room
+  rw [addr,rt] at a
+  rw [dep,drt] at p
+  exact ⟨eq,a,p⟩
+
 theorem profile_run {f id G : Nat} {tag : B256} {S : List B256}
     (fork : CoveredFork s.benvStat.fork) (hash : c.slot = mapSlot)
     (room : Room M f 192) (run : SFunc.Run prog s (St v (Nat.toB256 f :: tag :: S)
       (profileImage s u M (Nat.toB256 f) (mapSlot id 4)) G) t_14bd_c101 (.returned d))
     (ok : Good d) : d.state = v.state ∧ ProfileMatches v (profileOf c (words s u) id) := by
-  obtain ⟨eq,a,p⟩ := presence_run fork run ok
-  obtain ⟨addr,rt,dep,drt⟩ := profileWords (s := s) (b := u) (id := id) room hash
-  rw [addr,rt] at a
-  rw [dep,drt] at p
-  exact ⟨eq,a,p⟩
+  rw [profileOf_evm id hash]
+  exact evm_profile_run fork room run ok
 
 theorem ProfileMatches.transport {p : Profile} (h : ProfileMatches u p) (eq : u.state = b.state) :
     ProfileMatches b p :=
