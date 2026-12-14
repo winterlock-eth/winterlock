@@ -253,7 +253,7 @@ export const STATES: State[] = [
   { id: 'words', label: 'The 12 words, to write down', route: '/setup/key', seed: newWords },
   { id: 'words-check', label: 'The backup check: each word from four', route: '/setup/key', seed: newWords, then: () => click('[data-testid="admin-words-written"]') },
   { id: 'words-new', label: 'The 12 words made again after a reload: the set shown before is no longer valid', route: '/setup/key', seed: newWordsAgain },
-  { id: 'words-move', label: 'Move your 12 words here: the form for words you have', route: '/setup/words', seed: password },
+  { id: 'words-move', label: 'Move your 12 words here: the form for words you have', route: '/setup/words', seed: async (db, w) => { await password(db); await settings(db, w) } },
   { id: 'more-options', label: 'More options: a phone, the board, both keys on the phone (testnet), this browser', route: '/setup', seed: password },
   { id: 'read-key', label: 'Setup with the phone: read its setup code', route: '/setup/key', seed: withPhone },
   { id: 'companion-key', label: 'Companion only: read the offline phone’s setup code', route: '/setup/key', seed: companionSetup },
