@@ -10,7 +10,7 @@ import { siteAsks } from './chrome'
 import { addSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, waiting, walletCreated, walletHistory } from './world'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, USDT, WAITING_HASH, WALLET, type World, book, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, usdtFromOutside, waiting, walletCreated, walletHistory } from './world'
 
 export interface State {
   id: string
@@ -184,6 +184,22 @@ async function pricedWeek(db: IDBDatabase, w: World) {
   holds(w, WALLET, { eth: parseEther('0.42'), usdc: 320_000000n, frost: parseEther('1500') })
 }
 
+/** The same, with 250 USDT paid in from outside an hour ago (world.ts, usdtFromOutside): a token
+ * this browser hasn't seen the wallet deal with, listed because the chain prices it. */
+async function pricedUsdt(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  usdtFromOutside(w)
+}
+
+/** Send's What on the USDT, once it offers it, and 100 in the amount. */
+async function sendUsdt() {
+  await shown(`[data-testid="asset-held"][value="held:${USDT}"]`)
+  const what = (await shown('[data-testid="asset"]')) as HTMLSelectElement
+  what.value = `held:${USDT}`
+  what.dispatchEvent(new Event('change', { bubbles: true }))
+  await type('[data-testid="amount-input"]', '100')
+}
+
 /** A setup under way from the welcome's "Create a new wallet": the words are made at once. */
 async function newWords(db: IDBDatabase) {
   await password(db)
@@ -291,6 +307,8 @@ export const STATES: State[] = [
   { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
   { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
   { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity', route: '/', seed: pricedWeek },
+  { id: 'home-usdt', label: 'Home, priced as on mainnet: 250 USDT in from outside, never seen here, listed with its value', route: '/', seed: pricedUsdt },
+  { id: 'send-usdt', label: 'Send, priced as on mainnet: What offers the 250 USDT in from outside; 100 USDT chosen', route: `/safe/${CHAIN}/${WALLET}/send`, seed: pricedUsdt, then: sendUsdt },
   { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
   { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
   {

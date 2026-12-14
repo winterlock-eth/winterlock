@@ -84,6 +84,8 @@ export const USDT = address('usdt')
 export const FROST = address('frost')
 /** Who a site's transaction pays. */
 export const PAYEE: Address = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
+/** An exchange's account, outside the sample data: it pays the wallet USDT (usdtFromOutside). */
+export const EXCHANGE = address('an exchange')
 /** The sample site: `site` connects it to the team Safe. */
 export const SITE = 'https://app.example.org'
 /** The contract the sample site's call went to, in the team Safe's history. */
@@ -450,4 +452,13 @@ export async function walletHistory(db: IDBDatabase, w: World, now = Date.now())
   w.service.receive(WALLET, { from: BOB, value: parseUnits('200', 6), token: USDC, hash: fixed('200 USDC from Bob'), at: when(2, 9, 50) })
   w.service.receive(WALLET, { from: CAROL, value: parseEther('0.2'), hash: fixed('0.2 ETH from Carol'), at: when(1, 20, 12) })
   await noteTokens(db, CHAIN, WALLET, [FROST])
+}
+
+/** 250 USDT paid into the Winterlock Wallet from outside an hour ago, by EXCHANGE: Safe's service
+ * lists it for Activity, and this browser hasn't seen the wallet deal with USDT, so only the chain's
+ * price list names it among the tokens Home and Send read (lib/held-tokens.ts, #143). */
+export function usdtFromOutside(w: World, now = Date.now()) {
+  w.service.token(USDT, 'USDT', 6)
+  w.service.receive(WALLET, { from: EXCHANGE, value: parseUnits('250', 6), token: USDT, hash: fixed('250 USDT from an exchange'), at: new Date(now - 3_600_000).toISOString() })
+  holds(w, WALLET, { usdt: parseUnits('250', 6) })
 }

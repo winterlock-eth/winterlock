@@ -12,7 +12,7 @@ import { adminSafeView, quoteCall } from '../src/lib/admin-flows'
 import { ctxFor } from '../src/lib/chain'
 import { sendCallsWant } from '../src/lib/batch'
 import { ensName } from '../src/lib/ens'
-import { knownHoldings } from '../src/lib/held-tokens'
+import { heldTokens, knownHoldings, seenTokens } from '../src/lib/held-tokens'
 import { chainOffer } from '../src/lib/relayer'
 import { ERC20_ABI } from '../src/lib/safe'
 import { currentSafe } from '../src/lib/current'
@@ -24,8 +24,8 @@ import { wordCheck } from '../src/lib/word-check'
 import { sortedHosts } from '../src/lib/warnlist-bundled'
 import { standInOps } from '../src/play/core'
 import { PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
-import { type Asset, balanceChangeOf, changeText, emptyRows, quotesFor, ridgeOf, totalOf } from '../src/lib/prices'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, EXCHANGE, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
+import { type Asset, balanceChangeOf, changeText, emptyRows, pricedTokens, quotesFor, ridgeOf, totalOf } from '../src/lib/prices'
 import { slotStatus } from '../src/screens/admin'
 import { checkWords } from '../src/screens/safe-check'
 
@@ -271,6 +271,34 @@ describe('play states', () => {
       ['received', CAROL, '120000000 USDC'],
       ['received', CAROL, `${parseEther('0.3')} ETH`],
     ])
+  })
+
+  it('home-usdt and send-usdt: USDT paid in from outside, never seen here, which Home values and Send offers (#143)', async () => {
+    for (const id of ['home-usdt', 'send-usdt']) {
+      const { db } = await seeded(id)
+      const ctx = await ctxFor(db, CHAIN)
+      expect(await seenTokens(db, CHAIN, WALLET)).not.toContain(USDT)
+      // Send's tokens beside ETH and the relayer's USDC (send.tsx), as Home lists them
+      const held = await knownHoldings(db, ctx, WALLET, [USDC])
+      expect(held.map((h) => [h.token, h.symbol, h.decimals, h.balance])).toEqual([
+        [FROST, 'FROST', 18, parseEther('1500')],
+        [WETH, 'WETH', 18, parseEther('0.05')],
+        [USDT, 'USDT', 6, 250_000000n],
+      ])
+      // every priced token the wallet holds is among them
+      const priced = await heldTokens(ctx, WALLET, pricedTokens(CHAIN).flatMap((t) => (t.token ? [t.token] : [])), [USDC])
+      expect(priced.map((h) => h.symbol)).toEqual(['USDT', 'WETH'])
+      expect(held).toEqual(expect.arrayContaining(priced))
+    }
+    const { db } = await seeded('home-usdt')
+    const q = (await quotesFor(db, CHAIN))!
+    const t = totalOf(CHAIN, await walletAssets(db), q)
+    expect(t.usd).toBeCloseTo(0.42 * 3214.37 + 320 * 0.9999 + 0.05 * 3213.91 + 250 * 1.0002, 6)
+    expect(t.left).toEqual(['FROST'])
+    const p = await readActivity(db, CHAIN, WALLET)
+    if (p.status !== 'ok') throw new Error(p.status)
+    expect([p.entries[0].kind, p.entries[0].party, p.entries[0].amount && `${p.entries[0].amount.value} ${p.entries[0].amount.symbol}`]).toEqual(['received', EXCHANGE, '250000000 USDT'])
+    expect(STATES.find((s) => s.id === 'send-usdt')!.route).toBe(`/safe/${CHAIN}/${WALLET}/send`)
   })
 
   it('phishing: the bundled list names the site', () => {

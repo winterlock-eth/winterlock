@@ -3,9 +3,11 @@
 // chain's configured RPC, as the other balances are. The tokens it knows: those this browser has
 // seen the Safe deal with (a transfer it signed, a site's request, a transaction in its queue, the
 // tokens an estimate saw move), kept per Safe; the ones it ships with (the chain's WETH,
-// lib/balance-changes.ts); and those its ERC-7730 registry describes as tokens (lib/erc7730.ts). No
+// lib/balance-changes.ts); those its ERC-7730 registry describes as tokens (lib/erc7730.ts); and
+// those the chain prices (lib/prices.ts, PRICED: on a mainnet USDT, USDC, WETH, DAI and WBTC). No
 // other service is asked: a token none of these names isn't listed. Each is asked for the Safe's
-// balance; only one it holds some of is asked for its symbol and decimals.
+// balance; only one it holds some of is asked for its symbol and decimals. Home and Send both list
+// what knownHoldings reads, so they offer the same tokens.
 //
 // Kept in the settings store:
 //   seenTokens:<chain>:<safe in lower case>   the tokens' addresses, the last seen first
@@ -15,6 +17,7 @@ import type { Ctx } from './chain'
 import { putSetting, setting } from './db'
 import { WETH, tokenLabel } from './balance-changes'
 import { type Registry, registry, registryTokens } from './erc7730'
+import { pricedTokens } from './prices'
 import { ERC20_ABI } from './safe'
 
 /** How many tokens a Safe keeps: the last seen. */
@@ -78,9 +81,10 @@ export const REGISTRY_TOKENS_MAX = 30
 
 /** The tokens the app knows on `chain` without having seen them, in `reg` (the ERC-7730 registry,
  * or null): the one it ships with (the chain's WETH), then at most REGISTRY_TOKENS_MAX of those the
- * registry describes as tokens. */
+ * registry describes as tokens, then those the chain prices (lib/prices.ts), each once. */
 export function knownTokensIn(reg: Registry | null, chain: number): Address[] {
-  return mergeSeen([], [...(WETH[chain] ? [WETH[chain]] : []), ...(reg ? registryTokens(reg, chain).slice(0, REGISTRY_TOKENS_MAX) : [])], Infinity)
+  const priced = pricedTokens(chain).flatMap((t) => (t.token ? [t.token] : []))
+  return mergeSeen([], [...(WETH[chain] ? [WETH[chain]] : []), ...(reg ? registryTokens(reg, chain).slice(0, REGISTRY_TOKENS_MAX) : []), ...priced], Infinity)
 }
 
 /** knownTokensIn, with the bundled registry. */
