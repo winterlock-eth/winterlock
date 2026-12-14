@@ -243,10 +243,16 @@ describe('the recipient checks with a recipient that has code', () => {
     expect(await tokenAt(ctx, randAddress(), from)).toBeNull()
   })
 
-  it('a token the chain prices: named by the symbol every screen shows it by, as a token the app knows; any other keeps its own symbol only if it is plain (#159)', async () => {
-    const [odd, cyrillic] = [randAddress(), randAddress()]
+  it('a token the chain prices: named by the symbol every screen shows it by, as a token the app knows; any other keeps its own symbol only if it is plain ASCII (#159, #161)', async () => {
+    const [odd, cyrillic, greek, allCyrillic] = [randAddress(), randAddress(), randAddress(), randAddress()]
     const erc20 = (symbol: string) => ({ code: CONTRACT, answers: { decimals: 6, symbol, balanceOf: 0n } })
-    const accounts = { [lower(ARB_USDT)]: erc20('USD₮0'), [lower(odd)]: erc20('USD₮0'), [lower(cyrillic)]: erc20('USDТ') }
+    const accounts = {
+      [lower(ARB_USDT)]: erc20('USD₮0'),
+      [lower(odd)]: erc20('USD₮0'),
+      [lower(cyrillic)]: erc20('USDТ'),
+      [lower(greek)]: erc20('WΕTH'),
+      [lower(allCyrillic)]: erc20('ЕТН'),
+    }
     const { ctx } = chain(accounts, {}, ARBITRUM_ONE)
     // Arbitrum One's USDT answers "USD₮0": "USDT", as on Home and in Send, pinned by its address
     const usdt = await tokenAt(ctx, ARB_USDT, from)
@@ -258,10 +264,20 @@ describe('the recipient checks with a recipient that has code', () => {
     const o = await tokenAt(ctx, odd, from)
     expect(o).toEqual({ address: getAddress(odd), decimals: 6, held: 0n, appKnows: false })
     expect(TEXTS.tokenContract(o!)).toBe('This address is the contract of a token, not a wallet.')
-    // a token whose symbol has a Cyrillic letter (Т): shown as its own word, not vouched for
-    const c = await tokenAt(ctx, cyrillic, from)
-    expect(c).toMatchObject({ symbol: 'USDТ', appKnows: false })
-    expect(TEXTS.tokenContract(c!)).toBe('This address is the contract of a token that calls itself USDТ, not a wallet.')
+    // a symbol with a letter of another alphabet reads as the Latin one: never shown, as on Home
+    // and in Send, so only "a token". "USDТ" with a Cyrillic Т, "WΕTH" with a Greek Ε, and "ЕТН"
+    // all in Cyrillic (a symbol in one alphabet can look Latin too)
+    for (const [t, symbol] of [
+      [cyrillic, 'USDТ'],
+      [greek, 'WΕTH'],
+      [allCyrillic, 'ЕТН'],
+    ] as const) {
+      expect(/[^\x00-\x7f]/.test(symbol), symbol).toBe(true)
+      const c = await tokenAt(ctx, t, from)
+      expect(c, symbol).toEqual({ address: getAddress(t), decimals: 6, held: 0n, appKnows: false })
+      expect(TEXTS.tokenContract(c!)).toBe('This address is the contract of a token, not a wallet.')
+      expect(TEXTS.sendInstead(c!)).toBe('Send that token instead')
+    }
     // the same address on a chain that doesn't price it: its own rule
     expect(await tokenAt(chain(accounts).ctx, ARB_USDT, from)).toEqual({ address: ARB_USDT, decimals: 6, held: 0n, appKnows: false })
   })

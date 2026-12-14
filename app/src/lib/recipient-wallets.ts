@@ -32,8 +32,9 @@
 //     ETH refused by it comes with a button that switches the form to the token (TokenRefused).
 //     A token's symbol is its contract's own word, and anyone can send the Safe a token: only a
 //     token the app knows by its address is named as "the {symbol} token"; any other is "a token
-//     that calls itself {symbol}". A token the chain prices takes the symbol every screen shows it
-//     by (prices.ts, symbolOf: Arbitrum One's USDT answers "USD₮0" and reads "USDT").
+//     that calls itself {symbol}", its symbol shown only if it is plain ASCII, else "a token". A
+//     token the chain prices takes the symbol every screen shows it by (prices.ts, symbolOf:
+//     Arbitrum One's USDT answers "USD₮0" and reads "USDT").
 //
 // What this can't know:
 //   - A recognised account can still be one that nobody controls: a Safe whose owners' keys are
@@ -144,8 +145,11 @@ export interface TokenAt {
   appKnows: boolean
 }
 
-/** A symbol the screens show as it is: letters, digits and a few signs, at most 16. */
-const PLAIN_SYMBOL = /^[\p{L}\p{N}._$-]{1,16}$/u
+/** A symbol the screens show as it is: ASCII letters, digits and a few signs, at most 16. A letter
+ * of another alphabet can look like a Latin one ("USDТ" with a Cyrillic Т reads USDT), so a symbol
+ * with one is never shown, as no other screen shows it (prices.ts, symbolOf); no spaces or other
+ * signs either, as it stands inside a sentence. */
+const PLAIN_SYMBOL = /^[A-Za-z0-9._$-]{1,16}$/
 
 /** Whether the contract at `to` answers as an ERC-20 token, decimals() and balanceOf(`safe`); null
  * if it doesn't. `known`: the addresses of tokens the app knows (the relayer's USDC on the chain). */
