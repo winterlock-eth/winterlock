@@ -7,7 +7,7 @@
 //   device    an AdminOwner record's `seed` (this browser's device key, which its key trees derive
 //             from too) and `adminSeed` (the 12 words' seed, while the admin key is in this browser)
 //   trees     each key tree's `salt`: with the seed it gives the tree's one-time keys
-//   settings  'adminSetup': a setup under way, which holds both seeds before the device record exists
+//   settings  'adminSetup' for a setup in progress and 'flat-owner.v1' for both local test keys
 // A sealed record keeps its other fields as they were and its secrets in `sealed`: AES-GCM under the
 // main key, a fresh 12-byte IV each time, with the record's place (store and key) as associated
 // data, so that a sealed value doesn't open in another record.
@@ -98,7 +98,7 @@ export async function open<T>(key: CryptoKey, place: string, s: Sealed): Promise
 }
 
 /** Settings whose value is secret. */
-export const SEALED_SETTINGS = ['adminSetup']
+export const SEALED_SETTINGS = ['adminSetup', 'flat-owner.v1']
 
 /** The fields of a record in `store` that are secret. */
 export function secretFields(store: string, rec: any): string[] {

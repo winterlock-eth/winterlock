@@ -24,7 +24,7 @@ export const introWays = (kind: IntroKind) => ({ back: '/', next: `/setup/start/
 
 /** Whether a route asks for the password first while none is set: a setup's does, an intro's
  * doesn't, as its Next leads there (screens/lock.tsx, VaultGate). */
-export const passwordFirst = (path: string) => path.startsWith('/setup') && !introAt(path)
+export const passwordFirst = (path: string) => (path.startsWith('/setup') && !introAt(path)) || (import.meta.env.DEV && path === '/flat')
 
 /** Where the password's Back goes: to the intro it came from, else to the welcome. */
 export function passwordBack(path = ''): string {

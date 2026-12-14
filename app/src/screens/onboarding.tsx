@@ -51,6 +51,7 @@ export function Welcome() {
                 </p>
               }
             />
+            {import.meta.env.DEV && <a class="t-small" href="#/flat">Test the flat owner on local Anvil</a>}
           </div>
         </details>
         <div class="t-small welcome__links">

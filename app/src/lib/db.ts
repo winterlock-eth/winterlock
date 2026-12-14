@@ -185,7 +185,7 @@ export interface UseRecord {
 
 export interface StatelessRecord {
   id?: number
-  kind: 'device-cert' | 'revocation' | 'tree-cert' | 'message'
+  kind: 'device-cert' | 'revocation' | 'tree-cert' | 'message' | 'flat-grant' | 'flat-possession' | 'flat-payment'
   signer: 'member' | 'device'
   chain: number
   detail: string
@@ -506,7 +506,7 @@ export function usesOf(db: IDBDatabase, chain: number, safe: string, root: strin
   return all<UseRecord>(db, 'uses', IDBKeyRange.bound([chain, s, r, 0], [chain, s, r, Number.MAX_SAFE_INTEGER]))
 }
 
-/** A setting's value; a sealed one ('adminSetup') is undefined while locked. */
+/** A setting's value. Sealed settings are undefined while locked. */
 export async function setting<T>(db: IDBDatabase, key: string): Promise<T | undefined> {
   const r = await get<{ key: string; value: T; sealed?: Sealed }>(db, 'settings', key)
   return (r?.sealed ? await openRecord(db, 'settings', r) : r)?.value

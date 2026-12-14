@@ -253,6 +253,7 @@ export function Forgotten(props: { later?: boolean; companion?: boolean } = {}) 
  * repeat it. `path`: where the setup opens, which gives the setup's step bar its steps and Back its
  * screen: the intro the path came from, or the welcome. */
 export function CreatePassword(props: { migrate: boolean; path?: string }) {
+  const flat = import.meta.env.DEV && props.path === '/flat'
   const companion = __COMPANION_PHONE__ && props.path === `/setup/device/${COMPANION}`
   const db = useApp().env.db
   const [a, setA] = useState('')
@@ -317,11 +318,11 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
           <span class="disclosure__link">{TEXTS.createMore}</span>
         </summary>
         <div class="disclosure__body">
-          {!props.migrate && !companion && <p class="t-small">{TEXTS.createKeys}</p>}
+          {!props.migrate && !companion && !flat && <p class="t-small">{TEXTS.createKeys}</p>}
           <p class="t-small">{companion ? TEXTS.createCopyCompanion : TEXTS.createCopy}</p>
           <p class="t-muted t-small">{TEXTS.createWhen}</p>
           <div class="spaced" data-testid="password-forget-note">
-            <Forgotten later={!props.migrate} companion={companion} />
+            {flat ? <p>This local test wallet has no backup. Losing the password loses its keys.</p> : <Forgotten later={!props.migrate} companion={companion} />}
           </div>
         </div>
       </details>

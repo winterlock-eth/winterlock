@@ -4,6 +4,29 @@ The signer without a terminal: a browser app, and a Chromium extension, for memb
 
 **Research prototype, Sepolia by default.** The contracts are not audited.
 
+## Flat owner on local Anvil
+
+The [flat v1 candidate](../formal/flat-owner/FREEZE.md) has a separate development route with fresh test keys. It creates a signer and a single-owner Safe. The manager grants a reusable device key permission to sign payments and messages for that Safe only. The existing vault encrypts both keys and the app records each signature digest before signing. These local keys have no recovery phrase.
+
+With Foundry and the [app build tools](#run) installed, start from the repository root.
+
+```sh
+contracts/setup.sh
+(cd contracts && forge build --skip test --skip script)
+cd app
+npm ci
+npm run wasm
+npm run flat:local
+```
+
+In another terminal, run `cd app && npm run dev`. Open **More options → Test the flat owner on local Anvil** from the welcome screen or visit `/#/flat`. Settings has the same link. Add test ETH and send a payment to another local address. The browser simulates the full signed Safe execution and checks its receipt. You can also sign a message and verify it through the Safe, then reload and unlock to reopen the same wallet.
+
+Choose **Replace device key** to have the manager replace the scoped credential in a single edit. The browser encrypts the new key before submitting the edit. If the receipt is lost, reopen the wallet to reconcile the pending replacement. The Safe and signer addresses stay the same. The old device's messages no longer verify against the new registration.
+
+The helper starts a disposable node on 127.0.0.1 port 8545. An unlocked Anvil account pays for gas. The locally built Safe v1.4.1 factory can have different compiler metadata and CREATE2 addresses from public releases. The browser checks the pinned flat runtimes and trusts the local Safe deployment. This route excludes public networks, the extension build, WOTS, external signers and the relayer. Ordinary wallet screens still use AdminOwner.
+
+For a separate disposable chain, run `FLAT_OWNER_TESTS=1 npm test -- test/flat-owner.test.ts` or `npm run flat:browser` with Playwright Chromium installed. Both checks use ephemeral ports.
+
 ## What it does
 
 - **Set up this browser:** the welcome offers three ways in: "Create a new wallet", "I have a wallet" and "I have a Safe". Each keeps the admin key in this browser, from 12 new words (written down with their numbers, then three of them checked, each picked from four of the person's own words), and leads on to the Winterlock Wallet, to its address to move funds in from the other wallet, or to joining the Safe. Under More options the admin key lives on an offline phone (the Android admin app) or the board, or 12 words come into this browser from elsewhere. The app reads the admin key and shows the owner it gives, makes this browser's device key, and asks the admin key to put it into a slot (an admin operation, signed on the admin device). Browsers that share an admin key share its list of admin operations through the relayer, which keeps one operation per number (#28).

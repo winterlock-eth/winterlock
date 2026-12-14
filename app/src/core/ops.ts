@@ -8,8 +8,7 @@
 //                       browser, or read once during setup), and the app terminates it as soon as
 //                       it is done, which discards its whole WebAssembly memory
 //
-// Every key is a leanSphincs-f key, and a member's owner an AdminOwner (core-wasm's lib.rs,
-// admin_*).
+// Every key is a leanSphincs-f key. Flat v1 and AdminOwner use separate signing domains.
 
 import type * as Wasm from '../wasm/core.js'
 
@@ -33,6 +32,10 @@ function build(builder: { total(): number; done(): number; step(n: number): numb
 function zero(b: Uint8Array | undefined) {
   b?.fill(0)
 }
+
+type FlatKey = { seed: Uint8Array; keptLeaves: Uint8Array; publicKey: Uint8Array }
+type FlatOperation = { ctx: Uint8Array; op: number; body: Uint8Array }
+type FlatVote = { ctx: Uint8Array; safe: Uint8Array; message: boolean; payload: Uint8Array }
 
 export function deviceOps(w: typeof Wasm): Record<string, Op> {
   // the device key, kept between calls (public key -> key)
@@ -71,6 +74,21 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
     safeTxHash(a: { chain: number; safe: Uint8Array; tx: Uint8Array }) {
       return w.safe_tx_hash(BigInt(a.chain), a.safe, a.tx)
     },
+    // Flat v1 uses the same durable per-key budget but a distinct signing domain.
+    flatOperationDigest(a: FlatOperation) {
+      return w.flat_operation_digest(a.ctx, a.op, a.body)
+    },
+    flatSignPossession(a: FlatOperation & FlatKey & { records: Uint8Array }) {
+      if (a.op !== 2) throw new Error('Expected a possession request.')
+      return deviceKey(a.seed, a.keptLeaves, a.publicKey).flat_sign_operation(a.ctx, a.op, a.body, a.records)
+    },
+    flatVoteDigest(a: FlatVote) {
+      return w.flat_vote_digest(a.ctx, a.safe, a.message, a.payload)
+    },
+    flatSignVote(a: FlatVote & FlatKey & { records: Uint8Array }) {
+      return deviceKey(a.seed, a.keptLeaves, a.publicKey).flat_sign_vote(a.ctx, a.safe, a.message, a.payload, a.records)
+    },
+
     // --- AdminOwner: this device's key in a slot, and its trees ---
 
     /** The tree of this device's key for a Safe under an AdminOwner: the key in `slot`, filled by operation `setting`. */
@@ -190,6 +208,13 @@ export function memberOps(w: typeof Wasm): Record<string, Op> {
       seed = a.seed.slice()
       words = undefined
       return true
+    },
+    flatManagerKey() {
+      return adminKey().public_key()
+    },
+    flatSignGrant(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 1) throw new Error('Expected a grant request.')
+      return adminKey().flat_sign_operation(a.ctx, a.op, a.body, a.records)
     },
     /** The setup payload (CBOR): the admin key and the owner, as the phone's and the board's. */
     adminInfo() {

@@ -1,0 +1,337 @@
+// Flat v1 wallet for a fresh local Safe. A reusable scoped credential can sign
+// transactions and messages. The manager only authorizes its installation.
+import {
+  type Address, type Hex, type TransactionReceipt, bytesToHex, concatHex, createWalletClient,
+  encodeAbiParameters, encodeFunctionData, getAddress, getContractAddress, hexToBytes,
+  http, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
+  zeroAddress, zeroHash,
+} from 'viem'
+import manifest from '../../../contracts/flat-owner.json'
+import { setting, writeStrict } from './db'
+import { type Core, recordStatelessThen } from './keylog'
+import { assertUnlocked, keyOf } from './sealed'
+import { SAFE_ABI, type SafeTx, contractSignature, encodeForCore, execCalldata } from './safe'
+import { SAFE_141, creationAddress, initializer, soloCreation } from './solo'
+
+const OWNER_ABI = parseAbi([
+  'struct Key { bytes32 profile; bytes32 material; address scope; uint64 start; uint8 height; uint8 rights; }',
+  'struct Row { Key key; bytes32 stamp; uint64 era; uint64 epoch; }',
+  'struct Head { bytes32 digest; uint64 epoch; uint64 writes; }',
+  'function planHash() view returns (bytes32)',
+  'function active(bytes32) view returns (bool)',
+  'function rowAt(uint128) view returns (Row)',
+  'function head(uint64) view returns (Head)',
+  'function editDigest(uint128,uint128,Key,bool) view returns (bytes32)',
+  'function edit(uint128,uint128,Key,bytes,bytes,uint128)',
+])
+const FACTORY_ABI = parseAbi([
+  'function proxyCreationCode() pure returns (bytes)',
+  'function createProxyWithNonce(address,bytes,uint256) returns (address)',
+])
+const MESSAGE_ABI = parseAbi(['function isValidSignature(bytes32 hash, bytes signature) view returns (bytes4)'])
+
+const profile = manifest.profiles.leanSphincsF.id as Hex
+const deployer = getAddress(manifest.deployer)
+const SETTING = 'flat-owner.v1'
+const DEVICE = 1n << 64n // First row of a group independent of the manager
+const RIGHTS = 8 | 16
+
+export function flatMember(material: Hex) {
+  if (!/^0x[0-9a-f]{64}$/i.test(material) || material === zeroHash) throw new Error('Invalid flat manager key.')
+  const salt = manifest.member.salt as Hex
+  const bytecode = concatHex([manifest.member.initCodePrefix as Hex, material])
+  const owner = getContractAddress({ opcode: 'CREATE2', from: deployer, salt, bytecode })
+  return { owner, data: concatHex([salt, bytecode]) }
+}
+
+interface Device {
+  publicKey: Hex
+  seed: Hex
+  keptLeaves: Hex
+}
+
+interface Keys extends Device {
+  manager: Hex
+  managerSeed: Hex
+  chain: number
+  pending?: { device: Device; registration: Hex; head: Hex }
+}
+
+type Env = { db: IDBDatabase; core: Core }
+
+export interface FlatAccount {
+  owner: Address
+  safe: Address
+  nonce: bigint
+  balance: bigint
+  registration: Hex
+}
+
+const stepNone = (_label: string) => {}
+
+/** A local gas sponsor sends the exact bytes that passed simulation. No
+ * signer key is exported to the RPC. Never call this adapter on public chains. */
+export async function connectFlat(url: string = import.meta.env.VITE_FLAT_RPC || 'http://127.0.0.1:8545') {
+  const endpoint = new URL(url)
+  if (endpoint.hostname !== '127.0.0.1' || endpoint.protocol !== 'http:') throw new Error('Expected local Anvil.')
+  const client = createWalletClient({ transport: http(url, { retryCount: 0, fetchOptions: { redirect: 'error' } }), pollingInterval: 100, cacheTime: 0 }).extend(publicActions)
+  const chain = await client.getChainId()
+  if (![31337, 31338].includes(chain) || !/^anvil/i.test(await client.transport.request({ method: 'web3_clientVersion' }))) throw new Error('Expected a local Anvil chain.')
+  const [account] = await client.getAddresses()
+  if (!account) throw new Error('No local gas payer.')
+  const send = async (to: Address, data: Hex, value = 0n) => {
+    if (await client.getChainId() !== chain) throw new Error('The active chain changed.')
+    const hash = await client.sendTransaction({ chain: null, account, to, data, value })
+    const receipt = await client.waitForTransactionReceipt({ hash })
+    if (receipt.status !== 'success') throw new Error('Local transaction reverted.')
+    return receipt
+  }
+  return { chain, client, account, send }
+}
+
+type Local = Awaited<ReturnType<typeof connectFlat>>
+
+async function checkedCode(local: Local, address: Address, expected: string) {
+  const code = await local.client.getCode({ address })
+  if (!code || keccak256(code) !== expected) throw new Error(`Unexpected flat contract code at ${address}.`)
+}
+
+async function addresses(local: Local, manager: Hex) {
+  const { client } = local
+  if (await client.getChainId() !== local.chain) throw new Error('The active chain changed.')
+  const contracts = manifest.contracts
+  await Promise.all([
+    checkedCode(local, deployer, manifest.deployerRuntimeKeccak256),
+    ...[contracts.FlatSafeOwner, contracts.LeanSphincsProfile, contracts.LeanSphincsFVerifier]
+      .map(c => checkedCode(local, getAddress(c.address), c.runtimeKeccak256)),
+  ])
+  const { owner, data } = flatMember(manager)
+  const creation = soloCreation(owner)
+  // Local Safe builds include their own compiler metadata in CREATE2.
+  const code = await client.readContract({ address: SAFE_141.factory, abi: FACTORY_ABI, functionName: 'proxyCreationCode' })
+  return { owner, data, creation, safe: creationAddress(creation, code) }
+}
+
+async function stored(db: IDBDatabase) {
+  assertUnlocked(db)
+  if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+  const keys = await setting<Keys>(db, SETTING)
+  if (!keys) throw new Error('Create a flat wallet first.')
+  return keys
+}
+
+function deviceKey(k: Keys) {
+  return { publicKey: hexToBytes(k.publicKey), seed: hexToBytes(k.seed), keptLeaves: hexToBytes(k.keptLeaves) }
+}
+
+function context(chain: number, owner: Address, plan: Hex, row: bigint, stamp: Hex) {
+  return hexToBytes(encodeAbiParameters(parseAbiParameters('uint64,address,bytes32,uint128,bytes32'), [BigInt(chain), owner, plan, row, stamp]))
+}
+
+async function live(local: Local, k: Keys) {
+  const { client, chain } = local
+  if (k.chain !== chain) throw new Error('This test profile belongs to a different local chain.')
+  const { owner, safe } = await addresses(local, k.manager)
+  await checkedCode(local, owner, manifest.member.runtimeKeccak256)
+  const blockNumber = await client.getBlockNumber()
+  const member = { address: owner, abi: OWNER_ABI, blockNumber }
+  const wallet = { address: safe, abi: SAFE_ABI, blockNumber }
+  const [plan, active, root, row, owners, threshold, nonce, balance] = await Promise.all([
+    client.readContract({ ...member, functionName: 'planHash' }),
+    client.readContract({ ...member, functionName: 'active', args: [profile] }),
+    client.readContract({ ...member, functionName: 'rowAt', args: [0n] }),
+    client.readContract({ ...member, functionName: 'rowAt', args: [DEVICE] }),
+    client.readContract({ ...wallet, functionName: 'getOwners' }),
+    client.readContract({ ...wallet, functionName: 'getThreshold' }),
+    client.readContract({ ...wallet, functionName: 'nonce' }),
+    client.getBalance({ address: safe, blockNumber }),
+  ])
+  if (owners.length !== 1 || owners[0] !== owner || threshold !== 1n) throw new Error('The Safe owner or threshold changed.')
+  const bootstrap = keccak256(encodeAbiParameters(parseAbiParameters('uint64,uint128,bytes32,bytes32'), [1n, 0n, profile, k.manager]))
+  if (!active || plan !== bootstrap || root.key.material !== k.manager || root.key.profile !== profile || root.key.rights !== 3 || root.stamp === zeroHash)
+    throw new Error('The flat manager or verifier changed.')
+  const state: FlatAccount = { owner, safe, nonce, balance, registration: row.stamp }
+  return { state, member, row, managerCtx: context(chain, owner, plan, 0n, root.stamp), ctx: context(chain, owner, plan, DEVICE, row.stamp) }
+}
+
+async function signingState(local: Local, k: Keys) {
+  if (k.pending) throw new Error('Open the local wallet again to finish device replacement.')
+  const { row, state, ctx } = await live(local, k)
+  if (row.stamp === zeroHash || row.key.profile !== profile || row.key.material !== k.publicKey || row.key.rights !== RIGHTS || row.key.scope !== state.safe)
+    throw new Error('This device is no longer authorized for this Safe.')
+  return { state, ctx }
+}
+
+export async function readFlat(env: Env, local: Local) {
+  return (await signingState(local, await stored(env.db))).state
+}
+
+/** Persist both local test keys before deployment. An interrupted enrollment
+ * resumes from the live rows. Never recreate a revoked or retired grant. */
+export function setupFlat(env: Env, manager: Core, local: Local, step = stepNone) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => enroll(env, manager, local, step))
+}
+
+/** A manager replaces the row in one edit. Persist the fresh secret and the
+ * reviewed registration first so a lost receipt can be reconciled on reopen. */
+export function replaceFlatDevice(env: Env, manager: Core, local: Local, reviewed: FlatAccount, step = stepNone) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => enroll(env, manager, local, step, reviewed))
+}
+
+async function newDevice(core: Core): Promise<Device> {
+  const seed = crypto.getRandomValues(new Uint8Array(32))
+  const device = await core.call<{ publicKey: Uint8Array; keptLeaves: Uint8Array }>('newDeviceKey', { seed })
+  return { publicKey: bytesToHex(device.publicKey), seed: bytesToHex(seed), keptLeaves: bytesToHex(device.keptLeaves) }
+}
+
+async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNone, reviewed?: FlatAccount) {
+  const { db, core } = env
+  const { client, chain, send } = local
+  assertUnlocked(db)
+  if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+  let keys = await setting<Keys>(db, SETTING)
+  if (!keys) {
+    if (reviewed) throw new Error('Open your local wallet first.')
+    step('Creating and encrypting the manager and device keys')
+    const managerSeed = crypto.getRandomValues(new Uint8Array(16))
+    await manager.call('fromAdminSeed', { seed: managerSeed })
+    const material = await manager.call<Uint8Array>('flatManagerKey')
+    const value: Keys = {
+      manager: bytesToHex(material), managerSeed: bytesToHex(managerSeed), chain, ...await newDevice(core),
+    }
+    await writeStrict(db, 'settings', [{ key: SETTING, value }], 'add')
+    keys = await stored(db)
+  } else {
+    if (keys.chain !== chain) throw new Error('This test profile belongs to a different local chain.')
+    await manager.call('fromAdminSeed', { seed: hexToBytes(keys.managerSeed) })
+    if (bytesToHex(await manager.call<Uint8Array>('flatManagerKey')) !== keys.manager) throw new Error('The saved manager key does not match.')
+  }
+  const initial = keys
+  step('Checking the local deployment')
+  const { owner, safe, creation, data } = await addresses(local, initial.manager)
+  const replacing = !!(reviewed || initial.pending)
+  if (!await client.getCode({ address: owner })) {
+    if (replacing) throw new Error('The previous owner is missing.')
+    step('Deploying the flat owner')
+    await send(deployer, data)
+  }
+  await checkedCode(local, owner, manifest.member.runtimeKeccak256)
+  if (!await client.getCode({ address: safe })) {
+    if (replacing) throw new Error('The previous Safe is missing.')
+    step('Creating a single-owner Safe')
+    const call = encodeFunctionData({
+      abi: FACTORY_ABI, functionName: 'createProxyWithNonce',
+      args: [creation.singleton, initializer(creation), BigInt(creation.saltNonce)],
+    })
+    await send(SAFE_141.factory, call)
+  }
+  const { state, member, row, managerCtx: ctx } = await live(local, initial)
+  if (reviewed && (reviewed.owner !== owner || reviewed.safe !== safe || reviewed.registration !== state.registration))
+    throw new Error('The device registration changed. Open the wallet again.')
+  if (!replacing && state.registration !== zeroHash) return readFlat(env, local)
+  const head = await client.readContract({ ...member, functionName: 'head', args: [1n] })
+  let pending = initial.pending
+  const activate = async (device: Device) => {
+    const value = { ...initial, ...device, pending: undefined }
+    await signingState(local, value)
+    assertUnlocked(db)
+    if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+    await writeStrict(db, 'settings', [{ key: SETTING, value }])
+    await core.call('forgetKeys')
+    return readFlat(env, local)
+  }
+  if (replacing) {
+    if (pending && row.key.material === pending.device.publicKey) return activate(pending.device)
+    if (pending && (pending.registration !== state.registration || pending.head !== head.digest))
+      throw new Error('The device group changed during replacement.')
+    if (state.registration === zeroHash || row.key.material !== initial.publicKey ||
+        row.key.scope !== safe || row.key.profile !== profile || row.key.rights !== RIGHTS)
+      throw new Error('The old device is no longer authorized.')
+    if (!pending) {
+      step('Encrypting the replacement device key')
+      pending = { device: await newDevice(core), registration: state.registration, head: head.digest }
+      assertUnlocked(db)
+      if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+      await writeStrict(db, 'settings', [{ key: SETTING, value: { ...initial, pending } }])
+    }
+  } else if (head.writes !== 0n || head.epoch !== 0n || head.digest !== zeroHash) {
+    throw new Error('The device group was changed or retired. Refusing to restore it.')
+  }
+  const k = pending ? { ...initial, ...pending.device } : initial
+  step('Granting payment and message rights for this Safe')
+  const next = { profile, material: k.publicKey, scope: safe, start: 0n, height: 0, rights: RIGHTS }
+  const body = hexToBytes(encodeAbiParameters(
+    parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8'),
+    [DEVICE, head.digest, head.epoch, head.writes, profile, next.material, safe, next.start, next.height, next.rights],
+  ))
+  async function proof(possession: boolean) {
+    const intent = { ctx, body, op: possession ? 2 : 1 }
+    const digest = await core.call<Uint8Array>('flatOperationDigest', intent)
+    const onchain = await client.readContract({ ...member, functionName: 'editDigest', args: [0n, DEVICE, next, possession] })
+    if (onchain !== bytesToHex(digest)) throw new Error('The flat owner disagrees with the grant digest.')
+    return recordStatelessThen(
+      db, core, { kind: 'flat', signer: possession ? 'device' : 'member', publicKey: possession ? k.publicKey : k.manager }, digest,
+      { kind: possession ? 'flat-possession' : 'flat-grant', chain, detail: safe },
+      records => possession
+        ? core.call<Uint8Array>('flatSignPossession', { ...deviceKey(k), ...intent, records })
+        : manager.call<Uint8Array>('flatSignGrant', { ...intent, records }),
+    )
+  }
+  const grant = await proof(false)
+  const acceptance = await proof(true)
+  await send(owner, encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, DEVICE, next, bytesToHex(grant), bytesToHex(acceptance), 0n] }))
+  return pending ? activate(pending.device) : readFlat(env, local)
+}
+
+async function vote(env: Env, k: Keys, chain: number, safe: Address, ctx: Uint8Array, message: boolean, payload: Uint8Array) {
+  const intent = { ctx, safe: hexToBytes(safe), message, payload }
+  const digest = await env.core.call<Uint8Array>('flatVoteDigest', intent)
+  return recordStatelessThen(
+    env.db, env.core, { kind: 'flat', signer: 'device', publicKey: k.publicKey }, digest,
+    { kind: message ? 'message' : 'flat-payment', chain, detail: safe },
+    records => env.core.call<Uint8Array>('flatSignVote', { ...deviceKey(k), ...intent, records }),
+  )
+}
+
+/** Sign a bytes32 EIP-1271 message, checked by the Safe's fallback handler. */
+export async function flatMessage(env: Env, local: Local, hash: Hex) {
+  if (!/^0x[0-9a-f]{64}$/i.test(hash)) throw new Error('Expected a 32-byte message hash.')
+  const k = await stored(env.db)
+  const { state: { owner, safe }, ctx } = await signingState(local, k)
+  const signature = contractSignature(owner, await vote(env, k, local.chain, safe, ctx, true, hexToBytes(hash)))
+  const magic = await local.client.readContract({ address: safe, abi: MESSAGE_ABI, functionName: 'isValidSignature', args: [hash, signature] })
+  if (magic !== '0x1626ba7e') throw new Error('The Safe rejected the message signature.')
+  return signature
+}
+
+/** Use the exact reviewed nonce. Simulate execTransaction including the Guard
+ * and the Safe's nonce increment before handing the bytes to the gas payer. */
+export async function flatPayment(env: Env, local: Local, tx: SafeTx, step = stepNone): Promise<TransactionReceipt> {
+  const { client, account, chain } = local
+  const k = await stored(env.db)
+  const { state: { owner, safe, nonce, balance }, ctx } = await signingState(local, k)
+  if (nonce !== tx.nonce) throw new Error('The Safe nonce changed. Review the payment again.')
+  if (tx.value > balance) throw new Error('Insufficient local Safe balance.')
+  const to = getAddress(tx.to)
+  if (to === zeroAddress || to === owner || to === safe || tx.operation || tx.data !== '0x' || tx.value <= 0n ||
+      tx.safeTxGas || tx.baseGas || tx.gasPrice || tx.gasToken !== zeroAddress || tx.refundReceiver !== zeroAddress)
+    throw new Error('Only a direct local ETH payment without a refund is supported.')
+  const payload = encodeForCore(tx)
+  const hash = bytesToHex(await env.core.call<Uint8Array>('safeTxHash', { chain, safe: hexToBytes(safe), tx: payload }))
+  const onchain = await client.readContract({
+    address: safe, abi: SAFE_ABI, functionName: 'getTransactionHash',
+    args: [tx.to, tx.value, tx.data, tx.operation, tx.safeTxGas, tx.baseGas, tx.gasPrice, tx.gasToken, tx.refundReceiver, nonce],
+  })
+  if (hash !== onchain) throw new Error('The Safe disagrees with the payment hash.')
+  step('Signing the payment')
+  const envelope = await vote(env, k, chain, safe, ctx, false, payload)
+  const data = execCalldata(tx, contractSignature(owner, envelope))
+  step('Simulating the complete Safe transaction')
+  const result = await client.call({ to: safe, data, account })
+  if (result.data !== toHex(1, { size: 32 })) throw new Error('Safe simulation failed.')
+  step('Sending the simulated transaction')
+  const receipt = await local.send(safe, data)
+  const success = parseEventLogs({ abi: SAFE_ABI, eventName: 'ExecutionSuccess', logs: receipt.logs })
+  if (!success.some(log => getAddress(log.address) === safe && log.args.txHash === hash)) throw new Error('No matching Safe payment receipt.')
+  return receipt
+}

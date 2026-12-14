@@ -2,6 +2,7 @@
 // hash router.
 
 import { createContext } from 'preact'
+import { lazy, Suspense } from 'preact/compat'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useLink } from './board/link'
 import { core } from './core/client'
@@ -40,6 +41,10 @@ import { EarlierOwnerNotice, EarlierOwnerScreen } from './screens/earlier-owner'
 import { resumeVault } from './lib/vault'
 import { AgainDone, KeysDeleted, VaultGate } from './screens/lock'
 import { bytesToHex, hexToBytes, isAddress } from 'viem'
+
+// The local flat owner uses fresh keys and a loopback gas sponsor. Keep its
+// deployment fixture out of the release bundle and the ordinary wallet routes.
+const FlatWallet = import.meta.env.DEV ? lazy(() => import('./screens/flat-wallet')) : null
 
 export interface AppState {
   env: Env
@@ -191,16 +196,17 @@ export function App() {
       </AppContext.Provider>
     )
   // the board's bar while a board is connected (the board as the admin device, during setup)
+  const flat = FlatWallet && path === '/flat'
   const dock = linkState.phase !== 'none'
   // the screen kept under a site's request, if the member left one for it
   const kept = path === '/dapp' && adminDevice && left.current ? left.current.path : null
   return (
     <AppContext.Provider value={state}>
       <ScreenDb.Provider value={env.db}>
-      <HeaderExtra.Provider value={adminDevice ? <SafeSwitch /> : null}>
+      <HeaderExtra.Provider value={adminDevice && !flat ? <SafeSwitch /> : null}>
       <HeaderAlerts.Provider
         value={
-          adminDevice ? (
+          adminDevice && !flat ? (
             <>
               <AskBar />
               <RefusedBar />
@@ -211,8 +217,8 @@ export function App() {
         <div class={dock ? 'with-dock' : ''}>
           <div ref={pages} class="dock-pages">
             <VaultGate path={path}>
-              {__COMPANION_PHONE__ && adminDevice?.txDevice === "phone" && <Companion key={path} db={env.db} />}
-              {adminDevice && <BatchBar />}
+              {!flat && __COMPANION_PHONE__ && adminDevice?.txDevice === "phone" && <Companion key={path} db={env.db} />}
+              {adminDevice && !flat && <BatchBar />}
               {earlierOwner && (path === '/' || path === '/owner') && <EarlierOwnerNotice />}
               {/* a site's request over the screen the member left for it (keptUnder), first in the page */}
               {kept && page(path, adminDevice, earlierOwner)}
@@ -242,6 +248,7 @@ const againOf = (slot?: string, owner?: string) => ({ slot: Number(slot) || unde
 /** The screen at `path`, the hash router's route. */
 export function page(path: string, adminDevice: AdminDeviceRecord | null, earlierOwner = false) {
   const p = path.split('/').filter(Boolean)
+  if (FlatWallet && path === '/flat') return <Suspense fallback={<p>Opening local wallet…</p>}><FlatWallet /></Suspense>
   if (p[0] === 'install') return <Install />
   if (p[0] === 'settings') return <Settings at={p[1]} />
   if (adminDevice) {
