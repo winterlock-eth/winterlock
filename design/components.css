@@ -1471,8 +1471,8 @@ select.input:focus {
    .table-switch or .tabs. A choice is a row whatever a page sets for its labels (the extension
    sets a label over its field, a column), so the words stand beside the radio, never under it.
    An account to choose (.choice--account, 14 Dec: the Safes a site may connect to): the radio,
-   then the account's picture, its name and its short address in one row (.addr-pic-named, 40),
-   the radio level with the name's line, the row 44 px on one line. Where the name and the
+   then the account's 24 px picture (16 px that morning), its name and its short address in one
+   row (.addr-pic-named, 40), the radio level with the name's line, the row 44 px on one line. Where the name and the
    address don't fit on the line, the address goes under the name, aligned with it, and the row
    grows to 64 px; the radio and the picture stay on the name's line.
    <fieldset class="choice-group"><legend class="field__label">…</legend>
@@ -1480,8 +1480,8 @@ select.input:focus {
    </fieldset>
    An account:
      <label class="choice choice--account"><input type="radio" name="…" value="0x…">
-       <span class="addr-pic-named"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span>
-         <span class="addr-pic-named__words"><strong class="addr-pic-named__name">Treasury</strong> <code class="addr-short" title="0x…">…</code></span></span></label> */
+       <span class="addr-pic-named"><span class="addr-pic" aria-hidden="true">…</span>
+         <span class="addr-pic-named__words"><strong class="addr-pic-named__name">Treasury</strong> <span class="addr-pic-named__addr"><code class="addr-short" title="0x…">…</code></span></span></span></label> */
 .choice-group {
   display: flex;
   flex-direction: column;
@@ -6398,12 +6398,20 @@ select.input:focus {
    11; 14 Dec: "maybe remove the horizontal line under the "safe" - as the signer info is
    connected"): no rule under it, so the numerals and the signers under it read as the Safe's. The
    list's rule over it stays, between the Safe with its check and what stands above them. The row
-   keeps its 12 px under its words and the screen's 20 px gap follows (the extension's body, 28):
-   the numerals' line starts 32 px under the row's last line, where it was 33.5 with the 1.5 px
-   rule, and their digits 45.7 px under it (47.2 before), still the widest space of the check (the
-   verdict's label is 34 px under the rows), so the check stands apart from the row it belongs to.
-   Where no check follows (the person's own wallet, a Safe joined), the panel under the row draws
-   its own rule.
+   keeps 4 px under its words (--space-1; 12 before, a list row's) and the screen's 20 px gap
+   follows (the extension's body, 28): the numerals' line starts 24 px under the row's last line
+   (14 Dec, Max: "make it 24px"; 32 before, 33.5 with the 1.5 px rule), and their digits 37.7 px
+   under it (45.7 before), still the widest space of the check (the verdict's label is 34 px under
+   the rows), so the check stands apart from the row it belongs to. Where no check follows (a Safe
+   joined), the panel under the row stands 24 px under it too and draws its own rule.
+   The person's own Winterlock Wallet takes no such row (14 Dec, Max: "do we need the "Winterlock
+   Wallet" on top? ... that would help make the button down be seen immediatelly"): its screen's
+   title names it ("Keys for your wallet"), and so does the switcher under the bar, with its
+   picture and address, while it is the account at hand, so its row said it a second time. Its
+   panel and call to action stand first, 92.2 px higher (the row's 72.2 px: the list's rule, 12 px,
+   the name's line 22.4, 4, the meta line 20.3 with its short address, 12; and the screen's 20 px
+   gap). A team Safe keeps its row: the name and address of the Safe named are what the check and
+   the call to action are about.
    The numerals' line (14 Dec: "make the 2 of 3 "signers must sign" bottom alligned like the
    "of""): the words beside the numerals stand on the numerals' baseline, as their "of" does
    (align-items: baseline), where they stood centred on the line, their baseline 19.1 px over the
@@ -6697,8 +6705,10 @@ select.input:focus {
 }
 
 /* On joining, the Safe's own row over its check: no rule under it (14 Dec), so its signers read as
-   its own; the list's rule over it stays. */
+   its own; the list's rule over it stays. 4 px under its words, so with the screen's 20 px gap the
+   check starts 24 px under the row's last line (14 Dec; 32 before). */
 .safe-check__safe > .list-row {
+  padding-bottom: var(--space-1);
   border-bottom: 0;
 }
 
@@ -6811,17 +6821,20 @@ select.input:focus {
        "Signer added", "Contract call", "Batch of 2", "Rejection") over the other party and the
        time (.activity-row__meta, a <time>), with no label: no "From", "To" or "Amount" on each
        row, as the mark and the title say which way. The other party (14 Dec, issues #138 and
-       #139 of the public repository; the picture led the title's line before): its address
-       picture (40, 16 px) and its short address (.addr-short, 31), the # after it where it is
-       the person's own Winterlock signer, the three held on one line by .addr-pic-inline (40),
-       then " · " and the time, which wraps under them where the row is narrow. Where the
-       person's own records or ENS name it (one of their accounts, by the name the switcher
-       gives it; else their address book's name; else its ENS name, read and checked as
-       everywhere), .activity-row__party: the picture level with the name's line, the name
-       (.named__name, 31) and " · " and the time on that line, the short address with its # under
-       the name (.named__addr), so the name stands over its address, never in its place; where
-       the name comes from is in its title ("Bob, from your address book", "dave.eth: its ENS
-       name, chosen by whoever controls the address"), as a row holds no term;
+       #139 of the public repository; the picture led the title's line before), .activity-row__party:
+       its address picture (40) at 24 px, 8 px before its words and centred beside them, with the
+       badge where it is the person's own Winterlock signer or Winterlock Wallet (14 Dec: 16 px
+       before, with the # after the address; every party's picture is 24 px, so they stay one
+       size down the list); then its short address (.addr-short, 31), " · " and the time, which
+       wraps under the address where the row is narrow. Where the person's own records or ENS
+       name it (one of their accounts, by the name the switcher gives it; else their address
+       book's name; else its ENS name, read and checked as everywhere), the name (.named__name,
+       31) and " · " and the time on the first line, the short address under the name
+       (.named__addr), so the name stands over its address, never in its place, the picture
+       centred beside the two; where the name comes from is in its title ("Bob, from your address
+       book", "dave.eth: its ENS name, chosen by whoever controls the address"), as a row holds no
+       term. A party with a name keeps its height (its two lines are 39.2 px, the picture 24); one
+       without is 24 px where its line was 20.3, so its row is 3.7 px taller;
      on the right (.activity-row__side), the amount where there is one, in DM Mono
        (.activity-row__amount): received in the text colour after a plus; sent muted after a
        minus, U+2212 (.activity-row__amount--out). The sign is hidden from a screen reader
@@ -6836,14 +6849,15 @@ select.input:focus {
        on the row); its amount muted without a sign, as nothing moved
        (.activity-row__amount--failed), and nothing else is listed.
    The words never take less than their widest piece that keeps to one line, the picture with
-   the short address (137 px, 151 with the #: DM Mono's 0.6 em a character at the small size, 15
-   characters, and the picture's 20 px); the amounts take what is left and wrap, a symbol under
-   its figure, a figure itself only where it alone is wider (overflow-wrap: anywhere), so no row
-   is wider than the panel: at Chrome's 320 px side panel a row's words and amounts share 212 px
-   (the body's and the row's padding, the 36 px mark and two gaps out), the amounts at least
-   61 px, a figure of seven characters ("+160.12", 59 px) on its line; at 360 px, 252 px and
-   101 px, twelve characters (14 Dec; with the screen's 12 px sides they had 220 and 69, 260 and
-   109).
+   the short address (149 px: DM Mono's 0.6 em a character at the small size, 15 characters, 117
+   px, and the picture's 24 px and its 8; 137 with the 16 px picture, 151 with the # after the
+   address); the amounts take what is left and wrap, a symbol under its figure, a figure itself
+   only where it alone is wider (overflow-wrap: anywhere), so no row is wider than the panel: at
+   Chrome's 320 px side panel a row's words and amounts share 212 px (the body's and the row's
+   padding, the 36 px mark and two gaps out), the amounts at least 63 px, a figure of seven
+   characters ("+160.12", 59 px) on its line; at 360 px, 252 px and 103 px, twelve characters
+   (14 Dec, the 24 px picture; 61 and 101 with the 16 px picture and the #; with the screen's 12 px
+   sides they had 220 and 69, 260 and 109).
    Under the days, "Show more" for the next page, a secondary button (3) in the column's centre
    (.activity__more), loading as B-1 does (aria-busy) while the page is read.
    The screen's other states, each in place of the days: while it reads, the signer bands loading
@@ -6869,11 +6883,11 @@ select.input:focus {
          <li><a class="activity-row" data-kind="received" href="https://sepolia.etherscan.io/tx/0x…" target="_blank" rel="noreferrer noopener">
            <span class="activity-row__mark" aria-hidden="true"><svg class="activity-row__icon" focusable="false"><use href="icons.svg#action-receive"/></svg></span>
            <span class="activity-row__main"><span class="activity-row__title">Received</span>
-             <span class="activity-row__meta"><span class="addr-pic-inline"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><code class="addr-short" title="0x…">…</code></span> · <time datetime="2026-12-13T09:41:00Z">09:41</time></span></span>
+             <span class="activity-row__meta activity-row__party"><span class="addr-pic" aria-hidden="true">…</span><span><code class="addr-short" title="0x…">…</code> · <time datetime="2026-12-13T09:41:00Z">09:41</time></span></span></span>
            <span class="activity-row__side"><span class="activity-row__amount"><span aria-hidden="true">+</span>0.5 ETH</span></span></a></li>
          <li><a class="activity-row" data-kind="sent" …>…
            <span class="activity-row__main"><span class="activity-row__title">Sent</span>
-             <span class="activity-row__meta activity-row__party"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span>
+             <span class="activity-row__meta activity-row__party"><span class="addr-pic" aria-hidden="true">…</span>
                <span class="named"><span><span class="named__name" title="Bob, from your address book">Bob</span> · <time datetime="…">11:20</time></span>
                  <span class="named__addr"><code class="addr-short" title="0x…">…</code></span></span></span></span>
            <span class="activity-row__side"><span class="activity-row__amount activity-row__amount--out"><span aria-hidden="true">−</span>200 USDC</span></span></a></li>
@@ -6989,15 +7003,17 @@ a.activity-row:is(:focus-visible, .is-focus) {
   font-size: var(--text-small);
 }
 
-/* A named party: the 16 px picture level with the name's line, the name over the short address
-   (31, .named). */
+/* The other party: its 24 px picture centred beside its words, 8 px before them, the badge
+   reaching 6 px into those 8 (14 Dec; the 16 px picture stood level with the name's line); the
+   words its short address and the time, or a name over the short address (31, .named). */
 .activity-row__party {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  gap: var(--space-2);
 }
 
-.activity-row__party > .addr-pic {
-  margin-block-start: calc((var(--text-small) * var(--leading-small) - var(--picture-sm)) / 2);
+.activity-row__party > :not(.addr-pic) {
+  min-width: 0;
 }
 
 .activity-row__side {
@@ -7081,12 +7097,14 @@ a.activity-row:is(:focus-visible, .is-focus) {
    tokens.css) picked from keccak-256 of the address's 20 bytes, so the checksum's capitals don't
    change it and a look-alike gets an unrelated one. Bands side by side are at least 3:1 apart, so
    a picture holds in grey. Its edges are level or upright, its corners --radius. Three sizes:
-     .addr-pic--sm  --picture-sm, 16 px  in a line of text: Waiting's "By", a recipient in a list,
-                                         Activity's other party, a Safe a site may connect to;
-                                         never a badge
+     .addr-pic--sm  --picture-sm, 16 px  in a line of text: Waiting's "By", a recipient in a
+                                         list; never the badge
      .addr-pic      --picture, 24 px     in a row of its own: a signer's row (the Safe check, a
                                          Safe's signers, a signature, the signers after a
-                                         change), the account in the switcher
+                                         change), the account in the switcher, a Safe a site may
+                                         connect to and Activity's other party (14 Dec; both 16
+                                         px before); in a line of text, an address that takes the
+                                         cue (below)
      .addr-pic--lg  --picture-lg, 32 px  beside an address whole (31): a transfer's recipient,
                                          Receive's address (42), the person's own signer
    The ring: a picture keeps its square with a rule round it, --rule-w in its ground's field edge
@@ -7101,33 +7119,43 @@ a.activity-row:is(:focus-visible, .is-focus) {
    Winterlock signer, which shows it from the start, before it is on a chain. And (14 Dec, Max:
    "also give it the "hash" mark. shouldn't we use it everywhere as well?") for the person's own
    Winterlock Wallet, the Safe made for their Winterlock signer alone, which that signer signs for,
-   wherever its picture stands: the screen bar's switcher and the switcher's rows (27, 24 px, the
-   badge), Receive (42) and a transfer to it on Send's review and on a signing screen (32 px, the
-   badge), the connect request (16 px, .addr-pic-named) and Activity's other party (16 px), the
-   # after its address. Not a team Safe: whether a Safe the check reads as protected takes it is
-   open.
-   Its size, at 24 and at 16 px: on a 24 px picture the badge is the 12 px disc on the corner and
-   its # 8 px, as on the Safe check's "You"; it reaches 6 px into the 8 px between the switcher's
-   picture and the name, 2 px clear of it, as in the check's rows (37). A 16 px picture takes no
-   badge: the same disc would be three quarters of the picture's side, covering its bottom-right
-   6 px and reaching 6 px out of it, 2 px short of the name; drawn to a 16 px picture's scale (an
-   8 px disc) its # would be 5.3 px, under the 8 px at which the # still reads at 1x
-   (--picture-cue-size). So at 16 px the cue is the # after the address.
+   wherever its picture stands: the screen bar's switcher and the switcher's rows (27), the
+   connect request (.addr-pic-named) and Activity's other party, all 24 px, Receive (42) and a
+   transfer to it on Send's review and on a signing screen, 32 px, and a transfer to it in a list
+   (a queue line), 24 px: the badge. Not a team Safe: whether a Safe the check reads as protected
+   takes it is open.
+   One standard, the badge (14 Dec, Max: "maybe increase the picture size to the other standard
+   and it to the bottom right as we have - or what do you think implementing two standards, one at
+   the picture and one after the address? is it ok, that it covers a small portion of the
+   picture?"): the cue is the badge alone, on a 24 or 32 px picture, and nothing after the address.
+   Until then a 16 px picture took the # after its address instead (.addr-cue, gone): two marks
+   for one fact, one of them easy to read as part of the address. A 16 px picture never takes the
+   badge: the same disc would be three quarters of the picture's side and reach 6 px out of it,
+   and drawn to its scale (an 8 px disc) its # would be 5.3 px, under the 8 px at which the # still
+   reads at 1x (--picture-cue-size). So an address that takes the cue never stands with a 16 px
+   picture: where one did (the connect request's rows, Activity's other party, a queue line's
+   recipient, Waiting's "By" you), its picture is 24 px. In a list every row's picture takes 24
+   px with it, so the pictures stay one size down the list (the connect request, Activity); in a
+   line of text the other addresses keep 16 px (a queue line's recipient, Waiting's "By").
+   What it covers: on a 24 px picture the badge is the 12 px disc centred on its bottom-right
+   corner, its # 8 px, as on the Safe check's "You". A quarter of the disc lies on the picture,
+   28.3 of its 576 px², 4.9 % (2.8 % of a 32 px picture), inside the bottom-right 2 by 2 of its 8 by
+   8 cells: the corner cell whole and most of the two beside it, mostly the lowest band. The upper
+   ridge (rows 1 to 4) and the lower ridge's first six of eight columns are never under it, so the
+   three bands and the steps that tell two pictures apart stay in view. That is the badge's
+   pattern, as a status dot covers an avatar's corner. It reaches 6 px out of the picture, so a
+   picture that may carry it keeps 8 px before the words beside it, 2 px clear (the switcher's
+   picture and the check's rows, 37; a choice's and Activity's picture, below; in a line of text,
+   8 px before its address).
      the badge (.addr-pic__cue, inside a 24 or 32 px picture): the # mark in amber alone
        (--picture-cue), 8 px, on a disc of the ground (--picture-cue-size, 12 px, --picture-cue-gap
        round the #), centred on the picture's bottom-right corner, where it bites the corner out
        of the picture and its ring. It reaches 6 px out of the picture, so a row that may show it
-       keeps that much more between the picture and the words (37: the Safe check's signers);
-     the # after an address (.addr-cue), at 16 px and on a line with no picture (Waiting's "By",
-       a line of a review, Activity): the same # mark at the text's cap height, in the stratum's
-       amber text (on night --state-amber-text-dark), --space-1 after the address and outside its
-       element, so it is never part of the address's text, its title or a copy (user-select: none),
-       nor taken for DM Mono's "#", which masks a password (base.css).
-   Words carry it: the picture, the badge and the # are aria-hidden; the row says it in words, a
-   state mark's line and its tip (37), or .sr-only words after the address ("signs with hash-based
+       keeps that much more between the picture and the words (37: the Safe check's signers).
+   Words carry it: the picture and the badge are aria-hidden; the row says it in words, a state
+   mark's line and its tip (37), or .sr-only words after the address ("signs with hash-based
    keys"). Nothing rests on colour: the cue is the # mark's shape. Forced colours leave the picture
-   and the badge as drawn (forced-color-adjust: none); the # after an address takes the system's
-   text colour and keeps its shape.
+   and the badge as drawn (forced-color-adjust: none).
    A picture beside an address in blocks: .addr-pic-row, the picture at the address's first line;
    in a signing screen's lead summary (35) the blocks are a step larger, 283 px a line at the lead
    size, so where the row is too narrow for them beside 32 px and its gap (under 20.5rem: Chrome's
@@ -7135,47 +7163,55 @@ a.activity-row:is(:focus-visible, .is-focus) {
    body's size, 243 px, 287 with the picture and its gap, as on Receive (42),
    and the picture stays 32 px (14 Dec, issue #147: it was 24 px under 19rem, a count that left out
    the "0x", and the last block ran 19 px past the row). A picture in a line of text stays with its
-   address: .addr-pic-inline holds the 16 px picture, the short address and the # after it on one
-   line, so a line that wraps takes them to the next line together, never the picture alone (14 Dec,
-   #139). A list row (11) led by a picture takes it as its first column.
+   address: .addr-pic-inline holds the picture and the short address on one line, so a line that
+   wraps takes them to the next line together, never the picture alone (14 Dec, #139). There a 24
+   px picture with the badge stands 8 px before its address (16 px, 4) and centred on the line,
+   which grows to hold it: "By" you on the small text's line, 24 px where it was 18.85, the badge
+   6 px under it, clear of the next line's capitals; a queue line's recipient on the body's line,
+   about 1 px taller. A list row (11) led by a picture takes it as its first column.
    A picture with a name and its short address in one row: .addr-pic-named (14 Dec: the Safes a site
    may connect to, each a radio choice, .choice--account, 4, and the one account where there is
-   nothing to choose). The 16 px picture level with the name's line, --space-2 before the name, as
-   the switcher's toggle and the Safe check set a picture beside a name; the name in the body face
-   at the body size, semibold, on one line, cut with "…" where the row is too narrow for it, as the
-   bar cuts names (27), whole for a screen reader; the short address (31) after it, --space-2 on,
-   and where the two don't fit on the line, the address on the next under the name, aligned with
-   it, never under the picture or a radio. The address and, on the person's own Winterlock Wallet,
-   the # after it stay on one line (.addr-pic-named__addr, 14 Dec), the # at the label size's cap
-   height, 4 px on and 10 px wide. The wallet is named as the bar and the switcher name it,
-   "Winterlock Wallet" (14 Dec; it read "Your wallet" here). Measured with the fonts' kerning, after
-   a radio (its 20 px and the choice's 12 px gap) the words have 232 px in Chrome's 320 px side
-   panel (288 px less the radio's 32 and the picture's 24) and 272 px at 360: the short address is
-   126 px (15 characters at DM Mono's 0.6 em, 14 px), 140 with the #, so a Safe's name and its
-   address share the line where the name is at most 98 px at 320 ("Treasury" 63, "Safe" 32) and
-   138 px at 360, and the wallet's where it is at most 84 and 124 px: "Winterlock Wallet" (130 px)
-   takes its line alone at both, the address and the # under it; a longer name takes the line
-   alone, the address under it, and a name past 232 px is cut ("Family savings Safe for the
-   house", 248 px, reads "Family savings Safe for the h…" at 320 and whole at 360). With no radio
-   the words have 24 px more (264 and 304 px): the one account, "Winterlock Wallet", its address
-   and its # share the line at 360 (278 of 304 px), not at 320.
+   nothing to choose). The 24 px picture (16 px until the badge became the one cue, 14 Dec) with
+   its middle on the name's line, 0.8 px over and under it, --space-2 before the name, as the switcher's
+   toggle and the Safe check set a picture beside a name, the badge on the person's own Winterlock
+   Wallet reaching 6 px into those 8; the name in the body face at the body size, semibold, on one
+   line, cut with "…" where the row is too narrow for it, as the bar cuts names (27), whole for a
+   screen reader; the short address (31) after it, --space-2 on, and where the two don't fit on
+   the line, the address on the next under the name, aligned with it, never under the picture or
+   a radio (.addr-pic-named__addr keeps it whole). The wallet is named as the bar and the switcher
+   name it, "Winterlock Wallet" (14 Dec; it read "Your wallet" here). Measured with the fonts'
+   kerning, after a radio (its 20 px and the choice's 12 px gap) the words have 224 px in Chrome's
+   320 px side panel (288 px less the radio's 32 and the picture's 32 with its gap) and 264 px at
+   360 (232 and 272 with the 16 px picture): the short address is 126 px (15 characters at DM
+   Mono's 0.6 em, 14 px), so a name and its address share the line where the name is at most 90 px
+   at 320 ("Treasury" 62.9, "Safe" 32.3) and 130 px at 360: "Winterlock Wallet" (129.7 px) takes
+   its line alone at 320, the address under it, and shares it at 360 with 0.3 px to spare (it took
+   its line alone at both while the # after its address made it 140 px); a longer name takes the
+   line alone, the address under it, and a name past 224 px is cut ("Family savings Safe for the
+   house", 247.8 px, reads "Family savings Safe for the …" at 320 and whole at 360). The row is 44
+   px where the two share a line, 42 px of words where they don't (the name's line 22.4 and the
+   address's 19.6), the picture beside the name's line and the badge reaching 6.8 px under it. With no
+   radio the words have 32 px more (256 and 296 px): the one account, "Winterlock Wallet" and its
+   address share the line at 360 (263.7 of 296 px), not at 320.
    Contrast on night (#141929): the ring --rule-field, 4.7:1; the badge's # --state-amber, 8.3:1
-   on its disc of night, never on a band (1.2:1 on dusk, 1.86:1 on snow); the # after an address
-   --state-amber-text-dark, 12.1:1. The pictures' own colours on night are decoration: --picture-1
-   15.3, --picture-2 9.9, --picture-3 4.67, --picture-4 2.34, --picture-5 1.41:1.
+   on its disc of night, never on a band (1.2:1 on dusk, 1.86:1 on snow). The pictures' own colours
+   on night are decoration: --picture-1 15.3, --picture-2 9.9, --picture-3 4.67, --picture-4 2.34,
+   --picture-5 1.41:1.
    <span class="addr-pic addr-pic--sm" aria-hidden="true"><svg class="addr-pic__svg" viewBox="0 0 8 8" shape-rendering="crispEdges" focusable="false">
      <path style="fill: var(--picture-5)" d="M0 0H8V8H0Z"/><path style="fill: var(--picture-3)" d="M0 2V2H1V1…V8H0Z"/><path style="fill: var(--picture-1)" d="…"/></svg></span>
    With the badge:
      <span class="addr-pic" aria-hidden="true"><svg class="addr-pic__svg" …>…</svg>
        <span class="addr-pic__cue"><svg viewBox="-3.24 -1.4 36.2 36.2" focusable="false"><path d="…"/></svg></span></span>
-   The # after an address, outside it, the three kept on one line:
-     By <span class="addr-pic-inline"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><code class="addr-short" title="0x…">…</code><span class="addr-cue" aria-hidden="true"><svg viewBox="1 2 30 28" focusable="false"><path d="…"/></svg></span><span class="sr-only">, signs with hash-based keys</span></span>
+   In a line of text, the picture and its short address kept on one line; one that takes the cue at
+   24 px with the badge:
+     By <span class="addr-pic-inline"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><code class="addr-short" title="0x…">…</code></span>
+     By <span class="addr-pic-inline"><span class="addr-pic" aria-hidden="true">…<span class="addr-pic__cue">…</span></span>you<span class="sr-only">, signs with hash-based keys</span></span>
    Beside an address in blocks:
      <div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span><p class="addr-blocks">…</p></div>
    A name and its short address, in one row with the picture (a <p> where it stands alone, a <span>
    in a choice's label):
-     <p class="addr-pic-named"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span>
-       <span class="addr-pic-named__words"><strong class="addr-pic-named__name">Winterlock Wallet</strong> <span class="addr-pic-named__addr"><code class="addr-short" title="0x…">…</code><span class="addr-cue" aria-hidden="true">…</span><span class="sr-only">, signs with hash-based keys</span></span></span></p>
+     <p class="addr-pic-named"><span class="addr-pic" aria-hidden="true">…<span class="addr-pic__cue">…</span></span>
+       <span class="addr-pic-named__words"><strong class="addr-pic-named__name">Winterlock Wallet</strong> <span class="addr-pic-named__addr"><code class="addr-short" title="0x…">…</code><span class="sr-only">, signs with hash-based keys</span></span></span></p>
      A Safe's: <span class="addr-pic-named__words"><strong class="addr-pic-named__name">Treasury</strong> <span class="addr-pic-named__addr"><code class="addr-short" title="0x…">…</code></span></span>
    ============================================================================================= */
 
@@ -7232,31 +7268,23 @@ a.activity-row:is(:focus-visible, .is-focus) {
   display: none;
 }
 
-.addr-pic__cue svg,
-.addr-cue svg {
+.addr-pic__cue svg {
   display: block;
   width: 100%;
   height: 100%;
   fill: currentColor;
 }
 
-/* The # after an address: the mark's 30 by 28 units at the cap height of the text around it. */
-.addr-cue {
-  display: inline-block;
-  width: calc(0.7em * 30 / 28);
-  height: 0.7em;
-  width: calc(1cap * 30 / 28);
-  height: 1cap;
-  margin-inline-start: var(--space-1);
-  color: var(--text-amber);
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-/* A picture in a line of text with its short address and the # after it: one line, never the
-   picture at a line's end and its address on the next. */
+/* A picture in a line of text with its short address: one line, never the picture at a line's end
+   and its address on the next. */
 .addr-pic-inline {
   white-space: nowrap;
+}
+
+/* There a 24 px picture, one that takes the cue (14 Dec), stands 8 px before its address: the
+   badge reaches 6 px into them. */
+.addr-pic-inline > .addr-pic:not(.addr-pic--sm) {
+  margin-inline-end: var(--space-2);
 }
 
 /* A picture beside an address in blocks, or a name over one: level with its top. The gap is the
@@ -7296,10 +7324,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
   align-items: center;
 }
 
-/* A picture with a name and its short address in one row: the picture's middle on the name's
-   line (22.4 px, the body size at the label's leading, so 3.2 px down); the name and the address
-   share that line where they fit, else the address wraps under the name. Each level may narrow
-   below its words (min-width: 0), so a long name is cut rather than the row widened. */
+/* A picture with a name and its short address in one row: the 24 px picture's middle on the name's
+   line (22.4 px, the body size at the label's leading), so it stands 0.8 px over and under the
+   line, and its margins take that back, so a choice keeps its 44 px (14 Dec; 16 px and 3.2 px down
+   before); the name and the address share that line where they fit, else the address wraps under
+   the name. Each level may narrow below its words (min-width: 0), so a long name is cut rather
+   than the row widened. */
 .addr-pic-named {
   display: flex;
   align-items: flex-start;
@@ -7309,7 +7339,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 .addr-pic-named > .addr-pic {
-  margin-block-start: calc((var(--text-body) * var(--leading-label) - var(--picture-sm)) / 2);
+  margin-block: calc((var(--text-body) * var(--leading-label) - var(--picture)) / 2);
   margin-inline-end: 0;
 }
 
@@ -7332,8 +7362,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
   white-space: nowrap;
 }
 
-/* The short address and, on the person's own Winterlock Wallet, the # after it (14 Dec): one line,
-   never the # alone on the next; the # at the label size's cap height, wherever the row stands. */
+/* The short address, at the label size wherever the row stands, whole on its line. */
 .addr-pic-named__addr {
   font-size: var(--text-label);
   white-space: nowrap;
@@ -7345,14 +7374,18 @@ a.activity-row:is(:focus-visible, .is-focus) {
    before the password, so the person reads it first. Read top to bottom, in DM Mono, medium:
      .intro-pic--wallet  one centred column with no words (14 Dec: "remove the text above the
                          icons"; the titles "Your wallet now" and "Winterlock Wallet" stood over
-                         the icons that morning): an ordinary wallet, two cards in it, a stitched
-                         seam along its top and its foot and its clasp with a snap; a column of
+                         the icons that morning): a plain wallet, its outline, the fold along its
+                         top and its clasp on the right with a snap "o" (14 Dec, Max: "make the
+                         wallet less detailed, it looks weird"; it held two cards, a stitched seam
+                         along its top and its foot, and a snap "(o)"), so it reads as a wallet
+                         at a glance; a column of
                          funds, "$" on a track of "·" with an arrowhead "v", running down to the #
                          mark in characters, the middle stroke on the right its cell of light, amber.
                          The two icons in the small characters, --text-glyph-fine, 7 px, a row
                          8.4 px (Max, 14 Dec: "make the character of the ascii art smaller so our
                          hash logo is still on brand and the wallet is a bit more detailed"): the
-                         wallet 30 by 8, 126 × 67 px, where it was 17 by 5 at 14 px, 143 × 84 px;
+                         wallet 30 by 8, 126 × 67 px, where it was 17 by 5 at 14 px, 143 × 84 px
+                         (the plain wallet keeps its size);
                          the mark 30 by 14, 126 × 118 px, the brand mark's shape on a grid where a
                          column is a unit of its 32 and a row two, its bars and strokes whole rows
                          (where it was 16 by 8 at 14 px, 134 × 134 px, bars of "=" and strokes of

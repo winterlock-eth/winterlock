@@ -1,7 +1,7 @@
 // V-43: the intro pictures (13 Dec). What a setup does, drawn in DM Mono characters and read top to
 // bottom, on the extension's short screen before the password for "I have a wallet" and "I have a
 // Safe" (components.css, 41). Two pictures, by the box's modifier class:
-//   .intro-pic--wallet  an ordinary wallet, two cards in it, its stitching and its clasp; a column
+//   .intro-pic--wallet  a plain wallet, its fold and its clasp with a snap; a column
 //                       of funds, "$" on a track of "·" with an arrowhead, running down into the
 //                       Winterlock Wallet: the # mark in characters, drawn from the brand mark's
 //                       shape, its cell of light amber. One centred column with no words: the
@@ -44,16 +44,17 @@
   const copy = (rows) => rows.map((row) => row.map((x) => ({ ch: x.ch, k: x.k })));
   const put = (rows, r, c, s, k) => [...s].forEach((ch, i) => { rows[r][c + i] = { ch, k: k || " " }; });
 
-  // The wallet, 30 by 8: an ordinary one, two cards in it, a stitched seam along its top and its
-  // foot, and its clasp on the right, a snap on it.
+  // The wallet, 30 by 8: a plain one, its outline, the fold along its top, and its clasp on the
+  // right with a snap (14 Dec: "make the wallet less detailed"; its two cards and stitched seams
+  // are gone).
   const WALLET = art([
-    "  .--------.  .----------.    ",
-    ".-|________|--|__________|---.",
-    "|  . . . . . . . . . . . . . |",
-    "|                   .--------|",
-    "|                   |  (o)   |",
-    "|                   '--------|",
-    "|  . . . . . . . . . . . . . |",
+    ".----------------------------.",
+    "|____________________________|",
+    "|                            |",
+    "|                  .---------|",
+    "|                  |    o    |",
+    "|                  '---------|",
+    "|                            |",
     "'----------------------------'"
   ]);
   // The column of funds: a "$" waiting under the wallet, the track, the arrowhead.

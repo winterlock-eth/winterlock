@@ -248,8 +248,8 @@
   --mark-lock: 25rem; /* 400 px: the turning mark on Lock, wider than the panel, rising from its foot and cropped by it as it turns (13 Dec) */
   --mark-lock-below: 7.5rem; /* 120 px of that box under the panel's bottom edge */
   --mark-panel-char: 6px; /* its characters there: one size under the 7 px a box that small draws, so more of them fill it (12 Dec); turn.js reads it as --turn-char */
-  --picture-sm: var(--space-4); /* 16 px: an address picture in a line of text (components.css, 40): who proposed, a recipient in a list, Activity's other party, a Safe a site may connect to; it takes no badge, the # goes after the address */
-  --picture: var(--space-6); /* 24 px: an address picture in a row of its own: a signer's row (the Safe check, a Safe's signers, a signature, the signers after a change), the account in the switcher */
+  --picture-sm: var(--space-4); /* 16 px: an address picture in a line of text (components.css, 40): who proposed, a recipient in a list; it never takes the badge */
+  --picture: var(--space-6); /* 24 px: an address picture in a row of its own: a signer's row (the Safe check, a Safe's signers, a signature, the signers after a change), the account in the switcher, a Safe a site may connect to, Activity's other party; and in a line of text an address that takes the cue, the badge (14 Dec) */
   --picture-lg: 2rem; /* 32 px: an address picture beside an address whole: a transfer's recipient, on its form and on the screen that signs it, Receive's address (components.css, 42) and the person's own Winterlock signer; no other token is 32 px */
   --picture-cue-size: var(--space-3); /* 12 px: the badge's disc of the ground, centred on a 24 or 32 px picture's bottom-right corner; the # in it is the disc less two --picture-cue-gap, times 32 / 36.2: 8 px, the smallest that still reads as a # at 1x */
   --picture-cue-gap: var(--rule-w); /* 1.5 px: the ground between the badge's # and the picture's bands */
@@ -437,8 +437,7 @@
        on a hovered row (--tint-hover, #262A39): --ink-on-dark 12.5:1, --ink-muted-night 5.1:1, --state-danger-text-dark 9.4:1
      Address pictures (13 Dec; components.css, 40)
        --rule-field on night                             4.7:1  the ring round every picture, which keeps its square where sky or conifer sinks
-       --picture-cue (--state-amber) on night            8.3:1  the badge's #, on its disc of night
-       --state-amber-text-dark on night                 12.1:1  the # after an address
+       --picture-cue (--state-amber) on night            8.3:1  the badge's #, on its disc of night, the one cue (14 Dec)
        the pictures' own colours on night (decoration, aria-hidden): --picture-1 15.3, --picture-2
        9.9, --picture-3 4.67, --picture-4 2.34, --picture-5 1.41:1; the ring carries the square
      Receive (13 Dec; components.css, 42)
