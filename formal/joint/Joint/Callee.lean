@@ -26,23 +26,25 @@ theorem settle_ok {msg : Msg} {d c : Devm} (h : processMessage.settle msg (.ok d
   simp only [bind, Except.bind] at h
   split at h <;> (injection h with h; subst h; exact ⟨rfl, rfl⟩)
 
-/-- **A call's answer is a run of the callee's code.** -/
-theorem StaticAnswered.run {sevm : Sevm} {b : Devm} {t : Adr} {input out : Bytes}
+/-- Preserve the entry state as well: code pins on other addresses
+remain available to a callee that dispatches another STATICCALL. -/
+theorem StaticAnswered.runWithState {sevm : Sevm} {b : Devm} {t : Adr} {input out : Bytes}
     (h : StaticAnswered sevm b t input out) (hplain : getDelegatedCodeAddress (b.getCode t) = none)
     (hpre : sevm.benvStat.rules.isPrecomp t = false) :
     ∃ msg : Msg, msg.code = b.getCode t ∧ msg.data = input ∧ msg.benv.stat = sevm.benvStat ∧
+      (initDevm msg).state = b.state ∧ msg.value = 0 ∧ msg.isStatic = true ∧
       ∃ d, Nonempty (Exec 0 (initSevm msg) (initDevm msg) (.ok d)) ∧ d.output = out := by
-  obtain ⟨parent, child, xl, dp, na, code, gas, -, hsel, hfill, hrun, herr, hout⟩ := h
+  obtain ⟨parent, child, xl, dp, na, code, gas, hstate, hsel, hfill, hrun, herr, hout⟩ := h
   rcases hsel with ⟨-, hna, hcode, hdp⟩ | ⟨d, hd, -, -, -⟩
   swap
   · rw [hplain] at hd
     cases hd
   subst na code dp
   set msg := callMsg sevm parent gas 0 sevm.currentTarget t t true true input (b.getCode t) false with hm
-  refine ⟨msg, rfl, rfl, rfl, ?_⟩
+  refine ⟨msg, rfl, rfl, rfl, hstate, rfl, rfl, ?_⟩
   have hbt : msg.benvAfterTransfer = .ok msg.benv := by
     unfold Msg.benvAfterTransfer
-    rw [if_neg (by simp [hm, callMsg])]
+    rw [ite_eq_right (by simp [hm, callMsg])]
   have henter : (Frame.ofCall msg).enter = .run (initEvm msg) :=
     Frame.enter_run_of_nonprecompile (f := Frame.ofCall msg) (adr := t) hbt rfl hpre
   unfold ProcessMessage RunFrame at hrun
@@ -73,5 +75,14 @@ theorem StaticAnswered.run {sevm : Sevm} {b : Devm} {t : Adr} {input out : Bytes
     | internal r =>
       rw [executeCode.handleErrorWith_internal] at hr
       simp [processMessage.settle, bind, Except.bind] at hr
+
+/-- **A call's answer is a run of the callee's code.** -/
+theorem StaticAnswered.run {sevm : Sevm} {b : Devm} {t : Adr} {input out : Bytes}
+    (h : StaticAnswered sevm b t input out) (hplain : getDelegatedCodeAddress (b.getCode t) = none)
+    (hpre : sevm.benvStat.rules.isPrecomp t = false) :
+    ∃ msg : Msg, msg.code = b.getCode t ∧ msg.data = input ∧ msg.benv.stat = sevm.benvStat ∧
+      ∃ d, Nonempty (Exec 0 (initSevm msg) (initDevm msg) (.ok d)) ∧ d.output = out := by
+  obtain ⟨msg, code, data, stat, _, _, _, run⟩ := StaticAnswered.runWithState h hplain hpre
+  exact ⟨msg, code, data, stat, run⟩
 
 end Joint
