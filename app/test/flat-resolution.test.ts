@@ -129,3 +129,21 @@ localTest('distinguishes a different nonce consumer and recovers after simulatio
   simulate.mockRestore()
   expect(await check((await pending())!.hash)).toMatchObject({ status: 'paid' })
 }, 120_000)
+
+localTest('checking retirement before reopening also completes the interrupted replacement', async () => {
+  const { db, env, local, refused, wallet, manager, tx, pending, check } = await fixture()
+  await expect(flatPayment(env, refused, tx())).rejects.toThrow('refused')
+  const { hash } = (await pending())!
+  const lost = { ...local, send: async (...args: Parameters<typeof local.send>) => {
+    await local.send(...args)
+    throw new Error('lost receipt')
+  } }
+  await expect(retirePendingFlat(env, manager, lost, wallet, hash)).rejects.toThrow('lost receipt')
+  expect(await check(hash)).toMatchObject({ status: 'retired' })
+  expect(await pending()).toBeUndefined()
+  await lock(db)
+  await unlock(db, TEST_PASSWORD)
+  const next = await setupFlat(env, manager, local)
+  expect(next.registration).not.toBe(wallet.registration)
+  await flatPayment(env, local, tx())
+}, 120_000)

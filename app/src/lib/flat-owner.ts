@@ -292,8 +292,17 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     if (!invalidate) await requireNoPayment(db)
     else {
       const payment = await pendingPayment(db, local)
-      if (!payment || payment.hash !== invalidate || payment.safe !== safe ||
-          payment.registration !== (initial.pending?.registration ?? reviewed?.registration))
+      const registration = initial.pending?.registration ?? reviewed?.registration
+      if (!payment && initial.pending && !reviewed) {
+        // The user can check the chain before reopening after a lost
+        // replacement receipt. Only the authenticated archive of this
+        // exact approval can stand in for the removed pending record.
+        const key = outcomeKey(chain, safe, invalidate, initial.pending.registration)
+        const record = await get<{ key: string; sealed?: Sealed; value?: { saved: PendingPayment } }>(db, 'settings', key)
+        const archived = record?.sealed && !('value' in record) && (await openRecord(db, 'settings', record)).value?.saved
+        if (!archived || archived.hash !== invalidate || archived.registration !== registration || archived.safe !== safe)
+          throw new Error('Missing the verified outcome for this replacement.')
+      } else if (!payment || payment.hash !== invalidate || payment.safe !== safe || payment.registration !== registration)
         throw new Error('Review the pending payment before replacing the key.')
     }
   }
@@ -480,13 +489,17 @@ interface PendingPayment extends Held {
 
 const OUTCOME = 'flat-outcome.v1:'
 
+function outcomeKey(chain: number, safe: Address, hash: Hex, registration: Hex) {
+  return OUTCOME + chain + ':' + safe + ':' + hash + ':' + registration
+}
+
 async function archive(db: IDBDatabase, saved: PendingPayment, result: Pick<FlatOutcome, 'status' | 'transaction' | 'winner' | 'refund'>) {
   const { safe, chain, hash, safeTx } = saved
   const summary: FlatOutcome = { ...result, safe, hash: saved.original?.hash ?? hash, nonce: safeTx.nonce }
   // Recording first leaves a safe retry if the browser dies before deletion.
   // Never drop a signed payment on the strength of a relay response alone.
   await writeStrict(db, 'settings', [
-    { key: OUTCOME + chain + ':' + safe + ':' + hash + ':' + saved.registration, value: { saved, summary } },
+    { key: outcomeKey(chain, safe, hash, saved.registration), value: { saved, summary } },
     { key: OUTCOME + chain + ':' + safe, value: summary },
   ])
   await remove(db, 'settings', PAYMENT)
