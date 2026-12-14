@@ -13,7 +13,7 @@ import { short } from '../lib/chain'
 import { useApp } from '../app'
 import { type AdminSafeView, createSolo, adminSafeView, paysRelayer } from '../lib/admin-flows'
 import { ctxFor } from '../lib/chain'
-import { type Held, heldTokens, knownHoldings, noteTokens } from '../lib/held-tokens'
+import { type Held, knownHoldings, noteTokens } from '../lib/held-tokens'
 import { type Asset, type Quotes, balanceChangeOf, pricedTokens, quotesFor, ridgeOf, ridgeShape, totalOf, usdText } from '../lib/prices'
 import { Change, TokenList } from './safe-shared'
 import { chainById } from '../lib/chains'
@@ -188,10 +188,9 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     ;(async () => {
       try {
         const ctx = await ctxFor(app.env.db, props.chain)
+        // the known tokens include those the chain prices (lib/held-tokens.ts, knownTokensIn)
         const h = await knownHoldings(app.env.db, ctx, props.safe, [offer?.usdc])
-        // and the tokens the chain prices (lib/prices.ts), where it holds some
-        const more = await heldTokens(ctx, props.safe, pricedTokens(props.chain).flatMap((t) => (t.token ? [t.token] : [])), [offer?.usdc, ...h.map((x) => x.token)])
-        if (live) setHeld([...h, ...more])
+        if (live) setHeld(h)
       } catch {
         /* not shown */
       }
