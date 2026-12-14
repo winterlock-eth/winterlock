@@ -16,7 +16,7 @@ lake build
 lake env lean test/axioms.lean
 ```
 
-This standalone experiment leaves the production contracts and proof suite unchanged.
+The [proxy check](check-proxy.py) joins the proof suite after the existing owner dependencies are built. It checks forwarding and leaves the behavior of the implementation as a premise. The release manifest still targets AdminOwner.
 [Model](Flat/Model.lean), [Props](Flat/Props.lean), [Authority](Flat/Authority.lean)
 and [Payments](Flat/Payments.lean) describe independent rows. [Example](Flat/Example.lean)
 shows why revoking one row leaves a WOTS root it issued active.
