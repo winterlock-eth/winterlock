@@ -68,10 +68,16 @@ def deployment():
             [forge, "script", "script/CheckFlatProxy.s.sol:CheckFlatProxy", "--json", "--offline"],
             cwd=work))
         artifact = json.loads((work / "out/FlatSafeOwner.sol/FlatSafeOwner.json").read_text())
+        adapter = json.loads((work / "out/Profiles.sol/LeanSphincsProfile.json").read_text())
     require(result["success"], "Local FlatMember deployment failed")
     actual = {name: entry["value"] for name, entry in result["returns"].items()}
     require(actual["implementationRuntime"] == artifact["deployedBytecode"]["object"],
             "Deployed implementation differs from the build artifact")
+    require(actual["adapterRuntime"] == adapter["deployedBytecode"]["object"],
+            "Deployed adapter differs from the build artifact")
+    reference = (HERE.parent / "lsf/LeanSphincsFVerifier.runtime.hex").read_text()
+    require(bytes.fromhex(actual["verifierRuntime"][2:]) == bytes.fromhex(reference),
+            "Deployed leanSphincs-f verifier differs from the proved runtime")
     actual["methods"] = artifact["methodIdentifiers"]
     return actual
 
@@ -126,7 +132,8 @@ def check(implementation=False):
 
     if implementation:
         from implementation.verify import verify
-        verify(bytes.fromhex(actual["implementationRuntime"][2:]), actual["methods"], check_axioms)
+        verify(bytes.fromhex(actual["implementationRuntime"][2:]), bytes.fromhex(actual["adapterRuntime"][2:]),
+               actual["methods"], check_axioms)
 
 
 if __name__ == "__main__":

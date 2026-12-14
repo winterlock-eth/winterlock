@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {FlatOwnerDeployment as Deployment} from "./DeployFlatOwner.s.sol";
 import {Create2Deployment as Create2} from "./Create2Deployment.sol";
 import {FlatSafeOwner} from "../src/flat/FlatSafeOwner.sol";
+import {Profile, Profiles} from "../src/flat/Profiles.sol";
 
 interface ProxyCheckVm {
     function etch(address account, bytes calldata code) external;
@@ -27,7 +28,9 @@ contract CheckFlatProxy {
             uint256 implementationSize,
             address example,
             bytes32 memberHash,
-            bytes memory implementationRuntime
+            bytes memory implementationRuntime,
+            bytes memory adapterRuntime,
+            bytes memory verifierRuntime
         )
     {
         string memory manifest = VM.readFile("flat-owner.json");
@@ -60,5 +63,24 @@ contract CheckFlatProxy {
         example = address(member);
         runtime = example.code;
         memberHash = example.codehash;
+        (adapterRuntime, verifierRuntime) = checkedProfile(manifest);
+    }
+
+    function checkedProfile(string memory manifest) private view returns (bytes memory, bytes memory) {
+        Profile memory p = Deployment.initialProfile();
+        require(VM.parseJsonBytes32(manifest, ".profiles.leanSphincsF.id") == Profiles.id(p), "wrong initial profile");
+        require(
+            VM.parseJsonAddress(manifest, ".contracts.LeanSphincsProfile.address") == p.adapter
+                && VM.parseJsonBytes32(manifest, ".contracts.LeanSphincsProfile.runtimeKeccak256")
+                    == p.adapter.codehash,
+            "wrong adapter"
+        );
+        require(
+            VM.parseJsonAddress(manifest, ".contracts.LeanSphincsFVerifier.address") == p.dependency
+                && VM.parseJsonBytes32(manifest, ".contracts.LeanSphincsFVerifier.runtimeKeccak256")
+                    == p.dependency.codehash,
+            "wrong dependency"
+        );
+        return (p.adapter.code, p.dependency.code);
     }
 }

@@ -1,4 +1,4 @@
-"""Generate Blanc's certificate for the exact FlatSafeOwner returned by Forge.
+"""Generate Blanc certificates for the deployed owner and leanSphincs-f adapter.
 
 The untrusted producer is pinned by owner-evm. Rebuild all of its output
 in a fresh directory, with no imported FlatV artifacts from previous runs.
@@ -20,6 +20,8 @@ BLANC = OWNER / ".lake/packages/blanc"
 NAMESPACE = "Blanc.Lift.FlatSafeOwner"
 SHA256 = "a8b82e83e6ac3a7c63e22bc7ecee8b65996d6271fcedb12e8e98eae9e3e28af1"
 RESULTS = ["code_size", "cert_execs_staticcall", "cert_check", "jumps_ok", "lifted", "member_run"]
+ADAPTER_NAMESPACE = "Blanc.Lift.LeanSphincsProfile"
+ADAPTER_SHA256 = "1721a744a77a98f6f2574114797c00424bcb9be51bf54dd545d6029cede5f61f"
 PARTS = 3
 RETIRE = ("RetireCalls", "RetireSlice", "RetireDecode", "RetireHash", "RowMemory", "RowLoad",
           "RowLookup", "ProfileMemory", "RetireGate", "RetireManager", "RetireAnswer", "RetireEncode",
@@ -29,8 +31,7 @@ RETIRE = ("RetireCalls", "RetireSlice", "RetireDecode", "RetireHash", "RowMemory
           "AbiSelector", "AbiWire", "AbiArgs", "AbiPayload", "VerifierKey", "VerifierProfile",
           "VerifierPayload", "Enrollment", "EnrollmentDecode", "EnrollmentKinds", "EnrollmentValid",
           "EnrollmentCredential", "PresenceInstructions", "PresenceCheck", "PresenceProfile",
-          "PresenceEnvironment", "PresenceVerifier", "AdapterForward", "AdapterRun", "AdapterLsf",
-          "RetireBridge")
+          "PresenceEnvironment", "PresenceVerifier", "AdapterForward", "AdapterRun", "RetireBridge")
 RETIRE_RESULTS = ["rowLookup", "presence_memory", "manager_check", "verifier_answer", "digest_bytes",
                   "verifier_binding", "retire_checked", "retire_effect", "member_retire", "retire_live",
                   "retire_group", "other_group", "model_step", "preserve_lookup", "Retired.step",
@@ -40,8 +41,10 @@ RETIRE_RESULTS = ["rowLookup", "presence_memory", "manager_check", "verifier_ans
                   "enrollment_manager", "canonical_step", "canonical_reachable", "enrollment_valid_frame",
                   "ValidEnrollment.manager", "ValidEnrollment.credential_facts", "presence_check",
                   "observed_profile", "profile_law", "verifier_code", "verifier_direct",
-                  "adapter_dependency", "adapter_packed", "forwards_of_run", "lsf_of_answer",
-                  "adapter_lsf_verify", "adapter_lsf_sound", "retire_bridge"]
+                  "adapter_dependency", "adapter_packed", "forwards_of_run", "retire_bridge"]
+PACKED = ("PackedDecode", "PackedInput", "PackedCall", "PackedProof")
+PACKED_RESULTS = ["decoded", "packed_input", "called", "cert_check", "forwards"]
+LSF_RESULTS = ["lsf_of_answer", "adapter_lsf_verify", "adapter_lsf_sound", "retirement_lsf"]
 OPERATIONS = ("Routes", "Trail", "Select", "Guards")
 OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks"]
 MUTATORS = (
@@ -52,7 +55,24 @@ MUTATORS = (
 )
 
 
-def generate(runtime, work):
+def generate_adapter(adapter, work):
+    if hashlib.sha256(adapter).hexdigest() != ADAPTER_SHA256:
+        raise SystemExit("LeanSphincsProfile changed. Review the adapter proof before changing its pin.")
+    src = work / "FlatV"
+    target = work / "adapter"
+    target.mkdir()
+    image = target / "runtime.hex"
+    image.write_text(adapter.hex() + "\n")
+    check = src / "AdapterCheck.lean"
+    subprocess.run([
+        sys.executable, "-I", "-B", BLANC / "scripts/lift/lift.py", "--blanc-root", BLANC,
+        "--hex", image, "--sha256", ADAPTER_SHA256, "--namespace", ADAPTER_NAMESPACE,
+        "--cert-out", src / "AdapterCert.lean", "--check-out", check, "--report-dir", target,
+    ], cwd=target, check=True)
+    check.write_text(check.read_text().replace(f"import {ADAPTER_NAMESPACE}.Cert", "import FlatV.AdapterCert"))
+
+
+def generate(runtime, adapter, work):
     if hashlib.sha256(runtime).hexdigest() != SHA256:
         raise SystemExit("FlatSafeOwner runtime changed. Review the proof target before changing its pin.")
     src = work / "FlatV"
@@ -77,13 +97,14 @@ def generate(runtime, work):
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
     for name in OPERATIONS:
         shutil.copyfile(HERE / "operations" / f"{name}.lean", src / f"{name}.lean")
-    for name in RETIRE:
+    generate_adapter(adapter, work)
+    for name in (*RETIRE, *PACKED, "AdapterLsf"):
         shutil.copyfile(HERE / "retire" / f"{name}.lean", src / f"{name}.lean")
     for name in ("Calls", "Execution", "Lift", "Dispatch"):
         shutil.copyfile(HERE / f"{name}.lean", src / f"{name}.lean")
 
 
-def check_files(work, runtime, methods, env, check_axioms):
+def check_files(work, runtime, adapter, methods, env, check_axioms):
     lean = shutil.which("lean") or Path.home() / ".elan/bin/lean"
 
     def compile_module(name):
@@ -110,10 +131,12 @@ def check_files(work, runtime, methods, env, check_axioms):
     selectors = sorted(int(s, 16) for s in methods.values())
     verify_dispatch(compile_module("Dispatch"), selectors, check_axioms)
     check_retirement(compile_module, methods, check_axioms)
+    check_adapter(compile_module, work, adapter, check_axioms)
     verify_operations("".join(compile_module(name) for name in OPERATIONS), methods, check_axioms)
     print(f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
           f"Checked {len(RETIRE_RESULTS)} retirement and helper results and {len(OPERATION_RESULTS)} path results. "
-          "Full state refinement and adapter forwarding remain open.")
+          f"Checked {len(PACKED_RESULTS) + len(LSF_RESULTS)} adapter and verifier results. "
+          f"All {len(adapter)} adapter bytes match. Full state refinement remains open.")
 
 
 def check_retirement(compile_module, methods, check_axioms):
@@ -121,6 +144,18 @@ def check_retirement(compile_module, methods, check_axioms):
         compile_module(name)
     results = "".join(compile_module(name) for name in RETIRE)
     verify_retire(results, methods, check_axioms)
+
+
+def check_adapter(compile_module, work, adapter, check_axioms):
+    for name in ("AdapterCert", "AdapterCheck"):
+        compile_module(name)
+    results = "".join(compile_module(name) for name in PACKED)
+    if check_axioms(results, ADAPTER_NAMESPACE, PACKED_RESULTS):
+        raise SystemExit("Unexpected output in the adapter proof.")
+    if (work / "adapter.bin").read_bytes() != adapter:
+        raise SystemExit("The proved adapter differs from the deployed adapter.")
+    if check_axioms(compile_module("AdapterLsf"), NAMESPACE, LSF_RESULTS):
+        raise SystemExit("Unexpected output in the leanSphincs-f proof.")
 
 
 def verify_retire(output, methods, check_axioms):
@@ -143,14 +178,14 @@ def verify_dispatch(output, selectors, check_axioms):
         raise SystemExit("The proved selector list differs from the compiled interface.")
 
 
-def verify(runtime, methods, check_axioms):
+def verify(runtime, adapter, methods, check_axioms):
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"], cwd=OWNER, text=True).strip()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        generate(runtime, work)
+        generate(runtime, adapter, work)
         # check-proofs.py builds the verifier and the nested call semantics first.
         projects = [FLAT, FLAT.parent / "joint", FLAT.parent / "lsf-evm"]
         paths = os.pathsep.join([tmp, *(str(p / ".lake/build/lib/lean") for p in projects), deps])
         env = dict(os.environ, LEAN_PATH=paths, ELAN_TOOLCHAIN=(OWNER / "lean-toolchain").read_text().strip())
-        check_files(work, runtime, methods, env, check_axioms)
+        check_files(work, runtime, adapter, methods, env, check_axioms)

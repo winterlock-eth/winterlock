@@ -6,7 +6,7 @@ The storage proof does **not** establish that only an authorized manager can tri
 
 ## From the actual runtime to two storage words
 
-[Run the implementation check](../README.md#run-locally). It binds the Solidity method `retireGroup(uint128,uint64,bytes,uint128)` to selector `0xeb616328`, checks the exact deployed code, compiles the modules here and audits 46 retirement and helper conclusions.
+[Run the implementation check](../README.md#run-locally). It binds the Solidity method `retireGroup(uint128,uint64,bytes,uint128)` to selector `0xeb616328`, checks the exact deployed code, compiles the modules here and audits 43 retirement and helper conclusions plus nine adapter and verifier results.
 
 [Retire.lean](Retire.lean) proves `retire_effect` for a successful execution starting at PC 0 of the pinned runtime with a fresh stack and memory on a covered fork. The signer and survivor fit in 128 bits, the target group fits in 64 bits, and the issuer belongs to a different group. For the executing account, let `era` be the low 64 bits of slot 0. Compute `slot` as follows, with each argument encoded as a 32-byte big-endian word.
 
@@ -112,11 +112,26 @@ The EVM call evidence includes a successful child execution and exactly one 32-b
 
 ## What the reusable verifier proves
 
-[Adapter input](AdapterForward.lean) derives the dependency and packed key, digest and unpadded proof from the canonical ABI. [Adapter execution](AdapterRun.lean) isolates one forwarding obligation. A true outer reply on that input must imply a successful STATICCALL to that dependency with those packed bytes. The nested reply may be arbitrary in this premise.
+[`retirement_lsf`](AdapterLsf.lean) starts at PC 0 of the owner. Given a successful retirement, a represented reusable issuer, the matching target epoch and the exact leanSphincs-f code identities at the call site, the proof derives two facts.
 
-[Verifier execution](AdapterLsf.lean) applies the existing leanSphincs-f runtime proof. With exact code identities, ordinary direct dispatch and the forwarding obligation, Lean derives the nested return word one, the 4,660-byte signature length and acceptance by the reference verifier. Interpreting the model verifier as that algorithm for the key and statement gives `AdapterSound`. This is a result about verifier acceptance. It makes no claim about unforgeability or device custody.
+* The submitted signature has length 4,660.
+* The leanSphincs-f reference algorithm accepts that signature for the represented issuer's key and canonical retirement digest.
 
-The pinned Blanc lift lacks a stack transfer for MCOPY at PC `0x02b2` of the 738-byte Solidity adapter. The current proof therefore leaves `ForwardsPacked` open. The adapter and release pins remain unchanged.
+Both calls must go to ordinary addresses outside the precompile set on a covered fork. The byte lengths exclude delegated code at both addresses. The execution theorem assumes neither forwarding behavior nor a model verification result. It gives no unforgeability or device custody guarantee.
+
+### From the adapter ABI to the verifier
+
+[Adapter input](AdapterForward.lean) identifies the intended slices in the canonical message. The 480-byte [Solidity adapter](../../../../contracts/src/flat/Profiles.sol) keeps the typed decoder. Its terminal assembly writes two words and copies the signature once from calldata. Every path returns directly, so Solidity never resumes with its free-memory pointer overwritten.
+
+| Verifier input offsets | Length | Source in adapter calldata |
+|---|---:|---|
+| 0–31 | 32 | Key at byte 68 |
+| 32–63 | 32 | Digest at byte 100 |
+| 64–4,723 | 4,660 | Proof at byte 260 in a canonical call |
+
+[Decoder](PackedDecode.lean) follows the compiled ABI decoder and its stack permutation. [Input](PackedInput.lean) checks the dynamic offset, bounds and memory contents. [Call](PackedCall.lean) rules out a true result on the early rejection paths or a failed nested call. [Forwarding](PackedProof.lean) applies these results to a kernel-checked lift of the exact adapter. This discharges `ForwardsPacked` in [Adapter execution](AdapterRun.lean).
+
+A successful nested call suffices for the [verifier runtime proof](../../../lsf-evm/LsfEvm/Main.lean) to derive the return word one and reference acceptance. Interpreting the model verifier as that algorithm for the key and statement gives `AdapterSound`. The [adapter tests](../../../../contracts/test/flat/FlatAdapter.t.sol) separately exercise noncanonical dynamic offsets, invalid arguments, failed calls, empty, short and oversized replies, and incorrect return words.
 
 ## Connecting the checks to the model
 
@@ -129,7 +144,7 @@ The pinned Blanc lift lacks a stack transfer for MCOPY at PC `0x02b2` of the 738
 | `TargetEpoch` | Establish that the target's stored pre-state epoch agrees with the model, even when no target row is live. |
 | `ProfileEnvironment` | Establish the registered descriptor hash at the observed ID and interpret the model digest and observations using the stored profile and code. |
 | Model history | Connect construction, installation and the other compiled transitions to a reachable model state. This supplies canonical manager rows. |
-| `AdapterSound` | For leanSphincs-f, prove forwarding on the actual adapter, supply byte identities and dispatch conditions and interpret the model verifier. Other profiles need their own argument. |
+| `AdapterSound` | For leanSphincs-f, supply the byte identities and ordinary address conditions at the call site and interpret the model verifier. Other profiles need their own argument. |
 | `Rep` and `Lookup` | Supply pre-state representation, lookup coverage, local slot separation, historical bounds, zero digest for a cleared group and stable commitments for untouched rows. |
 
 ## Exercising the proof boundary
