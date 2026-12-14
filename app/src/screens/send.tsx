@@ -155,7 +155,7 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
         // the relayer's USDC, chosen on its page, is the form's own USDC
         if (props.token && o.usdc && props.token.toLowerCase() === o.usdc.toLowerCase()) setAsset('usdc')
         if (o.usdc) setUsdcBalance((usdc = await ctx.client.readContract({ address: o.usdc, abi: ERC20_ABI, functionName: 'balanceOf', args: [props.safe] })))
-        knownHoldings(app.env.db, ctx, props.safe, [o.usdc]).then(setHeld, () => {})
+        knownHoldings(app.env.db, ctx, props.safe, [], o.usdc).then(setHeld, () => {})
       } catch {
         /* not shown */
       }
@@ -297,7 +297,7 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
       setToken(t.address)
       noteTokens(app.env.db, props.chain, props.safe, [t.address])
         .then(() => ctxFor(app.env.db, props.chain))
-        .then((ctx) => knownHoldings(app.env.db, ctx, props.safe, [offer?.usdc]))
+        .then((ctx) => knownHoldings(app.env.db, ctx, props.safe, [], offer?.usdc ?? null))
         .then(setHeld, () => {})
     }
     setTo('')

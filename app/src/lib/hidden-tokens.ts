@@ -17,12 +17,14 @@
 //   - link: its symbol holds a link or a domain, or the word "claim" or "visit", as airdrops that
 //     send people to a site do
 //   - decimals: it has none (0 decimals), as tokens sent by the thousand to look like NFTs do
-//   - copy: its symbol is that of the chain's ETH or of a token the app names on the chain
-//     (namedTokens: the tokens it prices, its WETH) at another address, in any case and but for
-//     spaces, dots, hyphens and underscores ("USDC", "usdc", "U.S.D.C"), as a contract made to
-//     pass for USDC answers; a bridged token's own letters keep it apart ("USDC.e", "USDT0"), but
-//     a bridged token that answers the same symbol doesn't (Arbitrum One's and OP Mainnet's bridged
-//     USDC answer "USDC") and is under the fold till the member shows it
+//   - copy: its symbol is that of an original (originals): the chain's ETH, a token the app names
+//     on the chain (namedTokens: the tokens it prices, its WETH, the relayer's USDC, on a test
+//     network its only USDC) or one its ERC-7730 registry names with a ticker (uniBTC, WCT:
+//     lib/held-tokens.ts, registryTickers), at another address, in any case and but for spaces,
+//     dots, hyphens and underscores ("USDC", "usdc", "U.S.D.C"), as a contract made to pass for
+//     USDC answers; a bridged token's own letters keep it apart ("USDC.e", "USDT0"), but a bridged
+//     token that answers the same symbol doesn't (Arbitrum One's and OP Mainnet's bridged USDC
+//     answer "USDC") and is under the fold till the member shows it
 // A token's name, its supply and the transfers that brought it are not read for this.
 // The member's choice wins: a token they showed stays in the list, one they hid leaves it.
 //
@@ -89,39 +91,54 @@ export function namedTokens(chain: number, usdc: Address | null = null): { token
   return all.filter((t, i) => all.findIndex((u) => u.token.toLowerCase() === t.token.toLowerCase()) === i)
 }
 
+/** A token whose symbol a spam token may copy (the copy sign): its address, null for the chain's
+ * ETH, and its symbol. */
+export interface Original {
+  token: Address | null
+  symbol: string
+}
+
+/** The originals on `chain` (the copy sign): its ETH, the tokens the app names there (namedTokens,
+ * with the relayer's USDC, `usdc`), and `registry`, the tokens its ERC-7730 registry names with a
+ * ticker (lib/held-tokens.ts, registryTickers). */
+export function originals(chain: number, usdc: Address | null = null, registry: readonly Original[] = []): Original[] {
+  return [{ token: null, symbol: 'ETH' }, ...namedTokens(chain, usdc), ...registry]
+}
+
 /** A symbol as another is matched against it: in lower case, without spaces, dots, hyphens or underscores. */
 const folded = (symbol: string) => symbol.toLowerCase().replace(/[\s._-]/g, '')
 
-/** Whether `h`'s symbol is, folded, that of the chain's ETH or of a token the app names on `chain`
- * (namedTokens) at another address. */
-function isCopy(chain: number, h: Pick<Held, 'token' | 'symbol'>): boolean {
+/** Whether `h`'s symbol is, folded, that of one of `of` (originals) at another address. */
+function isCopy(h: Pick<Held, 'token' | 'symbol'>, of: readonly Original[]): boolean {
   const s = folded(h.symbol)
-  return [{ token: null, symbol: 'ETH' }, ...namedTokens(chain)].some((t) => folded(t.symbol) === s && t.token?.toLowerCase() !== h.token.toLowerCase())
+  return of.some((t) => folded(t.symbol) === s && t.token?.toLowerCase() !== h.token.toLowerCase())
 }
 
-/** The signs that a token on `chain` looks like spam, from what Home reads of it anyway (the file's head). */
-export function spamSigns(chain: number, h: Pick<Held, 'token' | 'symbol' | 'decimals' | 'own'>): SpamSign[] {
+/** The signs that a token on `chain` looks like spam, from what Home reads of it anyway (the file's
+ * head); `of`, the originals its symbol may copy (without the relayer's USDC and the registry's
+ * tickers where not given). */
+export function spamSigns(chain: number, h: Pick<Held, 'token' | 'symbol' | 'decimals' | 'own'>, of: readonly Original[] = originals(chain)): SpamSign[] {
   const signs: SpamSign[] = []
   if (h.own !== undefined) signs.push('symbol')
   if (LINK.test(h.own ?? h.symbol)) signs.push('link')
   if (h.decimals === 0) signs.push('decimals')
-  if (isCopy(chain, h)) signs.push('copy')
+  if (isCopy(h, of)) signs.push('copy')
   return signs
 }
 
 /** Where Home lists `h` on `chain`: hidden where the member hid it; in the list where they showed
  * it, where the chain prices it or the app knows it (`known`, lib/held-tokens.ts, knownTokensIn);
- * else under "Other tokens" where it looks like spam. */
-export function placeOf(chain: number, h: Held, known: readonly Address[], choice: TokenChoice): Place {
+ * else under "Other tokens" where it looks like spam, its symbol matched against `of` (spamSigns). */
+export function placeOf(chain: number, h: Held, known: readonly Address[], choice: TokenChoice, of: readonly Original[] = originals(chain)): Place {
   if (isIn(choice.hidden, h.token)) return 'hidden'
   if (isIn(choice.shown, h.token) || isIn(known, h.token) || coinOf(chain, h.token)) return 'main'
-  return spamSigns(chain, h).length ? 'other' : 'main'
+  return spamSigns(chain, h, of).length ? 'other' : 'main'
 }
 
 /** `held` by where Home lists each (placeOf), each in the order given. */
-export function sortHeld(chain: number, held: Held[], known: readonly Address[], choice: TokenChoice): Record<Place, Held[]> {
+export function sortHeld(chain: number, held: Held[], known: readonly Address[], choice: TokenChoice, of: readonly Original[] = originals(chain)): Record<Place, Held[]> {
   const out: Record<Place, Held[]> = { main: [], hidden: [], other: [] }
-  for (const h of held) out[placeOf(chain, h, known, choice)].push(h)
+  for (const h of held) out[placeOf(chain, h, known, choice, of)].push(h)
   return out
 }
 

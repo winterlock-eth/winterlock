@@ -6,7 +6,9 @@
 // is off where Home's is, with Home's reason (lib/send-state.ts, #192): Home's decision, kept for
 // the session, at once, then the Safe's as the page reads it once. At its foot, a token's (not
 // ETH's) quiet action, "Hide this token", or "Show this token" where Home lists it under a fold
-// (#171, lib/hidden-tokens.ts): read from this browser's settings and what the page reads anyway.
+// (#171, lib/hidden-tokens.ts): read from this browser's settings and what the page reads anyway,
+// its symbol matched against the same originals as Home's (lib/held-tokens.ts, knownOn: the
+// relayer's USDC and the registry's tickers among them).
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress } from 'viem'
@@ -15,9 +17,10 @@ import { dayOf } from '../lib/activity'
 import { adminSafeView } from '../lib/admin-flows'
 import { ctxFor, short } from '../lib/chain'
 import { chainById, netMarkOf } from '../lib/chains'
-import { knownTokens, readLabel } from '../lib/held-tokens'
-import { type Place, type TokenChoice, hideToken, placeOf, showToken, tokenChoice } from '../lib/hidden-tokens'
+import { knownOn, readLabel } from '../lib/held-tokens'
+import { type Original, type Place, type TokenChoice, hideToken, placeOf, showToken, tokenChoice } from '../lib/hidden-tokens'
 import { type Quotes, type Range, RANGES, coinOf, oneOf, priceTimeOf, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, usdOf, usdText } from '../lib/prices'
+import { chainOffer } from '../lib/relayer'
 import { ERC20_ABI } from '../lib/safe'
 import { keptSend, noteSend } from '../lib/send-state'
 import { tokenLogo } from '../lib/token-logos'
@@ -90,9 +93,10 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
   const [noSend, setNoSend] = useState<string | null | undefined>(() => keptSend(app.adminDevice!, props.chain, props.safe))
   // the symbol its contract gives, where it isn't shown (lib/held-tokens.ts, Held)
   const [own, setOwn] = useState<string | undefined>(undefined)
-  // what the member chose to hide and show, and the tokens the app knows on the chain: undefined while read
+  // what the member chose to hide and show, the tokens the app knows on the chain and the originals
+  // a spam token's symbol may copy there (lib/held-tokens.ts, knownOn): undefined while read
   const [choice, setChoice] = useState<TokenChoice | undefined>(undefined)
-  const [known, setKnown] = useState<Address[] | undefined>(undefined)
+  const [knownHere, setKnownHere] = useState<{ known: Address[]; originals: Original[] } | undefined>(undefined)
 
   useEffect(() => {
     if (token === undefined) return
@@ -123,12 +127,13 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
       (r) => live && setRange(r),
       () => live && setRange(RANGES[0]),
     )
+    // the relayer's USDC, an original as on Home: none where its terms can't be read
     if (token)
-      Promise.all([tokenChoice(app.env.db, props.chain, props.safe), knownTokens(props.chain)]).then(
+      Promise.all([tokenChoice(app.env.db, props.chain, props.safe), chainOffer(app.env.db, props.chain).then((o) => knownOn(props.chain, o.usdc), () => knownOn(props.chain))]).then(
         ([c, k]) => {
           if (!live) return
           setChoice(c)
-          setKnown(k)
+          setKnownHere(k)
         },
         () => {},
       )
@@ -154,7 +159,7 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
   }
 
   // where Home lists the token, once it and the member's choice are read; none for ETH
-  const place = token && label && balance !== null && choice && known ? placeOf(props.chain, { token, symbol: label.symbol, decimals: label.decimals, balance, ...(own !== undefined ? { own } : {}) }, known, choice) : null
+  const place = token && label && balance !== null && choice && knownHere ? placeOf(props.chain, { token, symbol: label.symbol, decimals: label.decimals, balance, ...(own !== undefined ? { own } : {}) }, knownHere.known, choice, knownHere.originals) : null
   /** Hides the token from Home's list, or shows it there again, as this browser keeps it. */
   function toggle() {
     if (!token || !place) return

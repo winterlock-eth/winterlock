@@ -26,7 +26,7 @@ import { MULTICALL3 } from './chains'
 import { putSetting, setting } from './db'
 import { WETH } from './balance-changes'
 import { type Registry, registry, registryTokens } from './erc7730'
-import { type Place, type TokenChoice, sortHeld, tokenChoice } from './hidden-tokens'
+import { type Original, type Place, type TokenChoice, originals, sortHeld, tokenChoice } from './hidden-tokens'
 import { pricedTokens, symbolOf } from './prices'
 import { ERC20_ABI } from './safe'
 
@@ -284,6 +284,25 @@ export async function knownTokens(chain: number): Promise<Address[]> {
   return knownTokensIn(await registry().catch(() => null), chain)
 }
 
+/** The tokens on `chain` that `reg` (the ERC-7730 registry, or null) names with a ticker, its
+ * descriptor's metadata.token (uniBTC and WCT on the mainnets), as originals a spam token's symbol
+ * may copy (lib/hidden-tokens.ts). Each is a symbol only: nothing is read. */
+export function registryTickers(reg: Registry | null, chain: number): { token: Address; symbol: string }[] {
+  if (!reg) return []
+  return registryTokens(reg, chain).flatMap((token) => {
+    const ticker = reg.descriptors[reg.calldata[`${chain}:${token.toLowerCase()}`]]?.metadata.token?.ticker
+    return ticker ? [{ token, symbol: ticker }] : []
+  })
+}
+
+/** What the app knows on `chain` without a read, with the bundled registry: its tokens
+ * (knownTokensIn), and the originals a token's symbol may copy there (lib/hidden-tokens.ts,
+ * originals), the relayer's USDC (`usdc`) and the registry's tickers among them. */
+export async function knownOn(chain: number, usdc: Address | null = null): Promise<{ known: Address[]; originals: Original[] }> {
+  const reg = await registry().catch(() => null)
+  return { known: knownTokensIn(reg, chain), originals: originals(chain, usdc, registryTickers(reg, chain)) }
+}
+
 /** What `safe` is known to hold, by where Home lists it (lib/hidden-tokens.ts), and the member's
  * choice of tokens to hide and show; `eth`, its ETH, read in the same call as the tokens (null
  * where it couldn't be read; Home shows the ETH it reads with the Safe's state, lib/admin-flows.ts,
@@ -292,17 +311,18 @@ export async function knownTokens(chain: number): Promise<Address[]> {
 export type Sorted = Record<Place, Held[]> & { choice: TokenChoice; eth?: bigint | null; usdc?: bigint }
 
 /** The tokens `safe` is known to hold now, those seen here first, then those the app knows on the
- * chain (knownTokens), read from the chain, by where Home lists them: in its list, hidden, or
- * under "Other tokens" (lib/hidden-tokens.ts, sortHeld). `usdc`: the relayer's USDC, which Home
- * shows on its own, not listed, its balance read in the same call. */
+ * chain (knownOn), read from the chain, by where Home lists them: in its list, hidden, or under
+ * "Other tokens" (lib/hidden-tokens.ts, sortHeld). `usdc`: the relayer's USDC, which Home shows on
+ * its own, not listed, its balance read in the same call; its symbol is an original, as the
+ * registry's tickers are (knownOn). */
 export async function sortedHoldings(db: IDBDatabase, ctx: Ctx, safe: Address, skip: (Address | null | undefined)[] = [], usdc: Address | null = null): Promise<Sorted> {
-  const [seen, known, choice] = await Promise.all([seenTokens(db, ctx.chain.id, safe), knownTokens(ctx.chain.id), tokenChoice(db, ctx.chain.id, safe)])
+  const [seen, { known, originals }, choice] = await Promise.all([seenTokens(db, ctx.chain.id, safe), knownOn(ctx.chain.id, usdc), tokenChoice(db, ctx.chain.id, safe)])
   const { eth, held, ...rest } = await holdings(db, ctx, safe, mergeSeen(known, seen, Infinity), skip, usdc)
-  return { ...sortHeld(ctx.chain.id, held, known, choice), choice, eth, ...rest }
+  return { ...sortHeld(ctx.chain.id, held, known, choice, originals), choice, eth, ...rest }
 }
 
 /** The tokens in Home's list (sortedHoldings), as Send offers them: none hidden, none that looks
- * like spam unless the member showed it. */
-export async function knownHoldings(db: IDBDatabase, ctx: Ctx, safe: Address, skip: (Address | null | undefined)[] = []): Promise<Held[]> {
-  return (await sortedHoldings(db, ctx, safe, skip)).main
+ * like spam unless the member showed it. `usdc`: the relayer's USDC, as sortedHoldings takes it. */
+export async function knownHoldings(db: IDBDatabase, ctx: Ctx, safe: Address, skip: (Address | null | undefined)[] = [], usdc: Address | null = null): Promise<Held[]> {
+  return (await sortedHoldings(db, ctx, safe, skip, usdc)).main
 }

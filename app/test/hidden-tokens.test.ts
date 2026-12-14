@@ -10,8 +10,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Ctx } from '../src/lib/chain'
 import { chainById } from '../src/lib/chains'
 import { openDb, setting } from '../src/lib/db'
-import { type Held, knownHoldings, knownTokens, noteTokens, sortedHoldings } from '../src/lib/held-tokens'
-import { NO_CHOICE, countedAssets, hideToken, namedTokens, placeOf, showToken, sortHeld, spamSigns, tokenChoice } from '../src/lib/hidden-tokens'
+import type { Registry } from '../src/lib/erc7730'
+import { type Held, knownHoldings, knownOn, knownTokens, knownTokensIn, noteTokens, registryTickers, sortedHoldings } from '../src/lib/held-tokens'
+import { NO_CHOICE, countedAssets, hideToken, namedTokens, originals, placeOf, showToken, sortHeld, spamSigns, tokenChoice } from '../src/lib/hidden-tokens'
+import MAINNETS from '../src/data/erc7730-mainnets.json'
+import TESTNETS from '../src/data/erc7730.json'
 import { PRICED, type Quotes, WETH, rangeChangeOf, totalOf } from '../src/lib/prices'
 import { ERC20_ABI } from '../src/lib/safe'
 import { TEXTS, TokenList } from '../src/screens/safe-shared'
@@ -201,6 +204,60 @@ describe('the signs of spam, on real and spam tokens', () => {
     expect((await knownHoldings(db, ctx, SAFE)).map((h) => h.token)).toEqual([BRIDGED, PLUS, ON_1.USDC])
     await showToken(db, 1, SAFE, COPY)
     expect((await sortedHoldings(db, ctx, SAFE)).main.map((h) => h.token)).toEqual([COPY, BRIDGED, PLUS, ON_1.USDC])
+  })
+
+  it('a copy of the relayer’s USDC: on Sepolia, where USDC is the relayer’s and isn’t priced, a site’s own "USDC" goes under the fold, out of Send’s list, and its page says so; the relayer’s own and a bridged one stay', async () => {
+    const SEPOLIA = 11155111
+    const RELAYER_USDC = token(0x71)
+    const COPY = token(0x72)
+    const DOTTED = token(0x73)
+    const answers: Record<string, Answer> = {
+      [RELAYER_USDC]: { symbol: 'USDC', decimals: 6, balance: 25_000000n },
+      [COPY]: { symbol: 'USDC', decimals: 6, balance: 1_000_000_000000n },
+      [DOTTED]: { symbol: 'u.s.d.c', decimals: 6, balance: 10n ** 12n },
+      [BRIDGED]: EXAMPLES[BRIDGED],
+    }
+    const db = await openDb(new IDBFactory())
+    await noteTokens(db, SEPOLIA, SAFE, [COPY, DOTTED, BRIDGED, RELAYER_USDC])
+    const { ctx } = chainOf(SEPOLIA, answers)
+    // Home: the relayer's USDC on its own, read with the rest
+    const s = await sortedHoldings(db, ctx, SAFE, [], RELAYER_USDC)
+    expect(s.other.map((h) => h.token)).toEqual([COPY, DOTTED])
+    expect(s.main.map((h) => h.token)).toEqual([BRIDGED])
+    expect(s.usdc).toBe(25_000000n)
+    for (const h of s.other) expect(spamSigns(SEPOLIA, h, originals(SEPOLIA, RELAYER_USDC)), h.symbol).toEqual(['copy'])
+    // without the relayer's USDC among the originals, as before: in the list
+    expect(sortHeld(SEPOLIA, s.other, [], NO_CHOICE).main).toEqual(s.other)
+    // Send: Home's list
+    expect((await knownHoldings(db, ctx, SAFE, [], RELAYER_USDC)).map((h) => h.token)).toEqual([BRIDGED])
+    // the token's page: the same originals (knownOn); the relayer's own USDC in the list
+    const here = await knownOn(SEPOLIA, RELAYER_USDC)
+    expect(placeOf(SEPOLIA, s.other[0], here.known, NO_CHOICE, here.originals)).toBe('other')
+    expect(placeOf(SEPOLIA, { token: RELAYER_USDC, symbol: 'USDC', decimals: 6, balance: 25_000000n }, here.known, NO_CHOICE, here.originals)).toBe('main')
+    // shown by the member: in the list
+    await showToken(db, SEPOLIA, SAFE, COPY)
+    expect((await sortedHoldings(db, ctx, SAFE, [], RELAYER_USDC)).main.map((h) => h.token)).toEqual([COPY, BRIDGED])
+  })
+
+  it('a copy of a ticker the ERC-7730 registry names (uniBTC, WCT on the mainnets): under the fold at another address; the registry’s own tokens stay', () => {
+    const reg = MAINNETS as unknown as Registry
+    const tickers = registryTickers(reg, 1)
+    const at = (symbol: string) => tickers.find((t) => t.symbol === symbol)!.token
+    expect(at('uniBTC')).toBe(getAddress('0x004E9C3EF86bc1ca1f0bB5C7662861Ee93350568'))
+    expect(at('WCT')).toBe(getAddress('0xeF4461891DfB3AC8572cCf7C794664A8DD927945'))
+    // each chain's at its own address; a test network's registry names no ticker
+    expect(registryTickers(reg, 10).map((t) => t.symbol).sort()).toEqual(['WCT', 'uniBTC'])
+    expect(registryTickers(TESTNETS as unknown as Registry, 11155111)).toEqual([])
+    expect(registryTickers(null, 1)).toEqual([])
+    const held = (t: Address, symbol: string): Held => ({ token: t, symbol, decimals: 18, balance: 10n ** 18n })
+    const known = knownTokensIn(reg, 1)
+    const of = originals(1, ON_1.USDC, tickers)
+    const sorted = sortHeld(1, [held(token(0x81), 'UNIBTC'), held(token(0x82), 'W.C.T'), held(at('uniBTC'), 'uniBTC'), held(at('WCT'), 'WCT'), held(token(0x83), 'uniBTC2')], known, NO_CHOICE, of)
+    expect(sorted.other.map((h) => h.token)).toEqual([token(0x81), token(0x82)])
+    expect(sorted.main.map((h) => h.token)).toEqual([at('uniBTC'), at('WCT'), token(0x83)])
+    for (const h of sorted.other) expect(spamSigns(1, h, of), h.symbol).toEqual(['copy'])
+    // without the registry's tickers, as before: in the list
+    expect(sortHeld(1, sorted.other, known, NO_CHOICE).main).toEqual(sorted.other)
   })
 
   it('a token the app knows stays, whatever it shows: the chain’s priced tokens and its registry’s; the member’s choice wins', async () => {
