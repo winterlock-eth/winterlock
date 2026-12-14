@@ -52,7 +52,8 @@
     43. Network marks: a small mark per network, before an account's short address (extension)
     44. Menus: a short list of actions from a button, the screen bar's and a row's (extension)
     45. The version line: the build's version, to copy (extension)
-    46. The range switch: the span Home's change and ridge cover, 24h, 1W or 1M (extension)
+    46. The range: the span Home's change and ridge cover, 24h, 1W or 1M, on the change's line
+        (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -5194,7 +5195,8 @@ select.input:focus {
    here and a single transfer's amount on a signing screen (35), so a page decides it in one place
    (the extension: one helper both screens call).
    The horizon (.horizon), edge to edge under the poster (.stratum--bleed, 1): a thin band of
-   --horizon, the one gradient, cut by a ridge, the balance's value over 30 days, a point a day.
+   --horizon, the one gradient, cut by a ridge, the balance's value over the range (below): 24
+   hours, a point an hour, or 7 or 30 days, a point a day.
    Above the ridge the alpenglow (.horizon__sky), from the night through sky to dusk at the ridge,
    with the night's grain; under it the night ground. It takes a series where there is a price
    history and stands flat where there isn't, its ridge where the glow reaches dusk (the gradient's
@@ -5207,14 +5209,14 @@ select.input:focus {
    nothing draws in and it stands whole. Decoration (aria-hidden): the words beside the figure say
    what it shows, the month's change as .wallet-hero__change does.
    The range (14 Dec, issue #178 of the public repository): where the balance has a price, the
-   horizon opens with the range switch (46), 24h, 1W or 1M, in a row of its own, --space-7, at
-   the band's top on the night, centred under the change it names; the glow and the ridge keep
-   their --space-10 under it, so the band is 100 px. The change under the figure and the ridge
-   follow the range, and the change's words end with it ("+1.24% · 24h", "+2.75% · 1W"). 1W draws
-   the last 7 daily points and now, 1M the last 30 and now; 24h's change is the 24 hours to now,
-   but the history is a point a day, so its ridge stays the 30 days, and the change's tip says so.
-   Every value is today's tokens at that day's price, never what the account held then. The band
-   stays edge to edge; the switch and every word in it keep the screen's side space.
+   change's line under the figure carries it, 24h, 1W or 1M (46), quietly: the switch's three
+   after the change (A), or the range in the change's words, "+1.24% · 24h", a button that opens
+   a menu of the three (B); the horizon keeps its --space-10 under the line (it stood under a
+   row of its own, --space-7, until the switch was made quieter). The change and the ridge follow
+   the range. 24h's change is the 24 hours to now, from each token's 24-hour change, and its ridge
+   the hourly prices: a point on each of the 24 hours before this one, then now; 1W draws the last
+   7 daily points and now, 1M the last 30 and now. Every value is today's tokens at that hour's or
+   day's price, never what the account held then, and the change's tip says so.
    The round actions, three (13 Dec): Send, Receive and Activity, each a column of --space-10,
    --space-4 apart (.wallet-actions--poster), so their centres stay 88 px apart whatever their
    words, and the whole column is the target; the disc --space-9, 48 px, its icon --space-5, 20 px
@@ -5432,18 +5434,6 @@ select.input:focus {
 @keyframes horizon-end {
   from { opacity: 0; }
   to { opacity: 1; }
-}
-
-/* With the range switch (46, 14 Dec): the switch in the band's top row, --space-7, on the night
-   where the glow begins, centred under the change it names; the glow and its ridge keep their
-   --space-10 under it, so the ridge's 33 % and 76 % stay where they were and never reach the
-   switch. */
-.horizon:has(> .range-switch) {
-  height: calc(var(--space-7) + var(--space-10));
-}
-
-.horizon:has(> .range-switch) > :is(.horizon__sky, .horizon__line) {
-  top: var(--space-7);
 }
 
 .wallet-actions--poster {
@@ -8038,61 +8028,94 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 /* =============================================================================================
-   46. The range switch (extension, 14 Dec; issue #178 of the public repository): the span the
-   wallet home's change and its ridge cover, 24h, 1W or 1M, chosen in the horizon (30): the
-   band's top row, on the night where the glow begins, centred under the change it names. One of
-   three, the choice changing only what the change and the ridge show, kept per browser.
-   A radio group, so the keyboard is a radio group's: a <fieldset> named by its <legend> for a
-   screen reader, one native radio a choice inside its label (.range-switch__option); Tab reaches
-   the chosen one, the arrow keys move and choose, Space chooses. The radio is hidden over its
-   label, whose face (.range-switch__face) is drawn. Each label is a whole 44 px target
-   (--target), of which --space-7 shows, as the table switch's buttons (1): three targets side by
-   side, 132 px, their faces touching. The words in --text-small, semibold, muted; the chosen face
-   in the text colour on the light pass's tint, with a bar of --rule-w-strong under its words in
-   the same colour, so the choice never rests on colour alone (a border, so forced colours keep
-   it); hovered, a face takes the hover tint and the text colour; focused, the focus ring around
-   the face. The words are short, "24h", "1W" and "1M", each with its span for a screen reader
-   (.sr-only: " (24 hours)", " (7 days)", " (30 days)"), so the name still holds the words shown.
-   Not tabs, which change a view, nor the table switch's toggle buttons, a switch inside a table
-   (README, "One format per use case").
-   Contrast on night (#141929): the words --ink-muted-night, 6.2:1; hovered --ink-on-dark on the
-   hover tint (#262A39), 12.5:1; chosen --ink-on-dark on the light pass's tint (#2A2E3E), 11.8:1,
-   and its bar 11.8:1 there; the focus ring --state-violet-text-dark, 12.0:1.
-   <fieldset class="range-switch">
-     <legend class="sr-only">Show the change over</legend>
-     <label class="range-switch__option"><input type="radio" name="range" value="24h" checked><span class="range-switch__face">24h<span class="sr-only"> (24 hours)</span></span></label>
-     <label class="range-switch__option"><input type="radio" name="range" value="1w"><span class="range-switch__face">1W<span class="sr-only"> (7 days)</span></span></label>
-     <label class="range-switch__option"><input type="radio" name="range" value="1m"><span class="range-switch__face">1M<span class="sr-only"> (30 days)</span></span></label>
-   </fieldset>
-   In the horizon, its first child: <div class="horizon stratum--bleed"><fieldset class="range-switch">…</fieldset><div class="horizon__sky">…</div>…</div>
+   46. The range (extension, 14 Dec; issue #178 of the public repository): the span the wallet
+   home's change and its ridge cover, 24h, 1W or 1M, chosen on the change's own line under the
+   figure (30), kept per browser. It changes only what the change and the ridge show, so it is
+   quiet: no row of its own, no tint, no bar, its words the change's size and muted ink; the
+   horizon under the line keeps its --space-10. Two looks while they are compared (the app's
+   setting home:rangeStyle, B unless A); one stays, the other goes.
+
+   A. The switch after the change (.range-switch): the three choices on the change's line, the
+   chosen one in the text colour and underlined. A radio group, so the keyboard is a radio
+   group's: a <fieldset> named by its <legend> for a screen reader, one native radio a choice
+   inside its label (.range-switch__option); Tab reaches the chosen one, the arrow keys move and
+   choose, Space chooses. The radio is hidden over its label, whose words (.range-switch__face)
+   are drawn. Each label is a whole 44 px target (--target), its words centred in it, three
+   side by side, 132 px; the targets reach over and under the line unseen (negative block
+   margins), so the line keeps the change's height. The words --text-small, regular, muted, as the
+   change's; the chosen in the text colour with an underline of --rule-w (text-decoration, so
+   forced colours keep it and the choice never rests on colour alone); hovered, the text colour;
+   focused, the focus ring around the words. The words are short, "24h", "1W" and "1M", each with
+   its span for a screen reader (.sr-only: " (24 hours)", " (7 days)", " (30 days)"), so the name
+   still holds the words shown. The line (.poster__sub--range) is a centred row: the change, then
+   the switch. Not tabs, which change a view, nor the table switch's toggle buttons (README, "One
+   format per use case").
+   <div class="poster__sub poster__sub--range">
+     <span class="term">…+1.24%…</span>
+     <fieldset class="range-switch">
+       <legend class="sr-only">Show the change over</legend>
+       <label class="range-switch__option"><input type="radio" name="range" value="24h" checked><span class="range-switch__face">24h<span class="sr-only"> (24 hours)</span></span></label>
+       <label class="range-switch__option"><input type="radio" name="range" value="1w"><span class="range-switch__face">1W<span class="sr-only"> (7 days)</span></span></label>
+       <label class="range-switch__option"><input type="radio" name="range" value="1m"><span class="range-switch__face">1M<span class="sr-only"> (30 days)</span></span></label>
+     </fieldset>
+   </div>
+
+   B. The range in the change's words (.range-pick): "+1.24% · 24h", the "24h" a quiet button with
+   a small chevron after it (nav-next, --space-3, turned down; up while open, as the switcher's
+   "Show all", 27) that opens a short menu of the three under it (44, .menu--range), centred on
+   it, over the horizon. A menu, not a button that steps through the three: the three show before
+   one is chosen, and any of them is one choice away. The button carries aria-haspopup="menu",
+   aria-expanded and aria-controls, and its name begins with its words and says what it does:
+   "24h (24 hours), change the range". The menu, named "Show the change over", holds three
+   role="menuitemradio" buttons, aria-checked on the chosen one, each with its span for a screen
+   reader. Open, focus is on the chosen one; the arrow keys move it round the three, Home and End
+   to the ends; Enter, Space or a tap chooses and closes it, focus back on the button, as Escape
+   does; Tab or a tap outside closes it. The button's words --text-small, regular, muted, no
+   underline (the change before it is a term, 1, with its dotted one); hovered or open, the text
+   colour. In the menu the chosen one is semibold with an underline of --rule-w, never colour
+   alone; the menu is as wide as its words, --space-10 at least. The " · " between the change and
+   the button is aria-hidden.
+   The line a <div>, as a <p> can't hold the menu:
+   <div class="poster__sub"><span class="term">…+1.24%…</span><span aria-hidden="true"> · </span><span class="menu-anchor range-pick">
+     <button type="button" class="range-pick__button" aria-haspopup="menu" aria-expanded="false">24h<span class="sr-only"> (24 hours), change the range</span><svg class="range-pick__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></button>
+   </span></div>
+   Open, the button aria-expanded="true" and aria-controls="ID", the menu right after it:
+     <div class="menu menu--range"><ul class="menu__list" role="menu" id="ID" aria-label="Show the change over">
+       <li role="none"><button type="button" class="menu__item" role="menuitemradio" aria-checked="true" tabindex="-1">24h<span class="sr-only"> (24 hours)</span></button></li>
+       <li role="none"><button type="button" class="menu__item" role="menuitemradio" aria-checked="false" tabindex="-1">1W<span class="sr-only"> (7 days)</span></button></li>
+       <li role="none"><button type="button" class="menu__item" role="menuitemradio" aria-checked="false" tabindex="-1">1M<span class="sr-only"> (30 days)</span></button></li>
+     </ul></div>
+
+   Contrast on night (#141929): the words --ink-muted-night, 6.2:1; chosen, hovered or open
+   --ink-on-dark, 15.3:1, its underline the same; the menu as 44's; the focus ring
+   --state-violet-text-dark, 12.0:1.
    ============================================================================================= */
 
-.range-switch {
-  position: relative;
-  z-index: 1;
+/* A. The change's line with the switch after it: one centred row. */
+.poster__sub--range {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  height: var(--space-7);
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0 var(--screen-side);
-  border: 0;
 }
 
-@container (min-width: 28rem) {
-  .range-switch {
-    padding-inline: var(--screen-side-wide);
-  }
+.range-switch {
+  display: flex;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .range-switch__option {
   position: relative;
   display: flex;
   align-items: center;
+  justify-content: center;
   flex: none;
   min-width: var(--target);
   height: var(--target);
+  margin-block: calc((var(--text-small) * var(--leading-small) - var(--target)) / 2);
   cursor: pointer;
 }
 
@@ -8109,30 +8132,24 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 .range-switch__face {
-  display: grid;
-  place-items: center;
-  flex: 1 1 auto;
-  height: var(--space-7);
-  padding-inline: var(--space-2);
-  border-bottom: var(--rule-w-strong) solid transparent;
   border-radius: var(--radius);
   font-size: var(--text-small);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-small);
   color: var(--text-muted);
   white-space: nowrap;
-  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+  transition: color var(--duration) var(--ease);
 }
 
 .range-switch__option:is(:hover, .is-hover) > .range-switch__face {
-  background-color: var(--tint-hover);
   color: var(--text-main);
 }
 
 .range-switch__option > input:checked + .range-switch__face {
-  background-color: var(--light-pass);
-  border-bottom-color: currentColor;
   color: var(--text-main);
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-w);
+  text-underline-offset: var(--underline-offset);
 }
 
 .range-switch__option > input:focus-visible + .range-switch__face,
@@ -8141,8 +8158,70 @@ a.activity-row:is(:focus-visible, .is-focus) {
   outline-offset: var(--focus-offset);
 }
 
+/* B. The range in the change's words: a quiet button, its menu under it. */
+.range-pick__button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--duration) var(--ease);
+}
+
+/* The target reaches 44 px however short the words, as a term's does (1). */
+.range-pick__button::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--target));
+  height: max(100%, var(--target));
+  transform: translate(-50%, -50%);
+}
+
+.range-pick__button:is(:hover, [aria-expanded="true"], .is-hover) {
+  color: var(--text-main);
+}
+
+.range-pick__chevron {
+  display: block;
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  transform: rotate(90deg);
+  transition: transform var(--duration) var(--ease);
+}
+
+.range-pick__button[aria-expanded="true"] .range-pick__chevron {
+  transform: rotate(-90deg);
+}
+
+.menu--range {
+  inset-inline-end: auto;
+  left: 50%;
+  min-width: var(--space-10);
+  width: max-content;
+  translate: -50% 0;
+}
+
+.menu--range .menu__item[aria-checked="true"] {
+  font-weight: var(--weight-semibold);
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-w);
+  text-underline-offset: var(--underline-offset);
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .range-switch__face {
+  .range-switch__face,
+  .range-pick__button,
+  .range-pick__chevron {
     transition: none;
   }
 }
