@@ -1,7 +1,7 @@
 // The Wallet page's install button: one, for the visitor's browser. A plain script, no modules,
 // loaded right after the buttons so it changes them before the page is drawn. It reads the browser
 // from navigator only; nothing is sent or stored. Without it the page shows the Chrome button and,
-// under "Other browsers", the Firefox one.
+// under "Other browsers", open, the Firefox one.
 (function () {
   "use strict";
 
@@ -18,12 +18,19 @@
     return "other";
   }
 
-  if (typeof module === "object" && module.exports) module.exports = { browserFor };
+  // Whether the browser offers its share sheet for data: navigator.share, and canShare's yes where
+  // the browser has canShare.
+  function canShare(nav, data) {
+    if (!nav || typeof nav.share !== "function") return false;
+    return typeof nav.canShare !== "function" || nav.canShare(data) === true;
+  }
+
+  if (typeof module === "object" && module.exports) module.exports = { browserFor, canShare };
   if (typeof document === "undefined") return;
 
-  const install = document.querySelector("[data-cta-install]");
+  const install = document.querySelectorAll("[data-cta-install]");
   const phone = document.querySelector("[data-cta-mobile]");
-  if (!install || !phone) return;
+  if (!install.length || !phone) return;
   const ua = navigator.userAgentData;
   const kind = browserFor({
     userAgent: navigator.userAgent,
@@ -33,36 +40,62 @@
   });
 
   if (kind === "mobile") {
-    // No install button on a phone or a tablet: a button that copies the page's link instead. It
-    // shows the button's done state (B-1) for 1.6 s; the live region says what happened.
-    install.remove();
+    // No install button on a phone or a tablet: Share, where the browser has a share sheet, and a
+    // button that copies the page's link. Copy shows the button's done state (B-1) for 1.6 s; the
+    // live region says what happened. The link to the Security page stays.
+    install.forEach((el) => el.remove());
     phone.hidden = false;
-    const button = phone.querySelector("button");
+    const share = phone.querySelector("[data-cta-share]");
+    const copy = phone.querySelector("[data-cta-copy]");
     const said = phone.querySelector("[aria-live]");
+    const page = { title: document.title, url: location.href };
+    if (canShare(navigator, page)) {
+      share.addEventListener("click", async () => {
+        said.textContent = "";
+        try {
+          await navigator.share(page);
+        } catch (e) {
+          if (!e || e.name !== "AbortError") said.textContent = "Share did not work here; copy the link instead";
+        }
+      });
+    } else {
+      share.remove();
+    }
     let done = 0;
-    button.addEventListener("click", async () => {
+    copy.addEventListener("click", async () => {
       clearTimeout(done);
       try {
         await navigator.clipboard.writeText(location.href);
-        button.classList.add("is-done");
+        copy.classList.add("is-done");
         said.textContent = "Copied";
-        done = setTimeout(() => { button.classList.remove("is-done"); said.textContent = ""; }, 1600);
+        done = setTimeout(() => { copy.classList.remove("is-done"); said.textContent = ""; }, 1600);
       } catch (e) {
-        button.classList.remove("is-done");
+        copy.classList.remove("is-done");
         said.textContent = "Copy did not work here; copy the address bar instead";
       }
     });
     return;
   }
 
-  if (kind === "other") install.querySelector("[data-cta-runs]").hidden = false;
+  // "Other browsers" shares its line with the link to the Security page; its choices open under
+  // that line, so neither moves. Written open for a page without JavaScript; closed here.
+  const toggle = document.querySelector('[aria-controls="cta-other"]');
+  const other = document.getElementById("cta-other");
+  const show = (open) => {
+    toggle.setAttribute("aria-expanded", String(open));
+    other.hidden = !open;
+  };
+  show(false);
+  toggle.addEventListener("click", () => show(toggle.getAttribute("aria-expanded") !== "true"));
+
+  if (kind === "other") document.querySelector("[data-cta-runs]").hidden = false;
   if (kind === "firefox") {
     // Firefox's button leads and Chrome's goes under "Other browsers", each keeping its link.
-    const chrome = install.querySelector('[data-store="chrome"]');
-    const firefox = install.querySelector('[data-store="firefox"]');
-    const other = firefox.parentElement;
+    const chrome = document.querySelector('[data-store="chrome"]');
+    const firefox = document.querySelector('[data-store="firefox"]');
+    const under = firefox.parentElement;
     chrome.replaceWith(firefox);
-    other.prepend(chrome);
+    under.prepend(chrome);
     firefox.classList.replace("btn--secondary", "btn--primary");
     chrome.classList.replace("btn--primary", "btn--secondary");
   }

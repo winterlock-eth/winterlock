@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { browserFor } = createRequire(import.meta.url)('./cta.js')
+const { browserFor, canShare } = createRequire(import.meta.url)('./cta.js')
 const wallet = readFileSync(new URL('index.html', import.meta.url), 'utf8')
 
 const chromeWin = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
@@ -45,7 +45,7 @@ for (const [name, expected, input] of cases) {
   test(`${name}: ${expected}`, () => assert.equal(browserFor(input), expected))
 }
 
-test('without JavaScript: Chrome leads, Firefox and every option under "Other browsers"', () => {
+test('without JavaScript: Chrome leads, Firefox and every option under "Other browsers", open', () => {
   const chrome = wallet.indexOf('data-store="chrome" href="../extension/#chrome"')
   const firefox = wallet.indexOf('data-store="firefox" href="../extension/#firefox"')
   const hint = wallet.indexOf('<span class="disclosure__link">Other browsers</span>')
@@ -56,4 +56,55 @@ test('without JavaScript: Chrome leads, Firefox and every option under "Other br
   assert.match(wallet, /data-cta-runs hidden>/)
   assert.match(wallet, /data-cta-mobile hidden>/)
   assert.ok(wallet.includes('<script src="cta.js"></script>'))
+})
+
+test('"Other browsers" and the Security link share one line; the choices open under it', () => {
+  const line = wallet.match(/<div class="cluster">\s*(<button[^>]*class="disclosure__button"[^>]*>.*?<\/button>)\s*(<a class="more-link" href="\.\.\/security\/">8\/8 parts of the signing core verified in Lean<span aria-hidden="true"> →<\/span><\/a>)\s*<\/div>/s)
+  assert.ok(line, 'the button and the link, alone in one .cluster')
+  const button = line[1]
+  assert.match(button, /^<button type="button"/)
+  assert.match(button, /aria-controls="cta-other"/)
+  assert.match(button, /aria-expanded="true"/, 'written open, so a page without JavaScript shows the choices')
+  assert.match(button, /data-cta-install/, 'removed on a phone, where the link stays')
+  assert.match(button, /<span class="disclosure__link">Other browsers<\/span>/)
+  assert.doesNotMatch(wallet, /<details class="disclosure disclosure--link">/)
+  assert.equal(wallet.split('id="cta-other"').length, 2)
+  const panel = wallet.indexOf('<div id="cta-other" data-cta-install>')
+  const end = wallet.indexOf(line[0]) + line[0].length
+  assert.ok(panel > end && wallet.slice(end, panel).trim() === '', 'the choices come right after the line')
+  assert.ok(wallet.indexOf('data-store="firefox"') > panel)
+  assert.ok(wallet.indexOf('<script src="cta.js"></script>') > wallet.indexOf('href="../extension/">All install options'))
+})
+
+test('on a phone: Share and Copy link, both secondary, Copy link always there', () => {
+  const start = wallet.indexOf('<div data-cta-mobile hidden>')
+  const phone = wallet.slice(start, wallet.indexOf('class="disclosure__button"', start))
+  assert.ok(start > 0 && phone.length > 0)
+  assert.match(phone, /<button class="btn btn--secondary" type="button" data-cta-share>Share<\/button>\s*<button class="btn btn--secondary" type="button" data-cta-copy>Copy link<\/button>/)
+  assert.match(phone, /aria-live="polite"/)
+  assert.doesNotMatch(phone, /btn--primary/)
+  assert.doesNotMatch(phone, /<svg|browser-logos/)
+})
+
+const share = () => Promise.resolve()
+const page = { title: 'Wallet · Winterlock', url: 'https://winterlock.eth.limo/wallet/' }
+const shareCases = [
+  ['no navigator', false, undefined],
+  ['no share', false, {}],
+  ['share that is not a function', false, { share: true }],
+  ['share without canShare', true, { share }],
+  ['share, and canShare says yes', true, { share, canShare: () => true }],
+  ['share, and canShare says no', false, { share, canShare: () => false }],
+  ['share, and canShare gives no answer', false, { share, canShare: () => undefined }],
+]
+for (const [name, expected, nav] of shareCases) {
+  test(`share sheet with ${name}: ${expected}`, () => assert.equal(canShare(nav, page), expected))
+}
+
+test('canShare is asked about the page itself', () => {
+  let asked
+  const nav = { share, canShare (data) { asked = { self: this, data }; return true } }
+  assert.equal(canShare(nav, page), true)
+  assert.equal(asked.self, nav)
+  assert.deepEqual(asked.data, page)
 })
