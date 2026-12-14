@@ -15,7 +15,7 @@
 
 import { readFileSync } from 'node:fs'
 import { type Page, expect, test } from './fixtures'
-import { getAddress, parseAbi, parseEther, toHex } from 'viem'
+import { getAddress, parseAbi, parseEther, toFunctionSelector, toHex } from 'viem'
 import { adminOwnerProxy } from '../src/lib/chain'
 import { SAFE_141, initializer, soloCreation } from '../src/lib/solo'
 import * as core from '../src/wasm/core.js'
@@ -284,11 +284,43 @@ test.describe('AdminOwner: a Safe of one’s own where setups are free', () => {
     await tid(page, 'new-transfer').click()
     // no ETH in it: the form starts on its USDC
     await expect(tid(page, 'asset')).toHaveValue('usdc', { timeout: 30_000 })
+    await expect(tid(page, 'amount-unit')).toHaveText('USDC', { timeout: 30_000 })
+
+    // #137: the background read and the first Review both fail to read decimals.
+    // Once the RPC recovers, only Review retries. The receipt must use the same units.
+    await tid(page, 'asset').selectOption('eth')
+    await expect(tid(page, 'amount-unit')).toHaveText('ETH')
+    const rpc = (url: URL) => url.origin === new URL(chain.url).origin
+    const decimals = toFunctionSelector('decimals()')
+    let missed = 0
+    await page.route(rpc, async (route) => {
+      const body = route.request().method() === 'POST' ? route.request().postDataJSON() : null
+      const call = body?.method === 'eth_call' && body.params[0]
+      if (call?.to?.toLowerCase() !== USDC.toLowerCase() || call.data !== decimals) return route.fallback()
+      missed++
+      return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: '0x' }, headers: { 'access-control-allow-origin': '*' } })
+    })
+    await tid(page, 'asset').selectOption('usdc')
+    await expect.poll(() => missed).toBeGreaterThan(0)
+    await expect(tid(page, 'amount-unit')).toHaveCount(0)
     await tid(page, 'to-input').fill(BOB)
     await expect(tid(page, 'to-address')).toHaveAttribute('data-value', BOB)
     await tid(page, 'amount-input').fill('4')
+    await tid(page, 'review').click()
+    await expect(tid(page, 'error')).toContainText('decimals', { timeout: 30_000 })
+    expect(missed).toBeGreaterThanOrEqual(2)
+    await expect(tid(page, 'review-summary')).toHaveCount(0)
+    await expect(tid(page, 'sign-send')).toHaveCount(0)
+    await page.unroute(rpc)
     await snap(page, 'free-3-form')
     await tid(page, 'review').click()
+    const checkUsdc = async () => {
+      const summary = tid(page, 'review-summary')
+      await expect(summary).toContainText('4 USDC', { timeout: 60_000 })
+      await expect(summary).not.toContainText('ETH')
+      await expect(summary.locator(`[data-address="${USDC}"]`)).toBeVisible()
+    }
+    await checkUsdc()
     await expect(tid(page, 'relayer-cost')).toHaveAttribute('data-nonce', '0', { timeout: 60_000 })
     await expect(tid(page, 'relayer-cost')).toContainText('USDC')
     await expect(tid(page, 'relayer-cost')).not.toContainText('set-up')
@@ -310,6 +342,7 @@ test.describe('AdminOwner: a Safe of one’s own where setups are free', () => {
     // the result leads; the checks before signing are gone
     await expect(tid(page, 'send-result')).toBeVisible()
     await expect(tid(page, 'signed-label')).toBeVisible()
+    await checkUsdc()
     await expect(tid(page, 'balance-changes')).toHaveCount(0)
     await expect(tid(page, 'large-outflow')).toHaveCount(0)
     await expect(tid(page, 'first-time')).toHaveCount(0)
