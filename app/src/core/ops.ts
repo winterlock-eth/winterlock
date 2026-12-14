@@ -8,8 +8,7 @@
 //                       browser, or read once during setup), and the app terminates it as soon as
 //                       it is done, which discards its whole WebAssembly memory
 //
-// Every key is a leanSphincs-f key, and a member's owner an AdminOwner (core-wasm's lib.rs,
-// admin_*).
+// Flat v1 and AdminOwner use separate signing domains. Only flat v1 exposes original leanSphincs.
 
 import { derivation, type Derivation, DIRECT, EVM } from '../lib/derivation'
 import type * as Wasm from '../wasm/core.js'
@@ -34,6 +33,14 @@ function build(builder: { total(): number; done(): number; step(n: number): numb
 function zero(b: Uint8Array | undefined) {
   b?.fill(0)
 }
+
+type FlatKey = { derivation: Derivation; seed: Uint8Array; keptLeaves: Uint8Array; publicKey: Uint8Array }
+type FlatOriginal = { seed: Uint8Array; publicKey: Uint8Array; records: Uint8Array }
+type FlatOperation = { ctx: Uint8Array; op: number; body: Uint8Array }
+type FlatSeed = { derivation: Derivation; seed: Uint8Array; issuerCtx: Uint8Array; salt: Uint8Array }
+type FlatTree = { safe: Uint8Array; start: number }
+type FlatPayment = FlatTree & { ctx: Uint8Array; cache: Uint8Array; tx: Uint8Array; uses: Uint8Array }
+type FlatVote = { ctx: Uint8Array; safe: Uint8Array; message: boolean; payload: Uint8Array }
 
 export function deviceOps(w: typeof Wasm): Record<string, Op> {
   // Cache per derivation and public key. Never reuse a key across versions.
@@ -74,6 +81,50 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
     safeTxHash(a: { chain: number; safe: Uint8Array; tx: Uint8Array }) {
       return w.safe_tx_hash(BigInt(a.chain), a.safe, a.tx)
     },
+    // Flat v1 uses the same durable per-key budget but a distinct signing domain.
+    flatOperationDigest(a: FlatOperation) {
+      return w.flat_operation_digest(a.ctx, a.op, a.body)
+    },
+    // Original leanSphincs (b10), derived from fresh entropy for the EVM path.
+    // These calls do not retain a key in the device worker between signatures.
+    flatOriginalVerify(a: { publicKey: Uint8Array; digest: Uint8Array; proof: Uint8Array }) {
+      return w.stateless_verify(a.publicKey, a.digest, a.proof)
+    },
+    flatOriginalKey(a: { seed: Uint8Array }) {
+      return w.flat_original_key(a.seed)
+    },
+    flatOriginalOperation(a: FlatOperation & FlatOriginal) {
+      if (!Number.isInteger(a.op) || a.op < 0 || a.op > 5) throw new Error('Invalid flat operation.')
+      return w.flat_original_operation(a.seed, a.publicKey, a.ctx, a.op, a.body, a.records)
+    },
+    flatOriginalVote(a: FlatVote & FlatOriginal) {
+      return w.flat_original_vote(a.seed, a.publicKey, a.ctx, a.safe, a.message, a.payload, a.records)
+    },
+    flatSignPossession(a: FlatOperation & FlatKey & { records: Uint8Array }) {
+      if (a.op !== 2) throw new Error('Expected a possession request.')
+      return deviceKey(a.seed, a.keptLeaves, a.publicKey, a.derivation).flat_sign_operation(a.ctx, a.op, a.body, a.records)
+    },
+    flatVoteDigest(a: FlatVote) {
+      return w.flat_vote_digest(a.ctx, a.safe, a.message, a.payload)
+    },
+    flatSignVote(a: FlatVote & FlatKey & { records: Uint8Array }) {
+      return deviceKey(a.seed, a.keptLeaves, a.publicKey, a.derivation).flat_sign_vote(a.ctx, a.safe, a.message, a.payload, a.records)
+    },
+
+    flatBuildTree(a: FlatSeed & FlatTree & { row: Uint8Array; height: number }, progress) {
+      const b = w.TreeBuilder.flat(a.seed, a.issuerCtx, a.row, a.safe, BigInt(a.start), a.salt, a.height, a.derivation)
+      build(b, progress)
+      const cache = b.finish()
+      return { cache, root: w.tree_root(cache), material: w.flat_tree_material(cache) }
+    },
+    flatTreeUse(a: FlatPayment) {
+      const r = w.flat_tree_use(a.ctx, a.safe, BigInt(a.start), a.cache, a.tx, a.uses)
+      return { already: r[0] === 1, keyIndex: u64(r, 1), digest: r.slice(9) }
+    },
+    flatSignTree(a: FlatSeed & FlatPayment) {
+      return w.flat_sign_tree(a.seed, a.issuerCtx, a.ctx, a.safe, BigInt(a.start), a.salt, a.cache, a.tx, a.uses, a.derivation)
+    },
+
     // --- AdminOwner: this device's key in a slot, and its trees ---
 
     /** The tree of this device's key for a Safe under an AdminOwner: the key in `slot`, filled by operation `setting`. */
@@ -199,6 +250,21 @@ export function memberOps(w: typeof Wasm): Record<string, Op> {
       seed = a.seed.slice()
       words = undefined
       return true
+    },
+    flatManagerKey() {
+      return adminKey().public_key()
+    },
+    flatSignConfigure(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 0) throw new Error('Expected a verifier configuration request.')
+      return adminKey().flat_sign_operation(a.ctx, a.op, a.body, a.records)
+    },
+    flatSignGrant(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 1) throw new Error('Expected a grant request.')
+      return adminKey().flat_sign_operation(a.ctx, a.op, a.body, a.records)
+    },
+    flatSignRetire(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 3) throw new Error('Expected a group retirement request.')
+      return adminKey().flat_sign_operation(a.ctx, a.op, a.body, a.records)
     },
     /** The setup payload (CBOR): the admin key and the owner, as the phone's and the board's. */
     adminInfo() {

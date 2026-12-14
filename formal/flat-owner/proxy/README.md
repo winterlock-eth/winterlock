@@ -1,0 +1,26 @@
+# FlatMember forwarding proof
+
+Run from the repository root with the toolchains used by the proof workflow.
+
+```sh
+./check-proofs.py proofs bytes
+python3 formal/flat-owner/check-proxy.py
+```
+
+The first command builds the existing Jaune and Blanc dependencies in `formal/owner-evm` and makes the pinned Solidity compiler available. Once these are built, rerun only the second command. It builds `Flat.Agile.Safety`, checks [Forward.lean](Forward.lean) against both projects and rejects any reported axiom beyond `propext`, `Classical.choice` and `Quot.sound`.
+
+## What Lean proves
+
+The proof specializes the existing [proxy machinery](../../owner-evm/OwnerEvm/ProxyRuntime.lean) to the flat implementation address. It executes the 45 bytes of the ERC-1167 proxy under Jaune's EVM semantics.
+
+* `spawn` and `child_context` show where DELEGATECALL goes and how it passes the input. The code address is `0x7f8A86c74ea7821055cA236a46279B685e13F028`. The current account remains the member. Caller, value, static flag, calldata, world state and transient storage carry over. No second value transfer occurs.
+* `forward` takes an execution of this child frame as a premise. On success the proxy returns the child's bytes with the child's world state. On explicit revert it reverts with the same bytes and restores the incoming world state.
+* `lifts_step` states the remaining connection to the authority model as a hypothesis. Given a representation relating the member's EVM state to the model and a proof that a successful child execution implements a `Flat.Agile.step`, the proxy implements that same step at the member address. The model's surviving manager witness still holds.
+
+The theorems assume the exact proxy image, a fresh entry frame, a fork covered by Blanc, available call depth, sizes fitting EVM words and enough gas for forwarding and for copying the result. They assume the target contains 14,407 bytes. That length rules out a delegation designator. The proof allows **any** child code of this length. Exceptional halts and insufficient gas are outside the claim.
+
+## How this connects to the candidate
+
+[check-proxy.py](../check-proxy.py) builds a fresh isolated Forge project with the repository's settings. [CheckFlatProxy](../../../contracts/script/CheckFlatProxy.s.sol) installs the deterministic deployer in a local simulation, deploys the shared contracts and executes the real member constructor for the public fixture. That constructor returns custom bytes, so inspecting the generic Solidity runtime artifact would miss the proxy. The check compares all 45 deployed bytes with the image evaluated by Lean. It also checks the target, implementation size, both runtime hashes, deployer, salts, constructor prefix, example address, initial material and era against the candidate inputs. Every public deployment approval must remain disabled.
+
+The compiler, Forge simulation, Lean evaluator and Python comparisons are trusted for this link. The fixture exercises initialization for one input. Proving initialization for arbitrary inputs, defining the concrete storage representation and proving that FlatSafeOwner and its adapters implement the modeled transitions remain open. No chain state is queried and this check grants no release approval.

@@ -147,7 +147,7 @@ export function budgetLockName(device: Pick<AdminDeviceRecord, 'publicKey'>): st
 export async function recordStatelessThen<T>(
   db: IDBDatabase,
   core: Core,
-  device: AdminDeviceRecord,
+  device: AdminDeviceRecord | { kind: 'flat'; publicKey: Hex; signer: 'device' | 'member' },
   digest: Uint8Array,
   rec: Pick<StatelessRecord, 'kind' | 'chain' | 'detail'>,
   sign: (records: Uint8Array) => Promise<T>,
@@ -155,7 +155,7 @@ export async function recordStatelessThen<T>(
 ): Promise<T> {
   return locks.request(budgetLockName(device), { mode: 'exclusive' }, async () => {
     assertUnlocked(db)
-    if (txDeviceOf(device) !== 'browser') throw new Refused('Offline keys cannot sign in this browser.')
+    if (device.kind !== 'flat' && txDeviceOf(device) !== 'browser') throw new Refused('Offline keys cannot sign in this browser.')
     const before = encodeDigests(await signaturesOf(db, device.publicKey))
     let step: number
     try {
@@ -163,20 +163,23 @@ export async function recordStatelessThen<T>(
     } catch (e) {
       throw new Refused((e as Error).message)
     }
-    if (step === 0)
+    if (step === 0 && device.kind === 'flat') throw new Refused('This key has reached its signature limit. Use a fresh key.')
+    if (step === 0 && device.kind !== 'flat')
       throw new Refused(
         `This browser’s device key has given the 20,000 signatures it is rated for. It can’t sign new Safe messages or enrol new payment keys. Existing payment keys still work while they last. Pair a new browser profile in a free slot with your admin key. Verify it works on every Safe before you take this browser’s key out of slot ${device.slot} under “Your Winterlock signer’s slots”.`,
       )
     if (step !== 1 && step !== 2) throw new Refused(`the core answered step ${step} for this signature, which this app doesn’t know. Nothing was signed.`)
     if (step === 1) {
-      const record: StatelessRecord = { ...rec, signer: 'device', key: device.publicKey.toLowerCase() as Hex, digest: bytesToHex(digest), at: Date.now() }
+      const record: StatelessRecord = { ...rec, signer: device.kind === 'flat' ? device.signer : 'device', key: device.publicKey.toLowerCase() as Hex, digest: bytesToHex(digest), at: Date.now() }
       try {
         await writeStrict(db, 'stateless', [record], 'add')
       } catch (e) {
         throw new Refused(`the record of this key's signatures refused the signature: ${(e as Error)?.message ?? e}. Nothing was signed.`)
       }
     }
-    return sign(encodeDigests(await signaturesOf(db, device.publicKey)))
+    const records = encodeDigests(await signaturesOf(db, device.publicKey))
+    assertUnlocked(db)
+    return sign(records)
   })
 }
 
