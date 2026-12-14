@@ -162,8 +162,8 @@ test.describe('AdminOwner: a Safe of one’s own', () => {
 // welcome, the admin key in this browser as the first choice, the 16 characters to compare folded,
 // and the pairing signed at once after "I wrote them down"; the home without a Safe leads with
 // making the Winterlock Wallet, which is created at once with
-// nothing in it and gets a first balance in USDC from the relayer. Its screen shows the address,
-// balances and Send first, the Safe's details under one click, and no empty queue. Its first
+// nothing in it and gets a first balance in USDC from the relayer. Its home shows balances and Send,
+// with no empty queue. The Details screen also shows the Safe's settings. Its first
 // transfer starts on USDC (no ETH in it), shows the recipient in full, sends USDC and pays the
 // relayer in USDC, with nothing owed for the setup: 4 of 10 USDC is 40%, but with the relayer's fee
 // at its most the warning says up to more than half. Once sent, the result leads and the checks
@@ -237,11 +237,16 @@ test.describe('AdminOwner: a Safe of one’s own where setups are free', () => {
     const safe = getAddress((await tid(page, 'safe-address').getAttribute('data-value'))!)
     await expect(tid(page, 'create-free')).toContainText('10 test USDC', { timeout: 30_000 })
     await expect(tid(page, 'safe-balance')).toHaveAttribute('data-usdc', '0')
-    // it holds no USDC: only its ETH is named (#83)
-    await expect(tid(page, 'safe-balance').getByTestId('held-eth')).toBeVisible()
-    await expect(tid(page, 'safe-balance').getByTestId('held-usdc')).toHaveCount(0)
-    await expect(tid(page, 'safe-balance').locator('.token-row')).toHaveCount(1)
-    await expect(tid(page, 'held-eth')).toHaveText('0 ETH')
+    // Before the grant, the empty Sepolia wallet shows USDC and WETH at zero.
+    // Neither placeholder represents a holding.
+    const balances = tid(page, 'safe-balance')
+    const placeholders = balances.getByTestId('token-zero')
+    await expect(balances.getByTestId('held-eth')).toBeVisible()
+    await expect(balances.getByTestId('held-eth')).toHaveText('0 ETH')
+    await expect(balances.getByTestId('held-usdc')).toHaveCount(0)
+    await expect(balances.getByTestId('held-token')).toHaveCount(0)
+    await expect(placeholders.locator('.token-row__amount')).toHaveText(['0 USDC', '0 WETH'])
+    await expect(balances.getByRole('listitem')).toHaveCount(3)
     await snap(page, 'free-1-to-create')
 
     // created now, with nothing in it: the relayer's setup creates it and gives it 10 USDC
@@ -252,7 +257,10 @@ test.describe('AdminOwner: a Safe of one’s own where setups are free', () => {
     await expect(tid(page, 'safe-switch')).toHaveText(/^Winterlock Wallet\s*Sepolia/u)
     await expect(tid(page, 'safe-balance')).toHaveAttribute('data-usdc', '10000000', { timeout: 60_000 })
     await expect(tid(page, 'safe-balance')).toHaveAttribute('data-wei', '0')
-    await expect(tid(page, 'safe-balance').getByTestId('held-usdc')).toHaveAttribute('data-value', '10000000')
+    await expect(placeholders).toHaveCount(0)
+    await expect(balances.getByRole('listitem')).toHaveCount(2)
+    await expect(balances.getByTestId('held-usdc')).toHaveAttribute('data-value', '10000000')
+    await expect(balances.getByTestId('held-usdc')).toHaveText('10 USDC')
     expect(await usdcOf(safe)).toBe(10_000_000n)
     // the wallet's screen: balances and Send first; address, version, nonce, settings and key tree
     // on its Details screen, which its menu doesn't list; no empty "Waiting for signatures"
