@@ -4,17 +4,17 @@ namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 3200000
-variable {s : Sevm} {b d : Devm} {M : Mem} {off ptr q target G : Nat} {S : List B256}
+variable {s : Sevm} {b d : Devm} {M : Mem} {fields : Nat → Nat} {off ptr q target G : Nat} {S : List B256}
 
 private theorem locate {x a head c t e h j : B256} {stamp epoch : Nat} (fork : CoveredFork s.benvStat.fork)
     (bound : ptr+192 < 2^256) (lower : 128 ≤ ptr) (low : 128 ≤ q) (size : target < 2^128)
     (room : Room M (q+128) managerSpace) (atQ : mword M q = Nat.toB256 ptr)
-    (key : KeyAt s M ptr off) (fits : Fits s off)
+    (key : MemoryKey M ptr fields) (fits : Widths fields) (bounds : ∀ j, fields j < 2^256)
     (stampBound : stamp < 2^256) (epochBound : epoch < 2^64)
     (info : MetaAt M q stamp (sto b s.currentTarget 0 % 2^64) epoch)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 q :: x :: a :: head :: c :: t :: e ::
       Nat.toB256 ptr :: Nat.toB256 target :: h :: j :: S) M G) (tailAt 47 t_2018_c143) (.done (.returned d))) :
-    Written s b d (mapSlot target 3) off stamp epoch ∧ Space d.memory managerSpace := by
+    WrittenFields s b d (mapSlot target 3) fields stamp epoch ∧ Space d.memory managerSpace := by
   obtain ⟨wf,fp,lo,high⟩ := room
   ow at p
   okec at p
@@ -28,7 +28,7 @@ private theorem locate {x a head c t e h j : B256} {stamp epoch : Nat} (fork : C
   mem_simp at p
   unfold mword at atQ
   rw [atQ] at p
-  refine write (ptr := ptr) fork bound ?_ fits ?_ stampBound epochBound ?_ p
+  refine write (ptr := ptr) fork bound ?_ fits bounds ?_ stampBound epochBound ?_ p
   case refine_2 =>
     refine ⟨by mem_disch,?_,lo,high⟩
     mem_simp
@@ -44,14 +44,14 @@ private theorem locate {x a head c t e h j : B256} {stamp epoch : Nat} (fork : C
   unfold mword
   mem_simp
 
-theorem install {y a c t e h j : B256} {stamp hp epoch : Nat} (fork : CoveredFork s.benvStat.fork)
+theorem installFields {y a c t e h j : B256} {stamp hp epoch : Nat} (fork : CoveredFork s.benvStat.fork)
     (room : Room M q (128+managerSpace)) (lo : 128 ≤ ptr) (hi : ptr+192 ≤ q) (size : target < 2^128)
-    (key : KeyAt s M ptr off) (fits : Fits s off)
+    (key : MemoryKey M ptr fields) (fits : Widths fields) (bounds : ∀ j, fields j < 2^256)
     (stampBound : stamp < 2^256) (headLo : 128 ≤ hp) (headHi : hp+96 ≤ q)
     (headEpoch : mword M (hp+32) = Nat.toB256 epoch) (epochBound : epoch < 2^64)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 stamp :: y :: a :: Nat.toB256 hp :: c :: t :: e ::
       Nat.toB256 ptr :: Nat.toB256 target :: h :: j :: S) M G) t_2018_c143 (.done (.returned d))) :
-    Written s b d (mapSlot target 3) off stamp epoch ∧ Space d.memory managerSpace := by
+    WrittenFields s b d (mapSlot target 3) fields stamp epoch ∧ Space d.memory managerSpace := by
   obtain ⟨wf,fp,low,high⟩ := room
   have hS := fork.shanghaiOnwards
   walk 5 at p
@@ -59,14 +59,14 @@ theorem install {y a c t e h j : B256} {stamp hp epoch : Nat} (fork : CoveredFor
   rw [fp] at p
   walk 42 at p
   onorm at p
-  suffices done : Written s (afterSload s b (Nat.toB256 0)) d (mapSlot target 3) off stamp epoch ∧
+  suffices done : WrittenFields s (afterSload s b (Nat.toB256 0)) d (mapSlot target 3) fields stamp epoch ∧
       Space d.memory managerSpace by
     obtain ⟨w,space⟩ := done
     refine ⟨⟨w.key,w.stamp,?_,w.epoch,?_⟩,space⟩
     · rw [w.era,sto_afterSload]
     intro i ne
     rw [w.other i ne,sto_afterSload]
-  refine locate (ptr := ptr) fork (by omega) lo low size ?_ ?_ ?_ fits stampBound epochBound ?_ p
+  refine locate (ptr := ptr) fork (by omega) lo low size ?_ ?_ ?_ fits bounds stampBound epochBound ?_ p
   · refine ⟨by mem_disch,?_,by omega,by omega⟩
     mem_simp
     rw [Nat.add_comm 128 q]
@@ -91,5 +91,16 @@ theorem install {y a c t e h j : B256} {stamp hp epoch : Nat} (fork : CoveredFor
       rw [Nat.add_comm 32 hp,headEpoch]
       onorm
       rw [Nat.sub_self,full,mask64,Nat.mod_eq_of_lt epochBound]
+
+theorem install {y a c t e h j : B256} {stamp hp epoch : Nat} (fork : CoveredFork s.benvStat.fork)
+    (room : Room M q (128+managerSpace)) (lo : 128 ≤ ptr) (hi : ptr+192 ≤ q) (size : target < 2^128)
+    (key : KeyAt s M ptr off) (fits : Fits s off)
+    (stampBound : stamp < 2^256) (headLo : 128 ≤ hp) (headHi : hp+96 ≤ q)
+    (headEpoch : mword M (hp+32) = Nat.toB256 epoch) (epochBound : epoch < 2^64)
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 stamp :: y :: a :: Nat.toB256 hp :: c :: t :: e ::
+      Nat.toB256 ptr :: Nat.toB256 target :: h :: j :: S) M G) t_2018_c143 (.done (.returned d))) :
+    Written s b d (mapSlot target 3) off stamp epoch ∧ Space d.memory managerSpace :=
+  installFields fork room lo hi size key.generic fits.generic (fun _ => cdw_lt ..)
+    stampBound headLo headHi headEpoch epochBound p
 
 end Blanc.Lift.FlatSafeOwner.Edit

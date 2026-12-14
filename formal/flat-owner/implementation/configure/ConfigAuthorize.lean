@@ -7,9 +7,9 @@ set_option autoImplicit false
 set_option maxHeartbeats 2300000
 variable {s : Sevm} {b d initial : Devm} {M : Mem} {G id : Nat} {tag : B256} {S : List B256}
 
-private theorem issuerFrame {i : Nat}
-    (frame : RowFrame M i 89040 (lookup s initial 4)) (keep : Keeps M d.memory (i+320)) :
-    KeyFrame d.memory (i+128) (issuerKey s initial) := by
+theorem issuerFrame {i n : Nat} {m : Mem}
+    (frame : RowFrame M i n (lookup s initial 4)) (keep : Keeps M m (i+320)) :
+    KeyFrame m (i+128) (issuerKey s initial) := by
   have hi := frame.room.high
   have lo := frame.lo
   have bounds : (issuerKey s initial).id < 2^256 ∧ (issuerKey s initial).height < 256 := by
@@ -57,7 +57,7 @@ theorem authorize (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initi
     mem_simp
   rw [show sto b s.currentTarget = sto initial s.currentTarget from
     funext (sto_of_stor (congrFun init) s.currentTarget)] at frame
-  have key := issuerFrame (d := v) (s := s) (initial := initial) frame preserved
+  have key := issuerFrame (m := v.memory) (s := s) (initial := initial) frame preserved
   exact approved (digest := configHash s (words s initial) id) (n := 50000) (field := 260) fork (st.trans same) key (free.weaken (by decide)) p
 
 end Blanc.Lift.FlatSafeOwner.Config

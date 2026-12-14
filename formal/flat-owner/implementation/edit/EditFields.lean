@@ -4,27 +4,27 @@ namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 2400000
-variable {s : Sevm} {b d : Devm} {M : Mem} {off ptr k G : Nat} {S : List B256}
+variable {s : Sevm} {b d : Devm} {M : Mem} {fields : Nat → Nat} {ptr k G : Nat} {S : List B256}
 
-def RowPrefix (s : Sevm) (b : Devm) (k off : Nat) :=
-  sto b s.currentTarget k = keyWord s off 0 ∧ sto b s.currentTarget (k+1) = keyWord s off 32
+def RowPrefix (s : Sevm) (b : Devm) (k : Nat) (fields : Nat → Nat) :=
+  sto b s.currentTarget k = fields 0 ∧ sto b s.currentTarget (k+1) = fields 32
 
 def Step (src dst : SFunc) (offset i n : Nat) : Prop :=
-  ∀ {s : Sevm} {b d : Devm} {M : Mem} {off ptr k G : Nat} {S : List B256},
-    ShanghaiOnwards s.benvStat.fork → ptr+192 < 2^256 → KeyAt s M ptr off →
-    mword M (ptr+offset) = Nat.toB256 (keyWord s off offset) →
-    keyWord s off offset < 2^n → RowPrefix s b k off →
+  ∀ {s : Sevm} {b d : Devm} {M : Mem} {fields : Nat → Nat} {ptr k G : Nat} {S : List B256},
+    ShanghaiOnwards s.benvStat.fork → ptr+192 < 2^256 → MemoryKey M ptr fields →
+    mword M (ptr+offset) = Nat.toB256 (fields offset) →
+    fields offset < 2^n → RowPrefix s b k fields →
     SFunc.RunCut prog s [] (St b (Nat.toB256 k :: Nat.toB256 ptr :: S) M G) src (.done (.returned d)) →
-    ∃ c m gas, RowPrefix s c k off ∧
-      sto c s.currentTarget (k+2) = put i n (sto b s.currentTarget (k+2)) (keyWord s off offset) ∧
-      KeyAt s m ptr off ∧ m.data = M.data ∧ (Mem.Wf M → Mem.Wf m) ∧
+    ∃ c m gas, RowPrefix s c k fields ∧
+      sto c s.currentTarget (k+2) = put i n (sto b s.currentTarget (k+2)) (fields offset) ∧
+      MemoryKey m ptr fields ∧ m.data = M.data ∧ (Mem.Wf M → Mem.Wf m) ∧
       (∀ j, j%2^256 ≠ (k+2)%2^256 → sto c s.currentTarget j = sto b s.currentTarget j) ∧
       SFunc.RunCut prog s [] (St c (Nat.toB256 k :: Nat.toB256 ptr :: S) m gas) dst (.done (.returned d))
 
-private theorem update {i n v : Nat} (pre : RowPrefix s b k off) (hv : v < 2^n) (h : i+n ≤ 256) :
+private theorem update {i n v : Nat} (pre : RowPrefix s b k fields) (hv : v < 2^n) (h : i+n ≤ 256) :
     let c := afterSstore s (afterSload s b (Nat.toB256 (2+k))) (Nat.toB256 (2+k))
       (Nat.toB256 (put i n (sto b s.currentTarget (2+k)) v))
-    RowPrefix s c k off ∧ sto c s.currentTarget (k+2) = put i n (sto b s.currentTarget (k+2)) v := by
+    RowPrefix s c k fields ∧ sto c s.currentTarget (k+2) = put i n (sto b s.currentTarget (k+2)) v := by
   dsimp only
   have ne : k % 2^256 ≠ (k+2) % 2^256 := by omega
   have other : (k+1) % 2^256 ≠ (k+2) % 2^256 := by omega
@@ -39,13 +39,13 @@ private theorem other {v : Nat} :
   unfold c
   rw [Nat.add_comm 2 k,sto_afterSstore,ite_eq_right ne,sto_afterSload]
 
-private theorem readKey (key : KeyAt s M ptr off) (pos : Nat) :
-    KeyAt s (M.read pos 32).2 ptr off :=
+private theorem readKey (key : MemoryKey M ptr fields) (pos : Nat) :
+    MemoryKey (M.read pos 32).2 ptr fields :=
   ⟨key.id,key.material,key.account,key.first,key.depth,key.mask⟩
 
 local macro "storeField " i:num n:num m:num shift:num : tactic =>
   `(tactic| (
-    intro s b d M off ptr k G S fork bound key value fits pre path
+    intro s b d M fields ptr k G S fork bound key value fits pre path
     walk 26 at path
     onorm at path
     unfold mword at value

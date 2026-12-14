@@ -8,16 +8,16 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {f G n : Nat} {tag : B256} {S : List 
 
 /-- The group update hashes the previous head, target and all six words of
 the key in memory. The key must lie below the encoder's output. -/
-theorem headEncoding {ptr : Nat} (w : Nat → Nat)
-    (ht : cdw s 36 < 2^128) (outside : ptr+192 ≤ f)
-    (key : KeyAt s M ptr 68) (fits : Fits s 68) (room : Room M f (384+n))
-    (run : SFunc.Run prog s (St b (Nat.toB256 (f+32) :: Nat.toB256 ptr :: Nat.toB256 (cdw s 36) ::
-      Nat.toB256 (w (editHeadSlot s w+1) / 2^64 % 2^64) :: Nat.toB256 (w (editHeadSlot s w+1) % 2^64) ::
-      Nat.toB256 (w (editHeadSlot s w)) ::
+theorem headEncoding {dest : Nat} {fields : Nat → Nat} {ptr : Nat} (w : Nat → Nat)
+    (ht : dest < 2^128) (outside : ptr+192 ≤ f)
+    (key : MemoryKey M ptr fields) (fits : Widths fields) (room : Room M f (384+n))
+    (run : SFunc.Run prog s (St b (Nat.toB256 (f+32) :: Nat.toB256 ptr :: Nat.toB256 (dest) ::
+      Nat.toB256 (w (installHead dest w+1) / 2^64 % 2^64) :: Nat.toB256 (w (installHead dest w+1) % 2^64) ::
+      Nat.toB256 (w (installHead dest w)) ::
       Nat.toB256 0x29f50163255a203ae2ad7b7ec98051abeedcfd6ddc1f415507f3809ff95b99ff :: tag :: S) M G)
       t_361d_c140 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 (384+f) :: S) m gas ∧ Room m f (384+n) ∧ Keeps M m f ∧
-      kec (m.read (f+32) 352).1 = writeHash s w := by
+      kec (m.read (f+32) 352).1 = installHash dest fields w := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   obtain ⟨id,mat,scope,start,depth,mask⟩ := key
   obtain ⟨addr,first,height,rights⟩ := fits
@@ -42,6 +42,6 @@ theorem headEncoding {ptr : Nat} (w : Nat → Nat)
     Nat.add_assoc,Nat.reduceAdd,id,mat,scope,start,depth,mask]
   onorm
   simp only [Nat.reducePow] at ht
-  simp (disch := mem_disch) only [read_write_word,mask64,and128,Nat.mod_eq_of_lt ht,Nat.mod_mod,Nat.reducePow,← toU8_append,kec_toU8,← List.append_assoc,writeHash,editKeyBytes]
+  simp (disch := mem_disch) only [read_write_word,mask64,and128,Nat.mod_eq_of_lt ht,Nat.mod_mod,Nat.reducePow,← toU8_append,kec_toU8,← List.append_assoc,installHash,fieldBytes]
 
 end Blanc.Lift.FlatSafeOwner.Edit

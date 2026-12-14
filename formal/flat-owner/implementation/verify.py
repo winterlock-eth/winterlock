@@ -96,6 +96,21 @@ CONFIGURE_RESULTS = [
     "Config.retirement", "Config.configure_lsf", "Config.preserve", "Config.grant",
     "Config.permittedSwitch", "Config.step", "Config.configure_bridge", "Config.member_bridge",
 ]
+RESET = (
+    "ResetFront", "ResetGuard", "ResetIssuer", "ResetDigestEncoding", "ResetDigestDomain",
+    "ResetDigestHead", "ResetDigest", "ResetVerify", "ResetCopy", "ResetRoot", "ResetRelease",
+    "ResetAccept", "ResetPath", "ResetModel", "ResetSigner", "ResetStep", "ResetGrant",
+    "ResetBeginHash", "ResetFacts", "ResetInstall", "ResetBegin", "ResetProof", "ResetEffectDefs",
+    "ResetEffect", "ResetRepresentation", "ResetBridge", "ResetMember", "ResetLsf", "ResetReport",
+)
+RESET_RESULTS = [
+    "Reset.dispatch", "Reset.issuer", "Reset.guard", "Reset.digestEncoding", "Reset.digest",
+    "Reset.prepare", "Reset.verify", "Reset.release", "Reset.accept", "Reset.path", "Reset.facts",
+    "Reset.beginPlan", "Reset.install", "Reset.reset", "Reset.final_manager", "Reset.reset_lsf",
+    "Reset.effect", "Reset.nextCodec_plan", "Reset.next_row", "Reset.heir_live",
+    "Reset.preserve_reset", "Reset.signer", "Reset.checked", "Reset.manager_of_acceptance",
+    "Reset.step", "Reset.grant", "Reset.reset_bridge", "Reset.member_bridge",
+]
 MUTATORS = (
     "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,bytes,uint128)",
     "edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)",
@@ -145,7 +160,8 @@ def generate(runtime, adapter, work):
     shutil.copyfile(BLANC / "Blanc/Lift/FrameSkip.lean", src / "FrameSkip.lean")
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
     for folder, modules in (("operations", OPERATIONS), ("edit", EDIT),
-                            ("signature", SIGNATURE), ("configure", CONFIGURE)):
+                            ("signature", SIGNATURE), ("configure", CONFIGURE),
+                            ("reset", RESET)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -187,8 +203,9 @@ def check_files(work, runtime, adapter, methods, env, check_axioms):
     verify_edit("".join(compile_module(name) for name in EDIT), methods, check_axioms)
     verify_signature("".join(compile_module(name) for name in SIGNATURE), methods, check_axioms)
     verify_configure("".join(compile_module(name) for name in CONFIGURE), methods, check_axioms)
-    print(f"Checked {len(EDIT_RESULTS)} edit, {len(SIGNATURE_RESULTS)} signature "
-          f"and {len(CONFIGURE_RESULTS)} configuration results. "
+    verify_reset("".join(compile_module(name) for name in RESET), methods, check_axioms)
+    print(f"Checked {len(EDIT_RESULTS)} edit, {len(SIGNATURE_RESULTS)} signature, "
+          f"{len(CONFIGURE_RESULTS)} configuration and {len(RESET_RESULTS)} reset results. "
           f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
           f"Checked {len(RETIRE_RESULTS)} retirement and helper results and {len(OPERATION_RESULTS)} path results. "
           f"Checked {len(PACKED_RESULTS) + len(LSF_RESULTS)} adapter and verifier results. "
@@ -238,6 +255,12 @@ def verify_configure(output, methods, check_axioms):
     lines = check_axioms(output, NAMESPACE, CONFIGURE_RESULTS)
     if MUTATORS[0] not in methods or lines != [str(int(methods[MUTATORS[0]], 16))]:
         raise SystemExit("The proved configuration selector differs from the compiled method.")
+
+
+def verify_reset(output, methods, check_axioms):
+    lines = check_axioms(output, NAMESPACE, RESET_RESULTS)
+    if MUTATORS[2] not in methods or lines != [str(int(methods[MUTATORS[2]], 16))]:
+        raise SystemExit("The proved reset selector differs from the compiled method.")
 
 
 def verify_signature(output, methods, check_axioms):

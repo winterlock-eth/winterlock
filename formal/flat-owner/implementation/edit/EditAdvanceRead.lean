@@ -6,15 +6,15 @@ set_option autoImplicit false
 set_option maxHeartbeats 3500000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G f n : Nat} {tag : B256} {S : List B256}
 
-theorem advance_read {ptr : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M f (576+n))
-    (ht : cdw s 36 < 2^128) (lower : 128 ≤ ptr) (outside : ptr+192 ≤ f)
-    (key : KeyAt s M ptr 68) (fits : Fits s 68)
-    (run : SFunc.Run prog s (St b (Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: S) M G) t_1bf0_c97 (.returned d)) :
+theorem advance_read {dest : Nat} {fields : Nat → Nat} {ptr : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M f (576+n))
+    (ht : dest < 2^128) (lower : 128 ≤ ptr) (outside : ptr+192 ≤ f)
+    (key : MemoryKey M ptr fields) (fits : Widths fields)
+    (run : SFunc.Run prog s (St b (Nat.toB256 ptr :: Nat.toB256 (dest) :: tag :: S) M G) t_1bf0_c97 (.returned d)) :
     let w := sto b s.currentTarget
     ∃ c m gas, sto c s.currentTarget = w ∧ Room m (f+96) (384+(96+n)) ∧ Keeps M m f ∧
-      kec (m.read (f+96+32) 352).1 = writeHash s w ∧
-      SFunc.RunCut prog s [] (St c (Nat.toB256 (384+(f+96)) :: Nat.toB256 (editHeadSlot s w) ::
-        Nat.toB256 f :: Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: S) m gas)
+      kec (m.read (f+96+32) 352).1 = installHash dest fields w ∧
+      SFunc.RunCut prog s [] (St c (Nat.toB256 (384+(f+96)) :: Nat.toB256 (installHead dest w) ::
+        Nat.toB256 f :: Nat.toB256 ptr :: Nat.toB256 (dest) :: tag :: S) m gas)
           t_1c84_c97 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have p := run.cut

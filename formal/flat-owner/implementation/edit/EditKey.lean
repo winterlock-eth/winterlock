@@ -5,27 +5,32 @@ namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm Flat.Storage
 set_option autoImplicit false
 set_option maxHeartbeats 2400000
-variable {s : Sevm} {b d : Devm} {M : Mem} {off ptr k G : Nat} {S : List B256}
+variable {s : Sevm} {b d : Devm} {M : Mem} {fields : Nat → Nat} {ptr k G : Nat} {S : List B256}
 
 def row (s : Sevm) (d : Devm) (k : Nat) : Flat.Storage.Words := fun i => sto d s.currentTarget (k+i)
 
-structure Stored (s : Sevm) (d : Devm) (k off : Nat) : Prop where
-  id : profile.read (row s d k) = keyWord s off 0
-  material : Flat.Storage.material.read (row s d k) = keyWord s off 32
-  account : scope.read (row s d k) = keyWord s off 64
-  first : start.read (row s d k) = keyWord s off 96
-  depth : height.read (row s d k) = keyWord s off 128
-  mask : rights.read (row s d k) = keyWord s off 160
+structure StoredFields (s : Sevm) (d : Devm) (k : Nat) (fields : Nat → Nat) : Prop where
+  id : profile.read (row s d k) = fields 0
+  material : Flat.Storage.material.read (row s d k) = fields 32
+  account : scope.read (row s d k) = fields 64
+  first : start.read (row s d k) = fields 96
+  depth : height.read (row s d k) = fields 128
+  mask : rights.read (row s d k) = fields 160
+
+abbrev Stored (s : Sevm) (d : Devm) (k off : Nat) := StoredFields s d k (keyWord s off)
 
 /-- The complete five-word row, with the original era and a frame
 for every slot outside the row even under modular slot arithmetic. -/
-structure Written (s : Sevm) (b d : Devm) (k off stampValue epochValue : Nat) : Prop where
-  key : Stored s d k off
+structure WrittenFields (s : Sevm) (b d : Devm) (k : Nat) (fields : Nat → Nat) (stampValue epochValue : Nat) : Prop where
+  key : StoredFields s d k fields
   stamp : rowStamp.read (row s d k) = stampValue
   era : rowEra.read (row s d k) = sto b s.currentTarget 0 % 2^64
   epoch : rowEpoch.read (row s d k) = epochValue
   other : ∀ j, (∀ i, i < 5 → j%2^256 ≠ (k+i)%2^256) →
     sto d s.currentTarget j = sto b s.currentTarget j
+
+abbrev Written (s : Sevm) (b d : Devm) (k off stamp epoch : Nat) :=
+  WrittenFields s b d k (keyWord s off) stamp epoch
 
 private theorem packed {x a b c e : Nat} (ha : a < 2^160) (hb : b < 2^64) (hc : c < 2^8) (he : e < 2^8) :
     let w := put 232 8 (put 224 8 (put 160 64 (put 0 160 x a) b) c) e
@@ -33,20 +38,21 @@ private theorem packed {x a b c e : Nat} (ha : a < 2^160) (hb : b < 2^64) (hc : 
   dsimp only [put]
   omega
 
-private theorem initial :
-    RowPrefix s (afterSstore s (afterSstore s b (Nat.toB256 k) (Nat.toB256 (keyWord s off 0)))
-      (Nat.toB256 (1+k)) (Nat.toB256 (keyWord s off 32))) k off := by
+private theorem initial (bounds : ∀ j, fields j < 2^256) :
+    RowPrefix s (afterSstore s (afterSstore s b (Nat.toB256 k) (Nat.toB256 (fields 0)))
+      (Nat.toB256 (1+k)) (Nat.toB256 (fields 32))) k fields := by
   have ne : k % 2^256 ≠ (k+1) % 2^256 := by omega
   simp only [RowPrefix,Nat.add_comm 1 k,sto_afterSstore,ite_eq_right ne,↓reduceIte,
-    keyWord,Nat.mod_eq_of_lt (cdw_lt ..),and_self]
+    Nat.mod_eq_of_lt (bounds _),and_self]
 
 theorem write {x a hp c0 t e u v h r : B256} {q stamp epoch : Nat} (fork : CoveredFork s.benvStat.fork)
-    (bound : ptr+192 < 2^256) (key : KeyAt s M ptr off) (fits : Fits s off)
-    (room : Room M (q+128) managerSpace) (stampBound : stamp < 2^256) (epochBound : epoch < 2^64)
+    (bound : ptr+192 < 2^256) (key : MemoryKey M ptr fields) (fits : Widths fields)
+    (bounds : ∀ j, fields j < 2^256) (room : Room M (q+128) managerSpace)
+    (stampBound : stamp < 2^256) (epochBound : epoch < 2^64)
     (info : MetaAt M q stamp (sto b s.currentTarget 0 % 2^64) epoch)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 k :: Nat.toB256 ptr :: Nat.toB256 k :: Nat.toB256 q ::
         x :: a :: hp :: c0 :: t :: e :: u :: v :: h :: r :: S) M G)
-      keyWrites (.done (.returned d))) : Written s b d k off stamp epoch ∧ Space d.memory managerSpace := by
+      keyWrites (.done (.returned d))) : WrittenFields s b d k fields stamp epoch ∧ Space d.memory managerSpace := by
   have hS := fork.shanghaiOnwards
   walk 16 at p
   onorm at p
@@ -54,9 +60,9 @@ theorem write {x a hp c0 t e u v h r : B256} {q stamp epoch : Nat} (fork : Cover
   have mat := key.material
   unfold mword at id mat
   simp only [read_snd,read_extend,id,mat] at p
-  have key' : KeyAt s ((M.read ptr 32).2.read (ptr+32) 32).2 ptr off :=
+  have key' : MemoryKey ((M.read ptr 32).2.read (ptr+32) 32).2 ptr fields :=
     ⟨key.id,key.material,key.account,key.first,key.depth,key.mask⟩
-  obtain ⟨_,_,_,pre,h1,k1,m1,w1,f1,p⟩ := scope_step hS bound key' key'.account fits.account initial p
+  obtain ⟨_,_,_,pre,h1,k1,m1,w1,f1,p⟩ := scope_step hS bound key' key'.account fits.account (initial bounds) p
   obtain ⟨_,_,_,pre,h2,k2,m2,w2,f2,p⟩ := start_step hS bound k1 k1.first fits.first pre p
   obtain ⟨_,_,_,pre,h3,k3,m3,w3,f3,p⟩ := height_step hS bound k2 k2.depth fits.depth pre p
   obtain ⟨c,_,_,pre,h4,_,m4,w4,f4,p⟩ := rights_step hS bound k3 k3.mask fits.mask pre p

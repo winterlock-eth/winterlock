@@ -13,8 +13,8 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256
 /-- Bytes from the last calldata copy through the row allocation. -/
 def writeSpace := 192 + (128 + (576 + 160 + 192 + 96 + 192 + 128 + managerSpace))
 
-theorem Stored.transport {post : Devm} {slot off : Nat} (h : Stored s d slot off)
-    (same : post.getStor = d.getStor) : Stored s post slot off := by
+theorem StoredFields.transport {post : Devm} {fields : Nat → Nat} {slot : Nat} (h : StoredFields s d slot fields)
+    (same : post.getStor = d.getStor) : StoredFields s post slot fields := by
   have eq : row s post slot = row s d slot := by
     funext i
     exact sto_of_stor (congrFun same) _ _
@@ -26,9 +26,9 @@ theorem Stored.transport {post : Devm} {slot off : Nat} (h : Stored s d slot off
   · exact h.depth
   · exact h.mask
 
-theorem Written.transport {post : Devm} {slot off stamp epoch : Nat}
-    (h : Written s b d slot off stamp epoch) (same : post.getStor = d.getStor) :
-    Written s b post slot off stamp epoch := by
+theorem WrittenFields.transport {post : Devm} {fields : Nat → Nat} {slot stamp epoch : Nat}
+    (h : WrittenFields s b d slot fields stamp epoch) (same : post.getStor = d.getStor) :
+    WrittenFields s b post slot fields stamp epoch := by
   have eq : row s post slot = row s d slot := by
     funext i
     exact sto_of_stor (congrFun same) _ _

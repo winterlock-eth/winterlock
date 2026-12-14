@@ -14,17 +14,17 @@ private def decodedRights (chain mask addr : Nat) : Rights :=
     tx := mask.testBit 3, msg := mask.testBit 4, recover := mask.testBit 5,
     scope := if addr = 0 then .all else .one ⟨chain, addr⟩ }
 
-private theorem actor_rights (hash : c.slot = mapSlot) (chain : c.chain = chainOf s)
+private theorem actor_rights (hash : c.slot = mapSlot)
     (issuer : RepAt c (words s b) m (actor s) v)
     (found : Agile.row m (actor s) = some (k,g)) :
-    k.rights = decodedRights (chainOf s) (lookup s b 4).rights (lookup s b 4).scope := by
+    k.rights = decodedRights c.chain (lookup s b 4).rights (lookup s b 4).scope := by
   have liveKey := issuer.credential
   rw [found,Option.map_some] at liveKey
   dsimp only [live] at liveKey
   split at liveKey
   · rename_i current
     have key := (Prod.mk.inj (Option.some.inj liveKey)).1
-    rw [← key,chain]
+    rw [← key]
     change _ = decodedRights _ (lookupData (words s b) (cdw s 4)).rights
       (lookupData (words s b) (cdw s 4)).scope
     have nested (w : Flat.Storage.Words) : atSlot w 0 2 = w 2 := by
@@ -36,6 +36,18 @@ private theorem actor_rights (hash : c.slot = mapSlot) (chain : c.chain = chainO
     simp only [current.1,current.2,↓reduceIte]
     rfl
   · contradiction
+
+/-- Release rights depend only on the two authority bits. -/
+theorem actor_can_release (hash : c.slot = mapSlot)
+    (issuer : RepAt c (words s b) m (actor s) v)
+    (found : Agile.row m (actor s) = some (k,g))
+    (power : (lookup s b 4).rights = 32 ∨ (lookup s b 4).rights.testBit 0 = true) :
+    k.rights.canRelease = true := by
+  rw [actor_rights hash issuer found]
+  rcases power with recover | manager
+  · rw [recover]
+    rfl
+  simp [Rights.canRelease,decodedRights,manager]
 
 private theorem target_empty (hash : c.slot = mapSlot)
     (atTarget : RepAt c (words s b) m (target s) w)
@@ -125,7 +137,8 @@ theorem edit_permission_model (image : s.code = code) (fresh : Exec.FreshEntry s
     (stamps : ∀ a h, Agile.row m (target s) = some (a,h) → c.stamp m.ledger (target s) h ≠ 0)
     (unique : Hk (editKeyBytes s) = Hk (List.replicate 192 0) → editKeyBytes s = List.replicate 192 0) :
     Local.permission k (changeRequest s d m g) = true := by
-  have rights := actor_rights hash chain issuer found
+  have rights := actor_rights hash issuer found
+  rw [chain] at rights
   have manager (bit : (lookup s b 4).rights &&& 1 ≠ 0) : k.rights.manage = true := by
     rw [rights]
     exact hasBit (i := 0) bit

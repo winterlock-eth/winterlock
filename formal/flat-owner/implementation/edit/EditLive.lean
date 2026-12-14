@@ -50,11 +50,11 @@ theorem LiveEdit.nonzero (h : LiveEdit s b d) :
   rw [h.live]
   exact h.stamp
 
-private theorem Written.readBack {k off stamp epoch : Nat}
-    (h : Written s b d k off stamp epoch) :
+theorem WrittenFields.readBack {fields : Nat → Nat} {k stamp epoch : Nat}
+    (h : WrittenFields s b d k fields stamp epoch) :
     rowData (sto d s.currentTarget) k =
-      ⟨keyWord s off 0, keyWord s off 32, keyWord s off 64, keyWord s off 96,
-        keyWord s off 128, keyWord s off 160, stamp, sto b s.currentTarget 0 % 2^64, epoch⟩ := by
+      ⟨fields 0, fields 32, fields 64, fields 96,
+        fields 128, fields 160, stamp, sto b s.currentTarget 0 % 2^64, epoch⟩ := by
   obtain ⟨⟨id,material,scope,start,height,rights⟩,tag,era,ep,_⟩ := h
   change sto d s.currentTarget k / 1 % 2^256 = _ at id
   change sto d s.currentTarget (k+1) / 1 % 2^256 = _ at material
