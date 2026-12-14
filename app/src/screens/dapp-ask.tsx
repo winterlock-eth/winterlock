@@ -41,7 +41,7 @@ import { type Call, NOT_DECODED, decode, safeTx, tokensOf } from '../lib/safe'
 import { suppliesIn } from '../lib/approvals'
 import { refuseTakeover } from '../lib/takeover'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
-import { Chevron, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
+import { Chevron, ErrorLine, Explorer, Panel, PicAddr, Progress, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
 import { ApprovalEdit, ApprovalWarnings, PermitFacts, notApproval, usePermitReads } from './approvals'
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, withoutEstimate } from '../lib/balance-changes'
@@ -409,11 +409,11 @@ function ConnectAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
           {list.length === 1 ? (
             // one choice: nothing to choose (#79)
             <p data-testid="dapp-safe" data-value={list[0].safe} data-picked={pick === list[0].safe ? 'yes' : undefined}>
-              <strong>{list[0].wallet ? TEXTS.yourWallet : 'Safe'}</strong> <ShortAddr value={list[0].safe} />
+              <strong>{list[0].wallet ? TEXTS.yourWallet : 'Safe'}</strong> <PicAddr value={list[0].safe} />
             </p>
           ) : (
             // radio choices, as an action follows the choice (design/components.css, 4): each a whole
-            // row, the account's name over its short address
+            // row, the account's name over its picture and short address
             <fieldset class="choice-group">
               <legend class="sr-only">Connect it to</legend>
               {list.map((s) => (
@@ -422,7 +422,7 @@ function ConnectAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
                   <span>
                     {s.wallet ? TEXTS.yourWallet : 'Safe'}
                     <small>
-                      <ShortAddr value={s.safe} />
+                      <PicAddr value={s.safe} />
                     </small>
                   </span>
                 </label>

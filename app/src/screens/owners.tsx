@@ -41,14 +41,24 @@ export function OwnerChangeFacts(props: { view: OwnerChangeView }) {
             After it, <strong>{v.after.threshold}</strong> of {v.after.owners.length} signer{v.after.owners.length === 1 ? '' : 's'} must sign each transaction:
           </p>
           <ul class="list t-small">
-            {v.after.owners.map((o) => (
-              <li key={o} class="list-row" data-testid="after-owner" data-kind={v.kinds.get(o.toLowerCase())}>
-                <code>{o}</code>
-                <span>
-                  {kindText[v.kinds.get(o.toLowerCase()) ?? 'no-code']} {isNew(o) && <span class="state-mark state-mark--chip state-mark--pending">new</span>}
-                </span>
-              </li>
-            ))}
+            {v.after.owners.map((o) => {
+              const kind = v.kinds.get(o.toLowerCase())
+              // the cue only for the member's own signer: for another Winterlock signer, the verifier it
+              // names isn't checked here (the Safe check's "can't tell")
+              const own = kind === 'you'
+              return (
+                <li key={o} class="list-row" data-testid="after-owner" data-kind={kind}>
+                  <AddrPic address={o} hash={own} />
+                  <span class="list-row__main">
+                    <code>{o}</code>
+                    {own && <span class="sr-only">, {HASH_WORDS}</span>}
+                    <span>
+                      {kindText[kind ?? 'no-code']} {isNew(o) && <span class="state-mark state-mark--chip state-mark--pending">new</span>}
+                    </span>
+                  </span>
+                </li>
+              )
+            })}
           </ul>
         </>
       )}

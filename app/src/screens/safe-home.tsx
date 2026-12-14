@@ -374,11 +374,11 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
                           By{' '}
                           {it.service.proposer.toLowerCase() === admin.owner.toLowerCase() ? (
                             // the member's own Winterlock signer: its picture, and the # after it
-                            <>
+                            <span class="addr-pic-inline">
                               <AddrPic address={admin.owner} size={16} />
                               you
                               <HashCue />
-                            </>
+                            </span>
                           ) : (
                             <PicAddr value={it.service.proposer} />
                           )}
@@ -524,7 +524,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           <p>
             Your Winterlock signer isn’t <Term tip={TEXTS.addHow(!!c.safeApp)}>a signer of this Safe</Term> yet. Send its address to one of its signers.
           </p>
-          <Addr value={admin.owner} full />
+          <Addr value={admin.owner} full own />
           {c.safeApp && (
             <a class="more-link" href={`${c.safeApp}/settings/setup?safe=${c.shortName}:${props.safe}`} target="_blank" rel="noreferrer noopener">
               Its Settings, Setup in Safe’s app

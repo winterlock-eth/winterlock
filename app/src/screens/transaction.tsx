@@ -18,7 +18,7 @@ import { type Reason, type SignatureView, type Who, invalidListed, notRelayableC
 import { NOT_DECODED, type SafeTx, decode, formatUnits, fromService, parseSignature, signatureDevice, tokensOf } from '../lib/safe'
 import { suppliesIn } from '../lib/approvals'
 import type { ServiceTx } from '../lib/service'
-import { Amount, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, ShortAddr, type StepSpec, Term, go, useAction } from '../ui'
+import { AddrPic, Amount, ErrorLine, Explorer, HASH_WORDS, Panel, Progress, Screen, ScreenFoot, ShortAddr, type StepSpec, Term, go, useAction } from '../ui'
 import { BalanceChanges } from './balance-changes'
 import { TakeoverCheck } from './guards'
 import { OwnerChangeChecks } from './owners'
@@ -551,6 +551,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
                   /* unknown form */
                 }
                 const detail = v && signatureDetail(v, wallet)
+                const own = !!cf.owner && cf.owner.toLowerCase() === admin.owner.toLowerCase()
                 return (
                   <li
                     key={`${i}${cf.owner}${cf.held}`}
@@ -568,18 +569,23 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
                     data-slot={dev_}
                     title={dev_ !== undefined && you ? TEXTS.slotTitle(dev_) : undefined}
                   >
-                    <ShortAddr value={cf.owner} />
-                    <span>
-                      {v ? TEXTS.who(wallet)[v.who] : you ? 'you' : 'another signer'}
-                      {dev_ !== undefined && you ? TEXTS.youFrom(dev_ === admin.slot, holder) : ''}
-                      {cf.held ? ', kept on this device (the service kept an earlier one)' : ''}{' '}
-                      {v ? <span class={`state-mark state-mark--chip${TAG_TONE[v.verdict]}`}>{TEXTS.tag[v.verdict]}</span> : '…'}
-                    </span>
-                    {detail && (
-                      <span class="t-muted" data-testid="signature-detail">
-                        {detail}
+                    {/* its picture, with the cue where the address is the member's own signer */}
+                    {cf.owner && <AddrPic address={cf.owner} hash={own} />}
+                    <span class="list-row__main">
+                      <ShortAddr value={cf.owner} />
+                      {own && <span class="sr-only">, {HASH_WORDS}</span>}
+                      <span>
+                        {v ? TEXTS.who(wallet)[v.who] : you ? 'you' : 'another signer'}
+                        {dev_ !== undefined && you ? TEXTS.youFrom(dev_ === admin.slot, holder) : ''}
+                        {cf.held ? ', kept on this device (the service kept an earlier one)' : ''}{' '}
+                        {v ? <span class={`state-mark state-mark--chip${TAG_TONE[v.verdict]}`}>{TEXTS.tag[v.verdict]}</span> : '…'}
                       </span>
-                    )}
+                      {detail && (
+                        <span class="t-muted" data-testid="signature-detail">
+                          {detail}
+                        </span>
+                      )}
+                    </span>
                   </li>
                 )
               })}

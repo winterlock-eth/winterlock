@@ -24,7 +24,7 @@ import { chainTrouble, plainErrors } from '../lib/rpc-errors'
 import { allDefault } from '../lib/safe-settings'
 import { isSoloSafe } from '../lib/solo'
 import { fmtBalance } from '../lib/safe'
-import { AddrPic, ErrorLine, Explorer, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
+import { AddrPic, ErrorLine, Explorer, HASH_WORDS, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { useAdminDevice } from './admin'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { ChainPicker, NoSafeApp } from './l2'
@@ -274,7 +274,12 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
         <div data-testid="join-state" data-state={state.kind === 'setup' ? `setup-${state.setup.status}` : state.kind}>
           {state.kind === 'not-listed' && (
             <Panel title={TEXTS.notListed}>
-              <OwnerAddress address={dev.owner} />
+              {/* the member's own Winterlock signer, its picture with the cue (design/components.css, 40) */}
+              <div class="addr-pic-row">
+                <AddrPic address={dev.owner} size={32} hash />
+                <OwnerAddress address={dev.owner} />
+                <span class="sr-only">{HASH_WORDS}</span>
+              </div>
               <p data-testid="join-ask-signers" data-ask={replace ? 'replace' : 'add'}>
                 {replace ? (
                   <Term tip={TEXTS.replacesTip(!!chain.safeApp, replace.keys)}>

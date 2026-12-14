@@ -152,7 +152,7 @@ describe('the cue', () => {
     // the # is a drawing, no character: nothing of it is read or copied as text
     expect(text(cue)).toBe('')
     // after the address, in the same line, with its words for a screen reader
-    const flat = (tree as unknown[]).filter((n) => n && typeof n === 'object')
+    const flat = kids(tree).filter((n) => n && typeof n === 'object')
     expect(flat.indexOf(address)).toBeLessThan(flat.indexOf(cue))
     expect(text(tree)).toBe(`${OWNER.slice(0, 8)}…${OWNER.slice(-6)}, ${HASH_WORDS}`)
     // left out of a selection and a copy (design/components.css, 40)
@@ -166,5 +166,57 @@ describe('the cue', () => {
     expect(text(expand(PicAddr({ value: BOB })))).toBe(`${BOB.slice(0, 8)}…${BOB.slice(-6)}`)
     expect(HASH_WORDS).toBe('signs with hash-based keys')
     expect(text(expand(HashCue({ words: false })))).toBe('')
+  })
+})
+
+describe('in Chrome’s 320 px side panel (#139, #147)', () => {
+  const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
+  const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
+  const rule = (selector: string) => {
+    const at = css.indexOf(`\n${selector} {`)
+    expect(at, selector).toBeGreaterThan(-1)
+    return css.slice(at, css.indexOf('}', at))
+  }
+  /** A length token in px, through the var() it names. */
+  const px = (name: string): number => {
+    const v = tokens.match(new RegExp(`\\n\\s*${name}: ([^;]+);`))![1].trim()
+    const ref = v.match(/^var\((--[a-z0-9-]+)\)$/)
+    if (ref) return px(ref[1])
+    return v.endsWith('rem') ? parseFloat(v) * 16 : parseFloat(v)
+  }
+  // DM Mono's every character is 600 of its 1000 units; an address in blocks is "0x" and 4
+  // characters, then four blocks of 4, a line, the blocks --space-2 apart (components.css, 31)
+  const blocks = (size: number) => (6 + 4 * 4) * 0.6 * size + 4 * px('--space-2')
+  // the band edge to edge gives back the body's --space-3 at each side and takes it as its padding
+  const row = (panel: number) => panel - 2 * px('--space-3')
+
+  it('a 16 px picture, its short address and the # after it never part across lines', () => {
+    const tree = expand(PicAddr({ value: OWNER, hash: true })) as Node
+    expect(classOf(tree)).toBe('addr-pic-inline')
+    expect([find(tree, 'addr-pic'), find(tree, 'addr-short'), find(tree, 'addr-cue')].map((x) => x.length)).toEqual([1, 1, 1])
+    expect(rule('.addr-pic-inline')).toContain('white-space: nowrap;')
+  })
+
+  it('a signing screen’s recipient in blocks takes the body’s size beside its 32 px picture where the lead size doesn’t fit', () => {
+    const beside = px('--picture-lg') + px('--space-3')
+    const lead = blocks(px('--text-lead')) + beside
+    const body = blocks(px('--text-body')) + beside
+    const below = css.match(/@container \(width < ([\d.]+)rem\) \{\s*\.tx-summary--lead \.addr-pic-row \.addr-blocks[^{]*\{\s*font-size: var\(--text-body\);/)
+    expect(below).not.toBeNull()
+    const at = parseFloat(below![1]) * 16
+    // at the lead size wherever it fits, the 360 px window among them
+    expect(lead).toBeLessThanOrEqual(at)
+    expect(row(360)).toBeGreaterThanOrEqual(at)
+    // at the body's size in 320 px, where the lead size runs past the row
+    expect(row(320)).toBeLessThan(at)
+    expect(lead).toBeGreaterThan(row(320))
+    expect(body).toBeLessThanOrEqual(row(320))
+    // the picture stays 32 px: no rule makes it smaller there
+    expect(css).not.toMatch(/\.addr-pic--lg \{\s*--addr-pic: var\(--picture\);/)
+  })
+
+  it('the Safe check’s signer line runs under the picture and the name, across the row', () => {
+    expect(rule('.safe-check__signer > .addr-pic')).toContain('grid-row: 1;')
+    expect(rule('.safe-check__signer:has(> .addr-pic) > .state-mark')).toContain('grid-column: 2 / -1;')
   })
 })

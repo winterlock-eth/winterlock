@@ -469,14 +469,21 @@ export function CopyButton(props: { text: string; testid?: string; label?: strin
 }
 
 /** An address with a Copy button: `full`, whole in blocks of four (AddrBlocks), where the member
- * acts on it; else cut short with both ends (ShortAddr). */
-export function Addr(props: { value: string; label?: ComponentChildren; testid?: string; full?: boolean }) {
+ * acts on it; else cut short with both ends (ShortAddr). `own`, with `full`: the member's own
+ * Winterlock signer, its 32 px picture with the cue beside the blocks. */
+export function Addr(props: { value: string; label?: ComponentChildren; testid?: string; full?: boolean; own?: boolean }) {
   const v = props.value
   return (
     <div class="addr">
       {props.label && <span class="addr__label">{props.label}</span>}
       <div class="addr__row">
-        {props.full ? (
+        {props.full && props.own ? (
+          <div class="addr-pic-row">
+            <AddrPic address={v} size={32} hash />
+            <AddrBlocks value={v} testid={props.testid} />
+            <span class="sr-only">{HASH_WORDS}</span>
+          </div>
+        ) : props.full ? (
           <AddrBlocks value={v} testid={props.testid} />
         ) : (
           <span class="addr__value" data-testid={props.testid} data-value={v}>
@@ -880,13 +887,13 @@ export function HashCue(props: { words?: boolean }) {
 }
 
 /** An address cut short in a line of text, its 16 px picture before it and, where `hash`, the #
- * after it. */
+ * after it, the three on one line (design/components.css, 40, .addr-pic-inline). */
 export function PicAddr(props: { value: string; hash?: boolean }) {
   return (
-    <>
+    <span class="addr-pic-inline">
       <AddrPic address={props.value} size={16} />
       <ShortAddr value={props.value} />
       {props.hash && <HashCue />}
-    </>
+    </span>
   )
 }
