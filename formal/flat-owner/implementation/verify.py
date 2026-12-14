@@ -165,6 +165,24 @@ LIVE_RESULTS = [
     "Init.Cert.jumpsOk_suffix", "Init.Member.jumps_ok", "Init.Member.jumps_creation",
     "Init.Member.exact_frame", "Init.Member.installs_exact",
 ]
+BUILD = (
+    "BuildWalk", "BuildState", "BuildFront", "BuildDecode", "BuildPresence", "BuildCheck",
+    "BuildReturn", "BuildPlan", "BuildWrite", "BuildFact", "BuildPrepare",
+    "BuildEra", "BuildAdmit", "BuildKey", "BuildBegin", "BuildHead",
+    "BuildAdvanceErase", "BuildAdvanceTail", "BuildAdvanceRead", "BuildAdvance",
+    "BuildRegisterDomain", "BuildRegisterHash", "BuildRegisterLink", "BuildRegisterContext",
+    "BuildRegister", "BuildLocate", "BuildFields", "BuildMeta", "BuildEvents", "BuildRelay",
+    "BuildManager", "BuildBook", "BuildHash", "BuildInstall", "BuildReport",
+)
+BUILD_RESULTS = [
+    "buf_size", "build_front", "build_decode", "build_presence", "build_check", "build_hash",
+    "hash_store", "hash_load", "Pinned.state", "build_plan", "build_write", "build_finish",
+    "build_fact", "build_prepare", "build_era", "hash_log", "build_admit", "build_key",
+    "build_begin", "build_head", "erase_exact", "advance_tail", "advance_reaches", "build_advance",
+    "build_register_domain", "build_register_link", "build_register_context", "build_register",
+    "build_locate", "build_fields", "build_meta", "build_relay", "build_events", "build_manager",
+    "build_return", "build_book", "build_raw", "build_install",
+]
 TAGS = (
     "TagState", "TagInit", "TagConfig", "TagEdit", "TagReset", "TagRetire", "TagCoverage",
     "TagAdvance", "TagFuture", "TagRuntime", "RegistryState", "RegistryConfig", "RegistryEdit",
@@ -250,7 +268,7 @@ def generate(runtime, adapter, work, d6):
                             ("signature", SIGNATURE), ("configure", CONFIGURE),
                             ("reset", RESET), ("refinement", REFINEMENT),
                             ("creation", CREATION), ("d6", D6), ("history", TRACE),
-                            ("liveness", LIVE), ("generations", TAGS)):
+                            ("liveness", LIVE), ("construction", BUILD), ("generations", TAGS)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -305,6 +323,8 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(HISTORY_RESULTS) + len(TRACE_RESULTS)} signed history results.")
     verify_live("".join(compile_module(name) for name in LIVE), check_axioms)
     print(f"Checked {len(LIVE_RESULTS)} forward execution results.")
+    verify_build("".join(compile_module(name) for name in BUILD), check_axioms)
+    print(f"Checked {len(BUILD_RESULTS)} constructor execution results.")
     verify_tags("".join(compile_module(name) for name in TAGS), check_axioms)
     print(f"Checked {len(TAG_RESULTS)} generation and storage results.")
     compile_module("Fixture")
@@ -382,6 +402,12 @@ def verify_live(output, check_axioms):
     extra = check_axioms(output, "Blanc.Lift", LIVE_RESULTS)
     if extra:
         raise SystemExit(f"Unexpected forward execution output: {extra[:3]}")
+
+
+def verify_build(output, check_axioms):
+    extra = check_axioms(output, "Blanc.Lift.Init.Member", BUILD_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected constructor execution output: {extra[:3]}")
 
 
 def verify_tags(output, check_axioms):

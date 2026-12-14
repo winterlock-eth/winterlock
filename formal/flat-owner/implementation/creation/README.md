@@ -20,8 +20,8 @@ The pinned Blanc generator loses the constant destination of a jump after a left
 
 ## Settlement in both directions
 
-[creation_iff](InstallSettlement.lean) relates successful installation with a requested gas reserve to a successful raw execution with that reserve plus 9,000 gas. The deposit is exactly 200 gas per byte of the 45-byte proxy. [raw_clean](InstallClean.lean) derives the absence of an error from the supported instructions on a successful constructor path. The forward direction still needs a proof that raw execution reaches a normal halt within its budget.
+[creation_iff](InstallSettlement.lean) relates successful installation with a requested gas reserve to a successful raw execution with that reserve plus 9,000 gas. The deposit is exactly 200 gas per byte of the 45-byte proxy. [raw_clean](InstallClean.lean) derives the absence of an error from the supported instructions on a successful constructor path. [Member.build_install](../construction/README.md) constructs this execution from the input checks with 575,000 gas at frame entry, including deposit.
 
 ## Limits
 
-The proof starts with a creation message containing the selected code. It does not derive that message from a factory, predict a CREATE2 address or guarantee deployment succeeds for a given gas allowance. AdminOwner's shorter creation proof also gives a sufficient gas budget. This constructor checks external code and can reject a profile or the implementation. The example deployment exercises success locally. Code identity at future calls, verifier interpretation, receipt logs and device behavior remain separate obligations.
+The proof starts with a creation message containing the selected code. It does not derive that message from a factory, predict a CREATE2 address or cover gas costs outside the creation frame. This constructor checks external code and can reject a profile or the implementation. The example deployment exercises success locally. Code identity at future calls, verifier interpretation, receipt logs and device behavior remain separate obligations.

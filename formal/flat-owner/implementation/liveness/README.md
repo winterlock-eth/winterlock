@@ -1,6 +1,6 @@
 # Forward execution
 
-The [refinement theorem](../refinement/README.md) starts with a successful execution. A liveness theorem starts with input conditions and gas, constructs an execution, and establishes success. The following results cover dispatch, one complete getter, and the final implication needed for creation.
+The [refinement theorem](../refinement/README.md) starts with a successful execution. A liveness theorem starts with input conditions and gas, constructs an execution, and establishes success. The following results cover dispatch, one complete getter, and the full member constructor.
 
 ## Runtime
 
@@ -14,4 +14,4 @@ The [refinement theorem](../refinement/README.md) starts with a successful execu
 
 [InstallJumps](InstallJumps.lean) proves that each certified jump into the constructor prefix still targets an instruction boundary after appending the implementation and arguments. [InstallExact](InstallExact.lean) checks all 27 entries and transfers structured exact-gas execution to the raw EVM. The generator shares the pinned execution semantics and checks jump validity with the constructor's extended abstract stack rules.
 
-`installs_exact` combines this transfer with [creation and settlement](../creation/README.md). Given a successful structured walk within a budget and 9,000 additional gas for code deposit, it proves installation of the expected proxy and initial storage with a lower bound on remaining gas. Constructing that walk from valid inputs and sufficient gas remains open.
+`installs_exact` combines this transfer with [creation and settlement](../creation/README.md). Given a successful structured walk within a budget and 9,000 additional gas for code deposit, it proves installation of the expected proxy and initial storage with a lower bound on remaining gas. [Member.build_install](../construction/README.md) proves the walk exists under the stated input conditions. The 575,000-gas allowance includes deposit.

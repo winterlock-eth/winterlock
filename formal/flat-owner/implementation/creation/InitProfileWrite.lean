@@ -7,27 +7,32 @@ set_option autoImplicit false
 set_option maxHeartbeats 3200000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G pk id : Nat} {p : Profile}
 
-private theorem lookupCons (xs : List (Nat × Nat)) (j k value : Nat) :
+namespace ProfileWrite
+
+theorem lookupCons (xs : List (Nat × Nat)) (j k value : Nat) :
     ((FlatSafeOwner.Init.cell k value :: xs).lookup (j % 2^256)).getD 0 =
       if j%2^256 = k%2^256 then value else (xs.lookup (j % 2^256)).getD 0 := by
   by_cases eq : j%2^256 = k%2^256
   · simp only [FlatSafeOwner.Init.cell,List.lookup_cons,eq,beq_self_eq_true,Option.getD,↓reduceIte]
   simp only [FlatSafeOwner.Init.cell,List.lookup_cons,beq_eq_false_iff_ne.mpr eq,ite_eq_right eq]
 
-private theorem packedZero (x y : B256) :
+theorem packedZero (x y : B256) :
     (x ||| y &&& Nat.toB256 0) = x := by
   apply B256.toNat_inj
   rw [B256.toNat_or,B256.toNat_and,toNat_toB256',Nat.zero_mod,Nat.and_zero,Nat.or_zero]
 
-private theorem addressMask {x : Nat} (small : x < 2^160) :
+theorem profileAddressMask {x : Nat} (small : x < 2^160) :
     1461501637330902918203684832716283019655932542975 &&& x = x := by
   rw [Nat.and_comm,and_160,Nat.mod_eq_of_lt small]
 
-private theorem separate (k i j : Nat) (a : i < 6) (b : j < 6) :
+theorem separate (k i j : Nat) (a : i < 6) (b : j < 6) :
     (k+i) % 2^256 = (k+j) % 2^256 ↔ i = j := by omega
 
-private theorem base (k i : Nat) (a : i < 6) :
+theorem base (k i : Nat) (a : i < 6) :
     (k+i) % 2^256 = k % 2^256 ↔ i = 0 := separate k i 0 a (by decide)
+
+end ProfileWrite
+open ProfileWrite
 
 private theorem construct (wf : Mem.Wf M) (free : mword M 64 = Nat.toB256 832)
     (run : SFunc.RunCut prog s [] (St b
@@ -84,7 +89,7 @@ theorem writeProfile (fork : CoveredFork s.benvStat.fork)
   unfold FlatSafeOwner.words at empty ⊢
   have a256 : p.adapter < 2^256 := by omega
   have d256 : p.dependency < 2^256 := by omega
-  simp (disch := decide) only [addressMask ha,addressMask hd,sto_afterSstore,sto_afterSload,
+  simp (disch := decide) only [profileAddressMask ha,profileAddressMask hd,sto_afterSstore,sto_afterSload,
     separate,base,Nat.reduceEqDiff,↓reduceIte,empty,packedZero,Nat.zero_mod,
     Nat.mod_eq_of_lt a256,Nat.mod_eq_of_lt d256,Nat.mod_eq_of_lt rt,
     Nat.mod_eq_of_lt dr,Nat.mod_eq_of_lt par]
