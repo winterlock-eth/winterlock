@@ -1467,10 +1467,20 @@ select.input:focus {
    image to write). A fieldset, its question as the legend, and one row a choice: a native radio,
    its label and a short muted line. The whole row is the 44 px target; the radio keeps the
    browser's own focus ring and keyboard. Not for switching what a table or a view shows: that is
-   .table-switch or .tabs.
+   .table-switch or .tabs. A choice is a row whatever a page sets for its labels (the extension
+   sets a label over its field, a column), so the words stand beside the radio, never under it.
+   An account to choose (.choice--account, 14 Dec: the Safes a site may connect to): the radio,
+   then the account's picture, its name and its short address in one row (.addr-pic-named, 40),
+   the radio level with the name's line, the row 44 px on one line. Where the name and the
+   address don't fit on the line, the address goes under the name, aligned with it, and the row
+   grows to 64 px; the radio and the picture stay on the name's line.
    <fieldset class="choice-group"><legend class="field__label">…</legend>
      <label class="choice"><input type="radio" name="…" value="…" checked><span>…<small>…</small></span></label> …
-   </fieldset> */
+   </fieldset>
+   An account:
+     <label class="choice choice--account"><input type="radio" name="…" value="0x…">
+       <span class="addr-pic-named"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span>
+         <span class="addr-pic-named__words"><strong class="addr-pic-named__name">Treasury</strong> <code class="addr-short" title="0x…">…</code></span></span></label> */
 .choice-group {
   display: flex;
   flex-direction: column;
@@ -1489,6 +1499,7 @@ select.input:focus {
 
 .choice {
   display: flex;
+  flex-direction: row;
   align-items: flex-start;
   gap: var(--space-3);
   min-height: var(--target);
@@ -1509,6 +1520,17 @@ select.input:focus {
   font-size: var(--text-small);
   line-height: var(--leading-small);
   color: var(--text-muted);
+}
+
+/* An account: the name's line is the body size at the label's leading (22.4 px), so on one line
+   the row's padding makes it 44 px (10.8 px each side) and the radio stands 1.2 px down, its
+   middle on the line's. The row's words and picture are .addr-pic-named's (40). */
+.choice--account {
+  padding-block: calc((var(--target) - var(--text-body) * var(--leading-label)) / 2);
+}
+
+.choice--account > input {
+  margin-block-start: calc((var(--text-body) * var(--leading-label) - var(--space-5)) / 2);
 }
 
 /* Short options side by side, as the words of the backup check ("Word #4": four of the person's
@@ -7040,6 +7062,21 @@ a.activity-row:is(:focus-visible, .is-focus) {
    address: .addr-pic-inline holds the 16 px picture, the short address and the # after it on one
    line, so a line that wraps takes them to the next line together, never the picture alone (14 Dec,
    #139). A list row (11) led by a picture takes it as its first column.
+   A picture with a name and its short address in one row: .addr-pic-named (14 Dec: the Safes a site
+   may connect to, each a radio choice, .choice--account, 4, and the one account where there is
+   nothing to choose). The 16 px picture level with the name's line, --space-2 before the name, as
+   the switcher's toggle and the Safe check set a picture beside a name; the name in the body face
+   at the body size, semibold, on one line, cut with "…" where the row is too narrow for it, as the
+   bar cuts names (27), whole for a screen reader; the short address (31) after it, --space-2 on,
+   and where the two don't fit on the line, the address on the next under the name, aligned with
+   it, never under the picture or a radio. Measured with the fonts' kerning, after a radio (its
+   20 px and the choice's 12 px gap) the words have 232 px in Chrome's 320 px side panel (288 px
+   less the radio's 32 and the picture's 24) and 272 px at 360: the short address is 126 px (15
+   characters at DM Mono's 0.6 em, 14 px), so the name and the address share the line where the name
+   is at most 98 px at 320 ("Your wallet" 81, "Treasury" 63, "Safe" 32) and 138 px at 360
+   ("Winterlock Wallet" 130); a longer name takes the line alone, the address under it, and a name
+   past 232 px is cut ("Family savings Safe for the house", 248 px, reads "Family savings Safe for
+   the h…" at 320 and whole at 360). With no radio the words have 24 px more (264 and 304 px).
    Contrast on night (#141929): the ring --rule-field, 4.7:1; the badge's # --state-amber, 8.3:1
    on its disc of night, never on a band (1.2:1 on dusk, 1.86:1 on snow); the # after an address
    --state-amber-text-dark, 12.1:1. The pictures' own colours on night are decoration: --picture-1
@@ -7053,6 +7090,10 @@ a.activity-row:is(:focus-visible, .is-focus) {
      By <span class="addr-pic-inline"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><code class="addr-short" title="0x…">…</code><span class="addr-cue" aria-hidden="true"><svg viewBox="1 2 30 28" focusable="false"><path d="…"/></svg></span><span class="sr-only">, signs with hash-based keys</span></span>
    Beside an address in blocks:
      <div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span><p class="addr-blocks">…</p></div>
+   A name and its short address, in one row with the picture (a <p> where it stands alone, a <span>
+   in a choice's label):
+     <p class="addr-pic-named"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span>
+       <span class="addr-pic-named__words"><strong class="addr-pic-named__name">Your wallet</strong> <code class="addr-short" title="0x…">…</code></span></p>
    ============================================================================================= */
 
 .addr-pic {
@@ -7170,6 +7211,42 @@ a.activity-row:is(:focus-visible, .is-focus) {
 .list-row:has(> .addr-pic) {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+}
+
+/* A picture with a name and its short address in one row: the picture's middle on the name's
+   line (22.4 px, the body size at the label's leading, so 3.2 px down); the name and the address
+   share that line where they fit, else the address wraps under the name. Each level may narrow
+   below its words (min-width: 0), so a long name is cut rather than the row widened. */
+.addr-pic-named {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+}
+
+.addr-pic-named > .addr-pic {
+  margin-block-start: calc((var(--text-body) * var(--leading-label) - var(--picture-sm)) / 2);
+  margin-inline-end: 0;
+}
+
+.addr-pic-named__words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  min-width: 0;
+  line-height: var(--leading-label);
+}
+
+.addr-pic-named__name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  color: var(--text-main);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* =============================================================================================
