@@ -5,6 +5,8 @@ Run after the repository's check-proofs.py proofs and bytes jobs. This separate
 check uses the built owner-evm dependencies and the flat model together.
 """
 
+import argparse
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -33,14 +35,19 @@ def proof():
     out = subprocess.run([lake, "env", "lean", "-j1", str(source)], cwd=OWNER,
                          env=env, text=True, stdout=subprocess.PIPE)
     require(out.returncode == 0, out.stdout)
-    lines = out.stdout.splitlines()
-    for name in THEOREMS:
-        expected = "'FlatProxy." + name + "'"
+    lines = check_axioms(out.stdout, "FlatProxy", THEOREMS)
+    return int(lines[0]), bytes(json.loads(" ".join(lines[1:])))
+
+
+def check_axioms(output, namespace, theorems):
+    lines = output.splitlines()
+    for name in theorems:
+        expected = f"'{namespace}.{name}'"
         line = lines.pop(0) if lines else ""
         item = re.fullmatch(r"'([^']+)' (?:does not depend on any axioms|depends on axioms: \[(.*)\])", line)
         require(item and line.startswith(expected), f"Missing proof {expected}. Lean returned {line}")
         require(not item[2] or set(item[2].split(", ")) <= AXIOMS, "Unexpected axioms in " + line)
-    return int(lines[0]), bytes(json.loads(" ".join(lines[1:])))
+    return lines
 
 
 def deployment():
@@ -60,19 +67,21 @@ def deployment():
         result = json.loads(subprocess.check_output(
             [forge, "script", "script/CheckFlatProxy.s.sol:CheckFlatProxy", "--json", "--offline"],
             cwd=work))
+        artifact = json.loads((work / "out/FlatSafeOwner.sol/FlatSafeOwner.json").read_text())
     require(result["success"], "Local FlatMember deployment failed")
-    return {name: entry["value"] for name, entry in result["returns"].items()}
+    actual = {name: entry["value"] for name, entry in result["returns"].items()}
+    require(actual["implementationRuntime"] == artifact["deployedBytecode"]["object"],
+            "Deployed implementation differs from the build artifact")
+    actual["selectors"] = sorted(int(s, 16) for s in artifact["methodIdentifiers"].values())
+    return actual
 
 
-def check():
-    manifest = json.loads((CONTRACTS / "flat-owner.json").read_text())
+def compare(manifest, size, image, actual):
     target = manifest["contracts"]["FlatSafeOwner"]
     member = manifest["member"]
     require(manifest["status"] == "local-only" and manifest["chains"] and
             all(c["deploy"] is False and c["verified"] is False for c in manifest["chains"].values()),
             "The flat owner candidate must keep deployment and verification approvals disabled")
-    size, image = proof()
-    actual = deployment()
     require(len(image) == 45 and image == bytes.fromhex(actual["runtime"][2:]),
             "FlatMember deployed bytes differ from the proved runtime")
     require("0x" + image[10:30].hex() == actual["implementation"].lower() == target["address"].lower(),
@@ -83,9 +92,45 @@ def check():
     require(actual["memberHash"] == member["runtimeKeccak256"] and
             actual["example"].lower() == member["example"]["address"].lower(),
             "FlatMember runtime hash or example address differs")
+
+
+def check(implementation=False):
+    manifest = json.loads((CONTRACTS / "flat-owner.json").read_text())
+    size, image = proof()
+    actual = deployment()
+    compare(manifest, size, image, actual)
+
+    chain = next(iter(manifest["chains"]))
+    mutations = [
+        (("contracts", "FlatSafeOwner", "address"), "0x" + "00" * 20),
+        (("contracts", "FlatSafeOwner", "runtimeKeccak256"), "0x" + "00" * 32),
+        (("member", "runtimeKeccak256"), "0x" + "00" * 32),
+        (("member", "example", "address"), "0x" + "00" * 20),
+        (("chains", chain, "deploy"), True),
+        (("chains", chain, "verified"), True),
+    ]
+    for path, replacement in mutations:
+        bad = deepcopy(manifest)
+        obj = bad
+        for key in path[:-1]:
+            obj = obj[key]
+        obj[path[-1]] = replacement
+        try:
+            compare(bad, size, image, actual)
+        except SystemExit:
+            continue
+        raise SystemExit("Accepted an invalid candidate pin at " + ".".join(path))
+    print(f"Rejected {len(mutations)} candidate manifest mutations.")
     print(f"Checked {len(THEOREMS)} FlatProxy results. All 45 bytes match. "
           f"Target {actual['implementation']} ({size} bytes). Child behavior is conditional.")
 
+    if implementation:
+        from implementation.verify import verify
+        verify(bytes.fromhex(actual["implementationRuntime"][2:]), actual["selectors"], check_axioms)
+
 
 if __name__ == "__main__":
-    check()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--implementation", action="store_true",
+                        help="also generate and kernel-check the FlatSafeOwner implementation lift")
+    check(parser.parse_args().implementation)

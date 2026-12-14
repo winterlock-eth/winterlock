@@ -16,7 +16,7 @@ lake build
 lake env lean test/axioms.lean
 ```
 
-The [proxy check](check-proxy.py) joins the proof suite after the existing owner dependencies are built. It checks forwarding and leaves the behavior of the implementation as a premise. The release manifest still targets AdminOwner.
+The [bytecode check](implementation/README.md) covers proxy forwarding, the compiled implementation’s control flow, static calls and selector dispatch. The [storage relation](storage/README.md) still requires proofs of the actual EVM reads and writes. The release manifest still targets AdminOwner.
 [Model](Flat/Model.lean), [Props](Flat/Props.lean), [Authority](Flat/Authority.lean)
 and [Payments](Flat/Payments.lean) describe independent rows. [Example](Flat/Example.lean)
 shows why revoking one row leaves a WOTS root it issued active.

@@ -26,7 +26,8 @@ contract CheckFlatProxy {
             bytes32 implementationHash,
             uint256 implementationSize,
             address example,
-            bytes32 memberHash
+            bytes32 memberHash,
+            bytes memory implementationRuntime
         )
     {
         string memory manifest = VM.readFile("flat-owner.json");
@@ -53,6 +54,7 @@ contract CheckFlatProxy {
         implementation = Deployment.deployShared();
         implementationHash = implementation.codehash;
         implementationSize = implementation.code.length;
+        implementationRuntime = implementation.code;
         FlatSafeOwner member = Deployment.deploy(key);
         require(member.rowAt(0).key.material == key && member.era() == 1, "wrong initial state");
         example = address(member);
