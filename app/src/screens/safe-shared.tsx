@@ -19,6 +19,7 @@ import { ApprovalLine, type Tokens } from './approvals'
 import { exactUnits } from '../lib/safe'
 import type { Held } from '../lib/held-tokens'
 import { type Quotes, changeText, dayChangeOf, emptyRows, feeUsdText, nativeUsdFor, usdOf, usdText } from '../lib/prices'
+import { tokenLogo } from '../lib/token-logos'
 import { AddrBlocks, AddrPic, Amount, ExplorerAddr, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, posterFigureClass, summaryClass } from '../ui'
 import { amountAttrs, outUnits } from '../lib/amounts'
 import { callKey, undescribed } from '../lib/readable'
@@ -534,7 +535,8 @@ export function FeeUsd(props: { chain: number; wei: bigint }) {
 
 /** What a Safe holds, a row for each asset as a wallet lists them (design/components.css, "Wallet
  * home"): ETH, the relayer's USDC where it holds some, then the other tokens it is known to hold,
- * each token with its contract's address in its symbol's tip, a link to the chain's explorer. A
+ * each with its logo where its chain has a file for it (lib/token-logos.ts), each token with its
+ * contract's address in its symbol's tip, a link to the chain's explorer. A
  * wallet that holds nothing lists the tokens lib/prices.ts's emptyRows names at 0,
  * so its home isn't empty, once its tokens have been `read`. With `quotes` (lib/prices.ts), a token with a price shows its value in
  * dollars under its amount and its price's change over 24 hours under its symbol; one without
@@ -547,22 +549,22 @@ export function TokenList(props: { chain: number; eth: bigint; usdc: bigint | nu
     q ? { usd: usdOf(props.chain, { token, symbol, decimals, balance }, q), change: dayChangeOf(props.chain, token, q) } : {}
   return (
     <ul class="list token-list" aria-label="Tokens" data-testid="safe-balance" data-wei={props.eth.toString()} data-usdc={props.usdc?.toString()}>
-      <TokenRow symbol="ETH" {...priced(null, 'ETH', 18, props.eth)}>
+      <TokenRow symbol="ETH" logo={tokenLogo(props.chain, null)} {...priced(null, 'ETH', 18, props.eth)}>
         <Amount value={props.eth} decimals={18} unit="ETH" round="down" testid="held-eth" />
       </TokenRow>
       {!!props.usdc && props.usdcToken && (
-        <TokenRow symbol="USDC" meta={<ExplorerAddr chain={props.chain} address={props.usdcToken} />} {...priced(props.usdcToken, 'USDC', 6, props.usdc)}>
+        <TokenRow symbol="USDC" logo={tokenLogo(props.chain, props.usdcToken)} meta={<ExplorerAddr chain={props.chain} address={props.usdcToken} />} {...priced(props.usdcToken, 'USDC', 6, props.usdc)}>
           <Amount value={props.usdc} decimals={6} unit="USDC" round="down" testid="held-usdc" />
         </TokenRow>
       )}
       {props.held.map((h) => (
-        <TokenRow key={h.token} symbol={h.symbol} meta={<ExplorerAddr chain={props.chain} address={h.token} />} testid="held-token" token={h.token} {...priced(h.token, h.symbol, h.decimals, h.balance)}>
+        <TokenRow key={h.token} symbol={h.symbol} logo={tokenLogo(props.chain, h.token)} meta={<ExplorerAddr chain={props.chain} address={h.token} />} testid="held-token" token={h.token} {...priced(h.token, h.symbol, h.decimals, h.balance)}>
           <Amount value={h.balance} decimals={h.decimals} unit={h.symbol} round="down" title={TEXTS.heldTitle(exactUnits(h.balance, h.decimals), h.symbol, h.token)} />
         </TokenRow>
       ))}
       {empty &&
         emptyRows(props.chain, props.usdcToken).map((t) => (
-          <TokenRow key={t.token} symbol={t.symbol} meta={<ExplorerAddr chain={props.chain} address={t.token} />} testid="token-zero" token={t.token} {...priced(t.token, t.symbol, t.decimals, 0n)}>
+          <TokenRow key={t.token} symbol={t.symbol} logo={tokenLogo(props.chain, t.token)} meta={<ExplorerAddr chain={props.chain} address={t.token} />} testid="token-zero" token={t.token} {...priced(t.token, t.symbol, t.decimals, 0n)}>
             <Amount value={0n} decimals={t.decimals} unit={t.symbol} round="down" />
           </TokenRow>
         ))}
@@ -570,16 +572,21 @@ export function TokenList(props: { chain: number; eth: bigint; usdc: bigint | nu
   )
 }
 
-/** A token's row: its letter on a ruled disc, so that Send stays the home's one bright thing, its
- * symbol, its amount. `meta`: the token's contract's address, a link in the symbol's tip; ETH has
- * none. `usd`: its value in dollars, under its amount; `change`: its price's change over 24 hours,
- * under its symbol; each left out where it has none. */
-function TokenRow(props: { symbol: string; meta?: ComponentChildren; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null }) {
+/** A token's row: its logo (lib/token-logos.ts; one with no coin of its own on a disc), or else its
+ * letter on a ruled disc, so that Send stays the home's one bright thing, its symbol, its amount.
+ * `meta`: the token's contract's address, a link in the symbol's tip; ETH has none. `usd`: its
+ * value in dollars, under its amount; `change`: its price's change over 24 hours, under its symbol;
+ * each left out where it has none. */
+function TokenRow(props: { symbol: string; logo: { src: string; disc: boolean } | null; meta?: ComponentChildren; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null }) {
   return (
     <li class="list-row token-row" data-testid={props.testid} data-token={props.token}>
-      <span class="token-row__mark" aria-hidden="true">
-        {[...props.symbol][0] ?? '?'}
-      </span>
+      {props.logo ? (
+        <img class={props.logo.disc ? 'token-row__logo token-row__logo--disc' : 'token-row__logo'} src={props.logo.src} width={props.logo.disc ? 48 : 64} height={props.logo.disc ? 48 : 64} alt="" />
+      ) : (
+        <span class="token-row__mark" aria-hidden="true">
+          {[...props.symbol][0] ?? '?'}
+        </span>
+      )}
       <span class="list-row__main">
         <span class="list-row__title">{props.meta ? <Term tip={TEXTS.tokenTip} links={props.meta}>{props.symbol}</Term> : props.symbol}</span>
         {props.change != null && <Change pct={props.change} class="list-row__meta" testid="token-change" />}

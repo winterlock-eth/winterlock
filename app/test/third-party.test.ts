@@ -22,15 +22,19 @@ const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
 /** The fonts the design copy's CSS loads, by their paths in the repository. */
 const cssFonts = () =>
   ['tokens.css', 'base.css', 'components.css'].flatMap((f) => [...read(`design/${f}`).matchAll(/url\('\.\.\/(fonts\/[\w-]+\.woff2)'\)/g)].map((m) => m[1]))
-/** The design copy's logos the app's code imports, by their paths in the repository. */
+/** The design copy's logos the app's code imports, by their paths in the repository: each a module
+ * imports, and every SVG in a folder a module globs (lib/token-logos.ts). */
 function importedLogos(dir = join(APP, 'src')): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-    e.isDirectory()
-      ? importedLogos(join(dir, e.name))
-      : /\.tsx?$/.test(e.name)
-        ? [...readFileSync(join(dir, e.name), 'utf8').matchAll(/from '(?:\.\.\/)+(design\/[\w-]+-logos\/[^']+)'/g)].map((m) => m[1])
-        : [],
-  )
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    if (e.isDirectory()) return importedLogos(join(dir, e.name))
+    if (!/\.tsx?$/.test(e.name)) return []
+    const code = readFileSync(join(dir, e.name), 'utf8')
+    const globbed = [...code.matchAll(/import\.meta\.glob(?:<\w+>)?\('(?:\.\.\/)+(design\/[\w-]+-logos\/)\*\.svg'/g)].map((m) => m[1])
+    return [
+      ...[...code.matchAll(/from '(?:\.\.\/)+(design\/[\w-]+-logos\/[^']+)'/g)].map((m) => m[1]),
+      ...globbed.flatMap((d) => readdirSync(join(ROOT, d)).filter((f) => f.endsWith('.svg')).map((f) => d + f)),
+    ]
+  })
 }
 
 type Emitted = { fileName: string; source: string | Uint8Array }
@@ -79,10 +83,13 @@ describe('the third-party files in the repository', () => {
 describe('a build', () => {
   it('puts the licence of each font and logo it bundles in third-party/, and names each in the index', () => {
     const fonts = cssFonts()
-    const logos = importedLogos()
+    const logos = [...new Set(importedLogos())]
     expect(fonts).toContain('fonts/bricolage-grotesque.woff2')
     expect(fonts).toContain('fonts/alpenglow-mask.woff2')
     expect(logos).toContain('design/token-logos/1-native.svg')
+    // every token logo, by the token logos' glob: USDT, DAI and WBTC on each chain among them
+    for (const f of readdirSync(join(ROOT, 'design/token-logos')).filter((f) => f.endsWith('.svg'))) expect(logos).toContain(`design/token-logos/${f}`)
+    expect(logos).toContain('design/token-logos/42161-0x2f2a2543b76a4166549f7aab2e75bef0aefc5b0f.svg')
     const b = build([...fonts, ...logos, 'design/icons.svg', 'app/src/data/phishdestroy.txt'])
     const index = b.text('third-party/README.txt')
     for (const p of [...fonts, ...logos]) {
