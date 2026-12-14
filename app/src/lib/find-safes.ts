@@ -48,7 +48,7 @@ import type { Env } from './flows'
 import { queuesAt } from './queues'
 import { relayerUrl } from './relayer'
 import { type RpcReason, chainTrouble, reverted, rpcReason } from './rpc-errors'
-import { SAFE_SERVICE, ServiceError } from './service'
+import { READ_WAIT_MS, SAFE_SERVICE, ServiceError } from './service'
 import { SAFE_SERVICE_ID, needService } from './services'
 import { isSoloSafe, soloSafe } from './solo'
 
@@ -215,14 +215,20 @@ export async function serviceSafes(db: IDBDatabase, list: OwnersList, owner: Add
   for (let page = 0; url && page < MAX_PAGES; page++) {
     // asked before every request: the member may switch it off meanwhile
     await needService(db, list.service)
+    const signal = AbortSignal.timeout(READ_WAIT_MS)
+    const late = () => new Error(`${list.name} didn’t answer within ${READ_WAIT_MS / 1000} seconds.`)
     let res: Response
     try {
-      res = await fetch(url, { headers: { Accept: 'application/json' } })
+      res = await fetch(url, { headers: { Accept: 'application/json' }, signal })
     } catch (e) {
-      throw new Error(`${list.name} didn’t answer (${(e as Error).message}).`)
+      throw signal.aborted ? late() : new Error(`${list.name} didn’t answer (${(e as Error).message}).`)
     }
     if (res.status !== 200) throw new ServiceError(`${list.name} answered HTTP ${res.status}.`, res.status)
-    const j = (await res.json().catch(() => null)) as { next?: string | null; results?: { address?: unknown }[] } | null
+    const j = (await res.json().catch(() => {
+      // a list cut off by the time limit is no answer, never something other than a list
+      if (signal.aborted) throw late()
+      return null
+    })) as { next?: string | null; results?: { address?: unknown }[] } | null
     if (!j || !Array.isArray(j.results)) throw new Error(`${list.name} answered something other than a list of Safes.`)
     for (const r of j.results) if (typeof r?.address === 'string' && isAddress(r.address, { strict: false })) out.push(getAddress(r.address))
     url = typeof j.next === 'string' && j.next.startsWith(`${list.base}/`) ? j.next : null
