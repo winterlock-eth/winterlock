@@ -5,13 +5,18 @@
 //   token-logos/NOTICE    the token logos' sources, licences and trademark note
 //   npm-packages.md       the npm packages in the scripts, each with its licence and notice files;
 //                         for a package that has none, its notice from app/third-party/
-//   README.txt            each third-party file in the package and its licence
-// A font or a logo without a licence here, or an npm package with neither a licence file nor a
-// notice here, fails the build. The workers (src/core/, src/board/) bundle no npm package.
+//   rust-crates.md        the Rust crates in the WebAssembly modules it bundles, each with its
+//                         licence, from app/third-party/rust-crates.json (scripts/rust-crates.ts)
+//   README.txt            each third-party file in the package and its licence, and each
+//                         WebAssembly module's Rust crates
+// A font or a logo without a licence here, an npm package with neither a licence file nor a notice
+// here, or a WebAssembly module or a crate not in rust-crates.json, fails the build. The workers
+// (src/core/, src/board/) bundle no npm package.
 import { readFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Plugin, Rollup } from 'vite'
+import { WASM, byName, readList, type CrateList } from './rust-crates'
 
 /** The repository's root: the paths below are relative to it. */
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
@@ -86,7 +91,32 @@ export function npmPackages(bundle: Rollup.OutputBundle): string {
   return ['# The npm packages in assets/*.js, each with its licence\n', ...[...credits].map((c) => `${c}\n`), ...[...entries.values()].sort()].join('\n')
 }
 
-/** The plugin: the licences of the bundle's third-party files, its npm packages' list, and the index. */
+/** A bundled WebAssembly module's name as scripts/build-wasm.sh writes it: from its source, or from its file's name without the hash for one a worker bundles (which keeps no source). */
+const wasmName = (f: Rollup.OutputAsset) => basename(f.originalFileNames[0] ?? f.fileName.replace(/-[\w-]{8}\.wasm$/, '.wasm'))
+
+/** The Rust crates in the bundle's WebAssembly modules, each with its licence, from the list; and the index's lines for each module, naming its crates. Throws for a module or a crate not in the list. */
+export function rustCrates(bundle: Rollup.OutputBundle, list: CrateList = readList()): { lines: string[]; text?: string } {
+  const lines: string[] = []
+  const keys = new Set<string>()
+  const crate = (k: string) => {
+    const c = list.crates[k]
+    if (!c || !Object.keys(c.files).length) throw new Error(`${k} is compiled in without its licence: run node scripts/rust-crates.ts in app/`)
+    return `${k.replace('@', ' ')}${c.license ? ` (${c.license})` : ''}`
+  }
+  for (const f of Object.values(bundle)) {
+    if (f.type !== 'asset' || !f.fileName.endsWith('.wasm')) continue
+    const wasm = wasmName(f)
+    const crates = list.modules[wasm]
+    if (!crates || !WASM[wasm]) throw new Error(`${f.fileName} is bundled without its Rust crates' licences: add ${wasm} to WASM in app/scripts/rust-crates.ts and run it`)
+    for (const k of crates) keys.add(k)
+    lines.push([`${f.fileName} (app/src/wasm/${wasm}, built from ${WASM[wasm].from}): its Rust crates, each with its licence in third-party/rust-crates.md`, ...crates.map((k) => `  ${crate(k)}`)].join('\n'))
+  }
+  if (!keys.size) return { lines }
+  const sections = [...keys].sort(byName).map((k) => `## ${crate(k)}\n\n${Object.values(list.crates[k].files).map((t) => t.trim()).join('\n\n')}\n`)
+  return { lines, text: ['# The Rust crates in assets/*.wasm, each with its licence\n', ...sections].join('\n') }
+}
+
+/** The plugin: the licences of the bundle's third-party files, its npm packages' list, its Rust crates' list, and the index. */
 export function thirdPartyLicences(): Plugin {
   let root = ''
   return {
@@ -109,10 +139,13 @@ export function thirdPartyLicences(): Plugin {
         }
       }
       const packages = npmPackages(bundle)
+      const rust = rustCrates(bundle)
+      lines.push(...rust.lines)
       for (const l of [...licences].sort()) {
         if (!l.startsWith('app/public/')) this.emitFile({ type: 'asset', fileName: shippedAs(l), source: readFileSync(resolve(ROOT, l)) })
       }
       this.emitFile({ type: 'asset', fileName: 'third-party/npm-packages.md', source: packages })
+      if (rust.text) this.emitFile({ type: 'asset', fileName: 'third-party/rust-crates.md', source: rust.text })
       const index = ['The third-party files in this package, each with its licence:', '', ...lines.sort(), 'assets/*.js: the npm packages in third-party/npm-packages.md, each with its licence', '']
       this.emitFile({ type: 'asset', fileName: 'third-party/README.txt', source: index.join('\n') })
     },
