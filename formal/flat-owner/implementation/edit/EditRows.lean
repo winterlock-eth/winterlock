@@ -80,10 +80,10 @@ theorem rows {a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
     (space : Space M (960+(960+n)))
     (run : SFunc.Run prog s (St b (a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0ce6_c61 (.returned d)) :
-    checkRun s b ∧ ∃ base g empty i next, base.getStor = b.getStor ∧
+    checkRun s b ∧ ∃ base g i next, base.getStor = b.getStor ∧
     Room base.memory next n ∧ IssuerAt s b base.memory i next ∧
     KeyFrame base.memory (i+128) (issuerKey s b) ∧
-    SFunc.RunCut prog s [] (St base (empty :: Nat.toB256 i :: a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
+    SFunc.RunCut prog s [] (St base ((Nat.toB256 (lookup s b 36).stamp =? 0) :: Nat.toB256 i :: a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) base.memory g)
         t_0d15_c61 (.done (.returned d)) := by
   obtain ⟨_,room⟩ := space
@@ -114,17 +114,17 @@ theorem rows {a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
   have old : KeyFrame b1'.memory (i+128) (issuerKey s b) :=
     ⟨by omega,by omega,bounds.1,bounds.2,k1.id,k1.material,k1.height⟩
   have finalKey := old.transport (keep.thenKeep intact (by omega)) (by omega)
-  refine ⟨?_,base,_,_,i,_,h3.trans (h2.trans h1),ready,⟨lo,by omega,
-    (intact _ lo (by omega)).trans ptr,?_,finalKey.id⟩,finalKey,p⟩
-  swap
-  · exact ((keep.thenKeep intact (by omega)) _ (by omega) (by omega)).trans k1.stamp
-  onorm at guard
+  onorm at guard p
   have st := k2.stamp
   have same : sto b1' s.currentTarget = sto b s.currentTarget :=
     funext (sto_of_stor (congrFun h1) s.currentTarget)
   rw [same] at st
   unfold mword at ptr st
-  simp only [Nat.add_comm 32 j,read_snd,read_extend,ptr,st] at guard
+  simp only [Nat.add_comm 32 j,read_snd,read_extend,ptr,st] at guard p
+  refine ⟨?_,base,_,i,_,h3.trans (h2.trans h1),ready,⟨lo,by omega,
+    (intact _ lo (by omega)).trans ptr,?_,finalKey.id⟩,finalKey,p⟩
+  swap
+  · exact ((keep.thenKeep intact (by omega)) _ (by omega) (by omega)).trans k1.stamp
   refine ⟨_,_,_,i+128,_,_,_,by omega,?_,?_,guard⟩
   · rw [show i+128+160 = i+288 by omega]
     exact (keep _ (by omega) (by omega)).trans k1.rights

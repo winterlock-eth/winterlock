@@ -47,13 +47,16 @@ PACKED_RESULTS = ["decoded", "packed_input", "called", "cert_check", "forwards"]
 LSF_RESULTS = ["lsf_of_answer", "adapter_lsf_verify", "adapter_lsf_sound", "retirement_lsf"]
 OPERATIONS = ("Routes", "Trail", "Select", "Guards")
 OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks"]
-EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditFields", "EditMetadata",
+EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditFields",
+        "EditEvents", "EditMetadata",
         "EditKey", "EditLocate", "EditAllowed", "EditRows", "EditRotation", "EditIssue", "EditPermission",
         "EditDomain", "EditDigestHead", "EditDigestEncoding", "EditDigest", "EditChecks", "EditUpdate",
         "EditHeadEncoding", "EditAdvanceRead", "EditAdvanceWrite", "EditAdvance", "EditFact", "EditEnc",
-        "EditRegister", "EditRelay", "EditResult", "EditLive", "EditTransfer", "EditPossession", "EditReach",
+        "EditRegister", "EditRelay", "EditResult", "EditLive", "EditSurvivor", "EditTransfer",
+        "EditPossession", "EditDeleteGuard", "EditClear", "EditDelete", "EditReach",
         "EditAnswer", "EditAuthorization", "EditProof", "EditLsf")
-EDIT_RESULTS = ["Edit.edit_permission", "Edit.edit_path", "Edit.edit_live", "Edit.edit_other",
+EDIT_RESULTS = ["Edit.edit_permission", "Edit.edit_path", "Edit.edit_live", "Edit.edit_survivor",
+                "Edit.edit_delete", "Edit.delete_authority", "Edit.edit_head", "Edit.edit_other",
                 "Edit.copy", "Edit.install",
                 "Edit.edit_grant", "Edit.edit_proofs", "Edit.edit_credential", "Edit.edit_rotation", "Edit.edit_delegation",
                 "Edit.member_edit", "Edit.grant_lsf", "Edit.possession_lsf"]

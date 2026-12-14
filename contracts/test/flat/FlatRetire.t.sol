@@ -131,14 +131,18 @@ contract FlatRetireTest is Test {
         editAndCheck(target, slot, FlatOwner.Key(profile.id(), "replacement", address(0), 0, 0, 16));
     }
 
+    function nextHead(uint128 target, FlatOwner.Key memory k) private view returns (FlatOwner.Head memory h) {
+        h = member.head(uint64(target >> 64));
+        h.digest = keccak256(abi.encode(keccak256("Winterlock.write.v1"), h.digest, h.epoch, h.writes, target, k));
+        h.writes++;
+    }
+
     // Reconstruct the write and registration independently of the contract's
     // helpers. The link starts at the old issuer even if target == signer.
     function checkedEdit(uint128 target, FlatOwner.Key memory k) private {
         uint64 group = uint64(target >> 64);
-        FlatOwner.Head memory h = member.head(group);
+        FlatOwner.Head memory h = nextHead(target, k);
         FlatOwner.Row memory issuer = member.rowAt(0);
-        h.digest = keccak256(abi.encode(keccak256("Winterlock.write.v1"), h.digest, h.epoch, h.writes, target, k));
-        h.writes++;
         bytes32 stamp = expectedStamp(issuer, target, h, k);
         FlatOwner.Row memory expected = FlatOwner.Row(k, stamp, member.era(), h.epoch);
 
@@ -218,6 +222,66 @@ contract FlatRetireTest is Test {
         bytes memory grant = sig("manager", member.editDigest(0, signer, k, false));
         bytes memory possession = sig("other", member.editDigest(0, signer, k, true));
         member.edit(0, signer, k, grant, possession, signer);
+    }
+
+    function test_deleteClearsRowFieldsAndPreservesSiblingAndPadding() public {
+        uint128 target = (uint128(7) << 64) | 9;
+        member.retireGroup(0, 7, sig("manager", member.retireDigest(0, 7)), 0);
+        install(target);
+        install(target + 1);
+        assertNotEq(member.rowAt(target + 1).stamp, 0);
+        bytes memory sibling = abi.encode(member.rowAt(target + 1));
+        seedRow(target, member.rowAt(target));
+
+        FlatOwner.Row memory blank;
+        FlatOwner.Head memory expected = nextHead(target, blank.key);
+        bytes memory grant = sig("manager", member.editDigest(0, target, blank.key, false));
+        member.edit(0, target, blank.key, grant, "", 0);
+        assertEq(abi.encode(member.head(7)), abi.encode(expected));
+        assertEq(abi.encode(member.rowAt(target + 1)), sibling);
+        assertEq(abi.encode(member.rowAt(target)), abi.encode(blank));
+
+        // A stale tag alone would also give a blank lookup. Inspect every stored word.
+        bytes32 slot = keccak256(abi.encode(target, uint256(3)));
+        assertEq(vm.load(address(member), slot), 0);
+        assertEq(vm.load(address(member), following(slot)), 0);
+        bytes32 options = following(following(slot));
+        assertEq(vm.load(address(member), options), bytes32(uint256(0xabcd) << 240));
+        assertEq(vm.load(address(member), following(options)), 0);
+        assertEq(vm.load(address(member), following(following(options))), bytes32(uint256(0xface) << 128));
+    }
+
+    function test_newManagerCanTakeOverAndDeleteIssuer() public {
+        install(1);
+        // Row 1 first becomes a manager in the edit naming it as survivor.
+        installManager(1);
+        FlatOwner.Key memory blank;
+        bytes memory grant = sig("other", member.editDigest(1, 0, blank, false));
+        bytes memory before = abi.encode(member.head(0), member.rowAt(0), member.rowAt(1));
+        vm.expectRevert(FlatOwner.NoManager.selector);
+        member.edit(1, 0, blank, grant, "", 0);
+        assertEq(abi.encode(member.head(0), member.rowAt(0), member.rowAt(1)), before);
+
+        // Only the unsigned survivor hint changes on retry.
+        member.edit(1, 0, blank, grant, "", 1);
+        assertEq(member.rowAt(0).stamp, 0);
+        member.retireGroup(1, 7, sig("other", member.retireDigest(1, 7)), 1);
+        assertEq(member.head(7).epoch, 1);
+    }
+
+    function test_replacingManagerWithDeviceRollsBackForDemotedSurvivor() public {
+        uint128 target = 1 << 64;
+        installManager(target);
+        FlatOwner.Key memory device = FlatOwner.Key(profile.id(), "device", address(123), 0, 0, 8);
+        bytes memory grant = sig("manager", member.editDigest(0, target, device, false));
+        bytes memory possession = sig("device", member.editDigest(0, target, device, true));
+        bytes memory before = abi.encode(member.head(1), member.rowAt(target));
+        vm.expectRevert(FlatOwner.NoManager.selector);
+        member.edit(0, target, device, grant, possession, target);
+        assertEq(abi.encode(member.head(1), member.rowAt(target)), before);
+
+        member.edit(0, target, device, grant, possession, 0);
+        assertEq(abi.encode(member.rowAt(target).key), abi.encode(device));
     }
 
     function test_reenrollmentChangesSignedStamp() public {

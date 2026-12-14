@@ -68,8 +68,8 @@ theorem edit_grant (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (run : Exec 0 s b (.ok d)) :
     CurrentIssuer s b ∧ Accepted s b (issuerKey s b) 0 260 := by
   have allowed := edit_permission image fresh fork sel run
-  obtain ⟨_,_,_,_,_,_,init,_,hs,ht,_,start,body⟩ := dispatch image fresh sel run
-  have grant := (reach fork hs ht init ⟨_,start _ (by decide)⟩ body).1
+  obtain ⟨_,_,_,_,_,_,init,_,hs,ht,hsur,start,body⟩ := dispatch image fresh sel run
+  have grant := (reach fork hs ht hsur init ⟨_,start _ (by decide)⟩ body).1
   exact ⟨allowed.current,grant.accepted fork⟩
 
 end Blanc.Lift.FlatSafeOwner.Edit

@@ -14,8 +14,24 @@ The following results concern a **nonzero proposed profile**.
 | `edit_proofs` | The exact profile, key, digest and proof reach each required adapter. Each proof is at most 32,768 bytes. A reusable profile requires a positive response for both grant and possession. A one-time profile requires a positive grant response and an empty possession slice. |
 | `edit_credential` | The [storage codec](../../storage/Layout.lean) reads all six submitted words from the final row. The credential is valid, its kind agrees with the profile at entry and a manager is reusable and unscoped. |
 | `edit_live` | Under local slot separation, the updated target resolves to the submitted key with its exact nonzero registration stamp, era and epoch. The group digest and write count advance. The epoch stays fixed. |
-| `edit_other` | Under the same separation and the slot conditions for a second row, that row’s lookup is unchanged. This includes siblings in the edited group. |
-| `member_edit` | With the [proxy forwarding premises](../../proxy/README.md) and a clean delegated run, the delegated call satisfies the authorization checks in the member’s context and the member stores the validated credential. The same [two-stage storage result](EditResult.lean) applies to the member, so the lookup conclusions follow under the same slot conditions. |
+
+## Survivor and deletion
+
+The caller supplies an unsigned survivor ID at calldata byte 324. [The final check](EditSurvivor.lean) runs after the group update, row writes and events. For **every** successful edit, `edit_survivor` proves that this ID resolves in final storage to a row with MANAGE. A stale row would read back with zero rights. The profile is admitted in the current era and unretired. The adapter and dependency pass the stored code checks at the actual observation point. These checks cannot establish that someone still controls the corresponding private key.
+
+A newly installed manager can be the survivor. An ID that has just lost MANAGE cannot be the survivor, even when it was a manager before the call. The [regression tests](../../../../contracts/test/flat/FlatRetire.t.sol) check rollback on a bad hint and retry the same signatures with a valid hint.
+
+When the proposed profile is zero, `edit_delete` proves the following.
+
+* The [guard](EditDeleteGuard.lean) requires a nonzero live target stamp, an empty possession slice and a hash equal to the hash of 192 zero bytes. The issuer still needs a successful grant.
+* The [group update](EditAdvance.lean) uses the submitted tuple. The [five row writes](EditClear.lean) clear all six credential fields, stamp, era and epoch. The clearing step preserves the high 16 bits of word 2 and high 128 bits of word 4. The live lookup is blank, and the survivor ID differs from the target. These conclusions require no assumption about hash collisions.
+* A different issuer must have MANAGE. The delegated issuance path requires an empty target, contradicting the nonzero stamp.
+
+**Why self-deletion needs a hash assumption.** Solidity compares hashes of the proposed and blank encodings. To conclude that the bytes themselves are zero, `delete_authority` assumes that this particular submitted encoding cannot be a distinct second preimage of the blank tuple. With zero proposed rights, self-rotation cannot both preserve the issuer’s rights and require ROTATE. Thus a different manager authorized the deletion. This premise is local to that conclusion.
+
+For either branch, `edit_head` gives the updated digest, incremented count, unchanged epoch and storage outside the affected slots under [local separation](#registration-and-live-lookup). Under the additional conditions for a second row, `edit_other` proves that its lookup is unchanged, including for a sibling in the same group.
+
+With the [proxy forwarding premises](../../proxy/README.md) and a clean delegated run, `member_edit` carries the permissions, survivor check and verifier results through the call in the member’s context. It gives [Applied](EditResult.lean) and credential validity for installation, or [Removed](EditDelete.lean) and a distinct survivor for deletion.
 
 ## What the verifier checked
 
@@ -52,7 +68,7 @@ The signatures cover the **old** target group head. The registration stamp commi
 3. [The writer](EditKey.lean) stores the key in words 0–2, the nonzero stamp in word 3 and the era and epoch in the low two 64-bit fields of word 4. The proof checks the stamp against the exact [hash preimages](EditUpdate.lean).
 4. [Live lookup](EditLive.lean) reads all nine resulting fields using the same stale-tag rules as the compiled lookup helper. Every storage word outside the two group slots and five row slots keeps its entry value.
 
-The two-stage result `Applied` describes what was written even when mapping slots alias. The [separation premise](EditLive.lean) for `edit_live` requires the group and row to miss the era and plan slots and to miss one another, modulo 2²⁵⁶. It only concerns the slots used here. For another row, `Unrelated` also requires its five words to miss the edited slots. A different group’s epoch word must miss them too. A sibling shares the counter word, so the proof uses the preserved epoch directly.
+The two-stage results `Applied` and `Removed` describe what was written even when mapping slots alias. The [separation premise](EditLive.lean) for `edit_live` requires the group and row to miss the era and plan slots and to miss one another, modulo 2²⁵⁶. It only concerns the slots used here. For another row, `Unrelated` also requires its five words to miss the edited slots. A different group’s epoch word must miss them too. A sibling shares the counter word, so the proof uses the preserved epoch directly.
 
 An unchanged sibling lookup does not preserve a pending edit signature for that group. The signature commits to the old head, which includes the old count. The proof concerns storage and lookup. It makes no claim that two distinct preimages always hash to different values.
 
@@ -64,7 +80,7 @@ An unchanged sibling lookup does not preserve a pending edit signature for that 
 
 [Copy](EditCopy.lean) checks the width of the narrow fields and copies six words. [Transfer](EditTransfer.lean) tracks the pointer across the [grant](EditFact.lean), [group update](EditAdvance.lean), [domain](EditRelay.lean) and [registration](EditRegister.lean). Each stage proves that its scratch space and allocations preserve the earlier key. [Locate](EditLocate.lean) checks the two words hashed for the mapping slot, using the target and mapping base 3.
 
-[Key](EditKey.lean) composes two full-word writes with four [packed writes](EditFields.lean). One [mask lemma](EditPack.lean) handles all four insertions, including a previous word with arbitrary high bits. [Metadata](EditMetadata.lean) derives the stamp and both tags and proves that their writes miss the three credential words even under modular slot arithmetic. The event and final manager paths preserve storage.
+[Key](EditKey.lean) composes two full-word writes with four [packed writes](EditFields.lean). One [mask lemma](EditPack.lean) handles all four insertions, including a previous word with arbitrary high bits. [Metadata](EditMetadata.lean) derives the stamp and both tags and proves that their writes miss the three credential words even under modular slot arithmetic. The [event helpers](EditEvents.lean) and final manager path preserve storage. The proof follows the log instructions without deriving the complete emitted event contents.
 
 ## Allocation bounds
 
@@ -76,10 +92,13 @@ An unchanged sibling lookup does not preserve a pending edit signature for that 
 | Grant digest, profile and verifier ABI | 1,856 + 192 + 33,092 |
 | Validation | 192 |
 | Optional possession copy, digest, profile, verifier ABI and registration fact | 192 + 1,856 + 192 + 33,092 + 128 |
-| Final copy through row allocation | 1,664 |
+| Installation copy through row allocation | 1,664 |
+| Final manager lookup and profile check | 960 + 192 |
+
+After the grant, deletion uses 640 bytes for the guard, 192 for the copy, 576 for the group update and 1,152 for the manager check. The event encoder reuses free memory before the manager check. This fits within the installation budget.
 
 The [memory checker](EditAllowed.lean) proves that successful permission checks preserve the memory bytes even when a read extends logical memory size. The [edit digest](EditDigest.lean) shares the domain and statement machinery with retirement. The [verifier](../retire/RetireVerify.lean) and [enrollment](../retire/EnrollmentValid.lean) proofs track the free pointer and preserve earlier memory. This explains why the final grant and registration still read the original issuer data after both calls. The bounds concern address arithmetic. They give no guarantee of sufficient gas.
 
 ## Remaining proof obligations
 
-Prove the final manager’s identity and deletion effects. Relate the exact registration bytes to the model’s history and event openings. Connect the issuer’s key type to a reachable installation history. Other verifier algorithms need their own acceptance proofs. The edit proof does not establish off-chain one-time key custody or successful execution of every valid call.
+Relate the exact registration bytes to the model’s history and event openings. Connect the issuer’s key type to a reachable installation history. Other verifier algorithms need their own acceptance proofs. The edit proof does not establish off-chain one-time key custody or successful execution of every valid call.

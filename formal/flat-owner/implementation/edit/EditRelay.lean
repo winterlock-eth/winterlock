@@ -39,7 +39,7 @@ private theorem relayDomain {f n : Nat} {hp : B256}
 
 /-- Registration binds the post-update domain and new group head to both facts. -/
 theorem relay {extra authority prior ptr : Nat} (fork : CoveredFork s.benvStat.fork)
-    {f : Nat} (room : Room M f 1344) (ht : cdw s 36 < 2^128)
+    {f : Nat} (room : Room M f (1344+managerSpace)) (ht : cdw s 36 < 2^128)
     (lo : 128 ≤ ptr) (outside : ptr+192 ≤ f) (key : KeyAt s M ptr 68) (fits : Fits s 68)
     (run : SFunc.Run prog s (St b (Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior ::
         Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: S) M G) t_1f53_c100 (.returned d)) :
@@ -47,7 +47,7 @@ theorem relay {extra authority prior ptr : Nat} (fork : CoveredFork s.benvStat.f
     ∃ c m g y a, let v := sto c s.currentTarget
       let stamp := bindHash prior (contextHash (domainWord s (v 1)) (cdw s 36)
         (writeHash s w) (oldEpoch s w) (newCount s w)) authority extra
-      Advanced s w v ∧ Room m (f+1216) 128 ∧ Keeps M m f ∧
+      Advanced s w v ∧ Room m (f+1216) (128+managerSpace) ∧ Keeps M m f ∧
         mword m (f+480+32) = Nat.toB256 (oldEpoch s w) ∧ stamp ≠ 0 ∧
         SFunc.RunCut prog s [] (St c (Nat.toB256 stamp :: y :: a :: Nat.toB256 (f+480) ::
           Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior ::
@@ -56,9 +56,9 @@ theorem relay {extra authority prior ptr : Nat} (fork : CoveredFork s.benvStat.f
   have hS := fork.shanghaiOnwards
   ow at p
   obtain ⟨_,c,h,p⟩ := call (k := 97) (by decide) rfl p
-  obtain ⟨r,keep,stack,adv,head⟩ := advance (n := 768) fork room ht lo outside key fits h
+  obtain ⟨r,keep,stack,adv,head⟩ := advance (n := 768+managerSpace) fork room ht lo outside key fits h
   rw [St.self stack rfl] at p
-  obtain ⟨m,_,rem,k,p⟩ := relayDomain (n := 608) fork r p
+  obtain ⟨m,_,rem,k,p⟩ := relayDomain (n := 608+managerSpace) fork r p
   rw [show f+576+160 = f+736 by omega] at rem
   have head' : HeadAt m (f+480) (writeHash s (sto b s.currentTarget))
       (oldEpoch s (sto b s.currentTarget)) (newCount s (sto b s.currentTarget)) :=

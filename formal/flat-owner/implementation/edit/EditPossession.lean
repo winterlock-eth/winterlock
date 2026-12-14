@@ -12,13 +12,13 @@ def possessionSpace := 192 + (editDigestSpace + (192 + (abiSpace + (128 + writeS
 def Possession (s : Sevm) (b : Devm) : Prop :=
   (keyWord s 68 128 = 0 ∧ Answer s b (proposedKey s) 1 292) ∨ (keyWord s 68 128 ≠ 0 ∧ sliceLen s 292 = 0)
 
-theorem finishEdit {empty survivor : B256} {i ptr : Nat} (fork : CoveredFork s.benvStat.fork)
-    (hs : cdw s 4 < 2^128) (ht : cdw s 36 < 2^128) (init : b.getStor = initial.getStor)
+theorem finishEdit {empty : B256} {i ptr : Nat} (fork : CoveredFork s.benvStat.fork)
+    (hs : cdw s 4 < 2^128) (ht : cdw s 36 < 2^128) (hsur : cdw s 324 < 2^128) (init : b.getStor = initial.getStor)
     (space : Room M ptr possessionSpace) (issuer : IssuerAt s initial M i ptr)
-    (p : SFunc.RunCut prog s [] (St b (empty :: Nat.toB256 i :: survivor ::
+    (p : SFunc.RunCut prog s [] (St b (empty :: Nat.toB256 i :: Nat.toB256 (cdw s 324) ::
       sliceLen s 292 :: slicePtr s 292 :: sliceLen s 260 :: slicePtr s 260 :: Nat.toB256 68 ::
       Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0eea_c61 (.done (.returned d))) :
-    Possession s initial ∧ Applied s initial d := by
+    Possession s initial ∧ Applied s initial d ∧ Manager s d (Nat.toB256 (cdw s 324)) := by
   ow at p
   onorm at p
   obtain ⟨_,p,height⟩ := enrollmentRead (k := 106) rfl enrollmentArg8 p
@@ -55,7 +55,7 @@ theorem finishEdit {empty survivor : B256} {i ptr : Nat} (fork : CoveredFork s.b
       omega
     refine ⟨.inl ⟨depth,answer⟩,?_⟩
     rw [← show acceptance s = factHash 2 (cdw s 68) from ite_eq_left depth] at p
-    exact transfer fork ht ready (unchangedReg.trans checked) (saved.move intact (by omega)) (fun _ => nz) p
+    exact transfer fork ht hsur ready (unchangedReg.trans checked) (saved.move intact (by omega)) (fun _ => nz) p
   ow at p
   obrto p with noProof
   · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
@@ -68,6 +68,6 @@ theorem finishEdit {empty survivor : B256} {i ptr : Nat} (fork : CoveredFork s.b
   have ready : Room M ptr writeSpace :=
     ⟨space.wf,space.free,space.low,lt_of_le_of_lt (Nat.add_le_add_left (by decide : writeSpace ≤ possessionSpace) _) space.high⟩
   rw [← show Nat.toB256 (acceptance s) = Nat.toB256 0 by rw [acceptance,ite_eq_right depth]] at p
-  exact transfer fork ht ready init issuer (fun h => (depth h).elim) p
+  exact transfer fork ht hsur ready init issuer (fun h => (depth h).elim) p
 
 end Blanc.Lift.FlatSafeOwner.Edit

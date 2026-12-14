@@ -28,11 +28,7 @@ def expectedRow (s : Sevm) (w : Nat → Nat) : RowData :=
 
 /-- The final frame excludes the row as well as the group head. The
 intermediate `Advanced.other` frame only excludes the head. -/
-structure LiveEdit (s : Sevm) (b d : Devm) : Prop where
-  live : lookupData (sto d s.currentTarget) (cdw s 36) = expectedRow s (sto b s.currentTarget)
-  authority : factHash 1 (issuerKey s b).id ≠ 0
-  possession : acceptance s = 0 ↔ keyWord s 68 128 ≠ 0
-  stamp : registration s (sto b s.currentTarget) (sto b s.currentTarget 1) ≠ 0
+structure HeadEffect (s : Sevm) (b d : Devm) : Prop where
   era : sto d s.currentTarget 0 = sto b s.currentTarget 0
   plan : sto d s.currentTarget 1 = sto b s.currentTarget 1
   digest : let w := sto b s.currentTarget
@@ -42,6 +38,12 @@ structure LiveEdit (s : Sevm) (b d : Devm) : Prop where
   count : let w := sto b s.currentTarget
           sto d s.currentTarget (editHeadSlot s w + 1) / 2^64 % 2^64 = newCount s w
   frame : ∀ j, Untouched s b j → sto d s.currentTarget j = sto b s.currentTarget j
+
+structure LiveEdit (s : Sevm) (b d : Devm) : Prop extends HeadEffect s b d where
+  live : lookupData (sto d s.currentTarget) (cdw s 36) = expectedRow s (sto b s.currentTarget)
+  authority : factHash 1 (issuerKey s b).id ≠ 0
+  possession : acceptance s = 0 ↔ keyWord s 68 128 ≠ 0
+  stamp : registration s (sto b s.currentTarget) (sto b s.currentTarget 1) ≠ 0
 
 theorem LiveEdit.nonzero (h : LiveEdit s b d) :
     (lookupData (sto d s.currentTarget) (cdw s 36)).stamp ≠ 0 := by
@@ -64,19 +66,35 @@ private theorem Written.readBack {k off stamp epoch : Nat}
   simp only [rowData,RowData.mk.injEq]
   exact ⟨id,material,scope,start,height,rights,tag,era,ep⟩
 
+theorem headEffect {c : Devm} (advance : Advanced s (sto b s.currentTarget) (sto c s.currentTarget))
+    (other : ∀ j, OutsideRow s j → sto d s.currentTarget j = sto c s.currentTarget j)
+    (sep : Separated s b) : HeadEffect s b d := by
+  have before : ∀ j, Untouched s b j → sto c s.currentTarget j = sto b s.currentTarget j :=
+    fun j u => advance.other j u.1 u.2.1
+  have frame : ∀ j, Untouched s b j → sto d s.currentTarget j = sto b s.currentTarget j :=
+    fun j u => (other j u.2.2).trans (before j u)
+  have counters := other _ sep.counters
+  refine ⟨frame 0 sep.era,frame 1 sep.plan,?_,?_,?_,frame⟩
+  · exact (other _ sep.digest).trans advance.digest
+  · dsimp only
+    rw [counters]
+    exact advance.epoch
+  · dsimp only
+    rw [counters]
+    exact advance.count
+
 theorem Applied.live (h : Applied s b d) (sep : Separated s b) : LiveEdit s b d := by
   obtain ⟨authority,extra,c,advance,stamp,write⟩ := h
   have before : ∀ j, Untouched s b j → sto c s.currentTarget j = sto b s.currentTarget j :=
     fun j u => advance.other j u.1 u.2.1
-  have frame : ∀ j, Untouched s b j → sto d s.currentTarget j = sto b s.currentTarget j :=
-    fun j u => (write.other j u.2.2).trans (before j u)
+  have effect := headEffect advance write.other sep
   have read := write.readBack
   rw [before 1 sep.plan] at stamp read
   rw [before 0 sep.era] at read
   have counters := write.other _ sep.counters
   have epoch : rowHead (sto d s.currentTarget) (cdw s 36) = oldEpoch s (sto b s.currentTarget) := by
     unfold rowHead
-    rw [frame 0 sep.era]
+    rw [effect.era]
     unfold editHeadSlot at counters
     rw [counters]
     exact advance.epoch
@@ -85,16 +103,9 @@ theorem Applied.live (h : Applied s b d) (sep : Separated s b) : LiveEdit s b d 
     split_ifs with h
     · exact iff_of_false (extra h) (fun ne => ne h)
     · exact iff_of_true rfl h
-  refine ⟨?_,authority,acc,stamp,frame 0 sep.era,frame 1 sep.plan,?_,?_,?_,frame⟩
-  · unfold lookupData expectedRow
-    simp only [read,epoch,frame 0 sep.era,↓reduceIte]
-  · exact (write.other _ sep.digest).trans advance.digest
-  · dsimp only
-    rw [counters]
-    exact advance.epoch
-  · dsimp only
-    rw [counters]
-    exact advance.count
+  refine ⟨effect,?_,authority,acc,stamp⟩
+  unfold lookupData expectedRow
+  simp only [read,epoch,effect.era,↓reduceIte]
 
 /-- A sibling may read the same epoch word, since the edit changes
 the write count but preserves the low 64 bits. -/
@@ -103,10 +114,9 @@ structure Unrelated (s : Sevm) (b : Devm) (z : Nat) : Prop where
   epoch : z / 2^64 ≠ cdw s 36 / 2^64 →
     Untouched s b (headSlot (sto b s.currentTarget 0 % 2^64) (z / 2^64) + 1)
 
-theorem Applied.other (h : Applied s b d) (sep : Separated s b) {z : Nat}
+theorem HeadEffect.other (live : HeadEffect s b d) {z : Nat}
     (away : Unrelated s b z) :
     lookupData (sto d s.currentTarget) z = lookupData (sto b s.currentTarget) z := by
-  have live := h.live sep
   have epoch : rowHead (sto d s.currentTarget) z = rowHead (sto b s.currentTarget) z := by
     unfold rowHead
     rw [live.era]
