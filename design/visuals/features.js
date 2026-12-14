@@ -14,8 +14,10 @@
 // The markup: a list of features, .features, laid out by .columns (components.css): three across
 // on a wide screen, two, then one under the other on a phone. A feature is a picture, its name (a
 // heading one level under the section's) and one sentence. A picture is at most 14 characters wide
-// and 6 rows tall; .g-a marks its light (amber), .g-m a muted part. Its text starts on the line
-// after <pre ...>, at the line's start, as a <pre> keeps every space.
+// and 6 rows tall, and sits at the foot of a box of that size, --space-3 above its name, so a short
+// one has no gap under it and the names in a row line up; in one column the box is the picture's
+// own height. .g-a marks its light (amber), .g-m a muted part. Its text starts on the line after
+// <pre ...>, at the line's start, as a <pre> keeps every space.
 //
 //   <ul class="columns features">
 //     <li class="feature">
@@ -43,22 +45,31 @@
   const ADVANCE = 0.6; // DM Mono's advance, in em
   const HEX = "0123456789abcdef";
 
-  // A feature: its picture above its name and its line. The picture's box is 14 characters by 6
-  // rows whatever it holds, so the names in a row line up.
+  // A feature: its picture above its name and its line. The picture's row is 6 rows of text tall
+  // whatever the picture holds, so the names in a row line up, and the picture sits at its foot, so
+  // every picture is --space-3 above its name. In one column, narrower than .columns' two 17rem
+  // tracks and the 36 px gap between them (--space-8), nothing beside a picture needs lining up:
+  // its row is its own height, so the features stay evenly apart.
   const CSS = `
 .features {
   padding: 0;
   list-style: none;
+  container-type: inline-size;
 }
 .feature {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: calc(var(--text-mono) * var(--leading-tight) * 6);
   gap: var(--space-3);
   min-width: 0;
 }
+@container (width < calc(34rem + 36px)) {
+  .feature { grid-template-rows: none; }
+}
 .feature__pic {
+  align-self: end;
   width: 14ch;
-  height: calc(var(--text-mono) * var(--leading-tight) * 6);
+  max-height: calc(var(--text-mono) * var(--leading-tight) * 6);
   overflow: hidden;
   font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
