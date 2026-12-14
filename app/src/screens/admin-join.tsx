@@ -101,7 +101,6 @@ const TEXTS = {
   },
   /** the Safe named, at the top once read (join-target): the member's own wallet; a team's Safe by
    * the name the member gave it, else "Safe" (lib/wallet-view.ts, accountName, #145) */
-  walletName: 'Your wallet',
   /** the fold over the address field once a Safe is read (join-another), after the screen's call to
    * action: for a team's Safe, before and after the join; for the member's own wallet, both */
   another: { safe: 'Check another Safe', safeJoined: 'Join another Safe', wallet: 'Check another address' },
@@ -340,7 +339,7 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
           <li class="list-row" data-testid="join-target" data-safe={safe} data-chain={chain.id}>
             <AddrPic address={safe} hash={wallet} />
             <span class="list-row__main">
-              <span class="list-row__title">{wallet ? TEXTS.walletName : accountName(false, names(chain.id, safe))}</span>
+              <span class="list-row__title">{accountName(wallet, wallet ? undefined : names(chain.id, safe))}</span>
               <span class="list-row__meta">
                 {chain.name} · <ShortAddr value={safe} />
                 {wallet && <span class="sr-only">, {HASH_WORDS}</span>}
