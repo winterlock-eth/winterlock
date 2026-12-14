@@ -111,6 +111,15 @@ RESET_RESULTS = [
     "Reset.preserve_reset", "Reset.signer", "Reset.checked", "Reset.manager_of_acceptance",
     "Reset.step", "Reset.grant", "Reset.reset_bridge", "Reset.member_bridge",
 ]
+REFINEMENT = (
+    "AllCases", "AllRetire", "AllHeight", "AllResult", "AllMain", "AllMember",
+    "AllInvariant", "AllReport",
+)
+REFINEMENT_RESULTS = [
+    "All.cases_of_run", "All.retire_step", "All.Bounded.initial", "All.Bounded.configure",
+    "All.Bounded.edit", "All.Bounded.reset", "All.Bounded.retire", "All.Bounded.voter",
+    "All.refines", "All.member_refines", "All.initial", "All.invariant", "All.advance",
+]
 MUTATORS = (
     "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,bytes,uint128)",
     "edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)",
@@ -161,7 +170,7 @@ def generate(runtime, adapter, work):
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
     for folder, modules in (("operations", OPERATIONS), ("edit", EDIT),
                             ("signature", SIGNATURE), ("configure", CONFIGURE),
-                            ("reset", RESET)):
+                            ("reset", RESET), ("refinement", REFINEMENT)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -204,12 +213,13 @@ def check_files(work, runtime, adapter, methods, env, check_axioms):
     verify_signature("".join(compile_module(name) for name in SIGNATURE), methods, check_axioms)
     verify_configure("".join(compile_module(name) for name in CONFIGURE), methods, check_axioms)
     verify_reset("".join(compile_module(name) for name in RESET), methods, check_axioms)
+    verify_refinement("".join(compile_module(name) for name in REFINEMENT), check_axioms)
     print(f"Checked {len(EDIT_RESULTS)} edit, {len(SIGNATURE_RESULTS)} signature, "
           f"{len(CONFIGURE_RESULTS)} configuration and {len(RESET_RESULTS)} reset results. "
           f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
           f"Checked {len(RETIRE_RESULTS)} retirement and helper results and {len(OPERATION_RESULTS)} path results. "
           f"Checked {len(PACKED_RESULTS) + len(LSF_RESULTS)} adapter and verifier results. "
-          f"All {len(adapter)} adapter bytes match. Full state refinement remains open.")
+          f"All {len(adapter)} adapter bytes match. Checked {len(REFINEMENT_RESULTS)} conditional refinement results.")
 
 
 def check_retirement(compile_module, methods, check_axioms):
@@ -261,6 +271,12 @@ def verify_reset(output, methods, check_axioms):
     lines = check_axioms(output, NAMESPACE, RESET_RESULTS)
     if MUTATORS[2] not in methods or lines != [str(int(methods[MUTATORS[2]], 16))]:
         raise SystemExit("The proved reset selector differs from the compiled method.")
+
+
+def verify_refinement(output, check_axioms):
+    extra = check_axioms(output, NAMESPACE, REFINEMENT_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected refinement output: {extra[:3]}")
 
 
 def verify_signature(output, methods, check_axioms):

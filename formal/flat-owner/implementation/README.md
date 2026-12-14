@@ -1,6 +1,6 @@
 # FlatSafeOwner bytecode
 
-Every successful execution of the pinned implementation from a fresh entry on a covered fork selects one of the 24 declared methods. Both external call sites in the checked program use STATICCALL. All 20 read-only methods preserve storage. The other four methods have a returning verification helper before storage writes and a returning manager helper afterward. The exact authorization and write proofs vary by method.
+[All.refines](refinement/README.md) covers every successful execution of the pinned implementation from a fresh entry on a covered fork. Under the selected method’s premises, the result is a represented Agile step, a counted Safe approval or one of the other 18 storage-preserving views. The proof follows the result through the member proxy. Both external call sites use STATICCALL.
 
 ## Run locally
 
@@ -33,4 +33,4 @@ The EVM model, Lean kernel and imported definitions underlie these results. The 
 
 ## Next proof step
 
-Connect [reference journal replay](edit/README.md#authenticated-openings) to the actual emitted log contents. Prove initialization establishes the storage relation and carry generation bounds across calls. Compose the individual method results and carry profile identity through a reachable history. Discharge the [remaining retirement obligations](retire/README.md#connecting-the-checks-to-the-model), including the deployment and model interpretation of approved profiles. The consumer evidence parser and guard still need semantic proofs. Carry the enrollment height limit through the full history and discharge the WOTS verifier premise. Keep the authority-step hypothesis in [Forward](../proxy/Forward.lean) until the full transition proof is available.
+Connect [reference journal replay](edit/README.md#authenticated-openings) to the actual emitted log contents. Prove initialization establishes the storage relation and carry generation bounds across calls. Carry profile identity through a reachable history. Discharge the [remaining retirement obligations](retire/README.md#connecting-the-checks-to-the-model), including the deployment and model interpretation of approved profiles. The consumer evidence parser and guard still need semantic proofs. Discharge the WOTS verifier premise.
