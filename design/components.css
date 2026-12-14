@@ -4242,7 +4242,13 @@ select.input:focus {
    accounts that opens under the bar. On the home it takes the title's place in the bar (the
    title stays for screen readers, .sr-only), first in the bar's row, so the account's picture
    stands where the # mark stood (13 Dec; the mark stays where the bar names no account, and on
-   the welcome and Lock, which have no bar); on other screens it is a row under the bar. The
+   the welcome and Lock, which have no bar); on other screens it is a row under the bar, except
+   where the person chooses no account: a site's request, which decides for one, and the join
+   screens (14 Dec), where the person adds a Safe rather than switches to one: joining a team's
+   Safe (its check, its ask and its setup, and joined), the setup's last step that joins it, and
+   the keys for the person's own wallet. There the screen's own parts stand first under the bar,
+   53.3 px higher (the row: its 1.5 px rule, 4 px, the name's line 22.8, the address's line 21,
+   4); once joined, the switcher names the Safe on the next screen. The
    toggle names the account on two lines (13 Dec; there were three where the network, a note and
    the address shared the second): its name with the row chevron right after it
    (.switcher__line), the chevron turned down while the menu is open (aria-expanded); under it the
@@ -6418,8 +6424,9 @@ select.input:focus {
    joined), the panel under the row stands 24 px under it too and draws its own rule.
    The person's own Winterlock Wallet takes no such row (14 Dec, Max: "do we need the "Winterlock
    Wallet" on top? ... that would help make the button down be seen immediatelly"): its screen's
-   title names it ("Keys for your wallet"), and so does the switcher under the bar, with its
-   picture and address, while it is the account at hand, so its row said it a second time. Its
+   title names it ("Keys for your wallet"), and so did the switcher under the bar, with its
+   picture and address, while it was the account at hand, so its row said it a second time (the
+   join screens show no switcher since later that day, 27). Its
    panel and call to action stand first, 92.2 px higher (the row's 72.2 px: the list's rule, 12 px,
    the name's line 22.4, 4, the meta line 20.3 with its short address, 12; and the screen's 20 px
    gap). A team Safe keeps its row: the name and address of the Safe named are what the check and
@@ -7435,23 +7442,27 @@ a.activity-row:is(:focus-visible, .is-focus) {
    The intro screen (the extension's styles): the picture, then two or three short lines in "you"
    and "your", then Next, the amber primary, alone in the screen's foot (28), which rests at the
    panel's foot; no step bar, as the setup's steps start with the password. The wallet's picture
-   stands at the body's top, 16 px under the bar (14 Dec: "move it a bit up so there is more space
-   under it for the text"), so the room the bar and the foot leave stays under the lines; until
-   then the picture and the lines stood in the middle of that room, and the picture's top was
-   22 px under the bar at 360 × 600, 67 px at 360 × 690. The Safe's picture, centred, and its
-   lines stay in the middle of the room. On both the lines stand 28 px under the picture
-   (--space-7, the intro's gap; Max, 14 Dec: "no leave it centered. but give on both more gap to
-   the text underneath"): the wallet's were 24 px under it (--space-6, that morning; 20 before),
-   the Safe's 20 (the extension's body's gap, --space-5). The words 16 px
+   stands near the body's top, 28 px under the bar (--space-7, as far as the lines stand under it;
+   Max, 14 Dec: "make some air on top of the icons"), the body's own 16 px that morning (14 Dec:
+   "move it a bit up so there is more space under it for the text"), so the room the bar and the
+   foot leave stays under the lines; until then the picture and the lines stood in the middle of
+   that room, and the picture's top was 22 px under the bar at 360 × 600, 67 px at 360 × 690. The
+   Safe's picture, centred, and its lines stay in the middle of the room, its top already 104 px
+   under the bar at 360 × 600 (the body's 16 and half the 176 px left; 91 in Chrome's 320 px side
+   panel), so it takes no more. On both the lines stand 28 px under the picture (--space-7, the
+   intro's gap; Max, 14 Dec: "no leave it centered. but give on both more gap to the text
+   underneath"): the wallet's were 24 px under it (--space-6, that morning; 20 before), the Safe's
+   20 (the extension's body's gap, --space-5). The words 16 px
    from the panel's edges (Max, 14 Dec: "a bit more space of the text left and right to the
    edges", on the 4 and 8 px steps): the intro had them first, as Lock did; later that day every
    screen took them, --screen-side (9, 28 and the extension's body), so the intro needs no rule of
-   its own. It fits 360 × 600 px without scrolling. The wallet about 567 px: the bar 53.5, the
-   body's 16, the picture 252 ((22 × 7 + 4 × 14) × 1.2), 28, four lines (478 and 380 px of
-   Atkinson Hyperlegible Next at 16 px in 328 px take two each) of 25 px and 8 between, 107.8, 28,
-   the foot 81.5; 559 with the 24 px gap, 588 with the titles. The Safe about 424 px: 53.5, 16,
-   the picture 134.4 (8 rows of 16.8), 28, three lines (486 and 308 px) 82.9, 28, 81.5; 408 with
-   the 20 px gap. In Chrome's 320 px side panel the Safe's second line wraps too: 449 px.
+   its own. It fits 360 × 600 px without scrolling. The wallet about 579 px: the bar 53.5, 28,
+   the picture 252 ((22 × 7 + 4 × 14) × 1.2), 28, four lines (478 and 380 px of Atkinson
+   Hyperlegible Next at 16 px in 328 px take two each) of 25 px and 8 between, 107.8, 28, the foot
+   81.5; 567 with the picture 16 px under the bar, 559 with the 24 px gap, 588 with the titles.
+   The Safe about 424 px: 53.5, 16, the picture 134.4 (8 rows of 16.8), 28, three lines (486 and
+   308 px) 82.9, 28, 81.5; 408 with the 20 px gap. In Chrome's 320 px side panel the Safe's second
+   line wraps too: 449 px.
    Contrast on night (#141929): the art --heading-color (--ink-on-dark), 15.3:1; the light, a "$",
    the hex and the signer's # --state-amber, 8.3:1; the track, the arrowheads, the dotted place and
    the Safe's label --text-muted (--ink-muted-night), 6.2:1.
