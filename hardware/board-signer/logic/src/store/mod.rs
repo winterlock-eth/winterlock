@@ -3,7 +3,7 @@
 //! ```text
 //!   FORMAT   "WLBS", format 1, partition size        always the first record, at offset 0
 //!   SEED     the seed (16 bytes), how it came (setup,  in the first 4 KB sector, erased first
-//!            recovery)
+//!            recovery), path in the three alignment bytes
 //!   KEY      the admin key and its 1,024 kept nodes, so the key's derivation happens once
 //!   PIN      a 32-byte salt, the PIN's check value
 //!   READY    the owner address                         setup is complete
@@ -11,7 +11,7 @@
 //!   PIN_OK   the PIN was right: the tries start again
 //!   ADMIN    the admin key signs an operation: its number and digest
 //!   ADOPT    the board becomes another owner's admin key: that owner, the update's number
-//!   PENDING  new words the board made: their seed, the key and its 1,024 kept nodes
+//!   PENDING  new words the board made: their seed, the key and its 1,024 kept nodes (type names path)
 //!   MOVE     a move to new words: the update's number, its digest, the new words' key
 //!   ABANDON  the move is abandoned
 //!   SWITCH   the move is done: the board signs with the last PENDING's seed and key from here
@@ -50,6 +50,7 @@ use core::cell::RefCell;
 
 use embedded_storage::nor_flash::NorFlash;
 use winterlock_core::admin::device::{self as machine, Damage, Record, State};
+use winterlock_core::derive::erc8499::Derivation;
 use winterlock_core::leansphincs;
 
 use self::log::{Found, Log, LogError, record_size};
@@ -71,6 +72,8 @@ pub mod rec {
     pub const ABANDON: u8 = 0x26;
     pub const PENDING: u8 = 0x27;
     pub const SWITCH: u8 = 0x28;
+    /// Same payload as PENDING, with the EVM path. Older firmware refuses this log.
+    pub const PENDING_EVM: u8 = 0x29;
     pub const WIPE: u8 = 0x30;
 }
 
@@ -89,6 +92,12 @@ const SWITCH_LEN: usize = 20;
 const KEY_NODES_LEN: usize = 16 * crate::keys::KEY_NODES;
 /// An admin device's seed: 16 bytes.
 pub const SEED_LEN: usize = 16;
+// Firmware through 0.5.1 wrote three zeros here. Preserve the prefix's exact record
+// lengths or a downgrade would erase it as incomplete. Older firmware that ignores
+// the EVM tag refuses to unlock because its direct key differs from the stored key.
+// These tags always name the pinned paths in Derivation::id, even for later drafts.
+const DIRECT_TAG: [u8; 3] = [0; 3];
+const EVM_TAG: [u8; 3] = *b"WL\x01";
 /// A member's board's seed (up to 0.2.0): 32 bytes.
 const MEMBER_SEED_LEN: usize = 32;
 
@@ -168,6 +177,7 @@ pub struct Identity {
     pub owner: [u8; 20],
     pub how: How,
     pub role: Role,
+    pub derivation: Derivation,
 }
 
 struct Reading {
@@ -176,6 +186,7 @@ struct Reading {
     seed_at: Option<u32>,
     how: How,
     role: Role,
+    derivation: Derivation,
     key: Option<(u32, [u8; 32])>,
     pin: Option<([u8; 32], [u8; 32])>,
     owner: Option<[u8; 20]>,
@@ -193,6 +204,7 @@ struct Reading {
 /// The new words' seed, their key and its kept nodes, as [`Store::fresh_seed`] reads them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FreshWords {
+    pub derivation: Derivation,
     pub seed: [u8; SEED_LEN],
     pub key: [u8; 32],
     pub nodes: Vec<leansphincs::Node>,
@@ -201,6 +213,7 @@ pub struct FreshWords {
 /// New words in the log (PENDING): where their seed and key (with its kept nodes) are, and the key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Fresh {
+    derivation: Derivation,
     seed_at: u32,
     key_at: u32,
     key: [u8; 32],
@@ -236,6 +249,13 @@ impl Reading {
                     self.seed_at = Some(f.payload());
                     self.how = if h[len - 1] == 1 { How::Recovered } else { How::Setup };
                     self.role = if len == SEED_LEN + 1 { Role::Admin } else { Role::Member };
+                    if self.role == Role::Admin {
+                        match &h[len..] {
+                            tag if tag == DIRECT_TAG => self.derivation = Derivation::Direct,
+                            tag if tag == EVM_TAG => self.derivation = Derivation::Evm,
+                            _ => self.damaged = Some("unknown admin key path"),
+                        }
+                    }
                     self.next = rec::KEY;
                 }
                 rec::KEY => {
@@ -277,13 +297,15 @@ impl Reading {
                 match r {
                     Record::Pending { key } => {
                         let seed_at = f.payload();
-                        self.pending = Some(Fresh { seed_at, key_at: seed_at + SEED_LEN as u32, key });
+                        let derivation = if ty == rec::PENDING_EVM { Derivation::Evm } else { Derivation::Direct };
+                        self.pending = Some(Fresh { derivation, seed_at, key_at: seed_at + SEED_LEN as u32, key });
                     }
                     // the rules switched to the pending move's key, which is the last PENDING's
                     // (formal/device: pending_fresh): its seed and key are the board's from here on
                     Record::Switch => match self.pending.take() {
                         Some(p) if p.key == state.key => {
                             self.seed_at = Some(p.seed_at);
+                            self.derivation = p.derivation;
                             self.key = Some((p.key_at, p.key));
                             self.owner = Some(h[..20].try_into().unwrap());
                             self.how = How::Moved;
@@ -306,7 +328,7 @@ fn decode(ty: u8, len: usize, h: &[u8]) -> Option<Record> {
         (rec::ADOPT, ADOPT_LEN) => Record::Adopt { owner: h[..20].try_into().unwrap(), number: be64(&h[20..28]) },
         (rec::MOVE, MOVE_LEN) => Record::Move { number: be64(h), digest: b32(&h[8..40]), key: b32(&h[40..72]) },
         (rec::ABANDON, 0) => Record::Abandon,
-        (rec::PENDING, PENDING_LEN) => Record::Pending { key: b32(&h[SEED_LEN..SEED_LEN + 32]) },
+        (rec::PENDING | rec::PENDING_EVM, PENDING_LEN) => Record::Pending { key: b32(&h[SEED_LEN..SEED_LEN + 32]) },
         (rec::SWITCH, SWITCH_LEN) => Record::Switch,
         _ => return None,
     })
@@ -365,6 +387,7 @@ impl<F: NorFlash> Store<F> {
             seed_at: None,
             how: How::Setup,
             role: Role::Admin,
+            derivation: Derivation::Direct,
             key: None,
             pin: None,
             owner: None,
@@ -413,7 +436,7 @@ impl<F: NorFlash> Store<F> {
         };
         store.seed_at = Some(seed_at);
         store.key_at = Some(key_at);
-        store.identity = Some(Identity { key, owner, how: r.how, role: r.role });
+        store.identity = Some(Identity { key, owner, how: r.how, role: r.role, derivation: r.derivation });
         store.pin = r.pin;
         store.tries = r.tries;
         store.admin = r.admin;
@@ -465,6 +488,10 @@ impl<F: NorFlash> Store<F> {
     /// everything, and [`UNLOCK_RESERVE`] more for everything but PIN tries, so a full board can
     /// still be unlocked and erased.
     fn append(&mut self, ty: u8, parts: &[&[u8]]) -> Result<u32, StoreError> {
+        self.append_padded(ty, parts, [0; 3])
+    }
+
+    fn append_padded(&mut self, ty: u8, parts: &[&[u8]], padding: [u8; 3]) -> Result<u32, StoreError> {
         let len: usize = parts.iter().map(|p| p.len()).sum();
         let log = self.log.get_mut();
         let keep = match ty {
@@ -475,7 +502,7 @@ impl<F: NorFlash> Store<F> {
         if log.end() + record_size(len as u32) + keep > log.size() {
             return Err(StoreError::Full);
         }
-        Ok(log.append(ty, parts)?)
+        Ok(log.append_padded(ty, parts, padding)?)
     }
 
     pub fn phase(&self) -> Phase {
@@ -541,7 +568,7 @@ impl<F: NorFlash> Store<F> {
     /// Records new words the board made (PENDING: their seed, key and kept nodes), once the rules
     /// name it (`decide(NewWords)`'s `Write`), and reads it in once written and read back. From then
     /// on a move to that key can be recorded and signed with [`Store::fresh_seed`].
-    pub fn record_pending(&mut self, seed: &[u8; SEED_LEN], key: &[u8; 32], nodes: &[leansphincs::Node]) -> Result<(), StoreError> {
+    pub fn record_pending(&mut self, seed: &[u8; SEED_LEN], derivation: Derivation, key: &[u8; 32], nodes: &[leansphincs::Node]) -> Result<(), StoreError> {
         self.ready()?;
         if nodes.len() * 16 != KEY_NODES_LEN {
             return Err(StoreError::State);
@@ -549,8 +576,12 @@ impl<F: NorFlash> Store<F> {
         let Some(state) = self.admin.as_ref() else { return Err(StoreError::State) };
         let mut next = state.clone();
         machine::read(&mut next, &Record::Pending { key: *key }).map_err(|_| StoreError::State)?;
-        let at = self.append(rec::PENDING, &[seed, key, nodes.as_flattened()])? + log::HEADER;
-        self.pending = Some(Fresh { seed_at: at, key_at: at + SEED_LEN as u32, key: *key });
+        let ty = match derivation {
+            Derivation::Direct => rec::PENDING,
+            Derivation::Evm => rec::PENDING_EVM,
+        };
+        let at = self.append(ty, &[seed, key, nodes.as_flattened()])? + log::HEADER;
+        self.pending = Some(Fresh { derivation, seed_at: at, key_at: at + SEED_LEN as u32, key: *key });
         self.admin = Some(next);
         Ok(())
     }
@@ -568,7 +599,7 @@ impl<F: NorFlash> Store<F> {
         self.append(rec::SWITCH, &[own_owner])?;
         self.seed_at = Some(p.seed_at);
         self.key_at = Some(p.key_at);
-        self.identity = Some(Identity { key: p.key, owner: *own_owner, how: How::Moved, role: Role::Admin });
+        self.identity = Some(Identity { key: p.key, owner: *own_owner, how: How::Moved, role: Role::Admin, derivation: p.derivation });
         self.pending = None;
         self.admin = Some(next);
         Ok(())
@@ -586,7 +617,7 @@ impl<F: NorFlash> Store<F> {
         let mut log = self.log.borrow_mut();
         log.read(p.seed_at, &mut s)?;
         log.read(p.key_at + 32, v.as_flattened_mut())?;
-        Ok(FreshWords { seed: s, key: p.key, nodes: v })
+        Ok(FreshWords { derivation: p.derivation, seed: s, key: p.key, nodes: v })
     }
 
     pub fn with_flash<R>(&self, f: impl FnOnce(&F) -> R) -> R {
@@ -607,13 +638,17 @@ impl<F: NorFlash> Store<F> {
     /// Writes a new admin device's records: the seed, the admin key and its kept nodes, the PIN,
     /// then READY. Only on a blank board. If any write fails, the board erases what it wrote.
     #[allow(clippy::too_many_arguments)]
-    pub fn setup(&mut self, seed: &[u8; SEED_LEN], how: How, key: &[u8; 32], nodes: &[leansphincs::Node], pin_salt: &[u8; 32], pin_check: &[u8; 32], owner: &[u8; 20]) -> Result<(), StoreError> {
+    pub fn setup(&mut self, seed: &[u8; SEED_LEN], how: How, derivation: Derivation, key: &[u8; 32], nodes: &[leansphincs::Node], pin_salt: &[u8; 32], pin_check: &[u8; 32], owner: &[u8; 20]) -> Result<(), StoreError> {
         if self.phase != Phase::Blank || nodes.len() * 16 != KEY_NODES_LEN {
             return Err(StoreError::State);
         }
         let nodes_bytes: &[u8] = nodes.as_flattened();
         let r = (|| -> Result<(u32, u32), StoreError> {
-            let s = self.append(rec::SEED, &[seed, &[how as u8]])?;
+            let tag = match derivation {
+                Derivation::Direct => DIRECT_TAG,
+                Derivation::Evm => EVM_TAG,
+            };
+            let s = self.append_padded(rec::SEED, &[seed, &[how as u8]], tag)?;
             let k = self.append(rec::KEY, &[key, nodes_bytes])?;
             self.append(rec::PIN, &[pin_salt, pin_check])?;
             self.append(rec::READY, &[owner])?;
@@ -623,7 +658,7 @@ impl<F: NorFlash> Store<F> {
             Ok((s, k)) => {
                 self.seed_at = Some(s + log::HEADER);
                 self.key_at = Some(k + log::HEADER);
-                self.identity = Some(Identity { key: *key, owner: *owner, how, role: Role::Admin });
+                self.identity = Some(Identity { key: *key, owner: *owner, how, role: Role::Admin, derivation });
                 self.pin = Some((*pin_salt, *pin_check));
                 self.tries = 0;
                 self.admin = Some(State::new(*key, *owner));
@@ -701,6 +736,28 @@ mod tests {
         Record::Adopt { owner, number }
     }
 
+    #[test]
+    fn unknown_seed_path_stops_without_erasing_the_log() {
+        let (mut st, _) = Store::open(SimFlash::new(8)).unwrap();
+        let nodes = vec![[7u8; 16]; 1024];
+        st.setup(&[1; SEED_LEN], How::Setup, Derivation::Evm, &[2; 32], &nodes, &[3; 32], &[4; 32], &[5; 20]).unwrap();
+        st.record_admin(&op(1, [9; 32])).unwrap();
+        let mut flash = st.log.into_inner().flash;
+        // A complete, checksummed SEED from a hypothetical later firmware.
+        let start = log::record_size(10) as usize;
+        let end = start + log::record_size(17) as usize - 4;
+        assert_eq!(&flash.mem[end - 3..end], &EVM_TAG);
+        flash.mem[end - 1] = 2;
+        let crc = crate::crc::crc32(&flash.mem[start..end]);
+        flash.mem[end..end + 4].copy_from_slice(&crc.to_be_bytes());
+        let before = flash.mem.clone();
+        let (mut st, opened) = Store::open(flash).unwrap();
+        assert_eq!(opened, Opened::Read);
+        assert_eq!(st.phase(), Phase::Damaged("unknown admin key path"));
+        assert_eq!(st.pin_try(), Err(StoreError::Damaged));
+        assert_eq!(st.log.into_inner().flash.mem, before);
+    }
+
     /// A full log refuses admin operations, but still counts PIN tries and erases.
     #[test]
     fn a_full_board_still_unlocks_and_erases() {
@@ -708,7 +765,7 @@ mod tests {
         let (mut st, opened) = Store::open(SimFlash::new(8)).unwrap();
         assert_eq!(opened, Opened::Formatted);
         let nodes = vec![[7u8; 16]; 1024];
-        st.setup(&[1; SEED_LEN], How::Setup, &[2; 32], &nodes, &[3; 32], &[4; 32], &[5; 20]).unwrap();
+        st.setup(&[1; SEED_LEN], How::Setup, Derivation::Direct, &[2; 32], &nodes, &[3; 32], &[4; 32], &[5; 20]).unwrap();
         // admin operations until full
         let mut n = 0u64;
         loop {
@@ -738,7 +795,7 @@ mod tests {
     fn an_erase_cut_after_its_first_sector_is_finished() {
         let (mut st, _) = Store::open(SimFlash::new(8)).unwrap();
         let nodes = vec![[7u8; 16]; 1024];
-        st.setup(&[1; SEED_LEN], How::Setup, &[2; 32], &nodes, &[3; 32], &[4; 32], &[5; 20]).unwrap();
+        st.setup(&[1; SEED_LEN], How::Setup, Derivation::Direct, &[2; 32], &nodes, &[3; 32], &[4; 32], &[5; 20]).unwrap();
         st.record_admin(&op(1, [9; 32])).unwrap();
         // the erase as `wipe` does it, cut after the first sector: the WIPE record, then sector 0
         st.log.get_mut().append(rec::WIPE, &[]).unwrap();
@@ -760,7 +817,7 @@ mod tests {
         let nodes = vec![[7u8; 16]; 1024];
         let fresh = || {
             let (mut st, _) = Store::open(SimFlash::new(8)).unwrap();
-            st.setup(&[1; SEED_LEN], How::Setup, &[2; 32], &nodes, &[3; 32], &[4; 32], &[5; 20]).unwrap();
+            st.setup(&[1; SEED_LEN], How::Setup, Derivation::Direct, &[2; 32], &nodes, &[3; 32], &[4; 32], &[5; 20]).unwrap();
             st
         };
         let reopen = |st: Store<SimFlash>| Store::open(st.log.into_inner().flash.reboot()).unwrap().0;
@@ -799,7 +856,7 @@ mod tests {
         let reopen = |st: Store<SimFlash>| Store::open(st.log.into_inner().flash.reboot()).unwrap().0;
         let fresh = || {
             let (mut st, _) = Store::open(SimFlash::new(16)).unwrap();
-            st.setup(&[1; SEED_LEN], How::Setup, &old, &nodes, &[3; 32], &[4; 32], &owner).unwrap();
+            st.setup(&[1; SEED_LEN], How::Setup, Derivation::Direct, &old, &nodes, &[3; 32], &[4; 32], &owner).unwrap();
             st.record_admin(&op(1, [1; 32])).unwrap();
             st
         };
@@ -808,13 +865,13 @@ mod tests {
         // new words, then the move to them: the new seed is there to sign the second half, also after a restart
         let mut st = fresh();
         assert_eq!(st.fresh_seed(), Err(StoreError::State), "no new words yet");
-        assert_eq!(st.record_pending(&[0x11; SEED_LEN], &old, &new_nodes), Err(StoreError::State), "the board's own key");
-        st.record_pending(&[0x11; SEED_LEN], &new, &new_nodes).unwrap();
+        assert_eq!(st.record_pending(&[0x11; SEED_LEN], Derivation::Direct, &old, &new_nodes), Err(StoreError::State), "the board's own key");
+        st.record_pending(&[0x11; SEED_LEN], Derivation::Direct, &new, &new_nodes).unwrap();
         assert_eq!(st.record_switch(&own), Err(StoreError::State), "no move yet");
         st.record_admin(&mv).unwrap();
         let mut st = reopen(st);
         assert_eq!(st.phase(), Phase::Ready);
-        assert_eq!(st.fresh_seed(), Ok(FreshWords { seed: [0x11; SEED_LEN], key: new, nodes: new_nodes.clone() }));
+        assert_eq!(st.fresh_seed(), Ok(FreshWords { derivation: Derivation::Direct, seed: [0x11; SEED_LEN], key: new, nodes: new_nodes.clone() }));
         assert_eq!(st.identity().unwrap().key, old);
 
         // the switch: the board's seed, key and identity are the new words' from here on, also after a restart
@@ -838,7 +895,7 @@ mod tests {
 
         // abandoned: the board keeps its key, the number stays used, the new seed is never used
         let mut st = fresh();
-        st.record_pending(&[0x11; SEED_LEN], &new, &new_nodes).unwrap();
+        st.record_pending(&[0x11; SEED_LEN], Derivation::Direct, &new, &new_nodes).unwrap();
         st.record_admin(&mv).unwrap();
         st.record_admin(&Record::Abandon).unwrap();
         assert_eq!(st.fresh_seed(), Err(StoreError::State));
@@ -858,7 +915,7 @@ mod tests {
         let nodes = vec![[7u8; 16]; 1024];
         let fresh = || {
             let (mut st, _) = Store::open(SimFlash::new(8)).unwrap();
-            st.setup(&[1; SEED_LEN], How::Setup, &[2; 32], &nodes, &[3; 32], &[4; 32], &[5; 20]).unwrap();
+            st.setup(&[1; SEED_LEN], How::Setup, Derivation::Direct, &[2; 32], &nodes, &[3; 32], &[4; 32], &[5; 20]).unwrap();
             st
         };
         let reopen = |st: Store<SimFlash>| Store::open(st.log.into_inner().flash.reboot()).unwrap().0;

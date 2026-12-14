@@ -13,6 +13,7 @@ use winterlock_board::input::Button::{Both, Left, Right};
 use winterlock_board::keys;
 use winterlock_board::proto::{Code, Reader, ty};
 use winterlock_board::store::Phase;
+use winterlock_core::derive::erc8499::Derivation;
 use winterlock_core::admin::{self, Ask, KeyRef, Op};
 use winterlock_core::phrase;
 
@@ -81,7 +82,7 @@ fn setup_gives_the_identity_of_its_words() {
     // the words shown are the seed's, and the admin key and owner are the core's for that seed
     assert_eq!(words.len(), 12);
     let seed = seed_of(&words);
-    let key = admin::admin_key(&seed).unwrap();
+    let key = admin::admin_key_versioned(&seed, Derivation::Evm).unwrap();
     assert_eq!(key.public_key(), id.key);
     assert_eq!(admin::owner_address(&KeyRef::f(id.key)).unwrap(), id.owner);
     assert_eq!(id.how, 0);
@@ -156,12 +157,14 @@ fn recovery_names_a_bad_checksum_and_fixes_a_word() {
     press(&mut b, &[Right, Right, Both]);
     assert_eq!(title(&b), "Word 3");
     type_word(&mut b, &words[2]);
+    assert_eq!(title(&b), "Key path");
+    press(&mut b, &[Both, Both]);
     assert_eq!(title(&b), "Choose a PIN");
     b.button(Right);
     enter_pin(&mut b, PIN);
     enter_pin(&mut b, PIN);
     let id = parse_identity(&answer(&b, 1).unwrap().payload);
-    assert_eq!((id.key, id.how), (admin::admin_key(&seed).unwrap().public_key(), 1));
+    assert_eq!((id.key, id.how), (admin::admin_key_versioned(&seed, Derivation::Evm).unwrap().public_key(), 1));
 }
 
 #[test]
@@ -360,7 +363,7 @@ fn both_cores_give_the_same_bytes() {
     b.platform.threads = true;
     let words = setup(&mut b, 1, [9; 32], PIN);
     let id = parse_identity(&answer(&b, 1).unwrap().payload);
-    let key = admin::admin_key(&seed_of(&words)).unwrap();
+    let key = admin::admin_key_versioned(&seed_of(&words), Derivation::Evm).unwrap();
     assert_eq!(key.public_key(), id.key);
     to_home(&mut b);
     let req = op(id.owner, 1, 7);
