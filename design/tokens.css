@@ -245,9 +245,9 @@
   --mark-lock: 25rem; /* 400 px: the turning mark on Lock, wider than the panel, rising from its foot and cropped by it as it turns (13 Dec) */
   --mark-lock-below: 7.5rem; /* 120 px of that box under the panel's bottom edge */
   --mark-panel-char: 6px; /* its characters there: one size under the 7 px a box that small draws, so more of them fill it (12 Dec); turn.js reads it as --turn-char */
-  --picture-sm: var(--space-4); /* 16 px: an address picture in a line of text (components.css, 40): who proposed, a recipient in a list, Activity's other party; it takes no badge, the # goes after the address */
-  --picture: var(--space-6); /* 24 px: an address picture in a row of its own: a signer's row (the Safe check, a Safe's signers), the account in the switcher, a recipient in blocks where 32 px has no room */
-  --picture-lg: 2rem; /* 32 px: an address picture beside an address in blocks: a transfer's recipient, on its form and on the screen that signs it, and Receive's address (components.css, 42); no other token is 32 px */
+  --picture-sm: var(--space-4); /* 16 px: an address picture in a line of text (components.css, 40): who proposed, a recipient in a list, Activity's other party, a Safe a site may connect to; it takes no badge, the # goes after the address */
+  --picture: var(--space-6); /* 24 px: an address picture in a row of its own: a signer's row (the Safe check, a Safe's signers, a signature, the signers after a change), the account in the switcher */
+  --picture-lg: 2rem; /* 32 px: an address picture beside an address whole: a transfer's recipient, on its form and on the screen that signs it, Receive's address (components.css, 42) and the person's own Winterlock signer; no other token is 32 px */
   --picture-cue-size: var(--space-3); /* 12 px: the badge's disc of the ground, centred on a 24 or 32 px picture's bottom-right corner; the # in it is the disc less two --picture-cue-gap, times 32 / 36.2: 8 px, the smallest that still reads as a # at 1x */
   --picture-cue-gap: var(--rule-w); /* 1.5 px: the ground between the badge's # and the picture's bands */
   --net-mark: var(--picture-sm); /* 16 px: a network's mark before the short address, in the screen bar and the switcher (components.css, 43): a mark in a line of text, as a small address picture is */

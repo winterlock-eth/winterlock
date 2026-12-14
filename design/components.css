@@ -5973,8 +5973,9 @@ select.input:focus {
    reading). Plain, it is a column of its lines, as a call's summary in a batch's list stays. The
    summary that leads a signing screen adds .tx-summary--lead and stands on dusk, edge to edge
    (.stratum--bleed, 1): its amount (.tx-summary__amount) in the display face at a heading's size,
-   the address in blocks a step larger (the lead size), a name over an address in the display
-   face. Only the lead summary's own parts grow: a summary nested in it stays plain.
+   the address in blocks a step larger (the lead size; beside its picture in Chrome's 320 px side
+   panel the body's size, 40), a name over an address in the display face. Only the lead summary's
+   own parts grow: a summary nested in it stays plain.
    <div class="tx-summary tx-summary--lead stratum stratum--dusk stratum--panel stratum--flush stratum--bleed">
      <p>Send <strong class="tx-summary__amount">0.03 ETH</strong> to</p>
      <p class="addr-blocks">…</p>
@@ -6187,7 +6188,8 @@ select.input:focus {
    by a slanted band at the row's height in its state's colour (drawn by CSS, decoration), then
    the signer's address picture at 24 px (40, .addr-pic, 13 Dec), with the badge where the check
    read that it signs with hash-based keys and for "You", and half the badge's room after it: who it
-   is (.safe-check__who: "You", or its short address, .addr-short, 31) over a state mark (5) whose
+   is (.safe-check__who: "You", or its short address, .addr-short, 31) beside the picture, and under
+   both, across the row (14 Dec, issue #139 of the public repository), a state mark (5) whose
    word is the signer's short line (13 Dec, shorter): "Winterlock signer"; "Key · has signed" for
    a key known to have signed; "No signature seen" for an address with no code and no signature
    found, which may be a key or a Winterlock signer not created on that network yet;
@@ -6317,21 +6319,30 @@ select.input:focus {
   padding-inline-start: calc(var(--space-8) * tan(var(--slant)) / -2);
 }
 
-/* With the signer's picture (40, 13 Dec): between the band and the words, over both lines, and
-   half the badge's room after it, so a row with the badge and one without stay even. */
+/* With the signer's picture (40, 13 Dec): between the band and who it is, on that line, and half
+   the badge's room after it, so a row with the badge and one without stay even. The signer's line
+   runs under both, across the row (14 Dec), so it keeps the picture's room: in Chrome's 320 px side
+   panel 238 px for its words, where beside the picture it had 196 and "Another Safe · keys have
+   signed" (206 px) or "Signer of another make · can't tell" (219 px) took two lines. The row is
+   about 5 px taller, the picture's 24 px over the name's line; the badge reaches 2 px into the
+   line under it, above its capitals. */
 .safe-check__signer:has(> .addr-pic) {
   grid-template-columns: var(--space-4) auto minmax(0, 1fr);
 }
 
 .safe-check__signer > .addr-pic {
-  grid-row: 1 / span 2;
+  grid-row: 1;
   grid-column: 2;
-  align-self: center;
   margin-inline-end: calc(var(--picture-cue-size) / 2);
 }
 
-.safe-check__signer:has(> .addr-pic) > :is(.safe-check__who, .state-mark) {
+.safe-check__signer:has(> .addr-pic) > .safe-check__who {
   grid-column: 3;
+  align-self: center;
+}
+
+.safe-check__signer:has(> .addr-pic) > .state-mark {
+  grid-column: 2 / -1;
 }
 
 .safe-check__signer::before {
@@ -6780,10 +6791,13 @@ a.activity-row:is(:focus-visible, .is-focus) {
    40. Address pictures (extension, 13 Dec; explorations/address-pictures/, C, Strata): a small
    picture beside an address of a person or an account, drawn from the address, so that two
    addresses look different at a glance: a recipient, who proposed a transaction, a Safe's
-   signers, the other party in Activity, the account in the switcher. Never beside a contract's
-   address inside a call's details. A picture is never a check: someone can search for an address
-   whose picture looks like another's, as for the same characters at each end, so the address stays
-   whole and copyable where it is, and the person compares the address itself.
+   signers, the other party in Activity, the account in the switcher; and (14 Dec, issue #139 of
+   the public repository) a transaction's signatures, the Safes a site may connect to, the
+   person's own Winterlock signer where it shows whole for a team to add, and the signers after a
+   change in its review. Never beside a contract's address inside a call's details. A picture is
+   never a check: someone can search for an address whose picture looks like another's, as for the
+   same characters at each end, so the address stays whole and copyable where it is, and the
+   person compares the address itself.
    The picture (.addr-pic, a <span>, decoration: aria-hidden; its <svg class="addr-pic__svg">
    from visuals/addr-pic.js, pictureSvg or picture): three bands, one over the other, each band's
    top edge a ridge in steps, in three of the five picture colours (--picture-1 to --picture-5,
@@ -6791,11 +6805,13 @@ a.activity-row:is(:focus-visible, .is-focus) {
    change it and a look-alike gets an unrelated one. Bands side by side are at least 3:1 apart, so
    a picture holds in grey. Its edges are level or upright, its corners --radius. Three sizes:
      .addr-pic--sm  --picture-sm, 16 px  in a line of text: Waiting's "By", a recipient in a list,
-                                         Activity's other party; never a badge
+                                         Activity's other party, a Safe a site may connect to;
+                                         never a badge
      .addr-pic      --picture, 24 px     in a row of its own: a signer's row (the Safe check, a
-                                         Safe's signers), the account in the switcher
-     .addr-pic--lg  --picture-lg, 32 px  beside an address in blocks (31): a transfer's recipient,
-                                         Receive's address (42)
+                                         Safe's signers, a signature, the signers after a
+                                         change), the account in the switcher
+     .addr-pic--lg  --picture-lg, 32 px  beside an address whole (31): a transfer's recipient,
+                                         Receive's address (42), the person's own signer
    The ring: a picture keeps its square with a rule round it, --rule-w in its ground's field edge
    (--field-edge; on night --rule-field, 4.7:1), as sky (2.34:1) and conifer (1.41:1) sink into
    night. Every picture takes it, so a list stays even; on a dusk band (a signing screen's summary)
@@ -6822,9 +6838,14 @@ a.activity-row:is(:focus-visible, .is-focus) {
    and the badge as drawn (forced-color-adjust: none); the # after an address takes the system's
    text colour and keeps its shape.
    A picture beside an address in blocks: .addr-pic-row, the picture at the address's first line;
-   in a signing screen's lead summary (35) the blocks are a step larger, so where the row is too
-   narrow for them beside 32 px (under 19rem: Chrome's 320 px side panel) the picture is 24 px. A
-   list row (11) led by a picture takes it as its first column.
+   in a signing screen's lead summary (35) the blocks are a step larger, 283 px a line at the lead
+   size, so where the row is too narrow for them beside 32 px and its gap (under 20.5rem: Chrome's
+   320 px side panel, whose row is 296 px) they take the body's size, 243 px, as on Receive (42),
+   and the picture stays 32 px (14 Dec, issue #147: it was 24 px under 19rem, a count that left out
+   the "0x", and the last block ran 19 px past the row). A picture in a line of text stays with its
+   address: .addr-pic-inline holds the 16 px picture, the short address and the # after it on one
+   line, so a line that wraps takes them to the next line together, never the picture alone (14 Dec,
+   #139). A list row (11) led by a picture takes it as its first column.
    Contrast on night (#141929): the ring --rule-field, 4.7:1; the badge's # --state-amber, 8.3:1
    on its disc of night, never on a band (1.2:1 on dusk, 1.86:1 on snow); the # after an address
    --state-amber-text-dark, 12.1:1. The pictures' own colours on night are decoration: --picture-1
@@ -6834,8 +6855,8 @@ a.activity-row:is(:focus-visible, .is-focus) {
    With the badge:
      <span class="addr-pic" aria-hidden="true"><svg class="addr-pic__svg" …>…</svg>
        <span class="addr-pic__cue"><svg viewBox="-3.24 -1.4 36.2 36.2" focusable="false"><path d="…"/></svg></span></span>
-   The # after an address, outside it:
-     By <span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><code class="addr-short" title="0x…">…</code><span class="addr-cue" aria-hidden="true"><svg viewBox="1 2 30 28" focusable="false"><path d="…"/></svg></span><span class="sr-only">, signs with hash-based keys</span>
+   The # after an address, outside it, the three kept on one line:
+     By <span class="addr-pic-inline"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><code class="addr-short" title="0x…">…</code><span class="addr-cue" aria-hidden="true"><svg viewBox="1 2 30 28" focusable="false"><path d="…"/></svg></span><span class="sr-only">, signs with hash-based keys</span></span>
    Beside an address in blocks:
      <div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span><p class="addr-blocks">…</p></div>
    ============================================================================================= */
@@ -6914,8 +6935,14 @@ a.activity-row:is(:focus-visible, .is-focus) {
   -webkit-user-select: none;
 }
 
+/* A picture in a line of text with its short address and the # after it: one line, never the
+   picture at a line's end and its address on the next. */
+.addr-pic-inline {
+  white-space: nowrap;
+}
+
 /* A picture beside an address in blocks, or a name over one: level with its top. The gap is the
-   picture's own margin, so the lead summary's narrow row can make it smaller. */
+   picture's own margin. */
 .addr-pic-row {
   display: flex;
   align-items: flex-start;
@@ -6930,16 +6957,17 @@ a.activity-row:is(:focus-visible, .is-focus) {
   min-width: 0;
 }
 
-/* In the lead summary (35) the blocks are at the lead size, 260 px: beside 32 px and its gap they
-   need 19rem, more than Chrome's 320 px side panel gives, so there the picture is 24 px. */
+/* In the lead summary (35) the blocks are at the lead size, 283 px a line (DM Mono's 0.6 em a
+   character: the first block with its "0x" 68 px, the other four 46 px, four gaps 32 px): beside
+   32 px and its gap they need 327 px, more than Chrome's 320 px side panel gives the row (296 px),
+   so there they take the body's size, 243 px, as on Receive (42). */
 .tx-summary--lead .addr-pic-row:not(.tx-summary .tx-summary *) {
   container-type: inline-size;
 }
 
-@container (width < 19rem) {
-  .tx-summary--lead .addr-pic-row > .addr-pic--lg {
-    --addr-pic: var(--picture);
-    margin-inline-end: var(--space-2);
+@container (width < 20.5rem) {
+  .tx-summary--lead .addr-pic-row .addr-blocks:not(.tx-summary .tx-summary *) {
+    font-size: var(--text-body);
   }
 }
 
