@@ -21,7 +21,7 @@ import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
-import { ERC20_ABI, fmtBalance, tokensOf } from '../lib/safe'
+import { fmtBalance, tokensOf } from '../lib/safe'
 import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, HASH_WORDS, type MenuAction, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, posterFigureClass, useAction } from '../ui'
 import { amountAttrs, posterUnits } from '../lib/amounts'
 import { SafeSettingsView, useSafeSettings } from './guards'
@@ -177,31 +177,17 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const settings = useSafeSettings(props.chain, props.safe, k)
 
   useEffect(() => {
-    if (!offer?.usdc) return
-    let live = true
-    ;(async () => {
-      try {
-        const ctx = await ctxFor(app.env.db, props.chain)
-        const b = await ctx.client.readContract({ address: offer.usdc!, abi: ERC20_ABI, functionName: 'balanceOf', args: [props.safe] })
-        if (live) setUsdc(b)
-      } catch {
-        /* not shown */
-      }
-    })()
-    return () => {
-      live = false
-    }
-  }, [offer, k])
-
-  useEffect(() => {
     if (offer === undefined) return
     let live = true
     ;(async () => {
       try {
         const ctx = await ctxFor(app.env.db, props.chain)
-        // the known tokens include those the chain prices (lib/held-tokens.ts, knownTokensIn)
-        const h = await sortedHoldings(app.env.db, ctx, props.safe, [offer?.usdc])
-        if (live) setHeld(h)
+        // the known tokens include those the chain prices (lib/held-tokens.ts, knownTokensIn); the
+        // relayer's USDC is read in the same call, and shown on its own
+        const h = await sortedHoldings(app.env.db, ctx, props.safe, [], offer?.usdc ?? null)
+        if (!live) return
+        setHeld(h)
+        if (h.usdc !== undefined) setUsdc(h.usdc)
       } catch {
         /* not shown */
       }

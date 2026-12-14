@@ -5,12 +5,29 @@
 // (#195).
 
 import { IDBFactory } from 'fake-indexeddb'
-import { type Address, type PublicClient, createPublicClient, custom, decodeFunctionData, encodeFunctionResult, getAddress, parseEther, parseUnits, toHex } from 'viem'
+import { type Address, type PublicClient, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, multicall3Abi, parseEther, parseUnits, stringToHex, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Ctx, ctxFor } from '../src/lib/chain'
 import { MULTICALL3, chainById } from '../src/lib/chains'
-import { openDb, putSetting } from '../src/lib/db'
-import { REGISTRY_TOKENS_MAX, SEEN_MAX, balancesOf, heldTokens, knownHoldings, knownTokens, knownTokensIn, mergeSeen, noteTokens, sortedHoldings } from '../src/lib/held-tokens'
+import { openDb, putSetting, setting } from '../src/lib/db'
+import {
+  LABELS_MAX,
+  LABEL_SYMBOL_MAX,
+  REGISTRY_TOKENS_MAX,
+  SEEN_MAX,
+  balancesOf,
+  heldTokens,
+  keepLabels,
+  keptLabels,
+  knownHoldings,
+  knownTokens,
+  knownTokensIn,
+  labelsOf,
+  mergeSeen,
+  noteTokens,
+  readLabel,
+  sortedHoldings,
+} from '../src/lib/held-tokens'
 import type { Registry } from '../src/lib/erc7730'
 import { PRICED, symbolOf } from '../src/lib/prices'
 import { tokenLabel } from '../src/lib/balance-changes'
@@ -138,7 +155,7 @@ describe('what the Safe holds of them, read from the chain', () => {
 })
 
 describe('what Home and Send list on a mainnet (#143)', () => {
-  it('a priced token sent from outside, never seen here, with its contract’s symbol and decimals; not one held at 0, nor the relayer’s USDC', async () => {
+  it('a priced token sent from outside, never seen here, with the symbol and decimals PRICED pins, its contract not asked; not one held at 0, nor the relayer’s USDC', async () => {
     const db = await openDb(new IDBFactory())
     const { ctx, asked } = chainOf(1, {
       [A.toLowerCase()]: { symbol: 'TST', decimals: 6, balance: 7n },
@@ -157,9 +174,10 @@ describe('what Home and Send list on a mainnet (#143)', () => {
       { token: ON_1.WBTC, symbol: 'WBTC', decimals: 8, balance: 3n },
     ])
     expect(asked.filter((x) => x.to === ON_1.USDC.toLowerCase())).toEqual([])
-    // the symbol and decimals asked of the token's contract, only where it holds some
+    // the symbol and decimals asked of the token's contract, only where it holds some and the chain
+    // doesn't price it (#195)
     const labelled = new Set(asked.filter((x) => x.fn !== 'balanceOf').map((x) => x.to))
-    expect(labelled).toEqual(new Set([A, ON_1.USDT, ON_1.WBTC].map((t) => t.toLowerCase())))
+    expect(labelled).toEqual(new Set([A.toLowerCase()]))
   })
 
   it('a test network reads no price list’s tokens', async () => {
@@ -258,11 +276,14 @@ describe('one read per network for the balances (#195)', () => {
     const apart = fiveTokens()
     expect(await balancesOf(without(apart.ctx()), SAFE, FIVE)).toEqual(got)
     expect(reads(apart)).toEqual(['eth_getBalance', ...FIVE.map((t) => `eth_call ${t}`)])
-    // what Home lists: the same tokens, in the same order, the labels of those held only
+    // what Home lists: the same tokens, in the same order, the labels of those held only, in a
+    // second call; one by one, two reads for each
     const batched = fiveTokens()
     expect(await heldTokens(batched.ctx(), SAFE, FIVE)).toEqual(HELD)
-    expect(await heldTokens(without(fiveTokens().ctx()), SAFE, FIVE)).toEqual(HELD)
-    expect(reads(batched)).toEqual([`eth_call ${MULTICALL3}`, ...HELD.flatMap((h) => [`eth_call ${h.token}`, `eth_call ${h.token}`])])
+    expect(reads(batched)).toEqual([`eth_call ${MULTICALL3}`, `eth_call ${MULTICALL3}`])
+    const apart2 = fiveTokens()
+    expect(await heldTokens(without(apart2.ctx()), SAFE, FIVE)).toEqual(HELD)
+    expect(reads(apart2)).toEqual(['eth_getBalance', ...FIVE.map((t) => `eth_call ${t}`), ...HELD.flatMap((h) => [`eth_call ${h.token}`, `eth_call ${h.token}`])])
   })
 
   it('one token that fails doesn’t fail the others: it counts as 0 and isn’t listed', async () => {
@@ -332,5 +353,242 @@ describe('one read per network for the balances (#195)', () => {
     w.chain.asked.length = 0
     expect(await balancesOf(ctx, WALLET, [USDC, PLAY_WETH, USDT, FROST])).toEqual({ eth: parseEther('0.3'), tokens: [parseUnits('120', 6), parseEther('0.05'), 0n, 0n] })
     expect(reads(w.chain)).toEqual([`eth_call ${MULTICALL3}`])
+  })
+})
+
+describe('a token’s label read once per browser (#195)', () => {
+  /** An ERC-20 token's reads, with its balance; any other call reverts. */
+  const erc20 =
+    (balance: bigint, symbol: string, decimals: number): CallHandler =>
+    (data) => {
+      const d = decodeFunctionData({ abi: ERC20_ABI, data })
+      const result = ({ balanceOf: balance, symbol, decimals } as Record<string, unknown>)[d.functionName]
+      if (result === undefined) throw revert()
+      return encodeFunctionResult({ abi: ERC20_ABI, functionName: d.functionName, result } as never)
+    }
+  const FIVE = [token(21), token(22), token(23), token(24), token(25)]
+  const HELD = [
+    { token: FIVE[0], symbol: 'ONE', decimals: 18, balance: parseEther('2') },
+    { token: FIVE[2], symbol: 'THREE', decimals: 6, balance: parseUnits('250', 6) },
+    { token: FIVE[4], symbol: 'FIVE', decimals: 8, balance: 3n },
+  ]
+  /** The relayer's USDC, which Home shows on its own. */
+  const RELAYER_USDC = token(26)
+  /** A chain where SAFE holds 1.5 ETH, HELD of FIVE and 10 of the relayer's USDC. */
+  function fiveTokens(o: { chainId?: number } = {}) {
+    const chain = new ChainStandIn(o)
+    chain.setBalance(SAFE, parseEther('1.5'))
+    FIVE.forEach((t, i) => {
+      const h = HELD.find((x) => x.token === t)
+      chain.setContract(t, erc20(h?.balance ?? 0n, h?.symbol ?? `T${i}`, h?.decimals ?? 18))
+    })
+    chain.setContract(RELAYER_USDC, erc20(10_000000n, 'USDC', 6))
+    return chain
+  }
+  /** A browser that has seen SAFE deal with FIVE. */
+  async function browser(chain: ChainStandIn) {
+    const { db } = await freshDb()
+    await noteTokens(db, chain.id, SAFE, FIVE)
+    return db
+  }
+  const reads = (chain: ChainStandIn) => chain.asked.flatMap((a) => (a.method === 'eth_getBalance' ? ['eth_getBalance'] : a.method === 'eth_call' ? [`eth_call ${getAddress(a.params[0].to)}`] : []))
+  const SYMBOL = encodeFunctionData({ abi: ERC20_ABI, functionName: 'symbol' })
+  /** The tokens whose labels each aggregate3 asked, in order. */
+  const labelled = (chain: ChainStandIn) =>
+    chain.asked
+      .filter((a) => a.method === 'eth_call' && getAddress(a.params[0].to) === MULTICALL3)
+      .map((a) => decodeFunctionData({ abi: multicall3Abi, data: a.params[0].data ?? a.params[0].input }))
+      .flatMap((d) => (d.functionName === 'aggregate3' ? [d.args[0].filter((c) => c.callData === SYMBOL).map((c) => getAddress(c.target))] : []))
+      .filter((l) => l.length)
+  const without = (ctx: Ctx): Ctx => ({ ...ctx, chain: { ...ctx.chain, multicall3: undefined } })
+
+  it('a first refresh reads the labels of the tokens held in one call and keeps them; the next reads none; a token newly held, only its own', async () => {
+    const chain = fiveTokens()
+    const db = await browser(chain)
+    const ctx = chain.ctx()
+    const first = await sortedHoldings(db, ctx, SAFE)
+    expect(first.main).toEqual(HELD)
+    expect(reads(chain)).toEqual([`eth_call ${MULTICALL3}`, `eth_call ${MULTICALL3}`])
+    expect(labelled(chain)).toEqual([HELD.map((h) => h.token)])
+    // kept as the contracts gave them, the last read first
+    expect(await setting(db, `tokenLabels:${chain.id}`)).toEqual(HELD.map((h) => ({ token: h.token.toLowerCase(), symbol: h.symbol, decimals: h.decimals })))
+    // a hit: the balances' call alone, the same list
+    chain.asked.length = 0
+    expect((await sortedHoldings(db, ctx, SAFE)).main).toEqual(HELD)
+    expect(reads(chain)).toEqual([`eth_call ${MULTICALL3}`])
+    // a miss: the second token now held, its label alone asked
+    chain.setContract(FIVE[1], erc20(5n, 'TWO', 2))
+    chain.asked.length = 0
+    expect((await sortedHoldings(db, ctx, SAFE)).main.map((h) => h.symbol)).toEqual(['ONE', 'TWO', 'THREE', 'FIVE'])
+    expect(labelled(chain)).toEqual([[FIVE[1]]])
+    expect([...(await keptLabels(db, chain.id)).keys()]).toEqual([FIVE[1], ...HELD.map((h) => h.token)].map((t) => t.toLowerCase()))
+    // another chain's are its own
+    expect((await keptLabels(db, 1)).size).toBe(0)
+  })
+
+  it('one token that fails doesn’t fail the others: one without a symbol listed as “tokens” and kept so; one without decimals neither listed nor kept, asked again', async () => {
+    const chain = fiveTokens()
+    // no symbol(); a symbol that isn't text (bytes32, as some old tokens give it); no decimals()
+    chain.setContract(FIVE[0], (data) => {
+      const d = decodeFunctionData({ abi: ERC20_ABI, data })
+      if (d.functionName === 'symbol') throw revert()
+      return erc20(parseEther('2'), '', 18)(data, undefined, chain)
+    })
+    chain.setContract(FIVE[2], (data) => (decodeFunctionData({ abi: ERC20_ABI, data }).functionName === 'symbol' ? stringToHex('THREE', { size: 32 }) : erc20(parseUnits('250', 6), '', 6)(data, undefined, chain)))
+    chain.setContract(FIVE[4], (data) => {
+      if (decodeFunctionData({ abi: ERC20_ABI, data }).functionName === 'decimals') throw revert()
+      return erc20(3n, 'FIVE', 0)(data, undefined, chain)
+    })
+    const db = await browser(chain)
+    const want = [
+      { token: FIVE[0], symbol: 'tokens', decimals: 18, balance: parseEther('2') },
+      { token: FIVE[2], symbol: 'tokens', decimals: 6, balance: parseUnits('250', 6) },
+    ]
+    expect((await sortedHoldings(db, chain.ctx(), SAFE)).main).toEqual(want)
+    expect(reads(chain)).toEqual([`eth_call ${MULTICALL3}`, `eth_call ${MULTICALL3}`])
+    expect(await setting(db, `tokenLabels:${chain.id}`)).toEqual([
+      { token: FIVE[0].toLowerCase(), decimals: 18 },
+      { token: FIVE[2].toLowerCase(), decimals: 6 },
+    ])
+    chain.asked.length = 0
+    expect((await sortedHoldings(db, chain.ctx(), SAFE)).main).toEqual(want)
+    expect(labelled(chain)).toEqual([[FIVE[4]]])
+  })
+
+  it('one by one where the chain has no Multicall3, or the call fails: the same list; kept only where both answered', async () => {
+    const chain = fiveTokens()
+    const db = await browser(chain)
+    // THREE's symbol fails at the endpoint: listed as "tokens" this time, not kept, read again next time
+    const back = chain.fail('eth_call', 'down', (p) => getAddress(p[0].to) === FIVE[2] && p[0].data === SYMBOL)
+    const first = await sortedHoldings(db, without(chain.ctx()), SAFE)
+    expect(first.main.map((h) => h.symbol)).toEqual(['ONE', 'tokens', 'FIVE'])
+    expect(reads(chain).filter((r) => r === `eth_call ${MULTICALL3}`)).toEqual([])
+    expect([...(await keptLabels(db, chain.id)).keys()]).toEqual([FIVE[0], FIVE[4]].map((t) => t.toLowerCase()))
+    back()
+    // the batch fails at the RPC: one by one again, THREE's label alone
+    const off = chain.fail('eth_call', 'too much', (p) => getAddress(p[0].to) === MULTICALL3)
+    chain.asked.length = 0
+    expect((await sortedHoldings(db, chain.ctx(), SAFE)).main).toEqual(HELD)
+    expect(reads(chain).filter((r) => r === `eth_call ${FIVE[0]}` || r === `eth_call ${FIVE[4]}`)).toEqual([`eth_call ${FIVE[0]}`, `eth_call ${FIVE[4]}`])
+    expect(reads(chain).filter((r) => r === `eth_call ${FIVE[2]}`)).toHaveLength(3)
+    off()
+    chain.asked.length = 0
+    expect((await sortedHoldings(db, chain.ctx(), SAFE)).main).toEqual(HELD)
+    expect(reads(chain)).toEqual([`eth_call ${MULTICALL3}`])
+  })
+
+  it(`keeps at most ${LABELS_MAX} a chain, the last read first, each once; not a token without decimals, nor a symbol over ${LABEL_SYMBOL_MAX} characters`, async () => {
+    const { db } = await freshDb()
+    const many = Array.from({ length: LABELS_MAX + 5 }, (_, i) => ({ token: token(1000 + i), label: { symbol: `T${i}`, decimals: 18 } }))
+    await keepLabels(db, 1, many)
+    let kept = [...(await keptLabels(db, 1)).keys()]
+    expect(kept).toHaveLength(LABELS_MAX)
+    expect(kept[0]).toBe(token(1000).toLowerCase())
+    expect(kept).not.toContain(token(1000 + LABELS_MAX).toLowerCase())
+    // a token read again comes first, once; the oldest goes
+    await keepLabels(db, 1, [{ token: token(1100), label: { symbol: 'T100', decimals: 18 } }, { token: token(5000), label: { symbol: 'NEW', decimals: 6 } }])
+    kept = [...(await keptLabels(db, 1)).keys()]
+    expect(kept).toHaveLength(LABELS_MAX)
+    expect(kept.slice(0, 3)).toEqual([token(1100), token(5000), token(1000)].map((t) => t.toLowerCase()))
+    expect(kept.filter((t) => t === token(1100).toLowerCase())).toHaveLength(1)
+    // not kept: no decimals, or a symbol too long to be shown and kept
+    await keepLabels(db, 1, [
+      { token: token(6000), label: { symbol: 'NFT' } },
+      { token: token(6001), label: { symbol: 'x'.repeat(LABEL_SYMBOL_MAX + 1), decimals: 18 } },
+      { token: token(6002), label: { symbol: 'x'.repeat(LABEL_SYMBOL_MAX), decimals: 18 } },
+    ])
+    const after = await keptLabels(db, 1)
+    expect(after.has(token(6000).toLowerCase())).toBe(false)
+    expect(after.has(token(6001).toLowerCase())).toBe(false)
+    expect(after.get(token(6002).toLowerCase())).toEqual({ symbol: 'x'.repeat(LABEL_SYMBOL_MAX), decimals: 18 })
+  })
+
+  it('symbolOf’s rule holds through the cache: what is kept is the contract’s answer, what is shown decided where it is shown', async () => {
+    /** Arbitrum One's priced tokens (lib/prices.ts), by symbol. */
+    const ON_42161 = Object.fromEntries(PRICED[42161].flatMap((t) => (t.token ? [[t.symbol, t.token]] : []))) as Record<'USDT', Address>
+    const EVIL = token(31)
+    const LONG = token(32)
+    const chain = fiveTokens({ chainId: 42161 })
+    chain.setContract(ON_42161.USDT, erc20(25_000000n, 'USD₮0', 6))
+    chain.setContract(FIVE[1], erc20(7n, 'USD₮0', 6))
+    chain.setContract(EVIL, erc20(1n, '‮evil', 18))
+    chain.setContract(LONG, erc20(2n, 'Visit claim-now.xyz', 18))
+    const { db } = await freshDb()
+    await noteTokens(db, 42161, SAFE, [ON_42161.USDT, FIVE[1], EVIL, LONG])
+    const want = [
+      // a priced token: PRICED's symbol and decimals, its contract not asked
+      { token: ON_42161.USDT, symbol: 'USDT', decimals: 6, balance: 25_000000n },
+      // a token the chain doesn't price keeps the guard: a symbol that isn't plain text isn't shown
+      { token: FIVE[1], symbol: 'tokens', decimals: 6, balance: 7n, own: 'USD₮0' },
+      { token: EVIL, symbol: 'tokens', decimals: 18, balance: 1n, own: '‮evil' },
+      { token: LONG, symbol: 'tokens', decimals: 18, balance: 2n, own: 'Visit claim-now.xyz' },
+    ]
+    const all = (s: Awaited<ReturnType<typeof sortedHoldings>>) => [...s.main, ...s.other]
+    const order = (l: { token: Address }[]) => [...l].sort((a, b) => a.token.localeCompare(b.token))
+    const first = await sortedHoldings(db, chain.ctx(), SAFE)
+    expect(order(all(first))).toEqual(order(want))
+    expect(labelled(chain).flat()).not.toContain(ON_42161.USDT)
+    const kept = await keptLabels(db, 42161)
+    expect(kept.get(EVIL.toLowerCase())).toEqual({ symbol: '‮evil', decimals: 18 })
+    expect(kept.get(FIVE[1].toLowerCase())).toEqual({ symbol: 'USD₮0', decimals: 6 })
+    expect(kept.has(ON_42161.USDT.toLowerCase())).toBe(false)
+    // from the cache: the same, under the same folds
+    chain.asked.length = 0
+    const again = await sortedHoldings(db, chain.ctx(), SAFE)
+    expect(labelled(chain)).toEqual([])
+    expect(again.main).toEqual(first.main)
+    expect(again.other).toEqual(first.other)
+    expect(first.other.map((h) => h.token)).toEqual(expect.arrayContaining([EVIL, LONG]))
+    // the token's page reads it whole, as before: the same label
+    expect(await readLabel(chain.ctx(), EVIL)).toEqual({ symbol: undefined, decimals: 18, own: '‮evil' })
+    expect(await labelsOf(db, chain.ctx(), [EVIL, ON_42161.USDT, token(99)])).toEqual([{ symbol: '‮evil', decimals: 18 }, { decimals: 6 }, {}])
+  })
+
+  it('Home’s refresh, for an account with 5 known tokens, 3 held, and the relayer’s USDC: 8 reads before, 2 on a first visit, then 1', async () => {
+    const chain = fiveTokens()
+    stubNetwork(chain)
+    const db = await browser(chain)
+    await putSetting(db, `rpc:${chain.id}`, chain.rpcUrl)
+    const ctx = await ctxFor(db, chain.id)
+    // before: the relayer's USDC on its own, the balances' call, and each held token's symbol and decimals
+    chain.asked.length = 0
+    await ctx.client.readContract({ address: RELAYER_USDC, abi: ERC20_ABI, functionName: 'balanceOf', args: [SAFE] })
+    await balancesOf(ctx, SAFE, FIVE)
+    for (const h of HELD) await readLabel(ctx, h.token)
+    expect(reads(chain)).toHaveLength(8)
+    // a first visit: the balances, the USDC's with them, then the 3 labels in one call
+    chain.asked.length = 0
+    const first = await sortedHoldings(db, ctx, SAFE, [], RELAYER_USDC)
+    expect(first.main).toEqual(HELD)
+    expect(first.usdc).toBe(10_000000n)
+    expect(reads(chain)).toEqual([`eth_call ${MULTICALL3}`, `eth_call ${MULTICALL3}`])
+    // later refreshes: the balances alone
+    for (let i = 0; i < 2; i++) {
+      chain.asked.length = 0
+      const s = await sortedHoldings(db, ctx, SAFE, [], RELAYER_USDC)
+      expect(s.main).toEqual(HELD)
+      expect(s.usdc).toBe(10_000000n)
+      expect(reads(chain)).toEqual([`eth_call ${MULTICALL3}`])
+    }
+    // the relayer's USDC isn't listed, also where the Safe has dealt with it
+    await noteTokens(db, chain.id, SAFE, [RELAYER_USDC])
+    expect((await sortedHoldings(db, ctx, SAFE, [], RELAYER_USDC)).main).toEqual(HELD)
+  })
+
+  it('on a mainnet, where the 5 tokens it knows are all priced: 1 read, on a first visit too', async () => {
+    const ON = Object.fromEntries(PRICED[1].flatMap((t) => (t.token ? [[t.symbol, t.token]] : []))) as Record<'USDT' | 'USDC' | 'WETH' | 'DAI' | 'WBTC', Address>
+    const chain = new ChainStandIn({ chainId: 1 })
+    chain.setContract(ON.USDT, erc20(25_000000n, 'USDT', 6))
+    chain.setContract(ON.WETH, erc20(parseEther('1'), 'WETH', 18))
+    chain.setContract(ON.WBTC, erc20(3n, 'WBTC', 8))
+    const { db } = await freshDb()
+    const s = await sortedHoldings(db, chain.ctx(), SAFE, [], ON.USDC)
+    expect(s.main).toEqual([
+      { token: ON.WETH, symbol: 'WETH', decimals: 18, balance: parseEther('1') },
+      { token: ON.USDT, symbol: 'USDT', decimals: 6, balance: 25_000000n },
+      { token: ON.WBTC, symbol: 'WBTC', decimals: 8, balance: 3n },
+    ])
+    expect(s.usdc).toBe(0n)
+    expect(reads(chain)).toEqual([`eth_call ${MULTICALL3}`])
   })
 })

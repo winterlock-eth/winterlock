@@ -6,14 +6,19 @@
 // lib/balance-changes.ts); those its ERC-7730 registry describes as tokens (lib/erc7730.ts); and
 // those the chain prices (lib/prices.ts, PRICED: on a mainnet USDT, USDC, WETH, DAI and WBTC). No
 // other service is asked: a token none of these names isn't listed. The Safe's balance of each, and
-// its ETH, are read in one call where the chain has Multicall3 (balancesOf); only a token it holds
-// some of is asked for its symbol and decimals. Home lists what
+// its ETH, are read in one call where the chain has Multicall3 (balancesOf). Only a token it holds
+// some of needs its symbol and decimals (labelsOf): a token the chain prices has PRICED's, which pins
+// them, and is never asked; another is asked once per browser, in one call per network for all
+// those not kept yet, and its contract's answers kept as given (tokenLabels): what each screen shows
+// is decided where it is shown (lib/prices.ts, symbolOf). Home lists what
 // sortedHoldings reads, the tokens hidden and those that look like spam under folds of their own
 // (lib/hidden-tokens.ts, #171); Send offers Home's list (knownHoldings), so the two offer the same
 // tokens.
 //
 // Kept in the settings store:
 //   seenTokens:<chain>:<safe in lower case>   the tokens' addresses, the last seen first
+//   tokenLabels:<chain>                       each token's symbol and decimals as its contract gave
+//                                             them, at most LABELS_MAX, the last read first
 
 import { type Address, decodeFunctionResult, encodeFunctionData, getAddress, isAddress, multicall3Abi } from 'viem'
 import type { Ctx } from './chain'
@@ -63,16 +68,130 @@ export interface Held {
   own?: string
 }
 
-/** A token's symbol and decimals, each if it answers them, the symbol as every screen shows it
- * (lib/balance-changes.ts, tokenLabel: the same two reads), and `own`, the symbol its contract gave
- * where it isn't shown, not being plain text (lib/prices.ts, symbolOf). */
-export async function readLabel(ctx: Ctx, token: Address): Promise<{ symbol?: string; decimals?: number; own?: string }> {
-  const [own, decimals] = await Promise.all([
+/** A token's symbol and decimals as its contract gives them, each where it answers: the symbol as
+ * given, any text (what a screen shows of it is decided there, lib/prices.ts, symbolOf). */
+export interface RawLabel {
+  symbol?: string
+  decimals?: number
+}
+
+/** A token's label as every screen shows it, from what its contract gave (`raw`): the symbol by
+ * symbolOf's rule, and `own`, the symbol it gave where that isn't shown, not being plain text. */
+export function shownLabel(chain: number, token: Address, raw: RawLabel): { symbol?: string; decimals?: number; own?: string } {
+  const symbol = symbolOf(chain, token, raw.symbol)
+  return { symbol, decimals: raw.decimals, ...(symbol === undefined && raw.symbol !== undefined ? { own: raw.symbol } : {}) }
+}
+
+/** A token's symbol and decimals read from its contract, a read for each. */
+async function readOne(ctx: Ctx, token: Address): Promise<RawLabel> {
+  const [symbol, decimals] = await Promise.all([
     ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }).catch(() => undefined),
     ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }).catch(() => undefined),
   ])
-  const symbol = symbolOf(ctx.chain.id, token, own)
-  return { symbol, decimals: decimals === undefined ? undefined : Number(decimals), ...(symbol === undefined && typeof own === 'string' ? { own } : {}) }
+  return { ...(typeof symbol === 'string' ? { symbol } : {}), ...(decimals !== undefined ? { decimals: Number(decimals) } : {}) }
+}
+
+/** A token's symbol and decimals, each if it answers them, the symbol as every screen shows it
+ * (lib/balance-changes.ts, tokenLabel: the same two reads), and `own`, the symbol its contract gave
+ * where it isn't shown, not being plain text (shownLabel). */
+export async function readLabel(ctx: Ctx, token: Address): Promise<{ symbol?: string; decimals?: number; own?: string }> {
+  return shownLabel(ctx.chain.id, token, await readOne(ctx, token))
+}
+
+/** The symbol and decimals of each of `tokens`, read from their contracts, in their order: in one
+ * call where the chain has Multicall3, its aggregate3 with each token's symbol() and decimals(), each
+ * allowed to fail on its own (`batched`: then each answer is the token's own); where the chain
+ * hasn't, or that call fails, two reads for each. */
+export async function readLabels(ctx: Ctx, tokens: Address[]): Promise<{ labels: RawLabel[]; batched: boolean }> {
+  if (!tokens.length) return { labels: [], batched: true }
+  if (ctx.chain.multicall3) {
+    try {
+      const symbol = encodeFunctionData({ abi: ERC20_ABI, functionName: 'symbol' })
+      const decimals = encodeFunctionData({ abi: ERC20_ABI, functionName: 'decimals' })
+      const out = await ctx.client.readContract({
+        address: MULTICALL3,
+        abi: multicall3Abi,
+        functionName: 'aggregate3',
+        args: [tokens.flatMap((target) => [{ target, allowFailure: true, callData: symbol }, { target, allowFailure: true, callData: decimals }])],
+      })
+      if (out.length !== tokens.length * 2) throw new Error('aggregate3 gave another number of results')
+      // a call that failed, or gave no answer of the type (an address without code answers nothing), gives none
+      const read = <T>(r: { success: boolean; returnData: `0x${string}` }, decode: (data: `0x${string}`) => T): T | undefined => {
+        try {
+          return r.success ? decode(r.returnData) : undefined
+        } catch {
+          return undefined
+        }
+      }
+      const labels = tokens.map((_, i): RawLabel => {
+        const s = read(out[2 * i], (data) => decodeFunctionResult({ abi: ERC20_ABI, functionName: 'symbol', data }))
+        const d = read(out[2 * i + 1], (data) => decodeFunctionResult({ abi: ERC20_ABI, functionName: 'decimals', data }))
+        return { ...(s !== undefined ? { symbol: s } : {}), ...(d !== undefined ? { decimals: Number(d) } : {}) }
+      })
+      return { labels, batched: true }
+    } catch {
+      /* read one by one */
+    }
+  }
+  return { labels: await Promise.all(tokens.map((t) => readOne(ctx, t))), batched: false }
+}
+
+/** How many tokens' labels a chain keeps in this browser: the last read. */
+export const LABELS_MAX = 200
+/** A symbol longer than this isn't kept, its token read again each time: no symbol shown is over 16
+ * characters (symbolOf), a spam token's sentence fits, and what is kept stays small. */
+export const LABEL_SYMBOL_MAX = 256
+
+const labelsKey = (chain: number) => `tokenLabels:${chain}`
+
+/** A label kept: the token's address in lower case, its symbol as its contract gave it (none where
+ * it gave none) and its decimals. */
+interface KeptLabel {
+  token: string
+  symbol?: string
+  decimals: number
+}
+
+/** The labels this browser keeps for `chain`, by address in lower case; none where they can't be read. */
+export async function keptLabels(db: IDBDatabase, chain: number): Promise<Map<string, RawLabel>> {
+  const kept = (await setting<KeptLabel[]>(db, labelsKey(chain)).catch(() => undefined)) ?? []
+  return new Map(kept.map((k) => [k.token, { ...(k.symbol !== undefined ? { symbol: k.symbol } : {}), decimals: k.decimals }]))
+}
+
+/** Keeps the labels `read` on `chain`, the last read first, each token once, at most `max`: only those
+ * with decimals (an ERC-20 token's), and a symbol of at most LABEL_SYMBOL_MAX characters or none. */
+export async function keepLabels(db: IDBDatabase, chain: number, read: { token: Address; label: RawLabel }[], max = LABELS_MAX): Promise<void> {
+  const add: KeptLabel[] = read.flatMap(({ token, label: l }) =>
+    l.decimals !== undefined && (l.symbol === undefined || l.symbol.length <= LABEL_SYMBOL_MAX) ? [{ token: token.toLowerCase(), ...(l.symbol !== undefined ? { symbol: l.symbol } : {}), decimals: l.decimals }] : [],
+  )
+  if (!add.length) return
+  const before = (await setting<KeptLabel[]>(db, labelsKey(chain))) ?? []
+  const out: KeptLabel[] = []
+  for (const k of [...add, ...before]) if (!out.some((o) => o.token === k.token)) out.push(k)
+  await putSetting(db, labelsKey(chain), out.slice(0, max))
+}
+
+/** The symbol and decimals of each of `tokens` on ctx's chain, in their order, as their contracts
+ * give them: a token the chain prices has PRICED's decimals, pinned there, and no symbol of its own
+ * (symbolOf shows PRICED's), without a read; another, the label this browser keeps (`db`; null:
+ * none kept); the rest read in one call (readLabels) and kept: what a token answered in that call,
+ * where it gave decimals; read one by one, only where it gave both, as a symbol that failed then
+ * may only have been the endpoint's. */
+export async function labelsOf(db: IDBDatabase | null, ctx: Ctx, tokens: Address[]): Promise<RawLabel[]> {
+  const chain = ctx.chain.id
+  const priced = new Map(pricedTokens(chain).flatMap((p) => (p.token ? [[p.token.toLowerCase(), { decimals: p.decimals }]] : [])))
+  const kept = db ? await keptLabels(db, chain) : new Map<string, RawLabel>()
+  const known = (t: Address) => priced.get(t.toLowerCase()) ?? kept.get(t.toLowerCase())
+  const asked = [...new Set(tokens.filter((t) => !known(t)).map((t) => getAddress(t)))]
+  const { labels, batched } = await readLabels(ctx, asked)
+  const read = new Map(asked.map((t, i) => [t.toLowerCase(), labels[i]]))
+  if (db)
+    await keepLabels(
+      db,
+      chain,
+      asked.map((token, i) => ({ token, label: labels[i] })).filter(({ label }) => batched || label.symbol !== undefined),
+    ).catch(() => {})
+  return tokens.map((t) => known(t) ?? read.get(t.toLowerCase()) ?? {})
 }
 
 /** What `account` holds now: its ETH (null where it couldn't be read) and its balance of each of
@@ -118,25 +237,31 @@ export async function balancesOf(ctx: Ctx, account: Address, tokens: Address[]):
 
 /** What `safe` holds of each of `tokens`, read now: only the tokens it holds some of, that answer
  * as ERC-20 tokens, in the order given. `skip`: tokens shown elsewhere already (the relayer's USDC).
- * Only a token it holds some of is asked for its symbol and decimals. */
+ * Only a token it holds some of needs its symbol and decimals (labelsOf, none kept: read each time). */
 export async function heldTokens(ctx: Ctx, safe: Address, tokens: Address[], skip: (Address | null | undefined)[] = []): Promise<Held[]> {
-  return (await holdings(ctx, safe, tokens, skip)).held
+  return (await holdings(null, ctx, safe, tokens, skip, null)).held
 }
 
-/** heldTokens, and the Safe's ETH, read in the same call (balancesOf). */
-async function holdings(ctx: Ctx, safe: Address, tokens: Address[], skip: (Address | null | undefined)[]): Promise<{ eth: bigint | null; held: Held[] }> {
-  const asked = tokens.filter((t) => !skip.some((s) => s && s.toLowerCase() === t.toLowerCase()))
-  const { eth, tokens: balances } = await balancesOf(ctx, safe, asked)
-  const out = await Promise.all(
-    asked.map(async (token, i): Promise<Held | null> => {
-      const balance = balances[i]
-      if (!(balance > 0n)) return null
-      const info = await readLabel(ctx, token)
-      // the token's symbol as every screen shows it (readLabel); no decimals: not an ERC-20 token
-      return info.decimals !== undefined ? { token, symbol: info.symbol ?? 'tokens', decimals: info.decimals, balance, ...(info.own !== undefined ? { own: info.own } : {}) } : null
-    }),
-  )
-  return { eth, held: out.filter((h): h is Held => h !== null) }
+/** heldTokens, the labels kept in `db` (labelsOf), and the Safe's ETH and its balance of `usdc`, a
+ * token shown on its own and not listed, read in the same call (balancesOf). */
+async function holdings(
+  db: IDBDatabase | null,
+  ctx: Ctx,
+  safe: Address,
+  tokens: Address[],
+  skip: (Address | null | undefined)[],
+  usdc: Address | null,
+): Promise<{ eth: bigint | null; held: Held[]; usdc?: bigint }> {
+  const asked = tokens.filter((t) => ![...skip, usdc].some((s) => s && s.toLowerCase() === t.toLowerCase()))
+  const { eth, tokens: balances } = await balancesOf(ctx, safe, usdc ? [...asked, usdc] : asked)
+  const some = asked.flatMap((token, i) => (balances[i] > 0n ? [{ token, balance: balances[i] }] : []))
+  const labels = await labelsOf(db, ctx, some.map((h) => h.token))
+  const held = some.flatMap(({ token, balance }, i): Held[] => {
+    const info = shownLabel(ctx.chain.id, token, labels[i])
+    // the token's symbol as every screen shows it (shownLabel); no decimals: not an ERC-20 token
+    return info.decimals !== undefined ? [{ token, symbol: info.symbol ?? 'tokens', decimals: info.decimals, balance, ...(info.own !== undefined ? { own: info.own } : {}) }] : []
+  })
+  return { eth, held, ...(usdc ? { usdc: balances[asked.length] } : {}) }
 }
 
 /** How many of the registry's tokens on a chain are read. Each is a balanceOf whenever a wallet's
@@ -162,16 +287,18 @@ export async function knownTokens(chain: number): Promise<Address[]> {
 /** What `safe` is known to hold, by where Home lists it (lib/hidden-tokens.ts), and the member's
  * choice of tokens to hide and show; `eth`, its ETH, read in the same call as the tokens (null
  * where it couldn't be read; Home shows the ETH it reads with the Safe's state, lib/admin-flows.ts,
- * adminSafeView). */
-export type Sorted = Record<Place, Held[]> & { choice: TokenChoice; eth?: bigint | null }
+ * adminSafeView); `usdc`, its balance of the relayer's USDC where it was asked (0 where it couldn't
+ * be read). */
+export type Sorted = Record<Place, Held[]> & { choice: TokenChoice; eth?: bigint | null; usdc?: bigint }
 
 /** The tokens `safe` is known to hold now, those seen here first, then those the app knows on the
  * chain (knownTokens), read from the chain, by where Home lists them: in its list, hidden, or
- * under "Other tokens" (lib/hidden-tokens.ts, sortHeld). */
-export async function sortedHoldings(db: IDBDatabase, ctx: Ctx, safe: Address, skip: (Address | null | undefined)[] = []): Promise<Sorted> {
+ * under "Other tokens" (lib/hidden-tokens.ts, sortHeld). `usdc`: the relayer's USDC, which Home
+ * shows on its own, not listed, its balance read in the same call. */
+export async function sortedHoldings(db: IDBDatabase, ctx: Ctx, safe: Address, skip: (Address | null | undefined)[] = [], usdc: Address | null = null): Promise<Sorted> {
   const [seen, known, choice] = await Promise.all([seenTokens(db, ctx.chain.id, safe), knownTokens(ctx.chain.id), tokenChoice(db, ctx.chain.id, safe)])
-  const { eth, held } = await holdings(ctx, safe, mergeSeen(known, seen, Infinity), skip)
-  return { ...sortHeld(ctx.chain.id, held, known, choice), choice, eth }
+  const { eth, held, ...rest } = await holdings(db, ctx, safe, mergeSeen(known, seen, Infinity), skip, usdc)
+  return { ...sortHeld(ctx.chain.id, held, known, choice), choice, eth, ...rest }
 }
 
 /** The tokens in Home's list (sortedHoldings), as Send offers them: none hidden, none that looks
