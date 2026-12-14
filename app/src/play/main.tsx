@@ -134,9 +134,17 @@ type NoteOn = { key: string; label: ComponentChildren; title?: string }
 function NotesPad(props: { on: NoteOn | null; hint: string; frame: { current: HTMLIFrameElement | null }; onNotes: (n: Notes) => void; children?: ComponentChildren }) {
   const [notes, setNotes] = useState<Notes | null>(null)
   const [status, setStatus] = useState('')
+  // the saved notes couldn't be read: no box, as a save from an empty one would write over them all
+  const [unread, setUnread] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>()
   useEffect(() => {
-    fetch('/__play-notes').then((r) => r.json()).then((saved: Notes) => { const n = byState(saved); setNotes(n); props.onNotes(n) }).catch(() => setNotes({}))
+    fetch('/__play-notes')
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        return r.json()
+      })
+      .then((saved: Notes) => { const n = byState(saved); setNotes(n); props.onNotes(n) })
+      .catch(() => setUnread(true))
   }, [])
   async function save(n: Notes) {
     const r = await fetch('/__play-notes', { method: 'POST', body: JSON.stringify({ notes: n, md: notesMd(n) }) })
@@ -154,6 +162,13 @@ function NotesPad(props: { on: NoteOn | null; hint: string; frame: { current: HT
     clearTimeout(timer.current)
     timer.current = setTimeout(() => save(next).catch(() => setStatus('Not saved: is the play server running?')), 800)
   }
+  if (unread)
+    return (
+      <div class="notes">
+        {props.children}
+        <p>The saved notes couldn’t be read, so writing is off here: a save now would write over them. Check that the play server runs, then reload the page.</p>
+      </div>
+    )
   if (!notes) return null
   return (
     <div class="notes">
