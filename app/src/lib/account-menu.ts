@@ -9,6 +9,7 @@ import { type NetMark, chainById, netMarkOf } from './chains'
 import type { Chosen } from './current'
 import { bookName } from './recipients'
 import { isSoloSafe } from './solo'
+import { accountName } from './wallet-view'
 
 /** The switcher's words, in one place for the wording read. */
 export const TEXTS = {
@@ -75,7 +76,7 @@ export interface Lines {
 export function accountLines(s: { chain: number; safe: Address; name?: string }, owner: Address): Lines {
   const network = chainById(s.chain).name
   return {
-    name: s.name || (isSoloSafe(s.safe, owner) ? TEXTS.wallet : TEXTS.team),
+    name: accountName(isSoloSafe(s.safe, owner), s.name),
     mark: netMarkOf(s.chain),
     said: `${network} · `,
     tip: network,

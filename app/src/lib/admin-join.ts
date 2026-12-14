@@ -73,12 +73,22 @@ export async function chainsInUse(db: IDBDatabase): Promise<Set<number>> {
 /** The writes of the list, one after another: each reads the list the one before it wrote, so two
  * changes at once (a Safe joined while another is renamed or chosen) both stay. */
 let writes: Promise<unknown> = Promise.resolve()
+const watchers = new Set<() => void>()
+
+/** Calls `f` after each change to the list (a Safe added, renamed, hidden or chosen), so a screen
+ * already open shows a new name at once (#145); returns the way to stop. */
+export function watchSafes(f: () => void): () => void {
+  watchers.add(f)
+  return () => watchers.delete(f)
+}
 
 /** Changes the list (`edit` gives the new one, or null for no write), after the writes before it. */
 function editSafes(db: IDBDatabase, edit: (list: JoinedSafe[]) => JoinedSafe[] | null): Promise<void> {
   const run = writes.then(async () => {
     const next = edit(await savedSafes(db))
-    if (next) await putSetting(db, 'adminSafes', next)
+    if (!next) return
+    await putSetting(db, 'adminSafes', next)
+    for (const f of watchers) f()
   })
   writes = run.catch(() => {})
   return run

@@ -14,7 +14,7 @@ import type { ComponentChildren } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
-import { type JoinedSafe, addOwnSafe, joinedSafes } from '../lib/admin-join'
+import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/admin-join'
 import { type Lines, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../lib/account-menu'
 import { ctxFor } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
@@ -53,6 +53,25 @@ export function Who(props: { lines: Lines; address: Address; title: string; addr
       </span>
     </>
   )
+}
+
+/** The names the member gave their Safes here (Rename), kept current: a rename shows at once on the
+ * screens already open (#145). Gives a Safe's name by chain and address, or undefined: none given,
+ * or the list not read yet. */
+export function useSafeNames(): (chain: number, safe: string) => string | undefined {
+  const app = useApp()
+  const [list, setList] = useState<JoinedSafe[]>([])
+  useEffect(() => {
+    let live = true
+    const read = () => joinedSafes(app.env.db).then((l) => live && setList(l), () => {})
+    void read()
+    const stop = watchSafes(read)
+    return () => {
+      live = false
+      stop()
+    }
+  }, [])
+  return (chain, safe) => list.find((s) => s.chain === chain && s.safe.toLowerCase() === safe.toLowerCase())?.name
 }
 
 export function SafeSwitch() {

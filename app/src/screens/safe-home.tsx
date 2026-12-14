@@ -31,6 +31,7 @@ import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSaf
 import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, L2Short, NoSafeApp } from './l2'
 import { useKeyHolder } from './replace-cancel'
+import { useSafeNames } from './switcher'
 
 /** The sentences this file adds or changes (#69, #70, #75, #88), in one place for the wording read. */
 const TEXTS = {
@@ -107,6 +108,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   useEffect(() => {
     chooseSafe(app.env.db, props.chain, props.safe).catch(() => {})
   }, [])
+  // the name the member gave it in the switcher, in its title and address label (#145)
+  const name = useSafeNames()(props.chain, props.safe)
   const [aview, setAview] = useState<AdminSafeView | null>(null)
   const [items, setItems] = useState<QueueItem[] | null>(null)
   // #88: the entries this browser hides (lib/queue-hidden.ts), and whether they are shown for now
@@ -302,7 +305,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const detailsId = plain ? 'wallet-details' : 'safe-details'
   const details = (
     <>
-      <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe), c.name, wallet)} value={props.safe} testid="safe-address" full />
+      <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe, name), c.name, wallet)} value={props.safe} testid="safe-address" full />
       {stateLine}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} part="default" />}
       {plain && <L2Long chain={c} whose="wallet" />}
@@ -426,7 +429,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // tokens, then only what waits and what needs doing; its rows in the bar's menu, its address,
   // threshold and modules on its Details screen
   return (
-    <Screen title={safeName(wallet, props.safe)} testid="safe" switcher menu={menu}>
+    <Screen title={safeName(wallet, props.safe, name)} testid="safe" switcher menu={menu}>
       <section class="poster" aria-label="Balance">
         {aview && quotes !== undefined && (!quotes || heldRead) ? (
           total ? (

@@ -23,6 +23,7 @@ import { type ChainOffer, chainOffer, relayerUrl } from '../lib/relayer'
 import { chainTrouble, plainErrors } from '../lib/rpc-errors'
 import { allDefault } from '../lib/safe-settings'
 import { isSoloSafe } from '../lib/solo'
+import { accountName } from '../lib/wallet-view'
 import { fmtBalance } from '../lib/safe'
 import { AddrPic, ErrorLine, Explorer, HASH_WORDS, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { useAdminDevice } from './admin'
@@ -31,6 +32,7 @@ import { ChainPicker, NoSafeApp } from './l2'
 import { OwnerAddress, setupSteps } from './setup'
 import { SafeCheck, checkWords } from './safe-check'
 import type { SafeSigners } from '../lib/safe-check'
+import { useSafeNames } from './switcher'
 
 const POLL_MS = { listed: 15_000, setup: 5_000 }
 
@@ -91,8 +93,8 @@ const TEXTS = {
     safe: { join: 'Join a Safe', joining: 'Joining the Safe', joined: 'Safe joined' },
     wallet: { join: 'Keys for your wallet', joining: 'Making keys for your wallet', joined: 'Your wallet’s keys are made' },
   },
-  /** the Safe named, at the top once read (join-target) */
-  safeName: 'Safe',
+  /** the Safe named, at the top once read (join-target): the member's own wallet; a team's Safe by
+   * the name the member gave it, else "Safe" (lib/wallet-view.ts, accountName, #145) */
   walletName: 'Your wallet',
   /** the fold over the address field once a Safe is read (join-another): for a team's Safe, before
    * and after the join; for the member's own wallet, both */
@@ -143,6 +145,7 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
   const { chain } = props
   const [draft, setDraft] = useState(props.safe ?? '')
   const [safe, setSafe] = useState<Address | null>(props.safe && isAddress(props.safe) ? getAddress(props.safe) : null)
+  const names = useSafeNames()
   const [state, setState] = useState<JoinState | null>(null)
   const [readError, setReadError] = useState<string | null>(null)
   const [relayer, setRelayer] = useState('')
@@ -272,7 +275,7 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
             <li class="list-row" data-testid="join-target" data-safe={safe} data-chain={chain.id}>
               <AddrPic address={safe} />
               <span class="list-row__main">
-                <span class="list-row__title">{wallet ? TEXTS.walletName : TEXTS.safeName}</span>
+                <span class="list-row__title">{wallet ? TEXTS.walletName : accountName(false, names(chain.id, safe))}</span>
                 <span class="list-row__meta">
                   {chain.name} · <ShortAddr value={safe} />
                 </span>

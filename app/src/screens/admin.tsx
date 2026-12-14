@@ -11,8 +11,9 @@ import { type ApplyState, applyOn, ownerList } from '../lib/admin-apply'
 import { type OwnerState, catchUp, ownerSlots, readOwner, sameKey } from '../lib/admin-chain'
 import { ctxFor, short } from '../lib/chain'
 import { type ChainConfig, chainById, enabledChains } from '../lib/chains'
-import { type JoinedSafe, addOwnSafe, joinedSafes } from '../lib/admin-join'
+import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/admin-join'
 import { soloSafe } from '../lib/solo'
+import { accountName } from '../lib/wallet-view'
 import type { AdminDeviceRecord, OpRecord } from '../lib/db'
 import { AddrPic, Chevron, ErrorLine, HASH_WORDS, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { OwnerAddress } from './setup'
@@ -106,6 +107,8 @@ export function AdminHome(props: { back?: string }) {
     joinedSafes(env.db).then(setSafes)
     for (const chain of enabledChains()) void readChain(chain)
   }, [])
+  // a Safe renamed in the switcher meanwhile: its new name at once (#145)
+  useEffect(() => watchSafes(() => void joinedSafes(env.db).then(setSafes, () => {})), [])
 
   const answered = list.filter((o) => o.call).length
   const read = rows.every((r) => r.state || r.error)
@@ -150,7 +153,7 @@ export function AdminHome(props: { back?: string }) {
               <a class="list-row list-row--link" href={`#/safe/${s.chain}/${getAddress(s.safe)}`} data-testid="joined-safe" data-solo={s.solo ? 'yes' : 'no'} data-safe={getAddress(s.safe)} data-chain={s.chain}>
                 <AddrPic address={s.safe} />
                 <span class="list-row__main">
-                  <span class="list-row__title">{s.solo ? 'Winterlock Wallet' : 'Safe'}</span>
+                  <span class="list-row__title">{accountName(!!s.solo, s.name)}</span>
                   <span class="list-row__meta">
                     {chainById(s.chain).name} · <ShortAddr value={s.safe} />
                   </span>

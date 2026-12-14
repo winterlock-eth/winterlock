@@ -1,8 +1,10 @@
 // What the Winterlock Wallet's screens show first (lib/wallet-view.ts): the asset a new transfer
-// starts on, the wallet's short layout, and when "Waiting for signatures" shows in it.
+// starts on, the wallet's short layout, when "Waiting for signatures" shows in it, and a Safe's
+// name, the one the member gave it where it has one (#145).
 
+import { getAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { defaultAsset, keysLow, plainWallet, showWaiting } from '../src/lib/wallet-view'
+import { accountName, defaultAsset, keysLow, plainWallet, safeName, showWaiting, theSafe } from '../src/lib/wallet-view'
 
 describe('the asset a new transfer starts on', () => {
   it('is ETH when the Safe holds ETH, whatever else it holds', () => {
@@ -44,5 +46,34 @@ describe('the Winterlock Wallet’s short layout', () => {
     expect(keysLow(16, 64)).toBe(true)
     expect(keysLow(17, 64)).toBe(false)
     expect(keysLow(0, 512)).toBe(true)
+  })
+})
+
+describe('a Safe’s name, from the one it was given in the switcher (#145)', () => {
+  const safe = getAddress('0x7b71987e5462951527235a1567f6fc6cf32a37cc')
+  const LONG = 'Family savings Safe for the house'
+
+  it('beside its address (the switcher’s rows, the owner’s list, a site’s choice): the name, else “Safe” or “Winterlock Wallet”', () => {
+    expect(accountName(false, 'Treasury')).toBe('Treasury')
+    expect(accountName(false)).toBe('Safe')
+    expect(accountName(false, '')).toBe('Safe')
+    expect(accountName(true)).toBe('Winterlock Wallet')
+  })
+
+  it('alone (the home’s title, the address label): “Safe: ” and the name, as the bar has it, its short address after it', () => {
+    expect(safeName(false, safe, 'Treasury')).toBe('Safe: Treasury, 0x7b7198…2A37cC')
+    expect(safeName(false, safe.toLowerCase(), 'Treasury')).toBe('Safe: Treasury, 0x7b7198…2A37cC')
+    // a long name whole: the screens wrap it, or cut it with their own CSS
+    expect(safeName(false, safe, LONG)).toBe(`Safe: ${LONG}, 0x7b7198…2A37cC`)
+    // none given: as before
+    expect(safeName(false, safe)).toBe('Safe 0x7b7198…2A37cC')
+    expect(safeName(false, safe, '')).toBe('Safe 0x7b7198…2A37cC')
+    expect(safeName(true, safe)).toBe('Winterlock Wallet')
+  })
+
+  it('in a sentence (“Sign as …”, “From …”): the name, else “the Safe”', () => {
+    expect(theSafe('Treasury')).toBe('Treasury')
+    expect(theSafe()).toBe('the Safe')
+    expect(theSafe('')).toBe('the Safe')
   })
 })
