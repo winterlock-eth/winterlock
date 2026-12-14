@@ -598,6 +598,33 @@ describe('a token’s label read once per browser (#195)', () => {
     expect(reads(chain)).toEqual([`eth_call ${MULTICALL3}`])
   })
 
+  it('Send’s reads for that account: 4 on a first visit and 3 after, the ETH and the relayer’s USDC each on its own before Home’s list; now Home’s, 2 and 1', async () => {
+    // before (screens/send.tsx): the ETH, the relayer's USDC, then Home's list without the USDC
+    const old = fiveTokens()
+    const oldDb = await browser(old)
+    const before = async () => {
+      old.asked.length = 0
+      const ctx = old.ctx()
+      await ctx.client.getBalance({ address: SAFE })
+      await ctx.client.readContract({ address: RELAYER_USDC, abi: ERC20_ABI, functionName: 'balanceOf', args: [SAFE] })
+      expect(await knownHoldings(oldDb, ctx, SAFE, [RELAYER_USDC])).toEqual(HELD)
+      return reads(old)
+    }
+    expect(await before()).toEqual(['eth_getBalance', `eth_call ${RELAYER_USDC}`, `eth_call ${MULTICALL3}`, `eth_call ${MULTICALL3}`])
+    expect(await before()).toHaveLength(3)
+    // now: Home's read, the ETH and the USDC in the balances' call
+    const chain = fiveTokens()
+    const db = await browser(chain)
+    const now = async () => {
+      chain.asked.length = 0
+      const s = await sortedHoldings(db, chain.ctx(), SAFE, [], RELAYER_USDC)
+      expect([s.eth, s.usdc, s.main]).toEqual([parseEther('1.5'), 10_000000n, HELD])
+      return reads(chain)
+    }
+    expect(await now()).toEqual([`eth_call ${MULTICALL3}`, `eth_call ${MULTICALL3}`])
+    expect(await now()).toEqual([`eth_call ${MULTICALL3}`])
+  })
+
   it('a token’s page reads its label as Home does: the one kept, else one call, kept then; 2 reads before', async () => {
     const chain = fiveTokens()
     const db = await browser(chain)

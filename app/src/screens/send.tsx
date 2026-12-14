@@ -12,11 +12,11 @@ import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import type { Hex } from '../lib/db'
 import { type Transfer, parseAddress, refusePaymentToOwner, tokenInfo } from '../lib/flows'
-import { ERC20_ABI, parseUnits, safeTx } from '../lib/safe'
+import { parseUnits, safeTx } from '../lib/safe'
 import { AddrBlocks, AddrPic, HASH_WORDS, ShortAddr, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, Term, go, posterFigureClass, summaryClass, useAction } from '../ui'
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, type TokenInfo, withoutEstimate } from '../lib/balance-changes'
-import { type Held, knownHoldings, noteTokens } from '../lib/held-tokens'
+import { type Held, knownHoldings, noteTokens, sortedHoldings } from '../lib/held-tokens'
 import { FeeUsd, Holdings, PosterAmount, TxDetails } from './safe-shared'
 import { KeysNotice, NonceChoice } from './replace-cancel'
 import { type QuotedAt, proposeAt, quoteTransferAt, sendAt } from '../lib/replace'
@@ -148,14 +148,19 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
       let usdc: bigint | null = null
       try {
         const ctx = await ctxFor(app.env.db, props.chain)
-        eth = await ctx.client.getBalance({ address: props.safe })
-        setBalance(eth)
-        const o = await chainOffer(app.env.db, props.chain)
+        // the relayer's terms: none where they can't be read, as on Home
+        const o = await chainOffer(app.env.db, props.chain).catch(() => null)
         setOffer(o)
         // the relayer's USDC, chosen on its page, is the form's own USDC
-        if (props.token && o.usdc && props.token.toLowerCase() === o.usdc.toLowerCase()) setAsset('usdc')
-        if (o.usdc) setUsdcBalance((usdc = await ctx.client.readContract({ address: o.usdc, abi: ERC20_ABI, functionName: 'balanceOf', args: [props.safe] })))
-        knownHoldings(app.env.db, ctx, props.safe, [], o.usdc).then(setHeld, () => {})
+        if (props.token && o?.usdc && props.token.toLowerCase() === o.usdc.toLowerCase()) setAsset('usdc')
+        // the ETH, the relayer's USDC and Home's list of tokens in one call, as Home reads them
+        // (lib/held-tokens.ts, sortedHoldings)
+        const h = await sortedHoldings(app.env.db, ctx, props.safe, [], o?.usdc ?? null)
+        eth = h.eth ?? null
+        usdc = h.usdc ?? null
+        setBalance(eth)
+        setUsdcBalance(usdc)
+        setHeld(h.main)
       } catch {
         /* not shown */
       }

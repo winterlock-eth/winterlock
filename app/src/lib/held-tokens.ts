@@ -13,8 +13,8 @@
 // is decided where it is shown (lib/prices.ts, symbolOf). A token's page (readLabel), the review's
 // estimate and Activity (lib/balance-changes.ts, tokenLabels) read labels the same way. Home lists
 // what sortedHoldings reads, the tokens hidden and those that look like spam under folds of their
-// own (lib/hidden-tokens.ts, #171); Send offers Home's list (knownHoldings), so the two offer the
-// same tokens.
+// own (lib/hidden-tokens.ts, #171); Send reads the same, its ETH and the relayer's USDC in the same
+// call, and offers Home's list, so the two offer the same tokens.
 //
 // Kept in the settings store:
 //   seenTokens:<chain>:<safe in lower case>   the tokens' addresses, the last seen first
