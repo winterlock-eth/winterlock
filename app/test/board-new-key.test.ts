@@ -31,6 +31,7 @@ import { BoardClient, CODE, boardMoving } from '../src/board/client'
 import { MemorySectors } from '../src/board/runner'
 import { readAdminKey, requestCbor, requestText } from '../src/lib/admin'
 import type { OpRecord } from '../src/lib/db'
+import { EVM } from '../src/lib/derivation'
 import * as adminWasm from '../src/wasm/admin.js'
 import { DirectBoard, confirmOnBoard, setupOnBoard, unlockOnBoard } from './board-helpers'
 import { hexBytes, wasm } from './helpers'
@@ -151,7 +152,7 @@ async function boardWithKey() {
   const id = await pending
   await t.until('Owner address')
   await t.press('RR')
-  const k = wasm.AdminKey.from_seed(wasm.phrase_12_to_seed(words.join(' ')))
+  const k = wasm.AdminKey.from_seed_versioned(wasm.phrase_12_to_seed(words.join(' ')), EVM)
   const info = await readAdminKey(k.info())
   expect(info.key.toLowerCase()).toBe(id.key.toLowerCase())
   return { t, c, id, key: { k, key: info.key.toLowerCase() as Hex, owner: getAddress(info.owner) } }
@@ -282,7 +283,7 @@ describe('an admin key moved to another key: two halves joined', () => {
     expect(read.signer.key.toLowerCase()).toBe(old.key)
     const newKey = read.op.key.toLowerCase() as Hex
     // the words the board showed are the new key's
-    const fresh = await readAdminKey(wasm.AdminKey.from_seed(wasm.phrase_12_to_seed(words.join(' '))).info())
+    const fresh = await readAdminKey(wasm.AdminKey.from_seed_versioned(wasm.phrase_12_to_seed(words.join(' ')), EVM).info())
     expect(fresh.key.toLowerCase()).toBe(newKey)
     await t.until(/Signed|Winterlock/)
     if (t.title() === 'Signed') await t.press('R')
@@ -372,7 +373,7 @@ describe('an admin key moved to another key: two halves joined', () => {
     const q = JSON.parse(readFileSync(process.env.QEMU_MOVE!, 'utf8'))
     const read = JSON.parse(adminWasm.describeAnswer(hexBytes(`0x${q.move}`)))
     expect([read.owner.toLowerCase(), read.op.kind, read.op.key.toLowerCase(), read.signer.key.toLowerCase(), read.signature.valid, read.newKeySignature.valid]).toEqual([`0x${q.owner}`, 'update', `0x${q.newKey}`, `0x${q.oldKey}`, true, true])
-    const fresh = await readAdminKey(wasm.AdminKey.from_seed(wasm.phrase_12_to_seed(q.words)).info())
+    const fresh = await readAdminKey(wasm.AdminKey.from_seed_versioned(wasm.phrase_12_to_seed(q.words), EVM).info())
     expect(fresh.key.toLowerCase()).toBe(`0x${q.newKey}`)
     expect(JSON.parse(adminWasm.describeAnswer(hexBytes(`0x${q.next}`))).signer.key.toLowerCase()).toBe(`0x${q.newKey}`)
   })

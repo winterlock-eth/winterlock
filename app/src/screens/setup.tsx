@@ -38,7 +38,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, bytesToHex, getAddress, hexToBytes } from 'viem'
 import { useApp } from '../app'
-import { SLOT_EXPECT_LEVEL } from '../board/client'
+import { BOARD_STORAGE_WARNING, SLOT_EXPECT_LEVEL } from '../board/client'
 import { type MemberSession, memberSession } from '../core/client'
 import { choosePort, serialSupported } from '../board/serial'
 import { link, useLink } from '../board/link'
@@ -820,7 +820,7 @@ export function BoardKey(props: { onRead(r: BoardRead): void; fresh?: boolean })
         step('Follow the board. It shows 12 words, four a page: write them on paper, in order. Then it asks for three of them, and for a PIN of 4 to 8 digits, twice')
         await c.setup(crypto.getRandomValues(new Uint8Array(32)), { signal })
       } else {
-        step('Follow the board. Enter your 12 words on it, letter by letter (four letters pick a word), then a new PIN twice')
+        step('Enter your 12 words on the board. Choose EVM or legacy from your backup and check the full address before setting a PIN. If the board skips the choice, it only supports legacy words.')
         await c.recover({ signal })
       }
     })
@@ -876,7 +876,7 @@ export function BoardKey(props: { onRead(r: BoardRead): void; fresh?: boolean })
         </p>
       )}
       {!old && st.state === 'damaged' && (st.admin || !st.key) && (
-        <p>It signs nothing: its storage is damaged, or it holds an earlier signer’s admin key. Erase it from its menu (hold both buttons), then recover your 12 words on it.</p>
+        <p>{BOARD_STORAGE_WARNING}</p>
       )}
       {!old && st.state === 'unlocked' && !st.admin && (
         <p data-testid="board-member">This board is set up as a member’s board, with 24 words. To use it as your admin device, erase it from its menu (hold both buttons), then set it up again here.</p>

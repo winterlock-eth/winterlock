@@ -24,6 +24,7 @@ import { tmpdir } from 'node:os'
 import { join as joinPath } from 'node:path'
 import { type Browser, type Page, expect, test } from './fixtures'
 import { type Address, type Hex, getAddress, hexToBytes, parseEther, toHex } from 'viem'
+import { EVM } from '../src/lib/derivation'
 import * as admin from '../src/wasm/admin.js'
 import * as core from '../src/wasm/core.js'
 import { deviceRecord, havePhone, newAdminSeed, newWords, pairHere, paste, phone, phoneWithLog, tid, useRelayer } from './admin'
@@ -484,7 +485,7 @@ test.describe('AdminOwner: the admin key moved to the board', () => {
     const newWords = await vb.newWords()
     expect(newWords).not.toEqual(oldWords)
     // the new words are the new key's backup
-    const newKey = (JSON.parse(admin.readAdminKeyCbor(core.AdminKey.from_seed(core.phrase_12_to_seed(newWords.join(' '))).info())).key as string).toLowerCase()
+    const newKey = (JSON.parse(admin.readAdminKeyCbor(core.AdminKey.from_seed_versioned(core.phrase_12_to_seed(newWords.join(' ')), EVM).info())).key as string).toLowerCase()
     await expect(tid(a, 'move-done')).toHaveAttribute('data-done', 'yes', { timeout: 300_000 })
     await expect(tid(a, 'move-new-key')).toContainText(newKey.slice(0, 10))
     expect(await adminOf(owner)).toEqual({ key: newKey, counter: 2 })

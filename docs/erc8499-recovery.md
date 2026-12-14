@@ -1,6 +1,6 @@
 # ERC-8499 compatibility and recovery
 
-[Issue #129](https://github.com/winterlock-eth/winterlock/issues/129) tracks recovery across versions. The Rust core and browser support both derivations. New browser admin keys and new browser device keys use the [EVM sub-root in PR #2370 at 95080db](https://github.com/ethereum/ERCs/blob/95080db7ff9030871dd8de2291bcab4810577681/ERCS/erc-8499.md). This is a draft. The contract, verifier, key type and account index are unchanged.
+[Issue #129](https://github.com/winterlock-eth/winterlock/issues/129) tracks recovery across versions. The browser, Android signer and board share both derivations in the Rust core. New admin and payment keys use the [EVM sub-root in PR #2370 at 95080db](https://github.com/ethereum/ERCs/blob/95080db7ff9030871dd8de2291bcab4810577681/ERCS/erc-8499.md). This is a draft. The contract, verifier, key type and account index are unchanged.
 
 ## Browser backups
 
@@ -10,9 +10,18 @@ Keep the 12 words, the derivation shown after the word check and the full Winter
 - **After a password reset.** The previous signer address, when available, selects the matching version locally. A mismatch stops recovery. A fresh profile can use an address from a trusted record instead.
 - **With only the words.** Leaving the address blank queries the enabled networks for both candidate signers. RPC providers may link the addresses. The browser checks the expected proxy code and admin key, and requires one unique signer. If the signer was never deployed, enter its saved address. A failed or ambiguous lookup cannot create a new wallet. Review the full signer address before pairing.
 - **Pairing.** The browser checks the current admin key using the chain and the relayer’s history. If the admin has moved, use the current admin device. Restoring words pairs a fresh device with a new signing tree. It never reconstructs spent one-time keys. A restored direct admin can authorize an EVM-derived browser device.
-- **Offline devices.** Current phone and board firmware still derive directly. Recover an EVM browser phrase in a compatible browser. To move control to an offline signer, use the existing admin move with fresh words. Keep offline words on the offline device.
 
-The browser uses account zero with Winterlock’s key types. It displays the signer address as the restore check. The SLH-DSA fingerprints below are reference examples for the published test phrases.
+## Offline backups
+
+Keep the words on the offline device. Record the key version and the full address shown during setup alongside the paper backup. A move to new admin words keeps the original signer address. Preserve that address separately from the address the new words make on their own. Avoid running two devices with the same admin words and separate signing histories.
+
+- **Android.** Typed words and both SeedQR formats contain no path information. With a signing history, the phone checks both derived public keys against the current and pending admin keys. Exactly one must match. A fresh installation shows both candidate addresses and public keys for comparison with your records. Stop if you cannot identify the key. The app does not save the admin words.
+- **Testnet companion.** The encrypted transaction state binds the derivation to the payment seed, salts and usage history. Version 1 stays direct. Version 2 uses EVM even when the admin is legacy. Replacing a lost phone requires a fresh payment key and retiring the old slot.
+- **Board.** Existing flash records retain their original path and signing history. During recovery choose the recorded path and check the full address made by the words before setting a PIN. Go back to try the other path if needed. If the key took over another signer, use the existing procedure to recover that association. A fresh recovery cannot reconstruct the old board’s log.
+
+Earlier apps and firmware cannot recover new EVM words. Use a compatible build and keep existing records in place. The QR and USB formats still convey the public key and owner. No derivation setting is inferred from a connected peer.
+
+All three platforms use account zero with Winterlock’s key types. The SLH-DSA fingerprints below are reference examples for the published test phrases.
 
 ## Two pinned drafts
 
@@ -51,7 +60,7 @@ The Winterlock example uses 16 zero bytes of entropy (11 repetitions of `abandon
 
 These are synthetic predictions. Rotating a key in an existing owner preserves its address.
 
-## Release review and future offline support
+## Release review and future backup formats
 
 1. Give each reviewed derivation an immutable identifier covering the exact draft and label path. The short names above are fixture names. Store the identifier per admin and per device, key type, account, original owner address, first key and verifier, creation manifest including deployer, salt and implementation, and authenticated update history. Bind each Safe, chain and slot to that identity. Preserve existing records through upgrades.
 2. Include those identifiers, public keys and original owner in the authenticated pairing transcript. Require agreement before enrollment. An older peer can use its known legacy format only for an explicitly compatible legacy profile. Stop on unknown identifiers or conflicting data.
@@ -68,8 +77,8 @@ Use the [signer environment](../signer/README.md) for the Python comparison. It 
 (cd signer && .venv/bin/python -m unittest tests.test_erc8499_versions)
 cargo test --locked --release -p winterlock-core --test erc8499_versions
 (cd core && WASM_BINDGEN_TEST_ONLY_NODE=1 cargo test --locked --release --target wasm32-unknown-unknown --test erc8499_versions)
-cargo test --locked --release -p winterlock-admin -p winterlock-board --test erc8499_compat
+cargo test --locked --release -p winterlock-admin -p winterlock-board -p winterlock-admin-tool
 (cd app && npm run wasm && npm test -- test/derivation.test.ts test/browser-admin.test.ts)
 ```
 
-These run core on native Rust and WASM under Node, plus the Android Rust and board logic on the host. The latter two check existing admin recovery only. The [fixtures](../core/tests/vectors/erc8499_versions.json) record the SHA-256 of each original Markdown file, the four published test cases in document order, SLH-DSA vectors and separate Winterlock predictions. When the proposal changes, retain the original fixtures, check the exact new document bytes and reference outputs, and repeat the comparison before [release review](production.md).
+These run core on native Rust and WASM under Node, plus the Android Rust and board logic on the host. The Android and board tests compare both admin paths against the same vectors. The [fixtures](../core/tests/vectors/erc8499_versions.json) record the SHA-256 of each original Markdown file, the four published test cases in document order, SLH-DSA vectors and separate Winterlock predictions. When the proposal changes, retain the original fixtures, check the exact new document bytes and reference outputs, and repeat the comparison before [release review](production.md).
