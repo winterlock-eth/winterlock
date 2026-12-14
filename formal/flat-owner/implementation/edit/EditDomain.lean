@@ -16,14 +16,14 @@ theorem domain_bytes {body op : Nat}
     (run : SFunc.Run prog s (St b (Nat.toB256 body :: Nat.toB256 (cdw s 4) :: Nat.toB256 op :: tag :: S) M G)
       t_172f_c95 (.returned d)) :
     d.stack = Nat.toB256 (signedHash s (sto b s.currentTarget) op body) :: S ∧
-      Space d.memory n ∧ Keeps M d.memory f := by
+      (∃ g, Room d.memory g n ∧ f ≤ g) ∧ Keeps M d.memory f := by
   obtain ⟨_,_,r,first,p⟩ := hashDomain room fork run.cut
   rw [show 3*320+(192+n) = 320+(320+(320+(192+n))) by omega] at r
-  obtain ⟨st,space,last⟩ := digestFinish fork signer r p
+  obtain ⟨st,⟨g,space,le⟩,last⟩ := digestFinish fork signer r p
   have eq : sto (afterSload s b (Nat.toB256 1)) s.currentTarget = sto b s.currentTarget :=
     funext (sto_afterSload s b _ s.currentTarget)
   rw [eq] at st
-  exact ⟨st,space,first.thenKeep last (by omega)⟩
+  exact ⟨st,⟨g,space,by omega⟩,first.thenKeep last (by omega)⟩
 
 private theorem bodyLength (f : Nat) :
     Nat.toB256 (2^256 + (2^256 + (f+352) - f) % 2^256 - 32) = Nat.toB256 320 := by
@@ -37,7 +37,7 @@ theorem finish_body {x y z : B256} {op : Nat}
       Nat.toB256 4797 :: Nat.toB256 0 :: x :: y :: z :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
       t_0810_c102 (.done (.returned d))) :
     d.stack = Nat.toB256 (signedHash s (sto b s.currentTarget) op (kec (M.read (f+32) 320).1)) :: S ∧
-      Space d.memory n ∧ Keeps M d.memory f := by
+      (∃ g, Room d.memory g n ∧ f ≤ g) ∧ Keeps M d.memory f := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   ow at p
   okec at p
@@ -58,10 +58,10 @@ theorem finish_body {x y z : B256} {op : Nat}
   simp (disch := mem_disch) only [read_snd,read_extend,read_write_word,read_write_disj,
     toB256_toU8_be,toNat_toB256',Nat.reduceMod,Nat.reducePow] at dom
   have result := domain_bytes (f := f+352) (n := n) fork signer (run := dom)
-  obtain ⟨word,space,keep⟩ := result ⟨by mem_disch,by mem_simp,by omega,by omega⟩
+  obtain ⟨word,⟨g,space,le⟩,keep⟩ := result ⟨by mem_disch,by mem_simp,by omega,by omega⟩
   rw [st] at word
   rw [St.memory,St.stack]
-  refine ⟨?_,space,?_⟩
+  refine ⟨?_,⟨g,space,by omega⟩,?_⟩
   · rw [← (List.cons.inj word).1]
     rfl
   · intro i l h

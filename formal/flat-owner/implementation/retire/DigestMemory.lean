@@ -63,7 +63,7 @@ theorem digestFinish {f role z body dom n : Nat}
     (room : Room M f (320+(320+(320+(192+n)))))
     (run : SFunc.RunCut prog s [] (St b (Nat.toB256 dom :: Nat.toB256 0 :: Nat.toB256 body ::
       Nat.toB256 z :: Nat.toB256 role :: tag :: S) M G) t_1796_c139 (.done (.returned d))) :
-    d.stack = Nat.toB256 (statementWord dom role z (lookupData (sto b s.currentTarget) z).stamp body) :: S ∧ Space d.memory n ∧ Keeps M d.memory f := by
+    d.stack = Nat.toB256 (statementWord dom role z (lookupData (sto b s.currentTarget) z).stamp body) :: S ∧ (∃ g, Room d.memory g n ∧ f ≤ g) ∧ Keeps M d.memory f := by
   have p := run
   ow at p
   obtain ⟨_,u,f1,p⟩ := enter (k := 74) (by decide) rfl p
@@ -84,7 +84,7 @@ theorem digestFinish {f role z body dom n : Nat}
     simp only [read_extend,fp]) hz enc
   obtain ⟨ans,left,last⟩ := hashStatement ready p
   rw [word] at ans
-  refine ⟨ans,⟨_,left⟩,?_⟩
+  refine ⟨ans,⟨_,left,by omega⟩,?_⟩
   intro i low hi
   have h := Nat.le_trans hi (Nat.le_trans le (Nat.le_add_right ptr 320))
   rw [last i low h,packed i low h,← keep i low hi]
@@ -111,7 +111,7 @@ theorem digest_bytes {f n : Nat} (fork : CoveredFork s.benvStat.fork)
   rw [loaded,same,stack] at final
   rw [ret,(List.cons.inj final).1,mem]
   refine ⟨rfl,?_,?_⟩
-  · exact remaining
+  · exact ⟨_,remaining.choose_spec.1⟩
   intro i low hi
   have h1 := Nat.le_trans hi (Nat.le_add_right f 96)
   have h2 := Nat.le_trans h1 (Nat.le_add_right _ 160)

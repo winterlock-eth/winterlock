@@ -1,9 +1,9 @@
-import FlatV.EditDefs
+import FlatV.EditPack
 
 namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
-set_option maxHeartbeats 2400000
+set_option maxHeartbeats 3500000
 variable {s : Sevm} {b d : Devm} {S : List B256} {M : Mem} {G k ptr : Nat}
 
 private theorem eventSame (fork : CoveredFork s.benvStat.fork)
@@ -14,23 +14,56 @@ private theorem eventSame (fork : CoveredFork s.benvStat.fork)
   subst t
   exact path.readOnly (by decide)
 
-private theorem other (s : Sevm) (b : Devm) (x : B256) {j k : Nat}
-    (ne : j%2^256 ≠ k%2^256) :
-    sto (afterSstore s b (Nat.toB256 k) x) s.currentTarget j = sto b s.currentTarget j := by
-  rw [← toB256_toNat x,sto_afterSstore,ite_eq_right ne]
+structure MetaAt (m : Mem) (q stamp era epoch : Nat) : Prop where
+  stampWord : mword m (q+32) = Nat.toB256 stamp
+  eraWord : mword m (q+64) = Nat.toB256 era
+  epochWord : mword m (q+96) = Nat.toB256 epoch
 
-theorem metadataSame {a : B256} (fork : CoveredFork s.benvStat.fork)
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 k :: Nat.toB256 ptr :: Nat.toB256 k :: a :: S) M G)
-      metadata (.done (.returned d))) :
-    ∀ i, i ≤ 2 → sto d s.currentTarget (k+i) = sto b s.currentTarget (k+i) := by
+theorem MetaAt.kept {m : Mem} {q stamp era epoch : Nat}
+    (h : MetaAt M q stamp era epoch) (same : m.data = M.data) : MetaAt m q stamp era epoch := by
+  obtain ⟨x,y,z⟩ := h
+  constructor <;> unfold mword Mem.read <;> rw [same]
+  · exact x
+  · exact y
+  · exact z
+
+structure MetaWritten (s : Sevm) (b d : Devm) (k stamp era epoch : Nat) : Prop where
+  stampWord : sto d s.currentTarget (k+3) = stamp
+  eraWord : sto d s.currentTarget (k+4) % 2^64 = era
+  epochWord : sto d s.currentTarget (k+4) / 2^64 % 2^64 = epoch
+  other : ∀ j, j%2^256 ≠ (k+3)%2^256 → j%2^256 ≠ (k+4)%2^256 →
+    sto d s.currentTarget j = sto b s.currentTarget j
+
+theorem metadataWritten {q stamp era epoch : Nat} (fork : CoveredFork s.benvStat.fork)
+    (bound : q+128 < 2^256) (stampBound : stamp < 2^256) (eraBound : era < 2^64)
+    (epochBound : epoch < 2^64) (info : MetaAt M q stamp era epoch)
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 k :: Nat.toB256 ptr :: Nat.toB256 k :: Nat.toB256 q :: S) M G)
+      metadata (.done (.returned d))) : MetaWritten s b d k stamp era epoch := by
   have hS := fork.shanghaiOnwards
   walk 62 at p
   onorm at p
+  obtain ⟨stampRead,eraRead,epochRead⟩ := info
+  unfold mword at stampRead eraRead epochRead
+  simp only [read_snd,read_extend,stampRead,eraRead,epochRead] at p
+  rw [insert (m := 18446744073709551615) (shift := 0) (i := 0) (n := 64) (sto_lt ..) eraBound
+      (by decide) (by decide) (by decide +kernel) (by decide +kernel)] at p
+  rw [insert (m := 18446744073709551615) (shift := 8) (i := 64) (n := 64) (sto_lt ..) epochBound
+      (by decide) (by decide) (by decide +kernel) (by decide +kernel)] at p
   have same := eventSame fork p
-  intro i hi
-  rw [sto_of_stor (congrFun same)]
-  have n3 : (k+i)%2^256 ≠ (3+k)%2^256 := by omega
-  have n4 : (k+i)%2^256 ≠ (4+k)%2^256 := by omega
-  rw [sto_St,other _ _ _ n4,sto_afterSload,other _ _ _ n4,sto_afterSload,other _ _ _ n3]
+  have ne : (k+3)%2^256 ≠ (k+4)%2^256 := by omega
+  constructor
+  · rw [sto_of_stor (congrFun same),sto_St]
+    simp only [Nat.add_comm 4 k,Nat.add_comm 3 k,sto_afterSstore,sto_afterSload,ite_eq_right ne,
+      ↓reduceIte,Nat.mod_eq_of_lt stampBound]
+  · rw [sto_of_stor (congrFun same),sto_St]
+    simp only [Nat.add_comm 4 k,sto_afterSstore,↓reduceIte,put]
+    omega
+  · rw [sto_of_stor (congrFun same),sto_St]
+    simp only [Nat.add_comm 4 k,sto_afterSstore,↓reduceIte,put]
+    omega
+  · intro j n3 n4
+    rw [sto_of_stor (congrFun same),sto_St]
+    simp only [Nat.add_comm 4 k,Nat.add_comm 3 k,sto_afterSstore,sto_afterSload,
+      ite_eq_right n3,ite_eq_right n4]
 
 end Blanc.Lift.FlatSafeOwner.Edit

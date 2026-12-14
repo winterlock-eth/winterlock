@@ -20,7 +20,7 @@ private theorem digest_path {role : Nat}
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (role+1) :: Nat.toB256 4797 :: Nat.toB256 0 :: Nat.toB256 role ::
       Nat.toB256 68 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
       t_121f_c18 (.done (.returned d))) :
-    d.stack = Nat.toB256 (editHash s (sto b s.currentTarget) role) :: S ∧ Space d.memory n ∧ Keeps M d.memory f := by
+    d.stack = Nat.toB256 (editHash s (sto b s.currentTarget) role) :: S ∧ (∃ g, Room d.memory g n ∧ f ≤ g) ∧ Keeps M d.memory f := by
   obtain ⟨_,m,_,same,⟨wf,fp,lo,hi⟩,first,mem,ep,wr,p⟩ := digest_head fork ht room p
   ow at p
   onorm at p
@@ -31,9 +31,9 @@ private theorem digest_path {role : Nat}
     (n := 160+(3*320+(192+n))) ht mem ep wr
     (Nat.mod_lt _ (by decide)) (Nat.mod_lt _ (by decide)) (by omega)
     ⟨by mem_disch,fp,lo,hi⟩ a
-  obtain ⟨st,space,third⟩ := finish_body fork hs r p
+  obtain ⟨st,⟨g,space,le⟩,third⟩ := finish_body fork hs r p
   rw [same,body] at st
-  refine ⟨st,space,?_⟩
+  refine ⟨st,⟨g,space,by omega⟩,?_⟩
   intro i l u
   have h := Nat.le_trans u (Nat.le_add_right f 192)
   rw [third i l (by omega),second i l h,← first i l u]
@@ -47,7 +47,7 @@ theorem edit_digest_bytes {role : Nat}
     (hrole : role ≤ 1) (room : Room M f (editDigestSpace+n))
     (run : SFunc.Run prog s (St b (Nat.toB256 role :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) ::
       Nat.toB256 (cdw s 4) :: tag :: S) M G) t_120c_c59 (.returned d)) :
-    d.stack = Nat.toB256 (editHash s (sto b s.currentTarget) role) :: S ∧ Space d.memory n ∧ Keeps M d.memory f := by
+    d.stack = Nat.toB256 (editHash s (sto b s.currentTarget) role) :: S ∧ (∃ g, Room d.memory g n ∧ f ≤ g) ∧ Keeps M d.memory f := by
   rw [show editDigestSpace+n = 192+(352+(160+(3*320+(192+n)))) by unfold editDigestSpace; omega] at room
   have p := run.cut
   ow at p

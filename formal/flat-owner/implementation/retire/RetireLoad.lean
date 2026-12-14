@@ -27,10 +27,11 @@ def Loaded (s : Sevm) (b : Devm) (m : Mem) (key digest idx ptr len : B256) :=
   ∃ u, u.getStor = b.getStor ∧ Checked s u (profileImage s b free.2 p (kec words.1)) p
     (materialAt m key).1.toB256 digest idx (heightAt m key).1.toB256 ptr len
 
-theorem verifier_load {n : Nat} (space : Space M (192+(abiSpace+n))) {key digest idx ptr len : B256}
+theorem verifier_load {f n : Nat} (space : Room M f (192+(abiSpace+n))) {key digest idx ptr len : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (len :: ptr :: idx :: digest :: key :: tag :: S) M G)
-      t_13ef_c20 (.done (.returned d))) : Loaded s b M key digest idx ptr len ∧ Space d.memory n := by
+      t_13ef_c20 (.done (.returned d))) : Loaded s b M key digest idx ptr len ∧
+      ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   have hS := fork.shanghaiOnwards
   have p := run
   ow at p
@@ -48,13 +49,20 @@ theorem verifier_load {n : Nat} (space : Space M (192+(abiSpace+n))) {key digest
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
   onorm at pr
-  obtain ⟨checked,left⟩ := verifier_check (n := n) (by
-    obtain ⟨f,wf,fp,lo,hi⟩ := space
+  obtain ⟨wf,fp,lo,hi⟩ := space
+  obtain ⟨checked,g,left,le,keep⟩ := verifier_check (f := f+192) (n := n) (by
     simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp]
     onorm
-    refine ⟨f+192,by mem_disch,?_,by omega,by omega⟩
+    refine ⟨by mem_disch,?_,by omega,by omega⟩
     mem_simp) fork pr ⟨flag,_,st,good⟩
-  refine ⟨⟨_,?_,checked⟩,left⟩
+  refine ⟨⟨_,?_,checked⟩,g,left,by omega,?_⟩
+  swap
+  · intro i l u
+    rw [St.memory,keep i l (by omega)]
+    unfold mword
+    simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp]
+    onorm
+    mem_simp
   funext a
   simp only [afterSload_getStor]
 

@@ -1,0 +1,48 @@
+import FlatV.EditHeadEncoding
+
+namespace Blanc.Lift.FlatSafeOwner.Edit
+open Jaune Blanc Blanc.Lift OwnerEvm
+set_option autoImplicit false
+set_option maxHeartbeats 3500000
+variable {s : Sevm} {b d : Devm} {M : Mem} {G f n : Nat} {tag : B256} {S : List B256}
+
+theorem advance_read {ptr : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M f (576+n))
+    (ht : cdw s 36 < 2^128) (lower : 128 ≤ ptr) (outside : ptr+192 ≤ f)
+    (key : KeyAt s M ptr 68) (fits : Fits s 68)
+    (run : SFunc.Run prog s (St b (Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: S) M G) t_1bf0_c97 (.returned d)) :
+    let w := sto b s.currentTarget
+    ∃ c m gas, sto c s.currentTarget = w ∧ Room m (f+96) (384+(96+n)) ∧ Keeps M m f ∧
+      kec (m.read (f+96+32) 352).1 = writeHash s w ∧
+      SFunc.RunCut prog s [] (St c (Nat.toB256 (384+(f+96)) :: Nat.toB256 (editHeadSlot s w) ::
+        Nat.toB256 f :: Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: S) m gas)
+          t_1c84_c97 (.done (.returned d)) := by
+  obtain ⟨wf,fp,lo,hi⟩ := room
+  have p := run.cut
+  have hS := fork.shanghaiOnwards
+  ow at p
+  okec at p
+  ow at p
+  okec at p
+  ow at p
+  onorm at p
+  simp only [fp,scratch,mask64,List.set] at p
+  onorm at p
+  mem_simp at p
+  onorm at p
+  obtain ⟨_,_,a,p⟩ := call (k := 140) (by decide) rfl p
+  have cut (x : Nat) : x % 2^256 % 2^64 = x % 2^64 := by omega
+  simp only [Nat.reducePow] at cut
+  simp only [cut] at a
+  have enc := headEncoding (f := f+96) (n := 96+n) (ptr := ptr) (sto b s.currentTarget) ht (by omega)
+    (fits := fits) (run := a)
+  have result := enc (by refine key.transport ?_ lower outside; intro i l u; unfold mword; mem_simp)
+    ⟨by mem_disch,by mem_simp,by omega,by omega⟩
+  obtain ⟨_,_,rfl,r,k,hash⟩ := result
+  refine ⟨_,_,_,?_,r,Keeps.thenKeep ?_ k (by omega),hash,p⟩
+  · funext slot
+    simp only [sto_afterSload]
+  intro i l u
+  unfold mword
+  mem_simp
+
+end Blanc.Lift.FlatSafeOwner.Edit

@@ -15,7 +15,7 @@ theorem Effect.transport {u v : Devm} {slot : Nat}
   simp only [epochOf, left, right] at hb hd hn hc hp ho
   exact ⟨hb,hd,hn,hc,hp,ho⟩
 
-private theorem increment {x : Nat}
+theorem increment {x : Nat}
     (run : SFunc.Run prog s (St b (Nat.toB256 x :: tag :: S) M G) t_33d9_c117 (.returned d)) :
     ∃ g, d = St b (Nat.toB256 (x % 2^64 + 1) :: S) M g ∧ x % 2^64 + 1 < 2^64 := by
   have p := run.cut

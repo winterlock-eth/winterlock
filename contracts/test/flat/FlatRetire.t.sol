@@ -131,11 +131,67 @@ contract FlatRetireTest is Test {
         editAndCheck(target, slot, FlatOwner.Key(profile.id(), "replacement", address(0), 0, 0, 16));
     }
 
-    function editAndCheck(uint128 target, bytes32 slot, FlatOwner.Key memory k) private {
-        bytes memory grant = sig("manager", member.editDigest(0, target, k, false));
+    // Reconstruct the write and registration independently of the contract's
+    // helpers. The link starts at the old issuer even if target == signer.
+    function checkedEdit(uint128 target, FlatOwner.Key memory k) private {
+        uint64 group = uint64(target >> 64);
+        FlatOwner.Head memory h = member.head(group);
+        FlatOwner.Row memory issuer = member.rowAt(0);
+        h.digest = keccak256(abi.encode(keccak256("Winterlock.write.v1"), h.digest, h.epoch, h.writes, target, k));
+        h.writes++;
+        bytes32 stamp = expectedStamp(issuer, target, h, k);
+        FlatOwner.Row memory expected = FlatOwner.Row(k, stamp, member.era(), h.epoch);
+
+        bytes memory grant = sig(issuer.key.material, member.editDigest(0, target, k, false));
         bytes memory possession;
         if (k.height == 0) possession = sig(k.material, member.editDigest(0, target, k, true));
         member.edit(0, target, k, grant, possession, 0);
+        assertEq(abi.encode(member.head(group)), abi.encode(h));
+        assertEq(abi.encode(member.rowAt(target)), abi.encode(expected));
+        assertNotEq(stamp, 0);
+    }
+
+    function expectedStamp(FlatOwner.Row memory issuer, uint128 target, FlatOwner.Head memory h, FlatOwner.Key memory k)
+        private
+        view
+        returns (bytes32)
+    {
+        bytes32 domain =
+            keccak256(abi.encode(keccak256("Winterlock.flat.v1"), block.chainid, address(member), member.planHash()));
+        bytes32 context = keccak256(abi.encode(domain, target, h));
+        bytes32 fact = keccak256("Winterlock.fact.v1");
+        bytes32 grantFact = keccak256(abi.encode(fact, uint8(1), issuer.key.profile));
+        bytes32 extra = k.height == 0 ? keccak256(abi.encode(fact, uint8(2), k.profile)) : bytes32(0);
+        return keccak256(abi.encode(keccak256("Winterlock.registration.v1"), issuer.stamp, context, grantFact, extra));
+    }
+
+    function test_rotationPreservesSiblingAndOtherGroupLookups() public {
+        uint128 other = 1 << 64;
+        install(1);
+        install(other);
+        bytes memory sibling = abi.encode(member.rowAt(1));
+        bytes memory remote = abi.encode(member.rowAt(other), member.head(1));
+        checkedEdit(0, FlatOwner.Key(profile.id(), "rotated", address(0), 0, 0, 3));
+        assertEq(abi.encode(member.rowAt(1)), sibling);
+        assertEq(abi.encode(member.rowAt(other), member.head(1)), remote);
+    }
+
+    function test_lastEditBeforeWriteOverflow() public {
+        uint128 target = 1 << 64;
+        bytes32 counters = following(headSlot(1));
+        vm.store(address(member), counters, bytes32((uint256(type(uint64).max - 1) << 64) | 7));
+        FlatOwner.Key memory k = FlatOwner.Key(profile.id(), "device", address(123), 0, 0, 8);
+        checkedEdit(target, k);
+        bytes memory before = abi.encode(member.rowAt(target), member.head(1));
+        bytes memory grant = sig("manager", member.editDigest(0, target, k, false));
+        bytes memory possession = sig(k.material, member.editDigest(0, target, k, true));
+        vm.expectRevert(stdError.arithmeticError);
+        member.edit(0, target, k, grant, possession, 0);
+        assertEq(abi.encode(member.rowAt(target), member.head(1)), before);
+    }
+
+    function editAndCheck(uint128 target, bytes32 slot, FlatOwner.Key memory k) private {
+        checkedEdit(target, k);
         assertEq(vm.load(address(member), slot), k.profile);
         assertEq(vm.load(address(member), following(slot)), k.material);
         uint256 packed = uint160(k.scope) | uint256(k.start) << 160 | uint256(k.height) << 224 | uint256(k.rights)

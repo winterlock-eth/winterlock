@@ -17,6 +17,16 @@ structure Stored (s : Sevm) (d : Devm) (k off : Nat) : Prop where
   depth : height.read (row s d k) = keyWord s off 128
   mask : rights.read (row s d k) = keyWord s off 160
 
+/-- The complete five-word row, with the original era and a frame
+for every slot outside the row even under modular slot arithmetic. -/
+structure Written (s : Sevm) (b d : Devm) (k off stampValue epochValue : Nat) : Prop where
+  key : Stored s d k off
+  stamp : rowStamp.read (row s d k) = stampValue
+  era : rowEra.read (row s d k) = sto b s.currentTarget 0 % 2^64
+  epoch : rowEpoch.read (row s d k) = epochValue
+  other : ∀ j, (∀ i, i < 5 → j%2^256 ≠ (k+i)%2^256) →
+    sto d s.currentTarget j = sto b s.currentTarget j
+
 private theorem packed {x a b c e : Nat} (ha : a < 2^160) (hb : b < 2^64) (hc : c < 2^8) (he : e < 2^8) :
     let w := put 232 8 (put 224 8 (put 160 64 (put 0 160 x a) b) c) e
     w / 2^0 % 2^160 = a ∧ w / 2^160 % 2^64 = b ∧ w / 2^224 % 2^8 = c ∧ w / 2^232 % 2^8 = e := by
@@ -30,10 +40,12 @@ private theorem initial :
   simp only [RowPrefix,Nat.add_comm 1 k,sto_afterSstore,ite_eq_right ne,↓reduceIte,
     keyWord,Nat.mod_eq_of_lt (cdw_lt ..),and_self]
 
-theorem write {a : B256} (fork : CoveredFork s.benvStat.fork)
+theorem write {q stamp epoch : Nat} (fork : CoveredFork s.benvStat.fork)
     (bound : ptr+192 < 2^256) (key : KeyAt s M ptr off) (fits : Fits s off)
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 k :: Nat.toB256 ptr :: Nat.toB256 k :: a :: S) M G)
-      keyWrites (.done (.returned d))) : Stored s d k off := by
+    (room : q+128 < 2^256) (stampBound : stamp < 2^256) (epochBound : epoch < 2^64)
+    (info : MetaAt M q stamp (sto b s.currentTarget 0 % 2^64) epoch)
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 k :: Nat.toB256 ptr :: Nat.toB256 k :: Nat.toB256 q :: S) M G)
+      keyWrites (.done (.returned d))) : Written s b d k off stamp epoch := by
   have hS := fork.shanghaiOnwards
   walk 16 at p
   onorm at p
@@ -43,11 +55,27 @@ theorem write {a : B256} (fork : CoveredFork s.benvStat.fork)
   simp only [read_snd,read_extend,id,mat] at p
   have key' : KeyAt s ((M.read ptr 32).2.read (ptr+32) 32).2 ptr off :=
     ⟨key.id,key.material,key.account,key.first,key.depth,key.mask⟩
-  obtain ⟨_,_,_,pre,h1,k1,p⟩ := scope_step hS bound key' key'.account fits.account initial p
-  obtain ⟨_,_,_,pre,h2,k2,p⟩ := start_step hS bound k1 k1.first fits.first pre p
-  obtain ⟨_,_,_,pre,h3,k3,p⟩ := height_step hS bound k2 k2.depth fits.depth pre p
-  obtain ⟨_,_,_,pre,h4,_,p⟩ := rights_step hS bound k3 k3.mask fits.mask pre p
-  have same := metadataSame fork p
+  obtain ⟨_,_,_,pre,h1,k1,m1,f1,p⟩ := scope_step hS bound key' key'.account fits.account initial p
+  obtain ⟨_,_,_,pre,h2,k2,m2,f2,p⟩ := start_step hS bound k1 k1.first fits.first pre p
+  obtain ⟨_,_,_,pre,h3,k3,m3,f3,p⟩ := height_step hS bound k2 k2.depth fits.depth pre p
+  obtain ⟨c,_,_,pre,h4,_,m4,f4,p⟩ := rights_step hS bound k3 k3.mask fits.mask pre p
+  have tags := metadataWritten fork room stampBound (Nat.mod_lt _ (by decide)) epochBound
+    (info.kept (m4.trans (m3.trans (m2.trans m1)))) p
+  refine ⟨?_,?_,?_,tags.epochWord,?_⟩
+  case refine_2 =>
+    change sto d s.currentTarget (k+3) / 1 % 2^256 = stamp
+    rw [Nat.div_one,Nat.mod_eq_of_lt (sto_lt ..),tags.stampWord]
+  case refine_3 =>
+    change sto d s.currentTarget (k+4) / 1 % 2^64 = _
+    rw [Nat.div_one,tags.eraWord]
+  case refine_4 =>
+    intro j ne
+    have n2 := ne 2 (by decide)
+    rw [tags.other j (ne 3 (by decide)) (ne 4 (by decide)),f4 j n2,f3 j n2,f2 j n2,f1 j n2,
+      Nat.add_comm 1 k,sto_afterSstore,ite_eq_right (ne 1 (by decide)),sto_afterSstore,
+      ite_eq_right (show j%2^256 ≠ k%2^256 from ne 0 (by decide))]
+  have same (i : Nat) (hi : i ≤ 2) : sto d s.currentTarget (k+i) = sto c s.currentTarget (k+i) :=
+    tags.other _ (by omega) (by omega)
   constructor
   · change sto d s.currentTarget (k+0) / 1 % 2^256 = _
     rw [same 0 (by decide),Nat.div_one,Nat.mod_eq_of_lt (sto_lt ..),Nat.add_zero,pre.1]

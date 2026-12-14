@@ -17,7 +17,8 @@ def Step (src dst : SFunc) (offset i n : Nat) : Prop :=
     SFunc.RunCut prog s [] (St b (Nat.toB256 k :: Nat.toB256 ptr :: S) M G) src (.done (.returned d)) →
     ∃ c m gas, RowPrefix s c k off ∧
       sto c s.currentTarget (k+2) = put i n (sto b s.currentTarget (k+2)) (keyWord s off offset) ∧
-      KeyAt s m ptr off ∧
+      KeyAt s m ptr off ∧ m.data = M.data ∧
+      (∀ j, j%2^256 ≠ (k+2)%2^256 → sto c s.currentTarget j = sto b s.currentTarget j) ∧
       SFunc.RunCut prog s [] (St c (Nat.toB256 k :: Nat.toB256 ptr :: S) m gas) dst (.done (.returned d))
 
 private theorem update {i n v : Nat} (pre : RowPrefix s b k off) (hv : v < 2^n) (h : i+n ≤ 256) :
@@ -30,6 +31,13 @@ private theorem update {i n v : Nat} (pre : RowPrefix s b k off) (hv : v < 2^n) 
   simp only [RowPrefix,Nat.add_comm 2 k,sto_afterSstore,sto_afterSload,
     ite_eq_right ne,ite_eq_right other,↓reduceIte,Nat.mod_eq_of_lt (put_lt (sto_lt ..) hv h)]
   exact ⟨pre,trivial⟩
+
+private theorem other {v : Nat} :
+    let c := afterSstore s (afterSload s b (Nat.toB256 (2+k))) (Nat.toB256 (2+k)) (Nat.toB256 v)
+    ∀ j, j%2^256 ≠ (k+2)%2^256 → sto c s.currentTarget j = sto b s.currentTarget j := by
+  intro c j ne
+  unfold c
+  rw [Nat.add_comm 2 k,sto_afterSstore,ite_eq_right ne,sto_afterSload]
 
 private theorem readKey (key : KeyAt s M ptr off) (pos : Nat) :
     KeyAt s (M.read pos 32).2 ptr off :=
@@ -45,7 +53,7 @@ local macro "storeField " i:num n:num m:num shift:num : tactic =>
     rw [insert (m := $m) (shift := $shift) (i := $i) (n := $n) (sto_lt ..) fits
         (by decide) (by decide) (by decide +kernel) (by decide +kernel)] at path
     have changed := update (i := $i) pre fits (by decide)
-    exact ⟨_,_,_,changed.1,changed.2,readKey key _,path⟩))
+    exact ⟨_,_,_,changed.1,changed.2,readKey key _,rfl,other,path⟩))
 
 theorem scope_step : Step scopeWrite startWrite 64 0 160 := by storeField 0 160 1461501637330902918203684832716283019655932542975 0
 theorem start_step : Step startWrite heightWrite 96 160 64 := by storeField 160 64 18446744073709551615 20

@@ -6,13 +6,15 @@ set_option autoImplicit false
 set_option maxHeartbeats 3200000
 variable {s : Sevm} {b d : Devm} {M : Mem} {off ptr q target G : Nat} {S : List B256}
 
-private theorem locate {x a head c t e h j : B256} (fork : CoveredFork s.benvStat.fork)
-    (bound : ptr+192 < 2^256) (lower : 128 ≤ ptr) (low : 128 ≤ q) (high : q < 2^256) (size : target < 2^128)
+private theorem locate {x a head c t e h j : B256} {stamp epoch : Nat} (fork : CoveredFork s.benvStat.fork)
+    (bound : ptr+192 < 2^256) (lower : 128 ≤ ptr) (low : 128 ≤ q) (high : q+128 < 2^256) (size : target < 2^128)
     (wf : Mem.Wf M) (atQ : mword M q = Nat.toB256 ptr)
     (key : KeyAt s M ptr off) (fits : Fits s off)
+    (stampBound : stamp < 2^256) (epochBound : epoch < 2^64)
+    (info : MetaAt M q stamp (sto b s.currentTarget 0 % 2^64) epoch)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 q :: x :: a :: head :: c :: t :: e ::
       Nat.toB256 ptr :: Nat.toB256 target :: h :: j :: S) M G) (tailAt 47 t_2018_c143) (.done (.returned d))) :
-    Stored s d (mapSlot target 3) off := by
+    Written s b d (mapSlot target 3) off stamp epoch := by
   ow at p
   okec at p
   walk 7 at p
@@ -25,18 +27,26 @@ private theorem locate {x a head c t e h j : B256} (fork : CoveredFork s.benvSta
   mem_simp at p
   unfold mword at atQ
   rw [atQ] at p
-  refine write (ptr := ptr) fork bound ?_ fits p
+  refine write (ptr := ptr) fork bound ?_ fits high stampBound epochBound ?_ p
+  case refine_2 =>
+    obtain ⟨a1,a2,a3⟩ := info
+    constructor <;> unfold mword <;> mem_simp
+    · exact a1
+    · exact a2
+    · exact a3
   refine key.transport (f := ptr+192) ?_ lower le_rfl
   intro i l u
   unfold mword
   mem_simp
 
-theorem install {x y a head c t e h j : B256} (fork : CoveredFork s.benvStat.fork)
+theorem install {y a c t e h j : B256} {stamp hp epoch : Nat} (fork : CoveredFork s.benvStat.fork)
     (room : Room M q 128) (lo : 128 ≤ ptr) (hi : ptr+192 ≤ q) (size : target < 2^128)
     (key : KeyAt s M ptr off) (fits : Fits s off)
-    (p : SFunc.RunCut prog s [] (St b (x :: y :: a :: head :: c :: t :: e ::
+    (stampBound : stamp < 2^256) (headLo : 128 ≤ hp) (headHi : hp+96 ≤ q)
+    (headEpoch : mword M (hp+32) = Nat.toB256 epoch) (epochBound : epoch < 2^64)
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 stamp :: y :: a :: Nat.toB256 hp :: c :: t :: e ::
       Nat.toB256 ptr :: Nat.toB256 target :: h :: j :: S) M G) t_2018_c143 (.done (.returned d))) :
-    Stored s d (mapSlot target 3) off := by
+    Written s b d (mapSlot target 3) off stamp epoch := by
   obtain ⟨wf,fp,low,high⟩ := room
   have hS := fork.shanghaiOnwards
   walk 5 at p
@@ -44,11 +54,32 @@ theorem install {x y a head c t e h j : B256} (fork : CoveredFork s.benvStat.for
   rw [fp] at p
   walk 42 at p
   onorm at p
-  refine locate (ptr := ptr) fork (by omega) lo low (by omega) size (by mem_disch) ?_ ?_ fits p
+  suffices w : Written s (afterSload s b (Nat.toB256 0)) d (mapSlot target 3) off stamp epoch by
+    refine ⟨w.key,w.stamp,?_,w.epoch,?_⟩
+    · rw [w.era,sto_afterSload]
+    intro i ne
+    rw [w.other i ne,sto_afterSload]
+  refine locate (ptr := ptr) fork (by omega) lo low high size (by mem_disch) ?_ ?_ fits stampBound epochBound ?_ p
   · unfold mword
     mem_simp
   · refine key.transport ?_ lo hi
     intro i l u
     unfold mword
     mem_simp
+  · have full (w : B256) : Bytes.toB256 (List.sliceD w.toBytes 0 32 0) = w := by
+      rw [List.sliceD, List.drop_zero, List.takeD_eq_take _ (by rw [B256.length_toBytes]),
+        List.take_of_length_le (by rw [B256.length_toBytes]), B256.toB256_toBytes]
+    rw [sto_afterSload]
+    rw [show 32+(32+(32+q)) = q+96 by omega,show 32+(32+q) = q+64 by omega]
+    constructor <;> unfold mword <;> mem_simp
+    · rw [show (Nat.toB256 256).bexp (Nat.toB256 0) = Nat.toB256 1 by decide +kernel]
+      onorm
+      rw [Nat.sub_self,full,mask64,mask64]
+      congr 1
+      omega
+    · unfold mword at headEpoch
+      rw [Nat.add_comm 32 hp,headEpoch]
+      onorm
+      rw [Nat.sub_self,full,mask64,Nat.mod_eq_of_lt epochBound]
+
 end Blanc.Lift.FlatSafeOwner.Edit

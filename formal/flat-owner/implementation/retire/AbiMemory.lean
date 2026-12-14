@@ -38,15 +38,30 @@ theorem args_room (room : Room M f (abiSpace+n)) (cap : len.toNat ≤ 32768) :
   mem_simp
   exact fp
 
+theorem args_keep (room : Room M f (abiSpace+n)) (cap : len.toNat ≤ 32768) :
+    Keeps M (encodeArgs s M (Nat.toB256 (f+36)) dep params key digest idx height ptr len) f := by
+  obtain ⟨wf,_,lo,hi⟩ := room
+  unfold abiSpace at hi
+  unfold encodeArgs
+  rw [show len + Nat.toB256 (f+36) = Nat.toB256 (len.toNat+(f+36)) by rw [← add_eq len.toNat (f+36),toB256_toNat]]
+  intro i l h
+  unfold mword
+  onorm
+  mem_simp
+
 theorem image_room (room : Room M f (abiSpace+n)) (cap : len.toNat ≤ 32768) :
-    Space (callImage M (endOfArgs (Nat.toB256 (f+36)) len)) n := by
+    let m := callImage M (endOfArgs (Nat.toB256 (f+36)) len)
+    ∃ g, Room m g n ∧ f ≤ g ∧ Keeps M m f := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   unfold abiSpace at hi
   rw [end_word f len cap]
   unfold callImage prepareCall
   simp only [fp]
   onorm
-  refine ⟨f+292+len.toNat+pad len.toNat,by mem_disch,?_,by omega,by unfold pad; omega⟩
+  refine ⟨f+292+len.toNat+pad len.toNat,⟨by mem_disch,?_,by omega,by unfold pad; omega⟩,by omega,?_⟩
+  · mem_simp
+  intro i l h
+  unfold mword
   mem_simp
 
 end Blanc.Lift.FlatSafeOwner

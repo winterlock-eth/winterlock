@@ -19,7 +19,7 @@ private theorem call_answer {adapter ptr len x y z a₁ a₂ a₃ a₄ a₅ a₆
       x :: y :: z :: a₁ :: a₂ :: a₃ :: a₄ :: a₅ :: a₆ :: a₇ :: tag :: S) M G)
       callTail (.done (.returned d))) (ok : Good d) :
     StaticAnswered s b adapter.toAdr (M.read ptr.toNat len.toNat).1 (toU8 (be 32 1)) ∧
-      (∀ n, Space M n → Space d.memory n) := by
+      (∀ f n, Room M f n → Room d.memory f n ∧ Keeps M d.memory f) := by
   have p := run
   ocall p with u flag out post size answered code
   ow at p
@@ -48,12 +48,15 @@ private theorem call_answer {adapter ptr len x y z a₁ a₂ a₃ a₄ a₅ a₆
   have result := answered (post.flag.resolve_left yes)
   rw [word_out full word] at result
   refine ⟨result,?_⟩
-  rintro n ⟨f,wf,fp,lo,hi⟩
+  rintro f n ⟨wf,fp,lo,hi⟩
   rw [St.memory]
   onorm
-  refine ⟨f,by mem_disch,?_,lo,hi⟩
+  refine ⟨⟨by mem_disch,?_,lo,hi⟩,?_⟩
+  · mem_simp
+    exact fp
+  intro i l h
+  unfold mword
   mem_simp
-  exact fp
 
 /-- The wrapper writes the ABI selector over the first four bytes. -/
 def prepareCall (m : Mem) (endPtr : B256) : Bytes × Mem :=
@@ -78,7 +81,7 @@ theorem verifier_answer {endPtr adapter data unused a₁ a₂ a₃ a₄ a₅ a�
     (run : SFunc.RunCut prog s [] (St b (endPtr :: data :: adapter :: unused :: a₁ :: a₂ :: a₃ :: a₄ :: a₅ :: a₆ :: a₇ :: tag :: S) M G)
       t_22c8_c40 (.done (.returned d))) (ok : Good d) :
     StaticAnswered s b adapter.toAdr (wire M endPtr) (toU8 (be 32 1)) ∧
-      (∀ n, Space (callImage M endPtr) n → Space d.memory n) := by
+      (∀ f n, Room (callImage M endPtr) f n → Room d.memory f n ∧ Keeps (callImage M endPtr) d.memory f) := by
   have p := run
   ow at p
   have ans := call_answer fork p ok

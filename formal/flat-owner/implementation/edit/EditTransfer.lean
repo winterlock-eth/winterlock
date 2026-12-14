@@ -1,3 +1,4 @@
+import FlatV.EditResult
 import FlatV.EditCopy
 import FlatV.EditRelay
 import FlatV.EditLocate
@@ -24,23 +25,54 @@ theorem Stored.transport {post : Devm} {slot off : Nat} (h : Stored s d slot off
   · exact h.depth
   · exact h.mask
 
-theorem transfer {x y z a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
-    (bound : cdw s 36 < 2^128) (free : Space M writeSpace)
-    (p : SFunc.RunCut prog s [] (St b (x :: y :: z :: a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
+theorem Written.transport {post : Devm} {slot off stamp epoch : Nat}
+    (h : Written s b d slot off stamp epoch) (same : post.getStor = d.getStor) :
+    Written s b post slot off stamp epoch := by
+  have eq : row s post slot = row s d slot := by
+    funext i
+    exact sto_of_stor (congrFun same) _ _
+  refine ⟨h.key.transport same,?_,?_,?_,?_⟩
+  · rw [eq,h.stamp]
+  · rw [eq,h.era]
+  · rw [eq,h.epoch]
+  · intro j ne
+    rw [sto_of_stor (congrFun same),h.other j ne]
+
+theorem Applied.transport {post : Devm} (h : Applied s b d) (same : post.getStor = d.getStor) :
+    Applied s b post := by
+  obtain ⟨auth,acc,c,head,nz,write⟩ := h
+  exact ⟨auth,acc,c,head,nz,write.transport same⟩
+
+theorem Applied.stored (h : Applied s b d) : Stored s d (mapSlot (cdw s 36) 3) 68 := by
+  obtain ⟨_,_,_,_,_,write⟩ := h
+  exact write.key
+
+theorem transfer {y a b1 c e f : B256} {i ptr : Nat} {initial : Devm} (fork : CoveredFork s.benvStat.fork)
+    (bound : cdw s 36 < 2^128) (room : Room M ptr writeSpace)
+    (init : b.getStor = initial.getStor) (issuer : IssuerAt s initial M i ptr)
+    (extra : keyWord s 68 128 = 0 → factHash 2 (keyWord s 68 0) ≠ 0)
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (acceptance s) :: y :: Nat.toB256 i ::
+        a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0f76_c15 (.done (.returned d))) :
-    Stored s d (mapSlot (cdw s 36) 3) 68 := by
+    Applied s initial d := by
   ow at p
   onorm at p
   obtain ⟨_,_,a1,p⟩ := call (k := 96) (by decide) rfl p
-  obtain ⟨ptr,room⟩ := free
   obtain ⟨m,_,rfl,size,key⟩ := copy (n := 1472) room.free a1
-  obtain ⟨fields,⟨wf,fp,lo,hi⟩,_⟩ := key room
+  obtain ⟨fields,⟨wf,fp,lo,hi⟩,copied⟩ := key room
   ow at p
-  obtain ⟨d1,Y,_,_,len,⟨_,fact⟩,p⟩ := skip (k := 99) fork (by decide) (by decide) rfl rfl
-    (by exact (.cons trivial (.cons trivial (.cons rfl .nil)))) p
-  change Y.length = 1 at len
-  obtain ⟨x1,rfl⟩ := List.length_eq_one_iff.mp len
-  simp only [List.cons_append,List.length_cons,List.length_nil,List.drop_succ_cons,List.nil_append] at p
+  have old := issuer.move copied (Nat.le_refl ptr)
+  obtain ⟨low,high,atI,stamp,id⟩ := old
+  unfold mword at atI stamp id
+  onorm at p
+  simp only [read_snd,read_extend,atI,stamp] at p
+  onorm at p
+  simp only [id] at p
+  obtain ⟨_,d1,fact,p⟩ := call (k := 99) (by decide) rfl p
+  have same1 := unchanged (k := 99) fork (by decide) rfl fact
+  have grantRun := grant (f := ptr+192) (n := 1344) (run := fact)
+  obtain ⟨free',keep,st,auth⟩ := grantRun ⟨by mem_disch,fp,lo,hi⟩
+  rw [St.self st rfl] at p
   ow at p
   obtain ⟨_,after,a2,p⟩ := call (k := 100) (by decide) rfl p
   onorm at a2
@@ -49,10 +81,17 @@ theorem transfer {x y z a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
   simp only [List.mem_singleton] at mem
   subst t
   have same := path.readOnly (by decide)
-  have grantRun := grant (f := ptr+192) (n := 1344) (run := fact)
-  obtain ⟨free',keep⟩ := grantRun ⟨by mem_disch,fp,lo,hi⟩
-  obtain ⟨_,_,_,_,_,_,_,space,k,writer⟩ := relay fork free' (target := cdw s 36) (ptr := ptr) a2
-  have moved := fields.transport (keep.thenKeep k (by omega)) room.low le_rfl
-  exact (install fork space room.low (by omega) bound moved size writer).transport same
+  have kept : Keeps m d1.memory (ptr+192) := keep
+  have moved := fields.transport kept room.low le_rfl
+  obtain ⟨u,_,_,_,_,adv,space,k,epoch,nz,writer⟩ :=
+    relay fork free' bound room.low (by omega) moved size a2
+  have highPtr := room.low
+  have dest := moved.transport k room.low (by omega)
+  have written := install fork space room.low (by omega) bound dest size
+    (Hk_lt _) (by omega) (by omega) epoch (Nat.mod_lt _ (by decide)) writer
+  have eq : sto d1 s.currentTarget = sto initial s.currentTarget :=
+    funext (sto_of_stor (congrFun (same1.trans init)) s.currentTarget)
+  rw [eq] at adv nz written
+  exact ⟨auth,extra,u,adv,nz,written.transport same⟩
 
 end Blanc.Lift.FlatSafeOwner.Edit

@@ -1,73 +1,26 @@
-import FlatV.EditEnc
+import FlatV.EditAdvanceRead
+import FlatV.EditAdvanceWrite
 
 namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
-set_option maxHeartbeats 3500000
-variable {s : Sevm} {b d : Devm} {M : Mem} {G f n : Nat} {tag : B256} {S : List B256}
+set_option maxHeartbeats 1500000
+variable {s : Sevm} {b d : Devm} {M : Mem} {f G n : Nat} {tag : B256} {S : List B256}
 
-private theorem bump {x : B256}
-    (run : SFunc.Run prog s (St b (x :: tag :: S) M G) t_33d9_c117 (.returned d)) :
-    ∃ r g, d = St b (r :: S) M g := by
-  have p := run.cut
-  ow at p
-  rcases ric_branch p with ⟨_,_,p⟩ | ⟨_,_,p⟩
-  · ow at p
-    obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
-    exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
-  ow at p
-  obtain ⟨_,eq⟩ := ric_ret p
-  cases eq
-  exact ⟨_,_,rfl⟩
-
-private theorem encode {m : Mem} {x y z u v w : B256}
-    (run : SFunc.Run prog s (St b (Nat.toB256 (f+96+32) :: x :: y :: z :: u :: v :: w :: tag :: S) m G)
-      t_361d_c140 (.returned d)) (room : Room m (f+96) (384+(96+n))) (keep : Keeps M m f) :
-    ∃ m' gas, d = St b (Nat.toB256 (384+(f+96)) :: S) m' gas ∧
-      Room m' (f+96) (384+(96+n)) ∧ Keeps M m' f := by
-  rw [Nat.add_comm (f+96)] at run
-  obtain ⟨_,_,eq,r,k⟩ := headEncoding room run
-  exact ⟨_,_,eq,r,keep.thenKeep k (by omega)⟩
-
-theorem advance {x y : B256} (fork : CoveredFork s.benvStat.fork) (room : Room M f (576+n))
-    (run : SFunc.Run prog s (St b (x :: y :: tag :: S) M G) t_1bf0_c97 (.returned d)) :
-    Room d.memory (f+576) n ∧ Keeps M d.memory f := by
-  obtain ⟨wf,fp,lo,hi⟩ := room
-  have p := run.cut
-  have hS := fork.shanghaiOnwards
-  ow at p
-  okec at p
-  ow at p
-  okec at p
-  ow at p
-  onorm at p
-  simp only [fp] at p
-  onorm at p
-  mem_simp at p
-  onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 140) (by decide) rfl p
-  obtain ⟨m,_,rfl,⟨wf',fp',_,_⟩,keep⟩ := encode (M := M) (n := n) a
-    ⟨by mem_disch,by mem_simp,by omega,by omega⟩ (by intro i l u; unfold mword; mem_simp)
-  ow at p
-  okec at p
-  ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 117) (by decide) rfl p
-  obtain ⟨_,_,rfl⟩ := bump a
-  ow at p
-  obtain ⟨_,eq⟩ := ric_ret p
-  cases eq
-  rw [St.memory]
-  onorm
-  simp only [fp']
-  onorm
-  mem_simp
-  onorm
-  refine ⟨⟨by mem_disch,?_,by omega,by omega⟩,keep.thenKeep (g := f+96) ?_ (by omega)⟩
-  · mem_simp
-    congr 1
-    omega
-  intro i l u
-  unfold mword
-  mem_simp
+/-- The two writes of the compiled group update and its returned head. -/
+theorem advance {ptr : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M f (576+n))
+    (ht : cdw s 36 < 2^128) (lo : 128 ≤ ptr) (outside : ptr+192 ≤ f)
+    (key : KeyAt s M ptr 68) (fits : Fits s 68)
+    (run : SFunc.Run prog s (St b (Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: S) M G) t_1bf0_c97 (.returned d)) :
+    let w := sto b s.currentTarget
+    Room d.memory (f+576) n ∧ Keeps M d.memory f ∧ d.stack = Nat.toB256 (f+480) :: S ∧
+      Advanced s w (sto d s.currentTarget) ∧ HeadAt d.memory (f+480) (writeHash s w) (oldEpoch s w) (newCount s w) := by
+  obtain ⟨_,_,_,same,remaining,keep,digest,p⟩ := advance_read fork room ht lo outside key fits run
+  rw [← same] at digest p
+  obtain ⟨left,final,stack,stored,memory⟩ := advance_write fork remaining digest p
+  rw [same] at stored memory
+  rw [show f+96+384 = f+480 by omega] at stack memory
+  rw [show f+96+480 = f+576 by omega] at left
+  exact ⟨left,keep.thenKeep final (by omega),stack,stored,memory⟩
 
 end Blanc.Lift.FlatSafeOwner.Edit

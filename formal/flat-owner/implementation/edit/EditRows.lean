@@ -48,6 +48,23 @@ private theorem issuer_bounds (s : Sevm) (b : Devm) :
   · exact ⟨sto_lt ..,Nat.mod_lt _ (by decide)⟩
   all_goals exact ⟨by decide,by decide⟩
 
+/-- The compiler reads the issuer pointer, profile and stamp again after
+both verifier calls to construct the registration link. -/
+structure IssuerAt (s : Sevm) (b : Devm) (m : Mem) (i f : Nat) : Prop where
+  low : 128 ≤ i
+  high : i+128+192 ≤ f
+  ptr : mword m i = Nat.toB256 (i+128)
+  stamp : mword m (i+32) = Nat.toB256 (lookup s b 4).stamp
+  id : mword m (i+128) = Nat.toB256 (issuerKey s b).id
+
+theorem IssuerAt.move {m m' : Mem} {i f g : Nat} (h : IssuerAt s b m i f)
+    (keep : Keeps m m' f) (le : f ≤ g) : IssuerAt s b m' i g := by
+  obtain ⟨lo,hi,ptr,stamp,id⟩ := h
+  refine ⟨lo,hi.trans le,?_,?_,?_⟩ <;> rw [keep _ (by omega) (by omega)]
+  · exact ptr
+  · exact stamp
+  · exact id
+
 def checkRun (s : Sevm) (b : Devm) : Prop :=
   let issuer := lookup s b 4
   let target := lookup s b 36
@@ -64,8 +81,8 @@ theorem rows {a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0ce6_c61 (.returned d)) :
     checkRun s b ∧ ∃ base g empty i next, base.getStor = b.getStor ∧
-    Room base.memory next n ∧ i+128+192 ≤ next ∧
-    mword base.memory i = Nat.toB256 (i+128) ∧ KeyFrame base.memory (i+128) (issuerKey s b) ∧
+    Room base.memory next n ∧ IssuerAt s b base.memory i next ∧
+    KeyFrame base.memory (i+128) (issuerKey s b) ∧
     SFunc.RunCut prog s [] (St base (empty :: Nat.toB256 i :: a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) base.memory g)
         t_0d15_c61 (.done (.returned d)) := by
@@ -97,8 +114,10 @@ theorem rows {a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
   have old : KeyFrame b1'.memory (i+128) (issuerKey s b) :=
     ⟨by omega,by omega,bounds.1,bounds.2,k1.id,k1.material,k1.height⟩
   have finalKey := old.transport (keep.thenKeep intact (by omega)) (by omega)
-  refine ⟨?_,base,_,_,i,_,h3.trans (h2.trans h1),ready,by omega,
-    (intact _ lo (by omega)).trans ptr,finalKey,p⟩
+  refine ⟨?_,base,_,_,i,_,h3.trans (h2.trans h1),ready,⟨lo,by omega,
+    (intact _ lo (by omega)).trans ptr,?_,finalKey.id⟩,finalKey,p⟩
+  swap
+  · exact ((keep.thenKeep intact (by omega)) _ (by omega) (by omega)).trans k1.stamp
   onorm at guard
   have st := k2.stamp
   have same : sto b1' s.currentTarget = sto b s.currentTarget :=

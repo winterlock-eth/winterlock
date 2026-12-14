@@ -21,10 +21,11 @@ private theorem sloadStorage {k : B256} :
     (St (afterSload s b k) S M G).getStor = b.getStor :=
   funext (afterSload_getStor s b k)
 
-private theorem enrollmentKind {n : Nat} (space : Space M n) (fork : CoveredFork s.benvStat.fork)
+private theorem enrollmentKind {f n : Nat} (space : Room M f n) (fork : CoveredFork s.benvStat.fork)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 off :: tag :: S) M G)
       t_1dc4_c34 (.done (.returned d))) :
-    EnrollmentKind s b off ∧ Space d.memory n ∧ d.getStor = b.getStor ∧ d.stack = S := by
+    EnrollmentKind s b off ∧ (Room d.memory f n ∧ Keeps M d.memory f) ∧
+       d.getStor = b.getStor ∧ d.stack = S := by
   have hS := fork.shanghaiOnwards
   ow at p
   okec at p
@@ -45,11 +46,14 @@ private theorem enrollmentKind {n : Nat} (space : Space M n) (fork : CoveredFork
     | unfold oneTimeByte keyWord
       simp only [Nat.add_zero,Nat.reducePow] at byte ⊢
       omega
-    | obtain ⟨f,wf,fp,lo,hi⟩ := space
+    | obtain ⟨wf,fp,lo,hi⟩ := space
       rw [St.memory]
-      refine ⟨f,by mem_disch,?_,lo,hi⟩
+      refine ⟨⟨by mem_disch,?_,lo,hi⟩,?_⟩
+      · mem_simp
+        exact fp
+      intro i l u
+      unfold mword
       mem_simp
-      exact fp
 
 private theorem needMax {flag : B256}
     (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1d70_c33 (.done (.returned d))) : flag = 0 := by
@@ -76,10 +80,11 @@ structure ValidEnrollment (s : Sevm) (b : Devm) (off : Nat) : Prop where
   rights : keyWord s off 160 ≤ 32
   kind : EnrollmentKind s b off
 
-theorem enrollment_valid_frame {n : Nat}
-    (space : Space M (192+n)) (fork : CoveredFork s.benvStat.fork)
+theorem enrollment_valid_frame {f n : Nat}
+    (space : Room M f (192+n)) (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_1d3d_c122 (.returned d)) :
-    ValidEnrollment s b off ∧ Space d.memory n ∧ d.getStor = b.getStor ∧ d.stack = S := by
+    ValidEnrollment s b off ∧ (Room d.memory (f+192) n ∧ Keeps M d.memory f) ∧
+       d.getStor = b.getStor ∧ d.stack = S := by
   have p := run.cut
   ow at p
   obtain ⟨after,Y,_,hs,len,⟨gas,act⟩,st,p⟩ := capture (k := 54) fork (by decide) rfl rfl
@@ -101,10 +106,10 @@ theorem enrollment_valid_frame {n : Nat}
         ow at p
         obr p with maxRight
         onorm at act
-        obtain ⟨gate,left⟩ := active_gate (id := keyWord s off 0) space fork act
+        obtain ⟨gate,left,keep⟩ := active_frame (id := keyWord s off 0) space fork act
           ⟨flag,_,st,eqCheck_eq_zero active⟩
-        obtain ⟨kind,space,storage,stack⟩ := enrollmentKind left fork p
-        refine ⟨?_,space,storage.trans hs,stack⟩
+        obtain ⟨kind,⟨remaining,last⟩,storage,stack⟩ := enrollmentKind left fork p
+        refine ⟨?_,⟨remaining,keep.thenKeep last (by omega)⟩,storage.trans hs,stack⟩
         unfold EnrollmentKind oneTimeByte at kind
         rw [sto_of_stor (congrFun hs)] at kind
         onorm at material nonzero maxRight
@@ -121,7 +126,8 @@ theorem enrollment_valid {n : Nat}
     (space : Space M (192+n)) (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_1d3d_c122 (.returned d)) :
     ValidEnrollment s b off := by
-  exact (enrollment_valid_frame space fork run).1
+  obtain ⟨f,room⟩ := space
+  exact (enrollment_valid_frame room fork run).1
 
 /-- Both privileged roles (MANAGE or RECOVER) force a reusable, unscoped key. -/
 theorem ValidEnrollment.privileged (v : ValidEnrollment s b off)

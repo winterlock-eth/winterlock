@@ -25,10 +25,23 @@ def Checked (s : Sevm) (b : Devm) (m : Mem) (profile key digest idx height ptr l
     StaticAnswered s after (adapterAt after.memory profile).1.toB256.toAdr
       (payload s after.memory profile key digest idx height ptr len) (toU8 (be 32 1))
 
-theorem verifier_check {n : Nat} (space : Space M (abiSpace+n)) {profile key digest idx height ptr len : B256}
+private theorem verifier_memory {m : Mem} {f n : Nat} {dep params key digest idx height ptr len : B256}
+    (cap : len.toNat ≤ 32768) (room : Room m f (abiSpace+n)) (keep : Keeps M m f)
+    (step : let a := encodeArgs s m (Nat.toB256 (f+36)) dep params key digest idx height ptr len
+            let v := callImage a (endOfArgs (Nat.toB256 (f+36)) len)
+            ∀ i j, Room v i j → Room d.memory i j ∧ Keeps v d.memory i) :
+    ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
+  have r := args_room (s := s) (dep := dep) (params := params) (key := key)
+    (digest := digest) (idx := idx) (height := height) (ptr := ptr) room cap
+  obtain ⟨g,ready,le,k⟩ := image_room r cap
+  obtain ⟨last,k'⟩ := step g n ready
+  exact ⟨g,last,le,keep.thenKeep ((args_keep room cap).thenKeep (k.thenKeep k' le) le_rfl) le_rfl⟩
+
+theorem verifier_check {f n : Nat} (space : Room M f (abiSpace+n)) {profile key digest idx height ptr len : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (len :: ptr :: height :: idx :: digest :: key :: profile :: tag :: S) M G)
-      t_227b_c103 (.returned d)) (ok : Good d) : Checked s b M profile key digest idx height ptr len ∧ Space d.memory n := by
+      t_227b_c103 (.returned d)) (ok : Good d) : Checked s b M profile key digest idx height ptr len ∧
+      ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   have p := run.cut
   ow at p
   obrto p with cap
@@ -56,14 +69,15 @@ theorem verifier_check {n : Nat} (space : Space M (abiSpace+n)) {profile key dig
       omega
     onorm at answer
     refine ⟨⟨bound,_,_,_,_,pr,⟨flag,_,st,eqCheck_eq_zero (eqCheck_ne_zero present)⟩,hs,answer.1⟩,?_⟩
-    obtain ⟨f,room⟩ := space
-    obtain ⟨wf,fp,lo,hi⟩ := keptRoom (presence_memory pr) room
+    obtain ⟨wf,fp,lo,hi⟩ := keptRoom (presence_memory pr) space
     simp only [read_snd,read_extend,fp,add_eq,Nat.add_comm 36 f] at answer
-    apply answer.2
-    refine image_room ?_ bound
-    refine args_room ?_ bound
-    refine ⟨by mem_disch,?_,lo,hi⟩
-    simp only [read_extend,fp]
+    refine verifier_memory (f := f) (n := n) bound ?_ ?_ answer.2
+    · refine ⟨by mem_disch,?_,lo,hi⟩
+      simp only [read_extend,fp]
+    · intro i _ _
+      unfold mword
+      simp only [read_extend]
+      exact keptWord (i := i) (presence_memory pr)
   · ow at p
     rcases ric_branch p with ⟨_,_,p⟩ | ⟨bad,_,p⟩
     · ow at p

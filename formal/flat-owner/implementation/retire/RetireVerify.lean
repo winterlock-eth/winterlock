@@ -13,10 +13,11 @@ def Verified (s : Sevm) (b : Devm) (m : Mem) (key digest idx ptr len : B256) : P
   sto b s.currentTarget (kec second.1) % 256 = 0 ∧
   ∃ u, u.getStor = b.getStor ∧ Loaded s u second.2 key digest idx ptr len
 
-theorem verifier_binding {n : Nat} (space : Space M (192+(abiSpace+n))) {key digest idx ptr len : B256}
+theorem verifier_frame {f n : Nat} (space : Room M f (192+(abiSpace+n))) {key digest idx ptr len : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (len :: ptr :: idx :: digest :: key :: tag :: S) M G)
-      t_137c_c91 (.returned d)) : Verified s b M key digest idx ptr len ∧ Space d.memory n := by
+      t_137c_c91 (.returned d)) : Verified s b M key digest idx ptr len ∧
+      ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   have hS := fork.shanghaiOnwards
   have p := run.cut
   ow at p
@@ -31,12 +32,12 @@ theorem verifier_binding {n : Nat} (space : Space M (192+(abiSpace+n))) {key dig
     rw [Nat.and_comm, and_64] at h
     rw [Nat.and_comm, and_8] at h2
     onorm at p
-    obtain ⟨load,left⟩ := verifier_load (n := n) (by
-      obtain ⟨f,wf,fp,lo,hi⟩ := space
-      refine ⟨f,by mem_disch,?_,lo,hi⟩
+    obtain ⟨wf,fp,lo,hi⟩ := space
+    obtain ⟨load,g,left,le,keep⟩ := verifier_load (f := f) (n := n) (by
+      refine ⟨by mem_disch,?_,lo,hi⟩
       mem_simp
       exact fp) fork p
-    refine ⟨⟨?_,?_,_,?_,load⟩,left⟩
+    refine ⟨⟨?_,?_,_,?_,load⟩,g,left,le,?_⟩
     · have lo (x : Nat) : x % 2^64 % 2^256 = x % 2^64 := by omega
       simp only [Nat.reducePow] at lo h
       rw [lo] at h
@@ -47,9 +48,21 @@ theorem verifier_binding {n : Nat} (space : Space M (192+(abiSpace+n))) {key dig
       exact h2
     · funext a
       simp only [afterSload_getStor]
+    · intro i l u
+      rw [keep i l u]
+      unfold mword
+      mem_simp
   · ow at p
     obr p with ok
     exact (h (eqCheck_ne_zero ok)).elim
+
+theorem verifier_binding {n : Nat} (space : Space M (192+(abiSpace+n))) {key digest idx ptr len : B256}
+    (fork : CoveredFork s.benvStat.fork)
+    (run : SFunc.Run prog s (St b (len :: ptr :: idx :: digest :: key :: tag :: S) M G)
+      t_137c_c91 (.returned d)) : Verified s b M key digest idx ptr len ∧ Space d.memory n := by
+  obtain ⟨_,room⟩ := space
+  obtain ⟨verified,_,ready,_⟩ := verifier_frame room fork run
+  exact ⟨verified,_,ready⟩
 
 end Blanc.Lift.FlatSafeOwner
 #print axioms Blanc.Lift.FlatSafeOwner.verifier_binding
