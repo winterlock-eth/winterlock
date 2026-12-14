@@ -395,8 +395,8 @@ function ConnectAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
   const pickedWallet = !!pick && isSoloSafe(pick, owner)
   const sees = (pickedWallet ? TEXTS.seesWallet : TEXTS.seesSafe)(props.a.via ? 'dapp' : 'site', chainById(chain).name)
   const canAsk = props.a.via
-    ? 'It can ask for transactions and signatures; each one waits here for you, while Winterlock is open in this browser. Disconnect it on the home screen.'
-    : 'It can ask for transactions and signatures; each one waits here for you. Disconnect it on the home screen.'
+    ? 'It can ask for transactions and signatures; each one waits here for you, while Winterlock is open in this browser. Disconnect it under Connected sites, in the menu.'
+    : 'It can ask for transactions and signatures; each one waits here for you. Disconnect it under Connected sites, in the menu.'
 
   async function connect() {
     if (!pick) return

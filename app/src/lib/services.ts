@@ -169,7 +169,7 @@ export const CONNECTED_SITES: OutsideService = {
   more: ['In the extension, every https site can see that a wallet named Winterlock is installed, as with other wallets (EIP-6963), but learns no address until you connect it.'],
   switchable: false,
   defaultOn: true,
-  instead: 'You disconnect a site on the home screen.',
+  instead: 'You disconnect a site under Connected sites, in the menu.',
 }
 
 const key = (id: string) => `service:${id}`
