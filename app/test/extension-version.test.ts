@@ -233,7 +233,10 @@ describe('the version line', () => {
   it('the welcome still fits 360 × 600 px, in Chrome’s 320 px side panel too: about 596 px', () => {
     expect(ruleIn(appCss, '.welcome')).toContain('padding-bottom: var(--space-1);')
     expect(ruleIn(appCss, '.welcome__foot')).not.toContain('gap')
-    // the claim in two lines from 296 px, as Bricolage Grotesque sets it (its longer line 268.8 px)
+    // the claim in two lines at most 32 px tall, as Bricolage Grotesque sets it: --text-claim keeps its
+    // longer line, "quantum and AI era.", 280 of the 288 px a 320 px screen leaves (30.4 px there)
+    expect(ruleIn(appCss, '.welcome__claim')).toContain('font-size: var(--text-claim);')
+    expect(tokens).toContain('--text-claim: min(var(--text-h1-floor), 9.5cqi);')
     const parts = [
       px('--mark-welcome'), // the turning mark, square
       2 * px('--text-h1-floor') * leading('--leading-h1'), // the claim

@@ -226,13 +226,14 @@ describe('the intro’s picture (V-43)', () => {
     expect(total).toBeLessThanOrEqual(600)
   })
 
-  it('sets the intro’s words 16 px from the panel’s edges, a step of 4 and 8 px, wider than the other screens’ 12', () => {
+  it('sets the intro’s words 16 px from the panel’s edges, a step of 4 and 8 px, as every screen’s, with no rule of its own', () => {
     const styles = read('../src/styles.css')
-    const block = styles.slice(styles.indexOf('@container not (min-width: 28rem) {\n  .body:has(> .intro-pic)'))
-    expect(block).toMatch(/^@container not \(min-width: 28rem\) \{\n {2}\.body:has\(> \.intro-pic\) \{\n {4}padding-inline: var\(--space-4\);\n {2}\}\n\n {2}\.body:has\(> \.intro-pic\) > \.screen-foot \{\n {4}margin-inline: calc\(-1 \* var\(--space-4\)\);/)
-    expect(px('--space-4')).toBe(16)
-    expect(px('--space-4') % 8).toBe(0)
-    expect(ruleIn(styles, '.body')).toContain('padding: var(--space-4) var(--space-3);')
-    expect(px('--space-3')).toBe(12)
+    expect(styles).not.toMatch(/\.body:has\(> \.intro-pic\) \{/)
+    expect(styles).not.toMatch(/\.body:has\(> \.intro-pic\) > \.screen-foot/)
+    expect(ruleIn(styles, '.body')).toContain('padding: var(--space-4) var(--screen-side);')
+    expect(ruleIn(styles, '.body .screen-foot')).toContain('margin-inline: calc(-1 * var(--screen-side));')
+    expect(px('--screen-side')).toBe(16)
+    expect(px('--screen-side') % 8).toBe(0)
+    expect(px('--screen-side-wide')).toBe(20)
   })
 })

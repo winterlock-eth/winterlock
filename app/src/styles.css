@@ -87,17 +87,19 @@ body {
   color: var(--heading-color);
 }
 
+/* Its words and buttons the screen's side space from the panel's edges, as the screen bar's and
+   the foot's (tokens.css, --screen-side: 16 px; 20 px from 28rem), on every screen. */
 .body {
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
   gap: var(--space-5);
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-4) var(--screen-side);
 }
 
 @container (min-width: 28rem) {
   .body {
-    padding-inline: var(--space-5);
+    padding-inline: var(--screen-side-wide);
   }
 }
 
@@ -192,12 +194,12 @@ ol.calls li {
    lays them out in the foot's own row. While the board's dock holds the bottom of the window, the
    foot stays in the scrollable page above the dock. */
 .body .screen-foot {
-  margin-inline: calc(-1 * var(--space-3));
+  margin-inline: calc(-1 * var(--screen-side));
 }
 
 @container (min-width: 28rem) {
   .body .screen-foot {
-    margin-inline: calc(-1 * var(--space-5));
+    margin-inline: calc(-1 * var(--screen-side-wide));
   }
 }
 
@@ -286,7 +288,13 @@ textarea.input {
 /* ---- The bars above a screen: a site's request, a batch, a quieted site ---------------------- */
 
 .alerts > .note {
-  margin: var(--space-3);
+  margin: var(--space-3) var(--screen-side);
+}
+
+@container (min-width: 28rem) {
+  .alerts > .note {
+    margin-inline: var(--screen-side-wide);
+  }
 }
 
 /* Pairs written as <dt> and <dd> with no row around them: ruled as the rows of a .kv are. */
@@ -319,8 +327,9 @@ textarea.input {
   width: min(100%, var(--mark-welcome));
 }
 
+/* 32 px, a little less in a screen under 337 px wide, so it keeps two lines (tokens.css). */
 .welcome__claim {
-  font-size: var(--text-h1-floor);
+  font-size: var(--text-claim);
   font-weight: var(--weight-bold);
   text-align: center;
 }
@@ -397,18 +406,6 @@ textarea.input {
 
 .body:has(> .intro-pic--wallet) {
   gap: var(--space-6);
-}
-
-/* The words 16 px from the panel's edges (--space-4, as on Lock), where other screens' bodies keep
-   --space-3 below 28rem; the foot still runs edge to edge. From 28rem, every screen's --space-5. */
-@container not (min-width: 28rem) {
-  .body:has(> .intro-pic) {
-    padding-inline: var(--space-4);
-  }
-
-  .body:has(> .intro-pic) > .screen-foot {
-    margin-inline: calc(-1 * var(--space-4));
-  }
 }
 
 /* ---- The home (screens/safe-home.tsx): the wallet home (components.css, 30) ------------------- */
