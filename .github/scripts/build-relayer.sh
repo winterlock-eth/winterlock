@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The relayer's build for the browser specs, in e2e.yml only (push to main, schedule, by hand; pull requests don't
-# start that workflow). The relayer's source is in a private repository: a shallow clone of its main with the read-only
+# Trusted main browser and extension release workflows build the relayer. Its source is in a private repository.
+# Use a shallow clone of its main with the read-only
 # deploy key in RELAYER_REPO_KEY; its `winterlock` submodule (this public repository, for the shared code: the app's
 # Safe code and gas table, the exposure check's known contracts) at the commit it pins, as the relayer is released;
 # then `npm ci` and its bundle (`vite build`, the second half of its `npm run build`). The first half, `tsc --noEmit`,

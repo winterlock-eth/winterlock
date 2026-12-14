@@ -1,6 +1,6 @@
 # What the browser specs need, after the checkout (issue #59): the app's dependencies and its WebAssembly, anvil,
 # Playwright's Chromium and the phone's stand-in. The relayer's build is not here: it comes from a private repository,
-# and only e2e.yml, which pull requests don't start, builds it.
+# and only trusted main workflows build it.
 # Reads the caller's RUST_TOOLCHAIN, WASM_BINDGEN and NODE_VERSION (tests.yml's env).
 # Not needed since the specs run on the saved local chain state (#57): the Python reference and Safe's release build
 # (contracts/setup.sh), which only LocalChain.start (local_chain.py) uses, and no spec calls it.

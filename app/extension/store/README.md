@@ -1,8 +1,8 @@
 # The Chrome Web Store listing
 
 What the Chrome Web Store's developer dashboard asks for, field by field, to paste in. The upload
-is `winterlock-extension-<version>-store.zip` from `npm run extension:zip` (`../README.md`, "A
-release"): the same build as the download, with the files at the zip's root and the manifest
+is `winterlock-extension-<version>-store.zip` from `npm run extension:zip` (`../README.md`, "Updating the warning list and building
+by hand"): the same build as the download, with the files at the zip's root and the manifest
 without its `key`. The store gives the item an ID of its own, so a browser that ran the download
 sets up again in the store's copy, with a new browser key paired by the admin key.
 

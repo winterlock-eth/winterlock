@@ -2,7 +2,7 @@
 // relayer. Trusted runs require the relayer and run all the requested tests without skips.
 // The extension tier excludes live WalletConnect. Live Sepolia and store screenshots are separate.
 //
-// In app/: node e2e/ci.ts public|smoke|full|extension [--workers=N] or node e2e/ci.ts repeat
+// In app/: node e2e/ci.ts public|smoke|full|extension|store [--workers=N] or node e2e/ci.ts repeat
 // For all offline browser checks together, see scripts/regression.sh.
 
 import { spawnSync } from 'node:child_process'
@@ -32,16 +32,25 @@ const SMOKE = [
 // Issue #95 needs a quiet host, independent of the full suite. Tag just one case per file.
 const REPEAT = ['admin-batch', 'admin-checked-queue', 'admin-ops']
 const REPETITIONS = 10
-type Tier = 'public' | 'smoke' | 'full' | 'extension' | 'repeat'
+type Tier = 'public' | 'smoke' | 'full' | 'extension' | 'store' | 'repeat'
+
+function installed(tier: Tier) {
+  return tier === 'extension' || tier === 'store'
+}
 
 /** Use the Playwright configs for discovery. Non-extension files may be added without editing CI. */
 export function specs(tier: Tier, ignore: RegExp[], extension: RegExp): string[] {
   const all = readdirSync(here)
     .filter((f) => f.endsWith('.spec.ts') && !f.endsWith('-live.spec.ts'))
     .filter((f) => f !== 'store-shots.spec.ts' && f !== 'extension-walletconnect.spec.ts')
-    .filter((f) => (tier === 'extension' ? extension.test(f) : !ignore.some((r) => r.test(f))))
+    .filter((f) => (installed(tier) ? extension.test(f) : !ignore.some((r) => r.test(f))))
+    // Only the regression build enables the virtual board and phone companion.
+    .filter((f) => tier !== 'store' || (f !== 'extension.spec.ts' && f !== 'extension-companion.spec.ts'))
     .map((f) => f.slice(0, -'.spec.ts'.length))
   const names = tier === 'public' ? PUBLIC : tier === 'smoke' ? SMOKE : tier === 'repeat' ? REPEAT : all
+  if (tier === 'store' && (!names.includes('extension-firefox') || !names.includes('extension-recovery'))) {
+    throw new Error('Store checks require Firefox and Chromium recovery coverage')
+  }
   if (!names.length) throw new Error(`No specs for ${tier}`)
   for (const n of names) if (!all.includes(n)) throw new Error(`No spec e2e/${n}.spec.ts in ${tier}`)
   return names.map((n) => `e2e/${n}.spec.ts`)
@@ -105,7 +114,7 @@ export function summary(tier: Tier, files: string[], res: Map<string, FileResult
       '',
     )
   }
-  if (tier === 'extension') lines.push('Chromium and Firefox on the local chain. Live WalletConnect runs separately.', '')
+  if (installed(tier)) lines.push('Chromium and Firefox on the local chain. Live WalletConnect runs separately.', '')
   lines.push('| Spec file | Passed | Flaky | Failed | Skipped | Why skipped |', '|---|---:|---:|---:|---:|---|')
   const incomplete: string[] = []
   for (const f of files) {
@@ -129,7 +138,7 @@ export function preflight(tier: Tier, env: NodeJS.ProcessEnv) {
   if (tier !== 'public') requireFile(env.RELAYER_BUILD, 'RELAYER_BUILD. Set it to the private relayer’s dist/relayer.js.')
   requireFile(env.ANVIL ?? join(homedir(), '.foundry/bin/anvil'), 'anvil. Install Foundry or set ANVIL.')
   requireFile(join(app, '../target/release/examples/phone'), 'phone example. Run cargo build --release -p winterlock-admin-tool --example phone.')
-  if (tier === 'extension') {
+  if (installed(tier)) {
     for (const key of ['EXTENSION_DIR', 'FIREFOX_EXTENSION_DIR']) {
       const dir = env[key]
       requireFile(dir && join(dir, 'manifest.json'), `${key}/manifest.json`)
@@ -139,8 +148,8 @@ export function preflight(tier: Tier, env: NodeJS.ProcessEnv) {
 
 async function main() {
   const [tier, ...args] = process.argv.slice(2)
-  if (!['public', 'smoke', 'full', 'extension', 'repeat'].includes(tier) || (tier === 'repeat' && args.length) || args.some((a) => !/^--workers=[1-9]\d*$/.test(a))) {
-    throw new Error('usage: node e2e/ci.ts public|smoke|full|extension [--workers=N] or node e2e/ci.ts repeat')
+  if (!['public', 'smoke', 'full', 'extension', 'store', 'repeat'].includes(tier) || (tier === 'repeat' && args.length) || args.some((a) => !/^--workers=[1-9]\d*$/.test(a))) {
+    throw new Error('usage: node e2e/ci.ts public|smoke|full|extension|store [--workers=N] or node e2e/ci.ts repeat')
   }
   const mode = tier as Tier
   preflight(mode, process.env)
@@ -148,7 +157,7 @@ async function main() {
   const packages = (await import(pathToFileURL(join(app, 'playwright.extension.config.ts')).href)).default
   const ignore = config.projects.find((p: { name: string }) => p.name === 'local').testIgnore
   const files = specs(mode, [ignore].flat(), packages.testMatch)
-  const selector = mode === 'extension' ? ['--config=playwright.extension.config.ts'] : ['--project=local']
+  const selector = installed(mode) ? ['--config=playwright.extension.config.ts'] : ['--project=local']
   if (mode === 'repeat') {
     selector.push('--grep=@issue-95$', '--workers=2', `--repeat-each=${REPETITIONS}`, '--retries=0')
   }

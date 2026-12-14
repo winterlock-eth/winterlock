@@ -29,16 +29,16 @@ if [ -n "${FEATURES:-}" ]; then
   features=(--no-default-features --features "$FEATURES")
 fi
 crate="$here/../core-wasm"
-(cd "$crate" && cargo build --quiet --release --target wasm32-unknown-unknown "${features[@]}")
+(cd "$crate" && cargo build --locked --quiet --release --target wasm32-unknown-unknown "${features[@]}")
 wasm-bindgen --target web --out-dir "$here/src/wasm" --out-name core \
   "$root/target/wasm32-unknown-unknown/release/winterlock_core_wasm.wasm"
 echo "built src/wasm/core_bg.wasm: $(wc -c < "$here/src/wasm/core_bg.wasm") bytes"
 board="$here/../hardware/board-signer/wasm"
-(cd "$board" && cargo build --quiet --release --target wasm32-unknown-unknown)
+(cd "$board" && cargo build --locked --quiet --release --target wasm32-unknown-unknown)
 wasm-bindgen --target web --out-dir "$here/src/wasm" --out-name board \
   "$root/target/wasm32-unknown-unknown/release/winterlock_board_wasm.wasm"
 echo "built src/wasm/board_bg.wasm: $(wc -c < "$here/src/wasm/board_bg.wasm") bytes"
-(cd "$root" && cargo build --quiet --release -p winterlock-admin-tool --lib --target wasm32-unknown-unknown)
+(cd "$root" && cargo build --locked --quiet --release -p winterlock-admin-tool --lib --target wasm32-unknown-unknown)
 wasm-bindgen --target web --out-dir "$here/src/wasm" --out-name admin \
   "$root/target/wasm32-unknown-unknown/release/winterlock_admin_tool.wasm"
 echo "built src/wasm/admin_bg.wasm: $(wc -c < "$here/src/wasm/admin_bg.wasm") bytes"

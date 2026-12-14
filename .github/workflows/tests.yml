@@ -222,6 +222,8 @@ jobs:
       - name: Build the flat owner and verifier profiles
         working-directory: contracts
         run: forge build --skip script
+      - name: Test extension release tooling
+        run: python3 -B -m unittest discover -s app/scripts -p test_store_release.py
       - name: The app
         working-directory: app
         env:

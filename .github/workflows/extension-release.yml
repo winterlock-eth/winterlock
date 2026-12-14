@@ -1,0 +1,73 @@
+name: Prepare extension store uploads
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Committed extension version (e.g. 0.4.0)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: extension-release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      RUST_TOOLCHAIN: '1.98.1'
+      WASM_BINDGEN: '0.2.130'
+      NODE_VERSION: '24.14.0'
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo '::error::Select main for trusted release checks.'
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check release tooling
+        run: python3 -B -m unittest discover -s app/scripts -p test_store_release.py
+      - uses: ./.github/actions/e2e-setup
+        with:
+          packages: 'true'
+      - name: Test the app
+        working-directory: app
+        run: npm test
+      - name: Reproduce all three packages from the reviewer source ZIP
+        run: python3 app/scripts/store_release.py "$RUNNER_TEMP/candidate" --version "$VERSION"
+      - name: Build the test relayer
+        env:
+          RELAYER_REPO_KEY: ${{ secrets.RELAYER_REPO_KEY }}
+        run: .github/scripts/build-relayer.sh
+      - name: Test the actual uploads in Chromium and Firefox
+        run: app/scripts/test-store.sh "$RUNNER_TEMP/candidate"
+      - name: Run full offline regression including the virtual board and phone
+        env:
+          REGRESSION_PREPARED: '1'
+        run: app/scripts/regression.sh full
+      - name: Verify the handoff
+        run: |
+          cd "$RUNNER_TEMP/candidate"
+          sha256sum --strict -c SHA256SUMS
+          {
+            echo "### Winterlock $VERSION on Sepolia at $GITHUB_SHA"
+            echo 'Download and extract the candidate. Keep both listings private.'
+            echo 'Use -store.zip for Chrome and -firefox.zip plus -source.zip for Firefox.'
+            echo '~~~'
+            cat SHA256SUMS
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winterlock-extension-${{ inputs.version }}-${{ github.sha }}
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+          retention-days: 14
