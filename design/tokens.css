@@ -123,9 +123,17 @@
   --trend-area: var(--scene-ground); /* under the wallet home's balance line (.wallet-trend): a flat alpenglow ground */
   --trend-ground: var(--rule-dusk); /* the hex characters along that line's foot (.wallet-trend__ground), a deeper dusk on its ground */
   /* The horizon (13 Dec): alpenglow behind the ridge that the balance's 30-day line draws on the
-     wallet home, from the night through sky to dusk at the ridge. The one gradient in the system,
-     used behind Home's chart only; everything else stays flat. */
+     wallet home, from the night through sky to dusk at the ridge. Used behind Home's chart only;
+     with the blue hour under it, behind a token's chart, the system's two gradients (14 Dec);
+     everything else stays flat. */
   --horizon: linear-gradient(to bottom, var(--stratum-night), var(--stratum-sky) 30%, color-mix(in srgb, var(--state-violet) 55%, var(--stratum-dusk)) 58%, var(--stratum-dusk) 76%);
+  /* The blue hour (14 Dec; components.css, 47): the same band behind a token's price on its own
+     page, in sky alone, so it is told from Home's alpenglow by its colour only: from the night
+     through sky mixed halfway into the night (30 %) and sky (58 %) to sky mixed into snow at the
+     ridge (76 %, #B7C1D8, --scene-bg's value). Used behind a token's chart only. Decoration: the
+     night under the ridge on its #B7C1D8 9.7:1 (on the alpenglow's dusk 9.9:1), the ridge's line
+     on it 1.6:1, as on dusk. */
+  --horizon-token: linear-gradient(to bottom, var(--stratum-night), color-mix(in srgb, var(--stratum-sky) 50%, var(--stratum-night)) 30%, var(--stratum-sky) 58%, color-mix(in srgb, var(--stratum-sky) 30%, var(--stratum-snow)) 76%);
   /* The disc behind a logo that needs one on night (13 Dec; .token-row__logo--disc, components.css,
      30): today only ETH's native logo, whose diamond is drawn by its four light fills, its dark
      colour only a hairline outline, so a light disc loses the shape. #21375C, sky mixed halfway

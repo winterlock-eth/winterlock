@@ -5216,7 +5216,10 @@ select.input:focus {
    the range. 24h's change is the 24 hours to now, from each token's 24-hour change, and its ridge
    the hourly prices: a point on each of the 24 hours before this one, then now; 1W draws the last
    7 daily points and now, 1M the last 30 and now. Every value is today's tokens at that hour's or
-   day's price, never what the account held then, and the change's tip says so.
+   day's price, never what the account held then. Neither the figure nor its change has a tip
+   (14 Dec, Max: "remove the tip hints for the big dollar amount of the portfolio and the
+   percentage underneath"): the range beside the change says what it covers, and a token the
+   total leaves out, which the figure's tip named, says so on its own page (47).
    The round actions, three (13 Dec): Send, Receive and Activity, each a column of --space-10,
    --space-4 apart (.wallet-actions--poster), so their centres stay 88 px apart whatever their
    words, and the whole column is the target; the disc --space-9, 48 px, its icon --space-5, 20 px
@@ -5235,7 +5238,12 @@ select.input:focus {
    them, each row --space-2 above and below, every token's mark a third larger: the row's
    --logo-size is --space-9, 48 px, so the letter disc, a logo's coin and ETH's disc are all 48 px
    across (a logo's box a third more, its coin three quarters of it). The letter disc stays ruled,
-   so nothing but Send is bright.
+   so nothing but Send is bright. Each row opens the token's page (47; 14 Dec, Max: "don't make
+   tips on the tokens in the list. make them clickable"): the whole row one link in its <li>
+   (.list-row--link, 11), as an Activity row is (39), 64 px tall, the tint under it hovered, the
+   focus ring inside it; the symbol is plain words with no tip, as a link holds no term, and the
+   token's contract is on its page.
+     <li><a class="list-row list-row--link token-row" href="#/safe/1/0x…/token/0xa0b8…">…</a></li>
    A logo drawn with no coin of its own (13 Dec): ETH's diamond, 1-native.svg, drawn by its four
    light fills, #74A0F3, #CBA7F5, #CABCF8 and #8FFCF3; its dark colour, #202699, is only a hairline
    outline. On night it stands on a disc the coin's size (.token-row__logo--disc), so its row keeps
@@ -5272,7 +5280,7 @@ select.input:focus {
    </section>
    <div class="horizon stratum--bleed" aria-hidden="true"><div class="horizon__sky"></div></div>
    <div class="wallet-actions wallet-actions--poster">… Send, Receive and Activity, each a .wallet-action …</div>
-   <ul class="list token-list" aria-label="Tokens"><li class="list-row token-row">…</li></ul>
+   <ul class="list token-list" aria-label="Tokens"><li><a class="list-row list-row--link token-row" href="…">…</a></li></ul>
    A value in dollars leads with its sign:
      <p class="poster__figure"><span class="poster__sign">$</span>5,392<span class="poster__decimals">.23</span></p>
    The horizon with a series (y in % of the band; x in % of the line's box, which the sky's polygon
@@ -5459,10 +5467,14 @@ select.input:focus {
   border-top: 0;
 }
 
-.token-list > .token-row {
+.token-list .token-row {
   --logo-size: var(--space-9);
   padding-block: var(--space-2);
   border-bottom: 0;
+}
+
+.token-list .list-row--link.token-row {
+  border-radius: var(--radius);
 }
 
 .token-list .token-row__mark {
@@ -8065,8 +8077,11 @@ a.activity-row:is(:focus-visible, .is-focus) {
    home's change and its ridge cover, 24h, 1W or 1M, chosen on the change's own line under the
    figure (30), kept per browser. It changes only what the change and the ridge show, so it is
    quiet: no row of its own, no tint, no bar, its words the change's size and muted ink; the
-   horizon under the line keeps its --space-10. Two looks while they are compared (the app's
-   setting home:rangeStyle, B unless A); one stays, the other goes.
+   horizon under the line keeps its --space-10. Three looks while they are compared (the app's
+   setting home:rangeStyle, C unless A or B, since 14 Dec); one stays, the others go. The change
+   before it has no tip (14 Dec, Max: "remove the tip hints for the big dollar amount of the
+   portfolio and the percentage underneath"): what the figure and its change cover is said by the
+   range beside them.
 
    A. The switch after the change (.range-switch): the three choices on the change's line, the
    chosen one in the text colour and underlined. A radio group, so the keyboard is a radio
@@ -8084,7 +8099,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
    the switch. Not tabs, which change a view, nor the table switch's toggle buttons (README, "One
    format per use case").
    <div class="poster__sub poster__sub--range">
-     <span class="term">…+1.24%…</span>
+     <span>▲ +1.24%</span>
      <fieldset class="range-switch">
        <legend class="sr-only">Show the change over</legend>
        <label class="range-switch__option"><input type="radio" name="range" value="24h" checked><span class="range-switch__face">24h<span class="sr-only"> (24 hours)</span></span></label>
@@ -8104,12 +8119,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
    reader. Open, focus is on the chosen one; the arrow keys move it round the three, Home and End
    to the ends; Enter, Space or a tap chooses and closes it, focus back on the button, as Escape
    does; Tab or a tap outside closes it. The button's words --text-small, regular, muted, no
-   underline (the change before it is a term, 1, with its dotted one); hovered or open, the text
-   colour. In the menu the chosen one is semibold with an underline of --rule-w, never colour
+   underline (the change before it was a term, 1, with its dotted one, until 14 Dec); hovered or
+   open, the text colour. In the menu the chosen one is semibold with an underline of --rule-w, never colour
    alone; the menu is as wide as its words, --space-10 at least. The " · " between the change and
    the button is aria-hidden.
    The line a <div>, as a <p> can't hold the menu:
-   <div class="poster__sub"><span class="term">…+1.24%…</span><span aria-hidden="true"> · </span><span class="menu-anchor range-pick">
+   <div class="poster__sub"><span>▲ +1.24%</span><span aria-hidden="true"> · </span><span class="menu-anchor range-pick">
      <button type="button" class="range-pick__button" aria-haspopup="menu" aria-expanded="false">24h<span class="sr-only"> (24 hours), change the range</span><svg class="range-pick__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></button>
    </span></div>
    Open, the button aria-expanded="true" and aria-controls="ID", the menu right after it:
@@ -8119,9 +8134,23 @@ a.activity-row:is(:focus-visible, .is-focus) {
        <li role="none"><button type="button" class="menu__item" role="menuitemradio" aria-checked="false" tabindex="-1">1M<span class="sr-only"> (30 days)</span></button></li>
      </ul></div>
 
+   C. The range in the change's words, a label that steps on (.range-cycle; 14 Dec, Max: "make
+   the 1M underline and when you click it you click through it"; the default since then): "▲
+   +1.24% · 1M", the "1M" underlined, no chevron and no menu. Each click, tap, Enter or Space
+   steps to the next range, 24h, 1W, 1M, then 24h again, and the change and the ridge follow at
+   once. One <button>, its name beginning with its words, then the span it shows and what a click
+   does: "1M, change over 30 days; show 24 hours" (the words after "1M" in .sr-only). A polite
+   live region in the line (.sr-only, aria-live="polite", empty until the first step) says the
+   new range and its change, "Change over 7 days: +3.63%", as focus stays on the button. The
+   words --text-small, regular, muted, as B's, with an underline of --rule-w in their colour
+   (text-decoration, so forced colours keep it); hovered, the text colour; the target 44 px
+   however short the words, as B's. The " · " before it is aria-hidden. The same control sets a
+   token's price range on its page (47).
+   <div class="poster__sub" data-look="c"><span>▲ +1.24%</span><span aria-hidden="true"> · </span><button type="button" class="range-cycle">1M<span class="sr-only">, change over 30 days; show 24 hours</span></button><span class="sr-only" aria-live="polite"></span></div>
+
    Contrast on night (#141929): the words --ink-muted-night, 6.2:1; chosen, hovered or open
-   --ink-on-dark, 15.3:1, its underline the same; the menu as 44's; the focus ring
-   --state-violet-text-dark, 12.0:1.
+   --ink-on-dark, 15.3:1, its underline the same; C's underline in its words' colour, 6.2:1, the
+   text colour hovered; the menu as 44's; the focus ring --state-violet-text-dark, 12.0:1.
    ============================================================================================= */
 
 /* A. The change's line with the switch after it: one centred row. */
@@ -8251,10 +8280,156 @@ a.activity-row:is(:focus-visible, .is-focus) {
   text-underline-offset: var(--underline-offset);
 }
 
+/* C. The range in the change's words, a label that steps on: underlined, no chevron, no menu. */
+.range-cycle {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-w);
+  text-underline-offset: var(--underline-offset);
+  cursor: pointer;
+  transition: color var(--duration) var(--ease);
+}
+
+/* The target reaches 44 px however short the words, as B's does. */
+.range-cycle::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--target));
+  height: max(100%, var(--target));
+  transform: translate(-50%, -50%);
+}
+
+.range-cycle:is(:hover, .is-hover) {
+  color: var(--text-main);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .range-switch__face,
   .range-pick__button,
-  .range-pick__chevron {
+  .range-pick__chevron,
+  .range-cycle {
     transition: none;
   }
+}
+
+/* =============================================================================================
+   47. A token's page (extension, 14 Dec; issue #170 of the public repository; Max: "make them
+   clickable which opens another page that shows the token price history a bit of a different
+   style as the alpenglow - but only colour wise to differentiate. show there the contract and the
+   network its on"): what the person holds of one token, its price over the range, and where the
+   token lives. A token row on Home opens it (30: the whole row one link, as an Activity row is,
+   39). Top to bottom, on night:
+   The screen bar (9): back to Home, the token's symbol as its title ("USDC").
+   The head (.token-head on a .poster, named "Your USDC" for a screen reader): the token's mark in
+   a 48 px box (.token-head__mark, --logo-size --space-9: the token row's logo, its disc or its
+   letter disc, as on Home's rows, 30), --space-2 over the amount held as the poster figure (30:
+   --text-poster, --text-poster-long past six characters, the decimals muted, the unit half its
+   size); under it its value in dollars (.poster__sub) where the token has a price; then the
+   price line (.poster__sub, data-look="c"): the price of one, "$3,214.37 per ETH", the token's
+   own change over the range and the range, C's control (46) whatever look Home takes: "$3,214.37
+   per ETH · ▲ +1.24% · 24h". The range is the one Home keeps, so the two stay in step. A
+   stablecoin's change shows as +0.00%, as on Home's rows.
+   The chart (.token-chart): the horizon (30) edge to edge in its own colour, the blue hour
+   (.horizon--token, --horizon-token, tokens.css): the same band, ridge, line and dot as Home's,
+   told apart by colour alone. The ridge is the token's price over the range (the 24 hourly
+   points, then now; the 7 or 30 daily points, then now), flat where its history wasn't read;
+   decoration (aria-hidden), as the price line says it in words. Under the band, --space-2 away,
+   when the price was set, small, muted and centred (.token-chart__time): "Price as of 14:05,
+   from DefiLlama", the service's own time for the price, the day before it where it isn't today.
+   The round actions (30, .wallet-actions--poster): Send, amber, with the token chosen, and
+   Receive.
+   The facts (.kv, 11, .token-facts): Network, the network's mark (43) and its name; Contract, the
+   whole address in DM Mono as the link to it on the network's explorer, the new tab's mark after
+   it (44), wrapping where it must; for the network's own coin, "None: ETH is the network's own
+   coin". Then, where the network keeps an account's activity, "See in Activity", a link on its
+   own line (24, .more-link) to the account's Activity (39), which lists every token.
+   A token without a price (any token on a test network, or one outside the fixed list on a
+   main network): the head with its amount alone and one muted line under it, "No price here, so
+   it isn't in your balance in dollars." ("Test tokens have no price." on a test network); no
+   price line, no chart, no time; the actions and the facts as above. Spending caps (the
+   account's approvals) are not on this page: reading them needs an indexer (issue #173 of the
+   public repository).
+   Contrast on night (#141929): the figure, the facts' values and the link --ink-on-dark, 15.3:1;
+   the unit, the decimals, the value, the price line, the time and the facts' labels
+   --ink-muted-night, 6.2:1; the band as the horizon's (30), --horizon-token's pairs in tokens.css.
+   <section class="poster token-head" aria-label="Your USDC">
+     <span class="token-head__mark"><img class="token-row__logo" src="token-logos/1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48.svg" width="64" height="64" alt=""></span>
+     <p class="poster__figure">320 <span class="poster__unit">USDC</span></p>
+     <p class="poster__sub">$319.97</p>
+     <div class="poster__sub" data-look="c">$0.9999 per USDC<span aria-hidden="true"> · </span><span>+0.00%</span><span aria-hidden="true"> · </span><button type="button" class="range-cycle">24h<span class="sr-only">, change over 24 hours; show 7 days</span></button><span class="sr-only" aria-live="polite"></span></div>
+   </section>
+   <div class="token-chart">
+     <div class="horizon horizon--token stratum--bleed">… as Home's (30) …</div>
+     <p class="token-chart__time">Price as of 14:05, from DefiLlama</p>
+   </div>
+   <div class="wallet-actions wallet-actions--poster">… Send, Receive …</div>
+   <dl class="kv token-facts">
+     <div class="kv__row"><dt>Network</dt><dd><span class="net-mark net-mark--ethereum" aria-hidden="true"><img src="token-logos/1-native.svg" alt=""></span>Ethereum</dd></div>
+     <div class="kv__row"><dt>Contract</dt><dd><a href="https://etherscan.io/address/0xA0b8…" target="_blank" rel="noreferrer noopener" aria-label="0xA0b8… on the explorer (opens in a new tab)"><code>0xA0b8…</code><svg class="menu__external" aria-hidden="true" focusable="false"><use href="icons.svg#nav-external"/></svg></a></dd></div>
+   </dl>
+   <a class="more-link" href="#/safe/1/0x…/activity">See in Activity</a>
+   ============================================================================================= */
+
+.token-head {
+  --logo-size: var(--space-9);
+}
+
+/* The mark's box is the disc's, so a logo's overhanging coin (30) and a disc stand alike. */
+.token-head__mark {
+  display: grid;
+  place-items: center;
+  width: var(--logo-size);
+  height: var(--logo-size);
+  margin-bottom: var(--space-2);
+}
+
+.token-head .token-row__mark {
+  font-size: var(--text-h3);
+}
+
+.token-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* The band leads its wrapper, but not the screen: no pull up under the bar (1). */
+.token-chart > .horizon {
+  margin-top: 0;
+}
+
+.horizon--token .horizon__sky {
+  background: var(--horizon-token);
+}
+
+.token-chart__time {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.token-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.token-facts a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
