@@ -6,7 +6,7 @@ import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { memberOps } from '../src/core/ops'
 import { type StatelessRecord, all, get } from '../src/lib/db'
 import {
-  connectFlat, flatPayment, readPendingFlat, replaceFlatDevice, resumeFlatPayment, setupFlat,
+  connectFlat, flatPayment, readPendingFlat, replaceFlatDevice, resolveFlatPayment, resumeFlatPayment, setupFlat,
 } from '../src/lib/flat-owner'
 import { withFlatRefund } from '../src/lib/flat-relay'
 import type { Core } from '../src/lib/keylog'
@@ -16,7 +16,7 @@ import { directCore, freshDb, TEST_PASSWORD, wasm } from './helpers'
 
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
 it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovers the exact sealed payment across lost submissions, lost status and restart', async () => {
-  const { proc, url, client, account } = await startFlatLocal()
+  const { proc, url, client, account, factory } = await startFlatLocal()
   const session = memberOps(wasm)
   const manager: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
   const { db } = await freshDb()
@@ -52,8 +52,20 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovers the exac
       if (posts.length === 1) throw new Error('dropped before delivery')
       const { safeTx, signatures, chainId } = JSON.parse(String(init.body))
       const data = execCalldata(fromService(safeTx), signatures)
+      if (safeTx.nonce === '2') {
+        // After successful simulation the recipient acquires code that
+        // rejects ETH. The outer transaction still pays the Safe refund.
+        const code = await client.getCode({ address: factory })
+        await client.transport.request({ method: 'anvil_setCode', params: [to, code] })
+      }
       const txHash = await client.sendTransaction({ chain: null, account, to: safe, data, gas: 10_000_000n })
       const receipt = await client.waitForTransactionReceipt({ hash: txHash })
+      if (safeTx.nonce === '2') {
+        const [failure] = parseEventLogs({ abi: SAFE_ABI, eventName: 'ExecutionFailure', logs: receipt.logs })
+        expect(failure.args.payment).toBeGreaterThan(0n)
+        response = { txHash, payment: String(failure.args.payment) }
+        throw new Error('dropped after execution')
+      }
       const [success] = parseEventLogs({ abi: SAFE_ABI, eventName: 'ExecutionSuccess', logs: receipt.logs })
       response = {
         id: success.args.txHash, chainId, safe, nonce: safeTx.nonce, safeTx, status: 'included', currency: 'ETH',
@@ -61,7 +73,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovers the exac
       }
       throw new Error('dropped after execution')
     })
-    for (const nonce of [0n, 1n]) {
+    for (const nonce of [0n, 1n, 2n]) {
       const intent = safeTx({ to, nonce, value: 100n })
       const quote = {
         chain: local.chain, safe, registration, receiver, hash: zeroHash as Hex,
@@ -77,9 +89,16 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovers the exac
       await lock(db)
       await expect(readPendingFlat(env, local)).rejects.toThrow('locked')
       await unlock(db, TEST_PASSWORD)
-      expect(await readPendingFlat(env, local)).toEqual({ to, value: 100n, nonce, hash: quote.hash, total: 100_000n })
+      expect(await readPendingFlat(env, local)).toEqual({ safe, to, value: 100n, nonce, hash: quote.hash, total: 100_000n })
       await expect(send()).rejects.toThrow('pending payment')
       await expect(replaceFlatDevice(env, manager, local, state)).rejects.toThrow('pending payment')
+      if (nonce === 2n) {
+        expect(await resolveFlatPayment(env, local, quote.hash)).toMatchObject({
+          status: 'failed', hash: quote.hash, transaction: response.txHash, refund: response.payment,
+        })
+        expect(await raw()).toBeUndefined()
+        continue
+      }
       if (!nonce) {
         await expect(resumeFlatPayment(env, local)).rejects.toThrow('unavailable')
         expect(posts).toHaveLength(1)
@@ -100,7 +119,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovers the exac
       expect(await raw()).toBeUndefined()
       expect((await all<StatelessRecord>(db, 'stateless')).filter(r => r.kind === 'flat-payment')).toHaveLength(Number(nonce) + 1)
     }
-    expect(posts).toHaveLength(3)
+    expect(posts).toHaveLength(4)
     expect(await client.getBalance({ address: to, blockTag: 'latest' })).toBe(balance + 200n)
     // Reject plaintext injection, including plaintext shadowing a seal.
     for (const sealed of [undefined, { v: 1 }]) {
@@ -109,7 +128,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovers the exac
       await expect(readPendingFlat(env, local)).rejects.toThrow('seal')
       await expect(resumeFlatPayment(env, local)).rejects.toThrow('seal')
     }
-    expect(posts).toHaveLength(3)
+    expect(posts).toHaveLength(4)
   } finally {
     vi.unstubAllEnvs()
     vi.unstubAllGlobals()

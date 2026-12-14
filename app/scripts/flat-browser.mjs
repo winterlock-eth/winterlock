@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
-import { createPublicClient, http, formatEther, getAddress, parseEther, parseAbi, parseEventLogs } from 'viem'
+import { createPublicClient, http, formatEther, getAddress, parseEther, parseAbi, parseEventLogs, zeroAddress } from 'viem'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { startFlatLocal } from './flat-local.mjs'
 
 const paid = process.argv.includes('--relay')
@@ -277,6 +278,95 @@ try {
     assert.equal(await client.getBalance({ address: recipient }), before + parseEther(won[0] ? '0.004' : '0.003'))
     await other.close()
     console.log('Concurrent Chromium tabs preserved cancellation and sent only the held approval.')
+  }
+  if (!paid) {
+    // Simulate permanent refusal after the signed bytes left the wallet.
+    // The local gas payer is blocked only for the chosen transfer.
+    const refuse = async route => {
+      const body = route.request().postDataJSON()
+      if (body.method !== 'eth_sendTransaction') return route.continue()
+      return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, error: { code: -32000, message: 'Refused payment' } } })
+    }
+    await page.reload()
+    await by('password').fill('local test password')
+    await by('unlock').click()
+    await by('flat-open').click()
+    const balance = await client.getBalance({ address: recipient })
+    const before = await nonce()
+    for (const action of ['cancel', 'retire']) {
+      await page.route(url + '/**', refuse)
+      await by('flat-to').fill(recipient)
+      await by('flat-amount').fill('0.01')
+      await by('flat-review').click()
+      await by('flat-send').click()
+      await by('flat-check').waitFor()
+      await page.unroute(url + '/**', refuse)
+      await by('flat-check').click()
+      await by('error').filter({ hasText: 'nonce is still open' }).waitFor()
+      await by('flat-pending-' + action).click()
+      if (action === 'cancel') {
+        await by('flat-send').click()
+        await by('flat-done').filter({ hasText: 'Cancellation confirmed' }).waitFor()
+      } else {
+        await by('flat-replace-confirm').click()
+        await by('flat-outcome').filter({ hasText: 'retired' }).waitFor()
+      }
+      assert.equal(await nonce(), before + 1n)
+      assert.equal(await client.getBalance({ address: recipient }), balance)
+    }
+    console.log('Verified cancellation and device retirement after refused execution.')
+
+    // Add a second owner with a test-only device vote, outside the request
+    // UI. The independent EOA signs the Safe's digest outside Chromium.
+    const eoa = privateKeyToAccount(generatePrivateKey())
+    await page.evaluate(async second => {
+      const { pairTestSafe } = await import('/test/flat-pair.ts')
+      const { connectFlat } = await import('/src/lib/flat-owner.ts')
+      const { openDb } = await import('/src/lib/db.ts')
+      const { activeProfile } = await import('/src/lib/profiles.ts')
+      const { unlock } = await import('/src/lib/vault.ts')
+      const { core } = await import('/src/core/client.ts')
+      const db = await openDb(indexedDB, (await activeProfile(indexedDB)).db)
+      try {
+        await unlock(db, 'local test password')
+        await pairTestSafe({ db, core: core() }, await connectFlat(), second)
+      } finally {
+        db.close()
+      }
+    }, eoa.address)
+    const value = parseEther('0.005')
+    const n = await nonce()
+    const hash = await client.readContract({
+      address: safe, functionName: 'getTransactionHash',
+      abi: parseAbi(['function getTransactionHash(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,uint256) view returns (bytes32)']),
+      args: [recipient, value, '0x', 0, 0n, 0n, 0n, zeroAddress, zeroAddress, n],
+    })
+    const raw = JSON.stringify({
+      method: 'eth_sendTransaction', params: [{ from: safe, to: recipient, value: String(value), chainId: await client.getChainId() }],
+      cosigner: eoa.address, signature: await eoa.sign({ hash }),
+    })
+    await by('flat-request').fill(raw)
+    await by('flat-import').click()
+    assert.equal(await by('flat-request-hash').getAttribute('data-value'), hash)
+    assert.equal(await by('flat-cosigner').getAttribute('data-value'), eoa.address)
+    await page.route(url + '/**', refuse)
+    await by('flat-send').click()
+    await by('flat-resume').waitFor()
+    await page.unroute(url + '/**', refuse)
+    await page.reload()
+    await by('password').fill('local test password')
+    await by('unlock').click()
+    await by('flat-open').click()
+    await by('flat-resume').waitFor()
+    assert.equal(await by('flat-pending-cancel').count(), 0)
+    await by('flat-resume').click()
+    await by('flat-done').waitFor()
+    assert.equal(await nonce(), n + 1n)
+    assert.equal(await client.getBalance({ address: recipient }), balance + value)
+    await by('flat-request').fill(raw)
+    await by('flat-import').click()
+    await by('error').filter({ hasText: 'co-signature' }).waitFor()
+    console.log('Independent EOA plus scoped device paid through a 2-of-2 Safe after a reload and refused replay.')
   }
   assert.deepEqual(errors, [])
   console.log('Flat browser setup, payment, reload, unlock, device replacement, Safe messages and second payment passed.')
