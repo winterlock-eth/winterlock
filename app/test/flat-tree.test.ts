@@ -70,6 +70,27 @@ describe('flat D6 reservations with the WASM worker operations and IndexedDB', (
     expect(await uses(reopened)).toHaveLength(2)
   })
 
+  it('an aborted reservation commits neither the leaf nor its new log hash and releases no signature', async () => {
+    const env = await setup()
+    const { db, tree, core, tx, uses } = env
+    const key = FLAT_TREE_PREFIX + tree.material
+    const before = await get(db, 'settings', key)
+    const transaction = db.transaction.bind(db)
+    const spy = vi.spyOn(db, 'transaction').mockImplementation((stores, mode, options) => {
+      const t = transaction(stores, mode, options)
+      if (mode === 'readwrite' && Array.isArray(stores) && stores.includes('uses'))
+        queueMicrotask(() => t.abort())
+      return t
+    })
+    const call = vi.spyOn(core, 'call')
+    await expect(signFlatTree(env, tree, tx(1n))).rejects.toThrow()
+    spy.mockRestore()
+    expect(call.mock.calls.map(([op]) => op)).toEqual(['flatTreeUse'])
+    expect(await uses()).toHaveLength(0)
+    expect(await get(db, 'settings', key)).toEqual(before)
+    expect((await signFlatTree(env, tree, tx(2n))).slot).toBe(0)
+  })
+
   it('a crash after reservation cannot free the leaf, WASM refuses a missing readback', async () => {
     const env = await setup()
     const { tree, tx, core, uses } = env

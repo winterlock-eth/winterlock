@@ -76,6 +76,7 @@ function logHash(records: UseRecord[]) {
 
 /** The caller checks the live D6 row, profile and permissions. ctx is that
  * row's context, including its registration stamp, which we pin on first use.
+ * Recheck the live issuer and slot policy under the lock before reserving.
  * Never accept a digest or a log from the caller. */
 export async function signFlatTree(
   { db, core }: Env,

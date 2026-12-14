@@ -1,5 +1,5 @@
 // Flat v1 wallet for a fresh local Safe. A reusable scoped credential can sign
-// transactions and messages. The manager only authorizes its installation.
+// transactions and messages. The manager grants credentials and retires whole groups.
 import {
   type Address, type Hex, type TransactionReceipt, bytesToHex, concatHex, createWalletClient,
   encodeAbiParameters, encodeFunctionData, getAddress, getContractAddress, hexToBytes,
@@ -7,13 +7,13 @@ import {
   zeroAddress, zeroHash,
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
-import { get, remove, setting, writeStrict } from './db'
+import { get, remove, writeStrict } from './db'
 import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { type FlatQuote, type RelayIdentity, deliverFlat, flatRelayUrl, flatTxJson, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, recordStatelessThen } from './keylog'
 import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
-import { MULTISEND, SAFE_ABI, type SafeTx, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, stripMetadata } from './safe'
+import { MULTISEND, SAFE_ABI, type Call, type SafeTx, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, stripMetadata } from './safe'
 import { SAFE_141, creationAddress, initializer, soloCreation } from './solo'
 
 export const OWNER_ABI = parseAbi([
@@ -129,15 +129,31 @@ async function addresses(local: Local, manager: Hex) {
   return { owner, data, creation, safe: creationAddress(creation, code) }
 }
 
+async function savedKeys(db: IDBDatabase) {
+  const raw = await get<{ key: string; sealed?: Sealed; value?: Keys }>(db, 'settings', SETTING)
+  if (!raw) return
+  if (!raw.sealed || 'value' in raw) throw new Error('Invalid local device seal.')
+  const { value } = await openRecord(db, 'settings', raw)
+  if (!value) throw new Error('Missing local device keys.')
+  return value
+}
+
+export async function sendFlatBatch(local: Local, calls: Call[]) {
+  const code = await local.client.getCode({ address: MULTISEND.address })
+  if (!code || keccak256(stripMetadata(hexToBytes(code))) !== MULTISEND.codeWithoutMetadataHash)
+    throw new Error('Unexpected MultiSendCallOnly code.')
+  return local.send(MULTISEND.address, multiSendData(calls))
+}
+
 export async function stored(db: IDBDatabase) {
   assertUnlocked(db)
   if (!keyOf(db)) throw new Error('Unlock the wallet first.')
-  const keys = await setting<Keys>(db, SETTING)
+  const keys = await savedKeys(db)
   if (!keys) throw new Error('Create a flat wallet first.')
   return keys
 }
 
-export function deviceKey(k: Keys) {
+function deviceKey(k: Keys) {
   return { publicKey: hexToBytes(k.publicKey), seed: hexToBytes(k.seed), keptLeaves: hexToBytes(k.keptLeaves) }
 }
 
@@ -234,7 +250,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   const { client, chain, send } = local
   assertUnlocked(db)
   if (!keyOf(db)) throw new Error('Unlock the wallet first.')
-  let keys = await setting<Keys>(db, SETTING)
+  let keys = await savedKeys(db)
   if (!keys) {
     if (reviewed) throw new Error('Open your local wallet first.')
     step('Creating and encrypting the manager and device keys')
@@ -397,13 +413,10 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   } else {
     const edit = encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, DEVICE, next, grant, possession, 0n] })
     if (retire) {
-      const code = await client.getCode({ address: MULTISEND.address })
-      if (!code || keccak256(stripMetadata(hexToBytes(code))) !== MULTISEND.codeWithoutMetadataHash)
-        throw new Error('Unexpected MultiSendCallOnly code.')
       const revoke = encodeFunctionData({ abi: OWNER_ABI, functionName: 'retireGroup', args: [0n, 1n, retire, 0n] })
-      await send(MULTISEND.address, multiSendData([
+      await sendFlatBatch(local, [
         { to: owner, value: 0n, data: revoke }, { to: owner, value: 0n, data: edit },
-      ]))
+      ])
     } else await send(owner, edit)
   }
   if ((await live(local, k)).state.registration !== stamp) throw new Error('The expected device registration is missing.')
@@ -468,8 +481,8 @@ export async function flatPayment(env: Env, local: Local, intent: SafeTx, step =
   })
 }
 
-/** Simulate a signed payment but keep it in the encrypted profile until
- * explicitly sent. A cancellation or a group retirement can invalidate it. */
+/** Keep signed bytes local until the user chooses to send them. Even a
+ * simulation would disclose the usable signature to the RPC. */
 export async function holdFlatPayment(env: Env, local: Local, intent: SafeTx, step = stepNone, quote: FlatQuote | undefined, tree: FlatTree) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     if (!tree || intent.value <= 0n) throw new Error('Only D6 payments can be held.')
@@ -488,7 +501,6 @@ export async function sendHeldFlatPayment(env: Env, local: Local, reviewed: Flat
         held.url !== local.relayer || held.url !== flatRelayUrl() || reviewed.registration !== state.registration ||
         state.held.value + state.held.total > state.balance) throw new Error('Review the held payment again.')
     await validateTree(local, k, reviewed.tree, state.nonce)
-    await simulatePayment(local, state.safe, execCalldata(fromService(held.safeTx), held.signatures))
     return sendApproval(env, local, state, held, step)
   })
 }
@@ -555,18 +567,18 @@ async function approvePayment(env: Env, local: Local, intent: SafeTx, step: type
     envelope = signed.data
   } else envelope = await vote(env, k, chain, safe, ctx, false, payload)
   const signatures = contractSignature(owner, envelope)
-  const data = execCalldata(tx, signatures)
-  step('Simulating the complete Safe transaction')
-  await simulatePayment(local, safe, data)
   return { state, k, approval: { url: quote?.url, hash, signatures, safeTx: flatTxJson(tx) } }
 }
 
 async function sendApproval(env: Env, local: Local, state: FlatAccount, approval: Held, step: typeof stepNone) {
   const { safe, registration } = state
   const { hash, signatures, url } = approval
+  const data = execCalldata(fromService(approval.safeTx), signatures)
+  assertUnlocked(env.db)
+  step('Simulating the complete Safe transaction')
+  await simulatePayment(local, safe, data)
   assertUnlocked(env.db)
   if (!url) {
-    const data = execCalldata(fromService(approval.safeTx), signatures)
     step('Sending the simulated transaction')
     const receipt = await local.send(safe, data)
     checkSuccess(receipt, safe, hash, 0n)

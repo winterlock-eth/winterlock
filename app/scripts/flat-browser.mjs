@@ -26,7 +26,8 @@ try {
   })
   await server.listen()
   browser = await chromium.launch()
-  const page = await browser.newPage({ viewport: { width: 420, height: 800 } })
+  const context = await browser.newContext({ viewport: { width: 420, height: 800 } })
+  const page = await context.newPage()
   page.setDefaultTimeout(90_000)
   const by = id => page.getByTestId(id)
   const errors = []
@@ -248,6 +249,35 @@ try {
   await pay('0.05', 2)
   assert.equal(await nonce(), beforeRetirement + 1n)
   console.log('Old D6 approval rejected at unchanged nonce, fresh tree paid on the same Safe.')
+  if (!paid) {
+    // Separate pages and workers share only the origin's Web Locks and
+    // IndexedDB. Competing payments cannot consume the cancellation leaf.
+    const other = await context.newPage()
+    await other.goto(home + '#/flat')
+    await other.getByTestId('password').fill('local test password')
+    await other.getByTestId('unlock').click()
+    await other.getByTestId('flat-open').click()
+    const tabs = [page, other]
+    await Promise.all(tabs.map(async (tab, i) => {
+      await tab.getByTestId('flat-to').fill(recipient)
+      await tab.getByTestId('flat-amount').fill(i ? '0.003' : '0.004')
+      await tab.getByTestId('flat-review').click()
+      await tab.getByTestId('flat-hold').waitFor()
+    }))
+    await Promise.all(tabs.map(tab => tab.getByTestId('flat-hold').click()))
+    const won = await Promise.all(tabs.map(tab => Promise.race([
+      tab.getByTestId('flat-held').waitFor().then(() => true),
+      tab.getByText('The second leaf is reserved for cancellation.').waitFor().then(() => false),
+    ])))
+    assert.equal(won.filter(Boolean).length, 1)
+    const winner = tabs[won.indexOf(true)]
+    const before = await client.getBalance({ address: recipient })
+    await winner.getByTestId('flat-send-held').click()
+    await winner.getByTestId('flat-tree-expired').waitFor()
+    assert.equal(await client.getBalance({ address: recipient }), before + parseEther(won[0] ? '0.004' : '0.003'))
+    await other.close()
+    console.log('Concurrent Chromium tabs preserved cancellation and sent only the held approval.')
+  }
   assert.deepEqual(errors, [])
   console.log('Flat browser setup, payment, reload, unlock, device replacement, Safe messages and second payment passed.')
 } finally {

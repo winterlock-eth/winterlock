@@ -1,7 +1,7 @@
 // The manager grants a transaction-only tree alongside the device in group 1.
 // The device supplies its secret seed. It never needs permission to issue keys.
 import {
-  type Hex, encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes, keccak256,
+  type Hex, encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes,
   parseAbi, parseAbiParameters, toHex, zeroHash,
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
@@ -9,12 +9,12 @@ import { writeStrict } from './db'
 import { flatBootstrap } from './flat-bootstrap'
 import {
   DEVICE, OWNER_ABI, type Env, type FlatAccount, type Local,
-  checkedCode, context, readFlat, requireNoPayment, signingState, stored,
+  checkedCode, context, readFlat, requireNoPayment, sendFlatBatch, signingState, stored,
 } from './flat-owner'
 import { flatRelayUrl, sponsorFlat } from './flat-relay'
 import { createFlatTree } from './flat-tree'
 import { type Core, recordStatelessThen } from './keylog'
-import { type Call, MULTISEND, multiSendData, stripMetadata } from './safe'
+import type { Call } from './safe'
 
 const abi = parseAbi([
   'struct Profile { address adapter; bytes32 runtime; address dependency; bytes32 dependencyRuntime; bytes32 parameters; bool oneTime; }',
@@ -26,6 +26,8 @@ const row = DEVICE + 1n
 const setting = 'flat-owner.v1'
 
 export function enrollFlatTree(env: Env, manager: Core, local: Local, reviewed: FlatAccount, step = (_label: string) => {}) {
+  if (!navigator.locks || env.db.transaction('settings', 'readonly', { durability: 'strict' }).durability !== 'strict')
+    throw new Error('D6 requires Web Locks and strict IndexedDB durability.')
   return navigator.locks.request(setting, { mode: 'exclusive' }, async () => {
     const { db } = env
     const { client, chain, relayer } = local
@@ -90,9 +92,6 @@ export function enrollFlatTree(env: Env, manager: Core, local: Local, reviewed: 
       await sponsorFlat(relayer, { chainId: chain, owner, safe, manager: keys.manager, device: keys.publicKey,
         grant, tree: material, start, configure })
     } else {
-      const code = await client.getCode({ address: MULTISEND.address })
-      if (!code || keccak256(stripMetadata(hexToBytes(code))) !== MULTISEND.codeWithoutMetadataHash)
-        throw new Error('Unexpected MultiSendCallOnly code.')
       const calls: Call[] = []
       if (configure) calls.push({ to: owner, value: 0n, data: encodeFunctionData({
         abi, functionName: 'configure', args: [0n, profile, true, configure, 0n],
@@ -100,7 +99,7 @@ export function enrollFlatTree(env: Env, manager: Core, local: Local, reviewed: 
       calls.push({ to: owner, value: 0n, data: encodeFunctionData({
         abi: OWNER_ABI, functionName: 'edit', args: [0n, row, key, grant, '0x', 0n],
       }) })
-      await local.send(MULTISEND.address, multiSendData(calls))
+      await sendFlatBatch(local, calls)
     }
     const confirmed = await readFlat(env, local)
     if (confirmed.registration !== registration || confirmed.tree?.stamp !== stamp)
