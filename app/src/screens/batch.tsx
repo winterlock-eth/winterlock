@@ -37,7 +37,7 @@ import type { AdminDeviceRecord, Hex } from '../lib/db'
 import { refusePaymentToOwner } from '../lib/flows'
 import { QUIET, allowAgain, quietSites, watchQuiet } from '../lib/quiet'
 import { chainRefusals, dismissChainRefusal, watchChainRefusals } from '../lib/site-chains'
-import { type Call, decode, safeTx, tokensOf } from '../lib/safe'
+import { type Call, allowedTokensOf, decode, safeTx, tokensOf } from '../lib/safe'
 import { suppliesIn } from '../lib/approvals'
 import type { Tokens } from './approvals'
 import { isSoloSafe } from '../lib/solo'
@@ -81,8 +81,8 @@ function useCallTokens(chain: number, safe: Address, calls: Call[]) {
   const t = useTokens(chain)
   const key = calls.map((c) => `${c.to}:${c.data}`).join()
   useEffect(() => {
-    const tokens = calls.flatMap((c) => tokensOf(decode(safeTx({ ...c, nonce: 0n }), safe).decoded))
-    for (const token of new Set(tokens)) t.want(token)
+    const ds = calls.map((c) => decode(safeTx({ ...c, nonce: 0n }), safe).decoded)
+    t.want(ds.flatMap(tokensOf), ds.flatMap(allowedTokensOf))
   }, [chain, safe, key])
   return t.tokens
 }

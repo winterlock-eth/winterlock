@@ -6,7 +6,7 @@ import { type Address, type Hex, concat, encodeFunctionData, hashTypedData, pars
 import { describe, expect, it } from 'vitest'
 import { MAX_UINT160, PERMIT2, approvalOf, approvalUnlimited, approvalWarnings, editable, moreThanHeld, permitOf, permitUnlimited, permitWarnings, suppliesIn, unlimitedBy, when, withAmount } from '../src/lib/approvals'
 import { typedMessage } from '../src/lib/dapp-ext'
-import { MAX_UINT256, decode, safeTx, tokensOf } from '../src/lib/safe'
+import { MAX_UINT256, allowedTokensOf, batchTx, decode, safeTx, tokensOf } from '../src/lib/safe'
 
 const SAFE = '0x7e3ad4Cd7d0f546c22aA19635066cfA859fD12c1' as Address
 const TOKEN = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238' as Address
@@ -123,6 +123,23 @@ describe('approval calls', () => {
     expect(tokensOf(c.decoded)).toEqual([])
     // with ETH sent along it isn't one: shown raw, as before
     expect(decode(safeTx({ to: TOKEN, value: 1n, data: increase(1n), nonce: 0n }), SAFE).decoded.kind).toBe('raw')
+  })
+
+  it('the tokens whose supply the screens read: those of the allowances, not those transferred (#195)', () => {
+    const transfer = encodeFunctionData({ abi: parseAbi(['function transfer(address to, uint256 amount) returns (bool)']), functionName: 'transfer', args: [SPENDER, 1n] })
+    const b = batchTx(
+      [
+        { to: NFT, value: 0n, data: transfer },
+        { to: TOKEN, value: 0n, data: approve(5n) },
+        { to: PERMIT2, value: 0n, data: p2approve(5n) },
+        { to: NFT, value: 0n, data: forAll(true) },
+      ],
+      0n,
+    )
+    const d = decode(b, SAFE).decoded
+    expect(tokensOf(d)).toEqual([NFT, TOKEN, TOKEN])
+    expect(allowedTokensOf(d)).toEqual([TOKEN, TOKEN])
+    expect(allowedTokensOf(decode(safeTx({ to: NFT, data: transfer, nonce: 0n }), SAFE).decoded)).toEqual([])
   })
 })
 

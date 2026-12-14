@@ -17,6 +17,7 @@ import { readFileSync } from 'node:fs'
 import { type Page, expect, test } from './fixtures'
 import { getAddress, parseAbi, parseEther, toFunctionSelector, toHex } from 'viem'
 import { adminOwnerProxy } from '../src/lib/chain'
+import { MULTICALL3 } from '../src/lib/chains'
 import { SAFE_141, initializer, soloCreation } from '../src/lib/solo'
 import * as core from '../src/wasm/core.js'
 import { deviceRecord, haveWords, newWords, pairHere, tid, useRelayer } from './admin'
@@ -281,27 +282,29 @@ test.describe('AdminOwner: a Safe of one’s own where setups are free', () => {
 
     // the first transfer: USDC out, the relayer paid in USDC, nothing owed for the setup
     const bob = await usdcOf(BOB)
-    await tid(page, 'new-transfer').click()
-    // no ETH in it: the form starts on its USDC
-    await expect(tid(page, 'asset')).toHaveValue('usdc', { timeout: 30_000 })
-    await expect(tid(page, 'amount-unit')).toHaveText('USDC', { timeout: 30_000 })
 
     // #137: the background read and the first Review both fail to read decimals.
     // Once the RPC recovers, only Review retries. The receipt must use the same units.
-    await tid(page, 'asset').selectOption('eth')
-    await expect(tid(page, 'amount-unit')).toHaveText('ETH')
+    // The form reads the USDC's symbol and decimals the first time it is on it and keeps them
+    // (#195): its decimals() fails from the start, on its own and in Multicall3's call.
     const rpc = (url: URL) => url.origin === new URL(chain.url).origin
     const decimals = toFunctionSelector('decimals()')
     let missed = 0
     await page.route(rpc, async (route) => {
       const body = route.request().method() === 'POST' ? route.request().postDataJSON() : null
       const call = body?.method === 'eth_call' && body.params[0]
-      if (call?.to?.toLowerCase() !== USDC.toLowerCase() || call.data !== decimals) return route.fallback()
+      const to = String(call?.to).toLowerCase()
+      const data = String(call?.data).toLowerCase()
+      const alone = to === USDC.toLowerCase() && data === decimals
+      const batched = to === MULTICALL3.toLowerCase() && data.includes(USDC.slice(2).toLowerCase()) && data.includes(decimals.slice(2))
+      if (!alone && !batched) return route.fallback()
       missed++
       return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: '0x' }, headers: { 'access-control-allow-origin': '*' } })
     })
-    await tid(page, 'asset').selectOption('usdc')
-    await expect.poll(() => missed).toBeGreaterThan(0)
+    await tid(page, 'new-transfer').click()
+    // no ETH in it: the form starts on its USDC
+    await expect(tid(page, 'asset')).toHaveValue('usdc', { timeout: 30_000 })
+    await expect.poll(() => missed, { timeout: 30_000 }).toBeGreaterThan(0)
     await expect(tid(page, 'amount-unit')).toHaveCount(0)
     await tid(page, 'to-input').fill(BOB)
     await expect(tid(page, 'to-address')).toHaveAttribute('data-value', BOB)

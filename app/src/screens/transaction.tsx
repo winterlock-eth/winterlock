@@ -15,7 +15,7 @@ import type { Hex } from '../lib/db'
 import { type Collected, collect, listingHash, type Rejected, safeTxHash } from '../lib/flows'
 import { type Away, isQueueCancel, queuesFor, transaction } from '../lib/queues'
 import { type Reason, type SignatureView, type Who, invalidListed, notRelayableCase, signatureView } from '../lib/queue-view'
-import { NOT_DECODED, type SafeTx, decode, formatUnits, fromService, parseSignature, signatureDevice, tokensOf } from '../lib/safe'
+import { NOT_DECODED, type SafeTx, allowedTokensOf, decode, formatUnits, fromService, parseSignature, signatureDevice, tokensOf } from '../lib/safe'
 import { suppliesIn } from '../lib/approvals'
 import type { ServiceTx } from '../lib/service'
 import { AddrPic, Amount, ErrorLine, Explorer, HASH_WORDS, Panel, Progress, Screen, ScreenFoot, ShortAddr, type StepSpec, Term, go, useAction } from '../ui'
@@ -297,8 +297,8 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
         if (r.dataDropped) return
         const t = fromService(r)
         setHashOk((await safeTxHash(app.env.core, props.chain, props.safe, t)).toLowerCase() === props.hash.toLowerCase())
-        for (const tk of tokensOf(decode(t, props.safe).decoded)) want(tk)
-        if (t.gasPrice > 0n && BigInt(t.gasToken)) want(t.gasToken)
+        const d = decode(t, props.safe).decoded
+        want([...tokensOf(d), ...(t.gasPrice > 0n && BigInt(t.gasToken) ? [t.gasToken] : [])], allowedTokensOf(d))
         setCol(await collect(app.env, props.chain, props.safe, props.hash, r))
       } catch (e) {
         setLoadError(short(e))

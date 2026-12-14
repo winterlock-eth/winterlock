@@ -9,7 +9,7 @@ import { useApp } from '../app'
 import { type ChainOffer, chainOffer } from '../lib/relayer'
 import { ctxFor } from '../lib/chain'
 import { chainById } from '../lib/chains'
-import { tokenInfo } from '../lib/flows'
+import { tokenInfos } from '../lib/flows'
 import type { Away } from '../lib/queues'
 import { type SignatureView, countingOnlyAtRelayer } from '../lib/queue-view'
 import { type Decoded, type Decoding, NOT_DECODED } from '../lib/safe'
@@ -83,15 +83,19 @@ export const TEXTS = {
   ens: 'Its ENS name, chosen by whoever controls the address. The address is what counts.',
 }
 
+/** The symbols and decimals of the tokens a screen names, each once, in one call (tokenInfos: those
+ * this browser keeps not read). `supply`: the tokens whose allowances the screen weighs (lib/safe.ts,
+ * allowedTokensOf), their totalSupply() too (#89). */
 export function useTokens(chain: number) {
   const app = useApp()
   const [tokens, setTokens] = useState<Tokens>({})
-  async function want(token: Address) {
-    const k = token.toLowerCase()
-    if (tokens[k]) return
+  async function want(asked: Address[], supply: Address[] = []) {
+    const weighs = (t: Address) => supply.some((s) => s.toLowerCase() === t.toLowerCase())
+    const each = [...new Map(asked.map((t) => [t.toLowerCase(), t])).values()].filter((t) => !tokens[t.toLowerCase()] || (weighs(t) && tokens[t.toLowerCase()].supply === undefined))
+    if (!each.length) return
     try {
-      const info = await tokenInfo(await ctxFor(app.env.db, chain), token)
-      setTokens((t) => ({ ...t, [k]: info }))
+      const infos = await tokenInfos(await ctxFor(app.env.db, chain), each, { db: app.env.db, supply: each.filter(weighs) })
+      setTokens((y) => ({ ...y, ...Object.fromEntries(each.flatMap((t, i) => (infos[i] ? [[t.toLowerCase(), { ...y[t.toLowerCase()], ...infos[i] }]] : []))) }))
     } catch {
       /* shown raw */
     }

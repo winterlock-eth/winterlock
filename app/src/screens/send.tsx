@@ -185,7 +185,7 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
         let fill: { asset: 'eth' | 'usdc' | 'token'; token?: Address; to: Address; amount: string }
         if (d.kind === 'eth') fill = { asset: 'eth', to: d.to, amount: exactUnits(d.value, 18) }
         else if (d.kind === 'erc20') {
-          const i = await tokenInfo(await ctxFor(app.env.db, props.chain), d.token)
+          const i = await tokenInfo(await ctxFor(app.env.db, props.chain), d.token, { db: app.env.db })
           const o = await chainOffer(app.env.db, props.chain).catch(() => null)
           fill = { asset: o?.usdc && o.usdc.toLowerCase() === d.token.toLowerCase() ? 'usdc' : 'token', token: d.token, to: d.to, amount: exactUnits(d.amount, i.decimals) }
         } else return
@@ -216,7 +216,8 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
     const chain = props.chain
     ;(async () => {
       try {
-        const info = await tokenInfo(await ctxFor(app.env.db, chain), t)
+        // its symbol and decimals as Home keeps them: none read once kept (lib/held-tokens.ts)
+        const info = await tokenInfo(await ctxFor(app.env.db, chain), t, { db: app.env.db })
         if (live) setLabel({ chain, text: tokenText, info })
       } catch {
         // Review retries the read.
@@ -249,7 +250,7 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
       const recipient = parseAddress(to)
       const contract = asset === 'eth' ? null : parseAddress(tokenText)
       const ctx = await ctxFor(app.env.db, props.chain)
-      const details = contract && !info ? await tokenInfo(ctx, contract).catch(() => null) : info
+      const details = contract && !info ? await tokenInfo(ctx, contract, { db: app.env.db }).catch(() => null) : info
       const r = reviewTransfer(recipient, amount, contract, details)
       refuseTokenToItself(r.to, r.token)
       const checking = checkRecipient(app.env, ctx, { chain: props.chain, safe: props.safe, owner: getAddress(admin.owner), to: r.to, token: r.token, tokens: offer?.usdc ? [offer.usdc] : [] })

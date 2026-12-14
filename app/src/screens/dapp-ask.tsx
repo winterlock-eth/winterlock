@@ -38,7 +38,7 @@ import type { AdminDeviceRecord } from '../lib/db'
 import { GUARD_MS, ignored, lastPointerDown } from '../lib/click-guard'
 import { ext } from '../lib/extension'
 import { refusePaymentToOwner } from '../lib/flows'
-import { type Call, NOT_DECODED, decode, safeTx, tokensOf } from '../lib/safe'
+import { type Call, NOT_DECODED, allowedTokensOf, decode, safeTx, tokensOf } from '../lib/safe'
 import { suppliesIn } from '../lib/approvals'
 import { refuseTakeover } from '../lib/takeover'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
@@ -592,7 +592,7 @@ function TxAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
 
   useEffect(() => {
     const tokens = tokensOf(decoding.decoded)
-    for (const t of tokens) want(t)
+    want(tokens, allowedTokensOf(decoding.decoded))
     // a site's request names tokens the Safe deals with (lib/held-tokens.ts)
     noteTokens(app.env.db, site.chain, site.safe, tokens).catch(() => {})
     prepare()

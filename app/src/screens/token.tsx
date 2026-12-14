@@ -2,9 +2,9 @@
 // token's price over the range Home keeps, and where the token lives, its network and its
 // contract. A token row on Home opens it. The prices are Home's (lib/prices.ts, quotesFor), kept
 // for minutes, so opening the page asks the price service nothing new while they are; the token's
-// amount is one read at the chain's RPC, and an unpriced token's symbol and decimals one more
-// where this browser doesn't keep them yet, kept then, as Home keeps them (lib/held-tokens.ts,
-// readLabel). Send is off where Home's is, with Home's reason (lib/send-state.ts, #192): Home's
+// amount is one read at the chain's RPC, with an unpriced token's symbol and decimals in the same
+// call where this browser doesn't keep them yet, kept then, as Home keeps them (lib/held-tokens.ts,
+// labelsWith). Send is off where Home's is, with Home's reason (lib/send-state.ts, #192): Home's
 // decision, kept for the session, at once, then the Safe's as the page reads it once. At its foot,
 // a token's (not ETH's) quiet action, "Hide this token", or "Show this token" where Home lists it
 // under a fold (#171, lib/hidden-tokens.ts): read from this browser's settings and what the page
@@ -16,13 +16,13 @@ import { type Address, getAddress, isAddress } from 'viem'
 import { useApp } from '../app'
 import { dayOf } from '../lib/activity'
 import { adminSafeView } from '../lib/admin-flows'
-import { ctxFor, short } from '../lib/chain'
+import { type Ctx, ctxFor, short } from '../lib/chain'
 import { chainById, netMarkOf } from '../lib/chains'
-import { knownOn, readLabel } from '../lib/held-tokens'
+import { balanceRead } from '../lib/balance-changes'
+import { knownOn, labelsWith, shownLabel } from '../lib/held-tokens'
 import { type Original, type Place, type TokenChoice, hideToken, placeOf, showToken, tokenChoice } from '../lib/hidden-tokens'
 import { type Quotes, type Range, RANGES, coinOf, oneOf, priceTimeOf, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, usdOf, usdText } from '../lib/prices'
 import { chainOffer } from '../lib/relayer'
-import { ERC20_ABI } from '../lib/safe'
 import { keptSend, noteSend } from '../lib/send-state'
 import { tokenLogo } from '../lib/token-logos'
 import { ExplorerAddr, NetworkMark, RoundAction, Screen } from '../ui'
@@ -74,6 +74,23 @@ export function knownLabel(chain: number, token: Address | null): { symbol: stri
   return p ? { symbol: p.symbol, decimals: p.decimals } : null
 }
 
+/** What the page reads of `token` (null: the chain's ETH) at the chain's RPC: what `safe` holds of
+ * it, and its label where `label` (knownLabel) doesn't give it, from the labels this browser keeps
+ * (`db`), else in the same call as the amount, and kept (lib/held-tokens.ts, labelsWith): one read
+ * either way. The label's symbol as every screen shows it, and `own`, its contract's where that
+ * isn't shown (shownLabel). Throws where the amount can't be read. */
+export async function readToken(
+  db: IDBDatabase | null,
+  ctx: Ctx,
+  safe: Address,
+  token: Address | null,
+  label: { symbol: string; decimals: number } | null,
+): Promise<{ balance: bigint; label: { symbol?: string; decimals?: number; own?: string } }> {
+  const amount = { ...balanceRead(ctx, safe, token === null ? { kind: 'eth' } : { kind: 'erc20', token }), must: true as const }
+  const got = await labelsWith(db, ctx, label || token === null ? [] : [token], [amount])
+  return { balance: got.also[0]!, label: label ?? shownLabel(ctx.chain.id, token!, got.labels[0]) }
+}
+
 /** The token a route names (app.tsx): "native" for the chain's ETH (null), else its address;
  * undefined for anything else. */
 export const routeToken = (t: string): Address | null | undefined => (t === 'native' ? null : isAddress(t, { strict: false }) ? getAddress(t) : undefined)
@@ -105,11 +122,7 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
     ;(async () => {
       try {
         const ctx = await ctxFor(app.env.db, props.chain)
-        const read: Promise<{ symbol?: string; decimals?: number; own?: string }> = label ? Promise.resolve(label) : readLabel(ctx, token!, app.env.db)
-        const [b, l] = await Promise.all([
-          token === null ? ctx.client.getBalance({ address: props.safe }) : ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [props.safe] }),
-          read,
-        ])
+        const { balance: b, label: l } = await readToken(app.env.db, ctx, props.safe, token as Address | null, label)
         if (!live) return
         if (l.decimals === undefined) return setError(TEXTS.notToken)
         setLabel({ symbol: l.symbol ?? 'tokens', decimals: l.decimals })

@@ -21,7 +21,7 @@ import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
-import { fmtBalance, tokensOf } from '../lib/safe'
+import { allowedTokensOf, fmtBalance, tokensOf } from '../lib/safe'
 import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, HASH_WORDS, type MenuAction, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, posterFigureClass, useAction } from '../ui'
 import { amountAttrs, posterUnits } from '../lib/amounts'
 import { SafeSettingsView, useSafeSettings } from './guards'
@@ -255,7 +255,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         if (!live) return
         setItems(q.items)
         setAway(q.away)
-        for (const it of q.items) for (const tk of tokensOf(it.decoding.decoded)) want(tk)
+        const ds = q.items.map((it) => it.decoding.decoded)
+        want(ds.flatMap(tokensOf), ds.flatMap(allowedTokensOf))
         // the tokens its queue deals with (lib/held-tokens.ts)
         noteTokens(app.env.db, props.chain, props.safe, q.items.flatMap((it) => tokensOf(it.decoding.decoded))).catch(() => {})
       } catch (e) {

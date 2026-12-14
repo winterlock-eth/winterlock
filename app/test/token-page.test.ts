@@ -2,22 +2,28 @@
 // and what it shows for a priced token, for ETH, and for a token without a price: the amount held,
 // its value, the price with its change over the range and C's control, the price over the range in
 // the blue hour, when the price was set, Send and Receive, the network and the contract; Send off
-// where Home's is, with Home's reason (#192). Nothing here renders preact: the components are called
-// as functions and their trees walked, the screen's frame left out and its children kept.
+// where Home's is, with Home's reason (#192); what it reads, in one call (#195). Nothing here
+// renders preact: the components are called as functions and their trees walked, the screen's
+// frame left out and its children kept.
 
 import { readFileSync } from 'node:fs'
 import type { VNode } from 'preact'
-import { type Address, getAddress } from 'viem'
+import { type Address, type Hex, decodeFunctionData, encodeFunctionResult, getAddress, multicall3Abi } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/app'
+import type { Ctx } from '../src/lib/chain'
+import { MULTICALL3 } from '../src/lib/chains'
+import { ERC20_ABI } from '../src/lib/safe'
 import type { AdminDeviceRecord } from '../src/lib/db'
 import type { AdminSafeView } from '../src/lib/admin-flows'
 import type { Place } from '../src/lib/hidden-tokens'
 import { DAYS, HOURS, PRICED, type Quotes, type Range, oneOf, rangeRidgeOf, ridgeShape } from '../src/lib/prices'
 import { noteSend } from '../src/lib/send-state'
 import { Send } from '../src/screens/send'
-import { TEXTS, TokenScreen, TokenView, knownLabel, priceWhen, routeToken } from '../src/screens/token'
+import { TEXTS, TokenScreen, TokenView, knownLabel, priceWhen, readToken, routeToken } from '../src/screens/token'
 import { Screen } from '../src/ui'
+import { type CallHandler, ChainStandIn, revert } from './chain-stand-in'
+import { freshDb } from './helpers'
 
 vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
@@ -321,5 +327,75 @@ describe('in the design system (design/components.css, 47; tokens.css)', () => {
     expect(rule('.token-list .token-row')).toContain('--logo-size: var(--space-9)')
     expect(rule('.token-list .token-row')).toContain('border-bottom: 0')
     expect(rule('.token-head')).toContain('--logo-size: var(--space-9)')
+  })
+})
+
+describe('what the page reads: the amount, with the label where it isn’t known or kept, in one call (#195)', () => {
+  /** An ERC-20 token's reads: what SAFE holds, its symbol and decimals (each where given). */
+  const tokenAt =
+    (balance: bigint | undefined, symbol: string, decimals: number | undefined): CallHandler =>
+    (data) => {
+      const d = decodeFunctionData({ abi: ERC20_ABI, data })
+      const result = ({ balanceOf: balance, symbol, decimals } as Record<string, unknown>)[d.functionName]
+      if (result === undefined) throw revert()
+      return encodeFunctionResult({ abi: ERC20_ABI, functionName: d.functionName, result } as never)
+    }
+  /** The chain's reads, each as `<function>`, `aggregate3(<functions>)` or eth_getBalance. */
+  const reads = (chain: ChainStandIn) =>
+    chain.asked.flatMap((a) => {
+      if (a.method === 'eth_getBalance') return ['eth_getBalance']
+      if (a.method !== 'eth_call') return []
+      const data = a.params[0].data as Hex
+      if (getAddress(a.params[0].to) !== MULTICALL3) return [decodeFunctionData({ abi: ERC20_ABI, data }).functionName]
+      const calls = decodeFunctionData({ abi: multicall3Abi, data }).args[0] as readonly { callData: Hex }[]
+      return [`aggregate3(${calls.map((c) => decodeFunctionData({ abi: ERC20_ABI, data: c.callData }).functionName).join(', ')})`]
+    })
+  const without = (ctx: Ctx): Ctx => ({ ...ctx, chain: { ...ctx.chain, multicall3: undefined } })
+
+  it('a token without a price: 1 read the first time, where there were 2, its label kept; 1 after, as before', async () => {
+    const chain = new ChainStandIn()
+    chain.setContract(OTHER, tokenAt(1_500_000n, 'OTH', 6))
+    const { db } = await freshDb()
+    expect(await readToken(db, chain.ctx(), SAFE, OTHER, null)).toEqual({ balance: 1_500_000n, label: { symbol: 'OTH', decimals: 6 } })
+    expect(reads(chain)).toEqual(['aggregate3(symbol, decimals, balanceOf)'])
+    chain.asked.length = 0
+    expect(await readToken(db, chain.ctx(), SAFE, OTHER, null)).toEqual({ balance: 1_500_000n, label: { symbol: 'OTH', decimals: 6 } })
+    expect(reads(chain)).toEqual(['balanceOf'])
+    // a symbol that isn't shown: the page names it "tokens", and keeps the contract's for the signs of spam
+    const odd = new ChainStandIn()
+    odd.setContract(OTHER, tokenAt(1n, 'USD₮0', 6))
+    expect((await readToken(null, odd.ctx(), SAFE, OTHER, null)).label).toEqual({ symbol: undefined, decimals: 6, own: 'USD₮0' })
+  })
+
+  it('ETH and a priced token, whose labels the app knows: the amount alone, 1 read as before', async () => {
+    const sepolia = new ChainStandIn()
+    sepolia.setBalance(SAFE, 7n)
+    expect(await readToken(null, sepolia.ctx(), SAFE, null, knownLabel(SEPOLIA, null))).toEqual({ balance: 7n, label: { symbol: 'ETH', decimals: 18 } })
+    expect(reads(sepolia)).toEqual(['eth_getBalance'])
+    const mainnet = new ChainStandIn({ chainId: 1 })
+    mainnet.setContract(USDC_1, tokenAt(25n, 'USDC', 6))
+    const { db } = await freshDb()
+    expect(await readToken(db, mainnet.ctx(), SAFE, USDC_1, knownLabel(1, USDC_1))).toEqual({ balance: 25n, label: { symbol: 'USDC', decimals: 6 } })
+    expect(reads(mainnet)).toEqual(['balanceOf'])
+  })
+
+  it('without Multicall3, or where its call fails: one by one, as before', async () => {
+    const chain = new ChainStandIn()
+    chain.setContract(OTHER, tokenAt(3n, 'OTH', 6))
+    expect(await readToken(null, without(chain.ctx()), SAFE, OTHER, null)).toEqual({ balance: 3n, label: { symbol: 'OTH', decimals: 6 } })
+    expect(reads(chain).sort()).toEqual(['balanceOf', 'decimals', 'symbol'])
+    const failing = new ChainStandIn()
+    failing.setContract(OTHER, tokenAt(3n, 'OTH', 6))
+    failing.fail('eth_call', 'too much', (p) => getAddress(p[0].to) === MULTICALL3)
+    expect(await readToken(null, failing.ctx(), SAFE, OTHER, null)).toEqual({ balance: 3n, label: { symbol: 'OTH', decimals: 6 } })
+  })
+
+  it('an amount that can’t be read fails the read, with its own error, as before; a contract without decimals is no token', async () => {
+    const chain = new ChainStandIn()
+    chain.setContract(OTHER, tokenAt(undefined, 'OTH', 6))
+    await expect(readToken(null, chain.ctx(), SAFE, OTHER, null)).rejects.toThrow(/balanceOf/)
+    const nft = new ChainStandIn()
+    nft.setContract(OTHER, tokenAt(2n, 'NFT', undefined))
+    expect((await readToken(null, nft.ctx(), SAFE, OTHER, null)).label.decimals).toBeUndefined()
   })
 })

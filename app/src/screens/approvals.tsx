@@ -32,11 +32,12 @@ import {
   when,
   withAmount,
 } from '../lib/approvals'
-import { balanceBefore } from '../lib/balance-changes'
+import { balanceRead, supplyRead } from '../lib/balance-changes'
 import { ctxFor, short } from '../lib/chain'
 import { ENS_RESOLVER, ensName } from '../lib/ens'
 import { registry, registryName, registryOwner } from '../lib/erc7730'
-import { tokenInfo } from '../lib/flows'
+import { infoOf } from '../lib/flows'
+import { labelsWith } from '../lib/held-tokens'
 import { type RecipientCheck, addressBook, checkRecipient, howAlike } from '../lib/recipients'
 import { type Call, fmtOut, parseUnits } from '../lib/safe'
 import { ShortAddr, Term, summaryClass } from '../ui'
@@ -471,15 +472,20 @@ export function usePermitReads(chain: number, safe: Address, p: Permit | undefin
       const held: Record<string, bigint> = {}
       try {
         const ctx = await ctxFor(app.env.db, chain)
-        const each = [...new Set(permitTokens(p).map((t) => t.toLowerCase()))]
-        await Promise.all(
-          each.map(async (k) => {
-            const token = getAddress(k)
-            const [info, h] = await Promise.all([tokenInfo(ctx, token).catch(() => null), balanceBefore(ctx, safe, { kind: 'erc20', token })])
-            if (info) tokens[k] = info
-            if (h !== null) held[k] = h
-          }),
+        const each = [...new Set(permitTokens(p).map((t) => t.toLowerCase()))].map((t) => getAddress(t))
+        // in one call: the labels this browser doesn't keep, each token's supply and what the Safe holds of it
+        const { labels, also } = await labelsWith(
+          app.env.db,
+          ctx,
+          each,
+          each.flatMap((token) => [supplyRead(ctx, token), balanceRead(ctx, safe, { kind: 'erc20', token })]),
         )
+        each.forEach((token, i) => {
+          const k = token.toLowerCase()
+          const [info, supply, h] = [infoOf(chain, token, labels[i]), also[2 * i], also[2 * i + 1]]
+          if (info) tokens[k] = { ...info, ...(supply !== undefined ? { supply } : {}) }
+          if (h !== undefined) held[k] = h
+        })
       } catch {
         /* shown raw, and unlimited only at the largest numbers */
       }

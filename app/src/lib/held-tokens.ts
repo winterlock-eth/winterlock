@@ -10,18 +10,19 @@
 // some of needs its symbol and decimals (labelsOf): a token the chain prices has PRICED's, which pins
 // them, and is never asked; another is asked once per browser, in one call per network for all
 // those not kept yet, and its contract's answers kept as given (tokenLabels): what each screen shows
-// is decided where it is shown (lib/prices.ts, symbolOf). A token's page (readLabel), the review's
-// estimate and Activity (lib/balance-changes.ts, tokenLabels) read labels the same way. Home lists
-// what sortedHoldings reads, the tokens hidden and those that look like spam under folds of their
-// own (lib/hidden-tokens.ts, #171); Send reads the same, its ETH and the relayer's USDC in the same
-// call, and offers Home's list, so the two offer the same tokens.
+// is decided where it is shown (lib/prices.ts, symbolOf). A token's page, Send's chosen token, a
+// permit's tokens, the review's estimate and Activity read labels the same way (labelsWith, with
+// the other reads of that moment in the same call: an amount, a supply, the balances before). Home
+// lists what sortedHoldings reads, the tokens hidden and those that look like spam under folds of
+// their own (lib/hidden-tokens.ts, #171); Send reads the same, its ETH and the relayer's USDC in
+// the same call, and offers Home's list, so the two offer the same tokens.
 //
 // Kept in the settings store:
 //   seenTokens:<chain>:<safe in lower case>   the tokens' addresses, the last seen first
 //   tokenLabels:<chain>                       each token's symbol and decimals as its contract gave
 //                                             them, at most LABELS_MAX, the last read first
 
-import { type Address, decodeFunctionResult, encodeFunctionData, getAddress, isAddress, multicall3Abi } from 'viem'
+import { type Address, type Hex, decodeFunctionResult, encodeFunctionData, getAddress, isAddress, multicall3Abi } from 'viem'
 import type { Ctx } from './chain'
 import { MULTICALL3 } from './chains'
 import { putSetting, setting } from './db'
@@ -98,13 +99,28 @@ export async function readLabel(ctx: Ctx, token: Address, db: IDBDatabase | null
   return shownLabel(ctx.chain.id, token, (await labelsOf(db, ctx, [token]))[0])
 }
 
-/** The symbol and decimals of each of `tokens`, read from their contracts, in their order: in one
- * call where the chain has Multicall3, its aggregate3 with each token's symbol() and decimals(), each
- * allowed to fail on its own (`batched`: then each answer is the token's own); where the chain
- * hasn't, or that call fails, two reads for each. */
-export async function readLabels(ctx: Ctx, tokens: Address[]): Promise<{ labels: RawLabel[]; batched: boolean }> {
-  if (!tokens.length) return { labels: [], batched: true }
-  if (ctx.chain.multicall3) {
+/** A read made in the same call as tokens' labels (labelsWith's `also`): its call in Multicall3's
+ * aggregate3 and how its answer is read, and how it is read on its own where that call isn't made.
+ * Its result is undefined where it fails; a read that `must` answer fails the whole with its error. */
+export interface Read<T> {
+  target: Address
+  callData: Hex
+  decode: (data: Hex) => T
+  alone: () => Promise<T>
+  must?: true
+}
+
+/** A read on its own (Read): undefined where it fails, unless it must answer. */
+const alone = <T>(r: Read<T>): Promise<T | undefined> => (r.must ? r.alone() : r.alone().catch(() => undefined))
+
+/** The symbol and decimals of each of `tokens`, read from their contracts, in their order, and the
+ * results of `also` (Read), in theirs: in one call where the chain has Multicall3 and there is more
+ * than one to make, its aggregate3 with each token's symbol() and decimals() and each of `also`, each
+ * allowed to fail on its own unless it must answer (`batched`: then each answer is the token's own);
+ * where the chain hasn't, or that call fails, two reads for each token and one for each of `also`. */
+export async function readLabels<T = never>(ctx: Ctx, tokens: Address[], also: Read<T>[] = []): Promise<{ labels: RawLabel[]; batched: boolean; also: (T | undefined)[] }> {
+  if (!tokens.length && !also.length) return { labels: [], batched: true, also: [] }
+  if (ctx.chain.multicall3 && tokens.length * 2 + also.length > 1) {
     try {
       const symbol = encodeFunctionData({ abi: ERC20_ABI, functionName: 'symbol' })
       const decimals = encodeFunctionData({ abi: ERC20_ABI, functionName: 'decimals' })
@@ -112,11 +128,19 @@ export async function readLabels(ctx: Ctx, tokens: Address[]): Promise<{ labels:
         address: MULTICALL3,
         abi: multicall3Abi,
         functionName: 'aggregate3',
-        args: [tokens.flatMap((target) => [{ target, allowFailure: true, callData: symbol }, { target, allowFailure: true, callData: decimals }])],
+        args: [
+          [
+            ...tokens.flatMap((target) => [
+              { target, allowFailure: true, callData: symbol },
+              { target, allowFailure: true, callData: decimals },
+            ]),
+            ...also.map((r) => ({ target: r.target, allowFailure: !r.must, callData: r.callData })),
+          ],
+        ],
       })
-      if (out.length !== tokens.length * 2) throw new Error('aggregate3 gave another number of results')
+      if (out.length !== tokens.length * 2 + also.length) throw new Error('aggregate3 gave another number of results')
       // a call that failed, or gave no answer of the type (an address without code answers nothing), gives none
-      const read = <T>(r: { success: boolean; returnData: `0x${string}` }, decode: (data: `0x${string}`) => T): T | undefined => {
+      const read = <R>(r: { success: boolean; returnData: Hex }, decode: (data: Hex) => R): R | undefined => {
         try {
           return r.success ? decode(r.returnData) : undefined
         } catch {
@@ -128,12 +152,16 @@ export async function readLabels(ctx: Ctx, tokens: Address[]): Promise<{ labels:
         const d = read(out[2 * i + 1], (data) => decodeFunctionResult({ abi: ERC20_ABI, functionName: 'decimals', data }))
         return { ...(s !== undefined ? { symbol: s } : {}), ...(d !== undefined ? { decimals: Number(d) } : {}) }
       })
-      return { labels, batched: true }
+      const rest = also.map((r, i) => read(out[tokens.length * 2 + i], r.decode))
+      // one that must answer and gave nothing of the type: read on its own, for its error
+      if (also.some((r, i) => r.must && rest[i] === undefined)) throw new Error('a read that must answer gave nothing')
+      return { labels, batched: true, also: rest }
     } catch {
       /* read one by one */
     }
   }
-  return { labels: await Promise.all(tokens.map((t) => readOne(ctx, t))), batched: false }
+  const [labels, rest] = await Promise.all([Promise.all(tokens.map((t) => readOne(ctx, t))), Promise.all(also.map(alone))])
+  return { labels, batched: false, also: rest }
 }
 
 /** How many tokens' labels a chain keeps in this browser: the last read. */
@@ -178,12 +206,18 @@ export async function keepLabels(db: IDBDatabase, chain: number, read: { token: 
  * where it gave decimals; read one by one, only where it gave both, as a symbol that failed then
  * may only have been the endpoint's. */
 export async function labelsOf(db: IDBDatabase | null, ctx: Ctx, tokens: Address[]): Promise<RawLabel[]> {
+  return (await labelsWith(db, ctx, tokens)).labels
+}
+
+/** labelsOf, with `also` (Read) read in the same call as the labels not kept (readLabels): their
+ * results in their order, undefined where one failed. */
+export async function labelsWith<T = never>(db: IDBDatabase | null, ctx: Ctx, tokens: Address[], also: Read<T>[] = []): Promise<{ labels: RawLabel[]; also: (T | undefined)[] }> {
   const chain = ctx.chain.id
   const priced = new Map(pricedTokens(chain).flatMap((p) => (p.token ? [[p.token.toLowerCase(), { decimals: p.decimals }]] : [])))
   const kept = db ? await keptLabels(db, chain) : new Map<string, RawLabel>()
   const known = (t: Address) => priced.get(t.toLowerCase()) ?? kept.get(t.toLowerCase())
   const asked = [...new Set(tokens.filter((t) => !known(t)).map((t) => getAddress(t)))]
-  const { labels, batched } = await readLabels(ctx, asked)
+  const { labels, batched, also: rest } = await readLabels(ctx, asked, also)
   const read = new Map(asked.map((t, i) => [t.toLowerCase(), labels[i]]))
   if (db)
     await keepLabels(
@@ -191,7 +225,7 @@ export async function labelsOf(db: IDBDatabase | null, ctx: Ctx, tokens: Address
       chain,
       asked.map((token, i) => ({ token, label: labels[i] })).filter(({ label }) => batched || label.symbol !== undefined),
     ).catch(() => {})
-  return tokens.map((t) => known(t) ?? read.get(t.toLowerCase()) ?? {})
+  return { labels: tokens.map((t) => known(t) ?? read.get(t.toLowerCase()) ?? {}), also: rest }
 }
 
 /** What `account` holds now: its ETH (null where it couldn't be read) and its balance of each of
