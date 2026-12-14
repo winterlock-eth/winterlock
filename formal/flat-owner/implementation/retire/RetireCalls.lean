@@ -9,7 +9,7 @@ open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 4000000
 
-private def keeps : Ninst → Bool
+def keeps : Ninst → Bool
   | .reg r => r != .sstore
   | .push _ _ | .exec .staticcall => true
   | _ => false
@@ -21,12 +21,12 @@ private def reads : SFunc → Bool
   | .next n f => keeps n && reads f
   | _ => true
 
-private theorem fromState {a b : Devm} (h : a.state = b.state) : a.getStor = b.getStor := by
+theorem fromState {a b : Devm} (h : a.state = b.state) : a.getStor = b.getStor := by
   funext k
   show (a.state.get k).stor = (b.state.get k).stor
   rw [h]
 
-private theorem keeps_step {s : Sevm} {b d : Devm} {n : Ninst}
+theorem keeps_step {s : Sevm} {b d : Devm} {n : Ninst}
     (fork : CoveredFork s.benvStat.fork) (h : keeps n = true)
     (step : Ninst.Run s b n d) : d.getStor = b.getStor := by
   cases n with
