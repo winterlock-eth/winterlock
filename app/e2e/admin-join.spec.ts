@@ -69,7 +69,7 @@ test.describe('AdminOwner: joining a Safe', () => {
     await expect(page.locator('.screen-bar h1')).toHaveText('Join a Safe')
     await tid(page, 'join-check').click()
     await expect(tid(page, 'join-state')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
-    // the Safe leads the screen; the field and "Check" folded away under it
+    // the Safe leads the screen; the field and "Check" folded away under the call to action
     await expect(tid(page, 'join-target')).toHaveAttribute('data-safe', getAddress(safe))
     await expect(tid(page, 'join-safe-input')).toBeHidden()
     await expect(tid(page, 'join-another')).not.toHaveAttribute('open')

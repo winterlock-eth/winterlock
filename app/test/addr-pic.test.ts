@@ -219,4 +219,42 @@ describe('in Chrome’s 320 px side panel (#139, #147)', () => {
     expect(rule('.safe-check__signer > .addr-pic')).toContain('grid-row: 1;')
     expect(rule('.safe-check__signer:has(> .addr-pic) > .state-mark')).toContain('grid-column: 2 / -1;')
   })
+
+  it('the Safe check’s name stands 8 px after its picture, its line’s glyph centred under the picture and its word under the name', () => {
+    // in a row: the band, 12 px, the picture, 8 px, the name; the line 12 px after the band too
+    expect(rule('.safe-check__signer:has(> .addr-pic)')).toContain('column-gap: 0;')
+    expect(rule('.safe-check__signer > .addr-pic')).toContain('margin-inline: var(--space-3) var(--space-2);')
+    expect(rule('.safe-check__signer:has(> .addr-pic) > .state-mark')).toContain('margin-inline-start: var(--space-3);')
+    expect(rule('.safe-check__signer:has(> .addr-pic) > .state-mark .state-mark__glyph')).toContain('margin-inline: calc((var(--picture) - var(--space-4)) / 2);')
+    expect(rule('.state-mark__glyph')).toContain('width: var(--space-4);')
+    expect(rule('.state-mark')).toContain('gap: var(--space-2);')
+    const pic = px('--picture')
+    const glyph = px('--space-4')
+    const side = (pic - glyph) / 2
+    // from the picture's left edge: the name and the word start at the same place, 32 px
+    const name = pic + px('--space-2')
+    const word = side + glyph + side + px('--space-2')
+    expect(name).toBe(32)
+    expect(word).toBe(name)
+    // the badge, a disc centred on the picture's bottom-right corner, stays clear of the glyph's box,
+    // which starts a row gap under the picture, centred in the line's height
+    const badge = px('--picture-cue-size') / 2
+    const top = pic + px('--space-1') + (px('--text-label') * px('--leading-label') - glyph) / 2
+    expect(rule('.safe-check__signer')).toContain('row-gap: var(--space-1);')
+    expect(Math.hypot(pic - (side + glyph), top - pic)).toBeGreaterThan(badge)
+    // the words' room at 320 px: "Signer of another make · can’t tell", 220.4 px of Atkinson
+    // Hyperlegible Next semibold at 14 px, stays on one line
+    const lean = (px('--space-8') * Math.tan((18.3 * Math.PI) / 180)) / 2
+    const words = row(320) - lean - px('--space-4') - px('--space-3') - pic - px('--space-2')
+    expect(words).toBeGreaterThan(220.4)
+  })
+
+  it('the Safe check’s parts stand 12 px apart, the verdict 24 px after the rows', () => {
+    expect(rule('.safe-check')).toContain('gap: var(--space-3);')
+    expect(rule('.safe-check__signers + .safe-check__verdict')).toContain('margin-top: var(--space-3);')
+    expect(px('--space-3') + px('--space-3')).toBe(24)
+    // the rows 12 px apart and a row's two lines 4, as before
+    expect(rule('.safe-check__signers')).toContain('gap: var(--space-3);')
+    expect(rule('.safe-check__way')).toContain('gap: var(--space-2);')
+  })
 })

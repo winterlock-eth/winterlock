@@ -1,7 +1,7 @@
 // The intro before the password (src/screens/intro.tsx): which routes show it, where its Back and
 // Next go, where the password's Back goes after it, and the step bar the password keeps. The routes
 // are the welcome's (src/screens/onboarding.tsx): create, wallet and safe under /setup/start/. Then
-// its picture (V-43) and its side space.
+// its picture (V-43), where it stands, and its side space.
 
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -62,7 +62,8 @@ describe('the intro before the password', () => {
 })
 
 // The picture (V-43), read from the design system's copy (design/): intro.js run on a stand-in of
-// the page, its box's CSS and the tokens it sizes by, and the intro's side space in src/styles.css.
+// the page, its box's CSS and the tokens it sizes by, and where the intro sets it and its side space
+// in src/styles.css.
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 const tokens = read('../../design/tokens.css')
 const css = read('../../design/components.css')
@@ -82,6 +83,10 @@ function px(name: string): number {
   if (!len) throw new Error(`a length this test doesn't read: ${v}`)
   return Number(len[1]) * (len[2] === 'rem' ? 16 : 1)
 }
+/** A unitless token: a leading. */
+const unitless = (name: string) => Number(tokens.match(new RegExp(`\\n\\s*${name}: ([\\d.]+);`))![1])
+/** The wallet's picture's height: its icons' 22 small rows and the column's 4 mono rows. */
+const pictureHeight = () => (22 * px('--text-glyph-fine') + 4 * px('--text-mono')) * unitless('--leading-tight')
 
 /** An element of the stand-in page: its class, its text, its children. */
 class Box {
@@ -118,7 +123,7 @@ function drawn(kind: 'wallet' | 'safe', beat = 0) {
   new Function('window', 'document', read('../../design/visuals/intro.js'))({ WLV }, document)
   const box = new Box()
   box.className = `intro-pic intro-pic--${kind}`
-  box.dataset = { from: TEXTS.wallet.from, to: TEXTS.wallet.to, signer: TEXTS.safe.signer }
+  box.dataset = kind === 'safe' ? { signer: TEXTS.safe.signer } : {}
   got.mount!(box)
   got.frame!(beat * 0.34 + 0.01)
   return box.children.map((c) => ({
@@ -129,15 +134,22 @@ function drawn(kind: 'wallet' | 'safe', beat = 0) {
 }
 
 describe('the intro’s picture (V-43)', () => {
-  it('stands each title over its icon, in one centred column, on the wallet', () => {
+  it('draws the wallet with no words, its icons in one centred column', () => {
     const parts = drawn('wallet')
-    expect(parts.map((p) => p.cls)).toEqual(['intro-pic__label', 'intro-pic__art intro-pic__wallet', 'intro-pic__art intro-pic__flow', 'intro-pic__label', 'intro-pic__art intro-pic__mark'])
-    expect(parts[0].rows).toEqual([TEXTS.wallet.from])
-    expect(parts[3].rows).toEqual([TEXTS.wallet.to])
+    expect(parts.map((p) => p.cls)).toEqual(['intro-pic__art intro-pic__wallet', 'intro-pic__art intro-pic__flow', 'intro-pic__art intro-pic__mark'])
+    expect(parts.flatMap((p) => p.rows).join('')).not.toMatch(/[A-Za-z]{2}/)
     const wallet = ruleIn(css, '.intro-pic--wallet')
     expect(wallet).toContain('grid-template-columns: max-content;')
     expect(wallet).toContain('justify-items: center;')
     expect(ruleIn(css, '.intro-pic__label')).not.toContain('grid-column')
+  })
+
+  it('is decoration a screen reader skips, the lines saying what it shows', () => {
+    // kit.js hides every visual it mounts, so the titles were never read either
+    expect(read('../../design/visuals/kit.js')).toMatch(/querySelectorAll\("\[data-v\]"\)\.forEach\(\(el\) => \{[^}]*el\.setAttribute\("aria-hidden", "true"\);/)
+    const lines = TEXTS.wallet.lines.join(' ')
+    expect(lines).toContain('new wallet')
+    expect(lines).toContain('your wallet now')
   })
 
   it('draws its icons in the small characters, and the column of funds, which moves, at the mono size as before', () => {
@@ -145,22 +157,18 @@ describe('the intro’s picture (V-43)', () => {
     expect(px('--text-mono')).toBe(14)
     expect(ruleIn(css, '.intro-pic')).toContain('font-size: var(--text-mono);')
     expect(css).toMatch(/\n\.intro-pic__wallet,\n\.intro-pic__mark \{\n {2}font-size: var\(--text-glyph-fine\);/)
-    const [, wallet, flow, , mark] = drawn('wallet')
+    const [wallet, flow, mark] = drawn('wallet')
     expect(flow.rows).toEqual(['$', '·', '·', 'v'])
     expect(wallet.rows).toHaveLength(8)
     expect(mark.rows).toHaveLength(14)
-    // the box keeps the drawn picture's height before the script draws: the titles, 22 small rows, 4 mono rows
-    expect(ruleIn(css, '.intro-pic--wallet')).toContain('min-height: calc(2 * var(--text-small) * var(--leading-small) + (22 * var(--text-glyph-fine) + 4 * var(--text-mono)) * var(--leading-tight));')
+    // the box keeps the drawn picture's height before the script draws: 22 small rows, 4 mono rows
+    expect(ruleIn(css, '.intro-pic--wallet')).toContain('min-height: calc((22 * var(--text-glyph-fine) + 4 * var(--text-mono)) * var(--leading-tight));')
     expect(wallet.rows.length + mark.rows.length).toBe(22)
-    // and no taller than the 286 px it had and the 17 px the intro had to spare at 360 × 600
-    const tight = Number(tokens.match(/--leading-tight: ([\d.]+);/)![1])
-    const small = Number(tokens.match(/--leading-small: ([\d.]+);/)![1])
-    const height = 2 * px('--text-small') * small + (22 * px('--text-glyph-fine') + 4 * px('--text-mono')) * tight
-    expect(height).toBeLessThanOrEqual(17 * px('--text-mono') * tight + 17)
+    expect(pictureHeight()).toBeCloseTo(252)
   })
 
   it('draws the # mark in the brand mark’s shape: a column a unit of its 32, a row two, its bars two rows, its strokes at its lean', () => {
-    const mark = drawn('wallet')[4].rows
+    const mark = drawn('wallet')[2].rows
     // 32 columns of the small characters are the 134.4 px the mark had in 16 at the mono size
     expect(32 * 0.6 * px('--text-glyph-fine')).toBeCloseTo(16 * 0.6 * px('--text-mono'))
     expect(new Set(mark.map((r) => r.length))).toEqual(new Set([30]))
@@ -177,8 +185,8 @@ describe('the intro’s picture (V-43)', () => {
   })
 
   it('lights the middle stroke on the right with hex as the funds arrive, and nothing else', () => {
-    const still = drawn('wallet', 0)[4]
-    const lit = drawn('wallet', 3)[4]
+    const still = drawn('wallet', 0)[2]
+    const lit = drawn('wallet', 3)[2]
     expect(still.lit).toBe(11)
     expect(lit.lit).toBe(11)
     const changed = still.rows.flatMap((row, r) => [...row].flatMap((ch, c) => (ch === lit.rows[r][c] ? [] : [[r, c]])))
@@ -198,6 +206,24 @@ describe('the intro’s picture (V-43)', () => {
     expect(parts[1].rows).toEqual([TEXTS.safe.signer])
     expect(parts[0].rows).toHaveLength(8)
     expect(ruleIn(css, '.intro-pic--safe')).toContain('min-height: calc(8em * var(--leading-tight));')
+  })
+
+  it('stands the wallet’s picture at the body’s top and its lines 24 px under it, the room left under them, and fits 360 × 600', () => {
+    const styles = read('../src/styles.css')
+    // the foot at the panel's foot; only the Safe's picture takes room above it
+    expect(styles).toMatch(/\n\.body > \.intro-pic--safe:first-child,\n\.intro__lines \+ \.screen-foot \{\n {2}margin-top: auto;\n\}/)
+    expect(styles).not.toMatch(/\.intro-pic(--wallet)?:first-child/)
+    expect(ruleIn(styles, '.body:has(> .intro-pic--wallet)')).toContain('gap: var(--space-6);')
+    expect(px('--space-6')).toBe(24)
+    // top to bottom, at 360 × 600 and in Chrome's 320 px side panel alike: the bar, the
+    // body's top, the picture, the gap, the lines (four: 478 and 380 px of Atkinson Hyperlegible Next
+    // at 16 px in 328 or 288 px) 8 px apart, the gap, the foot with Next
+    const bar = px('--screen-bar-h') + px('--rule-w')
+    const lines = 4 * px('--text-body') * unitless('--leading-body') + px('--space-2')
+    const foot = px('--rule-w') + 2 * px('--space-3') + px('--action-disc')
+    const total = bar + px('--space-4') + pictureHeight() + px('--space-6') + lines + px('--space-6') + foot
+    expect(total).toBeCloseTo(558.84, 1)
+    expect(total).toBeLessThanOrEqual(600)
   })
 
   it('sets the intro’s words 16 px from the panel’s edges, a step of 4 and 8 px, wider than the other screens’ 12', () => {

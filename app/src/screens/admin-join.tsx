@@ -4,8 +4,9 @@
 // #/join/{safe}/{chain} names the chain (Find your Safes does); #/join/{safe} is on the first
 // enabled chain, or on the one the member picks where more than one is on. Once a Safe is named
 // and read, the screen leads with it (its picture, chain and address), the address field and
-// "Check" folded away under it; setting up this browser is the main action; once joined, opening
-// the Safe is, and the Safe is the chosen one (lib/current.ts), so the switcher names it at once.
+// "Check" folded away under the screen's call to action (design/components.css, 37); setting up
+// this browser is the main action; once joined, opening the Safe is, and the Safe is the chosen one
+// (lib/current.ts), so the switcher names it at once.
 // The title follows: joining, then joined. Before a team's Safe is joined, the Safe check
 // (safe-check.tsx) says whether its signers are quantum-protected. The chain's errors are shown as
 // known reasons (lib/rpc-errors.ts), never in the endpoint's own words.
@@ -101,8 +102,8 @@ const TEXTS = {
   /** the Safe named, at the top once read (join-target): the member's own wallet; a team's Safe by
    * the name the member gave it, else "Safe" (lib/wallet-view.ts, accountName, #145) */
   walletName: 'Your wallet',
-  /** the fold over the address field once a Safe is read (join-another): for a team's Safe, before
-   * and after the join; for the member's own wallet, both */
+  /** the fold over the address field once a Safe is read (join-another), after the screen's call to
+   * action: for a team's Safe, before and after the join; for the member's own wallet, both */
   another: { safe: 'Check another Safe', safeJoined: 'Join another Safe', wallet: 'Check another address' },
 }
 
@@ -333,23 +334,17 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
     >
       {props.pick && <ChainPicker chains={enabledChains()} value={chain.id} onChange={props.pick} whose={wallet ? 'wallet' : 'safe'} />}
       {named ? (
-        <div class="actions">
-          <ul class="list">
-            <li class="list-row" data-testid="join-target" data-safe={safe} data-chain={chain.id}>
-              <AddrPic address={safe} />
-              <span class="list-row__main">
-                <span class="list-row__title">{wallet ? TEXTS.walletName : accountName(false, names(chain.id, safe))}</span>
-                <span class="list-row__meta">
-                  {chain.name} · <ShortAddr value={safe} />
-                </span>
+        <ul class="list">
+          <li class="list-row" data-testid="join-target" data-safe={safe} data-chain={chain.id}>
+            <AddrPic address={safe} />
+            <span class="list-row__main">
+              <span class="list-row__title">{wallet ? TEXTS.walletName : accountName(false, names(chain.id, safe))}</span>
+              <span class="list-row__meta">
+                {chain.name} · <ShortAddr value={safe} />
               </span>
-            </li>
-          </ul>
-          <details class="disclosure" data-testid="join-another">
-            <summary class="disclosure__summary">{TEXTS.another[wallet ? 'wallet' : stage === 'joined' ? 'safeJoined' : 'safe']}</summary>
-            <div class="disclosure__body">{form}</div>
-          </details>
-        </div>
+            </span>
+          </li>
+        </ul>
       ) : (
         form
       )}
@@ -423,6 +418,15 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
             </Panel>
           )}
         </div>
+      )}
+      {/* another Safe in place of this one: a way out, under the call to action */}
+      {named && (
+        <details class="disclosure disclosure--link safe-check__another" data-testid="join-another">
+          <summary class="disclosure__summary">
+            <span class="disclosure__link">{TEXTS.another[wallet ? 'wallet' : stage === 'joined' ? 'safeJoined' : 'safe']}</span>
+          </summary>
+          <div class="disclosure__body">{form}</div>
+        </details>
       )}
       {safe && state && state.kind !== 'removed' && (
         <SettingsAndDetails

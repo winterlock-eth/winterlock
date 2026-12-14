@@ -32,12 +32,11 @@ export function passwordBack(path = ''): string {
   return p.length === 4 && p[0] === 'setup' && p[1] === 'start' && isKind(p[2]) && p[3] === 'next' ? `/setup/start/${p[2]}` : '/'
 }
 
-/** The sentences of the intros, in one place: the screen's title, the picture's labels, the lines. */
+/** The sentences of the intros, in one place: the screen's title, the Safe picture's label, the
+ * lines. The wallet's picture has no words: its lines name both of its icons. */
 export const TEXTS = {
   wallet: {
     title: 'I have a wallet',
-    from: 'Your wallet now',
-    to: 'Winterlock Wallet',
     lines: ['Winterlock makes you a new wallet that signs with hash-based keys.', 'Then you send your funds into it from your wallet now.'],
   },
   safe: {
@@ -68,7 +67,7 @@ export function Intro(props: { kind: IntroKind }) {
 }
 
 /** The picture (V-43), mounted once its box is in the page; the script draws in it, with the
- * labels given here. */
+ * Safe's label given here. */
 function IntroPicture(props: { kind: IntroKind }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -77,7 +76,7 @@ function IntroPicture(props: { kind: IntroKind }) {
     if (wlv && box) wlv.mountAll(box)
   }, [])
   return props.kind === 'wallet' ? (
-    <div ref={ref} class="intro-pic intro-pic--wallet" data-v="V-43" data-testid="intro-picture" data-from={TEXTS.wallet.from} data-to={TEXTS.wallet.to} />
+    <div ref={ref} class="intro-pic intro-pic--wallet" data-v="V-43" data-testid="intro-picture" />
   ) : (
     <div ref={ref} class="intro-pic intro-pic--safe" data-v="V-43" data-testid="intro-picture" data-signer={TEXTS.safe.signer} />
   )
