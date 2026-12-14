@@ -12,7 +12,7 @@ import sys
 
 SHA256 = "7a4c82bcb3a1f3be501332fad72f2d5db4dda8b3073764608d8337b74a9b6bca"
 CHECKER = ("Check", "CheckMem", "MemMap", "StaticcallCapability", "Sound", "CheckFast")
-MODULES = (*CHECKER, "Cert", "Verified", "Suffix", "Lift", "Interop")
+MODULES = (*CHECKER, "Exact", "JumpsFast", "Cert", "Verified", "Suffix", "Lift", "Interop")
 NS = "Blanc.Lift.Init.Member"
 
 
@@ -41,7 +41,7 @@ def checker(blanc, module):
 """
         text = text[:i] + step * 2 + text[i:]
     if module == "CheckFast":
-        # The forward implication needs checkNodeT_eq only, no exact-gas converse.
+        # Keep the jumps checker separate so both checks can use Local.Sound.
         text = once(text, "import Blanc.Lift.Exact", "import Blanc.Lift.Check")
         text = text[:text.index("/-- `jumpsOkNode` with ")] + "end Blanc.Lift\n"
     if module in ("StaticcallCapability", "Sound"):
@@ -74,6 +74,16 @@ def generate(work, blanc, creation, runtime, init_pin, package="Local"):
         (out / f"{module}.lean").write_text(text)
     for module in CHECKER:
         write(module, checker(blanc, module))
+    # Share the stock exact execution semantics. Only the part reasoning
+    # about the extended abstract transfer needs a private namespace.
+    exact = (blanc / "Blanc/Lift/Exact.lean").read_text()
+    tail = exact[exact.index("/-! ## The jumpability certificate -/"):]
+    write("Exact", "import Local.Sound\nimport Blanc.Lift.Exact\n\nnamespace Blanc.Lift.Init\n"
+          "open Jaune AbstractStackSafety\n\n" + once(tail, "end Blanc.Lift\n", "end Blanc.Lift.Init\n"))
+    fast = (blanc / "Blanc/Lift/CheckFast.lean").read_text()
+    jumps = fast[fast.index("/-- `jumpsOkNode` with "):fast.index("/-! ## The memory-tracking checkers")]
+    write("JumpsFast", "import Local.CheckFast\nimport Local.Exact\n\nnamespace Blanc.Lift.Init\n"
+          "open Jaune\n\n" + jumps + "\nend Blanc.Lift.Init\n")
     # Python only proposes a tree. The kernel checks it against the actual bytes.
     lift = (blanc / "scripts/lift/lift.py").read_text()
     lift = once(lift, "FOLD2 = {", """FOLD2 = {

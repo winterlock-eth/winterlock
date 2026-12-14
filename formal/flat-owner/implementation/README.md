@@ -18,6 +18,7 @@ The pinned Blanc generator produces separate owner and adapter certificates in a
 
 ## What the proof establishes
 
+* [Forward execution](liveness/README.md) checks dispatch costs for 24 methods and proves success and determinism for `planHash()` with at least 2,385 gas at implementation entry. The constructor proof now accepts a structured exact-gas walk.
 * [Creation](creation/README.md) proves that a successful creation installs the exact proxy and establishes all 16 initial storage words, zero elsewhere, and the represented initial book. It assumes the selected image, zero value and local slot separation.
 * [Calls](Calls.lean) checks every external instruction in the lifted program. STATICCALL limits what an adapter can do. It gives no guarantee that the adapter returns a correct verdict.
 * [Execution](Execution.lean) and [Lift](Lift.lean) use the checked certificate to show that a successful execution in Jaune's EVM semantics has a corresponding run of the structured Blanc program. The generator's own self-check is unnecessary for this implication.

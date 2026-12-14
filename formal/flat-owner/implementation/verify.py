@@ -157,6 +157,14 @@ TRACE_RESULTS = [
     "All.advance_signed", "All.approval_origin", "Signed.verify", "Signed.reset", "Signed.edit",
     "Signed.initial", "Signed.advance", "Signed.member", "Sign.valid_lsf", "Sign.tx_valid_d6",
 ]
+LIVE = ("LiveSwitch", "LiveDispatch", "LiveCode", "LivePlan", "InstallJumps", "InstallExact", "LiveReport")
+LIVE_RESULTS = [
+    "FlatSafeOwner.Live.routed", "FlatSafeOwner.Live.dispatched", "FlatSafeOwner.Live.succeeds",
+    "FlatSafeOwner.Live.routes_checked", "FlatSafeOwner.Live.rx_extcodehash",
+    "FlatSafeOwner.Live.rx_hash_after_size", "FlatSafeOwner.Live.plan_succeeds",
+    "Init.Cert.jumpsOk_suffix", "Init.Member.jumps_ok", "Init.Member.jumps_creation",
+    "Init.Member.exact_frame", "Init.Member.installs_exact",
+]
 MUTATORS = (
     "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,bytes,uint128)",
     "edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)",
@@ -226,7 +234,8 @@ def generate(runtime, adapter, work, d6):
     for folder, modules in (("operations", OPERATIONS), ("edit", EDIT),
                             ("signature", SIGNATURE), ("configure", CONFIGURE),
                             ("reset", RESET), ("refinement", REFINEMENT),
-                            ("creation", CREATION), ("d6", D6), ("history", TRACE)):
+                            ("creation", CREATION), ("d6", D6), ("history", TRACE),
+                            ("liveness", LIVE)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -279,6 +288,8 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     verify_creation("".join(compile_module(name) for name in CREATION), check_axioms)
     verify_history("".join(compile_module(name) for name in TRACE), check_axioms)
     print(f"Checked {len(HISTORY_RESULTS) + len(TRACE_RESULTS)} signed history results.")
+    verify_live("".join(compile_module(name) for name in LIVE), check_axioms)
+    print(f"Checked {len(LIVE_RESULTS)} forward execution results.")
     compile_module("Fixture")
     if (work / "creation.bin").read_bytes() != fixture:
         raise SystemExit("The certified creation image differs from the deployment fixture.")
@@ -348,6 +359,12 @@ def verify_d6(output, check_axioms, image, deployed):
         raise SystemExit(f"Unexpected D6 output: {extra[:3]}")
     if image != deployed:
         raise SystemExit("The proved D6 adapter differs from the deployed adapter.")
+
+
+def verify_live(output, check_axioms):
+    extra = check_axioms(output, "Blanc.Lift", LIVE_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected forward execution output: {extra[:3]}")
 
 
 def verify_history(output, check_axioms):
