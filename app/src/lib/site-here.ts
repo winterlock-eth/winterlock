@@ -3,12 +3,14 @@
 // or host permission. So each page's content script says "here" (extension/content.js), a message
 // that carries nothing, and the panel keeps a map of tab to site from the browser's own word for the
 // sender (MessageSender.origin, as a site's requests are known by: lib/dapp-ext.ts, siteOf), never
-// from what a page says. A content script says "here" while its page is shown (at its start, on
-// pageshow, when its tab becomes visible) and whenever the panel asks.
+// from what a page says. A content script says "here" when the panel asks (WHERE), and by itself
+// only when the browser shows its page again without loading it (back or forward from its cache, a
+// prerendered page shown), so a page that loads or a tab switch wakes nothing while no panel is open.
 //
 // The panel follows its own window's tabs: on its start it asks each of them; a tab activated is
 // the one the bar shows, asked if its site isn't known; a page that starts loading loses its site
-// until it says "here" again, and is asked once it has loaded; a closed tab goes. Another window's
+// until it says "here" again, and is asked once it has loaded (its content script runs from the
+// document's start, so it is there to answer); a closed tab goes. Another window's
 // tabs are that window's panel's. A tab opened before the extension was installed has no content
 // script, so it shows nothing until it reloads. The same works in Firefox's sidebar.
 //
@@ -19,7 +21,7 @@ import { setting } from './db'
 import { siteOf } from './dapp-ext'
 import { ext, inPanel } from './extension'
 
-/** A content script to the panel: its page is shown, or the panel asked. */
+/** A content script to the panel: the panel asked, or its page is shown again. */
 export const HERE = 'winterlock:here'
 /** The panel to a tab's content script: say "here". */
 export const WHERE = 'winterlock:where'

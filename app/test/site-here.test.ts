@@ -208,28 +208,34 @@ describe('the content script (extension/content.js)', () => {
     const api = { runtime: { sendMessage: async (m: unknown) => void sent.push(m), onMessage } }
     const code = readFileSync(new URL('../extension/content.js', import.meta.url), 'utf8')
     new Function('globalThis', 'chrome', 'window', 'document', 'location', 'addEventListener', code)({}, api, win, doc, { origin: SITE }, win.addEventListener)
-    const fire = (k: string) => (on[k] ?? []).forEach((f) => f({}))
+    const fire = (k: string, ev: object = {}) => (on[k] ?? []).forEach((f) => f(ev))
     return { sent, doc, fire, onMessage }
   }
 
-  it('says “here” at its start, on pageshow and when its tab becomes visible, only while it is shown; the message holds nothing but its type', () => {
+  it('says nothing as its page loads, is shown again or its tab is switched to, so no page view wakes the extension; it says “here” when the panel asks, from a hidden tab too, a message that holds nothing but its type', () => {
     const p = page(true)
-    expect(p.sent).toEqual([{ type: HERE }])
-    p.fire('window:pageshow')
-    expect(p.sent).toHaveLength(2)
+    p.fire('window:pageshow', { type: 'pageshow', isTrusted: true, persisted: false })
     p.doc.visibilityState = 'hidden'
-    p.fire('document:visibilitychange')
-    p.fire('window:pageshow')
-    expect(p.sent).toHaveLength(2)
+    p.fire('document:visibilitychange', { type: 'visibilitychange', isTrusted: true })
     p.doc.visibilityState = 'visible'
-    p.fire('document:visibilitychange')
-    expect(p.sent).toEqual([{ type: HERE }, { type: HERE }, { type: HERE }])
-  })
-
-  it('says nothing from a hidden tab until the panel asks', () => {
-    const p = page(false)
+    p.fire('document:visibilitychange', { type: 'visibilitychange', isTrusted: true })
     expect(p.sent).toEqual([])
     p.onMessage.fire({ type: WHERE }, {}, () => {})
     expect(p.sent).toEqual([{ type: HERE }])
+    const hidden = page(false)
+    expect(hidden.sent).toEqual([])
+    hidden.onMessage.fire({ type: WHERE }, {}, () => {})
+    expect(hidden.sent).toEqual([{ type: HERE }])
+  })
+
+  it('a page the browser shows again without loading it (back or forward from its cache, a prerendered page shown) says “here” itself, on the browser’s own event only', () => {
+    const p = page(true)
+    p.fire('window:pageshow', { type: 'pageshow', isTrusted: true, persisted: true })
+    p.fire('document:prerenderingchange', { type: 'prerenderingchange', isTrusted: true })
+    expect(p.sent).toEqual([{ type: HERE }, { type: HERE }])
+    // the same events, dispatched by the page: nothing
+    p.fire('window:pageshow', { type: 'pageshow', isTrusted: false, persisted: true })
+    p.fire('document:prerenderingchange', { type: 'prerenderingchange', isTrusted: false })
+    expect(p.sent).toHaveLength(2)
   })
 })
