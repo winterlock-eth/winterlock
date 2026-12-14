@@ -13,7 +13,7 @@
 //!   less signing work), checked against its upstream Rust signer instead of the Python signer
 //! - [`wots`]: one-time keys of parameter set D6 and their trees
 //! - [`derive`]: the member key, device keys and tree secret seeds from a seed
-//! - [`hbkd`]: hash-based key derivation from BIP-39 (draft ERC), library code not used yet
+//! - [`hbkd`]: hash-based key derivation from BIP-39 (draft ERC-8499)
 //!   (feature `hbkd`, on by default)
 //! - [`stateless`]: the two stateless key types behind one interface
 //! - [`admin`]: AdminOwner's admin key: the digests it signs, the owner's address, and the payloads

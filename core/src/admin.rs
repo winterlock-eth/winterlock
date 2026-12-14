@@ -56,6 +56,8 @@ pub use winterlock_device::admin as device;
 
 use crate::Error;
 use crate::abi::{create2, word_address, word_u64};
+#[cfg(feature = "hbkd")]
+use crate::derive::erc8499::{self, Derivation};
 use crate::hex::h32;
 use crate::keccak::{keccak256, keccak256_parts};
 use crate::leansphincs_f;
@@ -274,12 +276,19 @@ pub fn check_number(number: u64) -> Result<(), Error> {
     Ok(())
 }
 
-/// The admin key of a 12-word phrase's 16-byte seed: its ERC-8499 root's leanSphincs-f key.
+/// The legacy direct admin key, kept for existing callers.
 #[cfg(feature = "hbkd")]
 pub fn admin_key(seed: &[u8; 16]) -> Result<leansphincs_f::Key, Error> {
-    let mut root = crate::derive::erc8499::phrase_root_12(seed)?;
-    let key = crate::derive::erc8499::stateless_f_key(&root);
+    admin_key_versioned(seed, Derivation::Direct)
+}
+
+/// The leanSphincs-f admin key of a 12-word phrase's 16-byte seed under its recorded path.
+#[cfg(feature = "hbkd")]
+pub fn admin_key_versioned(seed: &[u8; 16], derivation: Derivation) -> Result<leansphincs_f::Key, Error> {
+    let mut root = derivation.phrase_root_12(seed)?;
+    let key = erc8499::stateless_f_key(&root);
     root.fill(0);
+    core::hint::black_box(&mut root);
     key
 }
 
