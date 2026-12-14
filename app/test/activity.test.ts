@@ -2,7 +2,8 @@
 // stand-in (queue-stand-in.ts): what each kind of entry becomes, the pages, the switch in Settings,
 // the service failing or asking to wait, and what is left out; what else moved in the Safe's own
 // transactions; a token's details from the chain where the service gives none, read once a
-// session; and the name over the other party.
+// session; and the name over the other party. On the screen (screens/activity.tsx), the sign before
+// an amount and what a screen reader hears in its place.
 
 import { type Address, type Hex, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, keccak256, parseAbi, parseEther, parseUnits, toBytes, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -15,6 +16,7 @@ import { ownerChangeData } from '../src/lib/owner-calls'
 import { batchTx, cancelTx, safeTx } from '../src/lib/safe'
 import { PRICED } from '../src/lib/prices'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
+import { Moved } from '../src/screens/activity'
 import { type CallHandler, ChainStandIn, json, revert, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
 import { QueueStandIn, listing } from './queue-stand-in'
@@ -356,5 +358,34 @@ describe('activity', () => {
       ['Today', 2],
       ['Fri 11 Dec', 1],
     ])
+  })
+})
+
+/** A component's text as the eye reads it (`ear` false: nothing kept for a screen reader) or as a
+ * screen reader says it (`ear`: nothing hidden from it), its function components called; nothing
+ * here renders preact. */
+function said(n: unknown, ear: boolean): string {
+  if (typeof n === 'string' || typeof n === 'number') return String(n)
+  if (Array.isArray(n)) return n.map((c) => said(c, ear)).join('')
+  if (!n || typeof n !== 'object' || !('type' in n)) return ''
+  const { type, props } = n as { type: unknown; props: Record<string, unknown> }
+  if (typeof type === 'function') return said((type as (p: unknown) => unknown)(props), ear)
+  if (ear ? props['aria-hidden'] === 'true' : String(props.class ?? '').split(' ').includes('sr-only')) return ''
+  return said(props.children, ear)
+}
+
+describe('an amount on a row', () => {
+  const ETH = { decimals: 18, symbol: 'ETH', token: null }
+  const amount = (props: Parameters<typeof Moved>[0]) => [said(Moved(props), false), said(Moved(props), true)]
+
+  it('in after a plus, out after a minus, read as “received” and “sent”; a failed one without either', () => {
+    // a swap: the ETH it paid over the USDC that came back
+    expect(amount({ a: { ...ETH, value: parseEther('0.05') }, out: true, ok: true })).toEqual(['−0.05 ETH', 'sent 0.05 ETH'])
+    expect(amount({ a: { value: parseUnits('160.12', 6), decimals: 6, symbol: 'USDC', token: USDC }, out: false, ok: true })).toEqual(['+160.12 USDC', 'received 160.12 USDC'])
+    // a row whose title says it already, “Received” or “Sent”: the sign alone
+    expect(amount({ a: { ...ETH, value: parseEther('0.2') }, out: false, ok: true, titled: true })).toEqual(['+0.2 ETH', '0.2 ETH'])
+    expect(amount({ a: { ...ETH, value: parseEther('0.2') }, out: true, ok: true, titled: true })).toEqual(['−0.2 ETH', '0.2 ETH'])
+    // a failed transaction: nothing moved
+    expect(amount({ a: { ...ETH, value: parseEther('0.02') }, out: true, ok: false })).toEqual(['0.02 ETH', '0.02 ETH'])
   })
 })

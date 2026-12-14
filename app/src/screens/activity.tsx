@@ -40,6 +40,8 @@ export const TEXTS = {
   more: 'Show more',
   /** a transaction whose call failed, under its amount */
   failed: 'Failed',
+  /** what the sign before an amount says to a screen reader, where the row's title doesn't */
+  way: { in: 'received', out: 'sent' },
   /** a token's amount, on hover: the exact amount and the token behind its symbol */
   tokenTitle: (exact: string, symbol: string, token: string) => `${exact} ${symbol}, the token at ${token}`,
   /** where the name over the other party comes from, on hover: the address book, or ENS */
@@ -283,7 +285,7 @@ function Row(props: { e: ActivityEntry; you?: string; name?: PartyName | null })
         )}
       </span>
       <span class="activity-row__side">
-        {a && <Moved a={a} out={out} ok={e.ok} />}
+        {a && <Moved a={a} out={out} ok={e.ok} titled={e.kind === 'sent' || e.kind === 'received'} />}
         {e.moved?.map((m) => <Moved key={`${m.way} ${m.token ?? 'ETH'}`} a={m} out={m.way === 'out'} ok={e.ok} />)}
         {!e.ok && (
           <span class="state-mark state-mark--danger" data-testid="activity-failed">
@@ -304,15 +306,21 @@ function Row(props: { e: ActivityEntry; you?: string; name?: PartyName | null })
   )
 }
 
-/** An amount on a row's right: one that came in in the text colour as it is, one that left muted
- * after a minus, one of a failed transaction muted without it, as nothing moved; exact in its
- * title, a token's with its contract. */
-function Moved(props: { a: ActivityAmount; out: boolean; ok: boolean }) {
+/** An amount on a row's right: one that came in in the text colour after a plus, one that left
+ * muted after a minus, one of a failed transaction muted without either, as nothing moved; exact in
+ * its title, a token's with its contract. The sign is hidden from a screen reader, which hears
+ * "received" or "sent" instead, unless the row's title says it already (`titled`). */
+export function Moved(props: { a: ActivityAmount; out: boolean; ok: boolean; titled?: boolean }) {
   const { a, out, ok } = props
   const title = a.token ? TEXTS.tokenTitle(exactUnits(a.value, a.decimals), a.symbol, a.token) : undefined
   return (
     <span class={`activity-row__amount${!ok ? ' activity-row__amount--failed' : out ? ' activity-row__amount--out' : ''}`} data-testid="activity-amount" data-way={out ? 'out' : 'in'}>
-      {ok && out ? '−' : ''}
+      {ok && (
+        <>
+          {!props.titled && <span class="sr-only">{out ? TEXTS.way.out : TEXTS.way.in} </span>}
+          <span aria-hidden="true">{out ? '−' : '+'}</span>
+        </>
+      )}
       <Amount value={a.value} decimals={a.decimals} unit={a.symbol} round={out ? 'up' : 'down'} title={title} />
     </span>
   )
