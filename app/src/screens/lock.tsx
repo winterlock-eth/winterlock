@@ -34,7 +34,7 @@ import {
 } from '../lib/vault'
 import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, Term, TurningMark, go, useAction } from '../ui'
 import { COMPANION, passwordSteps } from './setup'
-import { localOnboarding, passwordBack, passwordFirst, useLocalWallet } from './intro'
+import { flatRoute, localOnboarding, passwordBack, passwordFirst, useLocalWallet } from './intro'
 import { Feedback } from '../feedback'
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -253,7 +253,7 @@ export function Forgotten(props: { later?: boolean; companion?: boolean } = {}) 
  * repeat it. `path`: where the setup opens, which gives the setup's step bar its steps and Back its
  * screen: the intro the path came from, or the welcome. */
 export function CreatePassword(props: { migrate: boolean; path?: string }) {
-  const flat = import.meta.env.DEV && props.path === '/flat'
+  const flat = flatRoute(props.path)
   const companion = __COMPANION_PHONE__ && props.path === `/setup/device/${COMPANION}`
   const db = useApp().env.db
   const [a, setA] = useState('')

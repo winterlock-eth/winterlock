@@ -9,6 +9,8 @@
     "wasm": "scripts/build-wasm.sh",
     "dev": "vite",
     "flat:browser": "node scripts/flat-browser.mjs",
+    "flat:chains": "node scripts/flat-chains.mjs",
+    "flat:chains:test": "node scripts/flat-chains.mjs --test",
     "flat:local": "node scripts/flat-local.mjs",
     "play": "vite --config vite.play.config.ts",
     "build": "scripts/build-wasm.sh && tsc --noEmit && vite build",

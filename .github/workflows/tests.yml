@@ -242,6 +242,7 @@ jobs:
         run: |
           npx --no-install playwright install --with-deps --only-shell chromium
           npm run flat:browser
+          npm run flat:chains:test
 
   # Public code has no access to the private relayer or its build.
   e2e-smoke:

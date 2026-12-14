@@ -32,7 +32,7 @@ import { OwnersScreen } from './screens/owners'
 import { MoveAdminKey } from './screens/admin-move'
 import { AdminJoin } from './screens/admin-join'
 import { ChooseAdminDevice, PairDevice, ReadAdminKey, StartSetup } from './screens/setup'
-import { Intro, introAt } from './screens/intro'
+import { Intro, flatRoute, introAt } from './screens/intro'
 import { BAR_TEXTS, HeaderAlerts, HeaderExtra, Screen, ScreenDb, panelBusy } from './ui'
 import { joinedSafes } from './lib/admin-join'
 import { type Chosen, currentSafe } from './lib/current'
@@ -45,6 +45,8 @@ import { bytesToHex, hexToBytes, isAddress } from 'viem'
 // The local flat owner uses fresh keys and a loopback gas sponsor. Keep its
 // deployment fixture out of the release bundle and the ordinary wallet routes.
 const FlatWallet = import.meta.env.DEV ? lazy(() => import('./screens/flat-wallet')) : null
+const FlatChains = import.meta.env.DEV ? lazy(() => import('./screens/flat-chains')) : null
+const FlatGuardian = import.meta.env.DEV ? lazy(() => import('./screens/flat-guardian')) : null
 
 export interface AppState {
   env: Env
@@ -196,7 +198,7 @@ export function App() {
       </AppContext.Provider>
     )
   // the board's bar while a board is connected (the board as the admin device, during setup)
-  const flat = FlatWallet && path === '/flat'
+  const flat = flatRoute(path)
   const dock = linkState.phase !== 'none'
   // the screen kept under a site's request, if the member left one for it
   const kept = path === '/dapp' && adminDevice && left.current ? left.current.path : null
@@ -249,6 +251,8 @@ const againOf = (slot?: string, owner?: string) => ({ slot: Number(slot) || unde
 export function page(path: string, adminDevice: AdminDeviceRecord | null, earlierOwner = false) {
   const p = path.split('/').filter(Boolean)
   if (FlatWallet && path === '/flat') return <Suspense fallback={<p>Opening local wallet…</p>}><FlatWallet /></Suspense>
+  if (FlatChains && path === '/flat/chains') return <Suspense fallback={<p>Checking chains…</p>}><FlatChains /></Suspense>
+  if (FlatGuardian && path === '/flat/guardian') return <Suspense fallback={<p>Opening guardian…</p>}><FlatGuardian /></Suspense>
   if (p[0] === 'install') return <Install />
   if (p[0] === 'settings') return <Settings at={p[1]} />
   if (adminDevice) {
