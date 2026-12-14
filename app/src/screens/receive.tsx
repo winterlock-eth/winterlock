@@ -6,7 +6,7 @@ import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
-import { AddrBlocks, AddrPic, CopyButton, Qr, Screen, go } from '../ui'
+import { AddrBlocks, AddrPic, CopyButton, HASH_WORDS, Qr, Screen, go } from '../ui'
 import { setupSteps } from './setup'
 
 export function Receive(props: { chain: number; safe: Address; move?: boolean }) {
@@ -51,8 +51,10 @@ export function Receive(props: { chain: number; safe: Address; move?: boolean })
         </div>
         <div class="receive__address">
           <div class="addr-pic-row">
-            <AddrPic address={props.safe} size={32} />
+            {/* the member's own wallet: its badge, as its signer signs with hash-based keys (design/components.css, 40) */}
+            <AddrPic address={props.safe} size={32} hash={wallet} />
             <AddrBlocks value={props.safe} testid="receive-address" />
+            {wallet && <span class="sr-only">{HASH_WORDS}</span>}
           </div>
           <CopyButton text={props.safe} primary={!move} />
         </div>

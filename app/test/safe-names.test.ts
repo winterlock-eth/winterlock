@@ -222,11 +222,17 @@ describe('a site’s prompts', () => {
     const [ask] = find(screen, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'ConnectAsk')
     anew(true)
     const panel = await draw(ask.type as (p: unknown) => unknown, ask.props)
-    const choices = find(panel, (n) => n.props.class === 'choice choice--account').map((c) => ({ safe: find(c, (n) => n.props['data-testid'] === 'dapp-safe')[0].props['data-value'], name: text(find(c, (n) => n.props.class === 'addr-pic-named__name')[0]) }))
+    const choices = find(panel, (n) => n.props.class === 'choice choice--account').map((c) => ({
+      safe: find(c, (n) => n.props['data-testid'] === 'dapp-safe')[0].props['data-value'],
+      name: text(find(c, (n) => n.props.class === 'addr-pic-named__name')[0]),
+      // the # after the address, with the short address on one line: the member's own wallet only
+      cue: find(c, (n) => n.props.class === 'addr-pic-named__addr').flatMap((a) => find(a, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'HashCue')).length,
+    }))
+    // the wallet as the bar and the switcher name it (accountName), no longer "Your wallet"
     expect(choices).toEqual([
-      { safe: soloSafe(owner), name: 'Your wallet' },
-      { safe: getAddress(safe), name: 'Treasury' },
-      { safe: getAddress(other), name: 'Safe' },
+      { safe: soloSafe(owner), name: 'Winterlock Wallet', cue: 1 },
+      { safe: getAddress(safe), name: 'Treasury', cue: 0 },
+      { safe: getAddress(other), name: 'Safe', cue: 0 },
     ])
   })
 

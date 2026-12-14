@@ -208,27 +208,38 @@ describe('the intro’s picture (V-43)', () => {
     expect(ruleIn(css, '.intro-pic--safe')).toContain('min-height: calc(8em * var(--leading-tight));')
   })
 
-  it('stands the wallet’s picture at the body’s top and its lines 24 px under it, the room left under them, and fits 360 × 600', () => {
+  it('stands the wallet’s picture at the body’s top, the Safe’s in the middle, the lines 28 px under either, and fits 360 × 600', () => {
     const styles = read('../src/styles.css')
     // the foot at the panel's foot; only the Safe's picture takes room above it
     expect(styles).toMatch(/\n\.body > \.intro-pic--safe:first-child,\n\.intro__lines \+ \.screen-foot \{\n {2}margin-top: auto;\n\}/)
     expect(styles).not.toMatch(/\.intro-pic(--wallet)?:first-child/)
-    expect(ruleIn(styles, '.body:has(> .intro-pic--wallet)')).toContain('gap: var(--space-6);')
-    expect(px('--space-6')).toBe(24)
-    // top to bottom, at 360 × 600 and in Chrome's 320 px side panel alike: the bar, the
-    // body's top, the picture, the gap, the lines (four: 478 and 380 px of Atkinson Hyperlegible Next
-    // at 16 px in 328 or 288 px) 8 px apart, the gap, the foot with Next
+    // one gap for both intros, a step up from the wallet's 24 px and the Safe's 20 (the body's)
+    expect(ruleIn(styles, '.body:has(> .intro-pic)')).toContain('gap: var(--space-7);')
+    expect(styles).not.toContain('.body:has(> .intro-pic--wallet)')
+    expect(px('--space-7')).toBe(28)
+    expect(px('--space-7')).toBeGreaterThan(px('--space-6'))
+    expect(ruleIn(styles, '.body')).toContain('gap: var(--space-5);')
+    // top to bottom: the bar, the body's top, the picture, the gap, the lines 8 px apart, the gap,
+    // the foot with Next
     const bar = px('--screen-bar-h') + px('--rule-w')
-    const lines = 4 * px('--text-body') * unitless('--leading-body') + px('--space-2')
+    const lines = (n: number) => n * px('--text-body') * unitless('--leading-body') + px('--space-2')
     const foot = px('--rule-w') + 2 * px('--space-3') + px('--action-disc')
-    const total = bar + px('--space-4') + pictureHeight() + px('--space-6') + lines + px('--space-6') + foot
-    expect(total).toBeCloseTo(558.84, 1)
-    expect(total).toBeLessThanOrEqual(600)
+    const height = (picture: number, n: number) => bar + px('--space-4') + picture + px('--space-7') + lines(n) + px('--space-7') + foot
+    // the wallet's four lines (478 and 380 px of Atkinson Hyperlegible Next at 16 px, in 328 px at
+    // 360 and 288 in Chrome's 320 px side panel): 559 px with the 24 px gap
+    expect(height(pictureHeight(), 4)).toBeCloseTo(566.84, 1)
+    // the Safe's 8 rows of 16.8 px and three lines (486 and 308 px) at 360, four at 320: 408 px with
+    // the 20 px gap
+    const safe = 8 * px('--text-mono') * unitless('--leading-tight')
+    expect(height(safe, 3)).toBeCloseTo(424.28, 1)
+    expect(height(safe, 4)).toBeCloseTo(449.24, 1)
+    for (const h of [height(pictureHeight(), 4), height(safe, 3), height(safe, 4)]) expect(h).toBeLessThanOrEqual(600)
   })
 
   it('sets the intro’s words 16 px from the panel’s edges, a step of 4 and 8 px, as every screen’s, with no rule of its own', () => {
     const styles = read('../src/styles.css')
-    expect(styles).not.toMatch(/\.body:has\(> \.intro-pic\) \{/)
+    // the intro's own rule sets its gap only, no side space
+    expect(ruleIn(styles, '.body:has(> .intro-pic)')).not.toMatch(/padding|margin/)
     expect(styles).not.toMatch(/\.body:has\(> \.intro-pic\) > \.screen-foot/)
     expect(ruleIn(styles, '.body')).toContain('padding: var(--space-4) var(--screen-side);')
     expect(ruleIn(styles, '.body .screen-foot')).toContain('margin-inline: calc(-1 * var(--screen-side));')

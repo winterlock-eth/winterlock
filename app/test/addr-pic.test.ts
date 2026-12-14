@@ -190,6 +190,11 @@ describe('in Chrome’s 320 px side panel (#139, #147)', () => {
   // the band edge to edge gives back the body's --space-3 at each side and takes it as its padding
   const row = (panel: number) => panel - 2 * px('--space-3')
 
+  it('a named account’s short address and the # after it never part across lines', () => {
+    expect(rule('.addr-pic-named__addr')).toContain('white-space: nowrap;')
+    expect(rule('.addr-pic-named__addr')).toContain('font-size: var(--text-label);')
+  })
+
   it('a 16 px picture, its short address and the # after it never part across lines', () => {
     const tree = expand(PicAddr({ value: OWNER, hash: true })) as Node
     expect(classOf(tree)).toBe('addr-pic-inline')
@@ -247,6 +252,36 @@ describe('in Chrome’s 320 px side panel (#139, #147)', () => {
     const lean = (px('--space-8') * Math.tan((18.3 * Math.PI) / 180)) / 2
     const words = row(320) - lean - px('--space-4') - px('--space-3') - pic - px('--space-2')
     expect(words).toBeGreaterThan(220.4)
+  })
+
+  it('the Safe check’s “signers must sign” stands on the numerals’ baseline, as their “of”', () => {
+    expect(rule('.safe-check__threshold')).toContain('align-items: baseline;')
+    expect(rule('.safe-check__threshold')).not.toContain('align-items: center;')
+    // the "of" is inline in the numerals, so on their baseline already
+    expect(css).toContain('<span class="safe-check__numerals">2 <span class="safe-check__of">of</span> 3</span> <span class="safe-check__needs">signers must sign</span>')
+    // where it stood centred: Bricolage Grotesque's ascent and descent (0.93, 0.27 em) at 72 px in a
+    // 1.04 line, Atkinson Hyperlegible Next's (0.984, 0.316) at 14 px in a 1.4 line
+    const numerals = px('--text-poster') * 1.04
+    const digits = (numerals - 1.2 * px('--text-poster')) / 2 + 0.93 * px('--text-poster')
+    const words = px('--text-label') * 1.4
+    const centred = (numerals - words) / 2 + (words - 1.3 * px('--text-label')) / 2 + 0.984 * px('--text-label')
+    expect(digits - centred).toBeCloseTo(19.1, 1)
+    // on the baseline the words' line stays inside the numerals'
+    expect(digits - 0.984 * px('--text-label') - (words - 1.3 * px('--text-label')) / 2 + words).toBeLessThan(numerals)
+  })
+
+  it('on joining, the Safe’s own row stands over its check with no rule under it, the check 32 px under its last line', () => {
+    expect(rule('.safe-check__safe > .list-row')).toContain('border-bottom: 0;')
+    expect(rule('.list')).toContain('border-top: var(--rule-w) solid var(--rule);')
+    // the row's 12 px under its words and the screen's gap (the extension's body, 20 px): on the
+    // 8 px grid now the 1.5 px rule is gone
+    const styles = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
+    expect(styles.slice(styles.indexOf('\n.body {'), styles.indexOf('}', styles.indexOf('\n.body {')))).toContain('gap: var(--space-5);')
+    expect(rule('.list-row')).toContain('padding: var(--space-3) var(--space-2);')
+    const below = px('--space-3') + px('--space-5')
+    expect(below).toBe(32)
+    expect(below % 8).toBe(0)
+    expect(below + px('--rule-w')).toBe(33.5)
   })
 
   it('the Safe check’s parts stand 12 px apart, the verdict 24 px after the rows', () => {

@@ -334,13 +334,16 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
     >
       {props.pick && <ChainPicker chains={enabledChains()} value={chain.id} onChange={props.pick} whose={wallet ? 'wallet' : 'safe'} />}
       {named ? (
-        <ul class="list">
+        // the Safe's own row, over its check with no rule under it, so its signers read as its own
+        // (design/components.css, 37, .safe-check__safe); the member's own wallet with its badge (40)
+        <ul class="list safe-check__safe">
           <li class="list-row" data-testid="join-target" data-safe={safe} data-chain={chain.id}>
-            <AddrPic address={safe} />
+            <AddrPic address={safe} hash={wallet} />
             <span class="list-row__main">
               <span class="list-row__title">{wallet ? TEXTS.walletName : accountName(false, names(chain.id, safe))}</span>
               <span class="list-row__meta">
                 {chain.name} · <ShortAddr value={safe} />
+                {wallet && <span class="sr-only">, {HASH_WORDS}</span>}
               </span>
             </span>
           </li>

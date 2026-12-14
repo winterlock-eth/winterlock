@@ -14,7 +14,7 @@ import { chainById } from '../lib/chains'
 import { ENS_RESOLVER } from '../lib/ens'
 import { addressBook } from '../lib/recipients'
 import { SAFE_SERVICE_ID } from '../lib/services'
-import { soloSafe } from '../lib/solo'
+import { isSoloSafe, soloSafe } from '../lib/solo'
 import { AddrPic, Amount, Glyph, HashCue, PicAddr, Screen, ShortAddr, icon } from '../ui'
 import { useJoinedSafes } from './switcher'
 
@@ -235,7 +235,8 @@ function usePartyNames(chain: number, entries: ActivityEntry[]): (party: Address
 /** One entry: its direction mark, what happened over the other party and the time, and on the
  * right what moved; a link to the transaction on the explorer, where the chain names one. The other
  * party: its 16 px picture with its short address (where it is the member's own Winterlock signer
- * `you`, the # after it), the three kept on one line; where it has a name (`name`), the picture
+ * `you`, or their own Winterlock Wallet, which that signer signs for, the # after it), the three
+ * kept on one line; where it has a name (`name`), the picture
  * beside the name, which stands over the short address. What moved: the amount its call makes or
  * the transfer's, then in the Safe's own transaction what else moved in and out of it. */
 function Row(props: { e: ActivityEntry; you?: string; name?: PartyName | null }) {
@@ -243,7 +244,7 @@ function Row(props: { e: ActivityEntry; you?: string; name?: PartyName | null })
   const a = e.amount
   const n = props.name
   const out = e.kind === 'sent' || e.kind === 'call'
-  const hash = !!props.you && !!e.party && isAddressEqual(e.party, props.you as Address)
+  const hash = !!props.you && !!e.party && (isAddressEqual(e.party, props.you as Address) || isSoloSafe(e.party, props.you as Address))
   const when = new Date(e.at)
   const time = <time dateTime={when.toISOString()}>{when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
   const inner = (

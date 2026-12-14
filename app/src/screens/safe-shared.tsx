@@ -182,11 +182,13 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   const d = props.d
   // the member's own Safe is "your wallet" (#76)
   const wallet = props.wallet ?? (!!app.adminDevice && isSoloSafe(props.safe, getAddress(app.adminDevice.owner)))
+  /** a transfer to the member's own Winterlock Wallet: its picture takes the cue (design/components.css, 40) */
+  const toWallet = (to: Address) => !!app.adminDevice && isSoloSafe(to, getAddress(app.adminDevice.owner))
   const cls = summaryClass(props.lead)
   if (d.kind === 'cancel') return <p>Cancel: an empty transaction that only uses up this nonce.</p>
   if (d.kind === 'eth')
     return (
-      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={props.lead}>
+      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={props.lead} hash={toWallet(d.to)}>
         Send{' '}
         {props.lead ? (
           <PosterAmount value={d.value} decimals={18} unit="ETH" />
@@ -201,7 +203,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   if (d.kind === 'erc20') {
     const t = props.tokens[d.token.toLowerCase()]
     return (
-      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={!!t && props.lead}>
+      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={!!t && props.lead} hash={toWallet(d.to)}>
         Send{' '}
         {t && props.lead ? (
           <PosterAmount value={d.amount} decimals={t.decimals} unit={t.symbol} />
@@ -448,15 +450,16 @@ export function FieldsDiffer(props: { other?: Source[]; panel?: boolean }) {
 /** A transfer's line and its recipient: on a screen that signs (one that reads the calls, `reads`),
  * the recipient whole in blocks with its ENS name over it; in a list, cut short, its name before
  * it. `lead`: Describe's. `poster`: its amount is the poster figure (PosterAmount), so its line puts
- * each of its parts on a line of its own (.tx-summary__poster). */
-function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean; poster?: boolean }) {
+ * each of its parts on a line of its own (.tx-summary__poster). `hash`: the recipient is the
+ * member's own Winterlock Wallet: the badge on its picture, or the # after its short address. */
+function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean; poster?: boolean; hash?: boolean }) {
   const ens = props.reads?.ctx.names[props.to.toLowerCase()]
   const line = props.poster ? 'tx-summary__poster' : undefined
   if (!props.reads)
     return (
       <div class={summaryClass(props.lead)} data-testid="tx-summary">
         <p class={line}>
-          {props.children} {ens && <strong>{ens}</strong>} <PicAddr value={props.to} />
+          {props.children} {ens && <strong>{ens}</strong>} <PicAddr value={props.to} hash={props.hash} />
         </p>
       </div>
     )
@@ -464,7 +467,7 @@ function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentC
     <div class={summaryClass(props.lead)} data-testid="tx-summary">
       <p class={line}>{props.children}</p>
       <div class="addr-pic-row" data-testid="tx-to" data-address={props.to}>
-        <AddrPic address={props.to} size={32} />
+        <AddrPic address={props.to} size={32} hash={props.hash} />
         <div>
           {ens && (
             <p class="named__name">
@@ -472,6 +475,7 @@ function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentC
             </p>
           )}
           <AddrBlocks value={props.to} />
+          {props.hash && <span class="sr-only">{HASH_WORDS}</span>}
         </div>
       </div>
     </div>

@@ -21,7 +21,7 @@ import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { NAME_MAX } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
-import { AddrBlocks, AddrPic, Chevron, Glyph, InBar, Mark, Menu, type MenuAction, NetworkMark, ShortAddr, go } from '../ui'
+import { AddrBlocks, AddrPic, Chevron, Glyph, HASH_WORDS, InBar, Mark, Menu, type MenuAction, NetworkMark, ShortAddr, go } from '../ui'
 
 /** The member's own wallets seen created, by chain and address: created stays created, so they
  * aren't read again. */
@@ -35,8 +35,10 @@ const COPIED_MS = 1600
 
 /** An account's two lines: its name, with `tags` beside it and, where `chevron` (the toggle), the
  * chevron right after it; then its network's mark and its short address, the network said for a
- * screen reader. `title`: the name's class; `addressId`: the address's test id. */
-export function Who(props: { lines: Lines; address: Address; title: string; addressId?: string; chevron?: boolean; tags?: ComponentChildren }) {
+ * screen reader. `title`: the name's class; `addressId`: the address's test id. `hash`: the
+ * member's own wallet, whose picture has the badge: the badge's words after the address, for a
+ * screen reader. */
+export function Who(props: { lines: Lines; address: Address; title: string; addressId?: string; chevron?: boolean; tags?: ComponentChildren; hash?: boolean }) {
   return (
     <>
       <span class="switcher__line">
@@ -50,6 +52,7 @@ export function Who(props: { lines: Lines; address: Address; title: string; addr
         <span data-testid={props.addressId}>
           <ShortAddr value={props.address} />
         </span>
+        {props.hash && <span class="sr-only">, {HASH_WORDS}</span>}
       </span>
     </>
   )
@@ -318,9 +321,10 @@ export function SafeSwitch() {
             ? { 'data-testid': 'safe-option', 'data-safe': address, 'aria-current': here(s), onClick: () => setOpen(false) }
             : { 'data-testid': 'menu-wallet', 'data-safe': s.safe, 'data-made': madeKey(s) in made ? (made[madeKey(s)] ? 'yes' : 'no') : '', onClick: makeOwn })}
         >
-          <AddrPic address={s.safe} class="switcher__picture" />
+          {/* the member's own wallet: its signer signs with hash-based keys (design/components.css, 40) */}
+          <AddrPic address={s.safe} class="switcher__picture" hash />
           <span class="list-row__main" data-testid={testid}>
-            <Who lines={lines(s)} address={address} title="list-row__title" tags={listed && here(s) && openMark} />
+            <Who lines={lines(s)} address={address} title="list-row__title" tags={listed && here(s) && openMark} hash />
           </span>
           {!(listed && here(s)) && <Chevron />}
         </a>
@@ -343,9 +347,9 @@ export function SafeSwitch() {
       <button ref={toggle} type="button" class="switcher__toggle" data-testid="safe-switch" data-safe={chosen?.safe ?? ''} aria-expanded={open} onClick={() => setOpen(!open)}>
         {shown ? (
           <>
-            <AddrPic address={shown.safe} class="switcher__picture" />
+            <AddrPic address={shown.safe} class="switcher__picture" hash={own(shown)} />
             <span class="switcher__who" data-testid={uncreated(shown) ? 'switcher-uncreated' : undefined}>
-              <Who lines={{ ...lines(shown), name: barName(shown, owner) }} address={getAddress(shown.safe)} title="switcher__name" addressId="switcher-address" chevron />
+              <Who lines={{ ...lines(shown), name: barName(shown, owner) }} address={getAddress(shown.safe)} title="switcher__name" addressId="switcher-address" chevron hash={own(shown)} />
             </span>
           </>
         ) : (

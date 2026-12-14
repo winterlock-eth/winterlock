@@ -28,7 +28,7 @@ import { type BookEntry, addressBook } from '../lib/recipients'
 import { relayerUrl } from '../lib/relayer'
 import { type RpcReason, plainErrors } from '../lib/rpc-errors'
 import { SAFE_SERVICE_ID, serviceOn } from '../lib/services'
-import { AddrPic, ErrorLine, Panel, Progress, ShortAddr, Term, go, useAction } from '../ui'
+import { AddrPic, ErrorLine, HASH_WORDS, Panel, Progress, ShortAddr, Term, go, useAction } from '../ui'
 
 type Way = 'relayer' | 'service' | 'chain'
 const WAYS: Way[] = ['relayer', 'service', 'chain']
@@ -412,10 +412,12 @@ function FoundSafe(props: { row: Row; have: boolean; busy: boolean; nameOf: (o: 
       data-balance={f.balance?.toString()}
     >
       <div class="found-head">
-        <AddrPic address={f.safe} />
+        {/* the member's own wallet: its badge, as its signer signs with hash-based keys (design/components.css, 40) */}
+        <AddrPic address={f.safe} hash={f.solo} />
         <span class="who">
           {f.solo && <strong>{TEXTS.wallet}</strong>}
           <code data-testid="found-address">{`${f.safe.slice(0, 10)}…${f.safe.slice(-8)}`}</code>
+          {f.solo && <span class="sr-only">, {HASH_WORDS}</span>}
         </span>
         {have ? (
           <a class="btn btn--secondary" href={`#/safe/${row.chain.id}/${f.safe}`} data-testid="found-open">

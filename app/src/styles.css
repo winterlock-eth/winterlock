@@ -396,16 +396,17 @@ textarea.input {
   gap: var(--space-2);
 }
 
-/* The foot at the panel's foot. The wallet's picture at the body's top, 16 px under the bar, its
-   lines --space-6 under it, and the room the bar and the foot leave under the lines (14 Dec); the
-   Safe's picture and lines in the middle of that room. */
+/* The foot at the panel's foot. The wallet's picture at the body's top, 16 px under the bar, and
+   the room the bar and the foot leave under the lines (14 Dec); the Safe's picture and lines in the
+   middle of that room. On both the lines --space-7 under the picture (14 Dec: 28 px; 24 under the
+   wallet's and 20 under the Safe's before), the intro's parts that far apart (components.css, 41). */
 .body > .intro-pic--safe:first-child,
 .intro__lines + .screen-foot {
   margin-top: auto;
 }
 
-.body:has(> .intro-pic--wallet) {
-  gap: var(--space-6);
+.body:has(> .intro-pic) {
+  gap: var(--space-7);
 }
 
 /* ---- The home (screens/safe-home.tsx): the wallet home (components.css, 30) ------------------- */

@@ -9,7 +9,7 @@ import { short } from '../lib/chain'
 import { parseAddress } from '../lib/flows'
 import { type TokenAt, TEXTS as WALLET_TEXTS, suggestToken } from '../lib/recipient-wallets'
 import { type BookEntry, NAME_MAX, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, howAlike, putBookEntry, removeBookEntry } from '../lib/recipients'
-import { AddrBlocks, AddrPic, ErrorLine, HoldButton, Panel } from '../ui'
+import { AddrBlocks, AddrPic, ErrorLine, HASH_WORDS, HoldButton, Panel } from '../ui'
 
 export const TEXTS = {
   /** a first transfer, when no red warning is shown */
@@ -69,13 +69,15 @@ export function GroupedAddress(props: { address: string; other?: string }) {
 }
 
 /** A transfer's recipient under the address field, its picture beside it: grouped as the look-alike
- * warning speaks of it. */
-export function RecipientAddress(props: { address: string; testid?: string }) {
+ * warning speaks of it. `hash`: the member's own Winterlock Wallet, whose picture takes the badge
+ * (design/components.css, 40), its words for a screen reader. */
+export function RecipientAddress(props: { address: string; testid?: string; hash?: boolean }) {
   const a = getAddress(props.address)
   return (
     <div class="addr-pic-row">
-      <AddrPic address={a} size={32} />
+      <AddrPic address={a} size={32} hash={props.hash} />
       <AddrBlocks value={a} testid={props.testid} />
+      {props.hash && <span class="sr-only">{HASH_WORDS}</span>}
     </div>
   )
 }

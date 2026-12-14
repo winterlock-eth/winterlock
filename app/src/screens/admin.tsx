@@ -151,11 +151,13 @@ export function AdminHome(props: { back?: string }) {
           {safes.map((s) => (
             <li key={`${s.chain}:${s.safe}`}>
               <a class="list-row list-row--link" href={`#/safe/${s.chain}/${getAddress(s.safe)}`} data-testid="joined-safe" data-solo={s.solo ? 'yes' : 'no'} data-safe={getAddress(s.safe)} data-chain={s.chain}>
-                <AddrPic address={s.safe} />
+                {/* the member's own wallet: its badge, as its signer signs with hash-based keys (design/components.css, 40) */}
+                <AddrPic address={s.safe} hash={!!s.solo} />
                 <span class="list-row__main">
                   <span class="list-row__title">{accountName(!!s.solo, s.name)}</span>
                   <span class="list-row__meta">
                     {chainById(s.chain).name} · <ShortAddr value={s.safe} />
+                    {s.solo && <span class="sr-only">, {HASH_WORDS}</span>}
                   </span>
                 </span>
                 <Chevron />

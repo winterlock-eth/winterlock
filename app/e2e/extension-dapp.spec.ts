@@ -158,9 +158,11 @@ test('a site connects, sends a transaction and has messages signed, through the 
     await p.until(`${testid('dapp-connect')} && ${testid('dapp-origin')}.textContent === ${JSON.stringify(site)}`, 'the site asking to connect', 60_000)
     expect(await p.eval(`${testid('dapp-safe')}.dataset.value`)).toBe(wallet)
     expect(await p.eval(`${testid('dapp-safe')}.dataset.picked`)).toBe('yes')
-    // one wallet: nothing to choose, no radio (#79), named as yours
+    // one wallet: nothing to choose, no radio (#79), named as the bar and the switcher name it, the #
+    // after its address
     expect(await p.eval(`document.querySelectorAll('[data-testid="dapp-safes"] input[type="radio"]').length`)).toBe(0)
-    expect(await p.eval(`${testid('dapp-safe')}.querySelector('strong').textContent`)).toBe('Your wallet')
+    expect(await p.eval(`${testid('dapp-safe')}.querySelector('strong').textContent`)).toBe('Winterlock Wallet')
+    expect(await p.eval(`${testid('dapp-safe')}.querySelectorAll('.addr-pic-named__addr [data-testid="addr-cue"]').length`)).toBe(1)
     // the wallet isn't made on the chain yet: the screen says so, and what the site can do until then
     await p.until(`${testid('dapp-not-made')}?.dataset.chain === '11155111'`, 'the note that the wallet isn’t made yet', 30_000)
     await p.screenshot(join(OUT, '1-connect.png'))

@@ -42,7 +42,7 @@ import { suppliesIn } from '../lib/approvals'
 import { refuseTakeover } from '../lib/takeover'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { accountName, theSafe } from '../lib/wallet-view'
-import { AddrPic, Chevron, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
+import { AddrPic, Chevron, ErrorLine, Explorer, HashCue, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
 import { ApprovalEdit, ApprovalWarnings, PermitFacts, notApproval, usePermitReads } from './approvals'
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, withoutEstimate } from '../lib/balance-changes'
@@ -95,7 +95,6 @@ export const TEXTS = {
   notMade: (chain: string) => `Your wallet isn’t on ${chain} yet`,
   notMadeMore: (who: 'site' | 'dapp') =>
     `The ${who} sees its address already. When the ${who} asks for a transaction, the relayer creates the wallet first, and then you sign. The ${who} can’t get a message signed until then. ${who === 'dapp' ? 'Its requests wait here while Winterlock is open in this browser. ' : ''}You can disconnect the ${who} on the home screen.`,
-  yourWallet: 'Your wallet',
   /** the request's panel title ("From your wallet", "Sign as your wallet"), and the connected sites ("sees your wallet") */
   wallet: 'your wallet',
   /** a message's note (EIP-1271; data-testid="dapp-signature-note"): one line in view, the fold's
@@ -363,15 +362,21 @@ interface Choice {
 }
 
 /** A Safe to connect to, in one row (design/components.css, .addr-pic-named): its 16 px picture,
- * its name and its short address, the address under the name where the two don't fit. The name
- * and the short address are what a screen reader hears as the radio's name. */
+ * its name as the switcher gives it ("Winterlock Wallet" for the member's own) and its short
+ * address, the address under the name where the two don't fit; on the member's own wallet the #
+ * after the address, as its signer signs with hash-based keys (40: a 16 px picture takes no badge).
+ * The name, the short address and the #'s words are what a screen reader hears as the radio's
+ * name. */
 function choiceWords(c: Choice) {
   return (
     <>
       <AddrPic address={c.safe} size={16} />
       <span class="addr-pic-named__words">
-        <strong class="addr-pic-named__name">{c.wallet ? TEXTS.yourWallet : accountName(false, c.name)}</strong>{' '}
-        <ShortAddr value={c.safe} />
+        <strong class="addr-pic-named__name">{accountName(c.wallet, c.name)}</strong>{' '}
+        <span class="addr-pic-named__addr">
+          <ShortAddr value={c.safe} />
+          {c.wallet && <HashCue />}
+        </span>
       </span>
     </>
   )

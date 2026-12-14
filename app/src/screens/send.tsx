@@ -13,7 +13,7 @@ import { isSoloSafe } from '../lib/solo'
 import type { Hex } from '../lib/db'
 import { type Transfer, parseAddress, refusePaymentToOwner, tokenInfo } from '../lib/flows'
 import { ERC20_ABI, parseUnits, safeTx } from '../lib/safe'
-import { AddrBlocks, AddrPic, ShortAddr, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, Term, go, posterFigureClass, summaryClass, useAction } from '../ui'
+import { AddrBlocks, AddrPic, HASH_WORDS, ShortAddr, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, Term, go, posterFigureClass, summaryClass, useAction } from '../ui'
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, type TokenInfo, withoutEstimate } from '../lib/balance-changes'
 import { type Held, knownHoldings, noteTokens } from '../lib/held-tokens'
@@ -136,6 +136,9 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
   const holdsId = useId()
   const solo = av?.state.threshold === 1
   const wallet = isSoloSafe(props.safe, getAddress(admin.owner))
+  /** the transfer goes to the member's own Winterlock Wallet: its picture takes the badge, as its
+   * signer signs with hash-based keys (design/components.css, 40) */
+  const toWallet = !!review && isSoloSafe(review.to, getAddress(admin.owner))
 
   useEffect(() => {
     ;(async () => {
@@ -417,7 +420,7 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
             To
             <input class="input" data-testid="to-input" disabled={reviewing} list="address-book" autocomplete="off" spellcheck={false} value={to} onInput={(e) => setTo((e.target as HTMLInputElement).value)} placeholder="0x…" />
           </label>
-          {toAddress && <RecipientAddress address={toAddress} testid="to-address" />}
+          {toAddress && <RecipientAddress address={toAddress} testid="to-address" hash={isSoloSafe(toAddress, getAddress(admin.owner))} />}
           <AddressBookOptions id="address-book" />
           <NonceChoice chain={props.chain} safe={props.safe} value={chosen} onChange={setChosen} />
           {prefilled && (
@@ -462,8 +465,9 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
               Send <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} exact /> to
             </p>
             <div class="addr-pic-row">
-              <AddrPic address={review.to} size={32} />
+              <AddrPic address={review.to} size={32} hash={toWallet} />
               <AddrBlocks value={review.to} />
+              {toWallet && <span class="sr-only">{HASH_WORDS}</span>}
             </div>
             {review.token && (
               <p class="t-small">Token contract <ShortAddr value={review.token} /></p>
