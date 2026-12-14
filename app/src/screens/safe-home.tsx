@@ -14,7 +14,7 @@ import { useApp } from '../app'
 import { type AdminSafeView, createSolo, adminSafeView, paysRelayer } from '../lib/admin-flows'
 import { ctxFor } from '../lib/chain'
 import { type Held, knownHoldings, noteTokens } from '../lib/held-tokens'
-import { type Asset, type Quotes, type Range, type RangeStyle, RANGES, RANGE_DAYS, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, rangeStyleSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
+import { type Asset, type Quotes, type Range, type RangeStyle, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, rangeStyleSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
 import { Change, TokenList } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
@@ -35,6 +35,8 @@ import { useSafeNames } from './switcher'
 
 /** Each range's words, on the switch, in the menu and after the change (#178). */
 const RANGE_WORDS: Record<Range, string> = { '24h': '24h', '1w': '1W', '1m': '1M' }
+/** The span each range covers, in words, as C's name and its live region say it. */
+const RANGE_SPAN: Record<Range, string> = { '24h': '24 hours', '1w': '7 days', '1m': '30 days' }
 
 /** The sentences this file adds or changes (#69, #70, #75, #88), in one place for the wording read. */
 const TEXTS = {
@@ -43,23 +45,19 @@ const TEXTS = {
   /** the line under the balance on a test network (data-testid="no-price") */
   testnet: 'Test tokens have no price.',
   /** the line under the balance in dollars: the balance's change, then the range it is over (#178),
-   * until the range can be chosen there */
+   * until the range can be chosen there. No tip on it or on the figure (Max, 14 Dec). */
   changeAfter: (r: Range) => ` · ${RANGE_WORDS[r]}`,
-  /** its tip; `ridge`: the ridge under the balance is drawn, over the range (lib/prices.ts,
-   * rangeRidgeOf: 24h's a point an hour, the others' a point a day) */
-  changeTip: (r: Range, ridge: boolean) =>
-    r === '24h'
-      ? `The change of your tokens’ value in dollars over 24 hours, at today’s amounts.${ridge ? ' The ridge under the balance draws the same 24 hours, a point an hour: today’s tokens at each hour’s price, not what this wallet held then.' : ''}`
-      : `The change of your tokens’ value in dollars over ${RANGE_DAYS[r]} days, since 00:00 UTC ${RANGE_DAYS[r]} days ago: today’s amounts at that day’s prices, not what this wallet held then.${ridge ? ` The ridge under the balance draws the same ${RANGE_DAYS[r]} days, a point a day.` : ''}`,
   /** the range on the change's line (design/components.css, 46): the switch's name (A) and the
    * menu's (B) for a screen reader, and what a screen reader hears after each range's words */
   rangeLegend: 'Show the change over',
   rangeSpoken: { '24h': ' (24 hours)', '1w': ' (7 days)', '1m': ' (30 days)' } satisfies Record<Range, string>,
   /** B: what a screen reader hears after the button's words and their span */
   rangePick: ', change the range',
-  /** the tip of the balance in dollars where it leaves tokens out (data-left) */
-  leftOut: (symbols: string[]) =>
-    `The total of your tokens with a price. It leaves out ${symbols.length === 1 ? symbols[0] : `${symbols.slice(0, -1).join(', ')} and ${symbols.at(-1)}`}: ${symbols.length === 1 ? 'it has' : 'they have'} no price here.`,
+  /** C: what a screen reader hears after the button's words: the span it shows, and what a click
+   * does ("1M, change over 30 days; show 24 hours") */
+  rangeCycle: (r: Range) => `, change over ${RANGE_SPAN[r]}; show ${RANGE_SPAN[nextRange(r)]}`,
+  /** C's live region once the range has stepped on: the range and its change, where there is one */
+  rangeNow: (r: Range, change: number | null) => `Change over ${RANGE_SPAN[r]}${change !== null ? `: ${changeText(change).text}` : ''}`,
   /** the panel of the member's own Safe before it is created (data-testid="to-create"), its title,
    * its one line, and the tip of the line: what it receives now, then how it is created */
   toCreate: 'Ready to receive',
@@ -176,8 +174,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [quotes, setQuotes] = useState<Quotes | null | undefined>(pricedTokens(props.chain).length ? undefined : null)
   // the range the change and the ridge are over (#178), kept per browser: undefined while it is read
   const [range, setRange] = useState<Range | undefined>(undefined)
-  // how the change's line offers it (design/components.css, 46): A or B, read with it
-  const [rangeStyle, setRangeStyle] = useState<RangeStyle>('b')
+  // how the change's line offers it (design/components.css, 46): A, B or C, read with it
+  const [rangeStyle, setRangeStyle] = useState<RangeStyle>('c')
   const create = useAction()
   // its modules, guard and fallback handler, read again with the rest
   const settings = useSafeSettings(props.chain, props.safe, k)
@@ -476,7 +474,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           total ? (
             <DollarFigure usd={total.usd} left={total.left} />
           ) : (
-            <PosterFigure wei={aview.balance} />
+            <PosterFigure value={aview.balance} decimals={18} unit="ETH" testid="balance-figure" />
           )
         ) : (
           !loadError && <p class="poster__loading">Reading…</p>
@@ -487,7 +485,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           </p>
         ) : (
           range &&
-          (change !== null || ranged) && <ChangeLine change={change} range={range} ridge={!!ridge} choose={ranged ? chooseRange : undefined} look={rangeStyle} />
+          (change !== null || ranged) && <ChangeLine change={change} range={range} choose={ranged ? chooseRange : undefined} look={rangeStyle} />
         )}
       </section>
       <Horizon points={ridge} range={range} />
@@ -497,7 +495,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
       {loadError && <p class="error">{loadError}</p>}
-      {aview && <TokenList chain={props.chain} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held} read={heldRead} quotes={quotes} />}
+      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held} read={heldRead} quotes={quotes} />}
       {showWaiting(pending, relayerAway) && (
         <ul class="list">
           <li>
@@ -627,14 +625,14 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   )
 }
 
-/** The balance on the poster: its ETH rounded down, the decimals muted where the whole part carries
- * the amount (under 1 they are the amount, so they keep the figure's ink), then the unit; exact in
- * its title. */
-function PosterFigure(props: { wei: bigint }) {
-  const amount = roundUnits(props.wei, 18, 'down')
+/** An amount on the poster: rounded down, the decimals muted where the whole part carries the amount
+ * (under 1 they are the amount, so they keep the figure's ink), then the unit; exact in its title.
+ * Home's balance in ETH, and the amount held on a token's page. */
+export function PosterFigure(props: { value: bigint; decimals: number; unit: string; testid: string }) {
+  const amount = roundUnits(props.value, props.decimals, 'down')
   const [whole, decimals] = amount.split('.')
   return (
-    <p class={posterFigureClass(amount)} data-testid="balance-figure" {...amountAttrs(props.wei, 18, 'ETH')}>
+    <p class={posterFigureClass(amount)} data-testid={props.testid} {...amountAttrs(props.value, props.decimals, props.unit)}>
       {decimals && whole !== '0' ? (
         <>
           {whole}
@@ -643,14 +641,14 @@ function PosterFigure(props: { wei: bigint }) {
       ) : (
         amount
       )}{' '}
-      <span class="poster__unit">ETH</span>
+      <span class="poster__unit">{props.unit}</span>
     </p>
   )
 }
 
 /** The balance in dollars on the poster (lib/prices.ts): the total of the tokens with a price, its
- * sign before it at half its size, the cents muted where the dollars carry the amount; where it
- * leaves tokens out, they are named in its tip. */
+ * sign before it at half its size, the cents muted where the dollars carry the amount. No tip (Max,
+ * 14 Dec): the tokens it leaves out are in data-left, and each says it has no price on its page. */
 function DollarFigure(props: { usd: number; left: string[] }) {
   const text = usdText(props.usd)
   const [whole, cents] = text.split('.')
@@ -669,7 +667,7 @@ function DollarFigure(props: { usd: number; left: string[] }) {
   )
   return (
     <p class={posterFigureClass(text)} data-testid="balance-figure" data-usd={props.usd.toFixed(2)} data-left={props.left.join(' ') || undefined}>
-      {props.left.length ? <Term tip={TEXTS.leftOut(props.left)}>{figure}</Term> : figure}
+      {figure}
     </p>
   )
 }
@@ -678,13 +676,14 @@ function DollarFigure(props: { usd: number; left: string[] }) {
  * balance over the range (lib/prices.ts, ridgeShape: x in % of the line's box, y in % of the
  * band), the sky clipped to it and the ridge drawn as a line ending in a dot; flat, where the
  * gradient reaches dusk, with no line and no dot, where there are no `points`. The line draws in
- * again when the `range` changes. */
-function Horizon(props: { points: { x: number; y: number }[] | null; range?: Range }) {
+ * again when the `range` changes. `token`: a token's price on its page, in the blue hour (47). */
+export function Horizon(props: { points: { x: number; y: number }[] | null; range?: Range; token?: boolean }) {
   const pts = props.points
   const r = props.range
+  const cls = props.token ? 'horizon horizon--token stratum--bleed' : 'horizon stratum--bleed'
   if (!pts)
     return (
-      <div class="horizon stratum--bleed" data-testid="horizon" data-ridge="flat" data-range={r}>
+      <div class={cls} data-testid="horizon" data-ridge="flat" data-range={r}>
         <div class="horizon__sky" aria-hidden="true" />
       </div>
     )
@@ -692,7 +691,7 @@ function Horizon(props: { points: { x: number; y: number }[] | null; range?: Ran
   const at = (x: number) => (x === 0 ? '0' : `calc((100% - var(--space-6)) * ${Number((x / 100).toFixed(4))})`)
   const sky = ['0 0', '100% 0', `100% ${end.y}%`, `calc(100% - var(--space-6)) ${end.y}%`, ...pts.slice(0, -1).reverse().map((p) => `${at(p.x)} ${p.y}%`)].join(', ')
   return (
-    <div class="horizon stratum--bleed" data-testid="horizon" data-ridge="drawn" data-points={pts.length} data-range={r}>
+    <div class={cls} data-testid="horizon" data-ridge="drawn" data-points={pts.length} data-range={r}>
       <div class="horizon__sky" aria-hidden="true" style={{ clipPath: `polygon(${sky})` }} />
       <div class="horizon__line" aria-hidden="true" key={r}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
@@ -708,17 +707,13 @@ function Horizon(props: { points: { x: number; y: number }[] | null; range?: Ran
 }
 
 /** The line under the balance in dollars (design/components.css, 30 and 46): the balance's change
- * over `range`, its tip saying what it and the `ridge` show, and with `choose` the range to choose
- * there, in `look` A (the switch after the change) or B (the range in the change's words, a button
- * with a menu); without `choose`, the range's words after the change. `change` null: the range
- * alone. */
-export function ChangeLine(props: { change: number | null; range: Range; ridge: boolean; choose?: (r: Range) => void; look: RangeStyle }) {
+ * over `range`, no tip, and with `choose` the range to choose there, in `look` A (the switch after
+ * the change), B (the range in the change's words, a button with a menu) or C (the range in the
+ * change's words, underlined, a button that steps to the next); without `choose`, the range's
+ * words after the change. `change` null: the range alone. */
+export function ChangeLine(props: { change: number | null; range: Range; choose?: (r: Range) => void; look: RangeStyle }) {
   const { change, range, choose } = props
-  const figure = change !== null && (
-    <Term tip={TEXTS.changeTip(range, props.ridge)}>
-      <Change pct={change} testid="balance-change" after={choose ? undefined : TEXTS.changeAfter(range)} />
-    </Term>
-  )
+  const figure = change !== null && <Change pct={change} testid="balance-change" after={choose ? undefined : TEXTS.changeAfter(range)} />
   if (!choose)
     return (
       <p class="poster__sub" data-range={range}>
@@ -732,12 +727,48 @@ export function ChangeLine(props: { change: number | null; range: Range; ridge: 
         <RangeSwitch value={range} choose={choose} />
       </div>
     )
+  if (props.look === 'b')
+    return (
+      <div class="poster__sub" data-range={range} data-look="b">
+        {figure}
+        {figure && <span aria-hidden="true"> · </span>}
+        <RangePick value={range} choose={choose} />
+      </div>
+    )
   return (
-    <div class="poster__sub" data-range={range} data-look="b">
+    <div class="poster__sub" data-range={range} data-look="c">
       {figure}
       {figure && <span aria-hidden="true"> · </span>}
-      <RangePick value={range} choose={choose} />
+      <RangeCycle value={range} change={change} choose={choose} />
     </div>
+  )
+}
+
+/** C, the range in the change's words that steps on (design/components.css, 46): its words
+ * underlined, a button whose name says the span it shows and what a click does; each click, Enter
+ * or Space chooses the next range (lib/prices.ts, nextRange), and once it has, a polite live
+ * region says the range and its `change`. Home's change line and a token's price line (47). */
+export function RangeCycle(props: { value: Range; change: number | null; choose: (r: Range) => void }) {
+  const [stepped, setStepped] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        class="range-cycle"
+        data-testid="range-cycle"
+        data-range={props.value}
+        onClick={() => {
+          setStepped(true)
+          props.choose(nextRange(props.value))
+        }}
+      >
+        {RANGE_WORDS[props.value]}
+        <span class="sr-only">{TEXTS.rangeCycle(props.value)}</span>
+      </button>
+      <span class="sr-only" aria-live="polite" data-testid="range-now">
+        {stepped ? TEXTS.rangeNow(props.value, props.change) : ''}
+      </span>
+    </>
   )
 }
 

@@ -20,6 +20,7 @@ import {
   PRICE_API,
   PRICE_MINUTES,
   type Quotes,
+  type Range,
   RANGES,
   RANGE_DAYS,
   RANGE_KEY,
@@ -40,6 +41,9 @@ import {
   hoursStart,
   hoursUrl,
   nativeUsdFor,
+  nextRange,
+  oneOf,
+  priceTimeOf,
   putRange,
   quotesFor,
   rangeChangeOf,
@@ -49,6 +53,7 @@ import {
   ridgeOf,
   ridgeShape,
   totalOf,
+  usdOf,
   usdText,
 } from '../src/lib/prices'
 import { PRICE_SERVICE_ID, SERVICES, setServiceOn } from '../src/lib/services'
@@ -326,6 +331,8 @@ describe('valuing a wallet', () => {
     expect(Object.keys(q.hours!)).toEqual(['coingecko:ethereum', 'coingecko:dai'])
     expect(q.hours!['coingecko:ethereum']).toEqual(Array.from({ length: HOURS }, (_, i) => 1480 + i))
     expect(q.hours!['coingecko:dai']).toHaveLength(HOURS)
+    // the service's time for each price now, where it gives one
+    expect(q.at).toEqual({ 'coingecko:ethereum': 1797179775 })
   })
 })
 
@@ -414,14 +421,54 @@ describe('the range Home shows (#178)', () => {
     expect(net.asked).toEqual([])
   })
 
-  it('offers the range in look B unless the setting the play page seeds says A', async () => {
+  it('offers the range in look C unless the setting the play page seeds says A or B', async () => {
     const { db } = await freshDb()
     expect(RANGE_STYLE_KEY).toBe('home:rangeStyle')
-    expect(await rangeStyleSetting(db)).toBe('b')
+    expect(await rangeStyleSetting(db)).toBe('c')
     await putSetting(db, RANGE_STYLE_KEY, 'a')
     expect(await rangeStyleSetting(db)).toBe('a')
-    await putSetting(db, RANGE_STYLE_KEY, 'c')
+    await putSetting(db, RANGE_STYLE_KEY, 'b')
     expect(await rangeStyleSetting(db)).toBe('b')
+    await putSetting(db, RANGE_STYLE_KEY, 'd')
+    expect(await rangeStyleSetting(db)).toBe('c')
+  })
+
+  it('C steps through the ranges in order, round from 1M to 24h', () => {
+    expect(RANGES.map(nextRange)).toEqual(['1w', '1m', '24h'])
+    let r: Range = RANGES[0]
+    const seen = []
+    for (let i = 0; i < 6; i++) seen.push((r = nextRange(r)))
+    expect(seen).toEqual(['1w', '1m', '24h', '1w', '1m', '24h'])
+  })
+})
+
+describe('a token’s own price (its page, #170)', () => {
+  it('one whole token: its price now, its change and its line over each range, from the same answers', () => {
+    const q = quotes()
+    expect(usdOf(1, oneOf(null), q)).toBe(2000)
+    expect(usdOf(1, oneOf(USDC_1), q)).toBe(0.9999)
+    expect(usdOf(1, oneOf(OTHER), q)).toBeNull()
+    // 24h: the price's 24-hour change; a stablecoin's shows as none, as on Home's rows
+    expect(rangeChangeOf(1, [oneOf(null)], q, '24h')).toBeCloseTo(1.2345, 9)
+    expect(rangeChangeOf(1, [oneOf(USDC_1)], q, '24h')).toBe(0)
+    // 1W and 1M: today's price against the first day's, 00:00 UTC 7 or 30 days ago
+    expect(rangeChangeOf(1, [oneOf(null)], q, '1w')).toBeCloseTo(((2000 - 1930) / 1930) * 100, 9)
+    expect(rangeChangeOf(1, [oneOf(null)], q, '1m')).toBeCloseTo(((2000 - 1700) / 1700) * 100, 9)
+    expect(rangeChangeOf(1, [oneOf(OTHER)], q, '1m')).toBeNull()
+    // the line: the hourly prices then now, the daily then now
+    expect(rangeRidgeOf(1, [oneOf(null)], q, '24h')).toEqual([...ramp(1977, 1, HOURS), 2000])
+    expect(rangeRidgeOf(1, [oneOf(null)], q, '1w')).toEqual([...ramp(1700, 10).slice(DAYS - 7), 2000])
+    expect(rangeRidgeOf(1, [oneOf(null)], q, '1m')).toEqual([...ramp(1700, 10), 2000])
+    expect(rangeRidgeOf(1, [oneOf(OTHER)], q, '1m')).toBeNull()
+    expect(rangeRidgeOf(1, [oneOf(null)], quotes({ hours: null }), '24h')).toBeNull()
+  })
+
+  it('says when the service set the price, where it says; none for a token without a price', () => {
+    const q = quotes({ at: { 'coingecko:ethereum': 1797179775 } })
+    expect(priceTimeOf(1, null, q)).toBe(1797179775_000)
+    expect(priceTimeOf(1, USDC_1, q)).toBeNull()
+    expect(priceTimeOf(1, OTHER, q)).toBeNull()
+    expect(priceTimeOf(1, null, quotes())).toBeNull()
   })
 })
 

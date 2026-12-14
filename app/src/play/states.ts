@@ -13,7 +13,7 @@ import { addSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
 import { WORDS } from './core'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, FROST, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
 
 export interface State {
   id: string
@@ -198,11 +198,12 @@ async function pricedWeek(db: IDBDatabase, w: World) {
   holds(w, WALLET, { eth: parseEther('0.42'), usdc: 320_000000n, frost: parseEther('1500') })
 }
 
-/** The same, the range on the change's line in look A, the switch's three after the change, where
- * Home shows B unless told (lib/prices.ts, rangeStyleSetting). */
-async function pricedWeekA(db: IDBDatabase, w: World) {
+/** The same, the range on the change's line in look A (the switch's three after the change) or B
+ * (the range in the change's words, a button with a menu), where Home shows C unless told
+ * (lib/prices.ts, rangeStyleSetting). */
+const pricedWeekIn = (look: 'a' | 'b') => async (db: IDBDatabase, w: World) => {
   await pricedWeek(db, w)
-  await putSetting(db, RANGE_STYLE_KEY, 'a')
+  await putSetting(db, RANGE_STYLE_KEY, look)
 }
 
 /** The same, with 250 USDT paid in from outside an hour ago (world.ts, usdtFromOutside): a token
@@ -370,9 +371,13 @@ export const STATES: State[] = [
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
   { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
-  { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity; the range in the change’s words, “24h” a button with a menu (look B)', route: '/', seed: pricedWeek },
-  { id: 'home-week-a', label: 'Home, priced as on mainnet: as home-week, the range the switch’s three after the change (look A)', route: '/', seed: pricedWeekA },
+  { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity; no tips on the balance and its change; the range in the change’s words, “24h” underlined, a click steps on to 1W, 1M, 24h (look C)', route: '/', seed: pricedWeek },
+  { id: 'home-week-a', label: 'Home, priced as on mainnet: as home-week, the range the switch’s three after the change (look A)', route: '/', seed: pricedWeekIn('a') },
+  { id: 'home-week-b', label: 'Home, priced as on mainnet: as home-week, the range in the change’s words, “24h” a button with a menu (look B)', route: '/', seed: pricedWeekIn('b') },
   { id: 'home-usdt', label: 'Home, priced as on mainnet: 250 USDT in from outside, never seen here, listed with its value', route: '/', seed: pricedUsdt },
+  { id: 'token-usdc', label: 'A token’s page, priced as on mainnet: your 320 USDC, its price and its change, the price over the range in the blue hour, the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}`, seed: pricedWeek },
+  { id: 'token-eth', label: 'A token’s page, priced as on mainnet: your 0.42 ETH, its price over the range in the blue hour, the network’s own coin, no contract', route: `/safe/${CHAIN}/${WALLET}/token/native`, seed: pricedWeek },
+  { id: 'token-unpriced', label: 'A token’s page: 1,500 FROST, a token without a price, so no chart; the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${FROST}`, seed: pricedWeek },
   { id: 'send-usdt', label: 'Send, priced as on mainnet: What offers the 250 USDT in from outside; 100 USDT chosen', route: `/safe/${CHAIN}/${WALLET}/send`, seed: pricedUsdt, then: sendUsdt },
   { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
   { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },

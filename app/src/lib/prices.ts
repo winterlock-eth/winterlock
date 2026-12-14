@@ -1,7 +1,9 @@
 // Prices in dollars for Home (#121), from DefiLlama's public price API (coins.llama.fi), without a
 // key: the tokens' values, the total, each token's 24-hour change and the balance's change, and the
 // 24 hours and the 30 days the ridge under the balance draws; the range Home shows the change and
-// the ridge over (#178: 24h, 1W, 1M), from the same answers, and kept per browser. Every request asks for the same fixed list of common
+// the ridge over (#178: 24h, 1W, 1M), from the same answers, and kept per browser; and a token's
+// own price, its change and its line over the range on its page (#170), from the same answers
+// again, with the time the service gives its price. Every request asks for the same fixed list of common
 // coins (COINS), on every chain and for every member, so the service learns nothing of what this
 // browser holds: never a token's contract, never an address, never the network. A token outside the
 // list has no price, and a chain PRICED doesn't list (a test network) asks nothing. The app asks
@@ -16,12 +18,13 @@
 //                                       time (seconds, 10 % of the period unless given) is left out
 //
 // Kept in the settings store, each with the time it was asked and the URL it answers:
-//   prices:current   the prices, for PRICE_MINUTES
+//   prices:now       the prices and the service's time for each, for PRICE_MINUTES (prices:current
+//                    held the prices alone until 14 Dec; nothing reads it now)
 //   prices:change    the 24-hour changes, for PRICE_MINUTES
 //   prices:history   the last DAYS days' prices, for HISTORY_HOURS (a new day asks again)
 //   prices:hours     the last HOURS hours' prices, for HOURLY_MINUTES (a new hour asks again)
 //   home:range       the range Home shows (RANGE_KEY), kept until it is changed
-//   home:rangeStyle  how Home offers the range, 'a' or 'b' (RANGE_STYLE_KEY), which the play page seeds
+//   home:rangeStyle  how Home offers the range, 'a', 'b' or 'c' (RANGE_STYLE_KEY), which the play page seeds
 
 import { type Address, formatUnits } from 'viem'
 import { putSetting, setting } from './db'
@@ -137,12 +140,14 @@ export const hoursUrl = (now: number) => `${PRICE_API}/chart/${list}?start=${hou
 
 /** What Home prices with: each coin's price now, its change over 24 hours in % (null: not read),
  * its price at 00:00 UTC on each of the last DAYS days, and on each of the last HOURS hours, oldest
- * first (null: not read; a coin without every day, or every hour, is left out). */
+ * first (null: not read; a coin without every day, or every hour, is left out); and when the
+ * service set each price now, in seconds since 1970, where it says. */
 export interface Quotes {
   usd: Partial<Record<Coin, number>>
   pct: Partial<Record<Coin, number>> | null
   days: Partial<Record<Coin, number[]>> | null
   hours: Partial<Record<Coin, number[]>> | null
+  at?: Partial<Record<Coin, number>>
 }
 
 type Kept<T> = { at: number; url: string; value: T }
@@ -162,11 +167,20 @@ async function kept<T>(db: IDBDatabase, key: string, url: string, maxAge: number
 
 const positive = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0
 
-function parseCurrent(body: any): Partial<Record<Coin, number>> {
-  const out: Partial<Record<Coin, number>> = {}
-  for (const c of COINS) if (positive(body?.coins?.[c]?.price)) out[c] = body.coins[c].price
-  return out
+/** Each coin's price now, and the time the service gives it, where it gives one. */
+function parseCurrent(body: any): { usd: Partial<Record<Coin, number>>; at: Partial<Record<Coin, number>> } {
+  const usd: Partial<Record<Coin, number>> = {}
+  const at: Partial<Record<Coin, number>> = {}
+  for (const c of COINS) {
+    if (!positive(body?.coins?.[c]?.price)) continue
+    usd[c] = body.coins[c].price
+    if (positive(body.coins[c].timestamp)) at[c] = body.coins[c].timestamp
+  }
+  return { usd, at }
 }
+
+/** The prices now, kept as Home's are. */
+const current = (db: IDBDatabase, now: number) => kept(db, 'prices:now', currentUrl(), PRICE_MINUTES * MINUTE, now, parseCurrent)
 
 function parseChange(body: any): Partial<Record<Coin, number>> {
   const out: Partial<Record<Coin, number>> = {}
@@ -196,14 +210,14 @@ const parseChart = (start: number, n: number, step: number) => (body: any) => {
 export async function quotesFor(db: IDBDatabase, chain: number, now = Date.now()): Promise<Quotes | null> {
   if (!pricedTokens(chain).length) return null
   if (!(await serviceOn(db, PRICE_SERVICE_ID))) return null
-  const [usd, pct, days, hours] = await Promise.all([
-    kept(db, 'prices:current', currentUrl(), PRICE_MINUTES * MINUTE, now, parseCurrent).catch(() => null),
+  const [prices, pct, days, hours] = await Promise.all([
+    current(db, now).catch(() => null),
     kept(db, 'prices:change', changeUrl(), PRICE_MINUTES * MINUTE, now, parseChange).catch(() => null),
     kept(db, 'prices:history', historyUrl(now), HISTORY_HOURS * 60 * MINUTE, now, parseChart(historyStart(now), DAYS, DAY_S)).catch(() => null),
     kept(db, 'prices:hours', hoursUrl(now), HOURLY_MINUTES * MINUTE, now, parseChart(hoursStart(now), HOURS, HOUR_S)).catch(() => null),
   ])
-  if (!usd || !Object.keys(usd).length) return null
-  return { usd, pct, days, hours }
+  if (!prices || !Object.keys(prices.usd).length) return null
+  return { usd: prices.usd, pct, days, hours, at: prices.at }
 }
 
 /** The price in dollars of `chain`'s own coin (its ETH) now, for a fee's value under a review: null
@@ -212,8 +226,8 @@ export async function quotesFor(db: IDBDatabase, chain: number, now = Date.now()
 export async function nativeUsdFor(db: IDBDatabase, chain: number, now = Date.now()): Promise<number | null> {
   const coin = coinOf(chain, null)
   if (!coin || !(await serviceOn(db, PRICE_SERVICE_ID))) return null
-  const usd = await kept(db, 'prices:current', currentUrl(), PRICE_MINUTES * MINUTE, now, parseCurrent).catch(() => null)
-  return usd?.[coin] ?? null
+  const prices = await current(db, now).catch(() => null)
+  return prices?.usd[coin] ?? null
 }
 
 // --- valuing what a wallet holds ---
@@ -227,6 +241,18 @@ export interface Asset {
 }
 
 const units = (a: Asset) => Number(formatUnits(a.balance, a.decimals))
+
+/** One whole `token` (null: the chain's ETH): its value is the token's price, and its change and
+ * its ridge over a range (rangeChangeOf, rangeRidgeOf) the price's, as a token's page shows them. */
+export const oneOf = (token: Address | null): Asset => ({ token, symbol: '', decimals: 0, balance: 1n })
+
+/** When the service set the price of `token` now, in milliseconds since 1970, or null where it
+ * doesn't say or the token has no price. */
+export function priceTimeOf(chain: number, token: Address | null, q: Quotes): number | null {
+  const c = coinOf(chain, token)
+  const t = c ? q.at?.[c] : undefined
+  return t === undefined ? null : t * 1000
+}
 
 /** The asset's value in dollars now, or null if it has no price. */
 export function usdOf(chain: number, a: Asset, q: Quotes): number | null {
@@ -349,14 +375,21 @@ export async function rangeSetting(db: IDBDatabase): Promise<Range> {
 
 export const putRange = (db: IDBDatabase, r: Range) => putSetting(db, RANGE_KEY, r)
 
-/** How Home offers the range while its two looks are compared (design/components.css, 46): 'a', the
- * switch's three choices after the change; 'b', the range in the change's words, a button that
- * opens a menu of the three. Nothing in the app sets it; the play page seeds it. */
-export type RangeStyle = 'a' | 'b'
+/** How Home offers the range while its three looks are compared (design/components.css, 46): 'a',
+ * the switch's three choices after the change; 'b', the range in the change's words, a button that
+ * opens a menu of the three; 'c', the range in the change's words, underlined, a button that steps
+ * to the next. Nothing in the app sets it; the play page seeds it. */
+export type RangeStyle = 'a' | 'b' | 'c'
 export const RANGE_STYLE_KEY = 'home:rangeStyle'
 
-/** The look this browser offers the range in: 'a' where it is kept, else 'b'. */
-export const rangeStyleSetting = async (db: IDBDatabase): Promise<RangeStyle> => ((await setting<unknown>(db, RANGE_STYLE_KEY)) === 'a' ? 'a' : 'b')
+/** The look this browser offers the range in: 'a' or 'b' where it is kept, else 'c'. */
+export async function rangeStyleSetting(db: IDBDatabase): Promise<RangeStyle> {
+  const v = await setting<unknown>(db, RANGE_STYLE_KEY)
+  return v === 'a' || v === 'b' ? v : 'c'
+}
+
+/** The range after `r`, as C steps through them: 24h, 1W, 1M, then 24h again. */
+export const nextRange = (r: Range): Range => RANGES[(RANGES.indexOf(r) + 1) % RANGES.length]
 
 /** The balance's change over `range`, in %: over 24 hours from each token's 24-hour change
  * (balanceChangeOf); over a week or a month from the history (changeOverDays). */

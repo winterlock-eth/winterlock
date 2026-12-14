@@ -1,8 +1,8 @@
-// A token's contract, where a screen names a token by its symbol: on Home, each token row's symbol
-// has a tip whose link opens the contract on the chain's explorer (safe-shared.tsx, TokenList), and
-// in a transaction's details a described amount names its token by a link beside it (readable.tsx,
-// CallReading). The link (ui.tsx, ExplorerAddr) shows the address cut short on Home and whole in a
-// transaction's details, says it whole in its name, and opens a new tab. Nothing here renders preact: the components are called as functions
+// A token's contract, where a screen names a token by its symbol: in a transaction's details a
+// described amount names its token by a link beside it (readable.tsx, CallReading), and a token's
+// page shows it whole (token.tsx); Home's token rows have no tip since 14 Dec, each row one link to
+// the token's page (safe-shared.tsx, TokenList). The link (ui.tsx, ExplorerAddr) shows the address
+// cut short or whole, says it whole in its name, and opens a new tab. Nothing here renders preact: the components are called as functions
 // and their trees walked.
 
 import { readFileSync } from 'node:fs'
@@ -14,8 +14,8 @@ import { type Part, callKey, parts } from '../src/lib/readable'
 import { bundledSelectors } from '../src/lib/selectors'
 import { safeTx } from '../src/lib/safe'
 import { CallReading, type Reads } from '../src/screens/readable'
-import { TEXTS, TokenList } from '../src/screens/safe-shared'
-import { ExplorerAddr, Term } from '../src/ui'
+import { TEXTS, TokenList, tokenPage } from '../src/screens/safe-shared'
+import { ExplorerAddr } from '../src/ui'
 import { randAddress } from './helpers'
 
 vi.mock('preact/hooks', async (orig) => ({
@@ -82,37 +82,44 @@ describe('the link to a token’s contract', () => {
 describe('Home’s token rows', () => {
   const held = (token: `0x${string}`) => [{ token, symbol: 'WETH', decimals: 18, balance: 10n ** 17n }]
 
-  it('a token’s symbol: its tip names the contract, a link on the chain’s explorer; ETH has none', () => {
+  it('each row is one link to the token’s page, ETH’s at “native”; no tip on a symbol (the contract is on the page)', () => {
     for (const c of CHAINS) {
       const usdc = randAddress()
       const weth = randAddress()
-      const tree = expand(TokenList({ chain: c.id, eth: 10n ** 18n, usdc: 5n, usdcToken: usdc, held: held(weth), read: true }))
-      const tips = find(tree, classed('term__tip'))
-      // USDC and WETH; ETH's row has no tip
-      expect(tips).toHaveLength(2)
-      for (const [tip, token] of [
-        [tips[0], usdc],
-        [tips[1], weth],
-      ] as const) {
-        // a tip with a link is no tooltip, and the link stands on its own line at the tip's end
-        expect(tip.props.role).toBeUndefined()
-        expect(kids(tip)[0]).toBe(TEXTS.tokenTip)
-        const [line] = find(tip, classed('term__links'))
-        const [a] = links(line)
-        expectLink(a, c.base, token)
-      }
+      const tree = expand(TokenList({ chain: c.id, safe: SAFE, eth: 10n ** 18n, usdc: 5n, usdcToken: usdc, held: held(weth), read: true }))
+      expect(find(tree, classed('term__tip'))).toEqual([])
+      expect(find(tree, classed('term'))).toEqual([])
+      const rows = find(tree, (n) => n.type === 'li')
+      expect(rows).toHaveLength(3)
+      // the whole row the link, inside its list item, which keeps the row's test id and token
+      const linksIn = rows.map((li) => links(li))
+      expect(linksIn.map((l) => l.length)).toEqual([1, 1, 1])
+      expect(linksIn.map(([a]) => a.props.href)).toEqual([`#/safe/${c.id}/${SAFE}/token/native`, `#/safe/${c.id}/${SAFE}/token/${usdc}`, `#/safe/${c.id}/${SAFE}/token/${weth}`])
+      expect(linksIn.map(([a]) => a.props.class)).toEqual(Array(3).fill('list-row list-row--link token-row'))
+      expect(rows[2].props).toMatchObject({ 'data-testid': 'held-token', 'data-token': weth })
+      // no link inside a link: the explorer's is on the page
+      expect(linksIn.flat().flatMap((a) => links(kids(a)))).toEqual([])
+      expect(find(tree, (n) => n.props['data-testid'] === 'explorer-addr')).toEqual([])
+      // the symbol plain words
+      expect(find(tree, classed('list-row__title')).map(text)).toEqual(['ETH', 'USDC', 'WETH'])
     }
-    // a tip of text alone stays a tooltip
-    expect(find(expand(Term({ tip: 'Text', children: 'Word' })), classed('term__tip'))[0].props.role).toBe('tooltip')
+    // tokenPage, the route the rows link to
+    expect(tokenPage(1, SAFE, null)).toBe(`/safe/1/${SAFE}/token/native`)
+    expect(tokenPage(1, SAFE, WETH)).toBe(`/safe/1/${SAFE}/token/${WETH}`)
   })
 
-  it('says the token’s contract, without “by its own symbol”', () => {
-    const tree = expand(TokenList({ chain: SEPOLIA, eth: 0n, usdc: null, usdcToken: null, held: held(WETH), read: true }))
-    expect(TEXTS.tokenTip).toBe('The token’s contract:')
-    expect(text(tree)).toContain('The token’s contract:')
+  it('a token at 0 on an empty wallet links to its page too', () => {
+    const tree = expand(TokenList({ chain: 1, safe: SAFE, eth: 0n, usdc: null, usdcToken: null, held: [], read: true }))
+    const zero = find(tree, (n) => n.props['data-testid'] === 'token-zero')
+    expect(zero).toHaveLength(2)
+    expect(zero.map((li) => links(li)[0].props.href)).toEqual([`#/safe/1/${SAFE}/token/0xdAC17F958D2ee523a2206206994597C13D831ec7`, `#/safe/1/${SAFE}/token/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`])
+  })
+
+  it('the amount’s title: the exact amount and the token’s address; the old words gone', () => {
+    const tree = expand(TokenList({ chain: SEPOLIA, safe: SAFE, eth: 0n, usdc: null, usdcToken: null, held: held(WETH), read: true }))
     expect(text(tree)).not.toMatch(OLD)
     expect(JSON.stringify(TEXTS)).not.toMatch(OLD)
-    // the amount's title: the exact amount and the token's address
+    expect(JSON.stringify(TEXTS)).not.toMatch(/The token’s contract:/)
     expect(TEXTS.heldTitle('0.1', 'WETH', WETH)).toBe(`0.1 WETH, the token at ${WETH}`)
     expect(find(tree, (n) => n.props.title === `0.1 WETH, the token at ${WETH}`)).toHaveLength(1)
   })

@@ -1,17 +1,22 @@
 // Home's range on the change's line (#178; screens/safe-home.tsx, ChangeLine; design/components.css,
-// 46), in its two looks while they are compared: A, the switch's three after the change, a radio
+// 46), in its three looks while they are compared: A, the switch's three after the change, a radio
 // group; B, the range in the change's words, a button that opens a menu of the three, its keys as a
-// menu's. Nothing here renders preact: the hooks are a first render's, without its effects, so the
-// components are called as functions and their trees walked.
+// menu's; C, the default, the range in the change's words underlined, a button that steps to the
+// next. No tip on the change (Max, 14 Dec). Nothing here renders preact: the hooks are a first
+// render's, without its effects, so the components are called as functions and their trees walked.
 
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ChangeLine, RangeMenu, RangeSwitch, rangeMenuKey } from '../src/screens/safe-home'
+import { nextRange } from '../src/lib/prices'
+import { ChangeLine, RangeCycle, RangeMenu, RangeSwitch, rangeMenuKey } from '../src/screens/safe-home'
 import { Term } from '../src/ui'
+
+// C's live region once it has stepped: the first render's state, as the test sets it
+const stepped = vi.hoisted(() => ({ on: false }))
 
 vi.mock('preact/hooks', async (orig) => ({
   ...(await orig<typeof import('preact/hooks')>()),
-  useState: (v: unknown) => [typeof v === 'function' ? (v as () => unknown)() : v, () => {}],
+  useState: (v: unknown) => [v === false && stepped.on ? true : typeof v === 'function' ? (v as () => unknown)() : v, () => {}],
   useEffect: () => {},
   useRef: (current: unknown) => ({ current }),
   useContext: () => ({ env: {} }),
@@ -46,7 +51,7 @@ const key = (k: string) => ({ key: k, prevented: false, stopped: false, preventD
 describe('look A: the switch’s three after the change', () => {
   it('the change, then a radio group of 24h, 1W and 1M, the chosen one checked; no range’s words after the change', () => {
     const chosen: string[] = []
-    const line = expand(ChangeLine({ change: 1.2345, range: '24h', ridge: true, choose: (r) => chosen.push(r), look: 'a' })) as Node
+    const line = expand(ChangeLine({ change: 1.2345, range: '24h', choose: (r) => chosen.push(r), look: 'a' })) as Node
     expect(line.type).toBe('div')
     expect(line.props.class).toBe('poster__sub poster__sub--range')
     expect(line.props['data-look']).toBe('a')
@@ -75,7 +80,7 @@ describe('look A: the switch’s three after the change', () => {
 
 describe('look B: the range in the change’s words', () => {
   it('“+1.24% · 24h”, the 24h a closed menu button named for its span and what it does', () => {
-    const line = expand(ChangeLine({ change: 1.2345, range: '24h', ridge: true, choose: () => {}, look: 'b' })) as Node
+    const line = expand(ChangeLine({ change: 1.2345, range: '24h', choose: () => {}, look: 'b' })) as Node
     expect(line.type).toBe('div')
     expect(line.props.class).toBe('poster__sub')
     expect(line.props['data-look']).toBe('b')
@@ -161,7 +166,7 @@ describe('look B: the range in the change’s words', () => {
   })
 
   it('without a change, the range alone, no dot', () => {
-    const line = expand(ChangeLine({ change: null, range: '1w', ridge: false, choose: () => {}, look: 'b' }))
+    const line = expand(ChangeLine({ change: null, range: '1w', choose: () => {}, look: 'b' }))
     expect(shown(line)).toBe('1W')
     expect(find(line, byTestid('balance-change'))).toEqual([])
   })
@@ -169,25 +174,73 @@ describe('look B: the range in the change’s words', () => {
 
 describe('the change’s line', () => {
   it('until the range can be chosen there, the change with the range’s words after it, in either look', () => {
-    for (const look of ['a', 'b'] as const) {
-      const line = expand(ChangeLine({ change: -0.5, range: '1m', ridge: false, look })) as Node
+    for (const look of ['a', 'b', 'c'] as const) {
+      const line = expand(ChangeLine({ change: -0.5, range: '1m', look })) as Node
       expect(line.type).toBe('p')
       expect(shown(line)).toBe('−0.50% · 1M')
-      expect(find(line, (n) => n.props.role === 'menu' || n.type === 'fieldset' || n.props['data-testid'] === 'range-pick')).toEqual([])
+      expect(find(line, (n) => n.props.role === 'menu' || n.type === 'fieldset' || n.props['data-testid'] === 'range-pick' || n.props['data-testid'] === 'range-cycle')).toEqual([])
     }
   })
 
-  it('its tip: 24h’s ridge the same 24 hours, a point an hour; 1W’s and 1M’s a point a day', () => {
-    const tip = (range: '24h' | '1w' | '1m', ridge: boolean) => {
-      const line = ChangeLine({ change: 1, range, ridge, choose: () => {}, look: 'b' }) as unknown as Node
-      return String(find(line, (n) => n.type === Term)[0].props.tip)
+  it('has no tip, in any look, nor where the range can’t be chosen there', () => {
+    for (const look of ['a', 'b', 'c'] as const)
+      for (const choose of [() => {}, undefined]) {
+        const line = ChangeLine({ change: 1, range: '1w', choose, look }) as unknown as Node
+        expect(find(line, (n) => n.type === Term)).toEqual([])
+      }
+  })
+})
+
+describe('look C: the range in the change’s words, underlined, a button that steps on', () => {
+  it('“+1.23% · 1M”, the 1M a button named by its words, the span it shows and what a click does; a polite live region, empty', () => {
+    const line = expand(ChangeLine({ change: 1.2345, range: '1m', choose: () => {}, look: 'c' })) as Node
+    expect(line.type).toBe('div')
+    expect(line.props.class).toBe('poster__sub')
+    expect(line.props['data-look']).toBe('c')
+    expect(shown(line)).toBe('+1.23% · 1M')
+    const button = find(line, byTestid('range-cycle'))[0]
+    expect(button.type).toBe('button')
+    expect(button.props).toMatchObject({ type: 'button', class: 'range-cycle', 'data-range': '1m' })
+    // no menu, no chevron, no popup
+    expect(button.props['aria-haspopup']).toBeUndefined()
+    expect(find(line, (n) => n.type === 'svg' && n.props.class === 'range-pick__chevron')).toEqual([])
+    // its name begins with the words it shows (WCAG 2.5.3), then the span, then what a click does
+    expect(text(button)).toBe('1M, change over 30 days; show 24 hours')
+    const live = find(line, byTestid('range-now'))[0]
+    expect(live.props).toMatchObject({ class: 'sr-only', 'aria-live': 'polite' })
+    expect(text(live)).toBe('')
+    // the dot between is decoration
+    expect(find(line, (n) => n.props['aria-hidden'] === 'true').map(text)).toContain(' · ')
+  })
+
+  it('each click steps to the next range, round the three: 24h, 1W, 1M, then 24h', () => {
+    expect(['24h', '1w', '1m'].map((r) => nextRange(r as never))).toEqual(['1w', '1m', '24h'])
+    const chosen: string[] = []
+    for (const r of ['24h', '1w', '1m'] as const) {
+      const button = find(expand(RangeCycle({ value: r, change: null, choose: (x) => chosen.push(x) })), byTestid('range-cycle'))[0]
+      ;(button.props.onClick as () => void)()
     }
-    expect(tip('24h', true)).toBe(
-      'The change of your tokens’ value in dollars over 24 hours, at today’s amounts. The ridge under the balance draws the same 24 hours, a point an hour: today’s tokens at each hour’s price, not what this wallet held then.',
-    )
-    expect(tip('24h', false)).toBe('The change of your tokens’ value in dollars over 24 hours, at today’s amounts.')
-    expect(tip('1w', true)).toMatch(/over 7 days, .* The ridge under the balance draws the same 7 days, a point a day\.$/)
-    expect(tip('24h', true)).not.toMatch(/30 days/)
+    expect(chosen).toEqual(['1w', '1m', '24h'])
+    // a native button: Enter and Space click it
+    const names = (['24h', '1w', '1m'] as const).map((r) => text(find(expand(RangeCycle({ value: r, change: null, choose: () => {} })), byTestid('range-cycle'))[0]))
+    expect(names).toEqual(['24h, change over 24 hours; show 7 days', '1W, change over 7 days; show 30 days', '1M, change over 30 days; show 24 hours'])
+  })
+
+  it('once it has stepped, the live region says the range and its change', () => {
+    stepped.on = true
+    try {
+      const say = (value: '24h' | '1w' | '1m', change: number | null) => text(find(expand(RangeCycle({ value, change, choose: () => {} })), byTestid('range-now'))[0])
+      expect(say('1w', 3.6345)).toBe('Change over 7 days: +3.63%')
+      expect(say('24h', -0.5)).toBe('Change over 24 hours: −0.50%')
+      expect(say('1m', null)).toBe('Change over 30 days')
+    } finally {
+      stepped.on = false
+    }
+  })
+
+  it('without a change, the range alone, no dot', () => {
+    const line = expand(ChangeLine({ change: null, range: '24h', choose: () => {}, look: 'c' }))
+    expect(shown(line)).toBe('24h')
   })
 })
 
@@ -210,6 +263,16 @@ describe('in the design system (design/components.css, 30 and 46)', () => {
     // a 44 px target over the line, the line keeping its height
     expect(rule('.range-switch__option')).toContain('height: var(--target)')
     expect(rule('.range-switch__option')).toContain('margin-block: calc((var(--text-small) * var(--leading-small) - var(--target)) / 2)')
+  })
+
+  it('C: muted words, underlined in their colour, a 44 px target, the text colour hovered', () => {
+    const c = rule('.range-cycle')
+    expect(c).toContain('color: var(--text-muted)')
+    expect(c).toContain('text-decoration: underline')
+    expect(c).toContain('text-decoration-thickness: var(--rule-w)')
+    expect(c).not.toContain('background: var')
+    expect(rule('.range-cycle::before')).toContain('width: max(100%, var(--target))')
+    expect(rule('.range-cycle:is(:hover, .is-hover)')).toContain('color: var(--text-main)')
   })
 
   it('B: a quiet button with a 44 px target, its menu’s chosen item underlined, not colour alone', () => {

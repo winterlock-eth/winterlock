@@ -1,0 +1,245 @@
+// A token's page (#170; screens/token.tsx; design/components.css, 47): its route from Home's rows,
+// and what it shows for a priced token, for ETH, and for a token without a price: the amount held,
+// its value, the price with its change over the range and C's control, the price over the range in
+// the blue hour, when the price was set, Send and Receive, the network and the contract. Nothing here
+// renders preact: the components are called as functions and their trees walked, the screen's frame
+// left out and its children kept.
+
+import { readFileSync } from 'node:fs'
+import type { VNode } from 'preact'
+import { type Address, getAddress } from 'viem'
+import { describe, expect, it, vi } from 'vitest'
+import { page } from '../src/app'
+import type { AdminDeviceRecord } from '../src/lib/db'
+import { DAYS, HOURS, PRICED, type Quotes, type Range, oneOf, rangeRidgeOf, ridgeShape } from '../src/lib/prices'
+import { Send } from '../src/screens/send'
+import { TEXTS, TokenScreen, TokenView, knownLabel, priceWhen, routeToken } from '../src/screens/token'
+import { Screen } from '../src/ui'
+
+vi.mock('preact/hooks', async (orig) => ({
+  ...(await orig<typeof import('preact/hooks')>()),
+  useState: (v: unknown) => [typeof v === 'function' ? (v as () => unknown)() : v, () => {}],
+  useEffect: () => {},
+  useId: () => 'id',
+}))
+
+const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
+const USDC_1 = PRICED[1][2].token!
+const OTHER: Address = getAddress('0x00000000000000000000000000000000000c0ffe')
+const SEPOLIA = 11155111
+
+type Node = { type: unknown; props: { children?: unknown; class?: string; [k: string]: unknown } }
+const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
+/** A component's tree with every function component called; the screen as a <main> of its children. */
+function expand(n: unknown): unknown {
+  if (Array.isArray(n)) return n.flatMap((c) => expand(c) as never)
+  if (!isNode(n)) return n
+  if (n.type === Screen) return { type: 'main', props: { ...n.props, children: expand(n.props.children) } }
+  if (typeof n.type === 'function') return expand((n.type as (p: unknown) => unknown)(n.props))
+  return { ...n, props: { ...n.props, children: expand(n.props.children) } }
+}
+const kids = (n: unknown): unknown[] => (isNode(n) ? [n.props.children].flat().filter((c) => c !== undefined && c !== null && c !== false) : [])
+const find = (n: unknown, f: (x: Node) => boolean): Node[] => [...(isNode(n) && f(n) ? [n] : []), ...(Array.isArray(n) ? n : kids(n)).flatMap((x) => find(x, f))]
+const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(text).join('') : kids(n).map(text).join(''))
+const classed = (c: string) => (n: Node) => String(n.props.class ?? '').split(' ').includes(c)
+const byTestid = (id: string) => (n: Node) => n.props['data-testid'] === id
+const one = (tree: unknown, id: string) => find(tree, byTestid(id))[0]
+/** The words a sighted person reads, the thin space after the change's arrow left out. */
+const seen = (n: unknown): string => (isNode(n) && classed('sr-only')(n) ? '' : typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(seen).join('') : kids(n).map(seen).join(''))
+const shown = (n: unknown) => seen(n).replace(' ', '')
+
+const ramp = (from: number, step: number, n: number) => Array.from({ length: n }, (_, i) => from + i * step)
+const AT = 1797179775
+const QUOTES: Quotes = {
+  usd: { 'coingecko:ethereum': 3214.37, 'coingecko:usd-coin': 0.9999 },
+  pct: { 'coingecko:ethereum': 1.24, 'coingecko:usd-coin': -0.01 },
+  days: { 'coingecko:ethereum': ramp(2900, 10, DAYS), 'coingecko:usd-coin': ramp(1, 0, DAYS) },
+  hours: { 'coingecko:ethereum': ramp(3180, 1, HOURS), 'coingecko:usd-coin': ramp(0.9999, 0, HOURS) },
+  at: { 'coingecko:ethereum': AT, 'coingecko:usd-coin': AT },
+}
+
+function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void }) {
+  const chain = p.chain ?? 1
+  const label = p.label === undefined ? knownLabel(chain, p.token) : p.label
+  return expand(
+    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), now: AT * 1000 + 3_600_000 }),
+  ) as Node
+}
+
+describe('the route', () => {
+  const dev = {} as AdminDeviceRecord
+  it('/safe/<chain>/<safe>/token/<address or native> opens the token’s page, back to the Safe’s home', () => {
+    const at = page(`/safe/1/${SAFE}/token/${USDC_1}`, dev) as VNode<Record<string, unknown>>
+    expect(at.type).toBe(TokenScreen)
+    expect(at.props).toMatchObject({ chain: 1, safe: SAFE, token: USDC_1 })
+    expect((page(`/safe/1/${SAFE}/token/native`, dev) as VNode<Record<string, unknown>>).props.token).toBe('native')
+    expect(routeToken('native')).toBeNull()
+    expect(routeToken(USDC_1.toLowerCase())).toBe(USDC_1)
+    expect(routeToken('0x12')).toBeUndefined()
+    const screen = view({ token: USDC_1 })
+    expect(screen.props).toMatchObject({ title: 'USDC', back: `/safe/1/${SAFE}`, testid: 'token' })
+  })
+
+  it('Send from the page starts on the token: /send/token/<address or native>', () => {
+    const usdc = page(`/safe/1/${SAFE}/send/token/${USDC_1.toLowerCase()}`, dev) as VNode<Record<string, unknown>>
+    expect(usdc.type).toBe(Send)
+    expect(usdc.props).toMatchObject({ chain: 1, safe: SAFE, token: USDC_1, nonce: undefined, replaces: undefined })
+    expect((page(`/safe/1/${SAFE}/send/token/native`, dev) as VNode<Record<string, unknown>>).props.token).toBeNull()
+    // a plain Send, and one at a nonce, as before
+    expect((page(`/safe/1/${SAFE}/send`, dev) as VNode<Record<string, unknown>>).props.token).toBeUndefined()
+    expect((page(`/safe/1/${SAFE}/send/5`, dev) as VNode<Record<string, unknown>>).props).toMatchObject({ nonce: 5, token: undefined })
+  })
+})
+
+describe('a priced token: USDC on Ethereum', () => {
+  const tree = view({ token: USDC_1, balance: 320_000000n })
+
+  it('the head: its logo, the amount held as the poster, its value, the price with its change and C’s range', () => {
+    const head = one(tree, 'token-head')
+    expect(head.props['aria-label']).toBe('Your USDC')
+    expect(String((find(head, (n) => n.type === 'img')[0].props as { src: string }).src)).toMatch(/1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48\.svg$/)
+    expect(shown(one(head, 'token-amount'))).toBe('320 USDC')
+    expect(one(head, 'token-amount').props.title).toBe('320 USDC')
+    expect(shown(one(head, 'token-usd'))).toBe('$319.97')
+    const price = one(head, 'token-price')
+    expect(price.props['data-look']).toBe('c')
+    // a stablecoin's 24 hours: +0.00%, as on Home's rows
+    expect(shown(price)).toBe('$1.00 per USDC · +0.00% · 24h')
+    expect(text(one(price, 'range-cycle'))).toBe('24h, change over 24 hours; show 7 days')
+    expect(one(price, 'range-now').props['aria-live']).toBe('polite')
+    expect(find(tree, byTestid('no-price'))).toEqual([])
+  })
+
+  it('a click on the range steps it on, as Home’s does', () => {
+    const chosen: Range[] = []
+    const t = view({ token: USDC_1, range: '1m', choose: (r) => chosen.push(r) })
+    ;(one(t, 'range-cycle').props.onClick as () => void)()
+    expect(chosen).toEqual(['24h'])
+  })
+
+  it('the chart in the blue hour, and when the price was set', () => {
+    const horizon = one(tree, 'horizon')
+    expect(horizon.props.class).toBe('horizon horizon--token stratum--bleed')
+    expect(horizon.props['data-ridge']).toBe('drawn')
+    expect(horizon.props['data-points']).toBe(HOURS + 1)
+    expect(shown(one(tree, 'price-time'))).toBe(TEXTS.time(priceWhen(AT * 1000, AT * 1000 + 3_600_000)))
+    expect(shown(one(tree, 'price-time'))).toMatch(/^Price as of .+, from DefiLlama$/)
+  })
+
+  it('Send with the token chosen, Receive; the network and the contract whole as the explorer link; See in Activity', () => {
+    expect(one(tree, 'token-send').props).toMatchObject({ href: `#/safe/1/${SAFE}/send/token/${USDC_1}`, class: 'wallet-action wallet-action--primary' })
+    expect(one(tree, 'token-receive').props.href).toBe(`#/safe/1/${SAFE}/receive`)
+    const net = one(tree, 'token-network')
+    expect(text(net)).toBe('Ethereum')
+    expect(one(net, 'net-mark').props['data-mark']).toBe('ethereum')
+    const contract = one(tree, 'token-contract')
+    const [a] = find(contract, (n) => n.type === 'a')
+    expect(a.props.href).toBe(`https://etherscan.io/address/${USDC_1}`)
+    expect(a.props.target).toBe('_blank')
+    expect(text(a)).toBe(USDC_1)
+    expect(find(tree, (n) => n.type === 'dt').map(text)).toEqual(['Network', 'Contract'])
+    expect(one(tree, 'token-activity').props.href).toBe(`#/safe/1/${SAFE}/activity`)
+    expect(text(one(tree, 'token-activity'))).toBe('See in Activity')
+  })
+})
+
+describe('ETH', () => {
+  const tree = view({ token: null, balance: 420_000000000000000n, range: '1m' })
+
+  it('its amount, value, price and change over 30 days; no contract, the network’s own coin', () => {
+    expect(tree.props.title).toBe('ETH')
+    expect(shown(one(tree, 'token-amount'))).toBe('0.42 ETH')
+    expect(shown(one(tree, 'token-usd'))).toBe('$1,350.04')
+    // 3214.37 against the first of the 30 days, 2900
+    expect(shown(one(tree, 'token-price'))).toBe('$3,214.37 per ETH · +10.84% · 1M')
+    expect(one(tree, 'price-change').props['data-sign']).toBe('up')
+    expect(text(one(tree, 'token-contract'))).toBe('None: ETH is the network’s own coin')
+    expect(find(one(tree, 'token-contract'), (n) => n.type === 'a')).toEqual([])
+    expect(one(tree, 'token-send').props.href).toBe(`#/safe/1/${SAFE}/send/token/native`)
+    expect(one(tree, 'token-contract').props['data-token']).toBeUndefined()
+  })
+
+  it('the chart’s points are the price’s over the range: the 30 days, then now', () => {
+    const series = rangeRidgeOf(1, [oneOf(null)], QUOTES, '1m')!
+    expect(series).toEqual([...ramp(2900, 10, DAYS), 3214.37])
+    const pts = ridgeShape(series)!
+    const line = find(one(tree, 'horizon'), classed('horizon__ridge'))[0]
+    expect(line.props.points).toBe(pts.map((p) => `${p.x},${p.y}`).join(' '))
+    expect(one(tree, 'horizon').props['data-points']).toBe(DAYS + 1)
+    // the highest price, now, at the band's 33 %; the lowest, the first day, at 76 %
+    expect([pts[0].y, pts.at(-1)!.y]).toEqual([76, 33])
+    // over a week, 8 points
+    expect(one(view({ token: null, range: '1w' }), 'horizon').props['data-points']).toBe(8)
+  })
+})
+
+describe('a token without a price', () => {
+  it('on a main network: its amount and a line that says it has no price; no price line, no chart, no time', () => {
+    const tree = view({ token: OTHER, balance: 1500n * 10n ** 18n, label: { symbol: 'FROST', decimals: 18 } })
+    expect(tree.props.title).toBe('FROST')
+    expect(shown(one(tree, 'token-amount'))).toBe('1,500 FROST')
+    expect(text(one(tree, 'no-price'))).toBe('No price here, so it isn’t in your balance in dollars.')
+    for (const id of ['token-usd', 'token-price', 'horizon', 'price-time', 'range-cycle']) expect(find(tree, byTestid(id)), id).toEqual([])
+    // its letter disc, the actions, the contract
+    expect(text(find(tree, classed('token-row__mark'))[0])).toBe('F')
+    expect(one(tree, 'token-send').props.href).toBe(`#/safe/1/${SAFE}/send/token/${OTHER}`)
+    expect(text(find(one(tree, 'token-contract'), (n) => n.type === 'a')[0])).toBe(OTHER)
+  })
+
+  it('on a test network: “Test tokens have no price.”, the network named', () => {
+    const weth = getAddress('0xfff9976782d46cc05630d1f6ebab18b2324d6b14')
+    const tree = view({ chain: SEPOLIA, token: weth, balance: 10n ** 16n, quotes: null, label: { symbol: 'WETH', decimals: 18 } })
+    expect(text(one(tree, 'no-price'))).toBe('Test tokens have no price.')
+    expect(text(one(tree, 'token-network'))).toBe('Sepolia')
+    expect(find(tree, byTestid('horizon'))).toEqual([])
+    expect(find(one(tree, 'token-contract'), (n) => n.type === 'a')[0].props.href).toBe(`https://sepolia.etherscan.io/address/${weth}`)
+  })
+})
+
+describe('while it reads, and with the price service off', () => {
+  it('reading: the poster says so; a priced token’s band stands flat until the prices come', () => {
+    const tree = view({ token: USDC_1, balance: null, quotes: undefined })
+    expect(text(find(tree, classed('poster__loading'))[0])).toBe('Reading…')
+    expect(one(tree, 'horizon').props['data-ridge']).toBe('flat')
+    expect(find(tree, byTestid('token-price'))).toEqual([])
+  })
+
+  it('the prices not read (switched off, or no answer): the amount alone, no chart, and no “no price” line', () => {
+    const tree = view({ token: USDC_1, balance: 5n, quotes: null })
+    for (const id of ['token-usd', 'token-price', 'horizon', 'no-price']) expect(find(tree, byTestid(id)), id).toEqual([])
+  })
+})
+
+describe('when the price was set', () => {
+  const at = new Date(2026, 11, 14, 12, 5).getTime()
+  const time = new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  it('the time today, “yesterday” after it, else the day', () => {
+    expect(priceWhen(at, at + 3_600_000)).toBe(time)
+    expect(priceWhen(at, new Date(2026, 11, 15, 9).getTime())).toBe(`${time} yesterday`)
+    expect(priceWhen(at, new Date(2026, 11, 17, 9).getTime())).toBe(`${time} on Mon 14 Dec`)
+    expect(TEXTS.time('14:05')).toBe('Price as of 14:05, from DefiLlama')
+  })
+})
+
+describe('in the design system (design/components.css, 47; tokens.css)', () => {
+  const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
+  const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
+  const rule = (selector: string) => {
+    const at = css.indexOf(`\n${selector} {`)
+    expect(at, selector).toBeGreaterThan(-1)
+    return css.slice(at, css.indexOf('}', at))
+  }
+  it('the band in the blue hour, a gradient of its own, sky alone; the alpenglow kept for Home', () => {
+    expect(rule('.horizon--token .horizon__sky')).toContain('background: var(--horizon-token)')
+    const blue = tokens.slice(tokens.indexOf('--horizon-token:'), tokens.indexOf(';', tokens.indexOf('--horizon-token:')))
+    expect(blue).toContain('var(--stratum-sky)')
+    expect(blue).not.toMatch(/dusk|violet|amber/)
+    expect(rule('.horizon__sky')).toContain('background: var(--horizon)')
+  })
+
+  it('the token rows on Home one link each, no rule, the logo at 48 px', () => {
+    expect(rule('.token-list .token-row')).toContain('--logo-size: var(--space-9)')
+    expect(rule('.token-list .token-row')).toContain('border-bottom: 0')
+    expect(rule('.token-head')).toContain('--logo-size: var(--space-9)')
+  })
+})

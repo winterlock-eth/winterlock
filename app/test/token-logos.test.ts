@@ -18,6 +18,7 @@ vi.mock('preact/hooks', async (orig) => ({
   useId: () => 'tip-id',
 }))
 
+const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
 const DIR = fileURLToPath(new URL('../../design/token-logos/', import.meta.url))
 const NOTICE = readFileSync(`${DIR}NOTICE`, 'utf8')
 const FILES = readdirSync(DIR).filter((f) => f.endsWith('.svg'))
@@ -103,7 +104,7 @@ describe('Home’s token rows', () => {
     for (const chain of [1, 10, 42161]) {
       const usdc = byChain(chain, 'USDC')!
       const other = { token: randAddress(), symbol: 'FROST', decimals: 18, balance: 1n }
-      const tree = expand(TokenList({ chain, eth: 10n ** 18n, usdc: 5n, usdcToken: usdc, held: [...held(chain, 'USDT', 'WETH', 'DAI', 'WBTC'), other], read: true }))
+      const tree = expand(TokenList({ safe: SAFE, chain, eth: 10n ** 18n, usdc: 5n, usdcToken: usdc, held: [...held(chain, 'USDT', 'WETH', 'DAI', 'WBTC'), other], read: true }))
       expect(marks(tree)).toEqual([
         { file: `${nameOf(chain, null)}.svg`, disc: true, alt: '' },
         { file: `${nameOf(chain, usdc)}.svg`, disc: false, alt: '' },
@@ -114,12 +115,12 @@ describe('Home’s token rows', () => {
   })
 
   it('a wallet that holds nothing on Ethereum: ETH, USDT and USDC at 0, each with its logo', () => {
-    const tree = expand(TokenList({ chain: 1, eth: 0n, usdc: null, usdcToken: null, held: [], read: true }))
+    const tree = expand(TokenList({ safe: SAFE, chain: 1, eth: 0n, usdc: null, usdcToken: null, held: [], read: true }))
     expect(marks(tree).map((m) => m.file)).toEqual(['1-native.svg', '1-0xdac17f958d2ee523a2206206994597c13d831ec7.svg', '1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48.svg'])
   })
 
   it('on a test network, where no file names its tokens, every row keeps its letter', () => {
-    const tree = expand(TokenList({ chain: 11155111, eth: 1n, usdc: 5n, usdcToken: randAddress(), held: [{ token: byChain(1, 'USDT')!, symbol: 'USDT', decimals: 6, balance: 1n }], read: true }))
+    const tree = expand(TokenList({ safe: SAFE, chain: 11155111, eth: 1n, usdc: 5n, usdcToken: randAddress(), held: [{ token: byChain(1, 'USDT')!, symbol: 'USDT', decimals: 6, balance: 1n }], read: true }))
     expect(marks(tree)).toEqual([{ letter: 'E' }, { letter: 'U' }, { letter: 'U' }])
   })
 })
