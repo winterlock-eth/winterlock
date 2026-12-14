@@ -8,7 +8,8 @@
 //             from too) and `adminSeed` (the 12 words' seed, while the admin key is in this browser)
 //   trees     each key tree's `salt`: with the seed it gives the tree's one-time keys
 //             Key derivation IDs are authenticated alongside the respective seeds and salts.
-//   settings  'flat-payment.v1' for the signed transaction awaiting a verified receipt,
+//   settings  'flat-chains.v1' or 'flat-guardian.v1' for separate local custody,
+//             'flat-payment.v1' for the signed transaction awaiting a verified receipt,
 //             'flat-tree.v1:' + material for each local D6 salt and authenticated log digest,
 //             'adminSetup' for a setup in progress and 'flat-owner.v1' for both local test keys
 // A sealed record keeps its other fields as they were and its secrets in `sealed`: AES-GCM under the
@@ -112,7 +113,8 @@ export function secretFields(store: string, rec: any): string[] {
   if (store === 'device') return rec.kind === 'admin' ? ['seed', 'adminSeed', 'adminDerivation', 'deviceDerivation'] : []
   if (store === 'trees') return ['salt', 'derivation']
   if (store === 'settings') {
-    const local = rec.key === 'flat-payment.v1' || (typeof rec.key === 'string' && rec.key.startsWith(FLAT_TREE_PREFIX))
+    const local = rec.key === 'flat-chains.v1' || rec.key === 'flat-guardian.v1' || rec.key === 'flat-payment.v1' ||
+      (typeof rec.key === 'string' && rec.key.startsWith(FLAT_TREE_PREFIX))
     return local || SEALED_SETTINGS.includes(rec.key) ? ['value'] : []
   }
   return []

@@ -32,7 +32,7 @@ export const OWNER_ABI = parseAbi([
   'function editDigest(uint128,uint128,Key,bool) view returns (bytes32)',
   'function edit(uint128,uint128,Key,bytes,bytes,uint128)',
 ])
-const FACTORY_ABI = parseAbi([
+export const FACTORY_ABI = parseAbi([
   'event ProxyCreation(address indexed proxy,address singleton)',
   'function proxyCreationCode() pure returns (bytes)',
   'function createProxyWithNonce(address,bytes,uint256) returns (address)',
@@ -41,7 +41,9 @@ const MESSAGE_ABI = parseAbi(['function isValidSignature(bytes32 hash, bytes sig
 
 const profile = manifest.profiles.leanSphincsF.id as Hex
 const deployer = getAddress(manifest.deployer)
-const SETTING = 'flat-owner.v1'
+// Serialize local profile creation across tabs, including guardian custody.
+export const FLAT_VAULT_LOCK = 'flat-owner.v1'
+const SETTING = FLAT_VAULT_LOCK
 const PAYMENT = 'flat-payment.v1'
 export const DEVICE = 1n << 64n // First row of a group independent of the manager
 const RIGHTS = 8 | 16
@@ -116,13 +118,13 @@ export async function checkedCode(local: Local, address: Address, expected: stri
   if (!code || keccak256(code) !== expected) throw new Error(`Unexpected flat contract code at ${address}.`)
 }
 
-async function addresses(local: Local, manager: Hex) {
+export async function addresses(local: Local, manager: Hex, requireBootstrap = true) {
   const { client } = local
   if (await client.getChainId() !== local.chain) throw new Error('The active chain changed.')
   const contracts = manifest.contracts
   await Promise.all([
     checkedCode(local, deployer, manifest.deployerRuntimeKeccak256),
-    ...[contracts.FlatSafeOwner, contracts.LeanSphincsProfile, contracts.LeanSphincsFVerifier]
+    ...[contracts.FlatSafeOwner, ...(requireBootstrap ? [contracts.LeanSphincsProfile, contracts.LeanSphincsFVerifier] : [])]
       .map(c => checkedCode(local, getAddress(c.address), c.runtimeKeccak256)),
   ])
   const { owner, data } = flatMember(manager)
@@ -180,7 +182,7 @@ async function readMember(local: Local, owner: Address, manager: Hex, blockNumbe
   return { member, row, plan }
 }
 
-async function readSafe(local: Local, safe: Address, owner: Address, blockNumber: bigint) {
+export async function readSafe(local: Local, safe: Address, owner: Address, blockNumber: bigint) {
   const { client } = local
   const wallet = { address: safe, abi: SAFE_ABI, blockNumber }
   const [owners, threshold, nonce, balance] = await Promise.all([
@@ -253,6 +255,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   const { client, chain, send } = local
   assertUnlocked(db)
   if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+  if (await get(db, 'settings', 'flat-guardian.v1')) throw new Error('Keep the guardian in a separate vault.')
   let keys = await savedKeys(db)
   if (!keys) {
     if (reviewed) throw new Error('Open your local wallet first.')

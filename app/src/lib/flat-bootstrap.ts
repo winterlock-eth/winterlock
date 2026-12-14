@@ -19,19 +19,37 @@ const hash = (...words: (Hex | bigint | number)[]) =>
 const tag = (text: string) => keccak256(stringToHex(text))
 const fact = (role: number, profile: Hex) => hash(tag('Winterlock.fact.v1'), role, profile)
 
-function install(domain: Hex, row: bigint, head: typeof EMPTY_HEAD, key: Key, parent: Hex, authority: Hex, acceptance: Hex) {
-  const digest = hash(tag('Winterlock.write.v1'), head.digest, head.epoch, head.writes, row,
+export function writeDigest(row: bigint, head: typeof EMPTY_HEAD, key: Key) {
+  return hash(tag('Winterlock.write.v1'), head.digest, head.epoch, head.writes, row,
     key.profile, key.material, key.scope, key.start, key.height, key.rights)
-  const context = hash(domain, row, digest, head.epoch, head.writes + 1n)
+}
+
+function install(domain: Hex, row: bigint, head: typeof EMPTY_HEAD, key: Key, parent: Hex, authority: Hex, acceptance: Hex) {
+  const context = hash(domain, row, writeDigest(row, head, key), head.epoch, head.writes + 1n)
   return hash(tag('Winterlock.registration.v1'), parent, context, authority, acceptance)
 }
 
-export function flatBootstrap(chain: number, owner: Address, profile: Hex, manager: Hex) {
-  const plan = hash(1, 0, profile, manager)
+function root(chain: number, owner: Address, plan: Hex, profile: Hex, material: Hex,
+  head: typeof EMPTY_HEAD, prior: Hex, authority: Hex, acceptance: Hex) {
   const domain = hash(tag('Winterlock.flat.v1'), chain, owner, plan)
-  const key = { profile, material: manager, scope: zeroAddress, start: 0n, height: 0, rights: 3 }
-  const stamp = install(domain, 0n, EMPTY_HEAD, key, zeroHash, fact(0, profile), zeroHash)
+  const key = { profile, material, scope: zeroAddress, start: 0n, height: 0, rights: 3 }
+  const stamp = install(domain, 0n, head, key, prior, authority, acceptance)
   const grantStamp = (row: bigint, head: typeof EMPTY_HEAD, next: Key) =>
     install(domain, row, head, next, stamp, fact(1, profile), next.height ? zeroHash : fact(2, next.profile))
-  return { plan, stamp, grantStamp }
+  return { plan, stamp, grantStamp, head: { ...head, digest: writeDigest(0n, head, key), writes: head.writes + 1n }, key }
+}
+
+export function flatBootstrap(chain: number, owner: Address, profile: Hex, manager: Hex) {
+  return root(chain, owner, hash(1, 0, profile, manager), profile, manager, EMPTY_HEAD, zeroHash, fact(0, profile), zeroHash)
+}
+
+// A self-edit changes the registration and head, preserving the era and plan.
+export function flatRotation(chain: number, owner: Address, profile: Hex, manager: Hex, nextProfile: Hex, rotated: Hex) {
+  const first = flatBootstrap(chain, owner, profile, manager)
+  return root(chain, owner, first.plan, nextProfile, rotated, first.head, first.stamp, fact(1, profile), fact(2, nextProfile))
+}
+
+// Single recovery in the local fixture. Guardian and successor use the same profile.
+export function flatRecovery(chain: number, owner: Address, profile: Hex, successor: Hex, guardianStamp: Hex) {
+  return root(chain, owner, hash(2, 0, profile, successor), profile, successor, EMPTY_HEAD, guardianStamp, fact(3, profile), fact(4, profile))
 }
