@@ -283,11 +283,16 @@ export interface CheckActions {
 const GLYPH = { protected: 'state-yes', danger: 'state-no', pending: 'state-part', unknown: 'state-unknown' } as const
 const BANDS = 5
 
+/** Where the check is: reading (each read, the first and each "Check again"), read, or failed
+ * (`retry`: it shows "Check again"). */
+export type CheckState = { kind: 'reading' } | { kind: 'read'; result: SafeSigners } | { kind: 'failed'; retry: boolean }
+
 /** Reads the Safe's signers and shows the check. `you`: the member's Winterlock signer. `act`: the
  * way forward as buttons that start the change here; without it, as lines, the change being the
  * Safe's other signers' to make. `onRead`: called with each result the check has read, so the
- * screen it is on reads the chain and Safe's service once. */
-export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions; onRead?: (r: SafeSigners) => void }) {
+ * screen it is on reads the chain and Safe's service once. `onState`: called as each read starts,
+ * is read or fails, for a screen whose words wait on the check. */
+export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions; onRead?: (r: SafeSigners) => void; onState?: (s: CheckState) => void }) {
   const { env } = useApp()
   const [result, setResult] = useState<SafeSigners | null>(null)
   const [failure, setFailure] = useState<{ e: unknown } | null>(null)
@@ -296,13 +301,19 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
     let live = true
     setResult(null)
     setFailure(null)
+    props.onState?.({ kind: 'reading' })
     checkSafeSigners(props.chain, props.safe, { db: env.db, you: props.you }).then(
       (r) => {
         if (!live) return
         setResult(r)
         props.onRead?.(r)
+        props.onState?.({ kind: 'read', result: r })
       },
-      (e) => live && setFailure({ e }),
+      (e) => {
+        if (!live) return
+        setFailure({ e })
+        props.onState?.({ kind: 'failed', retry: failureWords(e, props.chain).retry })
+      },
     )
     return () => {
       live = false

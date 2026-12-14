@@ -1,20 +1,22 @@
 // What the join's not-listed panel asks the Safe's signers (src/screens/admin-join.tsx, joinAsk and
 // askWords; #136): replacing as the Safe check's way forward says, raising the threshold where the
-// check offers it, and adding only where the check shows no way forward. Per case from the check's
-// answers written out, then the play page's join states read through the check.
+// check offers it, and adding only where the check shows no way forward; no ask while the check
+// reads or once it has failed (askState, SignersAsk; #153). Per case from the check's answers
+// written out, then the play page's join states read through the check. And the Check button's
+// class (SafeField; #116).
 
 import { IDBFactory } from 'fake-indexeddb'
-import { type Address, getAddress } from 'viem'
+import { type Address, getAddress, hexToBigInt, isAddressEqual } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { joinState } from '../src/lib/admin-join'
 import { ctxFor } from '../src/lib/chain'
 import { chainById } from '../src/lib/chains'
 import { getAdminDevice, openDb } from '../src/lib/db'
-import { type SafeSigners, type Signer, checkSafeSigners } from '../src/lib/safe-check'
+import { SafeCheckError, type SafeSigners, type Signer, checkSafeSigners } from '../src/lib/safe-check'
 import { STATES } from '../src/play/states'
 import { CHAIN, FOURTH_OWNER, NOT_LISTED, OWNER, PROPOSER, TEAMMATE, THIRD_OWNER, network, standIns } from '../src/play/world'
-import { type JoinAsk, askWords, joinAsk } from '../src/screens/admin-join'
-import { checkWords } from '../src/screens/safe-check'
+import { type AskState, type JoinAsk, SafeField, SignersAsk, askState, askWords, joinAsk } from '../src/screens/admin-join'
+import { checkWords, failureWords } from '../src/screens/safe-check'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -185,5 +187,122 @@ describe('the play page’s join states: a Safe that doesn’t list you, read th
     expect(r.wayForward).toBeNull()
     expect(ask).toEqual({ kind: 'add' })
     expect(line(words)).toBe(ADD_LINE)
+  })
+})
+
+/** A component's tree with every function component called; its elements by test id or class; its
+ * text. Nothing here renders preact. */
+type Node = { type: unknown; props: Record<string, unknown> & { children?: unknown; class?: string } }
+const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
+function expand(n: unknown): unknown {
+  if (Array.isArray(n)) return n.flatMap((c) => expand(c) as never)
+  if (!isNode(n)) return n
+  if (typeof n.type === 'function') return expand((n.type as (p: unknown) => unknown)(n.props))
+  return { ...n, props: { ...n.props, children: expand(n.props.children) } }
+}
+const kids = (n: unknown): unknown[] => (Array.isArray(n) ? n : isNode(n) ? [n.props.children].flat() : []).filter((c) => c !== undefined && c !== null && c !== false)
+const all = (n: unknown, pick: (x: Node) => boolean): Node[] => [...(isNode(n) && pick(n) ? [n] : []), ...kids(n).flatMap((x) => all(x, pick))]
+const byTestId = (n: unknown, id: string) => all(n, (x) => x.props['data-testid'] === id)
+const byClass = (n: unknown, c: string) => all(n, (x) => String(x.props.class ?? '').split(' ').includes(c))
+const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : kids(n).map(text).join(''))
+
+describe('the panel while the check reads, and once it has failed: no ask to add or replace (#153)', () => {
+  const READING = 'Checking the Safe’s signers…'
+  const FAILED = 'What to ask the Safe’s signers couldn’t be worked out: its signers couldn’t be checked.'
+  const COMPARE = 'Compare the first and last 8 characters with the ones you wrote down.'
+  const panel = (ask: AskState) => expand(SignersAsk({ ask, safeApp: true }))
+
+  it('askState: reading and failed stay as they are, never adding in their place; a result gives its ask', () => {
+    expect(askState({ kind: 'reading' })).toEqual({ kind: 'reading' })
+    expect(askState({ kind: 'failed', retry: true })).toEqual({ kind: 'failed', retry: true })
+    expect(askState({ kind: 'failed', retry: false })).toEqual({ kind: 'failed', retry: false })
+    const r = answer({ signers: [key(K1, 3), key(K2)], wayForward: { replace: { count: 1, candidates: [K1, K2], choice: [K1] }, raiseThreshold: null } })
+    expect(askState({ kind: 'read', result: r })).toEqual(joinAsk(r))
+    expect(askState({ kind: 'read', result: answer({ signers: [winterlock(W1), key(K1)], verdict: { kind: 'protected' } }) })).toEqual({ kind: 'add' })
+  })
+
+  it('reading: “Checking the Safe’s signers…” as a pending state mark, then the line to compare the address', () => {
+    const tree = panel({ kind: 'reading' })
+    const [ask] = byTestId(tree, 'join-ask-signers')
+    expect(ask.props['data-ask']).toBe('reading')
+    expect(text(ask)).toBe(READING)
+    const [mark] = byClass(ask, 'state-mark')
+    expect(mark.props.class).toBe('state-mark state-mark--pending')
+    expect(byClass(mark, 'state-mark__glyph')).toHaveLength(1)
+    expect(text(tree)).toBe(`${READING}${COMPARE}`)
+    expect(text(tree)).not.toMatch(/\badds?\b|replaces?|owner|swap/i)
+    // no tip to open: nothing asked yet
+    expect(byClass(tree, 'term')).toHaveLength(0)
+  })
+
+  it('failed: the ask couldn’t be worked out, and “Check again above” where the check shows it', () => {
+    const again = panel({ kind: 'failed', retry: true })
+    const [ask] = byTestId(again, 'join-ask-signers')
+    expect(ask.props['data-ask']).toBe('failed')
+    expect(text(ask)).toBe(`${FAILED} Check again above.`)
+    expect(text(byTestId(panel({ kind: 'failed', retry: false }), 'join-ask-signers')[0])).toBe(FAILED)
+    for (const tree of [again, panel({ kind: 'failed', retry: false })]) {
+      expect(text(tree)).not.toMatch(/\badds?\b|replaces?|owner|swap/i)
+      expect(text(tree)).toContain(COMPARE)
+      expect(byClass(tree, 'term')).toHaveLength(0)
+    }
+  })
+
+  it('the words where the check gives no answer, by its failure: “Check again above” only where it can answer again', () => {
+    expect(failureWords(new SafeCheckError('rpc', 'unreachable'), CHAIN).retry).toBe(true)
+    expect(failureWords(new Error('?'), CHAIN).retry).toBe(true)
+    for (const code of ['unsupported-network', 'no-contract', 'not-a-safe', 'wrong-chain'] as const) expect(failureWords(new SafeCheckError(code), CHAIN).retry).toBe(false)
+  })
+})
+
+describe('the Check button beside the Safe’s address (#116)', () => {
+  const button = (named: boolean) => {
+    const [b] = byTestId(expand(SafeField({ label: 'The Safe’s address on Sepolia', draft: '', onDraft: () => {}, named, onCheck: () => {} })), 'join-check')
+    return b
+  }
+
+  it('before a Safe is named, the screen’s primary action, never the browser’s own button; once one is, secondary', () => {
+    expect(button(false).props.class).toBe('btn btn--primary')
+    expect(button(true).props.class).toBe('btn btn--secondary')
+    expect(text(button(false))).toBe('Check')
+  })
+})
+
+describe('the play page’s join states while the check has no answer (#153)', () => {
+  /** The state seeded, and the join's state of the Safe its route names. */
+  async function seeded(id: string) {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    const state = STATES.find((s) => s.id === id)!
+    expect(state.route).toBe(`/join/${NOT_LISTED.keys}/${CHAIN}`)
+    await state.seed!(db, w)
+    const dev = (await getAdminDevice(db))!
+    const join = await joinState({ db, core: w.core }, dev, await ctxFor(db, CHAIN), NOT_LISTED.keys)
+    return { w, db, join: join.kind }
+  }
+  const outcome = (p: Promise<SafeSigners>) => p.then(() => 'read', () => 'failed')
+
+  it('join-reading: the Safe doesn’t list you, and the check is still reading its signers once another Safe’s check has read', async () => {
+    const { w, db, join } = await seeded('join-reading')
+    expect(join).toBe('not-listed')
+    let stalled = 'reading'
+    outcome(checkSafeSigners(CHAIN, NOT_LISTED.keys, { db, you: OWNER })).then((o) => (stalled = o))
+    expect(await outcome(checkSafeSigners(CHAIN, NOT_LISTED.threeKeys, { db, you: OWNER }))).toBe('read')
+    expect(stalled).toBe('reading')
+    // the read it waits on: the Safe's singleton, which the join's own reads didn't ask
+    expect(w.chain.asked.some((a) => a.method === 'eth_getStorageAt' && isAddressEqual(a.params[0], NOT_LISTED.keys) && hexToBigInt(a.params[1]) === 0n)).toBe(true)
+  })
+
+  it('join-check-failed: the Safe doesn’t list you, and the check fails as the RPC refuses a read; Check again may answer', async () => {
+    const { db, join } = await seeded('join-check-failed')
+    expect(join).toBe('not-listed')
+    const e = await checkSafeSigners(CHAIN, NOT_LISTED.keys, { db, you: OWNER }).then(
+      () => null,
+      (x: unknown) => x,
+    )
+    expect(e).toBeInstanceOf(SafeCheckError)
+    expect((e as SafeCheckError).code).toBe('rpc')
+    expect(askState({ kind: 'failed', retry: failureWords(e, CHAIN).retry })).toEqual({ kind: 'failed', retry: true })
   })
 })

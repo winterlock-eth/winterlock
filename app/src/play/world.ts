@@ -386,6 +386,15 @@ export async function waiting(w: World) {
   }
 }
 
+/** The Safe check of `safe` with no answer: its read of the Safe's singleton (slot 0 of its storage),
+ * which the join's own reads don't make, never answered (`stall`), so the check reads on, or
+ * refused, so it fails. */
+export function checkStalls(w: World, safe: Address, how: 'stall' | 'refuse') {
+  const singleton = (p: any[]) => isAddressEqual(p[0], safe) && hexToBigInt(p[1]) === 0n
+  if (how === 'refuse') w.chain.fail('eth_getStorageAt', 'the stand-in refuses this', singleton)
+  else w.chain.intercept((method, p) => (method === 'eth_getStorageAt' && singleton(p) ? new Promise(() => {}) : undefined))
+}
+
 /** Bob and Carol in the address book. */
 export async function book(db: IDBDatabase) {
   await putBookEntry(db, BOB, 'Bob')

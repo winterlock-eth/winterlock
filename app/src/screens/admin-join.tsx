@@ -25,12 +25,12 @@ import { allDefault } from '../lib/safe-settings'
 import { isSoloSafe } from '../lib/solo'
 import { accountName } from '../lib/wallet-view'
 import { fmtBalance } from '../lib/safe'
-import { AddrPic, ErrorLine, Explorer, HASH_WORDS, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
+import { AddrPic, ErrorLine, Explorer, Glyph, HASH_WORDS, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { useAdminDevice } from './admin'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { ChainPicker, NoSafeApp } from './l2'
 import { OwnerAddress, setupSteps } from './setup'
-import { SafeCheck, checkWords } from './safe-check'
+import { type CheckState, SafeCheck, checkWords } from './safe-check'
 import type { SafeSigners } from '../lib/safe-check'
 import { useSafeNames } from './switcher'
 
@@ -76,6 +76,11 @@ const TEXTS = {
   },
   replacesTip: (safeApp: boolean, them: string, raise: string, keys: boolean) =>
     `In their wallet, one of the Safe’s signers replaces ${them} with this address${raise}${safeApp ? ' (in Safe{Wallet}: Settings, then Setup)' : ''}, and as many signers as the Safe needs sign that. Added beside the ${keys ? 'keys' : 'signers'} it has, with the threshold as it is, your Winterlock signer protects nothing: they could still sign without it.`,
+  /** in place of the ask while the Safe check reads, and once it has failed (#153); `askRetry` where
+   * the check shows "Check again" */
+  askReading: 'Checking the Safe’s signers…',
+  askFailed: 'What to ask the Safe’s signers couldn’t be worked out: its signers couldn’t be checked.',
+  askRetry: 'Check again above.',
   /** the ready panel's line while the check's rows don't show "You": its result not read, or none */
   listed: 'Your Winterlock signer is a signer of this Safe.',
   compare: 'Compare the first and last 8 characters',
@@ -120,6 +125,75 @@ export function askWords(a: JoinAsk, safeApp: boolean): { before: string; key: A
   const raise = a.raise ? R.raise(a.raise.to, a.raise.of) : ''
   const them = a.count === 1 ? `that ${a.keys ? 'key' : 'signer'}` : `those ${R.what(a.count, a.keys)}`
   return { before: a.key ? R.before : `${R.before} ${R.what(a.count, a.keys)}`, key: a.key, after: `${R.after}${raise}`, tip: TEXTS.replacesTip(safeApp, them, raise, a.keys) }
+}
+
+/** The not-listed panel's ask, or where the Safe check is while it has none to give (#153). */
+export type AskState = JoinAsk | { kind: 'reading' } | { kind: 'failed'; retry: boolean }
+
+/** No ask while the check reads or once it has failed, so no one passes on one it would change;
+ * else the ask from its result. */
+export function askState(s: CheckState): AskState {
+  return s.kind === 'read' ? joinAsk(s.result) : s
+}
+
+/** The not-listed panel's ask (join-ask-signers), with the line to compare this address; while the
+ * check reads, "Checking the Safe’s signers…" as a pending state mark; once it has failed, that the
+ * ask couldn't be worked out, and where to check again if the check can. */
+export function SignersAsk(props: { ask: AskState; safeApp: boolean }) {
+  const { ask } = props
+  const compare = (
+    <>
+      <strong>{TEXTS.compare}</strong> {TEXTS.compareWith}
+    </>
+  )
+  if (ask.kind === 'reading' || ask.kind === 'failed')
+    return (
+      <>
+        <p data-testid="join-ask-signers" data-ask={ask.kind}>
+          {ask.kind === 'reading' ? (
+            <span class="state-mark state-mark--pending">
+              <Glyph id="state-part" />
+              {TEXTS.askReading}
+            </span>
+          ) : (
+            `${TEXTS.askFailed}${ask.retry ? ` ${TEXTS.askRetry}` : ''}`
+          )}
+        </p>
+        <p>{compare}</p>
+      </>
+    )
+  const asked = askWords(ask, props.safeApp)
+  return (
+    <p data-testid="join-ask-signers" data-ask={ask.kind}>
+      <Term tip={asked.tip}>
+        {asked.before}
+        {asked.key && (
+          <>
+            {' '}
+            <ShortAddr value={asked.key} />
+          </>
+        )}
+        {asked.after && ` ${asked.after}`}
+      </Term>
+      . {compare}
+    </p>
+  )
+}
+
+/** The Safe's address and Check: the screen's main action until a Safe is named, then secondary
+ * (#116: never the browser's own button). */
+export function SafeField(props: { label: string; draft: string; onDraft: (v: string) => void; named: boolean; onCheck: (e: Event) => void }) {
+  return (
+    <form class="actions" onSubmit={props.onCheck}>
+      <label class="t-small" for="join-safe">
+        {props.label}
+      </label>
+      <input class="input" id="join-safe" data-testid="join-safe-input" autocomplete="off" placeholder="0x…" value={props.draft} onInput={(e) => props.onDraft((e.target as HTMLInputElement).value)} />
+      <button type="submit" class={props.named ? 'btn btn--secondary' : 'btn btn--primary'} data-testid="join-check">
+        Check
+      </button>
+    </form>
+  )
 }
 
 /** `first`: the first screen after a setup that came from the welcome's "I have a Safe": the
@@ -229,37 +303,26 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
 
   // a team's Safe that doesn't list the owner yet: what its signers are asked to do with this
   // address, as the Safe check's way forward says (#136; joinAsk). Taken from the check's own result
-  // (its onRead), so the chain and Safe's service are read once; while it reads, or where it has no
-  // answer, adding stays the ask.
-  const [signersAsk, setSignersAsk] = useState<JoinAsk>({ kind: 'add' })
+  // (its onState), so the chain and Safe's service are read once; while it reads, or once it has
+  // failed, no ask (#153). Your wallet has no check: adding is its ask.
+  const [signersAsk, setSignersAsk] = useState<AskState>({ kind: 'reading' })
   // whether the check's rows show the member's signer as "You"; until they do, the ready panel says
   // the Safe lists it
   const [youShown, setYouShown] = useState(false)
   useEffect(() => {
-    setSignersAsk({ kind: 'add' })
+    setSignersAsk({ kind: 'reading' })
     setYouShown(false)
   }, [safe])
-  function onCheck(r: SafeSigners) {
-    setSignersAsk(joinAsk(r))
-    setYouShown(r.signers.some((s) => isAddressEqual(s.address, getAddress(dev.owner))))
+  function onCheck(s: CheckState) {
+    setSignersAsk(askState(s))
+    if (s.kind === 'read') setYouShown(s.result.signers.some((x) => isAddressEqual(x.address, getAddress(dev.owner))))
   }
-  const asked = askWords(signersAsk, !!chain.safeApp)
 
   // where the join is, for the title: joining once the relayer has it, joined once the chain says so
   const stage = state?.kind === 'joined' ? 'joined' : state?.kind === 'setup' ? 'joining' : 'join'
   // a Safe named and not refused: the screen leads with it, the field folded away under it
   const named = !!safe && !readError
-  const form = (
-    <form class="actions" onSubmit={check}>
-      <label class="t-small" for="join-safe">
-        {wallet ? 'Your wallet’s' : 'The Safe’s'} address on {chain.name}
-      </label>
-      <input class="input" id="join-safe" data-testid="join-safe-input" autocomplete="off" placeholder="0x…" value={draft} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} />
-      <button type="submit" class={safe ? 'btn btn--secondary' : 'btn btn--primary'} data-testid="join-check">
-        Check
-      </button>
-    </form>
-  )
+  const form = <SafeField label={`${wallet ? 'Your wallet’s' : 'The Safe’s'} address on ${chain.name}`} draft={draft} onDraft={setDraft} named={!!safe} onCheck={check} />
 
   return (
     <Screen
@@ -300,7 +363,7 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
       {safe && !state && !readError && <p class="t-muted">Reading {it}…</p>}
       {/* before joining a team's Safe: whether its signers are quantum-protected; read again once
           the Safe lists the member's signer */}
-      {safe && !readError && !wallet && (state?.kind === 'not-listed' || state?.kind === 'ready') && <SafeCheck key={state.kind} chain={chain.id} safe={safe} you={getAddress(dev.owner)} onRead={onCheck} />}
+      {safe && !readError && !wallet && (state?.kind === 'not-listed' || state?.kind === 'ready') && <SafeCheck key={state.kind} chain={chain.id} safe={safe} you={getAddress(dev.owner)} onState={onCheck} />}
       {safe && state && (
         <div data-testid="join-state" data-state={state.kind === 'setup' ? `setup-${state.setup.status}` : state.kind}>
           {state.kind === 'not-listed' && (
@@ -311,19 +374,7 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
                 <OwnerAddress address={dev.owner} />
                 <span class="sr-only">{HASH_WORDS}</span>
               </div>
-              <p data-testid="join-ask-signers" data-ask={signersAsk.kind}>
-                <Term tip={asked.tip}>
-                  {asked.before}
-                  {asked.key && (
-                    <>
-                      {' '}
-                      <ShortAddr value={asked.key} />
-                    </>
-                  )}
-                  {asked.after && ` ${asked.after}`}
-                </Term>
-                . <strong>{TEXTS.compare}</strong> {TEXTS.compareWith}
-              </p>
+              <SignersAsk ask={wallet ? { kind: 'add' } : signersAsk} safeApp={!!chain.safeApp} />
               <p class="t-muted t-small">{TEXTS.looksAgain}</p>
               <button type="button" class="btn btn--secondary" onClick={() => read(safe)}>
                 Look again now

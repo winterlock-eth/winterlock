@@ -10,7 +10,7 @@ import { siteAsks } from './chrome'
 import { addSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, USDT, WAITING_HASH, WALLET, type World, book, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, USDT, WAITING_HASH, WALLET, type World, book, checkStalls, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
 
 export interface State {
   id: string
@@ -340,6 +340,24 @@ export const STATES: State[] = [
   { id: 'safe-check', label: 'The Safe check: the team Safe named to join it, 2 of 3, not protected yet', route: `/join/${SAFE}/${CHAIN}`, seed: beforeJoin },
   { id: 'safe-check-protected', label: 'I have a Safe: the check says a Winterlock signer must sign', route: `/join/${ALL_SIGN_SAFE}/${CHAIN}`, seed: beforeJoin },
   { id: 'join-replace', label: 'Join a Safe that doesn’t list you: 2 of 2 keys, its signers asked to replace the key that has signed with your signer', route: `/join/${NOT_LISTED.keys}/${CHAIN}`, seed: beforeJoin },
+  {
+    id: 'join-reading',
+    label: 'Join a Safe that doesn’t list you: 2 of 2 keys, the Safe check still reading its signers (it never answers here), so no ask to replace or add yet',
+    route: `/join/${NOT_LISTED.keys}/${CHAIN}`,
+    seed: async (db, w) => {
+      await beforeJoin(db, w)
+      checkStalls(w, NOT_LISTED.keys, 'stall')
+    },
+  },
+  {
+    id: 'join-check-failed',
+    label: 'Join a Safe that doesn’t list you: 2 of 2 keys, the Safe check failed (the RPC refused a read), so no ask, only “Check again” above',
+    route: `/join/${NOT_LISTED.keys}/${CHAIN}`,
+    seed: async (db, w) => {
+      await beforeJoin(db, w)
+      checkStalls(w, NOT_LISTED.keys, 'refuse')
+    },
+  },
   { id: 'join-replace-two', label: 'Join a Safe that doesn’t list you: 2 of 3 keys, 2 to replace with Winterlock signers, one with yours', route: `/join/${NOT_LISTED.threeKeys}/${CHAIN}`, seed: beforeJoin },
   {
     id: 'join-replace-raise',
