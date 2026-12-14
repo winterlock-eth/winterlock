@@ -1,11 +1,17 @@
 // Amounts as the screens show them: at most about SIGNIFICANT significant digits, and never fewer
 // than the whole part has, rounded the way the amount means to the member: what leaves up (a
 // transfer out, an allowance, a fee; below 0.000001, "less than 0.000001": outUnits), what comes in
-// and what is held down, to the nearest where it can be either. A fee, and the most a transaction
-// pays for its sending, shows FEE_SIGNIFICANT digits only (feeUnits): its figure changes from one
-// quote to the next, and more digits invite comparing them (#83). An amount the member typed is
-// shown exactly (exactUnits). The exact amount goes in the element's title and data-value
-// (amountAttrs, and ui.tsx's Amount). Pure: lib/safe.ts names the variants the screens call.
+// and what is held down, to the nearest where it can be either. A poster figure (Home's balance in
+// ETH, a token's page, a signing screen's single amount) has less room, 48 px in the 288 px the
+// 320 px side panel leaves, so it shows at most six decimals and "< 0.00001" below that
+// (posterUnits); a line of text wraps and keeps the finer floor, so a fee on a cheap network keeps
+// its figure, and a token's row on Home, a figure that doesn't wrap, keeps the line's floor in the
+// poster's form, "< 0.000001" (rowUnits; #202). A fee, and the most a transaction pays for its sending, shows FEE_SIGNIFICANT
+// digits only (feeUnits): its figure changes from one quote to the next, and more digits invite
+// comparing them (#83). An amount the member typed is shown exactly in a line (exactUnits); on Send's
+// review's poster it keeps the posters' rule, exact under Details (#202). The exact amount goes in
+// the element's title and data-value (amountAttrs, and ui.tsx's Amount). Pure: lib/safe.ts names the
+// variants the screens call.
 
 /** How many significant digits an amount shows, unless its whole part has more. */
 export const SIGNIFICANT = 6
@@ -56,18 +62,36 @@ export function outUnits(v: bigint, decimals: number, digits = SIGNIFICANT): str
 /** The smallest amount a poster shows as a number: below it, "< 0.00001" (posterUnits). */
 export const POSTER_LEAST = '0.00001'
 
-/** The most decimals a poster's amount shows. */
+/** The most decimals a poster's amount shows, and a token's row's. */
 export const POSTER_DECIMALS = 6
 
-/** An amount held, as a poster figure writes it (Home's balance in ETH, a token's page): rounded
- * down to SIGNIFICANT digits and at most POSTER_DECIMALS decimals, and a nonzero amount below
- * POSTER_LEAST as "< 0.00001" (a no-break space after the sign), so it keeps to one line with its
- * unit in the 320 px side panel at the long size: "0.000000000001" was 370 px of the 288 the panel
- * leaves, "< 0.00001 WETH" is 287 (#199). The whole part keeps every digit. */
-export function posterUnits(v: bigint, decimals: number): string {
-  if (v > 0n && decimals > 5 && v < 10n ** BigInt(decimals - 5)) return `<\u00a0${POSTER_LEAST}`
+/** `v` as a figure on its own writes it: SIGNIFICANT digits and at most POSTER_DECIMALS decimals,
+ * rounded as `how` says, and a nonzero amount below 1 at the `floor`-th decimal as "< 0.0…1" (a
+ * no-break space after the sign). The whole part keeps every digit. */
+function figureUnits(v: bigint, decimals: number, how: 'down' | 'up', floor: number): string {
+  if (v > 0n && decimals > floor && v < 10n ** BigInt(decimals - floor)) return `<\u00a0${exactUnits(1n, floor)}`
   const cut = decimals > POSTER_DECIMALS ? 10n ** BigInt(decimals - POSTER_DECIMALS) : 1n
-  return roundUnits(v - (v % cut), decimals, 'down')
+  const rest = v % cut
+  return roundUnits(v - rest + (how === 'up' && rest > 0n ? cut : 0n), decimals, how)
+}
+
+/** An amount as a poster figure writes it (figureUnits): rounded down for an amount held (Home's
+ * balance in ETH, a token's page), up for what leaves (a signing screen's single amount,
+ * PosterAmount; #202), and a nonzero amount below POSTER_LEAST as "< 0.00001", so it keeps to one
+ * line with its unit in the 320 px side panel at the long size: "0.000000000001" was 370 px of the
+ * 288 the panel leaves, "< 0.00001 WETH" is 287 (#199). */
+export function posterUnits(v: bigint, decimals: number, how: 'down' | 'up' = 'down'): string {
+  return figureUnits(v, decimals, how, 5)
+}
+
+/** An amount held, as a token's row on Home writes it (figureUnits): rounded down, at most six
+ * decimals as a poster, and a nonzero amount below LEAST_SHOWN, the floor of a line, as
+ * "< 0.000001": the row's figure, DM Mono at 14 px, doesn't wrap, and a 320 px side panel leaves it
+ * and its token's symbol 192 px. 1 wei, "0.000000000000000001 ETH", was 201.6 px, and "less than
+ * 0.000001 ETH" would be 184.8 beside "ETH"'s 30.2; "< 0.000001 WETH" is 126.0 and "0.123456
+ * WETH" 109.2, beside "WETH"'s 44.3 (#202). */
+export function rowUnits(v: bigint, decimals: number): string {
+  return figureUnits(v, decimals, 'down', 6)
 }
 
 /** How many significant digits a fee shows, unless its whole part has more. */

@@ -31,7 +31,7 @@ import { ListWarning, useListHits } from './warning-lists'
 import { LastKeyGate, useKeysAt } from './last-key'
 import { targetsOf } from '../lib/warning-lists'
 import { removesGuard } from '../lib/safe-undo'
-import { Describe, FeeUsd, FieldsDiffer, NotAtService, QueuesAway, useSafeService, useTokens } from './safe-shared'
+import { Describe, ExactAmount, FeeUsd, FieldsDiffer, NotAtService, QueuesAway, posterOf, useSafeService, useTokens } from './safe-shared'
 import { SentResult, relayedLine } from './send'
 import { shortAddress } from '../lib/wallet-view'
 
@@ -359,6 +359,8 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
   const t = rec && !rec.dataDropped ? fromService(rec) : null
   // the tokens' supplies, where read: an allowance unlimited in practice is warned of (#89)
   const decoding = t ? decode(t, props.safe, false, suppliesIn(tokens)) : null
+  // the single amount on the summary's poster, exact under Details (#202)
+  const poster = decoding && hashOk === true ? posterOf(decoding.decoded, tokens) : null
   // what the descriptions and selector lists say of its raw calls, read once: each with its call,
   // and a description or a guess wins over "can't say" (#76, #78)
   const reads = useReadable(props.chain, props.safe, hashOk === true && t ? t : undefined)
@@ -508,6 +510,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
                 <dl class="kv t-small">
                   <dt>Nonce</dt>
                   <dd class="mono">{String(t.nonce)}</dd>
+                  {poster && <ExactAmount {...poster} />}
                   <dt>SafeTx hash</dt>
                   <dd>
                     <code>{props.hash}</code> {hashOk === true ? <span class="state-mark state-mark--chip state-mark--protected">computed here</span> : hashOk === false ? <span class="state-mark state-mark--chip state-mark--danger">differs</span> : null}

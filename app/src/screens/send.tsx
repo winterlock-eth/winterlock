@@ -466,7 +466,7 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
           )}
           <div class={summaryClass(true)} data-testid="review-summary">
             <p class="tx-summary__poster">
-              Send <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} exact /> to
+              Send <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} /> to
             </p>
             <div class="addr-pic-row">
               <AddrPic address={review.to} size={32} hash={toWallet} />
@@ -490,7 +490,7 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
           )}
           {/* the nonce and the setup's gas under Details, as on the other quotes (#79, #93) */}
           {quoted && (
-            <TxDetails nonce={quoted.tx.nonce}>
+            <TxDetails nonce={quoted.tx.nonce} amount={{ value: review.amount, decimals: review.decimals, unit: review.unit }}>
               {quoted.debt && (
                 <>
                   <dt>{TEXTS.setupGas(wallet && created)}</dt>

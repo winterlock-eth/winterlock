@@ -22,7 +22,7 @@ import { isIn } from '../lib/hidden-tokens'
 import { type Quotes, changeText, dayChangeOf, emptyRows, feeUsdText, nativeUsdFor, usdOf, usdText } from '../lib/prices'
 import { tokenLogo } from '../lib/token-logos'
 import { AddrBlocks, AddrPic, Amount, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, posterFigureClass, summaryClass } from '../ui'
-import { amountAttrs, outUnits } from '../lib/amounts'
+import { amountAttrs, posterUnits, rowUnits } from '../lib/amounts'
 import { callKey, undescribed } from '../lib/readable'
 import { isSoloSafe } from '../lib/solo'
 import { CallReading, type Reads } from './readable'
@@ -69,6 +69,8 @@ export const TEXTS = {
   /** under a quote's cost (data-testid="tx-details"): what the member can't act on (#79) */
   details: 'Details',
   nonce: 'Nonce',
+  /** under Details on a signing screen whose summary shows one amount on its poster (#202) */
+  exactAmount: 'Exact amount',
   batchHow: (it: string) => `One transaction of ${it}: a delegatecall to Safe’s MultiSendCallOnly contract, which can only make calls.`,
   /** a token's title in what a Safe holds (data-testid="held-token") */
   heldTitle: (exact: string, symbol: string, token: string) => `${exact} ${symbol}, the token at ${token}`,
@@ -127,8 +129,9 @@ export function useSafeService(chain: number): boolean | undefined {
 }
 
 /** Under a quote's cost, folded: what the member can't act on, its nonce first (#79). `summary`:
- * the fold's name where another "Details" is on the same screen (#91). */
-export function TxDetails(props: { nonce: bigint; summary?: string; children?: ComponentChildren }) {
+ * the fold's name where another "Details" is on the same screen (#91). `amount`: the single amount
+ * on the summary's poster, exact under the nonce (ExactAmount; #202). */
+export function TxDetails(props: { nonce: bigint; summary?: string; amount?: PosterValue | null; children?: ComponentChildren }) {
   return (
     <details class="disclosure t-small" data-testid="tx-details">
       <summary class="disclosure__summary">{props.summary ?? TEXTS.details}</summary>
@@ -138,6 +141,7 @@ export function TxDetails(props: { nonce: bigint; summary?: string; children?: C
           <dd>
             <code data-testid="tx-nonce">{String(props.nonce)}</code>
           </dd>
+          {props.amount && <ExactAmount {...props.amount} />}
           {props.children}
         </dl>
       </div>
@@ -358,16 +362,54 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   )
 }
 
+/** A single amount on a signing screen's poster: its value, its decimals and its unit. */
+export type PosterValue = { value: bigint; decimals: number; unit: string }
+
+/** The amount a signing screen's summary puts on its poster (Describe, `lead`): a transfer of ETH,
+ * or of a token whose symbol and decimals were read; else null. */
+export function posterOf(d: Decoded, tokens: Tokens): PosterValue | null {
+  if (d.kind === 'eth') return { value: d.value, decimals: 18, unit: 'ETH' }
+  const t = d.kind === 'erc20' ? tokens[d.token.toLowerCase()] : undefined
+  return d.kind === 'erc20' && t ? { value: d.amount, decimals: t.decimals, unit: t.symbol } : null
+}
+
 /** A single amount that leads a signing screen's summary, as the poster figure (design/components.css,
- * "A transaction's summary", the poster amount): rounded up, as what leaves is, or `exact`, as
- * typed on Send's review; every digit in the figure's ink, the unit after it at half its size;
- * exact in its title and data-value, as Amount's. */
-export function PosterAmount(props: { value: bigint; decimals: number; unit: string; exact?: boolean }) {
-  const text = (props.exact ? exactUnits : outUnits)(props.value, props.decimals)
+ * "A transaction's summary", the poster amount): the posters' rule, rounded up as what leaves is
+ * (lib/amounts.ts, posterUnits): at most six decimals, below 0.00001 "< 0.00001", so it keeps to one
+ * line in the 320 px side panel, typed on Send's review too; every digit in the figure's ink, the
+ * unit after it at half its size; exact in its title and data-value, as Amount's. Where the figure
+ * isn't the exact amount, a screen reader reads the exact one in its place, and Details lists it
+ * (ExactAmount; #202). */
+export function PosterAmount(props: PosterValue) {
+  const text = posterUnits(props.value, props.decimals, 'up')
+  const attrs = amountAttrs(props.value, props.decimals, props.unit)
+  if (text === exactUnits(props.value, props.decimals))
+    return (
+      <strong class={posterFigureClass(text)} {...attrs}>
+        {text} <span class="poster__unit">{props.unit}</span>
+      </strong>
+    )
   return (
-    <strong class={posterFigureClass(text)} {...amountAttrs(props.value, props.decimals, props.unit)}>
-      {text} <span class="poster__unit">{props.unit}</span>
+    <strong class={posterFigureClass(text)} {...attrs}>
+      <span aria-hidden="true">
+        {text} <span class="poster__unit">{props.unit}</span>
+      </span>
+      <span class="sr-only">{attrs.title}</span>
     </strong>
+  )
+}
+
+/** The exact amount of the poster's figure, a row of a signing screen's Details (data-testid=
+ * "tx-exact-amount"): every digit, in the mono face, its unit after it, so it is there without a
+ * tip (#202). */
+export function ExactAmount(props: PosterValue) {
+  return (
+    <>
+      <dt>{TEXTS.exactAmount}</dt>
+      <dd data-testid="tx-exact-amount" data-value={props.value.toString()}>
+        <code>{exactUnits(props.value, props.decimals)}</code> {props.unit}
+      </dd>
+    </>
   )
 }
 
@@ -570,7 +612,7 @@ export function TokenList(props: { chain: number; safe: Address; eth: bigint; us
   const page = (token: Address | null) => `#${tokenPage(props.chain, props.safe, token)}`
   const row = (h: Held, testid: string) => (
     <TokenRow key={h.token} symbol={h.symbol} logo={tokenLogo(props.chain, h.token)} href={page(h.token)} testid={testid} token={h.token} {...priced(h.token, h.symbol, h.decimals, h.balance)}>
-      <Amount value={h.balance} decimals={h.decimals} unit={h.symbol} round="down" title={TEXTS.heldTitle(exactUnits(h.balance, h.decimals), h.symbol, h.token)} />
+      <RowAmount value={h.balance} decimals={h.decimals} unit={h.symbol} title={TEXTS.heldTitle(exactUnits(h.balance, h.decimals), h.symbol, h.token)} />
     </TokenRow>
   )
   const fold = (name: string, held: Held[], testid: string, rowid: string) =>
@@ -588,11 +630,11 @@ export function TokenList(props: { chain: number; safe: Address; eth: bigint; us
     <>
       <ul class="list token-list" aria-label="Tokens" data-testid="safe-balance" data-wei={props.eth.toString()} data-usdc={props.usdc?.toString()}>
         <TokenRow symbol="ETH" logo={tokenLogo(props.chain, null)} href={page(null)} {...priced(null, 'ETH', 18, props.eth)}>
-          <Amount value={props.eth} decimals={18} unit="ETH" round="down" testid="held-eth" />
+          <RowAmount value={props.eth} decimals={18} unit="ETH" testid="held-eth" />
         </TokenRow>
         {usdcShown && (
           <TokenRow symbol="USDC" logo={tokenLogo(props.chain, props.usdcToken)} href={page(props.usdcToken)} {...priced(props.usdcToken, 'USDC', 6, props.usdc!)}>
-            <Amount value={props.usdc!} decimals={6} unit="USDC" round="down" testid="held-usdc" />
+            <RowAmount value={props.usdc!} decimals={6} unit="USDC" testid="held-usdc" />
           </TokenRow>
         )}
         {props.held.map((h) => row(h, 'held-token'))}
@@ -601,13 +643,34 @@ export function TokenList(props: { chain: number; safe: Address; eth: bigint; us
             .filter((t) => !isIn(hide, t.token))
             .map((t) => (
               <TokenRow key={t.token} symbol={t.symbol} logo={tokenLogo(props.chain, t.token)} href={page(t.token)} testid="token-zero" token={t.token} {...priced(t.token, t.symbol, t.decimals, 0n)}>
-                <Amount value={0n} decimals={t.decimals} unit={t.symbol} round="down" />
+                <RowAmount value={0n} decimals={t.decimals} unit={t.symbol} />
               </TokenRow>
             ))}
       </ul>
       {fold(TEXTS.otherTokens, props.other ?? [], 'tokens-other', 'other-token')}
       {fold(TEXTS.hiddenTokens, hidden, 'tokens-hidden', 'hidden-token')}
     </>
+  )
+}
+
+/** A token's amount in its row (lib/amounts.ts, rowUnits): rounded down, at most six decimals, and
+ * below 0.000001 "< 0.000001", so it keeps beside its symbol in the 320 px side panel; exact in its
+ * title (`title`: in place of the exact amount alone) and data-value, and below 0.000001 a screen
+ * reader reads the exact amount in its place, as on the posters (#202). */
+export function RowAmount(props: { value: bigint; decimals: number; unit: string; testid?: string; title?: string }) {
+  const text = `${rowUnits(props.value, props.decimals)} ${props.unit}`
+  const a = amountAttrs(props.value, props.decimals, props.unit)
+  return (
+    <span data-testid={props.testid} {...a} title={props.title ?? a.title}>
+      {text.startsWith('<') ? (
+        <>
+          <span aria-hidden="true">{text}</span>
+          <span class="sr-only">{a.title}</span>
+        </>
+      ) : (
+        text
+      )}
+    </span>
   )
 }
 

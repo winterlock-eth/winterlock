@@ -55,7 +55,7 @@ import { MessageButtons, MessageNotes, RefusedMessage, TEXTS as GUARD_TEXTS, ask
 import { TypedMessage } from './typed-message'
 import { ReadableBlock, useReadable } from './readable'
 import { undescribed } from '../lib/readable'
-import { Describe, FeeUsd, TxDetails, useChainOffer, useTokens } from './safe-shared'
+import { Describe, FeeUsd, TxDetails, posterOf, useChainOffer, useTokens } from './safe-shared'
 import { BatchButton, BatchNote, CallsAsk, TEXTS as BATCH, initial, useAddToBatch } from './batch'
 import { relayedLine } from './send'
 import { useSafeNames } from './switcher'
@@ -718,7 +718,7 @@ function TxAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
           {quoted.quote.currency === 'ETH' && <FeeUsd chain={site.chain} wei={mostPaid(quoted.tx)} />}
         </p>
       )}
-      {quoted && <TxDetails nonce={quoted.tx.nonce} />}
+      {quoted && <TxDetails nonce={quoted.tx.nonce} amount={posterOf(decoding.decoded, tokens)} />}
       {quoted && <BalanceChanges chain={site.chain} safe={site.safe} tx={quoted.tx} relayer wallet={wallet} onState={setEstimated} />}
       {av?.toCreate && !quoted && (
         <p data-testid="create-first">
