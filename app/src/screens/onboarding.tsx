@@ -9,6 +9,7 @@ import { isIOS, mayHoldKeys } from '../lib/platform'
 import { PRIVACY_PAGE } from '../lib/services'
 import { Feedback } from '../feedback'
 import { Addr, Panel, Screen, Term, TurningMark, go } from '../ui'
+import { localOnboarding, useLocalWallet } from './intro'
 import { AdminDeviceChoices, COMPANION } from './setup'
 
 /** The last release with the earlier setup. */
@@ -30,7 +31,11 @@ export function Welcome() {
         </p>
         {!can && <InstallFirst />}
         <div class="welcome__go" data-testid="welcome-choices">
-          <Choice testid="welcome-create" primary disabled={!can} to="/setup/start/create" label="Create a new wallet" />
+          {import.meta.env.DEV && localOnboarding() ? (
+            <LocalChoice disabled={!can} />
+          ) : (
+            <Choice testid="welcome-create" primary disabled={!can} to="/setup/start/create" label="Create a new wallet" />
+          )}
           <div class="welcome__doors">
             <Choice testid="welcome-wallet" disabled={!can} to="/setup/start/wallet" label="I have a wallet" />
             <Choice testid="welcome-safe" disabled={!can} to="/setup/start/safe" label="I have a Safe" />
@@ -51,7 +56,7 @@ export function Welcome() {
                 </p>
               }
             />
-            {import.meta.env.DEV && <a class="t-small" href="#/flat">Test the flat owner on local Anvil</a>}
+            {import.meta.env.DEV && !localOnboarding() && <a class="t-small" href="#/flat">Test the flat owner on local Anvil</a>}
           </div>
         </details>
         <div class="t-small welcome__links">
@@ -63,6 +68,22 @@ export function Welcome() {
         </div>
       </div>
     </main>
+  )
+}
+
+function LocalChoice(props: { disabled: boolean }) {
+  const status = useLocalWallet(useApp().env.db)
+  if (status === 'pending') return <p class="t-small">Checking this browser…</p>
+  if (status === 'error') return <p class="error" role="alert">Couldn’t read this browser’s wallet. Reload to try again.</p>
+  return (
+    <>
+      <p class="t-small" data-testid="welcome-local">Local Anvil wallet · Test funds only · No backup</p>
+      {status === 'open' ? (
+        <Choice testid="welcome-flat-open" primary disabled={props.disabled} to="/flat" label="Open local wallet" />
+      ) : (
+        <Choice testid="welcome-create" primary disabled={props.disabled} to="/flat" label="Create a new wallet" />
+      )}
+    </>
   )
 }
 

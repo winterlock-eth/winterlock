@@ -2,16 +2,19 @@
 import assert from 'node:assert/strict'
 import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
-import { formatEther, getAddress, parseEther, parseAbi, parseEventLogs } from 'viem'
-import { setupFlatLocal, startFlatLocal } from './flat-local.mjs'
+import { createPublicClient, http, formatEther, getAddress, parseEther, parseAbi, parseEventLogs } from 'viem'
+import { startFlatLocal } from './flat-local.mjs'
 
 const paid = process.argv.includes('--relay')
-const { VITE_FLAT_RPC, VITE_FLAT_RELAYER, FLAT_TEST_SENDER, FLAT_TEST_RECEIVER } = process.env
+const { VITE_FLAT_RPC, VITE_FLAT_RELAYER, FLAT_TEST_SPONSOR, FLAT_TEST_SENDER, FLAT_TEST_RECEIVER } = process.env
 if (paid) {
   assert.match(VITE_FLAT_RELAYER, /^http:\/\/127\.0\.0\.1:[0-9]+$/)
-  assert.ok(VITE_FLAT_RPC && FLAT_TEST_SENDER && FLAT_TEST_RECEIVER)
+  assert.match(VITE_FLAT_RPC, /^http:\/\/127\.0\.0\.1:[0-9]+$/)
+  assert.ok(FLAT_TEST_SPONSOR && FLAT_TEST_SENDER && FLAT_TEST_RECEIVER)
 }
-const { proc, client, url } = paid ? await setupFlatLocal(VITE_FLAT_RPC) : await startFlatLocal()
+const { proc, client, url } = paid
+  ? { client: createPublicClient({ transport: http(VITE_FLAT_RPC), cacheTime: 0 }), url: VITE_FLAT_RPC }
+  : await startFlatLocal()
 let server, browser
 try {
   server = await createServer({
@@ -24,18 +27,72 @@ try {
   await server.listen()
   browser = await chromium.launch()
   const page = await browser.newPage({ viewport: { width: 420, height: 800 } })
-  page.setDefaultTimeout(45_000)
+  page.setDefaultTimeout(90_000)
   const by = id => page.getByTestId(id)
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
-  await page.goto(server.resolvedUrls.local[0] + '#/flat')
+  const home = server.resolvedUrls.local[0]
+  const setups = []
+  if (paid) {
+    // All wallet access to Anvil must work with a read-only RPC. The relayer
+    // signs and submits from separate accounts outside this browser context.
+    const allowed = new Set(['web3_clientVersion', 'eth_chainId', 'eth_getCode', 'eth_call', 'eth_blockNumber',
+      'eth_getBalance', 'eth_getStorageAt', 'eth_gasPrice', 'eth_getBlockByNumber', 'eth_getTransactionByHash',
+      'eth_getTransactionReceipt', 'eth_getLogs', 'eth_estimateGas', 'eth_feeHistory', 'eth_maxPriorityFeePerGas'])
+    await page.route(url + '/**', async route => {
+      const body = route.request().postDataJSON()
+      for (const { method } of [body].flat()) {
+        if (!allowed.has(method)) {
+          errors.push('Unexpected browser RPC ' + method)
+          return route.abort()
+        }
+      }
+      await route.continue()
+    })
+    await page.route(VITE_FLAT_RELAYER + '/flat/setup', async route => {
+      const response = await route.fetch()
+      const answer = await response.json()
+      if (!response.ok()) throw new Error('Setup failed ' + answer.error)
+      setups.push(answer)
+      if (setups.length === 1) {
+        // The chain accepted the transaction, but the client never got its receipt.
+        await route.fulfill({ response, status: 503, json: { error: 'Lost setup response' } })
+      } else await route.fulfill({ response })
+    })
+  }
+  await page.goto(paid ? home : home + '#/flat')
+  if (paid) await by('welcome-create').click()
+  async function reopen() {
+    await page.goto(home, { waitUntil: 'domcontentloaded' })
+    await page.reload()
+    await by('password').fill('local test password')
+    await by('unlock').click()
+    await by('welcome-flat-open').click()
+    await by('flat-open').click()
+  }
   await by('password-new').fill('local test password')
   await by('password-again').fill('local test password')
   await by('password-set').click()
   await by('flat-open').click()
-  await by('flat-fund').click()
+  if (paid) {
+    await page.getByText(/Lost setup response/).waitFor()
+    await reopen()
+    await by('flat-sponsored').waitFor()
+    assert.equal(await by('flat-fund').count(), 0)
+  } else await by('flat-fund').click()
   await by('flat-balance').filter({ hasText: '1 ETH' }).waitFor()
   const safe = getAddress(await by('flat-safe').getAttribute('data-value'))
+  async function checkSetup(index, value) {
+    assert.equal(setups.length, index + 1)
+    const result = setups[index]
+    assert.equal(result.safe, safe)
+    assert.equal(result.owner, getAddress(await by('flat-owner').getAttribute('data-value')))
+    const tx = await client.getTransaction({ hash: result.txHash })
+    assert.equal(getAddress(tx.from), FLAT_TEST_SPONSOR)
+    assert.equal(tx.value, value)
+    assert.equal((await client.getTransactionReceipt({ hash: tx.hash })).status, 'success')
+  }
+  if (paid) await checkSetup(0, parseEther('1'))
   const recipient = '0x0000000000000000000000000000000000001234'
   async function pay(amount) {
     const balance = address => client.getBalance({ address, blockTag: 'latest' })
@@ -97,10 +154,13 @@ try {
     assert.equal(await by('flat-send').count(), 0)
   }
   const remaining = await pay('0.2')
-  await page.reload()
-  await by('password').fill('local test password')
-  await by('unlock').click()
-  await by('flat-open').click()
+  if (paid) await reopen()
+  else {
+    await page.reload()
+    await by('password').fill('local test password')
+    await by('unlock').click()
+    await by('flat-open').click()
+  }
   await by('flat-balance').filter({ hasText: formatEther(remaining) + ' ETH' }).waitFor()
   assert.equal(await by('flat-safe').getAttribute('data-value'), safe)
   await by('flat-message').fill('Hello from Anvil')
@@ -111,6 +171,11 @@ try {
   await by('flat-replace').click()
   await by('flat-replace-confirm').click()
   await by('flat-replaced').waitFor()
+  if (paid) {
+    await checkSetup(1, 0n)
+    assert.notEqual(setups[0].device, setups[1].device)
+    console.log('Sponsored setup, lost response, reopen and device replacement passed.')
+  }
   assert.equal(await by('flat-owner').getAttribute('data-value'), owner)
   assert.equal(await by('flat-safe').getAttribute('data-value'), safe)
   await by('flat-message').fill('Hello from Anvil')

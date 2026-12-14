@@ -7,9 +7,10 @@ import { type FlatQuote, quoteFlat } from '../lib/flat-relay'
 import { type SafeTx, safeTx } from '../lib/safe'
 import { Addr, ErrorLine, Panel, Progress, Screen, useAction } from '../ui'
 
-/** Local setup uses Anvil. Payments optionally go through a local relayer. */
+/** Only direct development mode uses an unlocked RPC account. */
 export default function FlatWallet() {
   const { env } = useApp()
+  const sponsored = !!import.meta.env.VITE_FLAT_RELAYER
   const act = useAction()
   const [wallet, setWallet] = useState<FlatAccount>()
   const [recipient, setRecipient] = useState('')
@@ -102,7 +103,8 @@ export default function FlatWallet() {
     <Screen title="Flat owner" back="/" testid="flat-wallet">
       <Panel title="Local Anvil only" tone="warn">
         <p>Use disposable test funds. Both keys live in this browser, encrypted by your password. There is no backup.</p>
-        {!wallet && <p class="t-small">Start <code>npm run flat:local</code> in the app folder. Anvil pays for setup.</p>}
+        {sponsored && <p class="t-small" data-testid="flat-sponsored">The local relayer pays for setup and device replacement. A new wallet receives 1 test ETH. Review the refund before each payment.</p>}
+        {!sponsored && !wallet && <p class="t-small">Start <code>npm run flat:local</code> in the app folder. Anvil pays for setup.</p>}
       </Panel>
       {!wallet ? (
         <Panel title="One signer, one Safe">
@@ -116,7 +118,7 @@ export default function FlatWallet() {
             <Addr value={wallet.safe} label="Safe" testid="flat-safe" />
             <Addr value={wallet.owner} label="Signing identity" testid="flat-owner" />
             <p class="t-muted t-small">Safe nonce {wallet.nonce.toString()} · Reusable device key</p>
-            {!review && !confirming && <button class="btn btn--secondary" type="button" disabled={act.busy} onClick={topUp} data-testid="flat-fund">Add 1 test ETH</button>}
+            {!sponsored && !review && !confirming && <button class="btn btn--secondary" type="button" disabled={act.busy} onClick={topUp} data-testid="flat-fund">Add 1 test ETH</button>}
           </Panel>
           {confirming ? (
             <Panel title="Replace this device key?">

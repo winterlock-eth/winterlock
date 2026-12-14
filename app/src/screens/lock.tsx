@@ -34,7 +34,7 @@ import {
 } from '../lib/vault'
 import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, Term, TurningMark, go, useAction } from '../ui'
 import { COMPANION, passwordSteps } from './setup'
-import { passwordBack, passwordFirst } from './intro'
+import { localOnboarding, passwordBack, passwordFirst, useLocalWallet } from './intro'
 import { Feedback } from '../feedback'
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -339,6 +339,9 @@ export function Unlock() {
   const act = useAction()
   const waiting = useWaiting()
   const by = lockedBy(db)
+  const local = useLocalWallet(db)
+  const checkingLocal = import.meta.env.DEV && localOnboarding() && (local === 'pending' || local === 'error')
+  const hasLocal = import.meta.env.DEV && localOnboarding() && local === 'open'
   async function submit(e: Event) {
     e.preventDefault()
     if (await act.run(async (step) => (step('Unlocking'), await unlock(db, pw), true))) setPw('')
@@ -352,6 +355,7 @@ export function Unlock() {
     await act.run(async () => {
       await deleteEverything(db)
       if (was) await noteAgain(db, was.owner, was.slot)
+      if (hasLocal && !was) return go('/')
       go(was ? `/keys-deleted/${was.txDevice === 'phone' ? COMPANION : was.adminDevice}/${was.slot}/${was.owner}` : '/keys-deleted')
     })
   }
@@ -386,8 +390,15 @@ export function Unlock() {
             <span class="disclosure__link">Forgot your password?</span>
           </summary>
           <div class="disclosure__body">
-            <Forgotten />
-            <HoldButton label={app.adminDevice?.txDevice === 'phone' ? 'Hold to delete the local pairing and settings' : 'Hold to delete Winterlock’s keys and settings here'} tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
+            {checkingLocal ? (
+              <p>{local === 'error' ? 'Couldn’t read this browser’s wallet. Reload to try again.' : 'Checking this browser…'}</p>
+            ) : (
+              <>
+                {hasLocal && <p data-testid="forgot-local">This local test wallet has no backup. Deleting its keys permanently removes your access.</p>}
+                {(!hasLocal || app.adminDevice) && <Forgotten />}
+              </>
+            )}
+            <HoldButton label={app.adminDevice?.txDevice === 'phone' ? 'Hold to delete the local pairing and settings' : 'Hold to delete Winterlock’s keys and settings here'} tone="danger" testid="forget-all" disabled={act.busy || checkingLocal} onDone={startAgain} />
           </div>
         </details>
         <Feedback />
