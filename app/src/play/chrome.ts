@@ -19,8 +19,15 @@ function event() {
 
 const onMessage = event()
 
-/** Installs the stand-in `chrome`; the app's lib/extension.ts then takes this page for the panel. */
-export function installPanel() {
+/** What the play server started from (vite.play.config.ts, __PLAY_BUILD__): the app's version
+ * (package.json), the branch and its short commit. */
+export type PlayBuild = { version: string; branch: string; commit: string }
+
+/** Installs the stand-in `chrome`; the app's lib/extension.ts then takes this page for the panel.
+ * Its manifest names the play server's build where the extension's names its commit, so Settings'
+ * Extension version reads "Winterlock 0.4.0 (play-tip 1a2b3c4), …" (feedback.tsx, buildEnv); a
+ * server that tells no build gives no manifest. */
+export function installPanel(build: PlayBuild | null) {
   const session = new Map<string, unknown>()
   const onChanged = event()
   const changed = (changes: Record<string, { oldValue?: unknown; newValue?: unknown }>) =>
@@ -29,7 +36,13 @@ export function installPanel() {
     })
   const keys = (k: string | string[] | null | undefined) => (k == null ? [...session.keys()] : Array.isArray(k) ? k : [k])
   const chrome = {
-    runtime: { id: 'winterlock-play', onMessage, sendMessage: async () => undefined, getURL: (p: string) => new URL(p, location.href).href },
+    runtime: {
+      id: 'winterlock-play',
+      onMessage,
+      sendMessage: async () => undefined,
+      getURL: (p: string) => new URL(p, location.href).href,
+      ...(build && { getManifest: () => ({ version: build.version, version_name: `${build.version} (${build.branch} ${build.commit})` }) }),
+    },
     storage: {
       session: {
         get: async (k?: string | string[]) => Object.fromEntries(keys(k).filter((x) => session.has(x)).map((x) => [x, session.get(x)])),

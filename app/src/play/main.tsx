@@ -6,7 +6,7 @@
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { openDb } from '../lib/db'
-import { installPanel } from './chrome'
+import { type PlayBuild, installPanel } from './chrome'
 import { type Notes, type Where, byState, follow, noteKey, noteLabel, notesMd, screenKey, screenOf } from './notes'
 import { SCREENS, STATES } from './states'
 import { network, standIns } from './world'
@@ -44,7 +44,7 @@ async function frame(id: string, ns: string | null) {
     chromeGlobal: typeof g.chrome,
     databases: (await indexedDB.databases?.())?.map((d) => d.name),
   })
-  installPanel()
+  installPanel(BUILD)
   const w = standIns()
   network(w)
   // this frame's databases go (with ?ns=, the names that end in it; without, every name without
@@ -73,9 +73,9 @@ async function frame(id: string, ns: string | null) {
   }, 3000)
 }
 
-/** The branch and commit the play server started on (vite.play.config.ts); none from a server
- * started before it told them. */
-declare const __PLAY_BUILD__: { branch: string; commit: string }
+/** The app's version and the branch and commit the play server started on (vite.play.config.ts);
+ * none from a server started before it told them. */
+declare const __PLAY_BUILD__: PlayBuild
 const BUILD = typeof __PLAY_BUILD__ === 'undefined' ? null : __PLAY_BUILD__
 
 // The page stays in the window, and the list scrolls in its column; narrower than the three

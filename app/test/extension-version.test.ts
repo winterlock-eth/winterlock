@@ -1,8 +1,9 @@
 // The installed extension's version and build in Settings (#142): the line Settings and the feedback
 // form share (feedback.tsx, buildLine), from the manifest's version_name, else its version, and none
-// outside the extension; Settings reached before setup and after it, the line last, on its own with
-// its Copy button. Nothing here renders preact: the hooks are a first render's, without its effects,
-// so the components are called as functions and their trees walked.
+// outside the extension; on the play page, the play server's build; Settings reached before setup
+// and after it, the line last, on its own with its Copy button. Nothing here renders preact: the
+// hooks are a first render's, without its effects, so the components are called as functions and
+// their trees walked.
 
 import { readFileSync } from 'node:fs'
 import type { VNode } from 'preact'
@@ -11,6 +12,7 @@ import { page } from '../src/app'
 import { buildEnv, buildLine, feedbackDetails } from '../src/feedback'
 import { enabledChains } from '../src/lib/chains'
 import type { AdminDeviceRecord } from '../src/lib/db'
+import { installPanel } from '../src/play/chrome'
 import { ExtensionVersion, Settings } from '../src/screens/settings'
 import { CopyButton, Screen } from '../src/ui'
 
@@ -95,6 +97,26 @@ describe('from the installed package', () => {
     vi.stubGlobal('location', { protocol: 'https:', host: 'app.example', hash: '#/settings' })
     vi.stubGlobal('chrome', { runtime: { getManifest: () => ({ version: '9.9.9', version_name: '9.9.9 (not ours)' }) } })
     expect(buildEnv().version).toBeUndefined()
+    expect(buildLine(buildEnv())).toBe(`Winterlock web app, testnet build (${names()})`)
+  })
+})
+
+describe('on the play page', () => {
+  /** The play page's stand-in `chrome` (src/play/chrome.ts) with the play server's `build`, in a page
+   * the app takes for the panel, as the play server's inExtension does (vite.play.config.ts). */
+  function onPlay(build: Parameters<typeof installPanel>[0]) {
+    for (const g of ['chrome', 'browser', '__WINTERLOCK_PLAY_PANEL__']) vi.stubGlobal(g, undefined)
+    vi.stubGlobal('location', { protocol: 'chrome-extension:', host: '127.0.0.1:5191', href: 'http://127.0.0.1:5191/?state=home', hash: '#/settings' })
+    installPanel(build)
+  }
+
+  it('the app’s version, then the branch and short commit the play server started from', () => {
+    onPlay({ version: '0.4.0', branch: 'play-tip', commit: '1a2b3c4' })
+    expect(buildLine(buildEnv())).toBe(`Winterlock 0.4.0 (play-tip 1a2b3c4), testnet build (${names()})`)
+  })
+
+  it('a server that tells no build gives no manifest: the web app’s line', () => {
+    onPlay(null)
     expect(buildLine(buildEnv())).toBe(`Winterlock web app, testnet build (${names()})`)
   })
 })

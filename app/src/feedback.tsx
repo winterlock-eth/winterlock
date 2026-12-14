@@ -79,7 +79,8 @@ export function feedbackDetails(env: FeedbackEnv): string {
 export const feedbackUrl = (details: string) => `${FORM}&version=${encodeURIComponent(details)}`
 
 /** This build's: the version and build (version_name) from the extension's manifest, else its
- * version alone; none outside the extension. */
+ * version alone; none outside the extension. On the play page, the stand-in's manifest names the
+ * play server's version, branch and commit (src/play/chrome.ts). */
 export function buildEnv(): BuildEnv {
   const manifest = ext()?.runtime?.getManifest?.()
   return { version: manifest?.version_name ?? manifest?.version, networks: enabledChains() }
