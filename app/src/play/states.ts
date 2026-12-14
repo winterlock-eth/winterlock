@@ -209,8 +209,10 @@ async function sendUsdt() {
 }
 
 /** A setup under way from the welcome's "Create a new wallet": the words are made at once. */
-async function newWords(db: IDBDatabase) {
+async function newWords(db: IDBDatabase, w: World) {
   await password(db)
+  // the networks' stand-in endpoints, so pairing after the word check reaches no public RPC
+  await settings(db, w)
   await putSetting(db, 'adminSetup', { adminDevice: 'browser', intent: 'create' })
 }
 
