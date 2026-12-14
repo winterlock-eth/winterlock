@@ -428,6 +428,9 @@ export function SigningNote(props: { solo: boolean }) {
 
 /** The queues that didn't answer, and what the list then is. `shared`: a Safe with more than one
  * owner, whose co-signers may read Safe's service. */
+/** An error's words as a sentence: with its closing full stop, as the text after it starts anew. */
+const sentence = (words: string) => (/[.!?…]$/.test(words.trim()) ? words.trim() : `${words.trim()}.`)
+
 export function QueuesAway(props: { away: Away[]; shared: boolean }) {
   const relayer = props.away.find((a) => a.source === 'relayer')
   const service = props.away.find((a) => a.source === 'service')
@@ -435,7 +438,7 @@ export function QueuesAway(props: { away: Away[]; shared: boolean }) {
     <>
       {relayer && (
         <p class="t-small error" data-testid="queue-away" data-source="relayer">
-          {relayer.error} This list comes from Safe’s service. Signing can resume when the relayer’s queue responds. Winterlock records each signature there first.
+          {sentence(relayer.error)} This list comes from Safe’s service. Signing can resume when the relayer’s queue responds. Winterlock records each signature there first.
         </p>
       )}
       {service && props.shared && (

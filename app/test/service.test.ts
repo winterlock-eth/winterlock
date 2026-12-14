@@ -170,7 +170,8 @@ describe('a transaction’s screen, with a queue that never answers (#204)', () 
     fire([...stuck.relayer!.signals, ...stuck.service!.signals])
     const e = await p.catch((x) => x)
     expect(e).toBeInstanceOf(ServiceError)
-    expect(e.message).toBe(`${RELAYER_LATE} ${SERVICE_LATE}`)
+    // each error a sentence of its own, so the two read apart
+    expect(e.message).toBe(`${RELAYER_LATE}. ${SERVICE_LATE}.`)
   })
 })
 
