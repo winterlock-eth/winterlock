@@ -34,7 +34,7 @@ import {
 } from '../lib/vault'
 import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, Term, TurningMark, go, useAction } from '../ui'
 import { COMPANION, passwordSteps } from './setup'
-import { passwordBack, passwordFirst } from './intro'
+import { flatRoute, localOnboarding, passwordBack, passwordFirst, useLocalWallet } from './intro'
 import { Feedback } from '../feedback'
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -253,6 +253,7 @@ export function Forgotten(props: { later?: boolean; companion?: boolean } = {}) 
  * repeat it. `path`: where the setup opens, which gives the setup's step bar its steps and Back its
  * screen: the intro the path came from, or the welcome. */
 export function CreatePassword(props: { migrate: boolean; path?: string }) {
+  const flat = flatRoute(props.path)
   const companion = __COMPANION_PHONE__ && props.path === `/setup/device/${COMPANION}`
   const db = useApp().env.db
   const [a, setA] = useState('')
@@ -317,11 +318,11 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
           <span class="disclosure__link">{TEXTS.createMore}</span>
         </summary>
         <div class="disclosure__body">
-          {!props.migrate && !companion && <p class="t-small">{TEXTS.createKeys}</p>}
+          {!props.migrate && !companion && !flat && <p class="t-small">{TEXTS.createKeys}</p>}
           <p class="t-small">{companion ? TEXTS.createCopyCompanion : TEXTS.createCopy}</p>
           <p class="t-muted t-small">{TEXTS.createWhen}</p>
           <div class="spaced" data-testid="password-forget-note">
-            <Forgotten later={!props.migrate} companion={companion} />
+            {flat ? <p>This local test wallet has no backup. Losing the password loses its keys.</p> : <Forgotten later={!props.migrate} companion={companion} />}
           </div>
         </div>
       </details>
@@ -338,6 +339,9 @@ export function Unlock() {
   const act = useAction()
   const waiting = useWaiting()
   const by = lockedBy(db)
+  const local = useLocalWallet(db)
+  const checkingLocal = import.meta.env.DEV && localOnboarding() && (local === 'pending' || local === 'error')
+  const hasLocal = import.meta.env.DEV && localOnboarding() && local === 'open'
   async function submit(e: Event) {
     e.preventDefault()
     if (await act.run(async (step) => (step('Unlocking'), await unlock(db, pw), true))) setPw('')
@@ -351,6 +355,7 @@ export function Unlock() {
     await act.run(async () => {
       if (was) await noteAgain(db, was.owner, was.slot)
       await deleteEverything(db)
+      if (hasLocal && !was) return go('/')
       go(was ? `/keys-deleted/${was.txDevice === 'phone' ? COMPANION : was.adminDevice}/${was.slot}/${was.owner}` : '/keys-deleted')
     })
   }
@@ -385,8 +390,15 @@ export function Unlock() {
             <span class="disclosure__link">Forgot your password?</span>
           </summary>
           <div class="disclosure__body">
-            <Forgotten />
-            <HoldButton label={app.adminDevice?.txDevice === 'phone' ? 'Hold to delete the local pairing and settings' : 'Hold to delete Winterlock’s keys and settings here'} tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
+            {checkingLocal ? (
+              <p>{local === 'error' ? 'Couldn’t read this browser’s wallet. Reload to try again.' : 'Checking this browser…'}</p>
+            ) : (
+              <>
+                {hasLocal && <p data-testid="forgot-local">This local test wallet has no backup. Deleting its keys permanently removes your access.</p>}
+                {(!hasLocal || app.adminDevice) && <Forgotten />}
+              </>
+            )}
+            <HoldButton label={app.adminDevice?.txDevice === 'phone' ? 'Hold to delete the local pairing and settings' : 'Hold to delete Winterlock’s keys and settings here'} tone="danger" testid="forget-all" disabled={act.busy || checkingLocal} onDone={startAgain} />
           </div>
         </details>
         <Feedback />

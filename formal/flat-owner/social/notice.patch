@@ -1,0 +1,132 @@
+--- FlatOwner.sol
++++ FlatOwner.sol
+@@ -62,7 +62,10 @@
+         RetireGroup,
+         Release,
+         Accept,
+-        Approve
++        Approve,
++        Protect,
++        RequestRemoval,
++        Remove
+     }
+     uint64 public era;
+     bytes32 public planHash;
+@@ -72,6 +75,77 @@
+     mapping(bytes32 => uint64) private admitted;
+     mapping(bytes32 => bool) public retired;
+
++    // One optional protected route. A nonzero destination identifies an armed route.
++    uint128 public guardian;
++    uint64 public removableAt;
++    bytes32 public destination;
++    uint64 public constant NOTICE = 7 days;
++    uint64 public constant WINDOW = 1 days;
++    error Protected();
++    event Protection(uint128 indexed row, bytes32 indexed stamp, bytes32 destination, uint64 removableAt);
++
++    function protectDigest(uint128 signer, uint128 row, bytes32 profile) public view returns (bytes32) {
++        return _statement(Op.Protect, signer, keccak256(abi.encode(row, rowAt(row).stamp, profile)));
++    }
++
++    function protect(uint128 signer, uint128 row, bytes32 profile, bytes calldata proof) external {
++        _manager(signer);
++        Key memory k = rowAt(row).key;
++        if (
++            era == type(uint64).max || destination != 0 || profile == 0 || k.rights != RECOVER || !active(k.profile)
++                || profile == k.profile || !active(profile) || profiles[profile].oneTime
++                || groups[era][uint64(row >> 64)].writes != 1
++        ) revert Protected();
++        _verify(rowAt(signer).key, protectDigest(signer, row, profile), 0, proof);
++        guardian = row;
++        destination = profile;
++        emit Protection(row, rows[row].stamp, profile, 0);
++    }
++
++    function _request() private view returns (bool) {
++        return removableAt == 0 || block.timestamp >= uint256(removableAt) + WINDOW;
++    }
++
++    function removalDigest(uint128 signer) public view returns (bytes32) {
++        return _statement(
++            _request() ? Op.RequestRemoval : Op.Remove,
++            signer,
++            keccak256(abi.encode(guardian, rows[guardian].stamp, destination, removableAt))
++        );
++    }
++
++    // A first manager authorization starts notice. A second authorization
++    // names its exact deadline. Recovery stays live until removal commits.
++    function removeProtection(uint128 signer, bytes calldata proof) external {
++        if (destination == 0) revert Protected();
++        _manager(signer);
++        _verify(rowAt(signer).key, removalDigest(signer), 0, proof);
++        if (_request()) {
++            require(block.timestamp <= type(uint64).max - NOTICE);
++            removableAt = uint64(block.timestamp) + NOTICE;
++            emit Protection(guardian, rows[guardian].stamp, destination, removableAt);
++        } else {
++            if (block.timestamp < removableAt) revert Protected();
++            Key memory blank;
++            _advance(guardian, blank);
++            delete rows[guardian];
++            emit Written(guardian, 0, blank);
++            _clearProtection();
++        }
++    }
++
++    function _clearProtection() private {
++        if (destination == 0) return;
++        emit Protection(guardian, 0, 0, 0);
++        delete guardian;
++        delete destination;
++        delete removableAt;
++    }
++
++    function _mutableGroup(uint64 group) private view {
++        if (destination != 0 && group == guardian >> 64) revert Protected();
++    }
++
+     event Installed(
+         bytes32 indexed stamp, bytes32 indexed prior, bytes32 context, bytes32 authority, bytes32 acceptance
+     );
+@@ -145,6 +219,7 @@
+             profiles[id] = p;
+             admitted[id] = era;
+         } else {
++            if (destination != 0 && (id == destination || id == rows[guardian].key.profile)) revert Protected();
+             retired[id] = true;
+         }
+         _manager(survivor);
+@@ -194,6 +269,7 @@
+         uint128 survivor
+     ) external {
+         Row memory issuer = rowAt(signer);
++        _mutableGroup(uint64(target >> 64));
+         bool empty = rowAt(target).stamp == 0;
+         _allowed(signer, target, issuer.key, next, empty);
+         _verify(issuer.key, editDigest(signer, target, next, false), 0, proof);
+@@ -225,6 +301,7 @@
+
+     function retireGroup(uint128 signer, uint64 group, bytes calldata proof, uint128 survivor) external {
+         _manager(signer);
++        _mutableGroup(group);
+         if (signer >> 64 == group) revert Forbidden();
+         _verify(rowAt(signer).key, retireDigest(signer, group), 0, proof);
+         Head storage h = groups[era][group];
+@@ -244,6 +321,7 @@
+
+     function reset(uint128 signer, Plan calldata next, bytes calldata release, bytes calldata acceptance) external {
+         Row memory issuer = rowAt(signer);
++        if (destination != 0 && (signer != guardian || next.profile != destination)) revert Protected();
+         if (issuer.key.rights != RECOVER) _manager(signer);
+         if (
+             next.era <= era || next.material == 0 || profiles[next.profile].oneTime
+@@ -251,6 +329,7 @@
+         ) revert InvalidKey();
+         _verify(issuer.key, resetDigest(signer, next, false), 0, release);
+         _verify(_root(next), resetDigest(signer, next, true), 0, acceptance);
++        _clearProtection();
+         _begin(
+             next,
+             issuer.stamp,

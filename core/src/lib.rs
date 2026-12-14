@@ -18,6 +18,7 @@
 //! - [`stateless`]: the two stateless key types behind one interface
 //! - [`admin`]: AdminOwner's admin key: the digests it signs, the owner's address, and the payloads
 //!   between an online device and the offline admin device
+//! - [`flat_owner`]: v1 signing contexts, management proofs, Safe approval envelopes and D6 reservations
 //! - [`admin_owner`]: AdminOwner's device side: what a slot's key and its trees sign, the Safe
 //!   signatures, the calls that change an owner, and its storage words
 //! - [`safe`]: the SafeTx and SafeMessage hashes, from fields
@@ -37,6 +38,7 @@ pub mod abi;
 pub mod admin;
 pub mod admin_owner;
 pub mod derive;
+pub mod flat_owner;
 #[cfg(feature = "hbkd")]
 pub mod hbkd;
 pub mod hex;
