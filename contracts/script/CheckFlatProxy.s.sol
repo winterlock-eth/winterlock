@@ -30,7 +30,9 @@ contract CheckFlatProxy {
             bytes32 memberHash,
             bytes memory implementationRuntime,
             bytes memory adapterRuntime,
-            bytes memory verifierRuntime
+            bytes memory verifierRuntime,
+            bytes memory d6Runtime,
+            bytes memory wotsRuntime
         )
     {
         string memory manifest = VM.readFile("flat-owner.json");
@@ -64,6 +66,23 @@ contract CheckFlatProxy {
         runtime = example.code;
         memberHash = example.codehash;
         (adapterRuntime, verifierRuntime) = checkedProfile(manifest);
+        (d6Runtime, wotsRuntime) = checkedTree(manifest);
+    }
+
+    function checkedTree(string memory manifest) private view returns (bytes memory, bytes memory) {
+        Profile memory p = Deployment.treeProfile();
+        require(VM.parseJsonBytes32(manifest, ".profiles.d6.id") == Profiles.id(p), "wrong tree profile");
+        require(
+            VM.parseJsonAddress(manifest, ".contracts.D6Profile.address") == p.adapter
+                && VM.parseJsonBytes32(manifest, ".contracts.D6Profile.runtimeKeccak256") == p.adapter.codehash,
+            "wrong D6 adapter"
+        );
+        require(
+            VM.parseJsonAddress(manifest, ".contracts.WotsVerifierD6.address") == p.dependency
+                && VM.parseJsonBytes32(manifest, ".contracts.WotsVerifierD6.runtimeKeccak256") == p.dependency.codehash,
+            "wrong D6 dependency"
+        );
+        return (p.adapter.code, p.dependency.code);
     }
 
     function checkedProfile(string memory manifest) private view returns (bytes memory, bytes memory) {

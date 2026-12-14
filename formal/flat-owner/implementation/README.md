@@ -4,7 +4,7 @@
 
 ## Run locally
 
-From the repository root, use the toolchains in the proof workflow. The first command builds the owner, joint call and leanSphincs-f proof dependencies. Skip it on subsequent runs with the same pins.
+From the repository root, use the toolchains in the proof workflow. The first command builds the owner, joint call, WOTS and leanSphincs-f proof dependencies. Skip it on subsequent runs with the same pins.
 
 ```sh
 ./check-proofs.py proofs bytes
@@ -12,9 +12,9 @@ python3 formal/flat-owner/check-storage.py
 python3 formal/flat-owner/check-proxy.py --implementation
 ```
 
-[CheckFlatProxy](../../../contracts/script/CheckFlatProxy.s.sol) deploys the local fixture. [check-proxy.py](../check-proxy.py) compares the implementation's deployed code with the Forge artifact and checks the candidate manifest. [verify.py](verify.py) pins SHA-256 of all 14,407 runtime bytes to `a8b82e83e6ac3a7c63e22bc7ecee8b65996d6271fcedb12e8e98eae9e3e28af1`. The same script pins the 480-byte leanSphincs-f adapter to SHA-256 `1721a744a77a98f6f2574114797c00424bcb9be51bf54dd545d6029cede5f61f`. The deployment check also compares the dependency with the [proved verifier bytes](../../lsf/LeanSphincsFVerifier.runtime.hex). A changed runtime requires review of the target and a new proof run.
+[CheckFlatProxy](../../../contracts/script/CheckFlatProxy.s.sol) deploys the local fixture. [check-proxy.py](../check-proxy.py) compares the implementation's deployed code with the Forge artifact and checks the candidate manifest. [verify.py](verify.py) pins SHA-256 of all 14,407 runtime bytes to `a8b82e83e6ac3a7c63e22bc7ecee8b65996d6271fcedb12e8e98eae9e3e28af1`. The same script pins the 480-byte leanSphincs-f adapter to SHA-256 `1721a744a77a98f6f2574114797c00424bcb9be51bf54dd545d6029cede5f61f`. The deployment check also compares the dependency with the [proved verifier bytes](../../lsf/LeanSphincsFVerifier.runtime.hex). The 1,251-byte D6 adapter is pinned to SHA-256 `25e72eba69ce4215e9fd37779a6bb7626ab29d2ee2df7452ec86fbe3c61303a2` and its deployment is checked together with the [WOTS verifier](../../wots/test/WotsVerifierD6.runtime.hex). A changed runtime requires review of the target and a new proof run.
 
-The pinned Blanc generator produces separate owner and adapter certificates in a temporary directory. Lean checks the owner certificate in three parts, with at most two parts in parallel. The script compares both images exported from Lean byte for byte with the deployment and the selector list with the compiler's method identifiers. It rejects any reported theorem dependency outside `propext`, `Classical.choice` and `Quot.sound`.
+The pinned Blanc generator produces separate owner and adapter certificates in a temporary directory. Lean checks the owner certificate in three parts, with at most two parts in parallel. The script compares the images exported from Lean byte for byte with the deployment and the selector list with the compiler's method identifiers. It rejects any reported theorem dependency outside `propext`, `Classical.choice` and `Quot.sound`.
 
 ## What the proof establishes
 
@@ -28,10 +28,12 @@ The pinned Blanc generator produces separate owner and adapter certificates in a
 * [Configuration](configure/README.md) proves the profile ID, signed order, code checks, both storage branches, and live manager checks before and after the change. The proxy result reaches an Agile catalog step under the stated representation and environment premises.
 * [Reset](reset/README.md) binds both signatures to the same plan under separate roles. It proves the first group update, registration stamp and final manager check, then relates the resulting storage to a fresh book under explicit layout and history premises.
 * [Safe signatures](signature/README.md) connects both selectors to counted approvals under storage, profile and verifier premises. Lean derives the Safe hash, transaction nonce response, permissions, WOTS index, exact adapter input and magic return through the member proxy. It also proves when two tree calls select the same index.
+* [D6 transaction verification](d6/README.md) connects a counted approval to the reference WOTS root at the nonce-selected leaf. It requires the exact adapter and verifier code at ordinary addresses.
+* [Digest binding](refinement/AllEncoding.lean) shows that distinct signed fields with the same digest imply a Keccak collision. Different roles imply a collision in the outer statement.
 * [Reusable verification](retire/README.md#what-the-reusable-verifier-proves) follows the adapter into the exact leanSphincs-f verifier and derives reference acceptance for retirement, configuration, edit grants, reusable possession, both reset roles and Safe approvals under the respective key, code and dispatch premises.
 
 The EVM model, Lean kernel and imported definitions underlie these results. The local deployment link also relies on Forge, the compiler, Lean evaluation and Python comparisons. It queries no live chain.
 
 ## Next proof step
 
-Connect [reference journal replay](edit/README.md#authenticated-openings) to the actual emitted log contents. Carry generation bounds and registered profile identity through a reachable history. Establish sufficient deployment conditions for the constructor. Discharge the [remaining retirement obligations](retire/README.md#connecting-the-checks-to-the-model), including the deployment and model interpretation of approved profiles. The consumer evidence parser and guard still need semantic proofs. Discharge the WOTS verifier premise.
+Connect [reference journal replay](edit/README.md#authenticated-openings) to the actual emitted log contents. Carry generation bounds and registered profile identity through a reachable history. Establish sufficient deployment conditions for the constructor. Discharge the [remaining retirement obligations](retire/README.md#connecting-the-checks-to-the-model), including the deployment and model interpretation of approved profiles. The consumer evidence parser and guard still need semantic proofs.

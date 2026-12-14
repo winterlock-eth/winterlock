@@ -18,6 +18,10 @@
 
 [All.initial and All.advance](AllInvariant.lean) connect the raw bootstrap postcondition to the represented model state and carry the representation, model reachability and live-key height bound across a successful call. The same owner, chain and read set must be used to pass this result to another call. Each call still needs the applicable local conditions.
 
+## Digest binding across roles
+
+[Encoding.digest_collision](AllEncoding.lean) compares the actual compiled digests for configuration, grant, possession, group retirement, reset release, reset acceptance and approval. If different signed field tuples give the same digest, two different byte strings have equal Keccak hashes at the statement, domain or body. For different roles, `Encoding.cross_role` locates that collision in the outer statement. The proof derives field widths and makes no assumption of collision resistance. It treats the signed profile ID, plan, stamp, head and Safe digest as commitments. Their openings require separate arguments.
+
 ## Scope compared with AdminOwner
 
 The [older theorem](../../../owner-evm/OwnerEvm/Main.lean) reads a small fixed model state directly from storage. FlatSafeOwner also stores commitments to registration and group histories. The new theorem takes a model history, a codec for those commitments and a relation on the rows and schemes being observed. The caller must cover the relevant lookups. The conclusion preserves that set, without promising coverage of an arbitrary new observation.

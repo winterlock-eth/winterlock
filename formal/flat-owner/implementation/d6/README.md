@@ -1,0 +1,18 @@
+# A counted D6 transaction
+
+[Sign.counted_d6](D6Counted.lean) connects a successful call to either signature method to one live credential, a counted Safe transaction and a WOTS reference root. It derives the magic return word, storage preservation, the nonce observation, and the same approval digest in the model and the executing owner.
+
+The verifier uses leaf `2 * (nonce - start) + kind`. The two transaction kinds select separate leaves. The accepted nonce lies in the stored window. A message cannot satisfy these conditions. The [live-row invariant](../refinement/AllHeight.lean) supplies the upper bound of 64 on the stored height. The adapter supplies the positive lower bound.
+
+## How the bytes are checked
+
+1. [Dispatch](D6Dispatch.lean) and [input decoding](D6Input.lean) start with a fresh adapter execution that returned the true word. [Bounds](D6Bounds.lean) derives a zero parameter word, a height from 1 to 64, an index below `2^height` and a proof length of `1240 + 24 * height` bytes.
+2. The first 64 bytes encode the root and public seed. [The root check](D6Root.lean) requires a nonzero root with zero low 64 bits. [The commitment](D6Commit.lean) and [equality check](D6Bind.lean) bind the stored material to Keccak of the compiled domain word, root and 128-bit seed, each encoded in 32 bytes.
+3. [Encoding](D6Encode.lean) and [forwarding](D6Forward.lean) follow the nested static call. The dependency receives parameter word `0x1af00000418`, seed, index, digest and the remaining proof. ABI padding lies outside the proof. [The verifier](D6Verifier.lean) returns exactly one word equal to [the reference computation](../../../wots/Wots/Spec.lean). A bad digit sum produces zero, which cannot match the accepted root.
+4. [The complete adapter proof](D6Adapter.lean) combines the two pinned executions. [The owner proof](SignD6.lean) derives the transaction lane, nonce and index. These statements do not need a model verifier. [Sign.sound_d6](D6Model.lean) supplies the verifier implication for the generic approval bridge when the model uses that reference computation.
+
+## Assumptions and limits
+
+The bytecode implication needs the exact D6Profile and WotsVerifierD6 images at ordinary addresses in the world that answered the call. A hash comparison alone does not supply these premises. The [deployment check](../../check-proxy.py) compares both local deployments to their proof inputs. The counted approval additionally needs the selected row and profile represented in storage, the slot and chain codecs, the live height invariant and the profile interpretation in [TreeProfile](D6Counted.lean).
+
+A verifier can check the selected leaf but cannot see a second signature that was never submitted. This proof assumes no single-use guarantee and establishes none. The [device argument](../../SAFE.md) covers the separate signing and recovery assumptions.

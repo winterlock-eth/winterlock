@@ -1,4 +1,4 @@
-"""Generate Blanc certificates for the deployed owner and leanSphincs-f adapter.
+"""Generate Blanc certificates for the deployed owner and its leanSphincs-f and D6 adapters.
 
 The untrusted producer is pinned by owner-evm. Rebuild all of its output
 in a fresh directory, with no imported FlatV artifacts from previous runs.
@@ -115,12 +115,13 @@ RESET_RESULTS = [
 ]
 REFINEMENT = (
     "AllCases", "AllRetire", "AllHeight", "AllResult", "AllMain", "AllMember",
-    "AllInvariant", "AllReport",
+    "AllInvariant", "AllEncoding", "AllReport",
 )
 REFINEMENT_RESULTS = [
     "All.cases_of_run", "All.retire_step", "All.Bounded.initial", "All.Bounded.configure",
     "All.Bounded.edit", "All.Bounded.reset", "All.Bounded.retire", "All.Bounded.voter",
     "All.refines", "All.member_refines", "All.initial", "All.invariant", "All.advance",
+    "Encoding.compiled_eq", "Encoding.fits", "Encoding.digest_collision", "Encoding.cross_role",
 ]
 CREATION = (
     "InitDeposit", "InitStorage", "InitCalls", "InitDecode", "InitArgs", "InitFront",
@@ -153,24 +154,42 @@ MUTATORS = (
 )
 
 
-def generate_adapter(adapter, work):
-    if hashlib.sha256(adapter).hexdigest() != ADAPTER_SHA256:
-        raise SystemExit("LeanSphincsProfile changed. Review the adapter proof before changing its pin.")
+D6_SHA256 = "25e72eba69ce4215e9fd37779a6bb7626ab29d2ee2df7452ec86fbe3c61303a2"
+D6 = (
+    "D6Lift", "D6Input", "D6Verifier", "D6Decode", "D6Call", "D6Commit", "D6Encode",
+    "D6Bounds", "D6Slice", "D6Reference", "D6Gate", "D6Read", "D6Dispatch",
+    "D6Forward", "D6Root", "D6Bind", "D6Adapter", "SignD6", "D6Model", "D6Counted", "D6Report",
+)
+D6_RESULTS = [
+    "D6Profile." + name for name in (
+        "cert_check", "lifted", "canonical", "Canonical.split", "decoded", "yes", "dispatch",
+        "bounds", "sliced", "decodeKey", "readKey", "rootChecked", "commit", "bind", "encode",
+        "called", "forward", "verifier_of_answer", "verify_root", "accepted",
+    )
+] + [
+    "FlatSafeOwner.adapter_d6_verify", "FlatSafeOwner.Sign.signed_d6", "FlatSafeOwner.Sign.signed_d6_pinned",
+    "FlatSafeOwner.D6Valid.verify", "FlatSafeOwner.Sign.sound_d6", "FlatSafeOwner.Sign.counted_d6",
+]
+
+
+def generate_adapter(adapter, work, name="Adapter", namespace=ADAPTER_NAMESPACE, sha256=ADAPTER_SHA256):
+    if hashlib.sha256(adapter).hexdigest() != sha256:
+        raise SystemExit(f"{namespace} changed. Review the adapter proof before changing its pin.")
     src = work / "FlatV"
-    target = work / "adapter"
+    target = work / name.lower()
     target.mkdir()
     image = target / "runtime.hex"
     image.write_text(adapter.hex() + "\n")
-    check = src / "AdapterCheck.lean"
+    check = src / f"{name}Check.lean"
     subprocess.run([
         sys.executable, "-I", "-B", BLANC / "scripts/lift/lift.py", "--blanc-root", BLANC,
-        "--hex", image, "--sha256", ADAPTER_SHA256, "--namespace", ADAPTER_NAMESPACE,
-        "--cert-out", src / "AdapterCert.lean", "--check-out", check, "--report-dir", target,
+        "--hex", image, "--sha256", sha256, "--namespace", namespace,
+        "--cert-out", src / f"{name}Cert.lean", "--check-out", check, "--report-dir", target,
     ], cwd=target, check=True)
-    check.write_text(check.read_text().replace(f"import {ADAPTER_NAMESPACE}.Cert", "import FlatV.AdapterCert"))
+    check.write_text(check.read_text().replace(f"import {namespace}.Cert", f"import FlatV.{name}Cert"))
 
 
-def generate(runtime, adapter, work):
+def generate(runtime, adapter, work, d6):
     if hashlib.sha256(runtime).hexdigest() != SHA256:
         raise SystemExit("FlatSafeOwner runtime changed. Review the proof target before changing its pin.")
     src = work / "FlatV"
@@ -196,17 +215,18 @@ def generate(runtime, adapter, work):
     for folder, modules in (("operations", OPERATIONS), ("edit", EDIT),
                             ("signature", SIGNATURE), ("configure", CONFIGURE),
                             ("reset", RESET), ("refinement", REFINEMENT),
-                            ("creation", CREATION)):
+                            ("creation", CREATION), ("d6", D6)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
+    generate_adapter(d6, work, "D6", "Blanc.Lift.D6Profile", D6_SHA256)
     for name in (*RETIRE, *PACKED, "AdapterLsf"):
         shutil.copyfile(HERE / "retire" / f"{name}.lean", src / f"{name}.lean")
     for name in ("Calls", "Execution", "Lift", "Dispatch"):
         shutil.copyfile(HERE / f"{name}.lean", src / f"{name}.lean")
 
 
-def check_files(work, runtime, adapter, methods, env, check_axioms, fixture):
+def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6):
     lean = shutil.which("lean") or Path.home() / ".elan/bin/lean"
 
     def compile_module(name, package="FlatV"):
@@ -240,6 +260,9 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture):
     verify_configure("".join(compile_module(name) for name in CONFIGURE), methods, check_axioms)
     verify_reset("".join(compile_module(name) for name in RESET), methods, check_axioms)
     verify_refinement("".join(compile_module(name) for name in REFINEMENT), check_axioms)
+    d6_output = "".join(compile_module(name) for name in ("D6Cert", "D6Check", *D6))
+    verify_d6(d6_output, check_axioms, (work / "d6.bin").read_bytes(), d6)
+    print(f"Checked {len(D6_RESULTS)} D6 proofs. All {len(d6)} adapter bytes match.")
     for name in member.MODULES:
         compile_module(name, "Local")
     verify_creation("".join(compile_module(name) for name in CREATION), check_axioms)
@@ -306,6 +329,14 @@ def verify_reset(output, methods, check_axioms):
         raise SystemExit("The proved reset selector differs from the compiled method.")
 
 
+def verify_d6(output, check_axioms, image, deployed):
+    extra = check_axioms(output, "Blanc.Lift", D6_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected D6 output: {extra[:3]}")
+    if image != deployed:
+        raise SystemExit("The proved D6 adapter differs from the deployed adapter.")
+
+
 def verify_creation(output, check_axioms):
     extra = check_axioms(output, "Blanc.Lift", CREATION_RESULTS)
     if extra:
@@ -331,17 +362,17 @@ def verify_dispatch(output, selectors, check_axioms):
         raise SystemExit("The proved selector list differs from the compiled interface.")
 
 
-def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material):
+def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material, d6):
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
     subprocess.run([lake, "build", "Flat.External.Update"], cwd=FLAT, check=True)
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"], cwd=OWNER, text=True).strip()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        generate(runtime, adapter, work)
+        generate(runtime, adapter, work, d6)
         member.generate(work, BLANC, creation, runtime, init_pin)
         member.fixture(work, init_pin, material)
         # check-proofs.py builds the verifier and the nested call semantics first.
-        projects = [FLAT, FLAT.parent / "joint", FLAT.parent / "lsf-evm"]
+        projects = [FLAT, FLAT.parent / "joint", FLAT.parent / "lsf-evm", FLAT.parent / "wots-evm"]
         paths = os.pathsep.join([tmp, *(str(p / ".lake/build/lib/lean") for p in projects), deps])
         env = dict(os.environ, LEAN_PATH=paths, ELAN_TOOLCHAIN=(OWNER / "lean-toolchain").read_text().strip())
-        check_files(work, runtime, adapter, methods, env, check_axioms, init_pin + material)
+        check_files(work, runtime, adapter, methods, env, check_axioms, init_pin + material, d6)

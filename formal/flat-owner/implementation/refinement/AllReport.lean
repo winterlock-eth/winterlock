@@ -1,4 +1,5 @@
 import FlatV.AllInvariant
+import FlatV.AllEncoding
 
 #print axioms Blanc.Lift.FlatSafeOwner.All.cases_of_run
 #print axioms Blanc.Lift.FlatSafeOwner.All.retire_step
@@ -13,3 +14,7 @@ import FlatV.AllInvariant
 #print axioms Blanc.Lift.FlatSafeOwner.All.initial
 #print axioms Blanc.Lift.FlatSafeOwner.All.invariant
 #print axioms Blanc.Lift.FlatSafeOwner.All.advance
+#print axioms Blanc.Lift.FlatSafeOwner.Encoding.compiled_eq
+#print axioms Blanc.Lift.FlatSafeOwner.Encoding.fits
+#print axioms Blanc.Lift.FlatSafeOwner.Encoding.digest_collision
+#print axioms Blanc.Lift.FlatSafeOwner.Encoding.cross_role

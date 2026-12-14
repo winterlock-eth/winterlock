@@ -70,6 +70,7 @@ def deployment():
         artifact = json.loads((work / "out/FlatSafeOwner.sol/FlatSafeOwner.json").read_text())
         member = json.loads((work / "out/FlatMember.sol/FlatMember.json").read_text())
         adapter = json.loads((work / "out/Profiles.sol/LeanSphincsProfile.json").read_text())
+        tree = json.loads((work / "out/Profiles.sol/D6Profile.json").read_text())
     require(result["success"], "Local FlatMember deployment failed")
     actual = {name: entry["value"] for name, entry in result["returns"].items()}
     require(actual["implementationRuntime"] == artifact["deployedBytecode"]["object"],
@@ -79,6 +80,11 @@ def deployment():
     reference = (HERE.parent / "lsf/LeanSphincsFVerifier.runtime.hex").read_text()
     require(bytes.fromhex(actual["verifierRuntime"][2:]) == bytes.fromhex(reference),
             "Deployed leanSphincs-f verifier differs from the proved runtime")
+    require(actual["d6Runtime"] == tree["deployedBytecode"]["object"],
+            "Deployed D6 adapter differs from the build artifact")
+    wots = (HERE.parent / "wots/test/WotsVerifierD6.runtime.hex").read_text()
+    require(bytes.fromhex(actual["wotsRuntime"][2:]) == bytes.fromhex(wots),
+            "Deployed WOTS verifier differs from the proved runtime")
     actual["memberCreation"] = member["bytecode"]["object"]
     actual["methods"] = artifact["methodIdentifiers"]
     return actual
@@ -137,7 +143,8 @@ def check(implementation=False):
         verify(bytes.fromhex(actual["implementationRuntime"][2:]), bytes.fromhex(actual["adapterRuntime"][2:]),
                actual["methods"], check_axioms, bytes.fromhex(actual["memberCreation"][2:]),
                bytes.fromhex(manifest["member"]["initCodePrefix"][2:]),
-               bytes.fromhex(manifest["member"]["example"]["material"][2:]))
+               bytes.fromhex(manifest["member"]["example"]["material"][2:]),
+               bytes.fromhex(actual["d6Runtime"][2:]))
 
 
 if __name__ == "__main__":
