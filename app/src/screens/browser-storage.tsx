@@ -61,17 +61,18 @@ export function BrowserStorage(props: { stored: boolean | undefined }) {
           <>{stored === false ? 'The browser hasn’t promised to keep Winterlock’s data.' : 'This browser doesn’t say whether it keeps Winterlock’s data.'} If it deletes the data, you lose your local pairing, address book and connected sites. Both signing keys stay on your phone.</>
         ) : stored === false ? TEXTS.notKept : TEXTS.unknown}
       </p>
+      {/* the browser's answer over the button that asks again, never under it */}
+      {answer && (
+        <p class={answer === 'yes' ? 'okline t-small' : 't-small'} data-testid="storage-answer" data-answer={answer}>
+          {TEXTS[answer]}
+        </p>
+      )}
       {stored !== true && (
         <div class="actions row">
           <button type="button" class="btn btn--secondary" data-testid="storage-ask" disabled={asking} onClick={ask}>
             {TEXTS.ask}
           </button>
         </div>
-      )}
-      {answer && (
-        <p class={answer === 'yes' ? 'okline t-small' : 't-small'} data-testid="storage-answer" data-answer={answer}>
-          {TEXTS[answer]}
-        </p>
       )}
     </Panel>
   )

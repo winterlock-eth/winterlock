@@ -53,6 +53,8 @@ for (const intent of ['create', 'wallet', 'safe']) {
       await useRelayer(p, base, relayer.url)
       await p.goto(`${base}/#/`)
       await tid(p, 'welcome-' + intent).click()
+      // "I have a wallet" and "I have a Safe" say what happens first; Next goes on to the password
+      if (intent !== 'create') await tid(p, 'intro-next').click()
       await expect(tid(p, 'admin-words')).toBeVisible({ timeout: 30_000 })
       const words = (await tid(p, 'admin-words').getAttribute('data-value'))!.split(' ')
       expect(words.length).toBe(12)

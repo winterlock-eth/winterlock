@@ -1,30 +1,13 @@
-// The Safe switcher's pieces: the blockie (the same picture as Etherscan's and Safe's app), the
-// chosen Safe (lib/current.ts) and a site moved to another Safe (lib/dapp-ext.ts).
+// The Safe switcher's pieces: the chosen Safe (lib/current.ts) and a site moved to another Safe
+// (lib/dapp-ext.ts). Its picture is the address picture (test/addr-pic.test.ts).
 
-import { readFileSync } from 'node:fs'
 import { getAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 import type { JoinedSafe } from '../src/lib/admin-join'
-import { blockie } from '../src/lib/blockie'
 import { chooseSafe, currentSafe, watchChosen } from '../src/lib/current'
 import { moveSite, sites } from '../src/lib/dapp-ext'
 import { putSetting } from '../src/lib/db'
 import { freshDb, randAddress } from './helpers'
-
-// the exposure check's vectors, made by running the original ethereum-blockies
-const { vectors } = JSON.parse(readFileSync(new URL('../../exposure/test/vectors/blockies.json', import.meta.url), 'utf8')) as {
-  vectors: { address: string; color: string; bgcolor: string; spotcolor: string; cells: string }[]
-}
-
-describe('blockie', () => {
-  it('draws what the original draws', () => {
-    expect(vectors.length).toBeGreaterThanOrEqual(10)
-    for (const v of vectors) {
-      const b = blockie(v.address)
-      expect({ color: b.color, bgcolor: b.bgcolor, spotcolor: b.spotcolor, cells: b.cells.join('') }).toEqual({ color: v.color, bgcolor: v.bgcolor, spotcolor: v.spotcolor, cells: v.cells })
-    }
-  })
-})
 
 describe('the chosen Safe', () => {
   const joined = (n: number): JoinedSafe[] => Array.from({ length: n }, (_, i) => ({ chain: 11155111, safe: randAddress(), at: i }))

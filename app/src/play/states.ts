@@ -7,7 +7,10 @@ import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'vie
 import { putSetting } from '../lib/db'
 import { lock } from '../lib/vault'
 import { siteAsks } from './chrome'
-import { BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, paired, password, safes, settings, site, waiting } from './world'
+import { addSafe } from '../lib/admin-join'
+import { hideSafe, renameSafe } from '../lib/account-menu'
+import { chooseSafe } from '../lib/current'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, waiting, walletCreated, walletHistory } from './world'
 
 export interface State {
   id: string
@@ -114,6 +117,32 @@ async function home(db: IDBDatabase, w: World) {
   await book(db)
 }
 
+/** Team Safes beside the sample's, for the switcher's list: no chain has them. */
+const MORE_SAFES = ['0x2c9b40d1e5a7f3b8c6d9e0f1a2b3c4d5e67f1d3a', '0x8e4f1c2b3a5d6e7f8091a2b3c4d5e6f708192a3b', '0x51d3a9e7c4b2f0e8d6c4a2b0f9e7d5c3b1a9f7e5'] as const
+
+/** The same, with five team Safes: the sample's chosen, the all-sign one named "Treasury", one
+ * hidden, so the switcher lists three, "Show all" and a hidden one under it. */
+async function manySafes(db: IDBDatabase, w: World) {
+  await home(db, w)
+  await addSafe(db, CHAIN, ALL_SIGN_SAFE)
+  for (const s of MORE_SAFES) await addSafe(db, CHAIN, s)
+  await renameSafe(db, CHAIN, ALL_SIGN_SAFE, 'Treasury')
+  await hideSafe(db, CHAIN, MORE_SAFES[2], true)
+}
+
+/** The same, the team Safe given a long name in the account menu, so the bar cuts it. */
+async function namedSafe(db: IDBDatabase, w: World) {
+  await home(db, w)
+  await renameSafe(db, CHAIN, SAFE, 'Family savings Safe for the house')
+}
+
+/** A team Safe before this browser joins it: paired, with no key tree for it here. */
+async function beforeJoin(db: IDBDatabase, w: World) {
+  await password(db)
+  await settings(db, w)
+  await paired(db, false)
+}
+
 /** The same, with the sample site connected to the team Safe. */
 async function withSite(db: IDBDatabase, w: World) {
   await home(db, w)
@@ -130,6 +159,29 @@ async function sendToBob() {
 async function wallet(db: IDBDatabase, w: World) {
   await home(db, w)
   await safes(db, WALLET)
+}
+
+/** Home priced as on mainnet (world.ts, pricedAsMainnet): the member's own Winterlock Wallet alone
+ * in the list, chosen, not created yet; it holds what the sample data gives it (0.3 ETH, 120 USDC
+ * and 0.05 WETH), or nothing (`empty`). */
+const pricedWallet = (empty: boolean) => async (db: IDBDatabase, w: World) => {
+  await password(db)
+  await settings(db, w)
+  await paired(db)
+  await addSafe(db, CHAIN, WALLET, true)
+  await chooseSafe(db, CHAIN, WALLET)
+  pricedAsMainnet()
+  if (empty) holds(w, WALLET, { eth: 0n, usdc: 0n, weth: 0n })
+}
+
+/** The same a week later: the wallet created and its first transfer sent, a week of Activity, and
+ * 0.42 ETH, 320 USDC, 0.05 WETH and 1,500 FROST, a token without a price. */
+async function pricedWeek(db: IDBDatabase, w: World) {
+  await pricedWallet(false)(db, w)
+  await walletCreated(db, w)
+  await walletHistory(db, w)
+  await book(db)
+  holds(w, WALLET, { eth: parseEther('0.42'), usdc: 320_000000n, frost: parseEther('1500') })
 }
 
 /** A setup under way from the welcome's "Create a new wallet": the words are made at once. */
@@ -188,6 +240,9 @@ const ask = (origin: string, method: string, params: unknown[] = []) => async ()
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome: three choices, nothing set up', route: '/' },
   { id: 'welcome-more', label: 'Welcome: More options open in place, the admin key’s three places and the phone alone (test)', route: '/', then: () => click('[data-testid="go-setup"]') },
+  { id: 'settings-first', label: 'Settings before setup, the welcome’s Settings link: the extension’s version last', route: '/settings' },
+  { id: 'intro-wallet', label: 'I have a wallet: the intro before the password, funds into the Winterlock Wallet', route: '/setup/start/wallet' },
+  { id: 'intro-safe', label: 'I have a Safe: the intro before the password, your signer joins the Safe', route: '/setup/start/safe' },
   { id: 'password', label: 'Setup, step 1: choose a password', route: '/setup/start/create' },
   { id: 'words', label: 'The 12 words, to write down', route: '/setup/key', seed: newWords },
   { id: 'words-check', label: 'The backup check: each word from four', route: '/setup/key', seed: newWords, then: () => click('[data-testid="admin-words-written"]') },
@@ -213,6 +268,7 @@ export const STATES: State[] = [
   },
   { id: 'slots', label: 'Your signer and its three slots', route: '/owner', seed: home },
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 waiting', route: '/', seed: home },
+  { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
   { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },
   { id: 'sign', label: 'Team signing: 0.25 ETH to bob.eth, Confirm pinned', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'send', label: 'Send: 0.001 ETH to Bob, filled in', route: `/safe/${CHAIN}/${SAFE}/send`, seed: home, then: sendToBob },
@@ -227,10 +283,29 @@ export const STATES: State[] = [
     },
   },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
+  { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
+  { id: 'bar-menu', label: 'The screen bar’s menu open on a team Safe’s home: This Safe (Signers and threshold, Details, Connected sites, Open in Safe’s app), then Settings, Lock now, Feedback', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
+  { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Your Winterlock signer and keys, Connected sites), then Settings, Lock now, Feedback', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
+  { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler, key tree', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
+  { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
+  { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
+  { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
+  { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity', route: '/', seed: pricedWeek },
   { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
   { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
+  {
+    id: 'activity',
+    label: 'Activity: the team Safe’s history, 0.5 ETH in, 200 USDC out, your signer added, a site’s call that failed',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: async (db, w) => {
+      await home(db, w)
+      history(w)
+    },
+  },
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
   { id: 'join-first', label: 'I have a Safe: the setup’s last step, join it', route: '/join/first', seed: home },
+  { id: 'safe-check', label: 'The Safe check: the team Safe named to join it, 2 of 3, not protected yet', route: `/join/${SAFE}/${CHAIN}`, seed: beforeJoin },
+  { id: 'safe-check-protected', label: 'I have a Safe: the check says a Winterlock signer must sign', route: `/join/${ALL_SIGN_SAFE}/${CHAIN}`, seed: beforeJoin },
   { id: 'join-wallet', label: 'Keys for your wallet: this browser joins the Winterlock Wallet', route: `/join/${WALLET}/${CHAIN}`, seed: wallet },
   { id: 'move-admin', label: 'Move your admin key: from the phone to new words', route: '/admin-key/move', seed: home },
   {
@@ -262,7 +337,7 @@ export const STATES: State[] = [
       await (globalThis as any).chrome.storage.session.remove(null)
     },
   },
-  { id: 'settings', label: 'Settings: networks, the relayer, outside services', route: '/settings', seed: home },
+  { id: 'settings', label: 'Settings, unlocked: networks, the relayer, outside services, the extension’s version last', route: '/settings', seed: home },
   { id: 'site-connect', label: 'A site asks to connect', route: '/', seed: home, then: ask(SITE, 'eth_requestAccounts') },
   { id: 'phishing', label: 'Phishing warning: a listed site', route: '/', seed: home, then: ask(LISTED, 'eth_requestAccounts') },
   {
@@ -334,7 +409,10 @@ export const SCREENS: [string, string][] = [
   ['The waiting transfer', `${safe}/tx/${WAITING_HASH}`],
   ['New transfer', `${safe}/send`],
   ['Receive', `${safe}/receive`],
+  ['Activity', `${safe}/activity`],
   ['Signers and threshold', `${safe}/owners`],
+  ['Details', `${safe}/details`],
+  ['Connected sites', `${safe}/sites`],
   ['Batch', `${safe}/batch`],
   ['Winterlock Wallet', `/safe/${CHAIN}/${WALLET}`],
   ['Join a Safe', '/join'],

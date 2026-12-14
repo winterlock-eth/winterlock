@@ -65,7 +65,7 @@ export function LastKeyGate(props: {
     <div class="actions" data-testid="last-key" data-nonce={props.nonce}>
       {!props.noted && <KeysNotice nonce={props.nonce} left={1} />}
       {backup && (
-        <label>
+        <label class="check">
           <input type="checkbox" data-testid="confirm-backup" checked={confirmed === review}
             onChange={(e) => setConfirmed(e.currentTarget.checked ? review : '')} />
           I have the device in slot {backup.slot} available and checked it has a key left to cancel at nonce {props.nonce}.

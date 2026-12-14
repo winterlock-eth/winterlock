@@ -23,7 +23,8 @@ rust:
 # the app's WebAssembly (core-wasm, the board's bindings, the admin tool) and what its tests read: the
 # crates' vectors, the Python reference (the local chain, vectors, contracts.json), Safe's release
 # build (contracts/setup.sh), the exposure check's vectors and the proved owner's bytes; the browser
-# specs also run the phone's stand-in (android/testtool's example, on android/rust)
+# specs also run the phone's stand-in (android/testtool's example, on android/rust); and the exposure
+# check's library, which the app imports (app/src/lib/safe-check.ts)
 app:
   - *ci
   - 'app/**'
@@ -44,6 +45,7 @@ app:
   - 'contracts/production.json'
   - 'contracts/lib/**'
   - '.gitmodules'
+  - 'exposure/src/lib/**'
   - 'exposure/test/vectors/**'
   - 'formal/owner-evm/AdminOwner.runtime.hex'
   - 'formal/lsf/LeanSphincsFVerifier.runtime.hex'

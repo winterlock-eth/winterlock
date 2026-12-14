@@ -4,7 +4,7 @@
 
 import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import { type Address, getAddress } from 'viem'
+import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { type ChainOffer, chainOffer } from '../lib/relayer'
 import { ctxFor } from '../lib/chain'
@@ -18,7 +18,9 @@ import { shortAddress } from '../lib/wallet-view'
 import { ApprovalLine, type Tokens } from './approvals'
 import { exactUnits } from '../lib/safe'
 import type { Held } from '../lib/held-tokens'
-import { AddrBlocks, Amount, Panel, ShortAddr, Term, summaryClass } from '../ui'
+import { type Quotes, changeText, dayChangeOf, emptyRows, feeUsdText, nativeUsdFor, usdOf, usdText } from '../lib/prices'
+import { AddrBlocks, AddrPic, Amount, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, posterFigureClass, summaryClass } from '../ui'
+import { amountAttrs, outUnits } from '../lib/amounts'
 import { callKey, undescribed } from '../lib/readable'
 import { isSoloSafe } from '../lib/solo'
 import { CallReading, type Reads } from './readable'
@@ -181,19 +183,28 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   if (d.kind === 'cancel') return <p>Cancel: an empty transaction that only uses up this nonce.</p>
   if (d.kind === 'eth')
     return (
-      <SendTo to={d.to} reads={props.reads} lead={props.lead}>
+      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={props.lead}>
         Send{' '}
-        <strong class="tx-summary__amount">
-          <Amount value={d.value} decimals={18} unit="ETH" round="up" />
-        </strong>{' '}
+        {props.lead ? (
+          <PosterAmount value={d.value} decimals={18} unit="ETH" />
+        ) : (
+          <strong class="tx-summary__amount">
+            <Amount value={d.value} decimals={18} unit="ETH" round="up" />
+          </strong>
+        )}{' '}
         to
       </SendTo>
     )
   if (d.kind === 'erc20') {
     const t = props.tokens[d.token.toLowerCase()]
     return (
-      <SendTo to={d.to} reads={props.reads} lead={props.lead}>
-        Send <strong class="tx-summary__amount">{t ? <Amount value={d.amount} decimals={t.decimals} unit={t.symbol} round="up" /> : `${d.amount} units of token ${d.token}`}</strong>
+      <SendTo to={d.to} reads={props.reads} lead={props.lead} poster={!!t && props.lead}>
+        Send{' '}
+        {t && props.lead ? (
+          <PosterAmount value={d.amount} decimals={t.decimals} unit={t.symbol} />
+        ) : (
+          <strong class="tx-summary__amount">{t ? <Amount value={d.amount} decimals={t.decimals} unit={t.symbol} round="up" /> : `${d.amount} units of token ${d.token}`}</strong>
+        )}
         {t && (
           <span class="t-muted t-small">
             {' '}
@@ -248,6 +259,18 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
     )
   if (d.kind === 'owners') {
     const ch = d.change
+    // a signer it adds, removes or swaps, its picture beside it; the member's own Winterlock signer
+    // with the cue, which the app knows from the start
+    const signer = (a: Address, testid: string) => {
+      const own = !!app.adminDevice && isAddressEqual(a, getAddress(app.adminDevice.owner))
+      return (
+        <div class="addr-pic-row">
+          <AddrPic address={a} hash={own} />
+          <OwnerAddress address={a} testid={testid} />
+          {own && <span class="sr-only">{HASH_WORDS}</span>}
+        </div>
+      )
+    }
     return (
       <div class={cls} data-testid="tx-summary" data-change={ch.kind}>
         <p>
@@ -260,13 +283,13 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
             </>
           )}
         </p>
-        {(ch.kind === 'add' || ch.kind === 'remove') && <OwnerAddress address={ch.owner} testid="change-owner" />}
+        {(ch.kind === 'add' || ch.kind === 'remove') && signer(ch.owner, 'change-owner')}
         {ch.kind === 'swap' && (
           <>
             <p class="t-small">Out:</p>
-            <OwnerAddress address={ch.oldOwner} testid="change-old-owner" />
+            {signer(ch.oldOwner, 'change-old-owner')}
             <p class="t-small">In:</p>
-            <OwnerAddress address={ch.newOwner} testid="change-owner" />
+            {signer(ch.newOwner, 'change-owner')}
           </>
         )}
       </div>
@@ -323,6 +346,19 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
         </>
       )}
     </div>
+  )
+}
+
+/** A single amount that leads a signing screen's summary, as the poster figure (design/components.css,
+ * "A transaction's summary", the poster amount): rounded up, as what leaves is, or `exact`, as
+ * typed on Send's review; every digit in the figure's ink, the unit after it at half its size;
+ * exact in its title and data-value, as Amount's. */
+export function PosterAmount(props: { value: bigint; decimals: number; unit: string; exact?: boolean }) {
+  const text = (props.exact ? exactUnits : outUnits)(props.value, props.decimals)
+  return (
+    <strong class={posterFigureClass(text)} {...amountAttrs(props.value, props.decimals, props.unit)}>
+      {text} <span class="poster__unit">{props.unit}</span>
+    </strong>
   )
 }
 
@@ -408,27 +444,32 @@ export function FieldsDiffer(props: { other?: Source[]; panel?: boolean }) {
 
 /** A transfer's line and its recipient: on a screen that signs (one that reads the calls, `reads`),
  * the recipient whole in blocks with its ENS name over it; in a list, cut short, its name before
- * it. `lead`: Describe's. */
-function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean }) {
+ * it. `lead`: Describe's. `poster`: its amount is the poster figure (PosterAmount), so its line puts
+ * each of its parts on a line of its own (.tx-summary__poster). */
+function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentChildren; lead?: boolean; poster?: boolean }) {
   const ens = props.reads?.ctx.names[props.to.toLowerCase()]
+  const line = props.poster ? 'tx-summary__poster' : undefined
   if (!props.reads)
     return (
       <div class={summaryClass(props.lead)} data-testid="tx-summary">
-        <p>
-          {props.children} {ens && <strong>{ens}</strong>} <ShortAddr value={props.to} />
+        <p class={line}>
+          {props.children} {ens && <strong>{ens}</strong>} <PicAddr value={props.to} />
         </p>
       </div>
     )
   return (
     <div class={summaryClass(props.lead)} data-testid="tx-summary">
-      <p>{props.children}</p>
-      <div data-testid="tx-to" data-address={props.to}>
-        {ens && (
-          <p class="named__name">
-            <Term tip={TEXTS.ens}>{ens}</Term>
-          </p>
-        )}
-        <AddrBlocks value={props.to} />
+      <p class={line}>{props.children}</p>
+      <div class="addr-pic-row" data-testid="tx-to" data-address={props.to}>
+        <AddrPic address={props.to} size={32} />
+        <div>
+          {ens && (
+            <p class="named__name">
+              <Term tip={TEXTS.ens}>{ens}</Term>
+            </p>
+          )}
+          <AddrBlocks value={props.to} />
+        </div>
       </div>
     </div>
   )
@@ -459,44 +500,117 @@ export function Holdings(props: { eth: bigint; usdc: bigint | null; held: Held[]
   )
 }
 
+/** A fee's value in dollars, on a line of its own under the fee in a review (design/components.css,
+ * 35, .fee-usd): `wei` of the chain's ETH at its price now (lib/prices.ts, nativeUsdFor), small and
+ * muted. Nothing where the chain has no prices (a test network), while the price service is off,
+ * or until the price is read. */
+export function FeeUsd(props: { chain: number; wei: bigint }) {
+  const { env } = useApp()
+  const [price, setPrice] = useState<number | null>(null)
+  useEffect(() => {
+    let live = true
+    setPrice(null)
+    nativeUsdFor(env.db, props.chain).then(
+      (p) => live && setPrice(p),
+      () => live && setPrice(null),
+    )
+    return () => {
+      live = false
+    }
+  }, [props.chain])
+  if (price === null) return null
+  const usd = feeUsdText(props.wei, price)
+  return (
+    <>
+      {' '}
+      <span class="fee-usd" data-testid="fee-usd" data-usd={usd}>
+        ${usd}
+      </span>
+    </>
+  )
+}
+
 /** What a Safe holds, a row for each asset as a wallet lists them (design/components.css, "Wallet
  * home"): ETH, the relayer's USDC where it holds some, then the other tokens it is known to hold,
  * each token with its contract's address cut short under its symbol, as a token's symbol is its
- * own to choose. No value: the app has no price source. */
-export function TokenList(props: { eth: bigint; usdc: bigint | null; usdcToken: Address | null; held: Held[] }) {
+ * own to choose. A wallet that holds nothing lists the tokens lib/prices.ts's emptyRows names at 0,
+ * so its home isn't empty, once its tokens have been `read`. With `quotes` (lib/prices.ts), a token with a price shows its value in
+ * dollars under its amount and its price's change over 24 hours under its symbol; one without
+ * shows its amount alone. The rows stand on the night with no rules between them (.token-list). */
+export function TokenList(props: { chain: number; eth: bigint; usdc: bigint | null; usdcToken: Address | null; held: Held[]; read: boolean; quotes?: Quotes | null }) {
+  const q = props.quotes ?? null
+  const empty = props.read && props.eth === 0n && !props.usdc && !props.held.length
+  // what a row shows of the token's price: its value now and its change
+  const priced = (token: Address | null, symbol: string, decimals: number, balance: bigint) =>
+    q ? { usd: usdOf(props.chain, { token, symbol, decimals, balance }, q), change: dayChangeOf(props.chain, token, q) } : {}
   return (
-    <ul class="list" aria-label="Tokens" data-testid="safe-balance" data-wei={props.eth.toString()} data-usdc={props.usdc?.toString()}>
-      <TokenRow symbol="ETH">
+    <ul class="list token-list" aria-label="Tokens" data-testid="safe-balance" data-wei={props.eth.toString()} data-usdc={props.usdc?.toString()}>
+      <TokenRow symbol="ETH" {...priced(null, 'ETH', 18, props.eth)}>
         <Amount value={props.eth} decimals={18} unit="ETH" round="down" testid="held-eth" />
       </TokenRow>
       {!!props.usdc && props.usdcToken && (
-        <TokenRow symbol="USDC" meta={<ShortAddr value={props.usdcToken} />}>
+        <TokenRow symbol="USDC" meta={<ShortAddr value={props.usdcToken} />} {...priced(props.usdcToken, 'USDC', 6, props.usdc)}>
           <Amount value={props.usdc} decimals={6} unit="USDC" round="down" testid="held-usdc" />
         </TokenRow>
       )}
       {props.held.map((h) => (
-        <TokenRow key={h.token} symbol={h.symbol} meta={<ShortAddr value={h.token} />} testid="held-token" token={h.token}>
+        <TokenRow key={h.token} symbol={h.symbol} meta={<ShortAddr value={h.token} />} testid="held-token" token={h.token} {...priced(h.token, h.symbol, h.decimals, h.balance)}>
           <Amount value={h.balance} decimals={h.decimals} unit={h.symbol} round="down" title={TEXTS.heldTitle(exactUnits(h.balance, h.decimals), h.symbol, h.token)} />
         </TokenRow>
       ))}
+      {empty &&
+        emptyRows(props.chain, props.usdcToken).map((t) => (
+          <TokenRow key={t.token} symbol={t.symbol} meta={<ShortAddr value={t.token} />} testid="token-zero" token={t.token} {...priced(t.token, t.symbol, t.decimals, 0n)}>
+            <Amount value={0n} decimals={t.decimals} unit={t.symbol} round="down" />
+          </TokenRow>
+        ))}
     </ul>
   )
 }
 
-/** A token's row: its letter on a disc filled with a stratum, its symbol, its amount. `meta`: where
- * a token's symbol comes from, its contract's address, in the symbol's tip; ETH has none. */
-function TokenRow(props: { symbol: string; meta?: ComponentChildren; children: ComponentChildren; testid?: string; token?: Address }) {
+/** A token's row: its letter on a ruled disc, so that Send stays the home's one bright thing, its
+ * symbol, its amount. `meta`: where a token's symbol comes from, its contract's address, in the
+ * symbol's tip; ETH has none. `usd`: its value in dollars, under its amount; `change`: its price's
+ * change over 24 hours, under its symbol; each left out where it has none. */
+function TokenRow(props: { symbol: string; meta?: ComponentChildren; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null }) {
   return (
     <li class="list-row token-row" data-testid={props.testid} data-token={props.token}>
-      <span class="token-row__mark token-row__mark--filled" aria-hidden="true">
+      <span class="token-row__mark" aria-hidden="true">
         {[...props.symbol][0] ?? '?'}
       </span>
       <span class="list-row__main">
         <span class="list-row__title">{props.meta ? <Term tip={<>The token at {props.meta}, by its own symbol.</>}>{props.symbol}</Term> : props.symbol}</span>
+        {props.change != null && <Change pct={props.change} class="list-row__meta" testid="token-change" />}
       </span>
       <span class="token-row__side">
         <span class="token-row__amount">{props.children}</span>
+        {props.usd != null && (
+          <span class="token-row__value" data-testid="token-value" data-usd={props.usd.toFixed(2)}>
+            ${usdText(props.usd)}
+          </span>
+        )}
       </span>
     </li>
+  )
+}
+
+/** A change over 24 hours in % (lib/prices.ts, changeText): "+1.24%", in the muted line it stands
+ * in (`class`, or its parent's), after a small mark up or down in its colour; none where it rounds
+ * to 0. `after`: the words after it. */
+export function Change(props: { pct: number; class?: string; testid: string; after?: string }) {
+  const c = changeText(props.pct)
+  return (
+    <span class={props.class} data-testid={props.testid} data-sign={c.sign ?? 'none'}>
+      {c.sign && (
+        <>
+          <svg width="0.5em" height="0.5em" viewBox="0 0 10 10" aria-hidden="true" focusable="false">
+            <path d={c.sign === 'up' ? 'M5 1 9.5 9h-9z' : 'M5 9 .5 1h9z'} fill="currentColor" />
+          </svg>
+          {'\u2009'}
+        </>
+      )}
+      {c.text}
+      {props.after}
+    </span>
   )
 }

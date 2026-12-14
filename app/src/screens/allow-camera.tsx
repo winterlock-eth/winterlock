@@ -19,16 +19,18 @@ export function AllowCamera() {
   }
   return (
     <main class="screen" data-testid="allow-camera">
-      <h1>Allow the camera</h1>
-      <p>The side panel reads the admin phone’s QR codes with the camera. The browser asks here whether the extension may use it; this window closes after.</p>
-      <button class="btn btn--primary" type="button" data-testid="allow-camera-button" onClick={allow}>
-        Allow the camera
-      </button>
-      {err && (
-        <p class="error" role="alert" data-testid="error">
-          {err}
-        </p>
-      )}
+      <div class="body">
+        <h1>Allow the camera</h1>
+        <p>The side panel reads your admin phone’s QR codes with the camera. The browser asks here whether Winterlock may use it, and this window then closes.</p>
+        <button class="btn btn--primary" type="button" data-testid="allow-camera-button" onClick={allow}>
+          Allow the camera
+        </button>
+        {err && (
+          <p class="error" role="alert" data-testid="error">
+            {err}
+          </p>
+        )}
+      </div>
     </main>
   )
 }

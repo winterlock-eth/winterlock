@@ -72,6 +72,9 @@ export default defineConfig(async ({ command, mode }) => {
     resolve: {
       // WalletKit's payments client (api.pay.walletconnect.com, with its own WebAssembly) stays out
       alias: { '@walletconnect/pay': fileURLToPath(new URL('src/lib/wc-pay-stub.ts', import.meta.url)) },
+      // the exposure check's library (../exposure/src/lib, lib/safe-check.ts) imports viem from
+      // outside this folder, which has no node_modules of its own: it gets the app's copy
+      dedupe: ['viem'],
     },
     worker: { format: 'es' as const },
     build: { target: 'es2022', sourcemap: true, assetsInlineLimit: 0 },

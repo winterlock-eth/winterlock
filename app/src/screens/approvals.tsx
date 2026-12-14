@@ -39,7 +39,7 @@ import { registry, registryName, registryOwner } from '../lib/erc7730'
 import { tokenInfo } from '../lib/flows'
 import { type RecipientCheck, addressBook, checkRecipient, howAlike } from '../lib/recipients'
 import { type Call, fmtOut, parseUnits } from '../lib/safe'
-import { ShortAddr, summaryClass } from '../ui'
+import { ShortAddr, Term, summaryClass } from '../ui'
 import { TEXTS as READABLE_TEXTS } from './readable'
 import { Compare } from './recipients'
 import { useListHits } from './warning-lists'
@@ -78,9 +78,12 @@ export const TEXTS = {
   /** an unlimited permit's one line before the buttons, in place of permitIs (data-testid="permit-no-change");
    * `who`: "site" or "dapp" */
   noChange: (who: string) => `The ${who} uses the signature with the amount it asked for, so the amount can’t be changed here. If you don’t want to allow an unlimited amount, reject it.`,
-  /** under "Change the amount" (data-testid="approval-edit-note", #92 point 4); `who`: "site" or "dapp" */
+  /** what a new amount does (data-testid="approval-edit-note", #92 point 4): the tip of editTerm
+   * beside "Change the amount", and the field's hint once it is open; `who`: "site" or "dapp" */
   editNote: (who: string) =>
     `A new amount replaces only the amount the ${who} asked for, here in this browser. With a lower amount the ${who}’s next step may fail, or it asks again. The relayer then quotes the transaction again before you sign.`,
+  /** the term beside "Change the amount" whose tip is editNote (#92 point 4): nothing under the button */
+  editTerm: 'What a new amount does',
   /** the button that puts the site's amount back, link-style (data-testid="approval-reset") */
   reset: 'Use the requested amount',
   /** an amount above the token's totalSupply() (#89; data-testid="approval-amount", "permit",
@@ -287,7 +290,8 @@ export function ApprovalLine(props: { approval: Approval; tokens: Tokens; wallet
       </>
     )
   // a decrease's amount in words too ("by an unlimited amount"), though it only lowers the allowance
-  const amount = <strong data-testid="approval-amount">{amountText(a.amount, a.token, props.tokens, a.kind === 'permit2' ? 'permit2' : 'token')}</strong>
+  // the amount is the lead summary's figure, in the display face (design/components.css, 35)
+  const amount = <strong class="tx-summary__amount" data-testid="approval-amount">{amountText(a.amount, a.token, props.tokens, a.kind === 'permit2' ? 'permit2' : 'token')}</strong>
   const by = approvalUnlimited(a, suppliesIn(props.tokens))
   const unlimited = by ? 'yes' : 'no'
   const who = <Who a={a.spender} s={s} />
@@ -342,10 +346,13 @@ export function ApprovalWarnings(props: { call: Call; tokens: Tokens; wallet?: b
   if (!a) return null
   return (
     <>
+      {/* a danger note at the body's size: a warning that protects, never folded */}
       {approvalWarnings(a, props.wallet ? 'your wallet' : 'the Safe', suppliesIn(props.tokens)).map((w) => (
-        <p key={w} class="error t-small" data-testid="approval-warning">
-          {w}
-        </p>
+        <div key={w} class="note note--danger">
+          <p class="error" data-testid="approval-warning">
+            {w}
+          </p>
+        </div>
       ))}
     </>
   )
@@ -389,8 +396,10 @@ export function ApprovalEdit(props: { call: Call; original: Call; tokens: Tokens
     }
   }
 
+  // what a new amount does: in a tip beside the button, and under the field once it is open
+  const note = TEXTS.editNote(props.who ?? 'site')
   return (
-    <div data-testid="approval-edit" data-changed={changed ? 'yes' : 'no'}>
+    <div class="spaced" data-testid="approval-edit" data-changed={changed ? 'yes' : 'no'}>
       {changed && editable(asked) && (
         <p class="t-small" data-testid="approval-changed">
           You changed the amount. The{' '}
@@ -403,6 +412,9 @@ export function ApprovalEdit(props: { call: Call; original: Call; tokens: Tokens
             The amount {t ? `in ${t.symbol}` : 'in the token’s smallest units'}
             <input class="input" data-testid="approval-amount-input" inputMode="decimal" autocomplete="off" value={draft} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} placeholder="0" />
           </label>
+          <p class="field__hint" data-testid="approval-edit-note">
+            {note}
+          </p>
           {error && (
             <p class="error t-small" data-testid="approval-edit-error">
               {error}
@@ -427,11 +439,11 @@ export function ApprovalEdit(props: { call: Call; original: Call; tokens: Tokens
               {TEXTS.reset}
             </button>
           )}
+          <span class="t-small t-muted">
+            <Term tip={<span data-testid="approval-edit-note">{note}</span>}>{TEXTS.editTerm}</Term>
+          </span>
         </div>
       )}
-      <p class="t-muted t-small" data-testid="approval-edit-note">
-        {TEXTS.editNote(props.who ?? 'site')}
-      </p>
     </div>
   )
 }
@@ -528,80 +540,93 @@ export function PermitView(props: { permit: Permit; chain: number; safe: Address
   const ends = (e: bigint) => (e === 0n ? TEXTS.sameBlock : when(e))
   // a Permit2 allowance: one end for all its tokens, or one after each
   const oneEnd = p.kind === 'permit2' && new Set(p.details.map((d) => d.expiration)).size === 1
+  // what the permit allows leads, on the dusk band as a transaction's summary does (design/components.css, 35)
+  const lead = summaryClass(true)
   return (
     <div data-testid="permit" data-kind={p.kind} data-unlimited={unlimited ? 'yes' : 'no'} data-unlimited-by={by} style={{ display: 'grid', gap: '0.5rem' }}>
       {p.kind === 'eip2612' && (
         <>
-          <p>
-            <strong>A permit (EIP-2612).</strong> It allows {who} to take <strong>{amountText(p.value, p.token, tokens, 'token')}</strong>
-            <TokenNote token={p.token} /> {TEXTS.from(it)}.{aboveHeld(p.value, p.token, 'token')}
-          </p>
+          <div class={lead}>
+            <p>
+              <strong>A permit (EIP-2612).</strong> It allows {who} to take <strong class="tx-summary__amount">{amountText(p.value, p.token, tokens, 'token')}</strong>
+              <TokenNote token={p.token} /> {TEXTS.from(it)}.{aboveHeld(p.value, p.token, 'token')}
+            </p>
+          </div>
           {notes}
           <PermitDates allowance={TEXTS.noEnd} signature={p.deadline} who={props.who ?? 'site'} />
         </>
       )}
       {p.kind === 'dai' && (
         <>
-          <p>
-            <strong>A permit (DAI’s).</strong>{' '}
-            {p.allowed ? (
-              <>
-                It allows {who} to take <strong>{amountText(2n ** 256n - 1n, p.token, tokens, 'token')}</strong>
-                <TokenNote token={p.token} /> {TEXTS.from(it)}.
-              </>
-            ) : (
-              <>
-                It withdraws the allowance of {who}
-                <TokenNote token={p.token} />.
-              </>
-            )}
-          </p>
+          <div class={lead}>
+            <p>
+              <strong>A permit (DAI’s).</strong>{' '}
+              {p.allowed ? (
+                <>
+                  It allows {who} to take <strong class="tx-summary__amount">{amountText(2n ** 256n - 1n, p.token, tokens, 'token')}</strong>
+                  <TokenNote token={p.token} /> {TEXTS.from(it)}.
+                </>
+              ) : (
+                <>
+                  It withdraws the allowance of {who}
+                  <TokenNote token={p.token} />.
+                </>
+              )}
+            </p>
+          </div>
           {notes}
           <PermitDates allowance={p.allowed ? TEXTS.noEnd : undefined} signature={p.expiry === 0n ? 'any' : p.expiry} who={props.who ?? 'site'} />
         </>
       )}
       {p.kind === 'permit2' && (
         <>
-          <p>
-            <strong>A permit for Permit2.</strong> It allows {who} to take {TEXTS.from(it)} through Permit2:
-          </p>
-          <ul class="t-small">
-            {p.details.map((d, i) => (
-              <li key={i} data-testid="permit-detail">
-                <strong>{amountText(d.amount, d.token, tokens, 'permit2')}</strong>
-                <TokenNote token={d.token} />
-                {!oneEnd && TEXTS.detailEnds(ends(d.expiration))}
-                {aboveHeld(d.amount, d.token, 'permit2')}
-              </li>
-            ))}
-          </ul>
+          <div class={lead}>
+            <p>
+              <strong>A permit for Permit2.</strong> It allows {who} to take {TEXTS.from(it)} through Permit2:
+            </p>
+            <ul class="t-small">
+              {p.details.map((d, i) => (
+                <li key={i} data-testid="permit-detail">
+                  <strong>{amountText(d.amount, d.token, tokens, 'permit2')}</strong>
+                  <TokenNote token={d.token} />
+                  {!oneEnd && TEXTS.detailEnds(ends(d.expiration))}
+                  {aboveHeld(d.amount, d.token, 'permit2')}
+                </li>
+              ))}
+            </ul>
+          </div>
           {notes}
           <PermitDates allowance={oneEnd ? ends(p.details[0].expiration) : undefined} signature={p.sigDeadline} who={props.who ?? 'site'} />
         </>
       )}
       {p.kind === 'permit2-transfer' && (
         <>
-          <p>
-            <strong>A transfer permit for Permit2.</strong> It allows {who} to take {TEXTS.from(it)} once:
-          </p>
-          <ul class="t-small">
-            {p.permitted.map((x, i) => (
-              <li key={i} data-testid="permit-detail">
-                up to <strong>{amountText(x.amount, x.token, tokens, 'token')}</strong>
-                <TokenNote token={x.token} />
-                {aboveHeld(x.amount, x.token, 'token')}
-              </li>
-            ))}
-          </ul>
+          <div class={lead}>
+            <p>
+              <strong>A transfer permit for Permit2.</strong> It allows {who} to take {TEXTS.from(it)} once:
+            </p>
+            <ul class="t-small">
+              {p.permitted.map((x, i) => (
+                <li key={i} data-testid="permit-detail">
+                  up to <strong>{amountText(x.amount, x.token, tokens, 'token')}</strong>
+                  <TokenNote token={x.token} />
+                  {aboveHeld(x.amount, x.token, 'token')}
+                </li>
+              ))}
+            </ul>
+          </div>
           {notes}
           <PermitDates allowance={TEXTS.oneTransfer} signature={p.deadline} who={props.who ?? 'site'} />
           {p.witness && <p class="t-small">With more data ({p.witness}), which the spender’s contract checks: it is in the typed data below.</p>}
         </>
       )}
+      {/* danger notes at the body's size, as an approval's: warnings that protect, never folded */}
       {warnings.map((w) => (
-        <p key={w} class="error t-small" data-testid="permit-warning">
-          {w}
-        </p>
+        <div key={w} class="note note--danger">
+          <p class="error" data-testid="permit-warning">
+            {w}
+          </p>
+        </div>
       ))}
       {/* one line before the buttons, the rest in the signature's fold (PermitFacts, #92 point 3) */}
       {unlimited ? (

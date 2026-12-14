@@ -25,8 +25,8 @@
 // there, which touch() keeps at most every 30 s, so up to 30 s after the deadline, never before it.
 // A page that opens checks the deadline too.
 //
-// Why it locked, for the locked screen: "now" (the member's "Lock now", or "Lock" in the switcher's
-// menu), "idle" (the auto-lock, here or in background.js) or, when none is kept, "restart" (the
+// Why it locked, for the locked screen: "now" (the member's "Lock now", in Settings or the screen
+// bar's menu), "idle" (the auto-lock, here or in background.js) or, when none is kept, "restart" (the
 // browser session ended: a restart or an update of the extension; a reload in the web app). Kept in
 // page memory and in storage.session next to the key's entries: a plain enum and a time, nothing about
 // the keys. Each unlock drops it.
@@ -373,7 +373,7 @@ export async function unlock(db: IDBDatabase, password: string): Promise<void> {
 }
 
 /** Locks: the main key is dropped here and from the browser session. `reason`: the member's lock
- * ("Lock now", the switcher's "Lock"), or the auto-lock's. */
+ * ("Lock now", in Settings or the screen bar's menu), or the auto-lock's. */
 export async function lock(db: IDBDatabase, reason: 'now' | 'idle' = 'now'): Promise<void> {
   if (!(await vaultRecord(db))) return
   dropKey(db)

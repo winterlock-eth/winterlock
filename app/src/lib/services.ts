@@ -42,6 +42,8 @@ export interface OutsideService {
 export const SAFE_SERVICE_ID = 'safe-service'
 /** 4byte.directory, for names of functions no bundled list names (lib/selectors.ts) */
 export const SELECTOR_SERVICE_ID = 'selector-names'
+/** DefiLlama's price API, for Home's values in dollars (lib/prices.ts) */
+export const PRICE_SERVICE_ID = 'prices'
 
 const host = (u: string) => {
   try {
@@ -96,18 +98,20 @@ export const SERVICES: OutsideService[] = [
   {
     id: SAFE_SERVICE_ID,
     name: 'Safe’s Transaction Service',
-    gets: 'Gets your Safes’ addresses when the app reads their queues, and a copy of each proposal and confirmation you sign in a Safe that needs more than one signer’s signature.',
+    gets: 'Gets your Safes’ addresses when the app reads their queues and their activity or checks their signers, and a copy of each proposal and confirmation you sign in a Safe that needs more than one signer’s signature.',
     getsOff: 'Off: this browser sends it nothing until you switch it on again.',
     more: [
       'It is run by Safe, at api.safe.global.',
       'The app asks it for a Safe’s pending transactions when it reads the Safe’s queue.',
+      'When you open a Safe’s Activity, the app sends it the Safe’s address and reads the Safe’s executed transactions and incoming transfers there, a page at a time.',
+      'When you add or join a Safe, and on a Safe’s Signers and threshold screen, the app checks whether a Winterlock signer must sign for the Safe: it sends it the Safe’s address and reads the Safe’s transactions and messages there, to see which of its keys have signed. It asks only when a key has sent no transaction.',
       'For a Safe that needs more than one signer’s signature, it keeps a copy of your proposals and confirmations, with their signatures (the relayer’s queue gets them first), for co-signers who use Safe’s app.',
       'When you click “Ask Safe’s service” under Find your Safes, it is asked which Safes have your Winterlock signer as a signer, so it gets your Winterlock signer’s address even if you sent it no proposal or confirmation.',
       'What it keeps is public.',
     ],
     switchable: true,
     defaultOn: true,
-    whenOff: 'co-signers who use Safe’s app don’t see your proposals and confirmations, and you don’t see theirs.',
+    whenOff: 'co-signers who use Safe’s app don’t see your proposals and confirmations, and you don’t see theirs. A check of a Safe’s signers doesn’t look there for their signatures, and Activity doesn’t show a Safe’s past transactions.',
     // a key tree without relayerFirst (stale.ts), made before the relayer-first rule of 2026-12-10,
     // which extension 0.2.2 was the first to ship
     whenOffBeforeRule:
@@ -140,6 +144,20 @@ export const SERVICES: OutsideService[] = [
     switchable: true,
     defaultOn: false,
     whenOff: 'a function that nothing coming with the app names shows only its selector.',
+  },
+  {
+    id: PRICE_SERVICE_ID,
+    name: 'DefiLlama’s price API',
+    gets: 'Gets a request for the prices of a fixed list of common tokens, the same from everyone, when Home opens on a main network: it sees your IP address and that you use Winterlock, never your addresses or what you hold.',
+    getsOff: 'Off: this browser asks it nothing until you switch it on again.',
+    more: [
+      'It is coins.llama.fi, DefiLlama’s public price API, asked without a key.',
+      'Home asks it for the dollar prices of ETH, USDT, USDC, WETH, DAI and WBTC now, their change over 24 hours, and their prices on each of the last 30 days. Each request names the same tokens, whatever your wallet holds and whichever network it is on, and no address.',
+      'This browser keeps the prices for 5 minutes and the 30 days for 6 hours, and works out your tokens’ values itself. A token outside the list has no price, and a test network’s tokens have none, so it isn’t asked there.',
+    ],
+    switchable: true,
+    defaultOn: true,
+    whenOff: 'Home shows your tokens’ amounts without their values in dollars, and the ridge under the balance stays flat.',
   },
 ]
 

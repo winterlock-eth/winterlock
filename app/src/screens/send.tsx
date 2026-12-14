@@ -1,11 +1,11 @@
 // New transfer: the form, the recipient checks, the review and the signature. SentResult, where a
 // 1-of-1 Safe's transaction stands once handed to the relayer, is used by other screens too.
 
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { type Address, encodeFunctionData, getAddress } from 'viem'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
-import { type AdminSafeView, type Quoted, type Sent, createSolo, adminProposeTx, adminSafeView, adminSendTx, handInDirect, quoteTransfer } from '../lib/admin-flows'
+import { type AdminSafeView, type Quoted, type Sent, createSolo, adminProposeTx, adminSafeView, adminSendTx, handInDirect, mostPaid, quoteTransfer } from '../lib/admin-flows'
 import { type ChainOffer, type RelayedView, chainOffer } from '../lib/relayer'
 import { ctxFor, safeCallFails } from '../lib/chain'
 import { chainById } from '../lib/chains'
@@ -13,11 +13,11 @@ import { isSoloSafe } from '../lib/solo'
 import type { Hex } from '../lib/db'
 import { parseAddress, refusePaymentToOwner, tokenInfo } from '../lib/flows'
 import { ERC20_ABI, parseUnits, safeTx } from '../lib/safe'
-import { AddrBlocks, Amount, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, Term, go, summaryClass, useAction } from '../ui'
+import { AddrBlocks, AddrPic, Amount, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, Term, go, posterFigureClass, summaryClass, useAction } from '../ui'
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, withoutEstimate } from '../lib/balance-changes'
 import { type Held, knownHoldings, noteTokens } from '../lib/held-tokens'
-import { Holdings, TxDetails } from './safe-shared'
+import { FeeUsd, Holdings, PosterAmount, TxDetails } from './safe-shared'
 import { KeysNotice, NonceChoice } from './replace-cancel'
 import { type QuotedAt, proposeAt, quoteTransferAt, sendAt } from '../lib/replace'
 import { AddressBookOptions, HoldGate, RecipientAddress, RecipientNotes, TokenInstead } from './recipients'
@@ -104,6 +104,9 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
   // the nonce of each pending transaction an owner signed that pays the same recipient (#70)
   const [pendingTo, setPendingTo] = useState<number[]>([])
   const act = useAction()
+  // the amount field and what the Safe holds under it, which describes it
+  const amountId = useId()
+  const holdsId = useId()
   const solo = av?.state.threshold === 1
   const wallet = isSoloSafe(props.safe, getAddress(admin.owner))
 
@@ -304,18 +307,45 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
     if (r) setDone({ text: `Proposed at nonce ${r.nonce} and signed with your ${r.slot === 0 ? 'first' : 'second'} one-time key for it. ${r.note ?? 'The other signers confirm it in Safe’s app or this app.'}${r.refund ? ` ${r.refund}` : ''}`, hash: r.hash })
   }
 
+  // the amount's unit, beside the figure: ETH, or the token's symbol once it is read
+  const unit = asset === 'eth' ? 'ETH' : (info?.symbol ?? '')
   // signed and handed in, or proposed: what happened leads the screen
   const result = !!sent || !!done
   return (
     <Screen title={chosen !== null ? TEXTS.replaceTitle(chosen) : 'New transfer'} back={`/safe/${props.chain}/${props.safe}`} testid="send">
       {!review ? (
         <form class="panel" onSubmit={next}>
-          {balance !== null && (
-            <p class="t-small" data-testid="send-holds">
-              {TEXTS.holds(wallet)}
-              <Holdings eth={balance} usdc={usdcBalance} held={held} />.
-            </p>
-          )}
+          {/* the amount first, in the amount field at the poster figure's size (posterFigureClass),
+              its unit beside it, what the Safe holds under it */}
+          <div class="field">
+            <label class="field__label" for={amountId}>
+              Amount{unit && <span class="sr-only"> in {unit}</span>}
+            </label>
+            <div class={`amount-field ${posterFigureClass(amount)}`}>
+              <input
+                id={amountId}
+                class="amount-field__input"
+                data-testid="amount-input"
+                inputMode="decimal"
+                autocomplete="off"
+                aria-describedby={balance !== null ? holdsId : undefined}
+                value={amount}
+                onInput={(e) => setAmount((e.target as HTMLInputElement).value)}
+                placeholder="0.01"
+              />
+              {unit && (
+                <span class="poster__unit" aria-hidden="true" data-testid="amount-unit">
+                  {unit}
+                </span>
+              )}
+            </div>
+            {balance !== null && (
+              <p class="field__hint" id={holdsId} data-testid="send-holds">
+                {TEXTS.holds(wallet)}
+                <Holdings eth={balance} usdc={usdcBalance} held={held} />.
+              </p>
+            )}
+          </div>
           <label>
             What
             <select class="input"
@@ -361,10 +391,6 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
           </label>
           {toAddress && <RecipientAddress address={toAddress} testid="to-address" />}
           <AddressBookOptions id="address-book" />
-          <label>
-            Amount{asset === 'eth' ? ' in ETH' : info ? ` in ${info.symbol}` : ''}
-            <input class="input amount-input" data-testid="amount-input" inputMode="decimal" autocomplete="off" value={amount} onInput={(e) => setAmount((e.target as HTMLInputElement).value)} placeholder="0.01" />
-          </label>
           <NonceChoice chain={props.chain} safe={props.safe} value={chosen} onChange={setChosen} />
           {prefilled && (
             <p class="t-small t-muted" data-testid="send-prefilled">
@@ -373,9 +399,12 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
           )}
           <ErrorLine error={act.error} />
           {instead && <TokenInstead token={instead} onSwitch={() => sendInstead(instead)} />}
-          <button class="btn btn--primary" type="submit" data-testid="review">
-            Review
-          </button>
+          {/* the one action, pinned where the review's sign button then stands */}
+          <ScreenFoot testid="send-form-foot">
+            <button class="btn btn--primary" type="submit" data-testid="review">
+              Review
+            </button>
+          </ScreenFoot>
         </form>
       ) : (
         <Panel title={result ? undefined : 'Check before you sign'} testid={result ? 'send-result' : 'send-review'}>
@@ -401,11 +430,24 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
             </p>
           )}
           <div class={summaryClass(true)} data-testid="review-summary">
-            <p>
-              Send{' '}
-              <strong class="tx-summary__amount">{review.token && info ? <Amount value={review.amount} decimals={info.decimals} unit={info.symbol} round="exact" /> : <Amount value={review.amount} decimals={18} unit="ETH" round="exact" />}</strong> to
-            </p>
-            <AddrBlocks value={review.to} />
+            {/* the amount as typed, the poster figure, where its unit is known */}
+            {!review.token || info ? (
+              <p class="tx-summary__poster">
+                Send <PosterAmount value={review.amount} decimals={review.token ? info!.decimals : 18} unit={review.token ? info!.symbol : 'ETH'} exact /> to
+              </p>
+            ) : (
+              <p>
+                Send{' '}
+                <strong class="tx-summary__amount">
+                  <Amount value={review.amount} decimals={18} unit="ETH" round="exact" />
+                </strong>{' '}
+                to
+              </p>
+            )}
+            <div class="addr-pic-row">
+              <AddrPic address={review.to} size={32} />
+              <AddrBlocks value={review.to} />
+            </div>
           </div>
           {/* a listing's warning first, then the recipient checks */}
           {!result && <ListWarning hits={listed} onAllowed={(h) => setListed((l) => l.filter((x) => x !== h))} />}
@@ -415,6 +457,7 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
               <Term tip={`${wallet ? 'It' : 'The Safe'} pays the relayer at most ${quoted.most} for sending it${quoted.debt ? `, ${wallet && created ? TEXTS.createIncluded : TEXTS.setupIncluded(wallet)}` : ''}.`}>Fee</Term>: at most{' '}
               <strong {...quoted.mostAttrs}>{quoted.most}</strong>
               {quoted.debt ? (wallet && created ? ', with your wallet’s creation' : ', with the first set-up') : ''}
+              {quoted.quote.currency === 'ETH' && <FeeUsd chain={props.chain} wei={mostPaid(quoted.tx)} />}
             </p>
           )}
           {/* the nonce and the setup's gas under Details, as on the other quotes (#79, #93) */}

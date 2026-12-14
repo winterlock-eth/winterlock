@@ -6,7 +6,8 @@
 //   /setup/start/{create|wallet|safe}
 //                 the welcome's three choices: the admin key in this browser, from 12 new words,
 //                 and what follows the pairing (the wallet; the wallet's address to move funds in;
-//                 joining a Safe)
+//                 joining a Safe). /setup/start/{wallet|safe} first shows the intro
+//                 (screens/intro.tsx), whose Next goes on to /setup/start/{wallet|safe}/next
 //   /setup/device/{phone|board|browser|companion}
 //                 one of the welcome's More options, which open in place: where the admin key is;
 //                 `companion` (testnet builds only): both keys on the offline phone, this browser
@@ -33,6 +34,7 @@
 // Until the answer is in, the setup's state is kept in settings ('adminSetup'); the operation itself
 // goes into the owner's list (db.ts, ops) before its request is shown, and keeps its number.
 
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, bytesToHex, getAddress, hexToBytes } from 'viem'
 import { useApp } from '../app'
@@ -128,6 +130,11 @@ type SetupAt = 'password' | 'key' | 'check' | 'pair' | 'last'
 /** The pairing's name when both keys are on the offline phone. */
 const PAIR_PHONE = 'Pair your phone'
 
+/** The device whose key the pairing puts in a slot, in the pairing's lines: the offline phone on
+ * the companion's path, which holds the keys there, else this browser (#109). */
+const pairedDevice = (companion?: boolean) =>
+  companion ? { it: 'Your phone', its: 'your phone’s', Its: 'Your phone’s', again: 'Pair your phone again' } : { it: 'This browser', its: 'this browser’s', Its: 'This browser’s', again: 'Pair this browser again' }
+
 const LAST: Record<Intent | 'none', string> = {
   create: 'Your Winterlock Wallet',
   wallet: 'Move your funds in',
@@ -210,11 +217,12 @@ export function OwnerAddress(props: { address: string; testid?: string }) {
 
 // --- 1: where the admin key is ---
 
-/** Where the admin key lives: the question, the three places, and what keeping it in this browser
- * risks. The welcome's More options opens them in place; the screen of their own (/setup) shows them
- * after a forgotten password's delete and on the way back from the admin key's screen. Laid out by
- * the column they stand in. */
-export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?: boolean): void; disabled?: boolean }) {
+/** Where the admin key lives: the question and its two tips, the three places, and what keeping it
+ * in this browser risks, the one line under the choices. The welcome's More options opens them in
+ * place; the screen of their own (/setup) shows them after a forgotten password's delete and on the
+ * way back from the admin key's screen. Laid out by the column they stand in. `companionNote`: a
+ * line right under the choice of both keys on the offline phone, which it explains. */
+export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?: boolean): void; disabled?: boolean; companionNote?: ComponentChildren }) {
   return (
     <>
       <p>
@@ -227,6 +235,13 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?:
           Offline is safest.
         </Term>
       </p>
+      <p class="t-small" data-testid="admin-move-later">
+        <Term tip="You can start in this browser and move your admin key to a phone or the board later: the device makes new words for it.">Start here, move it later</Term>
+        {' · '}
+        <Term tip="The phone and this browser talk through QR codes: one code to the phone, an animated code back. The board talks over its USB cable and needs firmware 0.4.0 or newer. It keeps nothing but your 12 words, and shows each operation before it signs.">
+          How the phone and the board connect
+        </Term>
+      </p>
       <div class="actions" data-testid="admin-choices">
         <button type="button" class="btn btn--secondary" data-testid="admin-phone" disabled={props.disabled} onClick={() => props.onChoose('phone')}>
           An old phone with Winterlock Signer
@@ -235,21 +250,17 @@ export function AdminDeviceChoices(props: { onChoose(d: AdminDevice, companion?:
           The Winterlock board, over USB
         </button>
         {__COMPANION_PHONE__ && (
-          <button type="button" class="btn btn--secondary" data-testid="companion-phone" disabled={props.disabled} onClick={() => props.onChoose('phone', true)}>
-            Both keys on an offline phone (testnet)
-          </button>
+          <>
+            <button type="button" class="btn btn--secondary" data-testid="companion-phone" disabled={props.disabled} onClick={() => props.onChoose('phone', true)}>
+              Both keys on an offline phone (testnet)
+            </button>
+            {props.companionNote}
+          </>
         )}
         <button type="button" class="btn btn--secondary" data-testid="admin-browser" disabled={props.disabled} onClick={() => props.onChoose('browser')}>
           In this browser, to try Winterlock
         </button>
       </div>
-      <p class="t-small" data-testid="admin-move-later">
-        <Term tip="You can start in this browser and move your admin key to a phone or the board later: the device makes new words for it.">Start here, move it later</Term>
-        {' · '}
-        <Term tip="The phone and this browser talk through QR codes: one code to the phone, an animated code back. The board talks over its USB cable and needs firmware 0.4.0 or newer. It keeps nothing but your 12 words, and shows each operation before it signs.">
-          How the phone and the board connect
-        </Term>
-      </p>
       <p class="t-small" data-testid="admin-browser-note">
         In this browser, your admin key sits beside this browser’s key: whatever takes over this browser can spend from your wallet and Safes, and{' '}
         <Term tip="That locks your words out. Your password encrypts both keys in this browser’s files; it doesn’t stop malware on this computer or anything that takes over this browser. Your 12 words are the way back if this browser’s data is lost.">
@@ -435,11 +446,11 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
       {!read && device === 'browser' && <BrowserKey intent={intent} onRead={setRead} onStage={setStage} enter={props.words} again={!!again} />}
       {!read && device === 'phone' ? (
         <>
-          <Panel>
-            {companion ? (
-              <p>Scan the setup code in Winterlock Signer on the offline phone. To replace a lost phone, enter the original 12 words on the new offline phone and choose Testnet companion → Recover a lost phone. Keep the words off this computer.</p>
-            ) : <p>On your phone, open Winterlock Signer. Make your 12 words there and write them down, or enter the ones you have. Then it shows a setup code.</p>}
-          </Panel>
+          {companion ? (
+            <p>Scan the setup code in Winterlock Signer on the offline phone. To replace a lost phone, enter the original 12 words on the new offline phone and choose Testnet companion → Recover a lost phone. Keep the words off this computer.</p>
+          ) : (
+            <p>Open Winterlock Signer on your phone. Make your 12 words there and write them down, or enter yours. Then read the setup code it shows.</p>
+          )}
           <CodeReader what="its setup code" onText={onText} testid="key-reader" />
           <ErrorLine error={error} />
         </>
@@ -713,12 +724,10 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
     )
   return (
     <>
-      <Panel>
-        <p>
-          It comes from{' '}
-          <Term tip="Make new ones, or move the 12 words of a signer you have to this browser: then this browser pairs as one more of its devices.">12 words</Term>.
-        </p>
-      </Panel>
+      <p>
+        It comes from{' '}
+        <Term tip="Make new ones, or move the 12 words of a signer you have to this browser: then this browser pairs as one more of its devices.">12 words</Term>.
+      </p>
       <ErrorLine error={act.error} />
       <div class="actions">
         <button class="btn btn--primary" type="button" data-testid="browser-new" onClick={makeWords}>
@@ -792,16 +801,14 @@ export function BoardKey(props: { onRead(r: BoardRead): void; fresh?: boolean })
   if (s.phase !== 'connected')
     return (
       <>
-        <Panel>
-          <p>Connect your board by its USB cable, in an up-to-date Chrome, Edge or Brave on a computer.</p>
-        </Panel>
+        <p>Connect your board by its USB cable, in an up-to-date Chrome, Edge or Brave on a computer.</p>
         <div class="actions">
-          <button class="btn btn--primary" type="button" data-testid="connect-usb" disabled={!serialSupported() || act.busy} onClick={() => connectTo('serial')}>
-            Connect the board
-          </button>
           <label class="t-small row-label">
             <input type="checkbox" checked={all} onChange={(e) => setAll((e.target as HTMLInputElement).checked)} /> Show all serial ports (if your board’s USB chip isn’t listed)
           </label>
+          <button class="btn btn--primary" type="button" data-testid="connect-usb" disabled={!serialSupported() || act.busy} onClick={() => connectTo('serial')}>
+            Connect the board
+          </button>
           {__VIRTUAL_BOARD__ && (
             <button type="button" class="btn btn--secondary" data-testid="connect-virtual" disabled={act.busy} onClick={() => connectTo('virtual')}>
               Use the virtual board (development)
@@ -1158,8 +1165,8 @@ export function PairDevice(props: { again?: number } = {}) {
     // there: this one is never used. Neither yet (the relayer away, its list unread, any error
     // before an answer): no record; the screen waits here to ask the relayer again, and a reload
     // comes back here (the answer is in the list: `done`).
-    const device = p.companion ? 'Your phone' : 'This browser'
     setWaiting(null)
+    const d = pairedDevice(p.companion)
     if (rec?.call) {
       const owner = getAddress(p.owner!)
       const chain = enabledChains()[0]
@@ -1176,11 +1183,11 @@ export function PairDevice(props: { again?: number } = {}) {
           return
         }
         if (e instanceof UsedUp) {
-          setClash(`${e.message} ${device} is not paired. Pair it again to get the next number.`)
+          setClash(`${e.message} ${d.it} is not paired. Pair it again: it gets the next number.`)
           return
         }
         if (e instanceof RelayerError && e.status === 409) {
-          setClash(`${short(e)} ${device}’s operation ${number} is never used. Pair it again to get the next number.`)
+          setClash(`${short(e)} ${d.Its} operation ${number} is never used. Pair it again: it gets the next number.`)
           return
         }
         setWaiting({ number, rec, why: short(e) })
@@ -1189,8 +1196,8 @@ export function PairDevice(props: { again?: number } = {}) {
       if (whose.kind === 'other') {
         setClash(
           whose.unsure
-            ? `Number ${number} of your Winterlock signer is used up, and operation ${number} didn’t do this. ${device} is not paired. Pair it again to get the next number.`
-            : `Operation ${number} of your Winterlock signer is another operation. ${device}’s operation ${number} is never used. Pair it again to get the next number.`,
+            ? `Number ${number} of your Winterlock signer is used up, and operation ${number} didn’t do this. ${d.it} is not paired. Pair it again: it gets the next number.`
+            : `Operation ${number} of your Winterlock signer is another operation. ${d.Its} operation ${number} is never used. Pair it again: it gets the next number.`,
         )
         return
       }
@@ -1204,7 +1211,7 @@ export function PairDevice(props: { again?: number } = {}) {
       step('Reading your Winterlock signer on each chain, and its operations at the relayer')
       const now = await ownerNow(env, owner)
       const out = outcomeOn(now.remote, now.states, rec, p.firstAdmin!)
-      const again = `${device} is not paired. Check the slots before pairing again.`
+      const again = `${d.it} is not paired. Check the slots before pairing again.`
       if (out.kind === 'unchanged') {
         setClash(`${unchangedText(number, rec.op, out.held)} ${again}`)
         return
@@ -1215,7 +1222,7 @@ export function PairDevice(props: { again?: number } = {}) {
           setWaiting({ number, rec, why: `Your Winterlock signer’s operations below number ${number} can’t all be read yet.` })
           return
         }
-        setClash(`Slot ${p.slot} doesn’t hold ${device.toLowerCase()}’s key from operation ${number}. ${again}`)
+        setClash(`Slot ${p.slot} doesn’t hold ${d.its} key from operation ${number}. ${again}`)
         return
       }
     }
@@ -1257,6 +1264,8 @@ export function PairDevice(props: { again?: number } = {}) {
     } else go(p.intent === 'safe' ? '/join/first' : '/')
   }
 
+  // the device the pairing puts a key in, named in the lines below (#109)
+  const device = pairedDevice(companion)
   return (
     <Screen title={companion ? PAIR_PHONE : 'Pair this browser'} back="/setup/key" testid="setup-pair" steps={steps}>
       <Progress step={act.step} started={act.started} />
@@ -1267,7 +1276,7 @@ export function PairDevice(props: { again?: number } = {}) {
             <p>Compare the previous key with your records. Choose only the slot of the lost phone. Wait for the replacement on each network before relying on it.</p>
           ) : (
             <p>
-              Each slot holds a device key. If you lost a device or no longer use it, {companion ? 'your phone’s key' : 'this browser’s key'} can take its place. Check each device’s slot before replacing a key.
+              Each slot holds a device key. If you lost a device or no longer use it, {device.its} key can take its place. Check each device’s slot before replacing a key.
             </p>
           )}
           <StopsSigning />
@@ -1288,7 +1297,7 @@ export function PairDevice(props: { again?: number } = {}) {
       {waiting && p && !clash && (
         <Panel title={`Operation ${waiting.number}: signed, and waiting for the relayer`} tone="warn" testid="pair-waiting">
           <p>
-            Your admin key signed operation {waiting.number} to put {p.companion ? 'your phone’s key' : 'this browser’s key'} into slot {p.slot}. Pairing completes once the relayer has the operation so other devices can read it before they pick a number.
+            Your admin key signed operation {waiting.number}: it puts {device.its} key into slot {p.slot}. {device.it} is paired once the relayer holds the operation, where your Winterlock signer’s other devices read it before they pick a number.
           </p>
           <p class="t-muted t-small" data-testid="pair-waiting-why">
             {waiting.why}
@@ -1340,12 +1349,12 @@ export function PairDevice(props: { again?: number } = {}) {
       )}
       {p && op && !clash && !waiting && p.replaces && (
         <Panel tone="warn" testid="pair-replaces">
-          <p>{p.companion ? 'Your phone’s key' : 'This browser’s key'} takes the place of the key in slot {p.slot}.</p>
+          <p>{device.Its} key takes the place of the key in slot {p.slot}.</p>
           <StopsSigning />
         </Panel>
       )}
       {clash && (
-        <Panel title={companion ? 'Pair your phone again' : 'Pair this browser again'} testid="pair-clash">
+        <Panel title={device.again} testid="pair-clash">
           <p>{clash}</p>
           <button class="btn btn--primary" type="button" data-testid="pair-again" onClick={() => start()}>
             Pair again

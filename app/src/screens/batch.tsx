@@ -41,7 +41,8 @@ import { type Call, decode, safeTx, tokensOf } from '../lib/safe'
 import { suppliesIn } from '../lib/approvals'
 import type { Tokens } from './approvals'
 import { isSoloSafe } from '../lib/solo'
-import { Amount, Chevron, ErrorLine, Explorer, HoldButton, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
+import { Amount, Chevron, ErrorLine, Explorer, HoldButton, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, summaryClass, useAction } from '../ui'
+import { useKeyHolder } from './replace-cancel'
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, withoutEstimate } from '../lib/balance-changes'
 import { LastKeyGate } from './last-key'
@@ -50,7 +51,20 @@ import { ReadableBlock, type Reads, useReadable } from './readable'
 import { relayedLine } from './send'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
 const batchPath = (chain: number, safe: Address) => `/safe/${chain}/${safe}/batch`
+
+/** The letter on the disc of the site or dapp that asks (design/components.css, 38): its host's
+ * first letter, or its name's. Decoration: the origin beside it is what to read. */
+export function initial(who: string): string {
+  let host = who
+  try {
+    host = new URL(who).hostname
+  } catch {
+    /* a dapp's name, not a URL */
+  }
+  return host.charAt(0).toUpperCase() || '?'
+}
 
 /** Re-renders when a batch changes. */
 function useBatchTick(): number {
@@ -130,9 +144,12 @@ export const TEXTS = {
   goesUnless: (one: boolean) => (one ? ': its call goes with the batch unless you remove it.' : ': its calls go with the batch unless you remove them.'),
   /** the batch empty (data-testid="batch-empty") */
   empty: 'Nothing is in the batch: “Add to batch” on a site’s request puts its transaction here.',
-  /** how the batch is sent, in a tip: by the relayer at once (one signature), or proposed */
-  sentSolo: 'The app hands the batch to the relayer, which sends it at once. Each waiting site then gets its answer.',
-  sentTeam: 'The app proposes the batch at Safe’s Transaction Service. Each waiting site then gets its answer. Nothing moves until enough signers confirm it.',
+  /** how the batch is sent, in a tip: by the relayer at once (one signature), or proposed.
+   * `holder`: "This browser" or, on the companion's path, "Your phone" (#109), which is offline:
+   * this browser does the network's part either way */
+  sentSolo: (holder: string) => `${holder} signs it with a single one-time key; this browser hands it to the relayer, which sends it at once; then each waiting site gets its answer.`,
+  sentTeam: (holder: string) =>
+    `${holder} signs it with a single one-time key; this browser proposes it at Safe’s Transaction Service; then each waiting site gets its answer. Nothing moves until enough signers confirm it.`,
   /** a request of several calls (data-testid="batch-together") */
   together: (n: number) => `${n} calls asked for together.`,
   /** a request's small button (data-testid="batch-remove") */
@@ -285,15 +302,19 @@ export function CallsAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
       <p class="t-small" data-testid="dapp-account">
         <ShortAddr value={site.safe} /> on {chainById(site.chain).name}
       </p>
-      <p data-testid="calls-summary">{calls.length === 1 ? TEXTS.oneCall : SHARED.allOrNone(calls.length)}</p>
-      {calls.length > 1 && <BatchHow wallet={wallet} />}
-      <ol class="calls">
-        {calls.map((c, i) => (
-          <li key={i} data-testid="ask-call">
-            <CallView call={c} safe={site.safe} tokens={tokens} reads={reads} />
-          </li>
-        ))}
-      </ol>
+      {/* what the calls do leads, on the dusk band as a transaction's summary does; each call's own
+          summary in it stays plain (design/components.css, 35) */}
+      <div class={summaryClass(true)}>
+        <p data-testid="calls-summary">{calls.length === 1 ? TEXTS.oneCall : SHARED.allOrNone(calls.length)}</p>
+        {calls.length > 1 && <BatchHow wallet={wallet} />}
+        <ol class="calls">
+          {calls.map((c, i) => (
+            <li key={i} data-testid="ask-call">
+              <CallView call={c} safe={site.safe} tokens={tokens} reads={reads} />
+            </li>
+          ))}
+        </ol>
+      </div>
       <ReadableBlock reads={reads} />
       {typeof nonce === 'bigint' && <BalanceChanges chain={site.chain} safe={site.safe} tx={safeTx({ ...batch, nonce })} wallet={wallet} />}
       {nonce === null && (
@@ -319,12 +340,13 @@ export function CallsAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
           </>
         }
       />
-      <div class="actions row">
+      {/* the last call, pinned, as on every request (design/components.css, 28) */}
+      <ScreenFoot testid="dapp-foot">
         <BatchButton s={adding} primary />
         <button type="button" class="btn btn--secondary" data-testid="dapp-reject" onClick={() => reject(a)}>
           Reject
         </button>
-      </div>
+      </ScreenFoot>
     </Panel>
   )
 }
@@ -431,6 +453,8 @@ export function BatchScreen(props: { chain: number; safe: Address }) {
   const ids = b ? b.items.map((i) => i.id).join(',') : null
   // what the descriptions say of the calls, each with its call (#78)
   const reads = useReadable(chain, safe, calls.length ? safeTx({ ...batchCall(calls), nonce: 0n }) : undefined)
+  // who holds the key that signs it: this browser, or the offline phone (#109)
+  const { holder } = useKeyHolder()
 
   useEffect(() => {
     openBatch(app.env.db, chain, safe).then(setB)
@@ -605,10 +629,17 @@ export function BatchScreen(props: { chain: number; safe: Address }) {
         <p class="t-small" data-testid="batch-account">
           <ShortAddr value={safe} /> on {chainById(chain).name}
         </p>
-        <p data-testid="batch-summary" data-count={calls.length}>
-          <Term tip={TEXTS.most(MAX_BATCH_CALLS)}>{TEXTS.count(calls.length)}</Term>, {calls.length === 1 ? TEXTS.oneOrdinary(wallet ? TEXTS.wallet : 'the Safe') : SHARED.inOrder}
-        </p>
-        {calls.length > 1 && <BatchHow wallet={wallet} />}
+        {/* what is signed leads, on the dusk band: how many calls, in the display face, and how
+            they go (design/components.css, 35) */}
+        <div class={summaryClass(true)}>
+          <p data-testid="batch-summary" data-count={calls.length}>
+            <strong class="tx-summary__amount">
+              <Term tip={TEXTS.most(MAX_BATCH_CALLS)}>{TEXTS.count(calls.length)}</Term>
+            </strong>
+            , {calls.length === 1 ? TEXTS.oneOrdinary(wallet ? TEXTS.wallet : 'the Safe') : SHARED.inOrder}
+          </p>
+          {calls.length > 1 && <BatchHow wallet={wallet} />}
+        </div>
         <button
           type="button"
           class="btn btn--quiet t-small"
@@ -629,9 +660,18 @@ export function BatchScreen(props: { chain: number; safe: Address }) {
       </Panel>
       {[...bySite.entries()].map(([origin, list]) => (
         <Panel key={origin} testid="batch-site">
-          <p class="t-small" data-origin={origin}>
-            From <strong data-testid="batch-site-name">{siteName(list[0].item)}</strong>
-          </p>
+          {/* who asked, as on a request's screen: its letter on a disc beside its name
+              (design/components.css, 38) */}
+          <div class="origin-row" data-origin={origin}>
+            <span class="origin-row__disc" aria-hidden="true">
+              {initial(siteName(list[0].item))}
+            </span>
+            <div class="origin-row__who">
+              <p>
+                From <strong class="origin-row__host" data-testid="batch-site-name">{siteName(list[0].item)}</strong>
+              </p>
+            </div>
+          </div>
           {list.map(({ item: i, first }) => (
             <div key={i.id} class="batch-item" data-testid="batch-item" data-origin={i.origin}>
               <ol class="calls">
@@ -671,7 +711,7 @@ export function BatchScreen(props: { chain: number; safe: Address }) {
           )}
           {quoted && (
             <p class="t-muted t-small">
-              <Term tip={`${dev.txDevice === 'phone' ? 'Your phone' : 'This browser'} signs the batch with a single one-time key. ${solo ? TEXTS.sentSolo : TEXTS.sentTeam}`}>How it’s sent</Term>
+              <Term tip={(solo ? TEXTS.sentSolo : TEXTS.sentTeam)(holder)}>How it’s sent</Term>
             </p>
           )}
           {quoted && <TxDetails nonce={quoted.q.tx.nonce} />}

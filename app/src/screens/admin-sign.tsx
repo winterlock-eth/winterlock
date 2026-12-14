@@ -390,14 +390,19 @@ export function SignOperation(props: SignOperationProps) {
         {scanned.newWords && (
           <p data-testid="phone-other-words">After this step only the 12 words your phone showed when it signed this move sign for your admin key. Hand it in only if you have them written down.</p>
         )}
+        {!keep.busy && (
+          <p class="t-muted t-small">
+            Not this one: the phone signs no other operation under number {op.number}, so this browser goes on only once your Winterlock signer has an operation {op.number}.
+          </p>
+        )}
         <ErrorLine error={keep.error} />
         {keep.busy ? (
           <Progress step={keep.step} started={keep.started} />
         ) : (
-          <>
+          <div class="actions">
             <button class="btn btn--primary" type="button" data-testid="phone-other-keep" onClick={keepScanned}>
               Hand it in
-            </button>{' '}
+            </button>
             <button
               type="button"
               class="btn btn--secondary"
@@ -409,9 +414,8 @@ export function SignOperation(props: SignOperationProps) {
             >
               Not this one
             </button>
-          </>
+          </div>
         )}
-        {!keep.busy && <p class="t-muted t-small">Not this one: the phone signs no other operation under number {op.number}, so this browser goes on only once your Winterlock signer has an operation {op.number}.</p>}
       </Panel>
     )
 

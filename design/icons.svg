@@ -59,4 +59,11 @@
   <symbol id="nav-more" viewBox="0 0 24 24">
     <path d="M10.5 4.5h3v3h-3zM10.5 10.5h3v3h-3zM10.5 16.5h3v3h-3z" fill="currentColor"/>
   </symbol>
+
+  <!-- A new tab (extension): after the words of a menu's action that opens one (components.css, 44), Open in Safe's
+       app and View on the explorer, with "(opens in a new tab)" for a screen reader. An arrow out of a box's top
+       corner. None of the three faces has U+2197, so it stands where "↗" would. -->
+  <symbol id="nav-external" viewBox="0 0 24 24">
+    <path d="M10 5H5v14h14v-5M13 5h6v6M19 5l-9 9" fill="none" stroke="currentColor" stroke-width="2"/>
+  </symbol>
 </svg>

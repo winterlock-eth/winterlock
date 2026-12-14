@@ -12,12 +12,17 @@
 //     for a transaction; a signature of at most `signatureBytes`; a confirmation keeps every new
 //     signature;
 //   - Safe's service: no limits; an owner's first confirmation is kept and a later one dropped
-//     (get_or_create), as flows.ts's keptCheck expects.
+//     (get_or_create), as flows.ts's keptCheck expects. Its list of a Safe's off-chain messages
+//     (GET /v1/safes/{safe}/messages/) is always empty. Its history of a Safe (GET
+//     /v2/safes/{safe}/all-transactions/, a checksummed address only, newest first, paged by
+//     `limit` and `offset`) lists the queue's executed rows as multisig transactions, each with the
+//     ETH or ERC-20 transfer its call makes, and the rows `receive` and `index` add: transfers in
+//     transactions that aren't the Safe's own, module transactions, or anything at all.
 // `put` lists rows as they are, unchecked, for a queue that holds what it shouldn't.
 // Faults: `down` (fetch fails), `failReads` and `failWrites` (an HTTP status), `rewrite` (each
 // listing changed as it is answered: a queue that lies), `intercept` (any answer in its place).
 
-import { type Address, type Hex, getAddress, hashMessage, hexToBytes, isAddressEqual, recoverAddress, toHex, zeroAddress } from 'viem'
+import { type Address, type Hex, decodeFunctionData, getAddress, hashMessage, hexToBytes, isAddressEqual, parseAbi, recoverAddress, toHex, zeroAddress } from 'viem'
 import { chainById } from '../src/lib/chains'
 import type { Quote, QueueLimits, QuoteRequest, RelayedView, RelayerTerms, SafeTxJson } from '../src/lib/relayer'
 import { type SafeTx, fromService } from '../src/lib/safe'
@@ -25,6 +30,8 @@ import type { ServiceTx } from '../src/lib/service'
 import { type ChainStandIn, type Endpoint, json, safeTxHashOf } from './chain-stand-in'
 
 const lower = (s: string | null | undefined) => (s ?? '').toLowerCase()
+
+const ERC20_TRANSFER = parseAbi(['function transfer(address to, uint256 amount) returns (bool)'])
 
 /** The relayer's queue limits by default, as its configuration has them (relayer/src/config.ts). */
 export const RELAYER_LIMITS: QueueLimits = { perNonce: 5, perOwnerPerNonce: 2, cancelsApart: true, cancelsPerOwnerPerNonce: 1, ahead: 16, signatureBytes: 8_192, sigsPerOwner: 4 }
@@ -121,6 +128,10 @@ export class QueueStandIn implements Endpoint {
   rewrite?: (t: ServiceTx) => ServiceTx
   /** an answer in place of the queue's, or undefined */
   intercept?: (method: string, path: string, body: any) => Response | undefined
+  /** Safe's service: the tokens it knows, by address in lower case, as its transfers' tokenInfo */
+  readonly tokens = new Map<string, { symbol: string; decimals: number }>()
+  /** Safe's service: its history's rows besides the queue's executed ones, each with its Safe */
+  readonly indexed: { safe: Address; row: any }[] = []
 
   constructor(private readonly o: QueueOptions) {
     this.kind = o.kind
@@ -143,10 +154,80 @@ export class QueueStandIn implements Endpoint {
   }
 
   /** A listed transaction executed, as the queue learns it. */
-  executed(hash: Hex, transactionHash: Hex, successful = true) {
+  executed(hash: Hex, transactionHash: Hex, successful = true, executionDate = new Date().toISOString()) {
     const r = this.get(hash)
     if (!r) throw new Error(`the queue doesn't hold ${hash}`)
-    Object.assign(r, { isExecuted: true, isSuccessful: successful, transactionHash, executionDate: new Date().toISOString() })
+    Object.assign(r, { isExecuted: true, isSuccessful: successful, transactionHash, executionDate })
+  }
+
+  /** A token Safe's service knows: its symbol and decimals in its transfers' tokenInfo. */
+  token(address: Address, symbol: string, decimals: number) {
+    this.tokens.set(lower(address), { symbol, decimals })
+  }
+
+  /** A transfer to `safe` in a transaction that isn't the Safe's own, as the service indexes it: ETH,
+   * or a token's (one `token` names). */
+  receive(safe: Address, t: { from: Address; value: bigint; hash: Hex; at: string; token?: Address }) {
+    const to = getAddress(safe)
+    this.index(safe, { txType: 'ETHEREUM_TRANSACTION', executionDate: t.at, to, from: getAddress(t.from), data: '0x', txHash: t.hash, blockNumber: 1, transfers: [this.transfer(t.from, to, t.value, t.hash, t.at, t.token)] })
+  }
+
+  /** A row of the service's history of `safe`, as it is. */
+  index(safe: Address, row: any) {
+    this.indexed.push({ safe: getAddress(safe), row })
+  }
+
+  /** A transfer as the service lists it, with its token's tokenInfo where it knows the token. */
+  private transfer(from: Address, to: Address, value: bigint, hash: Hex, at: string, token?: Address) {
+    const info = token ? this.tokens.get(lower(token)) : undefined
+    return {
+      type: token ? 'ERC20_TRANSFER' : 'ETHER_TRANSFER',
+      executionDate: at,
+      blockNumber: 1,
+      transactionHash: hash,
+      to: getAddress(to),
+      from: getAddress(from),
+      value: value.toString(),
+      tokenId: null,
+      tokenAddress: token ? getAddress(token) : null,
+      transferId: `${token ? 'e' : 'i'}${hash.slice(2)}${token ? '0' : ''}`,
+      tokenInfo: token && info ? { type: 'ERC20', address: getAddress(token), name: info.symbol, symbol: info.symbol, decimals: info.decimals, logoUri: '', trusted: false } : null,
+    }
+  }
+
+  /** The ETH or ERC-20 transfer an executed row's call makes, as the service lists a multisig
+   * transaction's transfers. */
+  private transfersOf(r: ServiceTx): unknown[] {
+    if (!r.isExecuted || r.isSuccessful === false || !r.transactionHash) return []
+    const at = r.executionDate ?? ''
+    if (BigInt(r.value) > 0n && !r.data) return [this.transfer(r.safe, r.to, BigInt(r.value), r.transactionHash, at)]
+    if (r.data?.toLowerCase().startsWith('0xa9059cbb')) {
+      try {
+        const [to, amount] = decodeFunctionData({ abi: ERC20_TRANSFER, data: r.data }).args as [Address, bigint]
+        return [this.transfer(r.safe, to, amount, r.transactionHash, at, r.to)]
+      } catch {
+        return []
+      }
+    }
+    return []
+  }
+
+  /** GET /v2/safes/{safe}/all-transactions/: the queue's executed rows and the indexed ones, newest
+   * first, `limit` (20 by default, at most 100) from `offset`. */
+  private history(url: URL, safe: string): Response {
+    if (getAddress(safe) !== safe) return json({ code: 1, message: 'Checksum address validation failed', arguments: [safe] }, 422)
+    const q = url.searchParams
+    const own = [...this.rows.values()]
+      .filter((r) => lower(r.safe) === lower(safe) && r.isExecuted)
+      .map((r) => ({ at: r.executionDate ?? '', row: { ...this.shown(r), transfers: this.transfersOf(r), txType: 'MULTISIG_TRANSACTION' } }))
+    const other = this.indexed.filter((x) => lower(x.safe) === lower(safe)).map((x) => ({ at: String(x.row?.executionDate ?? ''), row: structuredClone(x.row) }))
+    const rows = [...own, ...other].sort((a, b) => b.at.localeCompare(a.at)).map((x) => x.row)
+    const limit = Math.min(Number(q.get('limit') ?? 20), 100)
+    const offset = Number(q.get('offset') ?? 0)
+    const page = rows.slice(offset, offset + limit)
+    const next = offset + limit < rows.length ? new URL(url) : null
+    next?.searchParams.set('offset', String(offset + limit))
+    return json({ count: rows.length, next: next?.href ?? null, previous: null, results: page })
   }
 
   private refuse(status: number, message: string): Answer {
@@ -304,6 +385,9 @@ export class QueueStandIn implements Endpoint {
         const known = this.o.chain ? !!this.o.chain.safeNow(m[1] as Address) : [...this.rows.values()].some((r) => lower(r.safe) === lower(m![1]))
         return known ? json({ address: getAddress(m[1]) }) : json({ detail: 'Not found.' }, 404)
       }
+      if (this.kind === 'service' && /^\/v1\/safes\/0x[0-9a-fA-F]{40}\/messages\/$/.test(path)) return json({ count: 0, next: null, previous: null, results: [] })
+      m = path.match(/^\/v2\/safes\/(0x[0-9a-fA-F]{40})\/all-transactions\/$/)
+      if (this.kind === 'service' && m) return this.history(u, m[1])
       return json({ detail: 'Not found.' }, 404)
     }
     let a: Answer

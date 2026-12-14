@@ -1,24 +1,35 @@
 // The play page's sample data: one owner whose admin key is on a phone, this browser's key in slot 1
 // and another browser's in slot 2, a team Safe (2 of 3) holding ETH, USDC and WETH with two transfers
 // waiting (ETH to bob.eth, USDC to carol.eth), and the member's own Winterlock Wallet, funded, not
-// created yet. Bob and Carol have ENS names and are in the address book. The chain, the relayer and
-// Safe's service are the unit tests' stand-ins (#62), in this page's memory, with USDC, WETH and
-// ENS's resolver as contracts on the chain; every other address on the network is refused.
-// Everything is fixed, so each visit to a state looks the same.
+// created yet. Bob and Carol have ENS names and are in the address book. The team Safe's other two
+// owners are ordinary keys: the proposer has sent transactions, the third owner none, and Safe's
+// service holds no signature of either (what lib/safe-check.ts reads); `history` gives the team
+// Safe a past there for Activity. A second team Safe has the same three owners, all of whom must
+// sign (3 of 3), so the check finds it protected; it has no past at Safe's service. The chain, the
+// relayer and Safe's service are the unit tests' stand-ins (#62), in this page's memory, with USDC,
+// WETH, a USDT, a token no price list names (FROST) and ENS's resolver as contracts on the chain;
+// DefiLlama's price API answers from fixed prices as it would on mainnet (MAINNET_PRICES), though
+// the app asks it only in the states that price the chain as Ethereum is (pricedAsMainnet); every
+// other address on the network is refused. Everything is fixed, so each visit to a state looks the
+// same.
 
-import { type Address, type Hex, concat, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, keccak256, padHex, parseAbi, parseEther, parseUnits, size, slice, toBytes, toEventSelector } from 'viem'
+import { type Address, type Hex, concat, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, isAddressEqual, keccak256, padHex, parseAbi, parseEther, parseUnits, size, slice, toBytes, toEventSelector, toHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { type CallHandler, ChainStandIn, type Endpoint, revert, safeTxHashOf, stubNetwork } from '../../test/chain-stand-in'
-import { QueueStandIn, RelayerStandIn } from '../../test/queue-stand-in'
+import { type PriceData, PriceStandIn } from '../../test/price-stand-in'
+import { QueueStandIn, RelayerStandIn, listing } from '../../test/queue-stand-in'
+import { noteTokens } from '../lib/held-tokens'
+import { PRICED } from '../lib/prices'
 import { addSafe } from '../lib/admin-join'
 import { ETH_LOG_SIMULATE, WETH as WETHS } from '../lib/balance-changes'
 import { ENS_RESOLVER } from '../lib/ens'
 import { putBookEntry } from '../lib/recipients'
+import { ownerChangeData } from '../lib/owner-calls'
 import { chainById } from '../lib/chains'
 import { chooseSafe } from '../lib/current'
 import { ADMIN_KEYS, type AdminDeviceRecord, type KeyRef, putOp, putSetting, putTree, treeId, writeStrict } from '../lib/db'
 import { type SafeTx, safeTx, toService } from '../lib/safe'
-import { soloSafe } from '../lib/solo'
+import { SAFE_141, soloSafe } from '../lib/solo'
 import { createVault } from '../lib/vault'
 import { VERIFIER_F, ownerOf, standInCore } from './core'
 
@@ -36,20 +47,29 @@ const KEY = fixed('this browser’s key')
 const OTHER_KEY = fixed('another browser’s key')
 /** The Safe's other two owners: ordinary accounts. The first proposed the waiting transfer. */
 export const PROPOSER = privateKeyToAccount(fixed('proposer'))
+/** The transactions the proposer has sent: its transaction count on the chain. */
+export const PROPOSER_SENT = 4
 export const THIRD_OWNER = address('third owner')
 export const SAFE = address('team safe')
+/** A second team Safe of the same three owners, 3 of 3: a Winterlock signer must sign. */
+export const ALL_SIGN_SAFE = address('second team safe')
 export const WALLET = soloSafe(OWNER)
 /** The people the sample data pays, each with an ENS name, and in the address book. */
 export const BOB = address('bob')
 export const CAROL = address('carol')
 const NAMES: Record<string, string> = { [BOB.toLowerCase()]: 'bob.eth', [CAROL.toLowerCase()]: 'carol.eth' }
-/** Sepolia's USDC (Circle's) and WETH. */
+/** Sepolia's USDC (Circle's) and WETH; a USDT for the states priced as on mainnet; a token no price
+ * list names. */
 export const USDC: Address = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
 export const WETH = WETHS[CHAIN]
+export const USDT = address('usdt')
+export const FROST = address('frost')
 /** Who a site's transaction pays. */
 export const PAYEE: Address = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
 /** The sample site: `site` connects it to the team Safe. */
 export const SITE = 'https://app.example.org'
+/** The contract the sample site's call went to, in the team Safe's history. */
+export const SITE_CONTRACT = address('a site’s contract')
 const ROOT = fixed('key tree root')
 
 const ERC20 = parseAbi([
@@ -70,9 +90,11 @@ export const WAITING_HASH = safeTxHashOf(CHAIN, SAFE, WAITING)
 export const WAITING_USDC: SafeTx = safeTx({ to: USDC, value: 0n, data: encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [CAROL, parseUnits('500', 6)] }), nonce: 4n })
 export const WAITING_USDC_HASH = safeTxHashOf(CHAIN, SAFE, WAITING_USDC)
 
-/** An ERC-20 token's reads, with fixed balances; a transfer or an approval answers true and changes nothing. */
-function token(symbol: string, name: string, decimals: number, balances: [Address, bigint][]): CallHandler {
-  const held = new Map(balances.map(([a, b]) => [a.toLowerCase(), b]))
+/** Balances by address, in lower case, for `token`; a seed may change them before the app opens. */
+const balances = (entries: [Address, bigint][] = []) => new Map(entries.map(([a, b]) => [a.toLowerCase(), b]))
+
+/** An ERC-20 token's reads, with the balances `held` gives; a transfer or an approval answers true and changes nothing. */
+function token(symbol: string, name: string, decimals: number, held: Map<string, bigint>): CallHandler {
   return (data) => {
     let d
     try {
@@ -152,18 +174,65 @@ function simulateV1(method: string, params: any[]): unknown {
   return [{ calls: [{ status: '0x1', returnData: padHex('0x1', { size: 32 }), gasUsed: '0x186a0', logs }] }]
 }
 
+/** The prices DefiLlama's API answers with on the play page, as on mainnet: ETH a little up on the
+ * day and over the month, the stablecoins at about a dollar. */
+const ETH_DAYS = [
+  2961.4, 2987.2, 2950.8, 2918.3, 2944.6, 3002.1, 3038.7, 3011.5, 2976.2, 2995.8, 3049.3, 3087.6, 3064.1, 3021.9, 3040.5, 3092.8, 3121.4, 3098.2, 3072.6, 3110.3, 3156.9, 3139.5, 3101.7, 3128.4,
+  3170.2, 3196.8, 3164.3, 3142.9, 3175.1, 3174.9,
+]
+const near = (v: number, d: number) => ETH_DAYS.map((_, i) => Math.round((v + d * Math.sin(i * 1.7)) * 10_000) / 10_000)
+export const MAINNET_PRICES: PriceData = {
+  usd: { 'coingecko:ethereum': 3214.37, 'coingecko:tether': 1.0002, 'coingecko:usd-coin': 0.9999, 'coingecko:weth': 3213.91, 'coingecko:dai': 1.0001, 'coingecko:wrapped-bitcoin': 97_420.5 },
+  pct: { 'coingecko:ethereum': 1.24, 'coingecko:tether': 0.02, 'coingecko:usd-coin': -0.01, 'coingecko:weth': 1.22, 'coingecko:dai': 0.01, 'coingecko:wrapped-bitcoin': -0.63 },
+  days: {
+    'coingecko:ethereum': ETH_DAYS,
+    'coingecko:weth': ETH_DAYS.map((v) => Math.round((v - 0.5) * 10) / 10),
+    'coingecko:tether': near(1.0001, 0.0003),
+    'coingecko:usd-coin': near(0.9999, 0.0002),
+    'coingecko:dai': near(1.0, 0.0004),
+    'coingecko:wrapped-bitcoin': near(95_000, 1800),
+  },
+}
+
+/** The play page's chain priced as Ethereum is (lib/prices.ts, PRICED): its ETH, the USDT here, its
+ * USDC and its WETH, the first three listed at 0 in a wallet that holds nothing. standIns undoes it. */
+export function pricedAsMainnet() {
+  PRICED[CHAIN] = [
+    { token: null, symbol: 'ETH', decimals: 18, coin: 'coingecko:ethereum' },
+    { token: USDT, symbol: 'USDT', decimals: 6, coin: 'coingecko:tether' },
+    { token: USDC, symbol: 'USDC', decimals: 6, coin: 'coingecko:usd-coin' },
+    { token: WETH, symbol: 'WETH', decimals: 18, coin: 'coingecko:weth' },
+  ]
+}
+
 export type World = ReturnType<typeof standIns>
 
 /** The chain, the relayer and Safe's service, as the sample data has them. */
 export function standIns() {
+  // a test network has no prices until a state prices it (pricedAsMainnet)
+  delete PRICED[CHAIN]
   const core = standInCore()
   const chain = new ChainStandIn({ core })
   const relayer = new RelayerStandIn({ chain, currencies: { ETH: null, USDC } })
   const service = new QueueStandIn({ kind: 'service', base: chainById(CHAIN).service!, chain })
   chain.addSafe({ address: SAFE, owners: [OWNER, PROPOSER.address, THIRD_OWNER], threshold: 2, nonce: 3, balance: parseEther('1.42') })
+  // its singleton in slot 0, as a Safe proxy keeps it: Safe v1.4.1's (L2)
+  chain.setStorage(SAFE, 0n, SAFE_141.singletonL2)
+  // nothing executed yet, so Safe's service holds no signature of its owners
+  chain.addSafe({ address: ALL_SIGN_SAFE, owners: [OWNER, PROPOSER.address, THIRD_OWNER], threshold: 3, nonce: 0, balance: parseEther('0.6') })
+  chain.setStorage(ALL_SIGN_SAFE, 0n, SAFE_141.singletonL2)
+  chain.intercept((method, params) => (method === 'eth_getTransactionCount' && isAddressEqual(params[0], PROPOSER.address) ? toHex(PROPOSER_SENT) : undefined))
   chain.setBalance(WALLET, parseEther('0.3'))
-  chain.setContract(USDC, token('USDC', 'USDC', 6, [[SAFE, parseUnits('2480', 6)], [WALLET, parseUnits('120', 6)]]))
-  chain.setContract(WETH, token('WETH', 'Wrapped Ether', 18, [[SAFE, parseEther('0.75')], [WALLET, parseEther('0.05')]]))
+  const held = {
+    usdc: balances([[SAFE, parseUnits('2480', 6)], [WALLET, parseUnits('120', 6)]]),
+    weth: balances([[SAFE, parseEther('0.75')], [WALLET, parseEther('0.05')]]),
+    usdt: balances(),
+    frost: balances(),
+  }
+  chain.setContract(USDC, token('USDC', 'USDC', 6, held.usdc))
+  chain.setContract(WETH, token('WETH', 'Wrapped Ether', 18, held.weth))
+  chain.setContract(USDT, token('USDT', 'Tether USD', 6, held.usdt))
+  chain.setContract(FROST, token('FROST', 'Frost', 18, held.frost))
   chain.setContract(ENS_RESOLVER[CHAIN], ens)
   chain.intercept(simulateV1)
   chain.addAdminOwner({
@@ -173,7 +242,8 @@ export function standIns() {
     slots: { 1: { verifier: VERIFIER_F, key: KEY, setting: 1 }, 2: { verifier: VERIFIER_F, key: OTHER_KEY, setting: 2 } },
     trees: [{ safe: SAFE, slot: 1, root: ROOT, setting: 1, start: 0, height: 10 }],
   })
-  return { core, chain, relayer, service }
+  const prices = new PriceStandIn(MAINNET_PRICES)
+  return { core, chain, relayer, service, prices, held }
 }
 
 /** fetch from now on: this page's own files as they are, the stand-ins, and nothing else. */
@@ -190,7 +260,7 @@ export function network(w: World) {
       throw new TypeError(`The play page reaches nothing on the network: ${url}`)
     },
   }
-  stubNetwork(here, w.chain, w.relayer, w.service, refused)
+  stubNetwork(here, w.chain, w.relayer, w.service, w.prices, refused)
 }
 
 // --- seeds: what a state writes into this browser's storage ---
@@ -209,8 +279,9 @@ const word = (n: number | Hex) => padHex(typeof n === 'number' ? `0x${n.toString
 const setSlotCall = (slot: number, key: Hex) => concat(['0x8acdb3b6', word(slot), word(0), word(0), word(VERIFIER_F), key, word(0)])
 
 /** This browser paired: its key in slot 1 by operation 1, another browser's in slot 2 by operation
- * 2, both signed on the phone; its key tree for the team Safe. */
-export async function paired(db: IDBDatabase) {
+ * 2, both signed on the phone; its key tree for the team Safe, unless `tree` is false (the team
+ * Safe not joined from this browser yet). */
+export async function paired(db: IDBDatabase, tree = true) {
   const at = Date.now()
   const dev: AdminDeviceRecord = {
     id: 'this',
@@ -230,6 +301,7 @@ export async function paired(db: IDBDatabase) {
   await writeStrict(db, 'device', [dev])
   for (const [number, key] of [KEY, OTHER_KEY].entries())
     await putOp(db, { owner: OWNER, number: number + 1, op: { kind: 'set', slot: number + 1, was: null, key: { verifier: VERIFIER_F, key } }, request: '', signer: FIRST_ADMIN, call: setSlotCall(number + 1, key), at })
+  if (!tree) return
   await putTree(db, { id: treeId(CHAIN, SAFE, ROOT), chain: CHAIN, safe: SAFE, owner: OWNER, device: 1, generation: 1, start: 0, height: 10, salt: fixed('tree salt'), root: ROOT, cache: '0x', createdAt: at, relayerFirst: true })
 }
 
@@ -288,3 +360,65 @@ export async function book(db: IDBDatabase) {
 
 /** `origin` connected to the team Safe. */
 export const site = (db: IDBDatabase, origin = SITE) => putSetting(db, 'dappSites', [{ origin, chain: CHAIN, safe: SAFE, at: Date.now() }])
+
+/** The team Safe's history at Safe's service, for Activity: your Winterlock signer added at nonce 0
+ * twelve days ago, 200 USDC to Bob at nonce 1 four days ago, a site's call with 0.02 ETH that
+ * failed at nonce 2 yesterday, and 0.5 ETH from Carol today. Each at a fixed time of its day (today's
+ * at 09:41, or a minute ago before then). */
+export function history(w: World, now = Date.now()) {
+  const at = dayAt(now)
+  const done = executed(w, SAFE, 2)
+  w.service.token(USDC, 'USDC', 6)
+  done(safeTx({ to: SAFE, data: ownerChangeData([], { kind: 'add', owner: OWNER, threshold: 2 }), nonce: 0n }), 'your signer added', at(12, 10, 2))
+  done(safeTx({ to: USDC, data: encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [BOB, parseUnits('200', 6)] }), nonce: 1n }), '200 USDC to Bob', at(4, 11, 20))
+  done(safeTx({ to: SITE_CONTRACT, value: parseEther('0.02'), data: concat(['0x3593564c', word(0)]), nonce: 2n }), 'a site’s call', at(1, 16, 5), false)
+  w.service.receive(SAFE, { from: CAROL, value: parseEther('0.5'), hash: fixed('0.5 ETH from Carol'), at: new Date(at(0, 9, 41)).toISOString() })
+}
+
+/** The time `back` days before `now` at h:m, or a minute ago if that is later. */
+const dayAt = (now: number) => (back: number, h: number, m: number) => {
+  const d = new Date(now)
+  d.setDate(d.getDate() - back)
+  d.setHours(h, m, 0, 0)
+  return Math.min(d.getTime(), now - 60_000)
+}
+
+/** A transaction of `safe` executed at `when`, as Safe's service lists it. */
+const executed = (w: World, safe: Address, required: number) => (tx: SafeTx, label: string, when: number, ok = true) =>
+  w.service.put(listing(safe, tx, safeTxHashOf(CHAIN, safe, tx), { isExecuted: true, isSuccessful: ok, transactionHash: fixed(label), executionDate: new Date(when).toISOString(), confirmationsRequired: required }))
+
+/** What `who` holds: its ETH and its tokens; a token not given keeps its balance. */
+export function holds(w: World, who: Address, h: { eth?: bigint; usdc?: bigint; weth?: bigint; usdt?: bigint; frost?: bigint }) {
+  if (h.eth !== undefined) w.chain.setBalance(who, h.eth)
+  for (const k of ['usdc', 'weth', 'usdt', 'frost'] as const) if (h[k] !== undefined) w.held[k].set(who.toLowerCase(), h[k]!)
+}
+
+/** The Winterlock Wallet created a week ago, its first transfer sent: on the chain at nonce 1, with
+ * this browser's key tree for it, here and in the owner. */
+export async function walletCreated(db: IDBDatabase, w: World) {
+  const root = fixed('wallet tree root')
+  w.chain.addSafe({ address: WALLET, owners: [OWNER], threshold: 1, nonce: 1 })
+  w.chain.setStorage(WALLET, 0n, SAFE_141.singletonL2)
+  w.chain.owner(OWNER).trees.push({ safe: WALLET, slot: 1, root, setting: 1, start: 0, height: 10 })
+  await putTree(db, { id: treeId(CHAIN, WALLET, root), chain: CHAIN, safe: WALLET, owner: OWNER, device: 1, generation: 1, start: 0, height: 10, salt: fixed('wallet tree salt'), root, cache: '0x', createdAt: Date.now(), relayerFirst: true })
+}
+
+/** The Winterlock Wallet's week at Safe's service, for Activity: 0.3 ETH, 120 USDC and 0.05 WETH
+ * from Carol seven days ago, 0.08 ETH to Bob at nonce 0 four days ago, 1,500 FROST three days ago,
+ * 200 USDC from Bob two days ago and 0.2 ETH from Carol yesterday. Seen here, FROST is one of the
+ * tokens Home reads (lib/held-tokens.ts). */
+export async function walletHistory(db: IDBDatabase, w: World, now = Date.now()) {
+  const at = dayAt(now)
+  const when = (back: number, h: number, m: number) => new Date(at(back, h, m)).toISOString()
+  w.service.token(USDC, 'USDC', 6)
+  w.service.token(WETH, 'WETH', 18)
+  w.service.token(FROST, 'FROST', 18)
+  w.service.receive(WALLET, { from: CAROL, value: parseEther('0.3'), hash: fixed('0.3 ETH from Carol'), at: when(7, 10, 14) })
+  w.service.receive(WALLET, { from: CAROL, value: parseUnits('120', 6), token: USDC, hash: fixed('120 USDC from Carol'), at: when(7, 10, 16) })
+  w.service.receive(WALLET, { from: CAROL, value: parseEther('0.05'), token: WETH, hash: fixed('0.05 WETH from Carol'), at: when(7, 10, 19) })
+  executed(w, WALLET, 1)(safeTx({ to: BOB, value: parseEther('0.08'), nonce: 0n }), '0.08 ETH to Bob', at(4, 18, 30))
+  w.service.receive(WALLET, { from: SITE_CONTRACT, value: parseEther('1500'), token: FROST, hash: fixed('1,500 FROST'), at: when(3, 12, 5) })
+  w.service.receive(WALLET, { from: BOB, value: parseUnits('200', 6), token: USDC, hash: fixed('200 USDC from Bob'), at: when(2, 9, 50) })
+  w.service.receive(WALLET, { from: CAROL, value: parseEther('0.2'), hash: fixed('0.2 ETH from Carol'), at: when(1, 20, 12) })
+  await noteTokens(db, CHAIN, WALLET, [FROST])
+}

@@ -14,10 +14,11 @@ type Op = (args: any, progress: (done: number, total: number) => void) => unknow
 /** The 12 words the play page's member session makes. */
 export const WORDS = ['winter', 'frost', 'ridge', 'cabin', 'harbor', 'valley', 'orbit', 'snow', 'north', 'timber', 'canyon', 'river']
 
-/** AdminOwner's code, as the stand-in core names it, and the leanSphincs-f key verifier at its real
- * address (core/src/admin.rs), which the admin WebAssembly expects in a pairing's request (the
- * companion's pairing with the wallet's payments). */
-export const OWNER_CODE: Address = '0x000000000000000000000000000000000000C0DE'
+/** AdminOwner's code and the leanSphincs-f key verifier at their real addresses (core/src/admin.rs):
+ * the code's, by which the exposure check (lib/safe-check.ts) recognises a Winterlock signer; the
+ * verifier's, which the admin WebAssembly expects in a pairing's request (the companion's pairing
+ * with the wallet's payments). */
+export const OWNER_CODE: Address = '0xE84aFA7209adE375D34b3BC64c03158Cf3e71eA8'
 export const VERIFIER_F: Address = '0x065259C4799A415065184B1e4d622517859A2adf'
 
 /** The owner an admin key gives, as the stand-in core computes it (the real one is CREATE2). */

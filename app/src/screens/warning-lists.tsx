@@ -8,7 +8,7 @@ import { useApp } from '../app'
 import { type Ask, reject } from '../lib/dapp-ext'
 import { decode, safeTx } from '../lib/safe'
 import { type Allowed, BUNDLED, type Hit, type ListMeta, FALSE_LISTING_ISSUE, TEXTS as LIST_TEXTS, activeLists, allow, allowlist, coverage, listHits, targetsOf, unallow } from '../lib/warning-lists'
-import { HoldButton, Panel, Term } from '../ui'
+import { HoldButton, Panel, ScreenFoot, Term } from '../ui'
 
 export const TEXTS = {
   /** what such a list is for, and what can happen if the member goes on, in a tip under the warning
@@ -114,18 +114,33 @@ function ListGate(props: { site: string | null; addresses: string[]; onReject: (
   if (!hits.length) return <>{props.children}</>
   return (
     <>
-      <Panel title="On a warning list" tone="danger" testid="listed-panel">
+      {/* the title led by a red band (design/components.css, "Signer bands"), which the title says in words */}
+      <Panel
+        title={
+          <>
+            <span class="bands bands--small" aria-hidden="true">
+              <span class="band" data-state="danger" />
+            </span>{' '}
+            On a warning list
+          </>
+        }
+        tone="danger"
+        testid="listed-panel"
+      >
         <ListWarning hits={hits} onAllowed={refresh} />
-        {!passed && (
-          <div class="actions row">
-            <HoldButton label="Hold to see the request anyway" tone="danger" testid="listed-continue" onDone={() => setPassed(true)} />
-            <button type="button" class="btn btn--secondary" data-testid="dapp-reject" onClick={props.onReject}>
-              Reject
-            </button>
-          </div>
-        )}
       </Panel>
-      {passed && props.children}
+      {/* the gate's last call pinned in the foot, as a request's is, until it is passed: the safe
+          action the strong one, Reject amber and first; going on a hold, outlined in the danger tone */}
+      {passed ? (
+        props.children
+      ) : (
+        <ScreenFoot testid="listed-foot">
+          <button type="button" class="btn btn--primary" data-testid="dapp-reject" onClick={props.onReject}>
+            Reject
+          </button>
+          <HoldButton label="Hold to see the request anyway" tone="danger" testid="listed-continue" onDone={() => setPassed(true)} />
+        </ScreenFoot>
+      )}
     </>
   )
 }

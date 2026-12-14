@@ -28,8 +28,7 @@ import { type BookEntry, addressBook } from '../lib/recipients'
 import { relayerUrl } from '../lib/relayer'
 import { type RpcReason, plainErrors } from '../lib/rpc-errors'
 import { SAFE_SERVICE_ID, serviceOn } from '../lib/services'
-import { ErrorLine, Panel, Progress, ShortAddr, Term, go, useAction } from '../ui'
-import { Blockie } from './switcher'
+import { AddrPic, ErrorLine, Panel, Progress, ShortAddr, Term, go, useAction } from '../ui'
 
 type Way = 'relayer' | 'service' | 'chain'
 const WAYS: Way[] = ['relayer', 'service', 'chain']
@@ -41,8 +40,8 @@ type Stop = RpcReason | 'capped'
 type Linked = readonly [string, string, string]
 
 const TEXTS = {
-  /** the panel's one line (find-intro), and a term after it whose tip is the only place the
-   * owner's address is named */
+  /** what the panel does, and who gets the owner's address, in the tip of its one line (find-intro):
+   * the only place the owner's address is named */
   intro: 'Look for the Safes that list your Winterlock signer, to add them here.',
   onClick: 'Nothing is asked until you click',
   privacy: (owner: string) => `Each way below gets your Winterlock signer’s address, ${owner}, and your IP address, only when you click it.`,
@@ -323,8 +322,9 @@ export function FindSafes(props: { owner: Address; onAdded: () => void }) {
   const short = `${props.owner.slice(0, 10)}…${props.owner.slice(-8)}`
   return (
     <Panel title="Find your Safes" testid="find-safes">
-      <p class="t-small" data-testid="find-intro">
-        {TEXTS.intro} <Term tip={TEXTS.privacy(short)}>{TEXTS.onClick}</Term>.
+      {/* what the panel does and who gets the address, in the tip of one line */}
+      <p class="t-small t-muted" data-testid="find-intro">
+        <Term tip={`${TEXTS.intro} ${TEXTS.privacy(short)}`}>{TEXTS.onClick}</Term>
       </p>
       <div class="actions">
         <WayLine testid="find-relayer" says={TEXTS.relayerGets(relayerHost, names)} more={TEXTS.relayerMore} />
@@ -412,7 +412,7 @@ function FoundSafe(props: { row: Row; have: boolean; busy: boolean; nameOf: (o: 
       data-balance={f.balance?.toString()}
     >
       <div class="found-head">
-        <Blockie address={f.safe} />
+        <AddrPic address={f.safe} />
         <span class="who">
           {f.solo && <strong>{TEXTS.wallet}</strong>}
           <code data-testid="found-address">{`${f.safe.slice(0, 10)}…${f.safe.slice(-8)}`}</code>

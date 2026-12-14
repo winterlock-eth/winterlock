@@ -6,14 +6,15 @@
 //
 //   the admin key in the tab (12 new words), the fork's RPC and the relayer in Settings; no
 //   WalletConnect server reached yet;
-//   the dapp's link pasted on the home: the member connects it to the Winterlock Wallet (not on the
-//   chain yet); the session has that address on Sepolia, without the batch methods;
+//   the dapp's link pasted on Connected sites, from the bar's menu on the home: the member connects
+//   it to the Winterlock Wallet (not on the chain yet); the session has that address on Sepolia,
+//   without the batch methods;
 //   the chain and reads answered, another chain refused;
 //   the wallet funded; the dapp's eth_sendTransaction: the relayer creates the wallet and quotes the
 //   call, the member signs it and the relayer sends it; the dapp gets the transaction's hash;
 //   personal_sign and eth_signTypedData_v4, each checked with the Safe's isValidSignature (EIP-1271);
 //   a request waiting while the page reloads shows again and is signed once; one rejected;
-//   the member disconnects on the home: the dapp hears session_delete;
+//   the member disconnects on Connected sites, at its route: the dapp hears session_delete;
 //   the page reached no WalletConnect or Reown server but the relay.
 //
 // Needs EXTENSION_DIR (a package built with VITE_WALLETCONNECT_PROJECT_ID, as extension/README.md
@@ -132,16 +133,19 @@ test('a dapp connects through WalletConnect, sends a transaction and has message
     dapp.on('session_delete', ({ topic }) => deleted.push(topic))
     const { uri, approval } = await dapp.connect({ optionalNamespaces: { eip155: { chains: [CAIP, 'eip155:1'], methods: METHODS, events: ['chainChanged', 'accountsChanged'] } } })
 
-    // its link, pasted on the home; the member connects it to the Winterlock Wallet
+    // its link, pasted on Connected sites, from the bar's menu on the home; the member connects it to
+    // the Winterlock Wallet
     const t0 = Date.now()
     await t.goto(`${base}#/`)
-    await tid(t, 'home-sites').locator('summary').click()
+    await tid(t, 'safe').getByTestId('bar-menu-button').click()
+    await tid(t, 'menu-sites').click()
+    await expect(tid(t, 'home-sites')).toBeVisible()
     await expect(tid(t, 'wc-none')).toBeVisible()
     await tid(t, 'wc-add').click()
     const reader = tid(t, 'wc-reader')
     await reader.getByTestId('reader-paste').fill(uri!)
     await tid(t, 'wc').scrollIntoViewIfNeeded()
-    await shot('0-home-link')
+    await shot('0-sites-link')
     await reader.getByTestId('reader-paste-read').click()
     await expect(tid(t, 'dapp-connect')).toBeVisible({ timeout: 60_000 })
     await expect(tid(t, 'dapp-origin')).toHaveText('Winterlock e2e dapp')
@@ -245,12 +249,11 @@ test('a dapp connects through WalletConnect, sends a transaction and has message
     await tid(t, 'dapp-reject').click()
     expect(await refusal(refused)).toMatchObject({ code: 4001 })
 
-    // the member disconnects on the home: the dapp hears it
-    await t.goto(`${base}#/`)
+    // the member disconnects on Connected sites, at its route: the dapp hears it
+    await t.goto(`${base}#/safe/11155111/${wallet}/sites`)
     await expect(tid(t, 'wc-session')).toHaveCount(1)
-    await tid(t, 'home-sites').locator('summary').click()
     await tid(t, 'wc').scrollIntoViewIfNeeded()
-    await shot('6-home-session')
+    await shot('6-sites-session')
     await tid(t, 'wc-disconnect').click()
     await expect(tid(t, 'wc-none')).toBeVisible()
     await expect.poll(() => deleted, { message: 'session_delete at the dapp', timeout: 30_000 }).toEqual([topic])

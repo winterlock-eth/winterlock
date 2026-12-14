@@ -225,7 +225,7 @@ export async function companionJourney(page: Page, baseURL: string, pairingMode:
         }
         await next.goto(`${baseURL}/#/join/${safe}`)
         await expect(tid(next, 'join-state')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
-        await expect(tid(next, 'join-state')).toContainText('Your phone has no key tree for your wallet yet')
+        await expect(tid(next, 'join-keys')).toContainText('Your phone makes the next')
         await expect(tid(next, 'join-ask')).toHaveText('Set up your phone for your wallet')
         await tid(next, 'join-ask').click()
         await waitIncluded('/setup', () => newAnswer('enroll'))

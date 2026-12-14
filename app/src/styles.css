@@ -1,14 +1,21 @@
 /* The app on Alpenglow, Winterlock's design system (design/README.md, "In the extension"): its
    tokens, base styles and components, then what the app's own markup needs on top of them. Values
-   come from tokens.css only. Light only. Designed for Chrome's 320 px side panel first; the web
-   app's column is up to 640 px. */
+   come from tokens.css only. Night only (13 Dec): every screen on the night ground with its grain,
+   set on the body (app.tsx, index.html), whatever the system's setting. Designed for Chrome's
+   320 px side panel first; the web app's column is up to 640 px. */
 
 @import '../../design/tokens.css';
 @import '../../design/base.css';
 @import '../../design/components.css';
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
+}
+
+/* The night's grain (components.css, .stratum--grain) covers the whole page, not the first
+   window of it, as the body holds it. */
+body {
+  position: relative;
 }
 
 /* ---- A screen: the screen bar, then the body ------------------------------------------------- */
@@ -49,10 +56,36 @@
   cursor: pointer;
 }
 
+/* Hovered, its tint as the screen bar's back control has it on night (components.css, the screen
+   bar). */
 .feedback:hover,
 .feedback:focus-visible {
-  background: var(--surface);
+  background: var(--tint-hover);
   text-decoration: underline;
+}
+
+/* Where a screen has no screen bar: on Lock, centred and muted under "Forgot your password?", as
+   that link is (components.css, "Lock"). */
+.lock__body > .feedback {
+  align-self: center;
+  color: var(--text-muted);
+}
+
+/* Feedback as a plain link, among the welcome's links: the word alone, as a link is (base.css, a). */
+.feedback-link {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-w);
+  text-underline-offset: var(--underline-offset);
+  cursor: pointer;
+}
+
+.feedback-link:hover {
+  color: var(--heading-color);
 }
 
 .body {
@@ -267,57 +300,95 @@ textarea.input {
   border-bottom: var(--rule-w) solid var(--rule);
 }
 
-/* ---- The welcome (screens/onboarding.tsx): the opening on sky, the turning mark over the claim,
-   centred --------------------------------------------------------------------------------------- */
+/* ---- The welcome (screens/onboarding.tsx): no screen bar, as on Lock; the turning mark centred
+   at --mark-welcome, or the column's width where that is less, over the claim; one door and two
+   side doors; More options and the links at the panel's foot, so it fits 360 × 600 px ---------- */
 
-.welcome-band {
-  display: flex;
-  flex-direction: column;
+.welcome {
   align-items: center;
   gap: var(--space-3);
-  padding-block: var(--space-4) var(--space-5);
+  padding-top: var(--space-6);
+}
+
+/* Its characters one size under the box's own, as the welcome's mark had them in its band
+   (--mark-panel-char, 12 Dec). */
+.welcome__mark {
+  --turn-char: var(--mark-panel-char);
+  flex: none;
+  width: min(100%, var(--mark-welcome));
+}
+
+.welcome__claim {
+  font-size: var(--text-h1-floor);
+  font-weight: var(--weight-bold);
   text-align: center;
 }
 
-/* ---- The home (screens/safe-home.tsx): the wallet home (components.css, 30), then rows -------- */
+.welcome__go {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+  margin-top: var(--space-3);
+}
+
+/* The one door, amber, as tall as the large controls. */
+.welcome__go > .btn--primary {
+  min-height: var(--action-disc);
+  font-size: var(--text-body);
+}
+
+/* The two side doors, outlined, side by side. */
+.welcome__doors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.welcome__doors > .btn {
+  min-height: var(--space-9);
+  padding-inline: var(--space-2);
+}
+
+/* What follows the doors runs the column's width, its words from the start; More options
+   centred over the links, both at the panel's foot. */
+.welcome > .panel,
+.welcome__more {
+  align-self: stretch;
+}
+
+.welcome__more {
+  margin-top: auto;
+}
+
+.welcome__more > .disclosure__summary {
+  margin-inline: auto;
+}
+
+.welcome__links {
+  text-align: center;
+}
+
+/* ---- The intro before the password (screens/intro.tsx): the picture (components.css, 41), the
+   lines, and Next alone in the foot, which rests at the panel's foot on a short screen ---------- */
+
+.intro__lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* The picture and the lines in the middle of the room the bar and the foot leave. */
+.body > .intro-pic:first-child,
+.intro__lines + .screen-foot {
+  margin-top: auto;
+}
+
+/* ---- The home (screens/safe-home.tsx): the wallet home (components.css, 30) ------------------- */
 
 /* A token's amount at the body's size. */
 .token-row__amount {
   font-size: var(--text-body);
-}
-
-.home-rows > .disclosure {
-  border-top: 0;
-}
-
-/* ---- Receive (screens/receive.tsx): the code and the address on sky, whole and a step larger --- */
-
-.receive-band {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  padding-block: var(--space-6);
-}
-
-.receive-band .addr-blocks {
-  font-size: var(--text-lead);
-}
-
-/* ---- Send (screens/send.tsx): the amount typed, in DM Mono at h2's size ---------------------- */
-
-.amount-input {
-  font-family: var(--font-mono);
-  font-size: var(--text-h2);
-}
-
-/* ---- A site's request (screens/dapp-ask.tsx): the site that asks, in the display face -------- */
-
-.dapp-origin {
-  font-family: var(--font-display);
-  font-size: var(--text-h3);
-  line-height: var(--leading-h3);
-  color: var(--heading-color);
-  overflow-wrap: anywhere;
 }
 
 /* ---- QR codes, the owner's address and the camera -------------------------------------------- */
@@ -366,6 +437,8 @@ textarea.input {
 
 /* ---- The board: its bar on every screen, and the virtual board ------------------------------- */
 
+/* A layer over the screen: its top edge the field's edge, 4.7:1 on night (tokens.css, the night
+   context). */
 .dock {
   position: fixed;
   inset-inline: 0;
@@ -376,7 +449,7 @@ textarea.input {
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4) calc(var(--space-2) + env(safe-area-inset-bottom));
   background: var(--surface);
-  border-top: var(--rule-w-strong) solid var(--rule);
+  border-top: var(--rule-w-strong) solid var(--field-edge);
 }
 
 .dock-bar {
@@ -428,7 +501,7 @@ textarea.input {
   position: relative;
 }
 
-/* Beside the page on a wide screen. */
+/* Beside the page on a wide screen, a box over it in the field's edge, 4.7:1 on night. */
 @media (min-width: 84rem) {
   .dock.with-board:not(.closed) {
     inset-inline-start: auto;
@@ -436,7 +509,7 @@ textarea.input {
     top: var(--space-10);
     bottom: auto;
     width: var(--board-bar-dock);
-    border: var(--rule-w) solid var(--rule);
+    border: var(--rule-w) solid var(--field-edge);
     border-radius: var(--radius);
   }
 
@@ -459,13 +532,14 @@ textarea.input {
 }
 
 /* The virtual board's screen: a physical object drawn in the UI. Its pixels are fixed by the
-   board's display, 128 × 64, drawn twice over. */
+   board's display, 128 × 64, drawn twice over. Framed in the field's edge, as an object on night is
+   (tokens.css, the night context): 4.7:1 on night, 5.5:1 on the display's dark. */
 canvas.oled {
   width: 256px;
   height: 128px;
   image-rendering: pixelated;
   background: var(--ink);
-  border: var(--space-1) solid var(--ink-muted);
+  border: var(--space-1) solid var(--field-edge);
   border-radius: var(--radius-object);
 }
 
@@ -513,13 +587,6 @@ canvas.oled {
 [data-shown=''] {
   outline: var(--focus-w) solid var(--focus-ring);
   outline-offset: var(--focus-offset);
-}
-
-/* ---- Rows with a Safe's picture, outside the switcher's menu --------------------------------- */
-
-.list-row:has(> .switcher__picture) {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
 }
 
 /* A queue's entry, with its Hide or Unhide under it (screens/safe-home.tsx). */
@@ -624,10 +691,10 @@ code.grouped .group {
   white-space: nowrap;
 }
 
-/* An address book entry: the name and address, Remove at the right. */
+/* An address book entry: its picture, the name and address, Remove at the right. */
 .book-entry {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
   margin-block: var(--space-2);
@@ -713,6 +780,7 @@ code.grouped .group {
 
 /* ---- The offline phone's request and its reply (screens/companion.tsx), over any screen ------ */
 
+/* A layer over the screen: the night inside the field's edge, 4.7:1 (tokens.css, the night context). */
 .feedback-dialog,
 .companion-dialog {
   width: min(100vw - 2 * var(--space-3), var(--panel-wide));
@@ -721,7 +789,7 @@ code.grouped .group {
   padding: 0;
   background: var(--surface);
   color: var(--text-main);
-  border: var(--rule-w) solid var(--rule);
+  border: var(--rule-w) solid var(--field-edge);
   border-radius: var(--radius);
 }
 

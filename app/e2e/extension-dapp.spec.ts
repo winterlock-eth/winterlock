@@ -285,9 +285,9 @@ test('a site connects, sends a transaction and has messages signed, through the 
     await p.click('dapp-refused-dismiss')
     await p.until(`!${testid('dapp-refused')}`, 'the refusal dismissed')
 
-    // the member disconnects the site on the home: the page hears it
-    await p.eval(`location.hash = '#/'`)
-    await p.until(`${testid('dapp-site')}?.dataset.origin === ${JSON.stringify(site)}`, 'the connected site on the home')
+    // the member disconnects the site on Connected sites, at its route: the page hears it
+    await p.eval(`location.hash = '#/safe/11155111/${wallet}/sites'`)
+    await p.until(`${testid('dapp-site')}?.dataset.origin === ${JSON.stringify(site)}`, 'the connected site on Connected sites')
     await p.eval(`${testid('dapp-site')}.scrollIntoView()`)
     await p.screenshot(join(OUT, '7-home-sites.png'))
     await p.click('dapp-disconnect')

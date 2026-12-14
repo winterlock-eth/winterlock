@@ -2,7 +2,7 @@
 // hash router.
 
 import { createContext } from 'preact'
-import { useContext, useEffect, useRef, useState } from 'preact/hooks'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useLink } from './board/link'
 import { core } from './core/client'
 import { short } from './lib/chain'
@@ -24,13 +24,15 @@ import { SafeScreen } from './screens/safe-home'
 import { TxScreen } from './screens/transaction'
 import { Send } from './screens/send'
 import { Receive } from './screens/receive'
+import { ActivityScreen } from './screens/activity'
 import { AdminHome } from './screens/admin'
 import { EmptySlot } from './screens/slots'
 import { OwnersScreen } from './screens/owners'
 import { MoveAdminKey } from './screens/admin-move'
 import { AdminJoin } from './screens/admin-join'
 import { ChooseAdminDevice, PairDevice, ReadAdminKey, StartSetup } from './screens/setup'
-import { HeaderAlerts, HeaderExtra, Screen, panelBusy } from './ui'
+import { Intro, introAt } from './screens/intro'
+import { BAR_TEXTS, HeaderAlerts, HeaderExtra, Screen, ScreenDb, panelBusy } from './ui'
 import { joinedSafes } from './lib/admin-join'
 import { type Chosen, currentSafe } from './lib/current'
 import { SafeSwitch } from './screens/switcher'
@@ -61,6 +63,10 @@ function route(): string {
 }
 
 export function App() {
+  // Every screen stands on night, the design system's night context with its grain: on the page's
+  // body, so what stands outside a screen (the bars over it, the board's dock, a dialog) is on night
+  // too. index.html carries it for the first paint; a page without it, as the play page, gets it here.
+  useLayoutEffect(() => document.body.classList.add('stratum--night', 'stratum--grain'), [])
   const [env, setEnv] = useState<Env | null>(null)
   const [adminDevice, setAdminDevice] = useState<AdminDeviceRecord | null | undefined>(undefined)
   // a record of the earlier setup (a 24-word phrase, or a board as the member key)
@@ -179,7 +185,9 @@ export function App() {
   if (earlier)
     return (
       <AppContext.Provider value={state}>
-        <EarlierSetup earlier={earlier} />
+        <ScreenDb.Provider value={env.db}>
+          <EarlierSetup earlier={earlier} />
+        </ScreenDb.Provider>
       </AppContext.Provider>
     )
   // the board's bar while a board is connected (the board as the admin device, during setup)
@@ -188,6 +196,7 @@ export function App() {
   const kept = path === '/dapp' && adminDevice && left.current ? left.current.path : null
   return (
     <AppContext.Provider value={state}>
+      <ScreenDb.Provider value={env.db}>
       <HeaderExtra.Provider value={adminDevice ? <SafeSwitch /> : null}>
       <HeaderAlerts.Provider
         value={
@@ -216,6 +225,7 @@ export function App() {
         </div>
       </HeaderAlerts.Provider>
       </HeaderExtra.Provider>
+      </ScreenDb.Provider>
     </AppContext.Provider>
   )
 }
@@ -229,7 +239,8 @@ function keptUnder(path: string): boolean {
 /** A route's slot and owner after a forgotten password's delete (screens/setup.tsx, Again). */
 const againOf = (slot?: string, owner?: string) => ({ slot: Number(slot) || undefined, owner: owner && isAddress(owner, { strict: false }) ? owner : undefined })
 
-function page(path: string, adminDevice: AdminDeviceRecord | null, earlierOwner = false) {
+/** The screen at `path`, the hash router's route. */
+export function page(path: string, adminDevice: AdminDeviceRecord | null, earlierOwner = false) {
   const p = path.split('/').filter(Boolean)
   if (p[0] === 'install') return <Install />
   if (p[0] === 'settings') return <Settings at={p[1]} />
@@ -254,6 +265,9 @@ function page(path: string, adminDevice: AdminDeviceRecord | null, earlierOwner 
     if (p[0] === 'again-done' && Number(p[1]) > 0) return <AgainDone slot={Number(p[1])} />
     return <Home />
   }
+  // "I have a wallet" and "I have a Safe": the intro first, its Next on to /setup/start/{intent}/next
+  const intro = introAt(path)
+  if (intro) return <Intro key={intro} kind={intro} />
   if (p[0] === 'setup' && p[1] === 'start') return <StartSetup intent={p[2]} />
   if (p[0] === 'setup' && p[1] === 'device') return <StartSetup device={p[2]} />
   // after a forgotten password's hold-to-delete (screens/lock.tsx), and the setup from 12 words it leads to
@@ -284,18 +298,19 @@ function Home() {
   return chosen ? <SafeHome chain={chosen.chain} safe={chosen.safe} /> : <AdminHome />
 }
 
-/** A Safe's home, with the sites connected to it and WalletConnect in a row that opens. */
+/** A Safe's home, started afresh for another Safe. */
 function SafeHome(props: { chain: number; safe: `0x${string}` }) {
+  return <SafeScreen key={`${props.chain}/${props.safe}`} chain={props.chain} safe={props.safe} />
+}
+
+/** Connected sites, from the bar's menu on a Safe's home: the sites connected through the
+ * extension, then the dapps through WalletConnect. */
+function SitesScreen(props: { chain: number; safe: `0x${string}` }) {
   return (
-    <SafeScreen key={`${props.chain}/${props.safe}`} chain={props.chain} safe={props.safe}>
-      <details class="disclosure" data-testid="home-sites">
-        <summary class="disclosure__summary">Sites and dapps</summary>
-        <div class="disclosure__body">
-          <ConnectedSites here={{ chain: props.chain, safe: props.safe }} />
-          <WalletConnectPanel />
-        </div>
-      </details>
-    </SafeScreen>
+    <Screen title={BAR_TEXTS.sites} back={`/safe/${props.chain}/${props.safe}`} testid="home-sites">
+      <ConnectedSites here={{ chain: props.chain, safe: props.safe }} untitled />
+      <WalletConnectPanel />
+    </Screen>
   )
 }
 
@@ -316,7 +331,10 @@ function safePage(p: string[]) {
     )
   if (p[3] === 'owners') return <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} />
   if (p[3] === 'batch') return <BatchScreen key={`${chain}/${safe}/batch`} chain={chain} safe={safe} />
+  if (p[3] === 'activity') return <ActivityScreen key={`${chain}/${safe}/activity`} chain={chain} safe={safe} />
   if (p[3] === 'receive') return <Receive key={`${chain}/${safe}/receive/${p[4] ?? ''}`} chain={chain} safe={safe} move={p[4] === 'move'} />
   if (p[3] === 'waiting') return <SafeScreen key={`${chain}/${safe}/waiting`} chain={chain} safe={safe} view="waiting" />
+  if (p[3] === 'details') return <SafeScreen key={`${chain}/${safe}/details`} chain={chain} safe={safe} view="details" />
+  if (p[3] === 'sites') return <SitesScreen key={`${chain}/${safe}/sites`} chain={chain} safe={safe} />
   return <SafeHome key={`${chain}/${safe}`} chain={chain} safe={safe} />
 }

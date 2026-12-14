@@ -1,0 +1,287 @@
+// The switcher's pieces (lib/account-menu.ts) and the screen bar's menu (ui.tsx, barActions and
+// homeSection): the account's two lines on each network, a team Safe as "Safe: Name" on the toggle
+// and its cut, the three Safes used last and "Show all", hiding a Safe and showing it again,
+// renaming it, and what each menu holds, in order: on an account's home its section first, with
+// Connected sites on a screen of its own (app.tsx, page).
+
+import { readFileSync } from 'node:fs'
+import type { VNode } from 'preact'
+import { getAddress } from 'viem'
+import { describe, expect, it, vi } from 'vitest'
+import { page } from '../src/app'
+import { RECENT, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../src/lib/account-menu'
+import { type JoinedSafe, addSafe, joinedSafes, updateSafe } from '../src/lib/admin-join'
+import { CHAINS } from '../src/lib/chains'
+import { chooseSafe } from '../src/lib/current'
+import type { AdminDeviceRecord } from '../src/lib/db'
+import { soloSafe } from '../src/lib/solo'
+import { ConnectedSites } from '../src/screens/dapp-ask'
+import { SafeScreen } from '../src/screens/safe-home'
+import { Who } from '../src/screens/switcher'
+import { WalletConnectPanel } from '../src/screens/walletconnect'
+import { BAR_TEXTS, Screen, barActions, homeSection } from '../src/ui'
+import { freshDb, randAddress } from './helpers'
+
+const SEPOLIA = 11155111
+const owner = randAddress()
+const wallet = soloSafe(owner)
+const team = (n: number, from = 0): JoinedSafe[] => Array.from({ length: n }, (_, i) => ({ chain: SEPOLIA, safe: randAddress(), at: from + i }))
+
+describe('the account on two lines', () => {
+  it('on each network: the name, then the network’s mark and the short address, the network said for a screen reader and in the tip', () => {
+    const marks: Record<number, string> = { 11155111: 'sepolia', 421614: 'arbitrum', 11155420: 'op', 1: 'ethereum', 10: 'op', 42161: 'arbitrum' }
+    for (const c of CHAINS) {
+      const l = accountLines({ chain: c.id, safe: wallet }, owner)
+      expect(l).toEqual({ name: 'Winterlock Wallet', mark: marks[c.id], said: `${c.name} · `, tip: c.name })
+      expect(accountLines({ chain: c.id, safe: randAddress() }, owner)).toMatchObject({ name: 'Safe', mark: marks[c.id], tip: c.name })
+    }
+  })
+
+  it('the wallet before its first transfer out creates it reads the same: no note, in the tip or for a screen reader', () => {
+    expect(accountLines({ chain: SEPOLIA, safe: wallet }, owner)).toEqual({ name: 'Winterlock Wallet', mark: 'sepolia', said: 'Sepolia · ', tip: 'Sepolia' })
+    expect(JSON.stringify(TEXTS)).not.toMatch(/created yet|Your wallet/)
+  })
+
+  it('a renamed Safe by its name; a team Safe’s address is its second line, not part of its name', () => {
+    const safe = randAddress()
+    expect(accountLines({ chain: SEPOLIA, safe, name: 'Treasury' }, owner).name).toBe('Treasury')
+    expect(accountLines({ chain: SEPOLIA, safe }, owner).name).not.toContain(safe.slice(0, 8))
+  })
+})
+
+/** A component's tree with every function component called; the elements whose class list has
+ * `c`; an element's children; its text. Nothing here renders preact. */
+type Node = { type: unknown; props: { children?: unknown; class?: string } }
+const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
+function expand(n: unknown): unknown {
+  if (Array.isArray(n)) return n.flatMap((c) => expand(c) as never)
+  if (!isNode(n)) return n
+  if (typeof n.type === 'function') return expand((n.type as (p: unknown) => unknown)(n.props))
+  return { ...n, props: { ...n.props, children: expand(n.props.children) } }
+}
+const kids = (n: unknown): unknown[] => (isNode(n) ? [n.props.children].flat().filter((c) => c !== undefined && c !== null && c !== false) : [])
+const find = (n: unknown, c: string): Node[] => [...(isNode(n) && String(n.props.class ?? '').split(' ').includes(c) ? [n] : []), ...(Array.isArray(n) ? n : kids(n)).flatMap((x) => find(x, c))]
+const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(text).join('') : kids(n).map(text).join(''))
+
+/** A CSS rule of the design system's copy (design/components.css), its declarations. */
+const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
+const rule = (selector: string) => {
+  const at = css.indexOf(`\n${selector} {`)
+  expect(at, selector).toBeGreaterThan(-1)
+  return css.slice(at, css.indexOf('}', at))
+}
+
+describe('the account at hand in the bar', () => {
+  const LONG = 'Family savings Safe for the house'
+
+  it('a team Safe reads “Safe: ” and the name given to it, or “Safe” without one; the wallet its name alone', () => {
+    const safe = randAddress()
+    for (const c of CHAINS) {
+      expect(barName({ chain: c.id, safe, name: 'Treasury' }, owner)).toBe('Safe: Treasury')
+      expect(barName({ chain: c.id, safe }, owner)).toBe('Safe')
+      expect(barName({ chain: c.id, safe: wallet }, owner)).toBe('Winterlock Wallet')
+    }
+    // whole here, a long one too: the line's CSS cuts it
+    expect(barName({ chain: SEPOLIA, safe, name: LONG }, owner)).toBe(`Safe: ${LONG}`)
+    expect(TEXTS.teamNamed('Ops')).toBe('Safe: Ops')
+  })
+
+  it('the menu’s rows under “Safes” keep the name without “Safe: ”', () => {
+    const safe = randAddress()
+    expect(accountLines({ chain: SEPOLIA, safe, name: 'Treasury' }, owner).name).toBe('Treasury')
+    expect(accountLines({ chain: SEPOLIA, safe }, owner).name).toBe('Safe')
+  })
+
+  it('a rename shows on the toggle at once, and an empty name gives back “Safe”', async () => {
+    const { db } = await freshDb()
+    const safe = randAddress()
+    await addSafe(db, SEPOLIA, safe)
+    await renameSafe(db, SEPOLIA, safe, 'Treasury fund')
+    expect(barName((await joinedSafes(db))[0], owner)).toBe('Safe: Treasury fund')
+    await renameSafe(db, SEPOLIA, safe, '  ')
+    expect(barName((await joinedSafes(db))[0], owner)).toBe('Safe')
+  })
+
+  it('a long name is cut with “…”, the chevron right after it: the name first on its line, cut by the line’s CSS, the chevron never shrunk', () => {
+    const safe = randAddress()
+    const s = { chain: SEPOLIA, safe, name: LONG }
+    const tree = expand(Who({ lines: { ...accountLines(s, owner), name: barName(s, owner) }, address: safe, title: 'switcher__name', chevron: true }))
+    const [line] = find(tree, 'switcher__line')
+    const parts = kids(line)
+    expect(parts.map((p) => (isNode(p) ? p.props.class : p))).toEqual(['switcher__name', 'switcher__chevron'])
+    expect(text(parts[0])).toBe(`Safe: ${LONG}`)
+    // the line's second line keeps the network's mark and the short address, no signer counts
+    expect(text(find(tree, 'switcher__meta')[0])).toBe(`Sepolia · ${safe.slice(0, 8)}…${safe.slice(-6)}`)
+    // the cut (design/components.css, 27): the line's first child shrinks and ends in "…"
+    const cut = rule('.switcher__line > :first-child')
+    for (const d of ['min-width: 0;', 'overflow: hidden;', 'text-overflow: ellipsis;', 'white-space: nowrap;']) expect(cut).toContain(d)
+    expect(rule('.switcher__line')).toContain('display: flex;')
+    expect(rule('.switcher__chevron')).toContain('flex: none;')
+  })
+})
+
+describe('the Safes used last', () => {
+  it(`lists the wallet apart, a row a network, then the ${RECENT} Safes used last, the one chosen first, and the rest under “Show all”`, () => {
+    const safes = team(5)
+    safes[1].used = 100
+    safes[3].used = 50
+    const own = [{ chain: SEPOLIA, safe: wallet, at: 0, solo: true }, { chain: 1, safe: wallet, at: 9, solo: true }]
+    const p = menuParts([...own, ...safes], owner, { chain: SEPOLIA, safe: safes[0].safe })
+    expect(p.wallets).toEqual(own)
+    // chosen first, then by when they were used, a Safe never chosen by when it was joined
+    expect(p.recent.map((s) => s.safe)).toEqual([safes[0].safe, safes[1].safe, safes[3].safe])
+    expect(p.more.map((s) => s.safe)).toEqual([safes[4].safe, safes[2].safe])
+  })
+
+  it('three or fewer: nothing under “Show all”', () => {
+    const p = menuParts(team(RECENT), owner, null)
+    expect(p.recent).toHaveLength(RECENT)
+    expect(p.more).toEqual([])
+  })
+
+  it('choosing a Safe notes it, so it leads the list from then on', async () => {
+    const { db } = await freshDb()
+    const [a, b, c, d] = team(4).map((s) => s.safe)
+    for (const s of [a, b, c, d]) await addSafe(db, SEPOLIA, s)
+    let now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1_000))
+    await chooseSafe(db, SEPOLIA, a)
+    await chooseSafe(db, SEPOLIA, d)
+    clock.mockRestore()
+    const l = await joinedSafes(db)
+    expect(l.find((s) => s.safe === d)!.used).toBeGreaterThan(l.find((s) => s.safe === a)!.used!)
+    // with the chosen one forgotten, the notes alone order them
+    expect(menuParts(l, owner, null).recent[0].safe).toBe(d)
+  })
+})
+
+describe('hiding a Safe and showing it again', () => {
+  it('a hidden Safe leaves the three, comes back under “Show all” marked hidden, and Show again puts it back', async () => {
+    const { db } = await freshDb()
+    const safes = team(2, 10)
+    for (const s of safes) await addSafe(db, SEPOLIA, s.safe)
+    await hideSafe(db, SEPOLIA, safes[0].safe, true)
+    let l = await joinedSafes(db)
+    expect(l.find((s) => s.safe === safes[0].safe)?.hidden).toBe(true)
+    let p = menuParts(l, owner, null)
+    expect(p.recent.map((s) => s.safe)).toEqual([safes[1].safe])
+    expect(p.more.map((s) => [s.safe, s.hidden])).toEqual([[safes[0].safe, true]])
+    expect(safeActions(p.more[0])).toEqual(['rename', 'copy', 'explorer', 'show'])
+
+    await hideSafe(db, SEPOLIA, safes[0].safe, false)
+    l = await joinedSafes(db)
+    expect(l.find((s) => s.safe === safes[0].safe)).not.toHaveProperty('hidden')
+    p = menuParts(l, owner, null)
+    expect(p.recent).toHaveLength(2)
+    expect(p.more).toEqual([])
+  })
+
+  it('hidden after the three: the visible ones first, the hidden last', () => {
+    const safes = team(5)
+    safes[4].hidden = true
+    const p = menuParts(safes, owner, null)
+    expect(p.recent.map((s) => s.safe)).toEqual([safes[3].safe, safes[2].safe, safes[1].safe])
+    expect(p.more.map((s) => s.safe)).toEqual([safes[0].safe, safes[4].safe])
+  })
+})
+
+describe('renaming a Safe', () => {
+  it('keeps the name in the list of Safes, as the address book keeps one, and an empty name gives the Safe its own back', async () => {
+    const { db } = await freshDb()
+    const safe = randAddress()
+    await addSafe(db, SEPOLIA, safe)
+    await renameSafe(db, SEPOLIA, safe.toLowerCase() as `0x${string}`, '  Treasury\u0007  fund ')
+    let s = (await joinedSafes(db))[0]
+    expect(s.name).toBe('Treasury fund')
+    expect(accountLines(s, owner).name).toBe('Treasury fund')
+    await renameSafe(db, SEPOLIA, safe, 'x'.repeat(80))
+    expect((await joinedSafes(db))[0].name).toHaveLength(60)
+    await renameSafe(db, SEPOLIA, safe, '   ')
+    s = (await joinedSafes(db))[0]
+    expect(s).not.toHaveProperty('name')
+    expect(accountLines(s, owner).name).toBe('Safe')
+  })
+
+  it('a rename and a Safe joined at once both stay', async () => {
+    const { db } = await freshDb()
+    const [a, b] = [randAddress(), randAddress()]
+    await addSafe(db, SEPOLIA, a)
+    await Promise.all([renameSafe(db, SEPOLIA, a, 'Ops'), addSafe(db, SEPOLIA, b), updateSafe(db, SEPOLIA, a, { used: 5 })])
+    const l = await joinedSafes(db)
+    expect(l.map((s) => s.safe)).toEqual([getAddress(a), getAddress(b)])
+    expect(l[0]).toMatchObject({ name: 'Ops', used: 5 })
+  })
+
+  it('a Safe not in the list is left alone', async () => {
+    const { db } = await freshDb()
+    await renameSafe(db, SEPOLIA, randAddress(), 'Nobody')
+    expect(await joinedSafes(db)).toEqual([])
+  })
+})
+
+describe('the menus', () => {
+  it('the screen bar’s: Settings, Lock now while unlocked, Feedback; over a site’s request Feedback alone', () => {
+    const words = (p: Parameters<typeof barActions>[0]) => barActions(p).map((k) => BAR_TEXTS[k])
+    expect(words({ unlocked: true, request: false })).toEqual(['Settings', 'Lock now', 'Feedback'])
+    expect(words({ unlocked: false, request: false })).toEqual(['Settings', 'Feedback'])
+    expect(words({ unlocked: true, request: true })).toEqual(['Feedback'])
+    expect(BAR_TEXTS.menu).toBe('Menu')
+  })
+
+  it('on a team Safe’s home, “This Safe” first: Signers and threshold, Details, Connected sites, Open in Safe’s app', () => {
+    const words = (p: Parameters<typeof homeSection>[0]) => {
+      const s = homeSection(p)
+      return [s.label, s.actions.map((k) => BAR_TEXTS[({ owners: 'owners', details: 'details', sites: 'sites', 'safe-app': 'safeApp', signer: 'signer' } as const)[k]])]
+    }
+    expect(words({ wallet: false, member: true, safeApp: true })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Connected sites', 'Open in Safe’s app']])
+    // a network Safe's app doesn't serve: no link to it
+    expect(words({ wallet: false, member: true, safeApp: false })).toEqual(['This Safe', ['Signers and threshold', 'Details', 'Connected sites']])
+    // the member's Winterlock signer not one of its signers yet: nothing to change there
+    expect(words({ wallet: false, member: false, safeApp: true })).toEqual(['This Safe', ['Details', 'Connected sites', 'Open in Safe’s app']])
+  })
+
+  it('on the wallet’s home, “This wallet”: Your Winterlock signer and keys, then Connected sites, no link to Safe’s app', () => {
+    for (const safeApp of [true, false])
+      for (const member of [true, false]) expect(homeSection({ wallet: true, member, safeApp })).toEqual({ label: 'This wallet', actions: ['signer', 'sites'] })
+    expect(BAR_TEXTS.signer).toBe('Your Winterlock signer and keys')
+  })
+
+  it('Connected sites opens a screen of its own at /safe/<chain>/<safe>/sites, with what Home’s fold held; Home has no fold', () => {
+    const dev = {} as AdminDeviceRecord
+    const safe = randAddress()
+    const sites = page(`/safe/${SEPOLIA}/${safe}/sites`, dev) as VNode<{ chain: number; safe: string }>
+    expect(sites.props).toMatchObject({ chain: SEPOLIA, safe })
+    // the screen it draws: "Connected sites", back to the Safe's home, the fold's test id kept
+    const screen = (sites.type as (p: unknown) => VNode<Record<string, unknown>>)(sites.props)
+    expect(screen.type).toBe(Screen)
+    expect(screen.props).toMatchObject({ title: 'Connected sites', back: `/safe/${SEPOLIA}/${safe}`, testid: 'home-sites' })
+    // the sites connected through the extension, for this Safe, then the dapps through WalletConnect
+    const body = [screen.props.children].flat() as VNode<Record<string, unknown>>[]
+    expect(body.map((c) => c.type)).toEqual([ConnectedSites, WalletConnectPanel])
+    expect(body[0].props.here).toEqual({ chain: SEPOLIA, safe })
+    // the Safe's home is its screen alone, nothing after it
+    const home = page(`/safe/${SEPOLIA}/${safe}`, dev) as VNode<Record<string, unknown>>
+    const drawn = (home.type as (p: unknown) => VNode<Record<string, unknown>>)(home.props)
+    expect(drawn.type).toBe(SafeScreen)
+    expect(drawn.props.children).toBeUndefined()
+  })
+
+  it('an action that opens a new tab ends with the new tab’s mark from the sprite, in place of “↗”, which none of the faces has', () => {
+    expect(readFileSync(new URL('../../design/icons.svg', import.meta.url), 'utf8')).toContain('<symbol id="nav-external" viewBox="0 0 24 24">')
+    expect(rule('.menu__external')).toContain('width: var(--space-4)')
+    expect(readFileSync(new URL('../src/ui.tsx', import.meta.url), 'utf8')).not.toContain('↗')
+  })
+
+  it('a Safe’s own: Rename, Copy address, View on the explorer, Hide from this list, in that order', () => {
+    const labels = { rename: TEXTS.rename, copy: TEXTS.copy, explorer: TEXTS.explorer, hide: TEXTS.hide, show: TEXTS.show }
+    expect(safeActions({ chain: SEPOLIA }).map((a) => labels[a])).toEqual(['Rename', 'Copy address', 'View on the explorer', 'Hide from this list'])
+    expect(safeActions({ chain: SEPOLIA, hidden: true }).map((a) => labels[a])).toEqual(['Rename', 'Copy address', 'View on the explorer', 'Show again'])
+    expect(TEXTS.options('Treasury')).toBe('Options for Treasury')
+  })
+
+  it('the explorer’s page of the Safe on its chain', () => {
+    const safe = randAddress()
+    expect(explorerUrl(SEPOLIA, safe)).toBe(`https://sepolia.etherscan.io/address/${safe}`)
+    expect(explorerUrl(1, safe)).toBe(`https://etherscan.io/address/${safe}`)
+  })
+})

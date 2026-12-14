@@ -1,0 +1,295 @@
+// Prices in dollars for Home (#121), from DefiLlama's public price API (coins.llama.fi), without a
+// key: the tokens' values, the total, each token's 24-hour change and the balance's change, and the
+// 30 days the ridge under the balance draws. Every request asks for the same fixed list of common
+// coins (COINS), on every chain and for every member, so the service learns nothing of what this
+// browser holds: never a token's contract, never an address, never the network. A token outside the
+// list has no price, and a chain PRICED doesn't list (a test network) asks nothing. The app asks
+// only while the service is on (services.ts, PRICE_SERVICE_ID, on until switched off).
+//
+// Its answers, as read on 13 Dec 2026:
+//   /prices/current/{coins}             {coins: {coin: {price, symbol, timestamp, confidence}}}
+//   /percentage/{coins}                 {coins: {coin: percent}}, over the 24 hours to now
+//   /chart/{coins}?start&span&period    {coins: {coin: {symbol, confidence, prices: [{timestamp, price}]}}},
+//                                       a point at start + i periods, i from 0 to span - 1
+//
+// Kept in the settings store, each with the time it was asked and the URL it answers:
+//   prices:current   the prices, for PRICE_MINUTES
+//   prices:change    the 24-hour changes, for PRICE_MINUTES
+//   prices:history   the last DAYS days' prices, for HISTORY_HOURS (a new day asks again)
+
+import { type Address, formatUnits } from 'viem'
+import { WETH } from './balance-changes'
+import { putSetting, setting } from './db'
+import { PRICE_SERVICE_ID, needService, serviceOn } from './services'
+
+export const PRICE_API = 'https://coins.llama.fi'
+
+/** The coins asked, by DefiLlama's ids, in this order, whatever the wallet holds. */
+export const COINS = ['coingecko:ethereum', 'coingecko:tether', 'coingecko:usd-coin', 'coingecko:weth', 'coingecko:dai', 'coingecko:wrapped-bitcoin'] as const
+export type Coin = (typeof COINS)[number]
+
+/** Stablecoins: their 24-hour change shows as +0.00%, and counts as none in the balance's. */
+export const STABLE: readonly Coin[] = ['coingecko:tether', 'coingecko:usd-coin', 'coingecko:dai']
+
+/** How long the prices and their 24-hour changes are kept, and the history. */
+export const PRICE_MINUTES = 5
+export const HISTORY_HOURS = 6
+/** The days of history the ridge draws, a point a day at 00:00 UTC, then now. */
+export const DAYS = 30
+
+const MINUTE = 60_000
+const DAY_S = 86_400
+
+/** A token a chain prices: its contract (null: the chain's own ETH), symbol, decimals and coin. */
+export interface PricedToken {
+  token: Address | null
+  symbol: string
+  decimals: number
+  coin: Coin
+}
+
+const ETH: PricedToken = { token: null, symbol: 'ETH', decimals: 18, coin: 'coingecko:ethereum' }
+const priced = (usdt: Address, usdc: Address, weth: Address, dai: Address, wbtc: Address): PricedToken[] => [
+  ETH,
+  { token: usdt, symbol: 'USDT', decimals: 6, coin: 'coingecko:tether' },
+  { token: usdc, symbol: 'USDC', decimals: 6, coin: 'coingecko:usd-coin' },
+  { token: weth, symbol: 'WETH', decimals: 18, coin: 'coingecko:weth' },
+  { token: dai, symbol: 'DAI', decimals: 18, coin: 'coingecko:dai' },
+  { token: wbtc, symbol: 'WBTC', decimals: 8, coin: 'coingecko:wrapped-bitcoin' },
+]
+
+/** The tokens each chain prices, by contract. The first TOP are Ethereum's three largest by market
+ * cap, ETH, USDT and USDC (Etherscan's token tracker, 13 Dec 2026: USDT $172 bn, USDC $70 bn, then
+ * stETH $14 bn; ETH, not a token, ahead of them all), shown at 0 where a wallet holds nothing. A
+ * chain not here, a test network, has no prices. */
+export const PRICED: Record<number, PricedToken[]> = {
+  1: priced('0xdAC17F958D2ee523a2206206994597C13D831ec7', '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', WETH[1], '0x6B175474E89094C44Da98b954EedeAC495271d0F', '0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599'),
+  10: priced('0x94b008aA00579c1307B0EF2c499aD98a8ce58e58', '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85', WETH[10], '0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1', '0x68f180fcCe6836688e9084f035309E29Bf0A2095'),
+  42161: priced('0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9', '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', WETH[42161], '0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1', '0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f'),
+}
+export const TOP = 3
+
+export const pricedTokens = (chain: number): PricedToken[] => PRICED[chain] ?? []
+
+const same = (a: Address | null, b: Address | null) => (a === null || b === null ? a === b : a.toLowerCase() === b.toLowerCase())
+
+/** The coin that prices `token` on `chain` (null: the chain's ETH), or null if none does. */
+export function coinOf(chain: number, token: Address | null): Coin | null {
+  return pricedTokens(chain).find((p) => same(p.token, token))?.coin ?? null
+}
+
+/** The tokens a wallet that holds nothing lists at 0, besides its ETH: where there are prices, the
+ * chain's TOP after ETH (USDT and USDC); on a test network, those the app knows there: the relayer's
+ * USDC (`usdc`) and the chain's WETH. */
+export function emptyRows(chain: number, usdc: Address | null): { token: Address; symbol: string; decimals: number }[] {
+  const p = pricedTokens(chain)
+  if (p.length) return p.slice(0, TOP).flatMap((t) => (t.token ? [{ token: t.token, symbol: t.symbol, decimals: t.decimals }] : []))
+  return [...(usdc ? [{ token: usdc, symbol: 'USDC', decimals: 6 }] : []), ...(WETH[chain] ? [{ token: WETH[chain], symbol: 'WETH', decimals: 18 }] : [])]
+}
+
+// --- asking ---
+
+const list = COINS.join(',')
+export const currentUrl = () => `${PRICE_API}/prices/current/${list}`
+export const changeUrl = () => `${PRICE_API}/percentage/${list}`
+/** The history's first day: 00:00 UTC, DAYS days before today's, in seconds; the same for every
+ * member asking on the same day. */
+export const historyStart = (now: number) => Math.floor(now / 1000 / DAY_S) * DAY_S - DAYS * DAY_S
+export const historyUrl = (now: number) => `${PRICE_API}/chart/${list}?start=${historyStart(now)}&span=${DAYS}&period=1d`
+
+/** What Home prices with: each coin's price now, its change over 24 hours in % (null: not read),
+ * and its price at 00:00 UTC on each of the last DAYS days, oldest first (null: not read; a coin
+ * without every day is left out). */
+export interface Quotes {
+  usd: Partial<Record<Coin, number>>
+  pct: Partial<Record<Coin, number>> | null
+  days: Partial<Record<Coin, number[]>> | null
+}
+
+type Kept<T> = { at: number; url: string; value: T }
+
+/** The answer to `url`: the one kept under `key` while it is younger than `maxAge`, else asked now
+ * (only while the service is on) and kept. */
+async function kept<T>(db: IDBDatabase, key: string, url: string, maxAge: number, now: number, parse: (body: any) => T): Promise<T> {
+  const k = await setting<Kept<T>>(db, key)
+  if (k && k.url === url && now >= k.at && now - k.at < maxAge) return k.value
+  await needService(db, PRICE_SERVICE_ID)
+  const r = await fetch(url)
+  if (!r.ok) throw new Error(`The price service answered ${r.status}.`)
+  const value = parse(await r.json())
+  await putSetting(db, key, { at: now, url, value } satisfies Kept<T>)
+  return value
+}
+
+const positive = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0
+
+function parseCurrent(body: any): Partial<Record<Coin, number>> {
+  const out: Partial<Record<Coin, number>> = {}
+  for (const c of COINS) if (positive(body?.coins?.[c]?.price)) out[c] = body.coins[c].price
+  return out
+}
+
+function parseChange(body: any): Partial<Record<Coin, number>> {
+  const out: Partial<Record<Coin, number>> = {}
+  for (const c of COINS) if (typeof body?.coins?.[c] === 'number' && Number.isFinite(body.coins[c])) out[c] = body.coins[c]
+  return out
+}
+
+/** Each coin's DAYS prices, a point for each day from `start`: a coin missing one is left out. */
+const parseHistory = (start: number) => (body: any) => {
+  const out: Partial<Record<Coin, number[]>> = {}
+  for (const c of COINS) {
+    const points: unknown = body?.coins?.[c]?.prices
+    if (!Array.isArray(points)) continue
+    const days: (number | undefined)[] = new Array(DAYS).fill(undefined)
+    for (const p of points) {
+      const i = Math.round((Number(p?.timestamp) - start) / DAY_S)
+      if (i >= 0 && i < DAYS && positive(p?.price)) days[i] = p.price
+    }
+    if (days.every(positive)) out[c] = days as number[]
+  }
+  return out
+}
+
+/** The quotes for Home on `chain`: null where it has no prices (a test network), while the service
+ * is off, or if the prices can't be read. The 24-hour changes and the history are each null if they
+ * can't be read. */
+export async function quotesFor(db: IDBDatabase, chain: number, now = Date.now()): Promise<Quotes | null> {
+  if (!pricedTokens(chain).length) return null
+  if (!(await serviceOn(db, PRICE_SERVICE_ID))) return null
+  const [usd, pct, days] = await Promise.all([
+    kept(db, 'prices:current', currentUrl(), PRICE_MINUTES * MINUTE, now, parseCurrent).catch(() => null),
+    kept(db, 'prices:change', changeUrl(), PRICE_MINUTES * MINUTE, now, parseChange).catch(() => null),
+    kept(db, 'prices:history', historyUrl(now), HISTORY_HOURS * 60 * MINUTE, now, parseHistory(historyStart(now))).catch(() => null),
+  ])
+  if (!usd || !Object.keys(usd).length) return null
+  return { usd, pct, days }
+}
+
+/** The price in dollars of `chain`'s own coin (its ETH) now, for a fee's value under a review: null
+ * where the chain has no prices (a test network), while the service is off, or if it can't be read.
+ * Only the prices are asked, the same fixed list, kept as Home's are. */
+export async function nativeUsdFor(db: IDBDatabase, chain: number, now = Date.now()): Promise<number | null> {
+  const coin = coinOf(chain, null)
+  if (!coin || !(await serviceOn(db, PRICE_SERVICE_ID))) return null
+  const usd = await kept(db, 'prices:current', currentUrl(), PRICE_MINUTES * MINUTE, now, parseCurrent).catch(() => null)
+  return usd?.[coin] ?? null
+}
+
+// --- valuing what a wallet holds ---
+
+/** A token a wallet holds (token null: the chain's ETH), and how much. */
+export interface Asset {
+  token: Address | null
+  symbol: string
+  decimals: number
+  balance: bigint
+}
+
+const units = (a: Asset) => Number(formatUnits(a.balance, a.decimals))
+
+/** The asset's value in dollars now, or null if it has no price. */
+export function usdOf(chain: number, a: Asset, q: Quotes): number | null {
+  const c = coinOf(chain, a.token)
+  const p = c ? q.usd[c] : undefined
+  return p === undefined ? null : units(a) * p
+}
+
+/** A token's price change over 24 hours, in %: 0 for a stablecoin; null if it has no price, or the
+ * changes weren't read. */
+export function dayChangeOf(chain: number, token: Address | null, q: Quotes): number | null {
+  const c = coinOf(chain, token)
+  if (!c || q.usd[c] === undefined) return null
+  if (STABLE.includes(c)) return 0
+  return q.pct?.[c] ?? null
+}
+
+/** The total in dollars of the assets with a price, and the symbols of those held without one,
+ * which it leaves out. */
+export function totalOf(chain: number, assets: Asset[], q: Quotes): { usd: number; left: string[] } {
+  let usd = 0
+  const left: string[] = []
+  for (const a of assets) {
+    const v = usdOf(chain, a, q)
+    if (v !== null) usd += v
+    else if (a.balance > 0n && !left.includes(a.symbol)) left.push(a.symbol)
+  }
+  return { usd, left }
+}
+
+/** The change of the total over 24 hours, in %, at today's amounts and each token's change (as its
+ * row shows it); null where the total is 0, or a token in it has no change. */
+export function balanceChangeOf(chain: number, assets: Asset[], q: Quotes): number | null {
+  let now = 0
+  let before = 0
+  for (const a of assets) {
+    const v = usdOf(chain, a, q)
+    if (v === null || v === 0) continue
+    const pct = dayChangeOf(chain, a.token, q)
+    if (pct === null) return null
+    now += v
+    before += v / (1 + pct / 100)
+  }
+  return before > 0 ? ((now - before) / before) * 100 : null
+}
+
+/** The ridge's series: the total of today's assets with a price at each of the last DAYS days'
+ * prices, oldest first, then at today's. Null, so the ridge stands flat, where the history wasn't
+ * read, a token in the total misses a day, or nothing in it is worth anything. */
+export function ridgeOf(chain: number, assets: Asset[], q: Quotes): number[] | null {
+  if (!q.days) return null
+  const series: number[] = new Array(DAYS + 1).fill(0)
+  for (const a of assets) {
+    const c = coinOf(chain, a.token)
+    if (!c || q.usd[c] === undefined || a.balance === 0n) continue
+    const days = q.days[c]
+    if (!days || days.length !== DAYS) return null
+    const n = units(a)
+    days.forEach((p, i) => (series[i] += n * p))
+    series[DAYS] += n * q.usd[c]!
+  }
+  return series.some((v) => v > 0) ? series : null
+}
+
+/** The ridge's height a series spans at least, as a share of its highest value: a stablecoin's
+ * cents don't fill the band as if they were a swing. */
+export const MIN_SPAN = 0.02
+/** Where the highest and the lowest value stand, in % of the band from its top (components.css, 30). */
+const HIGH = 33
+const LOW = 76
+
+/** The ridge's points, x in % of the line's box and y in % of the band, oldest first; null for a
+ * flat ridge (no series). */
+export function ridgeShape(series: number[] | null): { x: number; y: number }[] | null {
+  if (!series || series.length < 2) return null
+  const hi = Math.max(...series)
+  const lo = Math.min(...series)
+  if (!(hi > 0)) return null
+  const span = Math.max(hi - lo, hi * MIN_SPAN)
+  const base = hi - lo >= hi * MIN_SPAN ? lo : (hi + lo) / 2 - span / 2
+  const r = (v: number) => Math.round(v * 100) / 100
+  return series.map((v, i) => ({ x: r((i / (series.length - 1)) * 100), y: r(LOW - ((v - base) / span) * (LOW - HIGH)) }))
+}
+
+// --- in words ---
+
+const USD = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** A value in dollars as Home writes it, after its sign: "5,392.23". */
+export const usdText = (v: number) => USD.format(v)
+
+/** A fee's value in dollars as a review writes it, after its sign: `wei` of the chain's ETH at
+ * `price`, rounded up to the cent, as the fee is at most its amount ("0.32", and "0.01" for less
+ * than a cent); a billionth of the value is let go first, so a float's error never adds a cent. */
+export function feeUsdText(wei: bigint, price: number): string {
+  const cents = Number(formatUnits(wei, 18)) * price * 100
+  return usdText(Math.max(0, Math.ceil(cents * (1 - 1e-9))) / 100)
+}
+
+/** A change in % as Home writes it, with two decimals and its sign ("+1.24%", "−0.50%"), and
+ * whether it is up or down; one that rounds to 0 is "+0.00%", neither. */
+export function changeText(pct: number): { text: string; sign: 'up' | 'down' | null } {
+  const r = Math.round(pct * 100) / 100
+  if (r === 0) return { text: '+0.00%', sign: null }
+  return r > 0 ? { text: `+${r.toFixed(2)}%`, sign: 'up' } : { text: `−${(-r).toFixed(2)}%`, sign: 'down' }
+}

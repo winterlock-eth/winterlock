@@ -1,0 +1,301 @@
+// Home's prices (lib/prices.ts): the same fixed list asked by every member, kept for a while, nothing
+// asked while the service is off or on a test network; the total and what it leaves out, the
+// 24-hour changes in words, and the ridge's series from the history; a review's fee in dollars.
+
+import { type Address, getAddress, parseEther, parseUnits } from 'viem'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { WETH } from '../src/lib/balance-changes'
+import { setting } from '../src/lib/db'
+import {
+  type Asset,
+  COINS,
+  type Coin,
+  DAYS,
+  HISTORY_HOURS,
+  PRICED,
+  PRICE_API,
+  PRICE_MINUTES,
+  type Quotes,
+  TOP,
+  balanceChangeOf,
+  changeText,
+  changeUrl,
+  coinOf,
+  currentUrl,
+  dayChangeOf,
+  emptyRows,
+  feeUsdText,
+  historyStart,
+  historyUrl,
+  nativeUsdFor,
+  quotesFor,
+  ridgeOf,
+  ridgeShape,
+  totalOf,
+  usdText,
+} from '../src/lib/prices'
+import { PRICE_SERVICE_ID, SERVICES, setServiceOn } from '../src/lib/services'
+import { stubNetwork } from './chain-stand-in'
+import { freshDb } from './helpers'
+import { PriceStandIn } from './price-stand-in'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const USDC_1 = PRICED[1][2].token!
+const USDT_1 = PRICED[1][1].token!
+/** A token no list names, and a wallet. */
+const OTHER: Address = '0x00000000000000000000000000000000000c0ffe'
+const WALLET: Address = '0x53fB19D2A3a5b9cBd8bAb6ec3F0AEbB2C1E701e8'
+
+const NOW = Date.UTC(2026, 11, 13, 11, 56)
+const ramp = (from: number, step: number) => Array.from({ length: DAYS }, (_, i) => from + i * step)
+const DATA = {
+  usd: { 'coingecko:ethereum': 2000, 'coingecko:tether': 1, 'coingecko:usd-coin': 0.9999, 'coingecko:weth': 2000, 'coingecko:dai': 1, 'coingecko:wrapped-bitcoin': 50_000 },
+  pct: { 'coingecko:ethereum': 1.2345, 'coingecko:tether': 0.03, 'coingecko:usd-coin': -0.02, 'coingecko:weth': 1.2, 'coingecko:dai': 0, 'coingecko:wrapped-bitcoin': -0.5 },
+  days: { 'coingecko:ethereum': ramp(1700, 10), 'coingecko:tether': ramp(1, 0), 'coingecko:usd-coin': ramp(1, 0), 'coingecko:weth': ramp(1700, 10), 'coingecko:dai': ramp(1, 0), 'coingecko:wrapped-bitcoin': ramp(40_000, 100) },
+} satisfies { usd: Record<Coin, number>; pct: Record<Coin, number>; days: Record<Coin, number[]> }
+
+const eth = (v: string): Asset => ({ token: null, symbol: 'ETH', decimals: 18, balance: parseEther(v) })
+const usdc = (v: string): Asset => ({ token: USDC_1, symbol: 'USDC', decimals: 6, balance: parseUnits(v, 6) })
+const other = (v: string): Asset => ({ token: OTHER, symbol: 'COFFEE', decimals: 18, balance: parseEther(v) })
+const quotes = (q: Partial<Quotes> = {}): Quotes => ({ usd: DATA.usd, pct: DATA.pct, days: DATA.days, ...q })
+
+describe('the prices asked', () => {
+  it('lists each mainnet’s tokens at their checksummed contracts, ETH, USDT and USDC first; a test network prices nothing', () => {
+    for (const chain of [1, 10, 42161]) {
+      const p = PRICED[chain]
+      expect(p.slice(0, TOP).map((t) => t.symbol)).toEqual(['ETH', 'USDT', 'USDC'])
+      for (const t of p) if (t.token) expect(getAddress(t.token)).toBe(t.token)
+      expect(p.find((t) => t.symbol === 'WETH')?.token).toBe(WETH[chain])
+      expect(new Set(p.map((t) => t.coin))).toEqual(new Set(COINS))
+    }
+    expect(coinOf(1, null)).toBe('coingecko:ethereum')
+    expect(coinOf(1, USDC_1.toLowerCase() as Address)).toBe('coingecko:usd-coin')
+    expect(coinOf(1, OTHER)).toBeNull()
+    expect(coinOf(11155111, null)).toBeNull()
+  })
+
+  it('asks the same fixed list for every wallet and chain, never a held token or an address', async () => {
+    const urls: string[][] = []
+    for (const chain of [1, 42161]) {
+      const { db } = await freshDb()
+      const llama = new PriceStandIn(DATA)
+      stubNetwork(llama)
+      expect(await quotesFor(db, chain, NOW)).not.toBeNull()
+      urls.push(llama.asked)
+    }
+    expect(urls[0]).toEqual([currentUrl(), changeUrl(), historyUrl(NOW)])
+    expect(urls[1]).toEqual(urls[0])
+    const list = COINS.join(',')
+    expect(urls[0]).toEqual([
+      `${PRICE_API}/prices/current/${list}`,
+      `${PRICE_API}/percentage/${list}`,
+      `${PRICE_API}/chart/${list}?start=${historyStart(NOW)}&span=${DAYS}&period=1d`,
+    ])
+    // no contract, no address of any kind, in any of them
+    for (const u of urls.flat()) expect(u).not.toMatch(/0x/i)
+    for (const u of urls.flat()) for (const a of [OTHER, WALLET, USDC_1, USDT_1]) expect(u.toLowerCase()).not.toContain(a.slice(2).toLowerCase())
+    // the history starts at 00:00 UTC, the same all day long
+    expect(historyStart(NOW)).toBe(Date.UTC(2026, 10, 13) / 1000)
+    expect(historyUrl(Date.UTC(2026, 11, 13, 0, 0, 1))).toBe(historyUrl(Date.UTC(2026, 11, 13, 23, 59)))
+  })
+
+  it('keeps the prices for a few minutes and the history for a few hours, and asks again after', async () => {
+    const { db } = await freshDb()
+    const llama = new PriceStandIn(DATA)
+    stubNetwork(llama)
+    const first = await quotesFor(db, 1, NOW)
+    expect(first?.usd['coingecko:ethereum']).toBe(2000)
+    expect(first?.days?.['coingecko:ethereum']).toEqual(DATA.days['coingecko:ethereum'])
+    expect(llama.asked).toHaveLength(3)
+    // a minute later: nothing asked
+    expect(await quotesFor(db, 1, NOW + 60_000)).toEqual(first)
+    expect(llama.asked).toHaveLength(3)
+    // past the prices' minutes: the prices and changes again, not the history
+    llama.data = { ...DATA, usd: { ...DATA.usd, 'coingecko:ethereum': 2100 } }
+    const later = await quotesFor(db, 1, NOW + PRICE_MINUTES * 60_000)
+    expect(later?.usd['coingecko:ethereum']).toBe(2100)
+    expect(llama.asked.slice(3)).toEqual([currentUrl(), changeUrl()])
+    // past the history's hours, the same day: the history again
+    await quotesFor(db, 1, NOW + HISTORY_HOURS * 3_600_000)
+    expect(llama.asked.slice(5)).toEqual([currentUrl(), changeUrl(), historyUrl(NOW)])
+    // a new day: a new history, from the next day on
+    const tomorrow = NOW + 86_400_000
+    await quotesFor(db, 1, tomorrow)
+    expect(llama.asked.at(-1)).toBe(historyUrl(tomorrow))
+    expect(historyStart(tomorrow) - historyStart(NOW)).toBe(86_400)
+    expect((await setting<{ url: string }>(db, 'prices:history'))?.url).toBe(historyUrl(tomorrow))
+  })
+
+  it('asks nothing while the service is off, and nothing on a test network', async () => {
+    const { db } = await freshDb()
+    expect(SERVICES.find((s) => s.id === PRICE_SERVICE_ID)).toMatchObject({ switchable: true, defaultOn: true })
+    const net = stubNetwork()
+    expect(await quotesFor(db, 11155111, NOW)).toBeNull()
+    expect(net.asked).toEqual([])
+    await setServiceOn(db, PRICE_SERVICE_ID, false)
+    expect(await quotesFor(db, 1, NOW)).toBeNull()
+    expect(net.asked).toEqual([])
+    // kept answers aren't used while it is off either
+    await setServiceOn(db, PRICE_SERVICE_ID, true)
+    stubNetwork(new PriceStandIn(DATA))
+    expect(await quotesFor(db, 1, NOW)).not.toBeNull()
+    await setServiceOn(db, PRICE_SERVICE_ID, false)
+    const off = stubNetwork()
+    expect(await quotesFor(db, 1, NOW + 1000)).toBeNull()
+    expect(off.asked).toEqual([])
+  })
+
+  it('without the prices there are none; without the changes or the history, only those are missing', async () => {
+    const { db } = await freshDb()
+    stubNetwork({ handles: () => true, handle: async () => new Response('busy', { status: 429 }) })
+    expect(await quotesFor(db, 1, NOW)).toBeNull()
+    const { db: db2 } = await freshDb()
+    const llama = new PriceStandIn({ usd: DATA.usd })
+    stubNetwork(llama)
+    const q = await quotesFor(db2, 1, NOW)
+    expect(q?.pct).toEqual({})
+    // a coin without every day is left out of the history
+    expect(q?.days).toEqual({})
+  })
+
+  it('on a test network a wallet that holds nothing lists the tokens the app knows there; on a mainnet ETH, USDT and USDC', () => {
+    const sepoliaUsdc: Address = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
+    expect(emptyRows(11155111, sepoliaUsdc).map((t) => [t.symbol, t.token])).toEqual([
+      ['USDC', sepoliaUsdc],
+      ['WETH', WETH[11155111]],
+    ])
+    expect(emptyRows(11155111, null).map((t) => t.symbol)).toEqual(['WETH'])
+    expect(emptyRows(1, USDC_1).map((t) => [t.symbol, t.token])).toEqual([
+      ['USDT', USDT_1],
+      ['USDC', USDC_1],
+    ])
+  })
+})
+
+describe('valuing a wallet', () => {
+  it('totals the tokens with a price and names those it leaves out', () => {
+    const t = totalOf(1, [eth('1.5'), usdc('250'), other('3'), other('1'), { ...other('0'), symbol: 'ZERO' }], quotes())
+    expect(t.usd).toBeCloseTo(3000 + 249.975, 6)
+    expect(t.left).toEqual(['COFFEE'])
+    expect(usdText(t.usd)).toBe('3,249.98')
+    expect(usdText(0)).toBe('0.00')
+    // a test network prices nothing: everything held is left out
+    expect(totalOf(11155111, [eth('1'), usdc('5')], quotes())).toEqual({ usd: 0, left: ['ETH', 'USDC'] })
+  })
+
+  it('says a 24-hour change with two decimals and its sign; a stablecoin’s is +0.00%', () => {
+    expect(changeText(1.2345)).toEqual({ text: '+1.23%', sign: 'up' })
+    expect(changeText(4.215)).toEqual({ text: '+4.22%', sign: 'up' })
+    expect(changeText(-0.5)).toEqual({ text: '−0.50%', sign: 'down' })
+    expect(changeText(0.004)).toEqual({ text: '+0.00%', sign: null })
+    expect(changeText(-0.004)).toEqual({ text: '+0.00%', sign: null })
+    const q = quotes()
+    expect(dayChangeOf(1, null, q)).toBe(1.2345)
+    expect(dayChangeOf(1, USDC_1, q)).toBe(0)
+    expect(dayChangeOf(1, USDT_1, q)).toBe(0)
+    expect(dayChangeOf(1, OTHER, q)).toBeNull()
+    expect(dayChangeOf(1, null, quotes({ pct: null }))).toBeNull()
+  })
+
+  it('works out the balance’s change from each token’s, at today’s amounts', () => {
+    const q = quotes({ pct: { ...DATA.pct, 'coingecko:ethereum': 10 } })
+    // 1 ETH at 2000, up 10 %, was 1818.18; 2000 USDC, a stablecoin, unchanged
+    const pct = balanceChangeOf(1, [eth('1'), usdc('2000'), other('5')], q)!
+    expect(pct).toBeCloseTo(((2000 + 1999.8 - (2000 / 1.1 + 1999.8)) / (2000 / 1.1 + 1999.8)) * 100, 9)
+    expect(changeText(pct)).toEqual({ text: '+4.76%', sign: 'up' })
+    expect(balanceChangeOf(1, [eth('1')], quotes({ pct: { ...DATA.pct, 'coingecko:ethereum': -2 } }))).toBeCloseTo(-2, 9)
+    // nothing worth anything, or a token's change not read: no change
+    expect(balanceChangeOf(1, [eth('0'), other('5')], q)).toBeNull()
+    expect(balanceChangeOf(1, [eth('1')], quotes({ pct: {} }))).toBeNull()
+  })
+
+  it('draws the ridge from today’s holdings at each day’s price, then today’s; flat without every day', () => {
+    const q = quotes()
+    const s = ridgeOf(1, [eth('2'), usdc('100'), other('9')], q)!
+    expect(s).toHaveLength(DAYS + 1)
+    expect(s[0]).toBeCloseTo(2 * 1700 + 100, 9)
+    expect(s[DAYS - 1]).toBeCloseTo(2 * (1700 + 29 * 10) + 100, 9)
+    expect(s[DAYS]).toBeCloseTo(2 * 2000 + 99.99, 9)
+    // a day missing for a token it holds: flat; for one it doesn't hold: drawn
+    const gap = { ...DATA.days, 'coingecko:ethereum': DATA.days['coingecko:ethereum'].slice(1) }
+    expect(ridgeOf(1, [eth('2')], quotes({ days: gap }))).toBeNull()
+    expect(ridgeOf(1, [usdc('100')], quotes({ days: gap }))).not.toBeNull()
+    expect(ridgeOf(1, [eth('2')], quotes({ days: null }))).toBeNull()
+    // nothing held: flat
+    expect(ridgeOf(1, [eth('0'), usdc('0')], q)).toBeNull()
+  })
+
+  it('places the ridge’s highest value at 33 % of the band and its lowest at 76 %; a stablecoin’s cents stay near flat', () => {
+    const shape = ridgeShape([100, 50, 75, 100])!
+    expect(shape).toEqual([
+      { x: 0, y: 33 },
+      { x: 33.33, y: 76 },
+      { x: 66.67, y: 54.5 },
+      { x: 100, y: 33 },
+    ])
+    const stable = ridgeShape([1000, 999.9, 1000.1])!
+    for (const p of stable) expect(Math.abs(p.y - 54.5)).toBeLessThan(2)
+    expect(ridgeShape(null)).toBeNull()
+    expect(ridgeShape([0, 0, 0])).toBeNull()
+  })
+
+  it('reads the service’s answers as it gives them', async () => {
+    const { db } = await freshDb()
+    const start = historyStart(NOW)
+    // the shape of its answers on 13 Dec 2026, with one day missing for WBTC
+    const body: Record<string, unknown> = {
+      [currentUrl()]: { coins: { 'coingecko:ethereum': { price: 1469.98, symbol: 'ETH', timestamp: 1797179775, confidence: 0.999 }, 'coingecko:unknown': { price: 1 } } },
+      [changeUrl()]: { coins: { 'coingecko:ethereum': -2.5, 'coingecko:tether': 'n/a' } },
+      [historyUrl(NOW)]: {
+        coins: {
+          'coingecko:ethereum': { symbol: 'ETH', confidence: 0.99, prices: Array.from({ length: DAYS }, (_, i) => ({ timestamp: start + i * 86_400 + 30, price: 1400 + i })) },
+          'coingecko:wrapped-bitcoin': { symbol: 'WBTC', confidence: 0.99, prices: Array.from({ length: DAYS - 1 }, (_, i) => ({ timestamp: start + i * 86_400, price: 47_000 })) },
+        },
+      },
+    }
+    stubNetwork({ handles: (u) => u in body, handle: async (u) => Response.json(body[u]) })
+    const q = (await quotesFor(db, 1, NOW))!
+    expect(q.usd).toEqual({ 'coingecko:ethereum': 1469.98 })
+    expect(q.pct).toEqual({ 'coingecko:ethereum': -2.5 })
+    expect(Object.keys(q.days!)).toEqual(['coingecko:ethereum'])
+    expect(q.days!['coingecko:ethereum']![29]).toBe(1429)
+  })
+})
+
+describe('a fee in dollars', () => {
+  it('prices the chain’s ETH from the prices alone, kept as Home’s are; nothing on a test network or with the service off', async () => {
+    const { db } = await freshDb()
+    const llama = new PriceStandIn(DATA)
+    stubNetwork(llama)
+    expect(await nativeUsdFor(db, 1, NOW)).toBe(2000)
+    expect(await nativeUsdFor(db, 42161, NOW)).toBe(2000)
+    // the same fixed list, the prices only, and asked once while they are kept
+    expect(llama.asked).toEqual([currentUrl()])
+    await quotesFor(db, 1, NOW + 60_000)
+    expect(llama.asked).toEqual([currentUrl(), changeUrl(), historyUrl(NOW)])
+    // a test network: nothing asked
+    const net = stubNetwork()
+    expect(await nativeUsdFor(db, 11155111, NOW)).toBeNull()
+    await setServiceOn(db, PRICE_SERVICE_ID, false)
+    expect(await nativeUsdFor(db, 1, NOW)).toBeNull()
+    expect(net.asked).toEqual([])
+  })
+
+  it('is null where the price can’t be read, or the answer has no ETH', async () => {
+    const { db } = await freshDb()
+    stubNetwork({ handles: () => true, handle: async () => new Response('busy', { status: 429 }) })
+    expect(await nativeUsdFor(db, 1, NOW)).toBeNull()
+    const { db: db2 } = await freshDb()
+    stubNetwork(new PriceStandIn({ usd: { 'coingecko:usd-coin': 1 } }))
+    expect(await nativeUsdFor(db2, 1, NOW)).toBeNull()
+  })
+
+  it('writes the fee rounded up to the cent, as the fee is at most its amount', () => {
+    expect(feeUsdText(parseEther('0.00022'), 1445.6)).toBe('0.32')
+    expect(feeUsdText(parseEther('0.0001'), 2000)).toBe('0.20')
+    expect(feeUsdText(1n, 2000)).toBe('0.01')
+    expect(feeUsdText(0n, 2000)).toBe('0.00')
+    expect(feeUsdText(parseEther('1.5'), 2000)).toBe('3,000.00')
+  })
+})

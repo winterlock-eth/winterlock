@@ -18,7 +18,7 @@ import { short } from '../lib/chain'
 import type { KeyRef } from '../lib/db'
 import { type OwnerSafes, ownerSafes } from '../lib/find-safes'
 import { type Finding, type Keeper, findAdoption, moveSource } from '../lib/relearn'
-import { ErrorLine, Panel, Progress, Qr, useAction } from '../ui'
+import { ErrorLine, Panel, Progress, Qr, Term, useAction } from '../ui'
 import { CodeReader } from './reader'
 import { OwnerAddress } from './setup'
 
@@ -305,13 +305,20 @@ export function BoardRelearn(props: { owner: Address; boardKey: KeyRef; finding?
       {finding && finding.kind !== 'found' && <NotFound finding={finding} device="board" deviceKey={props.boardKey} busy={act.busy} onFurther={further} onAgain={again} />}
       {finding?.kind === 'found' && (
         <Panel title="The board relearns your Winterlock signer" testid="relearn-board" >
-          <p data-testid="relearn-board-why" data-number={finding.number} data-reset={finding.reset ? 'yes' : 'no'}>
-            The board’s key is your Winterlock signer’s admin key, but the board serves the signer its 12 words make: that is how a board starts after it is set up again from its words. It serves your Winterlock signer again once it has signed operation{' '}
-            {finding.number} again: the move of your admin key to its key, {moveSource(finding)}. That signs nothing new.
-          </p>
-          {fromSigned(finding) && <ChainLines finding={finding} />}
           <p>Check that the board shows operation {finding.number} and this signer:</p>
           <OwnerAddress address={props.owner} testid="relearn-owner" />
+          {/* where the number comes from signed updates, not the logs: on screen, not folded */}
+          {fromSigned(finding) && <ChainLines finding={finding} />}
+          {/* why it signs that operation again, folded over the button */}
+          <details class="disclosure" data-testid="relearn-board-more">
+            <summary class="disclosure__summary">Why it signs operation {finding.number} again</summary>
+            <div class="disclosure__body">
+              <p class="t-small" data-testid="relearn-board-why" data-number={finding.number} data-reset={finding.reset ? 'yes' : 'no'}>
+                The board’s key is your Winterlock signer’s admin key, but the board serves the signer its 12 words make: that is how a board starts after it is set up again from its words. It serves your Winterlock signer again once it has signed operation{' '}
+                {finding.number} again: the move of your admin key to its key, {moveSource(finding)}. That signs nothing new.
+              </p>
+            </div>
+          </details>
           <ErrorLine error={sign.error} />
           {sign.busy ? (
             <Progress step={sign.step} started={sign.started} onCancel={sign.cancel} />
@@ -391,17 +398,24 @@ export function PhoneRelearn(props: { owner: Address; signer: KeyRef; back: stri
       {finding?.kind === 'found' && request && (
         <>
           <Panel title={`Operation ${finding.number} again: Winterlock Signer relearns your Winterlock signer`} testid="relearn-phone-panel">
-            <p data-testid="relearn-phone-why" data-number={finding.number} data-reset={finding.reset ? 'yes' : 'no'}>
-              Winterlock Signer says it serves the signer its 12 words make: that is how it starts after its data was cleared, or after it was set up again from the same words. It serves your Winterlock signer again once it has signed operation{' '}
-              {finding.number} again: the move of your admin key to its key, {moveSource(finding)}. That signs nothing new.
-            </p>
-            {fromSigned(finding) && <ChainLines finding={finding} />}
             <p>Open “Sign a request” in Winterlock Signer and scan this code. Check that it shows operation {finding.number} and this signer:</p>
             <OwnerAddress address={props.owner} testid="relearn-phone-owner" />
             <div class="qr-box" data-testid="relearn-request-qr" data-value={request}>
               <Qr text={request} />
             </div>
             <p class="t-muted t-small">Then sign on the phone. It shows an animated code: read it here.</p>
+            {/* where the number comes from signed updates, not the logs: on screen, not folded */}
+            {fromSigned(finding) && <ChainLines finding={finding} />}
+            {/* why it signs that operation again, folded over the button */}
+            <details class="disclosure" data-testid="relearn-phone-more">
+              <summary class="disclosure__summary">Why it signs operation {finding.number} again</summary>
+              <div class="disclosure__body">
+                <p class="t-small" data-testid="relearn-phone-why" data-number={finding.number} data-reset={finding.reset ? 'yes' : 'no'}>
+                  Winterlock Signer says it serves the signer its 12 words make: that is how it starts after its data was cleared, or after it was set up again from the same words. It serves your Winterlock signer again once it has signed operation{' '}
+                  {finding.number} again: the move of your admin key to its key, {moveSource(finding)}. That signs nothing new.
+                </p>
+              </div>
+            </details>
             <button type="button" class="btn btn--secondary" data-testid="relearn-phone-refused" onClick={() => setRefused(true)}>
               Winterlock Signer refused it
             </button>
@@ -456,18 +470,26 @@ export function MovedHere(props: { device: Device; deviceKey: KeyRef; ownOwner: 
     )
   return (
     <>
+      {/* the address first, who gets it in a tip, what happens next in a fold, then the action */}
       <form class="panel" onSubmit={find} data-testid="moved-form">
-        <p data-testid="moved-form-says">
-          Give your Winterlock signer’s address: the one your wallet or your Safes list as a signer. Winterlock looks on each chain for the operation that moved your admin key to these words; then the {props.device === 'board' ? 'board' : 'signer app'}{' '}
-          relearns that signer. Nothing is signed for the signer these words make.
+        <div class="field">
+          <label>
+            Your Winterlock signer’s address
+            <input class="input" data-testid="moved-owner-input" autocomplete="off" autocapitalize="none" spellcheck={false} placeholder="0x…" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} />
+          </label>
+          <p class="field__hint">The one your wallet or your Safes list as a signer.</p>
+        </div>
+        <p class="t-small t-muted" data-testid="moved-relayer-says">
+          <Term tip="The relayer gets this address, with your IP address, and gives that signer’s first admin key, which is checked against the address.">The relayer gets this address</Term>
         </p>
-        <p class="t-small" data-testid="moved-relayer-says">
-          The relayer gets this address, with your IP address, and gives that signer’s first admin key, which is checked against the address.
-        </p>
-        <label>
-          Your Winterlock signer’s address
-          <input class="input" data-testid="moved-owner-input" autocomplete="off" autocapitalize="none" spellcheck={false} placeholder="0x…" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} />
-        </label>
+        <details class="disclosure" data-testid="moved-form-more">
+          <summary class="disclosure__summary">What happens next</summary>
+          <div class="disclosure__body">
+            <p class="t-small" data-testid="moved-form-says">
+              Winterlock looks on each chain for the operation that moved your admin key to these words; then the {props.device === 'board' ? 'board' : 'signer app'} relearns that signer. Nothing is signed for the signer these words make.
+            </p>
+          </div>
+        </details>
         <ErrorLine error={act.error} />
         {act.busy ? (
           <Progress step={act.step} started={act.started} />

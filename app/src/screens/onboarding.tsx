@@ -2,55 +2,66 @@
 // that holds a key of the earlier setup (a 24-word recovery phrase, or a board as the member key),
 // which this version no longer supports.
 
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { useApp } from '../app'
 import { type Earlier, wipe } from '../lib/db'
 import { isIOS, mayHoldKeys } from '../lib/platform'
 import { PRIVACY_PAGE } from '../lib/services'
-import { Addr, Panel, Screen, Term, go } from '../ui'
+import { Feedback } from '../feedback'
+import { Addr, Panel, Screen, Term, TurningMark, go } from '../ui'
 import { AdminDeviceChoices, COMPANION } from './setup'
 
 /** The last release with the earlier setup. */
 export const EARLIER_RELEASE = 'https://github.com/winterlock-eth/winterlock/releases/tag/extension-v0.1.0'
 
+/** The welcome on night (styles.css, "The welcome"): no screen bar, as on Lock, its title for
+ * screen readers; the turning # mark centred over the claim, one door and two side doors, then
+ * More options and the links at the panel's foot, Feedback with them as a link. A test build's note
+ * on the offline phone stands in More options, under the choice it explains. */
 export function Welcome() {
   const can = mayHoldKeys()
   return (
-    <Screen title="Winterlock" testid="welcome">
-      {/* the turning # mark over the claim, on sky */}
-      <div class="welcome-band stratum stratum--sky stratum--panel stratum--flush stratum--grain stratum--bleed">
-        <TurningMark />
-        <p class="t-h2" data-testid="welcome-what">
-          <strong>Your wallet for the quantum and AI era.</strong>
+    <main class="screen" data-testid="welcome">
+      <div class="body welcome">
+        <h1 class="sr-only">Winterlock</h1>
+        <TurningMark class="welcome__mark" />
+        <p class="t-h1 welcome__claim" data-testid="welcome-what">
+          Your wallet for the quantum and AI era.
         </p>
-      </div>
-      {__COMPANION_PHONE__ && (
-        <p class="t-small" data-testid="companion-preview">
-          <strong>Test networks only.</strong> Use new words. To pair the offline phone, open More options and choose Both keys on an offline phone.
-        </p>
-      )}
-      {!can && <InstallFirst />}
-      <div class="actions" data-testid="welcome-choices">
-        <Choice testid="welcome-create" primary disabled={!can} to="/setup/start/create" label="Create a new wallet" />
-        <Choice testid="welcome-wallet" disabled={!can} to="/setup/start/wallet" label="I have a wallet" />
-        <Choice testid="welcome-safe" disabled={!can} to="/setup/start/safe" label="I have a Safe" />
-      </div>
-      {/* where else the admin key can live, opened in place; the password comes first (app.tsx) */}
-      <details class="disclosure disclosure--link" data-testid="welcome-more">
-        <summary class="disclosure__summary" data-testid="go-setup">
-          <span class="disclosure__link">More options</span>
-        </summary>
-        <div class="disclosure__body">
-          <AdminDeviceChoices disabled={!can} onChoose={(d, companion) => go(`/setup/device/${companion ? COMPANION : d}`)} />
+        {!can && <InstallFirst />}
+        <div class="welcome__go" data-testid="welcome-choices">
+          <Choice testid="welcome-create" primary disabled={!can} to="/setup/start/create" label="Create a new wallet" />
+          <div class="welcome__doors">
+            <Choice testid="welcome-wallet" disabled={!can} to="/setup/start/wallet" label="I have a wallet" />
+            <Choice testid="welcome-safe" disabled={!can} to="/setup/start/safe" label="I have a Safe" />
+          </div>
         </div>
-      </details>
-      <p class="t-small">
-        <a href="#/settings">Settings</a> ·{' '}
-        <a href={PRIVACY_PAGE} target="_blank" rel="noopener noreferrer" data-testid="welcome-privacy">
-          Privacy
-        </a>
-      </p>
-    </Screen>
+        {/* where else the admin key can live, opened in place; the password comes first (app.tsx) */}
+        <details class="disclosure disclosure--link welcome__more" data-testid="welcome-more">
+          <summary class="disclosure__summary" data-testid="go-setup">
+            <span class="disclosure__link">More options</span>
+          </summary>
+          <div class="disclosure__body">
+            <AdminDeviceChoices
+              disabled={!can}
+              onChoose={(d, companion) => go(`/setup/device/${companion ? COMPANION : d}`)}
+              companionNote={
+                <p class="t-small" data-testid="companion-preview">
+                  <strong>Test networks only.</strong> Use new words. To pair the offline phone, open More options and choose Both keys on an offline phone.
+                </p>
+              }
+            />
+          </div>
+        </details>
+        <div class="t-small welcome__links">
+          <a href="#/settings">Settings</a> ·{' '}
+          <a href={PRIVACY_PAGE} target="_blank" rel="noopener noreferrer" data-testid="welcome-privacy">
+            Privacy
+          </a>{' '}
+          · <Feedback link />
+        </div>
+      </div>
+    </main>
   )
 }
 
@@ -61,18 +72,6 @@ function Choice(props: { label: string; to: string; testid: string; primary?: bo
       {props.label}
     </button>
   )
-}
-
-/** The turning # mark (V-42, design/visuals/turn.js, which src/main.tsx loads), half the welcome's
- * band wide. */
-function TurningMark() {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const wlv = (window as unknown as { WLV?: { mountAll(root: Element): void } }).WLV
-    const box = ref.current?.parentElement
-    if (wlv && box) wlv.mountAll(box)
-  }, [])
-  return <div class="hero-mark hero-mark--panel" data-v="V-42" ref={ref} />
 }
 
 function InstallFirst() {

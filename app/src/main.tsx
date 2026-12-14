@@ -8,6 +8,8 @@ import './styles.css'
 import '../../design/visuals/kit.js'
 // the turning # mark (V-42) on the welcome (screens/onboarding.tsx)
 import '../../design/visuals/turn.js'
+// the intro pictures (V-43) before the password (screens/intro.tsx)
+import '../../design/visuals/intro.js'
 
 // the extension's chooser and camera windows show only their button (lib/extension.ts)
 const inExtension = inExtensionPage()

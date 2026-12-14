@@ -127,8 +127,10 @@ test('moving an existing wallet explains the new address and distinguishes setup
   await page.setViewportSize({ width: 320, height: 720 })
   await page.goto(`${baseURL}/#/`)
   await t(page, 'welcome-wallet').click()
-  await expect(t(page, 'password-goal')).toContainText('new wallet')
-  await expect(t(page, 'password-goal')).toContainText('move your funds')
+  // the intro says what happens first, then Next goes on to the password
+  await expect(t(page, 'intro-lines')).toContainText('new wallet')
+  await expect(t(page, 'intro-lines')).toContainText('send your funds')
+  await t(page, 'intro-next').click()
   await setPassword(page, PASSWORD)
   await expect(t(page, 'admin-words')).toBeVisible({ timeout: 30_000 })
 
@@ -325,8 +327,8 @@ test('a browser set up before keys were encrypted: its keys are sealed once it h
   await page.goto(`${baseURL}/#/`)
   await expect(t(page, 'first-version-owner')).toBeVisible()
 
-  // "Lock" in the switcher's menu, next to Settings: as "Lock now"
-  await t(page, 'safe-switch').click()
+  // "Lock now" in the screen bar's menu, next to Settings: as Settings' "Lock now"
+  await t(page, 'bar-menu-button').click()
   await expect(t(page, 'menu-settings')).toBeVisible()
   await t(page, 'menu-lock').click()
   await expect(t(page, 'vault-unlock')).toBeVisible()
@@ -392,7 +394,7 @@ test('set up again from the 12 words after the delete: the same owner, said; its
   await page.reload()
   await setPassword(page, PASSWORD)
   await expect(t(page, 'first-version-owner')).toBeVisible({ timeout: 30_000 })
-  await t(page, 'safe-switch').click()
+  await t(page, 'bar-menu-button').click()
   await t(page, 'menu-lock').click()
   await t(page, 'forgot').locator(':scope > summary').click()
   await holdToDelete(page)

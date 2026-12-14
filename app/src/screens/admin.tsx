@@ -14,26 +14,33 @@ import { type ChainConfig, chainById, enabledChains } from '../lib/chains'
 import { type JoinedSafe, addOwnSafe, joinedSafes } from '../lib/admin-join'
 import { soloSafe } from '../lib/solo'
 import type { AdminDeviceRecord, OpRecord } from '../lib/db'
-import { Chevron, ErrorLine, Panel, Progress, Screen, ShortAddr, go, useAction } from '../ui'
+import { AddrPic, Chevron, ErrorLine, HASH_WORDS, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { OwnerAddress } from './setup'
 import { ConnectedSites } from './dapp-ask'
 import { WalletConnectPanel } from './walletconnect'
-import { ApplyRow, OwnerSlots } from './slots'
+import { ApplyRow, OwnerSlots, SlotHistory } from './slots'
 import { FindSafes } from './find-safes'
 import { ChainPicker } from './l2'
-import { Blockie } from './switcher'
 import { useChainOffer } from './safe-shared'
 
 /** The owner panel's sentences on this browser, in one place (wl-market reads them). */
 const TEXTS = {
-  /** owner-device: data-slot, data-setting, data-admin and data-kept hold the numbers */
-  thisBrowser: 'This browser signs for your Winterlock signer, with a key of its own.',
+  /** over the owner's address: the signer the member's Safes list, apart from the slots' keys */
+  address: 'Signer address · the one your Safes list',
+  /** owner-device, over the slots: where the admin key is, and that it manages the keys in them;
+   * data-slot, data-setting, data-admin and data-kept hold the numbers */
   adminKey: {
-    browser: 'Your admin key, which adds and takes out your browsers’ keys, is in this browser too.',
-    phone: 'Your admin key, which adds and takes out your browsers’ keys, is on your phone.',
-    board: 'Your admin key, which adds and takes out your browsers’ keys, is on your board.',
+    browser: 'This browser holds your admin key',
+    phone: 'Your phone holds your admin key',
+    board: 'Your board holds your admin key',
   } satisfies Record<AdminDeviceRecord['adminDevice'], string>,
-  /** the fold under it (owner-device-details) */
+  manages: { before: ': it adds and takes out the', term: 'device keys', after: 'below.' },
+  deviceKeys: 'Each is the public key of a device that signs for your Winterlock signer, shown short. It isn’t an address: your Safes list only your Winterlock signer’s address, above. Take out the key of a device you lost or no longer use.',
+  companion: 'Companion only. Your offline phone holds both keys and signs each transaction. This browser holds no signing key.',
+  /** the move to new words, and when it is recommended, for the device that holds the admin key */
+  move: 'Move your admin key to new words',
+  moveWhen: { phone: '(recommended after your phone’s app data was cleared)', board: '(recommended after your board was set up again from its words)' },
+  /** the fold under the slots (owner-device-details): the operation history */
   details: 'Details',
   slot: (slot: number, setting: number) => `This browser’s key is in your Winterlock signer’s slot ${slot}, put there by admin operation ${setting}.`,
   kept: (n: number) =>
@@ -42,6 +49,10 @@ const TEXTS = {
       : n === 1
         ? 'This browser keeps 1 signed admin operation, to send it to a chain that hasn’t applied it yet.'
         : `This browser keeps ${n} signed admin operations, to send them to a chain that hasn’t applied them yet.`,
+  /** a chain's count of applied operations, under Details (chain-{id}-counter) */
+  counter: (chain: string, n: number, behind: number) => `${chain}: ${n} admin operation${n === 1 ? '' : 's'} applied${behind > 0 ? `; ${behind} more signed, not sent here yet` : ''}.`,
+  /** on the chain's panel while it is behind */
+  behind: (n: number) => (n === 1 ? '1 signed admin operation isn’t sent here yet.' : `${n} signed admin operations aren’t sent here yet.`),
 }
 
 export function useAdminDevice(): AdminDeviceRecord {
@@ -137,7 +148,7 @@ export function AdminHome(props: { back?: string }) {
           {safes.map((s) => (
             <li key={`${s.chain}:${s.safe}`}>
               <a class="list-row list-row--link" href={`#/safe/${s.chain}/${getAddress(s.safe)}`} data-testid="joined-safe" data-solo={s.solo ? 'yes' : 'no'} data-safe={getAddress(s.safe)} data-chain={s.chain}>
-                <Blockie address={s.safe} size={20} />
+                <AddrPic address={s.safe} />
                 <span class="list-row__main">
                   <span class="list-row__title">{s.solo ? 'Winterlock Wallet' : 'Safe'}</span>
                   <span class="list-row__meta">
@@ -165,25 +176,59 @@ export function AdminHome(props: { back?: string }) {
     <Screen title={props.back !== undefined ? 'Your Winterlock signer and keys' : 'Winterlock'} back={props.back} testid="admin-home">
       {first && <Panel testid="make-own-first">{makeOwnOffer}</Panel>}
       {lead && safesPanel}
+      {/* the signer's address, labelled as what the Safes list; under it the admin key over the
+          three slots' device keys, with the operations that put them there under Details */}
       <Panel title="Your Winterlock signer">
-        <OwnerAddress address={dev.owner} />
-        <p class="t-small" data-testid="owner-device" data-slot={dev.slot} data-setting={dev.setting} data-admin={dev.adminDevice} data-kept={answered}>
-          {dev.txDevice === 'phone' ? 'Companion only. Your offline phone holds both keys and signs each transaction. This browser holds no signing key.' : <>{TEXTS.thisBrowser} {TEXTS.adminKey[dev.adminDevice]}</>}
-        </p>
+        <div class="addr">
+          <span class="addr__label">{TEXTS.address}</span>
+          {/* its picture with the cue from the start, before it is on a chain: this app made it */}
+          <div class="addr-pic-row">
+            <AddrPic address={dev.owner} size={32} hash />
+            <OwnerAddress address={dev.owner} />
+            <span class="sr-only">{HASH_WORDS}</span>
+          </div>
+        </div>
+        <OwnerSlots
+          dev={dev}
+          slots={slots}
+          onChain={rows.some((r) => r.state?.exists)}
+          head={
+            <p class="t-small" data-testid="owner-device" data-slot={dev.slot} data-setting={dev.setting} data-admin={dev.adminDevice} data-kept={answered}>
+              {dev.txDevice === 'phone' ? (
+                TEXTS.companion
+              ) : (
+                <>
+                  <strong>{TEXTS.adminKey[dev.adminDevice]}</strong>
+                  {TEXTS.manages.before} <Term tip={TEXTS.deviceKeys}>{TEXTS.manages.term}</Term> {TEXTS.manages.after}
+                </>
+              )}
+            </p>
+          }
+        />
         <details class="disclosure" data-testid="owner-device-details">
           <summary class="disclosure__summary">{TEXTS.details}</summary>
           <div class="disclosure__body">
+            {slots ? <SlotHistory slots={slots} /> : <p class="t-muted t-small">{TEXTS.slot(dev.slot, dev.setting)}</p>}
             <p class="t-muted t-small">
-              {dev.txDevice === 'phone' ? `The phone’s transaction key is in slot ${dev.slot}.` : TEXTS.slot(dev.slot, dev.setting)} {TEXTS.kept(answered)}
+              {dev.txDevice === 'phone' ? `The phone’s transaction key is in slot ${dev.slot}. ` : ''}
+              {TEXTS.kept(answered)}
             </p>
+            {rows.map(
+              (r) =>
+                r.state?.exists && (
+                  <p key={r.chain.id} class="t-muted t-small" data-testid={`chain-${r.chain.id}-counter`}>
+                    {TEXTS.counter(r.chain.name, r.state.counter, catchUp(list, r.state.counter).length)}
+                  </p>
+                ),
+            )}
           </div>
         </details>
         {dev.adminDevice !== 'browser' && dev.txDevice !== 'phone' && (
           <p class="t-small">
             <a href="#/admin-key/move" data-testid="go-move-admin">
-              Move your admin key to new words
+              {TEXTS.move}
             </a>{' '}
-            <span class="t-muted">(recommended after the phone’s app data was cleared, or a board was set up again from its words)</span>
+            <span class="t-muted">{TEXTS.moveWhen[dev.adminDevice]}</span>
           </p>
         )}
       </Panel>
@@ -205,7 +250,6 @@ export function AdminHome(props: { back?: string }) {
           </p>
         </Panel>
       )}
-      <OwnerSlots dev={dev} slots={slots} onChain={rows.some((r) => r.state?.exists)} />
       {rows.map((r) => (
         <ChainStatus key={r.chain.id} row={r} dev={dev} list={list} reread={() => readChain(r.chain)} />
       ))}
@@ -264,17 +308,15 @@ function ChainStatus(props: { row: ChainRow; dev: AdminDeviceRecord; list: OpRec
         {status === 'behind' && `Apply the pending admin operations on ${chain.name} before using ${device} to sign here.`}
         {status === 'removed' && `Slot ${props.dev.slot} no longer holds ${device}’s key on ${chain.name}.`}
       </p>
-      {state.exists && (
-        <p class="t-muted t-small" data-testid={`chain-${chain.id}-counter`}>
-          {state.counter} admin operation{state.counter === 1 ? '' : 's'} applied
-          {behind > 0 ? `; ${behind} more signed, not sent here yet` : ''}.
-        </p>
-      )}
+      {/* how many operations it applied: under the signer's Details; here only what it lacks */}
       {state.exists && gap && (
         <p class="error">Admin operation {state.counter + behind + 1} is missing. Open the browser that requested it and send it to the relayer first.</p>
       )}
       {state.exists && !gap && behind > 0 && (
         <>
+          <p class="t-small" data-testid={`chain-${chain.id}-behind`} data-behind={behind}>
+            {TEXTS.behind(behind)}
+          </p>
           {offer && !free && <p class="t-small">The relayer pays for gas now. Your next transaction through it on {chain.name} repays that cost.</p>}
           {sent && <ApplyRow chain={chain} state={sent} />}
           <ErrorLine error={apply.error} />

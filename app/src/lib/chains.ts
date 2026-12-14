@@ -108,6 +108,15 @@ export function chainById(id: number): ChainConfig {
   return c
 }
 
+/** A network's mark (design/components.css, "Network marks"): Ethereum's is ETH's diamond, every
+ * other network's a letter on a disc of the palette; a test network takes its mainnet's. */
+export type NetMark = 'ethereum' | 'sepolia' | 'op' | 'arbitrum'
+
+const MARKS: Record<number, NetMark> = { 1: 'ethereum', 11155111: 'sepolia', 10: 'op', 11155420: 'op', 42161: 'arbitrum', 421614: 'arbitrum' }
+
+/** The mark of the network `chain`, or null for one the design system has none for. */
+export const netMarkOf = (chain: number): NetMark | null => MARKS[chain] ?? null
+
 /** Safe's Transaction Service on the chain, or null where it runs none. */
 export const serviceOf = (chainId: number): string | null => chainById(chainId).service
 

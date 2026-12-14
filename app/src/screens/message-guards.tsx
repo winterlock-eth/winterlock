@@ -10,7 +10,7 @@ import { permitUnlimited, suppliesIn } from '../lib/approvals'
 import { type Ask, asksFor, reject } from '../lib/dapp-ext'
 import { closeRefused } from '../lib/message-guards'
 import { no1271For } from '../lib/no-1271'
-import { HoldButton, Panel } from '../ui'
+import { HoldButton, Panel, ScreenFoot } from '../ui'
 import type { PermitReads } from './approvals'
 
 type MessageWant = Extract<Ask['want'], { kind: 'message' }>
@@ -50,22 +50,27 @@ export function MessageNotes(props: { a: Ask }) {
   const who = props.a.via ? 'dapp' : 'site'
   const listed = no1271For(props.a.origin)
   if (w.check?.refused) return null
+  // danger notes at the body's size: warnings that protect, on screen, never folded
   return (
     <>
       {w.check?.hashLike && (
-        <p class="error t-small" data-testid="dapp-hash-like">
-          This message is 32 bytes long, the length of a hash. A {who} can have you sign the hash of something it doesn’t show you, such as an order or a transaction, and the signature may
-          approve it. Sign it only if you know what it is the hash of.
-        </p>
+        <div class="note note--danger">
+          <p class="error" data-testid="dapp-hash-like">
+            This message is 32 bytes long, the length of a hash. A {who} can have you sign the hash of something it doesn’t show you, such as an order or a transaction, and the signature may
+            approve it. Sign it only if you know what it is the hash of.
+          </p>
+        </div>
       )}
       {listed && (
-        <p class="error t-small" data-testid="dapp-no-1271">
-          {listed.name} is on Winterlock’s list of dapps that don’t take a Safe’s signature (EIP-1271): {listed.note} (last checked {listed.lastChecked},{' '}
-          <a href={listed.source} target="_blank" rel="noreferrer noopener">
-            source
-          </a>
-          ). This signature likely won’t work there.
-        </p>
+        <div class="note note--danger">
+          <p class="error" data-testid="dapp-no-1271">
+            {listed.name} is on Winterlock’s list of dapps that don’t take a Safe’s signature (EIP-1271): {listed.note} (last checked {listed.lastChecked},{' '}
+            <a href={listed.source} target="_blank" rel="noreferrer noopener">
+              source
+            </a>
+            ). This signature likely won’t work there.
+          </p>
+        </div>
       )}
     </>
   )
@@ -84,27 +89,30 @@ export function RefusedMessage(props: { a: Ask; account: ComponentChildren; chil
   const who = props.a.via ? 'dapp' : 'site'
   const told = !w.check?.privately
   return (
-    <Panel title={TEXTS.refusedTitle} tone="danger" testid="dapp-refusal">
-      <p class="error" data-testid="dapp-refusal-reason">
-        {refused}
-      </p>
-      <p class="t-small" data-testid="dapp-refusal-next" data-told={told ? 'yes' : 'no'}>
-        {told ? TEXTS.nextTold(who) : TEXTS.nextPrivate(who)}
-      </p>
-      <div class="actions row">
-        {/* straight on, with no answer's screen: the refusal said what happens (lib/message-guards.ts) */}
+    <>
+      <Panel title={TEXTS.refusedTitle} tone="danger" testid="dapp-refusal">
+        <p class="error" data-testid="dapp-refusal-reason">
+          {refused}
+        </p>
+        <p class="t-small" data-testid="dapp-refusal-next" data-told={told ? 'yes' : 'no'}>
+          {told ? TEXTS.nextTold(who) : TEXTS.nextPrivate(who)}
+        </p>
+        <details class="disclosure" data-testid="dapp-refusal-request">
+          <summary class="disclosure__summary">{TEXTS.whatAsked(who)}</summary>
+          <div class="disclosure__body">
+            {props.account}
+            {props.children}
+          </div>
+        </details>
+      </Panel>
+      {/* the last call, pinned, out of the note's bar (design/components.css, 28); straight on, with
+          no answer's screen: the refusal said what happens (lib/message-guards.ts) */}
+      <ScreenFoot testid="dapp-foot">
         <button class="btn btn--primary" type="button" data-testid="dapp-close" onClick={() => closeRefused(props.a, w.check!)}>
           {TEXTS.close}
         </button>
-      </div>
-      <details class="disclosure" data-testid="dapp-refusal-request">
-        <summary class="disclosure__summary">{TEXTS.whatAsked(who)}</summary>
-        <div class="disclosure__body">
-          {props.account}
-          {props.children}
-        </div>
-      </details>
-    </Panel>
+      </ScreenFoot>
+    </>
   )
 }
 

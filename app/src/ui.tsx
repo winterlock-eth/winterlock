@@ -3,11 +3,16 @@
 import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'
-import { Feedback } from './feedback'
+import { type Hex, keccak256 } from 'viem'
+import { FeedbackDialog } from './feedback'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
+import type { NetMark } from './lib/chains'
 import { addressGroups } from './lib/recipients'
+import { lock, vaultView } from './lib/vault'
 import icons from '../../design/icons.svg'
+import ethLogo from '../../design/token-logos/1-native.svg'
+import { CUE, picture } from '../../design/visuals/addr-pic.js'
 
 export function go(path: string) {
   location.hash = path
@@ -20,6 +25,13 @@ export const HeaderExtra = createContext<ComponentChildren>(null)
  * waiting, and the requests refused. Never in the row, also where the switcher takes the title's
  * place. */
 export const HeaderAlerts = createContext<ComponentChildren>(null)
+
+/** Whether the switcher stands in the bar's row, where the # mark stood (Screen's `switcher`). */
+export const InBar = createContext(false)
+
+/** The app's database, for the screen bar's menu (app.tsx): its Lock now, while unlocked. None
+ * before the database opens. */
+export const ScreenDb = createContext<IDBDatabase | null>(null)
 
 /** The sprite of the design system's icons (design/icons.svg): `<use href={icon('state-yes')}>`. */
 export const icon = (id: string) => `${icons}#${id}`
@@ -99,8 +111,8 @@ export function useSteps(spec: StepSpec | null, deps: unknown[]) {
 const FootSteps = createContext<{ steps: StepSpec | null; held(by: number): void } | null>(null)
 
 /** The last call on a request or a signing screen, pinned to the bottom while the details scroll
- * (design/components.css, "The screen's foot"). Only there. The screen's step bar, if it has one,
- * is its last line, under the buttons. */
+ * (design/components.css, "The screen's foot"), on night with its grain, as the screen is. Only
+ * there. The screen's step bar, if it has one, is its last line, under the buttons. */
 export function ScreenFoot(props: { children: ComponentChildren; testid?: string }) {
   const foot = useContext(FootSteps)
   useLayoutEffect(() => {
@@ -108,19 +120,22 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
     return () => foot?.held(-1)
   }, [])
   return (
-    <div class="screen-foot stratum--conifer stratum--grain" data-testid={props.testid}>
+    <div class="screen-foot stratum--night stratum--grain" data-testid={props.testid}>
       {props.children}
       {foot?.steps && <StepBar {...foot.steps} />}
     </div>
   )
 }
 
-/** A screen: the sticky screen bar on sky (the mark or a back control, the title) with the
- * switcher under it, then the body; a flow's step bar is the last line of the body's ScreenFoot,
- * or, on a screen without one, the screen's own foot, the step bar alone. `switcher`: the
+/** A screen: the sticky screen bar (the mark or a back control, the title, the bar's menu) with the
+ * switcher under it, then the body, all on the panel's night (app.tsx); the bar and a foot, which
+ * stay in view while the body scrolls under them, carry the night and its grain themselves. A flow's step bar
+ * is the last line of the body's ScreenFoot, or, on a screen without one, the screen's own foot,
+ * the step bar alone. `switcher`: the
  * switcher takes the title's place in the bar, as on the home; the title is still there for screen
- * readers. `data`: data-* attributes for the screen's element, as tests read them. */
-export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; steps?: StepSpec | null; data?: Record<string, string> }) {
+ * readers. `menu`: the bar's menu's first section, the account's (an account's home only). `data`:
+ * data-* attributes for the screen's element, as tests read them. */
+export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
   const extra = useContext(HeaderExtra)
   const alerts = useContext(HeaderAlerts)
   const inBar = !!props.switcher && !!extra
@@ -133,26 +148,27 @@ export function Screen(props: { title: string; back?: string; children: Componen
     <StepSlot.Provider value={setNested}>
     <FootSteps.Provider value={{ steps, held: (by) => setFeet((n) => n + by) }}>
     <main class="screen" data-testid={props.testid} {...data}>
-      <div class="screen-bar screen-bar--sticky stratum--sky">
+      <div class="screen-bar screen-bar--sticky stratum--night stratum--grain">
         <header class="screen-bar__row">
           {props.back !== undefined ? (
             <a class="screen-bar__back" href={`#${props.back}`} aria-label="Back">
               <Chevron back class="screen-bar__icon" />
             </a>
           ) : (
-            <Mark />
+            // in the bar the switcher puts the account's picture in the mark's place
+            !inBar && <Mark />
           )}
           {inBar ? (
             <>
               <h1 class="sr-only">{props.title}</h1>
-              {extra}
+              <InBar.Provider value={true}>{extra}</InBar.Provider>
             </>
           ) : (
             <div class="screen-bar__heading">
               <h1 class="screen-bar__title">{props.title}</h1>
             </div>
           )}
-          <Feedback labelled={props.testid === 'welcome' || props.testid === 'settings'} />
+          <BarMenu section={props.menu} />
         </header>
         {alerts}
         {!inBar && extra}
@@ -160,7 +176,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
       <div class="body">
         {props.children}
         {steps && feet === 0 && (
-          <div class="screen-foot" data-testid="step-foot">
+          <div class="screen-foot stratum--night stratum--grain" data-testid="step-foot">
             <StepBar {...steps} />
           </div>
         )}
@@ -168,6 +184,217 @@ export function Screen(props: { title: string; back?: string; children: Componen
     </main>
     </FootSteps.Provider>
     </StepSlot.Provider>
+  )
+}
+
+/** The screen bar's menu's words, in one place for the wording read: the app's actions, then the
+ * account's section on its home (homeSection). */
+export const BAR_TEXTS = {
+  menu: 'Menu',
+  settings: 'Settings',
+  lock: 'Lock now',
+  feedback: 'Feedback',
+  thisSafe: 'This Safe',
+  thisWallet: 'This wallet',
+  owners: 'Signers and threshold',
+  details: 'Details',
+  sites: 'Connected sites',
+  safeApp: 'Open in Safe’s app',
+  signer: 'Your Winterlock signer and keys',
+}
+
+/** The account's section of the bar's menu on its home, its label and its actions in order: a team
+ * Safe's, "This Safe", Signers and threshold where the member's Winterlock signer is one of its
+ * signers, Details, Connected sites, and Safe's app where `safeApp` (a network it serves, the Safe
+ * created); the member's own wallet's, "This wallet", their signer and keys, then Connected sites. */
+export function homeSection(p: { wallet: boolean; member: boolean; safeApp: boolean }): { label: string; actions: ('owners' | 'details' | 'sites' | 'safe-app' | 'signer')[] } {
+  if (p.wallet) return { label: BAR_TEXTS.thisWallet, actions: ['signer', 'sites'] }
+  return { label: BAR_TEXTS.thisSafe, actions: [...(p.member ? (['owners'] as const) : []), 'details', 'sites', ...(p.safeApp ? (['safe-app'] as const) : [])] }
+}
+
+/** What the screen bar's menu holds, in order: Settings and, while there is a key to lock, Lock now
+ * (what Settings' "Lock now" does), but not over a site's request, which decides for one Safe as the
+ * switcher does; and Feedback, everywhere. */
+export function barActions(p: { unlocked: boolean; request: boolean }): ('settings' | 'lock' | 'feedback')[] {
+  if (p.request) return ['feedback']
+  return p.unlocked ? ['settings', 'lock', 'feedback'] : ['settings', 'feedback']
+}
+
+/** The screen bar's menu, at the bar's right on every screen (design/components.css, "Menus"):
+ * on an account's home its `section` first, then Settings, Lock now and Feedback, which keeps its
+ * dialog. */
+function BarMenu(props: { section?: MenuSection }) {
+  const db = useContext(ScreenDb)
+  const [open, setOpen] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const actions: Record<ReturnType<typeof barActions>[number], MenuAction> = {
+    settings: { label: BAR_TEXTS.settings, href: '#/settings', current: location.hash.startsWith('#/settings'), testid: 'menu-settings' },
+    lock: { label: BAR_TEXTS.lock, run: () => db && lock(db), testid: 'menu-lock' },
+    feedback: { label: BAR_TEXTS.feedback, run: () => dialog.current?.showModal(), testid: 'feedback' },
+  }
+  const shown = barActions({ unlocked: !!db && vaultView(db).status === 'unlocked', request: location.hash === '#/dapp' })
+  return (
+    <span class="menu-anchor">
+      <Menu label={BAR_TEXTS.menu} icon="nav-menu" open={open} onOpen={setOpen} section={props.section} actions={shown.map((k) => actions[k])} testid="bar-menu" buttonTestid="bar-menu-button" />
+      <FeedbackDialog dialog={dialog} />
+    </span>
+  )
+}
+
+/** An action of a menu (Menu): a link, `href` (`external`: in a new tab, with no referrer and no
+ * opener, the new tab's mark after its words and "(opens in a new tab)" for a screen reader;
+ * `current`: the screen shown), or a button, `run`. Chosen, the menu closes and focus goes back to
+ * its button, unless the action `moves` it on (as Rename, to its field). */
+export interface MenuAction {
+  label: string
+  href?: string
+  external?: boolean
+  current?: boolean
+  run?: () => void
+  moves?: boolean
+  testid?: string
+}
+
+/** A section of a menu, above its other actions and ruled off from them: a group named by its
+ * label, which shows over its actions and isn't read twice (design/components.css, "Menus"). */
+export interface MenuSection {
+  label: string
+  actions: MenuAction[]
+}
+
+/** A menu that opens from its button (design/components.css, "Menus"): the button names it and says
+ * whether it is open; open, focus is on its first action, the arrow keys, Home and End move it round
+ * them, and Escape, Tab, a tap outside or a choice close it, focus back on the button but for Tab.
+ * It follows its button in the page, so focus keeps its order. `head`: what stands above the
+ * actions and is none of them (a Safe's whole address); `section`: actions in a group of their own
+ * before the others, the menu then as wide as its longest action; `inline`: it opens in place under
+ * its row rather than hanging from its button. */
+export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open: boolean; onOpen: (open: boolean) => void; actions: MenuAction[]; section?: MenuSection; head?: ComponentChildren; inline?: boolean; testid?: string; buttonTestid?: string; data?: Record<string, string> }) {
+  const id = useId()
+  const button = useRef<HTMLButtonElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const items = () => [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+  useEffect(() => {
+    if (!props.open) return
+    items()[0]?.focus()
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node | null
+      if (t && !button.current?.contains(t) && !box.current?.contains(t)) props.onOpen(false)
+    }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [props.open])
+  const close = (focus: boolean) => {
+    props.onOpen(false)
+    if (focus) button.current?.focus()
+  }
+  const keys = (e: KeyboardEvent) => {
+    const all = items()
+    const at = all.indexOf(document.activeElement as HTMLElement)
+    const to = (i: number) => {
+      e.preventDefault()
+      all[(i + all.length) % all.length]?.focus()
+    }
+    if (e.key === 'Escape') {
+      // this menu only, not the switcher it may stand in
+      e.preventDefault()
+      e.stopPropagation()
+      close(true)
+    } else if (e.key === 'ArrowDown') to(at + 1)
+    else if (e.key === 'ArrowUp') to(at < 0 ? -1 : at - 1)
+    else if (e.key === 'Home') to(0)
+    else if (e.key === 'End') to(-1)
+    else if (e.key === 'Tab') close(false)
+  }
+  const choose = (a: MenuAction) => {
+    close(!a.moves)
+    a.run?.()
+  }
+  const data = Object.fromEntries(Object.entries(props.data ?? {}).map(([k, v]) => [`data-${k}`, v]))
+  const item = (a: MenuAction) => (
+    <li role="none" key={a.label}>
+      {a.href ? (
+        <a class="menu__item" role="menuitem" tabIndex={-1} href={a.href} target={a.external ? '_blank' : undefined} rel={a.external ? 'noreferrer noopener' : undefined} aria-current={a.current ? 'page' : undefined} data-testid={a.testid} onClick={() => choose(a)}>
+          {a.label}
+          {a.external && (
+            <>
+              <svg class="menu__external" aria-hidden="true" focusable="false">
+                <use href={icon('nav-external')} />
+              </svg>
+              <span class="sr-only"> (opens in a new tab)</span>
+            </>
+          )}
+        </a>
+      ) : (
+        <button type="button" class="menu__item" role="menuitem" tabIndex={-1} data-testid={a.testid} onClick={() => choose(a)}>
+          {a.label}
+        </button>
+      )}
+    </li>
+  )
+  const section = props.section?.actions.length ? props.section : null
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        class="menu-button"
+        aria-haspopup="menu"
+        aria-expanded={props.open}
+        aria-controls={props.open ? id : undefined}
+        aria-label={props.label}
+        title={props.label}
+        data-testid={props.buttonTestid}
+        {...data}
+        onClick={() => props.onOpen(!props.open)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' && !props.open) {
+            e.preventDefault()
+            props.onOpen(true)
+          } else if (e.key === 'Escape' && props.open) {
+            e.stopPropagation()
+            props.onOpen(false)
+          }
+        }}
+      >
+        <svg class="menu-button__icon" aria-hidden="true" focusable="false">
+          <use href={icon(props.icon)} />
+        </svg>
+      </button>
+      {props.open && (
+        <div ref={box} class={props.inline ? 'menu menu--inline' : section ? 'menu menu--wide' : 'menu'} data-testid={props.testid} onKeyDown={keys}>
+          {props.head && <div class="menu__head">{props.head}</div>}
+          <ul class="menu__list" role="menu" id={id} aria-label={props.label}>
+            {section && (
+              <>
+                <li role="none">
+                  <ul class="menu__group" role="group" aria-label={section.label} data-testid="menu-section" data-label={section.label}>
+                    <li role="presentation" class="menu__label" aria-hidden="true">
+                      {section.label}
+                    </li>
+                    {section.actions.map(item)}
+                  </ul>
+                </li>
+                <li role="separator" class="menu__rule" />
+              </>
+            )}
+            {props.actions.map(item)}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** A network's mark before an address (design/components.css, "Network marks"), its tip `tip`, the
+ * network's name: decoration, so the words for a screen reader stand beside it. None for a network
+ * without one. */
+export function NetworkMark(props: { mark: NetMark | null; tip: string }) {
+  if (!props.mark) return null
+  return (
+    <span class={`net-mark net-mark--${props.mark}`} aria-hidden="true" title={props.tip} data-testid="net-mark" data-mark={props.mark}>
+      {props.mark === 'ethereum' && <img src={ethLogo} width={16} height={16} alt="" />}
+    </span>
   )
 }
 
@@ -183,7 +410,7 @@ export function Mark() {
 
 /** A section of a screen: ruled above, a heading at the panel's size. A caution is a pending note,
  * a failure or a security warning a danger note, a success a protected one. */
-export function Panel(props: { title?: string; children: ComponentChildren; tone?: 'warn' | 'danger' | 'ok' | 'plain'; testid?: string }) {
+export function Panel(props: { title?: ComponentChildren; children: ComponentChildren; tone?: 'warn' | 'danger' | 'ok' | 'plain'; testid?: string }) {
   const note = { warn: ' note note--pending', danger: ' note note--danger', ok: ' note note--protected', plain: '' }[props.tone ?? 'plain']
   return (
     <section class={`panel${note}`} data-testid={props.testid}>
@@ -192,6 +419,15 @@ export function Panel(props: { title?: string; children: ComponentChildren; tone
     </section>
   )
 }
+
+/** The most characters a poster figure shows at the poster size, --text-poster: its digits, group
+ * commas and point, not its unit. Past them it takes the long size, --text-poster-long, so it stays
+ * on one line in the 320 px side panel (design/components.css, "When the long size applies"). */
+export const POSTER_CHARS = 6
+
+/** The poster figure's classes for an amount as written ("1.42", "1,234.5"): the balance on the
+ * home and a single transfer's amount on a signing screen. */
+export const posterFigureClass = (amount: string) => (amount.length > POSTER_CHARS ? 'poster__figure poster__figure--long' : 'poster__figure')
 
 /** The classes of what a transaction does and to whom (design/components.css, "A transaction's
  * summary"): `lead`, the summary at the top of a signing screen, on dusk from edge to edge; any
@@ -213,12 +449,13 @@ export function useCopy(text: string): [boolean, () => Promise<void>] {
   return [done, copy]
 }
 
-/** A Copy button with its done state, said in a polite live region. */
-export function CopyButton(props: { text: string; testid?: string; label?: string }) {
+/** A Copy button with its done state, said in a polite live region. `primary`: the amber primary,
+ * where copying is the screen's one action (Receive). */
+export function CopyButton(props: { text: string; testid?: string; label?: string; primary?: boolean }) {
   const [done, copy] = useCopy(props.text)
   return (
     <>
-      <button type="button" class={`btn btn--secondary addr__copy${done ? ' is-done' : ''}`} data-testid={props.testid} onClick={copy}>
+      <button type="button" class={`btn ${props.primary ? 'btn--primary' : 'btn--secondary'} addr__copy${done ? ' is-done' : ''}`} data-testid={props.testid} onClick={copy}>
         <span class="btn__labels">
           <span data-s="rest">{props.label ?? 'Copy'}</span>
           <span data-s="done">Copied</span>
@@ -299,16 +536,20 @@ export function Term(props: { tip: ComponentChildren; children: ComponentChildre
   )
 }
 
+/** The round actions' icons (design/icons.svg), in one place: Send's up arrow, Receive's down
+ * arrow, and for Activity the angle brackets that mark a call in Activity's rows. */
+export const ACTION_ICONS = { send: 'action-send', receive: 'action-receive', activity: 'activity-call' } as const
+
 /** A round action of an account's home (design/components.css, "Wallet home"): its disc and icon
- * over its word, on the hero's sky: the primary's disc amber, another's filled with snow. A link
+ * (ACTION_ICONS) over its word, on the night: the primary's disc amber, another's an outline. A link
  * with `href`, else a button. */
-export function RoundAction(props: { icon: 'action-send' | 'action-receive'; label: string; href?: string; onClick?: () => void; primary?: boolean; disabled?: boolean; testid?: string }) {
-  const cls = `wallet-action ${props.primary ? 'wallet-action--primary' : 'wallet-action--filled'}`
+export function RoundAction(props: { icon: keyof typeof ACTION_ICONS; label: string; href?: string; onClick?: () => void; primary?: boolean; disabled?: boolean; testid?: string }) {
+  const cls = props.primary ? 'wallet-action wallet-action--primary' : 'wallet-action'
   const inner = (
     <>
       <span class="wallet-action__disc">
         <svg class="wallet-action__icon" aria-hidden="true" focusable="false">
-          <use href={icon(props.icon)} />
+          <use href={icon(ACTION_ICONS[props.icon])} />
         </svg>
       </span>
       {props.label}
@@ -325,6 +566,18 @@ export function RoundAction(props: { icon: 'action-send' | 'action-receive'; lab
   )
 }
 
+/** The turning # mark (V-42, design/visuals/turn.js, which src/main.tsx loads), mounted once its box
+ * is in the page; `class`: the box's own classes beside hero-mark, which give its size and place. */
+export function TurningMark(props: { class: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const wlv = (window as unknown as { WLV?: { mountAll(root: Element): void } }).WLV
+    const box = ref.current?.parentElement
+    if (wlv && box) wlv.mountAll(box)
+  }, [])
+  return <div class={`hero-mark ${props.class}`} data-v="V-42" ref={ref} />
+}
+
 /** A setting on or off that takes effect at once (design/components.css, "Switch"). */
 export function Switch(props: { checked: boolean; onChange: (on: boolean) => void; children: ComponentChildren; testid?: string }) {
   return (
@@ -335,8 +588,9 @@ export function Switch(props: { checked: boolean; onChange: (on: boolean) => voi
   )
 }
 
-/** A QR code on the QR frame's white stage, in the frame's ink. */
-export function Qr(props: { text: string; label?: string; children?: ComponentChildren }) {
+/** A QR code on the QR frame's white stage, in the frame's ink. `small`: the small stage, where the
+ * code shares a step's screen with its words and button (design/components.css, "QR frame"). */
+export function Qr(props: { text: string; label?: string; children?: ComponentChildren; small?: boolean }) {
   const q = qrcode(0, 'M')
   q.addData(props.text)
   q.make()
@@ -344,7 +598,7 @@ export function Qr(props: { text: string; label?: string; children?: ComponentCh
   const cells: string[] = []
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) cells.push(`M${c + 4} ${r + 4}h1v1h-1z`)
   return (
-    <div class="qr-frame">
+    <div class={props.small ? 'qr-frame qr-frame--small' : 'qr-frame'}>
       <div class="qr-frame__inner">
         <div class="qr-frame__stage">
           <svg class="qr-frame__svg" viewBox={`0 0 ${n + 8} ${n + 8}`} role="img" aria-label={props.label ?? props.text} shape-rendering="crispEdges">
@@ -571,5 +825,68 @@ export function ShortAddr(props: { value: string }) {
     <code class="addr-short" title={props.value} data-address={props.value}>
       <span class="addr-short__end">{props.value.slice(0, 8)}</span>…<span class="addr-short__end">{props.value.slice(-6)}</span>
     </code>
+  )
+}
+
+/** Where an address picture stands (design/components.css, "Address pictures"): 16 px in a line of
+ * text, 24 px in a row of its own, 32 px beside an address in blocks. */
+export type PicSize = 16 | 24 | 32
+
+/** What the cue says, for a screen reader, where the row doesn't say it in words. */
+export const HASH_WORDS = 'signs with hash-based keys'
+
+/** An address's picture (design/components.css, "Address pictures"; design/visuals/addr-pic.js),
+ * drawn from keccak-256 of its 20 bytes, so it shows at once and the checksum's capitals don't
+ * change it. Decoration, never a check: the address stays beside it, whole or cut short. `hash`:
+ * what signs for the address is known to sign with hash-based keys, from what the screen already
+ * knows (the Safe check's reading, the member's own signer), so a 24 or 32 px picture takes the
+ * badge; at 16 px the # goes after the address instead (HashCue). */
+export function AddrPic(props: { address: string; size?: PicSize; hash?: boolean; class?: string }) {
+  const size = props.size ?? 24
+  const cls = ['addr-pic', size === 16 && 'addr-pic--sm', size === 32 && 'addr-pic--lg', props.class].filter(Boolean).join(' ')
+  return (
+    <span class={cls} aria-hidden="true" data-testid="addr-pic" data-size={size}>
+      <svg class="addr-pic__svg" viewBox="0 0 8 8" shape-rendering="crispEdges" focusable="false">
+        {picture(keccak256(props.address.toLowerCase() as Hex, 'bytes')).map((s, i) => (
+          <path key={i} style={{ fill: `var(${s.fill})` }} d={s.d} />
+        ))}
+      </svg>
+      {props.hash && size > 16 && (
+        <span class="addr-pic__cue" data-testid="addr-cue">
+          <svg viewBox={CUE.badge} focusable="false">
+            <path d={CUE.path} />
+          </svg>
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** The # after an address, where a 16 px picture or none stands beside it: the # mark at the
+ * text's cap height, outside the address's element, aria-hidden and left out of a copy, so it is
+ * never part of the address. With the cue's words for a screen reader, unless the line says them
+ * (`words={false}`). */
+export function HashCue(props: { words?: boolean }) {
+  return (
+    <>
+      <span class="addr-cue" aria-hidden="true" data-testid="addr-cue">
+        <svg viewBox={CUE.text} focusable="false">
+          <path d={CUE.path} />
+        </svg>
+      </span>
+      {props.words !== false && <span class="sr-only">, {HASH_WORDS}</span>}
+    </>
+  )
+}
+
+/** An address cut short in a line of text, its 16 px picture before it and, where `hash`, the #
+ * after it. */
+export function PicAddr(props: { value: string; hash?: boolean }) {
+  return (
+    <>
+      <AddrPic address={props.value} size={16} />
+      <ShortAddr value={props.value} />
+      {props.hash && <HashCue />}
+    </>
   )
 }

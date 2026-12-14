@@ -6,7 +6,7 @@ import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
-import { Addr, Qr, Screen, Term, go } from '../ui'
+import { AddrBlocks, AddrPic, CopyButton, Qr, Screen, go } from '../ui'
 import { setupSteps } from './setup'
 
 export function Receive(props: { chain: number; safe: Address; move?: boolean }) {
@@ -24,22 +24,39 @@ export function Receive(props: { chain: number; safe: Address; move?: boolean })
       testid="receive"
       steps={move ? setupSteps('last', { intent: 'wallet', newWords: dev?.adminDevice === 'browser' && !dev.wordsMovedIn, companion: dev?.txDevice === 'phone' }) : null}
     >
+      {/* the step in one short line, why the address works already in a fold */}
       {move && (
-        <p data-testid="receive-move">
-          <strong>
-            Send your funds from your other wallet to{' '}
-            <Term tip={`Your Winterlock Wallet’s address is fixed already, so it can receive them on ${c.name} now, before it exists.`}>this address</Term>.
-          </strong>
-        </p>
+        <>
+          <p data-testid="receive-move">Send your funds here from your other wallet.</p>
+          <details class="disclosure" data-testid="receive-move-why">
+            <summary class="disclosure__summary">Why it can receive them already</summary>
+            <div class="disclosure__body">
+              <p class="t-small">Your Winterlock Wallet’s address is fixed already, so it can receive them on {c.name} now, before it exists.</p>
+            </div>
+          </details>
+        </>
       )}
-      {/* the code and the address on sky */}
-      <div class="receive-band stratum stratum--sky stratum--panel stratum--flush stratum--grain stratum--bleed">
-        <Qr text={props.safe} label={`${name}’s address as a QR code`} />
-        <Addr value={props.safe} testid="receive-address" full />
-      </div>
-      <div class="note note--pending">
-        <p data-testid="receive-network">Send only on {c.name}.</p>
-      </div>
+      {/* the network first, large, with its warning (design/components.css, "Receive"); then the
+          code on its stage over the alpenglow strata, small on the move step so the step's line
+          and button share the screen; then the address whole beside its picture, and Copy, the
+          one primary unless the move step's button is */}
+      <section class="receive" aria-label={`${name}’s address`}>
+        <div class="note note--pending receive__network">
+          <p class="receive__network-name">{c.name}</p>
+          <p class="receive__network-line" data-testid="receive-network">Send only on {c.name}.</p>
+        </div>
+        <div class="receive__poster">
+          <Qr text={props.safe} label={`${name}’s address as a QR code`} small={move} />
+          <div class="receive__strata stratum--bleed" aria-hidden="true" />
+        </div>
+        <div class="receive__address">
+          <div class="addr-pic-row">
+            <AddrPic address={props.safe} size={32} />
+            <AddrBlocks value={props.safe} testid="receive-address" />
+          </div>
+          <CopyButton text={props.safe} primary={!move} />
+        </div>
+      </section>
       {move && (
         <div class="actions">
           <button class="btn btn--primary" type="button" data-testid="receive-done" onClick={() => go(home)}>

@@ -10,7 +10,7 @@
 // The relayer keeps a queue in the same shapes (relayer/src/queue.ts, #47), so the same client
 // reads and writes it under another name; queues.ts asks both and writes to the relayer's first.
 
-import type { Address } from 'viem'
+import { type Address, getAddress } from 'viem'
 import type { Hex } from './db'
 import { type SafeTx, toService } from './safe'
 
@@ -147,6 +147,13 @@ export class Service {
 
   async atNonce(safe: Address, nonce: number): Promise<ServiceTx[]> {
     return this.pages(`/v2/safes/${safe}/multisig-transactions/?nonce=${nonce}&limit=100`)
+  }
+
+  /** One page of the Safe's executed transactions and the transfers in and out of it, newest
+   * first, as the service lists them (lib/activity.ts reads it). The service refuses an address
+   * that isn't checksummed. */
+  async allTransactions(safe: Address, offset: number, limit: number): Promise<any> {
+    return this.get(`/v2/safes/${getAddress(safe)}/all-transactions/?limit=${limit}&offset=${offset}&ordering=-timestamp`)
   }
 }
 

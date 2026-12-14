@@ -8,7 +8,9 @@
 //   - the stand-ins in test/ run in the browser: 'vitest' is src/play/vitest.ts, and 'node:fs'
 //     reads the one file they read;
 //   - /__play-notes keeps the notes typed beside each state: GET answers them, POST saves them to
-//     play-notes.json and, readable, play-notes.md (both ignored by git).
+//     play-notes.json and, readable, play-notes.md (both ignored by git);
+//   - __PLAY_BUILD__: the branch and commit this checkout is on as the server starts, for the bar.
+import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { type ConfigEnv, type Plugin, defineConfig, mergeConfig } from 'vite'
@@ -115,9 +117,12 @@ export const initSync = none`
   }
 }
 
+const git = (...args: string[]) => execFileSync('git', args, { cwd: at('.'), encoding: 'utf8' }).trim()
+
 export default defineConfig(async (env: ConfigEnv) =>
   mergeConfig(await app(env), {
     plugins: [play()],
+    define: { __PLAY_BUILD__: JSON.stringify({ branch: git('rev-parse', '--abbrev-ref', 'HEAD'), commit: git('rev-parse', '--short', 'HEAD') }) },
     optimizeDeps: { entries: ['src/play/main.tsx', 'src/play/serve.ts'] },
     // the builds' outputs in this folder aren't watched, so `npm run build` or `npm run extension`
     // doesn't reload the page; a rebuilt WebAssembly (src/wasm/, which the play page doesn't need)

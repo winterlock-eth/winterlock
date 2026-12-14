@@ -181,7 +181,7 @@ const LABEL: Record<UndoAsk['kind'], string> = {
 /** The button under a setting that isn't the default, on a line of its own. */
 export function UndoButton(props: { ask: UndoAsk; onAsk: (a: UndoAsk) => void }) {
   return (
-    <div style={{ marginTop: '0.35rem' }}>
+    <div style={{ marginTop: 'var(--space-1)' }}>
       <button
         type="button"
         class="btn btn--secondary"
@@ -291,7 +291,15 @@ export function UndoPanel(props: { chain: number; safe: Address; ask: UndoAsk; o
       )}
       {/* the nonce in Details, as on a site's request (#79) */}
       {quoted && <TxDetails nonce={quoted.tx.nonce} summary={TEXTS.nonceFold} />}
-      {quoted && <SigningNote solo={solo} />}
+      {/* how it is signed and sent, folded */}
+      {quoted && (
+        <details class="disclosure" data-testid="undo-how">
+          <summary class="disclosure__summary">How it is signed</summary>
+          <div class="disclosure__body">
+            <SigningNote solo={solo} />
+          </div>
+        </details>
+      )}
       {quoted && held && !sent && !done && (
         <p class="t-small" data-testid="undo-hold-why">
           {TEXTS.holdWhy(plan?.undo.kind === 'module-guard')}

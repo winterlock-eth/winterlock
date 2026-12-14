@@ -4172,11 +4172,18 @@ select.input:focus {
    the address shared the second): its name with the row chevron right after it
    (.switcher__line), the chevron turned down while the menu is open (aria-expanded); under it the
    network's mark (43) and the short address (31), on one line that never wraps (.switcher__meta).
-   The network's name, and a note such as "not created yet", are words for a screen reader
-   (.sr-only) and the mark's tip, not shown. A team Safe is "Safe", its short address the line
-   under it, or the name the person gave it. The account's picture comes first (its address
-   picture, 40, at 24 px, .addr-pic.switcher__picture, 13 Dec; it was the blockie Safe's app
-   draws).
+   The network's name is said for a screen reader (.sr-only) and in the mark's tip, not shown; no
+   note joins it (13 Dec): the person's wallet reads the same before its first transfer out
+   creates it, as it can receive already. The toggle's two lines stand a step up the type scale
+   (13 Dec; they were --text-body and --text-mono): the name at --text-lead in the display face,
+   the short address at --text-ui, line 2's words at --text-label, so the bar grows from about 56
+   to 60 px; the menu's rows keep their sizes. On the toggle a team Safe reads "Safe: " and the
+   name the person gave it ("Safe: Treasury"), or "Safe" alone while it has none, its short
+   address the line under it; the person's own wallet keeps its name, "Winterlock Wallet", with
+   nothing before it (13 Dec). A long name is cut with "…" (the line's first child), so the
+   chevron stays right after it. In the menu's rows, under "Safes", a Safe's name stands without
+   "Safe: ". The account's picture comes first (its address picture, 40, at 24 px,
+   .addr-pic.switcher__picture, 13 Dec; it was the blockie Safe's app draws).
    The menu lies over the screen, as wide as the bar. Its rows scroll (.switcher__rows), in this
    order (13 Dec): the person's wallet, a row for each network it is on (one Winterlock Wallet per
    signer, at the same address on each); a rule (.switcher__rule); "Safes" (.switcher__label) and
@@ -4292,7 +4299,7 @@ select.input:focus {
 
 .switcher__name {
   font-family: var(--font-display);
-  font-size: var(--text-body);
+  font-size: var(--text-lead);
   font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
   color: var(--heading-color);
@@ -4308,6 +4315,17 @@ select.input:focus {
   line-height: var(--leading-small);
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+/* On the toggle, line 2 a step up as line 1 is: its words at the label size, the short address
+   at the ui size (31 sets it at --text-mono). */
+.switcher__toggle .switcher__meta {
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+}
+
+.switcher__toggle .addr-short {
+  font-size: var(--text-ui);
 }
 
 .switcher__chevron {
@@ -5114,7 +5132,11 @@ select.input:focus {
    Send's up arrow (action-send), Receive's down arrow (action-receive), Activity's angle brackets
    (activity-call). Where an account has no Activity (not created yet, or on a chain with no
    Transaction Service) the row holds Send and Receive, centred. Activity is the round action only:
-   no Activity row under the tokens (13 Dec).
+   no Activity row under the tokens (13 Dec). Home ends with its tokens (13 Dec): its rows (Signers
+   and threshold, the signer and keys, Safe's app, Details) are the bar's menu's first section
+   (44); under the tokens stays only what shows while something needs the person (what waits,
+   the notices, the key warnings). The fold of the sites and dapps connected to the account,
+   last on Home until then, is Connected sites in the same section, a screen of its own (13 Dec).
    The tokens straight on the ground (.token-list on the .list): no rules between the rows or above
    them, each row --space-2 above and below, every token's mark a third larger: the row's
    --logo-size is --space-9, 48 px, so the letter disc, a logo's coin and ETH's disc are all 48 px
@@ -7275,6 +7297,19 @@ a.activity-row:is(:focus-visible, .is-focus) {
    control at the bar's right (nav-menu), and a row's own menu, from the button at the row's end
    (nav-more): a Safe's in the switcher (27), its whole address at the head, then Rename, Copy
    address, View on the explorer and Hide from this list.
+   On an account's home, where the bar names the account, the bar's menu opens with a section for
+   it (13 Dec, option A of explorations/home-menu/; Home ends with its tokens): "This Safe",
+   Signers and threshold, Details, Connected sites (each a screen of its own) and Open in Safe's
+   app (a new tab, on networks Safe's app serves); "This wallet", Your Winterlock signer and keys,
+   then Connected sites. Connected sites holds what Home's last fold, "Sites and dapps", held until
+   13 Dec: the sites connected through the extension, then the dapps through WalletConnect.
+   Then a rule (.menu__rule, role="separator") and
+   Settings, Lock now, Feedback, as on every other screen, which has no section. The section is a
+   role="group" (.menu__group) named by its label (aria-label), and the label (.menu__label, the
+   muted small text, as the switcher's "Safes") is aria-hidden, so it isn't read twice; the arrow
+   keys go through the section's actions and the others alike. The bar's menu is as wide as its
+   longest action (.menu--wide), up to .menu's max-width, so "Your Winterlock signer and keys"
+   stays on one line, where it would wrap at --menu-min (176 px).
    A real menu: its button (.menu-button) carries aria-haspopup="menu", aria-expanded and
    aria-controls, and its name in words (aria-label, and title for the tip: "Menu", "Options for
    Safe"); the menu (.menu) holds a role="menu" list (.menu__list) of role="menuitem" links and
@@ -7285,14 +7320,20 @@ a.activity-row:is(:focus-visible, .is-focus) {
    keeps its order. What heads a row's menu is not an action (.menu__head: the Safe's whole
    address in blocks, 31, its text selected whole at a tap so it can be copied): it stands above
    the list, ruled off from it.
+   An action that opens a new tab (Open in Safe's app; a Safe's View on the explorer; any other)
+   is a link with target="_blank" and rel="noreferrer noopener", and shows the new tab's mark
+   right after its words (.menu__external: nav-external, aria-hidden, the words' size and colour),
+   with "(opens in a new tab)" for a screen reader (.sr-only). Never "↗": none of the three faces
+   has U+2197, so a browser would draw it from another font.
    The bar's menu hangs from its button, under it, its end edge on the button's (.menu-anchor holds
    both); a row's menu opens in place under its row, inside the switcher's menu, which scrolls
    (.menu--inline). On night the menu is the night with its grain inside the field's edge on every
    side, as every layer is (tokens.css, the night context). Its actions are a target tall, their
    words at the ui size; hovered or focused, the tint, as a row that opens has it (11).
    Contrast on night (#141929): the actions and the control's icon --ink-on-dark, 15.3:1 (12.5:1 on
-   the tint); the edge --rule-field, 4.7:1; the head's rule --rule-night, 1.5:1 (decoration); the
-   focus ring --state-violet-text-dark, 12.0:1.
+   the tint); a section's label --ink-muted-night, 6.2:1; the edge --rule-field, 4.7:1; the head's
+   rule and the section's --rule-night, 1.5:1 (decoration); the focus ring
+   --state-violet-text-dark, 12.0:1.
    <span class="menu-anchor">
      <button class="menu-button" type="button" aria-haspopup="menu" aria-expanded="true" aria-controls="bar-menu" aria-label="Menu" title="Menu">
        <svg class="menu-button__icon" aria-hidden="true" focusable="false"><use href="icons.svg#nav-menu"/></svg></button>
@@ -7302,6 +7343,20 @@ a.activity-row:is(:focus-visible, .is-focus) {
        <li role="none"><button class="menu__item" role="menuitem" tabindex="-1" type="button">Feedback</button></li>
      </ul></div>
    </span>
+   On a team Safe's home:
+     <div class="menu menu--wide"><ul class="menu__list" role="menu" id="bar-menu" aria-label="Menu">
+       <li role="none"><ul class="menu__group" role="group" aria-label="This Safe">
+         <li role="presentation" class="menu__label" aria-hidden="true">This Safe</li>
+         <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="…/owners">Signers and threshold</a></li>
+         <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="…/details">Details</a></li>
+         <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="…/sites">Connected sites</a></li>
+         <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="…" target="_blank" rel="noreferrer noopener">Open in Safe's app
+           <svg class="menu__external" aria-hidden="true" focusable="false"><use href="icons.svg#nav-external"/></svg><span class="sr-only"> (opens in a new tab)</span></a></li>
+       </ul></li>
+       <li role="separator" class="menu__rule"></li>
+       <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="#/settings">Settings</a></li>
+       …
+     </ul></div>
    A row's, under its row:
      <div class="menu menu--inline"><div class="menu__head"><p class="addr-blocks">…</p></div>
        <ul class="menu__list" role="menu" …>…</ul></div>
@@ -7432,4 +7487,38 @@ a.activity-row:is(:focus-visible, .is-focus) {
 /* The screen the link opens is the one shown. */
 .menu__item[aria-current="page"] {
   font-weight: var(--weight-semibold);
+}
+
+/* The new tab's mark (nav-external) right after the words of an action that opens one, in their
+   colour; its box drawn to about their cap height. */
+.menu__external {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-inline-start: var(--space-1);
+}
+
+/* As wide as its longest action, up to .menu's max-width (the bar's menu, on an account's home). */
+.menu--wide {
+  width: max-content;
+}
+
+/* A section of the menu, named for a screen reader (role="group", aria-label) and by its label. */
+.menu__group {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menu__label {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+/* Between the section and the app's actions. */
+.menu__rule {
+  margin: var(--space-1) 0;
+  border-top: var(--rule-w) solid var(--rule);
 }
