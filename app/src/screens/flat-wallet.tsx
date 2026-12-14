@@ -4,9 +4,10 @@ import { useApp } from '../app'
 import { memberSession } from '../core/client'
 import { enrollFlatTree } from '../lib/flat-d6'
 import {
-  type FlatAccount, connectFlat, flatMessage, flatPayment, holdFlatPayment, readFlat, readPendingFlat,
+  type FlatAccount, cancelPendingFlat, lastFlatOutcome, resolveFlatPayment, retirePendingFlat, connectFlat, flatMessage, flatPayment, holdFlatPayment, readFlat, readPendingFlat,
   replaceFlatDevice, resumeFlatPayment, sendHeldFlatPayment, setupFlat,
 } from '../lib/flat-owner'
+import type { FlatOutcome } from '../lib/flat-receipt'
 import { type FlatQuote, quoteFlat } from '../lib/flat-relay'
 import { type SafeTx, cancelTx, safeTx } from '../lib/safe'
 import { Addr, ErrorLine, Panel, Progress, Screen, useAction } from '../ui'
@@ -20,6 +21,14 @@ interface Review {
 
 const scheme = (tree?: FlatAccount['tree']) => tree ? 'D6 one-time key' : 'Reusable device key'
 
+const outcomes = {
+  paid: 'The payment executed. Do not send it again.',
+  cancelled: 'The cancellation executed before any other transaction at this nonce.',
+  failed: 'The signed call failed. The nonce was consumed and a refund may have been paid.',
+  superseded: 'Another transaction used this nonce. Verify its recipient and amount before paying again.',
+  retired: 'The payment nonce is still open, but every signing registration for this approval has been retired.',
+}
+
 /** Only direct development mode uses an unlocked RPC account. */
 export default function FlatWallet() {
   const { env } = useApp()
@@ -30,6 +39,7 @@ export default function FlatWallet() {
   const [amount, setAmount] = useState('')
   const [review, setReview] = useState<Review>()
   const [pending, setPending] = useState<Awaited<ReturnType<typeof readPendingFlat>>>()
+  const [outcome, setOutcome] = useState<FlatOutcome>()
   const [receipt, setReceipt] = useState<{ hash: Hex; cancel: boolean }>()
   const [text, setText] = useState('')
   const [signed, setSigned] = useState(false)
@@ -50,7 +60,13 @@ export default function FlatWallet() {
       const manager = memberSession()
       try {
         const change = enroll ? enrollFlatTree : replaceFlatDevice
-        setWallet(await change(env, manager, local, wallet, step))
+        if (pending) {
+          const next = await retirePendingFlat(env, manager, local, wallet, pending.hash, step)
+          setWallet(next)
+          setOutcome(await resolveFlatPayment(env, local, pending.hash, step))
+          setPending(undefined)
+          setAmount('')
+        } else setWallet(await change(env, manager, local, wallet, step))
         setReceipt(undefined)
         setReplaced(!enroll)
         if (!enroll) setSigned(false)
@@ -69,11 +85,27 @@ export default function FlatWallet() {
       const local = await connectFlat()
       const manager = memberSession()
       try {
-        const account = await setupFlat(env, manager, local, step)
         setPending(await readPendingFlat(env, local))
+        const account = await setupFlat(env, manager, local, step)
+        setOutcome(await lastFlatOutcome(env.db, local.chain, account.safe))
         setWallet(account)
       } finally {
         manager.end()
+      }
+    })
+  }
+  function checkChain() {
+    if (!pending) return
+    void act.run(async step => {
+      const local = await connectFlat()
+      const result = await resolveFlatPayment(env, local, pending.hash, step)
+      setOutcome(result)
+      setPending(undefined)
+      setReview(undefined)
+      setAmount('')
+      if (wallet) {
+        setWallet(undefined)
+        setWallet(await readFlat(env, local))
       }
     })
   }
@@ -97,9 +129,10 @@ export default function FlatWallet() {
     prepare(safeTx({ to: getAddress(recipient), nonce: wallet.nonce, value }), false)
   }
   function prepare(tx: SafeTx, cancel: boolean) {
-    if (!wallet || beforeTree || (cancel && !tree)) return
+    if (!wallet || beforeTree || (cancel && !tree && !pending)) return
     act.setError(null)
     setReceipt(undefined)
+    setOutcome(undefined)
     // Keep the reviewed tree with this transaction, including during a quote.
     const payment = { tx, cancel, tree }
     if (!sponsored) return setReview(payment)
@@ -126,11 +159,14 @@ export default function FlatWallet() {
       const local = await connectFlat()
       try {
         const result = pending
-          ? await resumeFlatPayment(env, local, step)
+          ? review?.cancel
+            ? await cancelPendingFlat(env, local, pending.hash, step, review.quote, review.tree)
+            : await resumeFlatPayment(env, local, step, pending.hash)
           : review
-            ? await flatPayment(env, local, review.tx, step, review.quote, review.tree)
+            ? await flatPayment(env, local, review.tx, step, review.quote, review.tree, wallet.registration)
             : await sendHeldFlatPayment(env, local, wallet, step)
-        setReceipt({ hash: result.transactionHash, cancel: pending ? pendingCancel : !!review?.cancel })
+        setOutcome(undefined)
+        setReceipt({ hash: result.transactionHash, cancel: pendingCancel || !!review?.cancel })
         setReview(undefined)
         setPending(undefined)
         setAmount('')
@@ -160,9 +196,22 @@ export default function FlatWallet() {
         {sponsored && <p class="t-small" data-testid="flat-sponsored">The local relayer pays for setup, tree enrollment and device replacement. A new wallet receives 1 test ETH. Review the refund before each payment.</p>}
         {!sponsored && !wallet && <p class="t-small">Start <code>npm run flat:local</code> in the app folder. Anvil pays for setup.</p>}
       </Panel>
+      {outcome && !review && !pending && !receipt && (
+        <Panel title={'Last signed transaction · nonce ' + outcome.nonce} tone={outcome.status === 'paid' || outcome.status === 'cancelled' ? 'ok' : 'warn'} testid="flat-outcome">
+          <p>{outcomes[outcome.status]}</p>
+          <Addr value={outcome.hash} label="Signed Safe transaction hash" />
+          {outcome.winner && outcome.winner !== outcome.hash && <Addr value={outcome.winner} label="Executed Safe transaction hash" />}
+          {outcome.transaction && <Addr value={outcome.transaction} label="Transaction" />}
+          {outcome.refund && <p>Refund paid · {formatEther(BigInt(outcome.refund))} ETH</p>}
+        </Panel>
+      )}
       {!wallet ? (
         <Panel title="One signer, one Safe">
           <p>Open your local wallet or create a fresh one. The manager gives this device payment and message rights for this Safe only.</p>
+          {pending && !act.busy && <>
+            <Addr value={pending.hash} label="Pending Safe transaction hash" />
+            <button type="button" class="btn btn--secondary" onClick={checkChain}>Check the chain without retrying</button>
+          </>}
           <button type="button" class="btn btn--primary" disabled={act.busy} onClick={open} data-testid="flat-open">Open local wallet</button>
         </Panel>
       ) : (
@@ -174,17 +223,29 @@ export default function FlatWallet() {
             <p class="t-muted t-small">Safe nonce {wallet.nonce.toString()} · <span data-testid="flat-scheme">{beforeTree ? 'Payments paused' : scheme(tree)}</span></p>
             {!sponsored && !pending && !review && !confirming && <button class="btn btn--secondary" type="button" disabled={act.busy} onClick={topUp} data-testid="flat-fund">Add 1 test ETH</button>}
           </Panel>
-          {pending ? (
+          {pending && !review && !confirming ? (
             <Panel title={pendingCancel ? 'Check a signed cancellation' : 'Check a signed payment'} testid="flat-pending">
               <p>{pendingCancel ? 'You signed a cancellation.' : <>You signed a payment of <strong>{formatEther(pending.value)} ETH</strong>.</>} Its receipt is still unconfirmed.</p>
               <Addr label={pendingCancel ? 'Safe' : 'Recipient'} value={pending.to} full />
               <p>Safe nonce {pending.nonce.toString()} · Estimated refund {formatEther(pending.total)} ETH</p>
               <Addr label="Safe transaction hash" value={pending.hash} testid="flat-pending-hash" />
-              <p class="t-small">Check the receipt. If the relayer has no record and the transaction is still valid, the wallet will resend the same signed transaction. No new signature is needed.</p>
+              {pending.original && <>
+                <p>The original payment of {formatEther(pending.original.value)} ETH can still win the race.</p>
+                <Addr label="Original recipient" value={pending.original.to} full />
+                <Addr label="Original payment hash" value={pending.original.hash} />
+              </>}
+              <p class="t-small">A refusal or lost response leaves the signature valid. Check which transaction used the nonce, even if the relayer has no record.</p>
+              <button type="button" class="btn btn--secondary" disabled={act.busy} onClick={checkChain} data-testid="flat-check">Check the chain without retrying</button>
+              <p class="t-small">A retry sends only the same signed bytes after checking the nonce and simulating again.{sponsored && ' The relayer must first report a missing transaction.'}</p>
               <button type="button" class="btn btn--primary" disabled={act.busy} onClick={send} data-testid="flat-resume">Check and retry if needed</button>
+              {wallet.nonce === pending.nonce && <>
+                {!pendingCancel && <button class="btn btn--secondary" type="button" disabled={act.busy} onClick={() => prepare(cancelTx(wallet.safe, wallet.nonce), true)} data-testid="flat-pending-cancel">Review cancellation</button>}
+                <button class="btn btn--secondary" type="button" disabled={act.busy} onClick={() => setConfirming(true)} data-testid="flat-pending-retire">Review device retirement</button>
+              </>}
             </Panel>
           ) : confirming ? (
             <Panel title="Replace this device key?">
+              {pending && <p>The pending transaction can still execute before the retirement lands. The wallet checks which took effect and keeps the original signature encrypted.</p>}
               <p>Your manager will replace the payment and message key for this Safe. Pending signatures from the old key will stop working. Your Safe and signing identity stay the same.</p>
               {wallet.tree && <p>Replacement retires the whole device group, including the D6 tree. All outstanding tree signatures stop working once replacement executes. You can then enroll a fresh tree.</p>}
               <button class="btn btn--primary" type="button" disabled={act.busy} onClick={() => changeDevice(false)} data-testid="flat-replace-confirm">Replace key</button>
@@ -193,6 +254,8 @@ export default function FlatWallet() {
           ) : review ? (
             <Panel title={review.cancel ? 'Review cancellation' : 'Review payment'}>
               <p>Safe nonce {review.tx.nonce.toString()} · <strong data-testid="flat-review-scheme">{scheme(review.tree)}</strong></p>
+              <p>Verifier · {review.tree ? 'WOTS D6' : 'leanSphincsF'} · {review.tree ? 'Transactions only' : 'Transactions and messages'}</p>
+              <Addr label="Authorized Safe only" value={wallet.safe} />
               {review.cancel ? (
                 <>
                   <p>Send 0 ETH from the Safe to itself to use this nonce.</p>
@@ -263,7 +326,7 @@ export default function FlatWallet() {
                 </form>
               )}
               <Panel title="Test a message">
-                <p class="t-small">Messages always use the reusable device key.</p>
+                <p class="t-small">Messages always use the reusable leanSphincsF device key for this Safe only. Signing a message pays no refund.</p>
                 <label class="field">Message<input class="input" disabled={act.busy} value={text} onInput={e => { setText(e.currentTarget.value); setSigned(false) }} data-testid="flat-message" /></label>
                 <button class="btn btn--secondary" type="button" disabled={act.busy || !text} onClick={signMessage} data-testid="flat-sign">Sign and verify</button>
                 {signed && <p class="okline" data-testid="flat-verified">The Safe accepted the signature.</p>}

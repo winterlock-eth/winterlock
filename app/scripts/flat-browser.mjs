@@ -278,6 +278,43 @@ try {
     await other.close()
     console.log('Concurrent Chromium tabs preserved cancellation and sent only the held approval.')
   }
+  if (!paid) {
+    // Simulate permanent refusal after the signed bytes left the wallet.
+    // The local gas payer is blocked only for the chosen transfer.
+    const refuse = async route => {
+      const body = route.request().postDataJSON()
+      if (body.method !== 'eth_sendTransaction') return route.continue()
+      return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, error: { code: -32000, message: 'Refused payment' } } })
+    }
+    await page.reload()
+    await by('password').fill('local test password')
+    await by('unlock').click()
+    await by('flat-open').click()
+    const balance = await client.getBalance({ address: recipient })
+    const before = await nonce()
+    for (const action of ['cancel', 'retire']) {
+      await page.route(url + '/**', refuse)
+      await by('flat-to').fill(recipient)
+      await by('flat-amount').fill('0.01')
+      await by('flat-review').click()
+      await by('flat-send').click()
+      await by('flat-check').waitFor()
+      await page.unroute(url + '/**', refuse)
+      await by('flat-check').click()
+      await by('error').filter({ hasText: 'nonce is still open' }).waitFor()
+      await by('flat-pending-' + action).click()
+      if (action === 'cancel') {
+        await by('flat-send').click()
+        await by('flat-done').filter({ hasText: 'Cancellation confirmed' }).waitFor()
+      } else {
+        await by('flat-replace-confirm').click()
+        await by('flat-outcome').filter({ hasText: 'retired' }).waitFor()
+      }
+      assert.equal(await nonce(), before + 1n)
+      assert.equal(await client.getBalance({ address: recipient }), balance)
+    }
+    console.log('Verified cancellation and device retirement after refused execution.')
+  }
   assert.deepEqual(errors, [])
   console.log('Flat browser setup, payment, reload, unlock, device replacement, Safe messages and second payment passed.')
 } finally {
