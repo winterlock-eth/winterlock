@@ -407,7 +407,7 @@ function ShownView(props: { s: Shown; ctx: Ctx }) {
         const symbol = printable(known.symbol, 20)
         return (
           <span data-testid="readable-token-own">
-            <strong>{s.over ? `${s.over} ${symbol}` : `${formatUnits(s.amount, known.decimals)} ${symbol}`}</strong> (token <ExplorerAddr chain={ctx.chain} address={s.token} />)
+            <strong>{s.over ? `${s.over} ${symbol}` : `${formatUnits(s.amount, known.decimals)} ${symbol}`}</strong> (token <ExplorerAddr chain={ctx.chain} address={s.token} full />)
           </span>
         )
       }

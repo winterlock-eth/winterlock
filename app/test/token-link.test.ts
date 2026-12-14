@@ -1,8 +1,8 @@
 // A token's contract, where a screen names a token by its symbol: on Home, each token row's symbol
 // has a tip whose link opens the contract on the chain's explorer (safe-shared.tsx, TokenList), and
 // in a transaction's details a described amount names its token by a link beside it (readable.tsx,
-// CallReading). The link (ui.tsx, ExplorerAddr) shows the address cut short, says it whole in its
-// name, and opens a new tab. Nothing here renders preact: the components are called as functions
+// CallReading). The link (ui.tsx, ExplorerAddr) shows the address cut short on Home and whole in a
+// transaction's details, says it whole in its name, and opens a new tab. Nothing here renders preact: the components are called as functions
 // and their trees walked.
 
 import { readFileSync } from 'node:fs'
@@ -50,15 +50,19 @@ const classed = (c: string) => (n: Node) => String(n.props.class ?? '').split(' 
 const links = (n: unknown) => find(n, (x) => x.type === 'a')
 
 /** The link to `token` on `base`'s explorer, as ExplorerAddr draws it. */
-function expectLink(a: Node, base: string, token: string) {
+function expectLink(a: Node, base: string, token: string, full = false) {
   expect(a.props.href).toBe(`${base}/address/${token}`)
   expect(a.props.target).toBe('_blank')
   expect(String(a.props.rel).split(' ').sort()).toEqual(['noopener', 'noreferrer'])
   // the whole address in its name; the short form on the screen, the new tab's mark after it
   expect(a.props['aria-label']).toBe(`${token} on the explorer (opens in a new tab)`)
-  expect(text(a)).toBe(`${token.slice(0, 8)}…${token.slice(-6)}`)
-  const [short] = find(a, classed('addr-short'))
-  expect(short.props.title).toBe(token)
+  if (full) {
+    expect(text(a)).toBe(token)
+  } else {
+    expect(text(a)).toBe(`${token.slice(0, 8)}…${token.slice(-6)}`)
+    const [short] = find(a, classed('addr-short'))
+    expect(short.props.title).toBe(token)
+  }
   const [mark] = find(a, (x) => x.type === 'svg')
   expect(mark.props['aria-hidden']).toBe('true')
   expect(String((find(mark, (x) => x.type === 'use')[0].props as { href: string }).href)).toMatch(/#nav-external$/)
@@ -136,10 +140,11 @@ describe('a transaction’s details', () => {
     for (const c of CHAINS) {
       const tree = expand(CallReading({ reads: reads(c.id, reg, part), k: callKey(part.to, part.value, part.data) }))
       const [own] = find(tree, (n) => n.props['data-testid'] === 'readable-token-own')
-      expect(text(own)).toBe(`0.01 WETH (token ${WETH.slice(0, 8)}…${WETH.slice(-6)})`)
+      // whole, as a signing screen shows what is signed
+      expect(text(own)).toBe(`0.01 WETH (token ${WETH})`)
       expect(text(tree)).not.toMatch(OLD)
       const [a] = links(own)
-      expectLink(a, c.base, WETH)
+      expectLink(a, c.base, WETH, true)
     }
   })
 })

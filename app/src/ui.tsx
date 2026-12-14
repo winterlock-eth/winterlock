@@ -792,12 +792,14 @@ export function Explorer(props: { base: string; tx?: string; address?: string })
 /** An address cut short (ShortAddr), a link to its page on `chain`'s explorer in a new tab, the new
  * tab's mark after it; the link's name says the whole address. The address alone on a chain with no
  * explorer. */
-export function ExplorerAddr(props: { chain: number; address: Address }) {
+/** `full`: the whole address, as a signing screen shows what is signed; else the short form. */
+export function ExplorerAddr(props: { chain: number; address: Address; full?: boolean }) {
   const href = explorerUrl(props.chain, props.address)
-  if (!href) return <ShortAddr value={props.address} />
+  const shown = props.full ? <code>{props.address}</code> : <ShortAddr value={props.address} />
+  if (!href) return shown
   return (
     <a href={href} target="_blank" rel="noreferrer noopener" aria-label={`${props.address} on the explorer (opens in a new tab)`} data-testid="explorer-addr">
-      <ShortAddr value={props.address} />
+      {shown}
       <svg class="menu__external" aria-hidden="true" focusable="false">
         <use href={icon('nav-external')} />
       </svg>
