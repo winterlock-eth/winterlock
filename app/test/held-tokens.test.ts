@@ -125,8 +125,8 @@ describe('what the Safe holds of them, read from the chain', () => {
     expect(asked.filter((x) => x.fn === 'balanceOf').map((x) => x.to)).not.toContain(C.toLowerCase())
     expect(held).toEqual([
       { token: A, symbol: 'TST', decimals: 6, balance: 100_000_000n },
-      // a symbol that isn't plain text isn't shown
-      { token: token(7), symbol: 'tokens', decimals: 18, balance: 1n },
+      // a symbol that isn't plain text isn't shown; it is kept for the signs of spam (#171)
+      { token: token(7), symbol: 'tokens', decimals: 18, balance: 1n, own: '‮evil' },
     ])
   })
 })
@@ -180,7 +180,7 @@ describe('one symbol for a token on every screen (#154)', () => {
     expect(await heldTokens(ctx, SAFE, [ON_42161.USDT, ON_42161.USDC, ODD])).toEqual([
       { token: ON_42161.USDT, symbol: 'USDT', decimals: 6, balance: 25_000000n },
       // a token the chain doesn't price keeps the guard: its symbol isn't plain text
-      { token: ODD, symbol: 'tokens', decimals: 6, balance: 3n },
+      { token: ODD, symbol: 'tokens', decimals: 6, balance: 3n, own: 'USD₮0' },
     ])
     // Send's amount unit and "Token contract" line, a transaction's amounts (tokenInfo)
     expect(await tokenInfo(ctx, ON_42161.USDT)).toEqual({ symbol: 'USDT', decimals: 6 })

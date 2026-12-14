@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/app'
 import type { AdminDeviceRecord } from '../src/lib/db'
 import type { AdminSafeView } from '../src/lib/admin-flows'
+import type { Place } from '../src/lib/hidden-tokens'
 import { DAYS, HOURS, PRICED, type Quotes, type Range, oneOf, rangeRidgeOf, ridgeShape } from '../src/lib/prices'
 import { noteSend } from '../src/lib/send-state'
 import { Send } from '../src/screens/send'
@@ -62,11 +63,11 @@ const QUOTES: Quotes = {
   at: { 'coingecko:ethereum': AT, 'coingecko:usd-coin': AT },
 }
 
-function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null }) {
+function view(p: { chain?: number; token: Address | null; balance?: bigint | null; quotes?: Quotes | null; range?: Range; label?: { symbol: string; decimals: number } | null; choose?: (r: Range) => void; noSend?: string | null; place?: Place | null; toggle?: () => void }) {
   const chain = p.chain ?? 1
   const label = p.label === undefined ? knownLabel(chain, p.token) : p.label
   return expand(
-    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, now: AT * 1000 + 3_600_000 }),
+    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, now: AT * 1000 + 3_600_000, place: p.place, toggle: p.toggle }),
   ) as Node
 }
 
@@ -175,6 +176,43 @@ describe('Send off where this browser can’t sign, as on Home (#192)', () => {
     expect(kept.props.noSend).toBe('Payment keys exhausted')
     // another Safe, nothing kept for it: off while the page reads it
     expect((TokenScreen({ chain: 1, safe: OTHER, token: USDC_1 }) as VNode<{ noSend?: string | null }>).props.noSend).toBeUndefined()
+  })
+})
+
+describe('hiding a token (#171): a quiet action at the foot', () => {
+  it('“Hide this token” where Home lists it, a quiet button after the facts and the link to Activity; a click hides it', () => {
+    const toggle = vi.fn()
+    const tree = view({ token: USDC_1, place: 'main', toggle })
+    const hide = one(tree, 'token-hide')
+    expect(hide.type).toBe('button')
+    expect(hide.props.class).toBe('btn btn--quiet')
+    expect(text(hide)).toBe('Hide this token')
+    expect(find(tree, byTestid('token-place'))).toEqual([])
+    // the last thing on the page, after See in Activity
+    const ids = find(tree, (n) => typeof n.props['data-testid'] === 'string').map((n) => n.props['data-testid'])
+    expect(ids.slice(ids.indexOf('token-activity'))).toEqual(['token-activity', 'token-hide'])
+    ;(hide.props.onClick as () => void)()
+    expect(toggle).toHaveBeenCalledOnce()
+  })
+
+  it('“Show this token” where it is hidden, or under “Other tokens”, with a short muted line that says where', () => {
+    const hidden = view({ token: USDC_1, place: 'hidden' })
+    expect(text(one(hidden, 'token-hide'))).toBe('Show this token')
+    expect(text(one(hidden, 'token-place'))).toBe('Hidden from Home and your balance.')
+    expect(one(hidden, 'token-place').props.class).toBe('t-small t-muted')
+    const other = view({ token: OTHER, place: 'other', label: { symbol: 'tokens', decimals: 18 } })
+    expect(text(one(other, 'token-hide'))).toBe('Show this token')
+    expect(text(one(other, 'token-place'))).toBe('Under “Other tokens” on Home, as it looks like spam.')
+  })
+
+  it('none for ETH, nor while the choice is read', () => {
+    for (const tree of [view({ token: null, place: null }), view({ token: USDC_1 }), view({ token: USDC_1, place: null })]) {
+      expect(find(tree, byTestid('token-hide'))).toEqual([])
+      expect(find(tree, byTestid('token-place'))).toEqual([])
+    }
+    // the screen reads the choice first: none at its first render
+    expect((TokenScreen({ chain: 1, safe: SAFE, token: USDC_1 }) as VNode<{ place?: Place | null }>).props.place).toBeNull()
+    expect((TokenScreen({ chain: 1, safe: SAFE, token: 'native' }) as VNode<{ place?: Place | null }>).props.place).toBeNull()
   })
 })
 

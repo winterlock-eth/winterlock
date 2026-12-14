@@ -4,16 +4,19 @@
 // for minutes, so opening the page asks the price service nothing new while they are; the token's
 // amount is one read at the chain's RPC, and an unpriced token's symbol and decimals two more. Send
 // is off where Home's is, with Home's reason (lib/send-state.ts, #192): Home's decision, kept for
-// the session, or the Safe read once where the page opens without it.
+// the session, or the Safe read once where the page opens without it. At its foot, a token's (not
+// ETH's) quiet action, "Hide this token", or "Show this token" where Home lists it under a fold
+// (#171, lib/hidden-tokens.ts): read from this browser's settings and what the page reads anyway.
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress } from 'viem'
 import { useApp } from '../app'
 import { dayOf } from '../lib/activity'
 import { adminSafeView } from '../lib/admin-flows'
-import { tokenLabel } from '../lib/balance-changes'
 import { ctxFor, short } from '../lib/chain'
 import { chainById, netMarkOf } from '../lib/chains'
+import { knownTokens, readLabel } from '../lib/held-tokens'
+import { type Place, type TokenChoice, hideToken, placeOf, showToken, tokenChoice } from '../lib/hidden-tokens'
 import { type Quotes, type Range, RANGES, coinOf, oneOf, priceTimeOf, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, usdOf, usdText } from '../lib/prices'
 import { ERC20_ABI } from '../lib/safe'
 import { keptSend, noteSend } from '../lib/send-state'
@@ -43,6 +46,12 @@ export const TEXTS = {
   activity: 'See in Activity',
   reading: 'Reading…',
   notToken: 'This isn’t a token this page can show.',
+  /** the quiet action at the foot (#171): out of Home's list, and back */
+  hide: 'Hide this token',
+  show: 'Show this token',
+  /** over it, where Home lists the token under a fold */
+  hidden: 'Hidden from Home and your balance.',
+  other: 'Under “Other tokens” on Home, as it looks like spam.',
 }
 
 /** When the price was set, as the page says it: "14:05" today, "14:05 yesterday", else "14:05 on
@@ -79,6 +88,11 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
   const [error, setError] = useState<string | null>(token === undefined ? TEXTS.notToken : null)
   // why Send is off, as Home decided it: undefined while it is read, null where it is on
   const [noSend, setNoSend] = useState<string | null | undefined>(() => keptSend(app.adminDevice!, props.chain, props.safe))
+  // the symbol its contract gives, where it isn't shown (lib/held-tokens.ts, Held)
+  const [own, setOwn] = useState<string | undefined>(undefined)
+  // what the member chose to hide and show, and the tokens the app knows on the chain: undefined while read
+  const [choice, setChoice] = useState<TokenChoice | undefined>(undefined)
+  const [known, setKnown] = useState<Address[] | undefined>(undefined)
 
   useEffect(() => {
     if (token === undefined) return
@@ -86,13 +100,15 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
     ;(async () => {
       try {
         const ctx = await ctxFor(app.env.db, props.chain)
+        const read: Promise<{ symbol?: string; decimals?: number; own?: string }> = label ? Promise.resolve(label) : readLabel(ctx, token!)
         const [b, l] = await Promise.all([
           token === null ? ctx.client.getBalance({ address: props.safe }) : ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [props.safe] }),
-          label ?? tokenLabel(ctx, token!),
+          read,
         ])
         if (!live) return
         if (l.decimals === undefined) return setError(TEXTS.notToken)
         setLabel({ symbol: l.symbol ?? 'tokens', decimals: l.decimals })
+        setOwn(l.own)
         setBalance(b)
       } catch (e) {
         if (live) setError(short(e))
@@ -107,6 +123,15 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
       (r) => live && setRange(r),
       () => live && setRange(RANGES[0]),
     )
+    if (token)
+      Promise.all([tokenChoice(app.env.db, props.chain, props.safe), knownTokens(props.chain)]).then(
+        ([c, k]) => {
+          if (!live) return
+          setChoice(c)
+          setKnown(k)
+        },
+        () => {},
+      )
     // opened without Home's decision (a reload here): the Safe read once, as Home reads it
     if (noSend === undefined)
       adminSafeView(app.env, app.adminDevice!, props.chain, props.safe).then(
@@ -127,7 +152,15 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
     putRange(app.env.db, r).catch(() => {})
   }
 
-  return <TokenView chain={props.chain} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} noSend={noSend} error={error} />
+  // where Home lists the token, once it and the member's choice are read; none for ETH
+  const place = token && label && balance !== null && choice && known ? placeOf(props.chain, { token, symbol: label.symbol, decimals: label.decimals, balance, ...(own !== undefined ? { own } : {}) }, known, choice) : null
+  /** Hides the token from Home's list, or shows it there again, as this browser keeps it. */
+  function toggle() {
+    if (!token || !place) return
+    ;(place === 'main' ? hideToken : showToken)(app.env.db, props.chain, props.safe, token).then(setChoice, () => {})
+  }
+
+  return <TokenView chain={props.chain} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} noSend={noSend} error={error} place={place} toggle={toggle} />
 }
 
 /** The page (design/components.css, 47), top to bottom: the bar, back to the account's home; the
@@ -151,6 +184,10 @@ export function TokenView(props: {
   noSend: string | null | undefined
   error?: string | null
   now?: number
+  /** where Home lists the token (lib/hidden-tokens.ts): null for ETH and while it is read */
+  place?: Place | null
+  /** hides it, or shows it again */
+  toggle?: () => void
 }) {
   const { chain, token, range } = props
   const c = chainById(chain)
@@ -243,6 +280,18 @@ export function TokenView(props: {
         <a class="more-link" href={`#${here}/activity`} data-testid="token-activity">
           {TEXTS.activity}
         </a>
+      )}
+      {props.place && props.place !== 'main' && (
+        <p class="t-small t-muted" data-testid="token-place" data-place={props.place}>
+          {props.place === 'hidden' ? TEXTS.hidden : TEXTS.other}
+        </p>
+      )}
+      {props.place && (
+        <div class="cluster">
+          <button type="button" class="btn btn--quiet" data-testid="token-hide" data-place={props.place} onClick={props.toggle}>
+            {props.place === 'main' ? TEXTS.hide : TEXTS.show}
+          </button>
+        </div>
       )}
     </Screen>
   )

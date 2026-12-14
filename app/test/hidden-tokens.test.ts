@@ -1,0 +1,281 @@
+// Tokens kept out of Home's list (#171; lib/hidden-tokens.ts): hiding a token, per account and
+// chain, in this browser's settings; the signs that a token the app knows only from the account's
+// dealings looks like spam, on real and spam examples; Home's list, its two folds and its total;
+// Send's list, Home's. Nothing here renders preact: TokenList is called as a function and its tree
+// walked.
+
+import { IDBFactory } from 'fake-indexeddb'
+import { type Address, type PublicClient, createPublicClient, custom, decodeFunctionData, encodeFunctionResult, getAddress, toHex } from 'viem'
+import { describe, expect, it, vi } from 'vitest'
+import type { Ctx } from '../src/lib/chain'
+import { chainById } from '../src/lib/chains'
+import { openDb, setting } from '../src/lib/db'
+import { type Held, knownHoldings, knownTokens, noteTokens, sortedHoldings } from '../src/lib/held-tokens'
+import { NO_CHOICE, countedAssets, hideToken, placeOf, showToken, sortHeld, spamSigns, tokenChoice } from '../src/lib/hidden-tokens'
+import { PRICED, type Quotes, rangeChangeOf, totalOf } from '../src/lib/prices'
+import { ERC20_ABI } from '../src/lib/safe'
+import { TEXTS, TokenList } from '../src/screens/safe-shared'
+
+vi.mock('preact/hooks', async (orig) => ({
+  ...(await orig<typeof import('preact/hooks')>()),
+  useId: () => 'tip-id',
+}))
+
+const SAFE = getAddress('0x68521c87Cb9B4F5F59316568a0A8b6B14fF46c0B')
+const OTHER_SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
+const token = (i: number) => getAddress(`0x${i.toString(16).padStart(40, '0')}`)
+/** Ethereum's priced tokens (lib/prices.ts), by symbol. */
+const ON_1 = Object.fromEntries(PRICED[1].flatMap((t) => (t.token ? [[t.symbol, t.token]] : []))) as Record<'USDT' | 'USDC' | 'WETH' | 'DAI' | 'WBTC', Address>
+
+/** The examples: real tokens and spam, as their contracts answer. */
+const VISIT = token(0x51)
+const CLAIM = token(0x52)
+const LOOKALIKE = token(0x53)
+const DUST = token(0x54)
+const ZERO = token(0x55)
+const FROST = token(0x56)
+const BYTES32 = token(0x57)
+const PLUS = token(0x58)
+const BRIDGED = token(0x59)
+
+type Answer = { symbol?: string; decimals?: number; balance: bigint }
+const EXAMPLES: Record<string, Answer> = {
+  [ON_1.USDC]: { symbol: 'USDC', decimals: 6, balance: 1_500_000000n },
+  [ON_1.DAI]: { symbol: 'DAI', decimals: 18, balance: 20n * 10n ** 18n },
+  [ON_1.USDT]: { symbol: 'USDT', decimals: 6, balance: 250_000000n },
+  // a symbol that sends people to a site: 19 characters, so not plain text either
+  [VISIT]: { symbol: 'Visit claim-xyz.com', decimals: 18, balance: 10n ** 21n },
+  // the same, short enough to be shown
+  [CLAIM]: { symbol: 'claim-xyz.com', decimals: 18, balance: 10n ** 20n },
+  // "USDT" with a Cyrillic Т (U+0422)
+  [LOOKALIKE]: { symbol: 'USDТ', decimals: 6, balance: 9_999_000000n },
+  // an airdrop by the thousand, no decimals
+  [DUST]: { symbol: 'AIRDROP', decimals: 0, balance: 1000n },
+  // a transfer of nothing, as address poisoning sends: nothing held
+  [ZERO]: { symbol: 'USDC', decimals: 6, balance: 0n },
+  // real tokens with no price here: a plain symbol, one that answers none (bytes32, as MKR's), one with a sign, a bridged one
+  [FROST]: { symbol: 'FROST', decimals: 18, balance: 1500n * 10n ** 18n },
+  [BYTES32]: { decimals: 18, balance: 3n * 10n ** 18n },
+  [PLUS]: { symbol: 'USD+', decimals: 6, balance: 5_000000n },
+  [BRIDGED]: { symbol: 'USDC.e', decimals: 6, balance: 7_000000n },
+}
+
+/** A ctx on `chain` whose tokens answer as `tokens` gives them (anything else reverts), and the calls asked of them. */
+function chainOf(chain: number, tokens: Record<string, Answer>) {
+  const by = Object.fromEntries(Object.entries(tokens).map(([k, v]) => [k.toLowerCase(), v]))
+  const asked: { to: string; fn: string }[] = []
+  const request = async ({ method, params }: { method: string; params?: any }) => {
+    if (method === 'eth_chainId') return toHex(chain)
+    if (method !== 'eth_call') throw new Error(`no ${method}`)
+    const { to, data } = params[0] as { to: Address; data: `0x${string}` }
+    const t = by[to.toLowerCase()]
+    const d = decodeFunctionData({ abi: ERC20_ABI, data })
+    asked.push({ to: to.toLowerCase(), fn: d.functionName })
+    const v = t && { symbol: t.symbol, decimals: t.decimals, balanceOf: t.balance }[d.functionName as 'symbol']
+    if (v === undefined) throw Object.assign(new Error('execution reverted'), { code: 3, data: '0x' })
+    return encodeFunctionResult({ abi: ERC20_ABI, functionName: d.functionName as 'symbol', result: v as never })
+  }
+  const ctx: Ctx = { chain: chainById(chain), rpcUrl: 'https://rpc.example', client: createPublicClient({ transport: custom({ request }, { retryCount: 0 }) }) as PublicClient }
+  return { ctx, asked }
+}
+
+/** A browser that saw SAFE deal with every example token on Ethereum. */
+async function seen() {
+  const db = await openDb(new IDBFactory())
+  await noteTokens(db, 1, SAFE, [VISIT, CLAIM, LOOKALIKE, DUST, ZERO, FROST, BYTES32, PLUS, BRIDGED])
+  return db
+}
+
+describe('hiding a token: per account and chain, in this browser’s settings', () => {
+  it('keeps the token under hiddenTokens:<chain>:<account>, once, and nowhere else', async () => {
+    const db = await openDb(new IDBFactory())
+    expect(await tokenChoice(db, 1, SAFE)).toEqual(NO_CHOICE)
+    await hideToken(db, 1, SAFE, ON_1.USDT.toLowerCase() as Address)
+    await hideToken(db, 1, SAFE.toLowerCase(), ON_1.USDT)
+    expect(await setting(db, `hiddenTokens:1:${SAFE.toLowerCase()}`)).toEqual({ hidden: [ON_1.USDT], shown: [] })
+    expect(await tokenChoice(db, 1, SAFE)).toEqual({ hidden: [ON_1.USDT], shown: [] })
+    // another chain, another account: nothing hidden
+    expect(await tokenChoice(db, 10, SAFE)).toEqual(NO_CHOICE)
+    expect(await tokenChoice(db, 1, OTHER_SAFE)).toEqual(NO_CHOICE)
+  })
+
+  it('shows it again: out of the hidden ones, among those shown; hidden again, out of those', async () => {
+    const db = await openDb(new IDBFactory())
+    await hideToken(db, 1, SAFE, ON_1.USDT)
+    await hideToken(db, 1, SAFE, ON_1.DAI)
+    expect(await showToken(db, 1, SAFE, ON_1.USDT)).toEqual({ hidden: [ON_1.DAI], shown: [ON_1.USDT] })
+    expect(await hideToken(db, 1, SAFE, ON_1.USDT)).toEqual({ hidden: [ON_1.DAI, ON_1.USDT], shown: [] })
+    expect(await tokenChoice(db, 1, SAFE)).toEqual({ hidden: [ON_1.DAI, ON_1.USDT], shown: [] })
+  })
+})
+
+describe('the signs of spam, on real and spam tokens', () => {
+  it('reads only what the list reads anyway: each token’s balance, and the symbol and decimals of one held', async () => {
+    const db = await seen()
+    const { ctx, asked } = chainOf(1, EXAMPLES)
+    await sortedHoldings(db, ctx, SAFE)
+    expect(new Set(asked.map((a) => a.fn))).toEqual(new Set(['balanceOf', 'symbol', 'decimals']))
+    // the token held at 0 is asked nothing more
+    expect(asked.filter((a) => a.to === ZERO.toLowerCase()).map((a) => a.fn)).toEqual(['balanceOf'])
+  })
+
+  it('USDC and DAI stay; a link or "claim"/"visit", a Cyrillic look-alike and an airdrop without decimals go under the fold; a transfer of nothing isn’t listed', async () => {
+    const db = await seen()
+    const { ctx } = chainOf(1, EXAMPLES)
+    const s = await sortedHoldings(db, ctx, SAFE)
+    const by = (l: Held[]) => l.map((h) => h.token)
+    expect(by(s.main)).toEqual([FROST, BYTES32, PLUS, BRIDGED, ON_1.USDT, ON_1.USDC, ON_1.DAI])
+    expect(by(s.other)).toEqual([VISIT, CLAIM, LOOKALIKE, DUST])
+    expect(s.hidden).toEqual([])
+    expect([...s.main, ...s.other].map((h) => h.token)).not.toContain(ZERO)
+    // the signs, each
+    const signs = Object.fromEntries([...s.main, ...s.other].map((h) => [h.token, spamSigns(h)]))
+    expect(signs[VISIT]).toEqual(['symbol', 'link'])
+    expect(signs[CLAIM]).toEqual(['link'])
+    expect(signs[LOOKALIKE]).toEqual(['symbol'])
+    expect(signs[DUST]).toEqual(['decimals'])
+    for (const t of [FROST, BYTES32, PLUS, BRIDGED, ON_1.USDT, ON_1.USDC, ON_1.DAI]) expect(signs[t], t).toEqual([])
+    // shown as every screen shows them: a symbol that isn't plain text as "tokens", kept for the signs
+    expect(s.other.find((h) => h.token === VISIT)).toMatchObject({ symbol: 'tokens', own: 'Visit claim-xyz.com' })
+    expect(s.other.find((h) => h.token === LOOKALIKE)).toMatchObject({ symbol: 'tokens', own: 'USDТ' })
+    expect(s.other.find((h) => h.token === CLAIM)).toEqual({ token: CLAIM, symbol: 'claim-xyz.com', decimals: 18, balance: 10n ** 20n })
+    expect(s.main.find((h) => h.token === BYTES32)).toEqual({ token: BYTES32, symbol: 'tokens', decimals: 18, balance: 3n * 10n ** 18n })
+  })
+
+  it('the words, each: a link, a domain, "claim", "visit", in any case; not a bridged token’s suffix or a sign', () => {
+    const sym = (symbol: string) => spamSigns({ symbol, decimals: 18 })
+    for (const s of ['https://x', 'www.x', 't.me/x', 'eth-gift.com', 'X.IO', 'Claim', 'VISIT', 'reward.xyz', 'uni.finance', 'vitalik.eth']) expect(sym(s), s).toEqual(['link'])
+    for (const s of ['USDC', 'USDC.e', 'BTC.b', 'USD+', 'stETH', 'cbBTC', 'tokens', 'COMP', 'IO']) expect(sym(s), s).toEqual([])
+    // a symbol that isn't plain text, by its contract's own word
+    expect(spamSigns({ symbol: 'tokens', own: 'ETH​', decimals: 18 })).toEqual(['symbol'])
+    expect(spamSigns({ symbol: 'tokens', own: '', decimals: 18 })).toEqual(['symbol'])
+  })
+
+  it('a token the app knows stays, whatever it shows: the chain’s priced tokens and its registry’s; the member’s choice wins', async () => {
+    const odd = { token: ON_1.USDT, symbol: 'tokens', own: 'Visit x.com', decimals: 0, balance: 1n }
+    expect(placeOf(1, odd, [], NO_CHOICE)).toBe('main')
+    const sepolia = await knownTokens(11155111)
+    const reg = { ...odd, token: sepolia[1] }
+    expect(placeOf(11155111, reg, sepolia, NO_CHOICE)).toBe('main')
+    expect(placeOf(11155111, reg, [], NO_CHOICE)).toBe('other')
+    // shown by the member: in the list; hidden: hidden, even a priced one
+    const visit = { token: VISIT, symbol: 'tokens', own: 'Visit claim-xyz.com', decimals: 18, balance: 1n }
+    expect(placeOf(1, visit, [], { hidden: [], shown: [VISIT] })).toBe('main')
+    expect(placeOf(1, visit, [], { hidden: [VISIT], shown: [] })).toBe('hidden')
+    expect(placeOf(1, odd, [], { hidden: [ON_1.USDT.toLowerCase() as Address], shown: [] })).toBe('hidden')
+  })
+})
+
+describe('Home’s list, its folds and its total; Send’s list', () => {
+  it('a token hidden on one account and chain leaves Home’s list there, and Send’s; a token shown leaves the fold', async () => {
+    const db = await seen()
+    const { ctx } = chainOf(1, EXAMPLES)
+    await hideToken(db, 1, SAFE, ON_1.USDT)
+    await hideToken(db, 1, SAFE, FROST)
+    await showToken(db, 1, SAFE, CLAIM)
+    const s = await sortedHoldings(db, ctx, SAFE)
+    expect(s.hidden.map((h) => h.token)).toEqual([FROST, ON_1.USDT])
+    expect(s.other.map((h) => h.token)).toEqual([VISIT, LOOKALIKE, DUST])
+    expect(s.main.map((h) => h.token)).toEqual([CLAIM, BYTES32, PLUS, BRIDGED, ON_1.USDC, ON_1.DAI])
+    expect(s.choice).toEqual({ hidden: [ON_1.USDT, FROST], shown: [CLAIM] })
+    // Send offers Home's list; the relayer's USDC beside it, on its own
+    expect((await knownHoldings(db, ctx, SAFE, [ON_1.USDC])).map((h) => h.token)).toEqual([CLAIM, BYTES32, PLUS, BRIDGED, ON_1.DAI])
+    // the same Safe on another chain, and another Safe here: nothing hidden
+    expect(await tokenChoice(db, 10, SAFE)).toEqual(NO_CHOICE)
+    await noteTokens(db, 1, OTHER_SAFE, [FROST])
+    const other = await sortedHoldings(db, chainOf(1, EXAMPLES).ctx, OTHER_SAFE)
+    expect(other.main.map((h) => h.token)).toContain(ON_1.USDT)
+    expect(other.hidden).toEqual([])
+  })
+
+  type Node = { type: unknown; props: { children?: unknown; class?: string; [k: string]: unknown } }
+  const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
+  const expand = (n: unknown): unknown => {
+    if (Array.isArray(n)) return n.flatMap((c) => expand(c) as never)
+    if (!isNode(n)) return n
+    if (typeof n.type === 'function') return expand((n.type as (p: unknown) => unknown)(n.props))
+    return { ...n, props: { ...n.props, children: expand(n.props.children) } }
+  }
+  const kids = (n: unknown): unknown[] => (isNode(n) ? [n.props.children].flat().filter((c) => c !== undefined && c !== null && c !== false) : [])
+  const find = (n: unknown, f: (x: Node) => boolean): Node[] => [...(isNode(n) && f(n) ? [n] : []), ...(Array.isArray(n) ? n : kids(n)).flatMap((x) => find(x, f))]
+  const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(text).join('') : kids(n).map(text).join(''))
+  const byTestid = (id: string) => (n: Node) => n.props['data-testid'] === id
+  const rowsOf = (n: unknown, id: string) => find(n, byTestid(id)).map((li) => li.props['data-token'])
+  const hrefs = (n: unknown) => find(n, (x) => x.type === 'a').map((a) => a.props.href)
+
+  const held = (t: Address, symbol: string, decimals: number, balance: bigint): Held => ({ token: t, symbol, decimals, balance })
+  const USDT = held(ON_1.USDT, 'USDT', 6, 250_000000n)
+  const DAI = held(ON_1.DAI, 'DAI', 18, 20n * 10n ** 18n)
+  const FROSTH = held(FROST, 'FROST', 18, 1500n * 10n ** 18n)
+  const VISITH: Held = { ...held(VISIT, 'tokens', 18, 10n ** 21n), own: 'Visit claim-xyz.com' }
+  const DUSTH = held(DUST, 'AIRDROP', 0, 1000n)
+
+  it('the list holds its own tokens; the other ones and the hidden ones follow under two quiet folds, each row one link to the token’s page', () => {
+    const tree = expand(TokenList({ chain: 1, safe: SAFE, eth: 10n ** 18n, usdc: null, usdcToken: null, held: [FROSTH, DAI], other: [VISITH, DUSTH], hidden: [USDT], hide: [ON_1.USDT], read: true }))
+    const list = find(tree, byTestid('safe-balance'))[0]
+    expect(rowsOf(list, 'held-token')).toEqual([FROST, ON_1.DAI])
+    expect(find(list, byTestid('other-token'))).toEqual([])
+    expect(find(list, byTestid('hidden-token'))).toEqual([])
+    const other = find(tree, byTestid('tokens-other'))[0]
+    const hidden = find(tree, byTestid('tokens-hidden'))[0]
+    // the other ones first, then the hidden ones, each a quiet fold (a disclosure in a screen)
+    const folds = find(tree, (n) => n.type === 'details')
+    expect(folds).toEqual([other, hidden])
+    for (const f of folds) expect(f.props.class).toBe('disclosure')
+    expect(text(find(other, (n) => n.type === 'summary')[0])).toBe('Other tokens (2)')
+    expect(text(find(hidden, (n) => n.type === 'summary')[0])).toBe('Hidden tokens (1)')
+    expect(other.props['data-n']).toBe(2)
+    expect(rowsOf(other, 'other-token')).toEqual([VISIT, DUST])
+    expect(rowsOf(hidden, 'hidden-token')).toEqual([ON_1.USDT])
+    expect(hrefs(other)).toEqual([`#/safe/1/${SAFE}/token/${VISIT}`, `#/safe/1/${SAFE}/token/${DUST}`])
+    expect(hrefs(hidden)).toEqual([`#/safe/1/${SAFE}/token/${ON_1.USDT}`])
+    // a symbol that isn't plain text, as every screen shows it
+    expect(text(other)).toContain('tokens')
+    expect(text(other)).not.toContain('Visit')
+    expect([TEXTS.fold(TEXTS.otherTokens, 3), TEXTS.fold(TEXTS.hiddenTokens, 1)]).toEqual(['Other tokens (3)', 'Hidden tokens (1)'])
+  })
+
+  it('no fold where there is nothing under it', () => {
+    const tree = expand(TokenList({ chain: 1, safe: SAFE, eth: 10n ** 18n, usdc: null, usdcToken: null, held: [DAI], read: true }))
+    expect(find(tree, (n) => n.type === 'details')).toEqual([])
+    expect(text(tree)).not.toMatch(/Hidden tokens|Other tokens/)
+  })
+
+  it('the relayer’s USDC, hidden, goes under the fold; a hidden token isn’t among the rows at 0 of a list that is otherwise empty', () => {
+    const usdc = ON_1.USDC
+    const tree = expand(TokenList({ chain: 1, safe: SAFE, eth: 0n, usdc: 5_000000n, usdcToken: usdc, held: [], hidden: [], hide: [usdc, ON_1.USDT], read: true }))
+    const list = find(tree, byTestid('safe-balance'))[0]
+    expect(find(list, byTestid('held-usdc'))).toEqual([])
+    // what it holds, still read
+    expect(list.props['data-usdc']).toBe('5000000')
+    expect(rowsOf(find(tree, byTestid('tokens-hidden'))[0], 'hidden-token')).toEqual([usdc])
+    // the list looks as an empty wallet's: ETH, and USDT and USDC at 0 but for the hidden ones
+    expect(rowsOf(list, 'token-zero')).toEqual([])
+    const shown = expand(TokenList({ chain: 1, safe: SAFE, eth: 0n, usdc: null, usdcToken: null, held: [], hide: [ON_1.USDT], read: true }))
+    expect(rowsOf(shown, 'token-zero')).toEqual([usdc])
+  })
+
+  const QUOTES: Quotes = {
+    usd: { 'coingecko:ethereum': 3000, 'coingecko:tether': 1, 'coingecko:usd-coin': 1, 'coingecko:dai': 1 },
+    pct: { 'coingecko:ethereum': 2 },
+    days: null,
+    hours: null,
+  }
+
+  it('the balance in dollars and its change count ETH, the relayer’s USDC and the list’s priced tokens: not the hidden or the other ones', () => {
+    const eth = 10n ** 18n
+    // nothing hidden: 3,000 + 5 + 250 + 20
+    const all = countedAssets(eth, 5_000000n, ON_1.USDC, [USDT, DAI, FROSTH], NO_CHOICE)
+    expect(totalOf(1, all, QUOTES)).toEqual({ usd: 3275, left: ['FROST'] })
+    // USDT hidden (out of the list), the relayer's USDC hidden, two other ones: 3,000 + 20
+    const some = countedAssets(eth, 5_000000n, ON_1.USDC, [DAI, FROSTH], { hidden: [ON_1.USDT, ON_1.USDC], shown: [] })
+    expect(some.map((a) => a.symbol)).toEqual(['ETH', 'DAI', 'FROST'])
+    expect(totalOf(1, some, QUOTES)).toEqual({ usd: 3020, left: ['FROST'] })
+    // the change over 24 hours: ETH's 2 % on 3,020, not on 3,275
+    const before = 3000 / 1.02 + 20
+    expect(rangeChangeOf(1, some, QUOTES, '24h')).toBeCloseTo(((3020 - before) / before) * 100, 10)
+    // Home's own: the sorted list's main tokens
+    const sorted = sortHeld(1, [USDT, VISITH, DAI, DUSTH, FROSTH], [], { hidden: [ON_1.USDT], shown: [] })
+    expect(countedAssets(eth, null, null, sorted.main, NO_CHOICE).map((a) => a.symbol)).toEqual(['ETH', 'DAI', 'FROST'])
+  })
+})

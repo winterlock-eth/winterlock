@@ -13,8 +13,9 @@ import { short } from '../lib/chain'
 import { useApp } from '../app'
 import { type AdminSafeView, createSolo, adminSafeView, paysRelayer } from '../lib/admin-flows'
 import { ctxFor } from '../lib/chain'
-import { type Held, knownHoldings, noteTokens } from '../lib/held-tokens'
-import { type Asset, type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
+import { type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
+import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
+import { type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
 import { Change, TokenList } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
@@ -162,8 +163,9 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     }
   }, [])
   const [usdc, setUsdc] = useState<bigint | null>(null)
-  // the other tokens it is known to hold (lib/held-tokens.ts), read again with the rest
-  const [held, setHeld] = useState<Held[]>([])
+  // the other tokens it is known to hold (lib/held-tokens.ts), read again with the rest: those in
+  // its list, those hidden and those that look like spam (lib/hidden-tokens.ts, #171)
+  const [held, setHeld] = useState<Sorted>({ main: [], hidden: [], other: [], choice: NO_CHOICE })
   // whether they have been read once: the balance in dollars waits for them, so it doesn't change as they come in
   const [heldRead, setHeldRead] = useState(false)
   // the prices (lib/prices.ts): undefined while they are read, null where there are none
@@ -198,7 +200,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       try {
         const ctx = await ctxFor(app.env.db, props.chain)
         // the known tokens include those the chain prices (lib/held-tokens.ts, knownTokensIn)
-        const h = await knownHoldings(app.env.db, ctx, props.safe, [offer?.usdc])
+        const h = await sortedHoldings(app.env.db, ctx, props.safe, [offer?.usdc])
         if (live) setHeld(h)
       } catch {
         /* not shown */
@@ -305,14 +307,9 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // Activity, as a round action (no row under the tokens): once the Safe is created, on a chain
   // where Safe's Transaction Service keeps its history
   const hasActivity = !aview?.toCreate && !!c.service
-  // what it holds, valued where there are prices: the balance in dollars, its change, its 30 days
-  const assets: Asset[] = aview
-    ? [
-        { token: null, symbol: 'ETH', decimals: 18, balance: aview.balance },
-        ...(usdc && offer?.usdc ? [{ token: offer.usdc, symbol: 'USDC', decimals: 6, balance: usdc }] : []),
-        ...held,
-      ]
-    : []
+  // what it holds, valued where there are prices: the balance in dollars, its change, its 30 days;
+  // the tokens hidden and those that look like spam left out (#171)
+  const assets = aview ? countedAssets(aview.balance, usdc, offer?.usdc ?? null, held.main, held.choice) : []
   const total = quotes ? totalOf(props.chain, assets, quotes) : null
   const change = quotes && range && total && total.usd > 0 ? rangeChangeOf(props.chain, assets, quotes, range) : null
   const ridge = quotes && range ? ridgeShape(rangeRidgeOf(props.chain, assets, quotes, range)) : null
@@ -487,7 +484,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
         {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
       {loadError && <p class="error">{loadError}</p>}
-      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held} read={heldRead} quotes={quotes} />}
+      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} />}
       {showWaiting(pending, relayerAway) && (
         <ul class="list">
           <li>

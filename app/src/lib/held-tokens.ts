@@ -6,8 +6,10 @@
 // lib/balance-changes.ts); those its ERC-7730 registry describes as tokens (lib/erc7730.ts); and
 // those the chain prices (lib/prices.ts, PRICED: on a mainnet USDT, USDC, WETH, DAI and WBTC). No
 // other service is asked: a token none of these names isn't listed. Each is asked for the Safe's
-// balance; only one it holds some of is asked for its symbol and decimals. Home and Send both list
-// what knownHoldings reads, so they offer the same tokens.
+// balance; only one it holds some of is asked for its symbol and decimals. Home lists what
+// sortedHoldings reads, the tokens hidden and those that look like spam under folds of their own
+// (lib/hidden-tokens.ts, #171); Send offers Home's list (knownHoldings), so the two offer the same
+// tokens.
 //
 // Kept in the settings store:
 //   seenTokens:<chain>:<safe in lower case>   the tokens' addresses, the last seen first
@@ -15,9 +17,10 @@
 import { type Address, getAddress, isAddress } from 'viem'
 import type { Ctx } from './chain'
 import { putSetting, setting } from './db'
-import { WETH, tokenLabel } from './balance-changes'
+import { WETH } from './balance-changes'
 import { type Registry, registry, registryTokens } from './erc7730'
-import { pricedTokens } from './prices'
+import { type Place, type TokenChoice, sortHeld, tokenChoice } from './hidden-tokens'
+import { pricedTokens, symbolOf } from './prices'
 import { ERC20_ABI } from './safe'
 
 /** How many tokens a Safe keeps: the last seen. */
@@ -53,6 +56,21 @@ export interface Held {
   symbol: string
   decimals: number
   balance: bigint
+  /** the symbol its contract gives, where it isn't plain text and so isn't shown (`symbol` is then
+   * "tokens"): kept for the signs of spam (lib/hidden-tokens.ts) */
+  own?: string
+}
+
+/** A token's symbol and decimals, each if it answers them, the symbol as every screen shows it
+ * (lib/balance-changes.ts, tokenLabel: the same two reads), and `own`, the symbol its contract gave
+ * where it isn't shown, not being plain text (lib/prices.ts, symbolOf). */
+export async function readLabel(ctx: Ctx, token: Address): Promise<{ symbol?: string; decimals?: number; own?: string }> {
+  const [own, decimals] = await Promise.all([
+    ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }).catch(() => undefined),
+    ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }).catch(() => undefined),
+  ])
+  const symbol = symbolOf(ctx.chain.id, token, own)
+  return { symbol, decimals: decimals === undefined ? undefined : Number(decimals), ...(symbol === undefined && typeof own === 'string' ? { own } : {}) }
 }
 
 /** What `safe` holds of each of `tokens`, read now: only the tokens it holds some of, that answer
@@ -65,9 +83,9 @@ export async function heldTokens(ctx: Ctx, safe: Address, tokens: Address[], ski
     asked.map(async (token, i): Promise<Held | null> => {
       const balance = balances[i]
       if (!(balance > 0n)) return null
-      const info = await tokenLabel(ctx, token)
-      // the token's symbol as every screen shows it (tokenLabel); no decimals: not an ERC-20 token
-      return info.decimals !== undefined ? { token, symbol: info.symbol ?? 'tokens', decimals: info.decimals, balance } : null
+      const info = await readLabel(ctx, token)
+      // the token's symbol as every screen shows it (readLabel); no decimals: not an ERC-20 token
+      return info.decimals !== undefined ? { token, symbol: info.symbol ?? 'tokens', decimals: info.decimals, balance, ...(info.own !== undefined ? { own: info.own } : {}) } : null
     }),
   )
   return out.filter((h): h is Held => h !== null)
@@ -92,9 +110,21 @@ export async function knownTokens(chain: number): Promise<Address[]> {
   return knownTokensIn(await registry().catch(() => null), chain)
 }
 
-/** The tokens `safe` is known to hold now: those seen here first, then those the app knows on the
- * chain (knownTokens), read from the chain. */
+/** What `safe` is known to hold, by where Home lists it (lib/hidden-tokens.ts), and the member's
+ * choice of tokens to hide and show. */
+export type Sorted = Record<Place, Held[]> & { choice: TokenChoice }
+
+/** The tokens `safe` is known to hold now, those seen here first, then those the app knows on the
+ * chain (knownTokens), read from the chain, by where Home lists them: in its list, hidden, or
+ * under "Other tokens" (lib/hidden-tokens.ts, sortHeld). */
+export async function sortedHoldings(db: IDBDatabase, ctx: Ctx, safe: Address, skip: (Address | null | undefined)[] = []): Promise<Sorted> {
+  const [seen, known, choice] = await Promise.all([seenTokens(db, ctx.chain.id, safe), knownTokens(ctx.chain.id), tokenChoice(db, ctx.chain.id, safe)])
+  const held = await heldTokens(ctx, safe, mergeSeen(known, seen, Infinity), skip)
+  return { ...sortHeld(ctx.chain.id, held, known, choice), choice }
+}
+
+/** The tokens in Home's list (sortedHoldings), as Send offers them: none hidden, none that looks
+ * like spam unless the member showed it. */
 export async function knownHoldings(db: IDBDatabase, ctx: Ctx, safe: Address, skip: (Address | null | undefined)[] = []): Promise<Held[]> {
-  const [seen, known] = await Promise.all([seenTokens(db, ctx.chain.id, safe), knownTokens(ctx.chain.id)])
-  return heldTokens(ctx, safe, mergeSeen(known, seen, Infinity), skip)
+  return (await sortedHoldings(db, ctx, safe, skip)).main
 }

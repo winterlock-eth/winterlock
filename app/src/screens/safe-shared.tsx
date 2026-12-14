@@ -18,6 +18,7 @@ import { shortAddress } from '../lib/wallet-view'
 import { ApprovalLine, type Tokens } from './approvals'
 import { exactUnits } from '../lib/safe'
 import type { Held } from '../lib/held-tokens'
+import { isIn } from '../lib/hidden-tokens'
 import { type Quotes, changeText, dayChangeOf, emptyRows, feeUsdText, nativeUsdFor, usdOf, usdText } from '../lib/prices'
 import { tokenLogo } from '../lib/token-logos'
 import { AddrBlocks, AddrPic, Amount, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, posterFigureClass, summaryClass } from '../ui'
@@ -71,6 +72,11 @@ export const TEXTS = {
   batchHow: (it: string) => `One transaction of ${it}: a delegatecall to Safe’s MultiSendCallOnly contract, which can only make calls.`,
   /** a token's title in what a Safe holds (data-testid="held-token") */
   heldTitle: (exact: string, symbol: string, token: string) => `${exact} ${symbol}, the token at ${token}`,
+  /** the folds at the end of Home's tokens (#171): those that look like spam, and those the
+   * member hid (data-testid="tokens-other", "tokens-hidden") */
+  otherTokens: 'Other tokens',
+  hiddenTokens: 'Hidden tokens',
+  fold: (name: string, n: number) => `${name} (${n})`,
   /** the tip of a recipient's ENS name */
   ens: 'Its ENS name, chosen by whoever controls the address. The address is what counts.',
 }
@@ -545,36 +551,63 @@ export const tokenPage = (chain: number, safe: Address, token: Address | null) =
  * wallet that holds nothing lists the tokens lib/prices.ts's emptyRows names at 0,
  * so its home isn't empty, once its tokens have been `read`. With `quotes` (lib/prices.ts), a token with a price shows its value in
  * dollars under its amount and its price's change over 24 hours under its symbol; one without
- * shows its amount alone. The rows stand on the night with no rules between them (.token-list). */
-export function TokenList(props: { chain: number; safe: Address; eth: bigint; usdc: bigint | null; usdcToken: Address | null; held: Held[]; read: boolean; quotes?: Quotes | null }) {
+ * shows its amount alone. The rows stand on the night with no rules between them (.token-list).
+ * After the list, two quiet folds (#171; lib/hidden-tokens.ts), each only where it has a token:
+ * "Other tokens (n)", those that look like spam (`other`), then "Hidden tokens (n)", those the
+ * member hid (`hidden`, and the relayer's USDC where `hide` names it), their rows as the list's.
+ * `hide`: every token the member hid on this account, held or not: out of the list and of the
+ * rows at 0. */
+export function TokenList(props: { chain: number; safe: Address; eth: bigint; usdc: bigint | null; usdcToken: Address | null; held: Held[]; read: boolean; quotes?: Quotes | null; other?: Held[]; hidden?: Held[]; hide?: readonly Address[] }) {
   const q = props.quotes ?? null
-  const empty = props.read && props.eth === 0n && !props.usdc && !props.held.length
+  const hide = props.hide ?? []
+  const usdcHidden = !!props.usdc && !!props.usdcToken && isIn(hide, props.usdcToken)
+  const usdcShown = !!props.usdc && !!props.usdcToken && !usdcHidden
+  const hidden: Held[] = [...(usdcHidden ? [{ token: props.usdcToken!, symbol: 'USDC', decimals: 6, balance: props.usdc! }] : []), ...(props.hidden ?? [])]
+  const empty = props.read && props.eth === 0n && !usdcShown && !props.held.length
   // what a row shows of the token's price: its value now and its change
   const priced = (token: Address | null, symbol: string, decimals: number, balance: bigint) =>
     q ? { usd: usdOf(props.chain, { token, symbol, decimals, balance }, q), change: dayChangeOf(props.chain, token, q) } : {}
   const page = (token: Address | null) => `#${tokenPage(props.chain, props.safe, token)}`
+  const row = (h: Held, testid: string) => (
+    <TokenRow key={h.token} symbol={h.symbol} logo={tokenLogo(props.chain, h.token)} href={page(h.token)} testid={testid} token={h.token} {...priced(h.token, h.symbol, h.decimals, h.balance)}>
+      <Amount value={h.balance} decimals={h.decimals} unit={h.symbol} round="down" title={TEXTS.heldTitle(exactUnits(h.balance, h.decimals), h.symbol, h.token)} />
+    </TokenRow>
+  )
+  const fold = (name: string, held: Held[], testid: string, rowid: string) =>
+    !!held.length && (
+      <details class="disclosure" data-testid={testid} data-n={held.length}>
+        <summary class="disclosure__summary">{TEXTS.fold(name, held.length)}</summary>
+        <div class="disclosure__body">
+          <ul class="list token-list" aria-label={name}>
+            {held.map((h) => row(h, rowid))}
+          </ul>
+        </div>
+      </details>
+    )
   return (
-    <ul class="list token-list" aria-label="Tokens" data-testid="safe-balance" data-wei={props.eth.toString()} data-usdc={props.usdc?.toString()}>
-      <TokenRow symbol="ETH" logo={tokenLogo(props.chain, null)} href={page(null)} {...priced(null, 'ETH', 18, props.eth)}>
-        <Amount value={props.eth} decimals={18} unit="ETH" round="down" testid="held-eth" />
-      </TokenRow>
-      {!!props.usdc && props.usdcToken && (
-        <TokenRow symbol="USDC" logo={tokenLogo(props.chain, props.usdcToken)} href={page(props.usdcToken)} {...priced(props.usdcToken, 'USDC', 6, props.usdc)}>
-          <Amount value={props.usdc} decimals={6} unit="USDC" round="down" testid="held-usdc" />
+    <>
+      <ul class="list token-list" aria-label="Tokens" data-testid="safe-balance" data-wei={props.eth.toString()} data-usdc={props.usdc?.toString()}>
+        <TokenRow symbol="ETH" logo={tokenLogo(props.chain, null)} href={page(null)} {...priced(null, 'ETH', 18, props.eth)}>
+          <Amount value={props.eth} decimals={18} unit="ETH" round="down" testid="held-eth" />
         </TokenRow>
-      )}
-      {props.held.map((h) => (
-        <TokenRow key={h.token} symbol={h.symbol} logo={tokenLogo(props.chain, h.token)} href={page(h.token)} testid="held-token" token={h.token} {...priced(h.token, h.symbol, h.decimals, h.balance)}>
-          <Amount value={h.balance} decimals={h.decimals} unit={h.symbol} round="down" title={TEXTS.heldTitle(exactUnits(h.balance, h.decimals), h.symbol, h.token)} />
-        </TokenRow>
-      ))}
-      {empty &&
-        emptyRows(props.chain, props.usdcToken).map((t) => (
-          <TokenRow key={t.token} symbol={t.symbol} logo={tokenLogo(props.chain, t.token)} href={page(t.token)} testid="token-zero" token={t.token} {...priced(t.token, t.symbol, t.decimals, 0n)}>
-            <Amount value={0n} decimals={t.decimals} unit={t.symbol} round="down" />
+        {usdcShown && (
+          <TokenRow symbol="USDC" logo={tokenLogo(props.chain, props.usdcToken)} href={page(props.usdcToken)} {...priced(props.usdcToken, 'USDC', 6, props.usdc!)}>
+            <Amount value={props.usdc!} decimals={6} unit="USDC" round="down" testid="held-usdc" />
           </TokenRow>
-        ))}
-    </ul>
+        )}
+        {props.held.map((h) => row(h, 'held-token'))}
+        {empty &&
+          emptyRows(props.chain, props.usdcToken)
+            .filter((t) => !isIn(hide, t.token))
+            .map((t) => (
+              <TokenRow key={t.token} symbol={t.symbol} logo={tokenLogo(props.chain, t.token)} href={page(t.token)} testid="token-zero" token={t.token} {...priced(t.token, t.symbol, t.decimals, 0n)}>
+                <Amount value={0n} decimals={t.decimals} unit={t.symbol} round="down" />
+              </TokenRow>
+            ))}
+      </ul>
+      {fold(TEXTS.otherTokens, props.other ?? [], 'tokens-other', 'other-token')}
+      {fold(TEXTS.hiddenTokens, hidden, 'tokens-hidden', 'hidden-token')}
+    </>
   )
 }
 
