@@ -11,6 +11,7 @@ import {WotsKey} from "../utils/WotsSigner.sol";
 import {StatelessKey, StatelessSigner} from "../utils/StatelessSigner.sol";
 import {StatelessSignerF} from "../utils/StatelessSignerF.sol";
 import {SafeHarness, SafeRelease, SafeTx, OwnerSignature, IERC1271} from "../utils/SafeHarness.sol";
+import {LeafReservations} from "../utils/LeafReservations.sol";
 import {AdminOwnerBase} from "../utils/AdminOwnerHarness.sol";
 
 /// An AdminOwner as the owner of a 1-of-1 Safe, on Safe v1.4.1 and v1.5.0, with the real verifiers: leanSphincs-f keys
@@ -118,6 +119,228 @@ abstract contract SafeAdminOwnerTest is AdminOwnerBase {
         assertEq(safe.nonce(), 2);
         // the first transfer again: its nonce is used
         assertFalse(_send(address(safe), first));
+    }
+
+    // An owner verdict can remain true after the Safe stops accepting the
+    // transaction. Replacing the tree invalidates the old verdict itself.
+    function test_leaf_spentNonceThenReplacement() public {
+        WotsKey memory tree = _pairAndEnrol();
+        SafeTx memory t = SafeHarness.transfer(recipient, 1 gwei, 0);
+        bytes32 digest = safe.hash(t);
+        bytes memory vote = _txSig(tree, 0, 0, 1, address(safe), t, digest);
+        bytes memory proposal = SafeHarness.execCalldata(t, _one(vote));
+        assertEq(owner.isValidSignature(digest, vote), MAGIC);
+        assertTrue(_send(address(safe), proposal));
+        assertEq(safe.nonce(), 1);
+        assertEq(owner.isValidSignature(digest, vote), MAGIC);
+        assertFalse(_send(address(safe), proposal));
+        assertEq(safe.nonce(), 1);
+        (WotsKey memory next, bytes memory enrollment) = _enrollCall(1, 1);
+        assertTrue(_send(address(owner), enrollment));
+        vm.expectRevert();
+        owner.isValidSignature(digest, vote);
+        assertTrue(_send(address(safe), _transfer(next, 1)));
+        assertEq(safe.nonce(), 2);
+    }
+
+    function test_leaf_twoOwnersRequireTwoVotes() public {
+        uint256 other = 12345; // public test fixture
+        address[] memory list = new address[](2);
+        list[0] = address(owner);
+        list[1] = vm.addr(other);
+        safe = SafeHarness.createSafe(rel, list, 2, 1);
+        vm.deal(address(safe), 10 ether);
+        WotsKey memory tree = _pairAndEnrol();
+        SafeTx memory t = SafeHarness.transfer(recipient, 1 gwei, 0);
+        bytes32 digest = safe.hash(t);
+        bytes memory vote = _txSig(tree, 0, 0, 1, address(safe), t, digest);
+        assertEq(owner.isValidSignature(digest, vote), MAGIC);
+        assertFalse(_send(address(safe), SafeHarness.execCalldata(t, _one(vote))));
+        assertEq(safe.nonce(), 0);
+        OwnerSignature[] memory pair = new OwnerSignature[](2);
+        pair[0] = SafeHarness.contractSig(address(owner), vote);
+        pair[1] = SafeHarness.ecdsa(other, digest);
+        assertTrue(safe.exec(t, SafeHarness.pack(pair)));
+        assertEq(safe.nonce(), 1);
+    }
+
+    // Both releases expose this read-only overload. Use a separate WOTS leaf per proposal.
+    function _checkedProposal(WotsKey memory tree, SafeTx memory t, uint256 which)
+        internal
+        view
+        returns (bytes memory)
+    {
+        bytes32 digest = safe.hash(t);
+        bytes memory sigs = _one(_txSig(tree, 0, which, 1, address(safe), t, digest));
+        (bool valid,) = address(safe)
+            .staticcall(
+                abi.encodeWithSignature(
+                    "checkSignatures(bytes32,bytes,bytes)", digest, _safeTxData(address(safe), t), sigs
+                )
+            );
+        assertTrue(valid, "proposal must pass the Safe signature check");
+        return SafeHarness.execCalldata(t, sigs);
+    }
+
+    LeafReservations private pinned;
+
+    // Test-only signing gate. A synchronous read here stands in for finalized,
+    // authenticated state. Competing branches are exercised in the Lean model.
+    function _reserved(LeafReservations log, WotsKey memory tree, SafeTx memory t, uint256 which)
+        internal
+        view
+        returns (bytes memory)
+    {
+        bytes32 digest = safe.hash(t);
+        if (
+            log != pinned || which > 1 || digest == bytes32(0) || tree.root != log.root()
+                || log.reserved(2 * t.nonce + which) != digest
+        ) return "";
+        return _checkedProposal(tree, t, which);
+    }
+
+    function _prepare() internal returns (LeafReservations log, WotsKey memory tree) {
+        assertTrue(_send(address(owner), _setCall(adminSk, 1, 1, extSk)));
+        tree = _tree(owner, "reservations", address(safe), 1, 1, 0, H);
+        log = new LeafReservations(safe, owner, tree.root, verifier, StatelessSigner.publicKey(extSk));
+        pinned = log;
+    }
+
+    function _bootstrap(LeafReservations log, WotsKey memory tree, SafeTx memory t) internal {
+        bytes32[] memory digests = new bytes32[](1);
+        digests[0] = safe.hash(t);
+        _enrollPlan(log, tree, digests);
+    }
+
+    function _enrollPlan(LeafReservations log, WotsKey memory tree, bytes32[] memory digests) internal {
+        bytes memory enrollment = StatelessSigner.sign(extSk, _treeDigest(owner, address(safe), 1, 1, tree.root, H, 0));
+        bytes memory proof = StatelessSigner.sign(extSk, log.planStatement(digests));
+        bytes memory cd = abi.encodeCall(LeafReservations.enrollPlan, (enrollment, digests, proof));
+        _log("enroll and reserve", _gas(address(log), cd), cd.length);
+        for (uint256 i; i < digests.length; ++i) {
+            assertEq(log.reserved(2 * i), digests[i]);
+        }
+    }
+
+    function test_reservation_upfrontPair() public {
+        (LeafReservations log, WotsKey memory tree) = _prepare();
+        SafeTx memory a = SafeHarness.transfer(recipient, 1 gwei, 0);
+        SafeTx memory b = SafeHarness.transfer(recipient, 2 gwei, 1);
+        bytes32[] memory digests = new bytes32[](2);
+        digests[0] = safe.hash(a);
+        digests[1] = safe.hash(b);
+        _enrollPlan(log, tree, digests);
+        assertEq(log.reserved(1), bytes32(0));
+        assertEq(log.reserved(3), bytes32(0));
+        // Both approvals can be collected in advance, in either order.
+        bytes memory second = _reserved(log, tree, b, 0);
+        bytes memory first = _reserved(log, tree, a, 0);
+        assertGt(second.length, 0);
+        assertGt(first.length, 0);
+        assertEq(safe.nonce(), 0);
+        assertFalse(_send(address(safe), second));
+        _log("ordinary payment A", _gas(address(safe), first), first.length);
+        _log("ordinary payment B", _gas(address(safe), second), second.length);
+        assertEq(safe.nonce(), 2);
+        assertEq(recipient.balance, 1 wei + 3 gwei);
+    }
+
+    function _withNext(LeafReservations log, uint256 value, bytes32 nextHash) internal view returns (SafeTx memory t) {
+        bytes memory pay = abi.encodePacked(uint8(0), recipient, value, uint256(0));
+        bytes memory bind = abi.encodeCall(LeafReservations.next, (nextHash));
+        bytes memory step = abi.encodePacked(uint8(0), address(log), uint256(0), bind.length, bind);
+        t = SafeHarness.call(
+            rel.multiSendCallOnly, abi.encodeWithSignature("multiSend(bytes)", bytes.concat(pay, step)), 0
+        );
+        t.operation = 1;
+    }
+
+    function test_reservation_plannedPair() public {
+        (LeafReservations log, WotsKey memory tree) = _prepare();
+        SafeTx memory b = SafeHarness.transfer(recipient, 2 gwei, 1);
+        SafeTx memory a = _withNext(log, 1 gwei, safe.hash(b));
+        assertEq(_reserved(log, tree, a, 0).length, 0);
+        _bootstrap(log, tree, a);
+        assertEq(_reserved(log, tree, b, 0).length, 0);
+        bytes memory first = _reserved(log, tree, a, 0);
+        assertGt(first.length, 0);
+        assertEq(log.reserved(2), bytes32(0)); // signing, then losing the request, reserves nothing
+        _log("payment and next reservation", _gas(address(safe), first), first.length);
+        assertEq(safe.nonce(), 1);
+        assertEq(log.reserved(2), safe.hash(b));
+        SafeTx memory different = SafeHarness.transfer(recipient, 3 gwei, 1);
+        assertEq(_reserved(log, tree, different, 0).length, 0);
+        assertEq(_reserved(log, tree, different, 1).length, 0);
+        bytes memory second = _reserved(log, tree, b, 0);
+        assertGt(second.length, 0);
+        _log("ordinary payment", _gas(address(safe), second), second.length);
+        assertEq(recipient.balance, 1 wei + 3 gwei);
+        assertEq(safe.nonce(), 2);
+    }
+
+    function test_reservation_changedPlan() public {
+        (LeafReservations log, WotsKey memory tree) = _prepare();
+        SafeTx memory a = SafeHarness.transfer(recipient, 1 gwei, 0);
+        SafeTx memory changed = SafeHarness.transfer(recipient, 2 gwei, 0);
+        _bootstrap(log, tree, a);
+        assertGt(_reserved(log, tree, a, 0).length, 0);
+        bytes32 digest = safe.hash(changed);
+        assertFalse(_send(address(log), abi.encodeCall(LeafReservations.next, (digest))));
+        bytes memory proof = StatelessSigner.sign(extSk, log.statement(1, digest));
+        assertFalse(_send(address(log), abi.encodeCall(LeafReservations.bind, (0, digest, proof))));
+        bytes memory conflict = StatelessSigner.sign(extSk, log.statement(0, digest));
+        assertFalse(_send(address(log), abi.encodeCall(LeafReservations.bind, (0, digest, conflict))));
+        assertEq(log.reserved(0), safe.hash(a));
+        bytes memory cd = abi.encodeCall(LeafReservations.bind, (1, digest, proof));
+        _log("standalone replacement reservation", _gas(address(log), cd), cd.length);
+        assertTrue(_send(address(log), cd)); // exact retry
+        assertEq(_reserved(log, tree, changed, 0).length, 0);
+        bytes memory signed = _reserved(log, tree, changed, 1);
+        assertGt(signed.length, 0);
+        assertTrue(_send(address(safe), signed));
+        assertEq(recipient.balance, 1 wei + 2 gwei);
+    }
+
+    function test_reservation_failedBatch() public {
+        (LeafReservations log, WotsKey memory tree) = _prepare();
+        SafeTx memory b = SafeHarness.transfer(recipient, 2 gwei, 1);
+        SafeTx memory a = _withNext(log, 11 ether, safe.hash(b)); // Safe has 10
+        a.safeTxGas = 150_000;
+        _bootstrap(log, tree, a);
+        bytes memory first = _reserved(log, tree, a, 0);
+        assertGt(first.length, 0);
+        (bool committed, bytes memory result) = address(safe).call(first);
+        assertTrue(committed);
+        assertFalse(abi.decode(result, (bool)));
+        assertEq(safe.nonce(), 1);
+        assertEq(log.reserved(2), bytes32(0));
+        assertEq(_reserved(log, tree, b, 0).length, 0);
+    }
+
+    function test_nonce_twoProposalsOnlyOneCommits() public {
+        WotsKey memory tree = _pairAndEnrol();
+        bytes memory a = _checkedProposal(tree, SafeHarness.transfer(recipient, 1 gwei, 0), 0);
+        bytes memory b = _checkedProposal(tree, SafeHarness.transfer(recipient, 2 gwei, 0), 1);
+        assertEq(safe.nonce(), 0);
+        assertTrue(_send(address(safe), b));
+        assertFalse(_send(address(safe), a));
+        assertEq(safe.nonce(), 1);
+        assertEq(recipient.balance, 1 wei + 2 gwei);
+    }
+
+    function test_nonce_revertVersusCommittedFailure() public {
+        WotsKey memory tree = _pairAndEnrol();
+        SafeTx memory t = SafeHarness.transfer(recipient, 11 ether, 0); // exceeds the Safe balance
+        bytes memory a = _checkedProposal(tree, t, 0);
+        assertFalse(_send(address(safe), a));
+        assertEq(safe.nonce(), 0);
+        t.safeTxGas = 100_000;
+        bytes memory b = _checkedProposal(tree, t, 1);
+        (bool committed, bytes memory result) = address(safe).call(b);
+        assertTrue(committed);
+        assertFalse(abi.decode(result, (bool)), "inner transfer failed");
+        assertEq(safe.nonce(), 1);
+        assertEq(recipient.balance, 1 wei);
     }
 
     /// A reset with the same admin key (one signature) ends the device's tree; paired again, it enrols a new one
