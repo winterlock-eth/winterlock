@@ -190,6 +190,12 @@ async function newWords(db: IDBDatabase) {
   await putSetting(db, 'adminSetup', { adminDevice: 'browser', intent: 'create' })
 }
 
+/** The same, a set of words shown before and lost to a reload or a closed panel (#118). */
+async function newWordsAgain(db: IDBDatabase) {
+  await password(db)
+  await putSetting(db, 'adminSetup', { adminDevice: 'browser', intent: 'create', wordsShown: true })
+}
+
 /** One of the welcome's More options chosen: the phone holds the admin key. */
 async function withPhone(db: IDBDatabase) {
   await password(db)
@@ -246,6 +252,7 @@ export const STATES: State[] = [
   { id: 'password', label: 'Setup, step 1: choose a password', route: '/setup/start/create' },
   { id: 'words', label: 'The 12 words, to write down', route: '/setup/key', seed: newWords },
   { id: 'words-check', label: 'The backup check: each word from four', route: '/setup/key', seed: newWords, then: () => click('[data-testid="admin-words-written"]') },
+  { id: 'words-new', label: 'The 12 words made again after a reload: the set shown before is no longer valid', route: '/setup/key', seed: newWordsAgain },
   { id: 'words-move', label: 'Move your 12 words here: the form for words you have', route: '/setup/words', seed: password },
   { id: 'more-options', label: 'More options: a phone, the board, both keys on the phone (testnet), this browser', route: '/setup', seed: password },
   { id: 'read-key', label: 'Setup with the phone: read its setup code', route: '/setup/key', seed: withPhone },
