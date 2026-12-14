@@ -124,6 +124,10 @@ The offline phone does not contact GitHub.
 
 ### Storage and failure handling
 
+Flat D6 remains disabled in all APKs. The [offline signer tests](../formal/flat-owner/SIGNING.md#offline-signer-tests)
+exercise this store with a host helper and disposable sealing keys. The following behavior
+describes the existing testnet companion.
+
 The phone generates an independent random transaction seed and a fresh salt per tree.
 New encrypted state uses version 2 (EVM). Existing version 1 state keeps direct derivation
 and its original signing history. The admin key and payment key may use different versions.

@@ -61,7 +61,23 @@ The manager signs a retirement and a grant for the next epoch's empty group. The
 |---|---|
 | Development browser on local Anvil | One continuous profile and origin, Web Locks, strict IndexedDB commits, readback before signing. The [reservation log](../../app/src/lib/flat-tree.ts) binds its digest to a sealed descriptor in the same transaction. Loss of a use with a current descriptor stops signing. A coherent rollback, forked profile or live copy can defeat this. |
 | Extension and release browser | Disabled. Validate restarts, storage partitioning and a single writer shared across background and panel lifetimes before enabling. |
-| [Android phone](../../android/README.md) | Flat D6 disabled. Require a sole signer, an atomic reservation before exporting a signature, and tests for interruption, lost state, process duplication and device replacement. Backup exclusions alone cannot establish rollback resistance. |
-| [Physical and virtual board](../../hardware/board-signer/README.md) | Flat D6 disabled. Require device-local serialization, durable flash commits before releasing bytes, readback after reset, and tests for power cuts, missing history and replacement. A copied virtual flash image cannot establish unique custody. |
+| [Android phone](../../android/README.md) | Flat D6 disabled. The host tests exercise the companion store with substitute sealing keys. Confirm the same behavior on each supported Android storage and Keystore configuration before enabling. |
+| [Physical and virtual board](../../hardware/board-signer/README.md) | Flat D6 disabled. The host tests exercise the flash log with a candidate storage layout. Firmware remains admin-only. A copied virtual flash image cannot establish unique custody. |
 
 The [Chromium test](../../app/scripts/flat-browser.mjs) checks two real tabs and the deployed Safe. [Reservation tests](../../app/test/flat-tree.test.ts) inject interruptions and damaged records. [Wallet tests](../../app/test/flat-d6.test.ts) cover stale approvals, device loss and enrollment after retirement. These tests provide no guarantee against whole-profile rollback or physical storage failure.
+
+### Offline signer tests
+
+The [shared fixture](../../core/tests/common/offline_d6.rs) uses public test secrets, independent device trees and a fixed Safe at nonce 7 on chain 31337. It derives the typed approval using the core, reserves a leaf, then requires the exact digest on a separate readback before signing. It verifies the returned D6 proof against the tree root. The fixture accepts two competing payments and a cancellation. Once one payment wins, only that payment and the cancellation can be retried. No device API or network is involved.
+
+* The [phone tests](../../android/signer/src/test/java/eth/winterlock/admin/FlatD6StoreTest.kt) run the companion's encrypted file transaction on a host filesystem. A second JVM competes for the same lock. Separate cases interrupt directory sync after rename, halt a JVM after commit and before signing, roll back ciphertext after alias retirement, delete the file, and present an old request to a replacement. Disposable files stand in for Android Keystore keys. The [helper](../../android/testtool/examples/flat_d6.rs) runs only in host tests.
+* The [board tests](../../hardware/board-signer/logic/tests/flat_d6.rs) run the firmware log on simulated flash under a host mutex. A second test sector records a write-once hash of each journal prefix. A missing tail, torn record or mismatched hash stops signing. The tests interrupt each of three writes at 16 patterns for both payment and cancellation, inject corruption and failed writes, race two requests and check replacement. This layout uses two disposable sectors outside the firmware's admin store.
+
+Run the following from the repository root with the [Android build prerequisites](../../android/README.md) installed.
+
+```sh
+cargo test --locked -p winterlock-board --test flat_d6
+(cd android && ./gradlew --dependency-verification strict -PcompanionPhone=true :signer:testDebugUnitTest --tests '*FlatD6StoreTest*')
+```
+
+**What remains before enabling either device.** Wire the actual review, registration checks and response transport through the same exclusive transaction. Repeat interruption and contention tests on real devices, including power loss across flash writes or file sync and Keystore retirement, restart, backup exclusion and firmware or app replacement. Verify that no response bytes escape before durable readback. The fixture supplies the expected registration and nonce. A disconnected signer cannot infer that its registration was retired. Rolling both sectors back together, or restoring both the encrypted file and its keys, can defeat these checks. If custody or continuity is uncertain, retire the affected registrations on every chain and enroll fresh keys and trees. Never restore a one-time key.
