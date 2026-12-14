@@ -53,8 +53,16 @@ theorem keptRoom {m : Mem} {f n : Nat}
   rw [keep.1]
   exact Nat.le_trans room.wf keep.2
 
+/-- The witness keeps the code state and allocator evidence at the
+actual profile load. Equal storage alone cannot determine account code. -/
 def Observed (s : Sevm) (b : Devm) (id : Nat) : Prop :=
-  ∃ u m p, u.getStor = b.getStor ∧ Present s u p (profileImage s b m p (mapSlot id 4))
+  ∃ u m f, u.state = b.state ∧ Room m f 192 ∧
+    Present s u (Nat.toB256 f) (profileImage s b m (Nat.toB256 f) (mapSlot id 4))
+
+private theorem loadState (s : Sevm) (b : Devm) (k : B256) :
+    (afterSload s b k).state = b.state := by
+  unfold afterSload
+  split <;> rfl
 
 private theorem observed {id n : Nat} {test zero : B256}
     (fork : CoveredFork s.benvStat.fork)
@@ -75,12 +83,14 @@ private theorem observed {id n : Nat} {test zero : B256}
   have good : Good after := ⟨flag,_,st,ok.ne (St.stack ..)⟩
   onorm at pr
   simp only [scratch] at pr
-  constructor
-  · refine ⟨_,_,_,?_,_,_,_,_,pr,good⟩
-    funext a
-    simp only [afterSload_getStor]
   obtain ⟨f,wf,fp,lo,hi⟩ := space
   simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp] at pr
+  constructor
+  · refine ⟨_,_,f,?_,?_,_,_,_,_,pr,good⟩
+    · simp only [loadState]
+    refine ⟨by mem_disch,?_,lo,by omega⟩
+    mem_simp
+    exact fp
   rw [St.memory]
   refine ⟨f+192,keptRoom (presence_memory pr) ?_⟩
   onorm
@@ -119,10 +129,9 @@ theorem active_gate {id n : Nat} (space : Space M (192+n)) (fork : CoveredFork s
         exact fp)
       refine ⟨?_,remaining⟩
       refine ⟨⟨by omega,by omega⟩,?_⟩
-      obtain ⟨u,m,a,eq,checked⟩ := obs
-      refine ⟨u,m,a,?_,?_⟩
-      · funext addr
-        simp only [eq,afterSload_getStor]
+      obtain ⟨u,m,a,eq,room,checked⟩ := obs
+      refine ⟨u,m,a,?_,room,?_⟩
+      · simp only [eq,loadState]
       · simp only [profileImage,sto_afterSload] at checked
         exact checked
     · ow at p
