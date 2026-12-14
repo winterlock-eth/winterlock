@@ -53,6 +53,23 @@ export function outUnits(v: bigint, decimals: number, digits = SIGNIFICANT): str
   return roundUnits(v, decimals, 'up', digits)
 }
 
+/** The smallest amount a poster shows as a number: below it, "< 0.00001" (posterUnits). */
+export const POSTER_LEAST = '0.00001'
+
+/** The most decimals a poster's amount shows. */
+export const POSTER_DECIMALS = 6
+
+/** An amount held, as a poster figure writes it (Home's balance in ETH, a token's page): rounded
+ * down to SIGNIFICANT digits and at most POSTER_DECIMALS decimals, and a nonzero amount below
+ * POSTER_LEAST as "< 0.00001" (a no-break space after the sign), so it keeps to one line with its
+ * unit in the 320 px side panel at the long size: "0.000000000001" was 370 px of the 288 the panel
+ * leaves, "< 0.00001 WETH" is 287 (#199). The whole part keeps every digit. */
+export function posterUnits(v: bigint, decimals: number): string {
+  if (v > 0n && decimals > 5 && v < 10n ** BigInt(decimals - 5)) return `<\u00a0${POSTER_LEAST}`
+  const cut = decimals > POSTER_DECIMALS ? 10n ** BigInt(decimals - POSTER_DECIMALS) : 1n
+  return roundUnits(v - (v % cut), decimals, 'down')
+}
+
 /** How many significant digits a fee shows, unless its whole part has more. */
 export const FEE_SIGNIFICANT = 3
 

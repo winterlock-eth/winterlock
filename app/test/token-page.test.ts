@@ -232,6 +232,13 @@ describe('ETH', () => {
     expect(one(tree, 'token-contract').props['data-token']).toBeUndefined()
   })
 
+  it('a dust amount as "< 0.00001", the exact amount in its title and for a screen reader (#199)', () => {
+    const amount = one(view({ token: null, balance: 1_000_000n }), 'token-amount')
+    expect(shown(amount)).toBe('<\u00a00.00001 ETH')
+    expect(amount.props.title).toBe('0.000000000001 ETH')
+    expect(text(find(amount, classed('sr-only'))[0])).toBe('0.000000000001 ETH')
+  })
+
   it('the chart’s points are the price’s over the range: the 30 days, then now', () => {
     const series = rangeRidgeOf(1, [oneOf(null)], QUOTES, '1m')!
     expect(series).toEqual([...ramp(2900, 10, DAYS), 3214.37])

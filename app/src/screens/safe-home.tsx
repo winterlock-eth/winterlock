@@ -23,7 +23,7 @@ import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
 import { ERC20_ABI, fmtBalance, tokensOf } from '../lib/safe'
 import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, HASH_WORDS, type MenuAction, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, posterFigureClass, useAction } from '../ui'
-import { amountAttrs, roundUnits } from '../lib/amounts'
+import { amountAttrs, posterUnits } from '../lib/amounts'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
 import { type ListedCounts, countingAt, splitCancelApprovals, hideable, listedCounts, listedHash, splitHidden } from '../lib/queue-view'
@@ -614,14 +614,26 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   )
 }
 
-/** An amount on the poster: rounded down, the decimals muted where the whole part carries the amount
- * (under 1 they are the amount, so they keep the figure's ink), then the unit; exact in its title.
- * Home's balance in ETH, and the amount held on a token's page. */
+/** An amount on the poster (lib/amounts.ts, posterUnits): rounded down, at most six decimals, the
+ * decimals muted where the whole part carries the amount (under 1 they are the amount, so they keep
+ * the figure's ink), then the unit; exact in its title. Below 0.00001 it shows "< 0.00001", and a
+ * screen reader reads the exact amount in its place (#199). Home's balance in ETH, and the amount
+ * held on a token's page. */
 export function PosterFigure(props: { value: bigint; decimals: number; unit: string; testid: string }) {
-  const amount = roundUnits(props.value, props.decimals, 'down')
+  const amount = posterUnits(props.value, props.decimals)
   const [whole, decimals] = amount.split('.')
+  const attrs = amountAttrs(props.value, props.decimals, props.unit)
+  if (amount.startsWith('<'))
+    return (
+      <p class={posterFigureClass(amount)} data-testid={props.testid} {...attrs}>
+        <span aria-hidden="true">
+          {amount} <span class="poster__unit">{props.unit}</span>
+        </span>
+        <span class="sr-only">{attrs.title}</span>
+      </p>
+    )
   return (
-    <p class={posterFigureClass(amount)} data-testid={props.testid} {...amountAttrs(props.value, props.decimals, props.unit)}>
+    <p class={posterFigureClass(amount)} data-testid={props.testid} {...attrs}>
       {decimals && whole !== '0' ? (
         <>
           {whole}
