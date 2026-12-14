@@ -4246,9 +4246,13 @@ select.input:focus {
    where the person chooses no account: a site's request, which decides for one, and the join
    screens (14 Dec), where the person adds a Safe rather than switches to one: joining a team's
    Safe (its check, its ask and its setup, and joined), the setup's last step that joins it, and
-   the keys for the person's own wallet. There the screen's own parts stand first under the bar,
-   53.3 px higher (the row: its 1.5 px rule, 4 px, the name's line 22.8, the address's line 21,
-   4); once joined, the switcher names the Safe on the next screen. The
+   the keys for the person's own wallet. Nor on a token's page (47; 14 Dec, Max: "I would remove
+   the wallet display on top, or what is the reason it is here?"): a detail of Home for the
+   account already chosen, its back control Home's, so a switcher there would only name that
+   account again, and switching from it would leave the token for the other account's Home.
+   There the screen's own parts stand first under the bar, 53.3 px higher (the row: its 1.5 px
+   rule, 4 px, the name's line 22.8, the address's line 21, 4); once joined, the switcher names
+   the Safe on the next screen; back on Home, the bar names the account. The
    toggle names the account on two lines (13 Dec; there were three where the network, a note and
    the address shared the second): its name with the row chevron right after it
    (.switcher__line), the chevron turned down while the menu is open (aria-expanded); under it the
@@ -5215,9 +5219,9 @@ select.input:focus {
    nothing draws in and it stands whole. Decoration (aria-hidden): the words beside the figure say
    what it shows, the month's change as .wallet-hero__change does.
    The range (14 Dec, issue #178 of the public repository): where the balance has a price, the
-   change's line under the figure carries it, 24h, 1W or 1M (46), quietly: the switch's three
-   after the change (A), or the range in the change's words, "+1.24% · 24h", a button that opens
-   a menu of the three (B); the horizon keeps its --space-10 under the line (it stood under a
+   change's line under the figure carries it, 24h, 1W or 1M (46), quietly: the range in the
+   change's words, "+1.24% · 1M", underlined, a button that steps to the next at each click
+   (14 Dec); the horizon keeps its --space-10 under the line (it stood under a
    row of its own, --space-7, until the switch was made quieter). The change and the ridge follow
    the range. 24h's change is the 24 hours to now, from each token's 24-hour change, and its ridge
    the hourly prices: a point on each of the 24 hours before this one, then now; 1W draws the last
@@ -6351,7 +6355,8 @@ select.input:focus {
    "signers must sign"), on the numerals' baseline as the "of" (14 Dec), so a screen reader reads
    one sentence.
    The signers (.safe-check__signers), one row each in the Safe's order (.safe-check__signer), led
-   by a slanted band at the row's height in its state's colour (drawn by CSS, decoration), then
+   by a slanted band in its state's colour (drawn by CSS, decoration) from the picture's top to the
+   baseline of the signer's line, so the row's two lines stand centred against it (14 Dec), then
    the signer's address picture at 24 px (40, .addr-pic, 13 Dec), with the badge where the check
    read that it signs with hash-based keys and for "You": who it is (.safe-check__who: "You", or
    its short address, .addr-short, 31) 8 px beside the picture (14 Dec), and under both, across the
@@ -6375,7 +6380,8 @@ select.input:focus {
    The verdict (.safe-check__verdict, an <h2>), under a small "Quantum check" label, the section's
    name in words (.safe-check__label, the label size, muted, in the text face, inside the heading so
    it reads "Quantum check Not protected yet"), at --text-h2-floor in the display face, a term
-   whose tip gives the reason in a sentence or two; data-verdict colours it: "not-protected",
+   whose tip gives the reason in a sentence or two, and while there is a way forward one short
+   sentence more on it (14 Dec, below); data-verdict colours it: "not-protected",
    "Not protected yet", in the violet text colour (not yet, as on the slab, V-09), one line at
    320 px (199 of 288 px; 14 Dec, the screen's sides 16 px); "protected", "A Winterlock signer must sign", in the amber text
    colour, which may wrap; "cannot-tell" (a module, a signer it can't classify, not Safe's own
@@ -6390,8 +6396,17 @@ select.input:focus {
    be, each marked), and raising the threshold as a quiet button under it (.safe-check__raise:
    "Or require it: 3 of 3", "it" the Winterlock signer the rows and the button above name; "the
    Winterlock signer" made it wrap at 320 px, 270.5 of 269 px). Where the change is the Safe's
-   other signers' to make (before this browser joins), the same words as lines
-   (.safe-check__next), the first a term whose tip says who signs it.
+   other signers' to make (on joining), the check shows no way forward (14 Dec, Max: "do we need
+   the "replace with a winterlock signer" seems to be double with the "not protected yet" or
+   not? and make a small additional sentence in the tooltip?"): the verdict says the state, the
+   "To replace" chip marks the key, and the join screen's own call to action is the one way on
+   (the ask to the Safe's signers names the key and the threshold; or "Set up this browser for
+   the Safe"). The words stood there as lines (.safe-check__next), "Replace with a Winterlock
+   signer" and "Or require it: 3 of 3", a third time beside the verdict and the ask. The verdict's
+   tip keeps their point in one short sentence after its reason, wherever the way forward stands:
+   "Replacing the key marked “To replace” with a Winterlock signer means one must sign; adding one
+   alone doesn't." ("one of the keys" where two or more could be, "the 2 keys" or "2 of the keys"
+   and "Winterlock signers" where two must go, "signer" where one may not be a key).
    While it reads (1 to 6 s at Safe's service), the signer bands loading (6, V-36) with their
    words hold the numerals' line (.safe-check__reading, role="status"); a failure is one plain
    sentence in the danger text (.safe-check__error) with a secondary "Check again" where trying
@@ -6400,9 +6415,15 @@ select.input:focus {
    general spacing here is not optimal"), on the 4 and 8 px steps: in a row, the band, 12 px, the
    picture, 8 px, the name (12 and 18 before); its line 4 px under the picture's line, its glyph
    in the picture's column and its word under the name (the word was 18 px left of the name); the
-   rows 12 px apart. The parts 12 px apart (16 before), but the verdict 24 px after the rows (16
-   before), so what the check read and what it says stand apart; the replace button and the raise
-   button 8 px apart, as before.
+   rows 12 px apart. The band (14 Dec, Max: "make the two lines of the pictogram and address
+   center with the vertical dash blocks on the left, they now look to be on top") runs from the
+   picture's top to the signer line's baseline, 42.5 px (24, 4, 14.5): it ran to the foot of the
+   line's box, 47.6 px, 5.1 px under the baseline and none over the picture, so the two lines
+   stood 2.6 px high in it. Its lean is reckoned for those 42.5 px: 7.0 px in at the row's start
+   (6.0 reckoned for a 36 px band, so the 47.6 px band's foot leaned 1.9 px past the row's start),
+   its top 5.0 px clear of the picture (4.1 before). The parts 12 px apart (16 before), but the
+   verdict 24 px after the rows (16 before), so what the check read and what it says stand apart;
+   the replace button and the raise button 8 px apart, as before.
    On joining (14 Dec: "'check another safe' put it more down, maybe under the CTA even"),
    the fold that names another Safe in place of this one (.safe-check__another, outside the
    section) comes after the screen's call to action ("Set up this browser for the Safe", or the
@@ -6463,14 +6484,12 @@ select.input:focus {
          <span class="state-mark state-mark--danger"><svg …><use href="icons.svg#state-no"/></svg><span class="term"><button type="button" class="term__label" aria-describedby="…">Key · has signed</button><span class="term__tip" role="tooltip" id="…">It has sent 4 transactions on Sepolia, so its public key is known.</span></span></span></li>
        <li class="safe-check__signer" data-state="pending">… #state-part … No signature seen …</li>
      </ul>
-     <h2 class="safe-check__verdict" data-verdict="not-protected"><span class="safe-check__label">Quantum check</span> <span class="term"><button type="button" class="term__label" aria-describedby="…">Not protected yet</button><span class="term__tip" role="tooltip" id="…">…</span></span></h2>
+     <h2 class="safe-check__verdict" data-verdict="not-protected"><span class="safe-check__label">Quantum check</span> <span class="term"><button type="button" class="term__label" aria-describedby="…">Not protected yet</button><span class="term__tip" role="tooltip" id="…">2 of its signers can sign without the Winterlock signer. … Replacing the key marked “To replace” with a Winterlock signer means one must sign; adding one alone doesn’t.</span></span></h2>
      <div class="safe-check__way">
        <button class="btn btn--primary safe-check__replace" type="button">Replace with a Winterlock signer</button>
        <button class="btn btn--quiet safe-check__raise" type="button">Or require it: 3 of 3</button>
      </div>
    </section>
-   The way forward as lines, where the Safe's other signers make the change:
-     <div class="safe-check__way"><p class="safe-check__next"><span class="term">…Replace with a Winterlock signer…</span></p><p class="safe-check__next">Or require it: 3 of 3</p></div>
    On joining, after the screen's call to action:
      <details class="disclosure disclosure--link safe-check__another"><summary class="disclosure__summary"><span class="disclosure__link">Check another Safe</span></summary><div class="disclosure__body">…the address field and Check…</div></details>
    ============================================================================================= */
@@ -6528,28 +6547,36 @@ select.input:focus {
   list-style: none;
 }
 
-/* A row: the band at the slant over both lines, then who it is over its state mark. A band
-   leans out at its foot by half its height times the slant, so a row of two lines keeps that much
-   in at its start. */
+/* A row: the band at the slant beside both lines, then who it is over its state mark. The band
+   runs from the row's top, the picture's, to the baseline of the signer's line (14 Dec): under its
+   caps the line keeps as much as over them, (19.6 - 9.35) / 2 = 5.1 px, Atkinson Hyperlegible
+   Next's caps standing in the middle of its line, so the band stops that far over the row's foot,
+   and the two lines stand centred against it: 42.5 px (--signer-band: the picture 24, 4, the line
+   to its baseline 14.5), where it ran to the foot, 47.6 px, the lines 2.6 px high in it. The row's
+   font is the line's, so 1cap is its caps. A band leans out at its foot by half its height times
+   the slant, so the row keeps that much in at its start: 7.0 px, where 6.0 px was reckoned for a
+   36 px band (--space-8) and the 47.6 px band leaned 1.9 px past it. */
 .safe-check__signer {
+  --signer-band: calc(var(--picture) + var(--space-1) + (var(--text-label) * var(--leading-label) + 1cap) / 2);
   display: grid;
   grid-template-columns: var(--space-4) minmax(0, 1fr);
   column-gap: var(--space-3);
   row-gap: var(--space-1);
   align-items: start;
-  padding-inline-start: calc(var(--space-8) * tan(var(--slant)) / -2);
+  padding-inline-start: calc(var(--signer-band) * tan(var(--slant)) / -2);
+  font-size: var(--text-label);
 }
 
 /* With the signer's picture (40, 13 Dec): between the band and who it is, on that line, 12 px after
    the band and 8 px before the name (14 Dec: it was 12 and 18, a column gap and half the badge's
    room), as the switcher's toggle sets an account's picture beside its name (27). The badge reaches
    6 px into those 8, under the name's baseline. The signer's line runs under both, across the row
-   (14 Dec), so it keeps the picture's room: in Chrome's 320 px side panel 222 px for its words
-   since the screen's sides are 16 px (14 Dec; 230 with 12 px sides, 238 until its glyph took the
-   picture's column), where beside the picture it had 196 and "Another Safe · keys have signed"
-   (206 px) or "Signer of another make · can't tell" (219 px, the longest line, 3 px to spare;
-   measured shaped, with kerning) took two lines. "Winterlock signer · created when you join"
-   (265 px) takes two lines, as it did. Its glyph stands centred under the picture, in the picture's 24 px column, so
+   (14 Dec), so it keeps the picture's room: in Chrome's 320 px side panel 221 px for its words
+   since the band's lean takes 7.0 px at the row's start (14 Dec; 222 with 6.0, 230 with 12 px
+   sides, 238 until its glyph took the picture's column), where beside the picture it had 196 and
+   "Another Safe · keys have signed" (206 px) or "Signer of another make · can't tell" (218.7 px,
+   the longest line, 2.2 px to spare; measured shaped, with kerning) took two lines.
+   "Winterlock signer · created when you join" (265 px) takes two lines, as it did. Its glyph stands centred under the picture, in the picture's 24 px column, so
    its word starts under the name: two columns, the picture over the glyph and the name over the
    word. The picture's 24 px stand over the name's line; the badge reaches 2 px into the line under
    it, clear of the glyph's box (7 px from the badge's centre, its disc 6) and of the word. */
@@ -6583,6 +6610,7 @@ select.input:focus {
   grid-row: 1 / span 2;
   grid-column: 1;
   align-self: stretch;
+  margin-bottom: calc((var(--text-label) * var(--leading-label) - 1cap) / 2);
   background: var(--state-violet);
   transform: skewX(var(--slant));
   mask-image: var(--edge-band);
@@ -6701,10 +6729,6 @@ select.input:focus {
 
 .safe-check__raise {
   align-self: center;
-}
-
-.safe-check__next {
-  margin: 0;
 }
 
 /* While it reads: the signer bands loading (6) and their words, holding the numerals' line. */
@@ -8088,210 +8112,31 @@ a.activity-row:is(:focus-visible, .is-focus) {
    home's change and its ridge cover, 24h, 1W or 1M, chosen on the change's own line under the
    figure (30), kept per browser. It changes only what the change and the ridge show, so it is
    quiet: no row of its own, no tint, no bar, its words the change's size and muted ink; the
-   horizon under the line keeps its --space-10. Three looks while they are compared (the app's
-   setting home:rangeStyle, C unless A or B, since 14 Dec); one stays, the others go. The change
-   before it has no tip (14 Dec, Max: "remove the tip hints for the big dollar amount of the
-   portfolio and the percentage underneath"): what the figure and its change cover is said by the
-   range beside them.
-
-   A. The switch after the change (.range-switch): the three choices on the change's line, the
-   chosen one in the text colour and underlined. A radio group, so the keyboard is a radio
-   group's: a <fieldset> named by its <legend> for a screen reader, one native radio a choice
-   inside its label (.range-switch__option); Tab reaches the chosen one, the arrow keys move and
-   choose, Space chooses. The radio is hidden over its label, whose words (.range-switch__face)
-   are drawn. Each label is a whole 44 px target (--target), its words centred in it, three
-   side by side, 132 px; the targets reach over and under the line unseen (negative block
-   margins), so the line keeps the change's height. The words --text-small, regular, muted, as the
-   change's; the chosen in the text colour with an underline of --rule-w (text-decoration, so
-   forced colours keep it and the choice never rests on colour alone); hovered, the text colour;
-   focused, the focus ring around the words. The words are short, "24h", "1W" and "1M", each with
-   its span for a screen reader (.sr-only: " (24 hours)", " (7 days)", " (30 days)"), so the name
-   still holds the words shown. The line (.poster__sub--range) is a centred row: the change, then
-   the switch. Not tabs, which change a view, nor the table switch's toggle buttons (README, "One
-   format per use case").
-   <div class="poster__sub poster__sub--range">
-     <span>▲ +1.24%</span>
-     <fieldset class="range-switch">
-       <legend class="sr-only">Show the change over</legend>
-       <label class="range-switch__option"><input type="radio" name="range" value="24h" checked><span class="range-switch__face">24h<span class="sr-only"> (24 hours)</span></span></label>
-       <label class="range-switch__option"><input type="radio" name="range" value="1w"><span class="range-switch__face">1W<span class="sr-only"> (7 days)</span></span></label>
-       <label class="range-switch__option"><input type="radio" name="range" value="1m"><span class="range-switch__face">1M<span class="sr-only"> (30 days)</span></span></label>
-     </fieldset>
-   </div>
-
-   B. The range in the change's words (.range-pick): "+1.24% · 24h", the "24h" a quiet button with
-   a small chevron after it (nav-next, --space-3, turned down; up while open, as the switcher's
-   "Show all", 27) that opens a short menu of the three under it (44, .menu--range), centred on
-   it, over the horizon. A menu, not a button that steps through the three: the three show before
-   one is chosen, and any of them is one choice away. The button carries aria-haspopup="menu",
-   aria-expanded and aria-controls, and its name begins with its words and says what it does:
-   "24h (24 hours), change the range". The menu, named "Show the change over", holds three
-   role="menuitemradio" buttons, aria-checked on the chosen one, each with its span for a screen
-   reader. Open, focus is on the chosen one; the arrow keys move it round the three, Home and End
-   to the ends; Enter, Space or a tap chooses and closes it, focus back on the button, as Escape
-   does; Tab or a tap outside closes it. The button's words --text-small, regular, muted, no
-   underline (the change before it was a term, 1, with its dotted one, until 14 Dec); hovered or
-   open, the text colour. In the menu the chosen one is semibold with an underline of --rule-w, never colour
-   alone; the menu is as wide as its words, --space-10 at least. The " · " between the change and
-   the button is aria-hidden.
-   The line a <div>, as a <p> can't hold the menu:
-   <div class="poster__sub"><span>▲ +1.24%</span><span aria-hidden="true"> · </span><span class="menu-anchor range-pick">
-     <button type="button" class="range-pick__button" aria-haspopup="menu" aria-expanded="false">24h<span class="sr-only"> (24 hours), change the range</span><svg class="range-pick__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></button>
-   </span></div>
-   Open, the button aria-expanded="true" and aria-controls="ID", the menu right after it:
-     <div class="menu menu--range"><ul class="menu__list" role="menu" id="ID" aria-label="Show the change over">
-       <li role="none"><button type="button" class="menu__item" role="menuitemradio" aria-checked="true" tabindex="-1">24h<span class="sr-only"> (24 hours)</span></button></li>
-       <li role="none"><button type="button" class="menu__item" role="menuitemradio" aria-checked="false" tabindex="-1">1W<span class="sr-only"> (7 days)</span></button></li>
-       <li role="none"><button type="button" class="menu__item" role="menuitemradio" aria-checked="false" tabindex="-1">1M<span class="sr-only"> (30 days)</span></button></li>
-     </ul></div>
-
-   C. The range in the change's words, a label that steps on (.range-cycle; 14 Dec, Max: "make
-   the 1M underline and when you click it you click through it"; the default since then): "▲
+   horizon under the line keeps its --space-10. The change before it has no tip (14 Dec, Max:
+   "remove the tip hints for the big dollar amount of the portfolio and the percentage
+   underneath"): what the figure and its change cover is said by the range beside them.
+   The range in the change's words, a label that steps on (.range-cycle; 14 Dec, Max: "make the 1M
+   underline and when you click it you click through it"; chosen the same day, "yes, looks good",
+   over A, the switch's three after the change, .range-switch, and B, the range a button that
+   opened a menu of the three, .range-pick and .menu--range, which went with their demos): "▲
    +1.24% · 1M", the "1M" underlined, no chevron and no menu. Each click, tap, Enter or Space
    steps to the next range, 24h, 1W, 1M, then 24h again, and the change and the ridge follow at
    once. One <button>, its name beginning with its words, then the span it shows and what a click
    does: "1M, change over 30 days; show 24 hours" (the words after "1M" in .sr-only). A polite
    live region in the line (.sr-only, aria-live="polite", empty until the first step) says the
    new range and its change, "Change over 7 days: +3.63%", as focus stays on the button. The
-   words --text-small, regular, muted, as B's, with an underline of --rule-w in their colour
+   words --text-small, regular, muted, with an underline of --rule-w in their colour
    (text-decoration, so forced colours keep it); hovered, the text colour; the target 44 px
-   however short the words, as B's. The " · " before it is aria-hidden. The same control sets a
-   token's price range on its page (47).
-   <div class="poster__sub" data-look="c"><span>▲ +1.24%</span><span aria-hidden="true"> · </span><button type="button" class="range-cycle">1M<span class="sr-only">, change over 30 days; show 24 hours</span></button><span class="sr-only" aria-live="polite"></span></div>
+   however short the words. The " · " before it is aria-hidden. The same control sets a token's
+   price range on its page (47). Not tabs, which change a view, nor the table switch's toggle
+   buttons (README, "One format per use case").
+   <div class="poster__sub"><span>▲ +1.24%</span><span aria-hidden="true"> · </span><button type="button" class="range-cycle">1M<span class="sr-only">, change over 30 days; show 24 hours</span></button><span class="sr-only" aria-live="polite"></span></div>
 
-   Contrast on night (#141929): the words --ink-muted-night, 6.2:1; chosen, hovered or open
-   --ink-on-dark, 15.3:1, its underline the same; C's underline in its words' colour, 6.2:1, the
-   text colour hovered; the menu as 44's; the focus ring --state-violet-text-dark, 12.0:1.
+   Contrast on night (#141929): the words and their underline --ink-muted-night, 6.2:1; hovered
+   --ink-on-dark, 15.3:1; the focus ring --state-violet-text-dark, 12.0:1.
    ============================================================================================= */
 
-/* A. The change's line with the switch after it: one centred row. */
-.poster__sub--range {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-}
-
-.range-switch {
-  display: flex;
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.range-switch__option {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  min-width: var(--target);
-  height: var(--target);
-  margin-block: calc((var(--text-small) * var(--leading-small) - var(--target)) / 2);
-  cursor: pointer;
-}
-
-/* The radio over its whole label: hidden, still focusable and still the group's. */
-.range-switch__option > input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  appearance: none;
-  cursor: pointer;
-}
-
-.range-switch__face {
-  border-radius: var(--radius);
-  font-size: var(--text-small);
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-small);
-  color: var(--text-muted);
-  white-space: nowrap;
-  transition: color var(--duration) var(--ease);
-}
-
-.range-switch__option:is(:hover, .is-hover) > .range-switch__face {
-  color: var(--text-main);
-}
-
-.range-switch__option > input:checked + .range-switch__face {
-  color: var(--text-main);
-  text-decoration: underline;
-  text-decoration-thickness: var(--rule-w);
-  text-underline-offset: var(--underline-offset);
-}
-
-.range-switch__option > input:focus-visible + .range-switch__face,
-.range-switch__option.is-focus > .range-switch__face {
-  outline: var(--focus-w) solid var(--focus-ring);
-  outline-offset: var(--focus-offset);
-}
-
-/* B. The range in the change's words: a quiet button, its menu under it. */
-.range-pick__button {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--text-muted);
-  font: inherit;
-  cursor: pointer;
-  transition: color var(--duration) var(--ease);
-}
-
-/* The target reaches 44 px however short the words, as a term's does (1). */
-.range-pick__button::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: max(100%, var(--target));
-  height: max(100%, var(--target));
-  transform: translate(-50%, -50%);
-}
-
-.range-pick__button:is(:hover, [aria-expanded="true"], .is-hover) {
-  color: var(--text-main);
-}
-
-.range-pick__chevron {
-  display: block;
-  flex: none;
-  width: var(--space-3);
-  height: var(--space-3);
-  transform: rotate(90deg);
-  transition: transform var(--duration) var(--ease);
-}
-
-.range-pick__button[aria-expanded="true"] .range-pick__chevron {
-  transform: rotate(-90deg);
-}
-
-.menu--range {
-  inset-inline-end: auto;
-  left: 50%;
-  min-width: var(--space-10);
-  width: max-content;
-  translate: -50% 0;
-}
-
-.menu--range .menu__item[aria-checked="true"] {
-  font-weight: var(--weight-semibold);
-  text-decoration: underline;
-  text-decoration-thickness: var(--rule-w);
-  text-underline-offset: var(--underline-offset);
-}
-
-/* C. The range in the change's words, a label that steps on: underlined, no chevron, no menu. */
+/* The range in the change's words, a label that steps on: underlined, no chevron, no menu. */
 .range-cycle {
   position: relative;
   margin: 0;
@@ -8308,7 +8153,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
   transition: color var(--duration) var(--ease);
 }
 
-/* The target reaches 44 px however short the words, as B's does. */
+/* The target reaches 44 px however short the words, as a term's does (1). */
 .range-cycle::before {
   content: "";
   position: absolute;
@@ -8324,9 +8169,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .range-switch__face,
-  .range-pick__button,
-  .range-pick__chevron,
   .range-cycle {
     transition: none;
   }
@@ -8339,14 +8181,15 @@ a.activity-row:is(:focus-visible, .is-focus) {
    network its on"): what the person holds of one token, its price over the range, and where the
    token lives. A token row on Home opens it (30: the whole row one link, as an Activity row is,
    39). Top to bottom, on night:
-   The screen bar (9): back to Home, the token's symbol as its title ("USDC").
+   The screen bar (9): back to Home, the token's symbol as its title ("USDC"); no switcher under
+   it (27, 14 Dec): the page is a detail of the account Home has chosen.
    The head (.token-head on a .poster, named "Your USDC" for a screen reader): the token's mark in
    a 48 px box (.token-head__mark, --logo-size --space-9: the token row's logo, its disc or its
    letter disc, as on Home's rows, 30), --space-2 over the amount held as the poster figure (30:
    --text-poster, --text-poster-long past six characters, the decimals muted, the unit half its
    size); under it its value in dollars (.poster__sub) where the token has a price; then the
-   price line (.poster__sub, data-look="c"): the price of one, "$3,214.37 per ETH", the token's
-   own change over the range and the range, C's control (46) whatever look Home takes: "$3,214.37
+   price line (.poster__sub): the price of one, "$3,214.37 per ETH", the token's
+   own change over the range and the range, the range's control (46), as on Home: "$3,214.37
    per ETH · ▲ +1.24% · 24h". The range is the one Home keeps, so the two stay in step. A
    stablecoin's change shows as +0.00%, as on Home's rows.
    The chart (.token-chart): the horizon (30) edge to edge in its own colour, the blue hour
@@ -8376,7 +8219,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
      <span class="token-head__mark"><img class="token-row__logo" src="token-logos/1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48.svg" width="64" height="64" alt=""></span>
      <p class="poster__figure">320 <span class="poster__unit">USDC</span></p>
      <p class="poster__sub">$319.97</p>
-     <div class="poster__sub" data-look="c">$0.9999 per USDC<span aria-hidden="true"> · </span><span>+0.00%</span><span aria-hidden="true"> · </span><button type="button" class="range-cycle">24h<span class="sr-only">, change over 24 hours; show 7 days</span></button><span class="sr-only" aria-live="polite"></span></div>
+     <div class="poster__sub">$0.9999 per USDC<span aria-hidden="true"> · </span><span>+0.00%</span><span aria-hidden="true"> · </span><button type="button" class="range-cycle">24h<span class="sr-only">, change over 24 hours; show 7 days</span></button><span class="sr-only" aria-live="polite"></span></div>
    </section>
    <div class="token-chart">
      <div class="horizon horizon--token stratum--bleed">… as Home's (30) …</div>
