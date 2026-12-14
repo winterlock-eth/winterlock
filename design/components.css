@@ -6633,14 +6633,17 @@ select.input:focus {
        the name comes from is in its title ("Bob, from your address book", "dave.eth: its ENS
        name, chosen by whoever controls the address"), as a row holds no term;
      on the right (.activity-row__side), the amount where there is one, in DM Mono
-       (.activity-row__amount): received in the text colour, as it is; sent muted after a minus,
-       U+2212 (.activity-row__amount--out). In a transaction of the account's own, what else
+       (.activity-row__amount): received in the text colour after a plus; sent muted after a
+       minus, U+2212 (.activity-row__amount--out). The sign is hidden from a screen reader
+       (aria-hidden), which hears "received" or "sent" before the amount instead (.sr-only), except
+       on a row whose title says it already ("Received", "Sent") (14 Dec). In a transaction of the account's own, what else
        moved in and out of it there follows, one amount under another (14 Dec, #138): the tokens
        a swap got back, as Safe's Transaction Service lists the transaction's transfers, each
        token once, its net, the payments out first, each as above; so a swap reads "Contract
-       call", "−0.05 ETH" over "160.12 USDC". A failed transaction says so in danger words under
+       call", "−0.05 ETH" over "+160.12 USDC", and a received transfer "+0.2 ETH". A failed
+       transaction says so in danger words under
        it, never by colour alone: the state mark (5), #state-no and "Failed" (data-ok="false"
-       on the row); its amount muted without the minus, as nothing moved
+       on the row); its amount muted without a sign, as nothing moved
        (.activity-row__amount--failed), and nothing else is listed.
    The words never take less than their widest piece that keeps to one line, the picture with
    the short address (137 px, 151 with the #: DM Mono's 0.6 em a character at the small size, 15
@@ -6675,15 +6678,16 @@ select.input:focus {
            <span class="activity-row__mark" aria-hidden="true"><svg class="activity-row__icon" focusable="false"><use href="icons.svg#action-receive"/></svg></span>
            <span class="activity-row__main"><span class="activity-row__title">Received</span>
              <span class="activity-row__meta"><span class="addr-pic-inline"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><code class="addr-short" title="0x…">…</code></span> · <time datetime="2026-12-13T09:41:00Z">09:41</time></span></span>
-           <span class="activity-row__side"><span class="activity-row__amount">0.5 ETH</span></span></a></li>
+           <span class="activity-row__side"><span class="activity-row__amount"><span aria-hidden="true">+</span>0.5 ETH</span></span></a></li>
          <li><a class="activity-row" data-kind="sent" …>…
            <span class="activity-row__main"><span class="activity-row__title">Sent</span>
              <span class="activity-row__meta activity-row__party"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span>
                <span class="named"><span><span class="named__name" title="Bob, from your address book">Bob</span> · <time datetime="…">11:20</time></span>
                  <span class="named__addr"><code class="addr-short" title="0x…">…</code></span></span></span></span>
-           <span class="activity-row__side"><span class="activity-row__amount activity-row__amount--out">−200 USDC</span></span></a></li>
+           <span class="activity-row__side"><span class="activity-row__amount activity-row__amount--out"><span aria-hidden="true">−</span>200 USDC</span></span></a></li>
          <li><a class="activity-row" data-kind="call" …>… <span class="activity-row__title">Contract call</span> …
-           <span class="activity-row__side"><span class="activity-row__amount activity-row__amount--out">−0.05 ETH</span><span class="activity-row__amount">160.12 USDC</span></span></a></li>
+           <span class="activity-row__side"><span class="activity-row__amount activity-row__amount--out"><span class="sr-only">sent </span><span aria-hidden="true">−</span>0.05 ETH</span>
+             <span class="activity-row__amount"><span class="sr-only">received </span><span aria-hidden="true">+</span>160.12 USDC</span></span></a></li>
          <li><a class="activity-row" data-kind="call" data-ok="false" …>…
            <span class="activity-row__side"><span class="state-mark state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="icons.svg#state-no"/></svg>Failed</span></span></a></li>
        </ul>
@@ -7410,7 +7414,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 /* =============================================================================================
    44. Menus (extension, 13 Dec): a short list of actions that opens from a button, as a layer
-   over the screen. Two: the screen bar's menu (Settings, Lock now and Feedback), from the menu
+   over the screen. Two: the screen bar's menu (Settings, Lock now and Feedback, then the version), from the menu
    control at the bar's right (nav-menu), and a row's own menu, from the button at the row's end
    (nav-more): a Safe's in the switcher (27), its whole address at the head, then Rename, Copy
    address, View on the explorer and Hide from this list.
@@ -7421,7 +7425,10 @@ a.activity-row:is(:focus-visible, .is-focus) {
    then Connected sites. Connected sites holds what Home's last fold, "Sites and dapps", held until
    13 Dec: the sites connected through the extension, then the dapps through WalletConnect.
    Then a rule (.menu__rule, role="separator") and
-   Settings, Lock now, Feedback, as on every other screen, which has no section. The section is a
+   Settings, Lock now, Feedback, as on every other screen, which has no section. At the menu's
+   foot, on every screen, under a rule of its own, the extension's version (14 Dec, 45): the
+   build's whole line, small and muted, a menu item that copies it (.menu__version), its words
+   wrapping in the menu's width, never widening it. The section is a
    role="group" (.menu__group) named by its label (aria-label), and the label (.menu__label, the
    muted small text, as the switcher's "Safes") is aria-hidden, so it isn't read twice; the arrow
    keys go through the section's actions and the others alike. The bar's menu is as wide as its
@@ -7433,7 +7440,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
    buttons (.menu__item), each with tabindex="-1". Open, focus is on its first action; the arrow
    keys move it round the actions, Home and End to the ends; Escape closes it and puts focus back
    on the button, as choosing an action does (unless the action takes focus on, as Rename to its
-   field); Tab or a tap outside closes it. It stands right after its button in the page, so focus
+   field, or the menu stays open, as the version's copy keeps it, 45); Tab or a tap outside closes it. It stands right after its button in the page, so focus
    keeps its order. What heads a row's menu is not an action (.menu__head: the Safe's whole
    address in blocks, 31, its text selected whole at a tap so it can be copied): it stands above
    the list, ruled off from it.
@@ -7448,7 +7455,8 @@ a.activity-row:is(:focus-visible, .is-focus) {
    side, as every layer is (tokens.css, the night context). Its actions are a target tall, their
    words at the ui size; hovered or focused, the tint, as a row that opens has it (11).
    Contrast on night (#141929): the actions and the control's icon --ink-on-dark, 15.3:1 (12.5:1 on
-   the tint); a section's label --ink-muted-night, 6.2:1; the edge --rule-field, 4.7:1; the head's
+   the tint); a section's label and the version at the foot --ink-muted-night, 6.2:1 (the version
+   5.1:1 on the tint, "Copied" --state-amber-text-dark, 12.1:1); the edge --rule-field, 4.7:1; the head's
    rule and the section's --rule-night, 1.5:1 (decoration); the focus ring
    --state-violet-text-dark, 12.0:1.
    <span class="menu-anchor">
@@ -7458,7 +7466,10 @@ a.activity-row:is(:focus-visible, .is-focus) {
        <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="#/settings">Settings</a></li>
        <li role="none"><button class="menu__item" role="menuitem" tabindex="-1" type="button">Lock now</button></li>
        <li role="none"><button class="menu__item" role="menuitem" tabindex="-1" type="button">Feedback</button></li>
+       <li role="separator" class="menu__rule"></li>
+       <li role="none"><button class="menu__item menu__version" role="menuitem" tabindex="-1" type="button" aria-label="Copy the version: …">…</button></li>
      </ul></div>
+     <span class="sr-only" aria-live="polite"></span>
    </span>
    On a team Safe's home:
      <div class="menu menu--wide"><ul class="menu__list" role="menu" id="bar-menu" aria-label="Menu">
@@ -7634,8 +7645,91 @@ a.activity-row:is(:focus-visible, .is-focus) {
   color: var(--text-muted);
 }
 
-/* Between the section and the app's actions. */
+/* Between the section and the app's actions, and above the version at the foot. */
 .menu__rule {
   margin: var(--space-1) 0;
   border-top: var(--rule-w) solid var(--rule);
+}
+
+/* The menu's foot (45): the extension's version, a menu item in the smallest text step, muted.
+   Its words wrap in the menu's width and never widen it (contain: inline-size), so the menu
+   stays as wide as its longest action. */
+.menu__version {
+  contain: inline-size;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+/* =============================================================================================
+   45. The version line (extension, 14 Dec; winterlock#142): the installed build, so a tester can
+   tell builds apart, before setup and after it, and copy the build's line on its own. Two quiet
+   places, never a panel of its own (Settings' "Extension version" panel is gone):
+     at the foot of the screen bar's menu (44), on every screen, under a rule after its last
+       action: the whole line, "Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build (Sepolia)", a menu
+       item (.menu__item.menu__version), its words wrapping in the menu's width;
+     at the welcome's very foot, under "Settings · Privacy · Feedback": the short form alone,
+       "v0.4.0 · testnet", the version without its build and the kind of build (.version-line), so
+       it never competes with the welcome's three choices.
+   Both are buttons that copy the whole line, never the short form: a tap, Enter or Space. Their
+   name says what a tap does and the whole line: "Copy the version: Winterlock 0.4.0
+   (1a2b3c4d5e6f), testnet build (Sepolia)" (aria-label). Their words are the smallest text step,
+   --text-small, in the muted ink, --text-muted (--ink-muted-night on night); hovered or focused,
+   the main ink on the welcome, the menu's tint in the menu.
+   Copied: the button's done state (3), .is-done for 1.6 s, its words "Copied" in the amber text
+   (--text-amber), as "Saved" is; both labels in one cell (.btn__labels), so the button keeps its
+   size. "Copied" is said in a polite live region beside the menu or the line, never inside the
+   menu, so it is still said when the menu closes. A copy keeps the menu open, focus on the line,
+   so the done state shows; Escape, Tab or a tap outside closes it as before.
+   On the welcome the line is a 24 px target (--space-6, the smallest that WCAG 2.2's target size,
+   2.5.8, allows), as wide as its words, centred under the links; the welcome's body ends
+   --space-1 under it, where it ended --space-4 under the links, so the welcome still fits
+   360 × 600 px, in Chrome's 320 px side panel too: about 596 px, where it was 584.
+   Contrast on night (#141929): the words --ink-muted-night, 6.2:1, 5.1:1 on the menu's tint
+   (#262A39); the welcome's line hovered --ink-on-dark, 15.3:1; "Copied" --state-amber-text-dark,
+   12.1:1; the focus ring --state-violet-text-dark, 12.0:1.
+   In the bar's menu, its last items:
+     <li role="separator" class="menu__rule"></li>
+     <li role="none"><button class="menu__item menu__version" role="menuitem" tabindex="-1" type="button"
+       aria-label="Copy the version: Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build (Sepolia)">
+       <span class="btn__labels"><span data-s="rest">Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build (Sepolia)</span>
+       <span data-s="done">Copied</span></span></button></li>
+   and after the menu, in its .menu-anchor: <span class="sr-only" aria-live="polite">Copied</span>
+   On the welcome, last:
+     <button class="version-line" type="button" aria-label="Copy the version: Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build (Sepolia)">
+       <span class="btn__labels"><span data-s="rest">v0.4.0 · testnet</span><span data-s="done">Copied</span></span></button>
+     <span class="sr-only" aria-live="polite"></span>
+   ============================================================================================= */
+
+.version-line {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--space-6);
+  margin: 0;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-small);
+  cursor: pointer;
+  transition: color var(--duration) var(--ease);
+}
+
+.version-line:is(:hover, :focus-visible, .is-hover, .is-focus) {
+  color: var(--text-main);
+}
+
+/* Its words, or "Copied" once it has copied, in one cell (3, .btn__labels). */
+:is(.version-line, .menu__version):not(.is-done) .btn__labels > [data-s="rest"],
+:is(.version-line, .menu__version).is-done .btn__labels > [data-s="done"] {
+  visibility: visible;
+}
+
+:is(.version-line, .menu__version).is-done {
+  color: var(--text-amber);
 }
