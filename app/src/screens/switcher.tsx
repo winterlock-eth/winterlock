@@ -9,7 +9,8 @@
 // before the relayer creates it with its first transaction (#99): choosing it puts it in the list and
 // opens its screen, as the home's "Make my Winterlock Wallet" does. Not while a site's request is
 // open (#/dapp): it decides for one Safe. Nor on the join screens (#/join...): the member adds a Safe
-// there rather than chooses one (lib/account-menu.ts, switcherShown).
+// there rather than chooses one. Nor on a token's page: a detail of the account its home has chosen
+// (lib/account-menu.ts, switcherShown).
 
 import type { ComponentChildren } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'

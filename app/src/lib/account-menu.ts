@@ -44,8 +44,10 @@ export const RECENT = 3
 
 /** Whether the switcher stands under the screen bar at `hash` (location.hash): not on a site's
  * request (#/dapp), which decides for one account, nor on the join screens (#/join and every route
- * under it), where the member adds a Safe rather than chooses one (design/components.css, 27). */
-export const switcherShown = (hash: string) => hash !== '#/dapp' && hash !== '#/join' && !hash.startsWith('#/join/')
+ * under it), where the member adds a Safe rather than chooses one, nor on a token's page
+ * (#/safe/<chain>/<address>/token/...), a detail of the account its home has chosen
+ * (design/components.css, 27). */
+export const switcherShown = (hash: string) => hash !== '#/dapp' && hash !== '#/join' && !hash.startsWith('#/join/') && !/^#\/safe\/[^/]+\/[^/]+\/token\//.test(hash)
 
 /** The parts of the switcher's menu: the member's wallet, a row for each network it is on; the Safes
  * used last, the one chosen first; and under "Show all" the other Safes, the hidden ones last. */

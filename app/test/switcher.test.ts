@@ -14,17 +14,21 @@ import { STATES } from '../src/play/states'
 import { freshDb, randAddress } from './helpers'
 
 describe('where the switcher stands', () => {
-  it('under the bar on every screen but a site’s request and the join screens, where a Safe is added, not chosen', () => {
+  it('under the bar on every screen but a site’s request, the join screens, where a Safe is added, not chosen, and a token’s page', () => {
     const join = (route: string) => route === '/join' || route.startsWith('/join/')
-    for (const s of STATES) expect(switcherShown(`#${s.route}`), s.id).toBe(!join(s.route) && s.route !== '/dapp')
+    const token = (route: string) => /^\/safe\/[^/]+\/[^/]+\/token\//.test(route)
+    for (const s of STATES) expect(switcherShown(`#${s.route}`), s.id).toBe(!join(s.route) && !token(s.route) && s.route !== '/dapp')
+    // the play page's token pages: a detail of the account its home has chosen
+    expect(STATES.filter((s) => token(s.route)).map((s) => s.id)).toEqual(expect.arrayContaining(['token-usdc', 'token-eth', 'token-unpriced']))
     // the play page's join screens: a team Safe's (its check, its ask, reading and failed), the
     // setup's last step and the keys for the member's own wallet
     expect(STATES.filter((s) => join(s.route)).map((s) => s.id)).toEqual(
       expect.arrayContaining(['safe-check', 'join-replace', 'join-replace-two', 'join-add', 'join-reading', 'join-check-failed', 'join-first', 'join-wallet']),
     )
     const safe = randAddress()
-    for (const hash of ['#/dapp', '#/join', '#/join/first', `#/join/${safe}`, `#/join/${safe}/11155111`]) expect(switcherShown(hash), hash).toBe(false)
-    for (const hash of ['', '#/', `#/safe/11155111/${safe}`, '#/owner', '#/settings', '#/joined']) expect(switcherShown(hash), hash).toBe(true)
+    for (const hash of ['#/dapp', '#/join', '#/join/first', `#/join/${safe}`, `#/join/${safe}/11155111`, `#/safe/11155111/${safe}/token/native`, `#/safe/1/${safe}/token/${randAddress()}`]) expect(switcherShown(hash), hash).toBe(false)
+    // Send with a token chosen is no token's page
+    for (const hash of ['', '#/', `#/safe/11155111/${safe}`, `#/safe/11155111/${safe}/send/token/native`, `#/safe/11155111/${safe}/activity`, '#/owner', '#/settings', '#/joined']) expect(switcherShown(hash), hash).toBe(true)
   })
 })
 

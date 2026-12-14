@@ -34,7 +34,7 @@ import { soloSafe } from '../src/lib/solo'
 import * as adminWasm from '../src/wasm/admin.js'
 import { PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, DAVE, EXCHANGE, FIRST_ADMIN, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
-import { type Asset, HOURS, RANGE_STYLE_KEY, balanceChangeOf, changeText, coinOf, emptyRows, hourRidgeOf, oneOf, priceTimeOf, pricedTokens, quotesFor, rangeRidgeOf, rangeStyleSetting, ridgeOf, totalOf } from '../src/lib/prices'
+import { type Asset, HOURS, balanceChangeOf, changeText, coinOf, emptyRows, hourRidgeOf, oneOf, priceTimeOf, pricedTokens, quotesFor, rangeRidgeOf, ridgeOf, totalOf } from '../src/lib/prices'
 import { slotStatus } from '../src/screens/admin'
 import { checkWords } from '../src/screens/safe-check'
 
@@ -306,8 +306,6 @@ describe('play states', () => {
     const day = hourRidgeOf(CHAIN, assets, q)!
     expect(day).toHaveLength(HOURS + 1)
     expect(Math.abs(day[HOURS] - day[HOURS - 1]) / day[HOURS]).toBeLessThan(0.01)
-    // the range in look C, Home's own; home-week-a and home-week-b the same data in looks A and B
-    expect(await rangeStyleSetting(db)).toBe('c')
     const p = await readActivity(db, CHAIN, WALLET)
     if (p.status !== 'ok') throw new Error(p.status)
     expect(p.entries.map((e) => [e.kind, e.party, e.amount ? `${e.amount.value} ${e.amount.symbol}` : null])).toEqual([
@@ -319,21 +317,6 @@ describe('play states', () => {
       ['received', CAROL, '120000000 USDC'],
       ['received', CAROL, `${parseEther('0.3')} ETH`],
     ])
-  })
-
-  it('home-week-a and home-week-b: the same wallet and prices as home-week, the range in looks A and B', async () => {
-    // one state at a time: each seeds the network's stand-ins
-    const read = async (db: IDBDatabase) => ({ assets: await walletAssets(db), quotes: await quotesFor(db, CHAIN) })
-    const c = await read((await seeded('home-week')).db)
-    for (const look of ['a', 'b'] as const) {
-      const { db, w } = await seeded(`home-week-${look}`)
-      expect(await rangeStyleSetting(db)).toBe(look)
-      expect(await setting(db, RANGE_STYLE_KEY)).toBe(look)
-      // the same data, but for the service's time of each price, which is when it was asked
-      const r = await read(db)
-      expect({ ...r, quotes: { ...r.quotes, at: undefined } }).toEqual({ ...c, quotes: { ...c.quotes, at: undefined } })
-      expect(w.prices.asked).toHaveLength(4)
-    }
   })
 
   it('token-usdc, token-eth and token-unpriced: a token’s page on the week’s wallet, opened from its row on Home', async () => {

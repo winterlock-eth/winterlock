@@ -4,7 +4,7 @@
 // (owners.tsx).
 
 import { Fragment } from 'preact'
-import { useEffect, useId, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { CurrentNonce } from './replace-cancel'
 import { DeviceBudget, PaymentKeys, useDeviceBudget } from './key-renewal'
@@ -14,7 +14,7 @@ import { useApp } from '../app'
 import { type AdminSafeView, createSolo, adminSafeView, paysRelayer } from '../lib/admin-flows'
 import { ctxFor } from '../lib/chain'
 import { type Held, knownHoldings, noteTokens } from '../lib/held-tokens'
-import { type Asset, type Quotes, type Range, type RangeStyle, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, rangeStyleSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
+import { type Asset, type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
 import { Change, TokenList } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
@@ -33,9 +33,9 @@ import { L2Long, L2Short, NoSafeApp } from './l2'
 import { useKeyHolder } from './replace-cancel'
 import { useSafeNames } from './switcher'
 
-/** Each range's words, on the switch, in the menu and after the change (#178). */
+/** Each range's words, on the range's button and after the change (#178). */
 const RANGE_WORDS: Record<Range, string> = { '24h': '24h', '1w': '1W', '1m': '1M' }
-/** The span each range covers, in words, as C's name and its live region say it. */
+/** The span each range covers, in words, as the range's name and its live region say it. */
 const RANGE_SPAN: Record<Range, string> = { '24h': '24 hours', '1w': '7 days', '1m': '30 days' }
 
 /** The sentences this file adds or changes (#69, #70, #75, #88), in one place for the wording read. */
@@ -47,16 +47,11 @@ const TEXTS = {
   /** the line under the balance in dollars: the balance's change, then the range it is over (#178),
    * until the range can be chosen there. No tip on it or on the figure (Max, 14 Dec). */
   changeAfter: (r: Range) => ` · ${RANGE_WORDS[r]}`,
-  /** the range on the change's line (design/components.css, 46): the switch's name (A) and the
-   * menu's (B) for a screen reader, and what a screen reader hears after each range's words */
-  rangeLegend: 'Show the change over',
-  rangeSpoken: { '24h': ' (24 hours)', '1w': ' (7 days)', '1m': ' (30 days)' } satisfies Record<Range, string>,
-  /** B: what a screen reader hears after the button's words and their span */
-  rangePick: ', change the range',
-  /** C: what a screen reader hears after the button's words: the span it shows, and what a click
-   * does ("1M, change over 30 days; show 24 hours") */
+  /** the range on the change's line (design/components.css, 46): what a screen reader hears after
+   * the button's words, the span it shows and what a click does ("1M, change over 30 days; show 24
+   * hours") */
   rangeCycle: (r: Range) => `, change over ${RANGE_SPAN[r]}; show ${RANGE_SPAN[nextRange(r)]}`,
-  /** C's live region once the range has stepped on: the range and its change, where there is one */
+  /** the range's live region once it has stepped on: the range and its change, where there is one */
   rangeNow: (r: Range, change: number | null) => `Change over ${RANGE_SPAN[r]}${change !== null ? `: ${changeText(change).text}` : ''}`,
   /** the panel of the member's own Safe before it is created (data-testid="to-create"), its title,
    * its one line, and the tip of the line: what it receives now, then how it is created */
@@ -174,8 +169,6 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [quotes, setQuotes] = useState<Quotes | null | undefined>(pricedTokens(props.chain).length ? undefined : null)
   // the range the change and the ridge are over (#178), kept per browser: undefined while it is read
   const [range, setRange] = useState<Range | undefined>(undefined)
-  // how the change's line offers it (design/components.css, 46): A, B or C, read with it
-  const [rangeStyle, setRangeStyle] = useState<RangeStyle>('c')
   const create = useAction()
   // its modules, guard and fallback handler, read again with the rest
   const settings = useSafeSettings(props.chain, props.safe, k)
@@ -218,12 +211,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
 
   useEffect(() => {
     let live = true
-    Promise.all([rangeSetting(app.env.db), rangeStyleSetting(app.env.db)]).then(
-      ([r, look]) => {
-        if (!live) return
-        setRangeStyle(look)
-        setRange(r)
-      },
+    rangeSetting(app.env.db).then(
+      (r) => live && setRange(r),
       () => live && setRange(RANGES[0]),
     )
     return () => {
@@ -485,7 +474,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           </p>
         ) : (
           range &&
-          (change !== null || ranged) && <ChangeLine change={change} range={range} choose={ranged ? chooseRange : undefined} look={rangeStyle} />
+          (change !== null || ranged) && <ChangeLine change={change} range={range} choose={ranged ? chooseRange : undefined} />
         )}
       </section>
       <Horizon points={ridge} range={range} />
@@ -707,11 +696,10 @@ export function Horizon(props: { points: { x: number; y: number }[] | null; rang
 }
 
 /** The line under the balance in dollars (design/components.css, 30 and 46): the balance's change
- * over `range`, no tip, and with `choose` the range to choose there, in `look` A (the switch after
- * the change), B (the range in the change's words, a button with a menu) or C (the range in the
- * change's words, underlined, a button that steps to the next); without `choose`, the range's
- * words after the change. `change` null: the range alone. */
-export function ChangeLine(props: { change: number | null; range: Range; choose?: (r: Range) => void; look: RangeStyle }) {
+ * over `range`, no tip, and with `choose` the range to choose there, in the change's words,
+ * underlined, a button that steps to the next (RangeCycle); without `choose`, the range's words
+ * after the change. `change` null: the range alone. */
+export function ChangeLine(props: { change: number | null; range: Range; choose?: (r: Range) => void }) {
   const { change, range, choose } = props
   const figure = change !== null && <Change pct={change} testid="balance-change" after={choose ? undefined : TEXTS.changeAfter(range)} />
   if (!choose)
@@ -720,23 +708,8 @@ export function ChangeLine(props: { change: number | null; range: Range; choose?
         {figure}
       </p>
     )
-  if (props.look === 'a')
-    return (
-      <div class="poster__sub poster__sub--range" data-range={range} data-look="a">
-        {figure}
-        <RangeSwitch value={range} choose={choose} />
-      </div>
-    )
-  if (props.look === 'b')
-    return (
-      <div class="poster__sub" data-range={range} data-look="b">
-        {figure}
-        {figure && <span aria-hidden="true"> · </span>}
-        <RangePick value={range} choose={choose} />
-      </div>
-    )
   return (
-    <div class="poster__sub" data-range={range} data-look="c">
+    <div class="poster__sub" data-range={range}>
       {figure}
       {figure && <span aria-hidden="true"> · </span>}
       <RangeCycle value={range} change={change} choose={choose} />
@@ -744,7 +717,7 @@ export function ChangeLine(props: { change: number | null; range: Range; choose?
   )
 }
 
-/** C, the range in the change's words that steps on (design/components.css, 46): its words
+/** The range in the change's words that steps on (design/components.css, 46): its words
  * underlined, a button whose name says the span it shows and what a click does; each click, Enter
  * or Space chooses the next range (lib/prices.ts, nextRange), and once it has, a polite live
  * region says the range and its `change`. Home's change line and a token's price line (47). */
@@ -769,136 +742,6 @@ export function RangeCycle(props: { value: Range; change: number | null; choose:
         {stepped ? TEXTS.rangeNow(props.value, props.change) : ''}
       </span>
     </>
-  )
-}
-
-/** A, the range switch after the change (design/components.css, 46): 24h, 1W or 1M, a radio group,
- * so Tab reaches the chosen one and the arrow keys move and choose; each range's words with what
- * it spans for a screen reader. */
-export function RangeSwitch(props: { value: Range; choose: (r: Range) => void }) {
-  return (
-    <fieldset class="range-switch" data-testid="range-switch" data-range={props.value}>
-      <legend class="sr-only">{TEXTS.rangeLegend}</legend>
-      {RANGES.map((r) => (
-        <label key={r} class="range-switch__option">
-          <input type="radio" name="home-range" value={r} checked={props.value === r} onChange={() => props.choose(r)} data-testid={`range-${r}`} />
-          <span class="range-switch__face">
-            {RANGE_WORDS[r]}
-            <span class="sr-only">{TEXTS.rangeSpoken[r]}</span>
-          </span>
-        </label>
-      ))}
-    </fieldset>
-  )
-}
-
-/** B, the range in the change's words (design/components.css, 46): a quiet button with its menu. */
-function RangePick(props: { value: Range; choose: (r: Range) => void }) {
-  const [open, setOpen] = useState(false)
-  return <RangeMenu value={props.value} choose={props.choose} open={open} onOpen={setOpen} />
-}
-
-/** What a key does in B's menu of `n` ranges, focus on the `at`th (-1: none), as in every menu
- * (ui.tsx, Menu): the range to focus, round the ends; or close it, focus back on the button
- * (Escape) or going on (Tab); null for any other key. */
-export function rangeMenuKey(key: string, at: number, n: number): { to: number } | { close: 'back' | 'on' } | null {
-  if (key === 'ArrowDown') return { to: (at + 1) % n }
-  if (key === 'ArrowUp') return { to: at <= 0 ? n - 1 : at - 1 }
-  if (key === 'Home') return { to: 0 }
-  if (key === 'End') return { to: n - 1 }
-  if (key === 'Escape') return { close: 'back' }
-  if (key === 'Tab') return { close: 'on' }
-  return null
-}
-
-/** B's button and, while `open`, its menu: the button's words the range's, its name for a screen
- * reader saying what it spans and what it does; the menu's three are radio items, the chosen one
- * checked. Open, focus is on the chosen one (rangeMenuKey for the keys); a choice, Escape, Tab or a
- * tap outside close it, focus back on the button but for Tab and a tap. */
-export function RangeMenu(props: { value: Range; choose: (r: Range) => void; open: boolean; onOpen: (open: boolean) => void }) {
-  const id = useId()
-  const button = useRef<HTMLButtonElement>(null)
-  const box = useRef<HTMLDivElement>(null)
-  const items = () => [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
-  useEffect(() => {
-    if (!props.open) return
-    items()[RANGES.indexOf(props.value)]?.focus()
-    const away = (e: PointerEvent) => {
-      const t = e.target as Node | null
-      if (t && !button.current?.contains(t) && !box.current?.contains(t)) props.onOpen(false)
-    }
-    document.addEventListener('pointerdown', away)
-    return () => document.removeEventListener('pointerdown', away)
-  }, [props.open])
-  const close = (back: boolean) => {
-    props.onOpen(false)
-    if (back) button.current?.focus()
-  }
-  const keys = (e: KeyboardEvent) => {
-    const all = items()
-    const k = rangeMenuKey(e.key, all.indexOf(document.activeElement as HTMLElement), all.length)
-    if (!k) return
-    if ('to' in k) {
-      e.preventDefault()
-      all[k.to]?.focus()
-    } else if (k.close === 'back') {
-      e.preventDefault()
-      e.stopPropagation()
-      close(true)
-    } else close(false)
-  }
-  return (
-    <span class="menu-anchor range-pick">
-      <button
-        ref={button}
-        type="button"
-        class="range-pick__button"
-        aria-haspopup="menu"
-        aria-expanded={props.open}
-        aria-controls={props.open ? id : undefined}
-        data-testid="range-pick"
-        data-range={props.value}
-        onClick={() => props.onOpen(!props.open)}
-        onKeyDown={(e) => {
-          if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !props.open) {
-            e.preventDefault()
-            props.onOpen(true)
-          }
-        }}
-      >
-        {RANGE_WORDS[props.value]}
-        <span class="sr-only">
-          {TEXTS.rangeSpoken[props.value]}
-          {TEXTS.rangePick}
-        </span>
-        <Chevron class="range-pick__chevron" />
-      </button>
-      {props.open && (
-        <div ref={box} class="menu menu--range" data-testid="range-menu" onKeyDown={keys}>
-          <ul class="menu__list" role="menu" id={id} aria-label={TEXTS.rangeLegend}>
-            {RANGES.map((r) => (
-              <li role="none" key={r}>
-                <button
-                  type="button"
-                  class="menu__item"
-                  role="menuitemradio"
-                  aria-checked={r === props.value}
-                  tabIndex={-1}
-                  data-testid={`range-${r}`}
-                  onClick={() => {
-                    close(true)
-                    props.choose(r)
-                  }}
-                >
-                  {RANGE_WORDS[r]}
-                  <span class="sr-only">{TEXTS.rangeSpoken[r]}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </span>
   )
 }
 

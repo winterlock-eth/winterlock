@@ -102,7 +102,6 @@ describe('a priced token: USDC on Ethereum', () => {
     expect(one(head, 'token-amount').props.title).toBe('320 USDC')
     expect(shown(one(head, 'token-usd'))).toBe('$319.97')
     const price = one(head, 'token-price')
-    expect(price.props['data-look']).toBe('c')
     // a stablecoin's 24 hours: +0.00%, as on Home's rows
     expect(shown(price)).toBe('$1.00 per USDC · +0.00% · 24h')
     expect(text(one(price, 'range-cycle'))).toBe('24h, change over 24 hours; show 7 days')

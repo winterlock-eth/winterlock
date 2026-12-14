@@ -117,7 +117,7 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
 
 /** The page (design/components.css, 47), top to bottom: the bar, back to the account's home; the
  * head, the token's mark, the amount held as the poster and its value, then the price of one with
- * the token's change over `range` and C's control to step the range on (`choose`); the price over
+ * the token's change over `range` and the range's control to step it on (`choose`); the price over
  * the range as the horizon in the blue hour, where the chain prices the token, and when the price
  * was set; Send, the token chosen, and Receive; the network and the contract; See in Activity. A
  * token without a price: its amount and a line that says so, no chart. `label` null while it is
@@ -173,7 +173,7 @@ export function TokenView(props: {
             </p>
           )}
           {price !== null && range && symbol && (
-            <div class="poster__sub" data-look="c" data-range={range} data-testid="token-price" data-usd={String(price)}>
+            <div class="poster__sub" data-range={range} data-testid="token-price" data-usd={String(price)}>
               {TEXTS.price(usdText(price), symbol)}
               {change !== null && (
                 <>

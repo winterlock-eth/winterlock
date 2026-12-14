@@ -24,7 +24,6 @@
 //   prices:history   the last DAYS days' prices, for HISTORY_HOURS (a new day asks again)
 //   prices:hours     the last HOURS hours' prices, for HOURLY_MINUTES (a new hour asks again)
 //   home:range       the range Home shows (RANGE_KEY), kept until it is changed
-//   home:rangeStyle  how Home offers the range, 'a', 'b' or 'c' (RANGE_STYLE_KEY), which the play page seeds
 
 import { type Address, formatUnits } from 'viem'
 import { putSetting, setting } from './db'
@@ -375,20 +374,7 @@ export async function rangeSetting(db: IDBDatabase): Promise<Range> {
 
 export const putRange = (db: IDBDatabase, r: Range) => putSetting(db, RANGE_KEY, r)
 
-/** How Home offers the range while its three looks are compared (design/components.css, 46): 'a',
- * the switch's three choices after the change; 'b', the range in the change's words, a button that
- * opens a menu of the three; 'c', the range in the change's words, underlined, a button that steps
- * to the next. Nothing in the app sets it; the play page seeds it. */
-export type RangeStyle = 'a' | 'b' | 'c'
-export const RANGE_STYLE_KEY = 'home:rangeStyle'
-
-/** The look this browser offers the range in: 'a' or 'b' where it is kept, else 'c'. */
-export async function rangeStyleSetting(db: IDBDatabase): Promise<RangeStyle> {
-  const v = await setting<unknown>(db, RANGE_STYLE_KEY)
-  return v === 'a' || v === 'b' ? v : 'c'
-}
-
-/** The range after `r`, as C steps through them: 24h, 1W, 1M, then 24h again. */
+/** The range after `r`, as the range's button steps through them: 24h, 1W, 1M, then 24h again. */
 export const nextRange = (r: Range): Range => RANGES[(RANGES.indexOf(r) + 1) % RANGES.length]
 
 /** The balance's change over `range`, in %: over 24 hours from each token's 24-hour change

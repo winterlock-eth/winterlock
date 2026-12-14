@@ -1,7 +1,7 @@
 // Home's prices (lib/prices.ts): the same fixed list asked by every member, kept for a while, nothing
 // asked while the service is off or on a test network; the total and what it leaves out, the
 // 24-hour changes in words, and the ridge's series from the history, 24h's from the hourly prices;
-// the range Home shows them over (#178: 24h, 1W, 1M), its setting and the look it is offered in; a
+// the range Home shows them over (#178: 24h, 1W, 1M) and its setting; a
 // review's fee in dollars.
 
 import { type Address, getAddress, parseEther, parseUnits } from 'viem'
@@ -24,7 +24,6 @@ import {
   RANGES,
   RANGE_DAYS,
   RANGE_KEY,
-  RANGE_STYLE_KEY,
   TOP,
   balanceChangeOf,
   changeOverDays,
@@ -49,7 +48,6 @@ import {
   rangeChangeOf,
   rangeRidgeOf,
   rangeSetting,
-  rangeStyleSetting,
   ridgeOf,
   ridgeShape,
   totalOf,
@@ -421,19 +419,7 @@ describe('the range Home shows (#178)', () => {
     expect(net.asked).toEqual([])
   })
 
-  it('offers the range in look C unless the setting the play page seeds says A or B', async () => {
-    const { db } = await freshDb()
-    expect(RANGE_STYLE_KEY).toBe('home:rangeStyle')
-    expect(await rangeStyleSetting(db)).toBe('c')
-    await putSetting(db, RANGE_STYLE_KEY, 'a')
-    expect(await rangeStyleSetting(db)).toBe('a')
-    await putSetting(db, RANGE_STYLE_KEY, 'b')
-    expect(await rangeStyleSetting(db)).toBe('b')
-    await putSetting(db, RANGE_STYLE_KEY, 'd')
-    expect(await rangeStyleSetting(db)).toBe('c')
-  })
-
-  it('C steps through the ranges in order, round from 1M to 24h', () => {
+  it('the range’s button steps through the ranges in order, round from 1M to 24h', () => {
     expect(RANGES.map(nextRange)).toEqual(['1w', '1m', '24h'])
     let r: Range = RANGES[0]
     const seen = []
