@@ -6056,9 +6056,10 @@ select.input:focus {
 /* =============================================================================================
    36. Lock (extension, 13 Dec, A · Night summit): the locked screen, for each of its reasons. A
    title, why it locked in one short line, one field, one primary Unlock and "Forgot your
-   password?" as a link, over the turning # mark (V-42) at poster size rising from the panel's foot.
-   Nothing else: no screen bar (the screen shows nothing of the owner, so the title stands in the
-   body), no switcher.
+   password?" as a link, with Feedback beside it, over the turning # mark (V-42) at poster size
+   rising from the panel's foot. Nothing else: no screen bar (the screen shows nothing of the
+   owner, so the title stands in the body), no switcher; Feedback, which a screen bar holds in its
+   menu (44), stands in the body as the extension's own button, its icon and its word.
    The screen (.lock, on the extension's .screen, which is at least as tall as the panel) crops the
    mark: its box, --mark-lock (400 px), is wider than the side panel and centred, with
    --mark-lock-below (120 px) of it under the foot, so the mark rises from the foot and is cropped
@@ -6073,8 +6074,19 @@ select.input:focus {
    --action-disc, 56 px, its "#" for each hidden character (base.css, the mask font) at
    --text-h2-floor, 24 px, so the characters are the picture as they are typed. Unlock is the view's
    one primary button, as tall, across the column. "Forgot your password?" is the disclosure's link
-   variant (18), centred and muted, its way out folded under it. The mark is decoration
-   (aria-hidden, kit.js); with reduced motion it is one still frame (turn.js).
+   variant (18), muted, its way out folded under it; it and Feedback, the ways out, share one row
+   under Unlock, centred (.lock__ways); open, the fold takes the row's width, its summary centred
+   over its body, and Feedback goes under it. The mark is decoration (aria-hidden, kit.js); with
+   reduced motion it is one still frame (turn.js).
+   It fits 360 × 600 px without scrolling (14 Dec, winterlock#140): 36 px over the title, the title
+   34.6, the reason 19.6 a line, the form's 20 px margin, the label 19.6 over the field's 56,
+   Unlock 56, the ways out 44, the body's 8 px gaps, the label's 4 and the form's 12, and the 230
+   px kept clear of the mark: 556 px with a one-line reason, 575 with two ("It locked when the
+   browser restarted or Winterlock was updated."). The ways out share a row for that: one under the
+   other they took 52 px more, 608 and 627. In Chrome's 320 px side panel the title takes two lines
+   (296 px in a column of 288), so under 21rem the body starts --space-6 from the top: 578 px with
+   a one-line reason, 598 with two. A site's request that waits, or the fold open, makes the screen
+   longer, as above.
    Contrast on night (#141929): the title --ink-on-dark, 15.3:1, and what is typed, 13.9:1 on the
    field; the reason, the label and the link --ink-muted-night, 6.2:1; the field's edge
    --rule-field, 4.7:1 on night and 4.3:1 on the field; Unlock --state-amber, 8.3:1, its words
@@ -6089,10 +6101,13 @@ select.input:focus {
          <label class="lock__field">Your password <input class="input lock__input" type="password" autocomplete="current-password"></label>
          <button class="btn btn--primary lock__unlock" type="submit">Unlock</button>
        </form>
-       <details class="disclosure disclosure--link lock__forgot">
-         <summary class="disclosure__summary"><span class="disclosure__link">Forgot your password?</span></summary>
-         <div class="disclosure__body">…</div>
-       </details>
+       <div class="lock__ways">
+         <details class="disclosure disclosure--link lock__forgot">
+           <summary class="disclosure__summary"><span class="disclosure__link">Forgot your password?</span></summary>
+           <div class="disclosure__body">…</div>
+         </details>
+         <button type="button" class="feedback" aria-haspopup="dialog">…Feedback</button>
+       </div>
      </div>
      <div class="hero-mark lock__mark" data-v="V-42"></div>
    </main>
@@ -6157,6 +6172,18 @@ select.input:focus {
   font-size: var(--text-body);
 }
 
+.lock__ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.lock__ways > .lock__forgot[open] {
+  flex-basis: 100%;
+}
+
 .lock__forgot > .disclosure__summary {
   margin-inline: auto;
   color: var(--text-muted);
@@ -6173,6 +6200,13 @@ select.input:focus {
   width: var(--mark-lock);
   transform: translateX(-50%);
   pointer-events: none;
+}
+
+/* Where the title takes two lines (296 px; the column is 288 in Chrome's 320 px side panel). */
+@container (width < 21rem) {
+  .lock__body {
+    padding-top: var(--space-6);
+  }
 }
 
 /* =============================================================================================
