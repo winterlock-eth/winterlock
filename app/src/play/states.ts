@@ -169,15 +169,20 @@ async function wallet(db: IDBDatabase, w: World) {
   await safes(db, WALLET)
 }
 
-/** Home priced as on mainnet (world.ts, pricedAsMainnet): the member's own Winterlock Wallet alone
- * in the list, chosen, not created yet; it holds what the sample data gives it (0.3 ETH, 120 USDC
- * and 0.05 WETH), or nothing (`empty`). */
-const pricedWallet = (empty: boolean) => async (db: IDBDatabase, w: World) => {
+/** The member's own Winterlock Wallet alone in the list, chosen, not created yet. */
+async function walletAlone(db: IDBDatabase, w: World) {
   await password(db)
   await settings(db, w)
   await paired(db)
   await addSafe(db, CHAIN, WALLET, true)
   await chooseSafe(db, CHAIN, WALLET)
+}
+
+/** Home priced as on mainnet (world.ts, pricedAsMainnet): the member's own Winterlock Wallet alone
+ * in the list, chosen, not created yet; it holds what the sample data gives it (0.3 ETH, 120 USDC
+ * and 0.05 WETH), or nothing (`empty`). */
+const pricedWallet = (empty: boolean) => async (db: IDBDatabase, w: World) => {
+  await walletAlone(db, w)
   pricedAsMainnet()
   if (empty) holds(w, WALLET, { eth: 0n, usdc: 0n, weth: 0n })
 }
@@ -445,6 +450,7 @@ export const STATES: State[] = [
   },
   { id: 'settings', label: 'Settings, unlocked: networks, the relayer, outside services, this browser’s storage last; the version is in the bar’s menu', route: '/settings', seed: home },
   { id: 'site-connect', label: 'A site asks to connect', route: '/', seed: home, then: ask(SITE, 'eth_requestAccounts') },
+  { id: 'site-connect-wallet', label: 'A site asks to connect: your wallet alone, nothing to choose', route: '/', seed: walletAlone, then: ask(SITE, 'eth_requestAccounts') },
   { id: 'phishing', label: 'Phishing warning: a listed site', route: '/', seed: home, then: ask(LISTED, 'eth_requestAccounts') },
   {
     id: 'check',

@@ -42,7 +42,7 @@ import { suppliesIn } from '../lib/approvals'
 import { refuseTakeover } from '../lib/takeover'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { accountName, theSafe } from '../lib/wallet-view'
-import { Chevron, ErrorLine, Explorer, Panel, PicAddr, Progress, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
+import { AddrPic, Chevron, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
 import { ApprovalEdit, ApprovalWarnings, PermitFacts, notApproval, usePermitReads } from './approvals'
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, withoutEstimate } from '../lib/balance-changes'
@@ -362,6 +362,21 @@ interface Choice {
   name?: string
 }
 
+/** A Safe to connect to, in one row (design/components.css, .addr-pic-named): its 16 px picture,
+ * its name and its short address, the address under the name where the two don't fit. The name
+ * and the short address are what a screen reader hears as the radio's name. */
+function choiceWords(c: Choice) {
+  return (
+    <>
+      <AddrPic address={c.safe} size={16} />
+      <span class="addr-pic-named__words">
+        <strong class="addr-pic-named__name">{c.wallet ? TEXTS.yourWallet : accountName(false, c.name)}</strong>{' '}
+        <ShortAddr value={c.safe} />
+      </span>
+    </>
+  )
+}
+
 function ConnectAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
   const chain = connectionChain(props.a)
   const app = useApp()
@@ -413,24 +428,19 @@ function ConnectAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
       ) : (
         <div data-testid="dapp-safes" data-count={list.length}>
           {list.length === 1 ? (
-            // one choice: nothing to choose (#79)
-            <p data-testid="dapp-safe" data-value={list[0].safe} data-picked={pick === list[0].safe ? 'yes' : undefined}>
-              <strong>{list[0].wallet ? TEXTS.yourWallet : accountName(false, list[0].name)}</strong> <PicAddr value={list[0].safe} />
+            // one choice: nothing to choose (#79), the account as a choice shows it, with no radio
+            <p class="addr-pic-named" data-testid="dapp-safe" data-value={list[0].safe} data-picked={pick === list[0].safe ? 'yes' : undefined}>
+              {choiceWords(list[0])}
             </p>
           ) : (
             // radio choices, as an action follows the choice (design/components.css, 4): each a whole
-            // row, the account's name over its picture and short address
+            // row, the radio, then the account's picture, its name and its short address
             <fieldset class="choice-group">
               <legend class="sr-only">Connect it to</legend>
               {list.map((s) => (
-                <label key={s.safe} class="choice">
+                <label key={s.safe} class="choice choice--account">
                   <input type="radio" name="dapp-safe" data-testid="dapp-safe" data-value={s.safe} data-picked={pick === s.safe ? 'yes' : undefined} checked={pick === s.safe} onChange={() => setPick(s.safe)} />
-                  <span>
-                    {s.wallet ? TEXTS.yourWallet : accountName(false, s.name)}
-                    <small>
-                      <PicAddr value={s.safe} />
-                    </small>
-                  </span>
+                  <span class="addr-pic-named">{choiceWords(s)}</span>
                 </label>
               ))}
             </fieldset>

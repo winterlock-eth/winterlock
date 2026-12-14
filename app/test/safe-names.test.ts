@@ -222,7 +222,7 @@ describe('a site’s prompts', () => {
     const [ask] = find(screen, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'ConnectAsk')
     anew(true)
     const panel = await draw(ask.type as (p: unknown) => unknown, ask.props)
-    const choices = find(panel, (n) => n.props.class === 'choice').map((c) => ({ safe: find(c, (n) => n.props['data-testid'] === 'dapp-safe')[0].props['data-value'], name: text(find(c, (n) => n.type === 'span')[0]).trim() }))
+    const choices = find(panel, (n) => n.props.class === 'choice choice--account').map((c) => ({ safe: find(c, (n) => n.props['data-testid'] === 'dapp-safe')[0].props['data-value'], name: text(find(c, (n) => n.props.class === 'addr-pic-named__name')[0]) }))
     expect(choices).toEqual([
       { safe: soloSafe(owner), name: 'Your wallet' },
       { safe: getAddress(safe), name: 'Treasury' },
