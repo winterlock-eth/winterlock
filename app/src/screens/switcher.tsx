@@ -55,12 +55,11 @@ export function Who(props: { lines: Lines; address: Address; title: string; addr
   )
 }
 
-/** The names the member gave their Safes here (Rename), kept current: a rename shows at once on the
- * screens already open (#145). Gives a Safe's name by chain and address, or undefined: none given,
- * or the list not read yet. */
-export function useSafeNames(): (chain: number, safe: string) => string | undefined {
+/** The member's list of Safes, kept current: a rename shows at once on the screens already open
+ * (#145). null until it is read. */
+export function useJoinedSafes(): JoinedSafe[] | null {
   const app = useApp()
-  const [list, setList] = useState<JoinedSafe[]>([])
+  const [list, setList] = useState<JoinedSafe[] | null>(null)
   useEffect(() => {
     let live = true
     const read = () => joinedSafes(app.env.db).then((l) => live && setList(l), () => {})
@@ -71,7 +70,14 @@ export function useSafeNames(): (chain: number, safe: string) => string | undefi
       stop()
     }
   }, [])
-  return (chain, safe) => list.find((s) => s.chain === chain && s.safe.toLowerCase() === safe.toLowerCase())?.name
+  return list
+}
+
+/** The names the member gave their Safes here (Rename), kept current (useJoinedSafes). Gives a
+ * Safe's name by chain and address, or undefined: none given, or the list not read yet. */
+export function useSafeNames(): (chain: number, safe: string) => string | undefined {
+  const list = useJoinedSafes()
+  return (chain, safe) => list?.find((s) => s.chain === chain && s.safe.toLowerCase() === safe.toLowerCase())?.name
 }
 
 export function SafeSwitch() {

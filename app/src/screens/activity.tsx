@@ -1,16 +1,22 @@
 // Activity: a Safe's past transactions and the transfers in and out of it, newest first and by day,
 // a page at a time, from Safe's Transaction Service (lib/activity.ts) while it is on in Settings.
 // Each row opens the transaction on the chain's explorer in a new tab (design/components.css,
-// "Activity"). Home's "Activity" row leads here.
+// "Activity"). Home's "Activity" row leads here. The other party shows by name where the member's
+// own records or ENS name it (lib/activity.ts, partyName), over its short address.
 
-import { useEffect, useState } from 'preact/hooks'
-import { type Address, isAddressEqual } from 'viem'
+import { useEffect, useMemo, useState } from 'preact/hooks'
+import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
-import { type ActivityEntry, type ActivityPage, byDay, readActivity } from '../lib/activity'
+import { type ActivityAmount, type ActivityEntry, type ActivityPage, type PartyName, byDay, partyEnsNames, partyName, readActivity } from '../lib/activity'
 import { exactUnits } from '../lib/amounts'
+import { ctxFor } from '../lib/chain'
 import { chainById } from '../lib/chains'
+import { ENS_RESOLVER } from '../lib/ens'
+import { addressBook } from '../lib/recipients'
 import { SAFE_SERVICE_ID } from '../lib/services'
-import { AddrPic, Amount, Glyph, HashCue, Screen, ShortAddr, icon } from '../ui'
+import { soloSafe } from '../lib/solo'
+import { AddrPic, Amount, Glyph, HashCue, PicAddr, Screen, ShortAddr, icon } from '../ui'
+import { useJoinedSafes } from './switcher'
 
 /** The sentences of this screen, in one place for the wording read. */
 export const TEXTS = {
@@ -36,6 +42,9 @@ export const TEXTS = {
   failed: 'Failed',
   /** a token's amount, on hover: the exact amount and the token behind its symbol */
   tokenTitle: (exact: string, symbol: string, token: string) => `${exact} ${symbol}, the token at ${token}`,
+  /** where the name over the other party comes from, on hover: the address book, or ENS */
+  bookName: (name: string) => `${name}, from your address book`,
+  ensName: (name: string) => `${name}: its ENS name, chosen by whoever controls the address`,
 }
 
 /** A row's title: what happened. */
@@ -91,6 +100,7 @@ export function ActivityScreen(props: { chain: number; safe: Address }) {
     read(0)
   }, [])
 
+  const nameOf = usePartyNames(props.chain, list?.entries ?? [])
   const home = `/safe/${props.chain}/${props.safe}`
   return (
     <Screen title={TEXTS.title} back={home} testid="activity">
@@ -119,7 +129,7 @@ export function ActivityScreen(props: { chain: number; safe: Address }) {
               <ul class="activity__rows">
                 {d.entries.map((e) => (
                   <li key={e.id}>
-                    <Row e={e} you={app.adminDevice?.owner} />
+                    <Row e={e} you={app.adminDevice?.owner} name={e.party && nameOf(e.party)} />
                   </li>
                 ))}
               </ul>
@@ -182,16 +192,58 @@ function Stopped(props: { stop: Stop; chain: string; again: () => void }) {
   )
 }
 
-/** One entry: its direction mark, what happened (led by the other party's picture) over the other
- * party (where it is the member's own Winterlock signer `you`, the # after it) and the time, and
- * its amount; a link to the transaction on the explorer, where the chain names one. The picture
- * leads the title's line, which has room for it: beside the address, the time would wrap. */
-function Row(props: { e: ActivityEntry; you?: string }) {
+/** The names over the other parties of `entries` (lib/activity.ts, partyName): the member's own
+ * accounts on `chain` (their list of Safes, and their own Winterlock Wallet), their address book,
+ * read once, and the ENS names of the parties neither names, each address read once (partyEnsNames). */
+function usePartyNames(chain: number, entries: ActivityEntry[]): (party: Address) => PartyName | null {
+  const app = useApp()
+  const owner = app.adminDevice?.owner
+  const safes = useJoinedSafes()
+  const [book, setBook] = useState<Map<string, string> | null>(null)
+  const [ens, setEns] = useState<Map<string, string | null>>(new Map())
+  useEffect(() => {
+    addressBook(app.env.db).then(
+      (b) => setBook(new Map(b.map((x) => [x.address.toLowerCase(), x.name]))),
+      () => setBook(new Map()),
+    )
+  }, [])
+  const accounts = useMemo(() => {
+    const own = (safes ?? []).filter((s) => s.chain === chain)
+    const wallet = owner ? soloSafe(getAddress(owner)) : null
+    return wallet && !own.some((s) => isAddressEqual(s.safe, wallet)) ? [...own, { safe: wallet, solo: true }] : own
+  }, [safes, chain, owner])
+  const parties = [...new Set(entries.flatMap((e) => (e.party ? [e.party] : [])))]
+  const key = parties.join()
+  useEffect(() => {
+    if (!book || !safes || !parties.length || !ENS_RESOLVER[chain]) return
+    let live = true
+    ctxFor(app.env.db, chain)
+      .then((ctx) => partyEnsNames(ctx, parties, accounts, book))
+      .then(
+        (got) => live && setEns((had) => new Map([...had, ...got])),
+        () => {},
+      )
+    return () => {
+      live = false
+    }
+  }, [key, book, accounts])
+  return (party) => partyName(party, accounts, book ?? new Map(), ens)
+}
+
+/** One entry: its direction mark, what happened over the other party and the time, and on the
+ * right what moved; a link to the transaction on the explorer, where the chain names one. The other
+ * party: its 16 px picture with its short address (where it is the member's own Winterlock signer
+ * `you`, the # after it), the three kept on one line; where it has a name (`name`), the picture
+ * beside the name, which stands over the short address. What moved: the amount its call makes or
+ * the transfer's, then in the Safe's own transaction what else moved in and out of it. */
+function Row(props: { e: ActivityEntry; you?: string; name?: PartyName | null }) {
   const e = props.e
   const a = e.amount
+  const n = props.name
   const out = e.kind === 'sent' || e.kind === 'call'
-  const title = a?.token ? TEXTS.tokenTitle(exactUnits(a.value, a.decimals), a.symbol, a.token) : undefined
+  const hash = !!props.you && !!e.party && isAddressEqual(e.party, props.you as Address)
   const when = new Date(e.at)
+  const time = <time dateTime={when.toISOString()}>{when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
   const inner = (
     <>
       <span class="activity-row__mark" aria-hidden="true">
@@ -200,28 +252,39 @@ function Row(props: { e: ActivityEntry; you?: string }) {
         </svg>
       </span>
       <span class="activity-row__main">
-        <span class="activity-row__title">
-          {e.party && <AddrPic address={e.party} size={16} />}
-          {titleOf(e)}
-        </span>
-        <span class="activity-row__meta">
-          {e.party && (
-            <>
-              <ShortAddr value={e.party} />
-              {!!props.you && isAddressEqual(e.party, props.you as Address) && <HashCue />}
-              {' · '}
-            </>
-          )}
-          <time dateTime={when.toISOString()}>{when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-        </span>
-      </span>
-      <span class="activity-row__side">
-        {a && (
-          <span class={`activity-row__amount${!e.ok ? ' activity-row__amount--failed' : out ? ' activity-row__amount--out' : ''}`} data-testid="activity-amount">
-            {e.ok && out ? '−' : ''}
-            <Amount value={a.value} decimals={a.decimals} unit={a.symbol} round={out ? 'up' : 'down'} title={title} />
+        <span class="activity-row__title">{titleOf(e)}</span>
+        {e.party && n ? (
+          <span class="activity-row__meta activity-row__party">
+            <AddrPic address={e.party} size={16} />
+            <span class="named" data-testid="activity-party" data-address={e.party}>
+              <span>
+                <span class="named__name" data-testid="activity-name" data-from={n.from} title={n.from === 'book' ? TEXTS.bookName(n.name) : n.from === 'ens' ? TEXTS.ensName(n.name) : undefined}>
+                  {n.name}
+                </span>
+                {' · '}
+                {time}
+              </span>
+              <span class="named__addr">
+                <ShortAddr value={e.party} />
+                {hash && <HashCue />}
+              </span>
+            </span>
+          </span>
+        ) : (
+          <span class="activity-row__meta">
+            {e.party && (
+              <>
+                <PicAddr value={e.party} hash={hash} />
+                {' · '}
+              </>
+            )}
+            {time}
           </span>
         )}
+      </span>
+      <span class="activity-row__side">
+        {a && <Moved a={a} out={out} ok={e.ok} />}
+        {e.moved?.map((m) => <Moved key={`${m.way} ${m.token ?? 'ETH'}`} a={m} out={m.way === 'out'} ok={e.ok} />)}
         {!e.ok && (
           <span class="state-mark state-mark--danger" data-testid="activity-failed">
             <Glyph id="state-no" />
@@ -238,5 +301,19 @@ function Row(props: { e: ActivityEntry; you?: string }) {
     </a>
   ) : (
     <div {...attrs}>{inner}</div>
+  )
+}
+
+/** An amount on a row's right: one that came in in the text colour as it is, one that left muted
+ * after a minus, one of a failed transaction muted without it, as nothing moved; exact in its
+ * title, a token's with its contract. */
+function Moved(props: { a: ActivityAmount; out: boolean; ok: boolean }) {
+  const { a, out, ok } = props
+  const title = a.token ? TEXTS.tokenTitle(exactUnits(a.value, a.decimals), a.symbol, a.token) : undefined
+  return (
+    <span class={`activity-row__amount${!ok ? ' activity-row__amount--failed' : out ? ' activity-row__amount--out' : ''}`} data-testid="activity-amount" data-way={out ? 'out' : 'in'}>
+      {ok && out ? '−' : ''}
+      <Amount value={a.value} decimals={a.decimals} unit={a.symbol} round={out ? 'up' : 'down'} title={title} />
+    </span>
   )
 }

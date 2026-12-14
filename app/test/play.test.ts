@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { bytesToHex, hexToBytes, parseEther, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { joinState, joinedSafes } from '../src/lib/admin-join'
-import { readActivity } from '../src/lib/activity'
+import { partyEnsNames, partyName, readActivity } from '../src/lib/activity'
 import { readOwner } from '../src/lib/admin-chain'
 import { adminSafeView, quoteCall } from '../src/lib/admin-flows'
 import { ctxFor } from '../src/lib/chain'
@@ -21,10 +21,11 @@ import { getAdminDevice, openDb, setting } from '../src/lib/db'
 import { collect, queue } from '../src/lib/flows'
 import { checkSafeSigners } from '../src/lib/safe-check'
 import { wordCheck } from '../src/lib/word-check'
+import { addressBook } from '../src/lib/recipients'
 import { sortedHosts } from '../src/lib/warnlist-bundled'
 import { standInOps } from '../src/play/core'
 import { PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, EXCHANGE, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, DAVE, EXCHANGE, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
 import { type Asset, balanceChangeOf, changeText, emptyRows, pricedTokens, quotesFor, ridgeOf, totalOf } from '../src/lib/prices'
 import { slotStatus } from '../src/screens/admin'
 import { checkWords } from '../src/screens/safe-check'
@@ -156,18 +157,49 @@ describe('play states', () => {
     }
   })
 
-  it('activity: the team Safe’s history at Safe’s service, newest first: 0.5 ETH in, a site’s call that failed, 200 USDC out, your signer added', async () => {
+  it('activity: the team Safe’s history at Safe’s service, newest first, its parties by name: 0.5 ETH from Carol, 0.2 ETH from the Winterlock Wallet, a site’s call that failed, 1,500 FROST from dave.eth, 200 USDC to Bob, your signer added', async () => {
     const { db } = await seeded('activity')
     expect(STATES.find((s) => s.id === 'activity')!.route).toBe(`/safe/${CHAIN}/${SAFE}/activity`)
     const p = await readActivity(db, CHAIN, SAFE)
     if (p.status !== 'ok') throw new Error(p.status)
     expect(p.entries.map((e) => [e.kind, e.party, e.amount ? `${e.amount.value} ${e.amount.symbol}` : null, e.ok])).toEqual([
       ['received', CAROL, `${parseEther('0.5')} ETH`, true],
+      ['received', WALLET, `${parseEther('0.2')} ETH`, true],
       ['call', SITE_CONTRACT, `${parseEther('0.02')} ETH`, false],
+      // the service gives no details of FROST: its symbol and decimals are the chain's
+      ['received', DAVE, `${parseEther('1500')} FROST`, true],
       ['sent', BOB, '200000000 USDC', true],
       ['signers', OWNER, null, true],
     ])
     expect(p.next).toBeNull()
+    // the names over them, as the screen reads them (screens/activity.tsx)
+    const accounts = (await joinedSafes(db)).filter((s) => s.chain === CHAIN)
+    const book = new Map((await addressBook(db)).map((e) => [e.address.toLowerCase(), e.name]))
+    const ens = await partyEnsNames(await ctxFor(db, CHAIN), p.entries.flatMap((e) => (e.party ? [e.party] : [])), accounts, book)
+    expect(p.entries.map((e) => e.party && partyName(e.party, accounts, book, ens))).toEqual([
+      { name: 'Carol', from: 'book' },
+      { name: 'Winterlock Wallet', from: 'account' },
+      null,
+      { name: 'dave.eth', from: 'ens' },
+      { name: 'Bob', from: 'book' },
+      null,
+    ])
+  })
+
+  it('activity-swap: a swap through the site from the Winterlock Wallet, the ETH it paid and the USDC that came back', async () => {
+    const { db, env, dev } = await seeded('activity-swap')
+    expect(STATES.find((s) => s.id === 'activity-swap')!.route).toBe(`/safe/${CHAIN}/${WALLET}/activity`)
+    expect((await adminSafeView(env, dev, CHAIN, WALLET)).state.nonce).toBe(2)
+    const p = await readActivity(db, CHAIN, WALLET)
+    if (p.status !== 'ok') throw new Error(p.status)
+    const swap = p.entries[0]
+    expect([swap.kind, swap.party, swap.amount && `${swap.amount.value} ${swap.amount.symbol}`, swap.moved?.map((m) => `${m.way} ${m.value} ${m.symbol}`)]).toEqual([
+      'call',
+      SITE_CONTRACT,
+      `${parseEther('0.05')} ETH`,
+      ['in 160120000 USDC'],
+    ])
+    expect(p.entries).toHaveLength(8)
   })
 
   it('safe-check-protected: the second team Safe, 3 of 3, read through the check: a Winterlock signer must sign, no way forward', async () => {

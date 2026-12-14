@@ -1,10 +1,11 @@
 // The play page's sample data: one owner whose admin key is on a phone, this browser's key in slot 1
 // and another browser's in slot 2, a team Safe (2 of 3) holding ETH, USDC and WETH with two transfers
 // waiting (ETH to bob.eth, USDC to carol.eth), and the member's own Winterlock Wallet, funded, not
-// created yet. Bob and Carol have ENS names and are in the address book. The team Safe's other two
-// owners are ordinary keys: the proposer has sent transactions, the third owner none, and Safe's
-// service holds no signature of either (what lib/safe-check.ts reads); `history` gives the team
-// Safe a past there for Activity. A second team Safe has the same three owners, all of whom must
+// created yet. Bob and Carol have ENS names and are in the address book; Dave has an ENS name
+// only. The team Safe's other two owners are ordinary keys: the proposer has sent transactions, the
+// third owner none, and Safe's service holds no signature of either (what lib/safe-check.ts reads);
+// `history` gives the team Safe a past there for Activity, `walletSwap` the Winterlock Wallet a
+// swap through the sample site. A second team Safe has the same three owners, all of whom must
 // sign (3 of 3), so the check finds it protected; it has no past at Safe's service. Five more Safes
 // don't list the member's signer, for the join's not-listed panel: of ordinary keys (2 of 2, 2 of
 // 3), with a teammate's Winterlock signer (2 of 3 not protected, 3 of 3 protected), and one not of
@@ -72,10 +73,12 @@ export const NOT_LISTED = {
   unofficial: address('unofficial safe'),
 }
 export const WALLET = soloSafe(OWNER)
-/** The people the sample data pays, each with an ENS name, and in the address book. */
+/** The people the sample data pays, each with an ENS name, and in the address book; Dave, who pays
+ * the team Safe, has an ENS name and isn't in the address book. */
 export const BOB = address('bob')
 export const CAROL = address('carol')
-const NAMES: Record<string, string> = { [BOB.toLowerCase()]: 'bob.eth', [CAROL.toLowerCase()]: 'carol.eth' }
+export const DAVE = address('dave')
+const NAMES: Record<string, string> = { [BOB.toLowerCase()]: 'bob.eth', [CAROL.toLowerCase()]: 'carol.eth', [DAVE.toLowerCase()]: 'dave.eth' }
 /** Sepolia's USDC (Circle's) and WETH; a USDT for the states priced as on mainnet; a token no price
  * list names. */
 export const USDC: Address = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
@@ -140,7 +143,7 @@ function token(symbol: string, name: string, decimals: number, held: Map<string,
 
 const REVERSE = parseAbi(['function reverse(bytes lookupAddress, uint256 coinType) view returns (string primary, address resolver, address reverseResolver)'])
 
-/** ENS's Universal Resolver: the primary names of Bob and Carol; any other address has none. */
+/** ENS's Universal Resolver: the primary names of Bob, Carol and Dave; any other address has none. */
 const ens: CallHandler = (data) => {
   let d
   try {
@@ -393,18 +396,26 @@ export async function book(db: IDBDatabase) {
 export const site = (db: IDBDatabase, origin = SITE) => putSetting(db, 'dappSites', [{ origin, chain: CHAIN, safe: SAFE, at: Date.now() }])
 
 /** The team Safe's history at Safe's service, for Activity: your Winterlock signer added at nonce 0
- * twelve days ago, 200 USDC to Bob at nonce 1 four days ago, a site's call with 0.02 ETH that
- * failed at nonce 2 yesterday, and 0.5 ETH from Carol today. Each at a fixed time of its day (today's
- * at 09:41, or a minute ago before then). */
+ * twelve days ago, 200 USDC to Bob at nonce 1 four days ago, 1,500 FROST from Dave three days ago (a
+ * token the service gives no details of, so its symbol and decimals come from the chain), a site's
+ * call with 0.02 ETH that failed at nonce 2 yesterday, then 0.2 ETH from the member's Winterlock
+ * Wallet and 0.5 ETH from Carol today. Each at a fixed time of its day (today's at 08:20 and 09:41,
+ * or a minute ago before then). */
 export function history(w: World, now = Date.now()) {
   const at = dayAt(now)
   const done = executed(w, SAFE, 2)
+  const when = (back: number, h: number, m: number) => new Date(at(back, h, m)).toISOString()
   w.service.token(USDC, 'USDC', 6)
   done(safeTx({ to: SAFE, data: ownerChangeData([], { kind: 'add', owner: OWNER, threshold: 2 }), nonce: 0n }), 'your signer added', at(12, 10, 2))
   done(safeTx({ to: USDC, data: encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [BOB, parseUnits('200', 6)] }), nonce: 1n }), '200 USDC to Bob', at(4, 11, 20))
-  done(safeTx({ to: SITE_CONTRACT, value: parseEther('0.02'), data: concat(['0x3593564c', word(0)]), nonce: 2n }), 'a site’s call', at(1, 16, 5), false)
-  w.service.receive(SAFE, { from: CAROL, value: parseEther('0.5'), hash: fixed('0.5 ETH from Carol'), at: new Date(at(0, 9, 41)).toISOString() })
+  w.service.receive(SAFE, { from: DAVE, value: parseEther('1500'), token: FROST, hash: fixed('1,500 FROST from Dave'), at: when(3, 11, 2) })
+  done(siteCall(2n, parseEther('0.02')), 'a site’s call', at(1, 16, 5), false)
+  w.service.receive(SAFE, { from: WALLET, value: parseEther('0.2'), hash: fixed('0.2 ETH from the Winterlock Wallet'), at: when(0, 8, 20) })
+  w.service.receive(SAFE, { from: CAROL, value: parseEther('0.5'), hash: fixed('0.5 ETH from Carol'), at: when(0, 9, 41) })
 }
+
+/** A call to the sample site's contract at `nonce`, paying `value`. */
+const siteCall = (nonce: bigint, value: bigint) => safeTx({ to: SITE_CONTRACT, value, data: concat(['0x3593564c', word(0)]), nonce })
 
 /** The time `back` days before `now` at h:m, or a minute ago if that is later. */
 const dayAt = (now: number) => (back: number, h: number, m: number) => {
@@ -452,6 +463,16 @@ export async function walletHistory(db: IDBDatabase, w: World, now = Date.now())
   w.service.receive(WALLET, { from: BOB, value: parseUnits('200', 6), token: USDC, hash: fixed('200 USDC from Bob'), at: when(2, 9, 50) })
   w.service.receive(WALLET, { from: CAROL, value: parseEther('0.2'), hash: fixed('0.2 ETH from Carol'), at: when(1, 20, 12) })
   await noteTokens(db, CHAIN, WALLET, [FROST])
+}
+
+/** A swap through the sample site from the Winterlock Wallet two hours ago, at nonce 1: 0.05 ETH
+ * paid, 160.12 USDC back, as Safe's service lists the transaction's transfers. The wallet's nonce is
+ * 2 after it. */
+export function walletSwap(w: World, now = Date.now()) {
+  const swap = siteCall(1n, parseEther('0.05'))
+  executed(w, WALLET, 1)(swap, 'a swap through the site', now - 2 * 3_600_000)
+  w.service.moves(safeTxHashOf(CHAIN, WALLET, swap), { from: WALLET, to: SITE_CONTRACT, value: parseEther('0.05') }, { from: SITE_CONTRACT, to: WALLET, value: parseUnits('160.12', 6), token: USDC })
+  w.chain.safe(WALLET).nonce = 2
 }
 
 /** 250 USDT paid into the Winterlock Wallet from outside an hour ago, by EXCHANGE: Safe's service
