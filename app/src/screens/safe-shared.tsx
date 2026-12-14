@@ -18,7 +18,7 @@ import { shortAddress } from '../lib/wallet-view'
 import { ApprovalLine, type Tokens } from './approvals'
 import { exactUnits } from '../lib/safe'
 import type { Held } from '../lib/held-tokens'
-import { isIn } from '../lib/hidden-tokens'
+import { isIn, namedTokens } from '../lib/hidden-tokens'
 import { type Quotes, changeText, dayChangeOf, emptyRows, feeUsdText, nativeUsdFor, usdOf, usdText } from '../lib/prices'
 import { tokenLogo } from '../lib/token-logos'
 import { AddrBlocks, AddrPic, Amount, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, posterFigureClass, summaryClass } from '../ui'
@@ -596,15 +596,23 @@ export const tokenPage = (chain: number, safe: Address, token: Address | null) =
  * shows its amount alone. The rows stand on the night with no rules between them (.token-list).
  * After the list, two quiet folds (#171; lib/hidden-tokens.ts), each only where it has a token:
  * "Other tokens (n)", those that look like spam (`other`), then "Hidden tokens (n)", those the
- * member hid (`hidden`, and the relayer's USDC where `hide` names it), their rows as the list's.
- * `hide`: every token the member hid on this account, held or not: out of the list and of the
- * rows at 0. */
+ * member hid (`hidden`, and the relayer's USDC where `hide` names it), their rows as the list's;
+ * once the tokens are `read`, those of `hide` it holds none of that the app names without a read
+ * (lib/hidden-tokens.ts, namedTokens) follow at 0, so a token hidden from a row at 0 keeps its row
+ * to "Show this token". `hide`: every token the member hid on this account, held or not: out of
+ * the list and of the rows at 0. */
 export function TokenList(props: { chain: number; safe: Address; eth: bigint; usdc: bigint | null; usdcToken: Address | null; held: Held[]; read: boolean; quotes?: Quotes | null; other?: Held[]; hidden?: Held[]; hide?: readonly Address[] }) {
   const q = props.quotes ?? null
   const hide = props.hide ?? []
   const usdcHidden = !!props.usdc && !!props.usdcToken && isIn(hide, props.usdcToken)
   const usdcShown = !!props.usdc && !!props.usdcToken && !usdcHidden
-  const hidden: Held[] = [...(usdcHidden ? [{ token: props.usdcToken!, symbol: 'USDC', decimals: 6, balance: props.usdc! }] : []), ...(props.hidden ?? [])]
+  const heldHidden: Held[] = [...(usdcHidden ? [{ token: props.usdcToken!, symbol: 'USDC', decimals: 6, balance: props.usdc! }] : []), ...(props.hidden ?? [])]
+  const hiddenAtZero = props.read
+    ? namedTokens(props.chain, props.usdcToken)
+        .filter((t) => isIn(hide, t.token) && !isIn(heldHidden.map((h) => h.token), t.token))
+        .map((t) => ({ ...t, balance: 0n }))
+    : []
+  const hidden: Held[] = [...heldHidden, ...hiddenAtZero]
   const empty = props.read && props.eth === 0n && !usdcShown && !props.held.length
   // what a row shows of the token's price: its value now and its change
   const priced = (token: Address | null, symbol: string, decimals: number, balance: bigint) =>

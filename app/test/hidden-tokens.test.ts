@@ -11,8 +11,8 @@ import type { Ctx } from '../src/lib/chain'
 import { chainById } from '../src/lib/chains'
 import { openDb, setting } from '../src/lib/db'
 import { type Held, knownHoldings, knownTokens, noteTokens, sortedHoldings } from '../src/lib/held-tokens'
-import { NO_CHOICE, countedAssets, hideToken, placeOf, showToken, sortHeld, spamSigns, tokenChoice } from '../src/lib/hidden-tokens'
-import { PRICED, type Quotes, rangeChangeOf, totalOf } from '../src/lib/prices'
+import { NO_CHOICE, countedAssets, hideToken, namedTokens, placeOf, showToken, sortHeld, spamSigns, tokenChoice } from '../src/lib/hidden-tokens'
+import { PRICED, type Quotes, WETH, rangeChangeOf, totalOf } from '../src/lib/prices'
 import { ERC20_ABI } from '../src/lib/safe'
 import { TEXTS, TokenList } from '../src/screens/safe-shared'
 
@@ -129,7 +129,7 @@ describe('the signs of spam, on real and spam tokens', () => {
     expect(s.hidden).toEqual([])
     expect([...s.main, ...s.other].map((h) => h.token)).not.toContain(ZERO)
     // the signs, each
-    const signs = Object.fromEntries([...s.main, ...s.other].map((h) => [h.token, spamSigns(h)]))
+    const signs = Object.fromEntries([...s.main, ...s.other].map((h) => [h.token, spamSigns(1, h)]))
     expect(signs[VISIT]).toEqual(['symbol', 'link'])
     expect(signs[CLAIM]).toEqual(['link'])
     expect(signs[LOOKALIKE]).toEqual(['symbol'])
@@ -143,12 +143,64 @@ describe('the signs of spam, on real and spam tokens', () => {
   })
 
   it('the words, each: a link, a domain, "claim", "visit", in any case; not a bridged token’s suffix or a sign', () => {
-    const sym = (symbol: string) => spamSigns({ symbol, decimals: 18 })
+    const sym = (symbol: string) => spamSigns(1, { token: VISIT, symbol, decimals: 18 })
     for (const s of ['https://x', 'www.x', 't.me/x', 'eth-gift.com', 'X.IO', 'Claim', 'VISIT', 'reward.xyz', 'uni.finance', 'vitalik.eth']) expect(sym(s), s).toEqual(['link'])
-    for (const s of ['USDC', 'USDC.e', 'BTC.b', 'USD+', 'stETH', 'cbBTC', 'tokens', 'COMP', 'IO']) expect(sym(s), s).toEqual([])
+    for (const s of ['USDC.e', 'BTC.b', 'USD+', 'stETH', 'cbBTC', 'tokens', 'COMP', 'IO']) expect(sym(s), s).toEqual([])
     // a symbol that isn't plain text, by its contract's own word
-    expect(spamSigns({ symbol: 'tokens', own: 'ETH​', decimals: 18 })).toEqual(['symbol'])
-    expect(spamSigns({ symbol: 'tokens', own: '', decimals: 18 })).toEqual(['symbol'])
+    expect(spamSigns(1, { token: VISIT, symbol: 'tokens', own: 'ETH​', decimals: 18 })).toEqual(['symbol'])
+    expect(spamSigns(1, { token: VISIT, symbol: 'tokens', own: '', decimals: 18 })).toEqual(['symbol'])
+  })
+
+  it('a copy: the symbol of the chain’s ETH or of a token the app names there, at another address, in any case and with spaces, dots, hyphens or underscores; not a bridged token’s own letters, not the token itself', () => {
+    const on = (chain: number, symbol: string, t: Address = VISIT) => spamSigns(chain, { token: t, symbol, decimals: 18 })
+    for (const s of ['USDC', 'usdc', 'Usdt', 'U.S.D.C', 'USDC ', ' DAI', 'W-ETH', 'wbtc_', 'ETH', 'eth', 'E.T.H']) expect(on(1, s), s).toEqual(['copy'])
+    for (const s of ['USDC.e', 'USDCe', 'USDT0', 'USD+', 'stETH', 'WETH9', 'cbBTC', 'DAI2', 'tokens']) expect(on(1, s), s).toEqual([])
+    for (const t of PRICED[1]) if (t.token) expect(on(1, t.symbol, t.token), t.symbol).toEqual([])
+    // with the other signs
+    expect(spamSigns(1, { token: VISIT, symbol: 'USDC', decimals: 0 })).toEqual(['decimals', 'copy'])
+    // a test network names its ETH and its WETH
+    expect(on(11155111, 'WETH')).toEqual(['copy'])
+    expect(on(11155111, 'eth')).toEqual(['copy'])
+    expect(on(11155111, 'WETH', WETH[11155111])).toEqual([])
+    // Arbitrum One's bridged USDC answers "USDC": under the fold till the member shows it
+    expect(on(42161, 'USDC', getAddress('0xFF970A61A04b1cA14834A43f5dE4533eBDDB5CC8'))).toEqual(['copy'])
+    // the tokens named: those priced, the WETH and the relayer's USDC, each once
+    expect(namedTokens(1, ON_1.USDC).map((t) => t.symbol)).toEqual(['USDT', 'USDC', 'WETH', 'DAI', 'WBTC'])
+    expect(namedTokens(11155111, OTHER_SAFE)).toEqual([
+      { token: WETH[11155111], symbol: 'WETH', decimals: 18 },
+      { token: OTHER_SAFE, symbol: 'USDC', decimals: 6 },
+    ])
+  })
+
+  it('a site’s own "USDC" holding 1,000,000 goes under the fold with what it holds, and its page says so; Send doesn’t offer it; the real USDC and USDC.e stay; shown by the member, in the list', async () => {
+    // contracts a site's request named (dapp-ask.tsx notes them as it renders, even one rejected)
+    const COPY = token(0x61)
+    const ETH_COPY = token(0x62)
+    const LOWER = token(0x63)
+    const DOTTED = token(0x64)
+    const SPACED = token(0x65)
+    const answers: Record<string, Answer> = {
+      [ON_1.USDC]: EXAMPLES[ON_1.USDC],
+      [COPY]: { symbol: 'USDC', decimals: 6, balance: 1_000_000_000000n },
+      [ETH_COPY]: { symbol: 'ETH', decimals: 18, balance: 500n * 10n ** 18n },
+      [LOWER]: { symbol: 'usdt', decimals: 6, balance: 10n ** 12n },
+      [DOTTED]: { symbol: 'U.S.D.T', decimals: 6, balance: 10n ** 12n },
+      [SPACED]: { symbol: 'DAI ', decimals: 18, balance: 10n ** 21n },
+      [BRIDGED]: EXAMPLES[BRIDGED],
+      [PLUS]: EXAMPLES[PLUS],
+    }
+    const db = await openDb(new IDBFactory())
+    await noteTokens(db, 1, SAFE, [COPY, ETH_COPY, LOWER, DOTTED, SPACED, BRIDGED, PLUS])
+    const { ctx } = chainOf(1, answers)
+    const s = await sortedHoldings(db, ctx, SAFE)
+    expect(s.other.map((h) => h.token)).toEqual([COPY, ETH_COPY, LOWER, DOTTED, SPACED])
+    expect(s.main.map((h) => h.token)).toEqual([BRIDGED, PLUS, ON_1.USDC])
+    for (const h of s.other) expect(spamSigns(1, h), h.symbol).toEqual(['copy'])
+    expect(s.other[0]).toEqual({ token: COPY, symbol: 'USDC', decimals: 6, balance: 1_000_000_000000n })
+    expect(placeOf(1, s.other[0], await knownTokens(1), s.choice)).toBe('other')
+    expect((await knownHoldings(db, ctx, SAFE)).map((h) => h.token)).toEqual([BRIDGED, PLUS, ON_1.USDC])
+    await showToken(db, 1, SAFE, COPY)
+    expect((await sortedHoldings(db, ctx, SAFE)).main.map((h) => h.token)).toEqual([COPY, BRIDGED, PLUS, ON_1.USDC])
   })
 
   it('a token the app knows stays, whatever it shows: the chain’s priced tokens and its registry’s; the member’s choice wins', async () => {
@@ -241,18 +293,44 @@ describe('Home’s list, its folds and its total; Send’s list', () => {
     expect(text(tree)).not.toMatch(/Hidden tokens|Other tokens/)
   })
 
-  it('the relayer’s USDC, hidden, goes under the fold; a hidden token isn’t among the rows at 0 of a list that is otherwise empty', () => {
+  it('the relayer’s USDC, hidden, goes under the fold; a hidden token isn’t among the rows at 0 of a list that is otherwise empty, but under the fold at 0', () => {
     const usdc = ON_1.USDC
     const tree = expand(TokenList({ chain: 1, safe: SAFE, eth: 0n, usdc: 5_000000n, usdcToken: usdc, held: [], hidden: [], hide: [usdc, ON_1.USDT], read: true }))
     const list = find(tree, byTestid('safe-balance'))[0]
     expect(find(list, byTestid('held-usdc'))).toEqual([])
     // what it holds, still read
     expect(list.props['data-usdc']).toBe('5000000')
-    expect(rowsOf(find(tree, byTestid('tokens-hidden'))[0], 'hidden-token')).toEqual([usdc])
+    expect(rowsOf(find(tree, byTestid('tokens-hidden'))[0], 'hidden-token')).toEqual([usdc, ON_1.USDT])
     // the list looks as an empty wallet's: ETH, and USDT and USDC at 0 but for the hidden ones
     expect(rowsOf(list, 'token-zero')).toEqual([])
     const shown = expand(TokenList({ chain: 1, safe: SAFE, eth: 0n, usdc: null, usdcToken: null, held: [], hide: [ON_1.USDT], read: true }))
     expect(rowsOf(shown, 'token-zero')).toEqual([usdc])
+  })
+
+  it('a token hidden from a row at 0 is under “Hidden tokens” at 0, one row to its page and “Show this token”, held or not; once the list is read', () => {
+    // an empty wallet, its USDT hidden from its row at 0
+    const tree = expand(TokenList({ chain: 1, safe: SAFE, eth: 0n, usdc: null, usdcToken: null, held: [], hide: [ON_1.USDT], read: true }))
+    expect(rowsOf(find(tree, byTestid('safe-balance'))[0], 'token-zero')).toEqual([ON_1.USDC])
+    const fold = find(tree, byTestid('tokens-hidden'))[0]
+    expect(text(find(fold, (n) => n.type === 'summary')[0])).toBe('Hidden tokens (1)')
+    expect(rowsOf(fold, 'hidden-token')).toEqual([ON_1.USDT])
+    expect(hrefs(fold)).toEqual([`#/safe/1/${SAFE}/token/${ON_1.USDT}`])
+    expect(text(fold)).toContain('0 USDT')
+    // the wallet holds ETH now, and the WBTC it held is hidden and gone: both at 0
+    const some = expand(TokenList({ chain: 1, safe: SAFE, eth: 10n ** 18n, usdc: null, usdcToken: null, held: [], hide: [ON_1.USDT, ON_1.WBTC], read: true }))
+    expect(rowsOf(find(some, byTestid('tokens-hidden'))[0], 'hidden-token')).toEqual([ON_1.USDT, ON_1.WBTC])
+    // held again: once, with what it holds
+    const back = expand(TokenList({ chain: 1, safe: SAFE, eth: 10n ** 18n, usdc: null, usdcToken: null, held: [], hidden: [USDT], hide: [ON_1.USDT], read: true }))
+    expect(rowsOf(find(back, byTestid('tokens-hidden'))[0], 'hidden-token')).toEqual([ON_1.USDT])
+    expect(text(find(back, byTestid('tokens-hidden'))[0])).toContain('250 USDT')
+    // not while the tokens are read
+    const reading = expand(TokenList({ chain: 1, safe: SAFE, eth: 0n, usdc: null, usdcToken: null, held: [], hide: [ON_1.USDT], read: false }))
+    expect(find(reading, byTestid('tokens-hidden'))).toEqual([])
+    // a test network: the relayer's USDC and the WETH, each hidden at 0
+    const usdc = token(0x71)
+    const test = expand(TokenList({ chain: 11155111, safe: SAFE, eth: 0n, usdc: 0n, usdcToken: usdc, held: [], hide: [usdc, WETH[11155111]], read: true }))
+    expect(rowsOf(find(test, byTestid('safe-balance'))[0], 'token-zero')).toEqual([])
+    expect(rowsOf(find(test, byTestid('tokens-hidden'))[0], 'hidden-token')).toEqual([WETH[11155111], usdc])
   })
 
   const QUOTES: Quotes = {

@@ -441,7 +441,7 @@ describe('play states', () => {
         [FROST, 'FROST'],
         [WETH, 'WETH'],
       ])
-      expect(s.other.map((h) => [h.token, h.symbol, h.decimals, h.balance, h.own, spamSigns(h)]), id).toEqual([
+      expect(s.other.map((h) => [h.token, h.symbol, h.decimals, h.balance, h.own, spamSigns(CHAIN, h)]), id).toEqual([
         [SPAM.visit, 'tokens', 18, parseEther('8888'), 'Visit claim-xyz.com', ['symbol', 'link']],
         [SPAM.usdt, 'tokens', 6, 5000_000000n, 'USD\u0422', ['symbol']],
         [SPAM.airdrop, 'AIRDROP', 0, 1000n, undefined, ['decimals']],

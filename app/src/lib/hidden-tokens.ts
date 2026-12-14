@@ -1,8 +1,11 @@
 // Tokens kept out of Home's list (#171): those the member hides, per account and chain, and those
 // that look like spam, each under a fold of its own at the end of the list ("Hidden tokens",
 // "Other tokens"), every row there opening the token's page, where "Show this token" brings it
-// back. Neither counts in the balance in dollars or its change (countedAssets), and Send's list
-// leaves them out (lib/held-tokens.ts, knownHoldings). ETH can't be hidden: it isn't a token here.
+// back. A hidden token the account holds none of is under "Hidden tokens" at 0 where the app names
+// it without a read (namedTokens), as the rows at 0 of a wallet that holds nothing, so a token
+// hidden from one of those rows has its way back too. Neither fold counts in the balance in
+// dollars or its change (countedAssets), and Send's list leaves them out (lib/held-tokens.ts,
+// knownHoldings). ETH can't be hidden: it isn't a token here.
 //
 // Looks like spam: a token the chain doesn't price and the app doesn't know on the chain (its WETH,
 // its registry's tokens, the tokens it prices: lib/held-tokens.ts, knownTokensIn), so one listed only
@@ -14,6 +17,12 @@
 //   - link: its symbol holds a link or a domain, or the word "claim" or "visit", as airdrops that
 //     send people to a site do
 //   - decimals: it has none (0 decimals), as tokens sent by the thousand to look like NFTs do
+//   - copy: its symbol is that of the chain's ETH or of a token the app names on the chain
+//     (namedTokens: the tokens it prices, its WETH) at another address, in any case and but for
+//     spaces, dots, hyphens and underscores ("USDC", "usdc", "U.S.D.C"), as a contract made to
+//     pass for USDC answers; a bridged token's own letters keep it apart ("USDC.e", "USDT0"), but
+//     a bridged token that answers the same symbol doesn't (Arbitrum One's and OP Mainnet's bridged
+//     USDC answer "USDC") and is under the fold till the member shows it
 // A token's name, its supply and the transfers that brought it are not read for this.
 // The member's choice wins: a token they showed stays in the list, one they hid leaves it.
 //
@@ -23,7 +32,7 @@
 import { type Address, getAddress } from 'viem'
 import { putSetting, setting } from './db'
 import type { Held } from './held-tokens'
-import { type Asset, coinOf } from './prices'
+import { type Asset, WETH, coinOf, pricedTokens } from './prices'
 
 export interface TokenChoice {
   /** the tokens the member hid: out of Home's list, under "Hidden tokens" */
@@ -36,7 +45,7 @@ export interface TokenChoice {
 export type Place = 'main' | 'hidden' | 'other'
 
 /** What makes a token look like spam (spamSigns). */
-export type SpamSign = 'symbol' | 'link' | 'decimals'
+export type SpamSign = 'symbol' | 'link' | 'decimals' | 'copy'
 
 export const NO_CHOICE: TokenChoice = { hidden: [], shown: [] }
 
@@ -69,12 +78,34 @@ export const showToken = (db: IDBDatabase, chain: number, account: string, token
 /** A link, a domain or the words of an airdrop that sends people to a site. */
 const LINK = /https?:|www\.|t\.me\/|claim|visit|[a-z0-9]\.(?:com|net|org|io|xyz|app|finance|fi|co|me|gg|cc|info|site|online|top|vip|pro|live|link|club|ws|to|ly|tk|ml|ga|cf|gq|ru|cn|eth|lol|fun|bet|cash|money|gift|win)\b/i
 
-/** The signs that a token looks like spam, from what Home reads of it anyway (the file's head). */
-export function spamSigns(h: Pick<Held, 'symbol' | 'decimals' | 'own'>): SpamSign[] {
+/** The tokens the app names on `chain` without a read, with their symbols and decimals: those the
+ * chain prices, its WETH and the relayer's USDC (`usdc`), each once. */
+export function namedTokens(chain: number, usdc: Address | null = null): { token: Address; symbol: string; decimals: number }[] {
+  const all = [
+    ...pricedTokens(chain).flatMap((t) => (t.token ? [{ token: t.token, symbol: t.symbol, decimals: t.decimals }] : [])),
+    ...(WETH[chain] ? [{ token: WETH[chain], symbol: 'WETH', decimals: 18 }] : []),
+    ...(usdc ? [{ token: usdc, symbol: 'USDC', decimals: 6 }] : []),
+  ]
+  return all.filter((t, i) => all.findIndex((u) => u.token.toLowerCase() === t.token.toLowerCase()) === i)
+}
+
+/** A symbol as another is matched against it: in lower case, without spaces, dots, hyphens or underscores. */
+const folded = (symbol: string) => symbol.toLowerCase().replace(/[\s._-]/g, '')
+
+/** Whether `h`'s symbol is, folded, that of the chain's ETH or of a token the app names on `chain`
+ * (namedTokens) at another address. */
+function isCopy(chain: number, h: Pick<Held, 'token' | 'symbol'>): boolean {
+  const s = folded(h.symbol)
+  return [{ token: null, symbol: 'ETH' }, ...namedTokens(chain)].some((t) => folded(t.symbol) === s && t.token?.toLowerCase() !== h.token.toLowerCase())
+}
+
+/** The signs that a token on `chain` looks like spam, from what Home reads of it anyway (the file's head). */
+export function spamSigns(chain: number, h: Pick<Held, 'token' | 'symbol' | 'decimals' | 'own'>): SpamSign[] {
   const signs: SpamSign[] = []
   if (h.own !== undefined) signs.push('symbol')
   if (LINK.test(h.own ?? h.symbol)) signs.push('link')
   if (h.decimals === 0) signs.push('decimals')
+  if (isCopy(chain, h)) signs.push('copy')
   return signs
 }
 
@@ -84,7 +115,7 @@ export function spamSigns(h: Pick<Held, 'symbol' | 'decimals' | 'own'>): SpamSig
 export function placeOf(chain: number, h: Held, known: readonly Address[], choice: TokenChoice): Place {
   if (isIn(choice.hidden, h.token)) return 'hidden'
   if (isIn(choice.shown, h.token) || isIn(known, h.token) || coinOf(chain, h.token)) return 'main'
-  return spamSigns(h).length ? 'other' : 'main'
+  return spamSigns(chain, h).length ? 'other' : 'main'
 }
 
 /** `held` by where Home lists each (placeOf), each in the order given. */
