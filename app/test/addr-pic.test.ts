@@ -302,10 +302,42 @@ describe('in Chrome’s 320 px side panel (#139, #147)', () => {
     expect(rule('.safe-check__signer')).toContain('row-gap: var(--space-1);')
     expect(Math.hypot(pic - (side + glyph), top - pic)).toBeGreaterThan(badge)
     // the words' room at 320 px: "Signer of another make · can’t tell", 220.4 px of Atkinson
-    // Hyperlegible Next semibold at 14 px, stays on one line
-    const lean = (px('--space-8') * Math.tan((18.3 * Math.PI) / 180)) / 2
-    const words = row(320) - lean - px('--space-4') - px('--space-3') - pic - px('--space-2')
+    // Hyperlegible Next semibold at 14 px, stays on one line, the band's lean reckoned for its height
+    const words = row(320) - lean() - px('--space-4') - px('--space-3') - pic - px('--space-2')
     expect(words).toBeGreaterThan(220.4)
+  })
+
+  // Atkinson Hyperlegible Next's ascent, descent and caps, in em
+  const ATKINSON = { ascent: 0.984, descent: 0.316, cap: 0.668 }
+  /** A signer's band: from the picture's top to the baseline of the signer's line. */
+  const band = () => {
+    const size = px('--text-label')
+    const line = size * px('--leading-label')
+    return px('--picture') + px('--space-1') + line - (line - ATKINSON.cap * size) / 2
+  }
+  /** How far a band leans out at its foot: half its height times the slant. */
+  const lean = () => (band() * Math.tan((Math.abs(px('--slant')) * Math.PI) / 180)) / 2
+
+  it('the Safe check’s band runs from the picture’s top to the baseline of the signer’s line, so the row’s two lines stand centred against it', () => {
+    const r = rule('.safe-check__signer')
+    expect(r).toContain('--signer-band: calc(var(--picture) + var(--space-1) + (var(--text-label) * var(--leading-label) + 1cap) / 2);')
+    expect(r).toContain('padding-inline-start: calc(var(--signer-band) * tan(var(--slant)) / -2);')
+    // the row's font is the line's, so 1cap is its caps
+    expect(r).toContain('font-size: var(--text-label);')
+    expect(rule('.safe-check__signer::before')).toContain('margin-bottom: calc((var(--text-label) * var(--leading-label) - 1cap) / 2);')
+    const size = px('--text-label')
+    const line = size * px('--leading-label')
+    // the line's caps stand in its middle: under the baseline as much as over the caps
+    const baseline = (line - (ATKINSON.ascent + ATKINSON.descent) * size) / 2 + ATKINSON.ascent * size
+    expect(line - baseline).toBeCloseTo((line - ATKINSON.cap * size) / 2, 6)
+    // ink to ink: the band's top is the picture's, its foot the line's baseline; 47.6 px before,
+    // when it ran to the line's foot, 5.1 px under the baseline
+    expect(band()).toBeCloseTo(px('--picture') + px('--space-1') + baseline, 6)
+    expect(band()).toBeCloseTo(42.5, 1)
+    expect(px('--picture') + px('--space-1') + line - band()).toBeCloseTo(5.1, 1)
+    // its lean, 7.0 px in at the row's start, and its top 5.0 px clear of the picture (4.1 before)
+    expect(lean()).toBeCloseTo(7.0, 1)
+    expect(px('--space-3') - lean()).toBeCloseTo(5.0, 1)
   })
 
   it('the Safe check’s “signers must sign” stands on the numerals’ baseline, as their “of”', () => {
