@@ -7,17 +7,25 @@ provider and a content script ("Dapps" below).
 
 - `manifest.json`: the extension. Its `side_panel` is the app's `index.html`, and its Content
   Security Policy is the web app's (`script-src 'self' 'wasm-unsafe-eval'`). Its permissions are
-  `sidePanel`, `storage` (only `storage.session`: the key the password unlocks, in memory until the
-  auto-lock or until the browser closes, `src/lib/vault.ts`), `alarms` (with the side panel closed, an
-  alarm wakes background.js when the auto-lock is due, and it drops that key) and `unlimitedStorage`: the keys are in the extension's IndexedDB, which Chrome
+  `sidePanel`, `storage` (`storage.session`: the key the password unlocks, in memory until the
+  auto-lock or until the browser closes, `src/lib/vault.ts`; `storage.local`: the accounts whose
+  queues background.js reads for the toolbar icon's count, and what it last found,
+  `src/lib/waiting-badge.ts`), `alarms` (with the side panel closed, an alarm wakes background.js
+  when the auto-lock is due, and it drops that key; another, every 5 minutes while Safe's
+  Transaction Service is on and the browser holds an account, for the count) and `unlimitedStorage`: the keys are in the extension's IndexedDB, which Chrome
   counts as best-effort storage it may evict under storage pressure (`navigator.storage.persist()`
   answers no in an extension's page), and the permission exempts it. Chrome names no warning for
   it at install. Its content scripts run on https sites and on localhost, top frames only, so Chrome
   says on installing that it can read and change data on those sites. Its `key` fixes the extension's ID while it is loaded unpacked:
   `ejblmljcmhepodkhfkhjnahbdipehhib`, wherever the folder is, so its storage stays. The store's
-  copy has the store's own ID: its upload leaves the `key` field out.
+  copy has the store's own ID: its upload leaves the `key` field out. One optional permission,
+  `notifications`, asked for only when the person turns on "Tell me when a transaction waits for
+  me" in Settings, and given back when they turn it off: installing shows no warning for it; turning
+  it on, Chrome asks "Display notifications", Firefox "Display notifications to you".
 - `background.js`: the service worker. The toolbar button opens the side panel, and a page's request
-  opens it when it is closed.
+  opens it when it is closed. It counts on the toolbar icon the transactions that wait for this
+  browser's signer, and shows a notification for each new one where the person asked for them
+  (#172; the file says how).
 - `inpage.js`, `content.js`: the provider in the page and the script that carries its requests
   ("Dapps" below). The build puts the icon into `inpage.js`.
 - `icons/`: rendered from the brand mark by `scripts/make-icons.mjs extension`.

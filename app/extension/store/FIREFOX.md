@@ -12,10 +12,17 @@ The same extension as Chrome's, packed for Firefox from the same build by `npm r
   two browsers apart.
 - **Firefox's settings** (`browser_specific_settings.gecko`): the add-on's ID
   `winterlock@citizentech.de`, Firefox 140 or later, and its data collection declaration (below).
-- **`storage`:** only `storage.session`, as in Chrome: the key the password unlocks, in memory until
-  the auto-lock or until Firefox closes.
+- **`storage`:** as in Chrome: `storage.session`, the key the password unlocks, in memory until
+  the auto-lock or until Firefox closes; `storage.local`, the accounts whose queues the background
+  script reads for the toolbar icon's count, and what it last found.
 - **`alarms`:** as in Chrome: with the sidebar closed, an alarm wakes the background script when the
-  auto-lock is due, and it drops that key from `storage.session`.
+  auto-lock is due, and it drops that key from `storage.session`; another, every 5 minutes while
+  Safe's Transaction Service is on and the add-on holds an account, for the toolbar icon's count of
+  what waits for the user's signature.
+- **`notifications`**, optional (`optional_permissions`): asked for only when the user turns on
+  "Tell me when a transaction waits for me" in Settings (Firefox: "Display notifications to you"),
+  given back when they turn it off. A click on a notification opens the sidebar only where Firefox
+  allows it, which it may not outside the toolbar button.
 - **`unlimitedStorage`:** the keys are in the extension's IndexedDB, which Firefox may evict under
   storage pressure unless the add-on has this permission. Firefox names it at install ("Store
   unlimited amount of client-side data").

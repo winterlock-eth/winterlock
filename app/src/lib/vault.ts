@@ -45,6 +45,7 @@
 import { bytesToHex } from 'viem'
 import { all, get, putSetting, setting, wipe, writeStrict } from './db'
 import { ext } from './extension'
+import { forgetWatch } from './waiting-badge'
 import { LockedError, SEALED_SETTINGS, type Sealed, clearKey, dropKey, fromHex, isLocked, keyOf, open, placeOf, plainSecrets, seal, setKey } from './sealed'
 
 type Hex = `0x${string}`
@@ -429,6 +430,8 @@ export async function deleteEverything(db: IDBDatabase): Promise<void> {
   await sessionArea()
     ?.remove(reasonName(db))
     .catch(() => {})
+  // its accounts' queues aren't read in the background any more
+  await forgetWatch(db).catch(() => {})
   await refresh(db)
 }
 

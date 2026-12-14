@@ -16,6 +16,7 @@ import { SAFE_SERVICE, Service, type ServiceTx, type Source } from './service'
 import { tokenSupply } from './balance-changes'
 import { symbolOf } from './prices'
 import type { Profile } from './profiles'
+import { noteRead } from './waiting-badge'
 
 export interface Env {
   db: IDBDatabase
@@ -120,7 +121,10 @@ export async function queue(env: Env, dev: { owner: Hex } | null, chainId: numbe
       }
     }),
   )
-  return { items: out.filter((x): x is QueueItem => !!x), away }
+  const listed = out.filter((x): x is QueueItem => !!x)
+  // the toolbar icon's count (lib/waiting-badge.ts), from a read that covers the Safe's nonce on
+  if (fromNonce <= st.nonce) noteRead(env.db, chainId, safe, st.nonce, st.owners, listed.map((i) => i.service))
+  return { items: listed, away }
 }
 
 /** A batch delegatecalls MultiSendCallOnly: its code on this chain must be Safe v1.4.1's
