@@ -383,6 +383,18 @@ textarea.input {
   margin-top: auto;
 }
 
+/* The words 16 px from the panel's edges (--space-4, as on Lock), where other screens' bodies keep
+   --space-3 below 28rem; the foot still runs edge to edge. From 28rem, every screen's --space-5. */
+@container not (min-width: 28rem) {
+  .body:has(> .intro-pic) {
+    padding-inline: var(--space-4);
+  }
+
+  .body:has(> .intro-pic) > .screen-foot {
+    margin-inline: calc(-1 * var(--space-4));
+  }
+}
+
 /* ---- The home (screens/safe-home.tsx): the wallet home (components.css, 30) ------------------- */
 
 /* A token's amount at the body's size. */
