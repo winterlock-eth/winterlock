@@ -23,6 +23,11 @@
       "salt": "0x66e8310af284f8d5f2699f7f9d091373e273ee33e2ca62895e817178fdf286e5",
       "runtimeKeccak256": "0x60a94c675161265d45f3343d1dc0f9eae885633695bbbb2d7c27efc2a26a8579"
     },
+    "LeanSphincsAsm": {
+      "address": "0x94171e94b542C453012263770De59c395dF99B3c",
+      "salt": "0xb035155c83425dda9c4b951d8a41dd8d9abb72ea481cf3126482a2858385f6d7",
+      "runtimeKeccak256": "0xd5d316add944c64a1fcacc5534229722cac85be76556b94e65378389d7400b9c"
+    },
     "WotsVerifierD6": {
       "address": "0xE26788f72565bFf28a5Cc7a34a82585203E8e6d2",
       "salt": "0x2130b2bdba2bef1742b11e377c52d5b71f93aee33867100cd0957406771b440b",
@@ -32,6 +37,11 @@
       "address": "0x91d32979Daa106D6fefAF13f163972866B872E8D",
       "salt": "0x4fa1ba60d87f8e84fd07365245b1c38348c11c5af63b8d2b0fbe4c25eccc7cd1",
       "runtimeKeccak256": "0x0388145ef15a048120d5a395bf1fe9702eadd36da35040de29535615281a5156"
+    },
+    "LeanSphincsOriginalProfile": {
+      "address": "0xd604Cde5cEBc04013e14aD5049ae4B55137Ca14a",
+      "salt": "0x2c15b7b46a2254fc02681572427c7fbf2bdbf20a1a191afa60be2da723d2ec9a",
+      "runtimeKeccak256": "0x81d551abb16f3c638013d5ff2a83d1c924897cc84db20cd40a27feadbcdd7c75"
     },
     "D6Profile": {
       "address": "0x4EdBaE0EE33a2Aab814937d8715C73830B1D1fDD",
@@ -51,6 +61,15 @@
       "runtime": "0x0388145ef15a048120d5a395bf1fe9702eadd36da35040de29535615281a5156",
       "dependency": "0x065259C4799A415065184B1e4d622517859A2adf",
       "dependencyRuntime": "0x60a94c675161265d45f3343d1dc0f9eae885633695bbbb2d7c27efc2a26a8579",
+      "parameters": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "oneTime": false
+    },
+    "leanSphincsOriginal": {
+      "id": "0xb2b1d08210a49d310e066a30f2bd10a0cd2dda24a4a2664bf8b0b0bc6eb6106f",
+      "adapter": "0xd604Cde5cEBc04013e14aD5049ae4B55137Ca14a",
+      "runtime": "0x81d551abb16f3c638013d5ff2a83d1c924897cc84db20cd40a27feadbcdd7c75",
+      "dependency": "0x94171e94b542C453012263770De59c395dF99B3c",
+      "dependencyRuntime": "0xd5d316add944c64a1fcacc5534229722cac85be76556b94e65378389d7400b9c",
       "parameters": "0x0000000000000000000000000000000000000000000000000000000000000000",
       "oneTime": false
     },

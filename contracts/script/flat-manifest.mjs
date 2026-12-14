@@ -35,10 +35,13 @@ function profile(adapter, dependency, oneTime) {
 }
 
 const LeanSphincsFVerifier = shared('LeanSphincsFVerifier', 'Winterlock.leansphincs-f-verifier.v1')
+const LeanSphincsAsm = shared('LeanSphincsAsm', 'Winterlock.leansphincs-original-verifier.v1')
 const WotsVerifierD6 = shared('WotsVerifierD6', 'Winterlock.wots-verifier-d6.v3')
 const LeanSphincsProfile = shared('LeanSphincsProfile', 'Winterlock.flat.lean-sphincs-f.v1', [], 'Profiles')
+const LeanSphincsOriginalProfile = shared('LeanSphincsOriginalProfile', 'Winterlock.flat.lean-sphincs-original.v1', [], 'Profiles')
 const D6Profile = shared('D6Profile', 'Winterlock.flat.d6.v1', [], 'Profiles')
 const leanSphincsF = profile(LeanSphincsProfile, LeanSphincsFVerifier, false)
+const leanSphincsOriginal = profile(LeanSphincsOriginalProfile, LeanSphincsAsm, false)
 const d6 = profile(D6Profile, WotsVerifierD6, true)
 const implementationMaterial = tag('Winterlock.flat.implementation.placeholder.v1')
 const FlatSafeOwner = shared('FlatSafeOwner', 'Winterlock.flat.implementation.v1',
@@ -53,8 +56,9 @@ const manifest = {
   status: 'local-only',
   chains: Object.fromEntries([1, 10, 42161].map(id => [id, { deploy: false, verified: false }])),
   deployer, deployerRuntimeKeccak256, implementationMaterial,
-  contracts: { LeanSphincsFVerifier, WotsVerifierD6, LeanSphincsProfile, D6Profile, FlatSafeOwner },
-  profiles: { leanSphincsF, d6 },
+  contracts: { LeanSphincsFVerifier, LeanSphincsAsm, WotsVerifierD6,
+    LeanSphincsProfile, LeanSphincsOriginalProfile, D6Profile, FlatSafeOwner },
+  profiles: { leanSphincsF, leanSphincsOriginal, d6 },
   member: { salt, runtimeKeccak256: keccak256(runtime),
     example: { material, address: predict(salt, initCode) }, initCodePrefix: initCode.slice(0, -64) }
 }

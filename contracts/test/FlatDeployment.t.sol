@@ -43,13 +43,19 @@ contract FlatDeploymentTest is Test {
         assertEq(vm.parseJsonBytes32(json, ".deployerRuntimeKeccak256"), keccak256(Create2.DEPLOYER_CODE));
         assertEq(vm.parseJsonBytes32(json, ".implementationMaterial"), Deployment.PLACEHOLDER);
         Profile memory first = Deployment.initialProfile();
+        Profile memory original = Deployment.originalProfile();
         Profile memory tree = Deployment.treeProfile();
         _profile(json, ".profiles.leanSphincsF", first);
+        _profile(json, ".profiles.leanSphincsOriginal", original);
         _profile(json, ".profiles.d6", tree);
         _contract(json, "LeanSphincsProfile", first.adapter, Deployment.LEAN_SALT, first.runtime);
+        _contract(json, "LeanSphincsOriginalProfile", original.adapter, Deployment.ORIGINAL_SALT, original.runtime);
         _contract(json, "D6Profile", tree.adapter, Deployment.D6_SALT, tree.runtime);
         _contract(
             json, "LeanSphincsFVerifier", first.dependency, Verifiers.KEY_VERIFIER_F_SALT, first.dependencyRuntime
+        );
+        _contract(
+            json, "LeanSphincsAsm", original.dependency, Deployment.ORIGINAL_VERIFIER_SALT, original.dependencyRuntime
         );
         _contract(json, "WotsVerifierD6", tree.dependency, Verifiers.WOTS_D6_SALT, tree.dependencyRuntime);
         _contract(json, "FlatSafeOwner", Deployment.predictCode(), Deployment.CODE_SALT, Deployment.runtimeHash());
@@ -83,6 +89,7 @@ contract FlatDeploymentTest is Test {
         assertEq(implementation.codehash, Deployment.runtimeHash());
         assertEq(FlatSafeOwner(implementation).rowAt(0).key.material, Deployment.PLACEHOLDER);
         assertTrue(Deployment.initialProfile().present());
+        assertTrue(Deployment.originalProfile().present());
         assertTrue(Deployment.treeProfile().present());
         FlatSafeOwner member = Deployment.deploy(KEY);
         assertEq(address(member), Deployment.predict(KEY));
@@ -90,6 +97,7 @@ contract FlatDeploymentTest is Test {
         assertEq(address(member).code, Deployment.memberRuntime());
         assertEq(member.era(), 1);
         assertTrue(member.active(Deployment.initialProfile().id()));
+        assertFalse(member.active(Deployment.originalProfile().id()));
         assertFalse(member.active(Deployment.treeProfile().id()));
         FlatOwner.Row memory manager = member.rowAt(0);
         assertEq(manager.key.material, KEY);
@@ -130,6 +138,31 @@ contract FlatDeploymentTest is Test {
         vm.etch(Deployment.predict(KEY), wrong);
         vm.expectRevert("wrong member runtime");
         this.deploy(KEY);
+    }
+
+    function checkOriginal(bytes32 key, bytes32 digest, bytes calldata proof) external view returns (bool) {
+        return Deployment.originalProfile().check(key, digest, 0, 0, proof);
+    }
+
+    function test_original_profile_verifies_known_answer_and_checks_both_runtimes() public {
+        Deployment.deployShared();
+        Profile memory p = Deployment.originalProfile();
+        string memory json = vm.readFile("test/fixtures/leansphincs-keccak-kat.json");
+        bytes32 root = vm.parseJsonBytes32(json, ".vectors[0].pkRoot");
+        bytes32 seed = vm.parseJsonBytes32(json, ".vectors[0].pkSeed");
+        bytes32 key = root | (seed >> 128);
+        bytes32 digest = vm.parseJsonBytes32(json, ".vectors[0].message");
+        bytes memory proof = vm.parseJsonBytes(json, ".vectors[0].sig");
+        assertTrue(this.checkOriginal(key, digest, proof));
+        assertFalse(this.checkOriginal(key, ~digest, proof));
+        bytes memory code = p.dependency.code;
+        vm.etch(p.dependency, hex"00");
+        vm.expectRevert("wrong verifier or adapter");
+        this.shared();
+        vm.etch(p.dependency, code);
+        vm.etch(p.adapter, hex"00");
+        vm.expectRevert("wrong verifier or adapter");
+        this.shared();
     }
 
     function test_missing_and_unexpected_runtimes_fail_closed() public {

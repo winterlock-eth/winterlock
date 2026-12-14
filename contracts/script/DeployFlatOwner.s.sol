@@ -7,7 +7,7 @@ import {WotsVerifierD6} from "../src/WotsVerifierD6.sol";
 import {LeanSphincsFVerifier} from "../src/LeanSphincsFVerifier.sol";
 import {FlatSafeOwner} from "../src/flat/FlatSafeOwner.sol";
 import {FlatMember} from "../src/flat/FlatMember.sol";
-import {Profile, Profiles, LeanSphincsProfile, D6Profile} from "../src/flat/Profiles.sol";
+import {Profile, Profiles, LeanSphincsProfile, LeanSphincsOriginalProfile, D6Profile} from "../src/flat/Profiles.sol";
 
 // Keep the proof job independent of Foundry's test submodules.
 interface FlatDeploymentVm {
@@ -17,11 +17,14 @@ interface FlatDeploymentVm {
     function stopBroadcast() external;
 }
 
-/// Forge helpers for the v1 candidate. Reads the two large creation artifacts
-/// from the build. The member constructor returns a 45-byte proxy.
+/// Forge helpers for the v1 candidate. The member constructor returns a 45-byte proxy.
 library FlatOwnerDeployment {
     FlatDeploymentVm private constant VM = FlatDeploymentVm(address(uint160(uint256(keccak256("hevm cheat code")))));
     bytes32 internal constant LEAN_SALT = keccak256("Winterlock.flat.lean-sphincs-f.v1");
+    bytes32 internal constant ORIGINAL_SALT = keccak256("Winterlock.flat.lean-sphincs-original.v1");
+    bytes32 internal constant ORIGINAL_VERIFIER_SALT = keccak256("Winterlock.leansphincs-original-verifier.v1");
+    // Read the vendored verifier from its separate via-IR build.
+    string private constant ORIGINAL_VERIFIER = "LeanSphincsAsm.sol:LeanSphincsAsm";
     bytes32 internal constant D6_SALT = keccak256("Winterlock.flat.d6.v1");
     bytes32 internal constant CODE_SALT = keccak256("Winterlock.flat.implementation.v1");
     bytes32 internal constant SALT = keccak256("Winterlock.flat.member.v1");
@@ -34,6 +37,17 @@ library FlatOwnerDeployment {
             keccak256(type(LeanSphincsProfile).runtimeCode),
             Verifiers.predictKeyVerifierF(),
             keccak256(type(LeanSphincsFVerifier).runtimeCode),
+            0,
+            false
+        );
+    }
+
+    function originalProfile() internal view returns (Profile memory) {
+        return Profile(
+            Create2._create2(ORIGINAL_SALT, type(LeanSphincsOriginalProfile).creationCode),
+            keccak256(type(LeanSphincsOriginalProfile).runtimeCode),
+            Create2._create2(ORIGINAL_VERIFIER_SALT, VM.getCode(ORIGINAL_VERIFIER)),
+            keccak256(VM.getDeployedCode(ORIGINAL_VERIFIER)),
             0,
             false
         );
@@ -86,10 +100,16 @@ library FlatOwnerDeployment {
     function deployShared() internal returns (address implementation) {
         checkProxy();
         Verifiers.deployKeyVerifierF();
+        Create2._deploy(ORIGINAL_VERIFIER_SALT, VM.getCode(ORIGINAL_VERIFIER));
         Verifiers.deployWotsVerifierD6();
         Create2._deploy(LEAN_SALT, type(LeanSphincsProfile).creationCode);
+        Create2._deploy(ORIGINAL_SALT, type(LeanSphincsOriginalProfile).creationCode);
         Create2._deploy(D6_SALT, type(D6Profile).creationCode);
-        require(Profiles.present(initialProfile()) && Profiles.present(treeProfile()), "wrong verifier or adapter");
+        require(
+            Profiles.present(initialProfile()) && Profiles.present(originalProfile())
+                && Profiles.present(treeProfile()),
+            "wrong verifier or adapter"
+        );
         implementation = Create2._deploy(CODE_SALT, codeInit());
         require(implementation.codehash == runtimeHash(), "wrong implementation");
     }

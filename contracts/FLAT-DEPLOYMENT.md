@@ -30,7 +30,9 @@ forge script script/DeployFlatOwner.s.sol:DeployFlatOwner \
   --rpc-url "$RPC" --unlocked --sender "$SENDER" --broadcast --offline
 ```
 
-[DeployFlatOwner](script/DeployFlatOwner.s.sol) accepts chain IDs 31337 and 31338. It requires the exact deterministic deployment proxy runtime, reuses both verifier addresses, deploys the two adapters and one FlatSafeOwner implementation, and checks runtime hashes even when contracts already exist. Repeating the command on a complete deployment sends no transactions. The implementation uses the constant `implementationMaterial` only to initialize its own unrelated storage. Never enroll the shared implementation as a member.
+[DeployFlatOwner](script/DeployFlatOwner.s.sol) accepts chain IDs 31337 and 31338. It requires the exact deterministic deployment proxy runtime, keeps the existing leanSPHINCS-f and D6 verifier addresses, and deploys the original leanSphincs verifier, three adapters and one FlatSafeOwner implementation. It checks every runtime hash even when contracts already exist. Repeating the command on a complete deployment sends no transactions. The implementation uses the constant `implementationMaterial` only to initialize its own unrelated storage. Never enroll the shared implementation as a member.
+
+The optional `profiles.leanSphincsOriginal` entry pairs `LeanSphincsOriginalProfile` with the vendored `LeanSphincsAsm` built via IR. It accepts a 5,684-byte proof and uses the same root-then-public-seed key layout as leanSPHINCS-f. The deployment test checks this pair against an upstream known answer. Deploying the pair leaves all existing address predictions intact. Each member’s manager must explicitly admit the profile on each chain before installing a key for it.
 
 ## Predict a member
 
