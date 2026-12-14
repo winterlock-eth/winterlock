@@ -3,8 +3,8 @@
 
 import { IDBFactory } from 'fake-indexeddb'
 import { readFileSync } from 'node:fs'
-import { bytesToHex, hexToBytes, parseEther, toHex } from 'viem'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { bytesToHex, formatUnits, getAddress, hexToBytes, parseEther, toHex } from 'viem'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { joinState, joinedSafes } from '../src/lib/admin-join'
 import { partyEnsNames, partyName, readActivity } from '../src/lib/activity'
 import { readOwner } from '../src/lib/admin-chain'
@@ -23,9 +23,17 @@ import { checkSafeSigners } from '../src/lib/safe-check'
 import { wordCheck } from '../src/lib/word-check'
 import { addressBook } from '../src/lib/recipients'
 import { sortedHosts } from '../src/lib/warnlist-bundled'
-import { standInOps } from '../src/play/core'
+import { VERIFIER_F, WORDS, ownerOf, standInOps } from '../src/play/core'
+import { installPanel } from '../src/play/chrome'
+import { readAdminKey } from '../src/lib/admin'
+import { againNote } from '../src/lib/again'
+import { DIRECT, EVM } from '../src/lib/derivation'
+import type { Core } from '../src/lib/keylog'
+import { type WalletCheck, browserCandidates, inspectWallets, recoverBrowser, singleHit } from '../src/lib/recover-browser'
+import { soloSafe } from '../src/lib/solo'
+import * as adminWasm from '../src/wasm/admin.js'
 import { PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, DAVE, EXCHANGE, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, DAVE, EXCHANGE, FIRST_ADMIN, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
 import { type Asset, balanceChangeOf, changeText, emptyRows, pricedTokens, quotesFor, ridgeOf, totalOf } from '../src/lib/prices'
 import { slotStatus } from '../src/screens/admin'
 import { checkWords } from '../src/screens/safe-check'
@@ -336,5 +344,97 @@ describe('play states', () => {
   it('phishing: the bundled list names the site', () => {
     const hosts = sortedHosts(readFileSync(new URL('../src/data/phishdestroy.txt', import.meta.url), 'utf8'))
     expect(hosts.has('aave-claim.io')).toBe(true)
+  })
+})
+
+describe('play states: setup and recovery with the stand-in member session', () => {
+  beforeAll(() => adminWasm.initSync({ module: readFileSync(new URL('../src/wasm/admin_bg.wasm', import.meta.url)) }))
+
+  /** A member session of the stand-in core, called as the app calls one (core/client.ts). */
+  const member = (): Core => {
+    const ops = standInOps('member')
+    return { call: async (op, args = {}) => ops[op](args, () => {}) as any }
+  }
+
+  /** The play page's stand-in `chrome` (src/play/chrome.ts), in a page of the extension's. */
+  function onPlay() {
+    for (const g of ['chrome', 'browser', '__WINTERLOCK_PLAY_PANEL__']) vi.stubGlobal(g, undefined)
+    vi.stubGlobal('location', { protocol: 'chrome-extension:', host: '127.0.0.1:5191', href: 'http://127.0.0.1:5191/?state=previous-wallet', hash: '#/setup/key' })
+    installPanel(null)
+  }
+
+  it('the owner a key gives is the real core’s: the admin WebAssembly’s, and the vectors’ for both key versions', () => {
+    const vectors = JSON.parse(readFileSync(new URL('../../core/tests/vectors/erc8499_versions.json', import.meta.url), 'utf8'))
+    for (const v of [vectors.direct, vectors.subroot]) expect(ownerOf(VERIFIER_F, v.winterlock.key)).toBe(getAddress(v.winterlock.owner))
+    expect(ownerOf(FIRST_ADMIN.verifier, FIRST_ADMIN.key)).toBe(getAddress(adminWasm.ownerOf(FIRST_ADMIN.verifier, FIRST_ADMIN.key)))
+    expect(OWNER).toBe(ownerOf(FIRST_ADMIN.verifier, FIRST_ADMIN.key))
+  })
+
+  it('words-check: the words made give the sample signer under the EVM path, and their seed gives it again', async () => {
+    const s = member()
+    await s.call('newAdminPhrase', { derivation: EVM })
+    const k = await readAdminKey(await s.call<Uint8Array>('adminInfo'))
+    expect([k.ownerMatches, getAddress(k.owner), k.key]).toEqual([true, OWNER, FIRST_ADMIN.key])
+    const seed = await s.call<Uint8Array>('adminSeed')
+    await s.call('forget')
+    await expect(s.call('adminInfo')).rejects.toThrow('no 12-word phrase')
+    // the browser's admin key signs the pairing from its kept seed (screens/admin-sign.tsx)
+    await s.call('fromAdminSeed', { seed, derivation: EVM })
+    expect(getAddress((await readAdminKey(await s.call<Uint8Array>('adminInfo'))).owner)).toBe(OWNER)
+    await s.call('fromAdminSeed', { seed, derivation: DIRECT })
+    expect(getAddress((await readAdminKey(await s.call<Uint8Array>('adminInfo'))).owner)).not.toBe(OWNER)
+  })
+
+  it('recovery-choices: the sample words typed in, both key versions read, the EVM one’s wallet the funded sample wallet', async () => {
+    const state = STATES.find((s) => s.id === 'recovery-choices')!
+    expect([state.route, !!state.then]).toEqual(['/setup/words', true])
+    const { env, db } = await seeded('recovery-choices')
+    expect(await setting(db, 'adminSetup')).toBeUndefined()
+    const s = member()
+    await s.call('fromAdminPhrase', { text: ` 1. ${WORDS.slice(0, 6).join(' ')},\n${WORDS.slice(6).join('  ')} ` })
+    const candidates = await browserCandidates(s)
+    expect(candidates.map((c) => c.derivation)).toEqual([DIRECT, EVM])
+    const [legacy, evm] = candidates
+    expect([getAddress(evm.owner), soloSafe(evm.owner), evm.key]).toEqual([OWNER, WALLET, FIRST_ADMIN.key])
+    expect(legacy.owner.toLowerCase()).not.toBe(OWNER.toLowerCase())
+    const checks = await inspectWallets(env, candidates)
+    const amounts = (c: WalletCheck) => c.balances.map((b) => `${formatUnits(b.amount, b.decimals)} ${b.symbol}`)
+    expect(checks.map((c) => [c.key.derivation, c.deployed, c.incomplete, amounts(c)])).toEqual([
+      [DIRECT, false, false, []],
+      [EVM, true, false, ['0.3 ETH', '120 USDC', '0.05 WETH']],
+    ])
+    expect(singleHit(checks)).toBe(checks[1])
+    // an address from the member's records picks a version: the legacy one's personal wallet here
+    expect(recoverBrowser(candidates, undefined, soloSafe(legacy.owner))).toBe(legacy)
+    expect(() => recoverBrowser(candidates, undefined, SAFE)).toThrow('Neither version')
+  })
+
+  it('other 12 words give two signers with nothing on the chain; not 12 words, the real core’s refusal', async () => {
+    const s = member()
+    await expect(s.call('fromAdminPhrase', { text: WORDS.slice(1).join(' ') })).rejects.toThrow('this phrase has 12 words; this has 11')
+    await s.call('fromAdminPhrase', { text: [...WORDS].reverse().join(' ') })
+    const candidates = await browserCandidates(s)
+    expect(candidates.every((c) => c.owner.toLowerCase() !== OWNER.toLowerCase())).toBe(true)
+    const { env } = await seeded('recovery-choices')
+    const checks = await inspectWallets(env, candidates)
+    expect(checks.map((c) => [c.deployed, c.incomplete, c.balances.length])).toEqual([
+      [false, false, 0],
+      [false, false, 0],
+    ])
+    expect(singleHit(checks)).toBeUndefined()
+  })
+
+  it('previous-wallet and previous-checking: after a reset, the session’s note of the sample signer, Create chosen; the second never reads it', async () => {
+    for (const id of ['previous-wallet', 'previous-checking']) expect(STATES.find((s) => s.id === id)!.route).toBe('/setup/key')
+    onPlay()
+    const { db } = await seeded('previous-wallet')
+    expect(await setting(db, 'adminSetup')).toEqual({ adminDevice: 'browser', intent: 'create' })
+    expect(await againNote(db, true)).toMatchObject({ owner: OWNER, slot: 1 })
+    onPlay()
+    const reset = await seeded('previous-checking')
+    const read = await Promise.race([againNote(reset.db, true), new Promise((r) => setTimeout(() => r('still reading'), 200))])
+    expect(read).toBe('still reading')
+    // the session's other reads answer: the unlocked key's
+    expect(await (globalThis as any).chrome.storage.session.get(null)).toBeTypeOf('object')
   })
 })

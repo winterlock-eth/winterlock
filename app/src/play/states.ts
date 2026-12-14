@@ -5,11 +5,13 @@
 
 import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'viem'
 import { putSetting } from '../lib/db'
+import { noteAgain } from '../lib/again'
 import { lock } from '../lib/vault'
 import { siteAsks } from './chrome'
 import { addSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
+import { WORDS } from './core'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
 
 export interface State {
@@ -240,6 +242,38 @@ async function companionRecover(db: IDBDatabase, w: World) {
   await putSetting(db, 'adminSetup', { adminDevice: 'phone', companion: true, recoverPhone: true, firstAdmin: FIRST_ADMIN, owner: OWNER, device: { publicKey: PHONE_KEY } })
 }
 
+/** The password set, and the stand-ins' RPC and relayer: nothing else, as before a setup. */
+async function nothingSetUp(db: IDBDatabase, w: World) {
+  await password(db)
+  await settings(db, w)
+}
+
+/** The 12 words the member has, typed in with no address: the sample words (core.ts, WORDS),
+ * whose EVM version gives the sample signer; the box that they are nowhere else ticked; sent. */
+async function moveWords() {
+  await type('[data-testid="admin-phrase-input"]', WORDS.join(' '))
+  await click('[data-testid="admin-words-nowhere-else"]')
+  await click('[data-testid="admin-phrase-submit"]:not([disabled])')
+}
+
+/** After a forgotten password's delete (screens/lock.tsx): a new password, the stand-ins' RPC and
+ * relayer, the session's note of the sample signer and its key's slot 1 (lib/again.ts), and the
+ * welcome's "Create a new wallet" chosen since. */
+async function afterReset(db: IDBDatabase, w: World) {
+  await nothingSetUp(db, w)
+  await noteAgain(db, OWNER, 1)
+  await putSetting(db, 'adminSetup', { adminDevice: 'browser', intent: 'create' })
+}
+
+/** The same, the session's note never read: its read waits for good. */
+async function afterResetReading(db: IDBDatabase, w: World) {
+  await afterReset(db, w)
+  const session = (globalThis as any).chrome?.storage?.session
+  if (!session) return
+  const get = session.get
+  session.get = (k?: string | string[] | null) => ([k].flat().some((x) => String(x).startsWith('winterlock-again:')) ? new Promise(() => {}) : get(k))
+}
+
 /** Both keys on the offline phone, the Winterlock Wallet chosen; `prepared`: its first keys
  * approved at pairing. */
 const companionHome = (prepared: boolean) => async (db: IDBDatabase, w: World) => {
@@ -288,6 +322,15 @@ export const STATES: State[] = [
     seed: companionHome(false),
     then: () => click('[data-testid="join-ask"]'),
   },
+  {
+    id: 'recovery-choices',
+    label: 'Move your 12 words here, no address entered: both key versions, each with its signer and personal wallet; the EVM one’s wallet holds ETH, USDC and WETH (the sample words typed in)',
+    route: '/setup/words',
+    seed: nothingSetUp,
+    then: moveWords,
+  },
+  { id: 'previous-wallet', label: 'After a reset, Create a new wallet from the welcome: Previous wallet found, recover the previous signer or set up a different wallet', route: '/setup/key', seed: afterReset },
+  { id: 'previous-checking', label: 'After a reset: Checking your previous signer, held while the note of it is read', route: '/setup/key', seed: afterResetReading },
   { id: 'slots', label: 'Your signer and its three slots', route: '/owner', seed: home },
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 waiting', route: '/', seed: home },
   { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
