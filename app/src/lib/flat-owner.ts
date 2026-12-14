@@ -8,6 +8,7 @@ import {
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { get, remove, writeStrict } from './db'
+import { EVM, type Derivation, derivation } from './derivation'
 import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { type FlatQuote, type RelayIdentity, deliverFlat, flatRelayUrl, flatTxJson, sponsorFlat, withFlatRefund } from './flat-relay'
@@ -54,6 +55,7 @@ export function flatMember(material: Hex) {
 }
 
 interface Device {
+  deviceDerivation?: Derivation
   publicKey: Hex
   seed: Hex
   keptLeaves: Hex
@@ -65,6 +67,7 @@ type Held = { hash: Hex; safeTx: ReturnType<typeof flatTxJson>; signatures: Hex;
 interface Keys extends Device {
   tree?: FlatTree & { held?: Held; installing?: boolean }
   manager: Hex
+  managerDerivation?: Derivation
   managerSeed: Hex
   chain: number
   pending?: { device: Device; registration: Hex; head: Hex; expected: Hex }
@@ -154,7 +157,7 @@ export async function stored(db: IDBDatabase) {
 }
 
 function deviceKey(k: Keys) {
-  return { publicKey: hexToBytes(k.publicKey), seed: hexToBytes(k.seed), keptLeaves: hexToBytes(k.keptLeaves) }
+  return { derivation: derivation(k.deviceDerivation), publicKey: hexToBytes(k.publicKey), seed: hexToBytes(k.seed), keptLeaves: hexToBytes(k.keptLeaves) }
 }
 
 export function context(chain: number, owner: Address, plan: Hex, row: bigint, stamp: Hex) {
@@ -241,8 +244,8 @@ export function replaceFlatDevice(env: Env, manager: Core, local: Local, reviewe
 
 async function newDevice(core: Core): Promise<Device> {
   const seed = crypto.getRandomValues(new Uint8Array(32))
-  const device = await core.call<{ publicKey: Uint8Array; keptLeaves: Uint8Array }>('newDeviceKey', { seed })
-  return { publicKey: bytesToHex(device.publicKey), seed: bytesToHex(seed), keptLeaves: bytesToHex(device.keptLeaves) }
+  const device = await core.call<{ publicKey: Uint8Array; keptLeaves: Uint8Array }>('newDeviceKey', { seed, derivation: EVM })
+  return { deviceDerivation: EVM, publicKey: bytesToHex(device.publicKey), seed: bytesToHex(seed), keptLeaves: bytesToHex(device.keptLeaves) }
 }
 
 async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNone, reviewed?: FlatAccount) {
@@ -255,16 +258,16 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     if (reviewed) throw new Error('Open your local wallet first.')
     step('Creating and encrypting the manager and device keys')
     const managerSeed = crypto.getRandomValues(new Uint8Array(16))
-    await manager.call('fromAdminSeed', { seed: managerSeed })
+    await manager.call('fromAdminSeed', { seed: managerSeed, derivation: EVM })
     const material = await manager.call<Uint8Array>('flatManagerKey')
     const value: Keys = {
-      manager: bytesToHex(material), managerSeed: bytesToHex(managerSeed), chain, ...await newDevice(core),
+      manager: bytesToHex(material), managerDerivation: EVM, managerSeed: bytesToHex(managerSeed), chain, ...await newDevice(core),
     }
     await writeStrict(db, 'settings', [{ key: SETTING, value }], 'add')
     keys = await stored(db)
   } else {
     if (keys.chain !== chain) throw new Error('This test profile belongs to a different local chain.')
-    await manager.call('fromAdminSeed', { seed: hexToBytes(keys.managerSeed) })
+    await manager.call('fromAdminSeed', { seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation })
     if (bytesToHex(await manager.call<Uint8Array>('flatManagerKey')) !== keys.manager) throw new Error('The saved manager key does not match.')
   }
   const initial = keys

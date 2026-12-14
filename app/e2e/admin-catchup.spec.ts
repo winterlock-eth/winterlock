@@ -58,7 +58,7 @@ test('a missed revocation blocks signing until the relayer catches up in order (
       await expect(tid(first, 'join-state')).toHaveAttribute('data-state', 'joined', { timeout: 180_000 })
     }
     const second = await fresh()
-    expect(await haveWords(second, base, words)).toBe(owner)
+    expect(await haveWords(second, base, words, owner)).toBe(owner)
     await pairHere(second, 2)
     // The first browser signs the removal. Only its request to apply on Sepolia gets lost.
     const apply = `${relayer.url}/admin-operations/apply`

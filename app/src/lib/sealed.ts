@@ -7,6 +7,7 @@
 //   device    an AdminOwner record's `seed` (this browser's device key, which its key trees derive
 //             from too) and `adminSeed` (the 12 words' seed, while the admin key is in this browser)
 //   trees     each key tree's `salt`: with the seed it gives the tree's one-time keys
+//             Key derivation IDs are authenticated alongside the respective seeds and salts.
 //   settings  'flat-payment.v1' for the signed transaction awaiting a verified receipt,
 //             'flat-tree.v1:' + material for each local D6 salt and authenticated log digest,
 //             'adminSetup' for a setup in progress and 'flat-owner.v1' for both local test keys
@@ -108,8 +109,8 @@ export const SEALED_SETTINGS = ['adminSetup', 'flat-owner.v1']
 /** The fields of a record in `store` that are secret. */
 export function secretFields(store: string, rec: any): string[] {
   if (!rec || typeof rec !== 'object') return []
-  if (store === 'device') return rec.kind === 'admin' ? ['seed', 'adminSeed'] : []
-  if (store === 'trees') return ['salt']
+  if (store === 'device') return rec.kind === 'admin' ? ['seed', 'adminSeed', 'adminDerivation', 'deviceDerivation'] : []
+  if (store === 'trees') return ['salt', 'derivation']
   if (store === 'settings') {
     const local = rec.key === 'flat-payment.v1' || (typeof rec.key === 'string' && rec.key.startsWith(FLAT_TREE_PREFIX))
     return local || SEALED_SETTINGS.includes(rec.key) ? ['value'] : []

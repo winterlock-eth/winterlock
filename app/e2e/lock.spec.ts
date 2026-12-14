@@ -106,7 +106,7 @@ async function holdToDelete(p: Page) {
 
 /** The words entered on the words screen after the delete, whose heading says so; its box sits
  * beside its sentence, on the sentence's first line. */
-async function wordsAgain(p: Page, words: string) {
+async function wordsAgain(p: Page, words: string, address?: string) {
   await expect(t(p, 'admin-words-again')).toBeVisible({ timeout: 30_000 })
   const at = await t(p, 'admin-words-nowhere-else').evaluate((box) => {
     const text = [...box.parentElement!.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent!.trim())!
@@ -117,10 +117,11 @@ async function wordsAgain(p: Page, words: string) {
     return { beside: b.left >= a.right, sameLine: b.top < a.bottom && a.top < b.bottom }
   })
   expect(at).toEqual({ beside: true, sameLine: true })
+  if (address) await t(p, 'recovery-address').fill(address)
   await t(p, 'admin-phrase-input').fill(words)
   await t(p, 'admin-words-nowhere-else').check()
   await t(p, 'admin-phrase-submit').click()
-  await expect(t(p, 'owner-read')).toBeVisible({ timeout: 60_000 })
+  await expect(t(p, 'owner-read').or(p.getByText('Neither version of these words'))).toBeVisible({ timeout: 60_000 })
 }
 
 test('moving an existing wallet explains the new address and distinguishes setup steps without colour', async ({ page, baseURL }) => {
@@ -273,7 +274,8 @@ test('a password before the setup; a reload locks; a wrong password; lock now; s
   await t(page, 'keys-deleted-restore').click()
   await expect(t(page, 'vault-create')).toBeVisible()
   await setPassword(page, 'a third good password')
-  await wordsAgain(page, words.join(' '))
+  await wordsAgain(page, words.join(' '), owner!)
+  await expect(t(page, 'backup-derivation')).toContainText('slip44:60')
   await expect(t(page, 'owner-address')).toHaveAttribute('data-value', owner!)
   // no record was deleted (this browser wasn't paired yet): no owner to compare with
   await expect(t(page, 'owner-again')).toHaveCount(0)
@@ -345,15 +347,13 @@ test('a browser set up before keys were encrypted: its keys are sealed once it h
   await expect(t(page, 'keys-deleted-restore')).toHaveAttribute('data-to', `/setup/words/again/1/${OWNER}`)
   expect(await raw(page, 'device', 'this')).toBeUndefined()
 
-  // words that give another owner than the deleted record's: said, and the first setup's request stays
+  // Neither derivation matches. A reset must never pair a different owner.
   await t(page, 'keys-deleted-restore').click()
   await setPassword(page, PASSWORD)
   await wordsAgain(page, WORDS)
-  await expect(t(page, 'owner-again')).toHaveAttribute('data-same', 'no')
-  await expect(t(page, 'owner-write-down')).toBeVisible()
-  await expect(t(page, 'owner-compare')).toHaveCount(0)
-  await expect(t(page, 'owner-what')).toBeVisible()
-  await expect(t(page, 'key-next')).toHaveText('I wrote them down')
+  await expect(page.getByText('Neither version of these words')).toBeVisible()
+  await expect(t(page, 'key-next')).toHaveCount(0)
+  expect(await raw(page, 'device', 'this')).toBeUndefined()
 
   // a phone (or a board) held the admin key: the slot and the owner go on through the choice of
   // device to the reading of its key
@@ -379,6 +379,7 @@ test('set up again from the 12 words after the delete: the same owner, said; its
   await setPassword(o, PASSWORD)
   await t(o, 'admin-browser').click({ timeout: 30_000 })
   await t(o, 'browser-have').click()
+  await t(o, 'recovery-address').fill('0xbbffcbbc0164edec8cc55717bf13bff83b5438a5')
   await t(o, 'admin-phrase-input').fill(WORDS)
   await t(o, 'admin-words-nowhere-else').check()
   await t(o, 'admin-phrase-submit').click()
@@ -406,8 +407,9 @@ test('set up again from the 12 words after the delete: the same owner, said; its
   await wordsAgain(page, WORDS)
   await expect(t(page, 'owner-address')).toHaveAttribute('data-value', owner)
   await expect(t(page, 'owner-again')).toHaveAttribute('data-same', 'yes')
+  await expect(t(page, 'backup-derivation')).toContainText('legacy')
   await expect(t(page, 'owner-what')).toHaveCount(0)
-  await expect(t(page, 'key-next')).toHaveText('Continue')
+  await expect(t(page, 'key-next')).toHaveText('Confirm signer')
   // on to the pairing with the old key's slot, which comes next once paired (screens/lock.tsx, AgainDone)
   await t(page, 'key-next').click()
   await expect(t(page, 'setup-pair')).toBeVisible({ timeout: 30_000 })

@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { type Hex, getAddress } from 'viem'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { BoardClient, CODE } from '../src/board/client'
+import { BoardClient, BoardError, CODE } from '../src/board/client'
 import { T, encode } from '../src/board/frame'
 import { MemorySectors } from '../src/board/runner'
 import { answers, boardAnswer, readAdminKey, requestCbor, requestText } from '../src/lib/admin'
@@ -39,6 +39,12 @@ const setOp = (slot: number, key: number): OpRecord['op'] => ({
 const cbor = async (owner: Hex, number: number, op: OpRecord['op']) => requestCbor(await requestText(owner, number, op))
 
 describe('the virtual board as an admin device, through the board client', () => {
+  it('warns about firmware compatibility before suggesting any erase', () => {
+    const message = BoardError.say(CODE.DAMAGED, 'the board’s storage is damaged: erase it')
+    expect(message).toContain('firmware supports your key version')
+    expect(message).toContain('loses the signing history')
+  })
+
   it('runs the whole flow, checked by the admin crate', async () => {
     const store = new MemorySectors()
     const { t, c, booted } = await connected(store)
@@ -152,6 +158,19 @@ describe('the virtual board as an admin device, through the board client', () =>
     await t.until('Recover')
     await t.press('R')
     for (const w of words) await typeWord(t, w)
+    await t.until('Key path')
+    const address = () => getAddress(t.lines().slice(1, 4).join('').replace(/\s/g, ''))
+    // Preview the wrong version first. Backing out must leave a blank board.
+    await t.press('RB')
+    await t.until('Check address')
+    expect(address()).not.toBe(id.owner)
+    await t.press('L')
+    await t.until('Key path')
+    expect((await c.status()).state).toBe('blank')
+    await t.press('LB')
+    await t.until('Check address')
+    expect(address()).toBe(id.owner)
+    await t.press('B')
     expect(t.title()).toBe('Choose a PIN')
     await t.press('R' + pinKeys([1, 2, 3, 4]) + pinKeys([1, 2, 3, 4]))
     const rid = await r

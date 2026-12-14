@@ -2,7 +2,7 @@
 // database; none in the web app.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { againNote, clearAgain, noteAgain } from '../src/lib/again'
+import { againNote, clearAgain, noteAgain, requireRecoveryOwner } from '../src/lib/again'
 
 const db = (name: string) => ({ name }) as IDBDatabase
 const OWNER = '0x1111111111111111111111111111111111111111'
@@ -39,6 +39,27 @@ describe('the note of the delete', () => {
     await clearAgain(db('winterlock'))
     expect(data).toEqual({})
     expect(await againNote(db('winterlock'))).toBeNull()
+  })
+
+  it('blocks a different signer on the route, in a resumed pairing or in the extension session', async () => {
+    const data = fakeSession()
+    const other = '0x2222222222222222222222222222222222222222'
+    const wallet = db('winterlock')
+    await expect(requireRecoveryOwner(wallet, other, OWNER)).rejects.toThrow(/differs/)
+    await noteAgain(wallet, OWNER, 1)
+    await expect(requireRecoveryOwner(wallet, OWNER, OWNER)).resolves.toBeUndefined()
+    await expect(requireRecoveryOwner(wallet, other)).rejects.toThrow(/differs/)
+    await expect(requireRecoveryOwner(wallet, other, other)).rejects.toThrow(/differs/)
+    data['winterlock-again:winterlock'] = { slot: 1, owner: 'broken' }
+    await expect(requireRecoveryOwner(wallet, other)).rejects.toThrow(/Cannot check/)
+    await clearAgain(wallet)
+    await expect(requireRecoveryOwner(wallet, other)).resolves.toBeUndefined()
+  })
+
+  it('stops before deleting keys when the extension cannot save the signer', async () => {
+    fakeSession()
+    vi.stubGlobal('chrome', { runtime: {}, storage: { session: { set: async () => { throw new Error('storage unavailable') } } } })
+    await expect(noteAgain(db('winterlock'), OWNER, 1)).rejects.toThrow(/not been deleted/)
   })
 
   it('in the web app: none, and nothing fails', async () => {

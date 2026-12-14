@@ -10,6 +10,7 @@
 //
 // Every key is a leanSphincs-f key. Flat v1 and AdminOwner use separate signing domains.
 
+import { derivation, type Derivation, DIRECT, EVM } from '../lib/derivation'
 import type * as Wasm from '../wasm/core.js'
 
 export type Progress = (done: number, total: number) => void
@@ -33,23 +34,24 @@ function zero(b: Uint8Array | undefined) {
   b?.fill(0)
 }
 
-type FlatKey = { seed: Uint8Array; keptLeaves: Uint8Array; publicKey: Uint8Array }
+type FlatKey = { derivation: Derivation; seed: Uint8Array; keptLeaves: Uint8Array; publicKey: Uint8Array }
 type FlatOperation = { ctx: Uint8Array; op: number; body: Uint8Array }
-type FlatSeed = { seed: Uint8Array; issuerCtx: Uint8Array; salt: Uint8Array }
+type FlatSeed = { derivation: Derivation; seed: Uint8Array; issuerCtx: Uint8Array; salt: Uint8Array }
 type FlatTree = { safe: Uint8Array; start: number }
 type FlatPayment = FlatTree & { ctx: Uint8Array; cache: Uint8Array; tx: Uint8Array; uses: Uint8Array }
 type FlatVote = { ctx: Uint8Array; safe: Uint8Array; message: boolean; payload: Uint8Array }
 
 export function deviceOps(w: typeof Wasm): Record<string, Op> {
-  // the device key, kept between calls (public key -> key)
+  // Cache per derivation and public key. Never reuse a key across versions.
   const keys = new Map<string, Wasm.StatelessKey>()
   const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
 
-  function deviceKey(seed: Uint8Array, kept: Uint8Array, publicKey: Uint8Array): Wasm.StatelessKey {
-    const id = hex(publicKey)
+  function deviceKey(seed: Uint8Array, kept: Uint8Array, publicKey: Uint8Array, version?: Derivation): Wasm.StatelessKey {
+    const path = derivation(version)
+    const id = path + hex(publicKey)
     let k = keys.get(id)
     if (!k) {
-      k = w.StatelessKey.device_from_cache(seed, kept, publicKey)
+      k = w.StatelessKey.device_from_cache_versioned(seed, kept, publicKey, path)
       keys.set(id, k)
     }
     return k
@@ -62,12 +64,13 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
       keys.clear()
       return true
     },
-    newDeviceKey({ seed }: { seed: Uint8Array }, progress) {
-      const b = w.KeyBuilder.device(seed)
+    newDeviceKey(a: { seed: Uint8Array; derivation?: Derivation }, progress) {
+      const path = derivation(a.derivation)
+      const b = w.KeyBuilder.device_versioned(a.seed, path)
       build(b, progress)
       const k = b.finish()
       const out = { publicKey: k.public_key(), keptLeaves: k.kept_leaves() }
-      keys.set(hex(out.publicKey), k)
+      keys.set(path + hex(out.publicKey), k)
       return out
     },
     pickUse(a: { chain: number; safe: Uint8Array; root: Uint8Array; start: number; height: number; nonce: number; hash: Uint8Array; uses: Uint8Array }) {
@@ -83,17 +86,17 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
     },
     flatSignPossession(a: FlatOperation & FlatKey & { records: Uint8Array }) {
       if (a.op !== 2) throw new Error('Expected a possession request.')
-      return deviceKey(a.seed, a.keptLeaves, a.publicKey).flat_sign_operation(a.ctx, a.op, a.body, a.records)
+      return deviceKey(a.seed, a.keptLeaves, a.publicKey, a.derivation).flat_sign_operation(a.ctx, a.op, a.body, a.records)
     },
     flatVoteDigest(a: FlatVote) {
       return w.flat_vote_digest(a.ctx, a.safe, a.message, a.payload)
     },
     flatSignVote(a: FlatVote & FlatKey & { records: Uint8Array }) {
-      return deviceKey(a.seed, a.keptLeaves, a.publicKey).flat_sign_vote(a.ctx, a.safe, a.message, a.payload, a.records)
+      return deviceKey(a.seed, a.keptLeaves, a.publicKey, a.derivation).flat_sign_vote(a.ctx, a.safe, a.message, a.payload, a.records)
     },
 
     flatBuildTree(a: FlatSeed & FlatTree & { row: Uint8Array; height: number }, progress) {
-      const b = w.TreeBuilder.flat(a.seed, a.issuerCtx, a.row, a.safe, BigInt(a.start), a.salt, a.height)
+      const b = w.TreeBuilder.flat(a.seed, a.issuerCtx, a.row, a.safe, BigInt(a.start), a.salt, a.height, a.derivation)
       build(b, progress)
       const cache = b.finish()
       return { cache, root: w.tree_root(cache), material: w.flat_tree_material(cache) }
@@ -103,21 +106,21 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
       return { already: r[0] === 1, keyIndex: u64(r, 1), digest: r.slice(9) }
     },
     flatSignTree(a: FlatSeed & FlatPayment) {
-      return w.flat_sign_tree(a.seed, a.issuerCtx, a.ctx, a.safe, BigInt(a.start), a.salt, a.cache, a.tx, a.uses)
+      return w.flat_sign_tree(a.seed, a.issuerCtx, a.ctx, a.safe, BigInt(a.start), a.salt, a.cache, a.tx, a.uses, a.derivation)
     },
 
     // --- AdminOwner: this device's key in a slot, and its trees ---
 
     /** The tree of this device's key for a Safe under an AdminOwner: the key in `slot`, filled by operation `setting`. */
-    adminBuildTree(a: { seed: Uint8Array; chain: number; owner: Uint8Array; safe: Uint8Array; slot: number; setting: number; start: number; salt: Uint8Array; height: number }, progress) {
-      const b = w.TreeBuilder.admin(a.seed, BigInt(a.chain), a.owner, a.safe, a.slot, a.setting, BigInt(a.start), a.salt, a.height)
+    adminBuildTree(a: { derivation?: Derivation; seed: Uint8Array; chain: number; owner: Uint8Array; safe: Uint8Array; slot: number; setting: number; start: number; salt: Uint8Array; height: number }, progress) {
+      const b = w.TreeBuilder.admin_versioned(a.seed, BigInt(a.chain), a.owner, a.safe, a.slot, a.setting, BigInt(a.start), a.salt, a.height, derivation(a.derivation))
       build(b, progress)
       const cache = b.finish()
       return { cache, root: w.tree_root(cache) }
     },
     /** enroll's calldata, with the device key's signature of the tree's digest. The app records the signature first. */
-    adminEnrollCall(a: { seed: Uint8Array; keptLeaves: Uint8Array; publicKey: Uint8Array; chain: number; owner: Uint8Array; safe: Uint8Array; slot: number; setting: number; root: Uint8Array; height: number; start: number; records: Uint8Array }) {
-      const k = deviceKey(a.seed, a.keptLeaves, a.publicKey)
+    adminEnrollCall(a: { derivation?: Derivation; seed: Uint8Array; keptLeaves: Uint8Array; publicKey: Uint8Array; chain: number; owner: Uint8Array; safe: Uint8Array; slot: number; setting: number; root: Uint8Array; height: number; start: number; records: Uint8Array }) {
+      const k = deviceKey(a.seed, a.keptLeaves, a.publicKey, a.derivation)
       return k.admin_enroll_call(BigInt(a.chain), a.owner, a.safe, a.slot, a.setting, a.root, a.height, BigInt(a.start), a.records)
     },
     /** What the device key signs to enrol a tree: the digest the app records first. */
@@ -132,16 +135,16 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
     statelessStep(a: { records: Uint8Array; digest: Uint8Array }) {
       return w.stateless_step(a.records, a.digest)
     },
-    adminSignTransaction(a: { seed: Uint8Array; chain: number; owner: Uint8Array; safe: Uint8Array; slot: number; setting: number; start: number; salt: Uint8Array; cache: Uint8Array; uses: Uint8Array; tx: Uint8Array }) {
-      return w.admin_sign_transaction(a.seed, BigInt(a.chain), a.owner, a.safe, a.slot, a.setting, BigInt(a.start), a.salt, a.cache, a.uses, a.tx)
+    adminSignTransaction(a: { derivation?: Derivation; seed: Uint8Array; chain: number; owner: Uint8Array; safe: Uint8Array; slot: number; setting: number; start: number; salt: Uint8Array; cache: Uint8Array; uses: Uint8Array; tx: Uint8Array }) {
+      return w.admin_sign_transaction_versioned(a.seed, BigInt(a.chain), a.owner, a.safe, a.slot, a.setting, BigInt(a.start), a.salt, a.cache, a.uses, a.tx, derivation(a.derivation))
     },
     adminTreeSignatureUse(a: { data: Uint8Array; chain: number; owner: Uint8Array; safe: Uint8Array; slot: number; setting: number; start: number; height: number; root: Uint8Array }) {
       const r = w.admin_tree_signature_use(a.data, BigInt(a.chain), a.owner, a.safe, a.slot, a.setting, BigInt(a.start), a.height, a.root)
       if (!r) return null
       return { keyIndex: u64(r, 0), nonce: u64(r, 8), which: r[16], hash: r.slice(17, 49) }
     },
-    adminSignMessage(a: { seed: Uint8Array; keptLeaves: Uint8Array; publicKey: Uint8Array; chain: number; owner: Uint8Array; safe: Uint8Array; slot: number; setting: number; message: Uint8Array; records: Uint8Array }) {
-      const k = deviceKey(a.seed, a.keptLeaves, a.publicKey)
+    adminSignMessage(a: { derivation?: Derivation; seed: Uint8Array; keptLeaves: Uint8Array; publicKey: Uint8Array; chain: number; owner: Uint8Array; safe: Uint8Array; slot: number; setting: number; message: Uint8Array; records: Uint8Array }) {
+      const k = deviceKey(a.seed, a.keptLeaves, a.publicKey, a.derivation)
       return k.admin_sign_message(BigInt(a.chain), a.owner, a.safe, a.slot, a.setting, a.message, a.records)
     },
     adminOwnerAddress(a: { verifier: Uint8Array; key: Uint8Array }) {
@@ -188,10 +191,19 @@ export function memberOps(w: typeof Wasm): Record<string, Op> {
   let words: string | undefined
   // an admin key of 12 words (16-byte seed), for the admin key kept in this browser
   let admin: Wasm.AdminKey | undefined
+  let path: Derivation = DIRECT
   const adminKey = () => {
     if (!seed || seed.length !== 16) throw new Error('no 12-word phrase in this session')
-    admin ??= w.AdminKey.from_seed(seed)
+    admin ??= w.AdminKey.from_seed_versioned(seed, path)
     return admin
+  }
+
+  function clear() {
+    zero(seed)
+    seed = undefined
+    words = undefined
+    admin?.free()
+    admin = undefined
   }
 
   return {
@@ -201,26 +213,23 @@ export function memberOps(w: typeof Wasm): Record<string, Op> {
     },
     // --- the admin key in this browser: 12 words, AdminOwner's admin key ---
 
-    newAdminPhrase() {
-      zero(seed)
-      admin?.free()
-      admin = undefined
+    newAdminPhrase(a: { derivation?: Derivation }) {
+      clear()
+      path = derivation(a.derivation)
       seed = crypto.getRandomValues(new Uint8Array(16))
       words = w.phrase_12_of_seed(seed)
       return words.split(' ')
     },
-    fromAdminPhrase(a: { text: string }) {
-      zero(seed)
-      admin?.free()
-      admin = undefined
+    fromAdminPhrase(a: { text: string; derivation?: Derivation }) {
+      clear()
+      path = derivation(a.derivation)
       seed = w.phrase_12_to_seed(a.text)
       words = undefined
       return true
     },
-    fromAdminSeed(a: { seed: Uint8Array }) {
-      zero(seed)
-      admin?.free()
-      admin = undefined
+    fromAdminSeed(a: { seed: Uint8Array; derivation?: Derivation }) {
+      clear()
+      path = derivation(a.derivation)
       if (a.seed.length !== 16) throw new Error('an admin seed is 16 bytes')
       seed = a.seed.slice()
       words = undefined
@@ -245,6 +254,17 @@ export function memberOps(w: typeof Wasm): Record<string, Op> {
     adminInfo() {
       return adminKey().info()
     },
+    // Recovery only. Keep the entropy here while comparing both public identities.
+    adminCandidates() {
+      if (!seed || seed.length !== 16) throw new Error('no 12-word phrase in this session')
+      const other = path === DIRECT ? EVM : DIRECT
+      const alternate = w.AdminKey.from_seed_versioned(seed, other)
+      try {
+        return [{ derivation: path, info: adminKey().info() }, { derivation: other, info: alternate.info() }]
+      } finally {
+        alternate.free()
+      }
+    },
     /** An admin request (CBOR) signed: the answer (CBOR), as the phone's and the board's. */
     adminSign(a: { request: Uint8Array }) {
       return adminKey().sign(a.request)
@@ -255,11 +275,7 @@ export function memberOps(w: typeof Wasm): Record<string, Op> {
       return seed!.slice()
     },
     forget() {
-      zero(seed)
-      seed = undefined
-      words = undefined
-      admin?.free()
-      admin = undefined
+      clear()
       return true
     },
   }

@@ -36,7 +36,8 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
     const receipt = await client.waitForTransactionReceipt({ hash: await pending })
     assert.equal(receipt.status, 'success')
   }
-  const manager = core.AdminKey.from_seed(new Uint8Array(16).fill(0x55))
+  const path = 'erc8499:95080db7ff9030871dd8de2291bcab4810577681:slip44:60'
+  const manager = core.AdminKey.from_seed_versioned(new Uint8Array(16).fill(0x55), path)
   const deviceSeed = new Uint8Array(32).fill(0x44)
   const builder = core.KeyBuilder.device(deviceSeed)
   builder.step(builder.total())
@@ -95,7 +96,7 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
   const start = await safeRead('nonce')
   const salt = randomBytes(32)
   const height = 2
-  const tree = core.TreeBuilder.flat(deviceSeed, issuerCtx, numberToBytes(target, { size: 16 }), safeBytes, start, salt, height)
+  const tree = core.TreeBuilder.flat(deviceSeed, issuerCtx, numberToBytes(target, { size: 16 }), safeBytes, start, salt, height, path)
   tree.step(tree.total())
   const cache = tree.finish()
   const treeKey = [d6.id, toHex(core.flat_tree_material(cache)), safe, start, height, 8]
@@ -111,7 +112,7 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
       ['address', 'uint256', 'uint8', 'uint256', 'uint256', 'uint256', 'address', 'address', 'uint256', 'bytes'],
       [recipient, value, 0, 0n, 0n, 0n, zeroAddress, zeroAddress, nonce, '0x']))
     const use = () => core.flat_tree_use(live, safeBytes, start, cache, tx, uses.read())
-    const sign = () => core.flat_sign_tree(deviceSeed, issuerCtx, live, safeBytes, start, salt, cache, tx, uses.read())
+    const sign = () => core.flat_sign_tree(deviceSeed, issuerCtx, live, safeBytes, start, salt, cache, tx, uses.read(), path)
     const execution = envelope => {
       const signature = concatHex([padHex(owner, { size: 32 }), toHex(65, { size: 32 }), '0x00',
         toHex(envelope.length, { size: 32 }), toHex(envelope)])

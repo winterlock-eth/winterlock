@@ -1,7 +1,7 @@
 //! Flat v1 calls use the same durable per-key budget as device signatures.
 //! The caller supplies an authenticated context and verified intent. No call
 //! here signs an arbitrary 32-byte value.
-use super::{AdminKey, DurableUses, StatelessKey, TreeBuilder, arr, budget_signs, decode_tx, device_root, js, nonce_u64, tree_state, wipe};
+use super::{AdminKey, Derivation, DurableUses, StatelessKey, TreeBuilder, arr, budget_signs, decode_tx, device_root, js, nonce_u64, tree_state, wipe};
 use wasm_bindgen::prelude::*;
 use winterlock_core::flat_owner::{self, Address, Context, Vote};
 use winterlock_core::stateless::Signer;
@@ -82,7 +82,7 @@ fn tree_cache(cache: &[u8]) -> Result<wots::Tree, JsError> {
 }
 
 fn seeds(
-    device_seed: &[u8],
+    (device_seed, id): (&[u8], &str),
     issuer: &Context,
     row: u128,
     account: &Address,
@@ -91,7 +91,7 @@ fn seeds(
     height: u32,
 ) -> Result<(wots::Seed, [u8; 32]), JsError> {
     let salt = arr(salt, "tree salt")?;
-    let mut root = device_root(device_seed)?;
+    let mut root = device_root(device_seed, Derivation::from_id(id).map_err(js)?)?;
     let result = flat_owner::tree_seeds(&root, issuer, row, account, start, height, &salt);
     wipe(&mut root);
     result.map_err(js)
@@ -101,6 +101,7 @@ fn seeds(
 impl TreeBuilder {
     /// Supply fresh private random salt for each enrollment. Keep the
     /// issuing context and salt for signing. target_row is 16-byte big endian.
+    #[allow(clippy::too_many_arguments)]
     pub fn flat(
         device_seed: &[u8],
         issuer_ctx: &[u8],
@@ -109,10 +110,11 @@ impl TreeBuilder {
         start: u64,
         salt: &[u8],
         height: u32,
+        id: &str,
     ) -> Result<TreeBuilder, JsError> {
         let issuer = Context::decode(issuer_ctx).map_err(js)?;
         let row = u128::from_be_bytes(arr(target_row, "row")?);
-        let (seed, sk) = seeds(device_seed, &issuer, row, &arr(safe, "safe")?, start, salt, height)?;
+        let (seed, sk) = seeds((device_seed, id), &issuer, row, &arr(safe, "safe")?, start, salt, height)?;
         Ok(TreeBuilder {
             seed,
             sk,
@@ -157,6 +159,7 @@ pub fn flat_sign_tree(
     cache: &[u8],
     tx: &[u8],
     uses: &[u8],
+    id: &str,
 ) -> Result<Vec<u8>, JsError> {
     let issuer = Context::decode(issuer_ctx).map_err(js)?;
     let c = Context::decode(ctx).map_err(js)?;
@@ -185,7 +188,7 @@ pub fn flat_sign_tree(
         height: tree.height,
     };
     let rec = keylog::record_sign(&mut store, &reference, nonce_u64(&tx.nonce)?, (u.index % 2) as u8, &u.digest).map_err(js)?;
-    let (seed, mut sk) = seeds(device_seed, &issuer, c.row, &safe, start, salt, tree.height)?;
+    let (seed, mut sk) = seeds((device_seed, id), &issuer, c.row, &safe, start, salt, tree.height)?;
     let result = if seed == tree.seed {
         c.sign_tree(&safe, &tx, &tree, &sk, &rec).map_err(js)
     } else {

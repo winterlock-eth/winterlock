@@ -314,11 +314,15 @@ fn main() {
             }
         }
     }
+    s.take("recover-key-path", &b);
+    b.button(Both);
+    s.progress("recover-making-key", &b, "Recovering");
+    s.take("recover-check-address", &b);
+    b.button(Both);
     s.take("recover-pin-intro", &b);
     b.button(Right);
     pin(&mut b, &[1, 2, 3, 4]);
     pin(&mut b, &[1, 2, 3, 4]);
-    s.progress("recover-making-key", &b, "Recovering");
     s.take("recover-owner-address", &b);
     b.button(Right);
     s.take("recovered", &b);
@@ -433,7 +437,7 @@ fn earlier_admin_board() -> B {
     owner[19] ^= 0x80;
     let (mut store, _) = Store::open(SimFlash::new(64)).unwrap();
     let salt = [0x11; 32];
-    store.setup(&seed, How::Setup, &key.public_key(), key.kept_nodes(), &salt, &keys::pin_check(&salt, &[1, 2, 3, 4]), &owner).unwrap();
+    store.setup(&seed, How::Setup, keys::Derivation::Direct, &key.public_key(), key.kept_nodes(), &salt, &keys::pin_check(&salt, &[1, 2, 3, 4]), &owner).unwrap();
     let mut b = Board::new(store.with_flash(|f| f.reboot()), P { rng: 4, shown: Vec::new() }, "0.2.0").unwrap();
     pin(&mut b, &[1, 2, 3, 4]);
     assert_eq!(b.screen().title, "Older firmware");

@@ -133,7 +133,7 @@ def main():
     q = Qemu(flash, out, "2-recover")
     q.board.wait_booted(120)
     t1 = time.time()
-    rident, s = recover(q, v["words"].split())
+    rident, s = recover(q, v["words"].split(), bytes.fromhex(v["owner"]), legacy=True)
     assert rident["key"].hex() == v["adminKey"] and rident["owner"].hex() == v["owner"], rident
     assert q.board.admin_info().hex() == v["info"]
     key_line(f"recovery: 12 words typed; admin key and owner are the core's ({time.time() - t1:.0f} s)")

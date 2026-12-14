@@ -15,6 +15,7 @@
 // budget (`recordStatelessThen`, device/src/stateless.rs): the digest is recorded first, and the
 // core signs only if the budget machine, over the records read back, says sign it.
 
+import { treeDerivation } from './derivation'
 import { bytesToHex, hexToBytes } from 'viem'
 import { type AdminDeviceRecord, type Hex, type StatelessRecord, type TreeRecord, type UseRecord, signaturesOf, txDeviceOf, usesOf, writeStrict } from './db'
 import { assertUnlocked } from './sealed'
@@ -70,6 +71,7 @@ export async function recordThenSign(
     // locked (lib/vault.ts): nothing is recorded or signed
     assertUnlocked(db)
     if (txDeviceOf(device) !== 'browser' || !device.seed || !tree.salt || !tree.cache) throw new Refused('A browser key and its tree are required to sign locally.')
+    const derivation = treeDerivation(device, tree)
     // 1. pick
     const before = await usesOf(db, tree.chain, tree.safe, tree.root)
     let pick: { slot: number; already: boolean; keyIndex: number }
@@ -105,7 +107,7 @@ export async function recordThenSign(
     }
     // 3. sign from what the durable log holds
     const after = await usesOf(db, tree.chain, tree.safe, tree.root)
-    const common = { seed: hexToBytes(device.seed), chain: tree.chain, owner: hexToBytes(tree.owner), safe: at.safe, start: tree.start, salt: hexToBytes(tree.salt), cache: hexToBytes(tree.cache), uses: encodeUses(after), tx }
+    const common = { derivation, seed: hexToBytes(device.seed), chain: tree.chain, owner: hexToBytes(tree.owner), safe: at.safe, start: tree.start, salt: hexToBytes(tree.salt), cache: hexToBytes(tree.cache), uses: encodeUses(after), tx }
     const data = await core.call<Uint8Array>('adminSignTransaction', { ...common, slot: tree.device, setting: tree.generation })
     return { data, slot: pick.slot, keyIndex: pick.keyIndex, already: pick.already }
   })

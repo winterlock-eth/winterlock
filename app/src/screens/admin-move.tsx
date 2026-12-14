@@ -174,7 +174,7 @@ export function MoveAdminKey() {
   async function browserKey(): Promise<KeyRef> {
     const s = memberSession()
     try {
-      await s.call('fromAdminSeed', { seed: hexToBytes(dev.adminSeed!) })
+      await s.call('fromAdminSeed', { seed: hexToBytes(dev.adminSeed!), derivation: dev.adminDerivation })
       const k = await readAdminKey(await s.call<Uint8Array>('adminInfo'))
       return { verifier: k.verifier, key: k.key }
     } finally {
@@ -202,7 +202,7 @@ export function MoveAdminKey() {
       const s = memberSession()
       let current: Uint8Array
       try {
-        await s.call('fromAdminSeed', { seed: hexToBytes(dev.adminSeed!) })
+        await s.call('fromAdminSeed', { seed: hexToBytes(dev.adminSeed!), derivation: dev.adminDerivation })
         current = await s.call<Uint8Array>('adminSign', { request: await requestCbor(rec.request) })
       } finally {
         s.end()
@@ -427,7 +427,7 @@ export function MoveAdminKey() {
               The {deviceName(stage.device)} signed. Now your {deviceName(source)} signs operation {stage.rec.number} with your admin key: it moves your admin key to the {deviceName(stage.device)}’s key, {shortKey((stage.rec.op as { key: KeyRef }).key)}. The slots stay as they are.
             </p>
             <p data-testid="move-current-only-if">
-              Go on only if the {deviceName(stage.device)} still holds key {shortKey((stage.rec.op as { key: KeyRef }).key)}, or you have its 12 words written down. Once your {deviceName(source)} has signed, number {stage.rec.number} belongs to this move, and after the move only those words sign for your admin key.
+              Go on only if the {deviceName(stage.device)} still holds key {shortKey((stage.rec.op as { key: KeyRef }).key)}, or you have its 12 words and key version written down. Once your {deviceName(source)} has signed, number {stage.rec.number} belongs to this move, and after the move only those words sign for your admin key.
             </p>
           </Panel>
           {!stage.ready && <CurrentBoard signer={stage.signer} onReady={() => setStage({ ...stage, ready: true })} />}
@@ -457,8 +457,7 @@ export function MoveAdminKey() {
         <>
           <Panel testid="move-words">
             <p>
-              Operation {stage.rec.number}: your {deviceName(source as Device)} makes <strong>12 new words</strong>, and the key they give becomes your admin key on every chain where your Winterlock signer is, once that chain has applied the move. Write the new words down
-              and check them on the {deviceName(source as Device)} before it signs: from then on they are your admin key’s backup. Keep the paper with the words it holds now as well: until a chain has applied the move, they are still its admin key’s words. The
+              Operation {stage.rec.number}: your {deviceName(source as Device)} makes <strong>12 new words</strong>, and the key derived with the device’s key version becomes your admin key on every chain where your Winterlock signer is, once that chain has applied the move. Write down the key version and the new words. Check the words on the {deviceName(source as Device)} before it signs: from then on they are your admin key’s backup. Keep the paper with the words it holds now as well: until a chain has applied the move, they are still its admin key’s words. The
               slots stay as they are: your devices go on signing.
             </p>
             {source === 'board' && (
@@ -477,7 +476,7 @@ export function MoveAdminKey() {
             adminDevice={source as Device}
             title={`Operation ${stage.rec.number}: new words for your admin key`}
             what={null}
-            boardCheck={`Follow the board: check operation ${stage.rec.number} and your Winterlock signer, write down the 12 new words it shows and pick the three it asks for. It then makes their key, and asks “Sign it?”: hold both buttons. (A board that signed this move before shows no words: it signs the same move again, to the words it showed then.)`}
+            boardCheck={`Follow the board: check operation ${stage.rec.number} and your Winterlock signer, write down the key version and the 12 new words it shows and pick the three it asks for. It then makes their key, and asks “Sign it?”: hold both buttons. (A board that signed this move before shows no words: it signs the same move again, to the words it showed then.)`}
             onSigned={withWords}
             onEarlier={earlier}
             relearn={source === 'phone' ? 'first' : undefined}
@@ -507,7 +506,7 @@ function Choose(props: { onChoose(d: Device): void }) {
         </p>
         <p>
           Move it to an offline device, which makes{' '}
-          <Term tip="Their key becomes your admin key on every chain where your Winterlock signer is. There the words this browser holds then control nothing, and this browser deletes them: a key that has been in this browser stays as exposed as the browser was. The slots stay as they are: this browser and your other devices go on signing.">
+          <Term tip="The key derived from the new words and key version becomes your admin key on every chain where your Winterlock signer is. There the words this browser holds then control nothing, and this browser deletes them: a key that has been in this browser stays as exposed as the browser was. The slots stay as they are: this browser and your other devices go on signing.">
             12 new words
           </Term>
           .
@@ -544,7 +543,7 @@ function ChooseFromDevice(props: { source: Device; busy: boolean; onChoose(d: De
         </p>
         <p>
           Moving it to{' '}
-          <Term tip={`Their key becomes your admin key on every chain where your Winterlock signer is; there the words your ${name} holds now then control nothing. The slots stay as they are: your devices go on signing.`}>
+          <Term tip={`The key derived from the new words and key version becomes your admin key on every chain where your Winterlock signer is; there the words your ${name} holds now then control nothing. The slots stay as they are: your devices go on signing.`}>
             12 new words
           </Term>{' '}
           is{' '}
@@ -589,10 +588,10 @@ function WordsWritten(props: { rec: OpRecord & { device: Device }; busy: boolean
   return (
     <Panel tone="warn" testid="move-written">
       <p data-testid="move-written-key">
-        Operation {props.rec.number} moves your admin key to key <strong>{shortKey(key)}</strong>. After this step only the 12 words your phone showed when it signed this move sign for your admin key. Hand it in only if you have them written down.
+        Operation {props.rec.number} moves your admin key to key <strong>{shortKey(key)}</strong>. After this step you’ll need the 12 words and key version your phone used for this move. Hand it in only if you have them written down.
       </p>
       <label>
-        <input type="checkbox" data-testid="move-words-written" checked={ticked} onChange={(e) => setTicked((e.target as HTMLInputElement).checked)} /> I have these 12 words written down
+        <input type="checkbox" data-testid="move-words-written" checked={ticked} onChange={(e) => setTicked((e.target as HTMLInputElement).checked)} /> I wrote down the 12 words and key version
       </label>
       <div class="actions">
         <button class="btn btn--primary" type="button" data-testid="move-hand-in" disabled={!ticked || props.busy} onClick={() => ticked && props.onGo()}>
@@ -650,7 +649,7 @@ function BoardForMove(props: { onRead(r: BoardRead): void }) {
   return (
     <>
       <Panel>
-        <p>Set the board up with 12 new words, or connect one set up for this. Write the words down: they are your admin key’s backup from now on.</p>
+        <p>Set the board up with 12 new words, or connect one set up for this. Record the words and key version with your original signer address.</p>
       </Panel>
       <BoardKey fresh onRead={read} />
       <ErrorLine error={old} />
@@ -676,7 +675,7 @@ function PhoneForMove(props: { onRead(k: KeyRef): void }) {
     <>
       <Panel>
         <p>
-          On the offline phone, open Winterlock Signer and make <strong>12 new words</strong> there. Write them down: they are your admin key’s backup from now on. Then it shows a setup code.
+          On the offline phone, open Winterlock Signer and make <strong>12 new words</strong> there. Record the words and key version with your original signer address. Then it shows a setup code.
         </p>
       </Panel>
       <CodeReader what="its setup code" onText={onText} testid="move-key-reader" />
@@ -902,7 +901,7 @@ function SendMove(props: { rec: OpRecord; device: Device; source: Source; owner:
       // its record says where the admin key is
       const d = await getAdminDevice(env.db)
       if (d && d.adminDevice !== device) {
-        const { adminSeed: _gone, wordsMovedIn: _moved, ...rest } = d
+        const { adminSeed: _gone, adminDerivation: _path, wordsMovedIn: _moved, ...rest } = d
         await writeStrict(env.db, 'device', [{ ...rest, adminDevice: device }])
       }
       setMoved(true)
@@ -936,7 +935,7 @@ function SendMove(props: { rec: OpRecord; device: Device; source: Source; owner:
       {moved && (
         <div data-testid="move-done" data-done={done ? 'yes' : 'no'}>
           <p>
-            <strong>Your admin key is on your {deviceName(device)} now</strong>, with new words: key <span data-testid="move-new-key">{rec.op.kind === 'update' ? shortKey(rec.op.key) : ''}</span>. Its 12 words are your backup: keep them apart from this browser.
+            <strong>Your admin key is on your {deviceName(device)} now</strong>, with new words: key <span data-testid="move-new-key">{rec.op.kind === 'update' ? shortKey(rec.op.key) : ''}</span>. Keep the 12 words, key version and original signer address together, away from this browser.
             {props.source === 'browser' ? ' This browser deleted the words it held.' : ''}
           </p>
           <p>

@@ -6,6 +6,7 @@ import manifest from '../../contracts/flat-owner.json'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { memberOps } from '../src/core/ops'
 import { type UseRecord, all, get, openDb, putSetting, remove, setting } from '../src/lib/db'
+import { DIRECT, EVM } from '../src/lib/derivation'
 import { enrollFlatTree } from '../src/lib/flat-d6'
 import {
   type FlatTree, connectFlat, flatMessage, flatPayment, holdFlatPayment, readFlat, replaceFlatDevice,
@@ -60,7 +61,11 @@ localTest('checks issuer, Safe, active D6 row and live nonce before committing a
   await expect(flatPayment(env, local, tx(1n))).rejects.toThrow('D6')
   await expect(holdFlatPayment(env, { ...local, chain: 31338 }, tx(1n), undefined, undefined, tree)).rejects.toThrow('different local chain')
   const key = FLAT_TREE_PREFIX + tree.material
-  const descriptor = (await setting<{ issuerCtx: Hex }>(db, key))!
+  const descriptor = (await setting<{ issuerCtx: Hex; derivation: string }>(db, key))!
+  expect(await stored(db)).toMatchObject({ managerDerivation: EVM, deviceDerivation: EVM })
+  expect(descriptor.derivation).toBe(EVM)
+  await putSetting(db, key, { ...descriptor, derivation: DIRECT })
+  await expect(hold(tree)).rejects.toThrow('different derivations')
   await putSetting(db, key, { ...descriptor, issuerCtx: descriptor.issuerCtx.slice(0, -64) + zeroHash.slice(2) })
   await expect(hold(tree)).rejects.toThrow('issuer')
   await putSetting(db, key, descriptor)

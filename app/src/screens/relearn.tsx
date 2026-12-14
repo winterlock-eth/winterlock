@@ -161,8 +161,8 @@ function SignedForOwn(props: { device: Device; deviceKey: KeyRef }) {
   const board = props.device === 'board'
   const erase = (
     <p data-testid="refused-erase">
-      {board ? 'Erase the board and recover it from the same 12 words: then it can relearn your Winterlock signer.' : 'Clear Winterlock Signer’s data and enter the same 12 words there again: then it can relearn your Winterlock signer.'} That makes it forget what it
-      signed for the signer its words make. That signer controls nothing unless you made it a signer of a Safe; if you did, don’t do this, and ask for help instead: {issuesLink('refused-erase-issues')}
+      {board ? 'Erase the board and recover it from the same 12 words and key version. It can then relearn your Winterlock signer.' : 'Clear Winterlock Signer’s data and choose the original key version for the same 12 words. It can then relearn your Winterlock signer.'} That makes it forget what it
+      signed for the address derived from its words and key version. If you added that address to a Safe, stop and ask for help at {issuesLink('refused-erase-issues')}
     </p>
   )
   const checkButton = (label: string) =>
@@ -176,7 +176,7 @@ function SignedForOwn(props: { device: Device; deviceKey: KeyRef }) {
   if (!own) return <ErrorLine error={act.error} />
   return (
     <>
-      <p data-testid="refused-own-owner-says">The signer its words make:</p>
+      <p data-testid="refused-own-owner-says">The signer for these words and key version</p>
       <OwnerAddress address={own} testid="refused-own-owner" />
       {!safes && (
         <>
@@ -241,10 +241,10 @@ export function RelearnRefused(props: { device: Device; deviceKey: KeyRef; why?:
     <Panel title={`The ${props.device === 'board' ? 'board' : 'signer app'} can’t relearn your Winterlock signer`} tone="warn" testid="relearn-refused">
       <p data-testid="relearn-refused-why" data-why={props.why ?? 'said'}>
         {props.why === 'signed-for-own'
-          ? 'The board refused: since it was set up again, it has signed for the signer its words make, and so it can’t serve your Winterlock signer.'
+          ? 'The board has already signed for the address derived from its words and key version since setup. It can’t switch back to your Winterlock signer.'
           : props.why === 'adopted-once'
             ? 'The board refused: it became another signer’s admin key already, and serves that signer only.'
-            : 'If Winterlock Signer says these words have signed for the signer they make, or became another signer’s admin key already, Winterlock Signer can’t serve your Winterlock signer.'}
+            : 'If Winterlock Signer says this key has signed for its original signer, or became another signer’s admin key already, Winterlock Signer can’t serve your Winterlock signer.'}
       </p>
       {props.why === 'adopted-once' && newWords}
       {props.why === 'signed-for-own' && <SignedForOwn device={props.device} deviceKey={props.deviceKey} />}
@@ -314,7 +314,7 @@ export function BoardRelearn(props: { owner: Address; boardKey: KeyRef; finding?
             <summary class="disclosure__summary">Why it signs operation {finding.number} again</summary>
             <div class="disclosure__body">
               <p class="t-small" data-testid="relearn-board-why" data-number={finding.number} data-reset={finding.reset ? 'yes' : 'no'}>
-                The board’s key is your Winterlock signer’s admin key, but the board serves the signer its 12 words make: that is how a board starts after it is set up again from its words. It serves your Winterlock signer again once it has signed operation{' '}
+                The board’s key is your Winterlock signer’s admin key, but the board serves the address derived from its 12 words and key version after recovery. It serves your Winterlock signer again once it has signed operation{' '}
                 {finding.number} again: the move of your admin key to its key, {moveSource(finding)}. That signs nothing new.
               </p>
             </div>
@@ -411,7 +411,7 @@ export function PhoneRelearn(props: { owner: Address; signer: KeyRef; back: stri
               <summary class="disclosure__summary">Why it signs operation {finding.number} again</summary>
               <div class="disclosure__body">
                 <p class="t-small" data-testid="relearn-phone-why" data-number={finding.number} data-reset={finding.reset ? 'yes' : 'no'}>
-                  Winterlock Signer says it serves the signer its 12 words make: that is how it starts after its data was cleared, or after it was set up again from the same words. It serves your Winterlock signer again once it has signed operation{' '}
+                  Winterlock Signer says it serves the address derived from its 12 words and key version after a reset. It serves your Winterlock signer again once it has signed operation{' '}
                   {finding.number} again: the move of your admin key to its key, {moveSource(finding)}. That signs nothing new.
                 </p>
               </div>
@@ -434,9 +434,9 @@ export function PhoneRelearn(props: { owner: Address; signer: KeyRef; back: stri
  * (`firstAdminOf`); the device relearns it as above, and setup goes on for that owner as for a board
  * that adopted it (`moved`: the update's number). Until the device has relearned it, nothing is
  * signed. */
-export function MovedHere(props: { device: Device; deviceKey: KeyRef; ownOwner: Address; onDone(r: { owner: Address; firstAdmin: KeyRef; moved: number }): void; onBack(): void }) {
+export function MovedHere(props: { device: Device; deviceKey: KeyRef; ownOwner: Address; expectedOwner?: string; onDone(r: { owner: Address; firstAdmin: KeyRef; moved: number }): void; onBack(): void }) {
   const { env } = useApp()
-  const [text, setText] = useState('')
+  const [text, setText] = useState(props.expectedOwner ?? '')
   const [owner, setOwner] = useState<{ owner: Address; firstAdmin: KeyRef } | null>(null)
   const act = useAction()
 
@@ -446,7 +446,8 @@ export function MovedHere(props: { device: Device; deviceKey: KeyRef; ownOwner: 
       const t = text.trim()
       if (!isAddress(t, { strict: false })) throw new Error('That isn’t an address: 0x and 40 hex characters.')
       const o = getAddress(t)
-      if (isAddressEqual(o, props.ownOwner)) throw new Error('That is the signer these words make: no move is needed for it. Go back and set up that signer.')
+      if (props.expectedOwner && !isAddressEqual(o, getAddress(props.expectedOwner))) throw new Error('Only the previous signer can be recovered after this reset.')
+      if (isAddressEqual(o, props.ownOwner)) throw new Error('That address already matches these words and key version. Go back and set up that signer.')
       step('Asking the relayer for that signer’s first admin key')
       setOwner({ owner: o, firstAdmin: await firstAdminOf(env.db, o) })
     })
@@ -475,7 +476,7 @@ export function MovedHere(props: { device: Device; deviceKey: KeyRef; ownOwner: 
         <div class="field">
           <label>
             Your Winterlock signer’s address
-            <input class="input" data-testid="moved-owner-input" autocomplete="off" autocapitalize="none" spellcheck={false} placeholder="0x…" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} />
+            <input class="input" data-testid="moved-owner-input" readOnly={!!props.expectedOwner} autocomplete="off" autocapitalize="none" spellcheck={false} placeholder="0x…" value={text} onInput={(e) => setText((e.target as HTMLInputElement).value)} />
           </label>
           <p class="field__hint">The one your wallet or your Safes list as a signer.</p>
         </div>
@@ -486,7 +487,7 @@ export function MovedHere(props: { device: Device; deviceKey: KeyRef; ownOwner: 
           <summary class="disclosure__summary">What happens next</summary>
           <div class="disclosure__body">
             <p class="t-small" data-testid="moved-form-says">
-              Winterlock looks on each chain for the operation that moved your admin key to these words; then the {props.device === 'board' ? 'board' : 'signer app'} relearns that signer. Nothing is signed for the signer these words make.
+              Winterlock checks each chain for the operation that moved your admin key to this device. Then the {props.device === 'board' ? 'board' : 'signer app'} relearns that signer. This leaves the address derived from these words and key version unused.
             </p>
           </div>
         </details>

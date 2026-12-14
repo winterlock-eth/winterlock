@@ -54,6 +54,9 @@ export const CODE = { BUSY: 4, LOCKED: 5, NOT_SET_UP: 6, ALREADY_SET_UP: 7, REJE
 /** Where a request failed: the board's error code, or the link. */
 export type Failure = number | 'timeout' | 'disconnected' | 'restarted'
 
+// Older firmware can report a newer key path as damaged. Preserve the log.
+export const BOARD_STORAGE_WARNING = 'The board cannot read its signing data. Check that the firmware supports your key version before considering an erase. Erasing loses the signing history.'
+
 export class BoardError extends Error {
   constructor(
     readonly code: Failure,
@@ -64,6 +67,8 @@ export class BoardError extends Error {
 
   static say(code: Failure, text: string): string {
     switch (code) {
+      case CODE.DAMAGED:
+        return BOARD_STORAGE_WARNING
       case CODE.LOCKED:
         return 'The board is locked: enter your PIN on the board.'
       case CODE.REJECTED:

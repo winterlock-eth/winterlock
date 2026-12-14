@@ -111,7 +111,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
    * operation sent (the relayer sends an owner's operations three times a day). The app's own
    * modules, as the development server serves them. */
   async function signedSet(p: Page, owner: Address, number: number, slot: number, key: { verifier: string; key: string }) {
-    const { adminSeed, firstAdmin } = await deviceRecord(p)
+    const { adminSeed, adminDerivation, firstAdmin } = await deviceRecord(p)
     await p.evaluate(
       async (a) => {
         const { requestText, requestCbor, readAnswer } = await import('/src/lib/admin.ts' as string)
@@ -131,7 +131,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
         const s = memberSession()
         let cbor: Uint8Array
         try {
-          await s.call('fromAdminSeed', { seed: new Uint8Array((a.seed.slice(2).match(/../g) ?? []).map((x: string) => parseInt(x, 16))) })
+          await s.call('fromAdminSeed', { derivation: a.adminDerivation, seed: new Uint8Array((a.seed.slice(2).match(/../g) ?? []).map((x: string) => parseInt(x, 16))) })
           cbor = await s.call('adminSign', { request: await requestCbor(request) })
         } finally {
           s.end()
@@ -141,7 +141,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
         await handInUnsent({ db, core: core() }, a.checksummed, a.firstAdmin, chainById(a.chain))
         db.close()
       },
-      { owner: owner.toLowerCase(), checksummed: owner, number, slot, key, seed: adminSeed as string, firstAdmin, chain: SEPOLIA },
+      { owner: owner.toLowerCase(), checksummed: owner, number, slot, key, seed: adminSeed as string, adminDerivation, firstAdmin, chain: SEPOLIA },
     )
   }
 
@@ -174,7 +174,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     expect(await listed(owner)).toEqual([1])
 
     const p2 = await fresh(browser, baseURL!)
-    expect(await haveWords(p2, baseURL!, words)).toBe(owner)
+    expect(await haveWords(p2, baseURL!, words, owner)).toBe(owner)
     await toPairing(p2, 2, 2)
     await signHere(p2)
     expect(await listed(owner)).toEqual([1, 2])
@@ -191,7 +191,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     const p1 = await fresh(browser, baseURL!)
     const { words, owner } = await newWords(p1, baseURL!)
     const p2 = await fresh(browser, baseURL!)
-    expect(await haveWords(p2, baseURL!, words)).toBe(owner)
+    expect(await haveWords(p2, baseURL!, words, owner)).toBe(owner)
     // both read an empty list: both ask for operation 1. The second's words were moved there, so it
     // waits for its button; the first, with its words made there, signs at once
     await toPairing(p2, 1, 1)
@@ -219,7 +219,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     const { words, owner } = await newWords(p1, baseURL!)
     await pairedAtOnce(p1, 1, 1)
     const p2 = await fresh(browser, baseURL!)
-    expect(await haveWords(p2, baseURL!, words)).toBe(owner)
+    expect(await haveWords(p2, baseURL!, words, owner)).toBe(owner)
     await toPairing(p2, 2, 2)
     await signHere(p2)
     const safe = await chain.createSafe([owner], 30n)
@@ -264,7 +264,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     const others = []
     for (const n of [2, 3]) {
       const p = await fresh(browser, baseURL!)
-      expect(await haveWords(p, baseURL!, words)).toBe(owner)
+      expect(await haveWords(p, baseURL!, words, owner)).toBe(owner)
       await toPairing(p, n, n)
       await signHere(p)
       others.push(p)
@@ -294,7 +294,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     // a fourth browser pairs into slot 3 (5); the first takes slot 2's key out unsent (6), then
     // slot 3's (7): that hand-in carries 6, and the relayer sends both
     const p4 = await fresh(browser, baseURL!)
-    expect(await haveWords(p4, baseURL!, words)).toBe(owner)
+    expect(await haveWords(p4, baseURL!, words, owner)).toBe(owner)
     await toPairing(p4, 5, 3)
     await signHere(p4)
     await p1.route(handIn, (r) => r.abort())
@@ -324,7 +324,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     // two browsers plan operation 2
     const [a, b] = [await fresh(browser, baseURL!), await fresh(browser, baseURL!)]
     for (const p of [a, b]) {
-      expect(await haveWords(p, baseURL!, words)).toBe(owner)
+      expect(await haveWords(p, baseURL!, words, owner)).toBe(owner)
       await toPairing(p, 2, 2)
     }
     // the first's answer doesn't reach the relayer: it waits, with no device record
@@ -365,7 +365,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     await pairedAtOnce(p1, 1, 1)
     const [b, c] = [await fresh(browser, baseURL!), await fresh(browser, baseURL!)]
     for (const [p, n] of [[b, 2], [c, 3]] as const) {
-      expect(await haveWords(p, baseURL!, words)).toBe(owner)
+      expect(await haveWords(p, baseURL!, words, owner)).toBe(owner)
       await toPairing(p, n, n)
       await signHere(p)
     }
@@ -418,7 +418,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     // three browsers plan operation 2 for their own keys, into slot 2
     const [p2, p3, p4] = [await fresh(browser, baseURL!), await fresh(browser, baseURL!), await fresh(browser, baseURL!)]
     for (const p of [p2, p3, p4]) {
-      expect(await haveWords(p, baseURL!, words)).toBe(owner)
+      expect(await haveWords(p, baseURL!, words, owner)).toBe(owner)
       await toPairing(p, 2, 2)
     }
     // the third's is answered, handed in and applied
@@ -445,11 +445,11 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     const { words, owner } = await newWords(p1, baseURL!)
     await pairedAtOnce(p1, 1, 1)
     const p2 = await fresh(browser, baseURL!)
-    expect(await haveWords(p2, baseURL!, words)).toBe(owner)
+    expect(await haveWords(p2, baseURL!, words, owner)).toBe(owner)
     await toPairing(p2, 2, 2)
     await signHere(p2)
     const p3 = await fresh(browser, baseURL!)
-    expect(await haveWords(p3, baseURL!, words)).toBe(owner)
+    expect(await haveWords(p3, baseURL!, words, owner)).toBe(owner)
     await toPairing(p3, 3, 3)
     await signHere(p3)
     const safe = await chain.createSafe([owner], 33n)
@@ -548,7 +548,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     await pairedAtOnce(p1, 1, 1)
     const [p2, p3] = [await fresh(browser, baseURL!), await fresh(browser, baseURL!)]
     for (const [i, p] of [p2, p3].entries()) {
-      expect(await haveWords(p, baseURL!, words)).toBe(owner)
+      expect(await haveWords(p, baseURL!, words, owner)).toBe(owner)
       await toPairing(p, i + 2, i + 2)
       await signHere(p)
     }
@@ -557,7 +557,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     await join(p1, baseURL!, safe)
 
     const p4 = await fresh(browser, baseURL!)
-    expect(await haveWords(p4, baseURL!, words)).toBe(owner)
+    expect(await haveWords(p4, baseURL!, words, owner)).toBe(owner)
     await tid(p4, 'key-next').click()
     await expect(tid(p4, 'slots-full')).toBeVisible({ timeout: 120_000 })
     await expect(tid(p4, 'slots-full')).toContainText('stops signing for every Safe your Winterlock signer is in')
@@ -589,7 +589,7 @@ test.describe('AdminOwner: two browsers, one admin key', () => {
     const { words, owner } = await newWords(p1, baseURL!)
     await pairedAtOnce(p1, 1, 1)
     const p2 = await fresh(browser, baseURL!)
-    expect(await haveWords(p2, baseURL!, words)).toBe(owner)
+    expect(await haveWords(p2, baseURL!, words, owner)).toBe(owner)
     await toPairing(p2, 2, 2)
     await signHere(p2)
     const safe = await chain.createSafe([owner], 34n)
