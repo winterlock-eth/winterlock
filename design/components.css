@@ -3664,6 +3664,44 @@ select.input:focus {
   padding-block: var(--space-2) 0;
 }
 
+/* The link variant on a button (14 Dec): the same link where its choices open under a line it
+   shares, as the Wallet page's "Other browsers", in one line (.cluster) with a link on its own line
+   (24): the choices show under the line, so opening them moves neither the line nor the link. The
+   button looks as the variant's summary does, a 44 px target in the label size, semibold, as wide
+   as its words, and .disclosure__link inside it draws the underline and the chevron. aria-expanded
+   says whether it is open and turns the chevron; aria-controls names the choices, which the page's
+   script shows and hides (hidden). Without JavaScript the choices show: write the button
+   aria-expanded="true" and the choices without hidden, as the reveal does (23). Where the line is
+   too narrow the link goes under the button, and the choices under both.
+   <div class="cluster">
+     <button type="button" class="disclosure__button" aria-expanded="true" aria-controls="ID"><span class="disclosure__link">Other browsers</span></button>
+     <a class="more-link" href="…">…<span aria-hidden="true"> →</span></a>
+   </div>
+   <div id="ID">…</div> */
+.disclosure__button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-main);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  cursor: pointer;
+  transition: color var(--duration) var(--ease);
+}
+
+.disclosure__button:is(:hover, .is-hover) {
+  color: var(--heading-color);
+}
+
+.disclosure__button[aria-expanded="true"] .disclosure__link::after {
+  transform: rotate(180deg);
+}
+
 /* The quiet fold (extension, 12 Dec): inside a wallet screen (.screen, the extension's screen,
    which holds its screen bar, body and foot), every disclosure but the link variant is quiet, as
    the extension's folds were before they became disclosures, so a screen's title, its figure or
@@ -4219,7 +4257,11 @@ select.input:focus {
    nothing before it (13 Dec). A long name is cut with "…" (the line's first child), so the
    chevron stays right after it. In the menu's rows, under "Safes", a Safe's name stands without
    "Safe: ". The account's picture comes first (its address picture, 40, at 24 px,
-   .addr-pic.switcher__picture, 13 Dec; it was the blockie Safe's app draws).
+   .addr-pic.switcher__picture, 13 Dec; it was the blockie Safe's app draws). The person's own
+   Winterlock Wallet's picture takes the badge, the amber # of a signer that signs with hash-based
+   keys (40, 14 Dec), on the toggle and on its rows in the menu, its words after the address for a
+   screen reader (.sr-only, ", signs with hash-based keys"); a team Safe's doesn't. On the toggle
+   the badge reaches 6 px into the 8 px before the name; in a row, into the row's 16.
    The menu lies over the screen, as wide as the bar, its rows, label, "Show all" and Rename the
    screen's side space in from its edges, as the bar's row (--screen-side, 16 px, 14 Dec; 20 px
    from 28rem). Its rows scroll (.switcher__rows), in this
@@ -4247,7 +4289,7 @@ select.input:focus {
    the network marks, 43.
    <div class="switcher">
      <button class="switcher__toggle" type="button" aria-expanded="false">
-       <span class="addr-pic switcher__picture" aria-hidden="true"><svg class="addr-pic__svg" …>…</svg></span>
+       <span class="addr-pic switcher__picture" aria-hidden="true"><svg class="addr-pic__svg" …>…</svg><span class="addr-pic__cue">…</span></span>
        <span class="switcher__who">
          <span class="switcher__line"><span class="switcher__name">Winterlock Wallet</span>
            <svg class="switcher__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span>
@@ -6298,7 +6340,8 @@ select.input:focus {
    The threshold as numerals (.safe-check__threshold): "2 of 3" in Bricolage Grotesque at the
    poster size, --text-poster (.safe-check__numerals), its "of" at --text-h2-floor, muted
    (.safe-check__of), and the words beside it, muted at the label size (.safe-check__needs,
-   "signers must sign"), so a screen reader reads one sentence.
+   "signers must sign"), on the numerals' baseline as the "of" (14 Dec), so a screen reader reads
+   one sentence.
    The signers (.safe-check__signers), one row each in the Safe's order (.safe-check__signer), led
    by a slanted band at the row's height in its state's colour (drawn by CSS, decoration), then
    the signer's address picture at 24 px (40, .addr-pic, 13 Dec), with the badge where the check
@@ -6361,6 +6404,25 @@ select.input:focus {
    column. Its words: "Check another Safe"; "Join another Safe" once joined; "Check another
    address" on the person's own wallet. It stood under the Safe's row, over the check, as a quiet
    fold (18).
+   On joining, the Safe's own row leads the screen, over its check (.safe-check__safe on its list,
+   11; 14 Dec: "maybe remove the horizontal line under the "safe" - as the signer info is
+   connected"): no rule under it, so the numerals and the signers under it read as the Safe's. The
+   list's rule over it stays, between the Safe with its check and what stands above them. The row
+   keeps its 12 px under its words and the screen's 20 px gap follows (the extension's body, 28):
+   the numerals' line starts 32 px under the row's last line, where it was 33.5 with the 1.5 px
+   rule, and their digits 45.7 px under it (47.2 before), still the widest space of the check (the
+   verdict's label is 34 px under the rows), so the check stands apart from the row it belongs to.
+   Where no check follows (the person's own wallet, a Safe joined), the panel under the row draws
+   its own rule.
+   The numerals' line (14 Dec: "make the 2 of 3 "signers must sign" bottom alligned like the
+   "of""): the words beside the numerals stand on the numerals' baseline, as their "of" does
+   (align-items: baseline), where they stood centred on the line, their baseline 19.1 px over the
+   digits'. In the numerals' line of 74.9 px (72 px at --leading-display) the digits' baseline is
+   61.2 px down (Bricolage Grotesque's ascent 0.93 em, its descent 0.27); the words' line of 19.6 px
+   (14 px at --leading-label, Atkinson Hyperlegible Next's ascent 0.984 em, descent 0.316) put
+   their baseline 42.1 px down, centred. On the baseline their line runs from 46.7 to 66.3 px, so
+   the numerals' line keeps its height. At 320 px "2 of 3" (131 px), 16 px and the words (109 px)
+   stay on one line.
    Contrast on night (#141929): the numerals, a signer's name and the cannot-tell verdict
    --ink-on-dark, 15.3:1; the "of", the words beside the numerals and an unknown mark and its
    dashed outline, the "Quantum check" label and the "To replace" chip's words and edge
@@ -6372,6 +6434,8 @@ select.input:focus {
    button's words --ink-on-dark, 15.3:1; the module note's bar --state-violet, 3.3:1; "Check
    another Safe" --ink-muted-night, 6.2:1, --ink-on-dark on hover, 15.3:1; the focus ring
    --state-violet-text-dark, 12.0:1.
+   On joining, the Safe's own row first, with no rule under it:
+     <ul class="list safe-check__safe"><li class="list-row"><span class="addr-pic" aria-hidden="true">…</span><span class="list-row__main"><span class="list-row__title">Safe</span><span class="list-row__meta">Sepolia · <code class="addr-short">…</code></span></span></li></ul>
    <section class="safe-check" aria-label="Quantum check">
      <p class="safe-check__threshold"><span class="safe-check__numerals">2 <span class="safe-check__of">of</span> 3</span> <span class="safe-check__needs">signers must sign</span></p>
      <ul class="safe-check__signers">
@@ -6404,10 +6468,12 @@ select.input:focus {
   gap: var(--space-3);
 }
 
+/* "signers must sign" on the numerals' baseline, as their "of" (14 Dec; centred on their line
+   before, its baseline 19.1 px over the digits'). */
 .safe-check__threshold {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-1) var(--space-4);
   margin: 0;
 }
@@ -6638,6 +6704,12 @@ select.input:focus {
   margin: 0;
   font-weight: var(--weight-semibold);
   color: var(--text-danger);
+}
+
+/* On joining, the Safe's own row over its check: no rule under it (14 Dec), so its signers read as
+   its own; the list's rule over it stays. */
+.safe-check__safe > .list-row {
+  border-bottom: 0;
 }
 
 /* On joining: "Check another Safe" after the screen's call to action, muted and centred, as Lock's
@@ -7036,7 +7108,21 @@ a.activity-row:is(:focus-visible, .is-focus) {
    words are "signs with hash-based keys", never "a Winterlock account". It is drawn only where the
    wallet already knows it, never with a read of its own: where the Safe check has read the code at
    the address on that chain (its rows, a Safe's signers under it), and for the person's own
-   Winterlock signer, which shows it from the start, before it is on a chain.
+   Winterlock signer, which shows it from the start, before it is on a chain. And (14 Dec, Max:
+   "also give it the "hash" mark. shouldn't we use it everywhere as well?") for the person's own
+   Winterlock Wallet, the Safe made for their Winterlock signer alone, which that signer signs for,
+   wherever its picture stands: the screen bar's switcher and the switcher's rows (27, 24 px, the
+   badge), Receive (42) and a transfer to it on Send's review and on a signing screen (32 px, the
+   badge), the connect request (16 px, .addr-pic-named) and Activity's other party (16 px), the
+   # after its address. Not a team Safe: whether a Safe the check reads as protected takes it is
+   open.
+   Its size, at 24 and at 16 px: on a 24 px picture the badge is the 12 px disc on the corner and
+   its # 8 px, as on the Safe check's "You"; it reaches 6 px into the 8 px between the switcher's
+   picture and the name, 2 px clear of it, as in the check's rows (37). A 16 px picture takes no
+   badge: the same disc would be three quarters of the picture's side, covering its bottom-right
+   6 px and reaching 6 px out of it, 2 px short of the name; drawn to a 16 px picture's scale (an
+   8 px disc) its # would be 5.3 px, under the 8 px at which the # still reads at 1x
+   (--picture-cue-size). So at 16 px the cue is the # after the address.
      the badge (.addr-pic__cue, inside a 24 or 32 px picture): the # mark in amber alone
        (--picture-cue), 8 px, on a disc of the ground (--picture-cue-size, 12 px, --picture-cue-gap
        round the #), centred on the picture's bottom-right corner, where it bites the corner out
@@ -7069,14 +7155,20 @@ a.activity-row:is(:focus-visible, .is-focus) {
    at the body size, semibold, on one line, cut with "…" where the row is too narrow for it, as the
    bar cuts names (27), whole for a screen reader; the short address (31) after it, --space-2 on,
    and where the two don't fit on the line, the address on the next under the name, aligned with
-   it, never under the picture or a radio. Measured with the fonts' kerning, after a radio (its
-   20 px and the choice's 12 px gap) the words have 232 px in Chrome's 320 px side panel (288 px
-   less the radio's 32 and the picture's 24) and 272 px at 360: the short address is 126 px (15
-   characters at DM Mono's 0.6 em, 14 px), so the name and the address share the line where the name
-   is at most 98 px at 320 ("Your wallet" 81, "Treasury" 63, "Safe" 32) and 138 px at 360
-   ("Winterlock Wallet" 130); a longer name takes the line alone, the address under it, and a name
-   past 232 px is cut ("Family savings Safe for the house", 248 px, reads "Family savings Safe for
-   the h…" at 320 and whole at 360). With no radio the words have 24 px more (264 and 304 px).
+   it, never under the picture or a radio. The address and, on the person's own Winterlock Wallet,
+   the # after it stay on one line (.addr-pic-named__addr, 14 Dec), the # at the label size's cap
+   height, 4 px on and 10 px wide. The wallet is named as the bar and the switcher name it,
+   "Winterlock Wallet" (14 Dec; it read "Your wallet" here). Measured with the fonts' kerning, after
+   a radio (its 20 px and the choice's 12 px gap) the words have 232 px in Chrome's 320 px side
+   panel (288 px less the radio's 32 and the picture's 24) and 272 px at 360: the short address is
+   126 px (15 characters at DM Mono's 0.6 em, 14 px), 140 with the #, so a Safe's name and its
+   address share the line where the name is at most 98 px at 320 ("Treasury" 63, "Safe" 32) and
+   138 px at 360, and the wallet's where it is at most 84 and 124 px: "Winterlock Wallet" (130 px)
+   takes its line alone at both, the address and the # under it; a longer name takes the line
+   alone, the address under it, and a name past 232 px is cut ("Family savings Safe for the
+   house", 248 px, reads "Family savings Safe for the h…" at 320 and whole at 360). With no radio
+   the words have 24 px more (264 and 304 px): the one account, "Winterlock Wallet", its address
+   and its # share the line at 360 (278 of 304 px), not at 320.
    Contrast on night (#141929): the ring --rule-field, 4.7:1; the badge's # --state-amber, 8.3:1
    on its disc of night, never on a band (1.2:1 on dusk, 1.86:1 on snow); the # after an address
    --state-amber-text-dark, 12.1:1. The pictures' own colours on night are decoration: --picture-1
@@ -7093,7 +7185,8 @@ a.activity-row:is(:focus-visible, .is-focus) {
    A name and its short address, in one row with the picture (a <p> where it stands alone, a <span>
    in a choice's label):
      <p class="addr-pic-named"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span>
-       <span class="addr-pic-named__words"><strong class="addr-pic-named__name">Your wallet</strong> <code class="addr-short" title="0x…">…</code></span></p>
+       <span class="addr-pic-named__words"><strong class="addr-pic-named__name">Winterlock Wallet</strong> <span class="addr-pic-named__addr"><code class="addr-short" title="0x…">…</code><span class="addr-cue" aria-hidden="true">…</span><span class="sr-only">, signs with hash-based keys</span></span></span></p>
+     A Safe's: <span class="addr-pic-named__words"><strong class="addr-pic-named__name">Treasury</strong> <span class="addr-pic-named__addr"><code class="addr-short" title="0x…">…</code></span></span>
    ============================================================================================= */
 
 .addr-pic {
@@ -7249,6 +7342,13 @@ a.activity-row:is(:focus-visible, .is-focus) {
   white-space: nowrap;
 }
 
+/* The short address and, on the person's own Winterlock Wallet, the # after it (14 Dec): one line,
+   never the # alone on the next; the # at the label size's cap height, wherever the row stands. */
+.addr-pic-named__addr {
+  font-size: var(--text-label);
+  white-space: nowrap;
+}
+
 /* =============================================================================================
    41. The intro pictures (extension, 13 Dec; V-43, visuals/intro.js): what a setup does, drawn in
    characters, on the short screen that the welcome's "I have a wallet" and "I have a Safe" open
@@ -7300,17 +7400,23 @@ a.activity-row:is(:focus-visible, .is-focus) {
    The intro screen (the extension's styles): the picture, then two or three short lines in "you"
    and "your", then Next, the amber primary, alone in the screen's foot (28), which rests at the
    panel's foot; no step bar, as the setup's steps start with the password. The wallet's picture
-   stands at the body's top, 16 px under the bar, and its lines 24 px under it (--space-6;
-   14 Dec: "move it a bit up so there is more space under it for the text"), so the room the
-   bar and the foot leave stays under the lines; until then the picture and the lines stood in the
-   middle of that room, 20 px apart, and the picture's top was 22 px under the bar at 360 × 600,
-   67 px at 360 × 690. The Safe's picture and lines stay in the middle of the room. The words 16 px
+   stands at the body's top, 16 px under the bar (14 Dec: "move it a bit up so there is more space
+   under it for the text"), so the room the bar and the foot leave stays under the lines; until
+   then the picture and the lines stood in the middle of that room, and the picture's top was
+   22 px under the bar at 360 × 600, 67 px at 360 × 690. The Safe's picture, centred, and its
+   lines stay in the middle of the room. On both the lines stand 28 px under the picture
+   (--space-7, the intro's gap; Max, 14 Dec: "no leave it centered. but give on both more gap to
+   the text underneath"): the wallet's were 24 px under it (--space-6, that morning; 20 before),
+   the Safe's 20 (the extension's body's gap, --space-5). The words 16 px
    from the panel's edges (Max, 14 Dec: "a bit more space of the text left and right to the
    edges", on the 4 and 8 px steps): the intro had them first, as Lock did; later that day every
    screen took them, --screen-side (9, 28 and the extension's body), so the intro needs no rule of
-   its own. It fits 360 × 600 px without scrolling: about 559 px for the wallet (the bar
-   53.5, 16, the picture 252, 24, four lines of 25 px and 8 between, 24, the foot 81.5), where it
-   was 588 with the titles; 408 for the Safe.
+   its own. It fits 360 × 600 px without scrolling. The wallet about 567 px: the bar 53.5, the
+   body's 16, the picture 252 ((22 × 7 + 4 × 14) × 1.2), 28, four lines (478 and 380 px of
+   Atkinson Hyperlegible Next at 16 px in 328 px take two each) of 25 px and 8 between, 107.8, 28,
+   the foot 81.5; 559 with the 24 px gap, 588 with the titles. The Safe about 424 px: 53.5, 16,
+   the picture 134.4 (8 rows of 16.8), 28, three lines (486 and 308 px) 82.9, 28, 81.5; 408 with
+   the 20 px gap. In Chrome's 320 px side panel the Safe's second line wraps too: 449 px.
    Contrast on night (#141929): the art --heading-color (--ink-on-dark), 15.3:1; the light, a "$",
    the hex and the signer's # --state-amber, 8.3:1; the track, the arrowheads, the dotted place and
    the Safe's label --text-muted (--ink-muted-night), 6.2:1.
