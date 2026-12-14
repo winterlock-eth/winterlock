@@ -81,6 +81,7 @@ export async function signFlatTree(
   { db, core }: Env,
   { material, safe, start, height, ctx }: Tree & { ctx: Uint8Array },
   payment: SafeTx,
+  validate: (issuer: Hex, slot: number) => Promise<void>,
 ): Promise<Signed> {
   const tx = encodeForCore(payment)
   const nonce = Number(payment.nonce)
@@ -109,6 +110,9 @@ export async function signFlatTree(
     const pick = await core.call<{ already: boolean; keyIndex: number; digest: Uint8Array }>('flatTreeUse', { ...common, uses: encodeUses(before) })
     const { already, keyIndex } = pick
     const slot = keyIndex % 2
+    // Check inside the same lock as the durable reservation, including on
+    // exact retries. No untrusted network call can undo a committed use.
+    await validate(tree.issuerCtx, slot)
     const hash = bytesToHex(pick.digest)
     if (!already) {
       const use = { chain, safe: safe.toLowerCase(), root, keyIndex, nonce, slot, start, hash, at: Date.now() }

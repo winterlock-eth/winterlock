@@ -8,18 +8,22 @@ import {
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { get, remove, setting, writeStrict } from './db'
+import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { type FlatQuote, type RelayIdentity, deliverFlat, flatRelayUrl, flatTxJson, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, recordStatelessThen } from './keylog'
 import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
-import { MULTISEND, SAFE_ABI, type SafeTx, contractSignature, encodeForCore, execCalldata, fromService, mostPaid } from './safe'
+import { MULTISEND, SAFE_ABI, type SafeTx, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, stripMetadata } from './safe'
 import { SAFE_141, creationAddress, initializer, soloCreation } from './solo'
 
-const OWNER_ABI = parseAbi([
+export const OWNER_ABI = parseAbi([
   'struct Key { bytes32 profile; bytes32 material; address scope; uint64 start; uint8 height; uint8 rights; }',
   'struct Row { Key key; bytes32 stamp; uint64 era; uint64 epoch; }',
   'struct Head { bytes32 digest; uint64 epoch; uint64 writes; }',
   'event Written(uint128 indexed row, bytes32 indexed stamp, Key key)',
+  'event GroupRetired(uint64 indexed group, uint64 epoch)',
+  'function retireDigest(uint128,uint64) view returns (bytes32)',
+  'function retireGroup(uint128,uint64,bytes,uint128)',
   'function planHash() view returns (bytes32)',
   'function active(bytes32) view returns (bool)',
   'function rowAt(uint128) view returns (Row)',
@@ -38,7 +42,7 @@ const profile = manifest.profiles.leanSphincsF.id as Hex
 const deployer = getAddress(manifest.deployer)
 const SETTING = 'flat-owner.v1'
 const PAYMENT = 'flat-payment.v1'
-const DEVICE = 1n << 64n // First row of a group independent of the manager
+export const DEVICE = 1n << 64n // First row of a group independent of the manager
 const RIGHTS = 8 | 16
 
 export function flatMember(material: Hex) {
@@ -55,16 +59,22 @@ interface Device {
   keptLeaves: Hex
 }
 
+export type FlatTree = { material: Hex; stamp: Hex; device: Hex; start: number }
+type Held = { hash: Hex; safeTx: ReturnType<typeof flatTxJson>; signatures: Hex; url?: string }
+
 interface Keys extends Device {
+  tree?: FlatTree & { held?: Held; installing?: boolean }
   manager: Hex
   managerSeed: Hex
   chain: number
-  pending?: { device: Device; registration: Hex; head: Hex }
+  pending?: { device: Device; registration: Hex; head: Hex; expected: Hex }
 }
 
-type Env = { db: IDBDatabase; core: Core }
+export type Env = { db: IDBDatabase; core: Core }
 
 export interface FlatAccount {
+  tree?: FlatTree
+  held?: { hash: Hex; to: Address; value: bigint; total: bigint; receiver: Address }
   owner: Address
   safe: Address
   nonce: bigint
@@ -96,9 +106,9 @@ export async function connectFlat(url: string = import.meta.env.VITE_FLAT_RPC ||
   return { chain, client, account, send, relayer }
 }
 
-type Local = Awaited<ReturnType<typeof connectFlat>>
+export type Local = Awaited<ReturnType<typeof connectFlat>>
 
-async function checkedCode(local: Local, address: Address, expected: string) {
+export async function checkedCode(local: Local, address: Address, expected: string) {
   const code = await local.client.getCode({ address })
   if (!code || keccak256(code) !== expected) throw new Error(`Unexpected flat contract code at ${address}.`)
 }
@@ -119,7 +129,7 @@ async function addresses(local: Local, manager: Hex) {
   return { owner, data, creation, safe: creationAddress(creation, code) }
 }
 
-async function stored(db: IDBDatabase) {
+export async function stored(db: IDBDatabase) {
   assertUnlocked(db)
   if (!keyOf(db)) throw new Error('Unlock the wallet first.')
   const keys = await setting<Keys>(db, SETTING)
@@ -127,11 +137,11 @@ async function stored(db: IDBDatabase) {
   return keys
 }
 
-function deviceKey(k: Keys) {
+export function deviceKey(k: Keys) {
   return { publicKey: hexToBytes(k.publicKey), seed: hexToBytes(k.seed), keptLeaves: hexToBytes(k.keptLeaves) }
 }
 
-function context(chain: number, owner: Address, plan: Hex, row: bigint, stamp: Hex) {
+export function context(chain: number, owner: Address, plan: Hex, row: bigint, stamp: Hex) {
   return hexToBytes(encodeAbiParameters(parseAbiParameters('uint64,address,bytes32,uint128,bytes32'), [BigInt(chain), owner, plan, row, stamp]))
 }
 
@@ -172,15 +182,29 @@ async function live(local: Local, k: Keys) {
     readMember(local, owner, k.manager, blockNumber), readSafe(local, safe, owner, blockNumber),
   ])
   const state: FlatAccount = { owner, safe, ...wallet, registration: row.stamp }
-  return { state, row, ctx: context(local.chain, owner, plan, DEVICE, row.stamp) }
+  return { blockNumber, state, row, ctx: context(local.chain, owner, plan, DEVICE, row.stamp) }
 }
 
-async function signingState(local: Local, k: Keys) {
+export async function signingState(local: Local, k: Keys) {
   if (k.pending) throw new Error('Open the local wallet again to finish device replacement.')
-  const { row, state, ctx } = await live(local, k)
+  const { blockNumber, row, state, ctx } = await live(local, k)
   if (row.stamp === zeroHash || row.key.profile !== profile || row.key.material !== k.publicKey || row.key.rights !== RIGHTS || row.key.scope !== state.safe)
     throw new Error('This device is no longer authorized for this Safe.')
-  return { state, ctx }
+  if (k.tree) {
+    const { material, stamp, device, start, held, installing } = k.tree
+    const tree = { material, stamp, device, start }
+    // A lost enrollment response is reconciled from the exact predicted
+    // stamp. An empty row permits retry only through the enrollment screen.
+    if (!installing || (await local.client.readContract({
+      address: state.owner, abi: OWNER_ABI, functionName: 'rowAt', args: [DEVICE + 1n], blockNumber,
+    })).stamp === stamp) state.tree = tree
+    if (held) {
+      const tx = fromService(held.safeTx)
+      if (tx.nonce === state.nonce)
+        state.held = { hash: held.hash, to: tx.to, value: tx.value, total: mostPaid(tx), receiver: tx.refundReceiver }
+    }
+  }
+  return { blockNumber, state, ctx }
 }
 
 export async function readFlat(env: Env, local: Local) {
@@ -193,8 +217,8 @@ export function setupFlat(env: Env, manager: Core, local: Local, step = stepNone
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => enroll(env, manager, local, step))
 }
 
-/** A manager replaces the row in one edit. Persist the fresh secret and the
- * reviewed registration first so a lost receipt can be reconciled on reopen. */
+/** Retire all siblings before installing a device in the next epoch. Persist
+ * the fresh secret and expected stamp first so a lost receipt is recoverable. */
 export function replaceFlatDevice(env: Env, manager: Core, local: Local, reviewed: FlatAccount, step = stepNone) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => enroll(env, manager, local, step, reviewed))
 }
@@ -264,40 +288,63 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   // A grant can predate Safe creation. Only repeat its already consumed
   // original proofs in that case, never sign another live edit for repair.
   const repairSafe = !hasSafe && registration !== zeroHash
-  const head = existing && !repairSafe
+  const current = existing && !repairSafe
     ? await client.readContract({ ...existing.member, functionName: 'head', args: [1n] }) : EMPTY_HEAD
+  const deviceGrant = (device: Device) => ({
+    profile, material: device.publicKey, scope: safe, start: 0n, height: 0, rights: RIGHTS,
+  })
   let pending = initial.pending
-  const activate = async (device: Device) => {
-    const value = { ...initial, ...device, pending: undefined }
-    await signingState(local, value)
+  // The batch is atomic, but the two signed calls can be submitted separately.
+  // Resume only at the exact empty epoch committed by the journaled stamp.
+  const resumeRetired = !!pending && registration === zeroHash && current.writes === 0n && current.digest === zeroHash &&
+    current.epoch > 0n && pending.expected === bootstrap.grantStamp(DEVICE, current, deviceGrant(pending.device))
+  const head = replacing && !resumeRetired ? { ...EMPTY_HEAD, epoch: current.epoch + 1n } : current
+  const activate = async ({ device, expected }: NonNullable<Keys['pending']>) => {
+    const value = { ...initial, ...device, pending: undefined, tree: undefined }
+    const { state } = await signingState(local, value)
+    if (state.registration !== expected) throw new Error('The expected replacement registration is missing.')
     assertUnlocked(db)
     if (!keyOf(db)) throw new Error('Unlock the wallet first.')
     await writeStrict(db, 'settings', [{ key: SETTING, value }])
     await core.call('forgetKeys')
     return readFlat(env, local)
   }
-  if (replacing) {
+  let retire: Hex | undefined
+  if (replacing && !resumeRetired) {
     if (!existing) throw new Error('Missing previous owner.')
     const { row } = existing
-    if (pending && row.key.material === pending.device.publicKey) return activate(pending.device)
-    if (pending && (pending.registration !== registration || pending.head !== head.digest))
+    if (pending && row.key.material === pending.device.publicKey) return activate(pending)
+    if (pending && (pending.registration !== registration || pending.head !== current.digest))
       throw new Error('The device group changed during replacement.')
     if (registration === zeroHash || row.key.material !== initial.publicKey ||
         row.key.scope !== safe || row.key.profile !== profile || row.key.rights !== RIGHTS)
       throw new Error('The old device is no longer authorized.')
     if (!pending) {
       step('Encrypting the replacement device key')
-      pending = { device: await newDevice(core), registration, head: head.digest }
+      const device = await newDevice(core)
+      pending = { device, registration, head: current.digest, expected: bootstrap.grantStamp(DEVICE, head, deviceGrant(device)) }
       assertUnlocked(db)
       if (!keyOf(db)) throw new Error('Unlock the wallet first.')
       await writeStrict(db, 'settings', [{ key: SETTING, value: { ...initial, pending } }])
     }
-  } else if (head.writes !== 0n || head.epoch !== 0n || head.digest !== zeroHash) {
+    if (pending.expected !== bootstrap.grantStamp(DEVICE, head, deviceGrant(pending.device)))
+      throw new Error('The expected replacement registration changed.')
+    step('Authorizing retirement of this device and its one-time trees')
+    const intent = { ctx, op: 3, body: hexToBytes(encodeAbiParameters(parseAbiParameters('uint64,uint64'), [1n, current.epoch])) }
+    const digest = await core.call<Uint8Array>('flatOperationDigest', intent)
+    const onchain = await client.readContract({ ...existing.member, functionName: 'retireDigest', args: [0n, 1n] })
+    if (onchain !== bytesToHex(digest)) throw new Error('The flat owner disagrees with the retirement digest.')
+    retire = bytesToHex(await recordStatelessThen(
+      db, core, { kind: 'flat', signer: 'member', publicKey: initial.manager }, digest,
+      { kind: 'flat-retire', chain, detail: safe },
+      records => manager.call<Uint8Array>('flatSignRetire', { ...intent, records }),
+    ))
+  } else if (!resumeRetired && (head.writes !== 0n || head.epoch !== 0n || head.digest !== zeroHash)) {
     throw new Error('The device group was changed or retired. Refusing to restore it.')
   }
   const k = pending ? { ...initial, ...pending.device } : initial
   step('Granting payment and message rights for this Safe')
-  const next = { profile, material: k.publicKey, scope: safe, start: 0n, height: 0, rights: RIGHTS }
+  const next = deviceGrant(k)
   const stamp = bootstrap.grantStamp(DEVICE, head, next)
   if (repairSafe && registration !== stamp) throw new Error('The preexisting grant does not match this wallet.')
   const body = hexToBytes(encodeAbiParameters(
@@ -307,7 +354,8 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   async function proof(possession: boolean) {
     const intent = { ctx, body, op: possession ? 2 : 1 }
     const digest = await core.call<Uint8Array>('flatOperationDigest', intent)
-    if (existing && !repairSafe) {
+    // During replacement the grant targets the empty post-retirement head.
+    if (existing && !repairSafe && !retire) {
       const onchain = await client.readContract({ ...existing.member, functionName: 'editDigest', args: [0n, DEVICE, next, possession] })
       if (onchain !== bytesToHex(digest)) throw new Error('The flat owner disagrees with the grant digest.')
     }
@@ -323,11 +371,19 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   const possession = bytesToHex(await proof(true))
   if (relayer) {
     step('Requesting sponsored setup from the local relayer')
-    const hash = await sponsorFlat(relayer, { chainId: chain, owner, safe, manager: k.manager, device: k.publicKey, grant, possession })
+    const hash = await sponsorFlat(relayer, {
+      chainId: chain, owner, safe, manager: k.manager, device: k.publicKey, grant, possession, retire,
+      resumeRetired: resumeRetired || undefined,
+    })
     if (hash) {
       const receipt = await client.getTransactionReceipt({ hash })
       if (receipt.status !== 'success' || receipt.transactionHash !== hash || receipt.to?.toLowerCase() !== MULTISEND.address.toLowerCase())
         throw new Error('Unexpected sponsored setup receipt.')
+      if (retire) {
+        const events = parseEventLogs({ abi: OWNER_ABI, eventName: 'GroupRetired', logs: receipt.logs })
+        if (!events.some(l => getAddress(l.address) === owner && l.args.group === 1n && l.args.epoch === head.epoch))
+          throw new Error('No matching group retirement receipt.')
+      }
       if (repairSafe) {
         const created = parseEventLogs({ abi: FACTORY_ABI, eventName: 'ProxyCreation', logs: receipt.logs })
         if (!created.some(l => getAddress(l.address) === SAFE_141.factory && l.args.proxy === safe && l.args.singleton === creation.singleton))
@@ -339,10 +395,19 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
       }
     }
   } else {
-    await send(owner, encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, DEVICE, next, grant, possession, 0n] }))
+    const edit = encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, DEVICE, next, grant, possession, 0n] })
+    if (retire) {
+      const code = await client.getCode({ address: MULTISEND.address })
+      if (!code || keccak256(stripMetadata(hexToBytes(code))) !== MULTISEND.codeWithoutMetadataHash)
+        throw new Error('Unexpected MultiSendCallOnly code.')
+      const revoke = encodeFunctionData({ abi: OWNER_ABI, functionName: 'retireGroup', args: [0n, 1n, retire, 0n] })
+      await send(MULTISEND.address, multiSendData([
+        { to: owner, value: 0n, data: revoke }, { to: owner, value: 0n, data: edit },
+      ]))
+    } else await send(owner, edit)
   }
   if ((await live(local, k)).state.registration !== stamp) throw new Error('The expected device registration is missing.')
-  return pending ? activate(pending.device) : readFlat(env, local)
+  return pending ? activate(pending) : readFlat(env, local)
 }
 
 async function vote(env: Env, k: Keys, chain: number, safe: Address, ctx: Uint8Array, message: boolean, payload: Uint8Array) {
@@ -372,7 +437,7 @@ interface PendingPayment extends RelayIdentity {
   block: string
 }
 
-async function requireNoPayment(db: IDBDatabase) {
+export async function requireNoPayment(db: IDBDatabase) {
   if (await get(db, 'settings', PAYMENT)) throw new Error('Check the pending payment first.')
 }
 
@@ -396,18 +461,74 @@ export async function readPendingFlat(env: Env, local: Local) {
 
 /** Enrollment, replacement, payment and recovery share this profile's lock.
  * A second tab cannot replace an outstanding signature or its registration. */
-export async function flatPayment(env: Env, local: Local, intent: SafeTx, step = stepNone, quote?: FlatQuote): Promise<TransactionReceipt> {
-  return navigator.locks.request(SETTING, { mode: 'exclusive' }, () => submitPayment(env, local, intent, step, quote))
+export async function flatPayment(env: Env, local: Local, intent: SafeTx, step = stepNone, quote?: FlatQuote, tree?: FlatTree) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    const { state, approval } = await approvePayment(env, local, intent, step, quote, tree)
+    return sendApproval(env, local, state, approval, step)
+  })
 }
 
-async function submitPayment(env: Env, local: Local, intent: SafeTx, step: typeof stepNone, quote?: FlatQuote) {
+/** Simulate a signed payment but keep it in the encrypted profile until
+ * explicitly sent. A cancellation or a group retirement can invalidate it. */
+export async function holdFlatPayment(env: Env, local: Local, intent: SafeTx, step = stepNone, quote: FlatQuote | undefined, tree: FlatTree) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    if (!tree || intent.value <= 0n) throw new Error('Only D6 payments can be held.')
+    const { k, approval } = await approvePayment(env, local, intent, step, quote, tree)
+    await writeStrict(env.db, 'settings', [{ key: SETTING, value: { ...k, tree: { ...k.tree, held: approval } } }])
+  })
+}
+
+export async function sendHeldFlatPayment(env: Env, local: Local, reviewed: FlatAccount, step = stepNone) {
+  return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
+    await requireNoPayment(env.db)
+    const k = await stored(env.db)
+    const held = k.tree?.held
+    const { state } = await signingState(local, k)
+    if (!held || !reviewed.tree || held.hash !== reviewed.held?.hash || held.hash !== state.held?.hash ||
+        held.url !== local.relayer || held.url !== flatRelayUrl() || reviewed.registration !== state.registration ||
+        state.held.value + state.held.total > state.balance) throw new Error('Review the held payment again.')
+    await validateTree(local, k, reviewed.tree, state.nonce)
+    await simulatePayment(local, state.safe, execCalldata(fromService(held.safeTx), held.signatures))
+    return sendApproval(env, local, state, held, step)
+  })
+}
+
+async function validateTree(local: Local, k: Keys, reviewed: FlatTree, nonce: bigint, issuer?: Hex) {
+  const { state, blockNumber } = await signingState(local, k)
+  const { tree, safe, owner, registration } = state
+  const root = flatBootstrap(local.chain, owner, profile, k.manager)
+  const row = DEVICE + 1n
+  const id = manifest.profiles.d6.id as Hex
+  if (!tree || tree.device !== registration || reviewed.device !== registration || tree.material !== reviewed.material ||
+      tree.start !== reviewed.start || tree.stamp !== reviewed.stamp || tree.stamp === zeroHash ||
+      (issuer && issuer !== bytesToHex(context(local.chain, owner, root.plan, 0n, root.stamp))))
+    throw new Error('The D6 issuer or registration changed. Review the current device.')
+  if (state.nonce !== nonce || nonce < BigInt(tree.start) || nonce >= BigInt(tree.start + 2))
+    throw new Error('The Safe nonce changed or is outside this tree.')
+  const member = { address: owner, abi: OWNER_ABI, blockNumber }
+  const [active, live] = await Promise.all([
+    local.client.readContract({ ...member, functionName: 'active', args: [id] }),
+    local.client.readContract({ ...member, functionName: 'rowAt', args: [row] }),
+  ])
+  const key = live.key
+  if (!active || live.stamp !== tree.stamp || key.profile !== id || key.material !== tree.material ||
+      key.scope !== safe || key.height !== 2 || key.start !== BigInt(tree.start) || key.rights !== 8)
+    throw new Error('The D6 grant is no longer active for this Safe.')
+  return context(local.chain, owner, root.plan, row, live.stamp)
+}
+
+async function approvePayment(env: Env, local: Local, intent: SafeTx, step: typeof stepNone, quote?: FlatQuote, tree?: FlatTree) {
   await requireNoPayment(env.db)
   const { client, chain } = local
   const k = await stored(env.db)
-  const { state: { owner, safe, nonce, balance, registration }, ctx } = await signingState(local, k)
+  const { state, ctx } = await signingState(local, k)
+  const { owner, safe, nonce, balance, registration } = state
   if (nonce !== intent.nonce) throw new Error('The Safe nonce changed. Review the payment again.')
   const to = getAddress(intent.to)
-  if (to === zeroAddress || to === owner || to === safe || intent.operation || intent.data !== '0x' || intent.value <= 0n ||
+  const cancel = tree && to === safe && intent.value === 0n
+  if (!tree && state.tree && nonce < BigInt(state.tree.start + 2))
+    throw new Error('Review the D6 payment before signing.')
+  if ((!cancel && (to === zeroAddress || to === owner || to === safe || intent.value <= 0n)) || intent.operation || intent.data !== '0x' ||
       intent.safeTxGas || intent.baseGas || intent.gasPrice || intent.gasToken !== zeroAddress || intent.refundReceiver !== zeroAddress)
     throw new Error('Only a direct local ETH payment with optional relayer terms is supported.')
   if (local.relayer !== quote?.url || flatRelayUrl() !== quote?.url || (quote && (quote.chain !== chain || quote.safe !== safe || quote.registration !== registration)))
@@ -424,12 +545,28 @@ async function submitPayment(env: Env, local: Local, intent: SafeTx, step: typeo
   if (quote && hash !== quote.hash) throw new Error('The quoted payment hash does not match the reviewed fields.')
   if (hash !== onchain) throw new Error('The Safe disagrees with the payment hash.')
   step('Signing the payment')
-  const envelope = await vote(env, k, chain, safe, ctx, false, payload)
+  let envelope: Uint8Array
+  if (tree) {
+    const placement = { ...tree, safe, height: 2, ctx: await validateTree(local, k, tree, nonce) }
+    const signed = await signFlatTree(env, placement, tx, async (issuer, slot) => {
+      if (slot === 1 && !cancel) throw new Error('The second leaf is reserved for cancellation.')
+      await validateTree(local, k, tree, nonce, issuer)
+    })
+    envelope = signed.data
+  } else envelope = await vote(env, k, chain, safe, ctx, false, payload)
   const signatures = contractSignature(owner, envelope)
   const data = execCalldata(tx, signatures)
   step('Simulating the complete Safe transaction')
   await simulatePayment(local, safe, data)
-  if (!quote) {
+  return { state, k, approval: { url: quote?.url, hash, signatures, safeTx: flatTxJson(tx) } }
+}
+
+async function sendApproval(env: Env, local: Local, state: FlatAccount, approval: Held, step: typeof stepNone) {
+  const { safe, registration } = state
+  const { hash, signatures, url } = approval
+  assertUnlocked(env.db)
+  if (!url) {
+    const data = execCalldata(fromService(approval.safeTx), signatures)
     step('Sending the simulated transaction')
     const receipt = await local.send(safe, data)
     checkSuccess(receipt, safe, hash, 0n)
@@ -438,8 +575,7 @@ async function submitPayment(env: Env, local: Local, intent: SafeTx, step: typeo
   // The sealed copy is durable before *any* hand-in. Read it back before
   // sending so the first POST and every recovery use identical signed bytes.
   const value: PendingPayment = {
-    url: quote.url, chain, safe, hash, registration, signatures,
-    safeTx: flatTxJson(tx), block: String(await client.getBlockNumber()),
+    ...approval, url, chain: local.chain, safe, registration, block: String(await local.client.getBlockNumber()),
   }
   await writeStrict(env.db, 'settings', [{ key: PAYMENT, value }], 'add')
   return finishPayment(env, local, step, false)

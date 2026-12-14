@@ -237,6 +237,10 @@ export function memberOps(w: typeof Wasm): Record<string, Op> {
       if (a.op !== 1) throw new Error('Expected a grant request.')
       return adminKey().flat_sign_operation(a.ctx, a.op, a.body, a.records)
     },
+    flatSignRetire(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 3) throw new Error('Expected a group retirement request.')
+      return adminKey().flat_sign_operation(a.ctx, a.op, a.body, a.records)
+    },
     /** The setup payload (CBOR): the admin key and the owner, as the phone's and the board's. */
     adminInfo() {
       return adminKey().info()

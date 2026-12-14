@@ -32,6 +32,6 @@ export function flatBootstrap(chain: number, owner: Address, profile: Hex, manag
   const key = { profile, material: manager, scope: zeroAddress, start: 0n, height: 0, rights: 3 }
   const stamp = install(domain, 0n, EMPTY_HEAD, key, zeroHash, fact(0, profile), zeroHash)
   const grantStamp = (row: bigint, head: typeof EMPTY_HEAD, next: Key) =>
-    install(domain, row, head, next, stamp, fact(1, profile), fact(2, next.profile))
+    install(domain, row, head, next, stamp, fact(1, profile), next.height ? zeroHash : fact(2, next.profile))
   return { plan, stamp, grantStamp }
 }

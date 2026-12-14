@@ -2,12 +2,16 @@ import { encodeAbiParameters, hexToBytes, parseAbiParameters, toHex } from 'viem
 import { describe, expect, it, vi } from 'vitest'
 import { memberOps } from '../src/core/ops'
 import { get, openDb, putSetting, remove, setting, usesOf, wipe, writeStrict } from '../src/lib/db'
-import { createFlatTree, signFlatTree } from '../src/lib/flat-tree'
+import { createFlatTree, signFlatTree as reserveAndSign } from '../src/lib/flat-tree'
 import { encodeForCore, safeTx } from '../src/lib/safe'
 import { FLAT_TREE_PREFIX } from '../src/lib/sealed'
 import { changePassword, lock, unlock } from '../src/lib/vault'
 import { TEST_PASSWORD, directCore, freshDb, rand, randAddress, wasm } from './helpers'
 
+// These unit tests isolate the two-leaf reservation primitive. The wallet
+// policy and live contract checks run in flat-d6.test.ts.
+const signFlatTree = (env: Parameters<typeof reserveAndSign>[0], tree: Parameters<typeof reserveAndSign>[1],
+  tx: Parameters<typeof reserveAndSign>[2]) => reserveAndSign(env, tree, tx, async () => {})
 const chain = 31337
 async function setup() {
   const { db, factory } = await freshDb()

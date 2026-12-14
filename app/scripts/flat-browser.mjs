@@ -185,12 +185,53 @@ try {
   await by('flat-verified').waitFor()
   const owner = await by('flat-owner').getAttribute('data-value')
   assert.ok(owner)
+  async function enroll(index) {
+    await by('flat-enroll-tree').click()
+    await by('flat-tree').waitFor()
+    if (paid) await checkSetup(index, 0n)
+    return by('flat-tree').getAttribute('data-value')
+  }
+  async function hold() {
+    await by('flat-to').fill(recipient)
+    await by('flat-amount').fill('0.01')
+    await by('flat-review').click()
+    await by('flat-review-scheme').filter({ hasText: 'D6' }).waitFor()
+    await by('flat-hold').click()
+    await by('flat-held').waitFor()
+    const data = await page.evaluate(async () => {
+      const { heldCall } = await import('/test/flat-d6.browser.ts')
+      return heldCall('local test password')
+    })
+    const simulate = async () => client.call({ to: safe, data, gasPrice: await client.getGasPrice() })
+    assert.equal(BigInt((await simulate()).data), 1n)
+    return simulate
+  }
+  const firstTree = await enroll(1)
+  const canceled = await hold()
+  await by('flat-cancel').click()
+  await by('flat-send').click()
+  await by('flat-done').filter({ hasText: 'Cancellation confirmed' }).waitFor()
+  await assert.rejects(canceled, /revert|GS0/)
+  const previous = await hold()
+  const heldHash = await by('flat-held-hash').getAttribute('data-value')
+  if (paid) await reopen()
+  else {
+    await page.reload()
+    await by('password').fill('local test password')
+    await by('unlock').click()
+    await by('flat-open').click()
+  }
+  assert.equal(await by('flat-held-hash').getAttribute('data-value'), heldHash)
+  const nonce = () => client.readContract({ address: safe, abi: parseAbi(['function nonce() view returns (uint256)']), functionName: 'nonce' })
+  const beforeRetirement = await nonce()
+  assert.equal(beforeRetirement, 2n)
+  console.log('D6 signed approval, Safe cancellation and reopening a held payment passed.')
   await by('flat-replace').click()
   await by('flat-replace-confirm').click()
   await by('flat-replaced').waitFor()
   if (paid) {
-    await checkSetup(1, 0n)
-    assert.notEqual(setups[0].device, setups[1].device)
+    await checkSetup(2, 0n)
+    assert.notEqual(setups[0].device, setups[2].device)
     console.log('Sponsored setup, lost response, reopen and device replacement passed.')
   }
   assert.equal(await by('flat-owner').getAttribute('data-value'), owner)
@@ -198,14 +239,15 @@ try {
   await by('flat-message').fill('Hello from Anvil')
   await by('flat-sign').click()
   await by('flat-verified').waitFor()
-  await pay('0.05', 1)
-  if (!paid) {
-    await page.evaluate(async () => {
-      const { checkD6 } = await import('/test/flat-d6.browser.ts')
-      await checkD6('local test password')
-    })
-    console.log('Chromium D6 reservations, retry, third refusal and Safe execution passed.')
-  }
+  assert.equal(await nonce(), beforeRetirement)
+  await assert.rejects(previous, /revert|GS0/)
+  const freshTree = await enroll(3)
+  assert.ok(firstTree && freshTree && firstTree !== freshTree)
+  await assert.rejects(previous, /revert|GS0/)
+  assert.equal(await nonce(), beforeRetirement)
+  await pay('0.05', 2)
+  assert.equal(await nonce(), beforeRetirement + 1n)
+  console.log('Old D6 approval rejected at unchanged nonce, fresh tree paid on the same Safe.')
   assert.deepEqual(errors, [])
   console.log('Flat browser setup, payment, reload, unlock, device replacement, Safe messages and second payment passed.')
 } finally {

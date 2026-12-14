@@ -6,9 +6,9 @@ import manifest from '../../contracts/flat-owner.json'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { memberOps } from '../src/core/ops'
 import { type StatelessRecord, all, get } from '../src/lib/db'
-import { connectFlat, flatMember, flatMessage, flatPayment, readFlat, replaceFlatDevice, setupFlat } from '../src/lib/flat-owner'
+import { OWNER_ABI, connectFlat, flatMember, flatMessage, flatPayment, readFlat, replaceFlatDevice, setupFlat } from '../src/lib/flat-owner'
 import type { Core } from '../src/lib/keylog'
-import { safeTx } from '../src/lib/safe'
+import { MULTISEND, batchCalls, multiSendData, safeTx } from '../src/lib/safe'
 import { lock, unlock } from '../src/lib/vault'
 import { directCore, freshDb, TEST_PASSWORD, wasm } from './helpers'
 
@@ -29,6 +29,7 @@ const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSaf
 it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('installs a scoped key, signs an ERC-1271 message and executes a Safe payment on Anvil', async () => {
   const { proc, url } = await startFlatLocal()
   const session = memberOps(wasm)
+  expect(() => session.flatSignRetire({ op: 1 }, () => {})).toThrow('retirement request')
   const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
   const { db } = await freshDb()
   const env = { db, core: directCore() }
@@ -66,7 +67,17 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('installs a scoped
     await expect(flatPayment(env, local, tx)).rejects.toThrow(/nonce changed/)
     expect((await all<StatelessRecord>(db, 'stateless')).map(r => r.kind)).toEqual(['flat-grant', 'flat-possession', 'message', 'flat-payment'])
     const beforeSwap = await readFlat(env, local)
+    const head = () => client.readContract({ address: state.owner, abi: OWNER_ABI, functionName: 'head', args: [1n] })
+    const group = await head()
+    expect(group).toMatchObject({ epoch: 0n, writes: 1n })
     const lostReceipt = { ...local, send: async (...args: Parameters<typeof local.send>) => {
+      const [to, data] = args
+      expect(to).toBe(MULTISEND.address)
+      const calls = batchCalls(safeTx({ to, data, operation: 1, nonce: 0n }))!
+      expect(calls.map(c => c.to)).toEqual([state.owner, state.owner])
+      // A broken replacement call must roll the entire retirement back.
+      await expect(local.send(to, multiSendData([calls[0], calls[0]]))).rejects.toThrow()
+      expect(await head()).toEqual(group)
       await local.send(...args)
       throw new Error('lost receipt')
     } }
@@ -76,6 +87,9 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('installs a scoped
     await unlock(db, TEST_PASSWORD)
     const after = await setupFlat(env, member, local)
     expect(after.registration).not.toBe(beforeSwap.registration)
+    expect(await head()).toMatchObject({ epoch: 1n, writes: 1n })
+    expect((await all<StatelessRecord>(db, 'stateless')).slice(-3).map(r => r.kind))
+      .toEqual(['flat-retire', 'flat-grant', 'flat-possession'])
     expect(after).toEqual({ ...beforeSwap, registration: after.registration })
     await expect(replaceFlatDevice(env, member, local, beforeSwap)).rejects.toThrow('registration changed')
     const check = () => client.readContract({

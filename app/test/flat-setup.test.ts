@@ -1,12 +1,12 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { type Hex, encodeFunctionData, parseAbi, size, zeroAddress, zeroHash } from 'viem'
 import { afterEach, expect, it, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { memberOps } from '../src/core/ops'
-import { type StatelessRecord, all } from '../src/lib/db'
-import { connectFlat, flatMember, readFlat, replaceFlatDevice, setupFlat } from '../src/lib/flat-owner'
+import { type StatelessRecord, all, putSetting } from '../src/lib/db'
+import { connectFlat, flatMember, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
 import { sponsorFlat } from '../src/lib/flat-relay'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, multiSendData } from '../src/lib/safe'
@@ -16,6 +16,7 @@ import { directCore, freshDb, wasm } from './helpers'
 const relay = 'http://127.0.0.1:8547'
 const abi = parseAbi([
   'function createProxyWithNonce(address,bytes,uint256) returns (address)',
+  'function retireGroup(uint128,uint64,bytes,uint128)',
   'function edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)',
 ])
 type Request = Parameters<typeof sponsorFlat>[1]
@@ -46,9 +47,6 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
   const setups: Request[] = []
   const fetch = globalThis.fetch
   try {
-    const file = '../contracts/lib/safe-smart-account-v1.4.1/build/forge-out/MultiSendCallOnly.sol/MultiSendCallOnly.json'
-    const runtime = JSON.parse(readFileSync(file, 'utf8')).deployedBytecode.object
-    await client.transport.request({ method: 'anvil_setCode', params: [MULTISEND.address, runtime] })
     vi.stubEnv('VITE_FLAT_RELAYER', relay)
     vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
       if (String(input) === browser) {
@@ -59,8 +57,11 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
       expect(init.redirect).toBe('error')
       const setup: Request = JSON.parse(String(init.body))
       setups.push(setup)
-      expect(Object.keys(setup).sort()).toEqual(['chainId', 'device', 'grant', 'manager', 'owner', 'possession', 'safe'])
-      const { owner, safe, manager, device, grant, possession, chainId } = setup
+      const fields = ['chainId', 'device', 'grant', 'manager', 'owner', 'possession', 'safe']
+      if (setups.length === 3 || setups.length === 4) fields.push('retire')
+      if (setups.length === 5) fields.push('resumeRetired')
+      expect(Object.keys(setup).sort()).toEqual(fields.sort())
+      const { owner, safe, manager, device, grant, possession, chainId, retire } = setup
       expect([size(manager), size(device), size(grant), size(possession)]).toEqual([32, 32, 4660, 4660])
       const result = { owner, safe, device, chainId }
       // A claim of earlier inclusion is never sufficient on its own.
@@ -76,10 +77,18 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
           abi, functionName: 'createProxyWithNonce', args: [creation.singleton, initializer(creation), BigInt(creation.saltNonce)],
         }) })
       }
-      calls.push({ to: owner, data: edit, value: 0n })
+      if (retire) {
+        expect(size(retire)).toBe(4660)
+        calls.push({ to: owner, value: 0n, data: encodeFunctionData({
+          abi, functionName: 'retireGroup', args: [0n, 1n, retire, 0n],
+        }) })
+      }
+      // A third party could submit just the first signed operation.
+      if (setups.length !== 4) calls.push({ to: owner, data: edit, value: 0n })
       const txHash = await client.sendTransaction({ chain: null, account, to: MULTISEND.address, data: multiSendData(calls) })
       expect((await client.waitForTransactionReceipt({ hash: txHash })).status).toBe('success')
       if (setups.length === 3) throw new Error('lost response')
+      if (setups.length === 4) throw new Error('only the retirement landed')
       return Response.json({ ...result, txHash })
     })
     const local = await connectFlat(browser)
@@ -97,7 +106,27 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
     expect(after.registration).not.toBe(before.registration)
     expect(after.safe).toBe(before.safe)
     expect(setups).toHaveLength(3)
-    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(4)
+    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(5)
+    await expect(replaceFlatDevice(env, member, local, after)).rejects.toThrow('only the retirement landed')
+    await expect(readFlat(env, local)).rejects.toThrow('finish device replacement')
+    // An empty row in a retired group cannot start a second setup. A
+    // mismatched journal cannot enroll a different key into this epoch.
+    const orphan = await freshDb()
+    try {
+      const keys = await stored(db)
+      await putSetting(orphan.db, 'flat-owner.v1', { ...keys, pending: undefined })
+      await expect(setupFlat({ ...env, db: orphan.db }, member, local)).rejects.toThrow('Refusing to restore')
+      await putSetting(orphan.db, 'flat-owner.v1', { ...keys, pending: { ...keys.pending, expected: zeroHash } })
+      await expect(setupFlat({ ...env, db: orphan.db }, member, local)).rejects.toThrow('group changed')
+      expect(await all(orphan.db, 'stateless')).toHaveLength(0)
+    } finally { orphan.db.close() }
+    const recovered = await setupFlat(env, member, local)
+    expect(recovered.registration).not.toBe(after.registration)
+    expect(recovered.safe).toBe(after.safe)
+    expect(setups).toHaveLength(5)
+    const { retire: _retire, ...replacement } = setups[3]
+    expect(setups[4]).toEqual({ ...replacement, resumeRetired: true })
+    expect((await all<StatelessRecord>(db, 'stateless')).length).toBe(8)
     expect(reads).toContain('eth_call')
     expect(reads).not.toContain('eth_accounts')
     expect(reads).not.toContain('eth_sendTransaction')

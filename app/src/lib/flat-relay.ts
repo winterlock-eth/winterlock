@@ -35,17 +35,30 @@ interface FlatSetup {
   device: Hex
   grant: Hex
   possession: Hex
+  retire?: Hex
+  resumeRetired?: true
+}
+
+type TreeSetup = Omit<FlatSetup, 'possession' | 'retire' | 'resumeRetired'> & {
+  tree: Hex
+  start: number
+  configure?: Hex
 }
 
 type SetupResult = Pick<FlatSetup, 'chainId' | 'owner' | 'safe' | 'device'> & { txHash: Hex | null }
 
 /** No secret or cached key state crosses this boundary. A null transaction
  * hash means another request already completed the same enrollment. */
-export async function sponsorFlat(url: string, setup: FlatSetup) {
+export function sponsorFlat(url: string, setup: TreeSetup): Promise<Hex | null>
+export function sponsorFlat(url: string, setup: FlatSetup): Promise<Hex | null>
+export async function sponsorFlat(url: string, setup: FlatSetup | TreeSetup) {
   if (url !== flatRelayUrl()) throw new Error('The configured relayer changed.')
-  const { chainId, owner, safe, manager, device, grant, possession } = setup
+  const { chainId, owner, safe, manager, device, grant } = setup
+  const proof = 'tree' in setup
+    ? { tree: setup.tree, start: setup.start, configure: setup.configure }
+    : { possession: setup.possession, retire: setup.retire, resumeRetired: setup.resumeRetired }
   const result = await request<SetupResult>(url, '/flat/setup',
-    { chainId, owner, safe, manager, device, grant, possession }, 45_000)
+    { chainId, owner, safe, manager, device, grant, ...proof }, 45_000)
   if (result.chainId !== chainId || result.owner !== owner || result.safe !== safe || result.device !== device ||
       (result.txHash !== null && (typeof result.txHash !== 'string' || !/^0x[0-9a-f]{64}$/.test(result.txHash))))
     throw new Error('The relayer returned a different setup.')

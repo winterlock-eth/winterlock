@@ -185,7 +185,7 @@ export interface UseRecord {
 
 export interface StatelessRecord {
   id?: number
-  kind: 'device-cert' | 'revocation' | 'tree-cert' | 'message' | 'flat-configure' | 'flat-grant' | 'flat-possession' | 'flat-payment'
+  kind: 'device-cert' | 'revocation' | 'tree-cert' | 'message' | 'flat-configure' | 'flat-grant' | 'flat-retire' | 'flat-possession' | 'flat-payment'
   signer: 'member' | 'device'
   chain: number
   detail: string

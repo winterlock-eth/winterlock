@@ -12,6 +12,7 @@ const read = path => JSON.parse(readFileSync(new URL(path, contracts), 'utf8'))
 const manifest = read('flat-owner.json')
 const factory = '0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67'
 const singleton = '0x29fcB43b46531BcA003ddC8FCB67FFE91900C762'
+const multiSend = '0x9641d764fc13c8B624c04430C7356C1C7C8102e2'
 const fallbackHandler = '0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99'
 
 export async function setupFlatLocal(url) {
@@ -39,7 +40,7 @@ export async function setupFlatLocal(url) {
   }
   // Locally built Safe artifacts can have different metadata from the published release.
   // Read proxyCreationCode from this exact factory when deriving the disposable Safe address.
-  for (const [address, name] of [[factory, 'SafeProxyFactory'], [singleton, 'SafeL2'], [fallbackHandler, 'CompatibilityFallbackHandler']]) {
+  for (const [address, name] of [[factory, 'SafeProxyFactory'], [singleton, 'SafeL2'], [fallbackHandler, 'CompatibilityFallbackHandler'], [multiSend, 'MultiSendCallOnly']]) {
     const code = read(`lib/safe-smart-account-v1.4.1/build/forge-out/${name}.sol/${name}.json`).deployedBytecode.object
     if (!await client.getCode({ address })) await client.request({ method: 'anvil_setCode', params: [address, code] })
     if (await runtime(address) !== keccak256(code)) throw new Error(`Unexpected ${name} runtime`)
