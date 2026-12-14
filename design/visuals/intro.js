@@ -4,10 +4,9 @@
 //   .intro-pic--wallet  an ordinary wallet, two cards in it, its stitching and its clasp; a column
 //                       of funds, "$" on a track of "·" with an arrowhead, running down into the
 //                       Winterlock Wallet: the # mark in characters, drawn from the brand mark's
-//                       shape, its cell of light amber. Each icon under its title, all in one
-//                       centred column: data-from over the wallet, data-to over the mark. The two
-//                       icons in the small characters (--text-glyph-fine), the column of funds at
-//                       the mono size, as it was.
+//                       shape, its cell of light amber. One centred column with no words: the
+//                       screen's lines name the two. The two icons in the small characters
+//                       (--text-glyph-fine), the column of funds at the mono size, as it was.
 //   .intro-pic--safe    a vault with the word "Safe" on it (never Safe's logo), a dial and a row of
 //                       three signers with a dotted place for one more; under it your Winterlock
 //                       signer, a figure whose head is the # in amber, an arrowhead pointing up to
@@ -24,7 +23,7 @@
 // Safe's door, the arrowhead pointing up to its place. Decoration only: kit.js sets aria-hidden,
 // and the screen's lines say what the picture shows.
 // A plain script: load kit.js first. It mounts at once, as it opens its screen.
-//   <div class="intro-pic intro-pic--wallet" data-v="V-43" data-from="Your wallet now" data-to="Winterlock Wallet"></div>
+//   <div class="intro-pic intro-pic--wallet" data-v="V-43"></div>
 //   <div class="intro-pic intro-pic--safe" data-v="V-43" data-signer="Your Winterlock signer"></div>
 (function () {
   "use strict";
@@ -171,7 +170,7 @@
       el.append(parts[0].el, beside);
     } else {
       parts = [part(first[0], "intro-pic__wallet"), part(first[1], "intro-pic__flow"), part(first[2], "intro-pic__mark")];
-      el.append(label(el.dataset.from), parts[0].el, parts[1].el, label(el.dataset.to), parts[2].el);
+      el.append(...parts.map((p) => p.el));
     }
     const paint = (rows) => rows.forEach((r, i) => show(parts[i], r));
     paint(WLV.reduced() ? still : first);

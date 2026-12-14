@@ -6229,9 +6229,10 @@ select.input:focus {
    The signers (.safe-check__signers), one row each in the Safe's order (.safe-check__signer), led
    by a slanted band at the row's height in its state's colour (drawn by CSS, decoration), then
    the signer's address picture at 24 px (40, .addr-pic, 13 Dec), with the badge where the check
-   read that it signs with hash-based keys and for "You", and half the badge's room after it: who it
-   is (.safe-check__who: "You", or its short address, .addr-short, 31) beside the picture, and under
-   both, across the row (14 Dec, issue #139 of the public repository), a state mark (5) whose
+   read that it signs with hash-based keys and for "You": who it is (.safe-check__who: "You", or
+   its short address, .addr-short, 31) 8 px beside the picture (14 Dec), and under both, across the
+   row (14 Dec, issue #139 of the public repository), a state mark (5), its glyph centred under the
+   picture and its word under the name (14 Dec), whose
    word is the signer's short line (13 Dec, shorter): "Winterlock signer"; "Key · has signed" for
    a key known to have signed; "No signature seen" for an address with no code and no signature
    found, which may be a key or a Winterlock signer not created on that network yet;
@@ -6271,6 +6272,22 @@ select.input:focus {
    words hold the numerals' line (.safe-check__reading, role="status"); a failure is one plain
    sentence in the danger text (.safe-check__error) with a secondary "Check again" where trying
    again can help.
+   The spacing (14 Dec: "spacing between the picture and the address or name is a bit off.
+   general spacing here is not optimal"), on the 4 and 8 px steps: in a row, the band, 12 px, the
+   picture, 8 px, the name (12 and 18 before); its line 4 px under the picture's line, its glyph
+   in the picture's column and its word under the name (the word was 18 px left of the name); the
+   rows 12 px apart. The parts 12 px apart (16 before), but the verdict 24 px after the rows (16
+   before), so what the check read and what it says stand apart; the replace button and the raise
+   button 8 px apart, as before.
+   On joining (14 Dec: "'check another safe' put it more down, maybe under the CTA even"),
+   the fold that names another Safe in place of this one (.safe-check__another, outside the
+   section) comes after the screen's call to action ("Set up this browser for the Safe", or the
+   panel that asks the Safe's signers and "Look again now"), so under the way forward too, never
+   between the Safe and its check: the disclosure's link variant (18) in the muted text, centred,
+   as Lock's "Forgot your password?" (36); open, the address field and Check under it, across the
+   column. Its words: "Check another Safe"; "Join another Safe" once joined; "Check another
+   address" on the person's own wallet. It stood under the Safe's row, over the check, as a quiet
+   fold (18).
    Contrast on night (#141929): the numerals, a signer's name and the cannot-tell verdict
    --ink-on-dark, 15.3:1; the "of", the words beside the numerals and an unknown mark and its
    dashed outline, the "Quantum check" label and the "To replace" chip's words and edge
@@ -6279,8 +6296,9 @@ select.input:focus {
    not-protected verdict --state-violet-text-dark, 12.0:1; the bands --state-amber, 8.3:1,
    --state-danger-night, 3.5:1, and --state-violet, 3.3:1 (marks; the words beside them carry
    them); the replace button --state-amber, 8.3:1, its words --state-amber-ink, 7.3:1; the raise
-   button's words --ink-on-dark, 15.3:1; the module note's bar --state-violet, 3.3:1; the focus
-   ring --state-violet-text-dark, 12.0:1.
+   button's words --ink-on-dark, 15.3:1; the module note's bar --state-violet, 3.3:1; "Check
+   another Safe" --ink-muted-night, 6.2:1, --ink-on-dark on hover, 15.3:1; the focus ring
+   --state-violet-text-dark, 12.0:1.
    <section class="safe-check" aria-label="Quantum check">
      <p class="safe-check__threshold"><span class="safe-check__numerals">2 <span class="safe-check__of">of</span> 3</span> <span class="safe-check__needs">signers must sign</span></p>
      <ul class="safe-check__signers">
@@ -6299,13 +6317,18 @@ select.input:focus {
    </section>
    The way forward as lines, where the Safe's other signers make the change:
      <div class="safe-check__way"><p class="safe-check__next"><span class="term">…Replace with a Winterlock signer…</span></p><p class="safe-check__next">Or require it: 3 of 3</p></div>
+   On joining, after the screen's call to action:
+     <details class="disclosure disclosure--link safe-check__another"><summary class="disclosure__summary"><span class="disclosure__link">Check another Safe</span></summary><div class="disclosure__body">…the address field and Check…</div></details>
    ============================================================================================= */
 
+/* Its parts 12 px apart (14 Dec; 16 before): the numerals to the rows, the verdict to the way
+   forward, the way forward to a module's note, a failure to "Check again". The verdict stands
+   further off (below). */
 .safe-check {
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .safe-check__threshold {
@@ -6361,21 +6384,26 @@ select.input:focus {
   padding-inline-start: calc(var(--space-8) * tan(var(--slant)) / -2);
 }
 
-/* With the signer's picture (40, 13 Dec): between the band and who it is, on that line, and half
-   the badge's room after it, so a row with the badge and one without stay even. The signer's line
-   runs under both, across the row (14 Dec), so it keeps the picture's room: in Chrome's 320 px side
-   panel 238 px for its words, where beside the picture it had 196 and "Another Safe · keys have
-   signed" (206 px) or "Signer of another make · can't tell" (219 px) took two lines. The row is
-   about 5 px taller, the picture's 24 px over the name's line; the badge reaches 2 px into the
-   line under it, above its capitals. */
+/* With the signer's picture (40, 13 Dec): between the band and who it is, on that line, 12 px after
+   the band and 8 px before the name (14 Dec: it was 12 and 18, a column gap and half the badge's
+   room), as the switcher's toggle sets an account's picture beside its name (27). The badge reaches
+   6 px into those 8, under the name's baseline. The signer's line runs under both, across the row
+   (14 Dec), so it keeps the picture's room: in Chrome's 320 px side panel 230 px for its words
+   (238 until its glyph took the picture's column), where beside the picture it had 196 and
+   "Another Safe · keys have signed" (207 px) or "Signer of another make · can't tell" (220 px)
+   took two lines. Its glyph stands centred under the picture, in the picture's 24 px column, so
+   its word starts under the name: two columns, the picture over the glyph and the name over the
+   word. The picture's 24 px stand over the name's line; the badge reaches 2 px into the line under
+   it, clear of the glyph's box (7 px from the badge's centre, its disc 6) and of the word. */
 .safe-check__signer:has(> .addr-pic) {
   grid-template-columns: var(--space-4) auto minmax(0, 1fr);
+  column-gap: 0;
 }
 
 .safe-check__signer > .addr-pic {
   grid-row: 1;
   grid-column: 2;
-  margin-inline-end: calc(var(--picture-cue-size) / 2);
+  margin-inline: var(--space-3) var(--space-2);
 }
 
 .safe-check__signer:has(> .addr-pic) > .safe-check__who {
@@ -6385,6 +6413,11 @@ select.input:focus {
 
 .safe-check__signer:has(> .addr-pic) > .state-mark {
   grid-column: 2 / -1;
+  margin-inline-start: var(--space-3);
+}
+
+.safe-check__signer:has(> .addr-pic) > .state-mark .state-mark__glyph {
+  margin-inline: calc((var(--picture) - var(--space-4)) / 2);
 }
 
 .safe-check__signer::before {
@@ -6471,6 +6504,15 @@ select.input:focus {
   color: var(--text-violet);
 }
 
+/* 24 px after the rows (14 Dec; 16 before), twice the section's gap, so what the check read and
+   what it says stand apart. Ink to ink: the numerals' line holds 13.7 px under the digits, so the
+   first row's picture stands 26 px under the digits (30 before); a row's line ends 17 px over the
+   next row's picture; the verdict's label starts 34 px under the last row's line (26 before, when
+   the verdict stood closer to the rows than the rows to their numerals). */
+.safe-check__signers + .safe-check__verdict {
+  margin-top: var(--space-3);
+}
+
 /* "Quantum check" over the verdict, inside its heading. */
 .safe-check__label {
   display: block;
@@ -6521,6 +6563,17 @@ select.input:focus {
   margin: 0;
   font-weight: var(--weight-semibold);
   color: var(--text-danger);
+}
+
+/* On joining: "Check another Safe" after the screen's call to action, muted and centred, as Lock's
+   "Forgot your password?" (36). */
+.safe-check__another > .disclosure__summary {
+  margin-inline: auto;
+  color: var(--text-muted);
+}
+
+.safe-check__another > .disclosure__summary:is(:hover, .is-hover) {
+  color: var(--text-main);
 }
 
 /* =============================================================================================
@@ -7066,12 +7119,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
    41. The intro pictures (extension, 13 Dec; V-43, visuals/intro.js): what a setup does, drawn in
    characters, on the short screen that the welcome's "I have a wallet" and "I have a Safe" open
    before the password, so the person reads it first. Read top to bottom, in DM Mono, medium:
-     .intro-pic--wallet  one centred column, each icon under its title (Max, 14 Dec: "make the
-                         titles above it, so the icons are centered"): "Your wallet now" over an
-                         ordinary wallet, two cards in it, a stitched seam along its top and its
-                         foot and its clasp with a snap; a column of funds, "$" on a track of "·"
-                         with an arrowhead "v", running down to "Winterlock Wallet" over the # mark
-                         in characters, the middle stroke on the right its cell of light, amber.
+     .intro-pic--wallet  one centred column with no words (14 Dec: "remove the text above the
+                         icons"; the titles "Your wallet now" and "Winterlock Wallet" stood over
+                         the icons that morning): an ordinary wallet, two cards in it, a stitched
+                         seam along its top and its foot and its clasp with a snap; a column of
+                         funds, "$" on a track of "·" with an arrowhead "v", running down to the #
+                         mark in characters, the middle stroke on the right its cell of light, amber.
                          The two icons in the small characters, --text-glyph-fine, 7 px, a row
                          8.4 px (Max, 14 Dec: "make the character of the ascii art smaller so our
                          hash logo is still on brand and the wallet is a bit more detailed"): the
@@ -7082,9 +7135,9 @@ a.activity-row:is(:focus-visible, .is-focus) {
                          "##" steeper than the brand's), near the size of the turning mark's
                          characters (V-42): 6 px on the welcome, about 7 on Lock. The column of
                          funds, the part that moves, keeps the mono size (--text-mono, 14 px, a row
-                         16.8 px), "the animation can stay that size": 4 rows, 67 px. 290 px tall
-                         with its titles, where it was 286 (17 rows), and 126 px wide, where it was
-                         255 with its labels beside.
+                         16.8 px), "the animation can stay that size": 4 rows, 67 px. 252 px tall,
+                         where it was 290 with its titles and 286 (17 rows) before them, and 126 px
+                         wide, where it was 255 with its labels beside.
      .intro-pic--safe    a vault, 28 by 5, its walls double, a dial "(+)" and the word "Safe" on it
                          (never Safe's logo, which is their trademark), with a row of three signers
                          ("o" over "/|\") and a dotted place for one more over a door in its floor;
@@ -7103,27 +7156,35 @@ a.activity-row:is(:focus-visible, .is-focus) {
    touched. Off screen it pauses (WLV.loop). With reduced motion each is its still frame, the
    picture complete: the wallet's column with a "$" under the wallet and its arrowhead; the signer
    under the Safe's door, the arrowhead pointing up to its place. The box keeps its height (the
-   wallet's titles and rows, the Safe's 8 rows) before the script draws in it, so nothing moves
-   when it does.
-   Decoration: kit.js sets aria-hidden, labels included; the screen's lines say what it shows. Never
-   a claim in the picture: the Safe's picture shows a signer joining, not a Safe protected (the
-   Safe check says later whether a key must be replaced).
+   wallet's rows, the Safe's 8 rows) before the script draws in it, so nothing moves when it does.
+   Decoration: kit.js sets aria-hidden, the Safe's label included; the screen's lines say what it
+   shows, so the wallet's picture needs no words of its own: "Winterlock makes you a new wallet
+   that signs with hash-based keys." and "Then you send your funds into it from your wallet now."
+   (a screen reader never read the titles). Never a claim in the picture: the Safe's picture shows
+   a signer joining, not a Safe protected (the Safe check says later whether a key must be
+   replaced).
    The intro screen (the extension's styles): the picture, then two or three short lines in "you"
    and "your", then Next, the amber primary, alone in the screen's foot (28), which rests at the
-   panel's foot; no step bar, as the setup's steps start with the password. Its words 16 px from
-   the panel's edges (--space-4, as on Lock; Max, 14 Dec: "a bit more space of the text left and
-   right to the edges", on the 4 and 8 px steps), where other screens' bodies keep --space-3,
-   12 px, under 28rem. It fits 360 × 600 px: about 587 px for the wallet, 407 for the Safe.
+   panel's foot; no step bar, as the setup's steps start with the password. The wallet's picture
+   stands at the body's top, 16 px under the bar, and its lines 24 px under it (--space-6;
+   14 Dec: "move it a bit up so there is more space under it for the text"), so the room the
+   bar and the foot leave stays under the lines; until then the picture and the lines stood in the
+   middle of that room, 20 px apart, and the picture's top was 22 px under the bar at 360 × 600,
+   67 px at 360 × 690. The Safe's picture and lines stay in the middle of the room. The words 16 px
+   from the panel's edges (--space-4, as on Lock; Max, 14 Dec: "a bit more space of the text left
+   and right to the edges", on the 4 and 8 px steps), where other screens' bodies keep --space-3,
+   12 px, under 28rem. It fits 360 × 600 px without scrolling: about 559 px for the wallet (the bar
+   53.5, 16, the picture 252, 24, four lines of 25 px and 8 between, 24, the foot 81.5), where it
+   was 588 with the titles; 408 for the Safe.
    Contrast on night (#141929): the art --heading-color (--ink-on-dark), 15.3:1; the light, a "$",
    the hex and the signer's # --state-amber, 8.3:1; the track, the arrowheads, the dotted place and
-   the labels --text-muted (--ink-muted-night), 6.2:1.
-   <div class="intro-pic intro-pic--wallet" data-v="V-43" data-from="Your wallet now" data-to="Winterlock Wallet"></div>
+   the Safe's label --text-muted (--ink-muted-night), 6.2:1.
+   <div class="intro-pic intro-pic--wallet" data-v="V-43"></div>
    <div class="intro-pic intro-pic--safe" data-v="V-43" data-signer="Your Winterlock signer"></div>
    What the script draws in it: an .intro-pic__art for each icon (on the wallet .intro-pic__wallet,
    .intro-pic__flow, .intro-pic__mark), a <span> for each character, the light .g-a and muted .g-m;
-   a label, <span class="intro-pic__label">, on the wallet before the icon it names; on the Safe
-   the label in a box of the art's cells beside the signer,
-   <span class="intro-pic__beside"><span class="intro-pic__label">…</span></span>.
+   on the Safe its label, <span class="intro-pic__label">, in a box of the art's cells beside the
+   signer, <span class="intro-pic__beside"><span class="intro-pic__label">…</span></span>.
    ============================================================================================= */
 
 .intro-pic {
@@ -7137,12 +7198,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
   color: var(--heading-color);
 }
 
-/* The wallet: one column, each title over its icon, all centred; its height the two titles, the
-   icons' 22 small rows and the column's 4. */
+/* The wallet: one column, all centred, no words; its height the icons' 22 small rows and the
+   column's 4. */
 .intro-pic--wallet {
   grid-template-columns: max-content;
   justify-items: center;
-  min-height: calc(2 * var(--text-small) * var(--leading-small) + (22 * var(--text-glyph-fine) + 4 * var(--text-mono)) * var(--leading-tight));
+  min-height: calc((22 * var(--text-glyph-fine) + 4 * var(--text-mono)) * var(--leading-tight));
 }
 
 /* The Safe: one picture, its label laid over the picture's empty cells beside the signer. */
@@ -7176,6 +7237,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
   color: var(--text-muted);
 }
 
+/* The Safe's label, beside its signer. */
 .intro-pic__label {
   font-family: var(--font-sans);
   font-size: var(--text-small);
