@@ -20,7 +20,11 @@
 //! and its trees. The earlier derivation (`derive`'s own functions, the app's builds up to 494703c)
 //! isn't reachable from here.
 //!
-//! Owners and keys: a member's owner is an AdminOwner (`admin`, `admin_owner`). Its admin key sets
+//! Flat v1 uses `flat_owner`. Its tree log stores typed approval digests,
+//! including the row, stamp and leaf selector. Use `flat_tree_use` and
+//! `flat_sign_tree` together for this protocol.
+//!
+//! The AdminOwner bindings (`admin`, `admin_owner`) remain separate. Its admin key sets
 //! the device slots 1 to 3; a device's key in a slot enrolls trees of one-time keys, which sign
 //! transactions. Every key here is of the key type leanSphincs-f (D16,
 //! `winterlock.eth/leanSPHINCS-f-keccak/b13`), checked on-chain by the leanSphincs-f key verifier
@@ -32,6 +36,8 @@
 //! terminates afterwards, which discards the whole WebAssembly memory.
 
 #![forbid(unsafe_code)]
+
+mod flat_owner;
 
 use wasm_bindgen::prelude::*;
 use winterlock_core::derive::{self, erc8499};
@@ -213,7 +219,7 @@ impl StatelessKey {
             wipe(&mut key_seed);
             return Err(JsError::new("the kept nodes have the wrong size"));
         }
-        let nodes: Vec<Node> = kept.chunks_exact(16).map(|c| c.try_into().unwrap()).collect();
+        let nodes: Vec<Node> = kept.as_chunks::<16>().0.to_vec();
         let key = leansphincs_f::Key::from_nodes(&key_seed, derive::STATELESS_F_B, leansphincs_f::DEFAULT_KEPT_LEVEL, nodes);
         wipe(&mut key_seed);
         let key = key.map_err(js)?;
@@ -328,12 +334,12 @@ impl KeyLogStore for DurableUses<'_> {
         if chain != self.chain || *safe_addr != self.safe || *root != self.root {
             return Ok(None);
         }
-        if self.uses.len() % USE_BYTES != 0 {
+        let (records, rest) = self.uses.as_chunks::<USE_BYTES>();
+        if !rest.is_empty() {
             return Err("the key log's uses are malformed");
         }
-        Ok(self
-            .uses
-            .chunks_exact(USE_BYTES)
+        Ok(records
+            .iter()
             .find(|u| u64::from_be_bytes(u[..8].try_into().unwrap()) == key_index)
             .map(|u| u[8..].try_into().unwrap()))
     }
