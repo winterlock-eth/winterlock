@@ -163,6 +163,7 @@ export function Settings(props: { at?: string }) {
 
   return (
     <Screen title="Settings" back="/" testid="settings">
+      {import.meta.env.DEV && <a class="t-small" href="#/flat">Test the flat owner on local Anvil</a>}
       <Panel title="Networks" testid="networks-panel">
         {enabledChains().map((c) => (
           <div key={c.id} class="kv" data-testid={`rpc-${c.id}`}>

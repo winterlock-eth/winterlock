@@ -65,7 +65,12 @@ export interface RefundFields {
   refundReceiver: Address
 }
 
-export type SignerKind = 'admin' | 'eoa' | 'contract'
+// Flat v1 quotes assume a reusable leanSPHINCS-f vote with no trailing history.
+// Other verifier profiles and optional policies need a separate measurement.
+export const FLAT_PROOF_BYTES = 4_660
+export const FLAT_SIGNATURE_BYTES = 13 * 32 + FLAT_PROOF_BYTES
+
+export type SignerKind = 'admin' | 'flat' | 'eoa' | 'contract'
 
 /** simulateAndRevert's revert: [delegatecall success][length][SimulateTxAccessor's return]. */
 export function decodeSimulation(raw: Hex): { estimate: bigint; success: boolean } | null {
@@ -106,6 +111,15 @@ function signatureStandIns(tx: SafeTx, safe: Address, signers: { owner: Address;
   return pack(
     signers.map((s, i) => {
       if (s.kind === 'eoa') return { owner: s.owner, data: fill(65, i), contract: false }
+      if (s.kind === 'flat') {
+        // row (up to 128 bits), kind 0, SafeTx words, proof length, raw proof
+        const data = new Uint8Array(FLAT_SIGNATURE_BYTES)
+        data.fill(0xff, 16, 32)
+        data.set(words, 64)
+        data.set(hexToBytes(encodeAbiParameters([{ type: 'uint256' }], [BigInt(FLAT_PROOF_BYTES)])), 384)
+        data.set(fill(FLAT_PROOF_BYTES, i), 416)
+        return { owner: s.owner, data, contract: true }
+      }
       const data = fill(adminSignatureLength(ASSUMED_HEIGHT), i)
       data.set(header, 0)
       data.set(words, 96)
@@ -159,6 +173,9 @@ export function l1Calldata(tx: SafeTx, safe: Address, signers: { owner: Address;
 /** The gas of one signer's check (execution only). An owner contract that isn't Winterlock's is
  * counted as an AdminOwner's. */
 export function signerGas(kind: SignerKind, height = ASSUMED_HEIGHT): bigint {
+  // Local SafeL2 1.4.1 and 1.5.0 payments with the v1 proxy and leanSPHINCS-f.
+  // Counts the signer before the margin, separately from calldata and Safe costs.
+  if (kind === 'flat') return 180_000n
   return kind === 'eoa' ? GAS.eoa : GAS.admin + GAS.adminPerLevel * BigInt(height - 4)
 }
 

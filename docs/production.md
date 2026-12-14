@@ -2,6 +2,8 @@
 
 **Blocked.** The [release manifest](../contracts/production.json) contains candidate contract addresses and runtime hashes. No production chain has deployment approval or a verified deployment. The existing public releases are for test networks. An RPC URL or a test build flag cannot approve a mainnet.
 
+**The first release is planned to be unaudited.** Say so in the release notes, in the extension and before anyone funds a Safe or adds an owner. Link to the [claims, assumptions and gaps](claims.md). The [flat owner manifest](../contracts/flat-owner.json) is local only. Existing AdminOwner proofs and addresses do not cover the replacement.
+
 | Network | Chain ID | Relayer fee model |
 |---|---:|---|
 | Ethereum | 1 | Ethereum gas |
@@ -10,13 +12,22 @@
 
 ## Before approving any deployment
 
-The [manifest](../contracts/production.json) records two SHA-256 digests as 32-byte hexadecimal strings starting with `0x`. Zero means pending. The gates check that the digests are present. Reviewers must check what the digests identify. Keep the source URLs, immutable revisions, exact documents and audit scope with the release record. Record the SHA-256 of each document's bytes, without reformatting.
+The [manifest](../contracts/production.json) records two SHA-256 digests as 32-byte hexadecimal strings starting with `0x`. Zero means pending. The gates check that the digests are present. Reviewers must check what the digests identify. Keep the source URLs, immutable revisions, exact documents and proof scope with the release record. Record the SHA-256 of each document's bytes, without reformatting.
 
 1. For `erc8499Sha256`, review the settled [ERC-8499 proposal](https://eips.ethereum.org/EIPS/eip-8499) for hash-based key derivation from BIP-39. Compare [HBKD](../core/src/hbkd.rs), [key derivation](../core/src/derive.rs), labels, encodings and vectors across the browser, phone, board and reference implementation. A final version that derives different keys needs a [versioned recovery plan](erc8499-recovery.md).
 2. For `leanSphincsSha256`, record the EF's frozen specification ([upstream work](https://github.com/ethereum/lean-sphincs)), including the parameters, public key and signature encodings, domains and test vectors. The [current signer](../core/src/leansphincs_f.rs) follows the [SPHINCs- candidate](https://github.com/nconsigny/SPHINCs-/tree/61b63f1) with Keccak, one height-26 layer, 20 FORS trees of height 9, WOTS+C target 122, kept height 13 and 4,660-byte signatures. Compare the specification with the signer, contracts and proofs before accepting this candidate. If anything differs, update all affected components, remeasure gas and sizes, and regenerate vectors and proofs.
-3. Before recommending use with real funds, arrange an independent audit and record the disposition of findings. The build cannot establish audit coverage. Review the [proof assumptions and exclusions](claims.md) against each target's actual fork and execution rules.
-4. Rebuild from a clean checkout. Run the [repository checks](../README.md#build-and-test), including `./check-proofs.py proofs bytes spec`, and the local deployment tests below. Check the predicted addresses against every client and the relayer. Changes to compiler settings, creation code or verifier addresses can change the addresses of owners derived from the same words. Use the Ethereum Keccak-256 of **runtime bytes** for each `runtimeKeccak256`. Keep any previous version's recovery path available.
+3. Complete the [cryptographic agility checks](#cryptographic-agility) below. Keep deployment blocked where the candidate lacks evidence. Review the [proof assumptions and exclusions](claims.md) against each target's actual fork and execution rules.
+4. Rebuild from a clean checkout. Run the [repository checks](../README.md#build-and-test), including `./check-proofs.py proofs bytes spec`, and the local deployment tests below. Check the predicted addresses against every client and the relayer. Changes to compiler settings, creation code or verifier addresses can change the addresses of owners derived from the same words. Use the Ethereum Keccak-256 of **runtime bytes** for each `runtimeKeccak256`. For the flat owner transition, recreate disposable test accounts with fresh keys.
 5. Check native [Circle USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses) and the 8-decimal Chainlink ETH/USD feeds in the [Ethereum](https://reference-data-directory.vercel.app/feeds.json), [OP](https://reference-data-directory.vercel.app/feeds-ethereum-mainnet-optimism-1.json) and [Arbitrum](https://reference-data-directory.vercel.app/feeds-ethereum-mainnet-arbitrum-1.json) directories. Recheck heartbeat, stale-price limits, sequencer downtime handling, [Safe deployments](https://github.com/safe-global/safe-deployments), Safe's service and the actual fee model on each chain. Rehearse on isolated local forks with the relayer, including first setup, signature size limits, queue fallback and L1 data charges. Testnets alone cannot validate the economics.
+
+## Cryptographic agility
+
+Record each theorem, revision, assumptions and runtime hashes for the release candidate. The [flat owner model](../formal/flat-owner/README.md) and [local checks](../formal/flat-owner/SOLIDITY.md#verification-boundary) leave a proof gap between the model and deployed code.
+
+- Verify that only authorized credentials can change keys and profiles. Check scope, group retirement, permanent profile bans, survivor rules and successor consent.
+- Demonstrate a switch to an independently implemented verifier, retirement of the old one and rejection of stale approvals. Keep the member address, Safe owner list and threshold unchanged. Exercise each chain independently.
+- Verify that one-time trees can authorize only scoped transactions. Document what the signing log assumes about exclusive access and rollback. Replace trees after loss of history.
+- Reconcile the compiled proxy, owner, verifier adapters and any required guard with the proof inputs. Record exclusions explicitly. Rehearse the [replacement checklist](../formal/flat-owner/FREEZE.md#replacement-checklist) with the actual clients.
 
 ## Rehearse offline
 

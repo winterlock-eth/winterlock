@@ -6,6 +6,8 @@ Winterlock’s [cryptographic agility](docs/overview.md#cryptographic-agility) s
 
 **Unaudited research prototype on test networks only.** To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
+**Flat owner v1 is available on local Anvil.** [Create a fresh test Safe](app/README.md#flat-owner-on-local-anvil) or see the [permission model and replacement checklist](formal/flat-owner/FREEZE.md). Published builds still use AdminOwner.
+
 - **Try it.** See the [wallet guide](https://winterlock.eth.limo/wallet/), [testnet releases](https://github.com/winterlock-eth/winterlock/releases) and [account exposure check](https://winterlock.eth.limo/check/).
 - **What is proved and what is tested,** claim by claim, with what each claim assumes: [docs/claims.md](docs/claims.md). The proofs, piece by piece: [winterlock.eth/proof](https://winterlock.eth.limo/proof/).
 - **Every decision, measurement and open question:** [docs/decisions.md](docs/decisions.md). What building it showed, with the numbers: [docs/findings.md](docs/findings.md).

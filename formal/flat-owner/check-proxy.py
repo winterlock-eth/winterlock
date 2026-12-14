@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Check FlatMember forwarding against a fresh Forge deployment and the candidate pins.
+
+Run after the repository's check-proofs.py proofs and bytes jobs. This separate
+check uses the built owner-evm dependencies and the flat model together.
+"""
+
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+OWNER = HERE.parent / "owner-evm"
+CONTRACTS = HERE.parents[1] / "contracts"
+AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
+THEOREMS = ["runtime_len", "before", "afterCall", "child_context", "spawn", "forward", "lifts_step"]
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(message)
+
+
+def proof():
+    lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
+    subprocess.run([lake, "build", "Flat.Agile.Safety"], cwd=HERE, check=True)
+    env = dict(os.environ, LEAN_PATH=str(HERE / ".lake/build/lib/lean"))
+    source = HERE / "proxy/Forward.lean"
+    out = subprocess.run([lake, "env", "lean", "-j1", str(source)], cwd=OWNER,
+                         env=env, text=True, stdout=subprocess.PIPE)
+    require(out.returncode == 0, out.stdout)
+    lines = out.stdout.splitlines()
+    for name in THEOREMS:
+        expected = "'FlatProxy." + name + "'"
+        line = lines.pop(0) if lines else ""
+        item = re.fullmatch(r"'([^']+)' (?:does not depend on any axioms|depends on axioms: \[(.*)\])", line)
+        require(item and line.startswith(expected), f"Missing proof {expected}. Lean returned {line}")
+        require(not item[2] or set(item[2].split(", ")) <= AXIOMS, "Unexpected axioms in " + line)
+    return int(lines[0]), bytes(json.loads(" ".join(lines[1:])))
+
+
+def deployment():
+    forge = shutil.which("forge") or Path.home() / ".foundry/bin/forge"
+    with tempfile.TemporaryDirectory() as tmp:
+        # Forge scans every source even for a single script. The account guard
+        # and the test suite need Safe submodules absent in the proof checkout.
+        work = Path(tmp)
+        for name in ("flat-owner.json", "foundry.toml"):
+            shutil.copyfile(CONTRACTS / name, work / name)
+        shutil.copytree(CONTRACTS / "src", work / "src",
+                        ignore=shutil.ignore_patterns("FlatTransactionGuard.sol"))
+        (work / "script").mkdir()
+        for name in ("CheckFlatProxy.s.sol", "DeployFlatOwner.s.sol",
+                     "DeployAdminOwner.s.sol", "Create2Deployment.sol"):
+            shutil.copyfile(CONTRACTS / "script" / name, work / "script" / name)
+        result = json.loads(subprocess.check_output(
+            [forge, "script", "script/CheckFlatProxy.s.sol:CheckFlatProxy", "--json", "--offline"],
+            cwd=work))
+    require(result["success"], "Local FlatMember deployment failed")
+    return {name: entry["value"] for name, entry in result["returns"].items()}
+
+
+def check():
+    manifest = json.loads((CONTRACTS / "flat-owner.json").read_text())
+    target = manifest["contracts"]["FlatSafeOwner"]
+    member = manifest["member"]
+    require(manifest["status"] == "local-only" and manifest["chains"] and
+            all(c["deploy"] is False and c["verified"] is False for c in manifest["chains"].values()),
+            "The flat owner candidate must keep deployment and verification approvals disabled")
+    size, image = proof()
+    actual = deployment()
+    require(len(image) == 45 and image == bytes.fromhex(actual["runtime"][2:]),
+            "FlatMember deployed bytes differ from the proved runtime")
+    require("0x" + image[10:30].hex() == actual["implementation"].lower() == target["address"].lower(),
+            "FlatMember implementation target differs from the deployment pin")
+    require(int(actual["implementationSize"]) == size and
+            actual["implementationHash"] == target["runtimeKeccak256"],
+            "FlatSafeOwner length or runtime hash differs")
+    require(actual["memberHash"] == member["runtimeKeccak256"] and
+            actual["example"].lower() == member["example"]["address"].lower(),
+            "FlatMember runtime hash or example address differs")
+    print(f"Checked {len(THEOREMS)} FlatProxy results. All 45 bytes match. "
+          f"Target {actual['implementation']} ({size} bytes). Child behavior is conditional.")
+
+
+if __name__ == "__main__":
+    check()

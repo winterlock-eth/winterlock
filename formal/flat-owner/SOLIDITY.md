@@ -1,0 +1,128 @@
+# Flat owner implementation
+
+**The candidate works end to end in local tests.** A Safe can swap its old owner for a new Winterlock member, then keep the member address through key and algorithm rotation. A strict transaction guard can authenticate the actual grant path with one hash per installation. The same owner can serve another Safe that requires no historical evidence.
+
+This is an unaudited research implementation. The [local deployment](../../contracts/FLAT-DEPLOYMENT.md) and [browser wallet](../../app/README.md#flat-owner-on-local-anvil) use the candidate. Production proof targets still cover AdminOwner. No public deployment has been made.
+
+[Frame transaction compatibility](FRAMES.md) covers future HASCLAIM verification for Safe approvals, the native key format and the separate frame sender role.
+
+[Social recovery](SOCIAL.md) is optional. The owner exposes one exclusive reset permission. An external verifier can represent multiple guardians. The owner keeps no guardian list, timer or veto state.
+
+## Files and responsibilities
+
+| File | Responsibility |
+|---|---|
+| [FlatOwner](../../contracts/src/flat/FlatOwner.sol) | Credentials, limited delegation, group retirement, atomic reset, admission and permanent retirement of verifier profiles |
+| [Registration](../../contracts/src/flat/Registration.sol) | Role and profile facts, linked registration stamp |
+| [Profiles](../../contracts/src/flat/Profiles.sol) | Fixed verifier interface, code checks, leanSPHINCS-f, original leanSPHINCS and WOTS D6 |
+| [FlatSafeOwner](../../contracts/src/flat/FlatSafeOwner.sol) | Safe transaction and message preimages, caller binding and both validation selectors |
+| [FlatMember](../../contracts/src/flat/FlatMember.sol) | Optional shared code with a separate address and storage per member |
+| [FlatTransactionGuard](../../contracts/src/flat/FlatTransactionGuard.sol) | Optional Safe transaction policy with a role and profile allowlist and a bounded history check |
+
+## Deployment and identity
+
+Deploy the stateless verifier and its adapter. Pin both exact runtimes in the first profile. Choose the initial manager's public material with care. The constructor checks structure and code presence. It assumes possession of the bootstrap key. A bad choice could permanently strand the identity.
+
+The direct form deploys FlatSafeOwner with the initial profile and material. To share code, deploy a FlatSafeOwner once per network and use its address as the implementation argument to FlatMember. The implementation's own storage has no authority over members. Use the same reviewed constructor inputs on each network for the shared implementation.
+
+FlatMember runs the same state initialization in its own constructor, verifies the implementation's code hash against the compiled FlatSafeOwner runtime and returns a fixed [ERC-1167 proxy](https://eips.ethereum.org/EIPS/eip-1167). There is no public initialization step or upgrade function. Interact with a deployed member using the FlatSafeOwner ABI. The bytecode returned by the constructor is 45 bytes. The generic Solidity compiler size report for FlatMember does not reflect that assembly return.
+
+With [CREATE2](https://eips.ethereum.org/EIPS/eip-1014), match deployer, salt and the complete creation code including constructor arguments across networks. Pin compiler settings, adapter and implementation addresses. The initial storage and signatures also bind the local chain. A new network must independently apply subsequent changes. A previously deployed AdminOwner needs an authorized Safe owner swap. Never point an existing proxy at a different implementation or reuse its storage layout.
+
+## State and invariants
+
+* A row address is a uint128 with the group in its high 64 bits and a local number in its low 64 bits. Row zero starts as manager with self-rotation. Later rows have no intrinsic privileges.
+* Each key stores a profile ID, public material or commitment, account scope, start, tree height and rights. Scope zero permits all accounts on this chain. Bits 1, 2, 4, 8 and 16 permit management, self-rotation, issuing payment trees, transactions and messages respectively. Bit 32 (RECOVER) is valid only by itself, on a global reusable credential. It authorizes release of an atomic reset and cannot serve as a manager witness. The implementation excludes empty rights and zero material.
+* A manager is a global reusable credential. A self-edit requires rotation rights and preserves scope and rights. A device with transaction and issuance rights can fill an empty sibling with a transaction-only tree scoped to one permitted Safe. Only a manager in a different row may remove a row. A zero key encoding removes it. Reusable grants require an independent possession proof.
+* **Retire the group to revoke a lost device and all its trees.** Replacing or removing just the device leaves existing sibling trees usable. A manager outside the group retires the entire epoch, even if other rows were installed after the retirement was signed.
+* Each registration uses five storage words including a packed key configuration, its stamp and packed era and epoch. The only history word is the stamp. The per-group header has two words. One edit changes one header and at most one row. Counters are checked uint64 values. The last write number is committed into the stamp. No global edit counter or stored ancestry list is needed.
+* Configuration and edits must supply a surviving manager row as an unsigned lookup hint. A manager or a RECOVER credential can release a reset. It requires a higher era, the releasing credential's current group head, a different successor key and signatures from both parties. The new era invalidates all prior rows and admissions except the newly installed manager profile. Permanent bans survive. The release includes the releasing registration stamp and the prior plan. Other groups can change while a release is pending and still be wiped out.
+* An admission commits to exactly one adapter, zero or one external verifier, their runtime hashes, parameters and a key class. Every use checks the runtime identities. A profile must be reviewed for semantics, dependencies, supported key formats and class. A code hash cannot establish the behavior of an arbitrary adapter or mutable proxy. Verification uses a bounded static call with up to 3 million gas, at most 32,768 proof bytes and exactly one return word equal to one. These limits constrain future schemes. Key material beyond one word must be committed to and opened through a reviewed adapter.
+
+## Wire format v1
+
+All H expressions below mean Keccak-256 over standard ABI words, with tuples in declaration order. A quoted label inside H denotes the Keccak-256 of its UTF-8 bytes. All structures are static. The [independent viem implementation](wire.mjs) reconstructs the principal digests with word padding alone.
+
+~~~text
+profile = H("Winterlock.profile.v1", adapter, runtime, dependency, dependencyRuntime, parameters, oneTime)
+planHash = H(era, managerRow, managerProfile, managerMaterial)
+domain = H("Winterlock.flat.v1", chainId, memberAddress, planHash)
+statement = H(domain, operation, signerRow, liveSignerStamp, body)
+~~~
+
+The initial plan uses era 1 and row 0. Sign the digest directly. The contract supplies read-only digest helpers for the current snapshot. A device must independently check the intended fields and domain before signing.
+
+| Operation number | Body |
+|---|---|
+| 0 configure | H(profile ID, enable) |
+| 1 edit, 2 possession | H(target row, target group head before writing, next key) |
+| 3 retire group | H(group, current epoch) |
+| 4 release, 5 accept reset | H(releasing group head, next plan) |
+| 6 approve | H(row, account, Safe digest, message flag, nonce, which) |
+
+A head is (digest, epoch, writes). The empty digest and write count start at zero. Increment writes after hashing each edit. Preserve the actual group head independently of the stamp in the row.
+
+~~~text
+newDigest = H("Winterlock.write.v1", oldDigest, epoch, oldWrites, row, nextKey)
+context = H(domain, row, newDigest, epoch, oldWrites + 1)
+fact = H("Winterlock.fact.v1", role, profile)
+stamp = H("Winterlock.registration.v1", prior, context, authorityFact, acceptanceFact)
+~~~
+
+Roles in order from zero are bootstrap, grant, possession, release, acceptance, transaction and message. Only bootstrap has a zero predecessor. Use the issuer's pre-edit stamp, including for self-rotation and reset. Bootstrap and one-time tree grants have no second fact. The owner emits Installed with the new and previous stamps indexed. Its three data words are the exact 96-byte opening for that step. Fetch steps by stamp, follow the predecessor references and concatenate the data oldest first. Anyone can supply this evidence. The guard checks the result against the live row. Missing or excessively long evidence prevents strict use. The digest cannot recover missing data.
+
+### Safe integration
+
+Both entry points use the calling Safe as the account. The bytes overload used by Safe 1.4.1 requires the 66-byte EIP-712 preimage. Safe 1.5.0 supplies the hash. Validation is read-only as required by [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271). Both recompute the expected typed digest under the Safe's chain and address.
+
+| Purpose | Signature envelope in order |
+|---|---|
+| SafeTx | row, kind, ten SafeTx words with hashed data, proof byte length, raw proof, optional external evidence |
+| SafeMessage | row, 2, Keccak-256 of message bytes, proof byte length, raw proof |
+
+Each header field occupies 32 bytes. Proofs and trailing evidence have no extra padding. The evidence has no influence on the owner verdict. A reusable transaction uses kind 0. A message uses nonce and which equal to zero inside the signed vote. Trees are excluded from messages. The Safe transaction path checks the incremented Safe nonce against the embedded transaction nonce plus one. This deliberately rejects a direct pre-execution check at the old nonce. Use full Safe execution simulation or an explicitly advisory preview.
+
+The D6 key commitment is H("Winterlock.D6.key.v1", root, seed), with a 24-byte root right-padded to 32 bytes and a uint128 public seed. A proof opens those two words then supplies 1,176 signature bytes and 24 bytes per level. Heights range from 1 through 64. Kinds 0 and 1 choose the leaf at 2 × (nonce − start) + kind. A height h covers 2^(h−1) consecutive nonces. The owner verifies the typed approval digest. The device must reserve a leaf durably before disclosure and use a fresh independent instance per enrollment. See [the signing assumptions](SIGNING.md) and [ERC-8499](https://eips.ethereum.org/EIPS/eip-8499#stateful-keys). The new contract binds the seed supplied by the device. It cannot prove freshness, prevent a signer copy from releasing two signatures or recognize a malicious contract impersonating Safe nonce behavior.
+
+### Optional transaction guard
+
+Pin the reviewed direct runtime hash or the exact proxy runtime hash including the fixed implementation address. Verify deployments at enrollment. The example accepts one runtime family at a time. A zero link cap checks only the current transaction profile and requires empty evidence. A positive cap up to 256 requires every historical fact to be allowed. The cap counts links. The earlier reference policy counts individual facts, which can be two per link. The deployment must choose its bound explicitly. The Safe can change the allowlist by a transaction satisfying its current policy. An overly restrictive configuration can lock out all signers.
+
+Both [Safe 1.4.1](https://github.com/safe-global/safe-smart-account/blob/v1.4.1/contracts/Safe.sol#L160-L183) and [Safe 1.5.0](https://github.com/safe-global/safe-smart-account/blob/v1.5.0/contracts/Safe.sol#L134-L157) check signatures before entering the guard. The guard accepts exactly the threshold number of contract signatures with contiguous dynamic payloads and canonical addresses. It rejects extra bytes, unsupported signer types and approved-hash votes. It reuses Safe's signature check, the same envelope parser and the live row, avoiding a second cryptographic verification. This relies on the same state and decoding across the validation and guard calls. The actual parser correspondence has integration tests only.
+
+**The guard covers ordinary transactions.** Module execution, message handlers, approved messages and the governance of alternative routes require independent controls. Mixed-owner Safes and other nonce protocols need their own integrations.
+
+## Local measurements
+
+Solidity 0.8.28, repository Prague settings. Direct owner runtime is 14,407 bytes. The separate guard is 4,657 bytes. Two local Anvil networks gave identical CREATE2 addresses and costs. The direct owner cost 3,547,262 gas to deploy. A member using that implementation cost 692,890 gas, excluding the shared code and verifier deployments.
+
+The first three rows below replay the exact same signed payment from fresh snapshots under Forge isolation. The separate proxy test uses its own key and payment. Each scenario uses a one-member Safe and a height-two test tree. Gas includes the Safe execution, with ancestry reconstructed from the three installation events for strict cases. No chain receipt proof is verified.
+
+| Payment path | Safe 1.4.1 | Safe 1.5.0 |
+|---|---:|---:|
+| Direct, no guard | 215,010 | 213,513 |
+| Direct, current profile | 237,217 | 235,714 |
+| Direct, three links | 252,569 | 251,065 |
+| Shared implementation, three links | 255,905 | 254,400 |
+
+## Verification boundary
+
+* [Stamp](Flat/External/Stamp.lean) reduces a wrong opening to a concrete collision or an ambiguous zero predecessor and establishes non-replay across fresh installations. [Update](Flat/External/Update.lean) proves that reading the prior stamp and hashing one step agrees with the full opening at every live approval of the modeled execution. The ghost map and event list are proof devices. The argument assumes the group digest assignment and the encoding of context and facts are faithful.
+* [Owner tests](../../contracts/test/flat/FlatOwner.t.sol) compare 376 Solidity edit decisions with [Lean output](test/permissions.lean). They also cover stale approvals, scope, deletion, group retirement, verifier changes, reset and two simulated branches. The symbolic test adapter provides no security.
+* [Recovery tests](../../contracts/test/flat/FlatRecovery.t.sol) use two real signatures from a three-key fixture to release a reset. The threshold is chosen by the test verifier. It does not constrain other profiles.
+* [Safe tests](../../contracts/test/flat/FlatSafe.t.sol) use real verifiers and Safe releases. They include an authorized legacy swap, migration between two reusable algorithms, WOTS payment, message validation, proof substitution, exact retry, a policy change and a fixed proxy. [Threshold tests](../../contracts/test/flat/FlatThreshold.t.sol) use the symbolic adapter for two-member parser tests and recovery of one member while preserving the Safe threshold.
+* [The wire check](wire.mjs) uses local Anvil nodes, the app's viem dependency, the Rust leanSPHINCS-f public test vector, real creation code and a separate symbolic owner for cross-chain grant and reset checks. It independently reconstructs the chain of stamps through a manager reset, guardian enrollment and recovery with a distinct release profile. No test credential is suitable for real funds.
+
+The [proxy proof](proxy/Forward.lean) checks forwarding to the pinned implementation in the modeled EVM. The [deployment check](check-proxy.py) compares the actual 45-byte runtime returned by the member constructor with the proved bytes. The proof assumes a child execution. Showing that the compiled owner implements the model still requires a storage relation and proofs for initialization, bounded storage, admission and reset bookkeeping, verifier calls, the ABI parser and guard ordering. The Rust and WASM signer implements the new domains and instance derivation. The [D6 exercise](d6.mjs) uses a temporary single-writer log. The [recovery exercise](recover.mjs) uses a separate reusable credential on two chains. Neither establishes durable storage on consumer devices. See the [replacement checklist](FREEZE.md#replacement-checklist).
+
+Run from the repository root with the repository's Lean, Forge, Anvil and app dependencies installed.
+
+~~~sh
+(cd formal/flat-owner && python3 check.py)
+(cd contracts && forge build && forge test --isolate --match-path 'test/flat/*.t.sol' -vv)
+(cd app && npm run wasm)
+node contracts/script/flat-manifest.mjs
+node formal/flat-owner/wire.mjs
+node formal/flat-owner/d6.mjs
+node formal/flat-owner/recover.mjs
+~~~
