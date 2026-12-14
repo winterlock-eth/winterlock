@@ -240,6 +240,7 @@ const ask = (origin: string, method: string, params: unknown[] = []) => async ()
 export const STATES: State[] = [
   { id: 'first-open', label: 'Welcome: three choices, nothing set up', route: '/' },
   { id: 'welcome-more', label: 'Welcome: More options open in place, the admin key’s three places and the phone alone (test)', route: '/', then: () => click('[data-testid="go-setup"]') },
+  { id: 'settings-first', label: 'Settings before setup, the welcome’s Settings link: the extension’s version last', route: '/settings' },
   { id: 'intro-wallet', label: 'I have a wallet: the intro before the password, funds into the Winterlock Wallet', route: '/setup/start/wallet' },
   { id: 'intro-safe', label: 'I have a Safe: the intro before the password, your signer joins the Safe', route: '/setup/start/safe' },
   { id: 'password', label: 'Setup, step 1: choose a password', route: '/setup/start/create' },
@@ -336,7 +337,7 @@ export const STATES: State[] = [
       await (globalThis as any).chrome.storage.session.remove(null)
     },
   },
-  { id: 'settings', label: 'Settings: networks, the relayer, outside services', route: '/settings', seed: home },
+  { id: 'settings', label: 'Settings, unlocked: networks, the relayer, outside services, the extension’s version last', route: '/settings', seed: home },
   { id: 'site-connect', label: 'A site asks to connect', route: '/', seed: home, then: ask(SITE, 'eth_requestAccounts') },
   { id: 'phishing', label: 'Phishing warning: a listed site', route: '/', seed: home, then: ask(LISTED, 'eth_requestAccounts') },
   {

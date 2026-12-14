@@ -10,11 +10,16 @@ const FORM = 'https://github.com/winterlock-eth/winterlock/issues/new?template=t
 
 type Brand = { brand: string; version: string }
 
-/** What the details are made of: the manifest's version (none outside the extension), the networks
- * the build serves, and the browser's own short description of itself, where it gives one. */
-export type FeedbackEnv = {
+/** What the build's line is made of: the manifest's version (none outside the extension) and the
+ * networks the build serves. */
+export type BuildEnv = {
   version?: string
   networks: readonly { name: string; mainnet?: boolean }[]
+}
+
+/** What the details are made of: the build's (BuildEnv), and the browser's own short description of
+ * itself, where it gives one. */
+export type FeedbackEnv = BuildEnv & {
   userAgent: string
   userAgentData?: { brands?: readonly Brand[]; platform?: string }
 }
@@ -54,24 +59,36 @@ function system(ua: string): string {
   return SYSTEMS.find(([, re]) => re.test(ua))?.[0] ?? 'an unknown system'
 }
 
+/** The app's version and build, and the networks the build serves, e.g. "Winterlock 0.4.0
+ * (1a2b3c4d5e6f), testnet build (Sepolia)": Settings' Extension version, and the start of the
+ * feedback form's details. */
+export function buildLine(env: BuildEnv): string {
+  const app = env.version ? `Winterlock ${env.version}` : 'Winterlock web app'
+  const build = `${env.networks.some((n) => n.mainnet) ? 'mainnet' : 'testnet'} build (${env.networks.map((n) => n.name).join(', ')})`
+  return `${app}, ${build}`
+}
+
 /** One line for the form's version field, e.g. "Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build
  * (Sepolia); Chrome 131 on macOS". Never the full user agent. */
 export function feedbackDetails(env: FeedbackEnv): string {
-  const app = env.version ? `Winterlock ${env.version}` : 'Winterlock web app'
-  const build = `${env.networks.some((n) => n.mainnet) ? 'mainnet' : 'testnet'} build (${env.networks.map((n) => n.name).join(', ')})`
   const os = env.userAgentData?.platform || system(env.userAgent)
-  return `${app}, ${build}; ${browser(env.userAgent, env.userAgentData?.brands)} on ${os}`
+  return `${buildLine(env)}; ${browser(env.userAgent, env.userAgentData?.brands)} on ${os}`
 }
 
 /** The form with the details in its version field (GitHub's issue forms take `&<field id>=`). */
 export const feedbackUrl = (details: string) => `${FORM}&version=${encodeURIComponent(details)}`
 
-/** This browser's: the version and build (version_name) from the extension's manifest. */
-export function feedbackEnv(): FeedbackEnv {
+/** This build's: the version and build (version_name) from the extension's manifest, else its
+ * version alone; none outside the extension. */
+export function buildEnv(): BuildEnv {
   const manifest = ext()?.runtime?.getManifest?.()
+  return { version: manifest?.version_name ?? manifest?.version, networks: enabledChains() }
+}
+
+/** This browser's: the build's (buildEnv), the browser and the operating system. */
+export function feedbackEnv(): FeedbackEnv {
   return {
-    version: manifest?.version_name ?? manifest?.version,
-    networks: enabledChains(),
+    ...buildEnv(),
     userAgent: navigator.userAgent,
     userAgentData: (navigator as Navigator & { userAgentData?: FeedbackEnv['userAgentData'] }).userAgentData,
   }
