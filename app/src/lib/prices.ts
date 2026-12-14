@@ -1,7 +1,7 @@
 // Prices in dollars for Home (#121), from DefiLlama's public price API (coins.llama.fi), without a
 // key: the tokens' values, the total, each token's 24-hour change and the balance's change, and the
-// 30 days the ridge under the balance draws; the range Home shows the change and the ridge over
-// (#178: 24h, 1W, 1M), from the same answers, and kept per browser. Every request asks for the same fixed list of common
+// 24 hours and the 30 days the ridge under the balance draws; the range Home shows the change and
+// the ridge over (#178: 24h, 1W, 1M), from the same answers, and kept per browser. Every request asks for the same fixed list of common
 // coins (COINS), on every chain and for every member, so the service learns nothing of what this
 // browser holds: never a token's contract, never an address, never the network. A token outside the
 // list has no price, and a chain PRICED doesn't list (a test network) asks nothing. The app asks
@@ -11,13 +11,17 @@
 //   /prices/current/{coins}             {coins: {coin: {price, symbol, timestamp, confidence}}}
 //   /percentage/{coins}                 {coins: {coin: percent}}, over the 24 hours to now
 //   /chart/{coins}?start&span&period    {coins: {coin: {symbol, confidence, prices: [{timestamp, price}]}}},
-//                                       a point at start + i periods, i from 0 to span - 1
+//                                       a point at start + i periods, i from 0 to span - 1 (period 1d
+//                                       or 1h); a point it has no price for within searchWidth of its
+//                                       time (seconds, 10 % of the period unless given) is left out
 //
 // Kept in the settings store, each with the time it was asked and the URL it answers:
 //   prices:current   the prices, for PRICE_MINUTES
 //   prices:change    the 24-hour changes, for PRICE_MINUTES
 //   prices:history   the last DAYS days' prices, for HISTORY_HOURS (a new day asks again)
+//   prices:hours     the last HOURS hours' prices, for HOURLY_MINUTES (a new hour asks again)
 //   home:range       the range Home shows (RANGE_KEY), kept until it is changed
+//   home:rangeStyle  how Home offers the range, 'a' or 'b' (RANGE_STYLE_KEY), which the play page seeds
 
 import { type Address, formatUnits } from 'viem'
 import { putSetting, setting } from './db'
@@ -37,9 +41,14 @@ export const PRICE_MINUTES = 5
 export const HISTORY_HOURS = 6
 /** The days of history the ridge draws, a point a day at 00:00 UTC, then now. */
 export const DAYS = 30
+/** The hours the ridge draws over 24h, a point on each of the 24 hours before this one (UTC), then
+ * now; kept for HOURLY_MINUTES, and a new hour asks again. */
+export const HOURS = 24
+export const HOURLY_MINUTES = 60
 
 const MINUTE = 60_000
 const DAY_S = 86_400
+const HOUR_S = 3_600
 
 /** A token a chain prices: its contract (null: the chain's own ETH), symbol, decimals and coin. */
 export interface PricedToken {
@@ -118,14 +127,22 @@ export const changeUrl = () => `${PRICE_API}/percentage/${list}`
  * member asking on the same day. */
 export const historyStart = (now: number) => Math.floor(now / 1000 / DAY_S) * DAY_S - DAYS * DAY_S
 export const historyUrl = (now: number) => `${PRICE_API}/chart/${list}?start=${historyStart(now)}&span=${DAYS}&period=1d`
+/** The hourly prices' first hour: the start of this hour (UTC), HOURS hours back, in seconds; the
+ * same for every member asking in the same hour. The points end an hour before this one, so the
+ * service has each of them whenever it is asked. */
+export const hoursStart = (now: number) => Math.floor(now / 1000 / HOUR_S) * HOUR_S - HOURS * HOUR_S
+/** Asks for a price within 10 minutes of each hour: with the service's default, 6 minutes, some of
+ * DAI's hours were missing (read on 14 Dec 2026). */
+export const hoursUrl = (now: number) => `${PRICE_API}/chart/${list}?start=${hoursStart(now)}&span=${HOURS}&period=1h&searchWidth=600`
 
 /** What Home prices with: each coin's price now, its change over 24 hours in % (null: not read),
- * and its price at 00:00 UTC on each of the last DAYS days, oldest first (null: not read; a coin
- * without every day is left out). */
+ * its price at 00:00 UTC on each of the last DAYS days, and on each of the last HOURS hours, oldest
+ * first (null: not read; a coin without every day, or every hour, is left out). */
 export interface Quotes {
   usd: Partial<Record<Coin, number>>
   pct: Partial<Record<Coin, number>> | null
   days: Partial<Record<Coin, number[]>> | null
+  hours: Partial<Record<Coin, number[]>> | null
 }
 
 type Kept<T> = { at: number; url: string; value: T }
@@ -157,35 +174,36 @@ function parseChange(body: any): Partial<Record<Coin, number>> {
   return out
 }
 
-/** Each coin's DAYS prices, a point for each day from `start`: a coin missing one is left out. */
-const parseHistory = (start: number) => (body: any) => {
+/** Each coin's `n` prices, a point each `step` seconds from `start`: a coin missing one is left out. */
+const parseChart = (start: number, n: number, step: number) => (body: any) => {
   const out: Partial<Record<Coin, number[]>> = {}
   for (const c of COINS) {
     const points: unknown = body?.coins?.[c]?.prices
     if (!Array.isArray(points)) continue
-    const days: (number | undefined)[] = new Array(DAYS).fill(undefined)
+    const at: (number | undefined)[] = new Array(n).fill(undefined)
     for (const p of points) {
-      const i = Math.round((Number(p?.timestamp) - start) / DAY_S)
-      if (i >= 0 && i < DAYS && positive(p?.price)) days[i] = p.price
+      const i = Math.round((Number(p?.timestamp) - start) / step)
+      if (i >= 0 && i < n && positive(p?.price)) at[i] = p.price
     }
-    if (days.every(positive)) out[c] = days as number[]
+    if (at.every(positive)) out[c] = at as number[]
   }
   return out
 }
 
 /** The quotes for Home on `chain`: null where it has no prices (a test network), while the service
- * is off, or if the prices can't be read. The 24-hour changes and the history are each null if they
- * can't be read. */
+ * is off, or if the prices can't be read. The 24-hour changes, the days and the hours are each null
+ * if they can't be read. */
 export async function quotesFor(db: IDBDatabase, chain: number, now = Date.now()): Promise<Quotes | null> {
   if (!pricedTokens(chain).length) return null
   if (!(await serviceOn(db, PRICE_SERVICE_ID))) return null
-  const [usd, pct, days] = await Promise.all([
+  const [usd, pct, days, hours] = await Promise.all([
     kept(db, 'prices:current', currentUrl(), PRICE_MINUTES * MINUTE, now, parseCurrent).catch(() => null),
     kept(db, 'prices:change', changeUrl(), PRICE_MINUTES * MINUTE, now, parseChange).catch(() => null),
-    kept(db, 'prices:history', historyUrl(now), HISTORY_HOURS * 60 * MINUTE, now, parseHistory(historyStart(now))).catch(() => null),
+    kept(db, 'prices:history', historyUrl(now), HISTORY_HOURS * 60 * MINUTE, now, parseChart(historyStart(now), DAYS, DAY_S)).catch(() => null),
+    kept(db, 'prices:hours', hoursUrl(now), HOURLY_MINUTES * MINUTE, now, parseChart(hoursStart(now), HOURS, HOUR_S)).catch(() => null),
   ])
   if (!usd || !Object.keys(usd).length) return null
-  return { usd, pct, days }
+  return { usd, pct, days, hours }
 }
 
 /** The price in dollars of `chain`'s own coin (its ETH) now, for a fee's value under a review: null
@@ -255,24 +273,32 @@ export function balanceChangeOf(chain: number, assets: Asset[], q: Quotes): numb
   return before > 0 ? ((now - before) / before) * 100 : null
 }
 
-/** The ridge's series: the total of today's assets with a price at each of the last `days` days'
- * prices (DAYS at most), oldest first, then at today's. Null, so the ridge stands flat, where the
- * history wasn't read, a token in the total misses a day, or nothing in it is worth anything. */
-export function ridgeOf(chain: number, assets: Asset[], q: Quotes, days = DAYS): number[] | null {
-  if (!q.days) return null
-  const n = Math.min(Math.max(days, 1), DAYS)
+/** The total of today's assets with a price at each of the last `n` of `points`' prices (each
+ * coin's `length` long), oldest first, then at today's. Null where `points` weren't read, a token
+ * in the total misses one, or nothing in it is worth anything. */
+function seriesOf(chain: number, assets: Asset[], q: Quotes, points: Partial<Record<Coin, number[]>> | null, length: number, n: number): number[] | null {
+  if (!points) return null
   const series: number[] = new Array(n + 1).fill(0)
   for (const a of assets) {
     const c = coinOf(chain, a.token)
     if (!c || q.usd[c] === undefined || a.balance === 0n) continue
-    const history = q.days[c]
-    if (!history || history.length !== DAYS) return null
+    const history = points[c]
+    if (!history || history.length !== length) return null
     const amount = units(a)
-    history.slice(DAYS - n).forEach((p, i) => (series[i] += amount * p))
+    history.slice(length - n).forEach((p, i) => (series[i] += amount * p))
     series[n] += amount * q.usd[c]!
   }
   return series.some((v) => v > 0) ? series : null
 }
+
+/** The ridge's series: the total of today's assets with a price at each of the last `days` days'
+ * prices (DAYS at most), oldest first, then at today's. Null, so the ridge stands flat, where the
+ * history wasn't read, a token in the total misses a day, or nothing in it is worth anything. */
+export const ridgeOf = (chain: number, assets: Asset[], q: Quotes, days = DAYS): number[] | null => seriesOf(chain, assets, q, q.days, DAYS, Math.min(Math.max(days, 1), DAYS))
+
+/** The ridge's series over 24 hours: the same at each of the last HOURS hours' prices, then at
+ * today's; null as ridgeOf is, where the hours weren't read or a token misses one. */
+export const hourRidgeOf = (chain: number, assets: Asset[], q: Quotes): number[] | null => seriesOf(chain, assets, q, q.hours, HOURS, HOURS)
 
 /** The change of the total over the last `days` days (DAYS at most), in %: today's amounts at
  * today's prices against the same amounts at the price of the first of those days, 00:00 UTC `days`
@@ -306,9 +332,9 @@ export function changeOverDays(chain: number, assets: Asset[], q: Quotes, days: 
 export const RANGES = ['24h', '1w', '1m'] as const
 export type Range = (typeof RANGES)[number]
 
-/** The daily points each range's ridge draws before now. 24h has no day's points (the history is
- * a point a day), so its ridge keeps the month's. */
-export const RANGE_DAYS: Record<Range, number> = { '24h': DAYS, '1w': 7, '1m': DAYS }
+/** The days each range spans. 24h's change comes from the 24-hour changes and its ridge from the
+ * hourly prices; 1W's and 1M's both from the daily points, as many before now. */
+export const RANGE_DAYS: Record<Range, number> = { '24h': 1, '1w': 7, '1m': DAYS }
 
 /** The settings store's key of the range this browser shows. */
 export const RANGE_KEY = 'home:range'
@@ -323,14 +349,25 @@ export async function rangeSetting(db: IDBDatabase): Promise<Range> {
 
 export const putRange = (db: IDBDatabase, r: Range) => putSetting(db, RANGE_KEY, r)
 
+/** How Home offers the range while its two looks are compared (design/components.css, 46): 'a', the
+ * switch's three choices after the change; 'b', the range in the change's words, a button that
+ * opens a menu of the three. Nothing in the app sets it; the play page seeds it. */
+export type RangeStyle = 'a' | 'b'
+export const RANGE_STYLE_KEY = 'home:rangeStyle'
+
+/** The look this browser offers the range in: 'a' where it is kept, else 'b'. */
+export const rangeStyleSetting = async (db: IDBDatabase): Promise<RangeStyle> => ((await setting<unknown>(db, RANGE_STYLE_KEY)) === 'a' ? 'a' : 'b')
+
 /** The balance's change over `range`, in %: over 24 hours from each token's 24-hour change
  * (balanceChangeOf); over a week or a month from the history (changeOverDays). */
 export function rangeChangeOf(chain: number, assets: Asset[], q: Quotes, range: Range): number | null {
   return range === '24h' ? balanceChangeOf(chain, assets, q) : changeOverDays(chain, assets, q, RANGE_DAYS[range])
 }
 
-/** The ridge's series over `range` (ridgeOf). */
-export const rangeRidgeOf = (chain: number, assets: Asset[], q: Quotes, range: Range): number[] | null => ridgeOf(chain, assets, q, RANGE_DAYS[range])
+/** The ridge's series over `range`: over 24 hours from the hourly prices (hourRidgeOf); over a week
+ * or a month from the daily ones (ridgeOf). */
+export const rangeRidgeOf = (chain: number, assets: Asset[], q: Quotes, range: Range): number[] | null =>
+  range === '24h' ? hourRidgeOf(chain, assets, q) : ridgeOf(chain, assets, q, RANGE_DAYS[range])
 
 /** The ridge's height a series spans at least, as a share of its highest value: a stablecoin's
  * cents don't fill the band as if they were a swing. */

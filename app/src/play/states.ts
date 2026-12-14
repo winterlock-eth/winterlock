@@ -5,6 +5,7 @@
 
 import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'viem'
 import { putSetting } from '../lib/db'
+import { RANGE_STYLE_KEY } from '../lib/prices'
 import { noteAgain } from '../lib/again'
 import { lock } from '../lib/vault'
 import { siteAsks } from './chrome'
@@ -197,6 +198,13 @@ async function pricedWeek(db: IDBDatabase, w: World) {
   holds(w, WALLET, { eth: parseEther('0.42'), usdc: 320_000000n, frost: parseEther('1500') })
 }
 
+/** The same, the range on the change's line in look A, the switch's three after the change, where
+ * Home shows B unless told (lib/prices.ts, rangeStyleSetting). */
+async function pricedWeekA(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  await putSetting(db, RANGE_STYLE_KEY, 'a')
+}
+
 /** The same, with 250 USDT paid in from outside an hour ago (world.ts, usdtFromOutside): a token
  * this browser hasn't seen the wallet deal with, listed because the chain prices it. */
 async function pricedUsdt(db: IDBDatabase, w: World) {
@@ -362,7 +370,8 @@ export const STATES: State[] = [
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
   { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
-  { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity', route: '/', seed: pricedWeek },
+  { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity; the range in the change’s words, “24h” a button with a menu (look B)', route: '/', seed: pricedWeek },
+  { id: 'home-week-a', label: 'Home, priced as on mainnet: as home-week, the range the switch’s three after the change (look A)', route: '/', seed: pricedWeekA },
   { id: 'home-usdt', label: 'Home, priced as on mainnet: 250 USDT in from outside, never seen here, listed with its value', route: '/', seed: pricedUsdt },
   { id: 'send-usdt', label: 'Send, priced as on mainnet: What offers the 250 USDT in from outside; 100 USDT chosen', route: `/safe/${CHAIN}/${WALLET}/send`, seed: pricedUsdt, then: sendUsdt },
   { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },

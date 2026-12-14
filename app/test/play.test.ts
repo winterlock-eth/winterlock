@@ -34,7 +34,7 @@ import { soloSafe } from '../src/lib/solo'
 import * as adminWasm from '../src/wasm/admin.js'
 import { PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, DAVE, EXCHANGE, FIRST_ADMIN, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
-import { type Asset, balanceChangeOf, changeText, emptyRows, pricedTokens, quotesFor, ridgeOf, totalOf } from '../src/lib/prices'
+import { type Asset, HOURS, RANGE_STYLE_KEY, balanceChangeOf, changeText, emptyRows, hourRidgeOf, pricedTokens, quotesFor, rangeStyleSetting, ridgeOf, totalOf } from '../src/lib/prices'
 import { slotStatus } from '../src/screens/admin'
 import { checkWords } from '../src/screens/safe-check'
 
@@ -264,8 +264,9 @@ describe('play states', () => {
     expect(totalOf(CHAIN, assets, q)).toEqual({ usd: 0, left: [] })
     expect(balanceChangeOf(CHAIN, assets, q)).toBeNull()
     expect(ridgeOf(CHAIN, assets, q)).toBeNull()
+    expect(hourRidgeOf(CHAIN, assets, q)).toBeNull()
     // the fixed list only
-    expect(w.prices.asked).toHaveLength(3)
+    expect(w.prices.asked).toHaveLength(4)
     for (const u of w.prices.asked) expect(u).not.toMatch(/0x/i)
   })
 
@@ -283,6 +284,7 @@ describe('play states', () => {
     expect(t.left).toEqual([])
     expect(changeText(balanceChangeOf(CHAIN, assets, q)!).sign).toBe('up')
     expect(ridgeOf(CHAIN, assets, q)).toHaveLength(31)
+    expect(hourRidgeOf(CHAIN, assets, q)).toHaveLength(HOURS + 1)
   })
 
   it('home-week: the wallet created a week ago, a token without a price left out of the total, a week of Activity', async () => {
@@ -300,6 +302,12 @@ describe('play states', () => {
     expect(assets[2].token).toBe(FROST)
     expect(totalOf(CHAIN, assets, q).left).toEqual(['FROST'])
     expect(ridgeOf(CHAIN, assets, q)).toHaveLength(31)
+    // the 24 hours a point an hour, ending near now's value
+    const day = hourRidgeOf(CHAIN, assets, q)!
+    expect(day).toHaveLength(HOURS + 1)
+    expect(Math.abs(day[HOURS] - day[HOURS - 1]) / day[HOURS]).toBeLessThan(0.01)
+    // the range in look B, Home's own; home-week-a the same data in look A
+    expect(await rangeStyleSetting(db)).toBe('b')
     const p = await readActivity(db, CHAIN, WALLET)
     if (p.status !== 'ok') throw new Error(p.status)
     expect(p.entries.map((e) => [e.kind, e.party, e.amount ? `${e.amount.value} ${e.amount.symbol}` : null])).toEqual([
@@ -311,6 +319,17 @@ describe('play states', () => {
       ['received', CAROL, '120000000 USDC'],
       ['received', CAROL, `${parseEther('0.3')} ETH`],
     ])
+  })
+
+  it('home-week-a: the same wallet and prices as home-week, the range in look A', async () => {
+    // one state at a time: each seeds the network's stand-ins
+    const read = async (db: IDBDatabase) => ({ assets: await walletAssets(db), quotes: await quotesFor(db, CHAIN) })
+    const b = await read((await seeded('home-week')).db)
+    const { db, w } = await seeded('home-week-a')
+    expect(await rangeStyleSetting(db)).toBe('a')
+    expect(await setting(db, RANGE_STYLE_KEY)).toBe('a')
+    expect(await read(db)).toEqual(b)
+    expect(w.prices.asked).toHaveLength(4)
   })
 
   it('home-usdt and send-usdt: USDT paid in from outside, never seen here, which Home values and Send offers (#143)', async () => {

@@ -152,8 +152,8 @@ export const SERVICES: OutsideService[] = [
     getsOff: 'Off: this browser asks it nothing until you switch it on again.',
     more: [
       'It is coins.llama.fi, DefiLlama’s public price API, asked without a key.',
-      'Home asks it for the dollar prices of ETH, USDT, USDC, WETH, DAI and WBTC now, their change over 24 hours, and their prices on each of the last 30 days. Each request names the same tokens, whatever your wallet holds and whichever network it is on, and no address.',
-      'This browser keeps the prices for 5 minutes and the 30 days for 6 hours, and works out your tokens’ values itself. A token outside the list has no price, and a test network’s tokens have none, so it isn’t asked there.',
+      'Home asks it for the dollar prices of ETH, USDT, USDC, WETH, DAI and WBTC now, their change over 24 hours, their prices each hour over the last 24 hours, and their prices on each of the last 30 days. Each request names the same tokens, whatever your wallet holds and whichever network it is on, and no address.',
+      'This browser keeps the prices for 5 minutes, the hourly prices for an hour and the 30 days for 6 hours, and works out your tokens’ values itself. A token outside the list has no price, and a test network’s tokens have none, so it isn’t asked there.',
     ],
     switchable: true,
     defaultOn: true,

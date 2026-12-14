@@ -211,7 +211,13 @@ const ETH_DAYS = [
   2961.4, 2987.2, 2950.8, 2918.3, 2944.6, 3002.1, 3038.7, 3011.5, 2976.2, 2995.8, 3049.3, 3087.6, 3064.1, 3021.9, 3040.5, 3092.8, 3121.4, 3098.2, 3072.6, 3110.3, 3156.9, 3139.5, 3101.7, 3128.4,
   3170.2, 3196.8, 3164.3, 3142.9, 3175.1, 3174.9,
 ]
-const near = (v: number, d: number) => ETH_DAYS.map((_, i) => Math.round((v + d * Math.sin(i * 1.7)) * 10_000) / 10_000)
+/** ETH's last 24 hours, a point an hour: a dip in the night, up into the day, from about its price
+ * a day ago (the last day's, 3174.9) to near now's. */
+const ETH_HOURS = [
+  3176.4, 3171.9, 3168.2, 3163.5, 3160.8, 3158.1, 3161.7, 3166.3, 3172.9, 3179.4, 3186.2, 3191.8, 3195.5, 3199.7, 3203.1, 3205.6, 3201.2, 3194.8, 3190.3, 3193.6, 3199.9, 3204.5, 3208.2,
+  3211.4,
+]
+const near = (v: number, d: number, n = ETH_DAYS.length) => Array.from({ length: n }, (_, i) => Math.round((v + d * Math.sin(i * 1.7)) * 10_000) / 10_000)
 export const MAINNET_PRICES: PriceData = {
   usd: { 'coingecko:ethereum': 3214.37, 'coingecko:tether': 1.0002, 'coingecko:usd-coin': 0.9999, 'coingecko:weth': 3213.91, 'coingecko:dai': 1.0001, 'coingecko:wrapped-bitcoin': 97_420.5 },
   pct: { 'coingecko:ethereum': 1.24, 'coingecko:tether': 0.02, 'coingecko:usd-coin': -0.01, 'coingecko:weth': 1.22, 'coingecko:dai': 0.01, 'coingecko:wrapped-bitcoin': -0.63 },
@@ -222,6 +228,14 @@ export const MAINNET_PRICES: PriceData = {
     'coingecko:usd-coin': near(0.9999, 0.0002),
     'coingecko:dai': near(1.0, 0.0004),
     'coingecko:wrapped-bitcoin': near(95_000, 1800),
+  },
+  hours: {
+    'coingecko:ethereum': ETH_HOURS,
+    'coingecko:weth': ETH_HOURS.map((v) => Math.round((v - 0.5) * 10) / 10),
+    'coingecko:tether': near(1.0002, 0.0002, ETH_HOURS.length),
+    'coingecko:usd-coin': near(0.9999, 0.0001, ETH_HOURS.length),
+    'coingecko:dai': near(1.0001, 0.0002, ETH_HOURS.length),
+    'coingecko:wrapped-bitcoin': near(97_000, 400, ETH_HOURS.length),
   },
 }
 
