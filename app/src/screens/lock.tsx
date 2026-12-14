@@ -32,7 +32,7 @@ import {
   vaultView,
   watchVault,
 } from '../lib/vault'
-import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, Term, TurningMark, go, useAction } from '../ui'
+import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, SiteSlot, Term, TurningMark, go, useAction } from '../ui'
 import { COMPANION, passwordSteps } from './setup'
 import { flatRoute, localOnboarding, passwordBack, passwordFirst, useLocalWallet } from './intro'
 import { Feedback } from '../feedback'
@@ -121,10 +121,12 @@ function useWaiting(): number {
   return asks().length
 }
 
-/** No Safe switcher or request bars over these screens: they show nothing of the owner. */
+/** No Safe switcher, request bars or site bar on these screens: they show nothing of the owner. */
 const Bare = (props: { children: ComponentChildren }) => (
   <HeaderExtra.Provider value={null}>
-    <HeaderAlerts.Provider value={null}>{props.children}</HeaderAlerts.Provider>
+    <HeaderAlerts.Provider value={null}>
+      <SiteSlot.Provider value={null}>{props.children}</SiteSlot.Provider>
+    </HeaderAlerts.Provider>
   </HeaderExtra.Provider>
 )
 
