@@ -9,6 +9,7 @@ import eth.winterlock.admin.core.Standing
 import eth.winterlock.admin.core.Verdict
 import eth.winterlock.admin.core.listView
 import eth.winterlock.admin.core.readRequest
+import eth.winterlock.admin.core.recoverAdminKeys
 import eth.winterlock.admin.core.seedOfSeedQr
 import eth.winterlock.admin.core.seedOfWords
 import eth.winterlock.admin.core.wordMatches
@@ -42,6 +43,22 @@ class BindingsTest {
     }
 
     @Test
+    fun seedQrAndTypedWordsOfferBothVersionsUntilThereIsHistory() {
+        val zero = seedOfSeedQr("0000".repeat(11) + "0003")
+        val keys = recoverAdminKeys(zero, emptyList())
+        try {
+            assertEquals(listOf(true, false), keys.map { it.isEvm() })
+            assertEquals("0x08a3608fc925f5ade09b9d81acb56037418cd495", keys[0].view().owner.lowercase())
+            assertEquals("0xbbffcbbc0164edec8cc55717bf13bff83b5438a5", keys[1].view().owner.lowercase())
+            val typed = seedOfWords(wordsOfSeed(zero).joinToString(" "))
+            AdminKey.fromEvmSeed(typed).use { assertEquals(keys[0].keyUr(), it.keyUr()) }
+            AdminKey.fromSeed(typed).use { assertEquals(keys[1].keyUr(), it.keyUr()) }
+        } finally {
+            keys.forEach { it.close() }
+        }
+    }
+
+    @Test
     fun theLogKeepsOneOperationPerNumberInItsFile() {
         val admin = AdminKey.fromSeed(ByteArray(16) { 1 })
         val file = File(Files.createTempDirectory("signed-log").toFile(), "signed.log")
@@ -60,6 +77,10 @@ class BindingsTest {
         assertEquals(1, logged.size)
         assertEquals(LogKind.SIGNED, logged[0].kind)
         assertEquals(Standing.Current(null), admin.standing(logged))
+        recoverAdminKeys(ByteArray(16) { 1 }, logged).single().use {
+            assertFalse(it.isEvm())
+            assertEquals(admin.keyUr(), it.keyUr())
+        }
         assertEquals(admin.view().owner, listView(logged)?.owner)
         assertEquals(4uL, logged[0].number)
         assertEquals("slot 2 gets device key 0x42424242…42424242 (was empty)", loggedWhat(logged[0]))

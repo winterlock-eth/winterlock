@@ -2,7 +2,7 @@
 //! All keys here are disposable test vectors. The transfer fields are from a local
 //! Sepolia-fork companion journey, with the test account and relayer's native refund.
 use winterlock_admin::{
-    AdminKey, Signed, companion_identity, new_companion, read_request, review_companion,
+    AdminKey, Signed, companion_identity, new_companion, new_evm_companion, read_request, review_companion,
 };
 use winterlock_admin_tool::companion::{self, CompanionAnswer};
 use winterlock_core::{
@@ -26,9 +26,20 @@ fn collect(raw: &[u8], signed: &Signed) -> Vec<u8> {
 }
 
 #[test]
-fn pairing_certificate_payment_and_retries() {
-    let k = AdminKey::from_seed(vec![1; 16]).unwrap();
-    let fresh = new_companion(k.clone(), vec![2; 32]).unwrap();
+fn legacy_pairing_certificate_payment_and_retries() {
+    pairing_certificate_payment_and_retries(false);
+}
+
+#[test]
+fn evm_pairing_certificate_payment_and_retries() {
+    pairing_certificate_payment_and_retries(true);
+}
+
+fn pairing_certificate_payment_and_retries(evm: bool) {
+    let admin = if evm { AdminKey::from_evm_seed } else { AdminKey::from_seed };
+    let k = admin(vec![1; 16]).unwrap();
+    let device = if evm { new_evm_companion } else { new_companion };
+    let fresh = device(k.clone(), vec![2; 32]).unwrap();
     let id = companion_identity(k.clone(), fresh.clone()).unwrap();
     assert!(companion_identity(AdminKey::from_seed(vec![3; 16]).unwrap(), fresh.clone()).is_err());
     let bytes = companion::setup(&id.qr).unwrap();
@@ -60,10 +71,12 @@ fn pairing_certificate_payment_and_retries() {
     raw.push(1);
     raw.extend(1u32.to_be_bytes());
     raw.extend(0u32.to_be_bytes());
-    assert_eq!(
-        hex::encode(&raw),
-        include_str!("../../rust/fixtures/companion-header.hex").trim()
-    );
+    if !evm {
+        assert_eq!(
+            hex::encode(&raw),
+            include_str!("../../rust/fixtures/companion-header.hex").trim()
+        );
+    }
     let enroll = CompanionAnswer::new(&raw).unwrap().qr();
     let review = |state: &Vec<u8>, qr: String| {
         review_companion(k.clone(), log.clone(), state.clone(), qr, vec![5; 32])
@@ -111,10 +124,12 @@ fn pairing_certificate_payment_and_retries() {
     raw.extend(&fields);
     let payment = CompanionAnswer::new(&raw).unwrap().qr();
     let fixture = format!("{pairing_qr}\n{enroll}\n{payment}\n");
-    assert_eq!(
-        fixture,
-        include_str!("../../rust/fixtures/companion-requests.txt")
-    );
+    if !evm {
+        assert_eq!(
+            fixture,
+            include_str!("../../rust/fixtures/companion-requests.txt")
+        );
+    }
     let tx = decode_tx(&fields).unwrap();
     let hash = tx.hash(at.chain, &at.safe);
     assert!(review(&fresh, payment.clone()).is_err());
@@ -247,10 +262,12 @@ fn pairing_certificate_payment_and_retries() {
     call[111 + 220] = 2;
     call.extend([0xde, 0xad, 0xbe, 0xef, 1, 2, 3]);
     let codes = format!("{}\n{}\n{}\n{}\n", qr(&p), qr(&t), qr(&token), qr(&call));
-    assert_eq!(
-        codes,
-        include_str!("../../rust/fixtures/companion-actions.txt")
-    );
+    if !evm {
+        assert_eq!(
+            codes,
+            include_str!("../../rust/fixtures/companion-actions.txt")
+        );
+    }
     for b in [&token, &call] {
         let approval = review(&previous, qr(b)).unwrap();
         let display = approval.details().transfer.unwrap();
@@ -281,8 +298,8 @@ fn pairing_certificate_payment_and_retries() {
     // A replacement phone with the original admin words has a different transaction key.
     let words = winterlock_admin::words_of_seed(vec![1; 16]).unwrap();
     let recovered =
-        AdminKey::from_seed(winterlock_admin::seed_of_words(words.join(" ")).unwrap()).unwrap();
-    let fresh_device = new_companion(recovered.clone(), vec![8; 32]).unwrap();
+        admin(winterlock_admin::seed_of_words(words.join(" ")).unwrap()).unwrap();
+    let fresh_device = new_evm_companion(recovered.clone(), vec![8; 32]).unwrap();
     let replacement = companion_identity(recovered.clone(), fresh_device.clone()).unwrap();
     assert_eq!(k.view().owner, recovered.view().owner);
     assert_ne!(replacement.key, id.key);
