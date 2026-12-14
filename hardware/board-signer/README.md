@@ -92,6 +92,8 @@ This source tree adds EVM key generation and recovery. Published firmware throug
 
 ## Storage
 
+Flat D6 remains disabled on the board and in the virtual signer. The [offline signer tests](../../formal/flat-owner/SIGNING.md#offline-signer-tests) exercise a separate journal on simulated flash. The admin firmware's partition and format are unchanged.
+
 The partition table (`firmware/partitions.csv`, checked by `build.rs` against the 4 MB flash):
 
 | Partition | Offset | Size |

@@ -27,15 +27,32 @@ Choose **Sign without sending** to keep a signed payment encrypted in this brows
 
 Choose **Replace device key** to retire the whole group, including its tree, and install a new scoped device in one transaction. Reopen after an interruption. If only retirement landed, the encrypted replacement record lets the wallet finish the exact intended grant. Both addresses stay the same. Old messages and unexecuted tree approvals stop verifying when retirement lands. Use **Enroll D6 tree** again for fresh keys. The development wallet needs the local manager to survive device loss. Losing the whole profile also loses that manager.
 
-The helper starts a disposable node on 127.0.0.1 port 8545. An unlocked Anvil account pays for gas. The locally built Safe v1.4.1 factory can have different compiler metadata and CREATE2 addresses from public releases. The browser checks the pinned flat runtimes and trusts the local Safe deployment. This route excludes public networks, the extension build and external signers. Ordinary wallet screens still use AdminOwner.
+The helper starts a disposable node on 127.0.0.1 port 8545. An unlocked Anvil account pays for gas. The locally built Safe v1.4.1 factory can have different compiler metadata and CREATE2 addresses from public releases. The browser checks the pinned flat runtimes and trusts the local Safe deployment. This route excludes public networks and the extension build. Ordinary wallet screens still use AdminOwner.
 
 For sponsored setup, use a compatible local service on disposable Anvil chain 31337. Set `VITE_FLAT_RELAYER=http://127.0.0.1:PORT` and `VITE_FLAT_RPC` to the corresponding node when starting Vite. In an empty development profile choose **Create a new wallet**. After a reload, unlock and choose **Open local wallet**. The browser only needs read access to the node. A separate sponsor creates the identity and Safe, installs the scoped device and funds the first grant with 1 test ETH. Replacement keeps both addresses and receives no further funding. The test sponsor charges no setup fee.
 
-Review the ETH refund estimate and recipient before signing. The wallet checks the quote, simulates the Safe call and encrypts the signed transaction in IndexedDB before submission. After an interruption, reopen the wallet and choose **Check and retry if needed**. The wallet checks the submitted payment by its Safe transaction hash. If status is missing and the nonce advanced, it can also look up the Safe event over at most 1,024 blocks from submission. It verifies the full transaction, receipt and refund. Only an explicit missing record (HTTP 404) with the same nonce, valid registration, sufficient funds and successful simulation allows resending the identical bytes. Recovery never signs again. An unresolved payment blocks new payments and device replacement in this profile.
+Review the ETH refund estimate and recipient before signing. Both payment routes encrypt signed bytes in IndexedDB **before simulation**, since a simulation discloses a usable signature. After an interruption choose **Check the chain without retrying**. A refusal leaves the approval live. If the nonce advanced, the wallet searches historical nonce state for the first block that used it and verifies a unique direct Safe call, receipt and refund. It distinguishes payment, cancellation, failure and another transaction using the nonce. Missing historical state or ambiguous execution keeps the record pending.
+
+**Check and retry if needed** can send only the same bytes after checking the current nonce, registration, funds and simulation. The sponsor must also report an explicit missing record (HTTP 404). While the payment is open, **Review cancellation** signs a new same-nonce cancellation. The original can still execute first. **Review device retirement** invalidates the device and sibling tree even if the sponsor lost the payment. The wallet verifies the original signing rows have changed at the still-open nonce or checks which transaction won. No local action can erase an unresolved approval. The encrypted history retains both signatures and the last verified outcome. These checks trust a consistent local Anvil chain with historical reads and do not establish public-chain finality.
 
 Run `FLAT_OWNER_TESTS=1 npm test -- test/flat-d6.test.ts test/flat-tree.test.ts` or `npm run flat:browser` with Playwright Chromium installed. Chromium signs and cancels, reopens a held payment, verifies that retirement invalidates it at an unchanged nonce, enrolls a fresh tree and pays. The direct test races two tabs for the same payment leaf.
 
 The [reservation log](src/lib/flat-tree.ts) uses Web Locks, strict IndexedDB transactions and a sealed commitment to the recorded uses. This detects a missing individual record while the descriptor remains current. A coherent rollback or a copied profile can still reuse a key. Never restore one-time keys. Issue a new tree after loss of history.
+
+## Review a local payment request
+
+With a funded direct Anvil wallet and no D6 tree, paste the following under **Import a local payment request**. Replace the placeholder with the Safe address above. The value is 100 wei. Confirm the recipient, chain, nonce, registration and Safe transaction hash before signing.
+
+```json
+{
+  "method": "eth_sendTransaction",
+  "params": [{"from": "<your Safe>", "to": "0x0000000000000000000000000000000000001234", "value": "0x64", "chainId": 31337}]
+}
+```
+
+This uses the extension’s request parser with a narrower set of fields. Pasting JSON carries no verified site origin. Only a single ETH transfer with empty data and no refund is allowed. The wallet verifies the owner set, threshold and registration again at approval.
+
+For a local Safe already converted to 2-of-2, supply top-level `cosigner` and `signature` fields alongside `method` and `params`. The second owner must be an EOA that has already signed the exact Safe EIP-712 transaction hash at the current nonce, with a 65-byte signature ending in 27 or 28. Import this request directly after unlocking. Open the wallet normally to resume a pending submission. The wallet combines the two signatures and simulates before execution. It cannot change the owners, cancel alone or collect approvals from a service. Run `npm run flat:browser` for the full fixture, including a signed change of threshold outside the request UI, an interrupted submission, a restart and replay rejection.
 
 ## Rotate and recover on two local chains
 

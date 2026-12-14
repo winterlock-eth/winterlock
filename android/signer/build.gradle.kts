@@ -149,3 +149,18 @@ androidComponents {
 }
 
 dependencyLocking { lockAllConfigurations() }
+
+// Host-only fixture for the companion's storage tests. No D6 operation is
+// exported through the app's bindings and the helper never enters an APK.
+val buildFlatD6Fixture by tasks.registering(Exec::class) {
+    workingDir = rootDir.parentFile
+    commandLine("cargo", "build", "--locked", "--release", "-p", "winterlock-admin-tool", "--example", "flat_d6")
+}
+
+tasks.withType<Test>().configureEach {
+    dependsOn(buildFlatD6Fixture)
+    val target = providers.environmentVariable("CARGO_TARGET_DIR").getOrElse("target")
+    val fixture = rootDir.parentFile.resolve(target).resolve("release/examples/flat_d6")
+    inputs.file(fixture)
+    systemProperty("flatD6Fixture", fixture.absolutePath)
+}
