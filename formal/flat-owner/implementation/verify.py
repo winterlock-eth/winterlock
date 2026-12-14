@@ -54,12 +54,18 @@ EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditField
         "EditHeadEncoding", "EditAdvanceRead", "EditAdvanceWrite", "EditAdvance", "EditFact", "EditEnc",
         "EditRegister", "EditRelay", "EditResult", "EditLive", "EditSurvivor", "EditTransfer",
         "EditPossession", "EditDeleteGuard", "EditClear", "EditDelete", "EditReach",
-        "EditAnswer", "EditAuthorization", "EditProof", "EditLsf")
+        "EditAnswer", "EditAuthorization", "EditProof", "EditModel", "EditWire", "EditHistory",
+        "EditStamp", "EditFrame", "EditTarget", "EditPermissionModel", "EditSurvivorModel", "EditEnvironment",
+        "EditCandidate", "EditBridge", "EditOpening", "EditJournal", "EditMember", "EditLsf")
 EDIT_RESULTS = ["Edit.edit_permission", "Edit.edit_path", "Edit.edit_live", "Edit.edit_survivor",
                 "Edit.edit_delete", "Edit.delete_authority", "Edit.edit_head", "Edit.edit_other",
                 "Edit.copy", "Edit.install",
                 "Edit.edit_grant", "Edit.edit_proofs", "Edit.edit_credential", "Edit.edit_rotation", "Edit.edit_delegation",
-                "Edit.member_edit", "Edit.grant_lsf", "Edit.possession_lsf"]
+                "Edit.member_edit", "Edit.key_bytes", "Edit.Prior.digest_eq", "Edit.Prior.head_eq",
+                "Edit.stamp_bind", "Edit.edit_permission_model", "Edit.issuer_reusable", "Edit.candidate_eq",
+                "Edit.edit_survivor_model", "Edit.edit_rep", "Edit.edit_bridge", "Edit.edit_emitted",
+                "Edit.replay_eq", "Edit.edit_opening", "Edit.edit_journal", "Edit.member_bridge", "Edit.grant_lsf",
+                "Edit.possession_lsf", "Edit.sound_lsf"]
 MUTATORS = (
     "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,bytes,uint128)",
     "edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)",
@@ -203,6 +209,7 @@ def verify_dispatch(output, selectors, check_axioms):
 
 def verify(runtime, adapter, methods, check_axioms):
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
+    subprocess.run([lake, "build", "Flat.External.Update"], cwd=FLAT, check=True)
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"], cwd=OWNER, text=True).strip()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)

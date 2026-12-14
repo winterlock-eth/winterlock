@@ -1,3 +1,4 @@
+import FlatV.EditEnvironment
 import FlatV.EditProof
 import FlatV.AdapterLsf
 
@@ -52,7 +53,27 @@ theorem possession_lsf (image : s.code = code) (fresh : Exec.FreshEntry s b)
   have answer := (pos.resolve_right (fun h => h.1 zero)).2
   exact (answer.accepted fork).lsf fork zero
 
+/-- The same adapter theorem discharges the interpretation obligation
+for either edit role. Code identity is a deployment premise, separate
+from the code-hash comparisons made by the contract. -/
+theorem sound_lsf {e : Flat.Agile.Env} {k : Flat.Credential} {digest : Nat}
+    {statement : Flat.Agile.Statement}
+    (fork : CoveredFork s.benvStat.fork)
+    (reusable : Flat.Agile.kind (Flat.Policy.scheme k.key) = false)
+    (pins : ∀ (u : Devm), u.getStor = b.getStor →
+      ProfileMatches u (evmProfile s b (signing k).id) → LsfPins s u (evmProfile s b (signing k).id))
+    (model : e.verify k.key statement =
+      LeanSphincsF.verify LsfEvm.Hk (be 32 (keyMaterial k.key)) (be 32 digest)) :
+    SoundFor s b e k digest statement := by
+  intro u sig same checked bound yes
+  have height : keyHeight k.key = 0 := by
+    cases key : k.key <;> simp [key,Flat.Policy.scheme,Flat.Agile.kind,keyHeight] at reusable ⊢
+  rw [height] at yes
+  rw [model]
+  exact (adapter_lsf_verify fork (pins u same checked) bound yes).2
+
 end Blanc.Lift.FlatSafeOwner.Edit
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.grant_lsf
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.possession_lsf
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.sound_lsf
 #eval Blanc.Lift.FlatSafeOwner.Edit.selector

@@ -99,6 +99,33 @@ After the grant, deletion uses 640 bytes for the guard, 192 for the copy, 576 fo
 
 The [memory checker](EditAllowed.lean) proves that successful permission checks preserve the memory bytes even when a read extends logical memory size. The [edit digest](EditDigest.lean) shares the domain and statement machinery with retirement. The [verifier](../retire/RetireVerify.lean) and [enrollment](../retire/EnrollmentValid.lean) proofs track the free pointer and preserve earlier memory. This explains why the final grant and registration still read the original issuer data after both calls. The bounds concern address arithmetic. They give no guarantee of sufficient gas.
 
+## From a call to a model step
+
+[`edit_bridge`](EditBridge.lean) starts at PC 0. For a successful edit it finds the issuer and its registration in the old book, proves that the issuer is reusable, constructs the corresponding [Agile action](../../Flat/Agile/Model.lean), takes the step and proves the storage relation for the requested lookups in the new state. [`member_bridge`](EditMember.lean) carries the result through a clean delegated execution. Both use the member’s domain, calldata and storage.
+
+* [The request](EditModel.lean) uses the decoded issuer, target, previous registration and previous target group. The two signatures are the exact decoded byte slices. The replacement is read from the resulting credential or set to `none` for deletion. [`key_bytes`](EditWire.lean) reconstructs the six signed words from this model value, including the zero start of a reusable key and each bit of the permission mask.
+* [The permission proof](EditPermissionModel.lean) derives `Local.permission` for rotation, delegation, management and deletion. A reachable WOTS credential only has the payment right, so it cannot authorize any of those operations. [The candidate proof](EditCandidate.lean) also checks the previous group, issuance stamp, new credential validity, required possession and grant.
+* [The group digest](EditHistory.lean) starts at zero and hashes writes in chronological order, including removals. Each increment commits to the previous digest, epoch, write count, full target ID and model key bytes. The two signed digests use the pre-edit group, domain and issuer stamp.
+* [The next stamp](EditStamp.lean) uses the updated group, old issuer stamp, grant and any possession fact. The proof advances the codec’s stamp function for the edited row. This is specification state only. The contract stores a single word per registration. The [target](EditTarget.lean) and [frame](EditFrame.lean) proofs derive the new representation. The [manager proof](EditSurvivorModel.lean) reads that state before applying the model’s final manager filter. A new manager can satisfy the filter in the same edit.
+
+### Assumptions of the step
+
+The [context](EditBridge.lean) makes these premises explicit.
+
+| Premise | What it supplies |
+|---|---|
+| Prior state | A reachable Agile state and [representation](../../storage/Layout.lean) for the read set, including issuer, target, proposed scheme when present and survivor. The mapping codec is the EVM slot hash, the chain matches, and the head codec uses the write history above. |
+| Layout | The local slot exclusions for the edit and observed fields. The era is nonzero, so a deleted row with cleared tags cannot look current. Existing target registrations have nonzero stamps. |
+| Blank encoding | The second-preimage premise above. It lets the model encode deletion as the canonical zero tuple even though the contract compares hashes. |
+| Profile environment | Registered descriptor hashes and the model interpretation of the observed code, including the final manager. [Active checks](EditEnvironment.lean) derive admission, absence of retirement, and agreement with the profile kind. |
+| Adapter interpretation | For each required role, a positive response to the exact ABI input implies the reference verdict. [`sound_lsf`](EditLsf.lean) proves this implication for leanSphincs-f under exact code, ordinary address and model verifier premises. Each role can use a different profile. |
+
+### Authenticated openings
+
+[`edit_opening`](EditOpening.lean) relates the actual stamp read back from storage to the [reference journal](../../Flat/External/Journal.lean). It assumes an existing journal history, agreement of the issuer’s old stamp with replay, and the plan and group digest at the new registration name. It derives an opening for the installed row. Given no [binding failure](../../Flat/External/Stamp.lean) on the two paths compared, a matching opening has exactly the model’s authorization facts. A stamp on an earlier chain of links in this same forward history cannot equal the new stamp under that condition. This result does not cover forks or restored signing devices.
+
+[`edit_journal`](EditJournal.lean) preserves agreement of nonzero live stamps with replay across installations, replacements and deletions. The journal records one link per installation and none on deletion. The proof concerns the reference journal and the stored commitment. Authenticating the exact EVM log topics and data remains separate.
+
 ## Remaining proof obligations
 
-Relate the exact registration bytes to the model’s history and event openings. Connect the issuer’s key type to a reachable installation history. Other verifier algorithms need their own acceptance proofs. The edit proof does not establish off-chain one-time key custody or successful execution of every valid call.
+Establish the initial representation and replay relation at creation. Preserve them across configuration, retirement and reset. Prove the emitted log contents. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.
