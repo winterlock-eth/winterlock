@@ -468,6 +468,11 @@
        --ink-muted-night on night / on the tint    6.2 / 5.1:1  the version at the menu's foot, on the welcome
        --ink-on-dark on night                           15.3:1  the welcome's line hovered or focused
        --state-amber-text-dark on night                 12.1:1  "Copied"
+     The site bar (14 Dec; components.css, 48): the same pairs
+       --ink-on-dark on night                           15.3:1  the site's host, Disconnect's words and outline
+       --ink-muted-night on night                        6.2:1  "Connected", the account's line, its chevron
+       on the hovered account line (--tint-hover): --ink-on-dark 12.5:1
+       --rule-field on night                             4.7:1  the account picture's ring
      Decoration (exempt)
        --rule-night #333746 on night                     1.5:1  rules, the foot's rule, a step to come (the check, the outline and the count carry the step bar)
        the network marks' discs on night: dusk 9.9, --scene-duo-mid 4.7, sky 2.35, --logo-disc-night 1.47:1 (the letter or the diamond is the mark)

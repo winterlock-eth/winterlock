@@ -8287,3 +8287,208 @@ a.activity-row:is(:focus-visible, .is-focus) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* =============================================================================================
+   48. The site bar (extension, 14 Dec; issue #181 of the public repository): which site in the
+   active tab of the panel's window is connected, to which account and on which network, with
+   Disconnect one tap away. MetaMask, Rabby and Rainbow show it; until now the extension said so
+   only under Connected sites, in the bar's menu, and without the network. The panel learns the
+   active tab's site from the browser's word for each tab's sender (the app's lib/site-here.ts),
+   never from what a page says; a site that isn't connected shows nothing (Max, Q32): no bar, no
+   "Not connected".
+   Two rows on night, the screen's side space from the panel's edges (--screen-side, 16 px;
+   --screen-side-wide, 20 px, from 28rem):
+   The site and Disconnect (.site-bar__site, 44 px, the button's height): "Connected", small and
+   muted (.site-bar__label), over the site's host in the body face, semibold, at the ui size, in
+   the heading colour (.site-bar__host): its host alone, never the scheme or a path, the port where
+   it has one ("localhost:5173"), the punycode a browser gives for a host in other scripts. A host
+   too long for its room is cut at its start, "…uniswap.org", never at its end, so a lookalike
+   ("uniswap.org.claim.example") can't hide its real ending: the box is right to left with the host
+   a left-to-right isolate in it (<bdi>), so the ellipsis stands first and the host's own order
+   stays; the whole origin in its title. Disconnect at the row's end, a secondary button at the
+   target's height with --space-3 at its sides (.site-bar__disconnect), one tap (Max, Q34): the
+   site sees no account until it asks again; its name "Disconnect app.uniswap.org". Not a danger
+   button: nothing is destroyed. A polite live region beside the bar says "app.uniswap.org
+   disconnected" as the bar goes.
+   The account the site sees (.site-bar__account, 44 px, as wide as the row): its address picture
+   (40) at 24 px, the person's own Winterlock Wallet's with the badge, as wherever its picture
+   stands; its name as the screen bar's switcher names it ("Winterlock Wallet", "Safe: Treasury",
+   "Safe"), cut with "…" where it is long; " · " and the network's mark (43) and its name in words
+   (Max, Q35: "Sepolia"), never cut; all at the label size, muted. For a screen reader: "Sees
+   Winterlock Wallet on Sepolia". Where that account isn't the one on screen (Max, Q36), the line
+   is a link to that account's home, a chevron (nav-next, .site-bar__chevron) after the network:
+   a tap switches the panel to it, as the account menu would; hovered, the tint and the text
+   colour, as a list row that opens; its name ends ". Switch to it". On the account on screen the
+   line is words, no link.
+   Measured with the fonts' kerning: Disconnect is 76.3 px of words, the button 103.3 px; in
+   Chrome's 320 px side panel the host has 172.7 px (212.7 at 360), so "app.uniswap.org" (111.5)
+   and "pancakeswap.finance" (146.1) stand whole, "uniswap.org.claim.example" (186.1) loses its
+   start; the account's line "Winterlock Wallet · Sepolia" with its picture is 220.9 px of the
+   row's 288 (240.9 with the chevron), with "Arbitrum Sepolia" 279.0, where the link's name gives
+   up 11.0 px.
+   Where: never on Lock, the welcome, the intros, setup (no account is set up there), a site's
+   request (#/dapp), the join screens, a screen with a foot of its own (Send and its review, a
+   signing screen, the batch's, a flow's step bar). Elsewhere, two positions while they are
+   compared (Max, Q33):
+     On top (.site-bar--top), under the screen bar and the switcher's row, before the screen's
+     body: on Home before the balance (Max: "people connect on top of websites, and our extension
+     is open next to it"). Ruled above and below, on night with its grain; not sticky: it scrolls
+     away with the screen, so the bar that stays is the screen bar alone. 95 px with its rules.
+     At the foot (.site-bar--foot), the screen's last part, as the screen's foot (28) is on a
+     screen that has one: ruled above, on night with its grain, sticky at the panel's foot while
+     the body scrolls, at the foot of a short screen too (the body fills the panel). 93.5 px.
+   The app chooses one with a setting only its play page sets (site:barPlace, top unless foot).
+   Contrast on night (#141929): the host and a secondary's words and outline --ink-on-dark,
+   15.3:1; "Connected" and the account's line --ink-muted-night, 6.2:1; hovered (--tint-hover)
+   --ink-on-dark 12.5:1, --ink-muted-night 5.1:1; the picture's ring --rule-field, 4.7:1; the
+   network marks, 43; the focus ring --state-violet-text-dark, 12.0:1; the rules --rule-night,
+   1.5:1 (decoration).
+   <section class="site-bar site-bar--top stratum--night stratum--grain" aria-label="Connected site">
+     <p class="site-bar__site"><span class="site-bar__label">Connected</span>
+       <span class="site-bar__host" title="https://app.uniswap.org"><bdi dir="ltr">app.uniswap.org</bdi></span></p>
+     <button class="btn btn--secondary site-bar__disconnect" type="button" aria-label="Disconnect app.uniswap.org">Disconnect</button>
+     <p class="site-bar__account"><span class="addr-pic" aria-hidden="true">…<span class="addr-pic__cue">…</span></span>
+       <span class="site-bar__name"><span class="sr-only">Sees </span>Winterlock Wallet</span>
+       <span class="site-bar__network"><span aria-hidden="true">·</span><span class="sr-only"> on </span>
+         <span class="net-mark net-mark--sepolia" aria-hidden="true" title="Sepolia"></span>Sepolia</span>
+       <span class="sr-only">, signs with hash-based keys</span></p>
+   </section>
+   Another account than the one on screen: <a class="site-bar__account" href="#/safe/11155111/0x…">
+     … <svg class="site-bar__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg>
+     <span class="sr-only">. Switch to it</span></a>
+   At the foot: <section class="site-bar site-bar--foot stratum--night stratum--grain" …>, the
+   screen's last child, after its body.
+   ============================================================================================= */
+
+.site-bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "site off"
+    "account account";
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: var(--space-1) var(--screen-side) 0;
+  background: var(--surface);
+  color: var(--text-main);
+}
+
+.site-bar--top {
+  border-block: var(--rule-w) solid var(--rule);
+}
+
+/* Pinned at the panel's foot while the body scrolls, under the screen bar's layers (its menus). */
+.site-bar--foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: var(--rule-w) solid var(--rule);
+}
+
+.site-bar__site {
+  grid-area: site;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+
+.site-bar__label {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+/* Cut at its start: the box runs right to left, so what overflows is the host's start and the
+   ellipsis stands first; the host, a left-to-right isolate, keeps its own order. Left-aligned
+   where it fits, as the label over it. */
+.site-bar__host {
+  overflow: hidden;
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--heading-color);
+}
+
+.site-bar__disconnect {
+  grid-area: off;
+  padding-inline: var(--space-3);
+}
+
+.site-bar__account {
+  grid-area: account;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--target);
+  margin: 0;
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+/* The name gives way first, cut with "…" as the bar cuts names; the network stays whole. */
+.site-bar__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-bar__network {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+/* Another account than the one on screen: a link to its home, its tint reaching past its words
+   as a list row's does, the words where the plain line's stand. */
+a.site-bar__account {
+  max-width: calc(100% + 2 * var(--space-2));
+  margin-inline: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+a.site-bar__account:is(:hover, .is-hover) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+a.site-bar__account:is(:focus-visible, .is-focus) {
+  outline-offset: calc(-1 * var(--focus-w));
+}
+
+.site-bar__chevron {
+  display: block;
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  color: var(--text-muted);
+}
+
+@container (min-width: 28rem) {
+  .site-bar {
+    padding-inline: var(--screen-side-wide);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  a.site-bar__account {
+    transition: none;
+  }
+}
