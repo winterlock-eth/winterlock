@@ -44,7 +44,54 @@ In Chrome, Edge or Brave: open `chrome://extensions`, turn on Developer mode, cl
 unpacked" and choose `dist-extension/`. Pin Winterlock in the toolbar; its button opens the side
 panel. After a new build, click the extension's reload arrow on `chrome://extensions`.
 
-### A release
+### Preparing a store update
+
+The **Extension store release** workflow builds the standard Sepolia version. Its default
+**prepare** operation uses no store credentials. Optional [store checks and submissions](store/SUBMISSION.md)
+require approval in a separate protected job. Treat the run logs and artifacts as public.
+
+1. Choose a version higher than both dashboards' last submissions. Update
+   `app/extension/manifest.json`, run `npm version <version> --no-git-tag-version` in `app/`
+   and write `app/extension/store/notes/<version>.md`. Review the bundled warning list
+   as described below. Commit the changes and merge to main.
+2. In Actions, select **Extension store release**, choose **Run workflow** on
+   **main**, select **prepare** and enter the exact version, e.g. `0.4.0`. The workflow pins that run's commit,
+   tests the app, builds in a fresh checkout, then builds again from the exact Firefox
+   source ZIP. All three packages must match byte for byte. It tests the extracted store
+   uploads in Chromium and Firefox and runs the full offline regression with the virtual
+   board and phone. Missing, skipped, flaky or failing browser cases block the artifact.
+   Live network tests, store review and testing an update installed by each store are separate.
+3. Download the artifact within 14 days. Extract it, compare the commit in `build.json`
+   and the digests with the run summary, and run `sha256sum --strict -c SHA256SUMS`.
+   Review the notes, permissions, warning list date and listing text before submission.
+
+| Destination | Files in the artifact |
+| --- | --- |
+| Chrome Web Store | `*-store.zip` and instructions in `CHROME.md` |
+| Firefox desktop | `*-firefox.zip`, matching `*-source.zip` and reviewer instructions in `FIREFOX.md` |
+| Manual Chromium testing | `winterlock-extension-<version>.zip`, unpacked in a disposable profile |
+
+Chrome uses staged review. [Firefox](https://addons.mozilla.org/en-US/firefox/addon/winterlock/)
+is public. Approving a Firefox submission can release the update to users after Mozilla review.
+Record the version, commit and submitted hashes.
+The workflow leaves tags, GitHub Releases and the website unchanged.
+
+To rehearse locally from a clean committed checkout, use the Linux tool versions in
+[the Firefox instructions](store/FIREFOX.md) and install Git and unzip. The packaging
+command needs no relayer. For browser tests, use the prerequisites of `scripts/regression.sh`
+and an absolute path to the test relayer bundle. Run from the repository root.
+
+```sh
+candidate=$(mktemp -d)/candidate
+python3 app/scripts/store_release.py "$candidate" --version 0.4.0
+export RELAYER_BUILD=/absolute/path/to/dist/relayer.js
+app/scripts/regression.sh full
+app/scripts/test-store.sh "$candidate"
+```
+
+A local build alone only checks the packaging. The workflow offers the artifact after all tests pass.
+
+### Updating the warning list and building by hand
 
 First bring the bundled warning list up to date (`src/lib/warnlist-bundled.ts`), and commit what
 the script writes:
@@ -80,7 +127,7 @@ git archive --format=zip --prefix="winterlock-$version/" -o "winterlock-extensio
 ```
 
 Rebuild from the extracted archive following `store/FIREFOX.md` and compare all three ZIPs
-byte for byte. Git embeds the revision in the archived build script for the Chromium label. After approval, set each listing URL independently in `extension/release.json`
+byte for byte. Git embeds the revision in the archived build script for the Chromium label. Once a listing is public, set its URL in `extension/release.json`
 at the repository root under `stores.chrome` or `stores.firefox`. Leave pending listings at
 `null`. Run `node --test extension/stores.test.mjs`. The site build publishes listing URLs
 only after validating the production ZIP. Launch previews keep installation instructions.
