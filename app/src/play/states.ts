@@ -289,7 +289,6 @@ export const STATES: State[] = [
     then: () => click('[data-testid="join-ask"]'),
   },
   { id: 'slots', label: 'Your signer and its three slots', route: '/owner', seed: home },
-  { id: 'owner-named', label: 'Your signer’s screen with the team Safe renamed: its list of Safes by name', route: '/owner', seed: namedSafe },
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 waiting', route: '/', seed: home },
   { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
   { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },
