@@ -168,10 +168,10 @@ describe('the 12 words made again on the same setup (#118)', () => {
   it('the setup under way keeps that words were shown, and nothing of them', async () => {
     const { db } = await freshDb()
     await restartPending(db, { adminDevice: 'browser', intent: 'wallet' })
-    const { words } = await wordsShown(db)
-    const kept = await setting(db, 'adminSetup')
-    expect(kept).toEqual({ adminDevice: 'browser', intent: 'wallet', wordsShown: true })
-    for (const w of words.split(' ')) expect(JSON.stringify(kept)).not.toContain(w)
+    await wordsShown(db)
+    // the whole record: a flag, and no word, seed or key (a word such as "ten" is also part of
+    // "intent", so the record is pinned whole rather than searched for the words)
+    expect(await setting(db, 'adminSetup')).toEqual({ adminDevice: 'browser', intent: 'wallet', wordsShown: true })
   })
 
   it('the note lasts as long as the setup: through another choice and the words checked, not into the next setup', async () => {
