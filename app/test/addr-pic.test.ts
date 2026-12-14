@@ -210,8 +210,9 @@ describe('in Chrome’s 320 px side panel (#139, #147)', () => {
   // DM Mono's every character is 600 of its 1000 units; an address in blocks is "0x" and 4
   // characters, then four blocks of 4, a line, the blocks --space-2 apart (components.css, 31)
   const blocks = (size: number) => (6 + 4 * 4) * 0.6 * size + 4 * px('--space-2')
-  // the band edge to edge gives back the body's --space-3 at each side and takes it as its padding
-  const row = (panel: number) => panel - 2 * px('--space-3')
+  // the band edge to edge gives back the screen's side space at each side and takes it as its
+  // padding (--screen-side, 16 px since 14 Dec; stratum--bleed and stratum--panel, components.css, 1)
+  const row = (panel: number) => panel - 2 * px('--screen-side')
 
   it('a named account’s short address stays whole on its line, at the label size', () => {
     expect(rule('.addr-pic-named__addr')).toContain('white-space: nowrap;')
@@ -260,6 +261,10 @@ describe('in Chrome’s 320 px side panel (#139, #147)', () => {
     const beside = px('--picture-lg') + px('--space-3')
     const lead = blocks(px('--text-lead')) + beside
     const body = blocks(px('--text-body')) + beside
+    // the row: the panel less the screen's side space at each side, 288 px at 320, 328 at 360
+    expect(rule('.stratum--panel')).toContain('padding: var(--space-4) var(--screen-side);')
+    expect(rule('.stratum--bleed')).toContain('margin-inline: calc(-1 * var(--screen-side));')
+    expect([row(320), row(360)]).toEqual([288, 328])
     const below = css.match(/@container \(width < ([\d.]+)rem\) \{\s*\.tx-summary--lead \.addr-pic-row \.addr-blocks[^{]*\{\s*font-size: var\(--text-body\);/)
     expect(below).not.toBeNull()
     const at = parseFloat(below![1]) * 16
