@@ -38,6 +38,7 @@ import type { Hex } from './db'
 import { fromEndpoint, rpcReason } from './rpc-errors'
 import { ERC20_ABI, type SafeTx, batchCalls, execCalldata, mostPaid } from './safe'
 import { type Approval, approvalOf } from './approvals'
+import { labelsOf } from './held-tokens'
 import { WETH, symbolOf } from './prices'
 
 /** Safe's storage slots (Safe v1.3.0 to v1.5.0): OwnerManager's threshold, and Safe's nonce. */
@@ -474,14 +475,20 @@ export async function tokenSupply(ctx: Ctx, token: Address): Promise<bigint | un
   }
 }
 
-/** A token's symbol and decimals, each if it answers them (an NFT has no decimals); the symbol as
- * every screen shows it (lib/prices.ts, symbolOf). */
-export async function tokenLabel(ctx: Ctx, token: Address): Promise<TokenInfo> {
-  const [symbol, decimals] = await Promise.all([
-    ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }).catch(() => undefined),
-    ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }).catch(() => undefined),
-  ])
-  return { symbol: symbolOf(ctx.chain.id, token, symbol), decimals: decimals === undefined ? undefined : Number(decimals) }
+/** The symbol and decimals of each of `tokens`, in their order, each if it answers them (an NFT has
+ * no decimals); the symbol as every screen shows it (lib/prices.ts, symbolOf). Read as Home reads
+ * them (lib/held-tokens.ts, labelsOf): a token the chain prices not at all, another from the labels
+ * this browser keeps (`db`; null: none kept), the rest in one call, and kept. */
+export async function tokenLabels(db: IDBDatabase | null, ctx: Ctx, tokens: Address[]): Promise<TokenInfo[]> {
+  const raw = await labelsOf(db, ctx, tokens)
+  return tokens.map((t, i) => ({ symbol: symbolOf(ctx.chain.id, t, raw[i].symbol), decimals: raw[i].decimals }))
+}
+
+/** The labels of `tokens` (tokenLabels), by address in lower case, each once. */
+async function labelsBy(db: IDBDatabase | null, ctx: Ctx, tokens: string[]): Promise<Record<string, TokenInfo>> {
+  const each = [...new Set(tokens.map(lower))]
+  const labels = await tokenLabels(db, ctx, each.map((t) => getAddress(t)))
+  return Object.fromEntries(each.map((t, i) => [t, labels[i]]))
 }
 
 /** What the Safe held of a holding before the run, at the latest block; null if it doesn't answer. */
@@ -509,10 +516,10 @@ export interface Estimate {
   outflows: { key: string; asset: Asset; amount: bigint; refund?: bigint; feeOnly?: true; share: { percent: number; large: boolean } | null }[]
 }
 
-/** The simulation with what the screen needs to show it: the tokens' labels, and each net
- * outflow's share of the Safe's balance before, the gas refund at its most counted in the asset
- * it is paid in (on its own where nothing else of it leaves). */
-export async function estimate(ctx: Ctx, safe: Address, tx: SafeTx): Promise<Estimate> {
+/** The simulation with what the screen needs to show it: the tokens' labels (tokenLabels, those
+ * kept in `db` not read), and each net outflow's share of the Safe's balance before, the gas refund
+ * at its most counted in the asset it is paid in (on its own where nothing else of it leaves). */
+export async function estimate(ctx: Ctx, safe: Address, tx: SafeTx, db: IDBDatabase | null = null): Promise<Estimate> {
   const simulation = await simulate(ctx, safe, tx)
   const host = hostOf(ctx.rpcUrl)
   // the tokens of the allowances its calls set: the box lists those whenever the call doesn't fail
@@ -530,18 +537,14 @@ export async function estimate(ctx: Ctx, safe: Address, tx: SafeTx): Promise<Est
       }),
     )
   if (simulation.kind !== 'ran' || !simulation.success) {
-    const tokens: Record<string, TokenInfo> = {}
-    if (simulation.kind !== 'ran') {
-      await Promise.all([...new Set(allowed)].map(async (t) => (tokens[t] = await tokenLabel(ctx, getAddress(t)))))
-      await allowanceReads(tokens)
-    }
+    const tokens: Record<string, TokenInfo> = simulation.kind !== 'ran' ? await labelsBy(db, ctx, allowed) : {}
+    if (simulation.kind !== 'ran') await allowanceReads(tokens)
     return { simulation, host, tokens, held, outflows: [] }
   }
-  const tokens: Record<string, TokenInfo> = {}
   const refund = refundOf(tx)
   // the refund's token is named too: its warning may stand alone, with no move of it
-  const addrs = [...new Set([...simulation.moves, ...(refund ? [refund] : [])].flatMap((m) => (m.asset.kind === 'eth' ? [] : [lower(m.asset.token)])).concat(allowed))]
-  await Promise.all(addrs.map(async (t) => (tokens[t] = await tokenLabel(ctx, getAddress(t)))))
+  const moved = [...simulation.moves, ...(refund ? [refund] : [])].flatMap((m) => (m.asset.kind === 'eth' ? [] : [m.asset.token]))
+  const tokens = await labelsBy(db, ctx, [...moved, ...allowed])
   await allowanceReads(tokens)
   const outflows = await Promise.all(
     [...netOutflows(simulation.moves, refund)].map(async ([key, { asset, amount, refund, feeOnly }]) => ({

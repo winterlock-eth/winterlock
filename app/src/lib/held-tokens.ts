@@ -10,10 +10,11 @@
 // some of needs its symbol and decimals (labelsOf): a token the chain prices has PRICED's, which pins
 // them, and is never asked; another is asked once per browser, in one call per network for all
 // those not kept yet, and its contract's answers kept as given (tokenLabels): what each screen shows
-// is decided where it is shown (lib/prices.ts, symbolOf). Home lists what
-// sortedHoldings reads, the tokens hidden and those that look like spam under folds of their own
-// (lib/hidden-tokens.ts, #171); Send offers Home's list (knownHoldings), so the two offer the same
-// tokens.
+// is decided where it is shown (lib/prices.ts, symbolOf). A token's page (readLabel), the review's
+// estimate and Activity (lib/balance-changes.ts, tokenLabels) read labels the same way. Home lists
+// what sortedHoldings reads, the tokens hidden and those that look like spam under folds of their
+// own (lib/hidden-tokens.ts, #171); Send offers Home's list (knownHoldings), so the two offer the
+// same tokens.
 //
 // Kept in the settings store:
 //   seenTokens:<chain>:<safe in lower case>   the tokens' addresses, the last seen first
@@ -24,10 +25,9 @@ import { type Address, decodeFunctionResult, encodeFunctionData, getAddress, isA
 import type { Ctx } from './chain'
 import { MULTICALL3 } from './chains'
 import { putSetting, setting } from './db'
-import { WETH } from './balance-changes'
 import { type Registry, registry, registryTokens } from './erc7730'
 import { type Original, type Place, type TokenChoice, originals, sortHeld, tokenChoice } from './hidden-tokens'
-import { pricedTokens, symbolOf } from './prices'
+import { WETH, pricedTokens, symbolOf } from './prices'
 import { ERC20_ABI } from './safe'
 
 /** How many tokens a Safe keeps: the last seen. */
@@ -91,11 +91,11 @@ async function readOne(ctx: Ctx, token: Address): Promise<RawLabel> {
   return { ...(typeof symbol === 'string' ? { symbol } : {}), ...(decimals !== undefined ? { decimals: Number(decimals) } : {}) }
 }
 
-/** A token's symbol and decimals, each if it answers them, the symbol as every screen shows it
- * (lib/balance-changes.ts, tokenLabel: the same two reads), and `own`, the symbol its contract gave
- * where it isn't shown, not being plain text (shownLabel). */
-export async function readLabel(ctx: Ctx, token: Address): Promise<{ symbol?: string; decimals?: number; own?: string }> {
-  return shownLabel(ctx.chain.id, token, await readOne(ctx, token))
+/** A token's symbol and decimals, each if it answers them, the symbol as every screen shows it, and
+ * `own`, the symbol its contract gave where it isn't shown, not being plain text (shownLabel): as
+ * Home has it, the label kept in `db` where there is one, else read and kept (labelsOf). */
+export async function readLabel(ctx: Ctx, token: Address, db: IDBDatabase | null = null): Promise<{ symbol?: string; decimals?: number; own?: string }> {
+  return shownLabel(ctx.chain.id, token, (await labelsOf(db, ctx, [token]))[0])
 }
 
 /** The symbol and decimals of each of `tokens`, read from their contracts, in their order: in one

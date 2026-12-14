@@ -2,13 +2,14 @@
 // token's price over the range Home keeps, and where the token lives, its network and its
 // contract. A token row on Home opens it. The prices are Home's (lib/prices.ts, quotesFor), kept
 // for minutes, so opening the page asks the price service nothing new while they are; the token's
-// amount is one read at the chain's RPC, and an unpriced token's symbol and decimals two more. Send
-// is off where Home's is, with Home's reason (lib/send-state.ts, #192): Home's decision, kept for
-// the session, at once, then the Safe's as the page reads it once. At its foot, a token's (not
-// ETH's) quiet action, "Hide this token", or "Show this token" where Home lists it under a fold
-// (#171, lib/hidden-tokens.ts): read from this browser's settings and what the page reads anyway,
-// its symbol matched against the same originals as Home's (lib/held-tokens.ts, knownOn: the
-// relayer's USDC and the registry's tickers among them).
+// amount is one read at the chain's RPC, and an unpriced token's symbol and decimals one more
+// where this browser doesn't keep them yet, kept then, as Home keeps them (lib/held-tokens.ts,
+// readLabel). Send is off where Home's is, with Home's reason (lib/send-state.ts, #192): Home's
+// decision, kept for the session, at once, then the Safe's as the page reads it once. At its foot,
+// a token's (not ETH's) quiet action, "Hide this token", or "Show this token" where Home lists it
+// under a fold (#171, lib/hidden-tokens.ts): read from this browser's settings and what the page
+// reads anyway, its symbol matched against the same originals as Home's (lib/held-tokens.ts,
+// knownOn: the relayer's USDC and the registry's tickers among them).
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress } from 'viem'
@@ -104,7 +105,7 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
     ;(async () => {
       try {
         const ctx = await ctxFor(app.env.db, props.chain)
-        const read: Promise<{ symbol?: string; decimals?: number; own?: string }> = label ? Promise.resolve(label) : readLabel(ctx, token!)
+        const read: Promise<{ symbol?: string; decimals?: number; own?: string }> = label ? Promise.resolve(label) : readLabel(ctx, token!, app.env.db)
         const [b, l] = await Promise.all([
           token === null ? ctx.client.getBalance({ address: props.safe }) : ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [props.safe] }),
           read,

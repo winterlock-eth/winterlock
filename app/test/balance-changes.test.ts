@@ -17,6 +17,7 @@ import {
   encodeErrorResult,
   encodeFunctionResult,
   getAddress,
+  multicall3Abi,
   pad,
   parseAbi,
   toEventSelector,
@@ -53,8 +54,11 @@ import {
   withoutEstimate,
 } from '../src/lib/balance-changes'
 import type { Ctx } from '../src/lib/chain'
-import { chainById } from '../src/lib/chains'
+import { MULTICALL3, chainById } from '../src/lib/chains'
+import { keptLabels } from '../src/lib/held-tokens'
 import { ERC20_ABI, SAFE_ABI, batchTx, safeTx } from '../src/lib/safe'
+import { ChainStandIn, revert } from './chain-stand-in'
+import { freshDb } from './helpers'
 
 const SAFE = getAddress('0x68521c87Cb9B4F5F59316568a0A8b6B14fF46c0B')
 const OWNER = getAddress('0x84B09d93781EB6400d705278be0eaD9b0B937BB3')
@@ -694,6 +698,66 @@ describe('simulate, against a stand-in RPC', () => {
     ])
     // the token is named though the run doesn't move it
     expect(e.tokens[TOKEN.toLowerCase()]).toEqual({ symbol: 'USDC', decimals: 6 })
+  })
+})
+
+describe('the tokens’ labels, read as Home reads them (#195)', () => {
+  const SYMBOL = encodeFunctionData({ abi: ERC20_ABI, functionName: 'symbol' })
+  const DECIMALS = encodeFunctionData({ abi: ERC20_ABI, functionName: 'decimals' })
+  /** The reads of labels: a token's symbol() or decimals() on its own, or Multicall3's aggregate3 of them. */
+  const labelReads = (chain: ChainStandIn) =>
+    chain.asked
+      .filter((a) => a.method === 'eth_call')
+      .flatMap((a) => {
+        const data = a.params[0].data ?? a.params[0].input
+        if (data === SYMBOL || data === DECIMALS) return [getAddress(a.params[0].to)]
+        if (getAddress(a.params[0].to) !== MULTICALL3) return []
+        const d = decodeFunctionData({ abi: multicall3Abi, data })
+        return d.functionName === 'aggregate3' && d.args[0].some((c) => c.callData === SYMBOL) ? ['aggregate3'] : []
+      })
+  const THREE = [getAddress('0x00000000000000000000000000000000000a0001'), getAddress('0x00000000000000000000000000000000000a0002'), getAddress('0x00000000000000000000000000000000000a0003')]
+  /** A chain where SAFE (2 of 2, nonce 6) holds each of THREE and a run moves them: two out, one in. */
+  function three() {
+    const chain = new ChainStandIn()
+    chain.addSafe({ address: SAFE, owners: [OWNER, OTHER_OWNER], threshold: 2, nonce: 6 })
+    THREE.forEach((t, i) =>
+      chain.setContract(t, (data) => {
+        const d = decodeFunctionData({ abi: ERC20_ABI, data })
+        const result = ({ balanceOf: 1_000n, symbol: `T${i}`, decimals: 6 } as Record<string, unknown>)[d.functionName]
+        if (result === undefined) throw revert()
+        return encodeFunctionResult({ abi: ERC20_ABI, functionName: d.functionName, result } as never)
+      }),
+    )
+    chain.intercept((m) => (m === 'eth_simulateV1' ? ok([erc20(THREE[0], SAFE, BOB, 400n), erc20(THREE[1], SAFE, BOB, 600n), erc20(THREE[2], BOB, SAFE, 5n)]) : undefined))
+    return chain
+  }
+  const tx = safeTx({ to: BOB, nonce: 6n })
+  const want = Object.fromEntries(THREE.map((t, i) => [t.toLowerCase(), { symbol: `T${i}`, decimals: 6 }]))
+
+  it('the review’s estimate: the three tokens a run moves in one read, kept; none once kept; one by one, 2 a token, as before', async () => {
+    // one by one, as every estimate read them before: a token's symbol and decimals, each a read
+    const apart = three()
+    const before = await estimate({ ...apart.ctx(), chain: { ...apart.ctx().chain, multicall3: undefined } }, SAFE, tx)
+    expect(before.tokens).toEqual(want)
+    expect(labelReads(apart)).toHaveLength(6)
+    const chain = three()
+    const { db } = await freshDb()
+    const first = await estimate(chain.ctx(), SAFE, tx, db)
+    expect(first.tokens).toEqual(want)
+    expect(first.outflows.map((o) => [o.key, o.amount, o.share])).toEqual([
+      [`erc20:${THREE[0].toLowerCase()}`, 400n, { percent: 40, large: false }],
+      [`erc20:${THREE[1].toLowerCase()}`, 600n, { percent: 60, large: true }],
+    ])
+    expect(labelReads(chain)).toEqual(['aggregate3'])
+    expect([...(await keptLabels(db, chain.id)).keys()]).toEqual(THREE.map((t) => t.toLowerCase()))
+    // the same transaction again, or another that moves them: none
+    chain.asked.length = 0
+    expect((await estimate(chain.ctx(), SAFE, tx, db)).tokens).toEqual(want)
+    expect(labelReads(chain)).toEqual([])
+    // without this browser's labels: one read each time
+    chain.asked.length = 0
+    expect((await estimate(chain.ctx(), SAFE, tx)).tokens).toEqual(want)
+    expect(labelReads(chain)).toEqual(['aggregate3'])
   })
 })
 

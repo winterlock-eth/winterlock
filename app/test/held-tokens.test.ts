@@ -30,7 +30,7 @@ import {
 } from '../src/lib/held-tokens'
 import type { Registry } from '../src/lib/erc7730'
 import { PRICED, symbolOf } from '../src/lib/prices'
-import { tokenLabel } from '../src/lib/balance-changes'
+import { tokenLabels } from '../src/lib/balance-changes'
 import { tokenInfo } from '../src/lib/flows'
 import { ERC20_ABI } from '../src/lib/safe'
 import { FROST, USDC, USDT, WALLET, WETH as PLAY_WETH, standIns } from '../src/play/world'
@@ -210,9 +210,11 @@ describe('one symbol for a token on every screen (#154)', () => {
     expect(await tokenInfo(ctx, ON_42161.USDT)).toEqual({ symbol: 'USDT', decimals: 6 })
     // a token the chain doesn't price keeps its own symbol there, as the review shows it (#137)
     expect(await tokenInfo(ctx, ODD)).toEqual({ symbol: 'USD₮0', decimals: 6 })
-    // the review's balance changes and Activity, read from the chain (tokenLabel)
-    expect(await tokenLabel(ctx, ON_42161.USDT)).toEqual({ symbol: 'USDT', decimals: 6 })
-    expect(await tokenLabel(ctx, ODD)).toEqual({ symbol: undefined, decimals: 6 })
+    // the review's balance changes and Activity, read from the chain (tokenLabels)
+    expect(await tokenLabels(null, ctx, [ON_42161.USDT, ODD])).toEqual([
+      { symbol: 'USDT', decimals: 6 },
+      { symbol: undefined, decimals: 6 },
+    ])
   })
 
   it('a priced token keeps its contract’s own symbol where that is plain text; elsewhere the address is no priced token', () => {
@@ -401,6 +403,10 @@ describe('a token’s label read once per browser (#195)', () => {
       .flatMap((d) => (d.functionName === 'aggregate3' ? [d.args[0].filter((c) => c.callData === SYMBOL).map((c) => getAddress(c.target))] : []))
       .filter((l) => l.length)
   const without = (ctx: Ctx): Ctx => ({ ...ctx, chain: { ...ctx.chain, multicall3: undefined } })
+  /** The labels' reads as they were without the cache: each token's symbol(), then its decimals(). */
+  const twoEach = async (ctx: Ctx, tokens: Address[]) => {
+    for (const address of tokens) for (const functionName of ['symbol', 'decimals'] as const) await ctx.client.readContract({ address, abi: ERC20_ABI, functionName }).catch(() => {})
+  }
 
   it('a first refresh reads the labels of the tokens held in one call and keeps them; the next reads none; a token newly held, only its own', async () => {
     const chain = fiveTokens()
@@ -554,7 +560,7 @@ describe('a token’s label read once per browser (#195)', () => {
     chain.asked.length = 0
     await ctx.client.readContract({ address: RELAYER_USDC, abi: ERC20_ABI, functionName: 'balanceOf', args: [SAFE] })
     await balancesOf(ctx, SAFE, FIVE)
-    for (const h of HELD) await readLabel(ctx, h.token)
+    await twoEach(ctx, HELD.map((h) => h.token))
     expect(reads(chain)).toHaveLength(8)
     // a first visit: the balances, the USDC's with them, then the 3 labels in one call
     chain.asked.length = 0
@@ -590,5 +596,77 @@ describe('a token’s label read once per browser (#195)', () => {
     ])
     expect(s.usdc).toBe(0n)
     expect(reads(chain)).toEqual([`eth_call ${MULTICALL3}`])
+  })
+
+  it('a token’s page reads its label as Home does: the one kept, else one call, kept then; 2 reads before', async () => {
+    const chain = fiveTokens()
+    const db = await browser(chain)
+    const ctx = chain.ctx()
+    await twoEach(ctx, [FIVE[0]])
+    expect(reads(chain)).toHaveLength(2)
+    chain.asked.length = 0
+    expect(await readLabel(ctx, FIVE[0], db)).toEqual({ symbol: 'ONE', decimals: 18 })
+    expect(reads(chain)).toEqual([`eth_call ${MULTICALL3}`])
+    expect(labelled(chain)).toEqual([[FIVE[0]]])
+    chain.asked.length = 0
+    expect(await readLabel(ctx, FIVE[0], db)).toEqual({ symbol: 'ONE', decimals: 18 })
+    expect(reads(chain)).toEqual([])
+    // one Home has read: none
+    await sortedHoldings(db, ctx, SAFE)
+    chain.asked.length = 0
+    expect(await readLabel(ctx, FIVE[4], db)).toEqual({ symbol: 'FIVE', decimals: 8 })
+    expect(reads(chain)).toEqual([])
+    // a symbol that isn't plain text: kept as its contract gave it, not shown, as before
+    const EVIL = token(31)
+    chain.setContract(EVIL, erc20(1n, '‮evil', 18))
+    expect(await readLabel(ctx, EVIL, db)).toEqual({ symbol: undefined, decimals: 18, own: '‮evil' })
+    chain.asked.length = 0
+    expect(await readLabel(ctx, EVIL, db)).toEqual({ symbol: undefined, decimals: 18, own: '‮evil' })
+    expect(reads(chain)).toEqual([])
+  })
+
+  it('the review’s estimate and Activity read the labels of the tokens they name as Home does: in one call, kept, none once kept; 2 a token before', async () => {
+    const ON_42161 = Object.fromEntries(PRICED[42161].flatMap((t) => (t.token ? [[t.symbol, t.token]] : []))) as Record<'USDT', Address>
+    const EVIL = token(31)
+    const NFT = token(32)
+    const chain = fiveTokens({ chainId: 42161 })
+    chain.setContract(ON_42161.USDT, erc20(25_000000n, 'USD₮0', 6))
+    chain.setContract(EVIL, erc20(1n, '‮evil', 18))
+    // a collection: a symbol, no decimals
+    chain.setContract(NFT, (data) => {
+      if (decodeFunctionData({ abi: ERC20_ABI, data }).functionName === 'decimals') throw revert()
+      return erc20(1n, 'NFT', 0)(data, undefined, chain)
+    })
+    const { db } = await freshDb()
+    const ctx = chain.ctx()
+    const named = [FIVE[0], FIVE[2], ON_42161.USDT, EVIL, NFT]
+    const want = [
+      { symbol: 'ONE', decimals: 18 },
+      { symbol: 'THREE', decimals: 6 },
+      // symbolOf's rule as before: a priced token as PRICED names it, its contract not asked; a
+      // symbol that isn't plain text not shown; a collection's without decimals
+      { symbol: 'USDT', decimals: 6 },
+      { symbol: undefined, decimals: 18 },
+      { symbol: 'NFT', decimals: undefined },
+    ]
+    // before: a token's symbol and decimals, each a read
+    await twoEach(ctx, named)
+    expect(reads(chain)).toHaveLength(10)
+    chain.asked.length = 0
+    expect(await tokenLabels(db, ctx, named)).toEqual(want)
+    expect(reads(chain)).toEqual([`eth_call ${MULTICALL3}`])
+    expect(labelled(chain)).toEqual([[FIVE[0], FIVE[2], EVIL, NFT]])
+    // read again: only the collection, which isn't kept (no decimals)
+    chain.asked.length = 0
+    expect(await tokenLabels(db, ctx, named)).toEqual(want)
+    expect(labelled(chain)).toEqual([[NFT]])
+    chain.asked.length = 0
+    expect(await tokenLabels(db, ctx, named.slice(0, 4))).toEqual(want.slice(0, 4))
+    expect(reads(chain)).toEqual([])
+    // Home's list takes the same kept labels
+    await noteTokens(db, 42161, SAFE, [FIVE[0], FIVE[2], EVIL])
+    chain.asked.length = 0
+    await sortedHoldings(db, ctx, SAFE)
+    expect(labelled(chain)).toEqual([])
   })
 })

@@ -13,12 +13,13 @@
 // poisoning sends them; a row that doesn't parse, or isn't this Safe's, is left out.
 //
 // A token the service gives no symbol or decimals for is asked for them at the chain's RPC, as Home
-// asks (balance-changes.ts, tokenLabel), once a session for each token, however many rows name it.
+// asks (balance-changes.ts, tokenLabels: the labels this browser keeps, the rest in one call), once
+// a session for each token, however many rows name it.
 // The name over the other party (partyName) is the member's own: one of their accounts, their
 // address book, or the address's ENS name, read and checked in lib/ens.ts.
 
 import { type Address, getAddress, isAddress, isAddressEqual, isHex, size } from 'viem'
-import { tokenLabel } from './balance-changes'
+import { tokenLabels } from './balance-changes'
 import { type Ctx, ctxFor } from './chain'
 import { type ChainConfig, chainById } from './chains'
 import type { Hex } from './db'
@@ -166,26 +167,31 @@ const detailsOf = (chain: number, token: Address, info: any): Details | null => 
 
 const asked = new Map<string, Promise<Details | null>>()
 
-/** A token's details read from the chain (tokenLabel, which keeps a symbol only if it is plain
- * text), once a session for each token: a token that doesn't answer is asked again next time. */
-function tokenDetails(ctx: Ctx, token: Address): Promise<Details | null> {
-  const key = `${ctx.chain.id} ${ctx.rpcUrl} ${token.toLowerCase()}`
-  let p = asked.get(key)
-  if (!p) {
-    p = tokenLabel(ctx, token).then(
-      (t) => {
-        const d = details(ctx.chain.id, token, t.decimals, t.symbol)
-        if (!d) asked.delete(key)
-        return d
-      },
-      () => {
-        asked.delete(key)
-        return null
-      },
+/** The details of `tokens` read from the chain (tokenLabels, which keeps a symbol only if it is
+ * plain text; those not asked yet in one call), once a session for each token: a token that doesn't
+ * answer is asked again next time. */
+function tokenDetails(db: IDBDatabase, ctx: Ctx, tokens: Address[]): Promise<(Details | null)[]> {
+  const keyOf = (token: Address) => `${ctx.chain.id} ${ctx.rpcUrl} ${token.toLowerCase()}`
+  const fresh = tokens.filter((t) => !asked.has(keyOf(t)))
+  const read = fresh.length ? tokenLabels(db, ctx, fresh) : null
+  fresh.forEach((token, i) => {
+    const key = keyOf(token)
+    asked.set(
+      key,
+      read!.then(
+        (labels) => {
+          const d = details(ctx.chain.id, token, labels[i].decimals, labels[i].symbol)
+          if (!d) asked.delete(key)
+          return d
+        },
+        () => {
+          asked.delete(key)
+          return null
+        },
+      ),
     )
-    asked.set(key, p)
-  }
-  return p
+  })
+  return Promise.all(tokens.map((t) => asked.get(keyOf(t))!))
 }
 
 /** Forgets the tokens' details read (for tests). */
@@ -198,7 +204,7 @@ export function forgetTokenDetails() {
 async function chainDetails(db: IDBDatabase, chainId: number, tokens: Address[]): Promise<Map<string, Details | null>> {
   const each = [...new Set(tokens.map((t) => t.toLowerCase()))]
   const ctx = await ctxFor(db, chainId).catch(() => null)
-  const got = await Promise.all(each.map((t) => (ctx ? tokenDetails(ctx, getAddress(t)) : null)))
+  const got = ctx ? await tokenDetails(db, ctx, each.map((t) => getAddress(t))) : each.map(() => null)
   return new Map(each.map((t, i) => [t, got[i]]))
 }
 

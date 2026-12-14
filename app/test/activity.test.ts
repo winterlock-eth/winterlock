@@ -7,11 +7,11 @@
 // piece of them is too wide to stand beside them (#182).
 
 import { readFileSync } from 'node:fs'
-import { type Address, type Hex, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, keccak256, parseAbi, parseEther, parseUnits, toBytes, toHex } from 'viem'
+import { type Address, type Hex, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, keccak256, multicall3Abi, parseAbi, parseEther, parseUnits, toBytes, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type ActivityEntry, byDay, dayOf, forgetTokenDetails, partyEnsNames, partyName, readActivity } from '../src/lib/activity'
 import type { Ctx } from '../src/lib/chain'
-import { chainById } from '../src/lib/chains'
+import { MULTICALL3, chainById } from '../src/lib/chains'
 import { putSetting } from '../src/lib/db'
 import { ENS_RESOLVER, forgetNames } from '../src/lib/ens'
 import { ownerChangeData } from '../src/lib/owner-calls'
@@ -232,7 +232,7 @@ describe('activity', () => {
     ])
   })
 
-  it('reads a token’s symbol and decimals from the chain where the service gives none, once a session for each token', async () => {
+  it('reads a token’s symbol and decimals from the chain where the service gives none, once a session for each token, all in one call and kept as Home keeps them', async () => {
     forgetTokenDetails()
     const { db } = await freshDb()
     const s = new QueueStandIn({ kind: 'service', base: chainById(CHAIN).service! })
@@ -255,7 +255,17 @@ describe('activity', () => {
     s.moves(label('safe tx 1'), { from: DAPP, to: SAFE, value: parseEther('50'), token: FROST })
     s.receive(SAFE, { from: CAROL, value: 9n, token: ODD, hash: label('odd in'), at: at(5) })
     s.receive(SAFE, { from: CAROL, value: 9n, token: NOT, hash: label('not a token in'), at: at(6) })
-    const tokenReads = () => chain.asked.filter((a) => a.method === 'eth_call').map((a) => getAddress(a.params[0].to))
+    const SYMBOL = encodeFunctionData({ abi: READS, functionName: 'symbol' })
+    /** Each read at the chain: the tokens whose labels it asked, in one call (Multicall3's aggregate3) or on their own. */
+    const tokenReads = () =>
+      chain.asked
+        .filter((a) => a.method === 'eth_call')
+        .map((a) => {
+          const to = getAddress(a.params[0].to)
+          if (to !== MULTICALL3) return [to]
+          const d = decodeFunctionData({ abi: multicall3Abi, data: a.params[0].data ?? a.params[0].input })
+          return d.functionName === 'aggregate3' ? d.args[0].flatMap((c) => (c.callData === SYMBOL ? [getAddress(c.target)] : [])).sort() : []
+        })
     const p = await readActivity(db, CHAIN, SAFE)
     if (p.status !== 'ok') throw new Error(p.status)
     expect(p.entries.map((e) => [...shape(e), moves(e)])).toEqual([
@@ -267,11 +277,19 @@ describe('activity', () => {
       ['received', null, CAROL, `${parseEther('1500')} FROST`, true, undefined],
     ])
     expect(p.entries[3].amount).toEqual({ value: parseEther('100'), decimals: 18, symbol: 'FROST', token: FROST })
-    // each token asked for its symbol and its decimals once, however many rows name it
-    expect(tokenReads().sort()).toEqual([FROST, FROST, NOT, NOT, ODD, ODD].sort())
+    // each token asked for its symbol and its decimals once, however many rows name it, the three
+    // in one read (two reads a token before)
+    const three = [FROST, NOT, ODD].sort()
+    expect(tokenReads()).toEqual([three])
     // read again: the tokens that answered aren't asked again; the one that didn't is
     await readActivity(db, CHAIN, SAFE)
-    expect(tokenReads().sort()).toEqual([FROST, FROST, NOT, NOT, NOT, NOT, ODD, ODD].sort())
+    expect(tokenReads()).toEqual([three, [NOT]])
+    // another session: the labels this browser keeps, as Home's (lib/held-tokens.ts); the one
+    // without decimals isn't kept, and is asked again
+    forgetTokenDetails()
+    const again = await readActivity(db, CHAIN, SAFE)
+    expect(tokenReads()).toEqual([three, [NOT], [NOT]])
+    expect(again.status === 'ok' && again.entries.map((e) => [...shape(e), moves(e)])).toEqual(p.entries.map((e) => [...shape(e), moves(e)]))
   })
 
   it('names Arbitrum One’s USDT “USDT” where the service says “USD₮0”, as Home does; another token with that symbol stays “tokens” (#154)', async () => {
