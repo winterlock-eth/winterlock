@@ -221,32 +221,46 @@ describe('the intro’s picture (V-43)', () => {
     expect(ruleIn(css, '.intro-pic--safe')).toContain('min-height: calc(8em * var(--leading-tight));')
   })
 
-  it('stands the wallet’s picture at the body’s top, the Safe’s in the middle, the lines 28 px under either, and fits 360 × 600', () => {
+  it('stands the wallet’s picture 28 px under the bar, the Safe’s in the middle, the lines 28 px under either, and fits 360 × 600', () => {
     const styles = read('../src/styles.css')
     // the foot at the panel's foot; only the Safe's picture takes room above it
     expect(styles).toMatch(/\n\.body > \.intro-pic--safe:first-child,\n\.intro__lines \+ \.screen-foot \{\n {2}margin-top: auto;\n\}/)
     expect(styles).not.toMatch(/\.intro-pic(--wallet)?:first-child/)
     // one gap for both intros, a step up from the wallet's 24 px and the Safe's 20 (the body's)
     expect(ruleIn(styles, '.body:has(> .intro-pic)')).toContain('gap: var(--space-7);')
-    expect(styles).not.toContain('.body:has(> .intro-pic--wallet)')
     expect(px('--space-7')).toBe(28)
     expect(px('--space-7')).toBeGreaterThan(px('--space-6'))
     expect(ruleIn(styles, '.body')).toContain('gap: var(--space-5);')
+    // air over the wallet's picture: the body's top as far as the lines stand under the picture,
+    // where it was the body's 16 px; its own rule sets that alone
+    const wallet = ruleIn(styles, '.body:has(> .intro-pic--wallet)')
+    expect(wallet).toContain('padding-top: var(--space-7);')
+    expect(wallet).not.toMatch(/gap|padding:|padding-inline|margin/)
+    expect(ruleIn(styles, '.body')).toContain('padding: var(--space-4) var(--screen-side);')
+    expect(px('--space-7')).toBeGreaterThan(px('--space-4'))
     // top to bottom: the bar, the body's top, the picture, the gap, the lines 8 px apart, the gap,
     // the foot with Next
     const bar = px('--screen-bar-h') + px('--rule-w')
     const lines = (n: number) => n * px('--text-body') * unitless('--leading-body') + px('--space-2')
     const foot = px('--rule-w') + 2 * px('--space-3') + px('--action-disc')
-    const height = (picture: number, n: number) => bar + px('--space-4') + picture + px('--space-7') + lines(n) + px('--space-7') + foot
+    const height = (top: number, picture: number, n: number) => bar + top + picture + px('--space-7') + lines(n) + px('--space-7') + foot
     // the wallet's four lines (478 and 380 px of Atkinson Hyperlegible Next at 16 px, in 328 px at
-    // 360 and 288 in Chrome's 320 px side panel): 559 px with the 24 px gap
-    expect(height(pictureHeight(), 4)).toBeCloseTo(566.84, 1)
+    // 360 and 288 in Chrome's 320 px side panel): 567 px with the picture 16 px under the bar, 559
+    // with the 24 px gap
+    expect(height(px('--space-7'), pictureHeight(), 4)).toBeCloseTo(578.84, 1)
+    expect(height(px('--space-4'), pictureHeight(), 4)).toBeCloseTo(566.84, 1)
     // the Safe's 8 rows of 16.8 px and three lines (486 and 308 px) at 360, four at 320: 408 px with
     // the 20 px gap
     const safe = 8 * px('--text-mono') * unitless('--leading-tight')
-    expect(height(safe, 3)).toBeCloseTo(424.28, 1)
-    expect(height(safe, 4)).toBeCloseTo(449.24, 1)
-    for (const h of [height(pictureHeight(), 4), height(safe, 3), height(safe, 4)]) expect(h).toBeLessThanOrEqual(600)
+    expect(height(px('--space-4'), safe, 3)).toBeCloseTo(424.28, 1)
+    expect(height(px('--space-4'), safe, 4)).toBeCloseTo(449.24, 1)
+    for (const h of [height(px('--space-7'), pictureHeight(), 4), height(px('--space-4'), safe, 3), height(px('--space-4'), safe, 4)]) expect(h).toBeLessThanOrEqual(600)
+    // the Safe's picture, centred in the room left at 360 × 600, already stands far more than 28 px
+    // under the bar: the body's 16 and half the room (its foot takes the other half)
+    const safeTop = (n: number) => px('--space-4') + (600 - height(px('--space-4'), safe, n)) / 2
+    expect(safeTop(3)).toBeCloseTo(103.86, 1)
+    expect(safeTop(4)).toBeCloseTo(91.38, 1)
+    expect(safeTop(4)).toBeGreaterThan(px('--space-7'))
   })
 
   it('sets the intro’s words 16 px from the panel’s edges, a step of 4 and 8 px, as every screen’s, with no rule of its own', () => {
