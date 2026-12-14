@@ -59,9 +59,7 @@ export interface QueueRead {
 /** The profile's accounts as the background watches them: the Safes in the switcher, not those
  * hidden from it, on the networks this build has on (as lib/admin-join.ts's joinedSafes). */
 export async function watchList(db: IDBDatabase): Promise<WatchList> {
-  // the signer's address is stored in the clear: read it as it is, locked or not
-  const device = await get<{ kind?: string; owner?: string }>(db, 'device', 'this')
-  const owner = device?.kind === 'admin' && device.owner ? device.owner.toLowerCase() : null
+  const owner = await ownerOf(db)
   const joined = owner ? ((await setting<JoinedSafe[] | null>(db, 'adminSafes')) ?? []).filter((s) => chainEnabled(s.chain) && !s.hidden) : []
   const queues = new Map<number, string[]>()
   for (const chain of new Set(joined.map((s) => s.chain))) {
@@ -84,6 +82,13 @@ export async function watchList(db: IDBDatabase): Promise<WatchList> {
   }
 }
 
+/** This browser's signer in the profile, in lower case, or null; its address is stored in the
+ * clear: read as it is, locked or not. */
+async function ownerOf(db: IDBDatabase): Promise<string | null> {
+  const device = await get<{ kind?: string; owner?: string }>(db, 'device', 'this')
+  return device?.kind === 'admin' && device.owner ? device.owner.toLowerCase() : null
+}
+
 /** The watch lists, one after another: each reads the profile when its turn comes, so the last
  * list the background gets is the profile as it is now. */
 let turns: Promise<unknown> = Promise.resolve()
@@ -97,8 +102,11 @@ export function syncWatch(db: IDBDatabase, read?: QueueRead): Promise<void> {
   const run = turns.then(async () => {
     if (!ext()?.runtime?.sendMessage) return
     const list = await watchList(db)
-    // the profile's keys deleted since this was asked for: it may be a list of what went
-    if (forgets.get(db.name) !== was) return
+    // the profile's keys deleted since this was asked for, here or in another window (whose count
+    // this one doesn't see), while the list waited on the relayer's terms: it may be a list of what
+    // went. The signer is read again right before the list goes: a deletion in another window is
+    // either seen here, or made after this read, and then its word to the background follows the list.
+    if ((await ownerOf(db)) !== list.owner || forgets.get(db.name) !== was) return
     const hidden = read && list.safes.find((s) => s.chain === read.chain && s.safe.toLowerCase() === read.safe.toLowerCase())?.hidden
     tell(db.name, { watch: list, ...(read && { read: { ...read, hidden } }) })
   })

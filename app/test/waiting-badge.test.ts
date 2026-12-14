@@ -10,11 +10,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { updateSafe } from '../src/lib/admin-join'
 import { CHAINS } from '../src/lib/chains'
-import { putSetting, writeStrict } from '../src/lib/db'
+import { openDb, putSetting, writeStrict } from '../src/lib/db'
 import { queue } from '../src/lib/flows'
 import { hideEntry } from '../src/lib/queue-hidden'
 import type { ServiceTx } from '../src/lib/service'
 import { SAFE_SERVICE_ID, SERVICES, setServiceOn } from '../src/lib/services'
+import { deleteEverything } from '../src/lib/vault'
 import { WAITING_EVERY, askNotifications, forgetWatch, noteRead, notifyOn, setNotify, syncWatch, watchList } from '../src/lib/waiting-badge'
 import { ChainStandIn, stubNetwork } from './chain-stand-in'
 import { backgroundKept as kept, directCore, freshDb } from './helpers'
@@ -452,9 +453,12 @@ describe('the panel’s side (lib/waiting-badge.ts)', () => {
     vi.unstubAllGlobals()
   })
 
+  /** Each profile's IndexedDB, for a second window's connection to it. */
+  const factories = new WeakMap<IDBDatabase, IDBFactory>()
   /** A profile with this browser's signer and three Safes, one hidden from the switcher. */
   async function profile() {
-    const { db } = await freshDb()
+    const { db, factory } = await freshDb()
+    factories.set(db, factory)
     await writeStrict(db, 'device', [{ id: 'this', kind: 'admin', owner: ME }])
     await putSetting(db, 'adminSafes', [
       { chain: CHAIN, safe: SAFE_A, at: 1, name: 'Treasury' },
@@ -546,12 +550,16 @@ describe('the panel’s side (lib/waiting-badge.ts)', () => {
     const gate = new Promise<void>((ok) => (release = ok))
     const real = globalThis.fetch
     const held: string[] = []
+    const heldTerms: string[] = []
     let terms: Promise<void> | null = null
     vi.stubGlobal('fetch', async (u: string, init?: RequestInit) => {
       if (String(u).includes('/multisig-transactions/')) {
         held.push(String(u))
         await gate
-      } else if (String(u).startsWith('https://relayer.test') && terms) await terms
+      } else if (String(u).startsWith('https://relayer.test') && terms) {
+        heldTerms.push(String(u))
+        await terms
+      }
       return real(u, init)
     })
     const holdTerms = () => {
@@ -562,7 +570,7 @@ describe('the panel’s side (lib/waiting-badge.ts)', () => {
         go()
       }
     }
-    return { db, f, service, W, SEEN, held, release, holdTerms }
+    return { db, f, service, W, SEEN, held, heldTerms, release, holdTerms }
   }
   /** Whether `p` settles within a moment, while a check still waits on a queue. */
   const soon = (p: Promise<unknown>) => Promise.race([p.then(() => 'settled'), new Promise((r) => setTimeout(() => r('waits'), 300))])
@@ -602,6 +610,35 @@ describe('the panel’s side (lib/waiting-badge.ts)', () => {
     expect(f.notes).toEqual([])
     // the alarm cleared once the line reaches the forget, after the check
     await vi.waitFor(() => expect([f.badge.text, f.alarms.size]).toEqual(['', 0]))
+  })
+
+  it('“Delete everything” in one window while another reads its watch list, the relayer’s terms slow to come: the list read before it isn’t sent after it, and the background reads nothing for the profile', async () => {
+    const { db, f, W, SEEN, heldTerms, holdTerms } = await watchedProfile()
+    // a second window: the panel's modules of its own, and its own connection to the profile
+    vi.resetModules()
+    const other = await import('../src/lib/waiting-badge')
+    const db2 = await openDb(factories.get(db)!)
+    // there, a watch list waits on the relayer's terms (lib/queues.ts, queuesFor)
+    const releaseTerms = holdTerms()
+    const late = other.syncWatch(db2)
+    for (let i = 0; !heldTerms.length && i < 200; i++) await new Promise((r) => setTimeout(r, 5))
+    expect(heldTerms.length).toBeGreaterThan(0)
+    // here, "Delete everything" (lib/vault.ts): the watch and what was found go
+    await deleteEverything(db)
+    await vi.waitFor(async () => expect(Object.keys(await kept()).filter((k) => k === W || k === SEEN)).toEqual([]))
+    // the terms come: the other window's list, read before the keys went, stays there
+    releaseTerms()
+    await late
+    await new Promise((r) => setTimeout(r, 20))
+    const forgot = f.sent.findIndex((m) => m.forget)
+    expect(forgot).toBeGreaterThan(-1)
+    expect(f.sent.slice(forgot).filter((m) => m.watch)).toEqual([])
+    expect(Object.keys(await kept()).filter((k) => k === W || k === SEEN)).toEqual([])
+    await vi.waitFor(() => expect([f.badge.text, f.alarms.size]).toEqual(['', 0]))
+    // a list read after it, there, names no signer and no account
+    await other.syncWatch(db2)
+    await vi.waitFor(async () => expect((await kept())[W]).toMatchObject({ owner: null, safes: [] }))
+    expect(f.alarms.size).toBe(0)
   })
 
   it('hiding or renaming a Safe in the switcher reaches the background: a hidden Safe isn’t read, counted or told, a renamed one is named as it is now, also by a check under way', async () => {
