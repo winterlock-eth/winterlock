@@ -57,7 +57,7 @@ api.runtime.onMessage.addListener((m, sender, reply) => {
 // What waits for this browser's signer (#172): the count on the toolbar icon, and a notification for
 // each new one where the person asked for them.
 //
-// The side panel keeps, per profile, what to watch in storage.local, 'winterlock-waiting:<database>'
+// The side panel hands this script, per profile, what to watch, 'winterlock-waiting:<database>'
 // (src/lib/waiting-badge.ts): whether Safe's Transaction Service is switched on (Settings, Outside
 // services), whether notifications are on, this browser's Winterlock signer, and each account: its
 // chain, address and name, the queues the panel reads for it (the relayer's and, while it is on, Safe's
@@ -72,14 +72,23 @@ api.runtime.onMessage.addListener((m, sender, reply) => {
 // confirmation listed for this browser's signer. Home lists the same entries, its "waiting" count
 // also those already signed here.
 //
-// Kept in storage.local, 'winterlock-waited:<database>', per account: what waits (the SafeTx
-// hashes), the nonce and when it was read. A check skips an account read in the last 4 minutes, by
-// the panel or here; the panel sends what each of its own reads found (WAIT_MESSAGE), so the badge
-// counts what the person just saw, and nothing in it is told again. A queue that fails or doesn't
+// Kept, 'winterlock-waited:<database>', per account: what waits (the SafeTx hashes), the nonce and
+// when it was read. A check skips an account read in the last 4 minutes, by the panel or here; the
+// panel sends what each of its own reads found (WAIT_MESSAGE), so the badge counts what the person
+// just saw, and nothing in it is told again. A queue that fails or doesn't
 // answer is asked again after 10 minutes, then 20 and 40, then every hour (or after its Retry-After
-// if longer), 'winterlock-waiting-away'; the account keeps its last count meanwhile. An account the
-// panel hasn't read yet, or found nothing to sign in (a wallet still to be created, a Safe this
-// signer isn't a signer of), isn't asked.
+// if longer), 'winterlock-waiting-away'; the account keeps its last count meanwhile. A queue that
+// takes more than WAIT_FOR to answer counts as one that failed. An account the panel hasn't read
+// yet, or found nothing to sign in (a wallet still to be created, a Safe this signer isn't a signer
+// of), isn't asked.
+//
+// All of it is kept in an IndexedDB database of the extension's own (KEPT), which no content script
+// reaches: what is watched names this browser's signer and its accounts, and steers what this
+// script asks and shows, and storage.local is open to content scripts (Firefox can't close it to
+// them, Chrome only from version 140, storage.local.setAccessLevel). What
+// the panel hands over is written at once, in the order it was sent, not after a check under way;
+// a check or a read keeps its results, and tells them, only while the profile is still watched
+// (saveSeen), so a profile deleted meanwhile keeps nothing and is told nothing.
 //
 // A notification names the account and, while the profile is unlocked (its key in storage.session,
 // src/lib/vault.ts), what the transaction does in a few words from the queue's listing; while locked,
@@ -95,6 +104,9 @@ const FRESH = 4 * 60_000
 const NONCES = 100
 const AWAY_MOST = 60 * 60_000
 const NOTICE = 'winterlock-waiting|'
+const WAIT_FOR = 20_000
+const KEPT = 'winterlock-waiting'
+const STORE = 'kept'
 // Alpenglow (design/tokens.css): --state-amber, and --state-amber-ink on it (7.3:1)
 const BADGE = '#F0A23A'
 const BADGE_INK = '#1D243B'
@@ -102,13 +114,79 @@ const TITLE = 'Open Winterlock'
 
 const lower = (s) => String(s ?? '').toLowerCase()
 const idOf = (chain, safe) => `${chain}:${lower(safe)}`
-const local = () => api.storage?.local
 /** A profile whose accounts are asked: Safe's service on, a signer and an account. */
 const watching = (w) => !!w?.on && !!w.owner && Array.isArray(w.safes) && w.safes.length > 0
 
 // one thing at a time: a check, the panel's read, the plan
 let line = Promise.resolve()
 const serial = (f) => (line = line.then(() => f()).catch((e) => console.error(e)))
+
+let opening
+/** The database KEPT, opened once. */
+function base() {
+  opening ??= new Promise((ok, no) => {
+    const r = indexedDB.open(KEPT, 1)
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE)
+    r.onsuccess = () => {
+      const d = r.result
+      // a page that deletes it (the play page, at each of its states) isn't kept waiting
+      d.onversionchange = () => {
+        d.close()
+        opening = undefined
+      }
+      ok(d)
+    }
+    r.onerror = () => {
+      opening = undefined
+      no(r.error)
+    }
+  })
+  return opening
+}
+
+/** One transaction on what is kept: `f` makes its requests, and answers what the function it
+ * returns gives once the transaction is done. */
+const tx = (mode, f) =>
+  base().then(
+    (d) =>
+      new Promise((ok, no) => {
+        const t = d.transaction(STORE, mode)
+        const out = f(t.objectStore(STORE))
+        t.oncomplete = () => ok(out?.())
+        t.onabort = () => no(t.error)
+      }),
+  )
+/** Everything kept, by key. */
+const all = () =>
+  tx('readonly', (s) => {
+    const k = s.getAllKeys()
+    const v = s.getAll()
+    return () => Object.fromEntries(k.result.map((key, i) => [key, v.result[i]]))
+  })
+const put = (o) =>
+  tx('readwrite', (s) => {
+    for (const [k, v] of Object.entries(o)) s.put(v, k)
+  })
+const drop = (keys) =>
+  tx('readwrite', (s) => {
+    for (const k of keys) s.delete(k)
+  })
+
+/** Keeps a profile's results by account, `f(watch)`, with those it kept before, in one transaction
+ * with what it watches now: a profile whose watch went meanwhile keeps nothing. Answers that watch,
+ * or null. */
+const saveSeen = (db, f) =>
+  tx('readwrite', (s) => {
+    const w = s.get(WATCH + db)
+    const was = s.get(SEEN + db)
+    let watch = null
+    was.onsuccess = () => {
+      if (!w.result?.owner) return
+      watch = w.result
+      s.put(kept(watch, { ...was.result, ...f(watch) }), SEEN + db)
+    }
+    return () => watch
+  })
 
 /** What waits for `owner` in an account's queues' rows (each queue's list in `lists`), merged by
  * SafeTx hash: { nonce, waiting: [{ hash, row }] }, in nonce order. */
@@ -141,7 +219,7 @@ async function rowsAt(base, safe, nonce) {
   const out = []
   let path = `/v2/safes/${safe}/multisig-transactions/?nonce__gte=${nonce}&nonce__lt=${nonce + NONCES}&limit=100&ordering=nonce`
   for (let page = 0; path && page < 5; page++) {
-    const res = await fetch(base + path, { headers: { Accept: 'application/json' } })
+    const res = await fetch(base + path, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(WAIT_FOR) })
     if (res.status === 404) return out
     if (res.status !== 200) throw Object.assign(new Error(`HTTP ${res.status}`), { retryAfter: Number(res.headers.get('Retry-After')) || 0 })
     const j = await res.json()
@@ -162,14 +240,14 @@ const awayFor = (fails, retryAfter) => Math.min(Math.max(WAIT_EVERY * 60_000 * 2
 
 /** Asks each watched account's queues, keeps what waits, tells what is new, and draws the count. */
 async function check() {
-  if (!local()) return
-  const store = await local().get(null)
+  const store = await all()
   const now = Date.now()
   const away = { ...(store[AWAY] ?? {}) }
   for (const [key, watch] of Object.entries(store)) {
     if (!key.startsWith(WATCH) || !watching(watch)) continue
     const db = key.slice(WATCH.length)
     const seen = kept(watch, store[SEEN + db])
+    const results = {}
     const fresh = []
     for (const s of watch.safes) {
       const id = idOf(s.chain, s.safe)
@@ -193,12 +271,17 @@ async function check() {
       const r = waitingIn(lists, was.nonce, watch.owner, new Set((s.hidden ?? []).map(lower)))
       const before = new Set(was.waiting)
       for (const w of r.waiting) if (!before.has(w.hash)) fresh.push({ s, w })
-      seen[id] = { nonce: r.nonce, waiting: r.waiting.map((w) => w.hash), at: now }
+      results[id] = { nonce: r.nonce, waiting: r.waiting.map((w) => w.hash), at: now }
     }
-    await local().set({ [SEEN + db]: seen })
-    if (watch.notify && fresh.length) await notify(db, fresh)
+    // told as the profile stands now: not at all if it went or stopped notifying meanwhile, only its
+    // accounts still watched, by their names now
+    const still = await saveSeen(db, () => results)
+    if (!still?.notify || !watching(still)) continue
+    const byId = new Map(still.safes.map((s) => [idOf(s.chain, s.safe), s]))
+    const told = fresh.flatMap(({ s, w }) => (byId.has(idOf(s.chain, s.safe)) ? [{ s: byId.get(idOf(s.chain, s.safe)), w }] : []))
+    if (told.length) await notify(db, told)
   }
-  await local().set({ [AWAY]: away })
+  await put({ [AWAY]: away })
   await draw()
 }
 
@@ -211,22 +294,20 @@ function kept(watch, seen) {
 /** What the panel's own read of an account found (src/lib/flows.ts, queue): the Safe's nonce and
  * owners as it read them on the chain, and the queues' rows. Nothing in it is told. */
 async function applyRead(db, read) {
-  const store = await local().get([WATCH + db, SEEN + db])
-  const watch = store[WATCH + db]
-  const id = idOf(read?.chain, read?.safe)
-  if (!watch?.owner || !watch.safes?.some((s) => idOf(s.chain, s.safe) === id) || !Number.isSafeInteger(read.nonce)) return
-  const seen = kept(watch, store[SEEN + db])
-  // nothing waits for a signer that isn't one of the Safe's
-  const quiet = !!read.quiet || !(read.owners ?? []).some((o) => lower(o) === lower(watch.owner))
-  const r = quiet ? { nonce: read.nonce, waiting: [] } : waitingIn([read.rows ?? []], read.nonce, watch.owner, new Set((read.hidden ?? []).map(lower)))
-  seen[id] = { nonce: r.nonce, waiting: r.waiting.map((w) => w.hash), at: Date.now(), ...(quiet ? { quiet: true } : {}) }
-  await local().set({ [SEEN + db]: seen })
+  if (!Number.isSafeInteger(read?.nonce)) return
+  const id = idOf(read.chain, read.safe)
+  // an account the profile doesn't watch is left out (kept)
+  await saveSeen(db, (watch) => {
+    // nothing waits for a signer that isn't one of the Safe's
+    const quiet = !!read.quiet || !(read.owners ?? []).some((o) => lower(o) === lower(watch.owner))
+    const r = quiet ? { nonce: read.nonce, waiting: [] } : waitingIn([read.rows ?? []], read.nonce, watch.owner, new Set((read.hidden ?? []).map(lower)))
+    return { [id]: { nonce: r.nonce, waiting: r.waiting.map((w) => w.hash), at: Date.now(), ...(quiet ? { quiet: true } : {}) } }
+  })
 }
 
 /** The alarm while a profile is watched, none otherwise; then the count. */
 async function plan() {
-  if (!local()) return
-  const store = await local().get(null)
+  const store = await all()
   const any = Object.entries(store).some(([k, w]) => k.startsWith(WATCH) && watching(w))
   if (!any) await api.alarms.clear(WAIT_ALARM)
   else if (!(await api.alarms.get(WAIT_ALARM))) await api.alarms.create(WAIT_ALARM, { periodInMinutes: WAIT_EVERY })
@@ -236,8 +317,8 @@ async function plan() {
 /** The count on the toolbar icon, across the watched profiles' accounts; none at 0. */
 async function draw() {
   const a = api.action
-  if (!a || !local()) return
-  const store = await local().get(null)
+  if (!a) return
+  const store = await all()
   let n = 0
   for (const [key, watch] of Object.entries(store)) {
     if (!key.startsWith(WATCH) || !watching(watch)) continue
@@ -322,12 +403,17 @@ listenToNotices()
 // notifications allowed later, from Settings: listened to from then on
 api.permissions?.onAdded?.addListener(listenToNotices)
 
-// the panel wrote what to watch, or read an account's queues (src/lib/waiting-badge.ts); only the
-// extension's own pages say so, not a content script
+// the panel's word (src/lib/waiting-badge.ts): what to watch, a profile's watch gone (its keys
+// deleted), what a read of an account's queues found; only the extension's own pages say so, not a
+// content script. What to watch is written or deleted at once, in the order sent, not after a check
+// under way (saveSeen); the reply comes once it is counted, and the panel doesn't wait for it
 api.runtime.onMessage.addListener((m, sender, reply) => {
   if (m?.type !== WAIT_MESSAGE || !String(sender?.url ?? '').startsWith(api.runtime.getURL(''))) return
+  const db = String(m.db)
+  const written = (m.forget ? drop([WATCH + db, SEEN + db]) : m.watch ? put({ [WATCH + db]: m.watch }) : Promise.resolve()).catch((e) => console.error(e))
   serial(async () => {
-    if (m.read) await applyRead(m.db, m.read)
+    await written
+    if (m.read) await applyRead(db, m.read)
     await plan()
   }).then(() => reply({ ok: true }))
   return true

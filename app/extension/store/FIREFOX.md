@@ -13,8 +13,9 @@ The same extension as Chrome's, packed for Firefox from the same build by `npm r
 - **Firefox's settings** (`browser_specific_settings.gecko`): the add-on's ID
   `winterlock@citizentech.de`, Firefox 140 or later, and its data collection declaration (below).
 - **`storage`:** as in Chrome: `storage.session`, the key the password unlocks, in memory until
-  the auto-lock or until Firefox closes; `storage.local`, the accounts whose queues the background
-  script reads for the toolbar icon's count, and what it last found.
+  the auto-lock or until Firefox closes. The accounts whose queues the background script reads for
+  the toolbar icon's count, and what it last found, are in the add-on's IndexedDB, which content
+  scripts can't reach (Firefox opens `storage.local` to them).
 - **`alarms`:** as in Chrome: with the sidebar closed, an alarm wakes the background script when the
   auto-lock is due, and it drops that key from `storage.session`; another, every 5 minutes while
   Safe's Transaction Service is on and the add-on holds an account, for the toolbar icon's count of

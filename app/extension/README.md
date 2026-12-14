@@ -8,10 +8,10 @@ provider and a content script ("Dapps" below).
 - `manifest.json`: the extension. Its `side_panel` is the app's `index.html`, and its Content
   Security Policy is the web app's (`script-src 'self' 'wasm-unsafe-eval'`). Its permissions are
   `sidePanel`, `storage` (`storage.session`: the key the password unlocks, in memory until the
-  auto-lock or until the browser closes, `src/lib/vault.ts`; `storage.local`: the accounts whose
-  queues background.js reads for the toolbar icon's count, and what it last found,
-  `src/lib/waiting-badge.ts`), `alarms` (with the side panel closed, an alarm wakes background.js
-  when the auto-lock is due, and it drops that key; another, every 5 minutes while Safe's
+  auto-lock or until the browser closes, `src/lib/vault.ts`; the accounts whose queues
+  background.js reads for the toolbar icon's count, and what it last found, are in an IndexedDB
+  database of the extension's own, out of content scripts' reach, `src/lib/waiting-badge.ts`),
+  `alarms` (with the side panel closed, an alarm wakes background.js when the auto-lock is due, and it drops that key; another, every 5 minutes while Safe's
   Transaction Service is on and the browser holds an account, for the count) and `unlimitedStorage`: the keys are in the extension's IndexedDB, which Chrome
   counts as best-effort storage it may evict under storage pressure (`navigator.storage.persist()`
   answers no in an extension's page), and the permission exempts it. Chrome names no warning for

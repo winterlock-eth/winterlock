@@ -1,8 +1,10 @@
 // The count on the extension's toolbar icon of the transactions that wait for this browser's
 // signer, and the notifications behind Settings' switch (#172). The background script counts and
-// tells (extension/background.js, which says how and how often); this side keeps there, per
-// profile, what to watch, and hands it what each of the panel's own queue reads found, so the badge
-// counts what the person just saw. In the web app it does nothing.
+// tells (extension/background.js, which says how and how often, and keeps what it is given where no
+// content script reaches); this side hands it, per profile, what to watch, each time that changes,
+// and what each of the panel's own queue reads found, so the badge counts what the person just saw.
+// Nothing here waits for the background's answer, which may come after a check under way. In the
+// web app it does nothing.
 
 import { getAddress } from 'viem'
 import type { JoinedSafe } from './admin-join'
@@ -19,9 +21,6 @@ import { safeName } from './wallet-view'
 export const WAITING_EVERY = 5
 /** The panel's word to the background (background.js, WAIT_MESSAGE). */
 export const WAITING_MESSAGE = 'winterlock:waiting'
-/** storage.local: what to watch, and what the background keeps, per profile's database. */
-export const watchKey = (db: string) => `winterlock-waiting:${db}`
-const seenKey = (db: string) => `winterlock-waited:${db}`
 const NOTIFY = 'waiting:notify'
 const NOTIFICATIONS = { permissions: ['notifications'] }
 
@@ -85,21 +84,34 @@ export async function watchList(db: IDBDatabase): Promise<WatchList> {
   }
 }
 
-/** Writes what to watch for the profile, and tells the background, with `read` where the panel
- * just read an account's queues. */
-export async function syncWatch(db: IDBDatabase, read?: QueueRead): Promise<void> {
-  const c = ext()
-  if (!c?.storage?.local) return
-  const list = await watchList(db)
-  await c.storage.local.set({ [watchKey(db.name)]: list })
-  const hidden = read && list.safes.find((s) => s.chain === read.chain && s.safe.toLowerCase() === read.safe.toLowerCase())?.hidden
-  await tell(db.name, read && { ...read, hidden })
+/** The watch lists, one after another: each reads the profile when its turn comes, so the last
+ * list the background gets is the profile as it is now. */
+let turns: Promise<unknown> = Promise.resolve()
+/** How often each profile's watch was forgotten: a list asked for before that isn't sent after it. */
+const forgets = new Map<string, number>()
+
+/** Hands the background the profile's watch list, with `read` where the panel just read an
+ * account's queues. */
+export function syncWatch(db: IDBDatabase, read?: QueueRead): Promise<void> {
+  const was = forgets.get(db.name)
+  const run = turns.then(async () => {
+    if (!ext()?.runtime?.sendMessage) return
+    const list = await watchList(db)
+    // the profile's keys deleted since this was asked for: it may be a list of what went
+    if (forgets.get(db.name) !== was) return
+    const hidden = read && list.safes.find((s) => s.chain === read.chain && s.safe.toLowerCase() === read.safe.toLowerCase())?.hidden
+    tell(db.name, { watch: list, ...(read && { read: { ...read, hidden } }) })
+  })
+  turns = run.catch(() => {})
+  return run
 }
 
-const tell = (db: string, read?: QueueRead) =>
-  Promise.resolve(ext()?.runtime?.sendMessage({ type: WAITING_MESSAGE, db, read })).catch(() => {
-    /* no background to tell: the next start reads the list */
+/** Sends the background a word; its answer isn't waited for. */
+function tell(db: string, m: { watch?: WatchList; read?: QueueRead; forget?: true }) {
+  Promise.resolve(ext()?.runtime?.sendMessage({ type: WAITING_MESSAGE, db, ...m })).catch(() => {
+    /* no background to tell: the next word hands it the list */
   })
+}
 
 /** After the panel read a Safe's queues from its nonce on (lib/flows.ts, queue): the background
  * counts what it found. Never waits, never fails the read. */
@@ -115,12 +127,11 @@ export function noteRead(db: IDBDatabase, chain: number, safe: string, nonce: bi
   syncWatch(db, read).catch(() => {})
 }
 
-/** The profile's watch gone (its keys deleted, lib/vault.ts): nothing is read for it any more. */
+/** The profile's watch gone (its keys deleted, lib/vault.ts): the background deletes it and what it
+ * found, and reads nothing for it any more. */
 export async function forgetWatch(db: IDBDatabase): Promise<void> {
-  const c = ext()
-  if (!c?.storage?.local) return
-  await c.storage.local.remove([watchKey(db.name), seenKey(db.name)])
-  await tell(db.name)
+  forgets.set(db.name, (forgets.get(db.name) ?? 0) + 1)
+  tell(db.name, { forget: true })
 }
 
 /** Whether a notification comes when a transaction waits: switched on in Settings, and allowed by
@@ -143,9 +154,10 @@ export function askNotifications(): Promise<boolean> {
     .catch(() => false)
 }
 
-/** Switches notifications on or off; off gives the browser's permission back. */
+/** Switches notifications on or off; off gives the browser's permission back. The background is
+ * told without waiting (the watch list reads the relayer's terms, which may be slow to come). */
 export async function setNotify(db: IDBDatabase, on: boolean): Promise<void> {
   await putSetting(db, NOTIFY, on)
   if (!on) await Promise.resolve(ext()?.permissions?.remove?.(NOTIFICATIONS)).catch(() => {})
-  await syncWatch(db)
+  syncWatch(db).catch(() => {})
 }

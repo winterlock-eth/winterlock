@@ -55,13 +55,13 @@ funding steps only when the production package and relayer are ready.
   > Websites find a wallet through an EIP-6963 announcement and talk to it through an EIP-1193 provider. Two content scripts, in the top frame only, put that provider in the page and carry the site's requests to the side panel. They don't read the page's content. Nothing happens for a site until the user connects it in the side panel, and every transaction or signature it asks for waits for the user's approval there. localhost and 127.0.0.1 are for developers testing their own sites.
 
 - `storage`:
-  > The wallet's keys are encrypted with the user's password. Once the user unlocks them, the decryption key is kept in storage.session (held in memory, not written to disk by the browser, not available to content scripts) until the wallet locks itself after a time without use or the browser closes, so the side panel can be closed and opened again without the password. Besides it, only the time of the user's last input is kept there. storage.local holds the user's Safe accounts (addresses and names) whose pending transactions the background script counts on the toolbar icon, and what it last found.
+  > The wallet's keys are encrypted with the user's password. Once the user unlocks them, the decryption key is kept in storage.session (held in memory, not written to disk by the browser, not available to content scripts) until the wallet locks itself after a time without use or the browser closes, so the side panel can be closed and opened again without the password. Besides it, only the time of the user's last input is kept there.
 - `alarms`:
   > The wallet locks itself after a time without use. While the side panel is closed no page of the extension runs, so an alarm wakes the extension's background script when the lock is due, and it removes the decryption key from storage.session. A second alarm, every 5 minutes while the user has Safe's Transaction Service switched on in Settings and has added an account, wakes it to read the accounts' pending transactions from the relayer's queue and Safe's Transaction Service and show on the toolbar icon how many wait for the user's signature.
 - `notifications` (optional, not granted at install):
   > Asked for only when the user turns on "Tell me when a transaction waits for me" in Settings, and given back when they turn it off. The background script then shows one notification for each new transaction that waits for the user's signature, naming the account; what the transaction does is shown only while the wallet is unlocked.
 - `unlimitedStorage`:
-  > The wallet's keys are kept in the extension's IndexedDB. Without this permission Chrome may evict that storage under storage pressure, which would delete the user's keys.
+  > The wallet's keys are kept in the extension's IndexedDB, as are the user's Safe accounts (addresses and names) whose pending transactions the background script counts on the toolbar icon, and what it last found. Without this permission Chrome may evict that storage under storage pressure, which would delete the user's keys.
 
 **Remote code:** No.
 

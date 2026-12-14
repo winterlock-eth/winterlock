@@ -1,20 +1,23 @@
 // The count on the extension's toolbar icon of what waits for this browser's signer, and the
 // notifications (#172): extension/background.js with a fake chrome API and the queues' stand-ins,
 // src/lib/waiting-badge.ts's watch list, the panel's reads that feed it (lib/flows.ts, queue), and
-// Settings' switch with the browser's permission. No network.
+// Settings' switch with the browser's permission; what the background keeps, in its own IndexedDB
+// database; the panel's words while a check waits on a queue. No network.
 
+import { IDBFactory } from 'fake-indexeddb'
 import { type Address, getAddress } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { updateSafe } from '../src/lib/admin-join'
 import { CHAINS } from '../src/lib/chains'
 import { putSetting, writeStrict } from '../src/lib/db'
 import { queue } from '../src/lib/flows'
 import { hideEntry } from '../src/lib/queue-hidden'
 import type { ServiceTx } from '../src/lib/service'
 import { SAFE_SERVICE_ID, SERVICES, setServiceOn } from '../src/lib/services'
-import { WAITING_EVERY, askNotifications, forgetWatch, noteRead, notifyOn, setNotify, syncWatch, watchKey, watchList } from '../src/lib/waiting-badge'
+import { WAITING_EVERY, askNotifications, forgetWatch, noteRead, notifyOn, setNotify, syncWatch, watchList } from '../src/lib/waiting-badge'
 import { ChainStandIn, stubNetwork } from './chain-stand-in'
-import { directCore, freshDb } from './helpers'
+import { backgroundKept as kept, directCore, freshDb } from './helpers'
 import { QueueStandIn, RelayerStandIn } from './queue-stand-in'
 
 const CHAIN = CHAINS[0].id
@@ -79,6 +82,7 @@ function fakeChrome(granted = true) {
   const cleared: string[] = []
   const opened: number[] = []
   const permissions = { granted: false, asked: 0, removed: 0 }
+  const sent: any[] = []
   const chrome = {
     storage: { local, session, onChanged: { addListener() {} } },
     alarms: {
@@ -140,6 +144,7 @@ function fakeChrome(granted = true) {
       // the panel's message reaches the background's listeners, from the extension's own page
       sendMessage: (m: unknown) =>
         new Promise((ok) => {
+          sent.push(m)
           let waits = false
           for (const f of on.messages) if (f(m, { url: `${EXT}index.html` }, ok) === true) waits = true
           if (!waits) ok(undefined)
@@ -157,13 +162,14 @@ function fakeChrome(granted = true) {
       },
     },
   }
-  return { chrome, local, session, alarms, on, badge, notes, cleared, opened, permissions }
+  return { chrome, local, session, alarms, on, badge, notes, cleared, opened, permissions, sent }
 }
 
-/** background.js started afresh with the fake. */
+/** background.js started afresh with the fake, and an IndexedDB of its own. */
 async function boot(f = fakeChrome()) {
   vi.resetModules()
   vi.stubGlobal('chrome', f.chrome)
+  vi.stubGlobal('indexedDB', new IDBFactory())
   // @ts-expect-error: a plain script of the extension, without types
   await import('../extension/background.js')
   return f
@@ -172,6 +178,8 @@ async function boot(f = fakeChrome()) {
 type Fake = ReturnType<typeof fakeChrome>
 /** The panel's word to the background, awaited. */
 const say = (f: Fake, m: unknown) => f.chrome.runtime.sendMessage(m)
+/** The panel hands the background what to watch for a profile, as syncWatch does. */
+const hand = (f: Fake, db: string, watch: unknown) => say(f, { type: 'winterlock:waiting', db, watch })
 const tick = (f: Fake) => f.on.alarm!({ name: 'winterlock-waiting' })
 const watched = (safe: Address, name: string, more: { hidden?: string[]; queues?: string[] } = {}) => ({ chain: CHAIN, safe, name, queues: more.queues ?? [RELAYER_Q, SERVICE], hidden: more.hidden ?? [] })
 /** What the panel read of a Safe: its nonce and signers on the chain, and the queues' rows. */
@@ -202,11 +210,9 @@ describe('background.js: the count on the toolbar icon', () => {
     const hidden = row(SAFE_A, 4)
     const mine = row(SAFE_A, 4, { signers: [CO, ME] })
     const theirs = row(SAFE_A, 5, { signers: [CO] })
-    await f.local.set({
-      'winterlock-waiting:winterlock': { on: true, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury', { hidden: [hidden.safeTxHash] }), watched(SAFE_B, 'Winterlock Wallet')] },
-      // another profile, Safe's service off there: neither read nor counted
-      'winterlock-waiting:second': { on: false, notify: false, owner: CO.toLowerCase(), safes: [watched(SAFE_B, 'Safe 0x0000…0005b2')] },
-    })
+    await hand(f, 'winterlock', { on: true, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury', { hidden: [hidden.safeTxHash] }), watched(SAFE_B, 'Winterlock Wallet')] })
+    // another profile, Safe's service off there: neither read nor counted
+    await hand(f, 'second', { on: false, notify: false, owner: CO.toLowerCase(), safes: [watched(SAFE_B, 'Safe 0x0000…0005b2')] })
     // the panel read both of the first profile's Safes: what it found counts at once (the entries
     // hidden here come with it, from the watch list, as syncWatch sends them)
     await say(f, { type: 'winterlock:waiting', db: 'winterlock', read: { ...read(SAFE_A, 4, [hidden, mine, theirs]), hidden: [hidden.safeTxHash] } })
@@ -236,7 +242,7 @@ describe('background.js: the count on the toolbar icon', () => {
     expect(service.reads).toContain(`/v2/safes/${SAFE_A}/multisig-transactions/?nonce__gte=4&nonce__lt=104&limit=100&ordering=nonce`)
     expect(relayer.reads.filter((r) => r.includes(SAFE_B))).toEqual([`/v2/safes/${SAFE_B}/multisig-transactions/?nonce__gte=0&nonce__lt=100&limit=100&ordering=nonce`])
     // the profile with Safe's service off: nothing asked
-    expect(f.local.data['winterlock-waited:second']).toMatchObject({ [`${CHAIN}:${SAFE_B.toLowerCase()}`]: { waiting: [expect.any(String)] } })
+    expect((await kept())['winterlock-waited:second']).toMatchObject({ [`${CHAIN}:${SAFE_B.toLowerCase()}`]: { waiting: [expect.any(String)] } })
 
     // nonce 4 executed (the other one there lost its nonce), and this signer confirmed nonce 5's
     // proposal: what waits is one on Safe A, and Safe B's
@@ -244,34 +250,41 @@ describe('background.js: the count on the toolbar icon', () => {
     at(T0 + 10 * MIN)
     await tick(f)
     expect(f.badge.text).toBe('2')
-    expect(f.local.data['winterlock-waited:winterlock'][`${CHAIN}:${SAFE_A.toLowerCase()}`]).toMatchObject({ nonce: 5, waiting: [theirs.safeTxHash.toLowerCase()] })
+    expect((await kept())['winterlock-waited:winterlock'][`${CHAIN}:${SAFE_A.toLowerCase()}`]).toMatchObject({ nonce: 5, waiting: [theirs.safeTxHash.toLowerCase()] })
     // the next check asks from there
     at(T0 + 15 * MIN)
     await tick(f)
     expect(service.reads.at(-2)).toContain('nonce__gte=5&nonce__lt=105')
     expect(f.notes).toEqual([])
+    // all of it in the background's own database, none in storage.local, which content scripts reach
+    expect(Object.keys(await kept()).sort()).toEqual(['winterlock-waited:second', 'winterlock-waited:winterlock', 'winterlock-waiting-away', 'winterlock-waiting:second', 'winterlock-waiting:winterlock'])
+    expect(f.local.data).toEqual({})
   })
 
   it('no account, or Safe’s service off: no alarm, no requests, an empty badge', async () => {
     const f = await boot()
     const { relayer, service } = queues()
-    await f.local.set({ 'winterlock-waiting:winterlock': { on: true, notify: false, owner: ME.toLowerCase(), safes: [] } })
-    await say(f, { type: 'winterlock:waiting', db: 'winterlock' })
+    await hand(f, 'winterlock', { on: true, notify: false, owner: ME.toLowerCase(), safes: [] })
     expect(f.alarms.size).toBe(0)
     expect(f.badge).toMatchObject({ text: '', title: 'Open Winterlock' })
-    await f.local.set({ 'winterlock-waiting:winterlock': { on: true, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury')] } })
+    await hand(f, 'winterlock', { on: true, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury')] })
     await say(f, { type: 'winterlock:waiting', db: 'winterlock', read: read(SAFE_A, 0, [row(SAFE_A, 0)]) })
     expect(f.alarms.has('winterlock-waiting')).toBe(true)
     expect(f.badge.text).toBe('1')
     // switched off: the alarm goes and the count with it
-    await f.local.set({ 'winterlock-waiting:winterlock': { on: false, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury')] } })
-    await say(f, { type: 'winterlock:waiting', db: 'winterlock' })
+    await hand(f, 'winterlock', { on: false, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury')] })
     expect(f.alarms.size).toBe(0)
     expect(f.badge.text).toBe('')
     await tick(f)
     expect(relayer.reads.length + service.reads.length).toBe(0)
-    // a content script's word isn't taken
-    for (const l of f.on.messages) l({ type: 'winterlock:waiting', db: 'winterlock' }, { url: 'https://evil.example/', tab: { id: 1 } }, () => {})
+    // a content script's word isn't taken: not what to watch (a queue of its choosing, a name to
+    // show), not a read, not a profile's watch gone
+    const evil = { on: true, notify: true, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Open evil.example now', { queues: ['https://evil.example/api'] })] }
+    const before = await kept()
+    for (const m of [{ db: 'evil', watch: evil }, { db: 'winterlock', watch: evil }, { db: 'winterlock', read: read(SAFE_A, 0, [row(SAFE_A, 0)]) }, { db: 'winterlock', forget: true }])
+      for (const l of f.on.messages) l({ type: 'winterlock:waiting', ...m }, { url: 'https://evil.example/', tab: { id: 1 } }, () => {})
+    await say(f, { type: 'winterlock:waiting', db: 'winterlock' })
+    expect(await kept()).toEqual(before)
     expect(f.alarms.size).toBe(0)
   })
 
@@ -281,7 +294,7 @@ describe('background.js: the count on the toolbar icon', () => {
     const f = await boot()
     const { relayer, service } = queues()
     service.put(row(SAFE_A, 0), row(SAFE_B, 0))
-    await f.local.set({ 'winterlock-waiting:winterlock': { on: true, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury'), watched(SAFE_B, 'Other')] } })
+    await hand(f, 'winterlock', { on: true, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury'), watched(SAFE_B, 'Other')] })
     await say(f, { type: 'winterlock:waiting', db: 'winterlock', read: read(SAFE_A, 0, [row(SAFE_A, 0)], [CO]) })
     expect(f.badge.text).toBe('')
     at(T0 + 5 * MIN)
@@ -295,7 +308,7 @@ describe('background.js: the count on the toolbar icon', () => {
     at(T0)
     const f = await boot()
     const { relayer, service } = queues()
-    await f.local.set({ 'winterlock-waiting:winterlock': { on: true, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury')] } })
+    await hand(f, 'winterlock', { on: true, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury')] })
     await say(f, { type: 'winterlock:waiting', db: 'winterlock', read: read(SAFE_A, 0, [row(SAFE_A, 0)]) })
     expect(f.badge.text).toBe('1')
     relayer.down = true
@@ -306,7 +319,7 @@ describe('background.js: the count on the toolbar icon', () => {
     await tick(f)
     expect(service.reads.length).toBe(1)
     expect(f.badge.text).toBe('1')
-    expect(f.local.data['winterlock-waiting-away']).toEqual({ [RELAYER_Q]: { fails: 1, until: t + 10 * MIN }, [SERVICE]: { fails: 1, until: t + 10 * MIN } })
+    expect((await kept())['winterlock-waiting-away']).toEqual({ [RELAYER_Q]: { fails: 1, until: t + 10 * MIN }, [SERVICE]: { fails: 1, until: t + 10 * MIN } })
     // each check 5 minutes on: asked again only once its time has come, each time twice as late
     const checks: number[] = []
     for (let i = 0; i < 40; i++) {
@@ -317,7 +330,7 @@ describe('background.js: the count on the toolbar icon', () => {
       if (service.reads.length > before) checks.push((t - T0) / MIN)
     }
     expect(checks).toEqual([15, 35, 75, 135, 195])
-    expect(f.local.data['winterlock-waiting-away'][SERVICE].fails).toBe(6)
+    expect((await kept())['winterlock-waiting-away'][SERVICE].fails).toBe(6)
     expect(f.badge.text).toBe('1')
     // a Retry-After longer than its turn is kept, an hour at most
     service.failReads = undefined
@@ -326,9 +339,9 @@ describe('background.js: the count on the toolbar icon', () => {
     t += 60 * MIN
     at(t)
     await tick(f)
-    expect(f.local.data['winterlock-waiting-away'][SERVICE]).toEqual({ fails: 7, until: t + 60 * MIN })
+    expect((await kept())['winterlock-waiting-away'][SERVICE]).toEqual({ fails: 7, until: t + 60 * MIN })
     // the relayer's queue answered: its time is forgotten, and the count is what it lists
-    expect(f.local.data['winterlock-waiting-away'][RELAYER_Q]).toBeUndefined()
+    expect((await kept())['winterlock-waiting-away'][RELAYER_Q]).toBeUndefined()
     expect(f.badge.text).toBe('')
     // answering again: forgotten too
     service.intercept = undefined
@@ -336,9 +349,39 @@ describe('background.js: the count on the toolbar icon', () => {
     t += 60 * MIN
     at(t)
     await tick(f)
-    expect(f.local.data['winterlock-waiting-away']).toEqual({})
+    expect((await kept())['winterlock-waiting-away']).toEqual({})
     expect(f.badge.text).toBe('1')
     expect(asked()).toBeGreaterThan(0)
+  })
+
+  it('a queue that doesn’t answer within 20 seconds counts as one that failed, so a check ends', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    at(T0)
+    const f = await boot()
+    queues()
+    await hand(f, 'winterlock', { on: true, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury')] })
+    await say(f, { type: 'winterlock:waiting', db: 'winterlock', read: read(SAFE_A, 0, [row(SAFE_A, 0)]) })
+    // each request's time limit, and queues that answer nothing until a request is given up
+    const limits: { ms: number; c: AbortController }[] = []
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const c = new AbortController()
+      limits.push({ ms, c })
+      return c.signal
+    })
+    vi.stubGlobal('fetch', (_u: string, init: RequestInit) => new Promise((_ok, no) => init.signal!.addEventListener('abort', () => no(init.signal!.reason))))
+    const t = T0 + 5 * MIN
+    at(t)
+    let done = false
+    const checking = tick(f).then(() => (done = true))
+    // (vi.waitFor would move the faked clock)
+    for (let i = 0; limits.length < 2 && i < 200; i++) await new Promise((r) => setTimeout(r, 5))
+    expect(limits.map((x) => x.ms)).toEqual([20_000, 20_000])
+    expect(done).toBe(false)
+    for (const x of limits) x.c.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+    await checking
+    expect((await kept())['winterlock-waiting-away']).toEqual({ [RELAYER_Q]: { fails: 1, until: t + 10 * MIN }, [SERVICE]: { fails: 1, until: t + 10 * MIN } })
+    expect(f.badge.text).toBe('1')
+    timeout.mockRestore()
   })
 })
 
@@ -354,7 +397,7 @@ describe('background.js: a notification for each new waiting transaction', () =>
     const f = await boot()
     const { service } = queues()
     const seen = row(SAFE_A, 3)
-    await f.local.set({ 'winterlock-waiting:winterlock': { on: true, notify: true, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury', { queues: [SERVICE] })] } })
+    await hand(f, 'winterlock', { on: true, notify: true, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury', { queues: [SERVICE] })] })
     await say(f, { type: 'winterlock:waiting', db: 'winterlock', read: read(SAFE_A, 3, [seen]) })
     // what the panel showed isn't told
     service.put(seen)
@@ -394,7 +437,7 @@ describe('background.js: a notification for each new waiting transaction', () =>
     expect(f.cleared).toEqual([f.notes[0].id])
 
     // switched off: nothing told
-    await f.local.set({ 'winterlock-waiting:winterlock': { on: true, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury', { queues: [SERVICE] })] } })
+    await hand(f, 'winterlock', { on: true, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury', { queues: [SERVICE] })] })
     service.put(row(SAFE_A, 7))
     at(T0 + 25 * MIN)
     await tick(f)
@@ -404,7 +447,10 @@ describe('background.js: a notification for each new waiting transaction', () =>
 })
 
 describe('the panel’s side (lib/waiting-badge.ts)', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
 
   /** A profile with this browser's signer and three Safes, one hidden from the switcher. */
   async function profile() {
@@ -448,7 +494,8 @@ describe('the panel’s side (lib/waiting-badge.ts)', () => {
     vi.stubGlobal('chrome', f.chrome)
     noteRead(db, CHAIN, SAFE_A, 0, [ME], [row(SAFE_A, 0)])
     await syncWatch(db)
-    expect(f.local.data).toEqual({})
+    await forgetWatch(db)
+    expect([f.local.data, f.sent]).toEqual([{}, []])
   })
 
   it('the panel’s queue read reaches the badge; deleting the keys forgets the watch', async () => {
@@ -467,12 +514,127 @@ describe('the panel’s side (lib/waiting-badge.ts)', () => {
     const { items } = await queue({ db, core }, null, CHAIN, SAFE_A, 4)
     expect(items.length).toBe(2)
     await vi.waitFor(() => expect(f.badge.text).toBe('1'))
-    expect(f.local.data[watchKey(db.name)].safes.length).toBe(2)
+    expect((await kept())[`winterlock-waiting:${db.name}`].safes.length).toBe(2)
     expect(f.alarms.has('winterlock-waiting')).toBe(true)
     await forgetWatch(db)
-    expect(f.local.data).toEqual({})
+    await vi.waitFor(() => expect(f.badge.text).toBe(''))
+    expect(await kept()).toEqual({})
     expect(f.alarms.size).toBe(0)
-    expect(f.badge.text).toBe('')
+    expect(f.local.data).toEqual({})
+  })
+
+  /** The profile in the extension with the background running, the relayer's queue and Safe's
+   * service at the stand-ins' bases, notifications on, and the panel's read of each Safe at nonce 0
+   * with nothing to sign; then every request for a Safe's queue waits until `release`, and the
+   * relayer's terms (which the watch list reads) while `holdTerms` holds them. */
+  async function watchedProfile() {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    at(T0)
+    const db = await profile()
+    await putSetting(db, 'relayer', 'https://relayer.test')
+    vi.stubGlobal('location', { protocol: 'chrome-extension:' })
+    const f = await boot()
+    const { service } = queues()
+    expect(await askNotifications()).toBe(true)
+    await setNotify(db, true)
+    for (const safe of [SAFE_A, SAFE_B]) noteRead(db, CHAIN, safe, 0, [ME, CO], [])
+    await vi.waitFor(async () => expect((await kept())[`winterlock-waiting:${db.name}`]).toMatchObject({ notify: true }))
+    const W = `winterlock-waiting:${db.name}`
+    const SEEN = `winterlock-waited:${db.name}`
+    await vi.waitFor(async () => expect(Object.keys((await kept())[SEEN] ?? {}).length).toBe(2))
+    let release!: () => void
+    const gate = new Promise<void>((ok) => (release = ok))
+    const real = globalThis.fetch
+    const held: string[] = []
+    let terms: Promise<void> | null = null
+    vi.stubGlobal('fetch', async (u: string, init?: RequestInit) => {
+      if (String(u).includes('/multisig-transactions/')) {
+        held.push(String(u))
+        await gate
+      } else if (String(u).startsWith('https://relayer.test') && terms) await terms
+      return real(u, init)
+    })
+    const holdTerms = () => {
+      let go!: () => void
+      terms = new Promise<void>((ok) => (go = ok))
+      return () => {
+        terms = null
+        go()
+      }
+    }
+    return { db, f, service, W, SEEN, held, release, holdTerms }
+  }
+  /** Whether `p` settles within a moment, while a check still waits on a queue. */
+  const soon = (p: Promise<unknown>) => Promise.race([p.then(() => 'settled'), new Promise((r) => setTimeout(() => r('waits'), 300))])
+  /** Waits for the check's first request, without moving the faked clock. */
+  async function asking(held: string[]) {
+    for (let i = 0; !held.length && i < 200; i++) await new Promise((r) => setTimeout(r, 5))
+    expect(held.length).toBeGreaterThan(0)
+  }
+
+  it('“Delete everything” while a check waits on a queue: the watch and what was found go at once, the check keeps nothing and tells nothing; neither deleting nor Settings’ switch waits for the check', async () => {
+    const { db, f, service, W, SEEN, held, release, holdTerms } = await watchedProfile()
+    // a co-signer proposes on Safe A; the check is under way, its queues slow to answer
+    service.put(row(SAFE_A, 0, { signers: [CO] }))
+    at(T0 + 5 * MIN)
+    let checked = false
+    const checking = tick(f).then(() => (checked = true))
+    await asking(held)
+    // a watch list being read as the keys go, the relayer's terms slow to come (a queue read's)
+    const releaseTerms = holdTerms()
+    const late = syncWatch(db)
+    // Settings' switch, and "Delete everything" (lib/vault.ts), both done while the check waits
+    expect(await soon(setNotify(db, true))).toBe('settled')
+    expect(await soon(forgetWatch(db))).toBe('settled')
+    // the lists read before it aren't sent after it
+    releaseTerms()
+    await late
+    await new Promise((r) => setTimeout(r, 20))
+    expect(f.sent.slice(f.sent.findIndex((m) => m.forget)).filter((m) => m.watch)).toEqual([])
+    // gone at once, not after the check
+    for (let i = 0; i < 200 && W in (await kept()); i++) await new Promise((r) => setTimeout(r, 5))
+    expect(Object.keys(await kept()).filter((k) => k === W || k === SEEN)).toEqual([])
+    expect(checked).toBe(false)
+    // the queues answer: nothing of the profile written back, no notification naming its account
+    release()
+    await checking
+    expect(Object.keys(await kept())).toEqual(['winterlock-waiting-away'])
+    expect(f.notes).toEqual([])
+    // the alarm cleared once the line reaches the forget, after the check
+    await vi.waitFor(() => expect([f.badge.text, f.alarms.size]).toEqual(['', 0]))
+  })
+
+  it('hiding or renaming a Safe in the switcher reaches the background: a hidden Safe isn’t read, counted or told, a renamed one is named as it is now, also by a check under way', async () => {
+    const { db, f, service, W, held, release } = await watchedProfile()
+    service.put(row(SAFE_A, 0, { signers: [CO] }), row(SAFE_B, 0, { signers: [CO] }))
+    at(T0 + 5 * MIN)
+    const checking = tick(f)
+    await asking(held)
+    // meanwhile, in the switcher: Safe A renamed, Safe B hidden (lib/account-menu.ts)
+    await updateSafe(db, CHAIN, SAFE_A, { name: 'Ops' })
+    await updateSafe(db, CHAIN, SAFE_B, { hidden: true })
+    for (let i = 0; i < 200 && (await kept())[W].safes.length !== 1; i++) await new Promise((r) => setTimeout(r, 5))
+    expect((await kept())[W].safes.map((s: { safe: string; name: string }) => [s.safe, s.name])).toEqual([[SAFE_A, 'Ops']])
+    release()
+    await checking
+    // told under its name now; the hidden one neither told nor counted
+    expect(f.notes.map((n) => n.title)).toEqual(['Ops: a transaction waits for you'])
+    await vi.waitFor(() => expect(f.badge.text).toBe('1'))
+    // the next check doesn't ask about the hidden Safe
+    const before = service.reads.filter((r) => r.includes(SAFE_B)).length
+    at(T0 + 10 * MIN)
+    await tick(f)
+    expect(service.reads.filter((r) => r.includes(SAFE_A)).length).toBeGreaterThan(1)
+    expect(service.reads.filter((r) => r.includes(SAFE_B)).length).toBe(before)
+    // shown again: watched again
+    await updateSafe(db, CHAIN, SAFE_B, { hidden: undefined })
+    for (let i = 0; i < 200 && (await kept())[W].safes.length !== 2; i++) await new Promise((r) => setTimeout(r, 5))
+    expect((await kept())[W].safes.length).toBe(2)
+    // choosing a Safe (when it was used) changes nothing the background is told
+    const told = f.sent.length
+    await updateSafe(db, CHAIN, SAFE_A, { used: Date.now() })
+    await new Promise((r) => setTimeout(r, 20))
+    expect(f.sent.length).toBe(told)
   })
 
   it('notifications: asked of the browser on turning on, kept only if it allows them, its permission given back on turning off', async () => {
@@ -489,7 +651,7 @@ describe('the panel’s side (lib/waiting-badge.ts)', () => {
     expect(await askNotifications()).toBe(true)
     await setNotify(db, true)
     expect(await notifyOn(db)).toBe(true)
-    expect(f.local.data[watchKey(db.name)]).toMatchObject({ notify: true })
+    await vi.waitFor(() => expect(f.sent.at(-1)).toMatchObject({ type: 'winterlock:waiting', db: db.name, watch: { notify: true } }))
     // taken back in the browser's settings: off here too
     f.permissions.granted = false
     expect(await notifyOn(db)).toBe(false)
@@ -497,7 +659,7 @@ describe('the panel’s side (lib/waiting-badge.ts)', () => {
     await setNotify(db, false)
     expect(f.permissions.removed).toBe(1)
     expect(await notifyOn(db)).toBe(false)
-    expect(f.local.data[watchKey(db.name)]).toMatchObject({ notify: false })
+    await vi.waitFor(() => expect(f.sent.at(-1)).toMatchObject({ type: 'winterlock:waiting', db: db.name, watch: { notify: false } }))
   })
 
   it('says how often in one place: Settings, the services, the privacy page and background.js', () => {

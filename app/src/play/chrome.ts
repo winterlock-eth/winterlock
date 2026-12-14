@@ -198,7 +198,9 @@ export function installPanel(build: PlayBuild | null) {
   } catch {
     Object.defineProperty(g, 'browser', { value: chrome, configurable: true, writable: true })
   }
-  // the extension's background script, its `chrome` this one
+  // the extension's background script, its `chrome` this one; what it keeps (in its own IndexedDB
+  // database) starts empty in each state
+  indexedDB.deleteDatabase('winterlock-waiting')
   const background = {
     runtime: { ...runtime, onMessage: toBackground, sendMessage: async () => undefined },
     ...shared,

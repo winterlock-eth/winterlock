@@ -49,7 +49,8 @@ import { posterUnits } from '../src/lib/amounts'
 import { knownTokens, readLabel, sortedHoldings } from '../src/lib/held-tokens'
 import { countedAssets, placeOf, spamSigns } from '../src/lib/hidden-tokens'
 import { SAFE_SERVICE_ID, serviceOn } from '../src/lib/services'
-import { askNotifications, notifyOn, setNotify, watchKey } from '../src/lib/waiting-badge'
+import { askNotifications, notifyOn, setNotify } from '../src/lib/waiting-badge'
+import { backgroundKept } from './helpers'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -494,14 +495,14 @@ describe('play states', () => {
     }
     onPlay('settings-notify')
     const { db, env, dev } = await seeded('settings-notify')
-    const local = (globalThis as any).chrome.storage.local
     expect([await serviceOn(db, SAFE_SERVICE_ID), await notifyOn(db)]).toEqual([true, false])
     // the switch turned on (screens/settings.tsx, WaitingSetting): the browser allows it, the background is told
     expect(await askNotifications()).toBe(true)
     await setNotify(db, true)
     expect(await notifyOn(db)).toBe(true)
-    expect((await local.get(watchKey(db.name)))[watchKey(db.name)]).toMatchObject({ on: true, notify: true, owner: OWNER.toLowerCase() })
-    expect(toolbar).toEqual({ text: '', title: 'Open Winterlock' })
+    await vi.waitFor(async () => expect((await backgroundKept())[`winterlock-waiting:${db.name}`]).toMatchObject({ on: true, notify: true, owner: OWNER.toLowerCase() }))
+    // drawn once the background has counted, which the panel doesn't wait for
+    await vi.waitFor(() => expect(toolbar).toEqual({ text: '', title: 'Open Winterlock' }))
     // Home's read of the team Safe's queue: its two transfers wait for this browser's signer
     await queue(env, dev, CHAIN, SAFE, (await adminSafeView(env, dev, CHAIN, SAFE)).state.nonce)
     await vi.waitFor(() => expect(toolbar).toEqual({ text: '2', title: 'Open Winterlock: 2 transactions wait for your signature' }))
