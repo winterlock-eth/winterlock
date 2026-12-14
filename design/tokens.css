@@ -192,6 +192,7 @@
   --tracking-display: -0.025em;
   --text-h1-floor: 2rem; /* --text-h1 in a narrow window, as in Chrome's 320 px side panel: the shot stack's screens set it */
   --text-h1: clamp(var(--text-h1-floor), 3.6vw, 3rem);
+  --text-claim: min(var(--text-h1-floor), 9.5cqi); /* the welcome's claim (14 Dec): --text-h1-floor, 32 px, in a screen 337 px wide or more; narrower, 9.5 % of the screen's width, 30.4 px in Chrome's 320 px side panel, so "quantum and AI era." keeps its line in the 288 px the 16 px sides leave (294 px at 32 px, 280 at 30.4) and the welcome its two lines */
   --leading-h1: 1.08;
   --tracking-h1: -0.02em;
   --text-h2-floor: 1.5rem; /* --text-h2 in a narrow window, as in Chrome's 320 px side panel: the shot stack's screens set it */
@@ -229,6 +230,8 @@
   --space-8: 36px;
   --space-9: 48px;
   --space-10: 72px;
+  --screen-side: var(--space-4); /* 16 px (14 Dec): the extension's side space in a screen under 28rem wide, from the panel's edge to every text and button: the body, the screen bar, the switcher's menu, the screen's foot, Lock; a band edge to edge gives it back (.stratum--bleed, components.css, 1) */
+  --screen-side-wide: var(--space-5); /* 20 px: the same from 28rem, the web app's column */
 
   /* ---- Sizes ---- */
   --target: 44px; /* the smallest thing a finger or pointer has to hit */
@@ -422,6 +425,8 @@
        --rule-field on the board's dark display          5.5:1  the virtual board's frame
        ETH's fills on --logo-disc-night #21375C    4.56–9.84:1  its logo on its disc (.token-row__logo--disc): #74A0F3 4.56,
        #CBA7F5 5.88, #CABCF8 6.82, #8FFCF3 9.84:1; its hairline outline, #202699, 1.0:1 on the disc
+       USDT's and DAI's fills on the disc (14 Dec)  3.17 / 7.28:1  Tether's mark #009393, DAI's D #FDC134, on the same disc
+       WBTC's white (#FFFFFF) on night                  17.5:1  its ring and its B, as drawn, with no disc
        the dusk band's inks on dusk: --ink-headline-dusk 5.5:1 the poster amount, --ink-muted-dusk
        6.2:1 its unit, --ink 8.7:1 "Send" and "to"
      Activity (13 Dec; components.css, 39): the same pairs, and a row hovered
@@ -472,6 +477,7 @@
        --state-amber-text 2.8:1
      Not used for a mark on night: --state-danger, 2.6:1; --rule-night for a layer's edge, 1.5:1;
      a light disc behind ETH's logo, its fills 1.06–2.29:1 on snow, the shape left to its outline;
+     WBTC's logo on a light ground, white only, 1.14:1 on snow;
      ETH's logo straight on night, with no coin, its outline 1.5:1. */
 .stratum--night {
   --surface: var(--stratum-night);

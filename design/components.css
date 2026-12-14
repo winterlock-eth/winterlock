@@ -51,6 +51,8 @@
     42. Receive: the network first, the code on the alpenglow strata (extension)
     43. Network marks: a small mark per network, before an account's short address (extension)
     44. Menus: a short list of actions from a button, the screen bar's and a row's (extension)
+    45. The version line: the build's version, to copy (extension)
+    46. The range switch: the span Home's change and ridge cover, 24h, 1W or 1M (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -129,21 +131,22 @@
   border-top: 0;
 }
 
-/* A stratum inside an extension screen: a panel's padding, not a page's. The route (29) stands on
-   sky this way at the top of a screen: <div class="stratum stratum--sky stratum--panel
-   stratum--flush">. */
+/* A stratum inside an extension screen: a panel's padding, not a page's, its words the screen's
+   side space from the panel's edges (--screen-side, 16 px; --screen-side-wide from 28rem). The
+   route (29) stands on sky this way at the top of a screen: <div class="stratum stratum--sky
+   stratum--panel stratum--flush">. */
 .stratum--panel {
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-4) var(--screen-side);
 }
 
 /* A band of a stratum inside a screen's body, edge to edge (12 Dec), as the screen's foot (28) is:
-   it gives back the body's padding (--space-4 above, --space-3 at the sides, --space-5 from 28rem),
-   so it runs to both edges of the side panel, and as the body's first child it meets the screen
-   bar. The wallet home's balance and the welcome's opening on sky, a transaction's summary on dusk
-   (35):
+   it gives back the body's padding (--space-4 above, the screen's side space at the sides:
+   --screen-side, 16 px, and --screen-side-wide, 20 px, from 28rem), so it runs to both edges of
+   the side panel, and as the body's first child it meets the screen bar. The wallet home's balance
+   and the welcome's opening on sky, a transaction's summary on dusk (35):
    <div class="stratum stratum--sky stratum--panel stratum--flush stratum--grain stratum--bleed">…</div> */
 .stratum--bleed {
-  margin-inline: calc(-1 * var(--space-3));
+  margin-inline: calc(-1 * var(--screen-side));
 }
 
 .stratum--bleed:first-child {
@@ -152,11 +155,11 @@
 
 @container (min-width: 28rem) {
   .stratum--panel {
-    padding-inline: var(--space-5);
+    padding-inline: var(--screen-side-wide);
   }
 
   .stratum--bleed {
-    margin-inline: calc(-1 * var(--space-5));
+    margin-inline: calc(-1 * var(--screen-side-wide));
   }
 }
 
@@ -2172,6 +2175,9 @@ select.input:focus {
    --state-danger-night on night (1), unsticks the bar while it is there: the note, read once and
    several lines tall, scrolls away with the screen rather than staying over it. The amber strip
    of a waiting request is no note: with it alone the bar stays put.
+   Its row, the amber strip and a notice stand the screen's side space from the panel's edges, as
+   the body does (14 Dec, Max: "16px everywhere where there is text or a button"): --screen-side,
+   16 px (12 before), and --screen-side-wide, 20 px, from 28rem.
    ============================================================================================= */
 
 .screen-bar {
@@ -2210,7 +2216,7 @@ select.input:focus {
   align-items: center;
   gap: var(--space-2);
   min-height: var(--screen-bar-h);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--screen-side);
 }
 
 .screen-bar__mark {
@@ -2299,7 +2305,7 @@ select.input:focus {
   gap: var(--space-2);
   width: 100%;
   min-height: var(--target);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--screen-side);
   border: 0;
   background: var(--state-amber);
   color: var(--state-amber-ink);
@@ -2334,7 +2340,7 @@ select.input:focus {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--screen-side);
   border-top: var(--rule-w) solid var(--rule);
   font-size: var(--text-small);
   font-weight: var(--weight-semibold);
@@ -2351,7 +2357,7 @@ select.input:focus {
 
 @container (min-width: 28rem) {
   .screen-bar__row {
-    padding-inline: var(--space-5);
+    padding-inline: var(--screen-side-wide);
     gap: var(--space-3);
   }
 
@@ -2362,7 +2368,7 @@ select.input:focus {
 
   .screen-bar__alert,
   .screen-bar__notice {
-    padding-inline: var(--space-5);
+    padding-inline: var(--screen-side-wide);
   }
 }
 
@@ -4192,7 +4198,9 @@ select.input:focus {
    chevron stays right after it. In the menu's rows, under "Safes", a Safe's name stands without
    "Safe: ". The account's picture comes first (its address picture, 40, at 24 px,
    .addr-pic.switcher__picture, 13 Dec; it was the blockie Safe's app draws).
-   The menu lies over the screen, as wide as the bar. Its rows scroll (.switcher__rows), in this
+   The menu lies over the screen, as wide as the bar, its rows, label, "Show all" and Rename the
+   screen's side space in from its edges, as the bar's row (--screen-side, 16 px, 14 Dec; 20 px
+   from 28rem). Its rows scroll (.switcher__rows), in this
    order (13 Dec): the person's wallet, a row for each network it is on (one Winterlock Wallet per
    signer, at the same address on each); a rule (.switcher__rule); "Safes" (.switcher__label) and
    the three Safes used last, the one at hand first; "Show all" (.switcher__all), a disclosure's
@@ -4271,7 +4279,7 @@ select.input:focus {
 }
 
 .screen-bar > .switcher .switcher__toggle {
-  padding-inline: var(--space-3);
+  padding-inline: var(--screen-side);
 }
 
 .switcher__toggle:is(:hover, .is-hover) {
@@ -4384,7 +4392,7 @@ select.input:focus {
 }
 
 .switcher__label {
-  padding: var(--space-2) var(--space-3) 0;
+  padding: var(--space-2) var(--screen-side) 0;
   font-size: var(--text-small);
   line-height: var(--leading-small);
   color: var(--text-muted);
@@ -4401,7 +4409,7 @@ select.input:focus {
 .switcher__menu .list-row--link {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  padding-inline: var(--space-3);
+  padding-inline: var(--screen-side);
 }
 
 .switcher__menu .list-row--link:has(> .switcher__picture) {
@@ -4451,7 +4459,7 @@ select.input:focus {
   gap: var(--space-1);
   width: 100%;
   min-height: var(--target);
-  padding: 0 var(--space-3);
+  padding: 0 var(--screen-side);
   border: 0;
   background: transparent;
   color: var(--text-main);
@@ -4497,7 +4505,7 @@ select.input:focus {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3) var(--space-3);
+  padding: var(--space-2) var(--screen-side) var(--space-3);
 }
 
 .switcher__rename-actions {
@@ -4512,7 +4520,7 @@ select.input:focus {
   .switcher__menu .list-row--link,
   .switcher__all,
   .switcher__rename {
-    padding-inline: var(--space-5);
+    padding-inline: var(--screen-side-wide);
   }
 
   .switcher__menu .switcher__entry > .list-row--link {
@@ -4544,6 +4552,9 @@ select.input:focus {
    last call and the setup screen's step bar alike: the night and its grain, ruled above in the
    night's rule, so amber never sits on conifer. The sticky foot keeps its ground, so what scrolls
    goes under it.
+   Its buttons stand the screen's side space from the panel's edges (--screen-side, 16 px, 14 Dec;
+   --screen-side-wide, 20 px, from 28rem), as the body's words do; the foot itself runs edge to
+   edge, out of the body's padding (app/src/styles.css).
    The last call is a large control (13 Dec, --action-disc): every button in the foot is 56 px tall,
    its words at the body's size, 16 px, as Lock's Unlock and the Safe check's replace button are; a
    button that a part of the screen lays out in the foot's row (inside an element with
@@ -4570,7 +4581,7 @@ select.input:focus {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
+  padding: var(--space-3) var(--screen-side) calc(var(--space-3) + env(safe-area-inset-bottom));
   background: var(--surface);
   color: var(--text-main);
   border-top: var(--rule-w) solid var(--rule);
@@ -4606,7 +4617,7 @@ select.input:focus {
 
 @container (min-width: 28rem) {
   .screen-foot {
-    padding-inline: var(--space-5);
+    padding-inline: var(--screen-side-wide);
   }
 }
 
@@ -5131,6 +5142,15 @@ select.input:focus {
    in once, from the left, over --duration-trend, and its dot shows after it; with reduced motion
    nothing draws in and it stands whole. Decoration (aria-hidden): the words beside the figure say
    what it shows, the month's change as .wallet-hero__change does.
+   The range (14 Dec, issue #178 of the public repository): where the balance has a price, the
+   horizon opens with the range switch (46), 24h, 1W or 1M, in a row of its own, --space-7, at
+   the band's top on the night, centred under the change it names; the glow and the ridge keep
+   their --space-10 under it, so the band is 100 px. The change under the figure and the ridge
+   follow the range, and the change's words end with it ("+1.24% · 24h", "+2.75% · 1W"). 1W draws
+   the last 7 daily points and now, 1M the last 30 and now; 24h's change is the 24 hours to now,
+   but the history is a point a day, so its ridge stays the 30 days, and the change's tip says so.
+   Every value is today's tokens at that day's price, never what the account held then. The band
+   stays edge to edge; the switch and every word in it keep the screen's side space.
    The round actions, three (13 Dec): Send, Receive and Activity, each a column of --space-10,
    --space-4 apart (.wallet-actions--poster), so their centres stay 88 px apart whatever their
    words, and the whole column is the target; the disc --space-9, 48 px, its icon --space-5, 20 px
@@ -5162,7 +5182,14 @@ select.input:focus {
    side, so the diamond is five eighths of the disc's height, 30 of 48 px (13 Dec). It was inset a
    sixth for a while, 24 px, while the coins stood at 36 px, held to their grid track by base.css's
    max-width, which made ETH's 48 px disc look the larger; with the coins at their size the diamond
-   at a sixth read too small. A logo whose coin is drawn (USDC's blue, WETH's white) needs no disc.
+   at a sixth read too small. USDT's and DAI's logos have no coin of their own either (14 Dec,
+   token-logos/NOTICE): Tether's mark, 18 by 14.4 of its 24 units, and DAI's D, 18 by 16.3, so
+   they stand on the same disc, drawn as ETH's is, inset a twelfth: 30 px across on Home's 48 px
+   disc. Their fills on the disc: USDT's #009393 3.17:1, DAI's #FDC134 7.28:1. A logo whose coin
+   is drawn (USDC's blue, WETH's white, WBTC's white ring, 18 of its 24 units across, three
+   quarters, as USDC's coin is) needs no disc. WBTC's file is white only, its ring and its B: it
+   stands on night as drawn (17.5:1) and would vanish on a light ground (1.14:1 on snow), so it is
+   never shown on snow or another light stratum without a disc of the night behind it.
    Never a recoloured logo.
      <img class="token-row__logo token-row__logo--disc" src="token-logos/1-native.svg" width="48" height="48" alt="">
    Contrast on night (#141929): the figure, the name, Receive's ring and icon, the token names and
@@ -5343,6 +5370,18 @@ select.input:focus {
   to { opacity: 1; }
 }
 
+/* With the range switch (46, 14 Dec): the switch in the band's top row, --space-7, on the night
+   where the glow begins, centred under the change it names; the glow and its ridge keep their
+   --space-10 under it, so the ridge's 33 % and 76 % stay where they were and never reach the
+   switch. */
+.horizon:has(> .range-switch) {
+  height: calc(var(--space-7) + var(--space-10));
+}
+
+.horizon:has(> .range-switch) > :is(.horizon__sky, .horizon__line) {
+  top: var(--space-7);
+}
+
 .wallet-actions--poster {
   display: grid;
   grid-auto-flow: column;
@@ -5376,10 +5415,11 @@ select.input:focus {
   font-size: var(--text-h3);
 }
 
-/* A logo with no coin of its own (ETH's diamond), on a disc of --logo-disc-night in the letter
-   disc's place, --logo-size across as the coins beside it are: the drawing inset a twelfth on
-   each side, so the diamond is five eighths of the disc's height, 30 of 48 px, as on the network
-   mark (43). 13 Dec: inset a sixth, 24 px, it read too small once the coins stood at their size. */
+/* A logo with no coin of its own (ETH's diamond; USDT's mark and DAI's D, 14 Dec), on a disc of
+   --logo-disc-night in the letter disc's place, --logo-size across as the coins beside it are:
+   the drawing inset a twelfth on each side, so the diamond is five eighths of the disc's height,
+   30 of 48 px, as on the network mark (43), and USDT's and DAI's are 30 px across. 13 Dec: inset
+   a sixth, 24 px, it read too small once the coins stood at their size. */
 .token-row__logo--disc {
   width: var(--logo-size);
   height: var(--logo-size);
@@ -5901,7 +5941,8 @@ select.input:focus {
    the step. Every step's name is in the list for screen readers, after "Done:" or "Next:" in
    .sr-only words, so no step's state rests on colour alone, and the count is read too ("Step 2 of
    4"). One line for three to six steps at 320 px: six bands and the count take about 217 px of
-   the foot's 296. Amber means done here as everywhere. Nothing moves: each screen draws the bar
+   the foot's 288 (296 until the screen's sides were 16 px, 14 Dec). Amber means done here as
+   everywhere. Nothing moves: each screen draws the bar
    as it stands.
    <div class="step-bar">
      <ol class="step-bar__bands" aria-label="Setting up this browser">
@@ -6086,6 +6127,9 @@ select.input:focus {
    under Unlock, centred (.lock__ways); open, the fold takes the row's width, its summary centred
    over its body, and Feedback goes under it. The mark is decoration (aria-hidden, kit.js); with
    reduced motion it is one still frame (turn.js).
+   Its words stand the screen's side space from the panel's edges, as every screen's (14 Dec,
+   --screen-side: 16 px, as Lock had them before the other screens; --screen-side-wide, 20 px,
+   from 28rem).
    It fits 360 × 600 px without scrolling (14 Dec, winterlock#140): 36 px over the title, the title
    34.6, the reason 19.6 a line, the form's 20 px margin, the label 19.6 over the field's 56,
    Unlock 56, the ways out 44, the body's 8 px gaps, the label's 4 and the form's 12, and the 230
@@ -6132,7 +6176,14 @@ select.input:focus {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-8) var(--space-4) calc(var(--mark-lock) * 7 / 8 - var(--mark-lock-below));
+  padding: var(--space-8) var(--screen-side) calc(var(--mark-lock) * 7 / 8 - var(--mark-lock-below));
+}
+
+/* The screen's side space, as every screen's from 28rem (14 Dec; it kept 16 px at any width). */
+@container (min-width: 28rem) {
+  .lock__body {
+    padding-inline: var(--screen-side-wide);
+  }
 }
 
 .lock__title {
@@ -6253,7 +6304,7 @@ select.input:focus {
    it reads "Quantum check Not protected yet"), at --text-h2-floor in the display face, a term
    whose tip gives the reason in a sentence or two; data-verdict colours it: "not-protected",
    "Not protected yet", in the violet text colour (not yet, as on the slab, V-09), one line at
-   320 px (197 of 296 px); "protected", "A Winterlock signer must sign", in the amber text
+   320 px (199 of 288 px; 14 Dec, the screen's sides 16 px); "protected", "A Winterlock signer must sign", in the amber text
    colour, which may wrap; "cannot-tell" (a module, a signer it can't classify, not Safe's own
    contracts) in the text colour. A Safe with a module is never protected: the verdict, or a
    pending note under the way forward (.note--pending, 1), says a module can act without the
@@ -6388,10 +6439,12 @@ select.input:focus {
    the band and 8 px before the name (14 Dec: it was 12 and 18, a column gap and half the badge's
    room), as the switcher's toggle sets an account's picture beside its name (27). The badge reaches
    6 px into those 8, under the name's baseline. The signer's line runs under both, across the row
-   (14 Dec), so it keeps the picture's room: in Chrome's 320 px side panel 230 px for its words
-   (238 until its glyph took the picture's column), where beside the picture it had 196 and
-   "Another Safe · keys have signed" (207 px) or "Signer of another make · can't tell" (220 px)
-   took two lines. Its glyph stands centred under the picture, in the picture's 24 px column, so
+   (14 Dec), so it keeps the picture's room: in Chrome's 320 px side panel 222 px for its words
+   since the screen's sides are 16 px (14 Dec; 230 with 12 px sides, 238 until its glyph took the
+   picture's column), where beside the picture it had 196 and "Another Safe · keys have signed"
+   (206 px) or "Signer of another make · can't tell" (219 px, the longest line, 3 px to spare;
+   measured shaped, with kerning) took two lines. "Winterlock signer · created when you join"
+   (265 px) takes two lines, as it did. Its glyph stands centred under the picture, in the picture's 24 px column, so
    its word starts under the name: two columns, the picture over the glyph and the name over the
    word. The picture's 24 px stand over the name's line; the badge reaches 2 px into the line under
    it, clear of the glyph's box (7 px from the badge's centre, its disc 6) and of the word. */
@@ -6702,9 +6755,11 @@ select.input:focus {
    the short address (137 px, 151 with the #: DM Mono's 0.6 em a character at the small size, 15
    characters, and the picture's 20 px); the amounts take what is left and wrap, a symbol under
    its figure, a figure itself only where it alone is wider (overflow-wrap: anywhere), so no row
-   is wider than the panel: at Chrome's 320 px side panel a row's words and amounts share 220 px
+   is wider than the panel: at Chrome's 320 px side panel a row's words and amounts share 212 px
    (the body's and the row's padding, the 36 px mark and two gaps out), the amounts at least
-   69 px; at 360 px, 260 px and 109 px (14 Dec).
+   61 px, a figure of seven characters ("+160.12", 59 px) on its line; at 360 px, 252 px and
+   101 px, twelve characters (14 Dec; with the screen's 12 px sides they had 220 and 69, 260 and
+   109).
    Under the days, "Show more" for the next page, a secondary button (3) in the column's centre
    (.activity__more), loading as B-1 does (aria-busy) while the page is read.
    The screen's other states, each in place of the days: while it reads, the signer bands loading
@@ -6978,7 +7033,8 @@ a.activity-row:is(:focus-visible, .is-focus) {
    A picture beside an address in blocks: .addr-pic-row, the picture at the address's first line;
    in a signing screen's lead summary (35) the blocks are a step larger, 283 px a line at the lead
    size, so where the row is too narrow for them beside 32 px and its gap (under 20.5rem: Chrome's
-   320 px side panel, whose row is 296 px) they take the body's size, 243 px, as on Receive (42),
+   320 px side panel, whose row is 288 px since the screen's sides are 16 px, 14 Dec) they take the
+   body's size, 243 px, 287 with the picture and its gap, as on Receive (42),
    and the picture stays 32 px (14 Dec, issue #147: it was 24 px under 19rem, a count that left out
    the "0x", and the last block ran 19 px past the row). A picture in a line of text stays with its
    address: .addr-pic-inline holds the 16 px picture, the short address and the # after it on one
@@ -7097,8 +7153,9 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 /* In the lead summary (35) the blocks are at the lead size, 283 px a line (DM Mono's 0.6 em a
    character: the first block with its "0x" 68 px, the other four 46 px, four gaps 32 px): beside
-   32 px and its gap they need 327 px, more than Chrome's 320 px side panel gives the row (296 px),
-   so there they take the body's size, 243 px, as on Receive (42). */
+   32 px and its gap they need 327 px, more than Chrome's 320 px side panel gives the row (288 px,
+   its sides 16 px since 14 Dec), so there they take the body's size, 243 px, 287 with the picture,
+   as on Receive (42). A 360 px panel gives the row 328 px, 20.5rem, so the lead size stays. */
 .tx-summary--lead .addr-pic-row:not(.tx-summary .tx-summary *) {
   container-type: inline-size;
 }
@@ -7171,9 +7228,10 @@ a.activity-row:is(:focus-visible, .is-focus) {
    bar and the foot leave stays under the lines; until then the picture and the lines stood in the
    middle of that room, 20 px apart, and the picture's top was 22 px under the bar at 360 × 600,
    67 px at 360 × 690. The Safe's picture and lines stay in the middle of the room. The words 16 px
-   from the panel's edges (--space-4, as on Lock; Max, 14 Dec: "a bit more space of the text left
-   and right to the edges", on the 4 and 8 px steps), where other screens' bodies keep --space-3,
-   12 px, under 28rem. It fits 360 × 600 px without scrolling: about 559 px for the wallet (the bar
+   from the panel's edges (Max, 14 Dec: "a bit more space of the text left and right to the
+   edges", on the 4 and 8 px steps): the intro had them first, as Lock did; later that day every
+   screen took them, --screen-side (9, 28 and the extension's body), so the intro needs no rule of
+   its own. It fits 360 × 600 px without scrolling: about 559 px for the wallet (the bar
    53.5, 16, the picture 252, 24, four lines of 25 px and 8 between, 24, the foot 81.5), where it
    was 588 with the titles; 408 for the Safe.
    Contrast on night (#141929): the art --heading-color (--ink-on-dark), 15.3:1; the light, a "$",
@@ -7794,4 +7852,114 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 :is(.version-line, .menu__version).is-done {
   color: var(--text-amber);
+}
+
+/* =============================================================================================
+   46. The range switch (extension, 14 Dec; issue #178 of the public repository): the span the
+   wallet home's change and its ridge cover, 24h, 1W or 1M, chosen in the horizon (30): the
+   band's top row, on the night where the glow begins, centred under the change it names. One of
+   three, the choice changing only what the change and the ridge show, kept per browser.
+   A radio group, so the keyboard is a radio group's: a <fieldset> named by its <legend> for a
+   screen reader, one native radio a choice inside its label (.range-switch__option); Tab reaches
+   the chosen one, the arrow keys move and choose, Space chooses. The radio is hidden over its
+   label, whose face (.range-switch__face) is drawn. Each label is a whole 44 px target
+   (--target), of which --space-7 shows, as the table switch's buttons (1): three targets side by
+   side, 132 px, their faces touching. The words in --text-small, semibold, muted; the chosen face
+   in the text colour on the light pass's tint, with a bar of --rule-w-strong under its words in
+   the same colour, so the choice never rests on colour alone (a border, so forced colours keep
+   it); hovered, a face takes the hover tint and the text colour; focused, the focus ring around
+   the face. The words are short, "24h", "1W" and "1M", each with its span for a screen reader
+   (.sr-only: " (24 hours)", " (7 days)", " (30 days)"), so the name still holds the words shown.
+   Not tabs, which change a view, nor the table switch's toggle buttons, a switch inside a table
+   (README, "One format per use case").
+   Contrast on night (#141929): the words --ink-muted-night, 6.2:1; hovered --ink-on-dark on the
+   hover tint (#262A39), 12.5:1; chosen --ink-on-dark on the light pass's tint (#2A2E3E), 11.8:1,
+   and its bar 11.8:1 there; the focus ring --state-violet-text-dark, 12.0:1.
+   <fieldset class="range-switch">
+     <legend class="sr-only">Show the change over</legend>
+     <label class="range-switch__option"><input type="radio" name="range" value="24h" checked><span class="range-switch__face">24h<span class="sr-only"> (24 hours)</span></span></label>
+     <label class="range-switch__option"><input type="radio" name="range" value="1w"><span class="range-switch__face">1W<span class="sr-only"> (7 days)</span></span></label>
+     <label class="range-switch__option"><input type="radio" name="range" value="1m"><span class="range-switch__face">1M<span class="sr-only"> (30 days)</span></span></label>
+   </fieldset>
+   In the horizon, its first child: <div class="horizon stratum--bleed"><fieldset class="range-switch">…</fieldset><div class="horizon__sky">…</div>…</div>
+   ============================================================================================= */
+
+.range-switch {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--space-7);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0 var(--screen-side);
+  border: 0;
+}
+
+@container (min-width: 28rem) {
+  .range-switch {
+    padding-inline: var(--screen-side-wide);
+  }
+}
+
+.range-switch__option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: var(--target);
+  height: var(--target);
+  cursor: pointer;
+}
+
+/* The radio over its whole label: hidden, still focusable and still the group's. */
+.range-switch__option > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  appearance: none;
+  cursor: pointer;
+}
+
+.range-switch__face {
+  display: grid;
+  place-items: center;
+  flex: 1 1 auto;
+  height: var(--space-7);
+  padding-inline: var(--space-2);
+  border-bottom: var(--rule-w-strong) solid transparent;
+  border-radius: var(--radius);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.range-switch__option:is(:hover, .is-hover) > .range-switch__face {
+  background-color: var(--tint-hover);
+  color: var(--text-main);
+}
+
+.range-switch__option > input:checked + .range-switch__face {
+  background-color: var(--light-pass);
+  border-bottom-color: currentColor;
+  color: var(--text-main);
+}
+
+.range-switch__option > input:focus-visible + .range-switch__face,
+.range-switch__option.is-focus > .range-switch__face {
+  outline: var(--focus-w) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .range-switch__face {
+    transition: none;
+  }
 }
