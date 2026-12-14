@@ -11,7 +11,9 @@
 // 3), with a teammate's Winterlock signer (2 of 3 not protected, 3 of 3 protected), and one not of
 // Safe's official contracts (NOT_LISTED). The chain, the
 // relayer and Safe's service are the unit tests' stand-ins (#62), in this page's memory, with USDC,
-// WETH, a USDT, a token no price list names (FROST) and ENS's resolver as contracts on the chain;
+// WETH, a USDT, a token no price list names (FROST) and ENS's resolver as contracts on the chain
+// (and, in the states that have them, three tokens that look like spam, spamTokens, and one of a
+// huge supply, SHIB, shibIn);
 // DefiLlama's price API answers from fixed prices as it would on mainnet (MAINNET_PRICES), though
 // the app asks it only in the states that price the chain as Ethereum is (pricedAsMainnet); every
 // other address on the network is refused. Everything is fixed, so each visit to a state looks the
@@ -86,6 +88,18 @@ export const USDC: Address = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
 export const WETH = WETHS[CHAIN]
 export const USDT = address('usdt')
 export const FROST = address('frost')
+/** Three tokens sent to the wallet unasked, as airdrops that pass for something else are (lib/hidden-
+ * tokens.ts, spamSigns): one whose symbol sends people to a site, a USDT whose Т is Cyrillic, and
+ * one with no decimals; no price list names them. */
+export const SPAM = {
+  visit: address('a token named after a site'),
+  usdt: address('a usdt in another alphabet'),
+  airdrop: address('an airdrop of no decimals'),
+}
+/** Who sent them. */
+const AIRDROPPER = address('an airdropper')
+/** A token of a huge supply, as SHIB is: no price list names it here. */
+export const SHIB = address('shib')
 /** Who a site's transaction pays. */
 export const PAYEE: Address = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
 /** An exchange's account, outside the sample data: it pays the wallet USDT (usdtFromOutside). */
@@ -471,6 +485,42 @@ const executed = (w: World, safe: Address, required: number) => (tx: SafeTx, lab
 export function holds(w: World, who: Address, h: { eth?: bigint; usdc?: bigint; weth?: bigint; usdt?: bigint; frost?: bigint }) {
   if (h.eth !== undefined) w.chain.setBalance(who, h.eth)
   for (const k of ['usdc', 'weth', 'usdt', 'frost'] as const) if (h[k] !== undefined) w.held[k].set(who.toLowerCase(), h[k]!)
+}
+
+/** The three tokens of SPAM sent to the Winterlock Wallet unasked three hours ago, as Safe's service
+ * lists the transfers for Activity, and noted here as tokens the wallet dealt with (as a site's
+ * request or a transaction in its queue notes one, lib/held-tokens.ts): 8,888 "Visit claim-
+ * xyz.com", 18 decimals; 5,000 "USDТ", its Т Cyrillic, 6 decimals; 1,000 "AIRDROP", no decimals. The
+ * chain answers for them from here on; Home lists them under "Other tokens" (lib/hidden-tokens.ts). */
+export async function spamTokens(db: IDBDatabase, w: World, now = Date.now()) {
+  for (const [t, symbol, decimals, amount] of [
+    [SPAM.visit, 'Visit claim-xyz.com', 18, parseEther('8888')],
+    [SPAM.usdt, 'USD\u0422', 6, parseUnits('5000', 6)],
+    [SPAM.airdrop, 'AIRDROP', 0, 1000n],
+  ] as const) {
+    w.chain.setContract(t, token(symbol, symbol, decimals, balances([[WALLET, amount]])))
+    w.service.receive(WALLET, { from: AIRDROPPER, value: amount, token: t, hash: fixed(`${symbol} airdropped`), at: new Date(now - 3 * 3_600_000).toISOString() })
+  }
+  await noteTokens(db, CHAIN, WALLET, [SPAM.visit, SPAM.usdt, SPAM.airdrop])
+}
+
+/** 1,234,567,890 SHIB paid into the Winterlock Wallet by EXCHANGE two hours ago, as Safe's service
+ * lists it for Activity, and noted here as a token the wallet dealt with (lib/held-tokens.ts): an
+ * amount whose whole part has ten digits (#199). The chain answers for it from here on. */
+export async function shibIn(db: IDBDatabase, w: World, now = Date.now()) {
+  const amount = parseEther('1234567890')
+  w.chain.setContract(SHIB, token('SHIB', 'Shiba Inu', 18, balances([[WALLET, amount]])))
+  w.service.token(SHIB, 'SHIB', 18)
+  w.service.receive(WALLET, { from: EXCHANGE, value: amount, token: SHIB, hash: fixed('1,234,567,890 SHIB from an exchange'), at: new Date(now - 2 * 3_600_000).toISOString() })
+  await noteTokens(db, CHAIN, WALLET, [SHIB])
+}
+
+/** Long amounts in the Winterlock Wallet's Activity (#199): the SHIB of shibIn, then 1,234.56 USDC
+ * from Carol an hour ago, which its USDC holds (1,554.56 after the week's 320). */
+export async function longAmounts(db: IDBDatabase, w: World, now = Date.now()) {
+  await shibIn(db, w, now)
+  w.service.receive(WALLET, { from: CAROL, value: parseUnits('1234.56', 6), token: USDC, hash: fixed('1,234.56 USDC from Carol'), at: new Date(now - 3_600_000).toISOString() })
+  holds(w, WALLET, { usdc: parseUnits('1554.56', 6) })
 }
 
 /** The Winterlock Wallet created a week ago, its first transfer sent: on the chain at nonce 1, with

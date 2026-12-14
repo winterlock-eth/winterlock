@@ -7,13 +7,15 @@ import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'vie
 import { putSetting } from '../lib/db'
 import { noteAgain } from '../lib/again'
 import { lock } from '../lib/vault'
-import { activeTabAt, siteAsks } from './chrome'
+import { activeTabAt, browserAllows, siteAsks } from './chrome'
 import { BAR_PLACE_KEY, type SitePlace } from '../lib/site-here'
 import { addSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
+import { hideToken } from '../lib/hidden-tokens'
+import { SAFE_SERVICE_ID, setServiceOn } from '../lib/services'
 import { WORDS } from './core'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, FROST, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, FROST, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SHIB, SITE, SPAM, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, companion, history, holds, longAmounts, paired, password, pricedAsMainnet, safes, settings, shibIn, site, spamTokens, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
 
 export interface State {
   id: string
@@ -205,6 +207,48 @@ async function pricedUsdt(db: IDBDatabase, w: World) {
   usdtFromOutside(w)
 }
 
+/** The week's wallet (pricedWeek) sent three tokens unasked that look like spam (world.ts,
+ * spamTokens): FROST stays in Home's list, the three go under "Other tokens" (#171). */
+async function pricedSpam(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  await spamTokens(db, w)
+}
+
+/** pricedUsdt, the USDT hidden from Home on its page (lib/hidden-tokens.ts, #171). */
+async function usdtHidden(db: IDBDatabase, w: World) {
+  await pricedUsdt(db, w)
+  await hideToken(db, CHAIN, WALLET, USDT)
+}
+
+/** Home in ETH, as on a test network (no prices): the Winterlock Wallet created, holding 1 wei and
+ * nothing else, so the poster reads "< 0.00001 ETH" (#199). */
+async function ethDust(db: IDBDatabase, w: World) {
+  await walletAlone(db, w)
+  await walletCreated(db, w)
+  holds(w, WALLET, { eth: 1n, usdc: 0n, weth: 0n })
+}
+
+/** The team Safe (home) holding 0.000000000001 ETH, its ETH page's poster "< 0.00001 ETH" (#199). */
+async function safeDust(db: IDBDatabase, w: World) {
+  await home(db, w)
+  holds(w, SAFE, { eth: 10n ** 6n })
+}
+
+/** The week's wallet (pricedWeek) with 1,234,567,890 SHIB in from outside (world.ts, shibIn). */
+async function pricedShib(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  await shibIn(db, w)
+}
+
+/** The week's wallet with long amounts in Activity (world.ts, longAmounts). */
+async function pricedLong(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  await longAmounts(db, w)
+}
+
+/** Settings' Notifications (#172), scrolled into view. */
+const notifications = async () => (await shown('[data-testid="waiting-panel"]')).scrollIntoView({ block: 'center' })
+
 /** A site whose host is longer than the site bar's room: the bar cuts it at its start. */
 export const LONG_SITE = 'https://app.example.org.claim-rewards.example'
 
@@ -387,9 +431,31 @@ export const STATES: State[] = [
   { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
   { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity; no tips on the balance and its change; the range in the change’s words, “24h” underlined, a click steps on to 1W, 1M, 24h', route: '/', seed: pricedWeek },
   { id: 'home-usdt', label: 'Home, priced as on mainnet: 250 USDT in from outside, never seen here, listed with its value', route: '/', seed: pricedUsdt },
+  {
+    id: 'home-spam',
+    label: 'Home, priced as on mainnet: the week’s wallet sent three tokens that look like spam, “Visit claim-xyz.com”, a USDТ with a Cyrillic Т and AIRDROP with no decimals; FROST stays in the list, the three under “Other tokens (3)”, out of the balance',
+    route: '/',
+    seed: pricedSpam,
+  },
+  { id: 'home-eth-dust', label: 'Home in ETH, as on a test network: the wallet holds 1 wei, so the poster reads “< 0.00001 ETH”, the exact amount in its title', route: '/', seed: ethDust },
+  { id: 'home-hidden', label: 'Home, priced as on mainnet: the 250 USDT from outside hidden on its page, under “Hidden tokens (1)”, the balance without it', route: '/', seed: usdtHidden },
   { id: 'token-usdc', label: 'A token’s page, priced as on mainnet: your 320 USDC, its price and its change, the price over the range in the blue hour, the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}`, seed: pricedWeek },
   { id: 'token-eth', label: 'A token’s page, priced as on mainnet: your 0.42 ETH, its price over the range in the blue hour, the network’s own coin, no contract', route: `/safe/${CHAIN}/${WALLET}/token/native`, seed: pricedWeek },
   { id: 'token-unpriced', label: 'A token’s page: 1,500 FROST, a token without a price, so no chart; the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${FROST}`, seed: pricedWeek },
+  { id: 'token-dust', label: 'A token’s page: the team Safe’s 0.000000000001 ETH, on a test network, the poster “< 0.00001 ETH”, the exact amount in its title', route: `/safe/${CHAIN}/${SAFE}/token/native`, seed: safeDust },
+  {
+    id: 'token-huge',
+    label: 'A token’s page: 1,234,567,890 SHIB in from outside, a token without a price; at 320 px its figure still breaks (an open point, #199)',
+    route: `/safe/${CHAIN}/${WALLET}/token/${SHIB}`,
+    seed: pricedShib,
+  },
+  { id: 'token-hidden', label: 'A token’s page: the 250 USDT, hidden: “Hidden from Home and your balance.” over “Show this token”', route: `/safe/${CHAIN}/${WALLET}/token/${USDT}`, seed: usdtHidden },
+  {
+    id: 'token-spam',
+    label: 'A token’s page: “Visit claim-xyz.com”, a symbol the app doesn’t show, so titled “tokens”; under “Other tokens” on Home as it looks like spam, and “Show this token”',
+    route: `/safe/${CHAIN}/${WALLET}/token/${SPAM.visit}`,
+    seed: pricedSpam,
+  },
   { id: 'send-usdt', label: 'Send, priced as on mainnet: What offers the 250 USDT in from outside; 100 USDT chosen', route: `/safe/${CHAIN}/${WALLET}/send`, seed: pricedUsdt, then: sendUsdt },
   { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
   { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
@@ -410,6 +476,12 @@ export const STATES: State[] = [
       await pricedWeek(db, w)
       walletSwap(w)
     },
+  },
+  {
+    id: 'activity-long',
+    label: 'Activity: your Winterlock Wallet’s week with long amounts in, 1,234.56 USDC from Carol an hour ago and 1,234,567,890 SHIB from an exchange two hours ago',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: pricedLong,
   },
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
   { id: 'join-first', label: 'I have a Safe: the setup’s last step, join it', route: '/join/first', seed: home },
@@ -475,6 +547,26 @@ export const STATES: State[] = [
     },
   },
   { id: 'settings', label: 'Settings, unlocked: networks, the relayer, outside services, this browser’s storage last; the version is in the bar’s menu', route: '/settings', seed: home },
+  {
+    id: 'settings-notify',
+    label: 'Settings, Notifications: the toolbar icon counts what waits; the browser allows notifications here, so “Tell me when a transaction waits for me” turns on and says Saved (elsewhere it refuses, as when they are blocked)',
+    route: '/settings',
+    seed: async (db, w) => {
+      await home(db, w)
+      browserAllows(true)
+    },
+    then: notifications,
+  },
+  {
+    id: 'settings-notify-off',
+    label: 'Settings, Notifications with Safe’s Transaction Service switched off: no count and no notification, “Switch it on” goes to the service',
+    route: '/settings',
+    seed: async (db, w) => {
+      await home(db, w)
+      await setServiceOn(db, SAFE_SERVICE_ID, false)
+    },
+    then: notifications,
+  },
   { id: 'site-connect', label: 'A site asks to connect', route: '/', seed: home, then: ask(SITE, 'eth_requestAccounts') },
   { id: 'site-connect-wallet', label: 'A site asks to connect: your wallet alone, nothing to choose', route: '/', seed: walletAlone, then: ask(SITE, 'eth_requestAccounts') },
   { id: 'phishing', label: 'Phishing warning: a listed site', route: '/', seed: home, then: ask(LISTED, 'eth_requestAccounts') },
