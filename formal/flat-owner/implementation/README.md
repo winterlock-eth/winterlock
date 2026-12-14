@@ -18,6 +18,7 @@ The pinned Blanc generator produces separate owner and adapter certificates in a
 
 ## What the proof establishes
 
+* [Creation](creation/README.md) proves that a successful creation installs the exact proxy and establishes all 16 initial storage words, zero elsewhere, and the represented initial book. It assumes the selected image, zero value and local slot separation.
 * [Calls](Calls.lean) checks every external instruction in the lifted program. STATICCALL limits what an adapter can do. It gives no guarantee that the adapter returns a correct verdict.
 * [Execution](Execution.lean) and [Lift](Lift.lean) use the checked certificate to show that a successful execution in Jaune's EVM semantics has a corresponding run of the structured Blanc program. The generator's own self-check is unnecessary for this implication.
 * `member_run` specializes the [proxy proof](../proxy/README.md) to this implementation. Given a clean delegated execution, the program runs in the member's context and the proxy returns the same output and final state. The proxy's depth, fork, size and gas premises still apply. The theorem does not establish that the call succeeds.
@@ -33,4 +34,4 @@ The EVM model, Lean kernel and imported definitions underlie these results. The 
 
 ## Next proof step
 
-Connect [reference journal replay](edit/README.md#authenticated-openings) to the actual emitted log contents. Prove initialization establishes the storage relation and carry generation bounds across calls. Carry profile identity through a reachable history. Discharge the [remaining retirement obligations](retire/README.md#connecting-the-checks-to-the-model), including the deployment and model interpretation of approved profiles. The consumer evidence parser and guard still need semantic proofs. Discharge the WOTS verifier premise.
+Connect [reference journal replay](edit/README.md#authenticated-openings) to the actual emitted log contents. Carry generation bounds and registered profile identity through a reachable history. Establish sufficient deployment conditions for the constructor. Discharge the [remaining retirement obligations](retire/README.md#connecting-the-checks-to-the-model), including the deployment and model interpretation of approved profiles. The consumer evidence parser and guard still need semantic proofs. Discharge the WOTS verifier premise.

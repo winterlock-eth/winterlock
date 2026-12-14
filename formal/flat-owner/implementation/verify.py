@@ -13,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 
+from .creation import generate as member
+
 HERE = Path(__file__).resolve().parent
 FLAT = HERE.parent
 OWNER = FLAT.parent / "owner-evm"
@@ -120,6 +122,29 @@ REFINEMENT_RESULTS = [
     "All.Bounded.edit", "All.Bounded.reset", "All.Bounded.retire", "All.Bounded.voter",
     "All.refines", "All.member_refines", "All.initial", "All.invariant", "All.advance",
 ]
+CREATION = (
+    "InitDeposit", "InitStorage", "InitCalls", "InitDecode", "InitArgs", "InitFront",
+    "InitProfile", "InitFact", "InitPlan", "InitProfileWrite", "InitReturn", "InitStart",
+    "InitPath", "InitRowEvents", "InitRowFields", "InitRowMetadata", "InitRowFull", "InitRowKey",
+    "InitRow", "InitDomain", "InitHeadEncoding", "InitAdvanceRead", "InitAdvanceWrite",
+    "InitAdvance", "InitRegister", "InitRelay", "InitBeginHash", "InitBeginRoot", "InitBegin",
+    "InitHead", "InitComplete", "InitApply", "InitEnd", "InitProof", "InitMember",
+    "InitSettlement", "InitResult", "InitReport",
+)
+CREATION_RESULTS = [
+    "Init.Member.suffix_checked", "Init.Member.lifted", "Init.Member.member_init",
+    "Init.Member.args_len", "Init.Member.creation_size", "Init.Member.window", "Init.Member.abi",
+    "Init.Member.dispatch", "Init.Member.decode", "Init.Member.profile",
+    "Init.Member.writeProfile", "Init.Member.bootstrapFact", "Init.Member.start",
+    "Init.Member.beginPlan", "Init.Member.advanceFields", "Init.Member.register",
+    "Init.Member.firstHead", "Init.Member.installFields", "Init.Member.complete",
+    "Init.Member.firstManager", "Init.Member.firstBook", "Init.Member.proxy_return",
+    "Init.Member.path", "Init.Member.constructor_run", "Init.Member.constructor_frame",
+    "Init.Member.install", "Init.Member.deployed", "FlatSafeOwner.Init.empty_storage",
+    "FlatSafeOwner.Init.deposit", "FlatSafeOwner.Init.settlement",
+    "FlatSafeOwner.Init.bootstrap_reads", "FlatSafeOwner.Init.bootstrap",
+    "FlatSafeOwner.Init.registered", "FlatSafeOwner.Init.interprets",
+]
 MUTATORS = (
     "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,bytes,uint128)",
     "edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)",
@@ -170,7 +195,8 @@ def generate(runtime, adapter, work):
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
     for folder, modules in (("operations", OPERATIONS), ("edit", EDIT),
                             ("signature", SIGNATURE), ("configure", CONFIGURE),
-                            ("reset", RESET), ("refinement", REFINEMENT)):
+                            ("reset", RESET), ("refinement", REFINEMENT),
+                            ("creation", CREATION)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -180,13 +206,13 @@ def generate(runtime, adapter, work):
         shutil.copyfile(HERE / f"{name}.lean", src / f"{name}.lean")
 
 
-def check_files(work, runtime, adapter, methods, env, check_axioms):
+def check_files(work, runtime, adapter, methods, env, check_axioms, fixture):
     lean = shutil.which("lean") or Path.home() / ".elan/bin/lean"
 
-    def compile_module(name):
-        print(f"Checking FlatV.{name}", flush=True)
+    def compile_module(name, package="FlatV"):
+        print(f"Checking {package}.{name}", flush=True)
         args = [lean, "-j2", "-s32768", "-DmaxRecDepth=4096", "-DmaxHeartbeats=3000000",
-                "-o", f"FlatV/{name}.olean", f"FlatV/{name}.lean"]
+                "-o", f"{package}/{name}.olean", f"{package}/{name}.lean"]
         result = subprocess.run(args, cwd=work, env=env, text=True, stdout=subprocess.PIPE)
         if result.returncode:
             raise SystemExit(result.stdout or f"Lean failed for {name} ({result.returncode})")
@@ -214,6 +240,13 @@ def check_files(work, runtime, adapter, methods, env, check_axioms):
     verify_configure("".join(compile_module(name) for name in CONFIGURE), methods, check_axioms)
     verify_reset("".join(compile_module(name) for name in RESET), methods, check_axioms)
     verify_refinement("".join(compile_module(name) for name in REFINEMENT), check_axioms)
+    for name in member.MODULES:
+        compile_module(name, "Local")
+    verify_creation("".join(compile_module(name) for name in CREATION), check_axioms)
+    compile_module("Fixture")
+    if (work / "creation.bin").read_bytes() != fixture:
+        raise SystemExit("The certified creation image differs from the deployment fixture.")
+    print(f"Checked {len(CREATION_RESULTS)} creation results and {len(fixture)} fixture bytes.")
     print(f"Checked {len(EDIT_RESULTS)} edit, {len(SIGNATURE_RESULTS)} signature, "
           f"{len(CONFIGURE_RESULTS)} configuration and {len(RESET_RESULTS)} reset results. "
           f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
@@ -273,6 +306,12 @@ def verify_reset(output, methods, check_axioms):
         raise SystemExit("The proved reset selector differs from the compiled method.")
 
 
+def verify_creation(output, check_axioms):
+    extra = check_axioms(output, "Blanc.Lift", CREATION_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected creation output: {extra[:3]}")
+
+
 def verify_refinement(output, check_axioms):
     extra = check_axioms(output, NAMESPACE, REFINEMENT_RESULTS)
     if extra:
@@ -292,15 +331,17 @@ def verify_dispatch(output, selectors, check_axioms):
         raise SystemExit("The proved selector list differs from the compiled interface.")
 
 
-def verify(runtime, adapter, methods, check_axioms):
+def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material):
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
     subprocess.run([lake, "build", "Flat.External.Update"], cwd=FLAT, check=True)
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"], cwd=OWNER, text=True).strip()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         generate(runtime, adapter, work)
+        member.generate(work, BLANC, creation, runtime, init_pin)
+        member.fixture(work, init_pin, material)
         # check-proofs.py builds the verifier and the nested call semantics first.
         projects = [FLAT, FLAT.parent / "joint", FLAT.parent / "lsf-evm"]
         paths = os.pathsep.join([tmp, *(str(p / ".lake/build/lib/lean") for p in projects), deps])
         env = dict(os.environ, LEAN_PATH=paths, ELAN_TOOLCHAIN=(OWNER / "lean-toolchain").read_text().strip())
-        check_files(work, runtime, adapter, methods, env, check_axioms)
+        check_files(work, runtime, adapter, methods, env, check_axioms, init_pin + material)
