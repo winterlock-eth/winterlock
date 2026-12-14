@@ -6610,18 +6610,37 @@ select.input:focus {
        (received, sent, signers, call, batch, other) and picks the icon only: the mark has no
        colour of its own, so nothing on the list is bright;
      the words (.activity-row__main): what happened (.activity-row__title: "Received", "Sent",
-       "Signer added", "Contract call", "Batch of 2", "Rejection") over the other party as a
-       short address (.addr-short, 31) and the time (.activity-row__meta, a <time>), with no
-       label: no "From", "To" or "Amount" on each row, as the mark and the title say which way;
-       the other party's address picture (40, 16 px, 13 Dec) leads the title's line, which has
-       room for it, where beside the address a 12-hour time ("09:41 AM") would wrap under it; the
-       # after the address where the other party is the person's own Winterlock signer;
+       "Signer added", "Contract call", "Batch of 2", "Rejection") over the other party and the
+       time (.activity-row__meta, a <time>), with no label: no "From", "To" or "Amount" on each
+       row, as the mark and the title say which way. The other party (14 Dec, issues #138 and
+       #139 of the public repository; the picture led the title's line before): its address
+       picture (40, 16 px) and its short address (.addr-short, 31), the # after it where it is
+       the person's own Winterlock signer, the three held on one line by .addr-pic-inline (40),
+       then " · " and the time, which wraps under them where the row is narrow. Where the
+       person's own records or ENS name it (one of their accounts, by the name the switcher
+       gives it; else their address book's name; else its ENS name, read and checked as
+       everywhere), .activity-row__party: the picture level with the name's line, the name
+       (.named__name, 31) and " · " and the time on that line, the short address with its # under
+       the name (.named__addr), so the name stands over its address, never in its place; where
+       the name comes from is in its title ("Bob, from your address book", "dave.eth: its ENS
+       name, chosen by whoever controls the address"), as a row holds no term;
      on the right (.activity-row__side), the amount where there is one, in DM Mono
        (.activity-row__amount): received in the text colour, as it is; sent muted after a minus,
-       U+2212 (.activity-row__amount--out). A failed transaction says so in danger words under
+       U+2212 (.activity-row__amount--out). In a transaction of the account's own, what else
+       moved in and out of it there follows, one amount under another (14 Dec, #138): the tokens
+       a swap got back, as Safe's Transaction Service lists the transaction's transfers, each
+       token once, its net, the payments out first, each as above; so a swap reads "Contract
+       call", "−0.05 ETH" over "160.12 USDC". A failed transaction says so in danger words under
        it, never by colour alone: the state mark (5), #state-no and "Failed" (data-ok="false"
        on the row); its amount muted without the minus, as nothing moved
-       (.activity-row__amount--failed).
+       (.activity-row__amount--failed), and nothing else is listed.
+   The words never take less than their widest piece that keeps to one line, the picture with
+   the short address (137 px, 151 with the #: DM Mono's 0.6 em a character at the small size, 15
+   characters, and the picture's 20 px); the amounts take what is left and wrap, a symbol under
+   its figure, a figure itself only where it alone is wider (overflow-wrap: anywhere), so no row
+   is wider than the panel: at Chrome's 320 px side panel a row's words and amounts share 220 px
+   (the body's and the row's padding, the 36 px mark and two gaps out), the amounts at least
+   69 px; at 360 px, 260 px and 109 px (14 Dec).
    Under the days, "Show more" for the next page, a secondary button (3) in the column's centre
    (.activity__more), loading as B-1 does (aria-busy) while the page is read.
    The screen's other states, each in place of the days: while it reads, the signer bands loading
@@ -6632,9 +6651,9 @@ select.input:focus {
    .activity__state; a failure, one plain sentence in the danger text (.activity__error, role=
    "alert") with a secondary "Try again", in .activity__state too. A failure on a later page shows
    under the days, which stay.
-   Contrast on night (#141929): a row's title, a received amount, the short address's ends, the
-   "Nothing yet" line, the note and its link, and "Show more" with its ring --ink-on-dark,
-   15.3:1; the time, the day's heading, a sent or a failed amount and the address's middle
+   Contrast on night (#141929): a row's title, the other party's name, a received amount, the
+   short address's ends, the "Nothing yet" line, the note and its link, and "Show more" with its
+   ring --ink-on-dark, 15.3:1; the time, the day's heading, a sent or a failed amount and the address's middle
    --ink-muted-night, 6.2:1; the mark's icon --ink-on-dark on its disc
    (--tint-surface, #1D2232), 13.9:1, the disc's rule --rule-night, 1.5:1 (decoration); "Failed"
    and the error --state-danger-text-dark, 11.5:1; on a hovered row (--tint-hover over night,
@@ -6647,9 +6666,16 @@ select.input:focus {
          <li><a class="activity-row" data-kind="received" href="https://sepolia.etherscan.io/tx/0x…" target="_blank" rel="noreferrer noopener">
            <span class="activity-row__mark" aria-hidden="true"><svg class="activity-row__icon" focusable="false"><use href="icons.svg#action-receive"/></svg></span>
            <span class="activity-row__main"><span class="activity-row__title">Received</span>
-             <span class="activity-row__meta"><code class="addr-short" title="0x…">…</code> · <time datetime="2026-12-13T09:41:00Z">09:41</time></span></span>
+             <span class="activity-row__meta"><span class="addr-pic-inline"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><code class="addr-short" title="0x…">…</code></span> · <time datetime="2026-12-13T09:41:00Z">09:41</time></span></span>
            <span class="activity-row__side"><span class="activity-row__amount">0.5 ETH</span></span></a></li>
-         <li><a class="activity-row" data-kind="sent" …>… <span class="activity-row__amount activity-row__amount--out">−200 USDC</span> …</a></li>
+         <li><a class="activity-row" data-kind="sent" …>…
+           <span class="activity-row__main"><span class="activity-row__title">Sent</span>
+             <span class="activity-row__meta activity-row__party"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span>
+               <span class="named"><span><span class="named__name" title="Bob, from your address book">Bob</span> · <time datetime="…">11:20</time></span>
+                 <span class="named__addr"><code class="addr-short" title="0x…">…</code></span></span></span></span>
+           <span class="activity-row__side"><span class="activity-row__amount activity-row__amount--out">−200 USDC</span></span></a></li>
+         <li><a class="activity-row" data-kind="call" …>… <span class="activity-row__title">Contract call</span> …
+           <span class="activity-row__side"><span class="activity-row__amount activity-row__amount--out">−0.05 ETH</span><span class="activity-row__amount">160.12 USDC</span></span></a></li>
          <li><a class="activity-row" data-kind="call" data-ok="false" …>…
            <span class="activity-row__side"><span class="state-mark state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="icons.svg#state-no"/></svg>Failed</span></span></a></li>
        </ul>
@@ -6695,9 +6721,11 @@ select.input:focus {
   list-style: none;
 }
 
+/* The words' column at least their widest piece that keeps to one line (min-content), the
+   amounts' column what is left, up to their width. */
 .activity-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(min-content, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
   min-height: var(--target);
@@ -6757,6 +6785,17 @@ a.activity-row:is(:focus-visible, .is-focus) {
   font-size: var(--text-small);
 }
 
+/* A named party: the 16 px picture level with the name's line, the name over the short address
+   (31, .named). */
+.activity-row__party {
+  display: flex;
+  align-items: flex-start;
+}
+
+.activity-row__party > .addr-pic {
+  margin-block-start: calc((var(--text-small) * var(--leading-small) - var(--picture-sm)) / 2);
+}
+
 .activity-row__side {
   display: flex;
   flex-direction: column;
@@ -6772,7 +6811,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
   line-height: var(--leading-label);
   font-variant-numeric: tabular-nums;
   color: var(--text-main);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .activity-row__amount--out,
