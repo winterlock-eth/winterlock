@@ -1,4 +1,4 @@
-import FlatV.InitResult
+import FlatV.InstallSettlement
 
 #print axioms Blanc.Lift.Init.Member.suffix_checked
 #print axioms Blanc.Lift.Init.Member.lifted
@@ -34,3 +34,6 @@ import FlatV.InitResult
 #print axioms Blanc.Lift.FlatSafeOwner.Init.bootstrap
 #print axioms Blanc.Lift.FlatSafeOwner.Init.registered
 #print axioms Blanc.Lift.FlatSafeOwner.Init.interprets
+#print axioms Blanc.Lift.Init.Member.raw_clean
+#print axioms Blanc.Lift.Init.Member.installs
+#print axioms Blanc.Lift.Init.Member.creation_iff

@@ -130,7 +130,7 @@ CREATION = (
     "InitRow", "InitDomain", "InitHeadEncoding", "InitAdvanceRead", "InitAdvanceWrite",
     "InitAdvance", "InitRegister", "InitRelay", "InitBeginHash", "InitBeginRoot", "InitBegin",
     "InitHead", "InitComplete", "InitApply", "InitEnd", "InitProof", "InitMember",
-    "InitSettlement", "InitResult", "InitReport",
+    "InitSettlement", "InitResult", "InstallClean", "InstallSettlement", "InitReport",
 )
 CREATION_RESULTS = [
     "Init.Member.suffix_checked", "Init.Member.lifted", "Init.Member.member_init",
@@ -145,6 +145,17 @@ CREATION_RESULTS = [
     "FlatSafeOwner.Init.deposit", "FlatSafeOwner.Init.settlement",
     "FlatSafeOwner.Init.bootstrap_reads", "FlatSafeOwner.Init.bootstrap",
     "FlatSafeOwner.Init.registered", "FlatSafeOwner.Init.interprets",
+    "Init.Member.raw_clean", "Init.Member.installs", "Init.Member.creation_iff",
+]
+TRACE = (
+    "TraceOrigin", "TraceKeys", "TraceVote", "TraceAll", "TraceReceipt", "TraceManage", "TraceAdvance",
+    "TraceMember", "TraceReusable", "TraceD6", "TraceReport",
+)
+HISTORY_RESULTS = ["History.run", "keys_valid", "Grant.reusable", "wots_enrolled", "tx_valid"]
+TRACE_RESULTS = [
+    "All.SignedInvariant.invariant", "All.SignedInvariant.initial", "All.signed_invariant",
+    "All.advance_signed", "All.approval_origin", "Signed.verify", "Signed.reset", "Signed.edit",
+    "Signed.initial", "Signed.advance", "Signed.member", "Sign.valid_lsf", "Sign.tx_valid_d6",
 ]
 MUTATORS = (
     "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,bytes,uint128)",
@@ -215,7 +226,7 @@ def generate(runtime, adapter, work, d6):
     for folder, modules in (("operations", OPERATIONS), ("edit", EDIT),
                             ("signature", SIGNATURE), ("configure", CONFIGURE),
                             ("reset", RESET), ("refinement", REFINEMENT),
-                            ("creation", CREATION), ("d6", D6)):
+                            ("creation", CREATION), ("d6", D6), ("history", TRACE)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -266,6 +277,8 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     for name in member.MODULES:
         compile_module(name, "Local")
     verify_creation("".join(compile_module(name) for name in CREATION), check_axioms)
+    verify_history("".join(compile_module(name) for name in TRACE), check_axioms)
+    print(f"Checked {len(HISTORY_RESULTS) + len(TRACE_RESULTS)} signed history results.")
     compile_module("Fixture")
     if (work / "creation.bin").read_bytes() != fixture:
         raise SystemExit("The certified creation image differs from the deployment fixture.")
@@ -337,6 +350,13 @@ def verify_d6(output, check_axioms, image, deployed):
         raise SystemExit("The proved D6 adapter differs from the deployed adapter.")
 
 
+def verify_history(output, check_axioms):
+    rest = check_axioms(output, "Flat.Agile.Provenance", HISTORY_RESULTS)
+    extra = check_axioms("\n".join(rest), NAMESPACE, TRACE_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected signed history output: {extra[:3]}")
+
+
 def verify_creation(output, check_axioms):
     extra = check_axioms(output, "Blanc.Lift", CREATION_RESULTS)
     if extra:
@@ -364,7 +384,7 @@ def verify_dispatch(output, selectors, check_axioms):
 
 def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material, d6):
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
-    subprocess.run([lake, "build", "Flat.External.Update"], cwd=FLAT, check=True)
+    subprocess.run([lake, "build", "Flat.External.Update", "Flat.Agile.Lifetime"], cwd=FLAT, check=True)
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"], cwd=OWNER, text=True).strip()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)

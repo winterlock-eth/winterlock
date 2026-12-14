@@ -18,6 +18,10 @@ Run `python3 formal/flat-owner/check-proxy.py --implementation` with the [proof 
 
 The pinned Blanc generator loses the constant destination of a jump after a left shift followed by a right shift. [generate.py](generate.py) adds constant folding for SHL and SHR in a separate namespace for the constructor. Lean checks the two additional soundness cases, all 27 entry points and suffix extension. The runtime checker and the dependency checkout stay unchanged. The generator can propose a tree but cannot establish a theorem by itself.
 
+## Settlement in both directions
+
+[creation_iff](InstallSettlement.lean) relates successful installation with a requested gas reserve to a successful raw execution with that reserve plus 9,000 gas. The deposit is exactly 200 gas per byte of the 45-byte proxy. [raw_clean](InstallClean.lean) derives the absence of an error from the supported instructions on a successful constructor path. The forward direction still needs a proof that raw execution reaches a normal halt within its budget.
+
 ## Limits
 
 The proof starts with a creation message containing the selected code. It does not derive that message from a factory, predict a CREATE2 address or guarantee deployment succeeds for a given gas allowance. AdminOwner's shorter creation proof also gives a sufficient gas budget. This constructor checks external code and can reject a profile or the implementation. The example deployment exercises success locally. Code identity at future calls, verifier interpretation, receipt logs and device behavior remain separate obligations.
