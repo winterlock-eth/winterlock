@@ -66,6 +66,22 @@ EDIT_RESULTS = ["Edit.edit_permission", "Edit.edit_path", "Edit.edit_live", "Edi
                 "Edit.edit_survivor_model", "Edit.edit_rep", "Edit.edit_bridge", "Edit.edit_emitted",
                 "Edit.replay_eq", "Edit.edit_opening", "Edit.edit_journal", "Edit.member_bridge", "Edit.grant_lsf",
                 "Edit.possession_lsf", "Edit.sound_lsf"]
+SIGNATURE = (
+    "SignDefs", "SignAbi", "SignBody", "SignMagic", "SignFront", "SignHeader", "SignSlice",
+    "SignSplit", "SignDomain", "SignDigest", "SignCheck", "SignReturn", "SignNonceRead",
+    "SignNonceCall", "SignNonce", "SignVoteMemory", "SignEnvelope", "SignQuery", "SignPrior",
+    "SignRights", "SignIndexArithmetic", "SignIndex", "SignStatement", "SignEncode",
+    "SignApproval", "SignVerify", "SignResult", "SignProof", "SignLeaf", "SignLsf",
+    "SignModel", "SignBridge", "SignMember", "SignReport",
+)
+SIGNATURE_RESULTS = [
+    "Sign.selector_bind", "Sign.dispatch", "Sign.split", "Sign.digest", "Sign.nonceGuard",
+    "Sign.envelope", "Sign.rights", "Sign.index", "Sign.index64", "Sign.approval", "Sign.verify",
+    "Sign.signed_path", "Sign.signed", "Sign.tree_transaction", "Sign.signed_leaf", "Sign.leaf_unique",
+    "Sign.prior", "Sign.digest_eq", "Sign.model_check", "Sign.counted", "Sign.signed_bridge",
+    "Sign.member_bridge", "Sign.signed_lsf", "Sign.sound_lsf",
+]
+SIGNATURE_METHODS = ("isValidSignature(bytes32,bytes)", "isValidSignature(bytes,bytes)")
 MUTATORS = (
     "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,bytes,uint128)",
     "edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)",
@@ -118,6 +134,8 @@ def generate(runtime, adapter, work):
         shutil.copyfile(HERE / "operations" / f"{name}.lean", src / f"{name}.lean")
     for name in EDIT:
         shutil.copyfile(HERE / "edit" / f"{name}.lean", src / f"{name}.lean")
+    for name in SIGNATURE:
+        shutil.copyfile(HERE / "signature" / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
     for name in (*RETIRE, *PACKED, "AdapterLsf"):
         shutil.copyfile(HERE / "retire" / f"{name}.lean", src / f"{name}.lean")
@@ -155,7 +173,8 @@ def check_files(work, runtime, adapter, methods, env, check_axioms):
     check_adapter(compile_module, work, adapter, check_axioms)
     verify_operations("".join(compile_module(name) for name in OPERATIONS), methods, check_axioms)
     verify_edit("".join(compile_module(name) for name in EDIT), methods, check_axioms)
-    print(f"Checked {len(EDIT_RESULTS)} edit results. "
+    verify_signature("".join(compile_module(name) for name in SIGNATURE), methods, check_axioms)
+    print(f"Checked {len(EDIT_RESULTS)} edit and {len(SIGNATURE_RESULTS)} signature results. "
           f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
           f"Checked {len(RETIRE_RESULTS)} retirement and helper results and {len(OPERATION_RESULTS)} path results. "
           f"Checked {len(PACKED_RESULTS) + len(LSF_RESULTS)} adapter and verifier results. "
@@ -199,6 +218,13 @@ def verify_edit(output, methods, check_axioms):
     lines = check_axioms(output, NAMESPACE, EDIT_RESULTS)
     if MUTATORS[1] not in methods or lines != [str(int(methods[MUTATORS[1]], 16))]:
         raise SystemExit("The proved edit selector differs from the compiled method.")
+
+
+def verify_signature(output, methods, check_axioms):
+    lines = check_axioms(output, NAMESPACE, SIGNATURE_RESULTS)
+    if not all(name in methods for name in SIGNATURE_METHODS) or json.loads(" ".join(lines)) != [
+            int(methods[name], 16) for name in SIGNATURE_METHODS]:
+        raise SystemExit("The proved signature selectors differ from the compiled methods.")
 
 
 def verify_dispatch(output, selectors, check_axioms):

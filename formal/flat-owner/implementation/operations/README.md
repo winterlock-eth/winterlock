@@ -1,6 +1,6 @@
 # Successful paths through the compiled owner
 
-For a successful execution from a fresh entry on a covered fork, [view_storage](Select.lean) proves that all 20 selectors other than the four below preserve storage at **every address**. This includes the two signature methods that call the verifier. Their acceptance conditions are a separate question.
+For a successful execution from a fresh entry on a covered fork, [view_storage](Select.lean) proves that all 20 selectors other than the four below preserve storage at **every address**. This includes the two signature methods that call the verifier. The [signature proofs](../signature/README.md) derive their acceptance conditions.
 
 [mutator_checks](Guards.lean) proves that each of the four remaining selectors has a returning verification helper on the initial storage, a nonempty sequence of storage writes and a returning manager helper on the final storage. [operation_paths](Select.lean) gives the more precise alternatives below.
 
