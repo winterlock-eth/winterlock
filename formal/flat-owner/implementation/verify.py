@@ -25,11 +25,13 @@ RETIRE = ("RetireCalls", "RetireSlice", "RetireDecode", "RetireFront", "RetireHa
           "RetireGate", "RetireManager", "RetireAnswer", "RetireEncode", "RetireCheck",
           "RetireLoad", "RetireVerify", "RetireBody", "RetirePacking", "RetireStores",
           "RetireWrite", "Retire", "RetireRows", "RetireModel", "RetireAuthority",
-          "RetireReceipt", "RetireBridge")
+          "RetireReceipt", "RowMemory", "RowLoad", "RowLookup", "RowLaw", "DigestHash",
+          "DigestProof", "RetireBridge")
 RETIRE_RESULTS = ["manager_check", "verifier_answer", "verifier_binding", "retire_checked",
                   "retire_effect", "member_retire", "retire_live", "retire_group", "other_group",
                   "model_step", "preserve_lookup", "Retired.step", "manager_pair", "invocation",
-                  "verifier_of_answer", "retire_bridge"]
+                  "verifier_of_answer", "rowLookup", "row_corresponds", "read_law", "digest_bytes",
+                  "digest_law", "retire_bridge"]
 
 
 def generate(runtime, work):
@@ -89,7 +91,7 @@ def check_files(work, runtime, methods, env, check_axioms):
     verify_dispatch(compile_module("Dispatch"), selectors, check_axioms)
     check_retirement(compile_module, methods, check_axioms)
     print(f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
-          f"Checked {len(RETIRE_RESULTS)} retirement results. Memory, profile and adapter laws remain open.")
+          f"Checked {len(RETIRE_RESULTS)} retirement results. Allocator, profile, ABI and adapter laws remain open.")
 
 
 def check_retirement(compile_module, methods, check_axioms):

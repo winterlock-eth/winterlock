@@ -47,6 +47,92 @@ contract FlatRetireTest is Test {
         }
     }
 
+    // Synthetic five-word rows cover all packed bits, including combinations
+    // that enrollment rejects. These tests exercise decoding, not key validity.
+    function testFuzz_storageRowAndDigest(
+        uint128 signer,
+        FlatOwner.Row memory expected,
+        uint64 targetEpoch,
+        bytes32 plan
+    ) public {
+        uint64 source = uint64(signer >> 64);
+        uint64 target = source ^ 1;
+        address account = address(member);
+        vm.store(account, bytes32(0), bytes32(uint256(expected.era)));
+        vm.store(account, bytes32(uint256(1)), plan);
+        bytes32 outer = keccak256(abi.encode(expected.era, uint256(2)));
+        vm.store(account, following(keccak256(abi.encode(source, outer))), bytes32(uint256(expected.epoch)));
+        vm.store(account, following(keccak256(abi.encode(target, outer))), bytes32(uint256(targetEpoch)));
+
+        bytes32 tags = seedRow(signer, expected);
+        assertEq(abi.encode(member.rowAt(signer)), abi.encode(expected));
+        assertEq(member.retireDigest(signer, target), rawDigest(signer, target, targetEpoch, plan, expected.stamp));
+
+        FlatOwner.Row memory empty;
+        bytes32 cleared = rawDigest(signer, target, targetEpoch, plan, 0);
+        bytes32 original = vm.load(account, tags);
+        // Change only the era, then only the epoch. The key and stamp remain in storage.
+        vm.store(account, tags, original ^ bytes32(uint256(1)));
+        assertEq(abi.encode(member.rowAt(signer)), abi.encode(empty));
+        assertEq(member.retireDigest(signer, target), cleared);
+        vm.store(account, tags, original ^ bytes32(uint256(1) << 64));
+        assertEq(abi.encode(member.rowAt(signer)), abi.encode(empty));
+        assertEq(member.retireDigest(signer, target), cleared);
+    }
+
+    function seedRow(uint128 signer, FlatOwner.Row memory r) private returns (bytes32 tags) {
+        bytes32 slot = keccak256(abi.encode(signer, uint256(3)));
+        vm.store(address(member), slot, r.key.profile);
+        slot = following(slot);
+        vm.store(address(member), slot, r.key.material);
+        slot = following(slot);
+        uint256 options = uint160(r.key.scope) | uint256(r.key.start) << 160 | uint256(r.key.height) << 224
+            | uint256(r.key.rights) << 232 | uint256(0xabcd) << 240;
+        vm.store(address(member), slot, bytes32(options));
+        slot = following(slot);
+        vm.store(address(member), slot, r.stamp);
+        tags = following(slot);
+        vm.store(address(member), tags, bytes32(uint256(r.era) | uint256(r.epoch) << 64 | uint256(0xface) << 128));
+    }
+
+    // Build the three fixed-length preimages without reading rowAt, head or planHash.
+    function rawDigest(uint128 signer, uint64 group, uint64 epoch, bytes32 plan, bytes32 stamp)
+        private
+        view
+        returns (bytes32)
+    {
+        bytes32 domain = keccak256(
+            abi.encodePacked(keccak256("Winterlock.flat.v1"), block.chainid, uint256(uint160(address(member))), plan)
+        );
+        bytes32 body = keccak256(abi.encodePacked(uint256(group), uint256(epoch)));
+        return keccak256(abi.encodePacked(domain, uint256(3), uint256(signer), stamp, body));
+    }
+
+    function installManager(uint128 signer) private {
+        FlatOwner.Key memory k = FlatOwner.Key(profile.id(), "other", address(0), 0, 0, 1);
+        bytes memory grant = sig("manager", member.editDigest(0, signer, k, false));
+        bytes memory possession = sig("other", member.editDigest(0, signer, k, true));
+        member.edit(0, signer, k, grant, possession, signer);
+    }
+
+    function test_reenrollmentChangesSignedStamp() public {
+        uint128 signer = type(uint128).max;
+        uint64 group = type(uint64).max - 1;
+        bytes32 slot = bytes32(uint256(keccak256(abi.encode(signer, uint256(3)))) + 3);
+        bytes32 plan = vm.load(address(member), bytes32(uint256(1)));
+        installManager(signer);
+        bytes32 stamp = vm.load(address(member), slot);
+        bytes memory prior = sig("other", rawDigest(signer, group, 0, plan, stamp));
+
+        installManager(signer);
+        bytes32 current = vm.load(address(member), slot);
+        assertNotEq(stamp, current);
+        vm.expectRevert(FlatOwner.InvalidProof.selector);
+        member.retireGroup(signer, group, prior, 0);
+        member.retireGroup(signer, group, sig("other", rawDigest(signer, group, 0, plan, current)), 0);
+        assertEq(member.head(group).epoch, 1);
+    }
+
     function testFuzz_retireHead(uint64 group, uint64 epoch, uint64 writes, uint128 padding, uint64 id) public {
         vm.assume(group != 0 && epoch != type(uint64).max);
         uint128 row = uint128(group) << 64 | id;
@@ -111,9 +197,7 @@ contract FlatRetireTest is Test {
 
     function test_liveManagerInRetiredGroupCannotSurvive() public {
         uint128 other = 1 << 64;
-        FlatOwner.Key memory k = FlatOwner.Key(profile.id(), "other", address(0), 0, 0, 1);
-        bytes memory grant = sig("manager", member.editDigest(0, other, k, false));
-        member.edit(0, other, k, grant, sig("other", member.editDigest(0, other, k, true)), other);
+        installManager(other);
         bytes memory proof = sig("manager", member.retireDigest(0, 1));
         vm.expectRevert(FlatOwner.NoManager.selector);
         member.retireGroup(0, 1, proof, other);
