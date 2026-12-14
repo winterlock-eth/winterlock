@@ -17,7 +17,7 @@
 // other address on the network is refused. Everything is fixed, so each visit to a state looks the
 // same.
 
-import { type Address, type Hex, concat, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, isAddressEqual, keccak256, padHex, parseAbi, parseEther, parseUnits, size, slice, toBytes, toEventSelector, toHex } from 'viem'
+import { type Address, type Hex, concat, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, isAddressEqual, keccak256, padHex, parseAbi, parseEther, parseUnits, size, slice, toBytes, toEventSelector, toFunctionSelector, toHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { type CallHandler, ChainStandIn, type Endpoint, revert, safeTxHashOf, stubNetwork } from '../../test/chain-stand-in'
 import { type PriceData, PriceStandIn } from '../../test/price-stand-in'
@@ -139,6 +139,13 @@ function token(symbol: string, name: string, decimals: number, held: Map<string,
     )[d.functionName]()
     return encodeFunctionResult({ abi: ERC20, functionName: d.functionName, result } as never)
   }
+}
+
+/** WETH's reads, as a token's (token); its withdraw, an unwrap, answers too and changes nothing. */
+function weth(held: Map<string, bigint>): CallHandler {
+  const erc20 = token('WETH', 'Wrapped Ether', 18, held)
+  const withdraw = toFunctionSelector('function withdraw(uint256 wad)')
+  return (data, from, chain) => (slice(data, 0, 4) === withdraw ? '0x' : erc20(data, from, chain))
 }
 
 const REVERSE = parseAbi(['function reverse(bytes lookupAddress, uint256 coinType) view returns (string primary, address resolver, address reverseResolver)'])
@@ -264,7 +271,7 @@ export function standIns() {
     frost: balances(),
   }
   chain.setContract(USDC, token('USDC', 'USDC', 6, held.usdc))
-  chain.setContract(WETH, token('WETH', 'Wrapped Ether', 18, held.weth))
+  chain.setContract(WETH, weth(held.weth))
   chain.setContract(USDT, token('USDT', 'Tether USD', 6, held.usdt))
   chain.setContract(FROST, token('FROST', 'Frost', 18, held.frost))
   chain.setContract(ENS_RESOLVER[CHAIN], ens)

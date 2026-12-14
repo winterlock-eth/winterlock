@@ -3,8 +3,9 @@
 import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'
-import { type Hex, keccak256 } from 'viem'
+import { type Address, type Hex, keccak256 } from 'viem'
 import { FeedbackDialog, buildEnv, buildLine, buildShort, versionLabel } from './feedback'
+import { explorerUrl } from './lib/account-menu'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
 import type { NetMark } from './lib/chains'
@@ -583,16 +584,20 @@ export function Named(props: { name: string; address: string; testid?: string })
 /** A word with its explanation in a tip (design/components.css, "Terms"; visuals/kit.js places it in
  * the panel): a dotted underline that opens one or two sentences on hover, focus or a tap, closed by
  * Escape. Its label is a button: never inside a link, a button or a summary. `class`: the label's
- * own classes beside term__label, as a state chip's, whose word the underline then runs under. */
-export function Term(props: { tip: ComponentChildren; children: ComponentChildren; testid?: string; class?: string }) {
+ * own classes beside term__label, as a state chip's, whose word the underline then runs under.
+ * `links`: links at the tip's end, on a line of their own (.term__links); the tip stays open while
+ * focus is in it, so Tab goes from the label to them, and a tap on one follows it. A tip with links
+ * is no tooltip, which holds text only. */
+export function Term(props: { tip: ComponentChildren; links?: ComponentChildren; children: ComponentChildren; testid?: string; class?: string }) {
   const id = useId()
   return (
     <span class="term" data-testid={props.testid}>
       <button type="button" class={props.class ? `term__label ${props.class}` : 'term__label'} aria-describedby={id}>
         {props.children}
       </button>
-      <span class="term__tip" role="tooltip" id={id}>
+      <span class="term__tip" role={props.links ? undefined : 'tooltip'} id={id}>
         {props.tip}
+        {props.links && <span class="term__links">{props.links}</span>}
       </span>
     </span>
   )
@@ -780,6 +785,22 @@ export function Explorer(props: { base: string; tx?: string; address?: string })
   return (
     <a href={href} target="_blank" rel="noreferrer noopener">
       <code>{`${v.slice(0, 10)}…${v.slice(-6)}`}</code>
+    </a>
+  )
+}
+
+/** An address cut short (ShortAddr), a link to its page on `chain`'s explorer in a new tab, the new
+ * tab's mark after it; the link's name says the whole address. The address alone on a chain with no
+ * explorer. */
+export function ExplorerAddr(props: { chain: number; address: Address }) {
+  const href = explorerUrl(props.chain, props.address)
+  if (!href) return <ShortAddr value={props.address} />
+  return (
+    <a href={href} target="_blank" rel="noreferrer noopener" aria-label={`${props.address} on the explorer (opens in a new tab)`} data-testid="explorer-addr">
+      <ShortAddr value={props.address} />
+      <svg class="menu__external" aria-hidden="true" focusable="false">
+        <use href={icon('nav-external')} />
+      </svg>
     </a>
   )
 }

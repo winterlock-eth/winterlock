@@ -1,0 +1,152 @@
+// A token's contract, where a screen names a token by its symbol: on Home, each token row's symbol
+// has a tip whose link opens the contract on the chain's explorer (safe-shared.tsx, TokenList), and
+// in a transaction's details a described amount names its token by a link beside it (readable.tsx,
+// CallReading). The link (ui.tsx, ExplorerAddr) shows the address cut short, says it whole in its
+// name, and opens a new tab. Nothing here renders preact: the components are called as functions
+// and their trees walked.
+
+import { readFileSync } from 'node:fs'
+import { encodeFunctionData, getAddress, parseAbi } from 'viem'
+import { describe, expect, it, vi } from 'vitest'
+import { chainById } from '../src/lib/chains'
+import { type Registry, registry } from '../src/lib/erc7730'
+import { type Part, callKey, parts } from '../src/lib/readable'
+import { bundledSelectors } from '../src/lib/selectors'
+import { safeTx } from '../src/lib/safe'
+import { CallReading, type Reads } from '../src/screens/readable'
+import { TEXTS, TokenList } from '../src/screens/safe-shared'
+import { ExplorerAddr, Term } from '../src/ui'
+import { randAddress } from './helpers'
+
+vi.mock('preact/hooks', async (orig) => ({
+  ...(await orig<typeof import('preact/hooks')>()),
+  useId: () => 'tip-id',
+}))
+
+const SEPOLIA = 11155111
+const CHAINS = [
+  { id: SEPOLIA, base: 'https://sepolia.etherscan.io' },
+  { id: 1, base: 'https://etherscan.io' },
+  { id: 10, base: 'https://optimistic.etherscan.io' },
+  { id: 42161, base: 'https://arbiscan.io' },
+]
+const WETH = getAddress('0xfff9976782d46cc05630d1f6ebab18b2324d6b14')
+const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
+const OLD = /own symbol/
+
+type Node = { type: unknown; props: { children?: unknown; class?: string; [k: string]: unknown } }
+const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'type' in n
+/** A component's tree with every function component called. */
+function expand(n: unknown): unknown {
+  if (Array.isArray(n)) return n.flatMap((c) => expand(c) as never)
+  if (!isNode(n)) return n
+  if (typeof n.type === 'function') return expand((n.type as (p: unknown) => unknown)(n.props))
+  return { ...n, props: { ...n.props, children: expand(n.props.children) } }
+}
+const kids = (n: unknown): unknown[] => (isNode(n) ? [n.props.children].flat().filter((c) => c !== undefined && c !== null && c !== false) : [])
+const find = (n: unknown, f: (x: Node) => boolean): Node[] => [...(isNode(n) && f(n) ? [n] : []), ...(Array.isArray(n) ? n : kids(n)).flatMap((x) => find(x, f))]
+const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(text).join('') : kids(n).map(text).join(''))
+const classed = (c: string) => (n: Node) => String(n.props.class ?? '').split(' ').includes(c)
+const links = (n: unknown) => find(n, (x) => x.type === 'a')
+
+/** The link to `token` on `base`'s explorer, as ExplorerAddr draws it. */
+function expectLink(a: Node, base: string, token: string) {
+  expect(a.props.href).toBe(`${base}/address/${token}`)
+  expect(a.props.target).toBe('_blank')
+  expect(String(a.props.rel).split(' ').sort()).toEqual(['noopener', 'noreferrer'])
+  // the whole address in its name; the short form on the screen, the new tab's mark after it
+  expect(a.props['aria-label']).toBe(`${token} on the explorer (opens in a new tab)`)
+  expect(text(a)).toBe(`${token.slice(0, 8)}…${token.slice(-6)}`)
+  const [short] = find(a, classed('addr-short'))
+  expect(short.props.title).toBe(token)
+  const [mark] = find(a, (x) => x.type === 'svg')
+  expect(mark.props['aria-hidden']).toBe('true')
+  expect(String((find(mark, (x) => x.type === 'use')[0].props as { href: string }).href)).toMatch(/#nav-external$/)
+}
+
+describe('the link to a token’s contract', () => {
+  it('opens the address on the explorer of the chain it is on: Sepolia, Ethereum, OP Mainnet and Arbitrum One', () => {
+    for (const c of CHAINS) {
+      const token = randAddress()
+      expect(chainById(c.id).explorer).toBe(c.base)
+      const [a] = links(expand(ExplorerAddr({ chain: c.id, address: token })))
+      expectLink(a, c.base, token)
+    }
+  })
+})
+
+describe('Home’s token rows', () => {
+  const held = (token: `0x${string}`) => [{ token, symbol: 'WETH', decimals: 18, balance: 10n ** 17n }]
+
+  it('a token’s symbol: its tip names the contract, a link on the chain’s explorer; ETH has none', () => {
+    for (const c of CHAINS) {
+      const usdc = randAddress()
+      const weth = randAddress()
+      const tree = expand(TokenList({ chain: c.id, eth: 10n ** 18n, usdc: 5n, usdcToken: usdc, held: held(weth), read: true }))
+      const tips = find(tree, classed('term__tip'))
+      // USDC and WETH; ETH's row has no tip
+      expect(tips).toHaveLength(2)
+      for (const [tip, token] of [
+        [tips[0], usdc],
+        [tips[1], weth],
+      ] as const) {
+        // a tip with a link is no tooltip, and the link stands on its own line at the tip's end
+        expect(tip.props.role).toBeUndefined()
+        expect(kids(tip)[0]).toBe(TEXTS.tokenTip)
+        const [line] = find(tip, classed('term__links'))
+        const [a] = links(line)
+        expectLink(a, c.base, token)
+      }
+    }
+    // a tip of text alone stays a tooltip
+    expect(find(expand(Term({ tip: 'Text', children: 'Word' })), classed('term__tip'))[0].props.role).toBe('tooltip')
+  })
+
+  it('says the token’s contract, without “by its own symbol”', () => {
+    const tree = expand(TokenList({ chain: SEPOLIA, eth: 0n, usdc: null, usdcToken: null, held: held(WETH), read: true }))
+    expect(TEXTS.tokenTip).toBe('The token’s contract:')
+    expect(text(tree)).toContain('The token’s contract:')
+    expect(text(tree)).not.toMatch(OLD)
+    expect(JSON.stringify(TEXTS)).not.toMatch(OLD)
+    // the amount's title: the exact amount and the token's address
+    expect(TEXTS.heldTitle('0.1', 'WETH', WETH)).toBe(`0.1 WETH, the token at ${WETH}`)
+    expect(find(tree, (n) => n.props.title === `0.1 WETH, the token at ${WETH}`)).toHaveLength(1)
+  })
+})
+
+describe('a transaction’s details', () => {
+  const unwrap = encodeFunctionData({ abi: parseAbi(['function withdraw(uint256 wad)']), functionName: 'withdraw', args: [10n ** 16n] })
+
+  /** What a screen reads of WETH's withdraw on `chain`, the token's symbol and decimals from the chain. */
+  function reads(chain: number, reg: Registry, part: Part): Reads {
+    return {
+      found: { parts: [part], typed: null, addresses: [], inline: { ens: new Set(), registry: new Set() }, tokens: [WETH] },
+      ctx: { safe: SAFE, wallet: false, chain, reg, tokens: { [WETH.toLowerCase()]: { symbol: 'WETH', decimals: 18 } }, names: {} },
+      looked: {},
+      names: new Map(),
+      byKey: new Map([[callKey(part.to, part.value, part.data), part]]),
+    }
+  }
+
+  it('a described amount names its token by a link to the contract on the chain’s explorer, without “the token’s own symbol”', async () => {
+    const [reg, list] = await Promise.all([registry(), bundledSelectors()])
+    const [part] = parts(reg, list, SEPOLIA, SAFE, safeTx({ to: WETH, value: 0n, data: unwrap, nonce: 0n }))
+    expect(part.result).toMatchObject({ reading: { intent: 'Unwrap' } })
+    // Sepolia's, as the registry reads it; the others with the same reading, each on its own explorer
+    for (const c of CHAINS) {
+      const tree = expand(CallReading({ reads: reads(c.id, reg, part), k: callKey(part.to, part.value, part.data) }))
+      const [own] = find(tree, (n) => n.props['data-testid'] === 'readable-token-own')
+      expect(text(own)).toBe(`0.01 WETH (token ${WETH.slice(0, 8)}…${WETH.slice(-6)})`)
+      expect(text(tree)).not.toMatch(OLD)
+      const [a] = links(own)
+      expectLink(a, c.base, WETH)
+    }
+  })
+})
+
+describe('the old words', () => {
+  it('are gone from the screens that named a token by its symbol', () => {
+    for (const f of ['../src/screens/safe-shared.tsx', '../src/screens/readable.tsx'])
+      expect(readFileSync(new URL(f, import.meta.url), 'utf8')).not.toMatch(/own symbol/)
+  })
+})

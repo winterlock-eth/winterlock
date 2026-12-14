@@ -19,7 +19,7 @@ import { ApprovalLine, type Tokens } from './approvals'
 import { exactUnits } from '../lib/safe'
 import type { Held } from '../lib/held-tokens'
 import { type Quotes, changeText, dayChangeOf, emptyRows, feeUsdText, nativeUsdFor, usdOf, usdText } from '../lib/prices'
-import { AddrBlocks, AddrPic, Amount, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, posterFigureClass, summaryClass } from '../ui'
+import { AddrBlocks, AddrPic, Amount, ExplorerAddr, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, posterFigureClass, summaryClass } from '../ui'
 import { amountAttrs, outUnits } from '../lib/amounts'
 import { callKey, undescribed } from '../lib/readable'
 import { isSoloSafe } from '../lib/solo'
@@ -69,7 +69,9 @@ export const TEXTS = {
   nonce: 'Nonce',
   batchHow: (it: string) => `One transaction of ${it}: a delegatecall to Safe’s MultiSendCallOnly contract, which can only make calls.`,
   /** a token's title in what a Safe holds (data-testid="held-token") */
-  heldTitle: (exact: string, symbol: string, token: string) => `${exact} ${symbol}: the token at ${token}, by its own symbol`,
+  heldTitle: (exact: string, symbol: string, token: string) => `${exact} ${symbol}, the token at ${token}`,
+  /** the tip of a token's symbol in a token row, over its contract's address, a link to the explorer */
+  tokenTip: 'The token’s contract:',
   /** the tip of a recipient's ENS name */
   ens: 'Its ENS name, chosen by whoever controls the address. The address is what counts.',
 }
@@ -532,8 +534,8 @@ export function FeeUsd(props: { chain: number; wei: bigint }) {
 
 /** What a Safe holds, a row for each asset as a wallet lists them (design/components.css, "Wallet
  * home"): ETH, the relayer's USDC where it holds some, then the other tokens it is known to hold,
- * each token with its contract's address cut short under its symbol, as a token's symbol is its
- * own to choose. A wallet that holds nothing lists the tokens lib/prices.ts's emptyRows names at 0,
+ * each token with its contract's address in its symbol's tip, a link to the chain's explorer. A
+ * wallet that holds nothing lists the tokens lib/prices.ts's emptyRows names at 0,
  * so its home isn't empty, once its tokens have been `read`. With `quotes` (lib/prices.ts), a token with a price shows its value in
  * dollars under its amount and its price's change over 24 hours under its symbol; one without
  * shows its amount alone. The rows stand on the night with no rules between them (.token-list). */
@@ -549,18 +551,18 @@ export function TokenList(props: { chain: number; eth: bigint; usdc: bigint | nu
         <Amount value={props.eth} decimals={18} unit="ETH" round="down" testid="held-eth" />
       </TokenRow>
       {!!props.usdc && props.usdcToken && (
-        <TokenRow symbol="USDC" meta={<ShortAddr value={props.usdcToken} />} {...priced(props.usdcToken, 'USDC', 6, props.usdc)}>
+        <TokenRow symbol="USDC" meta={<ExplorerAddr chain={props.chain} address={props.usdcToken} />} {...priced(props.usdcToken, 'USDC', 6, props.usdc)}>
           <Amount value={props.usdc} decimals={6} unit="USDC" round="down" testid="held-usdc" />
         </TokenRow>
       )}
       {props.held.map((h) => (
-        <TokenRow key={h.token} symbol={h.symbol} meta={<ShortAddr value={h.token} />} testid="held-token" token={h.token} {...priced(h.token, h.symbol, h.decimals, h.balance)}>
+        <TokenRow key={h.token} symbol={h.symbol} meta={<ExplorerAddr chain={props.chain} address={h.token} />} testid="held-token" token={h.token} {...priced(h.token, h.symbol, h.decimals, h.balance)}>
           <Amount value={h.balance} decimals={h.decimals} unit={h.symbol} round="down" title={TEXTS.heldTitle(exactUnits(h.balance, h.decimals), h.symbol, h.token)} />
         </TokenRow>
       ))}
       {empty &&
         emptyRows(props.chain, props.usdcToken).map((t) => (
-          <TokenRow key={t.token} symbol={t.symbol} meta={<ShortAddr value={t.token} />} testid="token-zero" token={t.token} {...priced(t.token, t.symbol, t.decimals, 0n)}>
+          <TokenRow key={t.token} symbol={t.symbol} meta={<ExplorerAddr chain={props.chain} address={t.token} />} testid="token-zero" token={t.token} {...priced(t.token, t.symbol, t.decimals, 0n)}>
             <Amount value={0n} decimals={t.decimals} unit={t.symbol} round="down" />
           </TokenRow>
         ))}
@@ -569,9 +571,9 @@ export function TokenList(props: { chain: number; eth: bigint; usdc: bigint | nu
 }
 
 /** A token's row: its letter on a ruled disc, so that Send stays the home's one bright thing, its
- * symbol, its amount. `meta`: where a token's symbol comes from, its contract's address, in the
- * symbol's tip; ETH has none. `usd`: its value in dollars, under its amount; `change`: its price's
- * change over 24 hours, under its symbol; each left out where it has none. */
+ * symbol, its amount. `meta`: the token's contract's address, a link in the symbol's tip; ETH has
+ * none. `usd`: its value in dollars, under its amount; `change`: its price's change over 24 hours,
+ * under its symbol; each left out where it has none. */
 function TokenRow(props: { symbol: string; meta?: ComponentChildren; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null }) {
   return (
     <li class="list-row token-row" data-testid={props.testid} data-token={props.token}>
@@ -579,7 +581,7 @@ function TokenRow(props: { symbol: string; meta?: ComponentChildren; children: C
         {[...props.symbol][0] ?? '?'}
       </span>
       <span class="list-row__main">
-        <span class="list-row__title">{props.meta ? <Term tip={<>The token at {props.meta}, by its own symbol.</>}>{props.symbol}</Term> : props.symbol}</span>
+        <span class="list-row__title">{props.meta ? <Term tip={TEXTS.tokenTip} links={props.meta}>{props.symbol}</Term> : props.symbol}</span>
         {props.change != null && <Change pct={props.change} class="list-row__meta" testid="token-change" />}
       </span>
       <span class="token-row__side">

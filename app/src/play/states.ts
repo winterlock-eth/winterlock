@@ -10,7 +10,7 @@ import { siteAsks } from './chrome'
 import { addSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, USDT, WAITING_HASH, WALLET, type World, book, checkStalls, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
 
 export interface State {
   id: string
@@ -448,6 +448,13 @@ export const STATES: State[] = [
     route: '/',
     seed: withSite,
     then: ask(SITE, 'eth_sendTransaction', [{ from: SAFE, to: USDC, data: encodeFunctionData({ abi: parseAbi(['function approve(address spender, uint256 amount) returns (bool)']), functionName: 'approve', args: [PAYEE, maxUint256] }) }]),
+  },
+  {
+    id: 'unwrap',
+    label: 'A site asks to unwrap 0.01 WETH: the description that comes with Winterlock, the token’s contract a link to the explorer',
+    route: '/',
+    seed: withSite,
+    then: ask(SITE, 'eth_sendTransaction', [{ from: SAFE, to: WETH, data: encodeFunctionData({ abi: parseAbi(['function withdraw(uint256 wad)']), functionName: 'withdraw', args: [parseEther('0.01')] }) }]),
   },
   {
     id: 'permit',
