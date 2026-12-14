@@ -58,12 +58,12 @@ theorem digestStart {f z group n : Nat} (room : Room M f (96+n)) (_hg : group < 
   unfold mword
   mem_simp
 
-theorem digestFinish {f z body dom n : Nat}
+theorem digestFinish {f role z body dom n : Nat}
     (fork : CoveredFork s.benvStat.fork) (hz : z < 2^128)
     (room : Room M f (320+(320+(320+(192+n)))))
     (run : SFunc.RunCut prog s [] (St b (Nat.toB256 dom :: Nat.toB256 0 :: Nat.toB256 body ::
-      Nat.toB256 z :: Nat.toB256 3 :: tag :: S) M G) t_1796_c139 (.done (.returned d))) :
-    d.stack = Nat.toB256 (statementWord dom z (lookupData (sto b s.currentTarget) z).stamp body) :: S ∧ Space d.memory n ∧ Keeps M d.memory f := by
+      Nat.toB256 z :: Nat.toB256 role :: tag :: S) M G) t_1796_c139 (.done (.returned d))) :
+    d.stack = Nat.toB256 (statementWord dom role z (lookupData (sto b s.currentTarget) z).stamp body) :: S ∧ Space d.memory n ∧ Keeps M d.memory f := by
   have p := run
   ow at p
   obtain ⟨_,u,f1,p⟩ := enter (k := 74) (by decide) rfl p

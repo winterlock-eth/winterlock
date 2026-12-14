@@ -1,12 +1,19 @@
-# Which key does a successful edit store?
+# What a successful edit permits and stores
 
-For a nonzero proposed profile, the compiled owner validates the key at calldata byte 68 and uses that same offset for the final copy. The destination is the row selected by the second argument at byte 36. **Two allocator bounds remain to be proved from entry.** No assumption about the old row, the contents of the copied key or the result of a storage write is needed.
+The [entry theorems](EditProof.lean) start at PC 0 of the pinned implementation, with a fresh frame, a covered fork, the compiled edit selector and a successful execution. Lean derives all internal allocator bounds from that frame. The proof derives the old row contents from storage and verifies that the key copy survives until the writer reads it.
 
-[EditProof](EditProof.lean) separates three results.
+[Permissions](EditPermission.lean) checks every successful edit, including deletion, against the issuer and target as they appeared in storage at entry. The following stronger results concern a **nonzero proposed profile**.
 
-* `edit_path` starts at PC 0 with the pinned code, a fresh entry, a covered fork, the compiled selector, a nonzero profile and a successful execution. It produces the two internal runs described below. The validation run sees the original storage. The writer's continuation ends with the final storage.
-* `Evidence.stored` needs the allocator invariant at the final copy. It proves all six fields read by the [storage codec](../../storage/Layout.lean) equal the corresponding calldata words at the end of the call.
-* `Evidence.credential` also needs the allocator invariant at validation. It proves that the stored credential is valid, its reusable or one-time classification agrees with the profile at entry, and any manager is reusable and unscoped. These are credential properties. They do not prove that the issuer had permission to grant the key.
+| Theorem | Conclusion |
+|---|---|
+| `edit_rotation` | Replacing the signer's own row requires ROTATE and preserves its mask and account scope. This applies to managers too. |
+| `edit_delegation` | A non-manager installing another row needs ISSUE and TX. The target must be in the same group with a zero stamp. The stored key has a one-time profile, height 1–64, TX alone and a nonzero scope matching the issuer's scope if restricted. The possession slice is empty. |
+| `edit_path` | Validation and the final copy use the tuple at byte 68. The grant and optional possession checks use the corresponding decoded slices and digest results. |
+| `edit_proofs` | Each verified proof is at most 32,768 bytes. A reusable profile requires a positive response for both grant and possession. A one-time profile requires a positive grant response and an empty possession slice. |
+| `edit_credential` | The [storage codec](../../storage/Layout.lean) reads all six submitted words from the final row. The credential is valid, its kind agrees with the profile at entry and a manager is reusable and unscoped. |
+| `member_edit` | With the [proxy forwarding premises](../../proxy/README.md) and a clean delegated run, the member's storage satisfies the permission check before execution and contains the validated credential afterwards. |
+
+The non-manager result concerns permission checks and storage. Authenticating the signer requires further proofs about which key and digest the verifier checked.
 
 | Field | Calldata byte | Word relative to the mapping slot | Byte offset from the low end |
 |---|---:|---:|---:|
@@ -19,21 +26,28 @@ For a nonzero proposed profile, the compiled owner validates the key at calldata
 
 ## Following the bytecode
 
-[Dispatch](EditFront.lean) decodes both 128-bit IDs and the tuple offset. [Reach](EditReach.lean) preserves the stack below calls using checked frames and the [operation summaries](../operations/README.md). It excludes deletion and follows both sides of the possession check to the same copy. It makes no claim here about which proofs are accepted.
+[Dispatch](EditFront.lean) decodes both row IDs, the survivor, the tuple and the two dynamic slices at argument offsets 260 and 292 in calldata. The slices can have gaps or appear in either order. [Rows](EditRows.lean) reuses the [retirement lookup](../retire/RowLookup.lean) twice. A stale era or epoch produces a blank row. Loading the target preserves the issuer's memory. The actual values read from those rows feed the [rotation](EditRotation.lean) and [issuance](EditIssue.lean) checks. A zero stamp is the contract's emptiness test.
+
+[Reach](EditReach.lean) and [Possession](EditPossession.lean) follow the grant and optional possession paths. [Checks](EditChecks.lean) connects each returned digest to the corresponding verifier call at index zero with the slice selected by the ABI decoder. It uses the [existing verifier proof](../retire/RetireVerify.lean) for the response and remaining memory. The role flag passed to the edit digest helper is zero for a grant and one for possession.
 
 [Copy](EditCopy.lean) checks the width of the narrow fields and copies six words. [Transfer](EditTransfer.lean) tracks the pointer across the [grant](EditFact.lean), [group update](EditAdvance.lean), [domain](EditRelay.lean) and [registration](EditRegister.lean). Each stage proves that its scratch space and allocations preserve the earlier key. [Locate](EditLocate.lean) checks the two words hashed for the mapping slot, using the target and mapping base 3.
 
 [Key](EditKey.lean) composes two full-word writes with four [packed writes](EditFields.lean). One [mask lemma](EditPack.lean) handles all four insertions, including a previous word with arbitrary high bits. [Metadata](EditMetadata.lean) checks that the stamp and tag writes miss the three credential words even under modular slot arithmetic. The event and final manager paths preserve storage.
 
+## Allocation bounds
+
+[Space](../retire/RowMemory.lean) requires well-formed memory, a free pointer of at least 128 and room to advance without wrapping a 256-bit address. The proof starts with the actual free pointer at 128 and budgets for the longest path.
+
+| Stage | Reserved bytes |
+|---|---:|
+| Issuer and target lookups, including stale paths | 2 × 960 |
+| Grant digest, profile and verifier ABI | 1,856 + 192 + 33,092 |
+| Validation | 192 |
+| Optional possession copy, digest, profile, verifier ABI and registration fact | 192 + 1,856 + 192 + 33,092 + 128 |
+| Final copy through row allocation | 1,664 |
+
+The [memory checker](EditAllowed.lean) proves that successful permission checks preserve the memory bytes even when a read extends logical memory size. The [edit digest](EditDigest.lean) shares the domain and statement machinery with retirement. The bounds concern address arithmetic. They give no guarantee of sufficient gas.
+
 ## Remaining proof obligations
 
-[Space](../retire/RowMemory.lean) requires well-formed memory, a free pointer of at least 128 and room to advance without wrapping a 256-bit address. The two premises refer to specific intermediate memories.
-
-| Entry | Required slack | What uses it |
-|---|---:|---|
-| `0x1d3d` | 192 bytes | Profile read during validation |
-| `0x0f76` | 1,664 bytes | Key 192, grant 128, group update 576, domain 160, link 192, registration input 96, stamp 192 and row 128 |
-
-These are address bounds, independent of gas sufficiency. The next step is to propagate the allocator invariant from the dispatcher through the two row lookups, permission checks, digest and verifier paths, including the optional possession check. The current proof of the prefix tracks stack and storage and leaves memory abstract across those calls.
-
-The proof concerns the three credential words. Establishing live lookup through the era and epoch, the exact registration stamp, preservation of other rows, authority and proof binding, and the zero-profile deletion path remain separate obligations.
+Bind the grant and possession digests to canonical preimages and the actual verifier inputs to the intended issuer and proposed key. Prove the exact registration stamp, era and epoch, the resulting live lookup, preservation of other rows, the final manager's identity and deletion effects. The edit proof does not establish off-chain one-time key custody or successful execution of every valid call.

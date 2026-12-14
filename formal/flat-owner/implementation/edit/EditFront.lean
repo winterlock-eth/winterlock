@@ -8,6 +8,12 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256
 
 def selector : Nat := 0x9d37f7b0
 
+/-- Offsets 260 and 292 point to the grant and possession slices respectively.
+The dynamic offsets in the call need not be canonical. -/
+def sliceWord (s : Sevm) (field : Nat) := 4 + cdw s field
+def sliceLen (s : Sevm) (field : Nat) := Nat.toB256 (cdw s (sliceWord s field % 2^256))
+def slicePtr (s : Sevm) (field : Nat) := Nat.toB256 (sliceWord s field + 32)
+
 private theorem tuple {x last : B256}
     (run : SFunc.Run prog s (St b (x :: last :: tag :: S) M G) t_288e_c118 (.returned d)) :
     ∃ g, d = St b (x :: S) M g := by
@@ -25,8 +31,9 @@ private theorem tuple {x last : B256}
 
 private theorem arguments
     (run : SFunc.Run prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M G) t_2dee_c60 (.returned d)) :
-    ∃ g a b1 c e f, d = St b (a :: b1 :: c :: e :: f :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) ::
-      Nat.toB256 (cdw s 4) :: S) M g ∧ cdw s 4 < 2^128 ∧ cdw s 36 < 2^128 := by
+    ∃ g, d = St b (Nat.toB256 (cdw s 324) :: sliceLen s 292 :: slicePtr s 292 ::
+      sliceLen s 260 :: slicePtr s 260 :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) ::
+      Nat.toB256 (cdw s 4) :: S) M g ∧ cdw s 4 < 2^128 ∧ cdw s 36 < 2^128 ∧ cdw s 324 < 2^128 := by
   have p := run.cut
   ow at p
   obtain ⟨_,step,p⟩ := ric_next p
@@ -50,22 +57,24 @@ private theorem arguments
     obr p with size
     ow at p
     obtain ⟨_,_,slice,p⟩ := call (k := 116) (by decide) rfl p
+    onorm at slice
     obtain ⟨_,rfl⟩ := readSlice slice
   ow at p
   obtain ⟨_,_,a,p⟩ := call (k := 114) (by decide) rfl p
   onorm at a
-  obtain ⟨_,rfl,_⟩ := arg128 a
+  obtain ⟨_,rfl,h3⟩ := arg128 a
   ow at p
   obtain ⟨_,hd⟩ := ric_ret p
   cases hd
-  exact ⟨_,_,_,_,_,_,rfl,h1,h2⟩
+  exact ⟨_,rfl,h1,h2,h3⟩
 
 theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
     (fresh : Exec.FreshEntry s b)
     (sel : cdw s 0 / 2^224 = selector) (run : Exec 0 s b (.ok d)) :
-    ∃ b' g M a b1 c e f t rest raw,
-      b'.getStor = b.getStor ∧ d.getStor = raw.getStor ∧ cdw s 4 < 2^128 ∧ cdw s 36 < 2^128 ∧
-      (∀ n, 128+n < 2^256 → Room M 128 n) ∧ SFunc.Run prog s (St b' (a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
+    ∃ b' g M t rest raw,
+      b'.getStor = b.getStor ∧ d.getStor = raw.getStor ∧ cdw s 4 < 2^128 ∧ cdw s 36 < 2^128 ∧ cdw s 324 < 2^128 ∧
+      (∀ n, 128+n < 2^256 → Room M 128 n) ∧ SFunc.Run prog s (St b' (Nat.toB256 (cdw s 324) ::
+        sliceLen s 292 :: slicePtr s 292 :: sliceLen s 260 :: slicePtr s 260 :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: t :: rest) M g) t_0ce6_c61 (.returned raw) := by
   obtain ⟨f,hf,h⟩ := lifted image run
   have hf0 : prog[0]? = some t_0000_c0 := rfl
@@ -97,13 +106,13 @@ theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
   ow at p
   obtain ⟨_,_,dec,p⟩ := call (k := 60) (by decide) rfl p
   onorm at dec
-  obtain ⟨_,_,_,_,_,_,rfl,h1,h2⟩ := arguments dec
+  obtain ⟨_,rfl,h1,h2,h3⟩ := arguments dec
   ow at p
   obtain ⟨g,raw,main,p⟩ := call (k := 61) (by decide) rfl p
   obtain ⟨_,p⟩ := ric_dest p
   have r := ric_stop p
   cases r
-  refine ⟨_,g,_,_,_,_,_,_,_,_,raw,rfl,rfl,h1,h2,?_,main⟩
+  refine ⟨_,g,_,_,_,raw,rfl,rfl,h1,h2,h3,?_,main⟩
   intro n bound
   refine ⟨by mem_disch,?_,by decide,bound⟩
   mem_simp

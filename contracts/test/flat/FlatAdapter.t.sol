@@ -4,18 +4,16 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {IFlatVerifier, LeanSphincsProfile} from "../../src/flat/Profiles.sol";
 
-/// Accept only the complete packed message. Vary the reply independently.
+/// Only a fallback can receive arbitrary packed keys without interpreting
+/// their first four bytes as a Solidity function selector.
 contract PackedVerifierProbe {
     bytes32 private immutable expected;
-    uint256 private size = 32;
-    uint256 private word = 1;
-    bool private failed;
+    uint256 private immutable size;
+    uint256 private immutable word;
+    bool private immutable failed;
 
-    constructor(bytes memory message) {
+    constructor(bytes memory message, uint256 n, uint256 value, bool fail) {
         expected = keccak256(message);
-    }
-
-    function reply(uint256 n, uint256 value, bool fail) external {
         size = n;
         word = value;
         failed = fail;
@@ -37,13 +35,23 @@ contract PackedVerifierProbe {
 contract FlatAdapterTest is Test {
     IFlatVerifier private immutable adapter = new LeanSphincsProfile();
 
+    function test_keyPrefixIsData() external {
+        // Regression for a packed key beginning with the old probe's reply selector.
+        this.testFuzz_forwardsExactBytes(
+            0xa6aa958a00000000000000000000000000000000000000000000000000000001,
+            bytes32(uint256(0x1d5c)),
+            bytes32(uint256(0x74)),
+            0x62203e2032360000000000000000000000000000000000000000000000000000
+        );
+    }
+
     function testFuzz_forwardsExactBytes(bytes32 key, bytes32 digest, bytes32 first, bytes32 last) external {
         bytes memory proof = new bytes(4660);
         assembly ("memory-safe") {
             mstore(add(proof, 32), first)
             mstore(add(proof, 4660), last)
         }
-        address verifier = address(new PackedVerifierProbe(abi.encodePacked(key, digest, proof)));
+        address verifier = address(new PackedVerifierProbe(abi.encodePacked(key, digest, proof), 32, 1, false));
         assertTrue(adapter.verify(verifier, 0, key, digest, 0, 0, proof));
 
         // A gap before the dynamic argument and nonzero trailing data must stay outside the packed message.
@@ -61,22 +69,19 @@ contract FlatAdapterTest is Test {
     function test_onlyExactSuccessWord() external {
         bytes memory proof = new bytes(4660);
         // key = 1 makes an empty reply particularly important. The output window starts on the key.
-        PackedVerifierProbe probe = new PackedVerifierProbe(abi.encodePacked(bytes32(uint256(1)), bytes32(0), proof));
-        assertTrue(verify(probe, proof));
-        probe.reply(32, 1, true);
-        assertFalse(verify(probe, proof));
-        probe.reply(32, 0, false);
-        assertFalse(verify(probe, proof));
-        probe.reply(32, 2, false);
-        assertFalse(verify(probe, proof));
+        assertTrue(verify(proof, 32, 1, false));
+        assertFalse(verify(proof, 32, 1, true));
+        assertFalse(verify(proof, 32, 0, false));
+        assertFalse(verify(proof, 32, 2, false));
         uint256[4] memory sizes = [uint256(0), 31, 33, 65536];
         for (uint256 i = 0; i < sizes.length; ++i) {
-            probe.reply(sizes[i], 1, false);
-            assertFalse(verify(probe, proof));
+            assertFalse(verify(proof, sizes[i], 1, false));
         }
     }
 
-    function verify(PackedVerifierProbe probe, bytes memory proof) private view returns (bool) {
+    function verify(bytes memory proof, uint256 size, uint256 word, bool fail) private returns (bool) {
+        bytes memory message = abi.encodePacked(bytes32(uint256(1)), bytes32(0), proof);
+        PackedVerifierProbe probe = new PackedVerifierProbe(message, size, word, fail);
         return adapter.verify(address(probe), 0, bytes32(uint256(1)), 0, 0, 0, proof);
     }
 

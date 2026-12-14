@@ -95,6 +95,25 @@ contract FlatRetireTest is Test {
         vm.store(address(member), tags, bytes32(uint256(r.era) | uint256(r.epoch) << 64 | uint256(0xface) << 128));
     }
 
+    function test_editDecodesBothProofOffsets() public {
+        FlatOwner.Key memory next = FlatOwner.Key(profile.id(), "device", address(123), 0, 0, 8);
+        bytes memory grant = sig("manager", member.editDigest(0, 1, next, false));
+        bytes memory possession = sig(next.material, member.editDigest(0, 1, next, true));
+        // Put possession first, with gaps before both slices and extra bytes after them.
+        bytes memory data = bytes.concat(
+            FlatOwner.edit.selector,
+            abi.encode(uint128(0), uint128(1), next, uint256(480), uint256(384), uint128(0)),
+            abi.encode(bytes32("gap"), possession.length),
+            possession,
+            abi.encode(bytes32("gap"), grant.length),
+            grant,
+            bytes32("tail")
+        );
+        (bool success,) = address(member).call(data);
+        assertTrue(success);
+        assertEq(abi.encode(member.rowAt(1).key), abi.encode(next));
+    }
+
     // Check both edit branches on the pinned proxy and implementation. Leave
     // nonzero padding above the packed fields and replace an existing key twice.
     function testFuzz_editStoredKey(uint128 target, address scope, uint64 start, uint8 depth, bytes32 material) public {

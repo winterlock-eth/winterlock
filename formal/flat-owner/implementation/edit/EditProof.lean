@@ -1,63 +1,154 @@
-import FlatV.EditFront
+import FlatV.EditPermission
 import FlatV.EditReach
-import FlatV.EditTransfer
 
 namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
 set_option autoImplicit false
 set_option maxHeartbeats 1500000
-variable {s : Sevm} {b d checked : Devm} {before : Mem}
+variable {s : Sevm} {b d : Devm}
 
-/-- Validation, copy and final row writer on the non-deletion path. -/
-structure Evidence (s : Sevm) (b d checked : Devm) (before : Mem) : Prop where
-  target : cdw s 36 < 2^128
-  initial : checked.getStor = b.getStor
-  validation : ∃ gas tag stack after, SFunc.Run prog s
-    (St checked (Nat.toB256 68 :: tag :: stack) checked.memory gas) t_1d3d_c122 (.returned after)
-  writer : ∃ base g x y z a b1 c e f tag rest raw,
-    SFunc.RunCut prog s [] (St base (x :: y :: z :: a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
-      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: rest) before g)
-        t_0f76_c15 (.done (.returned raw)) ∧ d.getStor = raw.getStor
-
-/-- PC 0 to both helpers. No memory invariants are assumed at internal calls. -/
+/-- All internal memory bounds follow from the fresh frame. The verifier
+witnesses use the returned digests and the slices decoded from this call. -/
 theorem edit_path (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
     (nz : keyWord s 68 0 ≠ 0) (run : Exec 0 s b (.ok d)) :
-    ∃ checked before, Evidence s b d checked before := by
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,init,finalStorage,_,size,_,body⟩ := dispatch image fresh sel run
-  obtain ⟨checked,_,_,_,_,same,val,_,m,_,_,_,_,path⟩ := reach fork nz body
-  exact ⟨checked,m,size,same.trans init,⟨_,_,_,_,val⟩,
-    ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,path,finalStorage⟩⟩
+    ∃ checked, checked.getStor = b.getStor ∧ ValidEnrollment s checked 68 ∧
+      Answer s b 0 260 ∧ Possession s b ∧ Installed s d := by
+  obtain ⟨_,_,_,_,_,_,init,finalStorage,hs,ht,_,start,body⟩ := dispatch image fresh sel run
+  obtain ⟨checked,same,v,answer,pos,post⟩ := reach fork hs ht nz init ⟨_,start _ (by decide)⟩ body
+  exact ⟨checked,same,v,answer,pos,Stored.transport post finalStorage⟩
 
-theorem Evidence.stored (ev : Evidence s b d checked before)
-    (fork : CoveredFork s.benvStat.fork) (free : Space before writeSpace) :
-    Stored s d (mapSlot (cdw s 36) 3) 68 := by
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,_,p,same⟩ := ev.writer
-  exact (transfer fork ev.target free p).transport same
+private theorem Answer.limit {role field : Nat} (a : Answer s b role field) :
+    (sliceLen s field).toNat ≤ 32768 := by
+  obtain ⟨_,_,_,_,_,_,verified⟩ := a
+  obtain ⟨_,_,_,_,loaded⟩ := verified
+  obtain ⟨_,_,checked⟩ := loaded
+  exact checked.1
 
-/-- The outstanding hypotheses are memory facts at the witnessed calls.
-The profile classification refers to storage at entry, even if a later
-write were to alias a profile slot. -/
-theorem Evidence.credential (ev : Evidence s b d checked before)
-    (fork : CoveredFork s.benvStat.fork) (validationSpace : Space checked.memory 192)
-    (free : Space before writeSpace) :
+/-- Which proof slices received a positive response depends on the
+registered one-time flag, read from storage at entry. -/
+theorem edit_proofs (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (nz : keyWord s 68 0 ≠ 0) (run : Exec 0 s b (.ok d)) :
+    Answer s b 0 260 ∧ (sliceLen s 260).toNat ≤ 32768 ∧
+    if oneTimeByte s b (keyWord s 68 0) = 0 then
+      Answer s b 1 292 ∧ (sliceLen s 292).toNat ≤ 32768
+    else sliceLen s 292 = 0 := by
+  obtain ⟨_,same,v,grantAnswer,pos,_⟩ := edit_path image fresh fork sel nz run
+  refine ⟨grantAnswer,grantAnswer.limit,?_⟩
+  have kind := v.kind
+  unfold oneTimeByte
+  unfold EnrollmentKind oneTimeByte at kind
+  rw [sto_of_stor (congrFun same)] at kind
+  rcases kind with ⟨oneTime,positive,_⟩ | ⟨reusable,zero,_⟩
+  · rw [ite_eq_right oneTime]
+    exact (pos.resolve_left (fun h => positive.ne' h.1)).2
+  rw [ite_eq_left reusable]
+  have answer := (pos.resolve_right (fun h => h.1 zero)).2
+  exact ⟨answer,answer.limit⟩
+
+/-- Profile classification uses the initial storage. The decoded fields
+refer to the final target row, independently of its previous contents. -/
+theorem edit_credential (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (nz : keyWord s 68 0 ≠ 0) (run : Exec 0 s b (.ok d)) :
     let slot := mapSlot (cdw s 36) 3
     let k := Flat.Storage.credential (chainOf s) (row s d slot)
-    ValidEnrollment s checked 68 ∧ Stored s d slot 68 ∧ k.valid = true ∧
+    Stored s d slot 68 ∧ k.valid = true ∧
     Agile.kind (scheme k.key) = decide (oneTimeByte s b (keyWord s 68 0) ≠ 0) ∧
     (k.rights.manage = true → k.rights.scope = .all ∧ Agile.kind (scheme k.key) = false) := by
-  obtain ⟨_,_,_,_,run⟩ := ev.validation
-  have v := enrollment_valid (n := 0) validationSpace fork run
-  have post := ev.stored fork free
+  obtain ⟨_,same,v,_,_,post⟩ := edit_path image fresh fork sel nz run
+  unfold Installed at post
   have facts := v.credential_facts (chainOf s) post.account post.depth post.mask
   unfold oneTimeByte at facts
-  rw [sto_of_stor (congrFun ev.initial)] at facts
-  exact ⟨v,post,facts⟩
+  rw [sto_of_stor (congrFun same)] at facts
+  exact ⟨post,facts⟩
+
+/-- A successful self-replacement, even by a manager, preserves the
+permission mask and scope in storage and requires the ROTATE bit. -/
+theorem edit_rotation (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (nz : keyWord s 68 0 ≠ 0) (self : cdw s 4 = cdw s 36) (run : Exec 0 s b (.ok d)) :
+    let old := lookup s b 4
+    let final := row s d (mapSlot (cdw s 36) 3)
+    old.rights &&& 2 ≠ 0 ∧ Flat.Storage.rights.read final = old.rights ∧ scope.read final = old.scope := by
+  have ok := edit_permission image fresh fork sel run
+  simp only [Allowed,ite_eq_left self] at ok
+  obtain ⟨post,_⟩ := edit_credential image fresh fork sel nz run
+  exact ⟨ok.1,post.mask.trans ok.2.1,post.account.trans ok.2.2⟩
+
+/-- A non-manager installing another row can only issue a transaction
+tree for one account in its own group. -/
+theorem edit_delegation (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (nz : keyWord s 68 0 ≠ 0) (other : cdw s 4 ≠ cdw s 36)
+    (limited : (lookup s b 4).rights &&& 1 = 0) (run : Exec 0 s b (.ok d)) :
+    let issuer := lookup s b 4
+    let final := row s d (mapSlot (cdw s 36) 3)
+    cdw s 4 / 2^64 = cdw s 36 / 2^64 ∧ (lookup s b 36).stamp = 0 ∧ issuer.rights &&& 12 = 12 ∧
+    0 < height.read final ∧ height.read final ≤ 64 ∧ Flat.Storage.rights.read final = 8 ∧
+    scope.read final ≠ 0 ∧ (issuer.scope = 0 ∨ scope.read final = issuer.scope) ∧
+    oneTimeByte s b (profile.read final) ≠ 0 ∧ sliceLen s 292 = 0 := by
+  have ok := edit_permission image fresh fork sel run
+  simp only [Allowed,ite_eq_right other] at ok
+  obtain ⟨group,empty,tree,tx,scopeOk⟩ := ok.resolve_left (fun h => h limited)
+  obtain ⟨_,same,v,_,pos,post⟩ := edit_path image fresh fork sel nz run
+  unfold Installed at post
+  have noProof := (pos.resolve_left (fun h => tree h.1)).2
+  rcases v.kind with ⟨byte,lo,hi,mask,addr,_⟩ | ⟨_,zero,_⟩
+  · unfold oneTimeByte at byte
+    rw [sto_of_stor (congrFun same)] at byte
+    dsimp only
+    rw [post.depth,post.mask,post.account,post.id]
+    exact ⟨group,empty,tx,lo,hi,mask,addr.ne',scopeOk,byte,noProof⟩
+  exact (tree zero).elim
+
+open FlatProxy
+open OwnerEvm.Proxy (Runs)
+
+/-- Specialize to a clean delegated run of the pinned implementation.
+Both the permission lookup and the final row use the member's storage. -/
+theorem member_edit {raw : Devm} {g : Nat}
+    (image : s.code = FlatProxy.runtime) (target : b.state.getCode implementation.toAdr = code)
+    (fork : CoveredFork s.benvStat.fork) (depth : s.depth ≠ 0)
+    (fresh : b.stack = [] ∧ b.memory = .empty ∧ b.returnData = [] ∧ b.error = none)
+    (bound : s.data.length < 2 ^ 256) (gasWord : g < 2 ^ 256)
+    (gas : b.gasLeft = g + beforeCost s) (paid : access b ≤ g)
+    (sel : cdw s 0 / 2^224 = selector) (nz : keyWord s 68 0 ≠ 0)
+    (run : Runs 0 (initSevm (child body s b g)) (initDevm (child body s b g)) (.ok raw))
+    (clean : raw.error = none) (size : raw.output.length < 2 ^ 256)
+    (budget : afterCost (inputMem s) raw.output true ≤ (parent s b g).gasLeft + raw.gasLeft) :
+    ∃ post, Runs 0 s b (.ok post) ∧ post.output = raw.output ∧ post.error = none ∧
+      Allowed s b ∧ Installed s post ∧
+      (Flat.Storage.credential (chainOf s) (row s post (mapSlot (cdw s 36) 3))).valid = true := by
+  obtain ⟨_,post,exec,output,state,err⟩ :=
+    member_run image target fork depth fresh bound gasWord gas paid run clean size budget
+  have allowed := edit_permission (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
+    rfl ⟨rfl,rfl⟩ fork sel run.some
+  obtain ⟨installed,valid,_⟩ := edit_credential (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
+    rfl ⟨rfl,rfl⟩ fork sel nz run.some
+  have same : post.getStor = raw.getStor := by
+    funext a
+    show (post.state.get a).stor = (raw.state.get a).stor
+    rw [state]
+  refine ⟨post,exec,output,err,allowed,?_,?_⟩
+  · have h : Installed s raw := ⟨installed.id,installed.material,installed.account,installed.first,
+      installed.depth,installed.mask⟩
+    exact Stored.transport h same
+  · have eq : row s post (mapSlot (cdw s 36) 3) = row s raw (mapSlot (cdw s 36) 3) := by
+      funext i
+      exact sto_of_stor (congrFun same) _ _
+    rw [eq]
+    exact valid
 
 end Blanc.Lift.FlatSafeOwner.Edit
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_permission
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_path
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.copy
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.install
-#print axioms Blanc.Lift.FlatSafeOwner.Edit.Evidence.stored
-#print axioms Blanc.Lift.FlatSafeOwner.Edit.Evidence.credential
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_proofs
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_credential
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_rotation
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delegation
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.member_edit
 #eval Blanc.Lift.FlatSafeOwner.Edit.selector

@@ -47,10 +47,14 @@ PACKED_RESULTS = ["decoded", "packed_input", "called", "cert_check", "forwards"]
 LSF_RESULTS = ["lsf_of_answer", "adapter_lsf_verify", "adapter_lsf_sound", "retirement_lsf"]
 OPERATIONS = ("Routes", "Trail", "Select", "Guards")
 OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks"]
-EDIT = ("EditDefs", "EditCalls", "EditFront", "EditReach", "EditCopy", "EditFact", "EditEnc",
-        "EditAdvance", "EditRegister", "EditRelay", "EditPack", "EditFields", "EditMetadata",
-        "EditKey", "EditLocate", "EditTransfer", "EditProof")
-EDIT_RESULTS = ["Edit.edit_path", "Edit.copy", "Edit.install", "Edit.Evidence.stored", "Edit.Evidence.credential"]
+EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditFact", "EditEnc", "EditAdvance",
+        "EditRegister", "EditRelay", "EditPack", "EditFields", "EditMetadata", "EditKey",
+        "EditLocate", "EditTransfer", "EditAllowed", "EditRows", "EditRotation", "EditIssue",
+        "EditPermission", "EditDomain", "EditDigestEncoding", "EditDigest", "EditChecks",
+        "EditPossession", "EditReach", "EditProof")
+EDIT_RESULTS = ["Edit.edit_permission", "Edit.edit_path", "Edit.copy", "Edit.install",
+                "Edit.edit_proofs", "Edit.edit_credential", "Edit.edit_rotation", "Edit.edit_delegation",
+                "Edit.member_edit"]
 MUTATORS = (
     "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,bytes,uint128)",
     "edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)",

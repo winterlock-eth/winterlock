@@ -54,10 +54,10 @@ theorem domainLength (f : Nat) :
   rw [show 2^256 + (2^256 + (160 + f) - f) % 2^256 - 32 = 2^256 + 128 by omega, ← toB256_mod]
   rfl
 
-theorem hashDomain {body z : B256} {f n : Nat} (room : Room M f (160+n)) (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.RunCut prog s [] (St b (body :: z :: Nat.toB256 3 :: tag :: S) M G) t_172f_c95 (.done (.returned d))) :
+theorem hashDomain {body z : B256} {role f n : Nat} (room : Room M f (160+n)) (fork : CoveredFork s.benvStat.fork)
+    (run : SFunc.RunCut prog s [] (St b (body :: z :: Nat.toB256 role :: tag :: S) M G) t_172f_c95 (.done (.returned d))) :
     ∃ m gas, Room m (f+160) n ∧ Keeps M m f ∧ SFunc.RunCut prog s [] (St (afterSload s b (Nat.toB256 1))
-      (Nat.toB256 (domainWord s (sto b s.currentTarget 1)) :: Nat.toB256 0 :: body :: z :: Nat.toB256 3 :: tag :: S)
+      (Nat.toB256 (domainWord s (sto b s.currentTarget 1)) :: Nat.toB256 0 :: body :: z :: Nat.toB256 role :: tag :: S)
       m gas) t_1796_c139 (.done (.returned d)) := by
   have hS := fork.shanghaiOnwards
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -84,18 +84,18 @@ theorem hashDomain {body z : B256} {f n : Nat} (room : Room M f (160+n)) (fork :
   unfold mword
   mem_simp
 
-def statementWord (dom z stamp body : Nat) :=
-  Hk (be 32 dom ++ be 32 3 ++ be 32 z ++ be 32 stamp ++ be 32 body)
+def statementWord (dom role z stamp body : Nat) :=
+  Hk (be 32 dom ++ be 32 role ++ be 32 z ++ be 32 stamp ++ be 32 body)
 
 theorem read160 (m : Mem) (i : Nat) :
     (m.read i 160).1 = (m.read i 32).1 ++ ((m.read (i+32) 32).1 ++
       ((m.read (i+64) 32).1 ++ ((m.read (i+96) 32).1 ++ (m.read (i+128) 32).1))) := by
   rw [show (160:Nat) = 32 + 128 from rfl, read_split, read128]
 
-theorem packStatement {f z body dom stamp n : Nat} (room : Room M f (192+n)) (hz : z < 2^128)
+theorem packStatement {f role z body dom stamp n : Nat} (room : Room M f (192+n)) (hz : z < 2^128)
     (run : SFunc.Run prog s (St b (Nat.toB256 (32+f) :: Nat.toB256 body :: Nat.toB256 stamp ::
-      Nat.toB256 z :: Nat.toB256 3 :: Nat.toB256 dom :: tag :: S) M G) t_359d_c150 (.returned d)) :
-    ∃ m gas, Room m f (192+n) ∧ Keeps M m f ∧ kec (m.read (f+32) 160).1 = statementWord dom z stamp body ∧
+      Nat.toB256 z :: Nat.toB256 role :: Nat.toB256 dom :: tag :: S) M G) t_359d_c150 (.returned d)) :
+    ∃ m gas, Room m f (192+n) ∧ Keeps M m f ∧ kec (m.read (f+32) 160).1 = statementWord dom role z stamp body ∧
       d = St b (Nat.toB256 (f+192) :: S) m gas := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have p := run.cut
@@ -123,9 +123,9 @@ theorem packStatement {f z body dom stamp n : Nat} (room : Room M f (192+n)) (hz
   simp (disch := mem_disch) only [read160,read_write_word,read_write_disj,Nat.add_assoc,
     Nat.reduceAdd,← toU8_append,kec_toU8,← List.append_assoc,statementWord]
 
-theorem hashStatement {f z body n : Nat} (room : Room M f (192+n))
+theorem hashStatement {f role z body n : Nat} (room : Room M f (192+n))
     (run : SFunc.RunCut prog s [] (St b (Nat.toB256 (f+192) :: Nat.toB256 0 :: Nat.toB256 body ::
-      Nat.toB256 z :: Nat.toB256 3 :: tag :: S) M G) t_17ba_c139 (.done (.returned d))) :
+      Nat.toB256 z :: Nat.toB256 role :: tag :: S) M G) t_17ba_c139 (.done (.returned d))) :
     d.stack = Nat.toB256 (kec (M.read (f+32) 160).1) :: S ∧ Room d.memory (f+192) n ∧ Keeps M d.memory f := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have p := run
