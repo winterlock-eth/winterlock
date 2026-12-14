@@ -161,22 +161,45 @@ theorem stale (c : Codec) (s : Words) (r : Agile.Row)
 stored epoch. The row can be from any prior retirement in this era. -/
 theorem retire_invalidates (c : Codec) (s t : Words) (r : Agile.Row)
     (old : rowEpoch.read (rowWords c s r) ≤ headEpoch.read (groupWords c s r.group))
-    (kept : rowWords c t r = rowWords c s r)
+    (kept : rowWords c t r 4 = rowWords c s r 4)
     (advance : headEpoch.read (groupWords c t r.group) = headEpoch.read (groupWords c s r.group) + 1) :
     live c t r = none := by
   apply stale
   right
-  rw [kept, advance]
+  have same : rowEpoch.read (rowWords c t r) = rowEpoch.read (rowWords c s r) := by
+    simp only [Field.read, rowEpoch, kept]
+  rw [same, advance]
   omega
 
 theorem reset_invalidates (c : Codec) (s t : Words) (r : Agile.Row)
     (old : rowEra.read (rowWords c s r) ≤ era.read s)
-    (kept : rowWords c t r = rowWords c s r)
+    (kept : rowWords c t r 4 = rowWords c s r 4)
     (advance : era.read s < era.read t) : live c t r = none := by
   apply stale
   left
-  rw [kept]
+  have same : rowEra.read (rowWords c t r) = rowEra.read (rowWords c s r) := by
+    simp only [Field.read, rowEra, kept]
+  rw [same]
   omega
+
+/-- The row's packed tag stays unchanged while the head or era changes.
+Use distinct concrete slots to exercise both lemmas on a previously live row.
+Equality of the entire offset function would freeze the whole store. -/
+theorem invalidation_witness :
+    ∃ (c : Codec) (s t u : Words) (r : Agile.Row),
+      (live c s r).isSome = true ∧
+      rowWords c t r 4 = rowWords c s r 4 ∧ rowWords c u r 4 = rowWords c s r 4 ∧
+      live c t r = none ∧ live c u r = none := by
+  let c : Codec := ⟨fun _ slot => if slot = 2 then 20 else if slot = 20 then 40 else 60,
+    fun _ => 0, fun _ _ => 0, fun _ _ _ => 0, 1⟩
+  let r : Agile.Row := ⟨0, 0⟩
+  let s : Words := fun n => if n = 0 then 1 else if n = 41 then 2 + 2^64
+    else if n = 64 then 1 + 2 * 2^64 else 0
+  let t : Words := fun n => if n = 41 then 3 else s n
+  let u : Words := fun n => if n = 0 then 2 else s n
+  exact ⟨c, s, t, u, r, (by decide +revert +kernel), rfl, rfl,
+    retire_invalidates c s t r (by decide +revert +kernel) rfl (by decide +revert +kernel),
+    reset_invalidates c s u r (by decide +revert +kernel) rfl (by decide +revert +kernel)⟩
 
 /-- The mask and scope conditions checked at installation translate to
 the model's transaction-only credential on this particular chain. -/

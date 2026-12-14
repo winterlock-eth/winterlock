@@ -38,7 +38,7 @@ def proof(work):
     names = re.findall(r"^theorem (\w+)", source, re.M)
     expected_names = {
         "rowId_split", "counters", "key_fields", "ban", "inactive_after_reset", "stale",
-        "retire_invalidates", "reset_invalidates", "tree_permission", "recovery_permission",
+        "retire_invalidates", "reset_invalidates", "invalidation_witness", "tree_permission", "recovery_permission",
         "live_registration", "manager_from_storage", "configure_catalog", "reset_catalog",
         "initial_row", "bootstrap_key", "bootstrap_live", "bootstrap_rep", "bootstrap",
     }
