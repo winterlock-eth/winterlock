@@ -64,10 +64,9 @@ body {
   text-decoration: underline;
 }
 
-/* Where a screen has no screen bar: on Lock, centred and muted under "Forgot your password?", as
-   that link is (components.css, "Lock"). */
-.lock__body > .feedback {
-  align-self: center;
+/* Where a screen has no screen bar: on Lock, muted beside "Forgot your password?", as that link
+   is, in the row of the ways out (components.css, "Lock"). */
+.lock__ways > .feedback {
   color: var(--text-muted);
 }
 

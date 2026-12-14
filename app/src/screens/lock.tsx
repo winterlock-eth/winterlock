@@ -355,8 +355,8 @@ export function Unlock() {
     })
   }
   // the lock screen (design/components.css, "Lock"): no screen bar, the title in the body, the
-  // turning mark rising from the panel's foot behind it; Feedback under the fold, as there is no
-  // bar to hold it
+  // turning mark rising from the panel's foot behind it; Feedback beside the fold in one row, as
+  // there is no bar to hold it
   return (
     <main class="screen lock" data-testid="vault-unlock">
       <div class="lock__body">
@@ -380,16 +380,18 @@ export function Unlock() {
             Unlock
           </button>
         </form>
-        <details class="disclosure disclosure--link lock__forgot" data-testid="forgot">
-          <summary class="disclosure__summary">
-            <span class="disclosure__link">Forgot your password?</span>
-          </summary>
-          <div class="disclosure__body">
-            <Forgotten />
-            <HoldButton label={app.adminDevice?.txDevice === 'phone' ? 'Hold to delete the local pairing and settings' : 'Hold to delete Winterlock’s keys and settings here'} tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
-          </div>
-        </details>
-        <Feedback />
+        <div class="lock__ways">
+          <details class="disclosure disclosure--link lock__forgot" data-testid="forgot">
+            <summary class="disclosure__summary">
+              <span class="disclosure__link">Forgot your password?</span>
+            </summary>
+            <div class="disclosure__body">
+              <Forgotten />
+              <HoldButton label={app.adminDevice?.txDevice === 'phone' ? 'Hold to delete the local pairing and settings' : 'Hold to delete Winterlock’s keys and settings here'} tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
+            </div>
+          </details>
+          <Feedback />
+        </div>
       </div>
       <TurningMark class="lock__mark" />
     </main>
