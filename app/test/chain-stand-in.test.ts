@@ -2,7 +2,7 @@
 // readers: what they hold must be what the app reads from a node and the queues, or the flows'
 // tests (admin-flows.test.ts) would test against something else.
 
-import { type Address, type Hex, getAddress, toHex } from 'viem'
+import { type Address, type Hex, encodeFunctionData, getAddress, multicall3Abi, parseEther, toHex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readAdminTree, readOwner } from '../src/lib/admin-chain'
@@ -10,6 +10,7 @@ import { ctxFor, isOwnerContract, safeState } from '../src/lib/chain'
 import { putSetting } from '../src/lib/db'
 import { safeTxHash } from '../src/lib/flows'
 import { recordThenSign } from '../src/lib/keylog'
+import { MULTICALL3 } from '../src/lib/chains'
 import { readSafeSettings } from '../src/lib/safe-settings'
 import { SAFE_ABI, cancelTx, encodeForCore, safeTx, toService } from '../src/lib/safe'
 import { scanSince } from '../src/lib/scan'
@@ -77,6 +78,25 @@ describe('the chain stand-in', () => {
     await expect(safeState(ctx, later.address, 50n)).rejects.toThrow(/There is no Safe at/)
     const b = await ctx.client.getBlock({ blockNumber: 51n })
     expect(b.timestamp - (await ctx.client.getBlock({ blockNumber: 50n })).timestamp).toBe(12n)
+  })
+
+  it('Multicall3: aggregate3’s calls at the block asked, one that fails and may not reverting the whole', async () => {
+    const chain = new ChainStandIn({ head: 50n })
+    const s = chain.addSafe({ owners: [randAddress()], balance: parseEther('1') })
+    const ctx = chain.ctx()
+    chain.mine()
+    chain.setBalance(s.address, parseEther('2'))
+    const eth = { target: MULTICALL3, allowFailure: false, callData: encodeFunctionData({ abi: multicall3Abi, functionName: 'getEthBalance', args: [s.address] }) }
+    const bad = (allowFailure: boolean) => ({ target: s.address, allowFailure, callData: '0xdeadbeef' as Hex })
+    const aggregate3 = (calls: (typeof eth)[], blockNumber?: bigint) => ctx.client.readContract({ address: MULTICALL3, abi: multicall3Abi, functionName: 'aggregate3', args: [calls], blockNumber })
+    expect(await aggregate3([eth, bad(true)], 50n)).toEqual([
+      { success: true, returnData: toHex(parseEther('1'), { size: 32 }) },
+      { success: false, returnData: '0x' },
+    ])
+    expect((await aggregate3([eth]))[0].returnData).toBe(toHex(parseEther('2'), { size: 32 }))
+    await expect(aggregate3([eth, bad(false)])).rejects.toThrow(/revert/)
+    // none where the canonical contracts aren't put
+    await expect(new ChainStandIn({ canonical: false }).ctx().client.readContract({ address: MULTICALL3, abi: multicall3Abi, functionName: 'aggregate3', args: [[eth]] })).rejects.toThrow(/returned no data/)
   })
 
   it('the signer’s signature check: a signature of its tree for its hash only, while the slot’s setting is the tree’s', async () => {

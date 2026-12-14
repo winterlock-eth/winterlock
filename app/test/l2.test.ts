@@ -45,6 +45,7 @@ describe('the chain entries', () => {
       explorer: 'https://sepolia.arbiscan.io',
       shortName: 'arb-sep',
       l2: true,
+      multicall3: true,
     })
     expect(chainById(OP)).toEqual({
       id: OP,
@@ -56,6 +57,7 @@ describe('the chain entries', () => {
       explorer: 'https://sepolia-optimism.etherscan.io',
       shortName: 'opsep',
       l2: true,
+      multicall3: true,
     })
     expect(chainById(SEP).l2).toBeUndefined()
   })

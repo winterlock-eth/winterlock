@@ -23,7 +23,8 @@
 //   - code at the canonical addresses: MultiSendCallOnly v1.4.1 (its real code, from the signer's
 //     vectors), Safe's v1.4.1 proxy factory (its proxyCreationCode answered), Safe's
 //     CompatibilityFallbackHandler v1.4.1's address (stand-in code: its code hash isn't the real
-//     one, so a test of putting the handler back mocks DEFAULT_HANDLER, as safe-undo.test.ts does);
+//     one, so a test of putting the handler back mocks DEFAULT_HANDLER, as safe-undo.test.ts does),
+//     Multicall3 (aggregate3, its calls made here at the same block, and getEthBalance);
 //   - blocks: `mine()` moves the head on; a read at an older block sees the state as it was then;
 //     a read past the head is refused as a node does ("header not found");
 //   - logs and transactions: added by the test, or by `execute`, which uses a Safe's nonce as an
@@ -49,6 +50,7 @@ import {
   hexToBytes,
   isAddressEqual,
   keccak256,
+  multicall3Abi,
   numberToHex,
   padHex,
   parseAbi,
@@ -58,7 +60,7 @@ import {
 } from 'viem'
 import { vi } from 'vitest'
 import { type Ctx, adminOwnerProxy } from '../src/lib/chain'
-import { chainById } from '../src/lib/chains'
+import { MULTICALL3, chainById } from '../src/lib/chains'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, type SafeTx, execCalldata } from '../src/lib/safe'
 import { SLOTS } from '../src/lib/safe-settings'
@@ -290,6 +292,7 @@ export class ChainStandIn implements Endpoint {
       })
       this.setCode(SAFE_141.fallbackHandler, SOME_CODE)
       this.setCode(SAFE_141.singletonL2, SOME_CODE)
+      this.setCode(MULTICALL3, SOME_CODE)
     }
   }
 
@@ -486,6 +489,10 @@ export class ChainStandIn implements Endpoint {
     return m
   }
 
+  private balanceAt(st: State, a: string): bigint {
+    return st.safes.get(lower(a))?.balance ?? st.balances.get(lower(a)) ?? 0n
+  }
+
   private storageAt(st: State, a: string, slot: Hex): Hex {
     const k = lower(padHex(slot, { size: 32 }))
     return st.storage.get(lower(a))?.get(k) ?? this.derived(st, a).get(k) ?? word(0)
@@ -503,7 +510,31 @@ export class ChainStandIn implements Endpoint {
     if (owner) return this.ownerCall(owner, data)
     // a call to an account without code succeeds and gives nothing
     if (this.codeOf(st, k) === '0x') return '0x'
+    if (k === lower(MULTICALL3)) return this.multicall(data, tag)
     throw revert()
+  }
+
+  /** Multicall3's aggregate3, each call made here at the same block, from Multicall3: a call that
+   * fails and doesn't allow it reverts the whole, as Multicall3 does; and its getEthBalance. */
+  private async multicall(data: Hex, tag: unknown): Promise<Hex> {
+    let d
+    try {
+      d = decodeFunctionData({ abi: multicall3Abi, data })
+    } catch {
+      throw revert()
+    }
+    if (d.functionName === 'getEthBalance') return encodeFunctionResult({ abi: multicall3Abi, functionName: 'getEthBalance', result: this.balanceAt(this.at(tag), d.args[0]) })
+    if (d.functionName !== 'aggregate3') throw revert()
+    const results: { success: boolean; returnData: Hex }[] = []
+    for (const c of d.args[0]) {
+      try {
+        results.push({ success: true, returnData: await this.call(c.target, c.callData, tag, MULTICALL3) })
+      } catch (e) {
+        if (!(e instanceof RpcError) || !c.allowFailure) throw e
+        results.push({ success: false, returnData: e.data ?? '0x' })
+      }
+    }
+    return encodeFunctionResult({ abi: multicall3Abi, functionName: 'aggregate3', result: results })
   }
 
   private safeCall(s: SafeSpec, data: Hex): Hex {
@@ -700,10 +731,8 @@ export class ChainStandIn implements Endpoint {
         return this.codeAt(this.at(p[1]), p[0])
       case 'eth_getStorageAt':
         return this.storageAt(this.at(p[2]), p[0], p[1])
-      case 'eth_getBalance': {
-        const st = this.at(p[1])
-        return toHex(st.safes.get(lower(p[0]))?.balance ?? st.balances.get(lower(p[0])) ?? 0n)
-      }
+      case 'eth_getBalance':
+        return toHex(this.balanceAt(this.at(p[1]), p[0]))
       case 'eth_getTransactionCount':
         this.at(p[1])
         return '0x0'

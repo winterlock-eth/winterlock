@@ -1,6 +1,12 @@
 // CHAINS_ON may add testnets to Sepolia. A production build uses only the mainnets verified in
 // contracts/production.json and selected by MAINNETS_ON (scripts/build-networks.ts).
 
+import type { Address } from 'viem'
+
+/** Multicall3 (github.com/mds1/multicall), at the same address on each network that has it: an
+ * account's balances read in one call (lib/held-tokens.ts, balancesOf). */
+export const MULTICALL3: Address = '0xcA11bde05977b3631167028862bE2a173976CA11'
+
 export interface ChainConfig {
   id: number
   name: string
@@ -18,6 +24,9 @@ export interface ChainConfig {
   shortName: string
   /** An L2: the texts say that a Safe there is only as safe as that L2 (l2.ts). */
   l2?: boolean
+  /** Multicall3 is at MULTICALL3 (viem's chain definitions name it on each network here, and each
+   * network's public endpoint answers its aggregate3 there, 2026-12-14). */
+  multicall3?: boolean
 }
 
 export const CHAINS: ChainConfig[] = [
@@ -30,6 +39,7 @@ export const CHAINS: ChainConfig[] = [
     safeApp: 'https://app.safe.global',
     explorer: 'https://sepolia.etherscan.io',
     shortName: 'sep',
+    multicall3: true,
   },
   {
     // Safe's config service lists neither L2 test network (both answer 404, 2026-12-11), so there
@@ -44,6 +54,7 @@ export const CHAINS: ChainConfig[] = [
     safeApp: null,
     explorer: 'https://sepolia.arbiscan.io',
     shortName: 'arb-sep',
+    multicall3: true,
     l2: true,
   },
   {
@@ -56,6 +67,7 @@ export const CHAINS: ChainConfig[] = [
     safeApp: null,
     explorer: 'https://sepolia-optimism.etherscan.io',
     shortName: 'opsep',
+    multicall3: true,
     l2: true,
   },
   {
@@ -68,6 +80,7 @@ export const CHAINS: ChainConfig[] = [
     safeApp: 'https://app.safe.global',
     explorer: 'https://etherscan.io',
     shortName: 'eth',
+    multicall3: true,
   },
   {
     id: 10,
@@ -79,6 +92,7 @@ export const CHAINS: ChainConfig[] = [
     safeApp: 'https://app.safe.global',
     explorer: 'https://optimistic.etherscan.io',
     shortName: 'oeth',
+    multicall3: true,
     l2: true,
   },
   {
@@ -91,6 +105,7 @@ export const CHAINS: ChainConfig[] = [
     safeApp: 'https://app.safe.global',
     explorer: 'https://arbiscan.io',
     shortName: 'arb1',
+    multicall3: true,
     l2: true,
   },
 ]
