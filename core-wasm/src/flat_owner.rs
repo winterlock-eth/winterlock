@@ -5,7 +5,7 @@ use super::{AdminKey, Derivation, DurableUses, StatelessKey, TreeBuilder, arr, b
 use wasm_bindgen::prelude::*;
 use winterlock_core::flat_owner::{self, Address, Context, Vote};
 use winterlock_core::stateless::Signer;
-use winterlock_core::{keylog, wots};
+use winterlock_core::{derive::erc8499, keylog, leansphincs, wots};
 
 /// Context is abi.encode(chain, owner, planHash, signerRow, signerStamp).
 /// Body is the static ABI tuple in SOLIDITY.md. Op 0..5 never accepts a vote.
@@ -66,11 +66,45 @@ impl StatelessKey {
 
     /// Safe contract signature envelope, excluding the Safe's outer offsets.
     pub fn flat_sign_vote(&self, ctx: &[u8], safe: &[u8], message: bool, payload: &[u8], records: &[u8]) -> Result<Vec<u8>, JsError> {
-        with_vote(ctx, safe, message, payload, |c, a, vote| {
-            budget_signs(records, &c.vote_digest(&a, &vote, 0).map_err(js)?)?;
-            c.sign_vote(&self.key, &a, &vote).map_err(js)
-        })
+        sign_vote(&self.key, ctx, safe, message, payload, records)
     }
+}
+
+fn sign_vote(key: &impl Signer, ctx: &[u8], safe: &[u8], message: bool, payload: &[u8], records: &[u8]) -> Result<Vec<u8>, JsError> {
+    with_vote(ctx, safe, message, payload, |c, a, vote| {
+        budget_signs(records, &c.vote_digest(&a, &vote, 0).map_err(js)?)?;
+        c.sign_vote(key, &a, &vote).map_err(js)
+    })
+}
+
+/// The flat-only original leanSphincs (b10) signer. Use fresh device entropy.
+/// Reopen it from the supplied seed for each call and check the enrolled key.
+fn original_key(seed: &[u8], expected: Option<&[u8]>) -> Result<leansphincs::Key, JsError> {
+    let mut root = device_root(seed, Derivation::Evm)?;
+    let result = erc8499::stateless_key(&root);
+    wipe(&mut root);
+    let key = result.map_err(js)?;
+    if expected.is_some_and(|pk| pk != key.public_key()) {
+        return Err(JsError::new("flat owner: seed gives a different public key"));
+    }
+    Ok(key)
+}
+
+#[wasm_bindgen]
+pub fn flat_original_key(seed: &[u8]) -> Result<Vec<u8>, JsError> {
+    Ok(original_key(seed, None)?.public_key().to_vec())
+}
+
+#[wasm_bindgen]
+pub fn flat_original_operation(seed: &[u8], public_key: &[u8], ctx: &[u8], op: u32, body: &[u8], records: &[u8]) -> Result<Vec<u8>, JsError> {
+    sign_operation(&original_key(seed, Some(public_key))?, ctx, op, body, records)
+}
+
+#[wasm_bindgen]
+pub fn flat_original_vote(
+    seed: &[u8], public_key: &[u8], ctx: &[u8], safe: &[u8], message: bool, payload: &[u8], records: &[u8],
+) -> Result<Vec<u8>, JsError> {
+    sign_vote(&original_key(seed, Some(public_key))?, ctx, safe, message, payload, records)
 }
 
 fn tree_cache(cache: &[u8]) -> Result<wots::Tree, JsError> {

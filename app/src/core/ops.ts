@@ -8,7 +8,7 @@
 //                       browser, or read once during setup), and the app terminates it as soon as
 //                       it is done, which discards its whole WebAssembly memory
 //
-// Every key is a leanSphincs-f key. Flat v1 and AdminOwner use separate signing domains.
+// Flat v1 and AdminOwner use separate signing domains. Only flat v1 exposes original leanSphincs.
 
 import { derivation, type Derivation, DIRECT, EVM } from '../lib/derivation'
 import type * as Wasm from '../wasm/core.js'
@@ -35,6 +35,7 @@ function zero(b: Uint8Array | undefined) {
 }
 
 type FlatKey = { derivation: Derivation; seed: Uint8Array; keptLeaves: Uint8Array; publicKey: Uint8Array }
+type FlatOriginal = { seed: Uint8Array; publicKey: Uint8Array; records: Uint8Array }
 type FlatOperation = { ctx: Uint8Array; op: number; body: Uint8Array }
 type FlatSeed = { derivation: Derivation; seed: Uint8Array; issuerCtx: Uint8Array; salt: Uint8Array }
 type FlatTree = { safe: Uint8Array; start: number }
@@ -83,6 +84,21 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
     // Flat v1 uses the same durable per-key budget but a distinct signing domain.
     flatOperationDigest(a: FlatOperation) {
       return w.flat_operation_digest(a.ctx, a.op, a.body)
+    },
+    // Original leanSphincs (b10), derived from fresh entropy for the EVM path.
+    // These calls do not retain a key in the device worker between signatures.
+    flatOriginalVerify(a: { publicKey: Uint8Array; digest: Uint8Array; proof: Uint8Array }) {
+      return w.stateless_verify(a.publicKey, a.digest, a.proof)
+    },
+    flatOriginalKey(a: { seed: Uint8Array }) {
+      return w.flat_original_key(a.seed)
+    },
+    flatOriginalOperation(a: FlatOperation & FlatOriginal) {
+      if (!Number.isInteger(a.op) || a.op < 0 || a.op > 5) throw new Error('Invalid flat operation.')
+      return w.flat_original_operation(a.seed, a.publicKey, a.ctx, a.op, a.body, a.records)
+    },
+    flatOriginalVote(a: FlatVote & FlatOriginal) {
+      return w.flat_original_vote(a.seed, a.publicKey, a.ctx, a.safe, a.message, a.payload, a.records)
     },
     flatSignPossession(a: FlatOperation & FlatKey & { records: Uint8Array }) {
       if (a.op !== 2) throw new Error('Expected a possession request.')

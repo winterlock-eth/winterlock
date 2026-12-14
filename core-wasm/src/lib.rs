@@ -25,14 +25,15 @@
 //! Flat v1 uses `flat_owner`. Both tree construction and signing take an explicit
 //! device derivation ID. The tree log stores typed approval digests,
 //! including the row, stamp and leaf selector. Use `flat_tree_use` and
-//! `flat_sign_tree` together for this protocol.
+//! `flat_sign_tree` together for this protocol. The flat-only `flat_original_*`
+//! calls derive leanSphincs (b10) from fresh device entropy on the EVM path.
 //!
 //! The AdminOwner bindings (`admin`, `admin_owner`) remain separate. Its admin key sets
 //! the device slots 1 to 3; a device's key in a slot enrolls trees of one-time keys, which sign
-//! transactions. Every key here is of the key type leanSphincs-f (D16,
+//! transactions. AdminOwner uses leanSphincs-f (D16,
 //! `winterlock.eth/leanSPHINCS-f-keccak/b13`), checked on-chain by the leanSphincs-f key verifier
 //! LeanSphincsFVerifier (`admin::VERIFIER_F`). The earlier owners (WinterlockOwner v2, the standard
-//! owner, the combined owner) and the leanSphincs key type aren't reachable from here.
+//! owner, the combined owner) aren't reachable from here.
 //!
 //! Secrets: wrappers zero their own copies of seeds and roots when dropped. The core's leanSphincs key keeps
 //! its own copy, which this crate can't reach; the app holds the member key only in a worker it
