@@ -77,7 +77,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovers the exac
       await lock(db)
       await expect(readPendingFlat(env, local)).rejects.toThrow('locked')
       await unlock(db, TEST_PASSWORD)
-      expect(await readPendingFlat(env, local)).toEqual({ to, value: 100n, nonce, hash: quote.hash, total: 100_000n })
+      expect(await readPendingFlat(env, local)).toEqual({ safe, to, value: 100n, nonce, hash: quote.hash, total: 100_000n })
       await expect(send()).rejects.toThrow('pending payment')
       await expect(replaceFlatDevice(env, manager, local, state)).rejects.toThrow('pending payment')
       if (!nonce) {
