@@ -1,8 +1,16 @@
-import FlatV.RetireDecode
+import FlatV.DigestMemory
+import FlatV.AbiMemory
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 4000000
+
+/-- Include the nested lookup inside the digest, six profile words, full
+proof copy with padding, and the final manager check after the call. -/
+def keySpace := digestSpace + (192 + (abiSpace + managerSpace))
+
+/-- Issuer check, signing key lookup and everything after that lookup. -/
+def entrySpace := managerSpace + 3 * 320 + keySpace
 
 def retireSelector : Nat := 0xeb616328
 
@@ -12,7 +20,7 @@ theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
     ∃ b' g M t rest raw,
       b'.getStor = b.getStor ∧ d.getStor = raw.getStor ∧
       cdw s 4 < 2^128 ∧ cdw s 36 < 2^64 ∧ cdw s 100 < 2^128 ∧
-      SFunc.Run prog s (St b' (Nat.toB256 (cdw s 100) :: proofLen s :: proofPtr s :: Nat.toB256 (cdw s 36) ::
+      Room M 128 entrySpace ∧ SFunc.Run prog s (St b' (Nat.toB256 (cdw s 100) :: proofLen s :: proofPtr s :: Nat.toB256 (cdw s 36) ::
         Nat.toB256 (cdw s 4) :: t :: rest) M g) t_109a_c57 (.returned raw) := by
   obtain ⟨f,hf,h⟩ := lifted image run
   have hf0 : prog[0]? = some t_0000_c0 := rfl
@@ -51,6 +59,8 @@ theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
   obtain ⟨_,p⟩ := ric_dest p
   have r := ric_stop p
   cases r
-  exact ⟨_,g,_,_,_,raw,rfl,rfl,h1,h2,h3,main⟩
+  refine ⟨_,g,_,_,_,raw,rfl,rfl,h1,h2,h3,?_,main⟩
+  refine ⟨by mem_disch,?_,by decide,by decide⟩
+  mem_simp
 
 end Blanc.Lift.FlatSafeOwner

@@ -18,7 +18,8 @@ private theorem call_answer {adapter ptr len x y z a₁ a₂ a₃ a₄ a₅ a₆
     (run : SFunc.RunCut prog s [] (St b (Nat.toB256 3000000 :: adapter :: ptr :: len :: Nat.toB256 0 :: Nat.toB256 32 ::
       x :: y :: z :: a₁ :: a₂ :: a₃ :: a₄ :: a₅ :: a₆ :: a₇ :: tag :: S) M G)
       callTail (.done (.returned d))) (ok : Good d) :
-    StaticAnswered s b adapter.toAdr (M.read ptr.toNat len.toNat).1 (toU8 (be 32 1)) := by
+    StaticAnswered s b adapter.toAdr (M.read ptr.toNat len.toNat).1 (toU8 (be 32 1)) ∧
+      (∀ n, Space M n → Space d.memory n) := by
   have p := run
   ocall p with u flag out post size answered code
   ow at p
@@ -45,10 +46,17 @@ private theorem call_answer {adapter ptr len x y z a₁ a₂ a₃ a₄ a₅ a₆
   rw [List.take_of_length_le (Nat.le_of_eq full)] at word
   rw [show 32 = out.length from full.symm, Blanc.Mem.read_write_zero _ (by aesop)] at word
   have result := answered (post.flag.resolve_left yes)
-  rwa [word_out full word] at result
+  rw [word_out full word] at result
+  refine ⟨result,?_⟩
+  rintro n ⟨f,wf,fp,lo,hi⟩
+  rw [St.memory]
+  onorm
+  refine ⟨f,by mem_disch,?_,lo,hi⟩
+  mem_simp
+  exact fp
 
 /-- The wrapper writes the ABI selector over the first four bytes. -/
-def wire (m : Mem) (endPtr : B256) : Bytes :=
+def prepareCall (m : Mem) (endPtr : B256) : Bytes × Mem :=
   let p := (m.read 64 32).1
   let m := (m.read 64 32).2
   let base := p.toB256
@@ -60,13 +68,17 @@ def wire (m : Mem) (endPtr : B256) : Bytes :=
   let m := m.write start word.toBytes
   let len := (m.read base.toNat 32).1
   let m := (m.read base.toNat 32).2
-  (m.read start len.toB256.toNat).1
+  ((m.read start len.toB256.toNat).1,m)
+
+def wire (m : Mem) (endPtr : B256) := (prepareCall m endPtr).1
+def callImage (m : Mem) (endPtr : B256) := (prepareCall m endPtr).2
 
 theorem verifier_answer {endPtr adapter data unused a₁ a₂ a₃ a₄ a₅ a₆ a₇ : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (endPtr :: data :: adapter :: unused :: a₁ :: a₂ :: a₃ :: a₄ :: a₅ :: a₆ :: a₇ :: tag :: S) M G)
       t_22c8_c40 (.done (.returned d))) (ok : Good d) :
-    StaticAnswered s b adapter.toAdr (wire M endPtr) (toU8 (be 32 1)) := by
+    StaticAnswered s b adapter.toAdr (wire M endPtr) (toU8 (be 32 1)) ∧
+      (∀ n, Space (callImage M endPtr) n → Space d.memory n) := by
   have p := run
   ow at p
   have ans := call_answer fork p ok

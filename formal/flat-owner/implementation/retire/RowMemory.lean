@@ -25,6 +25,20 @@ theorem mask64 (n : Nat) : 18446744073709551615 &&& n = n % 2^64 := by
 theorem mask8 (n : Nat) : 255 &&& n = n % 256 := by
   rw [Nat.and_comm]; exact and_8 _
 
+def Space (m : Mem) (n : Nat) := ∃ f, Room m f n
+
+theorem Space.weaken {m : Mem} {n k : Nat} (h : Space m n) (le : k ≤ n) : Space m k := by
+  obtain ⟨f,wf,fp,lo,hi⟩ := h
+  exact ⟨f,wf,fp,lo,by omega⟩
+
+/-- No earlier allocation is overwritten. Exclude the scratch and allocator words. -/
+def Keeps (a b : Mem) (f : Nat) :=
+  ∀ i, 128 ≤ i → i + 32 ≤ f → mword b i = mword a i
+
+theorem Keeps.thenKeep {a b c : Mem} {f g : Nat} (h : Keeps a b f) (j : Keeps b c g)
+    (le : f ≤ g) : Keeps a c f :=
+  fun i lo hi => (j i lo (by omega)).trans (h i lo hi)
+
 def tailAt : Nat → SFunc → SFunc
   | 0, f => f
   | n+1, .next _ f | n+1, .dest f => tailAt n f
@@ -77,6 +91,11 @@ def rowMem (m : Mem) (f : Nat) (r : RowData) :=
   let m := m.write (f+32) (Nat.toB256 r.stamp).toBytes
   let m := m.write (f+64) (Nat.toB256 r.era).toBytes
   m.write (f+96) (Nat.toB256 r.epoch).toBytes
+
+theorem rowMem_keeps {f : Nat} (wf : Mem.Wf M) (r : RowData) : Keeps M (rowMem M f r) f := by
+  intro i lo hi
+  unfold rowMem mword
+  mem_simp
 
 theorem row_frame {f n : Nat} (room : Room M f (320+n)) (r : RowData) :
     RowFrame (rowMem M f r) f n r := by

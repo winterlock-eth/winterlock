@@ -309,6 +309,56 @@ contract FlatRetireTest is Test {
         assertEq(member.head(9).epoch, 1);
     }
 
+    function installProbeManager(uint128 signer) private returns (RetireProbe probe) {
+        probe = new RetireProbe();
+        Profile memory next = Profile(
+            address(probe), address(probe).codehash, implementation, implementation.codehash, "second profile", false
+        );
+        member.configure(0, next, true, sig("manager", member.configureDigest(0, next.id(), true)), 0);
+        FlatOwner.Key memory k = FlatOwner.Key(next.id(), "second manager", address(0), 0, 0, 1);
+        bytes memory grant = sig("manager", member.editDigest(0, signer, k, false));
+        bytes memory possession = hex"010203";
+        bytes32 digest = member.editDigest(0, signer, k, true);
+        probe.expect(
+            abi.encodeCall(
+                IFlatVerifier.verify, (implementation, next.parameters, k.material, digest, 0, 0, possession)
+            ),
+            abi.encode(true)
+        );
+        member.edit(0, signer, k, grant, possession, 0);
+    }
+
+    // The issuer has a different adapter, dependency and key from the survivor.
+    // The probe compares all of msg.data, including the final padding bytes.
+    function test_secondManagerAdapterReceivesExactPayloadAtWordBoundaries() public {
+        uint128 signer = type(uint128).max;
+        RetireProbe probe = installProbeManager(signer);
+        uint256[7] memory sizes = [uint256(0), 1, 31, 32, 33, 32767, 32768];
+        for (uint256 i; i < sizes.length; i++) {
+            bytes memory proof = new bytes(sizes[i]);
+            if (proof.length != 0) {
+                proof[0] = 0xff;
+                proof[proof.length - 1] = 0x7d;
+            }
+            bytes memory input = abi.encodeCall(
+                IFlatVerifier.verify,
+                (
+                    implementation,
+                    bytes32("second profile"),
+                    bytes32("second manager"),
+                    expectedDigest(signer, 9),
+                    0,
+                    0,
+                    proof
+                )
+            );
+            probe.expect(input, abi.encode(true));
+            vm.expectCall(address(probe), input);
+            member.retireGroup(signer, 9, proof, 0);
+            assertEq(member.head(9).epoch, i + 1);
+        }
+    }
+
     function test_onlyExactTrueWordAccepted() public {
         RetireProbe probe = useProbe();
         bytes memory proof = hex"010203";

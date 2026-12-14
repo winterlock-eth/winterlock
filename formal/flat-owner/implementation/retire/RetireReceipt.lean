@@ -31,7 +31,7 @@ structure Invocation (s : Sevm) (b : Devm) where
   digest : B256
   after : Devm
   same : row.getStor = b.getStor
-  read : RowRead s row (Nat.toB256 (cdw s 4)) ptr
+  read : RowRead s row (Nat.toB256 (cdw s 4)) ptr keySpace
   hash : ∃ gas t tail, SFunc.Run prog s (St row (Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: t :: tail)
     (keyPtr row ptr).2 gas) t_0a32_c70 (.returned result) ∧ result.stack = digest :: tail
   storage : result.getStor = row.getStor
@@ -51,12 +51,6 @@ theorem invocation (h : Checks s b d) : Nonempty (Invocation s b) := by
   obtain ⟨_,_,u,us,w,ws,bound,gas,tag,rest,a,pr,ok,keep,ans⟩ := verified
   exact ⟨r,p,res,v,a,eq,read,⟨g,t,tail,hash,stack⟩,st,bound,
     ⟨u,w,gas,tag,rest,us,ws,pr,ok,keep⟩,ans⟩
-
-def retirementHash (s : Sevm) (plan stamp epoch : Nat) :=
-  let version := 0xd2694cd36849ef46896d4701de31dd9b8832ce82e063e9fb0b76e5e65ecd4fac
-  let dom := Hk (be 32 version ++ be 32 (chainOf s) ++ be 32 (ownerOf s) ++ be 32 plan)
-  let body := Hk (be 32 (cdw s 36) ++ be 32 epoch)
-  Hk (be 32 dom ++ be 32 3 ++ be 32 (cdw s 4) ++ be 32 stamp ++ be 32 body)
 
 def keyMaterial : Key → Nat
   | .reusable _ k | .wots _ k .. => k
@@ -99,11 +93,11 @@ def AdapterSound (c : Codec) (m : Agile.State) (e : Agile.Env) (x : Invocation s
       (sig.map UInt8.toNat) = true
 
 theorem verifier_of_answer {x : Invocation s b} {k : Credential} {g : Local.Group}
-    (codec : Encoding c m x k g) (sound : AdapterSound c m e x k g) :
+    (yes : StaticAnswered s x.after (Nat.toB256 (keyProfile s b c k).adapter).toAdr
+      (adapterInput (keyProfile s b c k) (keyMaterial k.key) (modelHash s c m g) (proofBytes s))
+      (toU8 (be 32 1))) (sound : AdapterSound c m e x k g) :
     e.verify k.key (.edit (domain s) m.ledger.current.base.era (request s m g))
       ((proofBytes s).map UInt8.toNat) = true := by
-  have yes : StaticAnswered s x.after x.target x.input (toU8 (be 32 1)) := x.answer
-  rw [codec.adapter,codec.bytes,codec.digest] at yes
   apply sound (proofBytes s) _ yes
   rw [proofBytes,sliceD_length]
   exact x.bound

@@ -27,10 +27,10 @@ def Loaded (s : Sevm) (b : Devm) (m : Mem) (key digest idx ptr len : B256) :=
   ∃ u, u.getStor = b.getStor ∧ Checked s u (profileImage s b free.2 p (kec words.1)) p
     (materialAt m key).1.toB256 digest idx (heightAt m key).1.toB256 ptr len
 
-theorem verifier_load {key digest idx ptr len : B256}
+theorem verifier_load {n : Nat} (space : Space M (192+(abiSpace+n))) {key digest idx ptr len : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (len :: ptr :: idx :: digest :: key :: tag :: S) M G)
-      t_13ef_c20 (.done (.returned d))) : Loaded s b M key digest idx ptr len := by
+      t_13ef_c20 (.done (.returned d))) : Loaded s b M key digest idx ptr len ∧ Space d.memory n := by
   have hS := fork.shanghaiOnwards
   have p := run
   ow at p
@@ -44,9 +44,17 @@ theorem verifier_load {key digest idx ptr len : B256}
   ow at p
   obrto p with good
   · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
-  have checked := verifier_check fork pr ⟨flag,_,st,good⟩
-  onorm at checked
-  refine ⟨_,?_,checked⟩
+  ow at p
+  obtain ⟨_,eq⟩ := ric_ret p
+  cases eq
+  onorm at pr
+  obtain ⟨checked,left⟩ := verifier_check (n := n) (by
+    obtain ⟨f,wf,fp,lo,hi⟩ := space
+    simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp]
+    onorm
+    refine ⟨f+192,by mem_disch,?_,by omega,by omega⟩
+    mem_simp) fork pr ⟨flag,_,st,good⟩
+  refine ⟨⟨_,?_,checked⟩,left⟩
   funext a
   simp only [afterSload_getStor]
 

@@ -1,4 +1,4 @@
-import FlatV.RetireEncode
+import FlatV.AbiMemory
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
@@ -25,10 +25,10 @@ def Checked (s : Sevm) (b : Devm) (m : Mem) (profile key digest idx height ptr l
     StaticAnswered s after (adapterAt after.memory profile).1.toB256.toAdr
       (payload s after.memory profile key digest idx height ptr len) (toU8 (be 32 1))
 
-theorem verifier_check {profile key digest idx height ptr len : B256}
+theorem verifier_check {n : Nat} (space : Space M (abiSpace+n)) {profile key digest idx height ptr len : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (len :: ptr :: height :: idx :: digest :: key :: profile :: tag :: S) M G)
-      t_227b_c103 (.returned d)) (ok : Good d) : Checked s b M profile key digest idx height ptr len := by
+      t_227b_c103 (.returned d)) (ok : Good d) : Checked s b M profile key digest idx height ptr len ∧ Space d.memory n := by
   have p := run.cut
   ow at p
   obrto p with cap
@@ -49,13 +49,21 @@ theorem verifier_check {profile key digest idx height ptr len : B256}
     obtain ⟨g,u,enc,p⟩ := enter (k := 107) (by decide) rfl p
     obtain ⟨_,rfl⟩ := encoded enc
     have answer := verifier_answer fork p ok
-    refine ⟨?_,_,_,_,_,pr,⟨flag,_,st,eqCheck_eq_zero (eqCheck_ne_zero present)⟩,hs,?_⟩
-    · have h := B256.toNat_lt len
+    have bound : len.toNat ≤ 32768 := by
+      have h := B256.toNat_lt len
       rw [← toB256_toNat len] at cap
       onorm at cap
       omega
-    · onorm at answer
-      exact answer
+    onorm at answer
+    refine ⟨⟨bound,_,_,_,_,pr,⟨flag,_,st,eqCheck_eq_zero (eqCheck_ne_zero present)⟩,hs,answer.1⟩,?_⟩
+    obtain ⟨f,room⟩ := space
+    obtain ⟨wf,fp,lo,hi⟩ := keptRoom (presence_memory pr) room
+    simp only [read_snd,read_extend,fp,add_eq,Nat.add_comm 36 f] at answer
+    apply answer.2
+    refine image_room ?_ bound
+    refine args_room ?_ bound
+    refine ⟨by mem_disch,?_,lo,hi⟩
+    simp only [read_extend,fp]
   · ow at p
     rcases ric_branch p with ⟨_,_,p⟩ | ⟨bad,_,p⟩
     · ow at p

@@ -10,26 +10,12 @@ set_option maxHeartbeats 600000
 variable {s : Sevm} {b d : Devm} {r : Agile.Row} {c : Codec} {v : Scheme}
   {m : Agile.State} {e : Agile.Env} {registration : Local.Group}
 
-/-- Actual memory entering one compiled row read. -/
-structure RowInput (s : Sevm) (out : Devm) (z : Nat) (p : B256) where
-  mem : Mem
-  frame : ∃ pre g t tail,
-    SFunc.Run prog s (St pre (Nat.toB256 z :: t :: tail) mem g) t_0831_c74 (.returned out) ∧
-    out.stack = p :: tail
-
-theorem row_input {z : Nat} {p : B256} (h : RowRead s d (Nat.toB256 z) p) :
-    Nonempty (RowInput s d z p) := by
-  obtain ⟨pre,m,g,t,tail,run,st⟩ := h
-  exact ⟨m,pre,g,t,tail,run,st⟩
-
-def Allocated (m : Mem) (n : Nat) := ∃ f, Room m f (320+(320+(320+n)))
-
-theorem RowInput.result {z n : Nat} {p : B256} (input : RowInput s d z p)
-    (fork : CoveredFork s.benvStat.fork) (hz : z < 2^128) (free : Allocated input.mem n) :
+/-- The caller established the allocator premise on this exact row read. -/
+theorem RowRead.result {z n : Nat} {p : B256} (input : RowRead s d (Nat.toB256 z) p n)
+    (fork : CoveredFork s.benvStat.fork) (hz : z < 2^128) :
     ∃ f, p = Nat.toB256 f ∧ RowFrame d.memory f n (lookupData (words s d) z) := by
-  obtain ⟨_,_,_,_,run,st⟩ := input.frame
-  obtain ⟨_,room⟩ := free
-  obtain ⟨same,f,ptr,h⟩ := rowLookup fork room hz run
+  obtain ⟨_,_,_,_,_,run,st,_,room⟩ := input
+  obtain ⟨same,f,ptr,h,_⟩ := rowLookup fork room hz run
   have eq := (List.cons.inj (st.symm.trans ptr)).1
   unfold words
   rw [show sto d s.currentTarget = _ from funext (sto_of_stor (congrFun same) s.currentTarget)]
@@ -68,7 +54,8 @@ theorem row_corresponds {z : Nat} (hash : c.slot = mapSlot)
     match live c w r with
     | none => x = blank
     | some (k,stamp) => x.id = Agile.ident (scheme k.key) ∧ x.rights.testBit 0 = k.rights.manage ∧
-        x.stamp = stamp ∧ x.material = keyMaterial k.key := by
+        x.stamp = stamp ∧ x.material = keyMaterial k.key ∧
+          (Agile.kind (scheme k.key) = false → x.height = 0) := by
   have word (i : Nat) : words s b i % 2^256 = words s b i := Nat.mod_eq_of_lt (sto_lt ..)
   simp only [live,credential,lookupData,rowHead,rowWords,groupWords,hash,rows,groups,headSlot,id,group,
     rowKey,rowEra,rowEpoch,rowStamp,headEpoch,era,Field.read,profile,height,material,rights,
@@ -81,7 +68,7 @@ theorem row_corresponds {z : Nat} (hash : c.slot = mapSlot)
   · by_cases h : rowHead (words s b) z = words s b (mapSlot z 3 + 4) / 2^64 % 2^64
     · unfold rowHead headSlot at h
       simp only [a.symm,h,↓reduceIte,and_self]
-      split <;> simp only [scheme,Agile.ident,keyMaterial,and_self]
+      split <;> simp_all only [scheme,Agile.ident,Agile.kind,keyMaterial,and_self, Bool.true_eq_false, implies_true]
     · unfold rowHead headSlot at h
       simp only [a.symm,h,Ne.symm h,↓reduceIte,and_false]
   · simp only [a,Ne.symm a,↓reduceIte,false_and]
@@ -93,9 +80,8 @@ def ProfileLaw (c : Codec) (e : Agile.Env) (i : Inspection s b r) : Prop :=
 
 theorem read_law {i : Inspection s b r} (fork : CoveredFork s.benvStat.fork)
     (hash : c.slot = mapSlot) (hz : rowId r < 2^128) (hg : r.group = rowId r / 2^64)
-    (input : RowInput s i.state (rowId r) i.ptr) (free : Allocated input.mem 0)
     (observe : ProfileLaw c e i) : ReadLaw c e i := by
-  obtain ⟨f,ptr,frame⟩ := input.result fork hz free
+  obtain ⟨f,ptr,frame⟩ := i.read.result fork hz
   have same : words s i.state = words s b := funext (sto_of_stor (congrFun i.same) s.currentTarget)
   rw [same] at frame
   obtain ⟨bit,id,_⟩ := frame.fields

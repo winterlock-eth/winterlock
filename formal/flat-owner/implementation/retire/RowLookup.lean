@@ -8,31 +8,37 @@ set_option maxHeartbeats 4000000
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-def RowResult (b d : Devm) (S : List B256) (n : Nat) (r : RowData) :=
-  d.getStor = b.getStor ∧ ∃ f, d.stack = Nat.toB256 f :: S ∧ RowFrame d.memory f n r
+def RowResult (m : Mem) (base : Nat) (b d : Devm) (S : List B256) (n : Nat) (r : RowData) :=
+  d.getStor = b.getStor ∧ ∃ f, d.stack = Nat.toB256 f :: S ∧ RowFrame d.memory f n r ∧ base ≤ f ∧ Keeps m d.memory base
 
-theorem RowResult.transport {a : Devm} {r : RowData} {n : Nat}
-    (h : RowResult b d S n r) (same : b.getStor = a.getStor) : RowResult a d S n r :=
+theorem RowResult.transport {base : Nat} {a : Devm} {r : RowData} {n : Nat}
+    (h : RowResult M base b d S n r) (same : b.getStor = a.getStor) : RowResult M base a d S n r :=
   ⟨h.1.trans same,h.2⟩
 
 theorem chooseRow {f n : Nat} {r : RowData} {flag z dst : B256}
     (frame : RowFrame M f (320+n) r)
     (p : SFunc.RunCut prog s [] (St b (dst :: flag :: Nat.toB256 f :: z :: tag :: S) M G)
       (.branchTo t_09da_c7 8) (.done (.returned d))) :
-    RowResult b d S n (if flag = 0 then blank else r) := by
+    RowResult M f b d S n (if flag = 0 then blank else r) := by
   obrto p with h
   · rw [ite_eq_left h]
     obtain ⟨_,rfl⟩ := clearRow frame.room p
-    refine ⟨rfl,f+320,rfl,?_⟩
+    refine ⟨rfl,f+320,rfl,?_,Nat.le_add_right _ _,?_⟩
+    · rw [St.memory]
+      exact row_frame frame.room blank
     rw [St.memory]
-    exact row_frame frame.room blank
+    intro i a hi
+    exact rowMem_keeps (f := f+320) frame.room.wf blank i a (Nat.le_trans hi (Nat.le_add_right _ _))
   rw [ite_eq_right h]
   ow at p
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
   have high := frame.room.high
   have room : Room M (f+320) n := {frame.room with high := by omega}
-  refine ⟨rfl,f,rfl,?_⟩
+  refine ⟨rfl,f,rfl,?_,le_rfl,?_⟩
+  swap
+  · rw [St.memory]
+    exact fun _ _ _ => rfl
   rw [St.memory]
   exact {frame with room := room}
 
@@ -44,7 +50,7 @@ theorem compareEpoch {f n z : Nat} {r : RowData} {test : B256}
     (bound : r.epoch < 2^64) (frame : RowFrame M f (320+n) r)
     (p : SFunc.RunCut prog s [] (St b (test :: Nat.toB256 f :: Nat.toB256 z :: tag :: S) M G)
       t_099a_c74 (.done (.returned d))) :
-    RowResult b d S n (if rowHead (sto b s.currentTarget) z = r.epoch then r else blank) := by
+    RowResult M f b d S n (if rowHead (sto b s.currentTarget) z = r.epoch then r else blank) := by
   have hS := fork.shanghaiOnwards
   have hi := frame.room.high
   have hf := frame.lo
@@ -72,7 +78,13 @@ theorem compareEpoch {f n z : Nat} {r : RowData} {test : B256}
   simp only [Nat.reducePow]
   onorm at h
   have ans := h.transport (a := b) (by funext a; simp only [afterSload_getStor])
-  simpa only [ite_not] using ans
+  simp only [ite_not] at ans
+  obtain ⟨same,u,st,shape,le,keep⟩ := ans
+  refine ⟨same,u,st,shape,le,?_⟩
+  intro i a h
+  rw [keep i a h]
+  unfold mword
+  mem_simp
 
 /-- A stale tag deletes the entire memory result, including the stamp. -/
 def lookupData (w : Nat → Nat) (z : Nat) :=
@@ -84,9 +96,10 @@ def lookupData (w : Nat → Nat) (z : Nat) :=
 theorem rowLookup {z f n : Nat} (fork : CoveredFork s.benvStat.fork)
     (room : Room M f (320+(320+(320+n)))) (hz : z < 2^128)
     (run : SFunc.Run prog s (St b (Nat.toB256 z :: tag :: S) M G) t_0831_c74 (.returned d)) :
-    RowResult b d S n (lookupData (sto b s.currentTarget) z) := by
-  obtain ⟨_,_,a,p⟩ := rowBegin room hz run
-  obtain ⟨u,_,_,same,frame,p⟩ := loadRow a fork p
+    RowResult M f b d S n (lookupData (sto b s.currentTarget) z) := by
+  obtain ⟨_,_,a,first,p⟩ := rowBegin room hz run
+  obtain ⟨u,_,_,same,frame,second,p⟩ := loadRow a fork p
+  have earlier := first.thenKeep second (by omega)
   let k := mapSlot z 3
   let w := sto b s.currentTarget
   have eb : (rowData w k).epoch < 2^64 := Nat.mod_lt _ (by decide)
@@ -101,7 +114,8 @@ theorem rowLookup {z f n : Nat} (fork : CoveredFork s.benvStat.fork)
     have cmp := compareEpoch fork hz eb frame p
     have stor : sto u s.currentTarget = sto b s.currentTarget := funext (sto_of_stor (congrFun same) s.currentTarget)
     rw [stor] at cmp
-    exact cmp.transport same
+    obtain ⟨eq,x,st,shape,le,keep⟩ := cmp.transport same
+    exact ⟨eq,x,st,shape,by omega,earlier.thenKeep keep (by omega)⟩
   have ne : ¬w 0 % 2^64 = (rowData w k).era := by
     intro eq
     apply h
@@ -116,7 +130,8 @@ theorem rowLookup {z f n : Nat} (fork : CoveredFork s.benvStat.fork)
     unfold B256.eqCheck
     rw [ite_eq_right h]
   rw [ite_eq_left miss] at ans
-  exact ans.transport same
+  obtain ⟨eq,x,st,shape,le,keep⟩ := ans.transport same
+  exact ⟨eq,x,st,shape,by omega,earlier.thenKeep keep (by omega)⟩
 
 end Blanc.Lift.FlatSafeOwner
 #print axioms Blanc.Lift.FlatSafeOwner.rowLookup

@@ -30,9 +30,9 @@ structure Checks (s : Sevm) (b d : Devm) : Prop where
 theorem retire_checked (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = retireSelector)
     (run : Exec 0 s b (.ok d)) : Retired s b d ∧ Checks s b d := by
-  obtain ⟨b',_,_,_,_,raw,left,right,h1,h2,h3,main⟩ := dispatch image fresh fork sel run
-  obtain ⟨sep,issuer,proof,u,_,same,p⟩ := beforeWrites fork h2 h1 main
-  obtain ⟨e,survivor⟩ := commitHead fork p
+  obtain ⟨b',_,_,_,_,raw,left,right,h1,h2,h3,room,main⟩ := dispatch image fresh fork sel run
+  obtain ⟨sep,issuer,proof,u,_,same,space,p⟩ := beforeWrites ⟨128,room⟩ fork h2 h1 main
+  obtain ⟨e,survivor⟩ := commitHead h3 space fork p
   have prior := same.trans left
   rw [sto_of_stor (congrFun prior), Nat.mod_eq_of_lt h2] at e
   exact ⟨⟨h1,h2,h3,sep,e.transport prior right.symm⟩,

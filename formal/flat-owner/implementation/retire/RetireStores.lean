@@ -7,12 +7,12 @@ set_option maxHeartbeats 4000000
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {S : List B256}
 
-theorem finish {a l ptr z t group : B256} {k : Nat}
+theorem finish {a : Nat} (ha : a < 2^128) (free : Space M managerSpace) {l ptr z t group : B256} {k : Nat}
     (fork : CoveredFork s.benvStat.fork) (h : epochOf s b k + 1 < 2^64)
     (p : SFunc.RunCut prog s [] (St b
       (Nat.toB256 (epochOf s b k + 1) :: Nat.toB256 0 :: Nat.toB256 (k+1) ::
-       Nat.toB256 (epochOf s b k) :: Nat.toB256 k :: a :: l :: ptr :: group :: z :: t :: S) M G)
-      t_1163_c57 (.done (.returned d))) : Effect s b d k ∧ Manager s d a := by
+       Nat.toB256 (epochOf s b k) :: Nat.toB256 k :: Nat.toB256 a :: l :: ptr :: group :: z :: t :: S) M G)
+      t_1163_c57 (.done (.returned d))) : Effect s b d k ∧ Manager s d (Nat.toB256 a) := by
   have hS := fork.shanghaiOnwards
   ow at p
   onorm at p
@@ -31,7 +31,8 @@ theorem finish {a l ptr z t group : B256} {k : Nat}
   ow at p
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
-  refine ⟨?_,(manager_check fork check).transport ?_⟩
+  have passed := manager_check (n := 0) ha free fork check
+  refine ⟨?_,passed.1.transport ?_⟩
   swap
   · apply Eq.trans _ hs
     funext addr

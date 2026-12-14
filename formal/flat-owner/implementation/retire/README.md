@@ -6,7 +6,7 @@ The storage proof does **not** establish that only an authorized manager can tri
 
 ## From the actual runtime to two storage words
 
-[Run the implementation check](../README.md#run-locally). It binds the Solidity method `retireGroup(uint128,uint64,bytes,uint128)` to selector `0xeb616328`, checks the exact deployed code, compiles the modules here and audits 21 conclusions.
+[Run the implementation check](../README.md#run-locally). It binds the Solidity method `retireGroup(uint128,uint64,bytes,uint128)` to selector `0xeb616328`, checks the exact deployed code, compiles the modules here and audits 29 conclusions.
 
 [Retire.lean](Retire.lean) proves `retire_effect` for a successful execution starting at PC 0 of the pinned runtime with a fresh stack and memory on a covered fork. The signer and survivor fit in 128 bits, the target group fits in 64 bits, and the issuer belongs to a different group. For the executing account, let `era` be the low 64 bits of slot 0. Compute `slot` as follows, with each argument encoded as a 32-byte big-endian word.
 
@@ -47,13 +47,31 @@ Slot arithmetic wraps at 2²⁵⁶. The word-level result needs no collision ass
 * [Verify](RetireVerify.lean) and [Load](RetireLoad.lean) derive the admission and tombstone reads, key material, height and profile load. [Check](RetireCheck.lean) rules out a proof longer than 32,768 bytes and requires the profile presence check to succeed. [Encode](RetireEncode.lean) follows the argument writes, CALLDATACOPY and padding. [Answer](RetireAnswer.lean) follows the selector write and the STATICCALL requesting 3,000,000 gas. A successful retirement requires a successful call, exactly 32 bytes of return data and precisely the word one. A revert, an empty reply or a longer reply starting with one cannot satisfy those checks.
 * [Receipt](RetireReceipt.lean) packages the execution evidence in `Invocation`. It fixes the target and input in terms of actual EVM memory and the output in terms of bytes. This is a proof witness. It introduces no on-chain receipt, event or extra call.
 
+## Where the memory bounds come from
+
+[Dispatch](RetireFront.lean) starts with empty memory. The compiled prologue stores 128 in the free-memory word at 0x40. `Room` records that memory is well formed, the pointer is at least 128 and adding the required number of bytes stays below 2²⁵⁶. The caller proves this for every row read, including the nested stamp lookup. No allocator premise remains in `retire_bridge`.
+
+| Path | Conservative address allowance in bytes |
+|---|---:|
+| Issuer row and profile | 3 × 320 + 192 |
+| Signing key row | 3 × 320 |
+| Body, domain, stamp lookup and statement | 96 + 160 + 3 × 320 + 192 |
+| Verifier profile | 192 |
+| ABI length, selector, arguments, maximum proof and trailing zero store | 32 + 4 + 256 + 32,768 + 32 |
+| Survivor row and profile | 3 × 320 + 192 |
+| **Total from the initial pointer** | **37,956** |
+
+The allowance covers the stale path with an extra blank row and counts the entire trailing store even if the proof needs no padding. It bounds the arithmetic used in these allocations. It gives no gas or success guarantee.
+
+[Digest memory](DigestMemory.lean) proves that the nested row lookup and hashing preserve the earlier signing key. [Profile memory](ProfileMemory.lean) proves the profile-presence code can extend memory but cannot change its bytes. [ABI memory](AbiMemory.lean) follows the rounded end pointer. The STATICCALL output window starts at zero and takes at most 32 bytes, so it leaves the free-memory word intact for the survivor check.
+
 ## Row memory and the signed digest
 
-[Memory](RowMemory.lean), [Load](RowLoad.lean) and [Lookup](RowLookup.lean) prove `rowLookup` for the compiled helper under the allocator premise below. It reads five words starting at `keccak256(rowId || 3)` and preserves storage. If the stored era and epoch match the current era and the signer's group epoch, the ten words at the returned pointer contain the key pointer, stamp, era, epoch, profile ID, material, scope, start, height and rights. The key pointer points 128 bytes into that same allocation. If either tag differs, the pointer still leads to a key, but every data field is zero.
+[Memory](RowMemory.lean), [Load](RowLoad.lean) and [Lookup](RowLookup.lean) prove `rowLookup` for the compiled helper with the space established by its caller. It reads five words starting at `keccak256(rowId || 3)` and preserves storage. If the stored era and epoch match the current era and the signer's group epoch, the ten words at the returned pointer contain the key pointer, stamp, era, epoch, profile ID, material, scope, start, height and rights. The key pointer points 128 bytes into that same allocation. If either tag differs, the pointer still leads to a key, but every data field is zero.
 
-[RowLaw](RowLaw.lean) connects this layout to `Storage.live`. For a live row, `row_corresponds` identifies the profile, management bit, stamp and key material. For an inactive row it gives the blank data. The bridge now derives the manager's row observation for the issuer before the write and the survivor after it.
+[RowLaw](RowLaw.lean) connects this layout to `Storage.live`. For a live row, `row_corresponds` identifies the profile, management bit, stamp and key material. For reusable keys it also proves that the stored height is zero. For an inactive row it gives the blank data. The bridge now derives the manager's row observation for the issuer before the write and the survivor after it.
 
-[Hash inputs](DigestHash.lean) and [Digest](DigestProof.lean) prove `digest_bytes` for the compiled retirement digest helper. Each field below occupies one 32-byte big-endian word. The version word is the fixed hash of the UTF-8 bytes of `Winterlock.flat.v1`.
+[Hash inputs](DigestHash.lean) and [Digest memory](DigestMemory.lean) prove `digest_bytes` for the compiled retirement digest helper. Each field below occupies one 32-byte big-endian word. The version word is the fixed hash of the UTF-8 bytes of `Winterlock.flat.v1`.
 
 ```text
 domain = keccak256(version || chainId || memberAddress || planHash)
@@ -61,7 +79,24 @@ body   = keccak256(targetGroup || oldTargetEpoch)
 digest = keccak256(domain || 3 || signerRowId || stamp || body)
 ```
 
-The compiled code reads the stamp again using the signer's row, so a stale row contributes zero. The epoch in the body comes from the target group before retirement. The two groups can have different epochs. Under the representation and epoch premises, `digest_law` identifies the result with `modelHash` for the issuer's registration. Equality follows from the bytes and requires no hash injectivity.
+The compiled code reads the stamp again using the signer's row, so a stale row contributes zero. The epoch in the body comes from the target group before retirement. The two groups can have different epochs. Under the representation and epoch premises, [`digest_law`](DigestProof.lean) identifies the result with `modelHash` for the issuer's registration. Equality follows from the bytes and requires no hash injectivity.
+
+## What the verifier receives
+
+[`verifier_payload`](VerifierPayload.lean) proves that the successful child message targets the adapter in the signer's registered profile and carries exactly the bytes below. It uses the pre-state representation, the target epoch and a reusable issuer key. The theorem needs no assumption about whether the adapter verifies signatures correctly.
+
+| Offset from the start of child calldata | Contents |
+|---|---|
+| 0–3 | `0x4cb63b89`, the selector for `verify(address,bytes32,bytes32,bytes32,uint64,uint8,bytes)` |
+| 4–99 | Dependency address padded on the left, profile parameters and issuer key material |
+| 100–195 | Canonical retirement digest, zero index and zero height |
+| 196–227 | Offset 224 from the first argument to the dynamic bytes |
+| 228–259 | Proof length in bytes |
+| 260 onward | Exactly the decoded proof slice, then zero bytes to the next multiple of 32 relative to the start of the slice |
+
+[Key](VerifierKey.lean) and [Profile](VerifierProfile.lean) follow the ID, material, height and three profile fields through scratch writes and the presence check. [Selector](AbiSelector.lean) and [Wire](AbiWire.lean) show that the selector write preserves all 28 overlapping argument bytes. [Arguments](AbiArgs.lean) and [Payload](AbiPayload.lean) derive the complete input, including zero-length and word-aligned proofs. The input excludes the internal memory length word and any extra bytes after the padded proof.
+
+The EVM call evidence includes a successful child execution and exactly one 32-byte word equal to one. The target address alone does not establish which code implements the cryptography. The EVM model allows delegated code resolution. The profile and adapter laws below still matter.
 
 ## Connecting the checks to the model
 
@@ -71,11 +106,9 @@ The compiled code reads the stamp again using the signer's row, so a stale row c
 
 | Remaining obligation | What still needs proof |
 |---|---|
-| `Allocated` | Prove well-formed memory and a free pointer at 0x40 with value at least 128 at all three row entries. Pointer arithmetic must not wrap over 960 bytes for either manager check and 2,368 bytes for the signing key lookup including the digest. These are conservative address bounds, not gas estimates. |
 | `TargetEpoch` | Establish that the target's stored pre-state epoch agrees with the model, even when no target row is live. |
 | `ProfileLaw` | Connect profile presence to the model's observations of adapter code and dependencies. |
 | `Canonical` | Show initialization and installation preserve the invariant that every manager is unrestricted and reusable. The manager helper itself checks the management bit and active profile. |
-| `AdapterEncoding` | Prove that the actual target and memory slice equal the registered adapter and canonical ABI bytes, including dependency, parameters, material, digest, zero index, zero height and supplied proof. |
 | `AdapterSound` | Show that a positive answer from the pinned adapter on a canonical input implies the modeled verification result for that signature. The execution proof establishes which bytes came back. It cannot establish cryptographic validity by inspecting a return word. |
 | `Rep` and `Lookup` | Supply pre-state representation, lookup coverage, local slot separation, historical bounds, zero digest for a cleared group and stable commitments for untouched rows. |
 
@@ -85,4 +118,4 @@ Run `forge test --match-contract FlatRetireTest` in `contracts` after repository
 
 Randomized storage tests populate all five words with nonzero padding, compare every returned field and independently build the digest. They change the era and epoch tags separately and check the blank row and zero stamp. A second test registers the same key twice and confirms that only a signature over the new stamp succeeds.
 
-A separate probe compares the entire verifier input against independently constructed bytes using the member address, chain, plan, registration stamp and previous epoch. Randomized calls place a gap before the dynamic proof and extra bytes after it. Boundary cases exercise the size limit and malformed replies. These are execution examples for the remaining encoding obligations. They do not prove them for all possible states.
+A separate probe compares the entire verifier input against independently constructed bytes using the member address, chain, plan, registration stamp and previous epoch. Randomized calls place a gap before the dynamic proof and extra bytes after it. A second manager uses a different adapter, dependency and key from the survivor. Its adapter compares the complete input at proof lengths 0, 1, 31, 32, 33, 32,767 and 32,768. Separate tests check the size limit and malformed replies.

@@ -1,4 +1,4 @@
-import FlatV.RetireHash
+import FlatV.ProfileMemory
 import OwnerEvm.Call
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
@@ -6,6 +6,9 @@ set_option autoImplicit false
 set_option maxHeartbeats 6000000
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
+
+/-- At most three row allocations and a six-word profile. -/
+def managerSpace := 3 * 320 + 192
 
 def Good (d : Devm) := ∃ x xs, d.stack = x :: xs ∧ x ≠ 0
 
@@ -29,13 +32,34 @@ def profileImage (s : Sevm) (b : Devm) (m : Mem) (p : B256) (k : Nat) :=
   let m := m.write (p + Nat.toB256 128).toNat (Nat.toB256 (w (k+4))).toBytes
   m.write (p + Nat.toB256 160).toNat (Nat.toB256 (if ¬(255 &&& w (k+5)) % 2^256 = 0 then 1 else 0)).toBytes
 
+theorem profileRoom {f n : Nat} (room : Room M f (192+n)) (s : Sevm) (b : Devm) (k : Nat) :
+    Room (profileImage s b M (Nat.toB256 f) k) (f+192) n := by
+  obtain ⟨wf,fp,lo,hi⟩ := room
+  unfold profileImage
+  onorm
+  refine ⟨by mem_disch,?_,by omega,by omega⟩
+  mem_simp
+
+theorem keptWord {m : Mem} {i : Nat}
+    (keep : MemKeep (St b S m G) d) : mword d.memory i = mword m i := by
+  unfold mword
+  rw [read_fst,read_fst,keep.1]
+  rfl
+
+theorem keptRoom {m : Mem} {f n : Nat}
+    (keep : MemKeep (St b S m G) d) (room : Room m f n) : Room d.memory f n := by
+  refine ⟨?_,(keptWord keep).trans room.free,room.low,room.high⟩
+  unfold Mem.Wf
+  rw [keep.1]
+  exact Nat.le_trans room.wf keep.2
+
 def Observed (s : Sevm) (b : Devm) (id : Nat) : Prop :=
   ∃ u m p, u.getStor = b.getStor ∧ Present s u p (profileImage s b m p (mapSlot id 4))
 
-private theorem observed {id : Nat} {test zero : B256}
+private theorem observed {id n : Nat} {test zero : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (test :: zero :: Nat.toB256 id :: tag :: S) M G)
-      t_101e_c17 (.done (.returned d))) (ok : Good d) : Observed s b id := by
+      t_101e_c17 (.done (.returned d))) (ok : Good d) (space : Space M (192+n)) : Observed s b id ∧ Space d.memory n := by
   have hS := fork.shanghaiOnwards
   have p := run
   ow at p
@@ -51,9 +75,17 @@ private theorem observed {id : Nat} {test zero : B256}
   have good : Good after := ⟨flag,_,st,ok.ne (St.stack ..)⟩
   onorm at pr
   simp only [scratch] at pr
-  refine ⟨_,_,_,?_,_,_,_,_,pr,good⟩
-  funext a
-  simp only [afterSload_getStor]
+  constructor
+  · refine ⟨_,_,_,?_,_,_,_,_,pr,good⟩
+    funext a
+    simp only [afterSload_getStor]
+  obtain ⟨f,wf,fp,lo,hi⟩ := space
+  simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp] at pr
+  rw [St.memory]
+  refine ⟨f+192,keptRoom (presence_memory pr) ?_⟩
+  onorm
+  refine ⟨by mem_disch,?_,by omega,by omega⟩
+  mem_simp
 
 structure Gate (s : Sevm) (b : Devm) (id : Nat) : Prop where
   admitted : sto b s.currentTarget (mapSlot id 5) % 2^64 = sto b s.currentTarget 0 % 2^64
@@ -62,9 +94,9 @@ structure Gate (s : Sevm) (b : Devm) (id : Nat) : Prop where
 def Active (s : Sevm) (b : Devm) (id : Nat) : Prop :=
   Gate s b id ∧ Observed s b id
 
-theorem active_gate {id : Nat} (fork : CoveredFork s.benvStat.fork)
+theorem active_gate {id n : Nat} (space : Space M (192+n)) (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (Nat.toB256 id :: tag :: S) M G) t_0fde_c54 (.returned d))
-    (ok : Good d) : Active s b id := by
+    (ok : Good d) : Active s b id ∧ Space d.memory n := by
   have hS := fork.shanghaiOnwards
   have p := run.cut
   ow at p
@@ -79,7 +111,13 @@ theorem active_gate {id : Nat} (fork : CoveredFork s.benvStat.fork)
       simp only [scratch] at h h2
       rw [Nat.and_comm, and_64] at h
       rw [Nat.and_comm, and_8] at h2
-      have obs := observed fork p ok
+      onorm at p
+      obtain ⟨obs,remaining⟩ := observed (n := n) fork p ok (by
+        obtain ⟨f,wf,fp,lo,hi⟩ := space
+        refine ⟨f,by mem_disch,?_,lo,hi⟩
+        mem_simp
+        exact fp)
+      refine ⟨?_,remaining⟩
       refine ⟨⟨by omega,by omega⟩,?_⟩
       obtain ⟨u,m,a,eq,checked⟩ := obs
       refine ⟨u,m,a,?_,?_⟩

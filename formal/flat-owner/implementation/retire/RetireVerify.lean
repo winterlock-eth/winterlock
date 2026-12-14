@@ -13,10 +13,10 @@ def Verified (s : Sevm) (b : Devm) (m : Mem) (key digest idx ptr len : B256) : P
   sto b s.currentTarget (kec second.1) % 256 = 0 ∧
   ∃ u, u.getStor = b.getStor ∧ Loaded s u second.2 key digest idx ptr len
 
-theorem verifier_binding {key digest idx ptr len : B256}
+theorem verifier_binding {n : Nat} (space : Space M (192+(abiSpace+n))) {key digest idx ptr len : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (len :: ptr :: idx :: digest :: key :: tag :: S) M G)
-      t_137c_c91 (.returned d)) : Verified s b M key digest idx ptr len := by
+      t_137c_c91 (.returned d)) : Verified s b M key digest idx ptr len ∧ Space d.memory n := by
   have hS := fork.shanghaiOnwards
   have p := run.cut
   ow at p
@@ -30,9 +30,13 @@ theorem verifier_binding {key digest idx ptr len : B256}
     onorm at h h2
     rw [Nat.and_comm, and_64] at h
     rw [Nat.and_comm, and_8] at h2
-    have load := verifier_load fork p
-    onorm at load
-    refine ⟨?_,?_,_,?_,load⟩
+    onorm at p
+    obtain ⟨load,left⟩ := verifier_load (n := n) (by
+      obtain ⟨f,wf,fp,lo,hi⟩ := space
+      refine ⟨f,by mem_disch,?_,lo,hi⟩
+      mem_simp
+      exact fp) fork p
+    refine ⟨⟨?_,?_,_,?_,load⟩,left⟩
     · have lo (x : Nat) : x % 2^64 % 2^256 = x % 2^64 := by omega
       simp only [Nat.reducePow] at lo h
       rw [lo] at h
