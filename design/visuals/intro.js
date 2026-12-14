@@ -1,10 +1,13 @@
 // V-43: the intro pictures (13 Dec). What a setup does, drawn in DM Mono characters and read top to
 // bottom, on the extension's short screen before the password for "I have a wallet" and "I have a
 // Safe" (components.css, 41). Two pictures, by the box's modifier class:
-//   .intro-pic--wallet  an ordinary wallet; a column of funds, "$" on a track of "·" with an
-//                       arrowhead, running down into the Winterlock Wallet: the # mark in
-//                       characters, its bars "=" and its slanted strokes "##", its cell of light
-//                       amber. A label beside each icon: data-from and data-to.
+//   .intro-pic--wallet  an ordinary wallet, two cards in it, its stitching and its clasp; a column
+//                       of funds, "$" on a track of "·" with an arrowhead, running down into the
+//                       Winterlock Wallet: the # mark in characters, drawn from the brand mark's
+//                       shape, its cell of light amber. Each icon under its title, all in one
+//                       centred column: data-from over the wallet, data-to over the mark. The two
+//                       icons in the small characters (--text-glyph-fine), the column of funds at
+//                       the mono size, as it was.
 //   .intro-pic--safe    a vault with the word "Safe" on it (never Safe's logo), a dial and a row of
 //                       three signers with a dotted place for one more; under it your Winterlock
 //                       signer, a figure whose head is the # in amber, an arrowhead pointing up to
@@ -42,29 +45,44 @@
   const copy = (rows) => rows.map((row) => row.map((x) => ({ ch: x.ch, k: x.k })));
   const put = (rows, r, c, s, k) => [...s].forEach((ch, i) => { rows[r][c + i] = { ch, k: k || " " }; });
 
-  // The wallet: an ordinary one, its pocket on the right.
+  // The wallet, 30 by 8: an ordinary one, two cards in it, a stitched seam along its top and its
+  // foot, and its clasp on the right, a snap on it.
   const WALLET = art([
-    ".---------------.",
-    "|          .----|",
-    "|          | o  |",
-    "|          '----|",
-    "'---------------'"
+    "  .--------.  .----------.    ",
+    ".-|________|--|__________|---.",
+    "|  . . . . . . . . . . . . . |",
+    "|                   .--------|",
+    "|                   |  (o)   |",
+    "|                   '--------|",
+    "|  . . . . . . . . . . . . . |",
+    "'----------------------------'"
   ]);
   // The column of funds: a "$" waiting under the wallet, the track, the arrowhead.
   const FLOW = art(["$", "·", "·", "v"], ["a", "m", "m", "m"]);
-  // The # mark, 16 by 8: its two bars, and its strokes leaning as the brand mark's do, two a row;
-  // the middle stroke on the right is the cell of light.
+  // The # mark, 30 by 14: the brand mark (kit.js, MARK_INK and MARK_LIGHT) on the grid of its
+  // characters at the size it had in 16 by 8 at the mono size, 134.4 px, so a column is a unit of
+  // its 32 and a row two. Its bars and its strokes' segments each two whole rows, a blank row
+  // between, the strokes leaning as the brand mark's do (0.331 across for each unit up), their ends
+  // on the ramp " .:-=+*%#" by how much of the cell they cover. The middle stroke on the right is
+  // the cell of light; LIGHT, its cells drawn "#", show hex as the funds arrive.
   const MARK = art([
-    "      ##   ##   ",
-    "     ##   ##    ",
-    "================",
-    "    ##   ##     ",
-    "   ##   ##      ",
-    "================",
-    "  ##   ##       ",
-    " ##   ##        "
-  ], ["", "", "", "         aa", "        aa", "", "", ""]);
-  const LIGHT = [[3, 9], [3, 10], [4, 8], [4, 9]];
+    "           *###-    -###*     ",
+    "          =###+    .####.     ",
+    "                              ",
+    "##############################",
+    "##############################",
+    "                              ",
+    "       *###-    -###*         ",
+    "      =###*    .####:         ",
+    "                              ",
+    "##############################",
+    "##############################",
+    "                              ",
+    "   *###-    -###*             ",
+    "  -###*    .%###:             "
+  ], ["", "", "", "", "", "", "                aaaaa", "               aaaaaa", "", "", "", "", "", ""]);
+  const LIGHT = [];
+  MARK.forEach((row, r) => row.forEach((x, c) => { if (x.k === "a" && x.ch === "#") LIGHT.push([r, c]); }));
 
   // The Safe: a vault 28 by 5, its walls double, a dial, the word "Safe" and three signers ("o" over
   // "/|\"), the fourth place dotted over a door in the floor; under the door three rows for your
@@ -153,7 +171,7 @@
       el.append(parts[0].el, beside);
     } else {
       parts = [part(first[0], "intro-pic__wallet"), part(first[1], "intro-pic__flow"), part(first[2], "intro-pic__mark")];
-      el.append(parts[0].el, label(el.dataset.from), parts[1].el, parts[2].el, label(el.dataset.to));
+      el.append(label(el.dataset.from), parts[0].el, parts[1].el, label(el.dataset.to), parts[2].el);
     }
     const paint = (rows) => rows.forEach((r, i) => show(parts[i], r));
     paint(WLV.reduced() ? still : first);

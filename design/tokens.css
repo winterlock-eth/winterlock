@@ -216,7 +216,7 @@
   --tip-max: 34ch; /* the widest a term's tip grows */
   --underline-offset: 0.2em;
   --text-glyph: 0.5625rem; /* 9 px: characters drawn as a small picture with CSS or SVG (the shot stack's touches), as the crossroads' road */
-  --text-glyph-fine: 0.4375rem; /* 7 px: the hex along the foot of the balance's line (.wallet-trend__ground), finer than its picture */
+  --text-glyph-fine: 0.4375rem; /* 7 px: the hex along the foot of the balance's line (.wallet-trend__ground), finer than its picture; the intro pictures' icons (V-43, components.css, 41), the wallet and the # mark, where a column is a unit of the brand mark's 32 at 134.4 px */
 
   /* ---- Space: a 4 px base ---- */
   --space-1: 4px;

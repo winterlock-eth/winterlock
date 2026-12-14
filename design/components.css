@@ -7061,18 +7061,33 @@ a.activity-row:is(:focus-visible, .is-focus) {
 /* =============================================================================================
    41. The intro pictures (extension, 13 Dec; V-43, visuals/intro.js): what a setup does, drawn in
    characters, on the short screen that the welcome's "I have a wallet" and "I have a Safe" open
-   before the password, so the person reads it first. Read top to bottom, in DM Mono at the mono
-   size (--text-mono, 14 px, a row 16.8 px), medium, large enough to read as words are:
-     .intro-pic--wallet  an ordinary wallet, "Your wallet now" beside it; a column of funds, "$" on
-                         a track of "·" with an arrowhead "v", running down into the Winterlock
-                         Wallet: the # mark in characters, 16 by 8, its bars "=" and its slanted
-                         strokes "##", the middle stroke on the right its cell of light, amber;
-                         "Winterlock Wallet" beside it. 17 rows, 255 px wide with its labels.
+   before the password, so the person reads it first. Read top to bottom, in DM Mono, medium:
+     .intro-pic--wallet  one centred column, each icon under its title (Max, 14 Dec: "make the
+                         titles above it, so the icons are centered"): "Your wallet now" over an
+                         ordinary wallet, two cards in it, a stitched seam along its top and its
+                         foot and its clasp with a snap; a column of funds, "$" on a track of "·"
+                         with an arrowhead "v", running down to "Winterlock Wallet" over the # mark
+                         in characters, the middle stroke on the right its cell of light, amber.
+                         The two icons in the small characters, --text-glyph-fine, 7 px, a row
+                         8.4 px (Max, 14 Dec: "make the character of the ascii art smaller so our
+                         hash logo is still on brand and the wallet is a bit more detailed"): the
+                         wallet 30 by 8, 126 × 67 px, where it was 17 by 5 at 14 px, 143 × 84 px;
+                         the mark 30 by 14, 126 × 118 px, the brand mark's shape on a grid where a
+                         column is a unit of its 32 and a row two, its bars and strokes whole rows
+                         (where it was 16 by 8 at 14 px, 134 × 134 px, bars of "=" and strokes of
+                         "##" steeper than the brand's), near the size of the turning mark's
+                         characters (V-42): 6 px on the welcome, about 7 on Lock. The column of
+                         funds, the part that moves, keeps the mono size (--text-mono, 14 px, a row
+                         16.8 px), "the animation can stay that size": 4 rows, 67 px. 290 px tall
+                         with its titles, where it was 286 (17 rows), and 126 px wide, where it was
+                         255 with its labels beside.
      .intro-pic--safe    a vault, 28 by 5, its walls double, a dial "(+)" and the word "Safe" on it
                          (never Safe's logo, which is their trademark), with a row of three signers
                          ("o" over "/|\") and a dotted place for one more over a door in its floor;
                          under the door your Winterlock signer, its head the # in amber, an
-                         arrowhead "^" between, and "Your Winterlock signer" beside it, to its left.
+                         arrowhead "^" between, and "Your Winterlock signer" beside it, to its left,
+                         laid in the picture's empty cells, so the picture stays centred. At the
+                         mono size, 14 px: its moving part is the whole signer, on the vault's grid.
                          8 rows, 235 px wide.
    The motion, on the beat of the system's characters (0.34 s), each loop 24 beats, 8.16 s:
      wallet  three "$" leave the wallet three rows apart and run down the column a row a beat; as
@@ -7083,14 +7098,18 @@ a.activity-row:is(:focus-visible, .is-focus) {
    No character changes more than 3 times a second, and only the characters that change are
    touched. Off screen it pauses (WLV.loop). With reduced motion each is its still frame, the
    picture complete: the wallet's column with a "$" under the wallet and its arrowhead; the signer
-   under the Safe's door, the arrowhead pointing up to its place. The box keeps its height (17 rows,
-   8 rows) before the script draws in it, so nothing moves when it does.
+   under the Safe's door, the arrowhead pointing up to its place. The box keeps its height (the
+   wallet's titles and rows, the Safe's 8 rows) before the script draws in it, so nothing moves
+   when it does.
    Decoration: kit.js sets aria-hidden, labels included; the screen's lines say what it shows. Never
    a claim in the picture: the Safe's picture shows a signer joining, not a Safe protected (the
    Safe check says later whether a key must be replaced).
    The intro screen (the extension's styles): the picture, then two or three short lines in "you"
    and "your", then Next, the amber primary, alone in the screen's foot (28), which rests at the
-   panel's foot; no step bar, as the setup's steps start with the password. It fits 360 × 600 px.
+   panel's foot; no step bar, as the setup's steps start with the password. Its words 16 px from
+   the panel's edges (--space-4, as on Lock; Max, 14 Dec: "a bit more space of the text left and
+   right to the edges", on the 4 and 8 px steps), where other screens' bodies keep --space-3,
+   12 px, under 28rem. It fits 360 × 600 px: about 587 px for the wallet, 407 for the Safe.
    Contrast on night (#141929): the art --heading-color (--ink-on-dark), 15.3:1; the light, a "$",
    the hex and the signer's # --state-amber, 8.3:1; the track, the arrowheads, the dotted place and
    the labels --text-muted (--ink-muted-night), 6.2:1.
@@ -7098,15 +7117,15 @@ a.activity-row:is(:focus-visible, .is-focus) {
    <div class="intro-pic intro-pic--safe" data-v="V-43" data-signer="Your Winterlock signer"></div>
    What the script draws in it: an .intro-pic__art for each icon (on the wallet .intro-pic__wallet,
    .intro-pic__flow, .intro-pic__mark), a <span> for each character, the light .g-a and muted .g-m;
-   a label, <span class="intro-pic__label">; on the Safe the label in a box of the art's cells
-   beside the signer, <span class="intro-pic__beside"><span class="intro-pic__label">…</span></span>.
+   a label, <span class="intro-pic__label">, on the wallet before the icon it names; on the Safe
+   the label in a box of the art's cells beside the signer,
+   <span class="intro-pic__beside"><span class="intro-pic__label">…</span></span>.
    ============================================================================================= */
 
 .intro-pic {
   display: grid;
   justify-content: center;
   align-items: center;
-  column-gap: var(--space-3);
   font-family: var(--font-mono);
   font-size: var(--text-mono);
   font-weight: var(--weight-medium);
@@ -7114,10 +7133,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
   color: var(--heading-color);
 }
 
-/* The wallet: each icon in the first column, its label in the second. */
+/* The wallet: one column, each title over its icon, all centred; its height the two titles, the
+   icons' 22 small rows and the column's 4. */
 .intro-pic--wallet {
-  grid-template-columns: max-content max-content;
-  min-height: calc(17em * var(--leading-tight));
+  grid-template-columns: max-content;
+  justify-items: center;
+  min-height: calc(2 * var(--text-small) * var(--leading-small) + (22 * var(--text-glyph-fine) + 4 * var(--text-mono)) * var(--leading-tight));
 }
 
 /* The Safe: one picture, its label laid over the picture's empty cells beside the signer. */
@@ -7132,19 +7153,11 @@ a.activity-row:is(:focus-visible, .is-focus) {
   white-space: pre;
 }
 
-/* The wallet's rows: the wallet and its label, the column of funds, the mark and its label. */
+/* The wallet's two icons in the small characters; the column of funds between them keeps the
+   box's mono size. */
 .intro-pic__wallet,
-.intro-pic__wallet + .intro-pic__label {
-  grid-row: 1;
-}
-
-.intro-pic__flow {
-  grid-row: 2;
-}
-
-.intro-pic__mark,
-.intro-pic__mark + .intro-pic__label {
-  grid-row: 3;
+.intro-pic__mark {
+  font-size: var(--text-glyph-fine);
 }
 
 .intro-pic--safe > .intro-pic__art {
@@ -7160,7 +7173,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 .intro-pic__label {
-  grid-column: 2;
   font-family: var(--font-sans);
   font-size: var(--text-small);
   font-weight: var(--weight-regular);
@@ -7179,10 +7191,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
   justify-content: flex-end;
   width: 18ch;
   height: calc(2em * var(--leading-tight));
-}
-
-.intro-pic__beside > .intro-pic__label {
-  grid-column: auto;
 }
 
 /* =============================================================================================
