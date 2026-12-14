@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { type ActivityAmount, type ActivityEntry, type ActivityPage, type PartyName, byDay, partyEnsNames, partyName, readActivity } from '../lib/activity'
-import { exactUnits } from '../lib/amounts'
+import { exactUnits, outUnits, roundUnits } from '../lib/amounts'
 import { ctxFor } from '../lib/chain'
 import { chainById } from '../lib/chains'
 import { ENS_RESOLVER } from '../lib/ens'
@@ -65,6 +65,26 @@ export function titleOf(e: ActivityEntry): string {
     case 'other':
       return e.change === 'rejection' ? 'Rejection' : e.change === 'settings' ? 'Settings changed' : 'Transaction'
   }
+}
+
+/** Characters of DM Mono the amounts' column holds beside the words (design/components.css, 39):
+ * 7 in Chrome's 320 px side panel (63 px), 12 from 20.5rem, a 360 px panel (103 px). */
+export const SIDE_CHARS = { narrow: 7, wide: 12 }
+
+/** An amount's text as its row shows it (Moved): the sign where it moved, the figure rounded as
+ * Moved rounds it, and the symbol. */
+export function amountText(a: ActivityAmount, out: boolean, ok: boolean): string {
+  const figure = out ? outUnits(a.value, a.decimals) : roundUnits(a.value, a.decimals, 'down')
+  return `${ok ? (out ? '−' : '+') : ''}${figure}${a.symbol ? ` ${a.symbol}` : ''}`
+}
+
+/** A row's class for its amounts (design/components.css, 39): where their longest piece that keeps
+ * to one line, a sign with its figure or a symbol, is wider than their column beside the words,
+ * they go under the words, so a number never breaks inside: past SIDE_CHARS.narrow under 20.5rem
+ * (`--long`), past SIDE_CHARS.wide at any width (`--longer`). */
+export function amountsClass(texts: string[]): string {
+  const n = Math.max(0, ...texts.flatMap((t) => t.split(/[ \t\n]+/)).map((p) => [...p].length))
+  return n > SIDE_CHARS.wide ? 'activity-row--longer' : n > SIDE_CHARS.narrow ? 'activity-row--long' : ''
 }
 
 /** A row's direction mark (icons.svg): in, out, a signer change, a call or anything else. */
@@ -238,7 +258,8 @@ function usePartyNames(chain: number, entries: ActivityEntry[]): (party: Address
  * own Winterlock Wallet, which that signer signs for) beside its short address and the time, or
  * where it has a name (`name`), beside the name, which stands over the short address
  * (design/components.css, 39). What moved: the amount its call makes or the transfer's, then in the
- * Safe's own transaction what else moved in and out of it. */
+ * Safe's own transaction what else moved in and out of it, under the words where a piece of it is
+ * too wide to stand beside them (amountsClass). */
 function Row(props: { e: ActivityEntry; you?: string; name?: PartyName | null }) {
   const e = props.e
   const a = e.amount
@@ -299,7 +320,8 @@ function Row(props: { e: ActivityEntry; you?: string; name?: PartyName | null })
       </span>
     </>
   )
-  const attrs = { class: 'activity-row', 'data-kind': e.kind, 'data-ok': e.ok ? undefined : 'false', 'data-hash': e.hash, 'data-testid': 'activity-row' }
+  const long = amountsClass([...(a ? [amountText(a, out, e.ok)] : []), ...(e.moved ?? []).map((m) => amountText(m, m.way === 'out', e.ok))])
+  const attrs = { class: long ? `activity-row ${long}` : 'activity-row', 'data-kind': e.kind, 'data-ok': e.ok ? undefined : 'false', 'data-hash': e.hash, 'data-testid': 'activity-row' }
   return e.explorer ? (
     <a {...attrs} href={e.explorer} target="_blank" rel="noreferrer noopener">
       {inner}

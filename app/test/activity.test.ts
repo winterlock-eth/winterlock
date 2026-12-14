@@ -3,8 +3,10 @@
 // the service failing or asking to wait, and what is left out; what else moved in the Safe's own
 // transactions; a token's details from the chain where the service gives none, read once a
 // session; and the name over the other party. On the screen (screens/activity.tsx), the sign before
-// an amount and what a screen reader hears in its place.
+// an amount and what a screen reader hears in its place, and the amounts under the words where a
+// piece of them is too wide to stand beside them (#182).
 
+import { readFileSync } from 'node:fs'
 import { type Address, type Hex, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, keccak256, parseAbi, parseEther, parseUnits, toBytes, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type ActivityEntry, byDay, dayOf, forgetTokenDetails, partyEnsNames, partyName, readActivity } from '../src/lib/activity'
@@ -16,7 +18,7 @@ import { ownerChangeData } from '../src/lib/owner-calls'
 import { batchTx, cancelTx, safeTx } from '../src/lib/safe'
 import { PRICED } from '../src/lib/prices'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
-import { Moved } from '../src/screens/activity'
+import { Moved, SIDE_CHARS, amountText, amountsClass } from '../src/screens/activity'
 import { type CallHandler, ChainStandIn, json, revert, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
 import { QueueStandIn, listing } from './queue-stand-in'
@@ -387,5 +389,98 @@ describe('an amount on a row', () => {
     expect(amount({ a: { ...ETH, value: parseEther('0.2') }, out: true, ok: true, titled: true })).toEqual(['−0.2 ETH', '0.2 ETH'])
     // a failed transaction: nothing moved
     expect(amount({ a: { ...ETH, value: parseEther('0.02') }, out: true, ok: false })).toEqual(['0.02 ETH', '0.02 ETH'])
+  })
+})
+
+describe('the amounts under the words where a piece of them doesn’t fit beside them (#182)', () => {
+  const ETH = { decimals: 18, symbol: 'ETH', token: null }
+  const usdc = (v: string) => ({ value: parseUnits(v, 6), decimals: 6, symbol: 'USDC', token: USDC })
+  const eth = (v: string) => ({ ...ETH, value: parseEther(v) })
+  const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
+  const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
+  const rule = (selector: string) => {
+    const at = css.indexOf(`\n${selector} {`)
+    expect(at, selector).toBeGreaterThan(-1)
+    return css.slice(at, css.indexOf('}', at))
+  }
+  /** A length token in px, through the var() it names. */
+  const px = (name: string): number => {
+    const v = tokens.match(new RegExp(`\\n\\s*${name}: ([^;]+);`))![1].trim()
+    const ref = v.match(/^var\((--[a-z0-9-]+)\)$/)
+    if (ref) return px(ref[1])
+    return v.endsWith('rem') ? parseFloat(v) * 16 : parseFloat(v)
+  }
+
+  it('the longest piece, the sign counted: 7 characters beside the words, 8 to 12 under them in the 320 px side panel, 13 at any width', () => {
+    const cls = (a: Parameters<typeof amountText>[0], out = false, ok = true) => amountsClass([amountText(a, out, ok)])
+    expect(amountText(eth('1.2345'), false, true)).toBe('+1.2345 ETH')
+    expect(cls(eth('1.2345'))).toBe('')
+    expect(cls(usdc('160.12'))).toBe('')
+    expect(amountText(eth('1.23456'), false, true)).toBe('+1.23456 ETH')
+    expect(cls(eth('1.23456'))).toBe('activity-row--long')
+    expect(cls(usdc('1234.56'))).toBe('activity-row--long')
+    expect(cls(usdc('123456'))).toBe('activity-row--long')
+    expect(cls(eth('0.123456'))).toBe('activity-row--long')
+    expect(amountText(eth('0.000012345'), false, true)).toBe('+0.000012345 ETH')
+    expect(cls(eth('0.000012345'))).toBe('activity-row--long')
+    expect(cls(usdc('123456789'))).toBe('activity-row--long')
+    expect(amountText(eth('0.0000123456'), false, true)).toBe('+0.0000123456 ETH')
+    expect(cls(eth('0.0000123456'))).toBe('activity-row--longer')
+    expect(cls(usdc('1234567890'))).toBe('activity-row--longer')
+    // the sign counts: sent, "−0.0000123456" is 13; failed, nothing moved and no sign, 12
+    expect(cls(eth('0.0000123456'), true)).toBe('activity-row--longer')
+    expect(amountText(eth('0.0000123456'), true, false)).toBe('0.0000123456 ETH')
+    expect(cls(eth('0.0000123456'), true, false)).toBe('activity-row--long')
+  })
+
+  it('a piece is what keeps to one line: “less than” wraps before its figure, a symbol counts as one', () => {
+    expect(amountText({ ...ETH, value: 1n }, true, true)).toBe('−less than 0.000001 ETH')
+    expect(amountsClass([amountText({ ...ETH, value: 1n }, true, true)])).toBe('activity-row--long')
+    expect(amountsClass(['+5 aEthWETH'])).toBe('activity-row--long')
+    expect(amountsClass(['+5 USDC'])).toBe('')
+    // the row's longest amount decides: a swap's USDC back
+    expect(amountsClass([amountText(eth('0.05'), true, true), amountText(usdc('1234.56'), false, true)])).toBe('activity-row--long')
+    expect(amountsClass([])).toBe('')
+  })
+
+  it('the text measured is the text the row shows', () => {
+    for (const [a, out, ok] of [
+      [eth('0.05'), true, true],
+      [usdc('160.12'), false, true],
+      [usdc('1234.56'), false, true],
+      [eth('0.0000123456'), true, false],
+      [{ ...ETH, value: 1n }, true, true],
+      [{ ...ETH, value: 1n }, false, true],
+    ] as const)
+      expect(said(Moved({ a, out, ok, titled: true }), false)).toBe(amountText(a, out, ok))
+  })
+
+  it('the column beside the words holds 7 characters at 320 px and 12 from 20.5rem; under the words, 26 at 320 px', () => {
+    // DM Mono's every character is 600 of its 1000 units, at the amount's size
+    const ch = 0.6 * px('--text-mono')
+    // the words' least width: the 24 px picture, its 8 px and a short address at the small size
+    const words = px('--picture') + px('--space-2') + 15 * 0.6 * px('--text-small')
+    // the panel less the screen's sides, the row's padding, the mark and the gaps between the columns
+    const row = (panel: number, gaps: number) => panel - 2 * px('--screen-side') - 2 * px('--space-2') - px('--space-8') - gaps * px('--space-3')
+    const beside = (panel: number) => row(panel, 2) - words
+    expect([beside(320), beside(360)]).toEqual([63, 103])
+    expect(Math.floor(beside(320) / ch)).toBe(SIDE_CHARS.narrow)
+    expect(Math.floor(beside(360) / ch)).toBe(SIDE_CHARS.wide)
+    // .activity, the container, is 20.5rem in a 360 px panel and narrower in the 320 px one
+    expect(360 - 2 * px('--screen-side')).toBe(20.5 * 16)
+    expect(row(320, 1)).toBe(224)
+    expect(Math.floor(row(320, 1) / ch)).toBe(26)
+  })
+
+  it('the design copy sets them under the words: --long under 20.5rem, --longer at any width, the mark beside both lines', () => {
+    expect(rule('.activity-row')).toContain('grid-template-areas: "mark main side";')
+    for (const [part, area] of [['mark', 'mark'], ['main', 'main'], ['side', 'side']]) expect(rule(`.activity-row__${part}`)).toContain(`grid-area: ${area};`)
+    const narrow = css.match(/\n@container \(width < 20\.5rem\) \{\n {2}\.activity-row--long \{([^}]*)\}\n\}/)
+    expect(narrow).not.toBeNull()
+    for (const body of [narrow![1], rule('.activity-row--longer')]) {
+      expect(body).toContain('grid-template-columns: auto minmax(min-content, 1fr);')
+      expect(body).toContain('grid-template-areas: "mark main" "mark side";')
+      expect(body).toContain('row-gap: var(--space-1);')
+    }
   })
 })
