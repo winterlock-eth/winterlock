@@ -208,7 +208,8 @@ ol.calls li {
   padding-bottom: 0;
 }
 
-.with-dock .screen-foot {
+.with-dock .screen-foot,
+.with-dock .site-bar--foot {
   position: static;
 }
 

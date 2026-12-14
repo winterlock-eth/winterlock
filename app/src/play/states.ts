@@ -7,7 +7,8 @@ import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'vie
 import { putSetting } from '../lib/db'
 import { noteAgain } from '../lib/again'
 import { lock } from '../lib/vault'
-import { siteAsks } from './chrome'
+import { activeTabAt, siteAsks } from './chrome'
+import { BAR_PLACE_KEY, type SitePlace } from '../lib/site-here'
 import { addSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
@@ -204,6 +205,23 @@ async function pricedUsdt(db: IDBDatabase, w: World) {
   usdtFromOutside(w)
 }
 
+/** A site whose host is longer than the site bar's room: the bar cuts it at its start. */
+export const LONG_SITE = 'https://app.example.org.claim-rewards.example'
+
+/** The site bar's states (#181): the week's wallet (pricedWeek) on Home, with `origin` connected to
+ * it, or to the team Safe named "Treasury" beside it (`treasury`), and open in this window's active
+ * tab (chrome.ts, activeTabAt); the bar at `place` (site:barPlace), on top where none is set. */
+const siteBar = (place: SitePlace | null, treasury = false, origin = SITE) => async (db: IDBDatabase, w: World) => {
+  await pricedWeek(db, w)
+  if (treasury) {
+    await addSafe(db, CHAIN, SAFE)
+    await renameSafe(db, CHAIN, SAFE, 'Treasury')
+  }
+  await site(db, origin, treasury ? SAFE : WALLET)
+  if (place) await putSetting(db, BAR_PLACE_KEY, place)
+  activeTabAt(origin)
+}
+
 /** Send's What on the USDT, once it offers it, and 100 in the amount. */
 async function sendUsdt() {
   await shown(`[data-testid="asset-held"][value="held:${USDT}"]`)
@@ -360,6 +378,11 @@ export const STATES: State[] = [
   { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Your Winterlock signer and keys, Connected sites), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler, key tree', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
+  { id: 'site-bar-top', label: 'The site bar on top (Q33, A): app.example.org in the active tab, connected to your Winterlock Wallet, the account on screen; under the screen bar, before the balance, scrolling with the screen; Disconnect on the bar', route: '/', seed: siteBar(null) },
+  { id: 'site-bar-foot', label: 'The site bar at the foot (Q33, B): app.example.org in the active tab, connected to your Winterlock Wallet, the account on screen; pinned at the panel’s foot while Home scrolls; Disconnect on the bar', route: '/', seed: siteBar('foot') },
+  { id: 'site-bar-other', label: 'The site bar on top: app.example.org connected to the team Safe “Treasury”, not the account on screen; a tap on its account line opens Treasury’s Home (Q36)', route: '/', seed: siteBar(null, true) },
+  { id: 'site-bar-other-foot', label: 'The site bar at the foot: app.example.org connected to the team Safe “Treasury”, not the account on screen; a tap on its account line opens Treasury’s Home (Q36)', route: '/', seed: siteBar('foot', true) },
+  { id: 'site-bar-long', label: 'The site bar on top: a long host, app.example.org.claim-rewards.example, cut at its start, “…” first, so its real ending shows', route: '/', seed: siteBar(null, false, LONG_SITE) },
   { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
   { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
   { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity; no tips on the balance and its change; the range in the change’s words, “24h” underlined, a click steps on to 1W, 1M, 24h', route: '/', seed: pricedWeek },

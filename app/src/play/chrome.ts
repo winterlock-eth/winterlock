@@ -1,9 +1,12 @@
 // The extension's APIs as the side panel sees them, in a normal tab: enough for the app to run as
 // the panel (lib/extension.ts's inExtension answers yes on the play server, vite.play.config.ts).
 // storage.session keeps the unlocked key in this page's memory, as the extension does; a site's
-// request comes in through runtime.onMessage, as content.js passes one on.
+// request comes in through runtime.onMessage, as content.js passes one on. The play page has no
+// tabs: a state may stand a site in this window's active tab (activeTabAt), whose content script
+// says "here" when the panel asks, for the site bar (lib/site-here.ts).
 
 import { DAPP } from '../lib/dapp-ext'
+import { HERE, WHERE } from '../lib/site-here'
 
 type Listener = (...args: any[]) => unknown
 
@@ -18,6 +21,31 @@ function event() {
 }
 
 const onMessage = event()
+const onActivated = event()
+
+/** The one tab of the play page's window, where a site's requests come from (siteAsks), and the
+ * site in it, if a state stands one there (activeTabAt). */
+const TAB = 7
+let tabSite: string | null = null
+
+/** The sender of a message from the tab's page, as the browser gives it to the panel. */
+const tabSender = (origin: string) => ({ tab: { id: TAB, windowId: 1 }, frameId: 0, origin, url: `${origin}/` })
+
+/** Stands `origin`'s page in the window's active tab (null: no tab), as a state's seed does before
+ * the panel opens; with the panel open, the tab is activated again, so the panel asks it. */
+export function activeTabAt(origin: string | null) {
+  tabSite = origin
+  for (const f of onActivated.listeners) f({ tabId: TAB, windowId: 1 })
+}
+
+/** The tab's content script: asked where it is, its page says "here" (extension/content.js). */
+function tabMessage(id: number, m: { type?: unknown } | null) {
+  if (id !== TAB || m?.type !== WHERE || !tabSite) return
+  const sender = tabSender(tabSite)
+  queueMicrotask(() => {
+    for (const f of onMessage.listeners) f({ type: HERE }, sender, () => {})
+  })
+}
 
 /** What the play server started from (vite.play.config.ts, __PLAY_BUILD__): the app's version
  * (package.json), the branch and its short commit. */
@@ -62,7 +90,14 @@ export function installPanel(build: PlayBuild | null) {
     },
     alarms: { create: async () => undefined, clear: async () => true },
     // undefined: this page is in no tab, so it is the side panel (lib/extension.ts, inPanel)
-    tabs: { getCurrent: async () => undefined, query: async () => [], sendMessage: async () => undefined, onRemoved: event(), onUpdated: event() },
+    tabs: {
+      getCurrent: async () => undefined,
+      query: async () => (tabSite ? [{ id: TAB, windowId: 1, active: true }] : []),
+      sendMessage: async (id: number, m: { type?: unknown } | null) => tabMessage(id, m),
+      onRemoved: event(),
+      onUpdated: event(),
+      onActivated,
+    },
     windows: {
       getCurrent: async () => ({ id: 1 }),
       create: async () => {
@@ -92,7 +127,7 @@ export async function siteAsks(origin: string, method: string, params: unknown[]
     if (i > 200) throw new Error('the panel never listened for sites')
     await new Promise((r) => setTimeout(r, 50))
   }
-  const sender = { tab: { id: 7, windowId: 1 }, frameId: 0, origin, url: `${origin}/` }
+  const sender = tabSender(origin)
   return new Promise((resolve) => {
     for (const f of onMessage.listeners) f({ type: DAPP, method, params }, sender, resolve)
   })

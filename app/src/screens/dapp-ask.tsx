@@ -32,6 +32,7 @@ import {
   reject,
   sites,
   watchAsks,
+  watchSites,
 } from '../lib/dapp-ext'
 import type { AdminDeviceRecord } from '../lib/db'
 import { GUARD_MS, ignored, lastPointerDown } from '../lib/click-guard'
@@ -94,7 +95,7 @@ export const TEXTS = {
    * quote"); a message signature is refused until then (adminSignMessage), in its tip */
   notMade: (chain: string) => `Your wallet isn’t on ${chain} yet`,
   notMadeMore: (who: 'site' | 'dapp') =>
-    `The ${who} sees its address already. When the ${who} asks for a transaction, the relayer creates the wallet first, and then you sign. The ${who} can’t get a message signed until then. ${who === 'dapp' ? 'Its requests wait here while Winterlock is open in this browser. ' : ''}You can disconnect the ${who} on the home screen.`,
+    `The ${who} sees its address already. When the ${who} asks for a transaction, the relayer creates the wallet first, and then you sign. The ${who} can’t get a message signed until then. ${who === 'dapp' ? 'Its requests wait here while Winterlock is open in this browser. ' : ''}You can disconnect the ${who} under Connected sites, in the menu.`,
   /** the request's panel title ("From your wallet", "Sign as your wallet"), and the connected sites ("sees your wallet") */
   wallet: 'your wallet',
   /** a message's note (EIP-1271; data-testid="dapp-signature-note"): one line in view, the fold's
@@ -796,8 +797,9 @@ export function ConnectedSites(props: { here?: { chain: number; safe: Address };
   useEffect(() => {
     sites(app.env.db).then(setList)
   }, [n])
-  // a site connected while this screen shows
+  // a site connected, or disconnected on the site bar, while this screen shows
   useEffect(() => watchAsks(() => setN((x) => x + 1)), [])
+  useEffect(() => watchSites(() => setN((x) => x + 1)), [])
   if (!ext() || list === null) return null
   return (
     <Panel title={props.untitled ? undefined : 'Connected sites'}>

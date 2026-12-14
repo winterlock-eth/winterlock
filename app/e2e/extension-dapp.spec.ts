@@ -13,6 +13,10 @@
 //   Safe's isValidSignature (EIP-1271), through the provider; one rejected by the member;
 //   the page asks to remove a module from the wallet: refused at once (4001), and the panel says so
 //   on the wallet's screen until the member dismisses it;
+//   the site bar (#181): while the site's tab is the active one, the panel names it, the wallet and
+//   the network under the screen bar; a second tab on a site that isn't connected shows none, and
+//   the bar follows the tabs as they switch, as one goes to the connected site and as one closes;
+//   Disconnect on the bar: the page hears accountsChanged([]), and connects again;
 //   the member disconnects the site in the panel: the page hears accountsChanged([]).
 //
 // Needs EXTENSION_DIR (a package, as extension/README.md builds it), E2E_FORK_URL, anvil and the
@@ -287,6 +291,62 @@ test('a site connects, sends a transaction and has messages signed, through the 
     await p.click('dapp-refused-dismiss')
     await p.until(`!${testid('dapp-refused')}`, 'the refusal dismissed')
 
+    // the site bar (#181): the site's tab is the active one, so the panel names it under the
+    // screen bar, before the screen's body: its host, the wallet on screen (words, not a link), the
+    // network, and Disconnect
+    const bar = (origin: string) => `${testid('site-bar')}?.dataset.origin === ${JSON.stringify(origin)}`
+    await page.bringToFront()
+    await p.until(bar(site), 'the site bar for the site in the active tab')
+    expect(await p.eval(`${testid('site-bar')}.dataset.place`)).toBe('top')
+    expect(await p.eval(`${testid('site-bar-host')}.textContent`)).toBe(new URL(site).host)
+    expect(await p.eval(`${testid('site-bar-host')}.title`)).toBe(site)
+    expect(await p.eval(`${testid('site-bar-account')}.dataset.other`)).toBe('no')
+    expect(await p.eval(`${testid('site-bar-account')}.tagName`)).toBe('P')
+    expect(await p.eval(`${testid('site-bar-account')}.textContent`)).toContain('Winterlock Wallet')
+    expect(await p.eval(`${testid('site-bar-network')}.dataset.chain`)).toBe('11155111')
+    expect(await p.eval(`${testid('site-bar-network')}.textContent`)).toContain('Sepolia')
+    expect(await p.eval(`${testid('site-bar-disconnect')}.getAttribute('aria-label')`)).toBe(`Disconnect ${new URL(site).host}`)
+    expect(
+      await p.eval(`(() => {
+        const parts = [...document.querySelector('main.screen').children]
+        const at = (f) => parts.findIndex(f)
+        return [at((e) => e.classList.contains('screen-bar')), at((e) => e.dataset.testid === 'site-bar'), at((e) => e.classList.contains('body'))]
+      })()`),
+    ).toEqual([0, 1, 3])
+    await p.screenshot(join(OUT, '7a-site-bar.png'))
+    // a second tab, on a site that isn't connected (the same server under another origin): no bar.
+    // The tabs share the panel's window, as Chromium opens a page's new tab in it
+    const otherSite = site.replace('//localhost:', '//127.0.0.1:')
+    const other = await ctx.newPage()
+    watch(other, 'second site')
+    expect(await p.eval(`chrome.tabs.query({}).then((t) => new Set(t.map((x) => x.windowId)).size)`), 'the tabs in one window, the panel’s').toBe(1)
+    await other.goto(otherSite)
+    await other.bringToFront()
+    await p.until(`!${testid('site-bar')}`, 'no bar for a site that isn’t connected')
+    // back to the first tab: its bar again
+    await page.bringToFront()
+    await p.until(bar(site), 'the bar again on the connected site’s tab')
+    // the second tab goes to the connected site: its new page says where it is, and the bar follows
+    await other.bringToFront()
+    await p.until(`!${testid('site-bar')}`, 'no bar on the second tab')
+    await other.goto(`${site}/another-page`)
+    await p.until(bar(site), 'the bar for the second tab, now on the connected site')
+    // the second tab closes: the first, active again, keeps its bar
+    await other.close()
+    await page.bringToFront()
+    await p.until(bar(site), 'the bar on the first tab, the second closed')
+    // Disconnect on the bar, one tap: the page hears it, and the bar goes
+    await p.click('site-bar-disconnect')
+    await p.until(`!${testid('site-bar')}`, 'the bar gone once the site is disconnected')
+    await expect.poll(() => page.evaluate(() => (window as any).events.at(-1)), { message: 'accountsChanged([]) from the bar’s Disconnect' }).toEqual(['accountsChanged', []])
+    expect(await req('eth_accounts')).toEqual({ result: [] })
+    // the site connects again, for Connected sites below
+    const again = req('eth_requestAccounts')
+    await p.until(`${testid('dapp-connect')} && ${testid('dapp-origin')}.textContent === ${JSON.stringify(site)}`, 'the site asking to connect again', 60_000)
+    await p.click('dapp-connect')
+    expect(await again).toEqual({ result: [wallet] })
+    await p.until(bar(site), 'the bar once the site is connected again')
+
     // the member disconnects the site on Connected sites, at its route: the page hears it
     await p.eval(`location.hash = '#/safe/11155111/${wallet}/sites'`)
     await p.until(`${testid('dapp-site')}?.dataset.origin === ${JSON.stringify(site)}`, 'the connected site on Connected sites')
@@ -294,6 +354,8 @@ test('a site connects, sends a transaction and has messages signed, through the 
     await p.screenshot(join(OUT, '7-home-sites.png'))
     await p.click('dapp-disconnect')
     await p.until(`${testid('dapp-sites-none')}`, 'no site connected')
+    // the bar hears of it too
+    await p.until(`!${testid('site-bar')}`, 'no bar once the site is disconnected on Connected sites')
     await expect.poll(() => page.evaluate(() => (window as any).events.at(-1)), { message: 'accountsChanged([])' }).toEqual(['accountsChanged', []])
     expect(await req('eth_accounts')).toEqual({ result: [] })
     const events: [string, unknown][] = await page.evaluate(() => (window as any).events)

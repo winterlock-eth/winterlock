@@ -94,6 +94,19 @@ export async function sites(db: IDBDatabase): Promise<Site[]> {
   return ((await setting<Site[] | null>(db, 'dappSites')) ?? []).filter((s) => chainEnabled(s.chain))
 }
 
+const siteWatchers = new Set<() => void>()
+
+/** Calls `f` once a site is connected, moved to another Safe or disconnected (the site bar,
+ * screens/site-bar.tsx; Connected sites); returns the way to stop. */
+export function watchSites(f: () => void): () => void {
+  siteWatchers.add(f)
+  return () => siteWatchers.delete(f)
+}
+
+const sitesChanged = () => {
+  for (const f of siteWatchers) f()
+}
+
 /** Connects a site to another of the member's Safes: its pages are told, and see that Safe's
  * address from now on (accountsChanged). */
 export async function moveSite(db: IDBDatabase, origin: string, chain: number, safe: Address): Promise<void> {
@@ -105,6 +118,7 @@ export async function moveSite(db: IDBDatabase, origin: string, chain: number, s
     'dappSites',
     list.map((s) => (s.origin === origin ? { ...s, chain, safe: getAddress(safe), at: Date.now() } : s)),
   )
+  sitesChanged()
   broadcast()
 }
 
@@ -115,6 +129,7 @@ export async function disconnect(db: IDBDatabase, origin: string): Promise<void>
     'dappSites',
     (await sites(db)).filter((s) => s.origin !== origin),
   )
+  sitesChanged()
   broadcast()
 }
 
@@ -501,6 +516,7 @@ export async function connectSite(db: IDBDatabase, a: Ask, safe: Address): Promi
   }
   const site: Site = { origin: a.origin, chain, safe: getAddress(safe), at: Date.now() }
   await putSetting(db, 'dappSites', [...(await sites(db)).filter((s) => s.origin !== a.origin), site])
+  sitesChanged()
   for (const x of queue.filter((x) => x.origin === a.origin && !x.via && x.want.kind === 'connect' && connectionChain(x) === chain)) x.done([site.safe])
   dropAsks((x) => x.origin === a.origin && !x.via && x.site !== null && x.site.chain !== chain, 'The site changed networks.')
   broadcast()
@@ -631,8 +647,9 @@ export async function answerSite(env: Env, from: From, site: Site, method: strin
 /** The methods a dapp is offered when it connects through WalletConnect: the ones answered here. */
 export const OFFERED = ['eth_sendTransaction', 'personal_sign', 'eth_signTypedData_v4', 'wallet_switchEthereumChain']
 
-/** The site of a request: the browser's own word for the sending frame's origin. */
-function siteOf(sender: { origin?: string; url?: string }): string | null {
+/** The site of a request: the browser's own word for the sending frame's origin. The site bar
+ * knows a tab's site the same way (lib/site-here.ts). */
+export function siteOf(sender: { origin?: string; url?: string }): string | null {
   let o = sender.origin
   if (!o && sender.url) {
     try {

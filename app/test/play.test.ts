@@ -32,7 +32,12 @@ import type { Core } from '../src/lib/keylog'
 import { type WalletCheck, browserCandidates, inspectWallets, recoverBrowser, singleHit } from '../src/lib/recover-browser'
 import { soloSafe } from '../src/lib/solo'
 import * as adminWasm from '../src/wasm/admin.js'
-import { PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
+import { LONG_SITE, PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
+// the site bar's states (#181): imported apart, to keep the lines above as they were
+import { activeTabAt } from '../src/play/chrome'
+import { sites } from '../src/lib/dapp-ext'
+import { activeSite, barPlace, startSiteHere } from '../src/lib/site-here'
+import { accountOnScreen, barSite } from '../src/screens/site-bar'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, DAVE, EXCHANGE, FIRST_ADMIN, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
 import { type Asset, HOURS, balanceChangeOf, changeText, coinOf, emptyRows, hourRidgeOf, oneOf, priceTimeOf, pricedTokens, quotesFor, rangeRidgeOf, ridgeOf, totalOf } from '../src/lib/prices'
 import { slotStatus } from '../src/screens/admin'
@@ -365,6 +370,49 @@ describe('play states', () => {
     if (p.status !== 'ok') throw new Error(p.status)
     expect([p.entries[0].kind, p.entries[0].party, p.entries[0].amount && `${p.entries[0].amount.value} ${p.entries[0].amount.symbol}`]).toEqual(['received', EXCHANGE, '250000000 USDT'])
     expect(STATES.find((s) => s.id === 'send-usdt')!.route).toBe(`/safe/${CHAIN}/${WALLET}/send`)
+  })
+
+  it('site-bar-top, -foot, -other, -other-foot and -long: the week’s wallet on Home, the site connected and in the active tab of the stand-in’s window, the bar on top or at the foot (#181)', async () => {
+    const want = {
+      'site-bar-top': ['top', SITE, WALLET, 'Winterlock Wallet', false],
+      'site-bar-foot': ['foot', SITE, WALLET, 'Winterlock Wallet', false],
+      'site-bar-other': ['top', SITE, SAFE, 'Safe: Treasury', true],
+      'site-bar-other-foot': ['foot', SITE, SAFE, 'Safe: Treasury', true],
+      'site-bar-long': ['top', LONG_SITE, WALLET, 'Winterlock Wallet', false],
+    } as const
+    for (const [id, [place, origin, safe, name, other]] of Object.entries(want)) {
+      // on Home, which many states share, so the play page's list stays on the state (notes.ts, follow)
+      expect(STATES.find((s) => s.id === id)!.route, id).toBe('/')
+      const { db, dev } = await seeded(id)
+      expect(await barPlace(db), id).toBe(place)
+      const [site] = await sites(db)
+      expect([site.origin, site.chain, site.safe], id).toEqual([origin, CHAIN, safe])
+      // Home shows the wallet; the site's account is it, or Treasury beside it
+      const chosen = await currentSafe(db, await joinedSafes(db))
+      expect(chosen, id).toEqual({ chain: CHAIN, safe: WALLET })
+      const named = (await joinedSafes(db)).find((s) => s.safe.toLowerCase() === site.safe.toLowerCase())?.name
+      const bar = barSite(site, getAddress(dev.owner), named, accountOnScreen('#/', chosen))
+      expect([bar.name, bar.other, bar.network, bar.host], id).toEqual([name, other, 'Sepolia', new URL(origin).host])
+      // the stand-in's active tab says where it is when the panel asks (src/play/chrome.ts)
+      for (const g of ['chrome', 'browser', '__WINTERLOCK_PLAY_PANEL__']) vi.stubGlobal(g, undefined)
+      vi.stubGlobal('location', { protocol: 'chrome-extension:', hash: '#/' })
+      installPanel(null)
+      const stop = await startSiteHere()
+      await vi.waitFor(() => expect(activeSite(), id).toBe(origin))
+      stop()
+      vi.unstubAllGlobals()
+    }
+    // the long host is longer than the bar's room at 320 px, so the bar cuts it at its start
+    expect(new URL(LONG_SITE).host.length).toBeGreaterThan(30)
+    // a state that stands no site in a tab: the stand-in's window has none
+    activeTabAt(null)
+    for (const g of ['chrome', 'browser', '__WINTERLOCK_PLAY_PANEL__']) vi.stubGlobal(g, undefined)
+    vi.stubGlobal('location', { protocol: 'chrome-extension:', hash: '#/' })
+    installPanel(null)
+    const stop = await startSiteHere()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(activeSite()).toBeNull()
+    stop()
   })
 
   it('phishing: the bundled list names the site', () => {

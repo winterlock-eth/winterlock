@@ -19,6 +19,8 @@ import { RefusedBar } from './screens/dapp-refused'
 import { BatchBar, BatchScreen } from './screens/batch'
 import { WalletConnectPanel } from './screens/walletconnect'
 import { setBusyCheck, startDapps } from './lib/dapp-ext'
+import { type SitePlace, barPlace, startSiteHere } from './lib/site-here'
+import { SiteBar } from './screens/site-bar'
 import { watchPointerDowns } from './lib/click-guard'
 import { resumeWc } from './lib/wc-state'
 import { SafeScreen } from './screens/safe-home'
@@ -34,7 +36,7 @@ import { MoveAdminKey } from './screens/admin-move'
 import { AdminJoin } from './screens/admin-join'
 import { ChooseAdminDevice, PairDevice, ReadAdminKey, StartSetup } from './screens/setup'
 import { Intro, flatRoute, introAt } from './screens/intro'
-import { BAR_TEXTS, HeaderAlerts, HeaderExtra, Screen, ScreenDb, panelBusy } from './ui'
+import { BAR_TEXTS, HeaderAlerts, HeaderExtra, Screen, ScreenDb, SiteSlot, panelBusy } from './ui'
 import { joinedSafes } from './lib/admin-join'
 import { type Chosen, currentSafe } from './lib/current'
 import { SafeSwitch } from './screens/switcher'
@@ -104,6 +106,25 @@ export function App() {
       gone = true
       stop?.()
     }
+  }, [env])
+
+  // in the side panel: the site in its window's active tab, for the site bar (lib/site-here.ts)
+  useEffect(() => {
+    let stop: (() => void) | null = null
+    let gone = false
+    startSiteHere().then(
+      (s) => (gone ? s() : (stop = s)),
+      () => {},
+    )
+    return () => {
+      gone = true
+      stop?.()
+    }
+  }, [])
+  // where the site bar stands while its two positions are compared: the play page's setting
+  const [sitePlace, setSitePlace] = useState<SitePlace>('top')
+  useEffect(() => {
+    if (env) barPlace(env.db).then(setSitePlace, () => {})
   }, [env])
 
   // an owner of AdminOwner's first version (set up with 0.2): its address doesn't follow from its
@@ -217,6 +238,7 @@ export function App() {
           ) : null
         }
       >
+      <SiteSlot.Provider value={adminDevice && !flat ? { place: sitePlace, bar: <SiteBar /> } : null}>
         <div class={dock ? 'with-dock' : ''}>
           <div ref={pages} class="dock-pages">
             <VaultGate path={path}>
@@ -232,6 +254,7 @@ export function App() {
           </div>
           {dock && <BoardDock />}
         </div>
+      </SiteSlot.Provider>
       </HeaderAlerts.Provider>
       </HeaderExtra.Provider>
       </ScreenDb.Provider>

@@ -430,8 +430,8 @@ export async function book(db: IDBDatabase) {
   await putBookEntry(db, CAROL, 'Carol')
 }
 
-/** `origin` connected to the team Safe. */
-export const site = (db: IDBDatabase, origin = SITE) => putSetting(db, 'dappSites', [{ origin, chain: CHAIN, safe: SAFE, at: Date.now() }])
+/** `origin` connected to the team Safe, or to `safe`. */
+export const site = (db: IDBDatabase, origin = SITE, safe: Address = SAFE) => putSetting(db, 'dappSites', [{ origin, chain: CHAIN, safe, at: Date.now() }])
 
 /** The team Safe's history at Safe's service, for Activity: your Winterlock signer added at nonce 0
  * twelve days ago, 200 USDC to Bob at nonce 1 four days ago, 1,500 FROST from Dave three days ago (a

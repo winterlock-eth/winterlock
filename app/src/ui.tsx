@@ -9,6 +9,7 @@ import { explorerUrl } from './lib/account-menu'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
 import type { NetMark } from './lib/chains'
+import type { SitePlace } from './lib/site-here'
 import { addressGroups } from './lib/recipients'
 import { lock, vaultView } from './lib/vault'
 import icons from '../../design/icons.svg'
@@ -26,6 +27,15 @@ export const HeaderExtra = createContext<ComponentChildren>(null)
  * waiting, and the requests refused. Never in the row, also where the switcher takes the title's
  * place. */
 export const HeaderAlerts = createContext<ComponentChildren>(null)
+
+/** What the app puts on each screen with no foot of its own, once the browser has an owner: the
+ * site bar (screens/site-bar.tsx), and where it stands, under the screen bar or at the screen's
+ * foot, while the two are compared (lib/site-here.ts, barPlace). */
+export const SiteSlot = createContext<{ place: SitePlace; bar: ComponentChildren } | null>(null)
+
+/** Where a screen puts the site bar (SiteSlot): where the slot says, but nowhere on a screen with a
+ * foot of its own (a ScreenFoot in its body, or its step bar). */
+export const siteBarAt = (slot: { place: SitePlace } | null, ownFoot: boolean): SitePlace | null => (slot && !ownFoot ? slot.place : null)
 
 /** Whether the switcher stands in the bar's row, where the # mark stood (Screen's `switcher`). */
 export const InBar = createContext(false)
@@ -132,18 +142,21 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
  * switcher under it, then the body, all on the panel's night (app.tsx); the bar and a foot, which
  * stay in view while the body scrolls under them, carry the night and its grain themselves. A flow's step bar
  * is the last line of the body's ScreenFoot, or, on a screen without one, the screen's own foot,
- * the step bar alone. `switcher`: the
+ * the step bar alone. On a screen with no foot of its own, the site bar (SiteSlot) under the
+ * screen bar, before the body, or after the body, at the screen's foot. `switcher`: the
  * switcher takes the title's place in the bar, as on the home; the title is still there for screen
  * readers. `menu`: the bar's menu's first section, the account's (an account's home only). `data`:
  * data-* attributes for the screen's element, as tests read them. */
 export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
   const extra = useContext(HeaderExtra)
   const alerts = useContext(HeaderAlerts)
+  const site = useContext(SiteSlot)
   const inBar = !!props.switcher && !!extra
   const [nested, setNested] = useState<StepSpec | null>(null)
   const steps = props.steps ?? nested
   /** the ScreenFoots in the body, which then hold the step bar */
   const [feet, setFeet] = useState(0)
+  const siteAt = siteBarAt(site, feet > 0 || !!steps)
   const data = Object.fromEntries(Object.entries(props.data ?? {}).map(([k, v]) => [`data-${k}`, v]))
   return (
     <StepSlot.Provider value={setNested}>
@@ -174,6 +187,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
         {alerts}
         {!inBar && extra}
       </div>
+      {siteAt === 'top' && site!.bar}
       <div class="body">
         {props.children}
         {steps && feet === 0 && (
@@ -182,6 +196,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
           </div>
         )}
       </div>
+      {siteAt === 'foot' && site!.bar}
     </main>
     </FootSteps.Provider>
     </StepSlot.Provider>

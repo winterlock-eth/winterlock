@@ -4,6 +4,9 @@
 // the chain and "no accounts" itself, and for anything else asks the extension to open the panel,
 // waits until the panel says it is there, and asks again. The site is the browser's word for this
 // frame's origin: the panel reads it from the message's sender, not from here.
+// For the panel's site bar (src/lib/site-here.ts) it also says "here" while its page is shown (at
+// its start, on pageshow, when its tab becomes visible) and whenever the panel asks: a message
+// that carries nothing, as the panel takes the site from its sender.
 ;(() => {
   // Firefox's `browser` answers with promises; Chromium's `chrome` does too in Manifest V3
   const api = globalThis.browser?.runtime ? globalThis.browser : chrome
@@ -12,6 +15,8 @@
   const OPEN = 'winterlock:open-panel'
   const TO_CONTENT = 'winterlock:to-content'
   const TO_PAGE = 'winterlock:to-page'
+  const HERE = 'winterlock:here'
+  const WHERE = 'winterlock:where'
   const CLOSED = { code: 4900, message: 'Winterlock isn’t open: open it with Winterlock’s button in the toolbar, then try again.' }
   let chainId = '__WINTERLOCK_CHAIN__'
   let wake = []
@@ -64,8 +69,28 @@
     post({ id, ...(await handle(method, params)) })
   })
 
+  // the panel's site bar: this page says it is here while it is shown, and when the panel asks;
+  // with no panel open, no one answers
+  const here = () => {
+    try {
+      Promise.resolve(api.runtime.sendMessage({ type: HERE })).catch(() => {})
+    } catch {
+      /* the extension reloaded: this script is left over */
+    }
+  }
+  const shown = () => {
+    if (document.visibilityState === 'visible') here()
+  }
+  shown()
+  window.addEventListener('pageshow', shown)
+  document.addEventListener('visibilitychange', shown)
+
   // the panel opened, or a site, account or chain changed: the provider learns what it is now
   api.runtime.onMessage.addListener((m) => {
+    if (m?.type === WHERE) {
+      here()
+      return
+    }
     if (m?.type !== CHANGED) return
     for (const f of wake.splice(0)) f()
     ;(async () => {
