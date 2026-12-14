@@ -1,11 +1,12 @@
 // Home's prices (lib/prices.ts): the same fixed list asked by every member, kept for a while, nothing
 // asked while the service is off or on a test network; the total and what it leaves out, the
-// 24-hour changes in words, and the ridge's series from the history; a review's fee in dollars.
+// 24-hour changes in words, and the ridge's series from the history; the range Home shows them over
+// (#178: 24h, 1W, 1M) and its setting; a review's fee in dollars.
 
 import { type Address, getAddress, parseEther, parseUnits } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WETH } from '../src/lib/balance-changes'
-import { setting } from '../src/lib/db'
+import { putSetting, setting } from '../src/lib/db'
 import {
   type Asset,
   COINS,
@@ -16,8 +17,12 @@ import {
   PRICE_API,
   PRICE_MINUTES,
   type Quotes,
+  RANGES,
+  RANGE_DAYS,
+  RANGE_KEY,
   TOP,
   balanceChangeOf,
+  changeOverDays,
   changeText,
   changeUrl,
   coinOf,
@@ -28,7 +33,11 @@ import {
   historyStart,
   historyUrl,
   nativeUsdFor,
+  putRange,
   quotesFor,
+  rangeChangeOf,
+  rangeRidgeOf,
+  rangeSetting,
   ridgeOf,
   ridgeShape,
   totalOf,
@@ -260,6 +269,77 @@ describe('valuing a wallet', () => {
     expect(q.pct).toEqual({ 'coingecko:ethereum': -2.5 })
     expect(Object.keys(q.days!)).toEqual(['coingecko:ethereum'])
     expect(q.days!['coingecko:ethereum']![29]).toBe(1429)
+  })
+})
+
+describe('the range Home shows (#178)', () => {
+  it('works out the change over a week and a month from the daily points, at today’s amounts, a stablecoin unchanged', () => {
+    const q = quotes()
+    // ETH's days run 1700, 1710 … 1990 (00:00 UTC, 30 days before today to yesterday), 2000 now
+    const usdcNow = 100 * 0.9999
+    const week = changeOverDays(1, [eth('2'), usdc('100'), other('9')], q, 7)!
+    expect(week).toBeCloseTo(((2 * 2000 + usdcNow - (2 * 1930 + usdcNow)) / (2 * 1930 + usdcNow)) * 100, 9)
+    const month = changeOverDays(1, [eth('2'), usdc('100')], q, 30)!
+    expect(month).toBeCloseTo(((2 * 2000 + usdcNow - (2 * 1700 + usdcNow)) / (2 * 1700 + usdcNow)) * 100, 9)
+    expect(changeText(changeOverDays(1, [eth('1')], q, 7)!)).toEqual({ text: '+3.63%', sign: 'up' })
+    expect(changeText(changeOverDays(1, [eth('1')], q, 30)!)).toEqual({ text: '+17.65%', sign: 'up' })
+    // a fall
+    const down = quotes({ days: { ...DATA.days, 'coingecko:ethereum': ramp(2500, -10) } })
+    expect(changeText(changeOverDays(1, [eth('1')], down, 30)!)).toEqual({ text: '−20.00%', sign: 'down' })
+    // a stablecoin alone: unchanged, as in the 24-hour change, whatever its days' cents
+    expect(changeOverDays(1, [usdc('500')], quotes({ days: { ...DATA.days, 'coingecko:usd-coin': ramp(0.98, 0) } }), 7)).toBe(0)
+    // no history, a held token missing a day, or nothing worth anything: no change
+    expect(changeOverDays(1, [eth('1')], quotes({ days: null }), 7)).toBeNull()
+    expect(changeOverDays(1, [eth('1')], quotes({ days: { ...DATA.days, 'coingecko:ethereum': DATA.days['coingecko:ethereum'].slice(1) } }), 7)).toBeNull()
+    expect(changeOverDays(1, [eth('0'), other('5')], q, 7)).toBeNull()
+  })
+
+  it('takes 24h’s change from the 24-hour changes, 1W’s and 1M’s from the history', () => {
+    const q = quotes()
+    const assets = [eth('1.5'), usdc('250')]
+    expect(RANGES).toEqual(['24h', '1w', '1m'])
+    expect(RANGE_DAYS).toEqual({ '24h': DAYS, '1w': 7, '1m': DAYS })
+    expect(rangeChangeOf(1, assets, q, '24h')).toBe(balanceChangeOf(1, assets, q))
+    expect(rangeChangeOf(1, assets, q, '1w')).toBe(changeOverDays(1, assets, q, 7))
+    expect(rangeChangeOf(1, assets, q, '1m')).toBe(changeOverDays(1, assets, q, 30))
+    // the 24-hour change needs no history; the others need no 24-hour changes
+    expect(rangeChangeOf(1, assets, quotes({ days: null }), '24h')).not.toBeNull()
+    expect(rangeChangeOf(1, assets, quotes({ days: null }), '1w')).toBeNull()
+    expect(rangeChangeOf(1, assets, quotes({ pct: null }), '1m')).not.toBeNull()
+  })
+
+  it('draws the ridge over the last 7 daily points and now for 1W, the 30 and now for 1M and for 24h', () => {
+    const q = quotes()
+    const assets = [eth('2'), usdc('100')]
+    const week = rangeRidgeOf(1, assets, q, '1w')!
+    expect(week).toHaveLength(7 + 1)
+    expect(week[0]).toBeCloseTo(2 * 1930 + 100, 9)
+    expect(week[6]).toBeCloseTo(2 * 1990 + 100, 9)
+    expect(week[7]).toBeCloseTo(2 * 2000 + 99.99, 9)
+    // the month's last 8 points
+    expect(week).toEqual(ridgeOf(1, assets, q)!.slice(DAYS - 7))
+    expect(rangeRidgeOf(1, assets, q, '1m')).toEqual(ridgeOf(1, assets, q))
+    expect(rangeRidgeOf(1, assets, q, '1m')).toHaveLength(DAYS + 1)
+    // 24h: the history is a point a day, so its ridge stays the month's
+    expect(rangeRidgeOf(1, assets, q, '24h')).toEqual(ridgeOf(1, assets, q))
+    expect(ridgeShape(week)).toHaveLength(8)
+    expect(rangeRidgeOf(1, assets, quotes({ days: null }), '1w')).toBeNull()
+  })
+
+  it('keeps the range per browser: 24h until one is chosen, and 24h for a value it doesn’t know', async () => {
+    const { db } = await freshDb()
+    expect(await rangeSetting(db)).toBe('24h')
+    await putRange(db, '1w')
+    expect(await rangeSetting(db)).toBe('1w')
+    expect(await setting(db, RANGE_KEY)).toBe('1w')
+    await putRange(db, '1m')
+    expect(await rangeSetting(db)).toBe('1m')
+    await putSetting(db, RANGE_KEY, '1y')
+    expect(await rangeSetting(db)).toBe('24h')
+    // nothing asked for it
+    const net = stubNetwork()
+    await rangeSetting(db)
+    expect(net.asked).toEqual([])
   })
 })
 

@@ -1,6 +1,7 @@
 // Prices in dollars for Home (#121), from DefiLlama's public price API (coins.llama.fi), without a
 // key: the tokens' values, the total, each token's 24-hour change and the balance's change, and the
-// 30 days the ridge under the balance draws. Every request asks for the same fixed list of common
+// 30 days the ridge under the balance draws; the range Home shows the change and the ridge over
+// (#178: 24h, 1W, 1M), from the same answers, and kept per browser. Every request asks for the same fixed list of common
 // coins (COINS), on every chain and for every member, so the service learns nothing of what this
 // browser holds: never a token's contract, never an address, never the network. A token outside the
 // list has no price, and a chain PRICED doesn't list (a test network) asks nothing. The app asks
@@ -16,6 +17,7 @@
 //   prices:current   the prices, for PRICE_MINUTES
 //   prices:change    the 24-hour changes, for PRICE_MINUTES
 //   prices:history   the last DAYS days' prices, for HISTORY_HOURS (a new day asks again)
+//   home:range       the range Home shows (RANGE_KEY), kept until it is changed
 
 import { type Address, formatUnits } from 'viem'
 import { putSetting, setting } from './db'
@@ -253,23 +255,82 @@ export function balanceChangeOf(chain: number, assets: Asset[], q: Quotes): numb
   return before > 0 ? ((now - before) / before) * 100 : null
 }
 
-/** The ridge's series: the total of today's assets with a price at each of the last DAYS days'
- * prices, oldest first, then at today's. Null, so the ridge stands flat, where the history wasn't
- * read, a token in the total misses a day, or nothing in it is worth anything. */
-export function ridgeOf(chain: number, assets: Asset[], q: Quotes): number[] | null {
+/** The ridge's series: the total of today's assets with a price at each of the last `days` days'
+ * prices (DAYS at most), oldest first, then at today's. Null, so the ridge stands flat, where the
+ * history wasn't read, a token in the total misses a day, or nothing in it is worth anything. */
+export function ridgeOf(chain: number, assets: Asset[], q: Quotes, days = DAYS): number[] | null {
   if (!q.days) return null
-  const series: number[] = new Array(DAYS + 1).fill(0)
+  const n = Math.min(Math.max(days, 1), DAYS)
+  const series: number[] = new Array(n + 1).fill(0)
   for (const a of assets) {
     const c = coinOf(chain, a.token)
     if (!c || q.usd[c] === undefined || a.balance === 0n) continue
-    const days = q.days[c]
-    if (!days || days.length !== DAYS) return null
-    const n = units(a)
-    days.forEach((p, i) => (series[i] += n * p))
-    series[DAYS] += n * q.usd[c]!
+    const history = q.days[c]
+    if (!history || history.length !== DAYS) return null
+    const amount = units(a)
+    history.slice(DAYS - n).forEach((p, i) => (series[i] += amount * p))
+    series[n] += amount * q.usd[c]!
   }
   return series.some((v) => v > 0) ? series : null
 }
+
+/** The change of the total over the last `days` days (DAYS at most), in %: today's amounts at
+ * today's prices against the same amounts at the price of the first of those days, 00:00 UTC `days`
+ * days before today's. A stablecoin counts as unchanged, as in the 24-hour change. Null where the
+ * history wasn't read, the total is 0, or a token in it misses a day. */
+export function changeOverDays(chain: number, assets: Asset[], q: Quotes, days: number): number | null {
+  if (!q.days) return null
+  const n = Math.min(Math.max(days, 1), DAYS)
+  let now = 0
+  let before = 0
+  for (const a of assets) {
+    const v = usdOf(chain, a, q)
+    if (v === null || v === 0) continue
+    const c = coinOf(chain, a.token)!
+    now += v
+    if (STABLE.includes(c)) {
+      before += v
+      continue
+    }
+    const history = q.days[c]
+    if (!history || history.length !== DAYS) return null
+    before += units(a) * history[DAYS - n]
+  }
+  return before > 0 ? ((now - before) / before) * 100 : null
+}
+
+// --- the range Home shows (#178) ---
+
+/** The ranges Home shows the balance's change and its ridge over, in the order the switch lists
+ * them: the default first. */
+export const RANGES = ['24h', '1w', '1m'] as const
+export type Range = (typeof RANGES)[number]
+
+/** The daily points each range's ridge draws before now. 24h has no day's points (the history is
+ * a point a day), so its ridge keeps the month's. */
+export const RANGE_DAYS: Record<Range, number> = { '24h': DAYS, '1w': 7, '1m': DAYS }
+
+/** The settings store's key of the range this browser shows. */
+export const RANGE_KEY = 'home:range'
+
+export const isRange = (v: unknown): v is Range => typeof v === 'string' && (RANGES as readonly string[]).includes(v)
+
+/** The range this browser shows: the one kept, or 24h. */
+export async function rangeSetting(db: IDBDatabase): Promise<Range> {
+  const v = await setting<unknown>(db, RANGE_KEY)
+  return isRange(v) ? v : RANGES[0]
+}
+
+export const putRange = (db: IDBDatabase, r: Range) => putSetting(db, RANGE_KEY, r)
+
+/** The balance's change over `range`, in %: over 24 hours from each token's 24-hour change
+ * (balanceChangeOf); over a week or a month from the history (changeOverDays). */
+export function rangeChangeOf(chain: number, assets: Asset[], q: Quotes, range: Range): number | null {
+  return range === '24h' ? balanceChangeOf(chain, assets, q) : changeOverDays(chain, assets, q, RANGE_DAYS[range])
+}
+
+/** The ridge's series over `range` (ridgeOf). */
+export const rangeRidgeOf = (chain: number, assets: Asset[], q: Quotes, range: Range): number[] | null => ridgeOf(chain, assets, q, RANGE_DAYS[range])
 
 /** The ridge's height a series spans at least, as a share of its highest value: a stablecoin's
  * cents don't fill the band as if they were a swing. */
