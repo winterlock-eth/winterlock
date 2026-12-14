@@ -9,6 +9,8 @@
 //     reads the one file they read;
 //   - /__play-notes keeps the notes typed beside each state: GET answers them, POST saves them to
 //     play-notes.json and, readable, play-notes.md (both ignored by git);
+//   - /__play-decisions answers play-decisions.json (ignored by git), the open decisions the page
+//     lists (src/play/decisions.ts), as it is on disk; 404 where there is none. GET only;
 //   - __PLAY_BUILD__: the app's version (package.json) and the branch and commit this checkout is on
 //     as the server starts, for the bar and the stand-in manifest (src/play/chrome.ts).
 import { execFileSync } from 'node:child_process'
@@ -23,6 +25,7 @@ const EXTENSION = at('src/lib/extension.ts')
 const IN_EXTENSION = /export const inExtension = \(\) =>[^\n]*/
 const NOTES = at('play-notes.json')
 const NOTES_MD = at('play-notes.md')
+const DECISIONS = at('play-decisions.json')
 
 const PAGE = `<!doctype html>
 <html lang="en">
@@ -74,6 +77,22 @@ function play(): Plugin {
             res.end(String(e))
           }
         })
+      })
+      server.middlewares.use('/__play-decisions', (req, res) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.statusCode = 405
+          res.setHeader('allow', 'GET, HEAD')
+          res.end()
+          return
+        }
+        if (!existsSync(DECISIONS)) {
+          res.statusCode = 404
+          res.end('no play-decisions.json')
+          return
+        }
+        res.setHeader('content-type', 'application/json')
+        res.setHeader('cache-control', 'no-store')
+        res.end(readFileSync(DECISIONS, 'utf8'))
       })
       server.middlewares.use(async (req, res, next) => {
         const path = (req.url ?? '').split('?')[0]

@@ -13,3 +13,5 @@ e2e/.state/
 play-notes.json
 play-notes.md
 play-log.jsonl
+# the open decisions the play page lists (vite.play.config.ts), written for it, never committed
+play-decisions.json

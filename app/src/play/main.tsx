@@ -1,12 +1,14 @@
 // The play page (npm run play, vite.play.config.ts): the app at the side panel's size in a frame,
-// and a bar to pick a named state (states.ts) or jump to a screen. The frame is this page again
-// with ?state=: it empties this origin's storage, seeds the state, and opens the real app as the
-// extension's side panel, on stand-ins for the chain, the relayer and Safe's service.
+// and a bar to pick a named state (states.ts) or jump to a screen, or to step through the open
+// decisions' views (decisions.ts). The frame is this page again with ?state=: it empties this
+// origin's storage, seeds the state, and opens the real app as the extension's side panel, on
+// stand-ins for the chain, the relayer and Safe's service.
 
-import { render } from 'preact'
+import { type ComponentChildren, render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { openDb } from '../lib/db'
 import { type PlayBuild, installPanel } from './chrome'
+import { type Decisions, type Link, type Spot, MIN_WIDTH, decisionKey, parseDecisions, parseLink, spots, step, viewLabel } from './decisions'
 import { type Notes, type Where, byState, follow, noteKey, noteLabel, notesMd, screenKey, screenOf } from './notes'
 import { SCREENS, STATES } from './states'
 import { network, standIns } from './world'
@@ -92,7 +94,7 @@ body { margin: 0; overflow: hidden; font: 14px/1.4 system-ui, sans-serif; backgr
 .play button { display: block; width: 100%; text-align: left; margin: 2px 0; padding: 5px 8px; font: inherit; border: 1px solid transparent; border-radius: 4px; background: none; cursor: pointer; }
 .play button:hover { background: #c9cccb; }
 .play button.on { background: #fff; border-color: #999; }
-.play .panel { grid-area: panel; resize: both; overflow: hidden; width: 360px; height: 690px; max-height: calc(100% - 2px); min-width: 280px; min-height: 300px; border: 1px solid #888; background: #fff; }
+.play .panel { grid-area: panel; resize: both; overflow: hidden; width: 360px; height: 690px; max-height: calc(100% - 2px); min-width: ${MIN_WIDTH}px; min-height: 300px; border: 1px solid #888; background: #fff; }
 .play iframe { width: 100%; height: 100%; border: 0; display: block; }
 .play p { color: #555; font-size: 12px; }
 .play .notes { grid-area: notes; max-height: 100%; overflow-y: auto; }
@@ -100,19 +102,36 @@ body { margin: 0; overflow: hidden; font: 14px/1.4 system-ui, sans-serif; backgr
 .play .notes textarea { box-sizing: border-box; width: 100%; height: 320px; font: inherit; padding: 8px; border: 1px solid #888; border-radius: 4px; resize: vertical; }
 .play .notes button { width: auto; margin-top: 8px; border-color: #888; background: #fff; }
 .play .has-note::after { content: " •"; color: #b36f05; }
+.play .modes { display: flex; gap: 4px; margin: 0 0 8px; }
+.play .modes button { flex: auto; width: auto; margin: 0; text-align: center; border-color: #999; }
+.play .modes button.on { border-color: #1b1d1f; font-weight: 600; }
+.play .problem { color: #1b1d1f; border-left: 3px solid #b36f05; padding-left: 6px; overflow-wrap: anywhere; }
+.play .notes .text { color: #1b1d1f; font-size: 14px; white-space: pre-wrap; margin: 0 0 8px; }
+.play .notes .views button { width: 100%; margin: 4px 0 0; }
+.play .notes .views button.on { background: #1b1d1f; border-color: #1b1d1f; color: #fff; }
+.play .notes .steps { display: flex; gap: 8px; align-items: center; }
+.play .notes .steps button { margin: 0; }
+.play .notes .steps span { flex: 1; text-align: center; color: #555; font-size: 12px; }
+.play .notes .decision + h2 { margin-top: 20px; }
+.play .notes .decision ~ textarea { height: 200px; }
 @media (max-width: 1040px) {
   .play { grid-template: "nav panel" minmax(0, 1fr) "notes panel" auto / minmax(0, 1fr) auto; }
-  .play .notes textarea { height: 140px; }
+  .play .notes { max-height: 55vh; }
+  .play .notes textarea, .play .notes .decision ~ textarea { height: 140px; }
 }
 `
 
 /** The frame's route, as the app reads its own (app.tsx). */
 const frameRoute = (w: Window) => decodeURIComponent(w.location.hash.replace(/^#/, '')) || '/'
 
-/** Notes typed beside the frame, one for each state or screen (notes.ts), with the screen they
- * were typed on; the play server keeps them (vite.play.config.ts, /__play-notes), as the frame
- * empties this origin's storage. */
-function NotesPad(props: { at: Where; frame: { current: HTMLIFrameElement | null }; onNotes: (n: Notes) => void }) {
+/** What the notes box writes to: the key in the notes (notes.ts), what it names, and a decision's
+ * title, kept with its note. */
+type NoteOn = { key: string; label: ComponentChildren; title?: string }
+
+/** Notes typed beside the frame, one for each state, screen or decision (notes.ts), with the screen
+ * they were typed on; the play server keeps them (vite.play.config.ts, /__play-notes), as the frame
+ * empties this origin's storage. With nothing to write to (`on` null), the hint alone. */
+function NotesPad(props: { on: NoteOn | null; hint: string; frame: { current: HTMLIFrameElement | null }; onNotes: (n: Notes) => void; children?: ComponentChildren }) {
   const [notes, setNotes] = useState<Notes | null>(null)
   const [status, setStatus] = useState('')
   const timer = useRef<ReturnType<typeof setTimeout>>()
@@ -123,11 +142,12 @@ function NotesPad(props: { at: Where; frame: { current: HTMLIFrameElement | null
     const r = await fetch('/__play-notes', { method: 'POST', body: JSON.stringify({ notes: n, md: notesMd(n) }) })
     setStatus(r.ok ? `Sent ${new Date().toTimeString().slice(0, 5)}: ${Object.keys(n).length} notes in app/play-notes.md` : 'Not saved: is the play server running?')
   }
-  const key = noteKey(props.at)
+  const on = props.on
   function type(text: string) {
+    if (!on) return
     const next = { ...notes }
-    if (text.trim()) next[key] = { text, screen: props.frame.current?.contentWindow?.location.hash.slice(1) || '/' }
-    else delete next[key]
+    if (text.trim()) next[on.key] = { text, screen: props.frame.current?.contentWindow?.location.hash.slice(1) || '/', ...(on.title !== undefined && { title: on.title }) }
+    else delete next[on.key]
     setNotes(next)
     props.onNotes(next)
     setStatus('Typing…')
@@ -135,33 +155,83 @@ function NotesPad(props: { at: Where; frame: { current: HTMLIFrameElement | null
     timer.current = setTimeout(() => save(next).catch(() => setStatus('Not saved: is the play server running?')), 800)
   }
   if (!notes) return null
-  // a route the list doesn't have shows as a route
-  const listed = props.at.screen === null || !!screenOf(props.at.screen)
   return (
     <div class="notes">
+      {props.children}
       <h2>Notes</h2>
-      <p class="for">Notes on: {listed ? <strong>{noteLabel(props.at)}</strong> : <code>{noteLabel(props.at)}</code>}</p>
-      <textarea value={notes[key]?.text ?? ''} onInput={(e) => type((e.target as HTMLTextAreaElement).value)} placeholder="What to change here" />
-      <button type="button" onClick={() => save(notes).catch(() => setStatus('Not saved: is the play server running?'))}>Send notes</button>
-      <p>{status || 'Saved as you type. A dot in the list marks a state or a screen with a note.'}</p>
+      {on ? (
+        <>
+          <p class="for">Notes on: {on.label}</p>
+          <textarea value={notes[on.key]?.text ?? ''} onInput={(e) => type((e.target as HTMLTextAreaElement).value)} placeholder="What to change here" />
+          <button type="button" onClick={() => save(notes).catch(() => setStatus('Not saved: is the play server running?'))}>Send notes</button>
+          <p>{status || props.hint}</p>
+        </>
+      ) : (
+        <p>{props.hint}</p>
+      )}
     </div>
   )
 }
 
-/** The bar and the frame. The picked state is in this page's #, so a reload keeps it. */
-function Bar() {
+/** The open decisions from the play server (vite.play.config.ts, /__play-decisions): none where it
+ * has no file; a server started before it served them answers with a page, not JSON. */
+async function fetchDecisions(): Promise<Decisions> {
+  const ids = STATES.map((s) => s.id)
+  try {
+    const r = await fetch('/__play-decisions', { cache: 'no-store' })
+    if (r.status === 404) return parseDecisions(null, ids)
+    if (!r.ok || !r.headers.get('content-type')?.includes('json')) return { list: [], problems: ['The play server doesn’t serve the decisions yet: restart it.'] }
+    return parseDecisions(await r.text(), ids)
+  } catch {
+    return { list: [], problems: ['The decisions couldn’t be read: is the play server running?'] }
+  }
+}
+
+/** The bar and the frame. The picked state is in this page's #, a decision in ?decision=, so a
+ * reload keeps them (decisions.ts, parseLink); the link's width, or a view's, sets the frame's. */
+function Bar(props: { decisions: Decisions; link: Link }) {
+  const [decisions, setDecisions] = useState(props.decisions)
+  // the decision the link asks for opens on its first view
+  const asked = props.link.decision === null ? undefined : props.decisions.list.find((d) => d.id === props.link.decision)
+  const [mode, setMode] = useState<'states' | 'decisions'>(props.link.decision === null ? 'states' : 'decisions')
+  const [chosen, setChosen] = useState<Spot | null>(props.link.decision === null ? null : { id: props.link.decision, view: asked?.views.length ? 0 : -1 })
   // the state the frame is seeded with; each pick starts the frame afresh, the same state again included
-  const [seed, setSeed] = useState(() => ({ id: location.hash.slice(1) || STATES[0].id, n: 0 }))
+  const [seed, setSeed] = useState(() => ({ id: asked?.views[0]?.state ?? props.link.state ?? STATES[0].id, n: 0 }))
   // where the list and the notes are: the picked state, then the screens the frame goes to
   const [at, setAt] = useState<Where>(() => ({ state: seed.id, screen: null }))
   const frameRef = useRef<HTMLIFrameElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [noted, setNoted] = useState<Notes>({})
-  useEffect(() => listRef.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }), [at])
-  function pick(id: string) {
-    history.replaceState(null, '', `#${id}`)
+  useEffect(() => listRef.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }), [at, mode, chosen])
+  useEffect(() => size(asked?.views[0]?.width ?? props.link.width), [])
+  /** Sets the frame's width; dragging the panel's corner sets it too. */
+  function size(width: number | null | undefined) {
+    if (width && panelRef.current) panelRef.current.style.width = `${width}px`
+  }
+  function load(id: string) {
     setSeed((s) => ({ id, n: s.n + 1 }))
     setAt({ state: id, screen: null })
+  }
+  function pick(id: string) {
+    history.replaceState(null, '', `${location.pathname}#${id}`)
+    load(id)
+  }
+  /** A decision's view: its state afresh, at its width. */
+  function show(spot: Spot) {
+    setChosen(spot)
+    history.replaceState(null, '', `${location.pathname}?decision=${encodeURIComponent(spot.id)}`)
+    const view = decisions.list.find((d) => d.id === spot.id)?.views[spot.view]
+    if (!view) return
+    size(view.width)
+    load(view.state)
+  }
+  function toMode(m: 'states' | 'decisions') {
+    setMode(m)
+    if (m === 'states') return history.replaceState(null, '', `${location.pathname}#${at.state}`)
+    if (chosen) history.replaceState(null, '', `${location.pathname}?decision=${encodeURIComponent(chosen.id)}`)
+    // the file may have changed since the page loaded
+    fetchDecisions().then(setDecisions)
   }
   function jump(route: string) {
     setAt((a) => ({ state: a.state, screen: route }))
@@ -180,11 +250,37 @@ function Bar() {
   }
   // the screen entry the list is on, if the frame's route is one of SCREENS
   const listed = at.screen === null ? undefined : screenOf(at.screen)?.[1]
+  // what the notes box writes to: the state or the screen the list is on, or the chosen decision
+  const decision = mode === 'decisions' && chosen ? decisions.list.find((d) => d.id === chosen.id) : undefined
+  const on: NoteOn | null =
+    mode === 'states'
+      ? { key: noteKey(at), label: at.screen === null || listed ? <strong>{noteLabel(at)}</strong> : <code>{noteLabel(at)}</code> }
+      : decision
+        ? { key: decisionKey(decision.id), label: <strong>Decision {decision.id}</strong>, title: decision.title }
+        : null
+  const hint =
+    mode === 'states'
+      ? 'Saved as you type. A dot in the list marks a state or a screen with a note.'
+      : decision
+        ? 'Saved as you type, under this decision. A dot in the list marks a decision with a note.'
+        : chosen
+          ? `There’s no open decision ${chosen.id} in app/play-decisions.json.`
+          : decisions.list.length
+            ? 'Pick a decision, or Next for the first view.'
+            : 'No open decisions.'
   return (
     <div class="play">
       <style>{CSS}</style>
       <nav>
         <h1>Winterlock: screens and states</h1>
+        <div class="modes" role="group" aria-label="The list">
+          <button type="button" class={mode === 'states' ? 'on' : ''} aria-pressed={mode === 'states'} onClick={() => toMode('states')}>
+            States
+          </button>
+          <button type="button" class={mode === 'decisions' ? 'on' : ''} aria-pressed={mode === 'decisions'} onClick={() => toMode('decisions')}>
+            Open decisions ({decisions.list.length})
+          </button>
+        </div>
         <p class="build">
           {BUILD ? (
             <>
@@ -196,26 +292,105 @@ function Bar() {
           No hot reload: reload this page after a change.
         </p>
         <div class="list" ref={listRef}>
-          <h2>States</h2>
-          {STATES.map((s) => (
-            <button key={s.id} type="button" class={`${s.id === at.state && !listed ? 'on' : ''} ${noted[s.id] ? 'has-note' : ''}`} onClick={() => pick(s.id)}>
-              {s.label}
-            </button>
-          ))}
-          <h2>Screens</h2>
-          {SCREENS.map(([label, route]) => (
-            <button key={route} type="button" class={`${route === listed ? 'on' : ''} ${noted[screenKey(route)] ? 'has-note' : ''}`} onClick={() => jump(route)}>
-              {label}
-            </button>
-          ))}
-          <p>A state starts from its sample data each time it is picked. What you do in the panel stays until the next pick; the list and the notes follow the panel from screen to screen. Drag the panel’s corner to resize it.</p>
+          {mode === 'decisions' ? (
+            <>
+              <h2>Open decisions</h2>
+              {decisions.list.map((d) => (
+                <button key={d.id} type="button" class={`${d.id === chosen?.id ? 'on' : ''} ${noted[decisionKey(d.id)] ? 'has-note' : ''}`} onClick={() => show({ id: d.id, view: d.views.length ? 0 : -1 })}>
+                  <strong>{d.id}</strong> {d.title}
+                </button>
+              ))}
+              {decisions.list.length === 0 && <p>No open decisions.</p>}
+              {decisions.problems.map((p) => (
+                <p key={p} class="problem">
+                  {p}
+                </p>
+              ))}
+              <p>Questions waiting for a look, from app/play-decisions.json. A decision opens on its first view; Previous and Next step through every view. A note here stays with the decision, apart from the state’s.</p>
+            </>
+          ) : (
+            <>
+              <h2>States</h2>
+              {STATES.map((s) => (
+                <button key={s.id} type="button" class={`${s.id === at.state && !listed ? 'on' : ''} ${noted[s.id] ? 'has-note' : ''}`} onClick={() => pick(s.id)}>
+                  {s.label}
+                </button>
+              ))}
+              <h2>Screens</h2>
+              {SCREENS.map(([label, route]) => (
+                <button key={route} type="button" class={`${route === listed ? 'on' : ''} ${noted[screenKey(route)] ? 'has-note' : ''}`} onClick={() => jump(route)}>
+                  {label}
+                </button>
+              ))}
+              <p>A state starts from its sample data each time it is picked. What you do in the panel stays until the next pick; the list and the notes follow the panel from screen to screen. Drag the panel’s corner to resize it.</p>
+            </>
+          )}
         </div>
       </nav>
-      <div class="panel">
+      <div class="panel" ref={panelRef}>
         <iframe key={`${seed.id}/${seed.n}`} ref={frameRef} src={`/?state=${encodeURIComponent(seed.id)}`} title="Winterlock side panel" onLoad={(e) => watch(e.currentTarget)} />
       </div>
-      <NotesPad at={at} frame={frameRef} onNotes={setNoted} />
+      {/* one notes box for both modes, so that its notes stay as typed when the mode changes */}
+      <NotesPad on={on} hint={hint} frame={frameRef} onNotes={setNoted}>
+        {mode === 'decisions' && <DecisionView decisions={decisions} chosen={chosen} show={show} />}
+      </NotesPad>
     </div>
+  )
+}
+
+/** Over the notes in the decisions' mode: Previous and Next over every view, and the chosen
+ * decision's question, recommendation and views. */
+function DecisionView(props: { decisions: Decisions; chosen: Spot | null; show: (s: Spot) => void }) {
+  const { list } = props.decisions
+  const { chosen, show } = props
+  const all = spots(list)
+  const prev = chosen ? step(list, chosen, -1) : null
+  const next = chosen ? step(list, chosen, 1) : (all[0] ?? null)
+  const at = chosen ? all.findIndex((s) => s.id === chosen.id && s.view === chosen.view) : -1
+  const d = chosen ? list.find((x) => x.id === chosen.id) : undefined
+  return (
+    <>
+      {all.length > 0 && (
+        <div class="steps">
+          <button type="button" disabled={!prev} onClick={() => prev && show(prev)}>
+            ← Previous
+          </button>
+          <span>{at >= 0 ? `View ${at + 1} of ${all.length}` : `${all.length} views`}</span>
+          <button type="button" disabled={!next} onClick={() => next && show(next)}>
+            Next →
+          </button>
+        </div>
+      )}
+      {d && (
+        <div class="decision">
+          <h2>Decision {d.id}</h2>
+          {d.title && (
+            <p class="text">
+              <strong>{d.title}</strong>
+            </p>
+          )}
+          {d.question && <p class="text">{d.question}</p>}
+          {d.recommendation && (
+            <>
+              <h2>Recommendation</h2>
+              <p class="text">{d.recommendation}</p>
+            </>
+          )}
+          <h2>Views</h2>
+          {d.views.length ? (
+            <div class="views">
+              {d.views.map((v, i) => (
+                <button key={i} type="button" class={i === chosen?.view ? 'on' : ''} title={STATES.find((s) => s.id === v.state)?.label} onClick={() => show({ id: d.id, view: i })}>
+                  {viewLabel(v)}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p>No views named for this decision.</p>
+          )}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -223,7 +398,7 @@ function Bar() {
 const root = document.getElementById('app')!
 const query = new URLSearchParams(location.search)
 const asked = query.get('state')
-if (asked === null) render(<Bar />, root)
+if (asked === null) fetchDecisions().then((decisions) => render(<Bar decisions={decisions} link={parseLink(location.search, location.hash)} />, root))
 else
   frame(asked, query.get('ns')).catch((e) => {
     console.error(e)
