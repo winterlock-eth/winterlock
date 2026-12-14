@@ -531,8 +531,8 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
  * made from the copy shown. The words belong in one place (one browser profile, one phone or one
  * board): the same words in two places can sign two operations under one number, so moving them
  * here asks the member to say they are nowhere else; the extension can't check that. */
-function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; owner: Hex; adminSeed: Hex; wordsMovedIn?: boolean }): void; onStage?(stage: WordsStage): void; enter?: boolean; again?: boolean }) {
-  const [stage, setStage] = useState<WordsStage>(props.enter ? 'enter' : 'choose')
+export function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; owner: Hex; adminSeed: Hex; wordsMovedIn?: boolean }): void; onStage?(stage: WordsStage): void; enter?: boolean; again?: boolean }) {
+  const [stage, setStageOnly] = useState<WordsStage>(props.enter ? 'enter' : 'choose')
   const [words, setWords] = useState<string[]>([])
   const [questions, setQuestions] = useState<WordQuestion[]>([])
   /** the check, a word at a time: the question at hand, and a pick being checked */
@@ -544,6 +544,11 @@ function BrowserKey(props: { intent?: Intent; onRead(r: { firstAdmin: KeyRef; ow
   const [wrong, setWrong] = useState<string | null>(null)
   const session = useRef<MemberSession | null>(null)
   const act = useAction()
+  /** A new stage leaves the error of the one before behind: a failed make isn't the form's (#119). */
+  function setStage(s: WordsStage) {
+    act.setError(null)
+    setStageOnly(s)
+  }
   /** the 12 words being made, from the first render on with a choice from the welcome: the choice
    * of making or moving them stays hidden meanwhile, so a tap on it can't be overtaken by the words */
   const [making, setMaking] = useState(!!props.intent)

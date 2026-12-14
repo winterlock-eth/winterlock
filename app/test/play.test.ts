@@ -124,6 +124,11 @@ describe('play states', () => {
     }
   })
 
+  it('words-move: the form for words you have, with no setup under way', async () => {
+    expect(STATES.find((s) => s.id === 'words-move')!.route).toBe('/setup/words')
+    expect(await setting((await seeded('words-move')).db, 'adminSetup')).toBeUndefined()
+  })
+
   it('sign: the team Safe’s transfer has one of its two signatures, not this browser’s', async () => {
     const { env, dev } = await seeded('sign')
     expect(STATES.find((s) => s.id === 'sign')!.route).toBe(`/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`)

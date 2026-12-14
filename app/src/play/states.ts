@@ -246,6 +246,7 @@ export const STATES: State[] = [
   { id: 'password', label: 'Setup, step 1: choose a password', route: '/setup/start/create' },
   { id: 'words', label: 'The 12 words, to write down', route: '/setup/key', seed: newWords },
   { id: 'words-check', label: 'The backup check: each word from four', route: '/setup/key', seed: newWords, then: () => click('[data-testid="admin-words-written"]') },
+  { id: 'words-move', label: 'Move your 12 words here: the form for words you have', route: '/setup/words', seed: password },
   { id: 'more-options', label: 'More options: a phone, the board, both keys on the phone (testnet), this browser', route: '/setup', seed: password },
   { id: 'read-key', label: 'Setup with the phone: read its setup code', route: '/setup/key', seed: withPhone },
   { id: 'companion-key', label: 'Companion only: read the offline phone’s setup code', route: '/setup/key', seed: companionSetup },
