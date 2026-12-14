@@ -327,7 +327,17 @@
 /* ---- Contexts. A stratum sets the inks, rules, field edge and focus ring that sit on it;
    components use only these names, so they work on every stratum. A field's edge shows at least
    3:1 against its stratum. Snow is the default. The slab is an object with its own snow-coloured
-   label, so it keeps the snow context wherever it is placed. ---- */
+   label, so it keeps the snow context wherever it is placed.
+   --bar-amber, --bar-violet and --bar-danger (14 Dec, winterlock#158): a state's colour as a bar
+   on the stratum, a note's (components.css, 1), a mark at least 3:1 against it. The state's own
+   colour where it reaches that; where it doesn't, the nearest of the state's inks that does. WCAG
+   contrast, the state's own colour first where it falls short:
+             snow                 dusk                 sky                  conifer              night
+     amber   1.86 -> text 5.52    1.20 -> text 3.56    3.52                 5.83                 8.27
+     violet  4.64                 2.99 -> text 3.94    1.41 -> dark 5.14    2.34 -> dark 8.50    3.31
+     danger  5.92                 3.82                 1.11 -> dark 4.89    1.83 -> dark 8.10    2.60 -> night 3.52
+   ("text": --state-amber-text or --state-violet-text; "dark": --state-violet-text-dark or
+   --state-danger-text-dark; "night": --state-danger-night.) ---- */
 
 :root,
 .stratum--snow,
@@ -342,6 +352,9 @@
   --text-violet: var(--state-violet-text);
   --text-danger: var(--state-danger);
   --focus-ring: var(--state-violet);
+  --bar-amber: var(--state-amber-text);
+  --bar-violet: var(--state-violet);
+  --bar-danger: var(--state-danger);
 }
 
 .stratum--dusk {
@@ -355,6 +368,9 @@
   --text-violet: var(--state-violet-text-dusk);
   --text-danger: var(--state-danger-text-dusk);
   --focus-ring: var(--state-violet-text-dusk);
+  --bar-amber: var(--state-amber-text);
+  --bar-violet: var(--state-violet-text);
+  --bar-danger: var(--state-danger);
 }
 
 .stratum--sky {
@@ -368,6 +384,9 @@
   --text-violet: var(--state-violet-text-dark);
   --text-danger: var(--state-danger-text-dark);
   --focus-ring: var(--state-violet-text-dark);
+  --bar-amber: var(--state-amber);
+  --bar-violet: var(--state-violet-text-dark);
+  --bar-danger: var(--state-danger-text-dark);
 }
 
 .stratum--conifer {
@@ -381,6 +400,9 @@
   --text-violet: var(--state-violet-text-dark);
   --text-danger: var(--state-danger-text-dark);
   --focus-ring: var(--state-violet-text-dark);
+  --bar-amber: var(--state-amber);
+  --bar-violet: var(--state-violet-text-dark);
+  --bar-danger: var(--state-danger-text-dark);
 }
 
 /* Night (13 Dec): the extension's one ground, every screen, with grain at --grain-opacity-dark
@@ -503,4 +525,7 @@
   --text-violet: var(--state-violet-text-dark);
   --text-danger: var(--state-danger-text-dark);
   --focus-ring: var(--state-violet-text-dark);
+  --bar-amber: var(--state-amber);
+  --bar-violet: var(--state-violet);
+  --bar-danger: var(--state-danger-night);
 }

@@ -66,4 +66,12 @@
   <symbol id="nav-external" viewBox="0 0 24 24">
     <path d="M10 5H5v14h14v-5M13 5h6v6M19 5l-9 9" fill="none" stroke="currentColor" stroke-width="2"/>
   </symbol>
+
+  <!-- On (site and extension): after the words of a link on its own line (.more-link, components.css, 24), which CSS
+       draws from this outline, so the links need no markup of their own: change the two together. An arrow pointing
+       on, its head about as tall as the body face's x-height. None of the three faces has U+2192, so it stands
+       where "→" would. -->
+  <symbol id="nav-arrow" viewBox="0 0 24 24">
+    <path d="M5 12h13M13 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/>
+  </symbol>
 </svg>

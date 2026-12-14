@@ -187,7 +187,14 @@
 }
 
 /* Notes and callouts: a ruled bar at the start, no box. --protected for what hash-based signers
-   make true; --pending for waiting or cautions; --danger for failures and security warnings. */
+   make true; --pending for waiting or cautions; --danger for failures and security warnings. The
+   bar is a mark, at least 3:1 on its stratum: the stratum's --bar-amber, --bar-violet or
+   --bar-danger (tokens.css, Contexts; 14 Dec, winterlock#158), the state's own colour where it
+   reaches that, else the nearest of its inks that does: amber on snow and dusk is
+   --state-amber-text, violet on dusk --state-violet-text and on sky and conifer
+   --state-violet-text-dark, danger on sky and conifer --state-danger-text-dark and on night
+   --state-danger-night (13 Dec). A note on a stratum inside another takes the inner one's, but
+   for a danger note inside night, which keeps night's red (the rule below). */
 .note {
   display: flex;
   flex-direction: column;
@@ -198,15 +205,15 @@
 }
 
 .note--protected {
-  border-inline-start-color: var(--state-amber);
+  border-inline-start-color: var(--bar-amber);
 }
 
 .note--pending {
-  border-inline-start-color: var(--state-violet);
+  border-inline-start-color: var(--bar-violet);
 }
 
 .note--danger {
-  border-inline-start-color: var(--state-danger);
+  border-inline-start-color: var(--bar-danger);
 }
 
 /* On night (13 Dec) the danger bar is the night's red: --state-danger is 2.6:1 there. */
@@ -236,7 +243,8 @@
    <span class="term"><button type="button" class="term__label" aria-describedby="term-ID">Label</button><span class="term__tip" role="tooltip" id="term-ID">Text</span></span>
    A tip with links: no role="tooltip" (a tooltip holds text only), and the links on one line at
    its end, in .term__links. The tip stays open while focus is inside it, so Tab goes from the
-   label to its links; hidden, its links can't be reached. Keep it no longer than a text tip.
+   label to its links; hidden, its links can't be reached. Escape on a link closes the tip and
+   puts focus back on the label (kit.js). Keep it no longer than a text tip.
    <span class="term__tip" id="term-ID">Text <span class="term__links"><a href="…">One</a> · <a href="…">Two</a></span></span>
    In a table the label is a header's words or a cell's answer: a word, a figure (.table-figure)
    or a state chip, whose classes the button takes, so the dotted underline runs under its word:
@@ -4063,6 +4071,18 @@ select.input:focus {
    44 px target, in the label size, semibold. An arrow after its words is aria-hidden; the gap
    stands for the space a flex item drops.
    <a class="more-link" href="…">…<span aria-hidden="true"> →</span></a>
+   The arrow (14 Dec, winterlock#189): none of the three faces has "→" (U+2192), so a browser drew
+   it from another font, its weight, size and height different on each system. CSS draws it in its
+   place from icons.svg's nav-arrow (a stroke of 2 on the 24 px grid, square-cut ends, a mitred
+   tip), as the disclosure's chevron is drawn (18): the span's "→" stays in the markup, for a page
+   without the stylesheet, and isn't drawn. Its box is --space-3 by --space-4, the arrow centred
+   across it, 9.6 px long, its head 7.6 px tall, near the body face's x-height at the label size
+   (6.9 px); the stroke 1.33 px, near the face's semibold minus (1.49 px). It sits 1.2 px under
+   the box's middle, so its shaft is on the minus, where a face's own arrow stands: in a line of
+   --leading-label the minus is 0.09 em under the line's middle. It takes the link's colour, so it
+   meets the text's contrast: --ink on snow 13.5:1, on dusk 8.7:1; --ink-on-dark on sky 6.5:1, on
+   conifer 10.8:1, on night 15.4:1; on hover --heading-color, 6.5:1 on snow, 5.5:1 on dusk. In
+   forced colours it keeps the link's colour. A link with no arrow has no span.
    ============================================================================================= */
 
 .more-link {
@@ -4073,6 +4093,16 @@ select.input:focus {
   font-size: var(--text-label);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-label);
+}
+
+.more-link > span[aria-hidden="true"]:last-child {
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-4);
+  font-size: 0;
+  background: currentColor;
+  clip-path: polygon(9.96% 53.36%, 68.77% 53.36%, 50.48% 39.64%, 58.33% 33.75%, 90.04% 57.53%, 58.33% 81.3%, 50.48% 75.41%, 68.77% 61.69%, 9.96% 61.69%);
+  forced-color-adjust: none;
 }
 
 /* =============================================================================================
@@ -6116,6 +6146,19 @@ select.input:focus {
    has. Anything else the line says (a token's contract under its amount) is a line of its own
    too. A call, an approval, a batch or an amount of a token it can't name keeps
    .tx-summary__amount.
+   Dust and long amounts (14 Dec, issue #202 of the public repository): the figure, on Send's
+   review, a transaction's screen and a site's request, takes the posters' rule, as Home's
+   balance and a token's page (30): six significant digits (the whole part keeps every digit), at
+   most six decimals, rounded up, and a nonzero amount below 0.00001 "< 0.00001", a no-break space
+   after the "<". 1 wei and 0.000000123 ETH read "< 0.00001 ETH", 0.123456789 ETH "0.123457 ETH",
+   1,234.567891 USDC "1,234.57 USDC", each on one line at 320 and 360 px; a typed amount too, which
+   Send's review showed whole. Where the figure isn't the exact amount, a screen reader reads the
+   exact one in its place (.sr-only), and the review's Details list it, under the nonce: "Exact
+   amount", every digit in DM Mono (<code>), its unit after it, so it is one tap away. Home's token
+   rows (30) keep a line's floor in the poster's form, rounded down, at most six decimals: dust
+   reads "< 0.000001 ETH", the exact amount in the row's title and for a screen reader; Activity's
+   amounts take the same rule (39). Lines in sentences, a fee among them, keep "less than
+   0.000001", so a fee on a cheap network keeps its figure.
    Contrast on dusk (#E8B6C2), the band's own inks: the figure --ink-headline-dusk, 5.5:1; its
    unit --ink-muted-dusk, 6.2:1; "Send" and "to" --ink, 8.7:1. The band on night, 9.9:1, is
    decoration.
@@ -6882,7 +6925,13 @@ select.input:focus {
        (.activity-row__amount): received in the text colour after a plus; sent muted after a
        minus, U+2212 (.activity-row__amount--out). The sign is hidden from a screen reader
        (aria-hidden), which hears "received" or "sent" before the amount instead (.sr-only), except
-       on a row whose title says it already ("Received", "Sent") (14 Dec). In a transaction of the account's own, what else
+       on a row whose title says it already ("Received", "Sent") (14 Dec). The figure takes the
+       token rows' rule (30; 14 Dec, issue #202 of the public repository): at most six decimals,
+       what came in rounded down and what left rounded up, and below 0.000001 "< 0.000001" after
+       the sign, each followed by a no-break space: "+ < 0.000001 ETH", "− < 0.000001 ETH". The
+       sign keeps the amount's start, apart from the "<" ("< −0.000001" would say more than that
+       left); there a screen reader hears "received" or "sent" and the exact amount, which is in
+       the title too. In a transaction of the account's own, what else
        moved in and out of it there follows, one amount under another (14 Dec, #138): the tokens
        a swap got back, as Safe's Transaction Service lists the transaction's transfers, each
        token once, its net, the payments out first, each as above; so a swap reads "Contract
