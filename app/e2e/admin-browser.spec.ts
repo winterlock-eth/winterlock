@@ -13,8 +13,9 @@
 // relayer's build.
 
 import { type Page, expect, test } from './fixtures'
-import { type Address, getAddress, parseEther } from 'viem'
-import { PASSWORD, deviceRecord, haveWords, newWords, pairHere, settingOf, stopUnlocking, tid, useRelayer } from './admin'
+import { type Address, encodeFunctionData, erc20Abi, getAddress, parseEther } from 'viem'
+import { PASSWORD, deviceRecord, enterBackup, haveWords, newWords, pairHere, settingOf, stopUnlocking, tid, useRelayer } from './admin'
+import { soloSafe } from '../src/lib/solo'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, shot, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -115,6 +116,41 @@ test.describe('AdminOwner: the admin key in this browser', () => {
     expect(dev2.wordsMovedIn).toBe(true)
     await expect(tid(p2, 'admin-moved-in')).toBeVisible()
     await ctx2.close()
+  })
+
+  test('a legacy wallet funded only with WETH can be recovered before deployment', async ({ page, baseURL }) => {
+    await useLocalRpc(page, baseURL!, chain.url)
+    const owner = getAddress('0xbbffcbbc0164edec8cc55717bf13bff83b5438a5')
+    const weth = getAddress('0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14')
+    const amount = parseEther('0.02')
+    await chain.send(weth, '0xd0e30db0', amount)
+    await chain.send(weth, encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: [soloSafe(owner), amount] }))
+    await enterBackup(page, baseURL!, [...Array(11).fill('abandon'), 'about'])
+    await expect(tid(page, 'recovery-choices')).toContainText('0.02 WETH', { timeout: 60_000 })
+    await tid(page, 'review-wallet').click()
+    await expect(tid(page, 'owner-address')).toHaveAttribute('data-value', owner)
+    await expect(tid(page, 'key-next')).toHaveText('Confirm signer')
+  })
+
+  test('two funded wallets require a full address from the user’s records', async ({ page, baseURL }) => {
+    await useLocalRpc(page, baseURL!, chain.url)
+    const legacy = getAddress('0xbbffcbbc0164edec8cc55717bf13bff83b5438a5')
+    const evm = getAddress('0x08a3608fc925f5ade09b9d81acb56037418cd495')
+    await chain.setBalance(soloSafe(legacy), parseEther('0.04'))
+    await chain.setBalance(soloSafe(evm), 1n)
+    await enterBackup(page, baseURL!, [...Array(11).fill('abandon'), 'about'])
+    const choices = tid(page, 'recovery-choices')
+    await expect(choices).toContainText('0.04 ETH', { timeout: 60_000 })
+    await expect(choices).toContainText('0.000000000000000001 ETH')
+    await expect(tid(page, 'review-wallet')).toHaveCount(0)
+    await tid(page, 'verify-recovery-address').fill('0x' + '11'.repeat(20))
+    await tid(page, 'verify-wallet').click()
+    await expect(choices).toContainText('Neither version')
+    await expect(tid(page, 'key-next')).toHaveCount(0)
+    await tid(page, 'verify-recovery-address').fill(soloSafe(legacy))
+    await tid(page, 'verify-wallet').click()
+    await expect(tid(page, 'owner-address')).toHaveAttribute('data-value', legacy)
+    await expect(tid(page, 'key-next')).toHaveText('Confirm signer')
   })
 
   test('a legacy paper backup keeps the original signer and pairs a new EVM device', async ({ page, baseURL }) => {

@@ -3,12 +3,14 @@ import { IDBFactory } from 'fake-indexeddb'
 import { getAddress, toHex } from 'viem'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { memberOps } from '../src/core/ops'
+import * as chains from '../src/lib/chain'
+import * as adminChain from '../src/lib/admin-chain'
 import { readAdminKey } from '../src/lib/admin'
 import { derivation, DIRECT, EVM, type Derivation } from '../src/lib/derivation'
 import { ADMIN_KEYS, type AdminDeviceRecord, get, getAdminDevice, openDb, putSetting, setting, treesFor, usesOf, writeStrict } from '../src/lib/db'
 import { buildBrowserTree, enrollment } from '../src/lib/admin-join'
 import { type Core, recordThenSign } from '../src/lib/keylog'
-import { browserCandidates, recoverBrowser, type Identity } from '../src/lib/recover-browser'
+import { browserCandidates, inspectWallets, recoverBrowser, singleHit, type Identity, type WalletCheck } from '../src/lib/recover-browser'
 import { encodeForCore, safeTx } from '../src/lib/safe'
 import { soloSafe } from '../src/lib/solo'
 import { createVault, lock, unlock } from '../src/lib/vault'
@@ -33,28 +35,79 @@ beforeAll(async () => {
 
 describe('ERC-8499 browser recovery', () => {
   it('resolves both versions locally from a recorded signer or personal wallet', async () => {
-    const discover = vi.fn(async () => false)
     for (const [path, vector] of [[DIRECT, fixture.direct], [EVM, fixture.subroot]] as const) {
       const expected = getAddress(vector.winterlock.owner)
-      const found = await recoverBrowser(candidates, expected, '', discover)
+      const found = recoverBrowser(candidates, expected, '')
       expect(found.derivation).toBe(path)
       expect(found.key.toLowerCase()).toBe(vector.winterlock.key)
-      expect(await recoverBrowser(candidates, undefined, soloSafe(expected), discover)).toBe(found)
+      expect(recoverBrowser(candidates, undefined, soloSafe(expected))).toBe(found)
       const session = member()
       await session.call('fromAdminSeed', { seed: new Uint8Array(16), derivation: path })
       expect(getAddress((await readAdminKey(await session.call<Uint8Array>('adminInfo'))).owner)).toBe(expected)
       await session.call('forget')
     }
-    expect(discover).not.toHaveBeenCalled()
+  })
+
+  it('keeps both addresses available but never recommends a wallet after an incomplete search', async () => {
+    const { db } = await freshDb()
+    const first = soloSafe(candidates[0].owner)
+    const client = {
+      getBlockNumber: async () => 42n,
+      getCode: async () => undefined,
+      getBalance: vi.fn(async ({ address }: { address: string }) => {
+        if (address === first) return 1n
+        throw new Error('RPC unavailable')
+      }),
+      readContract: vi.fn(async () => 0n),
+    }
+    const ctx = vi.spyOn(chains, 'ctxFor').mockResolvedValue({ client } as unknown as chains.Ctx)
+    try {
+      const checks = await inspectWallets({ db, core: directCore() }, candidates)
+      expect(checks.map(c => c.key)).toEqual(candidates)
+      expect(checks[0].balances[0].amount).toBe(1n)
+      expect(checks[1].incomplete).toBe(true)
+      expect(singleHit(checks)).toBeUndefined()
+      expect(client.getBalance).toHaveBeenCalledWith({ address: first, blockNumber: 42n })
+      expect(client.readContract).toHaveBeenCalledWith(expect.objectContaining({ args: [first], blockNumber: 42n }))
+    } finally {
+      ctx.mockRestore()
+      db.close()
+    }
+  })
+
+  it('rejects unexpected code and an admin key that has moved', async () => {
+    const { db } = await freshDb()
+    const core = directCore()
+    const proxy = chains.adminOwnerProxy(await chains.ownerCodeOf(core))
+    let code = '0x1234'
+    const client = { getBlockNumber: async () => 42n, getCode: async () => code }
+    const ctx = vi.spyOn(chains, 'ctxFor').mockResolvedValue({ client } as unknown as chains.Ctx)
+    const read = vi.spyOn(adminChain, 'readOwner').mockResolvedValue({ exists: true, counter: 1, slots: [], admin: candidates[1] })
+    try {
+      await expect(inspectWallets({ db, core }, [candidates[0]])).rejects.toThrow(/Unexpected signer/)
+      expect(read).not.toHaveBeenCalled()
+      code = proxy
+      await expect(inspectWallets({ db, core }, [candidates[0]])).rejects.toThrow(/admin key has changed/)
+    } finally {
+      ctx.mockRestore()
+      read.mockRestore()
+      db.close()
+    }
   })
 
   it('requires exactly one matching identity and never silently falls back', async () => {
-    const search = (predicate: (k: Identity) => Promise<boolean>) => recoverBrowser(candidates, undefined, '', predicate)
-    expect((await search(async k => k.derivation === DIRECT)).derivation).toBe(DIRECT)
-    await expect(search(async () => false)).rejects.toThrow(/No matching/)
-    await expect(search(async () => true)).rejects.toThrow(/Both versions/)
-    await expect(search(async () => { throw new Error('RPC unavailable') })).rejects.toThrow(/RPC unavailable/)
-    await expect(recoverBrowser(candidates, toHex(new Uint8Array(20)), candidates[0].owner, async () => true)).rejects.toThrow(/Neither/)
+    const empty: WalletCheck[] = candidates.map(key => ({ key, deployed: false, incomplete: false, balances: [] }))
+    const active = { ...empty[0], deployed: true }
+    const funded = { ...empty[1], balances: [{ chain: 'Sepolia', symbol: 'ETH', decimals: 18, amount: 1n }] }
+    expect(singleHit(empty)).toBeUndefined()
+    expect(singleHit([active, empty[1]])).toBe(active)
+    expect(singleHit([empty[0], funded])).toBe(funded)
+    expect(singleHit([active, funded])).toBeUndefined()
+    expect(singleHit([{ ...empty[0], incomplete: true }, funded])).toBeUndefined()
+    expect(singleHit([{ ...empty[0], balances: funded.balances }, funded])).toBeUndefined()
+    expect(() => recoverBrowser(candidates, toHex(new Uint8Array(20)), candidates[0].owner)).toThrow(/Neither/)
+    expect(() => recoverBrowser(candidates, undefined, '')).toThrow(/full Winterlock/)
+    expect(() => recoverBrowser([...candidates, candidates[0]], undefined, candidates[0].owner)).toThrow(/Both versions/)
     expect(derivation(undefined)).toBe(DIRECT)
     for (const path of [null, '', 'slip44:60', 'future']) expect(() => derivation(path)).toThrow(/Unknown/)
     const session = member()

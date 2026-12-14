@@ -103,6 +103,17 @@ test('a panel closed after "Keys deleted": the owner still compared, from storag
     await t(tab, 'admin-phrase-submit').click()
     await expect(tab.getByText('Neither version of these words')).toBeVisible({ timeout: 60_000 })
     await expect(t(tab, 'key-next')).toHaveCount(0)
+    // A fresh start must explicitly end this reset before new words appear.
+    await tab.goto(app)
+    await t(tab, 'welcome-create').click()
+    await expect(t(tab, 'different-wallet')).toBeVisible()
+    await expect(t(tab, 'admin-words')).toHaveCount(0)
+    await t(tab, 'different-wallet').locator('summary').click()
+    await t(tab, 'leave-recovery').click()
+    await expect(t(tab, 'welcome')).toBeVisible()
+    expect(await tab.evaluate(async () => await (globalThis as any).chrome.storage.session.get(['winterlock-again:winterlock']))).toEqual({})
+    await t(tab, 'welcome-create').click()
+    await expect(t(tab, 'admin-words')).toBeVisible({ timeout: 30_000 })
     expect(errors).toEqual([])
   } finally {
     await ctx.close()

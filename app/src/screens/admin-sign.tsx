@@ -393,7 +393,7 @@ export function SignOperation(props: SignOperationProps) {
         </p>
         <p>Hand it in only if you meant it. Then this browser’s own operation gets the next number.</p>
         {scanned.newWords && (
-          <p data-testid="phone-other-words">After this step only the 12 words your phone showed when it signed this move sign for your admin key. Hand it in only if you have them written down.</p>
+          <p data-testid="phone-other-words">After this step you’ll need the 12 words and key version your phone used for this move. Hand it in only if you have them written down.</p>
         )}
         {!keep.busy && (
           <p class="t-muted t-small">
@@ -452,7 +452,7 @@ export function SignOperation(props: SignOperationProps) {
     <>
       {props.relearn === 'first' && !relearned && (
         <Panel testid="relearn-first">
-          <p>Was Winterlock Signer’s data cleared, or the app set up again from the same 12 words? Then it serves the signer its words make, and refuses this request until it has relearned your Winterlock signer.</p>
+          <p>Was Winterlock Signer’s data cleared, or the app set up again from the same 12 words? After a reset it uses the address derived from its words and key version. It must relearn your Winterlock signer before it can sign this request.</p>
           {toRelearn}
         </Panel>
       )}

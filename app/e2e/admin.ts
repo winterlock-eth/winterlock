@@ -243,7 +243,7 @@ export async function pickWord(p: Page, i: number, words: string[], wrong = fals
 }
 
 /** Setup with the admin key in this browser, from 12 words the member has: the owner. */
-export async function haveWords(p: Page, baseURL: string, words: string[], expected?: Address): Promise<Address> {
+export async function enterBackup(p: Page, baseURL: string, words: string[], expected?: Address) {
   await unlockWhenAsked(p)
   await p.goto(`${baseURL}/#/`)
   await tid(p, 'go-setup').click()
@@ -253,6 +253,17 @@ export async function haveWords(p: Page, baseURL: string, words: string[], expec
   await tid(p, 'admin-phrase-input').fill(words.join(' '))
   await tid(p, 'admin-words-nowhere-else').check()
   await tid(p, 'admin-phrase-submit').click()
+}
+
+export async function haveWords(p: Page, baseURL: string, words: string[], expected?: Address): Promise<Address> {
+  await enterBackup(p, baseURL, words, expected)
+  if (!expected) {
+    await expect(tid(p, 'recovery-candidate')).toHaveCount(2, { timeout: 60_000 })
+    await expect(tid(p, 'candidate-wallet')).toHaveCount(2)
+    await expect(tid(p, 'candidate-signer')).toHaveCount(2)
+    await expect(tid(p, 'key-next')).toHaveCount(0)
+    await tid(p, 'review-wallet').click()
+  }
   await expect(tid(p, 'owner-read')).toBeVisible({ timeout: 60_000 })
   return getAddress((await tid(p, 'owner-address').getAttribute('data-value'))!)
 }
