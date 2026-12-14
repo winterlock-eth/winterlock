@@ -13,6 +13,7 @@ import { putSetting } from '../src/lib/db'
 import { ENS_RESOLVER, forgetNames } from '../src/lib/ens'
 import { ownerChangeData } from '../src/lib/owner-calls'
 import { batchTx, cancelTx, safeTx } from '../src/lib/safe'
+import { PRICED } from '../src/lib/prices'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
 import { type CallHandler, ChainStandIn, json, revert, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
@@ -267,6 +268,27 @@ describe('activity', () => {
     // read again: the tokens that answered aren't asked again; the one that didn't is
     await readActivity(db, CHAIN, SAFE)
     expect(tokenReads().sort()).toEqual([FROST, FROST, NOT, NOT, NOT, NOT, ODD, ODD].sort())
+  })
+
+  it('names Arbitrum One’s USDT “USDT” where the service says “USD₮0”, as Home does; another token with that symbol stays “tokens” (#154)', async () => {
+    const ARB = 42161
+    const { db } = await freshDb()
+    const s = new QueueStandIn({ kind: 'service', base: chainById(ARB).service! })
+    stubNetwork(s)
+    const USDT = PRICED[ARB].find((t) => t.symbol === 'USDT')!.token!
+    const ODD = addr('another token that calls itself USD₮0')
+    s.token(USDT, 'USD₮0', 6)
+    s.token(ODD, 'USD₮0', 6)
+    s.receive(SAFE, { from: CAROL, value: 25_000000n, token: USDT, hash: label('usdt in'), at: at(1) })
+    s.receive(SAFE, { from: BOB, value: 3n, token: ODD, hash: label('odd in'), at: at(2) })
+    executed(s, 0, { to: USDT, data: transfer(BOB, 5_000000n) }, at(3))
+    const p = await readActivity(db, ARB, SAFE)
+    if (p.status !== 'ok') throw new Error(p.status)
+    expect(p.entries.map(shape)).toEqual([
+      ['sent', null, BOB, '5000000 USDT', true],
+      ['received', null, BOB, '3 tokens', true],
+      ['received', null, CAROL, '25000000 USDT', true],
+    ])
   })
 
   it('names the other party from the member’s own records first: their accounts, their address book, then its ENS name', () => {

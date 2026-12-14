@@ -11,9 +11,9 @@ import { type Core, Refused } from './keylog'
 import { type Away, type FieldsHash, isQueueCancel, pending, queuesFor, transaction } from './queues'
 import { cancelToConfirm, nextFree } from './queue-trust'
 import { type SignatureView, signatureView } from './queue-view'
-import { type Decoded, ERC20_ABI, MULTISEND, type SafeTx, cancelTx, decode, encodeForCore, fromService, parseSignature, stripMetadata } from './safe'
+import { type Decoded, MULTISEND, type SafeTx, cancelTx, decode, encodeForCore, fromService, parseSignature, stripMetadata } from './safe'
 import { SAFE_SERVICE, Service, type ServiceTx, type Source } from './service'
-import { tokenSupply } from './balance-changes'
+import { tokenLabel, tokenSupply } from './balance-changes'
 import type { Profile } from './profiles'
 
 export interface Env {
@@ -286,13 +286,12 @@ export function isOwnerOf(owners: readonly string[], owner: string): boolean {
   return owners.some((o) => o.toLowerCase() === owner.toLowerCase())
 }
 
-/** A token's symbol and decimals, for showing amounts; its totalSupply() where it answers one, for
- * an allowance unlimited in practice (#89, lib/approvals.ts unlimitedBy). */
+/** A token's symbol and decimals, for showing amounts: the symbol as every screen shows it
+ * (balance-changes.ts, tokenLabel), else "tokens"; its totalSupply() where it answers one, for an
+ * allowance unlimited in practice (#89, lib/approvals.ts unlimitedBy). Throws where the token
+ * doesn't answer decimals(). */
 export async function tokenInfo(ctx: Ctx, token: Address): Promise<{ symbol: string; decimals: number; supply?: bigint }> {
-  const [symbol, decimals, supply] = await Promise.all([
-    ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }).catch(() => 'tokens'),
-    ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }),
-    tokenSupply(ctx, token),
-  ])
-  return { symbol, decimals: Number(decimals), ...(supply !== undefined ? { supply } : {}) }
+  const [label, supply] = await Promise.all([tokenLabel(ctx, token), tokenSupply(ctx, token)])
+  if (label.decimals === undefined) throw new Error('The token’s contract didn’t answer its decimals.')
+  return { symbol: label.symbol ?? 'tokens', decimals: label.decimals, ...(supply !== undefined ? { supply } : {}) }
 }

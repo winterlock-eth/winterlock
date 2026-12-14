@@ -18,7 +18,6 @@
 //   prices:history   the last DAYS days' prices, for HISTORY_HOURS (a new day asks again)
 
 import { type Address, formatUnits } from 'viem'
-import { WETH } from './balance-changes'
 import { putSetting, setting } from './db'
 import { PRICE_SERVICE_ID, needService, serviceOn } from './services'
 
@@ -46,6 +45,17 @@ export interface PricedToken {
   symbol: string
   decimals: number
   coin: Coin
+}
+
+/** Each chain's WETH: WETH9 and equivalents, which can deposit and withdraw without a Transfer
+ * event (lib/balance-changes.ts reads both). Priced on a mainnet; on a test network listed at 0. */
+export const WETH: Record<number, Address> = {
+  1: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+  10: '0x4200000000000000000000000000000000000006',
+  11155111: '0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',
+  42161: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
+  421614: '0x980B62Da83eFf3D4576C647993b0c1D7faf17c73',
+  11155420: '0x4200000000000000000000000000000000000006',
 }
 
 const ETH: PricedToken = { token: null, symbol: 'ETH', decimals: 18, coin: 'coingecko:ethereum' }
@@ -76,6 +86,16 @@ const same = (a: Address | null, b: Address | null) => (a === null || b === null
 /** The coin that prices `token` on `chain` (null: the chain's ETH), or null if none does. */
 export function coinOf(chain: number, token: Address | null): Coin | null {
   return pricedTokens(chain).find((p) => same(p.token, token))?.coin ?? null
+}
+
+/** A token's symbol as every screen shows it, from `own`, the symbol it gives (its contract's
+ * answer, or a service's record of it): that, if it is plain text (printable ASCII, 1 to 16
+ * characters), against symbols made to look like another's; else, for a token `chain` prices,
+ * whose address is pinned in PRICED, PRICED's symbol (Arbitrum One's USDT answers "USD₮0", #154);
+ * else none. */
+export function symbolOf(chain: number, token: Address, own: unknown): string | undefined {
+  if (typeof own === 'string' && /^[\x20-\x7e]{1,16}$/.test(own)) return own
+  return pricedTokens(chain).find((p) => same(p.token, token))?.symbol
 }
 
 /** The tokens a wallet that holds nothing lists at 0, besides its ETH: where there are prices, the

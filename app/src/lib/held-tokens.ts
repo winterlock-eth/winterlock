@@ -66,7 +66,7 @@ export async function heldTokens(ctx: Ctx, safe: Address, tokens: Address[], ski
       const balance = balances[i]
       if (!(balance > 0n)) return null
       const info = await tokenLabel(ctx, token)
-      // the token's own symbol, if it is plain text (tokenLabel); no decimals: not an ERC-20 token
+      // the token's symbol as every screen shows it (tokenLabel); no decimals: not an ERC-20 token
       return info.decimals !== undefined ? { token, symbol: info.symbol ?? 'tokens', decimals: info.decimals, balance } : null
     }),
   )

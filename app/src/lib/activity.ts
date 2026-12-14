@@ -24,6 +24,7 @@ import { type ChainConfig, chainById } from './chains'
 import type { Hex } from './db'
 import { ensName } from './ens'
 import type { OwnerChange } from './owner-calls'
+import { symbolOf } from './prices'
 import { type Decoded, decode, fromService } from './safe'
 import { Service, ServiceError } from './service'
 import { SAFE_SERVICE_ID, serviceOn } from './services'
@@ -37,7 +38,7 @@ export interface ActivityAmount {
   /** in the smallest unit (ETH: wei) */
   value: bigint
   decimals: number
-  /** "ETH", or the token's own symbol as the service gives it, if it is plain text */
+  /** "ETH", or the token's symbol as the service gives it, as every screen shows it (prices.ts, symbolOf) */
   symbol: string
   /** the token's contract; null for ETH */
   token: Address | null
@@ -110,7 +111,7 @@ export async function readActivity(db: IDBDatabase, chainId: number, safe: Addre
   const parse = (chain: Map<string, Details | null>) =>
     (page.results as unknown[]).flatMap((r) =>
       entriesOf(r, safe, c, (token, info) => {
-        const d = detailsOf(info) ?? chain.get(token.toLowerCase())
+        const d = detailsOf(chainId, token, info) ?? chain.get(token.toLowerCase())
         if (d === undefined) missing.push(token)
         return d ?? null
       }),
@@ -154,14 +155,14 @@ type Details = Pick<ActivityAmount, 'decimals' | 'symbol'>
 type Known = (token: Address, info: unknown) => Details | null
 
 /** A token's details as the screens take them: a whole number of decimals, else none; the symbol
- * if it is plain text, else "tokens", as the home says it. */
-function details(decimals: unknown, symbol: unknown): Details | null {
+ * as every screen shows it (prices.ts, symbolOf), else "tokens", as the home says it. */
+function details(chain: number, token: Address, decimals: unknown, symbol: unknown): Details | null {
   if (typeof decimals !== 'number' || !Number.isInteger(decimals) || decimals < 0 || decimals > 77) return null
-  return { decimals, symbol: typeof symbol === 'string' && /^[\x20-\x7e]{1,16}$/.test(symbol) ? symbol : 'tokens' }
+  return { decimals, symbol: symbolOf(chain, token, symbol) ?? 'tokens' }
 }
 
 /** A token's details from the service's record of it (its tokenInfo). */
-const detailsOf = (info: any): Details | null => details(info?.decimals, info?.symbol)
+const detailsOf = (chain: number, token: Address, info: any): Details | null => details(chain, token, info?.decimals, info?.symbol)
 
 const asked = new Map<string, Promise<Details | null>>()
 
@@ -173,7 +174,7 @@ function tokenDetails(ctx: Ctx, token: Address): Promise<Details | null> {
   if (!p) {
     p = tokenLabel(ctx, token).then(
       (t) => {
-        const d = details(t.decimals, t.symbol)
+        const d = details(ctx.chain.id, token, t.decimals, t.symbol)
         if (!d) asked.delete(key)
         return d
       },

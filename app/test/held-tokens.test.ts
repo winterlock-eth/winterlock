@@ -1,6 +1,7 @@
 // The tokens a Safe is known to hold (lib/held-tokens.ts, #76 point 3, #83): the ones seen here,
 // kept per Safe, the last seen first, those the app ships with, its registry's and those the chain
-// prices (#143), and read from the chain, only those it holds some of.
+// prices (#143), and read from the chain, only those it holds some of; each token under one symbol
+// on every screen (#154).
 
 import { IDBFactory } from 'fake-indexeddb'
 import { type Address, type PublicClient, createPublicClient, custom, decodeFunctionData, encodeFunctionResult, getAddress, toHex } from 'viem'
@@ -10,7 +11,9 @@ import { chainById } from '../src/lib/chains'
 import { openDb } from '../src/lib/db'
 import { REGISTRY_TOKENS_MAX, SEEN_MAX, heldTokens, knownHoldings, knownTokens, knownTokensIn, mergeSeen, noteTokens } from '../src/lib/held-tokens'
 import type { Registry } from '../src/lib/erc7730'
-import { PRICED } from '../src/lib/prices'
+import { PRICED, symbolOf } from '../src/lib/prices'
+import { tokenLabel } from '../src/lib/balance-changes'
+import { tokenInfo } from '../src/lib/flows'
 import { ERC20_ABI } from '../src/lib/safe'
 
 const SAFE = getAddress('0x68521c87Cb9B4F5F59316568a0A8b6B14fF46c0B')
@@ -158,5 +161,47 @@ describe('what Home and Send list on a mainnet (#143)', () => {
     const { ctx, asked } = chainOf(11155111, {})
     expect(await knownHoldings(db, ctx, SAFE)).toEqual([])
     expect(new Set(asked.map((x) => x.to))).toEqual(new Set(await knownTokens(11155111).then((t) => t.map((x) => x.toLowerCase()))))
+  })
+})
+
+describe('one symbol for a token on every screen (#154)', () => {
+  /** Arbitrum One's priced tokens (lib/prices.ts), by symbol. */
+  const ON_42161 = Object.fromEntries(PRICED[42161].flatMap((t) => (t.token ? [[t.symbol, t.token]] : []))) as Record<'USDT' | 'USDC', Address>
+  const ODD = token(9)
+
+  it('Arbitrum One’s USDT answers “USD₮0”: Home, Send’s list, its amount unit and its token line all say USDT', async () => {
+    expect(getAddress(ON_42161.USDT)).toBe(getAddress('0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbB9'))
+    const { ctx } = chainOf(42161, {
+      [ON_42161.USDT.toLowerCase()]: { symbol: 'USD₮0', decimals: 6, balance: 25_000000n },
+      [ON_42161.USDC.toLowerCase()]: { symbol: 'USDC', decimals: 6, balance: 0n },
+      [ODD.toLowerCase()]: { symbol: 'USD₮0', decimals: 6, balance: 3n },
+    })
+    // Home and Send's What list (knownHoldings reads through heldTokens)
+    expect(await heldTokens(ctx, SAFE, [ON_42161.USDT, ON_42161.USDC, ODD])).toEqual([
+      { token: ON_42161.USDT, symbol: 'USDT', decimals: 6, balance: 25_000000n },
+      // a token the chain doesn't price keeps the guard: its symbol isn't plain text
+      { token: ODD, symbol: 'tokens', decimals: 6, balance: 3n },
+    ])
+    // Send's amount unit and "Token contract" line, a transaction's amounts (tokenInfo)
+    expect(await tokenInfo(ctx, ON_42161.USDT)).toEqual({ symbol: 'USDT', decimals: 6 })
+    expect(await tokenInfo(ctx, ODD)).toEqual({ symbol: 'tokens', decimals: 6 })
+    // the review's balance changes and Activity, read from the chain (tokenLabel)
+    expect(await tokenLabel(ctx, ON_42161.USDT)).toEqual({ symbol: 'USDT', decimals: 6 })
+    expect(await tokenLabel(ctx, ODD)).toEqual({ symbol: undefined, decimals: 6 })
+  })
+
+  it('a priced token keeps its contract’s own symbol where that is plain text; elsewhere the address is no priced token', () => {
+    expect(symbolOf(42161, ON_42161.USDT, 'USDT0')).toBe('USDT0')
+    expect(symbolOf(42161, getAddress(ON_42161.USDT), 'USD₮0')).toBe('USDT')
+    expect(symbolOf(42161, ON_42161.USDT, undefined)).toBe('USDT')
+    // the same address on a chain that doesn't price it, and ETH's place in PRICED (no contract)
+    expect(symbolOf(11155111, ON_42161.USDT, 'USD₮0')).toBeUndefined()
+    expect(symbolOf(42161, ODD, 'ETH\u200b')).toBeUndefined()
+    expect(symbolOf(42161, ODD, 'x'.repeat(17))).toBeUndefined()
+  })
+
+  it('a token that doesn’t answer decimals() has no amount to show', async () => {
+    const { ctx } = chainOf(42161, { [ODD.toLowerCase()]: { symbol: 'ODD', balance: 0n } })
+    await expect(tokenInfo(ctx, ODD)).rejects.toThrow(/decimals/)
   })
 })
