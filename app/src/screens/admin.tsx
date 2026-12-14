@@ -24,7 +24,7 @@ import { ChainPicker } from './l2'
 import { useChainOffer } from './safe-shared'
 
 /** The owner panel's sentences on this browser, in one place (wl-market reads them). */
-const TEXTS = {
+export const TEXTS = {
   /** over the owner's address: the signer the member's Safes list, apart from the slots' keys */
   address: 'Signer address · the one your Safes list',
   /** owner-device, over the slots: where the admin key is, and that it manages the keys in them;
@@ -42,7 +42,8 @@ const TEXTS = {
   moveWhen: { phone: '(recommended after your phone’s app data was cleared)', board: '(recommended after your board was set up again from its words)' },
   /** the fold under the slots (owner-device-details): the operation history */
   details: 'Details',
-  slot: (slot: number, setting: number) => `This browser’s key is in your Winterlock signer’s slot ${slot}, put there by admin operation ${setting}.`,
+  /** under Details while the slots aren't read: the offline phone's key where it holds the keys (#109) */
+  slot: (slot: number, setting: number, phone = false) => `${phone ? 'Your phone’s' : 'This browser’s'} key is in your Winterlock signer’s slot ${slot}, put there by admin operation ${setting}.`,
   kept: (n: number) =>
     n === 0
       ? 'This browser keeps no signed admin operation.'
@@ -208,7 +209,7 @@ export function AdminHome(props: { back?: string }) {
         <details class="disclosure" data-testid="owner-device-details">
           <summary class="disclosure__summary">{TEXTS.details}</summary>
           <div class="disclosure__body">
-            {slots ? <SlotHistory slots={slots} /> : <p class="t-muted t-small">{TEXTS.slot(dev.slot, dev.setting)}</p>}
+            {slots ? <SlotHistory slots={slots} /> : <p class="t-muted t-small">{TEXTS.slot(dev.slot, dev.setting, dev.txDevice === 'phone')}</p>}
             <p class="t-muted t-small">
               {dev.txDevice === 'phone' ? `The phone’s transaction key is in slot ${dev.slot}. ` : ''}
               {TEXTS.kept(answered)}
