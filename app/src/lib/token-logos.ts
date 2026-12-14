@@ -27,9 +27,14 @@ export const ON_DISC: ReadonlySet<string> = new Set([
   '42161-0xda10009cbd5d07dd0cecc66161fc93d7c9000da1',
 ])
 
+/** The play page's stand-ins for a mainnet's tokens (src/play/world.ts, pricedAsMainnet): a stand-in's
+ * name ("11155111-0x…") to the logo it stands in for ("1-0xdac1…"). Empty outside the play page. */
+export const STAND_IN_LOGOS: Record<string, string> = {}
+
 /** The logo of `token` on `chain` (null: the chain's own coin): its URL, and whether it stands on a
  * disc; null for a token with none. */
 export function tokenLogo(chain: number, token: Address | null): { src: string; disc: boolean } | null {
-  const name = `${chain}-${token ? token.toLowerCase() : 'native'}`
+  const own = `${chain}-${token ? token.toLowerCase() : 'native'}`
+  const name = STAND_IN_LOGOS[own] ?? own
   return LOGOS[name] ? { src: LOGOS[name], disc: ON_DISC.has(name) } : null
 }

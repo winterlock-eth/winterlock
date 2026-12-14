@@ -24,6 +24,7 @@ import { type PriceData, PriceStandIn } from '../../test/price-stand-in'
 import { QueueStandIn, RelayerStandIn, listing } from '../../test/queue-stand-in'
 import { noteTokens } from '../lib/held-tokens'
 import { PRICED } from '../lib/prices'
+import { STAND_IN_LOGOS } from '../lib/token-logos'
 import { addSafe } from '../lib/admin-join'
 import { ETH_LOG_SIMULATE, WETH as WETHS } from '../lib/balance-changes'
 import { ENS_RESOLVER } from '../lib/ens'
@@ -227,6 +228,13 @@ export const MAINNET_PRICES: PriceData = {
 /** The play page's chain priced as Ethereum is (lib/prices.ts, PRICED): its ETH, the USDT here, its
  * USDC and its WETH, the first three listed at 0 in a wallet that holds nothing. standIns undoes it. */
 export function pricedAsMainnet() {
+  // the logos of the tokens these stand in for, on Ethereum
+  Object.assign(STAND_IN_LOGOS, {
+    [`${CHAIN}-native`]: '1-native',
+    [`${CHAIN}-${USDT.toLowerCase()}`]: '1-0xdac17f958d2ee523a2206206994597c13d831ec7',
+    [`${CHAIN}-${USDC.toLowerCase()}`]: '1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+    [`${CHAIN}-${WETH.toLowerCase()}`]: '1-0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2',
+  })
   PRICED[CHAIN] = [
     { token: null, symbol: 'ETH', decimals: 18, coin: 'coingecko:ethereum' },
     { token: USDT, symbol: 'USDT', decimals: 6, coin: 'coingecko:tether' },
