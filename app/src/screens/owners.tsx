@@ -118,6 +118,9 @@ export function canReview(f: Form, parsed: Address | null, compared: boolean, th
   return f.kind !== 'threshold' || threshold !== current
 }
 
+// A quote belongs to one checked change. Leaving its review also discards its transaction.
+type OwnerReview = { view: OwnerChangeView; fails: string | null; data: Hex; quoted?: Quoted }
+
 export function OwnersScreen(props: { chain: number; safe: Address }) {
   const app = useApp()
   const admin = app.adminDevice!
@@ -135,8 +138,8 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
   const [address, setAddress] = useState('')
   const [compared, setCompared] = useState(false)
   const [threshold, setThreshold] = useState(1)
-  const [review, setReview] = useState<{ view: OwnerChangeView; fails: string | null; data: Hex } | null>(null)
-  const [quoted, setQuoted] = useState<Quoted | null>(null)
+  const [review, setReview] = useState<OwnerReview | null>(null)
+  const quoted = review?.quoted
   const [sent, setSent] = useState<Sent | null>(null)
   const [done, setDone] = useState<{ text: string; hash: string } | null>(null)
   const act = useAction()
@@ -182,34 +185,42 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
   /** The change as a call, its checks, the Safe's call simulated, and the relayer's quote. */
   async function toReview(e: Event) {
     e.preventDefault()
-    act.setError(null)
-    const f = form!
+    if (act.busy || !form || !st || !canReview(form, parsed, compared, threshold, st.threshold)) return
+    const f = form
     await act.run(async (step) => {
-      const data = formCall(st!.owners, f, parsed, threshold)
+      const data = formCall(st.owners, f, parsed, threshold)
       const change = decodeOwnerChange(data)!
       step('Checking the change against the chain')
       const ctx = await ctxFor(app.env.db, props.chain)
-      const view = await explainOwnerChange(ctx, app.env.core, props.safe, st!, change, me)
+      const view = await explainOwnerChange(ctx, app.env.core, props.safe, st, change, me)
       const call = { to: props.safe, value: 0n, data }
       const fails = view.fails ? null : await safeCallFails(ctx, props.safe, call)
-      setReview({ view, fails, data })
+      const checked = { view, fails, data }
+      setReview(checked)
       if (view.fails || fails) return
       step('Asking the relayer for its quote')
-      setQuoted(await quoteCall(app.env, props.chain, props.safe, call))
+      await quoteFor(checked)
     })
+  }
+
+  async function quoteFor(target: OwnerReview) {
+    const quote = await quoteCall(app.env, props.chain, props.safe, { to: props.safe, value: 0n, data: target.data })
+    // A reply arriving after Change must never attach to a later review.
+    setReview((current) => current === target ? { ...target, quoted: quote } : current)
   }
 
   /** The quote again: refused while a setup of this Safe is still on its way, say. */
   async function requote() {
-    const q = await act.run(async (step) => {
+    if (!review || review.view.fails || review.fails || quoted || act.busy) return
+    await act.run((step) => {
       step('Asking the relayer for its quote')
-      return quoteCall(app.env, props.chain, props.safe, { to: props.safe, value: 0n, data: review!.data })
+      return quoteFor(review)
     })
-    if (q) setQuoted(q)
   }
 
   async function signAndSend() {
-    const r = await act.run((step, signal) => adminSendTx(app.env, admin, props.chain, props.safe, quoted!.tx, step, signal))
+    if (!quoted || act.busy) return
+    const r = await act.run((step, signal) => adminSendTx(app.env, admin, props.chain, props.safe, quoted.tx, step, signal))
     if (r) setSent(r)
   }
   async function handInAgain() {
@@ -217,13 +228,13 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
     if (v) setSent({ ...sent!, relay: v, handInError: undefined })
   }
   async function propose() {
-    const r = await act.run((step) => adminProposeTx(app.env, admin, props.chain, props.safe, quoted!.tx, step))
+    if (!quoted || act.busy) return
+    const r = await act.run((step) => adminProposeTx(app.env, admin, props.chain, props.safe, quoted.tx, step))
     if (r) setDone({ text: `Proposed at nonce ${r.nonce} and signed with your ${r.slot === 0 ? 'first' : 'second'} one-time key for it. ${r.note ?? 'The other signers confirm it in this app or in Safe’s app.'}`, hash: r.hash })
   }
   function back() {
     setForm(null)
     setReview(null)
-    setQuoted(null)
     setSent(null)
     setDone(null)
     setK(k + 1)
@@ -313,7 +324,10 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
               <>
                 <label>
                   The signer to replace
-                  <select class="input" data-testid="swap-owner" value={form.owner} onChange={(e) => setForm({ ...form, owner: (e.target as HTMLSelectElement).value as Address })}>
+                  <select class="input" data-testid="swap-owner" value={form.owner} disabled={act.busy} onChange={(e) => {
+                    setForm({ ...form, owner: (e.target as HTMLSelectElement).value as Address })
+                    setCompared(false)
+                  }}>
                     {form.among.map((o) => (
                       <option key={o} value={o}>
                         {shortAddress(o)}
@@ -334,13 +348,16 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
             <>
               <label>
                 The new signer’s address: their Winterlock signer, which their setup showed them
-                <input class="input" data-testid="owner-input" autocomplete="off" spellcheck={false} value={address} onInput={(e) => setAddress((e.target as HTMLInputElement).value)} placeholder="0x…" />
+                <input class="input" data-testid="owner-input" autocomplete="off" spellcheck={false} value={address} disabled={act.busy} placeholder="0x…" onInput={(e) => {
+                  setAddress((e.target as HTMLInputElement).value)
+                  setCompared(false)
+                }} />
               </label>
               {parsed && (
                 <>
                   <OwnerAddress address={parsed} testid="new-owner-address" />
                   <label class="check">
-                    <input type="checkbox" data-testid="owner-compared" checked={compared} onChange={(e) => setCompared((e.target as HTMLInputElement).checked)} />
+                    <input type="checkbox" data-testid="owner-compared" disabled={act.busy} checked={compared} onChange={(e) => setCompared((e.target as HTMLInputElement).checked)} />
                     The new signer read me the first and last 8 characters their setup showed them, and they are the bold ones above.
                   </label>
                 </>
@@ -356,7 +373,7 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
           {form.kind !== 'swap' && (
             <label>
               Signers who must sign each transaction, {form.kind === 'threshold' ? 'from now on' : 'after it'}
-              <select class="input" data-testid="threshold-input" value={threshold} onChange={(e) => setThreshold(Number((e.target as HTMLSelectElement).value))}>
+              <select class="input" data-testid="threshold-input" disabled={act.busy} value={threshold} onChange={(e) => setThreshold(Number((e.target as HTMLSelectElement).value))}>
                 {options(1, form.kind === 'add' ? n + 1 : form.kind === 'remove' ? n - 1 : n).map((t) => (
                   <option key={t} value={t}>
                     {t} of {form.kind === 'add' ? n + 1 : form.kind === 'remove' ? n - 1 : n}
