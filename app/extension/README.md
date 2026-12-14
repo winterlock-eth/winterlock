@@ -46,16 +46,17 @@ panel. After a new build, click the extension's reload arrow on `chrome://extens
 
 ### Preparing a store update
 
-The **Prepare extension store uploads** workflow builds the standard Sepolia version. It
-keeps store submission and visibility under the publisher's control. There are no store
-credentials in CI. Treat the run logs and artifacts as public even when the listings are private.
+The **Extension store release** workflow builds the standard Sepolia version. Its default
+**prepare** operation uses no store credentials. Optional [store checks and submissions](store/SUBMISSION.md)
+require approval in a separate protected job. Treat the run logs and artifacts as public even
+when the listings are private.
 
 1. Choose a version higher than both dashboards' last submissions. Update
    `app/extension/manifest.json`, run `npm version <version> --no-git-tag-version` in `app/`
    and write `app/extension/store/notes/<version>.md`. Review the bundled warning list
    as described below. Commit the changes and merge to main.
-2. In Actions, select **Prepare extension store uploads**, choose **Run workflow** on
-   **main** and enter the exact version, e.g. `0.4.0`. The workflow pins that run's commit,
+2. In Actions, select **Extension store release**, choose **Run workflow** on
+   **main**, select **prepare** and enter the exact version, e.g. `0.4.0`. The workflow pins that run's commit,
    tests the app, builds in a fresh checkout, then builds again from the exact Firefox
    source ZIP. All three packages must match byte for byte. It tests the extracted store
    uploads in Chromium and Firefox and runs the full offline regression with the virtual

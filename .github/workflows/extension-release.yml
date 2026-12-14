@@ -1,10 +1,16 @@
-name: Prepare extension store uploads
+name: Extension store release
 
 on:
   workflow_dispatch:
     inputs:
+      operation:
+        description: Prepare only, inspect store access, or request approval to submit
+        type: choice
+        default: prepare
+        required: true
+        options: [prepare, check-chrome, check-firefox, check-both, submit-chrome, submit-firefox, submit-both]
       version:
-        description: Committed extension version (e.g. 0.4.0)
+        description: Committed version (e.g. 0.4.0), ignored for check operations
         type: string
         required: true
 
@@ -17,6 +23,10 @@ concurrency:
 
 jobs:
   candidate:
+    if: "github.ref != 'refs/heads/main' || !startsWith(inputs.operation, 'check-')"
+    outputs:
+      sums: ${{ steps.handoff.outputs.sums }}
+      artifact: ${{ steps.package.outputs.artifact-id }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -34,7 +44,13 @@ jobs:
         with:
           persist-credentials: false
       - name: Check release tooling
-        run: python3 -B -m unittest discover -s app/scripts -p test_store_release.py
+        run: |
+          test "$VERSION" = "$(node -p "require('./app/extension/manifest.json').version")" || {
+            echo '::error::Enter the version committed in the extension manifest.'
+            exit 1
+          }
+          python3 -B -m unittest discover -s app/scripts -p test_store_release.py
+          node --test app/scripts/submit-stores.test.mjs
       - uses: ./.github/actions/e2e-setup
         with:
           packages: 'true'
@@ -54,9 +70,11 @@ jobs:
           REGRESSION_PREPARED: '1'
         run: app/scripts/regression.sh full
       - name: Verify the handoff
+        id: handoff
         run: |
           cd "$RUNNER_TEMP/candidate"
           sha256sum --strict -c SHA256SUMS
+          echo "sums=$(sha256sum SHA256SUMS | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           {
             echo "### Winterlock $VERSION on Sepolia at $GITHUB_SHA"
             echo 'Download and extract the candidate. Keep both listings private.'
@@ -65,9 +83,65 @@ jobs:
             cat SHA256SUMS
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: winterlock-extension-${{ inputs.version }}-${{ github.sha }}
           path: ${{ runner.temp }}/candidate/
           if-no-files-found: error
           retention-days: 14
+
+  stores:
+    name: Approve ${{ inputs.operation }} for ${{ inputs.version }}
+    needs: candidate
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      ((startsWith(inputs.operation, 'check-') && needs.candidate.result == 'skipped') ||
+       (startsWith(inputs.operation, 'submit-') && needs.candidate.result == 'success'))
+    runs-on: ubuntu-latest
+    environment: extension-stores
+    concurrency: extension-store-access
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: app/scripts/submit-stores.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.14.0'
+          package-manager-cache: false
+      - name: Download the tested artifact by ID from this run
+        if: startsWith(inputs.operation, 'submit-')
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.candidate.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/candidate
+      - name: Obtain a short-lived Chrome Web Store token
+        if: "!endsWith(inputs.operation, '-firefox')"
+        id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.CWS_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: ${{ startsWith(inputs.operation, 'check-') && 'https://www.googleapis.com/auth/chromewebstore.readonly' || 'https://www.googleapis.com/auth/chromewebstore' }}
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Check existing items and perform only the approved operation
+        env:
+          OPERATION: ${{ inputs.operation }}
+          VERSION: ${{ inputs.version }}
+          SUMS_SHA256: ${{ needs.candidate.outputs.sums }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+          AMO_CHANNEL: ${{ vars.AMO_CHANNEL }}
+          AMO_JWT_ISSUER: ${{ !endsWith(inputs.operation, '-chrome') && secrets.AMO_JWT_ISSUER || '' }}
+          AMO_JWT_SECRET: ${{ !endsWith(inputs.operation, '-chrome') && secrets.AMO_JWT_SECRET || '' }}
+        run: node app/scripts/submit-stores.mjs
