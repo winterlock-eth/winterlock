@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Vm} from "forge-std/Vm.sol";
 import {Create2Deployment as Create2} from "./Create2Deployment.sol";
 import {AdminOwnerDeployment as Verifiers} from "./DeployAdminOwner.s.sol";
 import {WotsVerifierD6} from "../src/WotsVerifierD6.sol";
@@ -10,10 +9,18 @@ import {FlatSafeOwner} from "../src/flat/FlatSafeOwner.sol";
 import {FlatMember} from "../src/flat/FlatMember.sol";
 import {Profile, Profiles, LeanSphincsProfile, D6Profile} from "../src/flat/Profiles.sol";
 
+// Keep the proof job independent of Foundry's test submodules.
+interface FlatDeploymentVm {
+    function getCode(string calldata artifactPath) external view returns (bytes memory);
+    function getDeployedCode(string calldata artifactPath) external view returns (bytes memory);
+    function startBroadcast() external;
+    function stopBroadcast() external;
+}
+
 /// Forge helpers for the v1 candidate. Reads the two large creation artifacts
 /// from the build. The member constructor returns a 45-byte proxy.
 library FlatOwnerDeployment {
-    Vm private constant VM = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
+    FlatDeploymentVm private constant VM = FlatDeploymentVm(address(uint160(uint256(keccak256("hevm cheat code")))));
     bytes32 internal constant LEAN_SALT = keccak256("Winterlock.flat.lean-sphincs-f.v1");
     bytes32 internal constant D6_SALT = keccak256("Winterlock.flat.d6.v1");
     bytes32 internal constant CODE_SALT = keccak256("Winterlock.flat.implementation.v1");
@@ -98,10 +105,10 @@ library FlatOwnerDeployment {
     }
 }
 
-/// Local Anvil setup only. FlatSafeOwner, FlatMember and the adapters have no
-/// release bytecode proofs. AdminOwner's proof cannot authorize this candidate.
+/// Local Anvil setup only. The FlatMember forwarding proof leaves its
+/// initialization, FlatSafeOwner and the adapters outside its scope.
 contract DeployFlatOwner {
-    Vm private constant VM = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
+    FlatDeploymentVm private constant VM = FlatDeploymentVm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     function run() external {
         require(block.chainid == 31337 || block.chainid == 31338, "local rehearsal only");

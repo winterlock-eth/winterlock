@@ -119,6 +119,19 @@ contract FlatDeploymentTest is Test {
         Deployment.deploy(key);
     }
 
+    function test_member_with_identical_implementation_code_at_wrong_target_is_rejected() public {
+        address implementation = Deployment.deployShared();
+        address impostor = address(0x123456);
+        vm.etch(impostor, implementation.code);
+        assertEq(impostor.codehash, implementation.codehash);
+        bytes memory wrong = abi.encodePacked(hex"363d3d373d3d3d363d73", impostor, hex"5af43d82803e903d91602b57fd5bf3");
+        assertEq(wrong.length, 45);
+        assertNotEq(keccak256(wrong), keccak256(Deployment.memberRuntime()));
+        vm.etch(Deployment.predict(KEY), wrong);
+        vm.expectRevert("wrong member runtime");
+        this.deploy(KEY);
+    }
+
     function test_missing_and_unexpected_runtimes_fail_closed() public {
         vm.expectRevert("wrong implementation");
         this.deploy(KEY);

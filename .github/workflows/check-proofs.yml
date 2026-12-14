@@ -16,6 +16,9 @@ on:
       - "formal/**"
       - "contracts/test/flat/PermissionVectors.sol"
       - "contracts/src/flat/**"
+      - "contracts/flat-owner.json"
+      - "contracts/script/CheckFlatProxy.s.sol"
+      - "contracts/script/DeployFlatOwner.s.sol"
       - "check-proofs.py"
       - ".github/workflows/check-proofs.yml"
       # the proved bytecode's sources, and the settings they are compiled with
@@ -127,7 +130,9 @@ jobs:
         id: check
         env:
           SHARE_LAKE_PACKAGES: "1"
-        run: ./check-proofs.py
+        run: |
+          ./check-proofs.py
+          python3 formal/flat-owner/check-proxy.py
 
       # the packages once all checks passed (they are kept under their pins, never saved again); the projects' builds
       # also when a check failed, so that the next run builds only what changed since

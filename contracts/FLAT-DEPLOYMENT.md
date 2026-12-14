@@ -1,6 +1,6 @@
 # Flat owner v1 local deployment
 
-[flat-owner.json](flat-owner.json) is a reproducible **local candidate**. No public chain has a deployment or verification approval. The existing [release manifest](production.json) and AdminOwner proof inputs remain separate. The flat owner, proxy initialization and verifier adapters have no bytecode proofs yet. The [Lean results](../formal/flat-owner/SOLIDITY.md#verification-boundary) describe the model.
+[flat-owner.json](flat-owner.json) is a reproducible **local candidate**. No public chain has a deployment or verification approval. The existing [release manifest](production.json) and AdminOwner proof inputs remain separate. The [FlatMember forwarding proof](../formal/flat-owner/proxy/README.md) covers the candidate’s 45-byte runtime and takes the delegated execution as a premise. The flat owner implementation, proxy initialization and verifier adapters have no bytecode proofs yet. The [Lean results](../formal/flat-owner/SOLIDITY.md#verification-boundary) describe the model.
 
 ## Reproduce the candidate
 
