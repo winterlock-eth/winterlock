@@ -91,4 +91,6 @@ Every change gives a new CID, so each update repeats steps 1 and 2.
 
 Winterlock's own code and documentation: MIT, see [`LICENSE`](LICENSE). The contracts also carry SPDX headers. Vendored code keeps its own licence files (`contracts/src/vendor/`, `contracts/test/vendor/`).
 
-Fonts, each licensed under the SIL Open Font License 1.1 (see `fonts/OFL-*.txt`): Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono, © The Atkinson Hyperlegible Next Project Authors; Bricolage Grotesque, © 2022 The Bricolage Grotesque Project Authors; DM Mono, © 2020 The DM Mono Project Authors.
+Fonts, each licensed under the SIL Open Font License 1.1 (see `fonts/OFL-*.txt`): Atkinson Hyperlegible Next and Atkinson Hyperlegible Mono, © The Atkinson Hyperlegible Next Project Authors; Bricolage Grotesque, © 2022 The Bricolage Grotesque Project Authors; DM Mono, © 2020 The DM Mono Project Authors, and Alpenglow Mask, DM Mono's "#" alone, under DM Mono's licence.
+
+The signer app and its extension carry the licences of what they bundle in the package's `third-party/` folder: the fonts' OFL files, the token logos' `NOTICE`, PhishDestroy's licence, and each npm package's in `npm-packages.md`. `third-party/README.txt` there names each third-party file and its licence. The build writes them (`app/scripts/third-party.ts`) and fails for a font, a logo or an npm package without one.
