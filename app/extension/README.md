@@ -179,12 +179,22 @@ approves).
    doesn't open, the page gets 4900 and is told to open it from the toolbar. Chromium for Testing
    opened it even for a request the page made at load, with no click (2026-12-09); Chrome may want
    the member's gesture.
+4. The side panel's site bar (#181, `src/lib/site-here.ts` and `src/screens/site-bar.tsx`) names
+   the site in its window's active tab while it is connected, with no new permission: `content.js`
+   says "here" (`winterlock:here`, a message that carries nothing) while its page is shown, at its
+   start, on `pageshow` and when its tab becomes visible, and whenever the panel asks
+   (`winterlock:where`). The panel keeps a map of tab to site from the browser's word for each
+   sender, and follows its window's `tabs.onActivated`, `onUpdated` (a page that starts loading
+   loses its site until it says "here" again, and is asked once loaded) and `onRemoved`. A tab
+   opened before the extension was installed has no content script, so it shows nothing until it
+   reloads.
 
 What a site gets:
 
 - `eth_requestAccounts`: the member connects the site once, to one of their Safes on the default network (the
-  Winterlock Wallet is offered even before it exists). Connected sites are listed on the home,
-  each with Disconnect; the site then hears `accountsChanged([])`.
+  Winterlock Wallet is offered even before it exists). Connected sites are listed under Connected
+  sites, in the menu, each with Disconnect, and the active tab's on the site bar, with Disconnect
+  too; the site then hears `accountsChanged([])`.
 - `eth_sendTransaction`: reviewed in the panel as the transfer screen shows a transaction, and
   quoted by the relayer. A 1-of-1 Safe's is signed and handed to the relayer, and the site gets the
   transaction's hash once it is sent; a Winterlock Wallet not on the chain yet is created first.
@@ -275,7 +285,8 @@ on the home, each with Disconnect.
 - `test/walletconnect.test.ts`: WalletConnect against a stand-in WalletKit: connecting, requests
   in the queue, the one-page lock, and approved requests never shown again.
 - `e2e/extension-dapp.spec.ts`: a test page using the extension as its wallet, on a fork of Sepolia
-  with the relayer's build (app/README.md, "A site and the extension, locally").
+  with the relayer's build (app/README.md, "A site and the extension, locally"); with a second tab
+  for the site bar: a switch, a navigation, a closed tab and Disconnect on the bar.
 - `e2e/extension-walletconnect.spec.ts`: a dapp on Reown's own SDK in the test process, through the
   live relay, with the extension as its wallet on the same fork (app/README.md, "A dapp through
   WalletConnect, locally"). Its package needs `VITE_WALLETCONNECT_PROJECT_ID`.
