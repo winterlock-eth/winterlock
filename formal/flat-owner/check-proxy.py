@@ -72,7 +72,7 @@ def deployment():
     actual = {name: entry["value"] for name, entry in result["returns"].items()}
     require(actual["implementationRuntime"] == artifact["deployedBytecode"]["object"],
             "Deployed implementation differs from the build artifact")
-    actual["selectors"] = sorted(int(s, 16) for s in artifact["methodIdentifiers"].values())
+    actual["methods"] = artifact["methodIdentifiers"]
     return actual
 
 
@@ -126,7 +126,7 @@ def check(implementation=False):
 
     if implementation:
         from implementation.verify import verify
-        verify(bytes.fromhex(actual["implementationRuntime"][2:]), actual["selectors"], check_axioms)
+        verify(bytes.fromhex(actual["implementationRuntime"][2:]), actual["methods"], check_axioms)
 
 
 if __name__ == "__main__":

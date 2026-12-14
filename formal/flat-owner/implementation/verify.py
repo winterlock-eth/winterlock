@@ -21,6 +21,10 @@ NAMESPACE = "Blanc.Lift.FlatSafeOwner"
 SHA256 = "a8b82e83e6ac3a7c63e22bc7ecee8b65996d6271fcedb12e8e98eae9e3e28af1"
 RESULTS = ["code_size", "cert_execs_staticcall", "cert_check", "jumps_ok", "lifted", "member_run"]
 PARTS = 3
+RETIRE = ("RetireCalls", "RetireDecode", "RetireFront", "RetireBody", "RetireHash",
+          "RetirePacking", "RetireStores", "RetireWrite", "Retire", "RetireRows", "RetireModel")
+RETIRE_RESULTS = ["retire_effect", "member_retire", "retire_live", "retire_group", "other_group",
+                  "model_step", "preserve_lookup", "Retired.step"]
 
 
 def generate(runtime, work):
@@ -44,11 +48,15 @@ def generate(runtime, work):
         path.write_text(text.replace("import Blanc.Lift.CheckRange\n", "import FlatV.Range\n"))
     shutil.copyfile(BLANC / "Blanc/Lift/CheckRange.lean", src / "Range.lean")
     shutil.copyfile(FLAT / "proxy/Forward.lean", src / "Forward.lean")
+    shutil.copyfile(BLANC / "Blanc/Lift/FrameSkip.lean", src / "FrameSkip.lean")
+    shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
+    for name in RETIRE:
+        shutil.copyfile(HERE / "retire" / f"{name}.lean", src / f"{name}.lean")
     for name in ("Calls", "Execution", "Lift", "Dispatch"):
         shutil.copyfile(HERE / f"{name}.lean", src / f"{name}.lean")
 
 
-def check_files(work, runtime, selectors, env, check_axioms):
+def check_files(work, runtime, methods, env, check_axioms):
     lean = shutil.which("lean") or Path.home() / ".elan/bin/lean"
 
     def compile_module(name):
@@ -72,9 +80,25 @@ def check_files(work, runtime, selectors, env, check_axioms):
         raise SystemExit(f"Unexpected Lean output: {extra[:3]}")
     if (work / "implementation.bin").read_bytes() != runtime:
         raise SystemExit("The Lean implementation image differs from the deployed implementation.")
+    selectors = sorted(int(s, 16) for s in methods.values())
     verify_dispatch(compile_module("Dispatch"), selectors, check_axioms)
+    check_retirement(compile_module, methods, check_axioms)
     print(f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
-          "The authority refinement remains open.")
+          f"Checked {len(RETIRE_RESULTS)} retirement results. Authorization remains open.")
+
+
+def check_retirement(compile_module, methods, check_axioms):
+    for name in ("FrameSkip", "Layout"):
+        compile_module(name)
+    results = "".join(compile_module(name) for name in RETIRE)
+    verify_retire(results, methods, check_axioms)
+
+
+def verify_retire(output, methods, check_axioms):
+    lines = check_axioms(output, NAMESPACE, RETIRE_RESULTS)
+    signature = "retireGroup(uint128,uint64,bytes,uint128)"
+    if signature not in methods or lines != [str(int(methods[signature], 16))]:
+        raise SystemExit("The proved retirement selector differs from the compiled method.")
 
 
 def verify_dispatch(output, selectors, check_axioms):
@@ -83,7 +107,7 @@ def verify_dispatch(output, selectors, check_axioms):
         raise SystemExit("The proved selector list differs from the compiled interface.")
 
 
-def verify(runtime, selectors, check_axioms):
+def verify(runtime, methods, check_axioms):
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"], cwd=OWNER, text=True).strip()
     with tempfile.TemporaryDirectory() as tmp:
@@ -91,4 +115,4 @@ def verify(runtime, selectors, check_axioms):
         generate(runtime, work)
         paths = os.pathsep.join([tmp, str(FLAT / ".lake/build/lib/lean"), deps])
         env = dict(os.environ, LEAN_PATH=paths, ELAN_TOOLCHAIN=(OWNER / "lean-toolchain").read_text().strip())
-        check_files(work, runtime, selectors, env, check_axioms)
+        check_files(work, runtime, methods, env, check_axioms)
