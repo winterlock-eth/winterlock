@@ -16,6 +16,7 @@ import { NO_CHOICE, countedAssets, hideToken, namedTokens, originals, placeOf, s
 import MAINNETS from '../src/data/erc7730-mainnets.json'
 import TESTNETS from '../src/data/erc7730.json'
 import { PRICED, type Quotes, WETH, rangeChangeOf, totalOf } from '../src/lib/prices'
+import { chainOffer, putRelayerUrl } from '../src/lib/relayer'
 import { ERC20_ABI } from '../src/lib/safe'
 import { TEXTS, TokenList } from '../src/screens/safe-shared'
 
@@ -237,6 +238,50 @@ describe('the signs of spam, on real and spam tokens', () => {
     // shown by the member: in the list
     await showToken(db, SEPOLIA, SAFE, COPY)
     expect((await sortedHoldings(db, ctx, SAFE, [], RELAYER_USDC)).main.map((h) => h.token)).toEqual([COPY, BRIDGED])
+  })
+
+  it('the relayer’s terms unavailable on a test network (Home and Send then give no USDC): its USDC from the last terms read that answered is still the original, so a site’s own "USDC" stays under the fold and out of Send', async () => {
+    const SEPOLIA = 11155111
+    const RELAYER_USDC = token(0x74)
+    const COPY = token(0x75)
+    const answers: Record<string, Answer> = {
+      [RELAYER_USDC]: { symbol: 'USDC', decimals: 6, balance: 25_000000n },
+      [COPY]: { symbol: 'USDC', decimals: 6, balance: 1_000_000_000000n },
+      [BRIDGED]: EXAMPLES[BRIDGED],
+    }
+    const db = await openDb(new IDBFactory())
+    await putRelayerUrl(db, 'https://relayer.test')
+    await noteTokens(db, SEPOLIA, SAFE, [COPY, BRIDGED, RELAYER_USDC])
+    const { ctx } = chainOf(SEPOLIA, answers)
+    const terms = (usdc: Address | null) => ({ chains: [{ chainId: SEPOLIA, name: 'Sepolia', currencies: { USDC: usdc } }], feeAccount: OTHER_SAFE, feeUsd: '0.1', usdDecimals: 6 })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    let answer: () => Promise<Response> = async () => new Response(JSON.stringify(terms(RELAYER_USDC)))
+    vi.stubGlobal('fetch', () => answer())
+    // before any terms read: no USDC among the originals, as before
+    expect(originals(SEPOLIA)).toEqual(originals(SEPOLIA, null))
+    expect((await sortedHoldings(db, ctx, SAFE, [], null)).main.map((h) => h.token)).toEqual([COPY, BRIDGED, RELAYER_USDC])
+    expect((await chainOffer(db, SEPOLIA)).usdc).toBe(RELAYER_USDC)
+    // ten minutes on, the terms are read again and the relayer doesn't answer within its limit
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    answer = async () => {
+      throw new DOMException('The operation timed out.', 'TimeoutError')
+    }
+    await expect(chainOffer(db, SEPOLIA)).rejects.toThrow('doesn’t answer')
+    // Home: the copy under the fold, the relayer's own and the bridged one in the list
+    const s = await sortedHoldings(db, ctx, SAFE, [], null)
+    expect(s.other.map((h) => h.token)).toEqual([COPY])
+    expect(s.main.map((h) => h.token)).toEqual([BRIDGED, RELAYER_USDC])
+    // Send: Home's list; the token's page: the same originals (knownOn)
+    expect((await knownHoldings(db, ctx, SAFE, [], null)).map((h) => h.token)).toEqual([BRIDGED, RELAYER_USDC])
+    const here = await knownOn(SEPOLIA)
+    expect(placeOf(SEPOLIA, s.other[0], here.known, NO_CHOICE, here.originals)).toBe('other')
+    // a read that answers and names no USDC there: none kept
+    vi.setSystemTime(Date.now() + 11 * 60_000)
+    answer = async () => new Response(JSON.stringify(terms(null)))
+    expect((await chainOffer(db, SEPOLIA)).usdc).toBeNull()
+    expect((await sortedHoldings(db, ctx, SAFE, [], null)).main.map((h) => h.token)).toEqual([COPY, BRIDGED, RELAYER_USDC])
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
   })
 
   it('a copy of a ticker the ERC-7730 registry names (uniBTC, WCT on the mainnets): under the fold at another address; the registry’s own tokens stay', () => {

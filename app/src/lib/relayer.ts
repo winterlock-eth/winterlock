@@ -3,7 +3,7 @@
 // whose member's browser has no gas account (AdminOwner): a quote fixes the Safe's refund to the
 // relayer, the owners sign that SafeTx, and the relayer sends it once they have.
 
-import { type Address, type Hex, getAddress } from 'viem'
+import { type Address, type Hex, getAddress, isAddress } from 'viem'
 import type { SafeCreation } from './solo'
 import { putSetting, setting } from './db'
 
@@ -165,6 +165,8 @@ export interface ChainOffer {
 }
 
 const termsRead = new Map<string, { at: number; terms: Promise<RelayerTerms> }>()
+/** Each chain's USDC as the last terms read that answered names it: a failed read keeps it. */
+const usdcRead = new Map<number, Address>()
 
 /** A relayer's terms, read at most every ten minutes (a failed read isn't kept). */
 export function cachedTerms(url: string): Promise<RelayerTerms> {
@@ -172,10 +174,21 @@ export function cachedTerms(url: string): Promise<RelayerTerms> {
   if (!o || Date.now() - o.at > 600_000) {
     o = { at: Date.now(), terms: relayerTerms(url) }
     termsRead.set(url, o)
-    o.terms.catch(() => termsRead.delete(url))
+    o.terms.then(
+      (t) => {
+        usdcRead.clear()
+        for (const c of t.chains ?? []) if (c.currencies?.USDC && isAddress(c.currencies.USDC, { strict: false })) usdcRead.set(c.chainId, getAddress(c.currencies.USDC))
+      },
+      () => termsRead.delete(url),
+    )
   }
   return o.terms
 }
+
+/** The relayer's USDC on `chainId` as its last terms read that answered named it, or null: where a
+ * later read fails or doesn't answer, the copy sign still knows it (lib/hidden-tokens.ts,
+ * originals). A public contract's address, kept in memory only. */
+export const lastUsdc = (chainId: number): Address | null => usdcRead.get(chainId) ?? null
 
 /** The relayer's offer on a chain, its terms read at most every ten minutes. */
 export async function chainOffer(db: IDBDatabase, chainId: number): Promise<ChainOffer> {

@@ -35,6 +35,7 @@ import { type Address, getAddress } from 'viem'
 import { putSetting, setting } from './db'
 import type { Held } from './held-tokens'
 import { type Asset, WETH, coinOf, pricedTokens } from './prices'
+import { lastUsdc } from './relayer'
 
 export interface TokenChoice {
   /** the tokens the member hid: out of Home's list, under "Hidden tokens" */
@@ -99,10 +100,11 @@ export interface Original {
 }
 
 /** The originals on `chain` (the copy sign): its ETH, the tokens the app names there (namedTokens,
- * with the relayer's USDC, `usdc`), and `registry`, the tokens its ERC-7730 registry names with a
- * ticker (lib/held-tokens.ts, registryTickers). */
+ * with the relayer's USDC, `usdc`, or where none is given as the relayer's terms are unavailable,
+ * the one its last terms read named, lib/relayer.ts, lastUsdc), and `registry`, the tokens its
+ * ERC-7730 registry names with a ticker (lib/held-tokens.ts, registryTickers). */
 export function originals(chain: number, usdc: Address | null = null, registry: readonly Original[] = []): Original[] {
-  return [{ token: null, symbol: 'ETH' }, ...namedTokens(chain, usdc), ...registry]
+  return [{ token: null, symbol: 'ETH' }, ...namedTokens(chain, usdc ?? lastUsdc(chain)), ...registry]
 }
 
 /** A symbol as another is matched against it: in lower case, its letters and digits only. */
