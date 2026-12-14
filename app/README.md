@@ -23,9 +23,13 @@ In another terminal, run `cd app && npm run dev`. Open **More options → Test t
 
 Choose **Replace device key** to have the manager replace the scoped credential in a single edit. The browser encrypts the new key before submitting the edit. If the receipt is lost, reopen the wallet to reconcile the pending replacement. The Safe and signer addresses stay the same. The old device's messages no longer verify against the new registration.
 
-The helper starts a disposable node on 127.0.0.1 port 8545. An unlocked Anvil account pays for gas. The locally built Safe v1.4.1 factory can have different compiler metadata and CREATE2 addresses from public releases. The browser checks the pinned flat runtimes and trusts the local Safe deployment. This route excludes public networks, the extension build, WOTS, external signers and the relayer. Ordinary wallet screens still use AdminOwner.
+The helper starts a disposable node on 127.0.0.1 port 8545. An unlocked Anvil account pays for gas. The locally built Safe v1.4.1 factory can have different compiler metadata and CREATE2 addresses from public releases. The browser checks the pinned flat runtimes and trusts the local Safe deployment. This route excludes public networks, the extension build and external signers. Ordinary wallet screens still use AdminOwner.
 
-For a separate disposable chain, run `FLAT_OWNER_TESTS=1 npm test -- test/flat-owner.test.ts` or `npm run flat:browser` with Playwright Chromium installed. Both checks use ephemeral ports.
+For a compatible local payment service on the same Anvil instance, set `VITE_FLAT_RELAYER=http://127.0.0.1:PORT` when starting Vite. Select the node using `VITE_FLAT_RPC` if needed. The review shows the ETH refund estimate and recipient. The app checks the quote before signing, simulates the Safe call, submits the signed transaction over HTTP and matches the receipt and actual refund. Setup and test funding still use the unlocked local account. A configured service failure stops delivery. No automatic fallback sends the signed transfer.
+
+For a separate disposable chain, run `FLAT_OWNER_TESTS=1 npm test -- test/flat-owner.test.ts` or `npm run flat:browser` with Playwright Chromium installed. Both checks use ephemeral ports. Chromium also enrolls a two-leaf D6 tree through a test fixture. It reserves competing payments for one nonce, retries the first, refuses a third and executes the second. The ordinary payment form uses a reusable key.
+
+The [reservation log](src/lib/flat-tree.ts) uses Web Locks, strict IndexedDB transactions and a sealed commitment to the recorded uses. This detects a missing individual record while the descriptor remains current. A coherent rollback or a copied profile can still reuse a key. Never restore one-time keys. Issue a new tree after loss of history.
 
 ## What it does
 
