@@ -6,7 +6,8 @@
 // Safe owes the setup's gas. The screen says it in plain words, the key tree under Details, the
 // Safe's balance beside the ETH the setup needs, and what its settings mean; once the Safe is read
 // it leads the screen, the address field folded away; setting up is the main action, then opening
-// the Safe; the title follows, and the switcher names the Safe as soon as it is joined.
+// the Safe; the title follows, and the Safe is the chosen one as soon as it is joined (the join
+// screen shows no switcher: a Safe is added there, not chosen).
 // Spends nothing: nothing is sent to Sepolia itself.
 //
 // Runs only with E2E_FORK_URL (e.g. https://ethereum-sepolia-rpc.publicnode.com), the phone, anvil
@@ -15,7 +16,7 @@
 import { expect, test } from './fixtures'
 import { type Address, getAddress } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import { deviceRecord, havePhone, newAdminSeed, paste, phone, setUpBrowser, tid, useRelayer } from './admin'
+import { deviceRecord, havePhone, newAdminSeed, paste, phone, setUpBrowser, settingOf, tid, useRelayer } from './admin'
 import { LocalChain, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
 
@@ -81,16 +82,20 @@ test.describe('AdminOwner: joining a Safe', () => {
     await expect(tid(page, 'safe-settings')).toHaveAttribute('data-state', 'default', { timeout: 30_000 })
     // the default settings' line under Details, as on the Safe's home: no panel of its own
     await expect(tid(page, 'join-details').getByTestId('safe-settings')).toBeHidden()
-    await expect(tid(page, 'safe-switch')).toHaveAttribute('data-safe', '')
+    // no switcher on the join screen; the Safe isn't the chosen one before it is joined
+    await expect(tid(page, 'safe-switch')).toHaveCount(0)
+    expect((await settingOf(page, 'currentSafe'))?.safe).not.toBe(getAddress(safe))
     await tid(page, 'join-ask').click()
     await expect(tid(page, 'join-state')).toHaveAttribute('data-state', 'joined', { timeout: 300_000 })
     await expect(tid(page, 'join-tree')).toHaveAttribute('data-start', '0')
     await expect(tid(page, 'join-tree')).toHaveAttribute('data-end', '511')
-    // the way on is the main action, and the switcher names the Safe already
+    // the way on is the main action, and the Safe is the chosen one already, for the next screen's
+    // switcher to name
     await expect(tid(page, 'open-safe')).toHaveAttribute('href', `#/safe/11155111/${getAddress(safe)}`)
     await expect(tid(page, 'open-safe')).toHaveClass(/\bbtn--primary\b/)
     await expect(tid(page, 'open-safe')).not.toHaveClass(/secondary/)
-    await expect(tid(page, 'safe-switch')).toHaveAttribute('data-safe', getAddress(safe))
+    await expect.poll(async () => (await settingOf(page, 'currentSafe'))?.safe).toBe(getAddress(safe))
+    await expect(tid(page, 'safe-switch')).toHaveCount(0)
     await expect(page.locator('.screen-bar h1')).toHaveText('Safe joined')
     await expect(tid(page, 'join-safe-input')).toBeHidden()
     // exact words: the fold over the field, once joined

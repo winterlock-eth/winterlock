@@ -6,7 +6,8 @@
 // and read, the screen leads with it (its picture, chain and address), the address field and
 // "Check" folded away under the screen's call to action (design/components.css, 37); setting up
 // this browser is the main action; once joined, opening the Safe is, and the Safe is the chosen one
-// (lib/current.ts), so the switcher names it at once.
+// (lib/current.ts), so the next screen's switcher names it (none stands on the join screens:
+// lib/account-menu.ts, switcherShown).
 // The title follows: joining, then joined. Before a team's Safe is joined, the Safe check
 // (safe-check.tsx) says whether its signers are quantum-protected. The chain's errors are shown as
 // known reasons (lib/rpc-errors.ts), never in the endpoint's own words.

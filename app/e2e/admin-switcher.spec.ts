@@ -1,9 +1,10 @@
 // The Safe switcher (screens/switcher.tsx, lib/current.ts), on a local fork of Sepolia with the
 // relayer's build running against it and Safe's service played by fake-service.ts: before any Safe,
 // the switcher names the member's Winterlock Wallet, not created yet, with its address (#99); the
-// member chooses it from the menu, which opens its screen, and joins a team's Safe; the switcher at
-// the top names the chosen Safe and lists both; the home shows the one chosen, also after a reload;
-// the owner's screen is one step away. Spends nothing: nothing is sent to Sepolia itself.
+// member chooses it from the menu, which opens its screen, and joins a team's Safe, whose join
+// screen shows no switcher; the switcher at the top names the chosen Safe and lists both; the home
+// shows the one chosen, also after a reload; the owner's screen is one step away. Spends nothing:
+// nothing is sent to Sepolia itself.
 //
 // Runs only with E2E_FORK_URL (e.g. https://ethereum-sepolia-rpc.publicnode.com), anvil and the
 // relayer's build. E2E_SHOTS=<dir> keeps pictures of the switcher.
@@ -85,15 +86,17 @@ test.describe('the Safe switcher', () => {
     await expect(tid(p, 'switcher-uncreated')).toHaveText(/^Winterlock Wallet\s*Sepolia · 0x/u)
     await expect(tid(p, 'switcher-address')).toHaveText(short)
 
-    // a team's Safe joined: the switcher names it as soon as the join is done, and opening it
-    // keeps it chosen
+    // a team's Safe joined: no switcher on its join screen, where a Safe is added, not chosen; it is
+    // the chosen one as soon as the join is done, and opening it keeps it chosen
     const team: Address = await chain.createSafe([owner], 41n)
     await p.goto(`${baseURL}/#/join/${team}`)
     await expect(tid(p, 'join-state')).toHaveAttribute('data-state', 'ready', { timeout: 30_000 })
-    await expect(tid(p, 'safe-switch')).toHaveAttribute('data-safe', own)
+    await expect(tid(p, 'safe-switch')).toHaveCount(0)
+    expect((await settingOf(p, 'currentSafe'))?.safe).not.toBe(getAddress(team))
     await tid(p, 'join-ask').click()
     await expect(tid(p, 'join-state')).toHaveAttribute('data-state', 'joined', { timeout: 300_000 })
-    await expect(tid(p, 'safe-switch')).toHaveAttribute('data-safe', getAddress(team))
+    await expect.poll(async () => (await settingOf(p, 'currentSafe'))?.safe).toBe(getAddress(team))
+    await expect(tid(p, 'safe-switch')).toHaveCount(0)
     const id = (await settingOf(p, `adminSetup:${SEPOLIA}:${team.toLowerCase()}`)).id
     await expect.poll(async () => (await relayer.get(`/setup/${id}`)).status, { timeout: 60_000 }).toBe('included')
     await p.goto(`${baseURL}/#/safe/${SEPOLIA}/${team}`)

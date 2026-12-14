@@ -13,8 +13,9 @@
 //   - "Add" on it, with no keys of this browser enrolled there: the join flow for it, its address
 //     and chain filled in, the screen led by the Safe with the address field folded away, setting up
 //     the main action and "Check" a secondary one, and nothing asked of the relayer until the
-//     member's click there; joined, the title says so, the switcher names it at once, it is in the
-//     list, at the top of the owner's screen, and making the member's own wallet is a secondary step;
+//     member's click there; joined, the title says so, it is the chosen one at once (the join
+//     screen shows no switcher), it is in the list, at the top of the owner's screen, and making
+//     the member's own wallet is a secondary step;
 //   - back on the owner's screen, the earlier answers are still there, the joined Safe first and
 //     marked as the member's own, with "Open" for "Add";
 //   - "Search the chain": Safe v1.4.1's AddedOwner event finds the team Safe that added the owner,
@@ -44,7 +45,7 @@ import { type Page, expect, test } from './fixtures'
 import { type Address, createPublicClient, encodeFunctionData, http, parseAbi, zeroAddress } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { execCalldata, safeTx } from '../src/lib/safe'
-import { newWords, pairHere, tid, useRelayer } from './admin'
+import { newWords, pairHere, settingOf, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { LocalChain, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -268,11 +269,13 @@ test.describe('AdminOwner: find your Safes', () => {
     expect(setups).toEqual([])
     await noSideScroll(p)
     await shot(p, '03-join-ready')
-    // the member's click there: set up; the switcher names it at once, and it is in the list
+    // the member's click there: set up; it is the chosen one at once (no switcher on the join
+    // screen), and it is in the list
     await tid(p, 'join-ask').click()
     await expect(tid(p, 'join-state')).toHaveAttribute('data-state', 'joined', { timeout: 300_000 })
     expect(setups).toHaveLength(1)
-    await expect(tid(p, 'safe-switch')).toHaveAttribute('data-safe', team)
+    await expect.poll(async () => (await settingOf(p, 'currentSafe'))?.safe).toBe(team)
+    await expect(tid(p, 'safe-switch')).toHaveCount(0)
     await expect(tid(p, 'open-safe')).toHaveAttribute('href', `#/safe/11155111/${team}`)
     await expect(tid(p, 'open-safe')).toHaveClass(/\bbtn--primary\b/)
     // the title follows: joined; the field stays folded

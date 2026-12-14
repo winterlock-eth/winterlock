@@ -1,15 +1,32 @@
-// The Safe switcher's pieces: the chosen Safe (lib/current.ts), a site moved to another Safe
-// (lib/dapp-ext.ts), and the list of Safes telling those watching it of a change, a rename among them
-// (lib/admin-join.ts, #145). Its picture is the address picture (test/addr-pic.test.ts).
+// The Safe switcher's pieces: the screens it stands on (lib/account-menu.ts), the chosen Safe
+// (lib/current.ts), a site moved to another Safe (lib/dapp-ext.ts), and the list of Safes telling
+// those watching it of a change, a rename among them (lib/admin-join.ts, #145). Its picture is the
+// address picture (test/addr-pic.test.ts).
 
 import { getAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { renameSafe } from '../src/lib/account-menu'
+import { renameSafe, switcherShown } from '../src/lib/account-menu'
 import { type JoinedSafe, addSafe, joinedSafes, updateSafe, watchSafes } from '../src/lib/admin-join'
 import { chooseSafe, currentSafe, watchChosen } from '../src/lib/current'
 import { moveSite, sites } from '../src/lib/dapp-ext'
 import { putSetting } from '../src/lib/db'
+import { STATES } from '../src/play/states'
 import { freshDb, randAddress } from './helpers'
+
+describe('where the switcher stands', () => {
+  it('under the bar on every screen but a site’s request and the join screens, where a Safe is added, not chosen', () => {
+    const join = (route: string) => route === '/join' || route.startsWith('/join/')
+    for (const s of STATES) expect(switcherShown(`#${s.route}`), s.id).toBe(!join(s.route) && s.route !== '/dapp')
+    // the play page's join screens: a team Safe's (its check, its ask, reading and failed), the
+    // setup's last step and the keys for the member's own wallet
+    expect(STATES.filter((s) => join(s.route)).map((s) => s.id)).toEqual(
+      expect.arrayContaining(['safe-check', 'join-replace', 'join-replace-two', 'join-add', 'join-reading', 'join-check-failed', 'join-first', 'join-wallet']),
+    )
+    const safe = randAddress()
+    for (const hash of ['#/dapp', '#/join', '#/join/first', `#/join/${safe}`, `#/join/${safe}/11155111`]) expect(switcherShown(hash), hash).toBe(false)
+    for (const hash of ['', '#/', `#/safe/11155111/${safe}`, '#/owner', '#/settings', '#/joined']) expect(switcherShown(hash), hash).toBe(true)
+  })
+})
 
 describe('the chosen Safe', () => {
   const joined = (n: number): JoinedSafe[] => Array.from({ length: n }, (_, i) => ({ chain: 11155111, safe: randAddress(), at: i }))
