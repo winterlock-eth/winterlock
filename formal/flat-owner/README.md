@@ -1,0 +1,210 @@
+# Flat owner candidate
+
+[The v1 permission model is frozen](FREEZE.md). The current wallet still uses AdminOwner.
+
+Start with the [Solidity candidate, wire format and measurements](SOLIDITY.md), the [owner model](OWNER.md) and [where the account enforces policy](BOUNDARY.md).
+[Social recovery](SOCIAL.md) uses an optional RECOVER permission. Delayed guardian removal remains a separate experiment.
+The [history experiments](HISTORY.md) compare stored commitments, authenticated events and the linked registration stamp used by the candidate.
+The [Lean machine](Flat/Agile/Machine.lean) provides the integrated reference verdict.
+The [design comparison](DESIGN.md) records the earlier experiments and recovery options.
+The experiments build on Lean
+4.35.0. Run the clean build and check every named result with `python3 check.py`.
+For incremental work run these commands from this directory.
+
+```sh
+lake build
+lake env lean test/axioms.lean
+```
+
+This standalone experiment leaves the production contracts and proof suite unchanged.
+[Model](Flat/Model.lean), [Props](Flat/Props.lean), [Authority](Flat/Authority.lean)
+and [Payments](Flat/Payments.lean) describe independent rows. [Example](Flat/Example.lean)
+shows why revoking one row leaves a WOTS root it issued active.
+
+## Safe and WOTS
+
+[Signing and recovery](SIGNING.md) explains why an honest relayer and accurate Safe nonce cannot establish that a restored tree is safe to use. It covers the browser validation boundary, continuous signing histories, fresh instances and identical retries.
+
+[Compromise of one WOTS leaf](CONTAINMENT.md) examines the current three-slot owner, including revocation, spent nonces, co-signers and the limits of the D6 disclosure result.
+
+[Safe execution and WOTS reservations](SAFE.md) explains the signing and execution models, including copied clients, retries and the required trust boundary.
+
+## Two-operation handover
+
+[Handover](Flat/Local/Handover.lean) establishes convergence with an ordinary
+appointment and group retirements. [Tests](Flat/Local/HandoverTests.lean)
+include uneven epochs and an interrupted transition. [Lifetime](Flat/Local/Lifetime.lean)
+covers repeated key and algorithm rotation. [Validity](Flat/Local/Validity.lean)
+covers the one-time signing restrictions. [Store](Flat/Store/Model.lean)
+and [its proofs](Flat/Store/Sound.lean) relate a compact layout to the exact model.
+
+## Optional atomic reconciliation
+
+[Model](Flat/Reconcile/Model.lean) adds one exceptional operation to the
+independent groups below. Imagine a single owner address with manager B on
+chain 1 and C on chain 2. B and C each approve the same successor plan D
+locally. D separately accepts each chain's statement. No chain needs a proof
+of the other chain's state, and neither waits for the other to execute.
+
+**This experiment resets every credential group.** After a successful reset
+the only credential is the new manager. Device grants, WOTS roots and other
+managers and recovery credentials disappear, including grants made after consent outside the
+releasing group. Re-enrol devices to resume signing. Ordinary edits still
+operate on independent groups. A reset is intentionally stronger than rotation.
+
+Both signatures bind the owner, chain, prior reset plan, issuing group and row,
+exact current history of that group, and successor plan. The successor specifies
+a higher reset height, group, row, verifier and public key. Ordinary signatures
+bind the complete plan, including the key. Only resets advance the height.
+The plan must differ in key from the local releasing credential. The check cannot
+establish that a secret is new, uncompromised or distinct from every prior key.
+
+### Results
+
+[Props](Flat/Reconcile/Props.lean) establishes the following statements.
+
+| Question | Lean result |
+|---|---|
+| Can two different branches converge? | `install` gives sufficient local conditions. `converge` gives identical complete state after both install the same plan, even from different reset heights. |
+| Can one approval be used on another chain? | `authorized` requires a local manager or recovery credential and the successor. `local_consent` rejects a statement on any other chain. A manager controlling both chains can sign separately for each. |
+| What survives? | `sole_registration` leaves only the designated manager. `manager_survives` preserves a manager through subsequent operations. |
+| Can old requests return? | `stale_edit`, `stale_reset` and `stale_signature` reject earlier domains after any forward history of edits and resets. This assumes signatures bind their domains. |
+| Can D continue? | `continue_together` gives identical outcomes for the same subsequent edits with the same verification facts. Account approvals remain chain-specific. |
+
+[Examples](Flat/Reconcile/Examples.lean) uses explicit lists of symbolic approvals.
+It starts with two different rotations from A, installs D, then registers the
+same device on both networks. It also checks partial delivery, a missing successor
+signature, a second reset from unequal heights, and conflicting successors.
+
+### Recovery boundary
+
+- **Lost manager.** [Loss](Flat/Reconcile/Loss.lean) proves that, with no usable
+  management authorizations or release signatures from any manager or recovery credential, no
+  sequence of remaining ordinary edits can enable reconciliation under that
+  evidence. A previously signed release, a second reachable manager or an
+  independent recovery mechanism changes the premise.
+- **Copy or compromise.** The same signature evidence gives the same decision.
+  In the competing-successor example, either locally authorized reset can win.
+  After one executes, the other's old consent is stale. An unauthorized party
+  controlling the local manager key and its chosen successor can therefore
+  prevent the intended reconciliation there.
+- **Partial delivery.** A chain that has not accepted the reset keeps its old
+  authority. Nothing enforces agreement on D across chains or detects a split
+  automatically. The convergence theorem is conditional on both choosing D.
+- **Scope.** These are model proofs over abstract signature verification.
+  Canonical history rollback, implementation of the reset domain, hash encoding,
+  real key storage, user consent screens and availability are outside the model.
+  The new layer adds 23 checked statements including five concrete scenarios.
+
+## Direction B with independent groups
+
+[Model](Flat/Local/Model.lean) replaces the global edit counter with a map from
+group IDs to an epoch and the ordered writes since the group's last retirement.
+A credential is located by group and local row ID. No index carries inherent
+authority. The initial manager has the same representation as other credentials.
+
+- A normal edit names the **exact prior state** of the target group, including
+  its epoch. A different history with the same number of writes fails the check.
+- The issuer names its own group, row and registration. The registration is
+  the group history up to and including the write installing that credential.
+  Later edits to siblings leave it valid. Payment and message checks also bind
+  the account and chain. The verifier interface must bind the registration.
+- A retirement signs the target group and its current epoch. It intentionally
+  clears *all* writes in that epoch, including ones missing from the manager's
+  view. It requires a manager in a different group. The resulting group is empty
+  at the next epoch. Other groups keep their histories.
+
+### What changed in the two-chain example
+
+[Networks](Flat/Local/Networks.lean) replays the earlier failure below.
+Chain A has the laptop and one WOTS root. Chain B also has the second root.
+Both accept the same retirement, reject the old registration and accept the same
+replacement. The delayed second root cannot reappear. A third, unrelated group
+can be edited independently.
+
+[Replay](Flat/Local/Replay.lean) proves three more general results.
+
+1. `commute` gives the same whole book in either order for two operations that
+   both succeed initially, write distinct groups and leave one another's issuer
+   groups alone.
+2. `replay_retirement` permits the same retirement wherever the issuer registration
+   and target epoch agree, even with divergent contents.
+3. `replace_after_retirement` proves that after both retirements the same replacement
+   works on both chains if its issuer registration agrees. Only the targeted group
+   is guaranteed to converge. A chain awaiting delivery still uses the old state.
+
+[Safety](Flat/Local/Safety.lean) proves manager preservation and rejection of
+replayed packets across subsequent edits and retirements. [Limits](Flat/Local/Limits.lean)
+proves that non-managers cannot expand permissions beyond an original credential
+in the same group. A retired issuer's old registration cannot authorize a change
+to another group either.
+
+### Limits of the counter-free model
+
+A restored manager can still sign two different writes against the same prior
+state. The two chains can accept different first writes. An ordinary follow-up
+for one branch fails on the other. The retirement rule allows the common manager
+to clear both. If the manager has already rotated on one chain, the old manager's
+packet fails there. Operations within one group still require ordering.
+
+The compact model makes explicit which comparisons need a collision assumption.
+Concrete digest encoding, gas bounds, automatic delivery, key recovery and
+Solidity implementation remain outside the proof. The group model does not update the existing device
+code that logs management decisions by operation number. That log would need a
+new identity for each decision, including the group and expected prior state.
+A copied WOTS secret and rolled-back use log still have the problem shown below.
+
+The independent-group variant has 54 named results including concrete scenarios. Run the commands above to build this variant and the earlier baselines.
+
+## Direction B with a global edit counter (comparison only)
+
+[Groups](Flat/Groups.lean) adds a group number and a version (epoch) to that model.
+All edits still use a single ordered counter. A restricted issuer must keep the new
+credential in its own group. To retire a whole group, a manager in another group
+signs the owner, manager identity and generation, target group and expected epoch.
+The experiment deliberately lets this operation bypass the edit counter so that
+it can reach a lagging chain. It removes the group's live rows and advances its
+epoch. This is a logical description of state, with no EVM storage or cost claim.
+
+- `invariant` preserves an authorized manager, valid credential formats and generation
+  bounds. The user could still lose the physical manager key.
+- `old_approval`, `stale_edit` and `stale_cut` rule out the retired version on
+  every subsequent state of that history. `other_group` preserves unrelated approvals.
+  A manager can explicitly authorize a key again under a fresh version.
+- `deliver_elsewhere` establishes applicability of the same retirement when the
+  manager registration, manager group and target epoch agree. Delivery, finality and
+  identical histories are outside that result. Rolling back canonical chain state
+  to before retirement also rolls back the guarantee.
+
+### Where replay stopped with a global counter
+
+[Networks](Flat/Networks.lean) has a kernel-checked example with no backup involved.
+Both chains see edit 1 (laptop) and edit 2 (first WOTS root). Only chain B sees edit
+3 (second WOTS root) before the group retirement.
+
+| Event | Chain A | Chain B |
+|---|---|---|
+| Retirement delivered to A | Group disabled, counter 2 | Group live, counter 3 |
+| Same retirement delivered to B | Group disabled, counter 2 | Group disabled, counter 3 |
+| Delayed edit 3 on A | Retired epoch, refused | Already applied before retirement |
+| Replacement at edit 4 | Wrong number, refused | Accepted |
+
+This is a failure of replaying the same signed sequence. It does not show that
+every possible recovery procedure fails. The independent-group model above changes this ordering rule.
+
+## Copies and rollback
+
+[Restore](Flat/Restore.lean) imports the existing device specifications directly.
+For a single WOTS tree at nonce 10, a continuous log selects leaves 0 and 1 for
+digests 123 and 456. Starting twice from the same empty snapshot selects leaf 0
+both times. For the manager, one log refuses a different digest at edit 1 while
+two independent pre-edit snapshots can each authorize one. Equal edit numbers and
+group epochs on the two networks therefore do not establish equal keys.
+
+These are decision traces with the same secrets assumed available. The network
+examples assume signatures verify. The digest labels stand for distinct requests,
+without proving an encoding or connecting these decision traces to actual keys.
+No browser, relayer, stale-log detection, on-chain scan, real signing or attack
+on a deployed client is modelled. The group theorems use abstract verifier answers
+and assume the implementation binds signatures to the named domain. A copied
+secret can produce fresh signatures wherever the same key remains authorized.
