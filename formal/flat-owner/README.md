@@ -1,6 +1,6 @@
 # Flat owner candidate
 
-[The v1 permission model is frozen](FREEZE.md). The current wallet still uses AdminOwner.
+[The v1 permission model is frozen](FREEZE.md). Try the [local flat wallet](../../app/README.md#flat-owner-on-local-anvil) or review the [remaining work](FREEZE.md#replacement-checklist).
 
 Start with the [Solidity candidate, wire format and measurements](SOLIDITY.md), the [owner model](OWNER.md) and [where the account enforces policy](BOUNDARY.md).
 [Social recovery](SOCIAL.md) uses an optional RECOVER permission. Delayed guardian removal remains a separate experiment.

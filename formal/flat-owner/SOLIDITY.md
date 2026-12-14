@@ -2,7 +2,7 @@
 
 **The candidate works end to end in local tests.** A Safe can swap its old owner for a new Winterlock member, then keep the member address through key and algorithm rotation. A strict transaction guard can authenticate the actual grant path with one hash per installation. The same owner can serve another Safe that requires no historical evidence.
 
-This is an unaudited research implementation. The existing AdminOwner, wallet, signer, deployment configuration and production proof targets are unchanged. No public deployment has been made.
+This is an unaudited research implementation. The [local deployment](../../contracts/FLAT-DEPLOYMENT.md) and [browser wallet](../../app/README.md#flat-owner-on-local-anvil) use the candidate. Production proof targets still cover AdminOwner. No public deployment has been made.
 
 [Frame transaction compatibility](FRAMES.md) covers future HASCLAIM verification for Safe approvals, the native key format and the separate frame sender role.
 
@@ -113,12 +113,16 @@ The first three rows below replay the exact same signed payment from fresh snaps
 * [Safe tests](../../contracts/test/flat/FlatSafe.t.sol) use real verifiers and Safe releases. They include an authorized legacy swap, migration between two reusable algorithms, WOTS payment, message validation, proof substitution, exact retry, a policy change and a fixed proxy. [Threshold tests](../../contracts/test/flat/FlatThreshold.t.sol) use the symbolic adapter for two-member parser tests and recovery of one member while preserving the Safe threshold.
 * [The wire check](wire.mjs) uses local Anvil nodes, the app's viem dependency, the Rust leanSPHINCS-f public test vector, real creation code and a separate symbolic owner for cross-chain grant and reset checks. It independently reconstructs the chain of stamps through a manager reset, guardian enrollment and recovery with a distinct release profile. No test credential is suitable for real funds.
 
-The Lean results apply to the model. There is no refinement proof from these Solidity sources or EVM bytes to that model. In particular, bounded storage, admission and reset bookkeeping, verifier calls, the actual ABI parser, proxy delegation and guard ordering still need verification. A device and wallet implementation of the new signed domains, seed derivation, persistent signing history and recovery flow is also outstanding.
+The Lean results apply to the model. There is no refinement proof from these Solidity sources or EVM bytes to that model. In particular, bounded storage, admission and reset bookkeeping, verifier calls, the actual ABI parser, proxy delegation and guard ordering still need verification. The Rust and WASM signer implements the new domains and instance derivation. The [D6 exercise](d6.mjs) uses a temporary single-writer log. The [recovery exercise](recover.mjs) uses a separate reusable credential on two chains. Neither establishes durable storage on consumer devices. See the [replacement checklist](FREEZE.md#replacement-checklist).
 
 Run from the repository root with the repository's Lean, Forge, Anvil and app dependencies installed.
 
 ~~~sh
 (cd formal/flat-owner && python3 check.py)
 (cd contracts && forge build && forge test --isolate --match-path 'test/flat/*.t.sol' -vv)
+(cd app && npm run wasm)
+node contracts/script/flat-manifest.mjs
 node formal/flat-owner/wire.mjs
+node formal/flat-owner/d6.mjs
+node formal/flat-owner/recover.mjs
 ~~~

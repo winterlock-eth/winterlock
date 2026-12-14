@@ -1,6 +1,6 @@
 # Flat owner v1 permission freeze
 
-**Decision, 14 December 2026.** Freeze the authority model below for implementation and verification. The existing [AdminOwner](../../contracts/src/safe/AdminOwner.sol) remains the wallet and deployment target. This freeze gives client and proof authors a common reference. It grants no deployment approval and makes no claim of equivalence between the Lean model and the EVM.
+**Decision, 14 December 2026.** Freeze the authority model below for implementation and verification. FlatMember is the replacement target. The [local wallet](../../app/README.md#flat-owner-on-local-anvil) uses it today. The ordinary wallet and release scripts still target [AdminOwner](../../contracts/src/safe/AdminOwner.sol). This freeze gives client and proof authors a common reference. It grants no deployment approval and makes no claim of equivalence between the Lean model and the EVM.
 
 ## What a credential may do
 
@@ -25,9 +25,17 @@ Recovery is optional. A quorum can choose a successor it controls. An unrestrict
 
 Review changes to the table, scope, delegation, reset or survivor rules as changes to this decision. Keep the [wire format](SOLIDITY.md#wire-format-v1), [Lean rights](Flat/Model.lean), [Solidity owner](../../contracts/src/flat/FlatOwner.sol) and [permission vectors](test/permissions.lean) consistent. The [checks](SOLIDITY.md#verification-boundary) exercise two Safe releases and two local networks. The older removal-delay experiment is excluded.
 
-The next milestone is **one end-to-end migration using the actual wallet and signer**. The Solidity harness already performs an authorized Safe owner swap. Before changing the default owner, close these gaps.
+## Replacement checklist
 
-1. Produce shared vectors from the Rust core and check them against the contract. Cover CREATE2 prediction, verifier admission, grants, registration stamps, votes, reset, revocation and chain-specific replay rejection. Version the new path so old accounts remain readable and recoverable.
-2. Teach the wallet, signing devices and relayer the new domains and signature envelopes. Replace counter-based catch-up with per-chain state checks. Simulate full Safe execution for transaction validation. Retire old one-time trees and establish a fresh instance and continuous signing log on each chain.
-3. Exercise an authorized owner swap and payment on both Safe releases, including interrupted migration on a second network. Keep the old implementation available for unmigrated accounts. A fixed proxy cannot be upgraded in place.
-4. Connect the model to the compiled runtime and proxy, document outstanding assumptions and update proof inputs, deterministic deployment scripts, manifest, client addresses and release checks together. Preserve the existing proof targets for legacy accounts. Review the release policy separately.
+The project has only disposable test accounts. Recreate them with fresh keys. There is no account migration or old-vault import requirement. A new CREATE2 identity has a new address. Never copy a one-time tree into a new profile. Retain the old owner as a comparison fixture while it still has callers.
+
+| Area | Verified locally | Remaining before switching the default |
+|---|---|---|
+| Contracts | FlatMember, two verifier profiles, scoped grants, retirement, recovery and Safe 1.4.1 and 1.5.0 fixtures. | Match the [model and runtime](SOLIDITY.md#verification-boundary), including the parser, proxy, adapters and guard. Keep account policy external. |
+| Signing | [Rust](../../core/src/flat_owner.rs), WASM, typed approvals and [two-leaf D6 exercise](d6.mjs). | Integrate the reservation log on each supported device. Fail closed after loss of history. Never restore one-time keys. Document the single-writer assumption. |
+| Wallet | Chromium on Anvil creates a Safe, pays, signs a message, reopens its encrypted keys and replaces a scoped device. The client test recovers after a lost receipt and confirms that the old signature fails. | Replace ordinary onboarding, review, extension and signing flows. Support revocation, key rotation, verifier changes and the chosen phone and board paths. |
+| Recovery | [Two local chains](recover.mjs) can accept a common successor independently. The test checks stale and foreign approvals. | Show live state per chain and resume incomplete changes. Test loss of the device with a separately held recovery key. Recovery stays optional. |
+| Delivery | The browser uses a local gas sponsor. Shared refund estimates cover a reusable flat vote. | Connect browser setup and payment to the relayer. Exercise partial and full votes, fee review, failure, retry and L2 costs with each supported proof type. |
+| Deployment | [Deterministic local deployment](../../contracts/FLAT-DEPLOYMENT.md), pinned code and address checks. | Replace legacy release inputs, proof targets, client addresses and instructions together. Follow the [unaudited release checklist](../../docs/production.md). Public deployments remain blocked. |
+
+**Next acceptance test.** From an empty browser profile, create a fresh flat Safe through the normal wallet, review a relayer quote, sign a payment, receive its execution receipt and reopen the same account. Revoke the device, confirm an outstanding approval fails, then sign with a replacement. Run on disposable networks before changing release defaults.
