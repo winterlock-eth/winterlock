@@ -28,18 +28,20 @@ theorem finishManager {x y a b1 c e f t z tag : B256}
 
 /-- State the manager check in terms of the final live lookup. A stale
 row would have zero rights. Code observations refer to the actual check. -/
-def Survivor (s : Sevm) (d : Devm) : Prop :=
-  let r := lookup s d 324
+def CheckedManager (s : Sevm) (d : Devm) (field : Nat) : Prop :=
+  let r := lookup s d field
   r.rights.testBit 0 = true ∧ Gate s d r.id ∧
     ∃ checked, checked.getStor = d.getStor ∧ Observed s checked r.id ∧
       ProfileMatches checked (evmProfile s d r.id)
+
+def Survivor (s : Sevm) (d : Devm) := CheckedManager s d 324
 
 theorem Survivor.transport (h : Survivor s b) (same : d.getStor = b.getStor) :
     Survivor s d := by
   have eq : sto d s.currentTarget = sto b s.currentTarget :=
     funext (sto_of_stor (congrFun same) s.currentTarget)
   obtain ⟨bit,⟨era,retired⟩,checked,store,obs,profile⟩ := h
-  unfold Survivor lookup evmProfile words
+  unfold Survivor CheckedManager lookup evmProfile words
   rw [eq]
   refine ⟨bit,⟨?_,?_⟩,checked,store.trans same.symm,obs,profile⟩
   · rw [eq]
@@ -47,8 +49,8 @@ theorem Survivor.transport (h : Survivor s b) (same : d.getStor = b.getStor) :
   · rw [eq]
     exact retired
 
-theorem survivor_checked (fork : CoveredFork s.benvStat.fork) (bound : cdw s 324 < 2^128)
-    (manager : Manager s d (Nat.toB256 (cdw s 324))) : Survivor s d := by
+theorem manager_checked {field : Nat} (fork : CoveredFork s.benvStat.fork) (bound : cdw s field < 2^128)
+    (manager : Manager s d (Nat.toB256 (cdw s field))) : CheckedManager s d field := by
   obtain ⟨checked,p,same,read,bit,active⟩ := manager
   obtain ⟨i,rfl,frame⟩ := read.result fork bound
   have eq : sto checked s.currentTarget = sto d s.currentTarget :=
@@ -57,7 +59,7 @@ theorem survivor_checked (fork : CoveredFork s.benvStat.fork) (bound : cdw s 324
   rw [eq] at frame
   obtain ⟨rights,id,_⟩ := frame.fields
   rw [rights,manage_bit] at bit
-  have fits : (lookupData (sto d s.currentTarget) (cdw s 324)).id < 2^256 := by
+  have fits : (lookupData (sto d s.currentTarget) (cdw s field)).id < 2^256 := by
     simp only [lookupData]
     split_ifs
     · exact sto_lt ..
@@ -68,10 +70,14 @@ theorem survivor_checked (fork : CoveredFork s.benvStat.fork) (bound : cdw s 324
   refine ⟨bit,⟨admitEra,unretired⟩,checked,same,obs,?_⟩
   obtain ⟨u,m,f,state,room,_,_,_,_,run,ok⟩ := obs
   have matchCode := (evm_profile_run fork room run ok).2.transport state
-  have profile : evmProfile s checked (lookup s d 324).id = evmProfile s d (lookup s d 324).id := by
+  have profile : evmProfile s checked (lookup s d field).id = evmProfile s d (lookup s d field).id := by
     unfold evmProfile words
     rw [eq]
   rw [← profile]
   exact matchCode
+
+theorem survivor_checked (fork : CoveredFork s.benvStat.fork) (bound : cdw s 324 < 2^128)
+    (manager : Manager s d (Nat.toB256 (cdw s 324))) : Survivor s d :=
+  manager_checked fork bound manager
 
 end Blanc.Lift.FlatSafeOwner.Edit

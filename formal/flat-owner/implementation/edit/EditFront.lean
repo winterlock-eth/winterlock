@@ -14,7 +14,7 @@ def sliceWord (s : Sevm) (field : Nat) := 4 + cdw s field
 def sliceLen (s : Sevm) (field : Nat) := Nat.toB256 (cdw s (sliceWord s field % 2^256))
 def slicePtr (s : Sevm) (field : Nat) := Nat.toB256 (sliceWord s field + 32)
 
-private theorem tuple {x last : B256}
+theorem tuple {x last : B256}
     (run : SFunc.Run prog s (St b (x :: last :: tag :: S) M G) t_288e_c118 (.returned d)) :
     ∃ g, d = St b (x :: S) M g := by
   have p := run.cut

@@ -82,6 +82,20 @@ SIGNATURE_RESULTS = [
     "Sign.member_bridge", "Sign.signed_lsf", "Sign.sound_lsf",
 ]
 SIGNATURE_METHODS = ("isValidSignature(bytes32,bytes)", "isValidSignature(bytes,bytes)")
+CONFIGURE = (
+    "ConfigFront", "ConfigAnswer", "ConfigArgs", "ConfigGate", "ConfigDigest", "ConfigAuthorize",
+    "ConfigProfile", "ConfigCopy", "ConfigHash", "ConfigBegin", "ConfigFinish", "ConfigRetire",
+    "ConfigWrite", "ConfigEnableWrite", "ConfigEnableGuard", "ConfigStored", "ConfigPath",
+    "ConfigProof", "ConfigModel", "ConfigManager", "ConfigFrame", "ConfigGrant", "ConfigSwitch",
+    "ConfigStep", "ConfigBridge", "ConfigMember", "ConfigLsf", "ConfigReport",
+)
+CONFIGURE_RESULTS = [
+    "Config.dispatch", "Config.copy", "Config.hash", "Config.gate", "Config.digest",
+    "Config.approved", "Config.authorize", "Config.path", "Config.enableGuard", "Config.writeProfile",
+    "Config.enableWrite", "Config.retire", "Config.configure", "Config.managers", "Config.admission",
+    "Config.retirement", "Config.configure_lsf", "Config.preserve", "Config.grant",
+    "Config.permittedSwitch", "Config.step", "Config.configure_bridge", "Config.member_bridge",
+]
 MUTATORS = (
     "configure(uint128,(address,bytes32,address,bytes32,bytes32,bool),bool,bytes,uint128)",
     "edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)",
@@ -130,12 +144,10 @@ def generate(runtime, adapter, work):
     shutil.copyfile(FLAT / "proxy/Forward.lean", src / "Forward.lean")
     shutil.copyfile(BLANC / "Blanc/Lift/FrameSkip.lean", src / "FrameSkip.lean")
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
-    for name in OPERATIONS:
-        shutil.copyfile(HERE / "operations" / f"{name}.lean", src / f"{name}.lean")
-    for name in EDIT:
-        shutil.copyfile(HERE / "edit" / f"{name}.lean", src / f"{name}.lean")
-    for name in SIGNATURE:
-        shutil.copyfile(HERE / "signature" / f"{name}.lean", src / f"{name}.lean")
+    for folder, modules in (("operations", OPERATIONS), ("edit", EDIT),
+                            ("signature", SIGNATURE), ("configure", CONFIGURE)):
+        for name in modules:
+            shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
     for name in (*RETIRE, *PACKED, "AdapterLsf"):
         shutil.copyfile(HERE / "retire" / f"{name}.lean", src / f"{name}.lean")
@@ -174,7 +186,9 @@ def check_files(work, runtime, adapter, methods, env, check_axioms):
     verify_operations("".join(compile_module(name) for name in OPERATIONS), methods, check_axioms)
     verify_edit("".join(compile_module(name) for name in EDIT), methods, check_axioms)
     verify_signature("".join(compile_module(name) for name in SIGNATURE), methods, check_axioms)
-    print(f"Checked {len(EDIT_RESULTS)} edit and {len(SIGNATURE_RESULTS)} signature results. "
+    verify_configure("".join(compile_module(name) for name in CONFIGURE), methods, check_axioms)
+    print(f"Checked {len(EDIT_RESULTS)} edit, {len(SIGNATURE_RESULTS)} signature "
+          f"and {len(CONFIGURE_RESULTS)} configuration results. "
           f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
           f"Checked {len(RETIRE_RESULTS)} retirement and helper results and {len(OPERATION_RESULTS)} path results. "
           f"Checked {len(PACKED_RESULTS) + len(LSF_RESULTS)} adapter and verifier results. "
@@ -218,6 +232,12 @@ def verify_edit(output, methods, check_axioms):
     lines = check_axioms(output, NAMESPACE, EDIT_RESULTS)
     if MUTATORS[1] not in methods or lines != [str(int(methods[MUTATORS[1]], 16))]:
         raise SystemExit("The proved edit selector differs from the compiled method.")
+
+
+def verify_configure(output, methods, check_axioms):
+    lines = check_axioms(output, NAMESPACE, CONFIGURE_RESULTS)
+    if MUTATORS[0] not in methods or lines != [str(int(methods[MUTATORS[0]], 16))]:
+        raise SystemExit("The proved configuration selector differs from the compiled method.")
 
 
 def verify_signature(output, methods, check_axioms):
