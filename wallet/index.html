@@ -52,11 +52,34 @@
           <p class="t-label">Wallet</p>
           <h1 id="h-title" class="t-display">The gateway to post-quantum crypto</h1>
           <p class="t-lead">Your own Ethereum wallet in Chrome and Firefox, or one more signer for a <span class="term"><button type="button" class="term__label" aria-describedby="term-safe">Safe</button><span class="term__tip" role="tooltip" id="term-safe">Safe is a smart-contract account whose signers approve its transactions; teams and DAOs use it for treasuries. Your Winterlock Wallet is a Safe too.</span></span> you already use. Both sign with hash-based keys.</p>
-          <!-- The site build replaces each fallback only when its listing is published. -->
-          <div class="cluster">
-            <a class="btn btn--primary" data-store="chrome" href="../extension/#chrome">Get it for Chrome</a>
-            <a class="btn btn--secondary" data-store="firefox" href="../extension/#firefox">Get it for Firefox</a>
+          <!-- The site build replaces each fallback only when its listing is published. One install
+               button, Chrome's without JavaScript, the other browser under "Other browsers"; cta.js,
+               right after, picks the button for the visitor's browser before the rest loads. -->
+          <div class="stack stack--sm" data-cta-install>
+            <div class="cluster">
+              <a class="btn btn--primary" data-store="chrome" href="../extension/#chrome">Get it for Chrome</a>
+            </div>
+            <p class="t-small t-muted" data-cta-runs hidden>Winterlock runs in Chrome and Firefox.</p>
+            <details class="disclosure disclosure--link">
+              <summary class="disclosure__summary"><span class="disclosure__link">Other browsers</span></summary>
+              <div class="disclosure__body">
+                <div class="cluster">
+                  <a class="btn btn--secondary" data-store="firefox" href="../extension/#firefox">Get it for Firefox</a>
+                </div>
+                <a class="more-link" href="../extension/">All install options<span aria-hidden="true"> →</span></a>
+              </div>
+            </details>
           </div>
+          <div data-cta-mobile hidden>
+            <div class="stack stack--sm">
+              <p>Winterlock runs in Chrome and Firefox on a computer.</p>
+              <div class="cluster">
+                <button class="btn btn--secondary" type="button">Copy link</button>
+                <span class="t-small t-muted" aria-live="polite"></span>
+              </div>
+            </div>
+          </div>
+          <script src="cta.js"></script>
           <a class="more-link" href="../security/">8/8 parts of the signing core verified in Lean<span aria-hidden="true"> →</span></a>
         </div>
         <figure class="shot-stack" data-shot-stack>

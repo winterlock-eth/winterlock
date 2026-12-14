@@ -45,7 +45,7 @@ cp "$here/index.html" "$out/"
 cp -r "$here/fonts" "$out/fonts"
 cp -r "$here/design" "$out/design"
 rm -f "$out/design/README.md"
-if [ -d "$here/wallet" ]; then cp -r "$here/wallet" "$out/wallet"; fi
+if [ -d "$here/wallet" ]; then cp -r "$here/wallet" "$out/wallet"; rm -f "$out/wallet/cta.test.mjs"; fi
 cp -r "$here/hardware-wallet" "$out/hardware-wallet"
 if [ -d "$here/security" ]; then cp -r "$here/security" "$out/security"; fi
 cp -r "$here/docs-site" "$out/docs"
