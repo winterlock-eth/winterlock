@@ -415,6 +415,15 @@ const USD = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFr
 /** A value in dollars as Home writes it, after its sign: "5,392.23". */
 export const usdText = (v: number) => USD.format(v)
 
+/** A value in dollars as Home's poster writes it, after its sign: as usdText, without the cents
+ * from $1,000,000 up, cut off, so rounded down ("1,234,567"), as "$1,234,567.89" is 290 px at the
+ * poster's long size and the 320 px side panel leaves the figure 288 (#182). */
+export function posterUsdText(v: number): string {
+  const text = usdText(v)
+  const whole = text.slice(0, text.indexOf('.'))
+  return Number(whole.replaceAll(',', '')) >= 1_000_000 ? whole : text
+}
+
 /** A fee's value in dollars as a review writes it, after its sign: `wei` of the chain's ETH at
  * `price`, rounded up to the cent, as the fee is at most its amount ("0.32", and "0.01" for less
  * than a cent); a billionth of the value is let go first, so a float's error never adds a cent. */

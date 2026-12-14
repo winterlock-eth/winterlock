@@ -15,7 +15,7 @@ import { type AdminSafeView, createSolo, adminSafeView, paysRelayer } from '../l
 import { ctxFor } from '../lib/chain'
 import { type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
 import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
-import { type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
+import { type Quotes, type Range, RANGES, changeText, nextRange, posterUsdText, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
 import { Change, TokenList } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
@@ -636,15 +636,16 @@ export function PosterFigure(props: { value: bigint; decimals: number; unit: str
 }
 
 /** The balance in dollars on the poster (lib/prices.ts): the total of the tokens with a price, its
- * sign before it at half its size, the cents muted where the dollars carry the amount. No tip (Max,
+ * sign before it at half its size, the cents muted where the dollars carry the amount; from
+ * $1,000,000 up no cents (posterUsdText), the exact figure in its title. No tip (Max,
  * 14 Dec): the tokens it leaves out are in data-left, and each says it has no price on its page. */
-function DollarFigure(props: { usd: number; left: string[] }) {
-  const text = usdText(props.usd)
+export function DollarFigure(props: { usd: number; left: string[] }) {
+  const text = posterUsdText(props.usd)
   const [whole, cents] = text.split('.')
   const figure = (
     <>
       <span class="poster__sign">$</span>
-      {whole !== '0' ? (
+      {whole !== '0' && cents ? (
         <>
           {whole}
           <span class="poster__decimals">.{cents}</span>
@@ -655,7 +656,7 @@ function DollarFigure(props: { usd: number; left: string[] }) {
     </>
   )
   return (
-    <p class={posterFigureClass(text)} data-testid="balance-figure" data-usd={props.usd.toFixed(2)} data-left={props.left.join(' ') || undefined}>
+    <p class={posterFigureClass(text)} data-testid="balance-figure" data-usd={props.usd.toFixed(2)} data-left={props.left.join(' ') || undefined} title={cents ? undefined : `$${usdText(props.usd)}`}>
       {figure}
     </p>
   )
