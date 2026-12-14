@@ -19,7 +19,8 @@ import eth.winterlock.admin.core.CompanionPairReview
 import eth.winterlock.admin.core.CompanionReview
 import eth.winterlock.admin.core.companionIdentity
 import eth.winterlock.admin.core.logText
-import eth.winterlock.admin.core.newCompanion
+import eth.winterlock.admin.core.newEvmCompanion
+import eth.winterlock.admin.core.recoverAdminKeys
 import eth.winterlock.admin.core.reviewCompanion
 import eth.winterlock.admin.core.reviewCompanionPair
 import eth.winterlock.admin.core.LogKind
@@ -183,6 +184,7 @@ class MainActivity : ComponentActivity() {
         val served = runCatching { listView(logged) }.getOrNull()?.owner ?: v.owner
         val p = Page(this)
         p.title("Ready to sign")
+        p.note(pathName(k))
         if (served.equals(v.owner, ignoreCase = true)) {
             p.heading("OWNER OF THESE WORDS")
             p.mono(addressText(v.owner), 17f)
@@ -221,7 +223,8 @@ class MainActivity : ComponentActivity() {
         p.add(QrView(this), bottom = 12).show(qrBitmap(k.keyUr(), ErrorCorrectionLevel.M))
         p.heading("OWNER")
         p.mono(addressText(v.owner), 17f)
-        if (setup) p.warn("Write the owner's first and last 8 characters next to your words: every request shows them.")
+        p.note(pathName(k))
+        if (setup) p.warn("Write this full address and key version next to your words. Check the address whenever you recover.")
         p.button(if (setup) "Continue" else "Back") { session() }
         show(p) { session() }
         brightness(true)
@@ -288,7 +291,7 @@ class MainActivity : ComponentActivity() {
         companionWork("Opening the testnet key", {
             companionStore.openOrCreate({
                 val seed = ByteArray(32).also { random.nextBytes(it) }
-                try { newCompanion(k, seed) } finally { seed.fill(0) }
+                try { newEvmCompanion(k, seed) } finally { seed.fill(0) }
             }) { companionIdentity(k, it) }
         }) { identity ->
             val p = Page(this)
@@ -447,6 +450,7 @@ class MainActivity : ComponentActivity() {
         val p = Page(this)
         p.title(title)
         p.text("Write these 12 words on paper, in this order. Whoever has them controls which devices sign for the owner. This phone won't keep them.")
+        p.warn("Write ERC-8499 EVM (slip44:60) beside the words. Keep your original signer address if you are moving the admin key.")
         p.mono((0 until 6).joinToString("\n") { i -> "%2d %-9s %2d %s".format(i + 1, words[i], i + 7, words[i + 6]) }, 18f)
         p.button("I wrote them down") { checkWords(title, words, back, then) }
         show(p, back)
@@ -483,7 +487,7 @@ class MainActivity : ComponentActivity() {
         val pad = WordPad(this, (1..12).map { "Word $it" }) { words ->
             try {
                 val seed = seedOfWords(words.joinToString(" "))
-                makeKey(seed) { key, ms -> start(key, ms); session() }
+                recoverKey(seed)
             } catch (e: AdminException) {
                 val q = Page(this)
                 q.title("These words don't make a phrase")
@@ -519,7 +523,7 @@ class MainActivity : ComponentActivity() {
                 status.text = "That QR code isn't a SeedQR."
                 return@Scanner
             }
-            makeKey(seed) { key, ms -> start(key, ms); session() }
+            recoverKey(seed)
         }
         p.add(s.view, height = dp(300), bottom = 8)
         p.add(status, bottom = 8)
@@ -529,15 +533,50 @@ class MainActivity : ComponentActivity() {
         s.start()
     }
 
-    /** Makes the admin key of `seed` off the main thread, and clears `seed`. */
-    private fun makeKey(seed: ByteArray, then: (AdminKey, Long) -> Unit) {
+    private fun pathName(key: AdminKey) =
+        if (key.isEvm()) "ERC-8499 EVM (slip44:60)" else "ERC-8499 legacy (direct)"
+
+    private fun makeKey(seed: ByteArray, then: (AdminKey, Long) -> Unit) =
+        deriveKeys(seed, recover = false) { keys, ms -> then(keys.single(), ms) }
+
+    /** Words and SeedQR encode entropy only. With no signing history there is no safe default. */
+    private fun recoverKey(seed: ByteArray) = deriveKeys(seed, recover = true) { keys, ms ->
+        fun choose(selected: AdminKey) {
+            keys.filterNot { it === selected }.forEach { it.close() }
+            start(selected, ms)
+            session()
+        }
+        if (keys.size == 1) {
+            choose(keys.single())
+        } else {
+            val p = Page(this)
+            p.title("Check your backup")
+            p.text("This phone has no signing history. Compare the full address with your records. If the key was moved, the address made by the words may differ from your signer. Check the key version or public key instead.")
+            p.warn("If you cannot tell which key is yours, stop here.")
+            keys.forEach { key ->
+                val view = key.view()
+                p.heading(pathName(key))
+                p.mono(addressText(view.owner), 17f)
+                p.note("Public key")
+                p.mono(view.key.chunked(18).joinToString("\n"), 15f)
+                p.button(if (key.isEvm()) "Use EVM" else "Use legacy", primary = false) { choose(key) }
+            }
+            p.button("Forget the words and close", primary = false) { forget() }
+            show(p) { forget() }
+        }
+    }
+
+    /** Run the expensive derivations and the log read off the UI thread. */
+    private fun deriveKeys(seed: ByteArray, recover: Boolean, then: (List<AdminKey>, Long) -> Unit) {
         val p = Page(this)
-        p.title("Making the key")
-        p.text("A few seconds; longer on an older phone.")
+        p.title(if (recover) "Checking both key versions" else "Making the key")
+        p.text("This can take a while on an older phone.")
         show(p) {}
         work.execute {
             val t0 = SystemClock.elapsedRealtime()
-            val made = runCatching { AdminKey.fromSeed(seed) }
+            val made = runCatching {
+                if (recover) recoverAdminKeys(seed, log.read()) else listOf(AdminKey.fromEvmSeed(seed))
+            }
             seed.fill(0)
             val ms = SystemClock.elapsedRealtime() - t0
             runOnUiThread { made.fold({ then(it, ms) }, { failed(it) }) }

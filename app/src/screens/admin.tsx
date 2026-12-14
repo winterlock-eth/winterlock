@@ -237,7 +237,7 @@ export function AdminHome(props: { back?: string }) {
       </Panel>
       {dev.adminDevice === 'browser' && (
         <Panel tone="warn" testid="admin-in-browser">
-          <p>Your admin key and this browser’s key are in one place: anything that takes over this browser controls your Winterlock signer. Your 12 words are the way back; removing the extension deletes both keys.</p>
+          <p>Your admin key and this browser’s key are in one place: anything that takes over this browser controls your Winterlock signer. Save your 12 words, key version and signer address for recovery. Removing the extension deletes both keys.</p>
           <p data-testid="admin-one-place">
             Keep these words in this browser only, and don’t copy or restore this browser’s profile elsewhere. To add another browser, move the admin key to a phone or the board first.
           </p>

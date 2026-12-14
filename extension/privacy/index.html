@@ -85,7 +85,7 @@
               <li><b>What you set up.</b> The Safes you joined, the Safe you chose, a record of what each one-time key signed, your settings, and the sites you connected.</li>
             </ul>
             <ul class="ruled-list">
-              <li><b>Removing the extension deletes this data.</b> The 12 words restore the admin identity. A replacement browser needs a fresh signing key. Restoring words cannot reconstruct the old key or its one-time signing log.</li>
+              <li><b>Removing the extension deletes this data.</b> Your 12 words and key version determine your admin key. Keep the original signer address with them. A replacement browser needs a fresh signing key. Restoring words cannot reconstruct the old key or its one-time signing log.</li>
               <li><b>Board or phone.</b> The Android admin app and ESP32 hold an admin key only. They never receive the browser’s private transaction key. Admin requests and replies travel locally over USB or QR. The extension sends signed admin operations to the relayer.</li>
             <li><b>Warning list.</b> A copy of PhishDestroy's list of reported phishing sites comes with the extension, and the sites that connect are checked against it in your browser: nothing is sent anywhere for it.</li>
             </ul>
@@ -100,6 +100,7 @@
           <ul class="ruled-list">
             <li><b>An Ethereum node (RPC).</b> It receives addresses and queries for balances, nonces, events and connected sites’ chain reads. Settings lists the RPC provider for each network and lets you choose another.
               <p>ENS lookups where supported reveal addresses shown for transactions and messages. Balance simulations send the proposed transaction before approval. The node sees these even if you decline. Opening Settings sends each active chain endpoint a simulation capability check without your data. “Search the chain” in Find your Safes queries past blocks for your signer address.</p>
+              <p>During recovery, leaving the optional address blank checks both possible signer addresses and queries both personal wallets for ETH and common token balances. The node can link all four addresses. Enter your saved signer or personal wallet address to match the key version locally and skip this search.</p>
             </li>
             <li><b>The relayer.</b> The default is relayer.offbearin.gs. You can choose another in Settings.
               <div class="stack stack--sm">

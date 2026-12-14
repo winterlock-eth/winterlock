@@ -14,6 +14,7 @@ import { type AnswerCall, type AnswerRead, AnswerReader, answers, boardAnswer, e
 import { type Other, ownerBelow } from '../lib/admin-apply'
 import { effectOn, opOfCall, sameKey, unfinishedMove } from '../lib/admin-chain'
 import { short } from '../lib/chain'
+import type { Derivation } from '../lib/derivation'
 import type { AdminDevice, Hex, KeyRef, OpRecord } from '../lib/db'
 import { type Finding, findAdoption } from '../lib/relearn'
 import { ErrorLine, Panel, Progress, Qr, useAction } from '../ui'
@@ -31,6 +32,7 @@ export interface SignOperationProps {
   adminDevice: AdminDevice
   /** with the admin key in this browser: its 12 words' seed */
   adminSeed?: Hex
+  adminDerivation?: Derivation
   title: string
   /** what the operation does, in the words of the panel for this browser's admin key */
   what: ComponentChildren
@@ -201,7 +203,10 @@ export function SignOperation(props: SignOperationProps) {
       const s = memberSession()
       let cbor: Uint8Array
       try {
-        await s.call('fromAdminSeed', { seed: hexToBytes(props.adminSeed) })
+        await s.call('fromAdminSeed', { seed: hexToBytes(props.adminSeed), derivation: props.adminDerivation })
+        const key = await readAdminKey(await s.call<Uint8Array>('adminInfo'))
+        if (!key.ownerMatches || key.owner.toLowerCase() !== props.owner.toLowerCase() || !sameKey(key, props.signer))
+          throw new Error('The recovered admin key does not match the signer. Check the backup and key version.')
         cbor = await s.call<Uint8Array>('adminSign', { request: await requestCbor(op.request) })
       } finally {
         s.end()
@@ -388,7 +393,7 @@ export function SignOperation(props: SignOperationProps) {
         </p>
         <p>Hand it in only if you meant it. Then this browser’s own operation gets the next number.</p>
         {scanned.newWords && (
-          <p data-testid="phone-other-words">After this step only the 12 words your phone showed when it signed this move sign for your admin key. Hand it in only if you have them written down.</p>
+          <p data-testid="phone-other-words">After this step you’ll need the 12 words and key version your phone used for this move. Hand it in only if you have them written down.</p>
         )}
         {!keep.busy && (
           <p class="t-muted t-small">
@@ -447,7 +452,7 @@ export function SignOperation(props: SignOperationProps) {
     <>
       {props.relearn === 'first' && !relearned && (
         <Panel testid="relearn-first">
-          <p>Was Winterlock Signer’s data cleared, or the app set up again from the same 12 words? Then it serves the signer its words make, and refuses this request until it has relearned your Winterlock signer.</p>
+          <p>Was Winterlock Signer’s data cleared, or the app set up again from the same 12 words? After a reset it uses the address derived from its words and key version. It must relearn your Winterlock signer before it can sign this request.</p>
           {toRelearn}
         </Panel>
       )}

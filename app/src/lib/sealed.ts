@@ -7,6 +7,7 @@
 //   device    an AdminOwner record's `seed` (this browser's device key, which its key trees derive
 //             from too) and `adminSeed` (the 12 words' seed, while the admin key is in this browser)
 //   trees     each key tree's `salt`: with the seed it gives the tree's one-time keys
+//             Key derivation IDs are authenticated alongside the respective seeds and salts.
 //   settings  'adminSetup': a setup under way, which holds both seeds before the device record exists
 // A sealed record keeps its other fields as they were and its secrets in `sealed`: AES-GCM under the
 // main key, a fresh 12-byte IV each time, with the record's place (store and key) as associated
@@ -103,8 +104,8 @@ export const SEALED_SETTINGS = ['adminSetup']
 /** The fields of a record in `store` that are secret. */
 export function secretFields(store: string, rec: any): string[] {
   if (!rec || typeof rec !== 'object') return []
-  if (store === 'device') return rec.kind === 'admin' ? ['seed', 'adminSeed'] : []
-  if (store === 'trees') return ['salt']
+  if (store === 'device') return rec.kind === 'admin' ? ['seed', 'adminSeed', 'adminDerivation', 'deviceDerivation'] : []
+  if (store === 'trees') return ['salt', 'derivation']
   if (store === 'settings') return SEALED_SETTINGS.includes(rec.key) ? ['value'] : []
   return []
 }

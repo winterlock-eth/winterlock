@@ -34,6 +34,23 @@ test.describe('AdminOwner setup with the board', () => {
 
   test.afterAll(() => anvil?.kill())
 
+  test('a reset refuses the other signer from the same words on the board', async ({ page, baseURL }) => {
+    const legacy = '0xbbffcbbc0164edec8cc55717bf13bff83b5438a5'
+    await page.goto(`${baseURL}/#/setup/again/1/${legacy}`)
+    await tid(page, 'admin-board').click()
+    await tid(page, 'connect-virtual').click()
+    await tid(page, 'board-recover').click()
+    await new VBoard(page).recover([...Array(11).fill('abandon'), 'about'])
+    await expect(tid(page, 'owner-again')).toHaveAttribute('data-same', 'no')
+    await expect(tid(page, 'key-next')).toBeDisabled()
+    await expect(tid(page, 'owner-write-down')).toHaveCount(0)
+    await tid(page, 'moved-yes').click()
+    await expect(tid(page, 'moved-owner-input')).toHaveValue(legacy)
+    await expect(tid(page, 'moved-owner-input')).not.toBeEditable()
+    await tid(page, 'moved-back').click()
+    await expect(tid(page, 'key-next')).toBeDisabled()
+  })
+
   test('set up with 12 words, the key read, the pairing signed on the board', async ({ page, baseURL }) => {
     const vb = new VBoard(page)
     await useLocalRpc(page, baseURL!, rpc)

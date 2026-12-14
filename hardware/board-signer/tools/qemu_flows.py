@@ -111,7 +111,7 @@ def setup(q: Qemu, app_random: bytes):
     return words, b.parse_identity(b.wait(rid, 600)), s
 
 
-def recover(q: Qemu, words):
+def recover(q: Qemu, words, expected_owner: bytes, *, legacy=False):
     b = q.board
     rid = b.recover()
     s = b.press("R")
@@ -135,6 +135,11 @@ def recover(q: Qemu, words):
         s = b.press(keys)
         assert s[-1].endswith("both: ok") and s[2] == w, (w, s)
         s = b.press("B")
+    assert s[0] == "Key path", s
+    s = b.press("RB" if legacy else "B")
+    assert s[0] == "Check address", s
+    assert "".join(s[1:4]).replace(" ", "").lower() == "0x" + expected_owner.hex(), s
+    s = b.press("B")
     assert s[0] == "Choose a PIN", s
     s = b.press("R" + pin_keys(PIN) + pin_keys(PIN))
     return b.parse_identity(b.wait(rid, 600)), s
@@ -291,7 +296,7 @@ def main():
     # --- recovery ---
     q = Qemu(flash, out, "5-recover")
     q.board.wait_booted(120)
-    rident, s = recover(q, words)
+    rident, s = recover(q, words, ident["owner"])
     assert (rident["key"], rident["owner"], rident["recovered"]) == (ident["key"], ident["owner"], True), rident
     key_line("recovery: 12 words typed letter by letter; same admin key and owner", owner_addr, "| screen:", s[0])
     s = q.board.press("R")

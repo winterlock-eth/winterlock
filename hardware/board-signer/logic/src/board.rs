@@ -8,7 +8,7 @@
 //!   the app.
 //! - **Unlock:** the PIN at every start, each try counted in flash before it is checked; three
 //!   wrong in a row erase the seed and the operations' log.
-//! - **Recovery:** the 12 words letter by letter (four letters pick a word), the checksum, a PIN.
+//! - **Recovery:** the 12 words letter by letter, the checksum, a path and address check, a PIN.
 //!   A recovered board's log of operations starts empty.
 //! - **Confirm an admin operation** (ADMIN_SIGN): the request's own CBOR, shown on its pages (the
 //!   owner, the operation's number, what it does; for a key, the check code), and signed once
@@ -32,7 +32,7 @@ use winterlock_core::admin::device::{self as rules, Decision};
 use winterlock_core::{admin, leansphincs_f, phrase};
 
 use crate::input::Button;
-use crate::keys;
+use crate::keys::{self, Derivation};
 use crate::platform::{Platform, Secret, SecretRoot};
 use crate::proto::{self, Code, Fail, Request, Writer, ty};
 use crate::store::{How, Opened, Phase, Role, SEED_LEN, Store, StoreError};
@@ -270,6 +270,8 @@ enum Mode {
     RecoverWordOk { n: usize, word: u16, fixing: bool },
     RecoverChecksum,
     RecoverFix(usize),
+    RecoverPath(usize),
+    RecoverAddress { cursor: usize, owner: [u8; 20] },
     PinIntro,
     PinNew(PinPad),
     PinAgain(PinPad, Vec<u8>),
@@ -290,6 +292,8 @@ struct SetupCtx {
     /// The seed's 16 bytes, then zeros.
     seed: Option<Secret>,
     words: [u16; WORDS],
+    /// The exact key whose address is checked before choosing a recovery PIN.
+    candidate: Option<(Derivation, leansphincs_f::Key)>,
 }
 
 /// What an unlock gives: the admin key, until the board is erased or restarts.
@@ -482,7 +486,11 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             },
             Mode::Address => {
                 let l = address_lines(&self.store.log_owner().expect("set up"));
-                s("Owner address", &[&l[0], &l[1], &l[2]], "< back", "")
+                let path = match self.store.identity().expect("set up").derivation {
+                    Derivation::Direct => "Legacy direct",
+                    Derivation::Evm => "EVM slip44:60",
+                };
+                s("Owner address", &[&l[0], &l[1], &l[2], path], "< back", "")
             }
             Mode::EraseConfirm if self.store.phase() == Phase::Damaged(EARLIER_MEMBER) => {
                 s("Erase board?", &["Deletes the seed and", "the key log. Keep the", "24 words if a Safe", "still needs them."], "< no", "hold both: erase")
@@ -494,7 +502,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             Mode::SetupIntro => {
                 let l1 = format!("The next {} pages", WORDS / 4);
                 let l2 = format!("show {WORDS} words. Write");
-                s("New board", &[&l1, &l2, "them on paper, in", "order. Keep it safe."], "< cancel", "next >")
+                s("New board", &[&l1, &l2, "them in order. Note", "EVM slip44:60."], "< cancel", "next >")
             }
             Mode::Words(p) => {
                 let words = self.shown_words();
@@ -561,6 +569,18 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
                 right: "both: ok".into(),
             },
             Mode::RecoverChecksum => s("Checksum wrong", &["The words don't match", "their checksum: one", "is wrong, or two are", "swapped."], "", "next >"),
+            Mode::RecoverPath(cursor) => Screen {
+                title: "Key path".into(),
+                corner: String::new(),
+                body: Body::Choices { items: vec!["EVM slip44:60".into(), "Legacy direct".into(), "Cancel".into()], cursor: *cursor },
+                left: "< > move".into(),
+                right: "hold both: pick".into(),
+            },
+            Mode::RecoverAddress { cursor, owner } => {
+                let l = address_lines(owner);
+                let prompt = if *cursor == 0 { "EVM address match?" } else { "Legacy address match?" };
+                s("Check address", &[&l[0], &l[1], &l[2], prompt], "< back", "hold both: match")
+            }
             Mode::RecoverFix(c) => {
                 let ctx = self.setup.as_ref().expect("recovery");
                 let list = phrase::wordlist();
@@ -721,6 +741,16 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             (Mode::RecoverFix(c), Left) => Mode::RecoverFix((c + WORDS - 1) % WORDS),
             (Mode::RecoverFix(c), Right) => Mode::RecoverFix((c + 1) % WORDS),
             (Mode::RecoverFix(c), Both) => Mode::RecoverWord { n: c, wheel: Wheel::new(), fixing: true },
+            (Mode::RecoverPath(c), Left) => Mode::RecoverPath((c + 2) % 3),
+            (Mode::RecoverPath(c), Right) => Mode::RecoverPath((c + 1) % 3),
+            (Mode::RecoverPath(2), Both) => return self.abandon_setup(),
+            (Mode::RecoverPath(c), Both) => return self.preview_recovery(c),
+            (Mode::RecoverAddress { cursor, .. }, Left) => {
+                self.setup.as_mut().expect("recovery").candidate = None;
+                Mode::RecoverPath(cursor)
+            }
+            (m @ Mode::RecoverAddress { .. }, Right) => m,
+            (Mode::RecoverAddress { .. }, Both) => Mode::PinIntro,
             // the PIN
             (Mode::PinIntro, Right | Both) => Mode::PinNew(PinPad::new()),
             (m @ Mode::PinIntro, Left) => m,
@@ -836,7 +866,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
         match seed {
             Ok(seed) => {
                 ctx.seed = Some(Secret(seed));
-                Mode::PinIntro
+                Mode::RecoverPath(0)
             }
             Err(_) => Mode::RecoverChecksum,
         }
@@ -882,7 +912,8 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
         let r = (|| {
             let mut seed = Secret([0; 32]);
             seed.0[..SEED_LEN].copy_from_slice(&self.store.seed()?);
-            let root = SecretRoot(keys::admin_root(&keys::admin_seed(&seed.0)).map_err(|_| StoreError::Damaged)?);
+            let path = self.store.identity().ok_or(StoreError::Damaged)?.derivation;
+            let root = SecretRoot(keys::admin_root(&keys::admin_seed(&seed.0), path).map_err(|_| StoreError::Damaged)?);
             drop(seed);
             let nodes = self.store.key_nodes()?;
             let key = keys::key_from_nodes(&root.0, nodes).map_err(|_| StoreError::Damaged)?;
@@ -974,34 +1005,49 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
 
     // --- setup and recovery ---
 
+    fn make_admin(&mut self, seed: &[u8; 16], path: Derivation, title: &str) -> Result<leansphincs_f::Key, winterlock_core::Error> {
+        let root = SecretRoot(keys::admin_root(seed, path)?);
+        let nodes = self.key_nodes(&root.0, title);
+        keys::key_from_nodes(&root.0, nodes)
+    }
+
+    /// Build the selected key once. Until confirmation and PIN entry, neither the
+    /// identity nor the seed is written to flash or sent to the app.
+    fn preview_recovery(&mut self, cursor: usize) {
+        let mut ctx = self.setup.take().expect("recovery");
+        let seed = &ctx.seed.as_ref().expect("valid words").0;
+        let path = if cursor == 0 { Derivation::Evm } else { Derivation::Direct };
+        let Ok(key) = self.make_admin(&keys::admin_seed(seed), path, "Recovering") else {
+            self.fail(ctx.id, Fail::new(Code::Storage, "the admin key could not be made"));
+            return self.result("Failed", "The admin key could not be made.");
+        };
+        let owner = keys::admin_owner(&key.public_key()).expect("an admin key is a leanSphincs-f key");
+        ctx.candidate = Some((path, key));
+        self.setup = Some(ctx);
+        self.go(Mode::RecoverAddress { cursor, owner });
+    }
+
     fn finish_setup(&mut self, mut pin: Vec<u8>) {
         let mut ctx = self.setup.take().expect("setup");
         let seed = ctx.seed.take().expect("a seed");
-        let title = if ctx.how == How::Recovered { "Recovering" } else { "Setting up" };
-        let root = match keys::admin_root(&keys::admin_seed(&seed.0)) {
-            Ok(r) => SecretRoot(r),
-            Err(_) => {
-                pin.fill(0);
-                self.fail(ctx.id, Fail::new(Code::Storage, "the admin key could not be made"));
-                return self.result("Failed", "The admin key could not be made.");
-            }
+        let (path, key) = match ctx.how {
+            How::Recovered => ctx.candidate.take().expect("address checked before the PIN"),
+            How::Setup => match self.make_admin(&keys::admin_seed(&seed.0), keys::NEW_WORDS, "Setting up") {
+                Ok(key) => (keys::NEW_WORDS, key),
+                Err(_) => {
+                    pin.fill(0);
+                    self.fail(ctx.id, Fail::new(Code::Storage, "the admin key could not be made"));
+                    return self.result("Failed", "The admin key could not be made.");
+                }
+            },
+            How::Moved => unreachable!("a move does not set up the board"),
         };
-        let nodes = self.key_nodes(&root.0, title);
-        let key = match keys::key_from_nodes(&root.0, nodes) {
-            Ok(k) => k,
-            Err(_) => {
-                pin.fill(0);
-                self.fail(ctx.id, Fail::new(Code::Storage, "the admin key could not be made"));
-                return self.result("Failed", "The admin key could not be made.");
-            }
-        };
-        drop(root);
         let pk = key.public_key();
         let owner = keys::admin_owner(&pk).expect("an admin key is a leanSphincs-f key");
         let salt = self.random32();
         let check = keys::pin_check(&salt, &pin);
         pin.fill(0);
-        if let Err(e) = self.store.setup(&keys::admin_seed(&seed.0), ctx.how, &pk, key.kept_nodes(), &salt, &check, &owner) {
+        if let Err(e) = self.store.setup(&keys::admin_seed(&seed.0), ctx.how, path, &pk, key.kept_nodes(), &salt, &check, &owner) {
             self.setup = Some(ctx);
             return self.storage_failed(None, e);
         }
@@ -1077,14 +1123,14 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
                 // the first 16 bytes are the admin seed; the rest isn't kept
                 seed.0[SEED_LEN..].fill(0);
                 let words = keys::phrase_indices_12(&keys::admin_seed(&seed.0));
-                self.setup = Some(SetupCtx { id, how: How::Setup, seed: Some(seed), words });
+                self.setup = Some(SetupCtx { id, how: How::Setup, seed: Some(seed), words, candidate: None });
                 self.go(Mode::SetupIntro);
             }
             Request::Recover => {
                 if phase != Phase::Blank {
                     return self.fail(id, Fail::new(Code::AlreadySetUp, "the board is set up: erase it first"));
                 }
-                self.setup = Some(SetupCtx { id, how: How::Recovered, seed: None, words: [0; WORDS] });
+                self.setup = Some(SetupCtx { id, how: How::Recovered, seed: None, words: [0; WORDS], candidate: None });
                 self.go(Mode::RecoverIntro);
             }
             _ => {
@@ -1256,7 +1302,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
     /// The new words' key from the store (the last PENDING's seed and kept nodes), checked against `key`.
     fn fresh_from_store(&self, key: [u8; 32]) -> Result<leansphincs_f::Key, StoreError> {
         let f = self.store.fresh_seed()?;
-        let root = SecretRoot(keys::admin_root(&f.seed).map_err(|_| StoreError::Damaged)?);
+        let root = SecretRoot(keys::admin_root(&f.seed, f.derivation).map_err(|_| StoreError::Damaged)?);
         let k = keys::key_from_nodes(&root.0, f.nodes).map_err(|_| StoreError::Damaged)?;
         if k.public_key() != key || f.key != key {
             return Err(StoreError::Damaged);
@@ -1303,7 +1349,7 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
         let mut pages = move_pages(&owner, number, reset);
         let l1 = format!("The next {} pages", WORDS / 4);
         let l2 = format!("show {WORDS} new words.");
-        pages.push(Screen::lines("New words", &[&l1, &l2, "Write them on paper,", "in order."], "< back", "next >"));
+        pages.push(Screen::lines("New words", &[&l1, &l2, "Write in order. Note", "EVM slip44:60."], "< back", "next >"));
         self.fresh_key = None;
         self.moving = Some(MoveCtx { id, owner, number, reset, seed, words, pages: numbered(pages) });
         self.go(Mode::MoveIntro(0));
@@ -1318,21 +1364,15 @@ impl<F: NorFlash, P: Platform> Board<F, P> {
             b.result("Failed", "The new key could not be made. Nothing was signed.");
         };
         let seed16 = keys::admin_seed(&ctx.seed.0);
-        let root = match keys::admin_root(&seed16) {
-            Ok(r) => SecretRoot(r),
-            Err(_) => return fail(self, "the new words' key could not be made"),
-        };
-        let nodes = self.key_nodes(&root.0, "New words");
-        let key = match keys::key_from_nodes(&root.0, nodes) {
+        let key = match self.make_admin(&seed16, keys::NEW_WORDS, "New words") {
             Ok(k) => k,
             Err(_) => return fail(self, "the new words' key could not be made"),
         };
-        drop(root);
         let pk = key.public_key();
         match self.decide(&rules::Ask::NewWords { key: pk }) {
             // the record the rules name, for this key only
             Decision::Write(rules::Record::Pending { key: named }) if named == pk => {
-                if let Err(e) = self.store.record_pending(&seed16, &pk, key.kept_nodes()) {
+                if let Err(e) = self.store.record_pending(&seed16, keys::NEW_WORDS, &pk, key.kept_nodes()) {
                     return self.storage_failed(Some(ctx.id), e);
                 }
             }

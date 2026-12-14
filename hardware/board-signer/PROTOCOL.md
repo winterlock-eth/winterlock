@@ -23,6 +23,8 @@ All numbers are big-endian.
 
 **The admin device (level 3; 4 adds ADMIN_NEW_KEY and the adopted owner in STATUS; 5 is AdminOwner's second version; 6 adds the move to new words the board makes: ADMIN_NEW_WORDS, ADMIN_FINISH, ADMIN_ABANDON and the pending move in STATUS).** The board is AdminOwner's admin device: 12 words, the admin key, admin operations only. SETUP and RECOVER take the role as a last byte, which must be 1 (admin device); without it, or with 0 (a member's signer, up to firmware 0.2.0), the board refuses: ERROR 10, "this firmware makes admin devices only: the role byte must be 1".
 
+**Key paths.** SETUP and newly generated ADMIN_NEW_WORDS keys use the ERC-8499 EVM sub-root `slip44:60`. Existing keys and pending moves keep their recorded path. RECOVER leaves path selection and full address confirmation on the board. The app cannot choose a path over USB. IDENTITY and ADMIN_INFO retain their existing formats and do not identify the path.
+
 **A member's board from firmware 0.2.0 or older.** Up to 0.2.0 a board could also be set up as a member's signer for the combined owner or, before it, WinterlockOwner (24 words: the member key, key trees, Safe transactions, the gas key; messages 0x04 to 0x07). This firmware keeps such a board's storage as it is but doesn't sign with it: from its start, before any PIN, the board shows "Earlier setup" ("Set up as a member, for an earlier owner. It signs nothing."), STATUS reports state 3 (damaged) with the member key and owner it holds and flags bit 2 clear, every request but STATUS and CANCEL gets ERROR 13, "the board was set up as a member, for an earlier owner: it signs nothing; erase it" (SETUP and RECOVER: ERROR 7, already set up), and holding both buttons asks, then erases. Three wrong PINs counted by the older firmware still erase it at the next start. Erased, it takes a setup as an admin device. The member messages' types parse as unknown (ERROR 1).
 
 **One request at a time.** The board works on one request until it is answered; some wait for the member on the board (setup, recovery, an admin signature). Meanwhile it answers STATUS and CANCEL, and refuses others with "busy". While it computes (the admin key: about a minute and a half; a signature: a few seconds) it doesn't read the port, and bytes sent then may be lost; the frame checks catch that.
@@ -33,7 +35,7 @@ All numbers are big-endian.
 |---|---|---|---|
 | 0x01 | STATUS | none | STATUS |
 | 0x02 | SETUP | app randomness (32); the role (1): 1, admin device | IDENTITY, once the member is through setup on the board (12 words) |
-| 0x03 | RECOVER | the role (1): 1, admin device | IDENTITY, once the member has entered the 12 words and a PIN |
+| 0x03 | RECOVER | the role (1), 1 for an admin device | IDENTITY after the member enters 12 words, selects the key path, confirms the address and sets a PIN |
 | 0x08 | CANCEL | none | DONE; the request in progress (if any) is answered with ERROR "cancelled" first |
 | 0x09 | ADMIN_INFO | none | ADMIN_INFO (no PIN needed, as STATUS's key and owner) |
 | 0x0A | ADMIN_SIGN | length (2), an admin request's CBOR: the phone's `ur:winterlock-admin-request` bytes (core `admin::Request`); neither an update as the new key nor one to new words (ERROR 2) | ADMIN_SIGNED, once the member confirms (unlocked) |
