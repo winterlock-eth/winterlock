@@ -1,104 +1,91 @@
 // V-41: the feature pictures (F-1, "pictures in characters"). Each feature of the extension gets a
-// small picture drawn in DM Mono characters, the # mark's family, with its light in amber, above
-// its name and its line. Each picture plays once, when it is all but whole on screen (90 %), STAGGER
-// seconds after the one before it started: a front crosses it at the slant (18.3°), quick at first
-// and slowing on the system's ease (--ease), and each character it reaches shows a hex digit lit
-// amber for one beat, then settles back to its own glyph and colour. Then it stays still: hover,
-// focus or a tap never play it again. With reduced motion the pictures never move. Decoration only:
-// kit.js sets aria-hidden on each picture, and the feature's words carry the meaning.
+// small picture drawn in DM Mono characters, the # mark's family, with its light in amber, beside
+// its point in a ruled list. Hovering the feature with a mouse or pen, giving it keyboard focus, or
+// tapping it plays the picture once: a front crosses it at the slant (18.3°), quick at first and
+// slowing on the system's ease (--ease), and each character it reaches shows a hex digit lit amber
+// for one beat, then settles back to its own glyph and colour. Nothing moves by itself. With reduced
+// motion the pictures stay still. Decoration only: kit.js sets aria-hidden on each picture, and the
+// feature's words carry the meaning.
 //
 // A plain script, no modules: load kit.js first. It adds its own few rules to the page once (a
 // <style id="wlv-features">, values from tokens.css only), so a page needs no CSS of its own for it.
 // Without JavaScript each picture shows as plain DM Mono text (base.css's <pre>) above its words.
 //
-// The markup: a list of features, .features, laid out by .columns (components.css): three across
-// on a wide screen, two, then one under the other on a phone. A feature is a picture, its name (a
-// heading one level under the section's) and one sentence. A picture is at most 14 characters wide
-// and 6 rows tall, and sits at the foot of a box of that size, --space-3 above its name, so a short
-// one has no gap under it and the names in a row line up; in one column the box is the picture's
-// own height. .g-a marks its light (amber), .g-m a muted part. Its text starts on the line after
-// <pre ...>, at the line's start, as a <pre> keeps every space.
+// The markup: a .ruled-list (components.css) of features. A feature takes keyboard focus, so focus
+// plays it as hover does; its name and sentence label and describe it. A picture is at most 14
+// characters wide and 6 rows tall; .g-a marks its light (amber), .g-m a muted part. Its text starts
+// on the line after <pre ...>, at the line's start, as a <pre> keeps every space. "Next version",
+// for a feature not released yet, is a pending state mark in .feature__when.
 //
-//   <ul class="columns features">
-//     <li class="feature">
+//   <ul class="ruled-list">
+//     <li class="feature" tabindex="0" aria-labelledby="f-n1" aria-describedby="f-s1">
 //   <pre class="feature__pic" data-v="V-41" aria-hidden="true">
 //   .---------.
 //   |<span class="g-a">#</span>  ===== |
 //   '---------'
 //   </pre>
-//       <h3>The feature’s name</h3>
-//       <p>One sentence on what it does.</p>
+//       <span class="feature__text">
+//         <b id="f-n1">The feature’s name</b>
+//         <span id="f-s1">One sentence on what it does.</span>
+//       </span>
 //     </li>
 //   </ul>
 //
 // The knobs, below: CROSS, the seconds the front takes to cross a picture; BEAT, the seconds a
-// stirred character shows its hex; STAGGER, the seconds between two pictures' starts; LIMIT and
-// WINDOW, at most LIMIT changes of one character within WINDOW seconds, so no character changes
-// more than 3 times a second. A play lasts CROSS + BEAT, 0.84 s. Only the characters that change
-// are touched.
+// stirred character shows its hex; LIMIT and WINDOW, at most LIMIT changes of one character within
+// WINDOW seconds, so no character changes more than 3 times a second. A play lasts CROSS + BEAT,
+// 0.84 s (the exploration's took 1.58 s: a linear 0.9 s front and two beats of hex). Only the
+// characters that change are touched.
 (function () {
   "use strict";
   const WLV = window.WLV;
   if (!WLV || !WLV.register) return;
 
-  const CROSS = 0.5, BEAT = 0.34, STAGGER = 0.25, LIMIT = 3, WINDOW = 1.05;
+  const CROSS = 0.5, BEAT = 0.34, LIMIT = 3, WINDOW = 1.05;
   const ADVANCE = 0.6; // DM Mono's advance, in em
   const HEX = "0123456789abcdef";
 
-  // A feature: its picture above its name and its line. The picture's row is 6 rows of text tall
-  // whatever the picture holds, so the names in a row line up, and the picture sits at its foot, so
-  // every picture is --space-3 above its name. In one column, narrower than .columns' two 17rem
-  // tracks and the 36 px gap between them (--space-8), nothing beside a picture needs lining up:
-  // its row is its own height, so the features stay evenly apart.
+  // A feature: its picture beside its words, one under the other on a narrow phone. The picture's
+  // box is 14 characters by 6 rows whatever it holds, so the words line up.
   const CSS = `
-.features {
-  padding: 0;
-  list-style: none;
-  container-type: inline-size;
-}
 .feature {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: calc(var(--text-mono) * var(--leading-tight) * 6);
-  gap: var(--space-3);
-  min-width: 0;
-}
-@container (width < calc(34rem + 36px)) {
-  .feature { grid-template-rows: none; }
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
 }
 .feature__pic {
-  align-self: end;
   width: 14ch;
-  max-height: calc(var(--text-mono) * var(--leading-tight) * 6);
+  height: calc(var(--text-mono) * var(--leading-tight) * 6);
   overflow: hidden;
   font-weight: var(--weight-medium);
   line-height: var(--leading-tight);
   color: var(--heading-color);
 }
 .feature__pic :is(.g-a, .g-s) { color: var(--state-amber); }
-.feature__pic .g-m { color: var(--text-muted); }`;
+.feature__pic .g-m { color: var(--text-muted); }
+.feature__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.feature__when {
+  display: block;
+  margin-top: var(--space-1);
+}
+@media (max-width: 26em) {
+  .feature {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+}`;
   if (!document.getElementById("wlv-features")) {
     const style = document.createElement("style");
     style.id = "wlv-features";
     style.textContent = CSS;
     document.head.appendChild(style);
   }
-
-  // Plays each picture once, when 90 % of it is on screen, STAGGER seconds after the one before it
-  // started, so pictures that come into view together play one after another. A picture is watched
-  // only until it plays.
-  const players = new Map();
-  let next = 0;
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (!e.isIntersecting) continue;
-      io.unobserve(e.target);
-      const t = performance.now() / 1000, at = Math.max(t, next);
-      next = at + STAGGER;
-      setTimeout(players.get(e.target), (at - t) * 1000);
-      players.delete(e.target);
-    }
-  }, { threshold: 0.9 });
 
   // The picture's rows, each a list of { ch, cls }: a character of the <pre>'s text and the class of
   // the span around it ("" outside one).
@@ -136,6 +123,7 @@
   };
 
   WLV.register("V-41", (pre) => {
+    const item = pre.closest(".feature") || pre.parentElement;
     const rows = read(pre);
 
     // A span for each character that isn't a space; the spaces stay text.
@@ -180,25 +168,30 @@
       if (cell.changed.length > LIMIT) cell.changed.shift();
     };
 
-    let start = 0;
+    let running = false, plays = 0, start = 0, nth = 0;
     const frame = () => {
       const t = now(), e = t - start, still = WLV.reduced();
       let busy = false;
       for (const cell of cells) {
         const stirred = !still && e >= cell.at && e < cell.at + BEAT;
-        if (stirred) paint(cell, HEX[(cell.c * 7 + cell.r * 3) % 16], "g-s", t, false);
+        if (stirred) paint(cell, HEX[(cell.c * 7 + cell.r * 3 + nth * 5) % 16], "g-s", t, false);
         else paint(cell, cell.still.ch, cell.still.cls, t, still);
         // one the front hasn't reached, one still stirred, or one whose settling had to wait
         if ((!still && e < cell.at) || cell.ch !== cell.still.ch || cell.cls !== cell.still.cls) busy = true;
       }
       if (busy) requestAnimationFrame(frame);
+      else running = false;
     };
     const play = () => {
-      if (WLV.reduced()) return;
+      if (running || WLV.reduced()) return;
+      running = true;
       start = now();
+      nth = plays++;
       requestAnimationFrame(frame);
     };
-    players.set(pre, play);
-    io.observe(pre);
+    item.addEventListener("pointerenter", (e) => { if (e.pointerType !== "touch") play(); });
+    item.addEventListener("focus", play);
+    item.addEventListener("click", play);
+    if (item.matches(":focus")) play(); // focused before it mounted
   });
 })();

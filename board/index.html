@@ -3,41 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Board firmware 0.4.0: put the signer on your board · Winterlock</title>
-  <meta name="description" content="Set up the ESP32 developer board as an admin signer. Check firmware compatibility and connect over USB.">
-  <meta property="og:title" content="Winterlock board firmware 0.4.0">
-  <meta property="og:description" content="Set up the ESP32 developer board as an admin signer. Check firmware compatibility and connect over USB.">
+  <title>ESP32 board diagnostics · Winterlock</title>
+  <meta name="description" content="The ESP32 build provides diagnostics only. Signing and firmware installation are unavailable. Keep existing signers intact.">
+  <meta property="og:title" content="ESP32 board diagnostics · Winterlock">
+  <meta property="og:description" content="The ESP32 build provides diagnostics only. Signing and firmware installation are unavailable. Keep existing signers intact.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../design/tokens.css">
   <link rel="stylesheet" href="../design/base.css">
   <link rel="stylesheet" href="../design/components.css">
-  <style>
-    /* Page-local components not yet in design/components.css. Tokens only. */
-    [hidden] {
-      display: none !important;
-    }
-
-    .columns > * {
-      min-width: 0;
-    }
-
-    .rule-top {
-      padding-top: var(--space-6);
-      border-top: var(--rule-w) solid var(--rule);
-    }
-
-    /* The flasher's words: a line kept free for them; done and failed show as a state mark. */
-    .state {
-      min-height: calc(var(--leading-body) * 1em);
-      max-width: var(--measure);
-    }
-
-    /* Writing shows as the signer bands, ten of them, and the share in words (components.css,
-       "Signer bands"). */
-    .flash-progress {
-      max-width: var(--measure);
-    }
-  </style>
 </head>
 <body>
   <header class="site-header">
@@ -64,7 +37,7 @@
           <a href="../docs/">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
+          <a class="btn btn--primary" href="../wallet/">Local wallet</a>
         </div>
       </div>
     </div>
@@ -73,120 +46,25 @@
   <main>
     <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="page-title">
       <div class="wrap stack">
-        <p class="t-label">Board firmware 0.4.0</p>
-        <h1 id="page-title">ESP32 admin signer</h1>
-        <p class="t-lead">Use an ESP32 development board to approve key changes over USB. Your browser signs transfers.</p>
-        <p>Already set up? <a href="#h-keeps">Check compatibility before flashing.</a> An update can leave you unable to sign for an earlier account.</p>
-        <a class="more-link" href="../hardware-wallet/">Looking for hardware wallet preorder updates? →</a>
+        <p class="t-label">ESP32 development board</p>
+        <h1 id="page-title">Board diagnostics</h1>
+        <p class="t-lead" id="h-write">Signing and firmware installation are disabled. The board can report its build and whether its storage is blank.</p>
+        <p class="note note--danger" id="h-keeps"><strong>Keep a working signer intact.</strong> Do not flash a diagnostic build over it. Erasing the board can permanently destroy keys and their signing history.</p>
+        <a class="more-link" href="../hardware-wallet/">Hardware wallet status →</a>
       </div>
     </section>
 
-    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-write">
-      <div class="wrap stack">
-        <h2 id="h-write">Write the firmware</h2>
-        <p class="note note--danger" id="noserial" hidden>This browser can't reach serial ports. Open this page in Chrome, Edge or Brave on a computer.</p>
-        <p class="note note--danger" id="loadfail" hidden>The release's facts didn't load, so nothing can be written. Reload the page.</p>
-        <noscript><p class="note note--danger">Writing the firmware from this page needs JavaScript.</p></noscript>
-        <fieldset class="choice-group">
-          <legend class="field__label">Which buttons does your board have?</legend>
-          <label class="choice"><input type="radio" name="buttons" value="push" checked><span>Push buttons<small>wired to GND</small></span></label>
-          <label class="choice"><input type="radio" name="buttons" value="touch"><span>Touch modules<small>high while touched</small></span></label>
-        </fieldset>
-        <p class="prose">If the board is connected in the Winterlock extension, close the extension's side panel first: it keeps the board's port while it's open.</p>
-        <div class="cluster">
-          <button class="btn btn--primary" id="go" type="button" disabled>Connect and write 0.4.0</button>
-        </div>
-        <p class="state" id="state" aria-live="polite"><svg class="state-mark__glyph" id="state-glyph" aria-hidden="true" focusable="false" hidden><use href="../design/icons.svg#state-yes"/></svg><span id="state-text"></span></p>
-        <div class="flash-progress stack stack--sm" id="bar" role="progressbar" aria-label="Firmware written" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0&nbsp;% written" hidden>
-          <div class="bands bands--fill" id="bar-bands" aria-hidden="true"><span class="band" data-state="pending"></span><span class="band" data-state="pending"></span><span class="band" data-state="pending"></span><span class="band" data-state="pending"></span><span class="band" data-state="pending"></span><span class="band" data-state="pending"></span><span class="band" data-state="pending"></span><span class="band" data-state="pending"></span><span class="band" data-state="pending"></span><span class="band" data-state="pending"></span></div>
-          <p class="t-small" id="bar-text">0&nbsp;% written</p>
-        </div>
-        <details class="disclosure prose">
-          <summary class="disclosure__summary">What the flasher said</summary>
-          <div class="disclosure__body">
-            <pre class="code code--scroll code--log" id="log" tabindex="0" role="region" aria-label="What the flasher said"></pre>
-          </div>
-        </details>
-        <dl class="kv" id="facts" hidden></dl>
-      </div>
-    </section>
-
-    <section class="stratum stratum--snow" aria-labelledby="h-keeps">
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-before">
       <div class="wrap columns">
         <div class="stack">
-          <h2 id="h-keeps">What an update keeps</h2>
-          <p class="prose">Flashing preserves stored data. Firmware 0.4.0 works only with the second version of AdminOwner.</p>
-          <ul class="ruled-list">
-            <li><b>Admin setup on 0.2.0 or 0.3.0.</b> Your words, PIN and signing record remain, but the updated board cannot manage that signer. Before erasing anything, make sure you can still access every affected Safe. Erasing clears the record. New words in extension 0.3.0 create a different signer. Existing Safes keep the old one.</li>
-            <li><b>Earlier 24-word setup.</b> Signing stops. Check access to your old Safes before erasing and setting up a new 12-word admin key.</li>
-            <li><b>A blank board:</b> set it up in the extension.</li>
-            <li><b>Check the screen.</b> Verify the expected slot and old key before replacing or removing a key. A mismatch consumes the operation number without making a change. Back up new words before moving the admin key.</li>
-            <li><b>Use extension 0.3.0 or later,</b> and the Android admin app 0.3.0 if a phone signs too: extension 0.2.x can't use a board on 0.4.0.</li>
-          </ul>
+          <h2 id="h-before">What the board sees</h2>
+          <p>Any stored data, including an incomplete record, makes the partition appear occupied. Diagnostics cannot tell you whether a key is usable. They do not recover, import or migrate old records.</p>
+          <p id="h-caveats">Keep the board physically secure. Never copy or restore a one-time key tree, even if a backup looks complete.</p>
         </div>
         <div class="stack">
-          <h2 id="h-before">Before you start</h2>
-          <ul class="ruled-list">
-            <li><b>Chrome, Edge or Brave, on a computer.</b> Other browsers, and phones, can't reach serial ports.</li>
-            <li><b>A cable that carries data.</b> Some USB cables carry power only: then no port shows up in the list.</li>
-            <li><b>Nothing else on the port.</b> Close the Winterlock extension's side panel and any serial monitor.</li>
-            <li><b>The right buttons.</b> Not sure? Push buttons click, touch modules don't. With the wrong image the buttons don't work, or work the wrong way round: write the other image before you use the board.</li>
-            <li><b>If the board doesn't answer,</b> hold BOOT, press and release EN (or RST), release BOOT, and try again.</li>
-          </ul>
-        </div>
-      </div>
-    </section>
-
-    <div class="breaker" data-v="V-32"></div>
-
-    <section class="stratum stratum--sky stratum--grain" aria-labelledby="h-check">
-      <div class="wrap stack stack--lg">
-        <h2 id="h-check">Check it yourself</h2>
-        <div class="columns">
-          <div class="stack stack--sm">
-            <h3>Build the same bytes</h3>
-            <p class="prose t-muted">The images are reproducible: the same commit and the same tools give the same bytes, in any folder and under any user. With Rust's installer, rustup, in place:</p>
-            <pre class="code" id="c1"><code>cargo install espup@0.19.0 espflash@4.7.0 --locked
-espup install --targets esp32 --toolchain-version 1.97.0.0 --crosstool-toolchain-version 16.1.0_20260609
-git clone https://github.com/winterlock-eth/winterlock
-cd winterlock
-hardware/board-signer/firmware/build-release.sh board-v0.4.0 ../board-images
-cat ../board-images/SHA256SUMS</code></pre>
-            <div class="cluster">
-              <button class="btn btn--secondary copy" type="button" data-c="c1">Copy commands</button>
-              <span class="t-small t-muted" id="m-c1" aria-live="polite"></span>
-            </div>
-            <p class="prose t-small t-muted">The last command prints the two SHA-256s that this page checks before it writes. The script and the reasons for each of its steps are in <code>hardware/board-signer/firmware/build-release.sh</code>.</p>
-          </div>
-          <div class="stack">
-            <div class="stack stack--sm">
-              <h3>Write it without this page</h3>
-              <p class="prose t-muted">With espflash, at address 0x0:</p>
-              <pre class="code" id="c2"><code>espflash write-bin 0x0 winterlock-board-0.4.0.bin</code></pre>
-              <div class="cluster">
-                <button class="btn btn--secondary copy" type="button" data-c="c2">Copy command</button>
-                <span class="t-small t-muted" id="m-c2" aria-live="polite"></span>
-              </div>
-            </div>
-            <div class="stack stack--sm rule-top">
-              <h3>The flasher</h3>
-              <p class="prose t-muted">This page writes with <a href="https://github.com/espressif/esptool-js">esptool-js</a> 0.7.1, Espressif's flasher for the browser (Apache License 2.0, <a href="esptool-js-LICENSE.txt">its license</a>), served from this site next to the images. After writing, it compares the board's flash with the image.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="stratum stratum--snow stratum--compact" aria-labelledby="h-caveats">
-      <div class="wrap stack">
-        <h2 id="h-caveats" class="sr-only">Caveats</h2>
-        <div class="columns">
-          <div class="note note--pending">
-            <p><b>Developer hardware.</b> Use the board for firmware development and offline signing experiments.</p>
-          </div>
-          <div class="note">
-            <p>Keep the board physically secure. The PIN does not protect the flash against physical access.</p>
-          </div>
+          <h2 id="h-check">What the tests cover</h2>
+          <p>Host tests use simulated flash. They interrupt writes and check how the log handles a restart. They cannot establish that a physical device will preserve a signing history.</p>
+          <a class="more-link" href="https://github.com/winterlock-eth/winterlock/tree/main/hardware/board-signer">Inspect the board source and tests →</a>
         </div>
       </div>
     </section>
@@ -205,12 +83,12 @@ cat ../board-images/SHA256SUMS</code></pre>
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+          <p class="t-small t-muted">Hash-based wallet research for Safe</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
-          <a href="../board/">Board firmware</a>
+          <a href="../board/">Board diagnostics</a>
           <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
@@ -230,8 +108,6 @@ cat ../board-images/SHA256SUMS</code></pre>
   </footer>
 
   <script src="../design/visuals/kit.js"></script>
-  <script src="../design/visuals/birches.js"></script>
   <script src="../design/visuals/mountain.js"></script>
-  <script type="module" src="flash.js"></script>
 </body>
 </html>
