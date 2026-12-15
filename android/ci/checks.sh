@@ -5,7 +5,6 @@ out="${1:?pass an absolute results directory}"
 [[ "$out" == /* ]]
 mkdir -p "$out/upgrades"
 python3 -m unittest discover -s android/release
-cargo build --locked --release -p winterlock-admin-tool --example phone
 cargo test --locked --release -p winterlock-admin -p winterlock-admin-tool --all-targets | tee "$out/rust-tests.txt"
 cd android
 options=()

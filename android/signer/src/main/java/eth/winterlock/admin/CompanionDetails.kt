@@ -1,40 +1,22 @@
 package eth.winterlock.admin
 
-import eth.winterlock.admin.core.CompanionDetails
 import eth.winterlock.admin.core.TransferReview
 
-/** Only values decoded or derived on this phone from the exact request being approved. */
-internal fun Page.companionDetails(d: CompanionDetails) {
-    val tx = d.transfer
+/** Inactive transfer display helper. Its caller must separately authenticate and
+ * display the network, Safe and request digest from the same immutable review. */
+internal fun Page.transferDetails(tx: TransferReview) {
     title(when {
-        tx == null -> "Enroll a signing tree"
         tx.cancel -> "Cancel at nonce ${tx.nonce}"
         tx.amountUsdc != null -> "Send ${tx.amountUsdc} test USDC"
         tx.tokenUnits != null -> "Review an unverified token call"
         tx.rawCall -> "Review a contract call"
         else -> "Send ${tx.amountEth} test ETH"
     })
-    warn("TESTNET ONLY   ${d.network}")
-    heading("SAFE")
-    mono(addressText(d.safe))
-    if (tx == null) {
-        text("This certificate authorizes this phone's one-time keys for Safe nonces ${d.start} through ${d.start + 511uL}. It does not send funds.")
-        warn("Check the full Safe address and network independently before enrolling.")
-    } else {
-        callDetails(tx)
-        if (tx.cancel) warn("A zero-value call to the Safe can replace a pending transaction at this nonce. The network decides which executes.")
-        if (tx.second) warn("This is the second and last version for this nonce. Either signed version could execute.")
-        refundDetails(tx)
-        warn("The phone cannot check the chain, simulate this call or tell whether the recipient runs code.")
-    }
-    if (d.repeat) warn("Already reserved on this phone. Approving again returns the same signature.")
-    heading("OWNER")
-    mono(addressText(d.owner))
-    text("Device slot ${d.slot} · Admin operation ${d.setting} · Tree starts at nonce ${d.start}")
-    heading("TREE ROOT")
-    mono(d.root, 14f)
-    heading(if (tx == null) "CERTIFICATE HASH" else "SAFE TRANSACTION HASH")
-    mono(d.digest, 14f)
+    callDetails(tx)
+    if (tx.cancel) warn("A zero-value call to the Safe can replace a pending transaction at this nonce. The network decides which executes.")
+    if (tx.second) warn("This is the second and last version for this nonce. Either signed version could execute.")
+    refundDetails(tx)
+    warn("The phone cannot check the chain, simulate this call or tell whether the recipient runs code.")
 }
 
 private fun Page.callDetails(tx: TransferReview) {
@@ -45,7 +27,7 @@ private fun Page.callDetails(tx: TransferReview) {
         else -> "RECIPIENT"
     })
     mono(addressText(tx.target))
-    if (tx.tokenUnits != null) {
+    tx.tokenUnits?.let { units ->
         if (tx.amountUsdc != null) {
             text("Sepolia USDC · 6 decimals · ${tx.amountUsdc} test USDC")
             note("This address matches the phone's offline token list. Check the recipient.")
@@ -55,7 +37,7 @@ private fun Page.callDetails(tx: TransferReview) {
         heading("TOKEN RECIPIENT")
         mono(addressText(tx.recipient))
         heading("TOKEN AMOUNT • RAW UNITS")
-        mono(tx.tokenUnits!!, 15f)
+        mono(units, 15f)
     }
     text("CALL · Nonce ${tx.nonce} · ${tx.amountEth} test ETH")
     mono("${tx.valueWei} wei", 15f)

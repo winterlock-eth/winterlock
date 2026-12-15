@@ -5,8 +5,7 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
-import eth.winterlock.admin.core.AdminKey
-import eth.winterlock.admin.core.readRequest
+import eth.winterlock.admin.core.QrParts
 import eth.winterlock.admin.core.seedOfCompactSeedQr
 import java.io.File
 import org.junit.Assert.assertArrayEquals
@@ -29,36 +28,30 @@ class QrTest {
     }
 
     @Test
-    fun theAnswersPartsAreDrawnAndRead() {
-        val admin = AdminKey.fromSeed(ByteArray(16) { 1 })
-        val req = readRequest(File(System.getProperty("fixtures"), "request-set-slot.txt").readText().trim())
-        val signed = admin.sign(req, null)
+    fun publicMultipartSamplesAreDrawnAndRead() {
+        val sample = byteArrayOf(0x59, 0x10, 0) + ByteArray(4096) { it.toByte() }
         val reader = LumaReader()
-        var biggest = 0
-        repeat(signed.fragments().toInt() + 2) {
-            val part = signed.nextPart()
-            val m = qrMatrix(part)
-            biggest = maxOf(biggest, m.width - 4)
-            // 640 by 480 in rows of 704 bytes, as some cameras pad them
-            assertEquals(part, reader.read(frame(m, 5, 640, 480, 704), 704, 640, 480)?.text)
+        QrParts(sample).use { parts ->
+            assertTrue(parts.fragments() > 1u)
+            repeat(parts.fragments().toInt() + 2) {
+                val part = parts.nextPart()
+                val m = qrMatrix(part)
+                assertTrue(m.width - 4 <= 65)
+                // 640 by 480 in rows of 704 bytes, as some cameras pad them
+                assertEquals(part, reader.read(frame(m, 5, 640, 480, 704), 704, 640, 480)?.text)
+            }
         }
-        // version 12 or less at level L: 65 modules a side
-        assertTrue("$biggest modules", biggest <= 65)
-        signed.close()
-        req.close()
-        admin.close()
     }
 
-    /** The request as the test tool draws it (Rust's qrcode crate, level M), read by the phone. */
+    /** The public sample as the test tool draws it (Rust qrcode, level M). */
     @Test
-    fun theTestToolsRequestIsRead() {
+    fun theTestToolsCodeIsRead() {
         val dir = System.getProperty("fixtures")
-        val text = File(dir, "request-set-slot.txt").readText().trim()
-        val rows = File(dir, "request-set-slot.modules.txt").readLines().filter { it.isNotEmpty() }
+        val text = File(dir, "diagnostic.txt").readText().trim()
+        val rows = File(dir, "diagnostic.modules.txt").readLines().filter { it.isNotEmpty() }
         val m = BitMatrix(rows.size + 8)
         for ((y, row) in rows.withIndex()) for ((x, c) in row.withIndex()) if (c == '1') m.set(x + 4, y + 4)
-        // small, middling, and as large as a 480-row frame holds (61 modules since a slot's operation
-        // names the key it expects: 7 pixels a module no longer fit)
+        // Small, medium and as large as a 480-row frame holds.
         for (scale in listOf(3, 5, 480 / m.height)) {
             assertEquals(text, LumaReader().read(frame(m, scale, 640, 480, 640), 640, 640, 480)?.text)
         }
@@ -81,5 +74,7 @@ class QrTest {
     @Test
     fun aShortFrameIsNoCode() {
         assertNull(LumaReader().read(ByteArray(100), 640, 640, 480))
+        assertNull(LumaReader().read(ByteArray(100), Int.MAX_VALUE, 32, 3))
+        assertNull(LumaReader().read(ByteArray(100), 0, 0, 0))
     }
 }

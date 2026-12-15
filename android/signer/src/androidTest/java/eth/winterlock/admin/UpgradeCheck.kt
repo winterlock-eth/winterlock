@@ -5,13 +5,6 @@ import android.app.Instrumentation
 import android.os.Bundle
 import android.system.Os
 import android.system.OsConstants
-import eth.winterlock.admin.core.AdminKey
-import eth.winterlock.admin.core.Verdict
-import eth.winterlock.admin.core.companionIdentity
-import eth.winterlock.admin.core.loggedAnswer
-import eth.winterlock.admin.core.newCompanion
-import eth.winterlock.admin.core.readRequest
-import eth.winterlock.admin.core.reviewCompanion
 import java.io.File
 import java.security.MessageDigest
 
@@ -44,56 +37,52 @@ class UpgradeCheck : Instrumentation() {
         try { Os.fsync(fd) } finally { Os.close(fd) }
     }
 
-    private fun fixture(name: String) = context.assets.open(name).bufferedReader().use { it.readLines() }
-
+    /** A public synthetic state in its own directory and Keystore namespace.
+     * Each phase runs in a new process. No wallet files or keys are opened. */
     private fun exercise(seed: Boolean) {
         val app = targetContext
-        val log = SignedLog(File(app.filesDir, "signed.log"), ::sync)
-        val saved = app.getSharedPreferences("upgrade-test", 0)
-        fun compare(name: String, data: ByteArray) {
-            val digest = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
-            if (seed) check(saved.edit().putString(name, digest).commit())
-            else check(saved.getString(name, null) == digest)
+        val dir = File(app.noBackupFilesDir, "upgrade-fixture")
+        if (seed) check(dir.mkdir()) else check(dir.isDirectory)
+        val ring = AndroidSealingKeys.upgradeFixture()
+        val store = CompanionStore(dir, ring, ::sync)
+        val initial = ByteArray(32) { it.toByte() }
+        val record = initial + byteArrayOf(1)
+        if (seed) {
+            check(ring.aliases().isEmpty())
+            store.openOrCreate({ initial.copyOf() }) { check(it.contentEquals(initial)) }
+            val first = ring.aliases().single()
+            store.approve({
+                check(it.contentEquals(initial))
+                record.copyOf()
+            }) {
+                check(it.contentEquals(record))
+                check(ring.aliases().single() != first)
+            }
         }
-        val (pairing, enroll, send) = fixture("companion-requests.txt")
-        AdminKey.fromSeed(ByteArray(16) { 1 }).use { key ->
-            val request = readRequest(pairing)
-            if (seed) {
-                check(log.read().isEmpty())
-                val answer = key.sign(request, null)
-                log.write(key.logRecords(log.read(), request, answer))
-            }
-            val records = log.read()
-            val entry = records.single()
-            compare("admin", loggedAnswer(entry).bytes())
-            check(key.verdict(records, request) == Verdict.Sign)
-            check(key.recorded(records, request, key.sign(request, null)))
-            // Model a conflicting operation digest at the same number without changing storage.
-            val other = entry.copy(digest = "0x" + "00".repeat(32))
-            check(key.verdict(listOf(other), request) is Verdict.Refused)
-            if (!BuildConfig.COMPANION_PHONE) return
 
-            val ring = AndroidSealingKeys()
-            val store = CompanionStore(app.noBackupFilesDir, ring, ::sync)
-            if (seed) store.openOrCreate({ newCompanion(key, ByteArray(32) { 2 }) }) { companionIdentity(key, it) }
-            val identity = store.readOnly { companionIdentity(key, it) }
-            check(identity.key == request.view().key)
-            compare("identity", identity.qr.toByteArray())
-            fun approve(code: String, expectedRepeat: Boolean) =
-                store.readOnly { reviewCompanion(key, records, it, code, ByteArray(32) { 5 }) }.use { review ->
-                    check(review.details().repeat == expectedRepeat)
-                    store.approve(review::reserve, review::signReserved).use { it.bytes() }
-                }
-            compare("certificate", approve(enroll, !seed))
-            compare("first-payment", approve(send, !seed))
-            if (phase == "verify") {
-                // A new test transfer at nonce 1 is still possible. Retrying nonce 0 must
-                // keep using exactly the recorded signature after the log advances.
-                val second = fixture("companion-actions.txt")[2]
-                val bytes = approve(second, false)
-                check(bytes.contentEquals(approve(second, true)))
-                compare("first-payment", approve(send, true))
+        val file = File(dir, "testnet-signer.v1")
+        val snapshot = file.readBytes()
+        val hash = MessageDigest.getInstance("SHA-256").digest(snapshot).joinToString("") { "%02x".format(it) }
+        val saved = app.getSharedPreferences("upgrade-test", 0)
+        if (seed) check(saved.edit().putString("snapshot", hash).commit())
+        else check(saved.getString("snapshot", null) == hash)
+        val current = ring.aliases().single()
+        store.readOnly { check(it.contentEquals(record)) }
+        // A retry across process or package replacement must keep the same ciphertext.
+        store.approve({ it.copyOf() }) { check(it.contentEquals(record)) }
+        check(ring.aliases().single() == current)
+        check(file.readBytes().contentEquals(snapshot))
+
+        if (phase == "verify") {
+            val advanced = record + byteArrayOf(2)
+            store.approve({
+                check(it.contentEquals(record))
+                advanced.copyOf()
+            }) {
+                check(it.contentEquals(advanced))
+                check(ring.aliases().single() != current)
             }
+            CompanionStore(dir, ring, ::sync).readOnly { check(it.contentEquals(advanced)) }
         }
     }
 }
