@@ -2,6 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {IAdminOwner} from "../src/safe/IAdminOwner.sol";
+import {VerifierDeployment as Verifiers} from "../script/VerifierDeployment.sol";
 import {AdminOwnerDeployment} from "../script/DeployAdminOwner.s.sol";
 import {IWotsVerifier} from "../src/interfaces/IWotsVerifier.sol";
 import {WotsKey, WotsSigner} from "./utils/WotsSigner.sol";
@@ -233,13 +234,13 @@ contract AdminOwnerTest is AdminOwnerBase {
 
     /// The address in the owner's code is where this repository's WotsVerifierD6 lands
     function test_wotsVerifierAddress() public pure {
-        assertEq(AdminOwnerDeployment.predictWotsVerifierD6(), WOTS_D6);
+        assertEq(Verifiers.predictWotsVerifierD6(), WOTS_D6);
     }
 
     /// The key verifier the core pins (core/src/admin.rs, VERIFIER_F) is where this repository's LeanSphincsFVerifier
     /// lands
     function test_keyVerifierAddress() public pure {
-        assertEq(AdminOwnerDeployment.predictKeyVerifierF(), 0x065259C4799A415065184B1e4d622517859A2adf);
+        assertEq(Verifiers.predictKeyVerifierF(), 0x065259C4799A415065184B1e4d622517859A2adf);
     }
 
     /// The shared vectors in core/tests/vectors/admin_owner.json: what the keys sign, a tree's public seed, and Safe's
