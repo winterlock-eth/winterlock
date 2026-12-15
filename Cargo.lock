@@ -1470,7 +1470,6 @@ dependencies = [
  "getrandom",
  "qrcode",
  "rqrr",
- "serde",
  "serde_json",
  "ur",
  "wasm-bindgen",
