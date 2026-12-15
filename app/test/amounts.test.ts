@@ -3,7 +3,7 @@
 // significant digits rounded up (#83), the exact amount kept for the title and data-value.
 
 import { describe, expect, it } from 'vitest'
-import { FEE_SIGNIFICANT, SIGNIFICANT, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from '../src/lib/amounts'
+import { FEE_SIGNIFICANT, SIGNIFICANT, amountAttrs, exactUnits, feeCeiling, feeUnits, outUnits, roundUnits } from '../src/lib/amounts'
 import { fmtBalance, fmtFee, fmtOut, formatUnits } from '../src/lib/safe'
 
 const ETH = 10n ** 18n
@@ -36,6 +36,18 @@ describe('rounding an amount for reading', () => {
     expect(fmtFee(1_000_000n, 6)).toBe('1')
     expect(fmtFee(999_999_999_999n, 18)).toBe('less than 0.000001')
     expect(fmtFee(0n, 18)).toBe('0')
+  })
+
+  it('gives the fee as shown, as a number that a total adds up from, never less than the fee', () => {
+    for (const [v, decimals] of [[1_056_737_889_883_562n, 18], [878_000_000_000_000n, 18], [878_000_000_000_001n, 18], [362_617_541_722_300n, 18],
+      [620_001n, 6], [1_234_500_000n, 6], [1_000_000n, 6], [5n * ETH, 18], [1_000_000_000_000n, 18]] as const) {
+      expect(exactUnits(feeCeiling(v, decimals), decimals)).toBe(feeUnits(v, decimals))
+      expect(feeCeiling(v, decimals) >= v).toBe(true)
+    }
+    // "less than 0.000001": the bound it names
+    expect(feeCeiling(999_999_999_999n, 18)).toBe(10n ** 12n)
+    expect(feeCeiling(1n, 18)).toBe(10n ** 12n)
+    expect(feeCeiling(0n, 18)).toBe(0n)
   })
 
   it('leaves an amount that has no more digits as it is, whichever the rounding', () => {

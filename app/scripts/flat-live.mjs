@@ -11,8 +11,9 @@
 //      wallet's member, and received the first ETH in the setup transaction (and the test USDC if
 //      the relayer gave them).
 //   2. 0.0001 ETH to 0x…dEaD through the panel. The pending screen until the payment is final (Base
-//      Sepolia's safe block, about 2 minutes), with Check receipt now and then; then `done` says
-//      paid. On chain: the fee came out of the first ETH.
+//      Sepolia's safe block, about 2 minutes), which it checks again by itself: nothing is pressed
+//      there. Then `done` says paid. On chain: the fee came out of the first ETH, and the relayer
+//      had one payment.
 //
 // Guards: the panel's requests to the RPC must be reads, and any other is failed before it leaves;
 // one setup request a run, at most two in all as counted in a ledger kept across runs
@@ -364,18 +365,17 @@ try {
   took('the payment, from the hold to its inclusion')
   await show('pending')
   step = 'the payment’s confirmation'
+  // The screen checks the receipt again by itself (src/screens/wallet-send.tsx, every 20 s): nothing
+  // here presses Check receipt or anything else on it.
   const deadline = Date.now() + 15 * 60_000
-  let checks = 0
   while (!await panel.eval(`${el('done')}?.dataset.status ?? ''`)) {
     if (Date.now() > deadline) {
       await show('still pending')
-      stop('The payment wasn’t final after 15 minutes of checking.')
+      stop('The payment wasn’t final after 15 minutes on the pending screen.')
     }
-    await sleep(20_000)
-    // the button only: holding "resend" on this screen would send the signed payment again
-    if (await panel.eval(`(b => !!b && !b.disabled && (b.click(), true))(${el('check-receipt')})`, true)) checks++
+    await sleep(5_000)
   }
-  took(`the payment’s confirmation (${checks} presses of Check receipt)`)
+  took('the payment’s confirmation, by the screen’s own checks')
   await show('done')
   const status = await panel.eval(`${el('done')}.dataset.status`)
   if (status !== 'paid') stop(`The panel says the payment is ${status}: ${await text('done')}`)

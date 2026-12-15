@@ -1,6 +1,5 @@
 // Small shared pieces of the screens.
 
-import { QUORUM_WORDS } from './lib/signing-quorum'
 import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'
@@ -536,7 +535,7 @@ export function Addr(props: { value: string; label?: ComponentChildren; testid?:
           <div class="addr-pic-row">
             <AddrPic address={v} size={32} hash={props.verifiedQuorum} />
             <AddrBlocks value={v} testid={props.testid} />
-            {props.verifiedQuorum && <span class="sr-only">{QUORUM_WORDS}</span>}
+            {props.verifiedQuorum && <span class="sr-only">, {HASH_WORDS}</span>}
           </div>
         ) : props.full ? (
           <AddrBlocks value={v} testid={props.testid} />

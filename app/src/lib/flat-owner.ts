@@ -712,8 +712,9 @@ interface PendingPayment extends Held {
 }
 
 /** A hint for the next check, which reads the transaction again: a reorganization can take it off
- * the chain, and then the approval is plainly pending again. `winner` is the SafeTx it ran. */
-type Included = { transaction: Hex; block: string; blockHash: Hex; winner: Hex }
+ * the chain, and then the approval is plainly pending again. `winner` is the SafeTx it ran; `status`
+ * the outcome it will record once its block is final (missing in older records). */
+type Included = { transaction: Hex; block: string; blockHash: Hex; winner: Hex; status?: FlatOutcome['status'] }
 
 function withoutHint(pending: PendingPayment): PendingPayment {
   const { included: _, ...saved } = pending
@@ -780,16 +781,19 @@ export async function readPendingFlat(env: Env, local: Local) {
     intent: intentOf(saved),
     original: saved.original && { hash: saved.original.hash, to: saved.original.safeTx.to, value: BigInt(saved.original.safeTx.value), intent: intentOf(saved.original) },
     // on chain, waiting for its block to be final
-    included: saved.included && { transaction: saved.included.transaction, block: BigInt(saved.included.block) } }
+    included: saved.included && { transaction: saved.included.transaction, block: BigInt(saved.included.block), status: saved.included.status } }
 }
 
-/** The pending approval again, with `run` as the transaction seen to use its nonce, or without any.
- * Its signed bytes stay as they are. */
-async function noteIncluded(db: IDBDatabase, pending: PendingPayment, run?: Pick<Execution, 'receipt' | 'safeHash'>) {
+/** The pending approval again, with `run` as the transaction seen to use its nonce and `status` the
+ * outcome it will record, or without any. Its signed bytes stay as they are. */
+async function noteIncluded(db: IDBDatabase, pending: PendingPayment, run?: Pick<Execution, 'receipt' | 'safeHash'>, status?: FlatOutcome['status']) {
   const saved = withoutHint(pending)
   const value: PendingPayment = run ? {
     ...saved,
-    included: { transaction: run.receipt.transactionHash, block: String(run.receipt.blockNumber), blockHash: run.receipt.blockHash, winner: run.safeHash },
+    included: {
+      transaction: run.receipt.transactionHash, block: String(run.receipt.blockNumber), blockHash: run.receipt.blockHash, winner: run.safeHash,
+      ...(status ? { status } : {}),
+    },
   } : saved
   assertUnlocked(db)
   await writeStrict(db, 'settings', [{ key: PAYMENT, value }])
@@ -823,7 +827,7 @@ async function recordFinal(env: Env, local: Local, saved: PendingPayment, run: P
   if (state.reorged || await local.client.getChainId() !== local.chain)
     throw new Error('The chain changed during verification. Check again.')
   if (!state.final) {
-    await noteIncluded(env.db, saved, run)
+    await noteIncluded(env.db, saved, run, result.status)
     return
   }
   assertUnlocked(env.db)

@@ -3,8 +3,9 @@
 // into the Safe that the chain shows. Nothing here signs, enrolls, sends or writes.
 //
 // Tokens: the existing discovery (held-tokens.ts: the tokens seen for this Safe and those the app
-// knows on the chain), the tokens of the wallet's own payment records (safe.ts, tokensOf), and any
-// `listed` by the caller. Only these are read, so a token that arrives unannounced isn't listed.
+// knows on the chain), the tokens of the wallet's own payment records (safe.ts, tokensOf), the
+// chain's listed tokens, which the send form offers (flat-tokens.ts), and any more `listed` by the
+// caller. Only these are read, so a token that arrives unannounced isn't listed.
 //
 // Activity: each settled payment record (flat-owner.ts, archive) is decoded from the signed
 // transaction it holds, so a token payment shows as one once the wallet records them. Transfers
@@ -20,6 +21,7 @@ import type { Ctx } from './chain'
 import { all } from './db'
 import { type Local, flatHistoryStart } from './flat-owner'
 import type { FlatOutcome } from './flat-receipt'
+import { listedTokens } from './flat-tokens'
 import { type Held, heldTokens, knownTokens, mergeSeen, seenTokens } from './held-tokens'
 import { ERC20_ABI, type SafeTx, decode, fromService, tokensOf } from './safe'
 import { readChainLogs } from './log-range'
@@ -71,11 +73,12 @@ export async function flatRecords(db: IDBDatabase, chain: number, safe: Address)
 }
 
 /** The tokens the wallet reads for `safe`: those seen for it and those its records deal with first,
- * then those the app knows on the chain and `listed`, each once. */
+ * then those the app knows on the chain, the chain's listed tokens (the send form's, flat-tokens.ts)
+ * and `listed`, each once. */
 export async function flatTokens(db: IDBDatabase, chain: number, safe: Address, listed: Address[] = [], records?: FlatRecord[]): Promise<Address[]> {
   const [seen, known, own] = await Promise.all([seenTokens(db, chain, safe), knownTokens(chain), records ?? flatRecords(db, chain, safe).catch(() => [])])
   const dealt = own.flatMap((r) => tokensOf(decode(r.tx, safe).decoded))
-  return mergeSeen([...known, ...listed], [...dealt, ...seen], Infinity)
+  return mergeSeen([...known, ...listedTokens(chain).map((t) => t.address), ...listed], [...dealt, ...seen], Infinity)
 }
 
 /** What `safe` holds now of the tokens the wallet reads (flatTokens), those it holds some of. */

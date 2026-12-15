@@ -5,19 +5,23 @@
 // VITE_FLAT_NETWORKS=testnets.
 //
 //   1. a new wallet chooses Base Sepolia (preselected), sees the relayer's terms, among them the
-//      first ETH, and is set up through the relayer: the Safe, empty before, holds exactly the
-//      granted wei after the setup transaction; its address shows Base Sepolia on Receive;
-//   2. a payment through the relayer, its fee in ETH paid from that first ETH alone;
+//      first ETH and test USDC, and is set up through the relayer: the Safe, empty before, holds
+//      exactly the granted wei and 2 test USDC after the setup transaction, and Home lists both;
+//      its address shows Base Sepolia on Receive;
+//   2. a payment through the relayer, its fee in ETH paid from that first ETH alone; on the
+//      pending screen it says it paid, checks again by itself, and once blocks are mined past its
+//      confirmation shows it paid without a click;
 //   3. a second browser profile finds the day's setups used up: the relayer's 429 shows as one
 //      plain sentence, and holding again sends nothing and signs nothing until its Retry-After.
 //
 // The panel reads the chain through a proxy that passes reads only, and any https request it
 // makes fails the run. Run with Node's --experimental-transform-types (npm run flat:testnets).
-// Relayer output stays out of the log unless FLAT_TESTNETS_VERBOSE=1.
+// Relayer output stays out of the log unless FLAT_TESTNETS_VERBOSE=1. FLAT_TESTNETS_SHOTS=<dir>
+// keeps screenshots of Home, the pending screen and the paid payment there.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,7 +42,12 @@ const CHAIN = 84532
 const FIRST_ETH = parseEther('0.01')
 /** The payment: what the first ETH covers besides the relayer's fee. */
 const PAYMENT = parseEther('0.0001')
+/** The relayer's first balance: 2 test USDC (its FIRST_BALANCE_USDC), from the setup account. */
+const FIRST_USDC = 2_000_000n
+/** The pending screen's own recheck (src/screens/wallet-send.tsx, RECHECK_MS), and some slack. */
+const RECHECK_MS = 20_000
 const verbose = process.env.FLAT_TESTNETS_VERBOSE === '1'
+const SHOTS = process.env.FLAT_TESTNETS_SHOTS
 const READS = new Set(['eth_chainId', 'eth_getCode', 'eth_call', 'eth_blockNumber', 'eth_getBalance', 'eth_getStorageAt',
   'eth_gasPrice', 'eth_getBlockByNumber', 'eth_getBlockByHash', 'eth_getTransactionByHash', 'eth_getTransactionReceipt',
   'eth_getLogs', 'eth_estimateGas', 'eth_feeHistory', 'eth_maxPriorityFeePerGas'])
@@ -96,9 +105,9 @@ async function startRelayer(rpc, keys, standIns) {
     RELAYER_DIR, RELAYER_MODE: 'testnet', RELAYER_ENV_FILE: join(dir, 'no-env-file'), RELAYER_HOST: '127.0.0.1',
     RELAYER_PORT: String(port), RELAYER_DB: join(dir, 'relayer', 'relayer.sqlite'),
     [`RELAYER_RPC_${CHAIN}`]: rpc, RELAYER_SENDER_KEY: keys.sender, RELAYER_SETUP_KEY: keys.setup, RELAYER_FEE_ACCOUNT: keys.fee,
-    // one free setup a day, so that a second wallet meets the cap; the copy has no test USDC, and
-    // the first ETH comes from the setup account's ETH
-    [`RELAYER_SETUPS_PER_DAY_${CHAIN}`]: '1', [`RELAYER_FIRST_BALANCES_PER_DAY_${CHAIN}`]: '0',
+    // one free setup a day, so that a second wallet meets the cap; the first ETH comes from the
+    // setup account's ETH, and its test USDC from the copy's stand-in at the real address
+    [`RELAYER_SETUPS_PER_DAY_${CHAIN}`]: '1', [`RELAYER_FIRST_BALANCES_PER_DAY_${CHAIN}`]: '1',
     [`RELAYER_FIRST_ETH_WEI_${CHAIN}`]: String(FIRST_ETH), [`RELAYER_FIRST_ETH_PER_DAY_${CHAIN}`]: '1',
     ...standIns,
   }
@@ -137,6 +146,8 @@ try {
   const senderAccount = privateKeyToAccount(keys.sender).address
   for (const address of [setupAccount, senderAccount])
     await client.request({ method: 'anvil_setBalance', params: [address, toHex(parseEther('100'))] })
+  // the setup account's test USDC, for one first balance and more
+  await chain.giveUsdc(setupAccount, 10n * FIRST_USDC)
   relayer = await startRelayer(chain.url, keys, chain.relayerEnv)
 
   // The panel's endpoints: chain reads only, and the relayer with each POST and answer recorded.
@@ -170,6 +181,16 @@ try {
   assert.equal(manifest.content_scripts, undefined)
   assert.deepEqual(JSON.parse(readFileSync(join(out, 'networks.json'), 'utf8')), { testnets: [], mainnets: [], ids: [], flatTestnets: true })
 
+  /** With FLAT_TESTNETS_SHOTS: the whole panel, below its fold too, as <dir>/<name>.png. */
+  const shot = async name => {
+    if (!SHOTS) return
+    mkdirSync(SHOTS, { recursive: true })
+    const { cssContentSize: size } = await panel.send('Page.getLayoutMetrics')
+    const { data } = await panel.send('Page.captureScreenshot', {
+      format: 'png', captureBeyondViewport: true, clip: { x: 0, y: 0, width: size.width, height: size.height, scale: 1 },
+    })
+    writeFileSync(join(SHOTS, name + '.png'), Buffer.from(data, 'base64'))
+  }
   const value = id => panel.eval(el(id) + '.dataset.value')
   const text = id => panel.eval(el(id) + '.textContent')
   const lines = id => panel.eval(`[...${el(id)}.querySelectorAll('p')].map(p => p.textContent)`)
@@ -218,7 +239,7 @@ try {
 
   // 1. Setup through the relayer on Base Sepolia, with its terms shown first.
   await start('first')
-  const terms = ['Setup is free: 1 of 1 left today on Base Sepolia.', 'A new wallet comes with 0.01 test ETH for fees (1 left today).']
+  const terms = ['Setup is free: 1 of 1 left today on Base Sepolia.', 'A new wallet comes with 0.01 test ETH for fees and 2 test USDC (1 left today).']
   assert.deepEqual(await lines('setup-terms'), terms)
   await panel.click('network-continue')
   await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
@@ -246,8 +267,19 @@ try {
   assert.equal(await client.getBalance({ address: safe, blockNumber: setupTx.blockNumber - 1n }), 0n)
   assert.equal(await client.getBalance({ address: safe, blockNumber: setupTx.blockNumber }), FIRST_ETH)
   assert.equal(await value('balance-figure'), String(FIRST_ETH))
-  const given = (await (await fetch(relayer.url + '/')).json()).chains.find(c => c.chainId === CHAIN).grant
-  assert.deepEqual(given, { eth: { wei: String(FIRST_ETH), perDay: 1, leftToday: 0 } })
+  const served = (await (await fetch(relayer.url + '/')).json()).chains.find(c => c.chainId === CHAIN)
+  assert.deepEqual(served.grant, { usdc: String(FIRST_USDC), perDay: 1, leftToday: 0, eth: { wei: String(FIRST_ETH), perDay: 1, leftToday: 0 } })
+  // The test USDC came in the setup, at the address the relayer gives it and the wallet lists it
+  // (the send form's list): Home shows it beside the ETH, as the chain has it.
+  assert.equal(getAddress(served.currencies.USDC), chain.usdc)
+  const usdcOf = address => client.readContract({ address: chain.usdc, abi: parseAbi(['function balanceOf(address) view returns (uint256)']), functionName: 'balanceOf', args: [address] })
+  assert.equal(await usdcOf(safe), FIRST_USDC)
+  const usdcRow = `document.querySelector('[data-testid="held-token"][data-token="${chain.usdc}"]')`
+  await panel.until(usdcRow + ' !== null', 'the test USDC on Home')
+  assert.equal(await panel.eval(usdcRow + `.querySelector('[data-value]').dataset.value`), String(FIRST_USDC))
+  assert.equal(await panel.eval(usdcRow + `.querySelector('.token-row__amount').textContent`), '2 USDC')
+  assert.deepEqual(await panel.eval(`[...document.querySelectorAll('[data-testid="token-row"] .list-row__title')].map(t => t.textContent)`), ['ETH', 'USDC'])
+  await shot('home')
   assert.ok((await panel.eval('document.body.innerText')).includes('Base Sepolia · Test funds only'))
   await noSites('the home')
   await panel.click('go-receive')
@@ -280,9 +312,25 @@ try {
   await panel.until(el('pending-included') + ' !== null', 'included, waiting for confirmation', 120_000)
   assert.equal(sent('/transactions').length, 1)
   await noSites('the pending screen')
+  // one sentence: paid in its block, and waiting for the network; nothing says it may still execute
+  const [ran] = await client.getLogs({
+    address: safe, event: parseAbi(['event ExecutionSuccess(bytes32 indexed txHash, uint256 payment)'])[0],
+    args: { txHash: sent('/transactions')[0].json.id }, fromBlock: setupTx.blockNumber,
+  })
+  const inBlock = ran.blockNumber
+  assert.equal(await text('pending-included'), `Paid in block ${inBlock}. Waiting for the network to confirm it, usually within 15 minutes.`)
+  assert.equal(await panel.eval(el('pending-kind') + ' === null'), true)
+  assert.ok(!(await panel.eval('document.body.innerText')).includes('may still execute'))
+  await shot('pending')
+  // The screen checks the receipt again by itself (RECHECK_MS): while the block isn't final it stays,
+  // and says nothing more.
+  await new Promise(resolve => setTimeout(resolve, RECHECK_MS + 2_000))
+  assert.equal(await panel.eval(el('send-pending') + ' !== null && ' + el('done') + ' === null && ' + el('error') + ' === null'), true)
+  // Once the payment's block is final, the screen shows it paid without a click, and nothing more
+  // went to the relayer.
   await client.request({ method: 'anvil_mine', params: [toHex(3_001)] })
-  await panel.click('check-receipt')
-  await panel.until(el('done') + '?.dataset.status === "paid"', 'paid', 120_000)
+  await panel.until(el('done') + '?.dataset.status === "paid"', 'paid by the screen’s own check', 3 * RECHECK_MS)
+  await shot('paid')
   const receipt = await client.getTransactionReceipt({ hash: await panel.eval(el('done') + '.dataset.hash') })
   assert.equal(getAddress(receipt.from), senderAccount)
   assert.equal(getAddress(receipt.to), safe)

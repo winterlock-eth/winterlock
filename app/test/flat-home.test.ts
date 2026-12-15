@@ -12,6 +12,7 @@ import { flatManagerOps } from '../src/core/ops'
 import { writeStrict } from '../src/lib/db'
 import { flatRecords, readFlatActivity, readFlatHoldings, readFlatToken } from '../src/lib/flat-home'
 import { connectFlat, flatPayment, setupFlat } from '../src/lib/flat-owner'
+import { listedTokens, setFlatTokens } from '../src/lib/flat-tokens'
 import { flatTxJson } from '../src/lib/flat-relay'
 import { noteTokens } from '../src/lib/held-tokens'
 import type { Core } from '../src/lib/keylog'
@@ -82,6 +83,17 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('shows an ETH paym
 
     // Home: a token is read once the wallet knows it, never from the transfer alone
     const tst = { token, symbol: 'TST', decimals: 6, balance: 2_500_000n }
+    expect(await readFlatHoldings(db, local, safe)).toEqual([])
+    // a token the chain lists, as the send form offers it (flat-tokens.ts), is read on Home and in
+    // Activity without being seen first; a listed address that doesn't answer as a token isn't shown
+    const list = listedTokens(local.chain)
+    setFlatTokens(local.chain, [{ address: token, symbol: 'TST', decimals: 6 }, { address: RECIPIENT, symbol: 'NONE', decimals: 6 }])
+    try {
+      expect(await readFlatHoldings(db, local, safe)).toEqual([tst])
+      expect((await readFlatActivity(db, local, safe)).entries.map((e) => e.amount?.symbol)).toEqual(['ETH', 'TST', 'ETH'])
+    } finally {
+      setFlatTokens(local.chain, list)
+    }
     expect(await readFlatHoldings(db, local, safe)).toEqual([])
     expect(await readFlatHoldings(db, local, safe, [token])).toEqual([tst])
     expect(await readFlatToken(local, safe, token)).toEqual({ symbol: 'TST', decimals: 6, balance: 2_500_000n })
