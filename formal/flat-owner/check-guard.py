@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Check both local guard fixtures. Add --lift after building owner-evm to check the history entry."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import tempfile
+
+from forge_inputs import CONTRACTS, stage_deployment
+from implementation import verify
+
+HERE = Path(__file__).resolve().parent
+SAFE = Path("lib/safe-smart-account-v1.5.0")
+SAFE_INPUTS = ("base/GuardManager.sol", "common/SelfAuthorized.sol", "interfaces/IERC165.sol",
+               "interfaces/IGuardManager.sol", "libraries/Enum.sol", "libraries/ErrorMessage.sol")
+NAMESPACE = "Blanc.Lift.FlatTransactionGuard"
+METHOD = "preview(bytes32,bytes32,bytes)"
+TEMPLATE = "c64abd7bcda9f18c18363c10576797fd353b166a5e16ef121b0f99ff70bcfb90"
+IMAGES = {
+    "history": "3d7f42f51e84ba75d6b7bc56772eb5a24d9f24bdf32e498ffda94b51c1647b18",
+    "current": "a4ed49eff6d091c88d1b75b4d6a343c5bab182e30080eb1c9cc0e6009bd879fe",
+}
+SLOTS = {
+    "safe": [261, 658, 830, 1305, 1459],
+    "ownerRuntime": [395, 2213],
+    "maxLinks": [208, 987, 1065],
+}
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(message)
+
+
+def stage(work, safe):
+    stage_deployment(work, HERE / "guard/CheckGuard.s.sol")
+    guard = Path("src/flat/FlatTransactionGuard.sol")
+    shutil.copyfile(CONTRACTS / guard, work / guard)
+    # Use the superproject's gitlink even when the working tree is dirty.
+    revision = subprocess.check_output(
+        ["git", "rev-parse", f"HEAD:contracts/{SAFE}"], cwd=CONTRACTS, text=True).strip()
+    require(safe.is_dir(), f"Run git submodule update --init contracts/{SAFE}")
+    for name in SAFE_INPUTS:
+        target = work / SAFE / "contracts" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        result = subprocess.run(["git", "cat-file", "blob", f"{revision}:contracts/{name}"],
+                                cwd=safe, capture_output=True)
+        require(result.returncode == 0,
+                f"Missing pinned Safe source {name}. Run git submodule update --init contracts/{SAFE}")
+        target.write_bytes(result.stdout)
+
+
+def template(artifact):
+    runtime = artifact["deployedBytecode"]
+    code = bytes.fromhex(runtime["object"].removeprefix("0x"))
+    require(hashlib.sha256(code).hexdigest() == TEMPLATE, "Guard runtime template changed")
+    # Compiler IDs vary with the source set. Resolve names in this compilation's AST.
+    fields = {str(node["id"]): node["name"] for contract in artifact["ast"]["nodes"]
+              if contract.get("name") == "FlatTransactionGuard" for node in contract["nodes"]
+              if node.get("mutability") == "immutable"}
+    refs = runtime["immutableReferences"]
+    require(set(fields) == set(refs) and sorted(fields.values()) == sorted(SLOTS),
+            "Unexpected immutable fields in the guard artifact")
+    for identity, entries in refs.items():
+        name = fields[identity]
+        expected = [{"start": i, "length": 32} for i in SLOTS[name]]
+        require(entries == expected, f"Unexpected locations for {name}")
+        for i in SLOTS[name]:
+            require(code[i-1:i+32] == b"\x7f" + bytes(32), f"Invalid PUSH32 slot for {name}")
+    return code
+
+
+def check_image(code, values, actual):
+    expected = bytearray(code)
+    for name, slots in SLOTS.items():
+        for i in slots:
+            expected[i:i+32] = values[name].to_bytes(32, "big")
+    require(actual == expected, "Guard deployment differs from the fully instantiated template")
+
+
+def deployment(work, safe):
+    stage(work, safe)
+    manifest = json.loads((work / "flat-owner.json").read_text())
+    member = manifest["member"]["runtimeKeccak256"]
+    direct = manifest["contracts"]["FlatSafeOwner"]["runtimeKeccak256"]
+    forge = shutil.which("forge") or Path.home() / ".foundry/bin/forge"
+    result = json.loads(subprocess.check_output(
+        [forge, "script", "script/CheckGuard.s.sol:CheckGuard", "--json", "--offline", "--ast",
+         "--sig", "run(bytes32,bytes32)", member, direct], cwd=work))
+    require(result["success"], "Guard preview fixture failed")
+    artifact = json.loads((work / "out/FlatTransactionGuard.sol/FlatTransactionGuard.json").read_text())
+    code = template(artifact)
+    fixtures = {
+        "history": dict(safe=int("11" * 20, 16), ownerRuntime=int(member, 16), maxLinks=256),
+        "current": dict(safe=int("22" * 20, 16), ownerRuntime=int(direct, 16), maxLinks=0),
+    }
+    # Flip a non-immutable byte and the low byte of every individual operand.
+    mutations = [0, *(offset + 31 for slots in SLOTS.values() for offset in slots)]
+    images = {}
+    for mode, values in fixtures.items():
+        image = bytes.fromhex(result["returns"][mode]["value"].removeprefix("0x"))
+        check_image(code, values, image)
+        require(hashlib.sha256(image).hexdigest() == IMAGES[mode], f"{mode} guard pin changed")
+        for i in mutations:
+            bad = bytearray(image)
+            bad[i] ^= 1
+            try:
+                check_image(code, values, bad)
+            except SystemExit:
+                continue
+            raise SystemExit(f"Accepted a mutated {mode} guard at byte {i}")
+        images[mode] = image
+    print(f"Checked both {len(code)}-byte guard fixtures and rejected "
+          f"{len(mutations) * len(images)} runtime mutations.")
+    return images["history"], int(artifact["methodIdentifiers"][METHOD], 16)
+
+
+def lift(work, history, selector):
+    src = work / "FlatV"
+    src.mkdir()
+    verify.generate_adapter(history, work, "Guard", NAMESPACE, IMAGES["history"])
+    shutil.copyfile(HERE / "guard/PreviewEntry.lean", src / "PreviewEntry.lean")
+    lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
+    lean = shutil.which("lean") or Path.home() / ".elan/bin/lean"
+    deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"],
+                                   cwd=verify.OWNER, text=True).strip()
+    env = dict(os.environ, LEAN_PATH=str(work) + os.pathsep + deps,
+               ELAN_TOOLCHAIN=(verify.OWNER / "lean-toolchain").read_text().strip())
+    output = ""
+    for name in ("GuardCert", "GuardCheck", "PreviewEntry"):
+        args = [lean, "-j1", "-DElab.async=false", "-s32768", "-DmaxRecDepth=4096",
+                "-DmaxHeartbeats=3000000", "-o", f"FlatV/{name}.olean", f"FlatV/{name}.lean"]
+        result = subprocess.run(args, cwd=work, env=env, text=True, stdout=subprocess.PIPE)
+        require(result.returncode == 0, result.stdout or f"Lean failed for {name}")
+        output += result.stdout
+    check_axioms = runpy.run_path(str(HERE / "check-proxy.py"))["check_axioms"]
+    rest = check_axioms(output, NAMESPACE, ["cert_check", "lifted", "preview_entry"])
+    require(rest == [str(selector)], "The proved preview selector differs from Forge")
+    require((work / "guard.bin").read_bytes() == history, "Lean checked a different guard image")
+    print("Checked the complete history guard certificate and preview entry against Forge.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--safe-root", type=Path, default=CONTRACTS / SAFE,
+                        help="local Safe repository containing the pinned gitlink commit")
+    parser.add_argument("--lift", action="store_true", help="check the history fixture's Lean proof")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp:
+        history, selector = deployment(Path(tmp), args.safe_root)
+        if args.lift:
+            lift(Path(tmp), history, selector)

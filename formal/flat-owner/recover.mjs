@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startFlatLocal } from '../../app/scripts/flat-local.mjs'
+import { evidence, fact, journal } from './receipts.mjs'
 import init, * as core from '../../app/src/wasm/core.js'
 
 const require = createRequire(new URL('../../app/package.json', import.meta.url))
@@ -52,8 +53,9 @@ async function enroll(chain, manager, recovery, successor) {
   const mine = async pending => {
     const receipt = await client.waitForTransactionReceipt({ hash: await pending })
     assert.equal(receipt.status, 'success')
+    return receipt
   }
-  await mine(client.sendTransaction({ ...payer, to: deployer, data: concatHex([manifest.member.salt, code]) }))
+  const creation = await mine(client.sendTransaction({ ...payer, to: deployer, data: concatHex([manifest.member.salt, code]) }))
   assert.equal(keccak256(await client.getCode({ address })), manifest.member.runtimeKeccak256)
   const call = (functionName, ...args) => ({ address, abi, functionName, args })
   const read = (...args) => client.readContract(call(...args))
@@ -63,6 +65,9 @@ async function enroll(chain, manager, recovery, successor) {
     [BigInt(chain), address, await read('planHash'), id, (await read('rowAt', id)).stamp])
   const root = await context(0n)
   const { leanSphincsF, d6 } = manifest.profiles
+  const logs = journal(chain, address)
+  const bootstrap = logs.begin(creation, [1n, 0n, leanSphincsF.id, manager.material])
+  assert.equal(bootstrap.stamp, (await read('rowAt', 0n)).stamp)
   const key = [leanSphincsF.id, recovery.material, zeroAddress, 0n, 0, 32]
   const next = [2n, 0n, leanSphincsF.id, successor.material]
   const head = async () => {
@@ -74,9 +79,13 @@ async function enroll(chain, manager, recovery, successor) {
     const body = bytes(editTypes, [row, ...await head(), ...target])
     const grant = await manager.sign(root, 1, body, read('editDigest', 0n, row, target, false))
     const possession = remove ? '0x' : await recovery.sign(root, 2, body, read('editDigest', 0n, row, key, true))
-    await write('edit', 0n, row, target, grant, possession, 0n)
+    const receipt = await write('edit', 0n, row, target, grant, possession, 0n)
+    if (remove) return logs.clear(receipt, row)
+    const link = logs.install(receipt, row, target, bootstrap.stamp, fact(1, leanSphincsF.id), fact(2, leanSphincsF.id))
+    assert.equal(link.stamp, (await read('rowAt', row)).stamp)
+    return link
   }
-  await edit(false)
+  let guardian = await edit(false)
   const installed = await read('rowAt', row)
   assert.equal(installed.key.rights, 32)
   assert.equal(installed.key.material, recovery.material)
@@ -98,7 +107,7 @@ async function enroll(chain, manager, recovery, successor) {
     await edit(true)
     assert.equal((await read('rowAt', row)).stamp, zeroHash)
     await assert.rejects(simulate('reset', ...approvals), /NoManager/)
-    await edit(false)
+    guardian = await edit(false)
     assert.notEqual((await read('rowAt', row)).stamp, installed.stamp)
     await assert.rejects(simulate('reset', ...approvals), /InvalidProof/)
     approvals = await prepare()
@@ -106,15 +115,17 @@ async function enroll(chain, manager, recovery, successor) {
   return {
     address, approvals, read, simulate,
     async recover() {
-      await write('reset', ...approvals)
+      const reset = logs.begin(await write('reset', ...approvals), next, guardian.stamp, leanSphincsF.id)
       const now = await read('rowAt', 0n)
+      assert.equal(now.stamp, reset.stamp)
+      evidence([bootstrap, guardian, reset], now.stamp)
       assert.equal(now.key.material, successor.material)
       assert.equal(now.key.rights, 3)
       assert.equal((await read('rowAt', row)).stamp, zeroHash)
       await assert.rejects(simulate('reset', ...approvals), /NoManager/)
       await assert.rejects(simulate('configure', 0n, d6, true, oldManagerApproval, 0n), /InvalidProof/)
       const proof = await successor.sign(await context(0n), 0, enable, read('configureDigest', 0n, d6.id, true))
-      await write('configure', 0n, d6, true, proof, 0n)
+      logs.configure(await write('configure', 0n, d6, true, proof, 0n), d6.id)
       assert.equal(await read('active', d6.id), true)
     }
   }

@@ -9,7 +9,7 @@ import { short } from '../lib/chain'
 import { parseAddress } from '../lib/flows'
 import { type TokenAt, TEXTS as WALLET_TEXTS, suggestToken } from '../lib/recipient-wallets'
 import { type BookEntry, NAME_MAX, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, howAlike, putBookEntry, removeBookEntry } from '../lib/recipients'
-import { AddrBlocks, AddrPic, ErrorLine, HoldButton, Panel } from '../ui'
+import { AddrPic, ErrorLine, HoldButton, Panel } from '../ui'
 
 export const TEXTS = {
   /** a first transfer, when no red warning is shown */
@@ -65,18 +65,6 @@ export function GroupedAddress(props: { address: string; other?: string }) {
         )
       })}
     </code>
-  )
-}
-
-/** A transfer's recipient under the address field, its picture beside it: grouped as the look-alike
- * warning speaks of it. */
-export function RecipientAddress(props: { address: string; testid?: string }) {
-  const a = getAddress(props.address)
-  return (
-    <div class="addr-pic-row">
-      <AddrPic address={a} size={32} />
-      <AddrBlocks value={a} testid={props.testid} />
-    </div>
   )
 }
 

@@ -6,7 +6,8 @@ import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
-import { AddrBlocks, AddrPic, CopyButton, Qr, Screen, go } from '../ui'
+import { Screen, go } from '../ui'
+import { ReceiveAddress } from './receive-address'
 import { setupSteps } from './setup'
 
 export function Receive(props: { chain: number; safe: Address; move?: boolean }) {
@@ -36,27 +37,7 @@ export function Receive(props: { chain: number; safe: Address; move?: boolean })
           </details>
         </>
       )}
-      {/* the network first, large, with its warning (design/components.css, "Receive"); then the
-          code on its stage over the alpenglow strata, small on the move step so the step's line
-          and button share the screen; then the address whole beside its picture, and Copy, the
-          one primary unless the move step's button is */}
-      <section class="receive" aria-label={`${name}’s address`}>
-        <div class="note note--pending receive__network">
-          <p class="receive__network-name">{c.name}</p>
-          <p class="receive__network-line" data-testid="receive-network">Send only on {c.name}.</p>
-        </div>
-        <div class="receive__poster">
-          <Qr text={props.safe} label={`${name}’s address as a QR code`} small={move} />
-          <div class="receive__strata stratum--bleed" aria-hidden="true" />
-        </div>
-        <div class="receive__address">
-          <div class="addr-pic-row">
-            <AddrPic address={props.safe} size={32} />
-            <AddrBlocks value={props.safe} testid="receive-address" />
-          </div>
-          <CopyButton text={props.safe} primary={!move} />
-        </div>
-      </section>
+      <ReceiveAddress safe={props.safe} name={name} network={c.name} move={move} />
       {move && (
         <div class="actions">
           <button class="btn btn--primary" type="button" data-testid="receive-done" onClick={() => go(home)}>

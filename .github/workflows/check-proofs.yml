@@ -12,6 +12,8 @@ on:
       - "contracts/test/flat/PermissionVectors.sol"
       - "contracts/src/flat/**"
       - "contracts/flat-owner.json"
+      - ".gitmodules"
+      - "contracts/lib/safe-smart-account-v1.5.0"
       - "contracts/script/CheckFlatProxy.s.sol"
       - "contracts/script/DeployFlatOwner.s.sol"
       - "contracts/script/VerifierDeployment.sol"
@@ -130,6 +132,11 @@ jobs:
           ./check-proofs.py
           python3 formal/flat-owner/check-storage.py
           python3 formal/flat-owner/check-proxy.py --implementation
+
+      - name: Check both guard fixtures and the history preview entry
+        run: |
+          git submodule update --init --depth 1 contracts/lib/safe-smart-account-v1.5.0
+          python3 formal/flat-owner/check-guard.py --lift
 
       # the packages once all checks passed (they are kept under their pins, never saved again); the projects' builds
       # also when a check failed, so that the next run builds only what changed since
