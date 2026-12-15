@@ -1,22 +1,28 @@
-// Interactive local-only FlatSafeOwner rehearsal. The Android prototype owns
-// the D6 secret and the reservation journal. Only public replies enter this UI.
+// Local Anvil only. The phone owns the manager. The phone or browser owns
+// the D6 transaction key and journal. The server sees only public replies.
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { rehearseD6 } from '../../formal/flat-owner/d6.mjs'
+import { startFlatLocal } from '../../app/scripts/flat-local.mjs'
+import { EMPTY_HEAD, flatBootstrap } from '../../app/src/lib/flat-bootstrap.ts'
+import { flat_operation_digest, stateless_verify } from '../../app/src/wasm/core.js'
+import { deployD6Safe } from '../../formal/flat-owner/d6.mjs'
+import { fact, journal } from '../../formal/flat-owner/receipts.mjs'
 
 const require = createRequire(new URL('../../app/package.json', import.meta.url))
 const qrcode = require('qrcode-generator')
-const { concatHex, getAddress, keccak256, toHex } = require('viem')
+const { concatHex, encodeAbiParameters, hexToBytes, keccak256, parseAbiParameters, toHex, zeroHash } = require('viem')
 const audioDir = process.argv[2]
 assert(audioDir, 'Usage: node android/ci/flat-lab.mjs <bundled browser audio directory>')
 const assets = new Map([
   ['', ['text/html', readFileSync(new URL('./flat-lab.html', import.meta.url))]],
   ['ui.js', ['text/javascript', readFileSync(new URL('./flat-lab-ui.mjs', import.meta.url))]],
-  ...['microphone.js', 'microphone.worklet.js'].map(name => [name, ['text/javascript', readFileSync(join(audioDir, name))]]),
+  ['core.js', ['text/javascript', readFileSync(new URL('../../app/src/wasm/core.js', import.meta.url))]],
+  ['core_bg.wasm', ['application/wasm', readFileSync(new URL('../../app/src/wasm/core_bg.wasm', import.meta.url))]],
+  ...['hot.js', 'microphone.js', 'microphone.worklet.js'].map(name => [name, ['text/javascript', readFileSync(join(audioDir, name))]]),
 ])
 const prefix = '/' + randomBytes(24).toString('hex') + '/'
 let host, pending, state, svg, stopping = false
@@ -41,7 +47,7 @@ function receive(step, details, check) {
   if (stopping) throw new Error('Stopped')
   const request = details.request ?? null
   svg = undefined
-  if (request) {
+  if (request && (details.cold || step === 'pair')) {
     const code = qrcode(0, 'M')
     code.addData(request, 'Alphanumeric')
     code.make()
@@ -53,13 +59,64 @@ function receive(step, details, check) {
   })
 }
 
-async function exercise(material, { live, safe, recipient, payment, client, safeRead, mine }) {
-  const fingerprint = registration(live, safe, material)
-  const details = {
-    registration: fingerprint, material, owner: getAddress('0x' + live.slice(90, 130)), safe, chainId: 31337,
+async function enroll(local, setup) {
+  const { leanSphincsF, d6 } = local.manifest.profiles
+  const cold = setup.startsWith('43')
+  const manager = setup.slice(2, 66)
+  const publicKey = '0x' + manager
+  const fixture = await deployD6Safe(local, publicKey)
+  const { chain, owner, safe, read, write, context, creation, safeRead } = fixture
+  assert.equal(chain, 31337n)
+  assert.equal(await safeRead('nonce'), 0n)
+  const logs = journal(chain, owner)
+  const first = logs.begin(creation, [1n, 0n, leanSphincsF.id, publicKey])
+  const bootstrap = flatBootstrap(31337, owner, leanSphincsF.id, publicKey)
+  const root = await context(0n)
+  assert.equal(bootstrap.stamp, first.stamp)
+  assert.equal(toHex(root.slice(128)), first.stamp)
+  assert.deepEqual(await read('head', 1n), EMPTY_HEAD)
+  assert.equal(await read('active', d6.id), false)
+  const details = { cold, manager, root: unhex(toHex(root)), owner, safe, chainId: 31337 }
+  const material = cold ? setup.slice(66) : await receive('tree', details, hex => assert(!/^0+$/.test(hex)))
+  const key = { profile: d6.id, material: '0x' + material, scope: safe, start: 0n, height: 2, rights: 8 }
+  const tuple = [key.profile, key.material, safe, key.start, key.height, key.rights]
+  const stamp = bootstrap.grantStamp(row, EMPTY_HEAD, key)
+  const expected = concatHex([toHex(root.slice(0, 96)), toHex(row, { size: 32 }), stamp])
+  const request = ['WLF2', 'P', cold ? 'C' : 'H', manager, details.root, unhex(safe), material].join(':').toUpperCase()
+  const paired = { ...details, material, registration: registration(expected, safe, material) }
+
+  // Check BOTH proofs against locally reconstructed statements and the deployed
+  // owner's digest getters before submitting either. The manager grants the D6
+  // row directly. No host issuer, secondary owner or reusable payment key.
+  const digest = async (op, types, args, expectedDigest) => {
+    const body = hexToBytes(encodeAbiParameters(parseAbiParameters(types), args))
+    const result = flat_operation_digest(root, op, body)
+    assert.equal(toHex(result), await expectedDigest)
+    return result
   }
-  const fields = [material, unhex(live), unhex(safe)].join(':').toUpperCase()
-  await receive('bind', { ...details, request: 'WLF1:B:' + fields }, ack => assert.equal(ack, fingerprint))
+  const configure = await digest(0, 'bytes32,bool', [d6.id, true], read('configureDigest', 0n, d6.id, true))
+  const grant = await digest(1, 'uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8',
+    [row, zeroHash, 0n, 0n, ...tuple], read('editDigest', 0n, row, tuple, false))
+  const split = 4660 * 2
+  const proofs = await receive('pair', { ...paired, request }, hex => {
+    const pk = hexToBytes(publicKey)
+    assert(stateless_verify(pk, configure, Buffer.from(hex.slice(0, split), 'hex')))
+    assert(stateless_verify(pk, grant, Buffer.from(hex.slice(split), 'hex')))
+  })
+  logs.configure(await write('configure', 0n, d6, true, '0x' + proofs.slice(0, split), 0n), d6.id)
+  const receipt = await write('edit', 0n, row, tuple, '0x' + proofs.slice(split), '0x', 0n)
+  const installed = logs.install(receipt, row, tuple, first.stamp, fact(1, leanSphincsF.id), zeroHash)
+  assert.equal(installed.stamp, stamp)
+  assert.equal((await read('rowAt', row - 1n)).stamp, zeroHash)
+  assert.equal((await read('head', 1n)).writes, 1n)
+  const live = toHex(await context(row))
+  assert.equal(live, expected)
+  assert.equal(registration(live, safe, material), paired.registration)
+  return exercise(paired, live, fixture, local.client)
+}
+
+async function exercise(details, live, { safe, recipient, payment, safeRead, mine }, client) {
+  const fields = [details.material, unhex(live), unhex(safe)].join(':').toUpperCase()
   const nonce = () => safeRead('nonce')
   const balance = () => client.getBalance({ address: recipient })
   const before = await balance()
@@ -98,12 +155,19 @@ async function exercise(material, { live, safe, recipient, payment, client, safe
 }
 
 async function run() {
-  const material = await receive('material', {}, hex => assert(!/^0+$/.test(hex)))
-  const result = await rehearseD6({
-    create: () => '0x' + material,
-    exercise: context => exercise(material, context),
+  const setup = await receive('material', {}, hex => {
+    const cold = hex.startsWith('43')
+    assert(cold || hex.startsWith('48'))
+    assert(!/^0+$/.test(hex.slice(2, 66)))
+    assert.equal(/^0+$/.test(hex.slice(66)), !cold)
   })
-  state = { step: 'done', request: null, error: null, ...result }
+  const local = await startFlatLocal()
+  try {
+    const result = await enroll(local, setup)
+    state = { step: 'done', request: null, error: null, ...result }
+  } finally {
+    local.proc.kill()
+  }
 }
 
 async function reply(req, send) {
@@ -111,14 +175,14 @@ async function reply(req, send) {
   if (!input || input.busy) return send(409, { error: 'The current step has changed.' })
   let raw = ''
   for await (const chunk of req) {
-    if (raw.length + chunk.length > 4096) return send(413, { error: 'Reply too long.' })
+    if (raw.length + chunk.length > 19000) return send(413, { error: 'Reply too long.' })
     raw += chunk.toString('utf8')
   }
   let body
   try { body = JSON.parse(raw) } catch { return send(400, { error: 'Expected JSON.' }) }
   if (input !== pending || input.busy || body?.step !== input.step) return send(409, { error: 'Check the current step.' })
   const hex = typeof body.hex === 'string' ? body.hex.trim().replace(/^0x/i, '').toLowerCase() : ''
-  const bytes = ['material', 'bind'].includes(input.step) ? 32 : 1704
+  const bytes = { material: 65, tree: 32, pair: 9320 }[input.step] ?? 1704
   if (hex.length !== bytes * 2 || !/^[0-9a-f]+$/.test(hex)) return send(400, { error: 'Expected ' + bytes + ' bytes in hex.' })
   input.busy = true
   try {
@@ -137,9 +201,9 @@ async function reply(req, send) {
 const server = createServer(async (req, res) => {
   const send = (code, data, mime = 'application/json') => {
     res.writeHead(code, {
-      'Content-Type': mime + '; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
+      'Content-Type': mime === 'application/wasm' ? mime : mime + '; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff', 'Permissions-Policy': 'microphone=(self), camera=()',
-      'Content-Security-Policy': "default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      'Content-Security-Policy': "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
     })
     res.end(mime === 'application/json' ? JSON.stringify(data) : data)
   }

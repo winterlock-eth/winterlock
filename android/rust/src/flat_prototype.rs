@@ -14,11 +14,11 @@ use winterlock_core::{
 
 const MAGIC: &[u8; 4] = b"WLD1";
 const ENTROPY: usize = 48;
-const HEIGHT: u32 = 2;
-const CHAIN: u64 = 31337;
-const ROW: u128 = (1 << 64) + 1;
+pub(super) const HEIGHT: u32 = 2;
+pub(super) const CHAIN: u64 = 31337;
+pub(super) const ROW: u128 = (1 << 64) + 1;
 
-fn invalid(message: impl ToString) -> InputError {
+pub(super) fn invalid(message: impl ToString) -> InputError {
     InputError::Payload(message.to_string())
 }
 
@@ -122,11 +122,12 @@ fn bad_request() -> InputError {
     invalid("Expected a complete local WLF1 request.")
 }
 
-fn field<const N: usize>(text: &str) -> Result<[u8; N], InputError> {
+pub(super) fn field<const N: usize>(text: &str) -> Result<[u8; N], InputError> {
+    let malformed = || invalid("Invalid fixed-width hexadecimal field in the local request.");
     if text.len() != N * 2 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(bad_request());
+        return Err(malformed());
     }
-    hex::decode_array(text).ok_or_else(bad_request)
+    hex::decode_array(text).ok_or_else(malformed)
 }
 
 // Re-parse and check the same immutable QR at each boundary. No digest,

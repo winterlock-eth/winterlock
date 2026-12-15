@@ -7,6 +7,7 @@ mkdir -p "$out"
 export NODE_PATH="$PWD/app/node_modules"
 bundle=(app/node_modules/.bin/esbuild --bundle --platform=browser --format=esm --log-level=warning)
 "${bundle[@]}" android/lab/microphone.ts --outfile="$out/microphone.js"
+"${bundle[@]}" android/lab/hot.js --external:./core.js --outfile="$out/hot.js"
 cp android/lab/microphone.worklet.js "$out/"
 if [[ "${1:-}" == --test ]]; then
   "${bundle[@]}" android/lab/audio/index.ts --outfile="$out/receiver.mjs"

@@ -42,9 +42,9 @@ android {
         })
         minSdk = 23
         targetSdk = 35
-        versionCode = if (companion) 6 else 4
+        versionCode = if (flatPrototype) 5 else if (companion) 6 else 4
         versionName = when {
-            flatPrototype -> "0.1.0-flat-lab"
+            flatPrototype -> "0.2.0-flat-lab"
             preview -> "0.4.0-preview.1"
             companion -> "0.4.0-testnet.1"
             else -> "0.4.0"
@@ -108,6 +108,7 @@ val buildRust by tasks.registering(Exec::class) {
     commandLine("./build-rust.sh")
     if (flatPrototype) args("--flat-prototype")
     inputs.property("flatPrototype", flatPrototype)
+    if (flatPrototype) inputs.file("../../contracts/flat-owner.json")
     environment("ANDROID_HOME", android.sdkDirectory.path)
     inputs.files(
         fileTree("../rust") { exclude("target") },

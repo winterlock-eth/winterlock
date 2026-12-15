@@ -43,6 +43,9 @@ internal class CompanionStore(
         RandomAccessFile(lock, "rw").use { f -> f.channel.lock().use { block() } }
     }
 
+    /** Treat a leftover key or partial write as existing state. Never overwrite it on setup. */
+    fun hasState(): Boolean = exclusive { file.exists() || next.exists() || keys.aliases().isNotEmpty() }
+
     /** Explicit setup only. Missing ciphertext with a surviving alias is damage, never a reset. */
     fun <T> openOrCreate(create: () -> ByteArray, view: (ByteArray) -> T): T = exclusive {
         if (!file.exists()) {

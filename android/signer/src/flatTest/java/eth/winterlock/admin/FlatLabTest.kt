@@ -1,5 +1,7 @@
 package eth.winterlock.admin
 
+import eth.winterlock.admin.core.seedOfWords
+import eth.winterlock.admin.core.wordsOfSeed
 import java.io.DataOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -14,24 +16,47 @@ import org.junit.Test
 class FlatLabTest {
     private val dir = Files.createTempDirectory("flat-lab").toFile()
     private val ring = TestRing()
-    private fun reopen() = FlatSession(CompanionStore(dir, ring) {})
+    private val managerRing = TestRing()
+    private val managerDir = File(dir, "manager").apply { mkdir() }
+    private val seed = ByteArray(16).apply { java.security.SecureRandom().nextBytes(this) }
+    private fun reopen() = FlatSession(CompanionStore(dir, ring) {}, CompanionStore(managerDir, managerRing) {})
     @After fun cleanup() { dir.deleteRecursively() }
 
     @Test fun noSilentReplacementOrScanBeforeSetup() {
-        assertThrows(IllegalStateException::class.java) { reopen().identity() }
-        val public = reopen().openOrCreate()
-        assertFalse(reopen().bound())
-        assertArrayEquals(public, reopen().openOrCreate())
+        assertFalse(reopen().hasManager())
         assertThrows(Exception::class.java) { reopen().review("WLF1:B:bad") }
+        val public = reopen().create(seed, true)
+        assertFalse(reopen().paired())
+        assertTrue(reopen().hasManager())
+        assertTrue(reopen().cold())
+        assertArrayEquals(public, reopen().open(seedOfWords(wordsOfSeed(seed).joinToString(" "))))
+        assertThrows(IllegalStateException::class.java) { reopen().open(ByteArray(16)) }
+        assertThrows(IllegalStateException::class.java) { reopen().create(seed, false) }
         assertTrue(File(dir, "testnet-signer.v1").delete())
-        assertThrows(IllegalStateException::class.java) { reopen().openOrCreate() }
+        assertThrows(IllegalStateException::class.java) { reopen().open(seed) }
+        assertThrows(IllegalStateException::class.java) { reopen().create(seed, true) }
     }
 
+    @Test fun managerOnlyNeverCreatesAPhonePaymentKey() {
+        val public = reopen().create(seed, false)
+        assertEquals(0x48, public[0].toInt())
+        assertArrayEquals(ByteArray(32), public.copyOfRange(33, 65))
+        assertTrue(ring.aliases().isEmpty())
+        assertFalse(reopen().cold())
+        assertFalse(reopen().paired())
+        assertTrue(File(managerDir, "testnet-signer.v1").delete())
+        assertTrue(reopen().hasManager())
+        assertThrows(IllegalStateException::class.java) { reopen().create(seed, false) }
+    }
+
+    @Test(timeout = 180000) fun bothKeysOnPhone() = runLab(true)
+    @Test(timeout = 180000) fun managerOnPhoneBrowserPays() = runLab(false)
+
     // android/lab/run.sh --test builds the desktop receiver and opts into Anvil.
-    @Test(timeout = 180000) fun localSafeThroughAudio() {
+    private fun runLab(cold: Boolean) {
         val assets = System.getenv("FLAT_LAB_ASSETS")
         assumeNotNull(assets)
-        val lab = ProcessBuilder("node", "../lab/test.mjs", assets)
+        val lab = ProcessBuilder("node", "../lab/test.mjs", assets, if (cold) "cold" else "hot")
             .redirectError(ProcessBuilder.Redirect.INHERIT).start()
         try {
             val requests = lab.inputStream.bufferedReader()
@@ -50,23 +75,48 @@ class FlatLabTest {
                 }
                 out.flush()
             }
-            send(reopen().openOrCreate())
+            val setup = reopen().create(seed, cold)
+            send(setup)
+            val registration = checkNotNull(requests.readLine())
+            val requestText = checkNotNull(requests.readLine())
+            val pairing = reopen().pairing(requestText)
+            assertFalse(pairing.repeat)
+            assertEquals(cold, pairing.display.cold)
+            assertEquals("0x$registration", pairing.display.registration)
+            val opposite = requestText.replaceFirst(if (cold) ":C:" else ":H:", if (cold) ":H:" else ":C:")
+            assertThrows(Exception::class.java) { reopen().pairing(opposite) }
+            assertThrows(IllegalStateException::class.java) { reopen().pair(pairing, ByteArray(16)) }
+            assertFalse(reopen().paired())
+            val reply = reopen().pair(pairing, seed)
+            assertEquals(9320, reply.size)
+            assertTrue(reopen().paired())
+            assertThrows(FlatSession.StaleReview::class.java) { reopen().pair(pairing, seed) }
+            val retry = reopen().pairing(requestText)
+            assertTrue(retry.repeat)
+            assertArrayEquals(reply, reopen().pair(retry, seed))
+            val modified = requestText.dropLast(1) + if (requestText.last() == 'A') "B" else "A"
+            assertThrows(Exception::class.java) { reopen().pairing(modified) }
+            assertArrayEquals(setup, reopen().open(seed))
+            send(reply)
+            if (!cold) {
+                assertTrue(ring.aliases().isEmpty())
+                assertThrows(IllegalStateException::class.java) { reopen().review("WLF1:T:") }
+            }
             var first = byteArrayOf()
-            for (step in listOf("bind", "pay", "retry", "hold", "cancel")) {
+            if (cold) for (step in listOf("pay", "retry", "hold", "cancel")) {
                 val request = checkNotNull(requests.readLine()) { "Desktop stopped at $step" }
                 val approval = reopen().review(request)
                 val display = approval.display
-                assertEquals(step == "bind", display.binding)
+                assertFalse(display.binding)
+                assertEquals(pairing.display.registration, display.fingerprint)
                 assertEquals(step == "retry", display.repeat)
                 assertEquals(step == "cancel", display.cancel)
                 assertEquals(when (step) {
-                    "bind" -> ""
                     "hold" -> "3"
                     "cancel" -> "0"
                     else -> "1"
                 }, display.amount)
                 val response = reopen().approve(approval)
-                assertTrue(reopen().bound())
                 if (step == "pay") first = response
                 if (step == "retry") assertArrayEquals(first, response)
                 else assertThrows(FlatSession.StaleReview::class.java) { reopen().approve(approval) }

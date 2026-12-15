@@ -20,6 +20,10 @@ pub use companion_transfer::flat_review;
 mod flat_prototype;
 #[cfg(feature = "flat-prototype")]
 pub use flat_prototype::*;
+#[cfg(feature = "flat-prototype")]
+mod flat_manager;
+#[cfg(feature = "flat-prototype")]
+pub use flat_manager::*;
 
 /// Bytes of the payload in each part of an animated QR code: with the part's header and
 /// bytewords' two letters a byte, about 470 characters, a QR code of version 13 to 15.
