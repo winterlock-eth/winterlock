@@ -2657,22 +2657,31 @@ select.input:focus {
   overflow-wrap: anywhere;
 }
 
-/* An address over what it is, one item (15 Dec; Max on Signers and threshold: "reduce the gap from
-   the address and the 'your winterlock signer' or 'an ordinary account' underneath. it looks a bit
-   off"): a signer's row, its short address (31) first in the row's words and what it is under it,
-   as Signers and threshold and a transaction's signatures list them. The two lines stand on the
-   tight leading with no gap between them, the leading the space between the lines of one item: the
-   address's baseline 15.8 px over the line under it, where the small leading and --space-1 put
-   23.2 px, and 7.1 px of ground between the address and the capitals under it, where there were
-   14.5; the two lines 32.4 px tall, centred on the 24 px picture and on Remove at the row's end
-   (40, a list row led by a picture).
-   <li class="list-row"><span class="addr-pic" aria-hidden="true">…</span><span class="list-row__main"><code class="addr-short">…</code><span class="list-row__meta">your Winterlock signer</span></span><span class="list-row__side"><button class="btn btn--secondary" type="button">Remove</button></span></li> */
-.list-row__main:has(> .addr-short:first-child) {
+/* Two lines of one item (15 Dec; Max on Signers and threshold, Q58: "reduce the gap from the address
+   and the 'your winterlock signer' or 'an ordinary account' underneath. it looks a bit off"; on
+   Q104: "when I turn 'gap: var(--space-1);' off it looks good to me. but I'm not sure what else
+   might be affected by it"): .list-row__main--tight, on a row whose words are an address over what
+   it is, the address its name: a Safe's signers (Signers and threshold), the signers after a
+   change, a transaction's signatures. Its lines stand on the tight leading with no gap, the leading
+   the space between the lines of one item: the short address's baseline 15.8 px over the line
+   under it, where the small leading and --space-1 put 23.2 px, and 7.1 px of ground between the
+   address and the capitals under it, where there were 14.5; the two lines 32.4 px tall, centred on
+   the 24 px picture and on Remove at the row's end (40, a list row led by a picture).
+   A modifier, not the main's own rule (README.md, "Spacing"), read on every .list-row__main the
+   extension renders: with no gap, a queue's entry (its nonce, what it does, its signatures) would
+   run three facts together, its signature bands, 20 px in a line of 18.9, 3 px under the words
+   over them; and Home's waiting row would set the line under its chip, where a queue doesn't
+   answer, 3 px under the chip's edge (51). A name over its address (the switcher's menu, the
+   address book, a Safe joined) and a token's symbol over its change or its network keep the gap:
+   the name's size and weight bind the two already, and a token row's amount and value beside them
+   stand --space-1 apart too, so the two columns' lines pair.
+   <li class="list-row"><span class="addr-pic" aria-hidden="true">…</span><span class="list-row__main list-row__main--tight"><code class="addr-short">…</code><span class="list-row__meta">your Winterlock signer</span></span><span class="list-row__side"><button class="btn btn--secondary" type="button">Remove</button></span></li> */
+.list-row__main--tight {
   gap: 0;
   line-height: var(--leading-tight);
 }
 
-.list-row__main:has(> .addr-short:first-child) > .list-row__meta {
+.list-row__main--tight > .list-row__meta {
   line-height: var(--leading-tight);
 }
 
@@ -8676,11 +8685,11 @@ a.activity-row:is(:focus-visible, .is-focus) {
    line says where: "Hidden from Home and your balance." or "Under "Other tokens" on Home, as it
    looks like spam.", centred too.
    A token without a price (any token on a test network, or one outside the fixed list on a
-   main network): the head with its amount alone and one muted line under it, "No price here, so
-   it isn't in your balance in dollars." ("Test tokens have no price." on a test network); no
-   price line, no chart, no time; the actions and the facts as above. Spending caps (the
-   account's approvals) are not on this page: reading them needs an indexer (issue #173 of the
-   public repository).
+   main network): the head with its amount alone and one muted line under it, "No price, so not in
+   your dollar balance." (Max, 15 Dec, Q116: shorter; "Test tokens have no price." on a
+   test network); no price line, no chart, no time; the actions and the facts as above. Spending
+   caps (the account's approvals) are not on this page: reading them needs an indexer (issue #173
+   of the public repository).
    Contrast on night (#141929): the figure, the facts' values and the link --ink-on-dark, 15.3:1;
    the unit, the decimals, the value, the price line, the time and the facts' labels
    --ink-muted-night, 6.2:1; the band as the horizon's (30), --horizon-token's pairs in tokens.css.
@@ -8794,15 +8803,15 @@ a.activity-row:is(:focus-visible, .is-focus) {
    One row (.site-bar__row), 44 px at least, the screen's side space from the panel's edges, in two
    groups --space-3 apart (Spacing): the site (.site-bar__site), its icon, its host and the mark,
    --space-2 apart; then its actions.
-     The site's icon (.site-icon, --site-icon, 16 px; decoration, aria-hidden), in one of four looks
-     while they are compared (the app's play page sets site:iconLook, and shows them on Uniswap's
-     own favicon, loaded from its site at run time, never kept here): the favicon in full colour
-     (.site-icon--colour), in grey (.site-icon--grey), tinted on the spot in the system's duotone,
-     sky in the shadows and dusk in the lights (.site-icon--tint: an SVG filter, #site-icon-duotone,
-     which the bar carries in its markup, its two colours --stratum-sky and --stratum-dusk written
-     as numbers, as an SVG filter can't read a custom property), or a letter disc (.site-icon--letter),
-     the first letter of the registrable domain on a ruled disc, as the origin row's (38), wherever
-     there is no favicon. The icon never names the site alone: the host always stands beside it.
+     The site's icon (.site-icon, --site-icon, 16 px; decoration, aria-hidden; Max, 15 Dec, Q110: "I
+     prefer the tinted"): the favicon tinted on the spot in the system's duotone, sky in the shadows
+     and dusk in the lights (an SVG filter, #site-icon-duotone, which the bar carries in its markup,
+     its two colours --stratum-sky and --stratum-dusk written as numbers, as an SVG filter can't read
+     a custom property), so every site's icon sits in the night's colours; where there is no favicon,
+     or it doesn't load, a letter disc (.site-icon--letter), the first letter of the registrable
+     domain on a ruled disc, as the origin row's (38). The full-colour and grey looks compared until
+     then are gone, with the play page's setting site:iconLook. The icon never names the site alone:
+     the host always stands beside it.
      The host (.site-bar__host), semibold at the ui size in the heading colour: never the scheme or
      a path, the port where it has one ("localhost:5173"), an IDN in the punycode the browser gives
      ("xn--…"), never in Unicode, so no homograph renders. Its subdomains (.site-bar__sub) and its
@@ -8815,25 +8824,26 @@ a.activity-row:is(:focus-visible, .is-focus) {
      and where it alone takes more than two lines it keeps them all. A box can't cut a wrapped text
      at its start, so the app measures the host with the browser's own layout in a hidden copy at
      the room's width, as the panel's width changes and once the fonts are in (screens/site-bar.tsx,
-     measureHost). Cut, the host is a term's label (2; .site-bar__term): a tap, a click, focus or a
-     hover shows the whole host in its tip (.site-bar__full, a break after each dot), and a screen
-     reader hears the whole host; whole, it is words and no control.
+     measureHost). Cut, the host is a term's label (2; .site-bar__term) with no underline (Max, 15
+     Dec, Q110: "remove the underline of a long host"): a tap, a click, focus or a hover shows the
+     whole host in its tip (.site-bar__full, a break after each dot), and a screen reader hears the
+     whole host; whole, it is words and no control.
      Connected: a mark after the host (.site-bar__mark, --site-connected, a dusk square of
      --space-2; Max, 15 Dec, Q89: "I like it"): not green, which reads as safe while a phishing site
      gets it too, and not amber, the toolbar badge's "waiting for you"; "Connected" for a screen
      reader. The state is never the mark alone: a connected site has Disconnect, one that isn't has
      Connect in words. At the row's end two icon buttons (.site-bar__tools, --space-2 apart;
-     .menu-button, 44, each named and with a tip): Details (nav-next, turned down while the panel is
+     .menu-button, each named and with a tip): Details (nav-next, turned down while the panel is
      open; aria-expanded) and Disconnect ("Disconnect app.example.org"), one tap: the site sees no
      account until it asks again, and a polite live region beside the bar says "app.example.org
-     disconnected". The last button's icon stands at the side space. Disconnect's icon is one of
-     four while they are compared (Max, 15 Dec: "give me another 'disconnect' icon -> check how the
-     other apps are also doing it -> give me three version"; the play page sets site:disconnectLook):
-     site-disconnect, the link broken in two, until one is chosen; site-disconnect-exit, an arrow
-     leaving a box (MetaMask's connection bar, RainbowKit); site-disconnect-power, the power sign
-     (Uniswap's web app and extension); site-disconnect-plug, a plug pulled from the wall. Rabby
-     strikes a link through, as ours breaks one; a browser's site settings take a permission back
-     with a cross or a switch, no icon of their own.
+     disconnected". Each a 36 px box (--space-8), its tint on a hover, whose target reaches the
+     row's 44 px, as Connect's does (Max, 15 Dec, Q111: "can you make the bar a bit narrower? it
+     should have the same height as when not connected"), so the bar is 44 px tall connected or not,
+     one line of host or two; with the menu's 44 px buttons it was 52 connected. The last button's
+     icon stands at the side space. Disconnect's icon is site-disconnect, an arrow leaving a box, as
+     MetaMask's connection bar and RainbowKit draw it (Max, 15 Dec, Q111: "I like A"); the link
+     broken in two, the power sign and the plug compared until then are gone, with the play page's
+     setting site:disconnectLook.
      Not connected: "Connect" (.site-bar__connect; Max, 15 Dec: "make the connect button way
      smaller, it is pretty agressive atm"), a quiet chip at the row's end: the small size,
      semibold, in the main ink inside the field's edge, the state chip's shape (5) and its
@@ -8856,11 +8866,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
      (.site-bar__title, focused as the step shows): the wallet, radio choices (4) of the person's
      accounts, each its picture, name and short address (.choice--account); the network, radio
      choices of the networks that account is on (.choice--network: the radio, the network's logo at
-     24 px and its name, one 44 px line), and in a build of mainnets those the wallet doesn't serve
-     yet after them, their radio disabled, the name muted and "Soon" after it (.site-bar__soon,
-     small, muted): Ethereum, OP Mainnet, Arbitrum One, then Base; the network step only where the
-     account is on more than one (Q92: a Safe on one network, or the wallet in a build of one, goes
-     from the wallet to the last step); then what the site gets (.site-bar__gets): the account and
+     24 px and its name, one 44 px line), Ethereum, OP Mainnet and Arbitrum One in a build of
+     mainnets; a network the wallet doesn't serve yet isn't shown (Max, 15 Dec, Q112: Base hidden
+     until the wallet serves it, where it stood after them, disabled, "Soon"); the network step
+     only where the account is on more than one (Q92: a Safe on one network, or the wallet in a
+     build of one, goes from the wallet to the last step); then what the site gets
+     (.site-bar__gets): the account and
      network chosen as the account's line shows them, and "Sees this account's address and
      balances. Asks you before anything is signed or sent." One account shows as its row, no radio.
      Next (primary) and Back (secondary) between the steps, Connect (primary) on the last
@@ -8868,21 +8879,23 @@ a.activity-row:is(:focus-visible, .is-focus) {
      it if the tab's site changed meanwhile; the site's provider hears accountsChanged and, on
      another network, chainChanged. A page that reads its accounts only as it loads sees it after a
      reload.
-   A network's logo (.net-logo; Max, 15 Dec: "use the respective logos"), in the site bar only: its
-   file in network-logos/, by chain id, as published, drawn round, --net-mark (16 px) in a line,
-   --picture (24 px) in the choice; decoration, the name beside it and in its tip. Elsewhere a
-   network keeps its mark (43) until Max decides.
-   Measured at Chrome's 320 px side panel: the row is 288 px; connected, the actions 84 (two 44 px
-   buttons 8 apart, less the 12 px the last one's icon reaches past) and the gap to them 12, so the
-   site has 192: the icon and its gap 24, the mark and its gap 16, the host 152 a line (192 at
+   A network's logo (.net-logo; Max, 15 Dec: "use the respective logos"): its file in
+   network-logos/, by chain id, as published, drawn round, --net-mark (16 px) in a line, --picture
+   (24 px) in the choice; decoration, the name beside it and in its tip. The site bar uses them
+   now; everywhere else a network shows they replace its mark (43) with the network model (#195),
+   next (Max, 15 Dec, Q112).
+   Measured at Chrome's 320 px side panel: the row is 288 px; connected, the actions 72 (two 36 px
+   boxes 8 apart, less the 8 px the last one's icon reaches past) and the gap to them 12, so the
+   site has 204: the icon and its gap 24, the mark and its gap 16, the host 164 a line (204 at
    360); not connected, Connect about 68 px (49 of words at the small size, 16 of padding, 3 of
-   edge), the host 184. Measured with the fonts' advances: app.uniswap.org is 113 px, one line;
-   app.example.org.claim-rewards.example (279) takes two lines at 192 and is cut to
-   "…example.org.claim-" over "rewards.example" at 152, where claim-rewards.example (161) is longer
-   than a line; connect.wallet.app.example.org.claim-rewards.example (383) is cut to
-   "…wallet.app.example.org." over "claim-rewards.example" at 192, and as the shorter one at 152.
-   Contrast on night (#141929): the host --ink-on-dark, 15.3:1; the account's line, a step's words
-   and "Soon" --ink-muted-night, 6.2:1; Connect's words --ink-on-dark, 15.3:1, its edge
+   edge), the host 184. Measured with the fonts' advances and kerning: app.uniswap.org is 112 px,
+   one line; app.example.org.claim-rewards.example (278) takes two lines, "app.example.org." over
+   "claim-rewards.example" (160), at 164 and at 184; the longer
+   connect.wallet.app.example.org.claim-rewards.example (380) is cut to "…app.example.org." over
+   "claim-rewards.example" at 164, as "…wallet.app.example.org." (174) is longer than a line, and
+   to "…wallet.app.example.org." over it at 204.
+   Contrast on night (#141929): the host --ink-on-dark, 15.3:1; the account's line and a step's
+   words --ink-muted-night, 6.2:1; Connect's words --ink-on-dark, 15.3:1, its edge
    --rule-field, 4.7:1; the mark, dusk, 9.9:1; an icon button's glyph --ink-on-dark, 15.3:1; the
    letter --ink-on-dark on --tint-surface, 13.9:1; the focus ring --state-violet-text-dark, 12.0:1;
    the rules --rule-night, 1.5:1 (decoration); the network logos, decoration, their names beside
@@ -8890,7 +8903,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
    <section class="site-bar stratum--night stratum--grain" aria-label="The site in this tab" data-connected="yes">
      <div class="site-bar__row">
        <p class="site-bar__site">
-         <span class="site-icon site-icon--colour" aria-hidden="true"><img src="…" alt="" width="16" height="16"></span>
+         <span class="site-icon" aria-hidden="true"><img src="…" alt="" width="16" height="16"></span>
          <span class="site-bar__host"><span class="site-bar__sub">app.</span><wbr><span class="site-bar__domain site-bar__domain--line">uniswap.<wbr>org</span></span>
          <span class="site-bar__mark" aria-hidden="true"></span><span class="sr-only">, connected</span></p>
        <span class="site-bar__tools">
@@ -8903,13 +8916,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
        <button class="site-bar__account" type="button">… <span class="site-bar__network">… Sepolia <svg class="site-bar__chevron" …><use href="icons.svg#nav-next"/></svg></span><span class="sr-only">. Choose another account</span></button>
      </div>
    </section>
-   Cut: <span class="term site-bar__term"><button type="button" class="term__label site-bar__host"><span aria-hidden="true"><span class="site-bar__sub">…example.<wbr>org.</span><wbr><span class="site-bar__domain">claim-rewards.<wbr>example</span></span><span class="sr-only">app.example.org.claim-rewards.example</span></button><span class="term__tip site-bar__full" aria-hidden="true">app.<wbr>example.<wbr>…</span></span>
+   Cut: <span class="term site-bar__term"><button type="button" class="term__label site-bar__host"><span aria-hidden="true"><span class="site-bar__sub">…app.<wbr>example.<wbr>org.</span><wbr><span class="site-bar__domain site-bar__domain--line">claim-rewards.<wbr>example</span></span><span class="sr-only">connect.wallet.app.example.org.claim-rewards.example</span></button><span class="term__tip site-bar__full" aria-hidden="true">connect.<wbr>wallet.<wbr>…</span></span>
    Not connected: <button class="site-bar__connect" type="button" aria-expanded="false" aria-controls="site-bar-panel" aria-label="Connect app.uniswap.org">Connect</button>
    in the actions' place, no mark. A step: <div class="site-bar__panel …"><p class="site-bar__title" tabindex="-1">Choose a network</p>
-   <fieldset class="choice-group"><label class="choice choice--network"><input type="radio" name="…"><span class="site-bar__net"><img class="net-logo" src="network-logos/1.svg" alt="" width="24" height="24">Ethereum</span></label> …
-   <label class="choice choice--network"><input type="radio" name="…" disabled><span class="site-bar__net"><img class="net-logo" src="network-logos/8453.svg" alt="" width="24" height="24">Base<span class="site-bar__soon">Soon</span></span></label></fieldset>
+   <fieldset class="choice-group"><label class="choice choice--network"><input type="radio" name="…"><span class="site-bar__net"><img class="net-logo" src="network-logos/1.svg" alt="" width="24" height="24">Ethereum</span></label> …</fieldset>
    <div class="site-bar__actions">…</div></div>
-   The letter: <span class="site-icon site-icon--letter" aria-hidden="true">U</span>
+   No favicon: <span class="site-icon site-icon--letter" aria-hidden="true">U</span>
    ============================================================================================= */
 
 .site-bar {
@@ -8937,18 +8949,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
   height: var(--site-icon);
 }
 
+/* The favicon, tinted in the duotone (Q110). */
 .site-icon > img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
-}
-
-.site-icon--grey > img {
-  filter: grayscale(1);
-}
-
-.site-icon--tint > img {
   filter: url("#site-icon-duotone");
 }
 
@@ -9001,7 +9007,8 @@ a.activity-row:is(:focus-visible, .is-focus) {
   white-space: nowrap;
 }
 
-/* Cut, the host is a term's label (2), its tip the whole host. */
+/* Cut, the host is a term's label (2), its tip the whole host; no underline (Q110): the "…" says
+   it is cut. */
 .site-bar__term {
   flex: 0 1 auto;
   min-width: 0;
@@ -9009,6 +9016,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 .site-bar__term > .site-bar__host {
   text-align: start;
+  text-decoration: none;
 }
 
 .site-bar__full {
@@ -9039,9 +9047,26 @@ a.activity-row:is(:focus-visible, .is-focus) {
   transform: rotate(90deg);
 }
 
+/* Each a 36 px box, its target the row's 44 px (Q111), so the bar is as tall as with Connect. */
+.site-bar__tools > .menu-button {
+  position: relative;
+  min-width: var(--space-8);
+  min-height: var(--space-8);
+}
+
+.site-bar__tools > .menu-button::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--target);
+  height: var(--target);
+  transform: translate(-50%, -50%);
+}
+
 /* The last button: its icon at the side space, its target reaching past it. */
 .site-bar__tools > .menu-button:last-child {
-  margin-inline-end: calc((var(--space-5) - var(--target)) / 2);
+  margin-inline-end: calc((var(--space-5) - var(--space-8)) / 2);
 }
 
 /* Connect: a quiet chip, the state chip's shape (5), its target the row's 44 px. */
@@ -9210,22 +9235,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   height: var(--picture);
 }
 
-/* A network the wallet doesn't serve yet: shown, not to be chosen. */
-.choice--network:has(> input:disabled) {
-  cursor: default;
-  color: var(--text-muted);
-}
-
 .site-bar__net {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-.site-bar__soon {
-  font-size: var(--text-small);
-  line-height: var(--leading-small);
-  color: var(--text-muted);
 }
 
 @container (min-width: 28rem) {
@@ -10096,7 +10109,12 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    .pending-block__review); never at the row's far end. Measured with the fonts' kerning, the chip
    (89 px), the gap, Review (46 px) and the chevron take 167 px of the 272 the row's words have in
    Chrome's 320 px side panel. Under them a muted line where a queue doesn't answer. It shows only
-   while something waits or a queue is away.
+   while something waits or a queue is away. Under it the tokens, the list's first row 8 px under
+   the row's tint, where the screen's 20 px gap stood (Max, 15 Dec, Q104: "reduce space between
+   pending section and the token list"): the row's 12 px of ground under the chip and the token
+   row's 8 over its logo part them already, so the block hangs its row's ground into the gap; the
+   chip stands 28 px over the first token's logo, where 40 stood, as far as the round actions'
+   words stand over it where nothing waits (the gap's 20 and the token row's 8).
    The count badge (.count-badge): the toolbar icon's badge in small, the number, bold, in the
    count's ink on its amber (the extension's background.js: --state-amber, its figures in
    --state-amber-ink), --space-5 tall and at least as wide, "99+" past 99. Amber says "waiting for
@@ -10147,6 +10165,12 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 .pending-block .list-row {
   border-radius: var(--radius);
+}
+
+/* The tokens under the block: 8 px under its row's tint, the row's ground hung into the screen's
+   gap (Q104). */
+.pending-block + .token-list {
+  margin-block-start: calc(-1 * var(--space-3));
 }
 
 /* The count, then Review and its chevron --space-3 after it, on one line; where a row is too
