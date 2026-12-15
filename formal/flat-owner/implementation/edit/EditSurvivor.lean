@@ -14,7 +14,7 @@ theorem finishManager {x y a b1 c e f t z tag : B256}
     (free : Space M managerSpace)
     (p : SFunc.RunCut prog s [] (St b (x :: y :: Nat.toB256 (cdw s 324) ::
         a :: b1 :: c :: e :: f :: t :: z :: tag :: S) M G) t_0fa5_c16 (.done (.returned d))) :
-    d.getStor = b.getStor ∧ Manager s d (Nat.toB256 (cdw s 324)) := by
+    d.getStor = b.getStor ∧ d.logs = b.logs ∧ Manager s d (Nat.toB256 (cdw s 324)) := by
   ow at p
   obtain ⟨after,Y,_,hs,len,⟨_,check⟩,_,p⟩ := capture (k := 89) fork (by decide) rfl rfl
     (by exact .cons trivial (.cons rfl .nil)) p
@@ -24,7 +24,8 @@ theorem finishManager {x y a b1 c e f t z tag : B256}
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
   have passed := manager_check (n := 0) bound free fork check
-  exact ⟨hs,passed.1.transport hs⟩
+  have logs := silentCall (k := 89) (by decide) rfl check
+  exact ⟨hs,logs,passed.1.transport hs⟩
 
 /-- State the manager check in terms of the final live lookup. A stale
 row would have zero rights. Code observations refer to the actual check. -/

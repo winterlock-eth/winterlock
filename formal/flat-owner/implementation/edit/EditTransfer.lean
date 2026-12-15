@@ -96,7 +96,7 @@ theorem transfer {y b1 c e f : B256} {i ptr : Nat} {initial : Devm} (fork : Cove
   have eq : sto d1 s.currentTarget = sto initial s.currentTarget :=
     funext (sto_of_stor (congrFun (same1.trans init)) s.currentTarget)
   rw [eq] at adv nz written
-  obtain ⟨same,manager⟩ := finishManager fork hsur left p
+  obtain ⟨same,_,manager⟩ := finishManager fork hsur left p
   exact ⟨⟨auth,extra,u,adv,nz,written.transport same⟩,manager⟩
 
 end Blanc.Lift.FlatSafeOwner.Edit
