@@ -1,13 +1,17 @@
+import FlatV.LiveFront
 import FlatV.Retire
 import FlatV.LiveEntry
 import FlatV.LiveApprove
-import FlatV.LivePreserve
 
 namespace Blanc.Lift.FlatSafeOwner.Live
 open Jaune Blanc Blanc.Lift OwnerEvm Forward
 set_option autoImplicit false
 set_option maxHeartbeats 1300000
 variable {s : Sevm} {b : Devm} {G : Nat}
+
+def ApprovesRetirement (s : Sevm) (b : Devm) :=
+  let r := stored s b (cdw s 4)
+  Approval s b r.id r.material 0 r.height (retireWord s b) (proofPtr s) (proofLen s)
 
 /-- Preconditions on a retirement, read before any instruction executes.
 The separation requirement concerns the two words actually changed. -/
@@ -38,15 +42,17 @@ theorem retire_body (fork : CoveredFork s.benvStat.fork) (ready : ReadyRetiremen
   refine retireFront fork startRoom startSize ready.issuer ready.group ready.other
     (by decide) (by omega) ?_
   intro u m h st sz wf fp id key height cost
-  obtain ⟨_,⟨w,c,T,j,f,same,pr,spent,room,low,align,inside,al,high,rfl⟩,approved⟩ :=
-    approve (G:=h-8) (tag:=Nat.toB256 4389)
+  obtain ⟨_,⟨c,T,j,f,pr,spent,room,low,align,inside,al,high,_,rfl⟩,approved⟩ :=
+    approve (G:=h-8) (k:=1408) (f:=2688) (idx:=0) (tag:=Nat.toB256 4389)
       (S:=[Nat.toB256 (cdw s 100), proofLen s, proofPtr s, Nat.toB256 (cdw s 36),
         Nat.toB256 (cdw s 4), Nat.toB256 422, Nat.toB256 retireSelector])
-      fork st sz wf fp id key height ready.issuer ready.approval ready.cap (by wroom) (by omega)
+      fork st (by decide) (by omega) (by decide) (by decide) (by omega) (by omega) (by omega)
+      wf fp id key height ready.issuer.enabled ready.approval ready.cap (by decide)
+      (Nat.mod_lt _ (by decide : 0 < 256)) (by wroom) (by omega)
   obtain ⟨v,N,g,feeBound,run⟩ :=
     commit_after (n:=0) (G:=j) (l:=proofLen s) (ptr:=proofPtr s) (z:=Nat.toB256 (cdw s 4))
       (t:=Nat.toB256 422) (S:=[Nat.toB256 retireSelector])
-      (pr.before same) fork ready.write room (by omega) (by omega) (by omega) al (by omega)
+      pr fork ready.write ⟨room.wf,room.free,room.low,by omega⟩ (by omega) (by omega) (by omega) al (by omega)
       align (by decide) (by decide) (by omega) ready.group ready.nonwrap ready.survivor ready.sep
   refine ⟨.returned (St v [Nat.toB256 retireSelector] N g),⟨v,N,g-1,?_⟩,?_⟩
   · rw [Nat.sub_add_cancel (by omega : 1 ≤ g)]

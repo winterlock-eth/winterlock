@@ -1,4 +1,4 @@
-import OwnerEvm.FwdCall
+import FlatV.LiveStaticFrame
 
 namespace Blanc.Lift.FlatSafeOwner.Live
 open Jaune Blanc Blanc.Lift OwnerEvm
@@ -8,9 +8,10 @@ variable {sevm : Sevm} {b : Devm} {S : List B256} {M : Mem}
 
 /-- The verifier answers on the exact bytes with the gas actually forwarded.
 No assumption on its remaining gas or on a variable cost function. -/
-def Answers (s : Sevm) (code : ByteArray) (input out : Bytes) : Prop :=
-  ∀ msg : Msg, msg.code = code → msg.data = input → msg.benv.stat = s.benvStat →
-    msg.value = 0 → msg.gas = 3000000 →
+def Answers (s : Sevm) (state : Jaune.State) (addr : Adr) (input out : Bytes) : Prop :=
+  ∀ msg : Msg, StaticFrame s (state.getCode addr) addr input msg →
+    (∀ a, (state.getCode a).toList ≠ [] → msg.benv.state.getCode a = state.getCode a) →
+    msg.gas = 3000000 →
     ∃ cpost, Nonempty (Exec 0 (initSevm msg) (initDevm msg) (.ok cpost)) ∧
       cpost.error = none ∧ cpost.output = out
 
@@ -22,7 +23,7 @@ theorem call_capped {g t ii is oi os : B256} {G n : Nat} {out : Bytes}
     (hout : oi.toNat + os.toNat ≤ n)
     (hplain : getDelegatedCodeAddress (b.state.getCode t.toAdr) = none)
     (hpre : sevm.benvStat.rules.isPrecomp t.toAdr = false)
-    (hrun : Answers sevm (b.state.getCode t.toAdr) (M.read ii.toNat is.toNat).1 out)
+    (hrun : Answers sevm b.state t.toAdr (M.read ii.toNat is.toNat).1 out)
     (gas : 3100000 ≤ G) :
     ∃ d, Ninst.RunCompiled sevm (St b (g :: t :: ii :: is :: oi :: os :: S) M G) (.exec .staticcall) d ∧
       StaticCallPost b d S M ii is oi os 1 out ∧ G ≤ d.gasLeft + 3002600 ∧
@@ -35,7 +36,6 @@ theorem call_capped {g t ii is oi os : B256} {G n : Nat} {out : Bytes}
     split <;> decide
   have hacc : acc ≤ G := by omega
   let d0 := addAccessedAddress (D.setMach ⟨S, D.memory, D.gasLeft, D.stateGas⟩) t.toAdr
-  have hcode : d0.state.getCode t.toAdr = b.state.getCode t.toAdr := rfl
   have hsplit : calculateMsgCallGas 0 g.toNat d0.gasLeft 0 acc = ⟨mcs + acc, mcs⟩ := by
     have h64 : 3000000 ≤ except64th (G - acc) := by unfold except64th; omega
     show calculateMsgCallGas 0 g.toNat G 0 acc = _
@@ -48,8 +48,8 @@ theorem call_capped {g t ii is oi os : B256} {G n : Nat} {out : Bytes}
     show calculateMemoryGasCost (memExtsSize M.size _) - calculateMemoryGasCost M.size = 0
     rw [hn, memExtsSize_two h32 hin hout, Nat.sub_self]
   obtain ⟨cpost, hex, herr, hcout⟩ := hrun
-    (staticMsg sevm d0 (mcs + acc) 0 mcs t ii is oi os t.toAdr (d0.state.getCode t.toAdr) false) hcode rfl rfl rfl
-    rfl
+    (staticMsg sevm d0 (mcs + acc) 0 mcs t ii is oi os t.toAdr (d0.state.getCode t.toAdr) false)
+    (by constructor <;> rfl) (fun _ _ => rfl) rfl
   have hstep := staticcall_child (sevm := sevm) (devm := D) (hfork.callEra false) rfl hext
     (accessDelegation_plain hplain) (by show acc + 0 = acc; rfl) hsplit
     (by show mcs + acc + 0 ≤ G; unfold mcs; omega)

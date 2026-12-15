@@ -1,6 +1,6 @@
 # Forward execution
 
-The [refinement theorem](../refinement/README.md) starts with a successful execution. A liveness theorem starts with input conditions and gas, constructs an execution, and establishes success. The following results cover dispatch, one complete getter, group retirement and the full member constructor.
+The [refinement theorem](../refinement/README.md) starts with a successful execution. A liveness theorem starts with input conditions and gas, constructs an execution, and establishes success. The following results cover dispatch, one complete getter, group retirement, both Safe signature methods and the full member constructor.
 
 ## Runtime
 
@@ -8,7 +8,7 @@ The [refinement theorem](../refinement/README.md) starts with a successful execu
 
 [Live.plan_succeeds](LivePlan.lean) supplies the body proof for `planHash()`. With the above conditions and at least 2,385 gas at implementation entry, an execution exists and every execution gives the same successful result. The budget allows a cold storage read. Proxy overhead and transaction costs are separate. This result establishes success and determinism only.
 
-[LiveCode](LiveCode.lean) handles EXTCODEHASH on warm and cold accounts, including the warm access after a code size check. [Live.retire_succeeds](../progress/README.md) constructs a successful group retirement with 3,410,000 gas at implementation entry under explicit input, storage and verifier conditions. The other three mutations and both signature methods still need forward proofs of their bodies.
+[LiveCode](LiveCode.lean) handles EXTCODEHASH on warm and cold accounts, including the warm access after a code size check. [Live.retire_succeeds](../progress/README.md) constructs a successful group retirement with 3,410,000 gas at implementation entry under explicit input, storage and verifier conditions. [Vote.succeeds](../votes/README.md) constructs both types of successful signature response with 4,000,000 gas at implementation entry. The three remaining mutation bodies still need forward proofs.
 
 ## Creation
 

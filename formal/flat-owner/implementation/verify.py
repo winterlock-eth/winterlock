@@ -184,25 +184,42 @@ BUILD_RESULTS = [
     "build_return", "build_book", "build_raw", "build_install",
 ]
 PROGRESS = (
-    "LivePresence", "LiveMemory", "LiveCap", "LiveDecode", "LiveDigestPack", "LiveEncodeBound",
-    "LiveArgsLoad", "LiveEnabled", "LiveActiveMemory", "LiveCommitEvent", "LivePrepare",
-    "LiveRowEpoch", "LiveRowWrite", "LiveEntry", "LiveEncode", "LiveRights", "LiveSurvival",
-    "LiveActiveFetch", "LiveActiveGate", "LiveVerifierFetch", "LiveCommitManager",
-    "LiveRowLoad", "LiveRowPrefix", "LiveArgs", "LiveActiveInit", "LiveVerifierGate",
-    "LiveCommitStores", "LiveRow", "LiveActive", "LiveVerifier", "LiveCommit", "LiveDigestRow",
-    "LiveManager", "LiveReply", "LiveDigestDomain", "LiveEnd", "LiveAnswer", "LiveDigest",
-    "LivePreserve", "LiveFront", "LiveApprove", "LiveRetire", "LiveRetireReport",
+    "LiveMemory", "LivePresence", "LiveStaticFrame", "LiveDecode", "LiveCommitEvent",
+    "LiveDigestSeal", "LiveEncodeBound", "LivePrepare", "LiveRowEpoch", "LiveRowWrite",
+    "LiveActiveMemory", "LiveArgsLoad", "LiveEnabled", "LiveCap", "LiveEntry",
+    "LiveCommitManager", "LiveEncode", "LiveDigestPack", "LiveRowLoad", "LiveRowPrefix",
+    "LiveActiveFetch", "LiveActiveGate", "LiveVerifierFetch", "LiveRights", "LiveSurvival",
+    "LiveCommitStores", "LiveArgs", "LiveRow", "LiveActiveInit", "LiveVerifierGate",
+    "LiveCommit", "LiveDigestRow", "LiveActive", "LiveVerifier", "LiveDigestDomain",
+    "LiveManager", "LiveReply", "LiveDigest", "LiveEnd", "LiveAnswer", "LiveFront",
+    "LivePreserve", "LiveApprove", "LiveRetire", "LiveRetireReport",
 )
 PROGRESS_RESULTS = [
     "arg128", "arg64", "readSlice", "decode", "startRoom", "startSize", "retireEntry",
     "presence_if", "profileSize", "activeGate", "activeInit", "activeFetch", "activeFinish",
     "active", "row_compare", "row_prefix", "row_load", "row_lookup", "rights", "manager_return",
-    "manager", "CanManage.survives", "digestPack", "digestRow", "digestBody", "digest",
-    "retireFront", "verifierGate", "verifierFetch", "verifier", "Arguments.encoded_size",
-    "encode", "argsPrefix", "args", "endOfArgs_num", "prepare", "call_capped", "reply",
-    "answer", "approve", "Enabled.preserved", "CanManage.preserved", "Untouched.preserved",
-    "commitEvent", "commitManager", "commitStores", "commit", "survivor", "commit_survives",
-    "commit_after", "retire_body", "retire_succeeds",
+    "manager", "CanManage.survives", "digestPack", "hash_buffer", "digestRow", "digestBody",
+    "digest", "retireFront", "verifierGate", "verifierFetch", "verifier", "Arguments.charges",
+    "Arguments.encoded_size", "encode", "argsPrefix", "args", "endOfArgs_num", "prepare",
+    "call_capped", "reply", "answer", "approve", "Enabled.preserved", "CanManage.preserved",
+    "Untouched.preserved", "commitEvent", "commitManager", "commitStores", "commit", "survivor",
+    "commit_survives", "commit_after", "retire_body", "retire_succeeds",
+]
+VOTES = (
+    "VoteAllocateMemory", "VoteReady", "VoteStatement", "VotePack", "VoteSplitWords",
+    "VoteEntryAbi", "VoteIndexArithmetic", "VoteNonceRuns", "VoteRightsMask",
+    "VoteAllocateCall", "VoteReturn", "VoteConfirm", "VoteDigestRun", "VoteSplitTail",
+    "VoteEntryBody", "VoteEntryMagic", "VoteIndex", "VoteNonceReply", "VoteRights",
+    "VoteAllocate", "VoteDigestFinal", "VoteSplit", "VoteEntry", "VoteNonceCall", "VoteVerify",
+    "VoteDigestDomain", "VoteDigestMessage", "VoteDigestTx", "VoteNonce", "VoteCheck",
+    "VoteDigest", "VoteValidateFront", "VoteValidate", "VoteSuccess", "VoteReport",
+)
+VOTE_RESULTS = [
+    "unpack32", "unpack66", "body32", "body66", "emit", "entry32", "entry66", "splitTail",
+    "split", "digestDomain", "digestTx", "digestMessage", "digest", "staticcallAt",
+    "nonceReply", "nonceCall", "nonceGuard", "voteMemFrame", "allocateCall", "allocate",
+    "rights", "index", "Ready.preserved", "statement", "pack", "confirm", "finish", "verify",
+    "check", "validateFront", "validate", "succeeds",
 ]
 TAGS = (
     "TagState", "TagInit", "TagConfig", "TagEdit", "TagReset", "TagRetire", "TagCoverage",
@@ -290,7 +307,7 @@ def generate(runtime, adapter, work, d6):
                             ("reset", RESET), ("refinement", REFINEMENT),
                             ("creation", CREATION), ("d6", D6), ("history", TRACE),
                             ("liveness", LIVE), ("construction", BUILD),
-                            ("progress", PROGRESS), ("generations", TAGS)):
+                            ("progress", PROGRESS), ("votes", VOTES), ("generations", TAGS)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -349,6 +366,8 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(BUILD_RESULTS)} constructor execution results.")
     verify_progress("".join(compile_module(name) for name in PROGRESS), check_axioms)
     print(f"Checked {len(PROGRESS_RESULTS)} retirement execution results.")
+    verify_votes("".join(compile_module(name) for name in VOTES), check_axioms)
+    print(f"Checked {len(VOTE_RESULTS)} signature execution results.")
     verify_tags("".join(compile_module(name) for name in TAGS), check_axioms)
     print(f"Checked {len(TAG_RESULTS)} generation and storage results.")
     compile_module("Fixture")
@@ -438,6 +457,12 @@ def verify_progress(output, check_axioms):
     extra = check_axioms(output, NAMESPACE + ".Live", PROGRESS_RESULTS)
     if extra:
         raise SystemExit(f"Unexpected retirement execution output: {extra[:3]}")
+
+
+def verify_votes(output, check_axioms):
+    extra = check_axioms(output, NAMESPACE + ".Live.Vote", VOTE_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected signature execution output: {extra[:3]}")
 
 
 def verify_tags(output, check_axioms):

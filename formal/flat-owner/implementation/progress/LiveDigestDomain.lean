@@ -1,88 +1,74 @@
 import FlatV.LiveDigestRow
+import FlatV.LiveDigestSeal
 
 namespace Blanc.Lift.FlatSafeOwner.Live
 open Jaune Blanc Blanc.Lift OwnerEvm Forward
 set_option autoImplicit false
-set_option maxHeartbeats 2100000
-variable {s : Sevm} {b before : Devm} {M : Mem} {G start budget : Nat}
+set_option maxHeartbeats 600000
+variable {s : Sevm} {b before : Devm} {M : Mem} {G start budget f δ z op : Nat}
   {body tag : B256} {S : List B256}
 
 private theorem digestDomain (fork : CoveredFork s.benvStat.fork)
-    (size : M.size = 1696) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 1696)
-    (mgr : CanManage s before (cdw s 4)) (same : b.state = before.state)
-    (stack : S.length ≤ 24) (gas : 35000 ≤ G) (spent : start+35000 ≤ G+budget) :
-    Reaches prog s (St b (body :: Nat.toB256 (cdw s 4) :: Nat.toB256 3 :: tag :: S)
-      M G) t_172f_c95 (DigestOut before S start budget) := by
+    (size : M.size = f+δ) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f)
+    (low : 128 ≤ f) (hi : f+992 ≤ 65536) (al : (f+δ)%32=0) (small : δ<32)
+    (valid : op < 7) (mgr : FreshRow s before z) (same : b.state = before.state)
+    (stack : S.length ≤ 32) (gas : 37000 ≤ G) (spent : start+37000 ≤ G+budget) :
+    Reaches prog s (St b (body :: Nat.toB256 z :: Nat.toB256 op :: tag :: S)
+      M G) t_172f_c95 (DigestOut before S start budget (f+992) δ) := by
   have push := fork.rules_push0
   fpay 9
   fwalk 4
   refine Reaches.sload fork (by omega) (by wroom) fun _ _ _ => ?_
-  fpay 350
+  fpay 40
   fwalk 2
-  fby rx_mloadN (i' := 64) rfl size (by decide) (by decide) fp (by wroom)
+  fby rx_mloadN (i' := 64) rfl size al (by omega) fp (by wroom)
   fwalk 4
-  fwrite 1728 memsz 1696 fee 9
+  rowMove size -> sz1 atIndex (f+32) withSize (f+64+δ) padding δ
+  fpay 30
   fby rx_chainid (rules_chainid fork) (by wroom)
   fwalk 6
-  fwrite 1760 memsz 1760 fee 7
+  rowMove sz1 -> sz2 atIndex (f+64) withSize (f+96+δ) padding δ
+  fpay 20
   fwalk 4
-  fwrite 1792 memsz 1792 fee 6
+  rowMove sz2 -> sz3 atIndex (f+96) withSize (f+128+δ) padding δ
+  fpay 20
   fwalk 6
-  fwrite 1824 memsz 1824 fee 6
-  fwalk 5
-  fby rx_mloadN (i' := 64) (v := Nat.toB256 1696) (n := 1856)
-    rfl (by simp only [Mem.size_write_word_at,size]; decide) (by decide) (by decide)
-    (by mem_simp; exact fp) (by wroom)
-  fwalk 6
-  fwrite 1696 memsz 1856 fee 3
-  fwalk 2
-  fwrite 64 memsz 1856 fee 3
-  fwalk 1
-  fby rx_mloadN (i' := 1696) (v := Nat.toB256 128) (n := 1856)
-    rfl (by simp only [Mem.size_write_word_at,size]; decide) (by decide) (by decide)
-    (by rw [read_write_disj (by mem_disch) (.inr (by rw [B256.length_toBytes]; decide))]
-        exact (congrArg Bytes.toB256 (read_write_self (by mem_disch) (B256.length_toBytes _).symm)).trans
-          (B256.toB256_toBytes _)) (by wroom)
-  fwalk 3
-  fby rx_keccakN (i' := 1728) (sz' := 128) (n := 1856) (c := 54)
-    rfl rfl (by simp only [Mem.size_write_word_at,size]; decide) (by decide) (by decide)
-    rfl rfl (by wroom)
+  rowMove sz3 -> sz4 atIndex (f+128) withSize (f+160+δ) padding δ
+  fpay 16
+  fwalk 4
+  have offset : Bytes.toB256 [160] + Nat.toB256 f = Nat.toB256 (f+32+128) := by
+    change Nat.toB256 160 + Nat.toB256 f = _
+    rw [add_eq,Nat.add_comm]
+  rw [offset]
+  refine hash_buffer (F:=.next (.reg (.swap 0)) (.next (.reg .pop) (.next (.reg (.swap 0)) (.jump 139)))) (f:=f) (n:=128) (δ:=δ) sz4
+    (by mem_disch) low (by omega) (by omega) (by unfold mword; mem_simp; exact fp) (by wroom)
+    (by change 105 ≤ _; omega) ?_
+  intro m word g sz wm fm cost
+  change _ ≤ g+105 at cost
+  fpay 20
   fwalk 3
   fby rx_jump (fs := prog) (j := 139) (g := t_1796_c139) rfl
-  refine digestRow fork ?_ (by mem_disch) ?_ mgr ((row_state ..).trans same) stack (by omega) (by omega)
-  · simp only [Mem.size_write_word_at,size]; decide
-  · unfold mword
-    rw [read_write_self (by mem_disch) (B256.length_toBytes _).symm]
-    exact B256.toB256_toBytes _
+  exact digestRow (f:=f+160) (δ:=δ) fork (by omega) wm fm (by omega) (by omega) (by omega) small
+    valid mgr ((row_state ..).trans same) stack (by omega) (by omega)
 
-theorem digestBody (fork : CoveredFork s.benvStat.fork)
-    (size : M.size = 1696) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 1600)
-    (mgr : CanManage s before (cdw s 4)) (same : b.state = before.state)
-    (stack : S.length ≤ 24) (gas : 36000 ≤ G) (spent : start+36000 ≤ G+budget) :
-    Reaches prog s (St b (Nat.toB256 1696 :: Nat.toB256 (cdw s 4) :: Nat.toB256 3 :: tag :: S)
-      M G) t_0810_c123 (DigestOut before S start budget) := by
-  fpay 105
-  fwalk 2
-  fby rx_mloadN (i' := 64) rfl size (by decide) (by decide) fp (by wroom)
-  fwalk 6
-  fby rx_mstoreN (i' := 1600) (c := 3) (M' := M.write 1600 (Nat.toB256 64).toBytes)
-    rfl size rfl rfl
-  fwalk 2
-  fby rx_mstoreN (i' := 64) (n := 1696) (c := 3)
-    (M' := (M.write 1600 (Nat.toB256 64).toBytes).write 64 (Nat.toB256 1696).toBytes)
-    rfl (by rw [Mem.size_write_word_at,size]; rfl) rfl rfl
+/-- The body, domain and final statement use the same scratch layout at
+any offset. The memory size also includes the trailing partial word. -/
+theorem digestBody {n : Nat} (fork : CoveredFork s.benvStat.fork)
+    (size : M.size = f+32+n+δ) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f)
+    (low : 128 ≤ f) (hi : f+32+n+992 ≤ 65536) (al : M.size%32=0) (small : δ<32)
+    (count : ceilDiv n 32 ≤ 100) (valid : op < 7) (mgr : FreshRow s before z)
+    (same : b.state = before.state)
+    (stack : S.length ≤ 32) (gas : 38000 ≤ G) (spent : start+38000 ≤ G+budget) :
+    Reaches prog s (St b (Nat.toB256 (f+32+n) :: Nat.toB256 z :: Nat.toB256 op :: tag :: S)
+      M G) t_0810_c123 (DigestOut before S start budget (f+32+n+992) δ) := by
+  fpay 1
   fwalk 1
-  fby rx_mloadN (i' := 1600) (v := Nat.toB256 64) (n := 1696)
-    rfl (by simp only [Mem.size_write_word_at,size]; decide) (by decide) (by decide)
-    (by mem_simp) (by wroom)
-  fwalk 3
-  fby rx_keccakN (i' := 1632) (sz' := 64) (n := 1696) (c := 42)
-    rfl rfl (by simp only [Mem.size_write_word_at,size]; decide) (by decide) (by decide)
-    rfl rfl (by wroom)
+  refine hash_buffer (F:=.next (.push [0x17,0x2f] (by decide)) (.jump 95)) size wf low (by omega) al fp (by wroom) (by omega) ?_
+  intro m word g sz wm fm cost
+  fpay 11
   fwalk 1
   fby rx_jump (fs := prog) (j := 95) (g := t_172f_c95) rfl
-  refine digestDomain fork ?_ (by mem_disch) ?_ mgr same stack (by omega) (by omega)
-  · simp only [Mem.size_write_word_at,size]; decide
-  · unfold mword; mem_simp
+  exact digestDomain (f:=f+32+n) (δ:=δ) fork (by omega) wm fm (by omega) hi (by omega) small valid
+    mgr same stack (by omega) (by omega)
 
 end Blanc.Lift.FlatSafeOwner.Live

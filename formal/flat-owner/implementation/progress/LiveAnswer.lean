@@ -11,7 +11,7 @@ structure Accepts (s : Sevm) (b : Devm) (addr : Adr) (input : Bytes) : Prop wher
   depth : s.depth ≠ 0
   plain : getDelegatedCodeAddress (b.state.getCode addr) = none
   regular : s.benvStat.rules.isPrecomp addr = false
-  answer : Answers s (b.state.getCode addr) input (toU8 (be 32 1))
+  answer : Answers s b.state addr input (toU8 (be 32 1))
 
 theorem Accepts.same {addr : Adr} (ok : Accepts s b addr input)
     (st : u.state = b.state) : Accepts s u addr input :=
@@ -21,23 +21,25 @@ structure Preserves (b u : Devm) : Prop where
   stor : ∀ a, u.getStor a = b.getStor a
   code : ∀ a, (b.getCode a).toList ≠ [] → u.getCode a = b.getCode a
 
-theorem answer (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M)
-    (aligned : M.size%32=0) (inside : 2912 + n.toNat ≤ M.size)
-    (wire : (M.read 2912 n.toNat).1 = input)
+theorem answer {i : Nat} (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M)
+    (aligned : M.size%32=0) (lo : 32 ≤ i) (high : i ≤ 65536) (inside : i + n.toNat ≤ M.size)
+    (wire : (M.read i n.toNat).1 = input)
     (ok : Accepts s b adapter.toAdr input)
     (stack : S.length ≤ 40) (gas : 3100000 ≤ G) :
     ∃ (u : Devm) (m : Mem) (g : Nat), G ≤ g+3002700 ∧ Preserves b u ∧
       m.size = M.size ∧ Mem.Wf m ∧ mword m 64 = mword M 64 ∧
       SFunc.RunExact prog s (St b
-        (Nat.toB256 3000000 :: adapter :: Nat.toB256 2912 :: n :: Nat.toB256 0 :: Nat.toB256 32 ::
+        (Nat.toB256 3000000 :: adapter :: Nat.toB256 i :: n :: Nat.toB256 0 :: Nat.toB256 32 ::
           x :: y :: z :: a :: b₁ :: c :: d :: e :: f :: h :: tag :: S) M G)
         (tailAt 37 t_22c8_c40) (.returned (St u (Nat.toB256 1 :: S) m g)) := by
+  have offset : (Nat.toB256 i).toNat = i := by onorm
   obtain ⟨u,step,post,cost,code⟩ := call_capped (G:=G) (g:=Nat.toB256 3000000)
-    (t:=adapter) (ii:=Nat.toB256 2912) (is:=n) (oi:=Nat.toB256 0) (os:=Nat.toB256 32)
+    (t:=adapter) (ii:=Nat.toB256 i) (is:=n) (oi:=Nat.toB256 0) (os:=Nat.toB256 32)
     (S:=x :: y :: z :: a :: b₁ :: c :: d :: e :: f :: h :: tag :: S)
-    fork ok.depth (by wroom) rfl rfl aligned inside
-    (by change 0+32 ≤ _; omega) ok.plain ok.regular (by have ans := ok.answer; rw [← wire] at ans; exact ans) gas
-  let m := (M.extends [(2912,n.toNat),(0,32)]).write 0 ((toU8 (be 32 1)).take 32)
+    fork ok.depth (by wroom) rfl rfl aligned (by rw [offset]; exact inside)
+    (by change 0+32 ≤ _; omega) ok.plain ok.regular
+      (by rw [offset,wire]; exact ok.answer) gas
+  let m := (M.extends [(i,n.toNat),(0,32)]).write 0 ((toU8 (be 32 1)).take 32)
   have size : m.size = M.size := by
     refine (Mem.size_write_of_size (len:=32) ?_ aligned (by decide)).trans
       (memExtSize_of_le aligned (by omega))
@@ -49,6 +51,7 @@ theorem answer (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M)
     rfl
   refine ⟨u,m,u.gasLeft-68,by omega,⟨post.stor,code⟩,size,by unfold m; mem_disch,read.2,?_⟩
   refine rx_staticcall_at fork step post ?_
+  rw [offset]
   have result := reply (S:=S) (G:=u.gasLeft-68) (x:=x) (y:=y) (z:=z)
     (a:=a) (b₁:=b₁) (c:=c) (d:=d) (e:=e) (f:=f) (h:=h) (tag:=tag)
     fork post.returnData (by omega : 32 ≤ m.size) (by omega) read.1 stack

@@ -10,15 +10,16 @@ variable {s : Sevm} {b before : Devm} {M : Mem} {G start n : Nat}
 private theorem digestCall (fork : CoveredFork s.benvStat.fork)
     (size : M.size = 1696) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 1600)
     (mgr : CanManage s before (cdw s 4)) (same : b.state = before.state)
-    (stack : S.length ≤ 14) (gas : 37000 ≤ G) (spent : start ≤ G+13000) :
+    (stack : S.length ≤ 14) (gas : 39000 ≤ G) (spent : start ≤ G+11000) :
     Reaches prog s (St b (Nat.toB256 2064 :: Nat.toB256 1696 :: Nat.toB256 (cdw s 4) ::
       Nat.toB256 3 :: Nat.toB256 1784 :: Nat.toB256 0 :: Nat.toB256 (cdw s 36) ::
       Nat.toB256 (cdw s 4) :: tag :: S) M G) (.callNext 123 t_06f8_c4)
-      (DigestOut before S start 50000) := by
+      (DigestOut before S start 50000 2688 0) := by
   obtain ⟨_,⟨u,m,word,g,left,state,sz,wm,fm,rfl⟩,call⟩ :=
-    digestBody (tag := Nat.toB256 1784) (G := G-8) (start := G-8) (budget := 36000)
+    digestBody (f:=1600) (n:=64) (δ:=0) (z:=cdw s 4) (op:=3) (tag := Nat.toB256 1784) (G := G-8) (start := G-8) (budget := 38000)
       (S := Nat.toB256 0 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S)
-      fork size wf fp mgr same (by wroom) (by omega) (by omega)
+      fork size wf fp (by decide) (by decide) (by omega) (by decide) (by decide) (by decide)
+      ⟨mgr.width,mgr.era,mgr.epoch⟩ same (by wroom) (by omega) (by omega)
   refine ⟨_,⟨u,m,word,g-21,by omega,state,sz,wm,fm,rfl⟩,?_⟩
   rw [show G = G-8+8 by omega]
   refine rx_callRet rfl call ?_
@@ -31,7 +32,7 @@ private theorem digestRun (fork : CoveredFork s.benvStat.fork)
     (size : M.size = 1600) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 1600)
     (mgr : CanManage s b (cdw s 4)) (stack : S.length ≤ 14) (gas : 50000 ≤ G) :
     Reaches prog s (St b (Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
-      t_0a32_c70 (DigestOut b S G 50000) := by
+      t_0a32_c70 (DigestOut b S G 50000 2688 0) := by
   have push := fork.rules_push0
   fpay 6
   fwalk 3

@@ -23,6 +23,7 @@ import FlatV.LiveRetire
 #print axioms Blanc.Lift.FlatSafeOwner.Live.manager
 #print axioms Blanc.Lift.FlatSafeOwner.Live.CanManage.survives
 #print axioms Blanc.Lift.FlatSafeOwner.Live.digestPack
+#print axioms Blanc.Lift.FlatSafeOwner.Live.hash_buffer
 #print axioms Blanc.Lift.FlatSafeOwner.Live.digestRow
 #print axioms Blanc.Lift.FlatSafeOwner.Live.digestBody
 #print axioms Blanc.Lift.FlatSafeOwner.Live.digest
@@ -30,6 +31,7 @@ import FlatV.LiveRetire
 #print axioms Blanc.Lift.FlatSafeOwner.Live.verifierGate
 #print axioms Blanc.Lift.FlatSafeOwner.Live.verifierFetch
 #print axioms Blanc.Lift.FlatSafeOwner.Live.verifier
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Arguments.charges
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Arguments.encoded_size
 #print axioms Blanc.Lift.FlatSafeOwner.Live.encode
 #print axioms Blanc.Lift.FlatSafeOwner.Live.argsPrefix
