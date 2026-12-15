@@ -1,10 +1,10 @@
 // A token's page (#170; screens/token.tsx; design/components.css, 47): its route from Home's rows,
 // and what it shows for a priced token, for ETH, and for a token without a price: the amount held,
 // its value, the price with its change over the range and C's control, the price over the range on
-// the token's band, last in the head, Send and Receive, the network and the contract; Send off
-// where Home's is, with Home's reason (#192); what it reads, in one call (#195). Nothing here
-// renders preact: the components are called as functions and their trees walked, the screen's
-// frame left out and its children kept.
+// the token's band, last in the head, scaled in steps of 0.01 % and its range in words, Send and
+// Receive, the network and the contract; Send off where Home's is, with Home's reason (#192); what
+// it reads, in one call (#195). Nothing here renders preact: the components are called as
+// functions and their trees walked, the screen's frame left out and its children kept.
 
 import { readFileSync } from 'node:fs'
 import type { VNode } from 'preact'
@@ -145,6 +145,25 @@ describe('a priced token: USDC on Ethereum', () => {
       .map((p) => Number(p.split(',')[1]))
     expect(ys).toHaveLength(HOURS + 1)
     for (const y of ys) expect(y).toBe(100)
+  })
+
+  // Max, 15 Dec: "on the stable coin -> maybe show a more sensetive line to cover like 0.01% drops"
+  it('a stablecoin’s week of tiny moves: each 0.01 % a step on the band, its range said for a screen reader and in its tip (Max, 15 Dec)', () => {
+    const week = [1.0001, 0.9999, 0.9997, 0.9999, 1.0001, 0.9998, 0.9997]
+    const quotes: Quotes = { ...QUOTES, days: { ...QUOTES.days, 'coingecko:usd-coin': [...ramp(1, 0, DAYS - week.length), ...week] } }
+    const band = one(view({ token: USDC_1, range: '1w', quotes }), 'horizon')
+    const ys = String(find(band, classed('horizon__ridge'))[0].props.points)
+      .split(' ')
+      .map((p) => Number(p.split(',')[1]))
+    expect(ys).toEqual([73.2, 86.6, 100, 86.6, 73.2, 93.3, 100, 86.6])
+    expect([band.props.role, band.props['aria-label'], band.props.title]).toEqual(['img', 'Range $0.9997 to $1.0001', 'Range $0.9997 to $1.0001'])
+    // its parts stay decoration
+    for (const k of kids(band) as Node[]) expect(k.props['aria-hidden']).toBe('true')
+    // a flat price says so; ETH's range in cents; no words while the band is flat
+    expect(one(tree, 'horizon').props['aria-label']).toBe('Steady at $1.00')
+    expect(one(view({ token: null, range: '1m' }), 'horizon').props.title).toBe('Range $2,900.00 to $3,214.37')
+    const flat = one(view({ token: USDC_1, balance: null, quotes: undefined }), 'horizon')
+    expect([flat.props.role, flat.props['aria-label'], flat.props.title]).toEqual([undefined, undefined, undefined])
   })
 
   it('Send with the token chosen, Receive; the network and the contract whole as the explorer link; Activity at the foot', () => {

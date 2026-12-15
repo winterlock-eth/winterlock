@@ -383,20 +383,40 @@ export function rangeChangeOf(chain: number, assets: Asset[], q: Quotes, range: 
 export const rangeRidgeOf = (chain: number, assets: Asset[], q: Quotes, range: Range): number[] | null =>
   range === '24h' ? hourRidgeOf(chain, assets, q) : ridgeOf(chain, assets, q, RANGE_DAYS[range])
 
-/** The ridge's height a series spans at least, as a share of its highest value: a stablecoin's
- * cents don't fill the band as if they were a swing. */
+/** The ridge's height a series spans at least on Home's band, as a share of its highest value: a
+ * stablecoin's cents don't fill the band as if they were a swing. A series that spans it or more
+ * fills either band, its own range from top to foot. */
 export const MIN_SPAN = 0.02
+/** A token's band, its scale in steps of 0.01 % of the price (47; Max, 15 Dec: "a more sensitive
+ * line to cover like 0.01% drops"): a series flatter than MIN_SPAN spans its own range rounded up to
+ * a whole step, never less than FINE_FLOOR. Ten steps over the band's 32 px from 33 % to its foot
+ * (--space-9, 48 px), 3.2 px a step, more than the line's 2 px, so one step reads; a finer scale
+ * would make a stablecoin's noise a swing. */
+export const FINE_STEP = 0.0001
+export const FINE_FLOOR = 10 * FINE_STEP
 /** A band a ridge is drawn in: where its highest and its lowest value stand, in % of the band from
- * its top, and where a series too flat to span it stands, centred between them or on the lowest's
- * line. Home's horizon (components.css, 30); a token's band, its lowest value on the band's foot,
- * so a stablecoin's flat price lies there under the whole glow (47). */
+ * its top; where a series flatter than MIN_SPAN stands, centred between them or from the lowest's
+ * line; and the height such a series spans, as a share of its highest value: at least `floor`, in
+ * whole `step`s. Home's horizon (components.css, 30), MIN_SPAN, one step; a token's band, its lowest
+ * value on the band's foot, its scale the price's own range in steps of 0.01 % (47). */
 export interface Band {
   high: number
   low: number
   flat: 'centre' | 'low'
+  floor: number
+  step: number
 }
-export const HOME_BAND: Band = { high: 33, low: 76, flat: 'centre' }
-export const TOKEN_BAND: Band = { high: 33, low: 100, flat: 'low' }
+export const HOME_BAND: Band = { high: 33, low: 76, flat: 'centre', floor: MIN_SPAN, step: MIN_SPAN }
+export const TOKEN_BAND: Band = { high: 33, low: 100, flat: 'low', floor: FINE_FLOOR, step: FINE_STEP }
+
+/** The share of its highest value, `hi`, a series from `lo` spans on `band`: its own where that is
+ * MIN_SPAN or more; else its own in whole steps, at least the band's floor. */
+export function spanOf(hi: number, lo: number, band: Band): number {
+  const own = (hi - lo) / hi
+  if (own >= MIN_SPAN) return own
+  // a billionth let go, so a float's error never adds a step
+  return Math.max(band.floor, Math.ceil(own / band.step - 1e-9) * band.step)
+}
 
 /** The ridge's points in `band`, x in % of the line's box and y in % of the band, oldest first;
  * null for a flat ridge (no series). */
@@ -405,7 +425,7 @@ export function ridgeShape(series: number[] | null, band: Band = HOME_BAND): { x
   const hi = Math.max(...series)
   const lo = Math.min(...series)
   if (!(hi > 0)) return null
-  const span = Math.max(hi - lo, hi * MIN_SPAN)
+  const span = hi * spanOf(hi, lo, band)
   const base = hi - lo >= hi * MIN_SPAN || band.flat === 'low' ? lo : (hi + lo) / 2 - span / 2
   const r = (v: number) => Math.round(v * 100) / 100
   return series.map((v, i) => ({ x: r((i / (series.length - 1)) * 100), y: r(band.low - ((v - base) / span) * (band.low - band.high)) }))
@@ -417,6 +437,19 @@ const USD = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFr
 
 /** A value in dollars as Home writes it, after its sign: "5,392.23". */
 export const usdText = (v: number) => USD.format(v)
+
+/** A series' lowest and highest values in dollars, after their signs, as a token's band says its
+ * scale (47): with as many decimals as tell the two apart, 2 to 6, so a stablecoin's week reads
+ * "0.9997" to "1.0001" where usdText says "1.00" twice, and ETH's "2,918.30" to "3,214.37". */
+export function rangeUsdText(series: number[]): { lo: string; hi: string } {
+  const hi = Math.max(...series)
+  const lo = Math.min(...series)
+  // a billionth let go, so 0.0001 apart takes 4 decimals, not 5
+  const apart = hi > lo ? Math.ceil(-Math.log10(hi - lo) - 1e-9) : 2
+  const d = Math.min(6, Math.max(2, apart))
+  const f = new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
+  return { lo: f.format(lo), hi: f.format(hi) }
+}
 
 /** A value in dollars as Home's poster writes it, after its sign: as usdText, without the cents
  * from $1,000,000 up, cut off, so rounded down ("1,234,567"), as "$1,234,567.89" is 290 px at the

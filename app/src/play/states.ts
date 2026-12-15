@@ -37,8 +37,8 @@ import { PROPOSER, holdsOn } from './world'
 // Activity across networks (#195): imported apart, as the lines above
 import { getAddress } from 'viem'
 import { L2_TOKENS, networksHistory } from './world'
-// Home's token rows, A or B (Max's Q121): imported apart, as the lines above
-import { ROW_LOOK_KEY } from '../lib/account-networks'
+// A stablecoin's week on its token's page (Max, 15 Dec): imported apart, as the lines above
+import { putRange } from '../lib/prices'
 
 export interface State {
   id: string
@@ -782,25 +782,16 @@ export const STATES: State[] = [
   },
   { id: 'home-eth-dust', label: 'Home in ETH, as on a test network: the wallet holds 1 wei, so the poster reads “< 0.00001 ETH”, the exact amount in its title', route: '/', seed: ethDust },
   { id: 'home-hidden', label: 'Home, priced as on mainnet: the 250 USDT from outside hidden on its page, under “Hidden tokens (1)”, the balance without it', route: '/', seed: usdtHidden },
-  { id: 'networks-home', label: 'Home across a build of mainnets’ three networks (#195): your wallet on Ethereum, OP Mainnet and Arbitrum One, the dollar total over all three; each row the network’s logo on the token’s and its name under the symbol, the change beside the symbol; the three logos stacked in the bar', route: '/', seed: networksWallet },
-  {
-    id: 'networks-home-badge',
-    label: 'Home across a build of mainnets, B (Max’s Q121): each token row the network’s logo on the token’s and no name under the symbol, the symbol over its change, the name said for a screen reader; networks-home is A, the default',
-    route: '/',
-    seed: async (db, w) => {
-      await networksWallet(db, w)
-      await putSetting(db, ROW_LOOK_KEY, 'badge')
-    },
-  },
-  { id: 'networks-same-token', label: 'The same token on two networks (Q62): USDC on Ethereum and USDC on Arbitrum One, two rows, each with its network’s logo and name', route: '/', seed: sameToken },
+  { id: 'networks-home', label: 'Home across a build of mainnets’ three networks (#195): your wallet on Ethereum, OP Mainnet and Arbitrum One, the dollar total over all three; each row the network’s logo on the token’s, its name in the logo’s tip and for a screen reader, never under the symbol, the symbol over its change (Max’s Q121, decided); the three logos stacked in the bar', route: '/', seed: networksWallet },
+  { id: 'networks-same-token', label: 'The same token on two networks (Q62): USDC on Ethereum and USDC on Arbitrum One, two rows, each with its network’s logo on the token’s, its name in the logo’s tip', route: '/', seed: sameToken },
   { id: 'networks-acting', label: 'A screen that acts on one network: Send’s form on your wallet’s ETH on Ethereum, one logo in the bar where Home stacks three, and “On Ethereum” between the amount and “To”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: networksWallet },
   { id: 'networks-menu', label: 'The account menu across a build of mainnets (Q63): a row an address, your wallet one row with three logos, Treasury on Ethereum and Arbitrum One with two, the other Safes on Ethereum', route: '/', seed: networksMenu, then: () => click('[data-testid="safe-switch"]') },
   { id: 'networks-signers-differ', label: 'A team Safe whose signers differ between networks (Q63): 2 of 3 on Ethereum, 1 of 2 on Arbitrum One; “Signers differ between networks” under its tokens, each network’s logo, name and signers', route: '/', seed: networksDiffer },
   { id: 'networks-token', label: 'A token’s page naming its network (Q112): your 0.05 WETH on Ethereum, the network’s logo and name in its facts', route: `/safe/${CHAIN}/${WALLET}/token/${WETH}`, seed: networksWallet },
-  { id: 'networks-token-other', label: 'A token on another network than the one Home acts on (#195): your 1,000 USDC on Arbitrum One, from its row on Home; the page and its back step on your wallet’s Home on Ethereum, Send on and acting on Arbitrum One; the stablecoin’s flat price on the band’s foot under the glow, where the blue hour’s band read as a flag (Q124)', route: `/safe/${CHAIN}/${WALLET}/token/${L2_TOKENS[42161].usdc}/42161`, seed: networksWallet },
+  { id: 'networks-token-other', label: 'A token on another network than the one Home acts on (#195): your 1,000 USDC on Arbitrum One, from its row on Home; the page and its back step on your wallet’s Home on Ethereum, Send on and acting on Arbitrum One; the stablecoin’s price up from the band’s foot under the glow, where the blue hour’s band read as a flag (Q124), its 0.01 % steps shown and its range in the band’s tip', route: `/safe/${CHAIN}/${WALLET}/token/${L2_TOKENS[42161].usdc}/42161`, seed: networksWallet },
   { id: 'token-alpenglow', label: 'A token’s page, its band in the alpenglow’s duotone (Max’s Q124): your 0.25 ETH on Arbitrum One, its price over the range as the ridge, the lowest point on the band’s foot; no “Price as of”, each fact one line, the page whole at 320 × 600', route: `/safe/${CHAIN}/${WALLET}/token/native/42161`, seed: networksWallet },
   { id: 'networks-token-safe', label: 'The team Safe’s 500 USDC on Arbitrum One, where its signers differ (Q63): its page on the Safe’s Home on Ethereum, back to it, never to a Home on Arbitrum One where the Safe isn’t joined; Send off there, “Signing unavailable here”, as your Winterlock signer isn’t on Arbitrum One', route: `/safe/${CHAIN}/${SAFE}/token/${L2_TOKENS[42161].usdc}/42161`, seed: networksDiffer },
-  { id: 'networks-send-list', label: 'Send’s list across a build of mainnets (#195): what Home lists, each row a token on a network, its network’s logo on the token’s and its name under the symbol; Ethereum first, then OP Mainnet’s ETH and WETH, Arbitrum One’s ETH and USDC; a row opens the form on its network', route: `/safe/${CHAIN}/${WALLET}/send`, seed: networksWallet },
+  { id: 'networks-send-list', label: 'Send’s list across a build of mainnets (#195): what Home lists, each row a token on a network, its network’s logo on the token’s, its name in the logo’s tip, as Home’s rows; Ethereum first, then OP Mainnet’s ETH and WETH, Arbitrum One’s ETH and USDC; a row opens the form on its network', route: `/safe/${CHAIN}/${WALLET}/send`, seed: networksWallet },
   { id: 'networks-send-form', label: 'Send’s form on USDC from its Arbitrum One row: “On Arbitrum One” with its logo between the amount and “To”, the bar’s one logo Arbitrum One’s, “Balance: 1,000 USDC”; back to Send’s list on Ethereum; Review reads Arbitrum One through its stand-in (networks-send-review-other)', route: `/safe/42161/${WALLET}/send/pick/${L2_TOKENS[42161].usdc}/home/${CHAIN}`, seed: networksWallet },
   { id: 'networks-send-review', label: 'Send’s review naming its network (#195): 0.01 ETH to Dave “on Ethereum”, the network’s logo and name in the sentence after the address', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: networksWallet, then: reviewToDave },
   { id: 'networks-send-review-other', label: 'Send’s review on Arbitrum One (#195): 0.01 USDC to Dave “on Arbitrum One”, read through its stand-in; your wallet isn’t on Arbitrum One yet, so the relayer creates it first, “Create it, then quote”', route: `/safe/42161/${WALLET}/send/pick/${L2_TOKENS[42161].usdc}/home/${CHAIN}`, seed: networksWallet, then: reviewToDave },
@@ -808,6 +799,16 @@ export const STATES: State[] = [
   { id: 'networks-receive', label: 'Receive across a build of mainnets (Q64): your wallet’s address works on Ethereum, OP Mainnet and Arbitrum One, each its logo and name, then “Send only on these networks.”; it can receive on one before it exists there', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: networksWallet },
   { id: 'networks-receive-safe', label: 'Receive for a team Safe (Q64): only the networks where it stands, Ethereum and Arbitrum One, never OP Mainnet, each its logo and name', route: `/safe/${CHAIN}/${SAFE}/receive`, seed: networksDifferKept },
   { id: 'token-usdc', label: 'A token’s page, priced as on mainnet: your 320 USDC, its price and its change, the price over the range on the token’s band in the alpenglow’s duotone, the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}`, seed: pricedWeek },
+  {
+    id: 'token-stable-week',
+    label: 'A stablecoin’s week of tiny moves (Max, 15 Dec: “a more sensetive line to cover like 0.01% drops”): the team Safe’s 2,480 USDC over 1W, between $0.9997 and $1.0001; the band scaled to the price’s own range in steps of 0.01 %, ten at least, so each 0.01 % is a step of 3.2 px; “Range $0.9997 to $1.0001” in the band’s tip and for a screen reader',
+    route: `/safe/${CHAIN}/${SAFE}/token/${USDC}`,
+    seed: async (db, w) => {
+      await home(db, w)
+      pricedAsMainnet()
+      await putRange(db, '1w')
+    },
+  },
   { id: 'token-eth', label: 'A token’s page, priced as on mainnet: your 0.42 ETH, its price over the range on the token’s band in the alpenglow’s duotone, the network’s own coin, no contract', route: `/safe/${CHAIN}/${WALLET}/token/native`, seed: pricedWeek },
   { id: 'token-unpriced', label: 'A token’s page: 1,500 FROST, a token without a price: “No price, so not in your dollar balance.” (Q116), no chart; the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${FROST}`, seed: pricedWeek },
   { id: 'token-dust', label: 'A token’s page: the team Safe’s 0.000000000001 ETH, on a test network, the poster “< 0.00001 ETH”, the exact amount in its title', route: `/safe/${CHAIN}/${SAFE}/token/native`, seed: safeDust },

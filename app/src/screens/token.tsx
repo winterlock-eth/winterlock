@@ -28,7 +28,7 @@ import { chainById } from '../lib/chains'
 import { balanceRead } from '../lib/balance-changes'
 import { knownOn, labelsWith, shownLabel } from '../lib/held-tokens'
 import { type Original, type Place, type TokenChoice, hideToken, placeOf, showToken, tokenChoice } from '../lib/hidden-tokens'
-import { type Quotes, type Range, RANGES, TOKEN_BAND, coinOf, oneOf, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, usdOf, usdText } from '../lib/prices'
+import { type Quotes, type Range, RANGES, TOKEN_BAND, coinOf, oneOf, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, rangeUsdText, ridgeShape, usdOf, usdText } from '../lib/prices'
 import { chainOffer } from '../lib/relayer'
 import { sendToken } from '../lib/send-routes'
 import { keptSend, noteSend } from '../lib/send-state'
@@ -46,6 +46,9 @@ export const TEXTS = {
   head: (symbol: string) => `Your ${symbol}`,
   /** the price line's first words: the price of one */
   price: (usd: string, symbol: string) => `$${usd} per ${symbol}`,
+  /** the band's scale, for a screen reader and in its tip: the price's lowest and highest over the
+   * range (lib/prices.ts, rangeUsdText) */
+  band: (lo: string, hi: string) => (lo === hi ? `Steady at $${lo}` : `Range $${lo} to $${hi}`),
   /** under the amount of a token the chain doesn't price, and on a test network */
   noPrice: 'No price, so not in your dollar balance.',
   testnet: 'Test tokens have no price.',
@@ -204,7 +207,9 @@ const footIcon = (id: string) => (
  * head, the token's mark, the amount held as the poster and its value, then the price of one with
  * the token's change over `range` and the range's control to step it on (`choose`), and last the
  * price over the range as the horizon on the token's band (lib/prices.ts, TOKEN_BAND), in the
- * alpenglow's duotone, where the chain prices the token (Max's Q124: no time under it, no flag);
+ * alpenglow's duotone, where the chain prices the token (Max's Q124: no time under it, no flag),
+ * scaled to the price's own range in steps of 0.01 %, so a stablecoin's tiny moves show, and that
+ * range in words for a screen reader and in its tip ("Range $0.9997 to $1.0001");
  * Send, the token chosen, and Receive; the facts, the amount held to every digit where the
  * figure isn't it (ExactAmount), the network and the contract; at the foot Activity, filtered to the
  * token on its network, where Safe's Transaction Service runs there, and Hide this token (or Show
@@ -245,7 +250,9 @@ export function TokenView(props: {
   const price = q && coin ? usdOf(chain, one, q) : null
   const value = q && props.label && props.balance !== null ? usdOf(chain, { token, symbol: props.label.symbol, decimals: props.label.decimals, balance: props.balance }, q) : null
   const change = q && range && price !== null ? rangeChangeOf(chain, [one], q, range) : null
-  const points = q && range && price !== null ? ridgeShape(rangeRidgeOf(chain, [one], q, range), TOKEN_BAND) : null
+  const series = q && range && price !== null ? rangeRidgeOf(chain, [one], q, range) : null
+  const points = ridgeShape(series, TOKEN_BAND)
+  const ends = points && series ? rangeUsdText(series) : null
   const chart = !!coin && props.quotes !== null
   // a test network: its tokens have no price (Home says the same)
   const testnet = !c.mainnet && !pricedTokens(chain).length
@@ -286,7 +293,7 @@ export function TokenView(props: {
               <RangeCycle value={range} change={change} choose={props.choose} />
             </div>
           )}
-          {chart && <Horizon points={points} range={range} token />}
+          {chart && <Horizon points={points} range={range} token label={ends ? TEXTS.band(ends.lo, ends.hi) : undefined} />}
         </section>
       )}
       <div class="wallet-actions wallet-actions--poster">

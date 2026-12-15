@@ -1,8 +1,8 @@
 // Home's prices (lib/prices.ts): the same fixed list asked by every member, kept for a while, nothing
 // asked while the service is off or on a test network; the total and what it leaves out, the
 // 24-hour changes in words, and the ridge's series from the history, 24h's from the hourly prices;
-// the range Home shows them over (#178: 24h, 1W, 1M) and its setting; a
-// review's fee in dollars.
+// the range Home shows them over (#178: 24h, 1W, 1M) and its setting; a token's band's scale, in
+// steps of 0.01 % (Max, 15 Dec), and its range in words; a review's fee in dollars.
 
 import { type Address, getAddress, parseEther, parseUnits } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,9 +13,13 @@ import {
   COINS,
   type Coin,
   DAYS,
+  FINE_FLOOR,
+  FINE_STEP,
   HISTORY_HOURS,
   HOURLY_MINUTES,
   HOURS,
+  HOME_BAND,
+  MIN_SPAN,
   PRICED,
   PRICE_API,
   PRICE_MINUTES,
@@ -48,8 +52,10 @@ import {
   rangeChangeOf,
   rangeRidgeOf,
   rangeSetting,
+  rangeUsdText,
   ridgeOf,
   ridgeShape,
+  spanOf,
   totalOf,
   usdOf,
   usdText,
@@ -296,16 +302,67 @@ describe('valuing a wallet', () => {
     expect(ridgeShape([0, 0, 0])).toBeNull()
   })
 
-  it('on a token’s band the lowest value stands on its foot, a stablecoin’s cents there too, never at the middle (Q124)', () => {
+  it('on a token’s band the lowest value stands on its foot, a stablecoin’s too, never at the middle (Q124)', () => {
     expect(ridgeShape([100, 50, 75, 100], TOKEN_BAND)).toEqual([
       { x: 0, y: 33 },
       { x: 33.33, y: 100 },
       { x: 66.67, y: 66.5 },
       { x: 100, y: 33 },
     ])
+    // 0.02 % apart: two steps of the finest scale's ten
     const stable = ridgeShape([1000, 999.9, 1000.1], TOKEN_BAND)!
-    expect(stable.map((p) => p.y)).toEqual([99.67, 100, 99.33])
+    expect(stable.map((p) => p.y)).toEqual([93.3, 100, 86.6])
     expect(ridgeShape([1, 1, 1], TOKEN_BAND)!.map((p) => p.y)).toEqual([100, 100, 100])
+  })
+
+  // Max, 15 Dec: "on the stable coin -> maybe show a more sensetive line to cover like 0.01% drops"
+  describe('a token’s band, its scale in steps of 0.01 %', () => {
+    // the band's 48 px; the ridge from 33 % to the foot, 32.16 px
+    const px = (dy: number) => (dy / 100) * 48
+
+    it('a 0.01 % drop shows: 3.2 px, more than the line’s 2 px, where it lay flat at under 1 px', () => {
+      const [a, b] = ridgeShape([1, 0.9999], TOKEN_BAND)!
+      expect(px(b.y - a.y)).toBeCloseTo(3.2, 1)
+      // Home's band keeps its 2 % floor: there the same drop is a fraction of a pixel
+      const [h1, h2] = ridgeShape([1, 0.9999])!
+      expect(px(h2.y - h1.y)).toBeLessThan(0.5)
+    })
+
+    it('noise stays flat: never finer than ten steps, so 0.001 % stays a third of a pixel', () => {
+      const [a, b] = ridgeShape([1, 0.99999], TOKEN_BAND)!
+      expect(px(b.y - a.y)).toBeLessThan(0.5)
+      expect(spanOf(1, 1, TOKEN_BAND)).toBe(FINE_FLOOR)
+      expect(spanOf(1, 0.9996, TOKEN_BAND)).toBe(FINE_FLOOR)
+      expect(FINE_FLOOR).toBe(10 * FINE_STEP)
+      expect(FINE_STEP).toBe(0.0001)
+    })
+
+    it('above the floor, the price’s own range rounded up to a whole step, so the scale moves in steps and its top reaches the band’s 33 % or near it', () => {
+      expect(spanOf(1, 0.9985, TOKEN_BAND)).toBeCloseTo(0.0015, 10)
+      expect(spanOf(1, 0.99849, TOKEN_BAND)).toBeCloseTo(0.0016, 10)
+      expect(spanOf(1, 0.995, TOKEN_BAND)).toBeCloseTo(0.005, 10)
+      const ys = ridgeShape([1, 0.9985, 0.999], TOKEN_BAND)!.map((p) => p.y)
+      expect([Math.min(...ys), Math.max(...ys)]).toEqual([33, 100])
+    })
+
+    it('a coin that moves widely keeps today’s scale: 2 % or more is its own range, top to foot, on either band', () => {
+      for (const lo of [98, 90, 50]) {
+        expect(spanOf(100, lo, TOKEN_BAND)).toBeCloseTo((100 - lo) / 100, 10)
+        expect(spanOf(100, lo, HOME_BAND)).toBeCloseTo((100 - lo) / 100, 10)
+      }
+      expect(spanOf(100, 99, HOME_BAND)).toBe(MIN_SPAN)
+    })
+
+    it('a stablecoin’s week: each 0.01 % a step of 3.2 px, the range in words with as many decimals as tell its ends apart', () => {
+      const week = [1.0001, 0.9999, 0.9997, 0.9999, 1.0001, 0.9998, 0.9997, 0.9999]
+      const ys = ridgeShape(week, TOKEN_BAND)!.map((p) => p.y)
+      expect(ys).toEqual([73.2, 86.6, 100, 86.6, 73.2, 93.3, 100, 86.6])
+      expect(rangeUsdText(week)).toEqual({ lo: '0.9997', hi: '1.0001' })
+      expect(rangeUsdText([0.9999, 1])).toEqual({ lo: '0.9999', hi: '1.0000' })
+      expect(rangeUsdText([0.99995, 0.99999])).toEqual({ lo: '0.99995', hi: '0.99999' })
+      expect(rangeUsdText([2918.3, 3214.37, 3100])).toEqual({ lo: '2,918.30', hi: '3,214.37' })
+      expect(rangeUsdText([0.9999, 0.9999])).toEqual({ lo: '1.00', hi: '1.00' })
+    })
   })
 
   it('reads the service’s answers as it gives them', async () => {
