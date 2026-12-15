@@ -10,8 +10,8 @@ variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 def args (s : Sevm) := [Nat.toB256 (cdw s 324),sliceLen s 292,slicePtr s 292,
   sliceLen s 260,slicePtr s 260,Nat.toB256 68,Nat.toB256 (cdw s 36),Nat.toB256 (cdw s 4)]
 
-private theorem tuple192 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 32)
-    (lo : 260 ≤ s.data.length) (hi : s.data.length < 2^64) :
+theorem tuple192 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 32)
+    (lo : 260 ≤ s.data.length) (hi : s.data.length < 2^255) :
     SFunc.RunExact prog s (St b (Nat.toB256 68 :: Nat.toB256 s.data.length :: tag :: S)
         M (G+53)) t_288e_c118 (.returned (St b (Nat.toB256 68 :: S) M G)) := by
   have push := fork.rules_push0
@@ -48,7 +48,7 @@ theorem decode (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 16)
   owalk 8
   refine rx_callRet rfl (arg128 (by wroom) (by decide) target) ?_
   owalk 9
-  refine rx_callRet rfl (tuple192 fork (by wroom) (by omega) hi) ?_
+  refine rx_callRet rfl (tuple192 fork (by wroom) (by omega) (by omega)) ?_
   owalk 7
   rw [show Sevm.dataWord s (Nat.toB256 4 + Bytes.toB256 [1,0]) = Nat.toB256 (cdw s 260) by
     change Sevm.dataWord s (Nat.toB256 260) = _
