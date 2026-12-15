@@ -16,12 +16,13 @@ import { createFlatTree } from './flat-tree'
 import { type Core, recordStatelessThen } from './keylog'
 import type { Call } from './safe'
 
-const abi = parseAbi([
+export const D6_ABI = parseAbi([
   'struct Profile { address adapter; bytes32 runtime; address dependency; bytes32 dependencyRuntime; bytes32 parameters; bool oneTime; }',
   'function configureDigest(uint128,bytes32,bool) view returns (bytes32)',
   'function configure(uint128,Profile,bool,bytes,uint128)',
   'function retired(bytes32) view returns (bool)',
 ])
+const abi = D6_ABI
 const row = DEVICE + 1n
 const setting = 'flat-owner.v1'
 

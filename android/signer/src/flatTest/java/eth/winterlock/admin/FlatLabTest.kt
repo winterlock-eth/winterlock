@@ -1,5 +1,7 @@
 package eth.winterlock.admin
 
+import com.google.zxing.common.BitMatrix
+import com.google.zxing.qrcode.decoder.Decoder
 import eth.winterlock.admin.core.seedOfWords
 import eth.winterlock.admin.core.wordsOfSeed
 import java.io.DataOutputStream
@@ -56,10 +58,23 @@ class FlatLabTest {
     private fun runLab(cold: Boolean) {
         val assets = System.getenv("FLAT_LAB_ASSETS")
         assumeNotNull(assets)
-        val lab = ProcessBuilder("node", "../lab/test.mjs", assets, if (cold) "cold" else "hot")
+        val extension = System.getenv("FLAT_LAB_EXTENSION") == "1"
+        val script = if (extension) "../../app/scripts/flat-android.mjs" else "../lab/test.mjs"
+        val lab = ProcessBuilder("node", script, assets, if (cold) "cold" else "hot")
             .redirectError(ProcessBuilder.Redirect.INHERIT).start()
         try {
             val requests = lab.inputStream.bufferedReader()
+            // The extension test sends the module grid from the actual rendered SVG.
+            // Decode it here with the same QR library as the phone.
+            fun scan(): String {
+                val line = checkNotNull(requests.readLine()) { "Desktop stopped before QR" }
+                if (!extension) return line
+                val side = kotlin.math.sqrt(line.length.toDouble()).toInt()
+                require(side * side == line.length && side in 21..177)
+                val grid = BitMatrix(side)
+                line.forEachIndexed { index, bit -> if (bit == '1') grid.set(index % side, index / side) }
+                return Decoder().decode(grid).text
+            }
             val out = DataOutputStream(lab.outputStream.buffered())
             fun send(bytes: ByteArray) {
                 val audio = CompanionAudio(bytes)
@@ -78,7 +93,7 @@ class FlatLabTest {
             val setup = reopen().create(seed, cold)
             send(setup)
             val registration = checkNotNull(requests.readLine())
-            val requestText = checkNotNull(requests.readLine())
+            val requestText = scan()
             val pairing = reopen().pairing(requestText)
             assertFalse(pairing.repeat)
             assertEquals(cold, pairing.display.cold)
@@ -97,6 +112,8 @@ class FlatLabTest {
             val modified = requestText.dropLast(1) + if (requestText.last() == 'A') "B" else "A"
             assertThrows(Exception::class.java) { reopen().pairing(modified) }
             assertArrayEquals(setup, reopen().open(seed))
+            // Valid audio framing with a damaged grant must fail before deployment.
+            if (extension) send(reply.copyOf().apply { this[lastIndex] = (last().toInt() xor 1).toByte() })
             send(reply)
             if (!cold) {
                 assertTrue(ring.aliases().isEmpty())
@@ -104,7 +121,7 @@ class FlatLabTest {
             }
             var first = byteArrayOf()
             if (cold) for (step in listOf("pay", "retry", "hold", "cancel")) {
-                val request = checkNotNull(requests.readLine()) { "Desktop stopped at $step" }
+                val request = scan()
                 val approval = reopen().review(request)
                 val display = approval.display
                 assertFalse(display.binding)
@@ -120,6 +137,9 @@ class FlatLabTest {
                 if (step == "pay") first = response
                 if (step == "retry") assertArrayEquals(first, response)
                 else assertThrows(FlatSession.StaleReview::class.java) { reopen().approve(approval) }
+                if (extension && step == "hold") {
+                    send(response.copyOf().apply { this[lastIndex] = (last().toInt() xor 1).toByte() })
+                }
                 send(response)
             }
             assertEquals("done", requests.readLine())

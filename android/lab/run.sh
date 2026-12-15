@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Keep the prototype browser receiver out of the extension.
+# Local lab and opt-in Android-to-extension checks. No store credentials.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 out="$PWD/android/signer/build/flat-lab/receiver"
@@ -9,7 +9,9 @@ bundle=(app/node_modules/.bin/esbuild --bundle --platform=browser --format=esm -
 "${bundle[@]}" android/lab/microphone.ts --outfile="$out/microphone.js"
 "${bundle[@]}" android/lab/hot.js --external:./core.js --outfile="$out/hot.js"
 cp android/lab/microphone.worklet.js "$out/"
-if [[ "${1:-}" == --test ]]; then
+if [[ "${1:-}" == --test || "${1:-}" == --test-extension ]]; then
+  export FLAT_LAB_EXTENSION=0
+  if [[ "$1" == --test-extension ]]; then export FLAT_LAB_EXTENSION=1; fi
   "${bundle[@]}" android/lab/audio/index.ts --outfile="$out/receiver.mjs"
   export FLAT_LAB_ASSETS="$out"
   cd android

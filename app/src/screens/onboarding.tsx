@@ -5,7 +5,7 @@ import { Feedback } from '../feedback'
 import { Panel, Screen, TurningMark, VersionLine, go } from '../ui'
 import { useLocalWallet } from './intro'
 
-export function Welcome(props: { fixture?: boolean } = {}) {
+export function Welcome(props: { fixture?: boolean; phone?: boolean } = {}) {
   const can = mayHoldKeys()
   return (
     <main class="screen" data-testid="welcome">
@@ -23,6 +23,7 @@ export function Welcome(props: { fixture?: boolean } = {}) {
             <>
               <p class="t-small">Local Anvil · Test funds only · No backup</p>
               <Choice testid="welcome-create" primary disabled={!can} to="/setup/start/create" label="Create a new wallet" />
+              {props.phone && <Choice testid="welcome-phone" disabled={!can} to="/setup/start/phone" label="Pair Android Signer" />}
             </>
           )}
         </div>

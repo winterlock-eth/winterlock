@@ -1,5 +1,5 @@
 // Durable D6 reservations and stateless signature history are never erased on reset.
-import { FLAT_TREE_PREFIX, SECRET_STORES, type Sealed, openRecord, sealRecord } from './sealed'
+import { FLAT_TREE_PREFIX, PHONE_PROFILE, SECRET_STORES, type Sealed, openRecord, sealRecord } from './sealed'
 
 export type Hex = `0x${string}`
 
@@ -189,6 +189,33 @@ export function usesOf(db: IDBDatabase, chain: number, safe: string, root: strin
   const s = safe.toLowerCase()
   const r = root.toLowerCase()
   return all<UseRecord>(db, 'uses', IDBKeyRange.bound([chain, s, r, 0], [chain, s, r, Number.MAX_SAFE_INTEGER]))
+}
+
+/** Pairing commits the profile and optional D6 tree in one transaction. Later
+ * approvals can only advance the same profile that was read before verification.
+ * A concurrent vault wipe must never resurrect the previous payment key. */
+export async function commitPhoneProfile(db: IDBDatabase, value: unknown, previous?: Sealed,
+  tree: { key: string; value: unknown }[] = []) {
+  if (tree.some(r => !r.key.startsWith(FLAT_TREE_PREFIX) && !r.key.startsWith('flat-cache.v1:')))
+    throw new Error('Unexpected tree record.')
+  const record = await sealRecord(db, 'settings', { key: PHONE_PROFILE, value })
+  const records = await Promise.all(tree.map(r => sealRecord(db, 'settings', r)))
+  const t = db.transaction('settings', 'readwrite', STRICT)
+  const fin = done(t)
+  const store = t.objectStore('settings')
+  const vault = store.getKey('vault')
+  const read = store.get(PHONE_PROFILE)
+  read.onsuccess = () => {
+    const current = read.result?.sealed
+    if (t.durability !== 'strict' || !vault.result ||
+        (previous ? previous.iv !== current?.iv || previous.ct !== current?.ct : read.result !== undefined)) {
+      t.abort()
+      return
+    }
+    for (const r of records) store.add(r)
+    store.put(record)
+  }
+  await fin
 }
 
 /** The sealed D6 descriptor commits to the complete set of reservations. Advance

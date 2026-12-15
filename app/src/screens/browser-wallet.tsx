@@ -1,5 +1,8 @@
 // The ordinary create and wallet routes for a single local browser device.
 // Reading a wallet never deploys, grants rights or completes a pending write.
+import { lazy } from 'preact/compat'
+import { get } from '../lib/db'
+import { PHONE_PROFILE } from '../lib/sealed'
 import { useEffect, useState } from 'preact/hooks'
 import { useWallet } from '../wallet-context'
 import { flatManagerSession } from '../core/flat-manager-client'
@@ -20,7 +23,8 @@ import { ReceiveAddress } from './receive-address'
 import { Horizon, PosterFigure } from './wallet-balance'
 import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
 
-type View = 'welcome' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome }
+const PhoneWallet = lazy(() => import('./phone-wallet'))
+type View = 'phone' | 'welcome' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome }
 
 export default function BrowserWallet({ path }: { path: string }) {
   const { env } = useWallet()
@@ -32,6 +36,12 @@ export default function BrowserWallet({ path }: { path: string }) {
     let active = true
     setView(undefined)
     void act.run(async step => {
+      if (!import.meta.env.VITE_FLAT_RELAYER && mayHoldKeys() &&
+          (path === '/setup/start/phone' || await get(env.db, 'settings', PHONE_PROFILE))) {
+        await assertWalletProfile(env.db, 'phone')
+        if (active) setView('phone')
+        return
+      }
       await assertWalletProfile(env.db)
       const exists = await hasLocalWallet(env.db)
       if (!exists && (path !== '/setup/start/create' || !mayHoldKeys())) {
@@ -70,7 +80,8 @@ export default function BrowserWallet({ path }: { path: string }) {
       <ExtensionVersion />
     </Screen>
   )
-  if (view === 'welcome') return <Welcome />
+  if (view === 'phone') return <PhoneWallet />
+  if (view === 'welcome') return <Welcome phone={!import.meta.env.VITE_FLAT_RELAYER} />
   if (view && 'wallet' in view) {
     const { wallet, chain, pending, outcome } = view
     function reopen() {

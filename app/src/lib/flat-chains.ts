@@ -108,6 +108,7 @@ async function discover(urls: readonly string[], input: string): Promise<Wallet>
 async function load({ db, core }: Env, member: Core, action: Action, urls: readonly string[], input: string): Promise<Wallet> {
   assertUnlocked(db)
   if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+  if (await get(db, 'settings', 'flat-phone.v1')) throw new Error('Use a separate Android Signer profile.')
   if (await get(db, 'settings', 'flat-guardian.v1')) throw new Error('Keep the guardian in a separate vault.')
   const raw = await get<{ key: string; value?: Wallet; sealed?: Sealed }>(db, 'settings', SETTING)
   if (raw) {
