@@ -31,8 +31,9 @@ theorem member_run {s : Sevm} {b raw : Devm} {g : Nat}
     ∃ post, Runs 0 s b (.ok post) ∧ post.output = raw.output ∧
       post.state = raw.state ∧ post.error = none := by
   refine ⟨lifted rfl run.some, ?_⟩
-  exact forward (body := body) (ok := true) (raw := raw)
+  obtain ⟨post,exec,output,state,err,_⟩ := forward (body := body) (ok := true) (raw := raw)
     image target fork depth fresh bound gasWord gas paid run (fun _ => clean) size budget
+  exact ⟨post,exec,output,state,err⟩
 
 end Blanc.Lift.FlatSafeOwner
 

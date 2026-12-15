@@ -151,8 +151,14 @@ With local slot separation, [`edit_install_logs`](EditProof.lean) identifies tha
 
 [The clearing proof](EditClear.lean) recovers the 192 bytes from the same six calldata words used by the digest encoder. That exact result requires no hash assumption. The guard checks only the hash of the blank tuple. [`edit_delete_blank_logs`](EditWire.lean) uses `BlankUnique` to identify the payload with the model’s 192 zero bytes.
 
-[The helper check](EditLogFrame.lean) uses Blanc’s `LogSilentSet` for the lookup, permission, digest, verifier, enrollment, fact, group update and survivor calls, including the verifier’s static descendants. Proxy forwarding, transaction settlement, constructor events and other event paths remain separate. Connecting committed receipts to a complete journal also requires ordering and availability assumptions.
+[The helper check](EditLogFrame.lean) uses Blanc’s `LogSilentSet` for the lookup, permission, digest, verifier, enrollment, fact, group update and survivor calls, including the verifier’s static descendants.
+
+## Member logs
+
+[`member_edit`](EditProof.lean) starts from a clean execution of the pinned implementation in the delegated frame and the usual [proxy forwarding premises](../../proxy/README.md). It constructs a successful proxy execution from PC zero. The emitter is the member address. All pre-existing logs remain in order. A deletion appends exactly one `Written` with stamp zero. An installation or replacement appends exactly the `Installed`, `Written` pair described above. [`Logged`](EditResult.lean) binds the two events to the same group update and final row, using the prior issuer stamp even on self-rotation. These log identities need no slot separation or collision assumption.
+
+The [proxy](../../proxy/Forward.lean) also proves that an explicit child revert leaves the incoming log list intact. A successful member call may still be rolled back by an enclosing frame. For journal replay, select committed executions on the intended finalized chain, obtain a complete set of the relevant logs and retain block, transaction and log order. The proof does not establish finality or completeness of an RPC response. Interpreting a stamp as a unique opening additionally needs the collision assumptions of the journal model.
 
 ## Remaining proof obligations
 
-Establish the initial representation and replay relation at creation. Preserve them across configuration, retirement and reset. Cover the event paths outside the implementation’s public edit call. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.
+Establish the initial representation and replay relation at creation. Preserve them across configuration, retirement and reset. Cover the event paths for creation and the remaining mutations. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.
