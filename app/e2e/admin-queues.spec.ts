@@ -17,7 +17,7 @@
 import { type BrowserContext, type Page, expect, test } from './fixtures'
 import { type Address, type Hex, parseAbi, parseEther } from 'viem'
 import { execCalldata, fromService } from '../src/lib/safe'
-import { newWords, pairHere, settingOf, tid, useRelayer } from './admin'
+import { newWords, pairHere, settingOf, sendToken, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -75,6 +75,7 @@ test.describe('AdminOwner: the relayer’s queue, with Safe’s service away', (
   async function quote(p: Page, baseURL: string, safe: Address, amount: string) {
     await p.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}`)
     await tid(p, 'new-transfer').click()
+    await sendToken(p)
     await tid(p, 'to-input').fill(BOB)
     await tid(p, 'amount-input').fill(amount)
     await tid(p, 'review').click()

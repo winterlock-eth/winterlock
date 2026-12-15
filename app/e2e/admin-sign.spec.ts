@@ -12,7 +12,7 @@
 import { expect, test } from './fixtures'
 import { type Address, type Hex, parseEther } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import { havePhone, newAdminSeed, setUpBrowser, tid } from './admin'
+import { havePhone, newAdminSeed, setUpBrowser, sendToken, tid } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -82,6 +82,7 @@ test.describe('AdminOwner: transactions through the relayer', () => {
     // a transfer of 0.01 ETH, with the relayer's refund, which pays the setup back too
     const before = await chain.client().getBalance({ address: BOB })
     await tid(page, 'new-transfer').click()
+    await sendToken(page)
     await tid(page, 'to-input').fill(BOB)
     await tid(page, 'amount-input').fill('0.01')
     await tid(page, 'review').click()

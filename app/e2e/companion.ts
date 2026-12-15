@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getAddress, parseEther } from 'viem'
 import { type Page, expect } from './fixtures'
-import { PHONE, deviceRecord, havePhone, newAdminSeed, paste, phoneWithLog, stopUnlocking, tid, useRelayer } from './admin'
+import { PHONE, deviceRecord, havePhone, newAdminSeed, paste, phoneWithLog, stopUnlocking, sendToken, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -96,6 +96,7 @@ export async function companionJourney(page: Page, baseURL: string, pairingMode:
     const before = await chain.client().getBalance({ address: BOB })
     async function review() {
       await tid(page, 'new-transfer').click()
+      await sendToken(page)
       await tid(page, 'to-input').fill(BOB)
       await tid(page, 'amount-input').fill('0.01')
       await tid(page, 'review').click()
@@ -232,6 +233,7 @@ export async function companionJourney(page: Page, baseURL: string, pairingMode:
         await expect(tid(next, 'join-state')).toHaveAttribute('data-state', 'joined', { timeout: 90_000 })
         await tid(next, 'open-safe').click()
         await tid(next, 'new-transfer').click()
+        await sendToken(next)
         await tid(next, 'to-input').fill(BOB)
         await tid(next, 'amount-input').fill('0.002')
         await tid(next, 'review').click()

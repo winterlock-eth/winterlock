@@ -20,7 +20,7 @@ import { adminOwnerProxy } from '../src/lib/chain'
 import { MULTICALL3 } from '../src/lib/chains'
 import { SAFE_141, initializer, soloCreation } from '../src/lib/solo'
 import * as core from '../src/wasm/core.js'
-import { deviceRecord, haveWords, newWords, pairHere, tid, useRelayer } from './admin'
+import { deviceRecord, haveWords, newWords, pairHere, sendToken, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, shot, useLocalRpc } from './local'
 import { USDC, startGrantRelayer, usdcBalance } from './grant'
@@ -51,6 +51,7 @@ test.describe('AdminOwner: a Safe of one’s own', () => {
 
   async function send(p: Page, amount: string) {
     await tid(p, 'new-transfer').click()
+    await sendToken(p)
     await tid(p, 'to-input').fill(BOB)
     await tid(p, 'amount-input').fill(amount)
     await tid(p, 'review').click()
@@ -302,8 +303,8 @@ test.describe('AdminOwner: a Safe of one’s own where setups are free', () => {
       return route.fulfill({ json: { jsonrpc: '2.0', id: body.id, result: '0x' }, headers: { 'access-control-allow-origin': '*' } })
     })
     await tid(page, 'new-transfer').click()
-    // no ETH in it: the form starts on its USDC
-    await expect(tid(page, 'asset')).toHaveValue('usdc', { timeout: 30_000 })
+    // no ETH in it: Send's list offers its USDC
+    await sendToken(page, 'USDC')
     await expect.poll(() => missed, { timeout: 30_000 }).toBeGreaterThan(0)
     await expect(tid(page, 'amount-unit')).toHaveCount(0)
     await tid(page, 'to-input').fill(BOB)

@@ -14,7 +14,7 @@
 
 import { type Page, expect, test } from './fixtures'
 import { type Address, encodeFunctionData, erc20Abi, getAddress, parseEther } from 'viem'
-import { PASSWORD, deviceRecord, enterBackup, haveWords, newWords, pairHere, settingOf, stopUnlocking, tid, useRelayer } from './admin'
+import { PASSWORD, deviceRecord, enterBackup, haveWords, newWords, pairHere, settingOf, stopUnlocking, sendToken, tid, useRelayer } from './admin'
 import { soloSafe } from '../src/lib/solo'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, shot, useLocalRpc } from './local'
@@ -80,6 +80,7 @@ test.describe('AdminOwner: the admin key in this browser', () => {
     await tid(page, 'open-safe').click()
     await expect(tid(page, 'tree-state')).toHaveAttribute('data-left', '512', { timeout: 30_000 })
     await tid(page, 'new-transfer').click()
+    await sendToken(page)
     await tid(page, 'to-input').fill(BOB)
     await tid(page, 'amount-input').fill('0.01')
     await tid(page, 'review').click()

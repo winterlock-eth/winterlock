@@ -121,6 +121,12 @@ export const tid = (p: Page, id: string) => {
   return p.getByTestId(id)
 }
 
+/** On Send's list (screens/send.tsx), opens the form on the token whose row is titled `symbol`. */
+export const sendToken = (p: Page, symbol = 'ETH') =>
+  tid(p, 'send-token')
+    .filter({ has: p.locator('.list-row__title', { hasText: new RegExp(`^${symbol}$`) }) })
+    .click()
+
 /** Pastes `text` into a code reader's paste box. */
 export async function paste(p: Page, reader: string, text: string) {
   await tid(p, reader).locator('summary').click()

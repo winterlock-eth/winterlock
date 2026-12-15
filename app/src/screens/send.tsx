@@ -1,7 +1,10 @@
-// New transfer: the form, the recipient checks, the review and the signature. SentResult, where a
-// 1-of-1 Safe's transaction stands once handed to the relayer, is used by other screens too.
+// New transfer (design/components.css, 50): the list of what to send, the form on one token, the
+// recipient checks, the review and the signature. Home's Send opens the list (/send); a token's page
+// opens the form on its token (/send/token/{token}); a pending transaction's Replace opens the form
+// filled in from it (/send/{nonce}/{hash}), or the list at its nonce. SentResult, where a 1-of-1
+// Safe's transaction stands once handed to the relayer, is used by other screens too.
 
-import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useMemo, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
@@ -11,16 +14,17 @@ import { ctxFor, safeCallFails } from '../lib/chain'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import type { Hex } from '../lib/db'
-import { type Transfer, parseAddress, refusePaymentToOwner, tokenInfo } from '../lib/flows'
+import { type Env, type Transfer, parseAddress, refusePaymentToOwner, tokenInfo } from '../lib/flows'
 import { parseUnits, safeTx } from '../lib/safe'
-import { AddrBlocks, AddrPic, HASH_WORDS, ShortAddr, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, Term, go, posterFigureClass, summaryClass, useAction } from '../ui'
+import { AddrBlocks, AddrPic, HASH_WORDS, ShortAddr, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, Term, go, icon, summaryClass, useAction } from '../ui'
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, type TokenInfo, withoutEstimate } from '../lib/balance-changes'
-import { type Held, knownHoldings, noteTokens, sortedHoldings } from '../lib/held-tokens'
-import { FeeUsd, Holdings, PosterAmount, TxDetails } from './safe-shared'
+import { type Held, noteTokens, sortedHoldings } from '../lib/held-tokens'
+import { isIn } from '../lib/hidden-tokens'
+import { FeeUsd, PosterAmount, RowAmount, TokenMark, TokenRow, TxDetails, tokenPage } from './safe-shared'
 import { KeysNotice, NonceChoice } from './replace-cancel'
 import { type QuotedAt, proposeAt, quoteTransferAt, sendAt } from '../lib/replace'
-import { AddressBookOptions, HoldGate, RecipientAddress, RecipientNotes, TokenInstead } from './recipients'
+import { BookButton, HoldGate, RecipientAddress, RecipientBook, RecipientNotes, TokenInstead } from './recipients'
 import { type RecipientCheck, checkRecipient, needsHold, recordRecipient, refuseTokenToItself } from '../lib/recipients'
 import { TEXTS as CHAIN_TEXTS, chainErrorReason } from '../lib/chain-errors'
 import { type TokenAt, TokenRefused, refuseEthNotTaken } from '../lib/recipient-wallets'
@@ -28,19 +32,20 @@ import { ListWarning } from './warning-lists'
 import type { ReplacementOverride } from '../lib/reserve'
 import { LastKeyGate } from './last-key'
 import { type Hit, listHits } from '../lib/warning-lists'
-import { defaultAsset } from '../lib/wallet-view'
 import { listingHash, payees, queue, safeTxHash } from '../lib/flows'
 import { queuesFor, transaction } from '../lib/queues'
 import { decode, exactUnits, fromService } from '../lib/safe'
-
-/** The asset select's value for a token the Safe is known to hold: this, then its address. */
-const HELD = 'held:'
+import { rowUnits } from '../lib/amounts'
+import { type Quotes, coinOf, oneOf, quotesFor, usdOf, usdText } from '../lib/prices'
+import { tokenLogo } from '../lib/token-logos'
+import { STOPS, amountAt, amountFieldClass, shareOf, snapShare, tokensFor, usdFor } from '../lib/send-amount'
+import { type FeeCoin, quoteAll } from '../lib/send-max'
+import { FIRST_LOOKS, type LogoPlace, type SendLooks, type SliderLook, sendLooks } from '../lib/send-looks'
+import { knownLabel, readToken, routeToken } from './token'
 
 /** The sentences #70 and #76 added or changed here, in one place (wl-market reads them). `wallet`:
  * the member's own Safe, "your wallet". */
 const TEXTS = {
-  /** data-testid="send-holds", before the amounts (ETH, USDC, then data-testid="held-token") */
-  holds: (wallet: boolean) => (wallet ? 'Your wallet holds ' : 'The Safe holds '),
   /** data-testid="relayer-cost" with data-debt="setup" and "create": the part of the fee that pays
    * back a setup, in words; its amount is under Details (data-testid="tx-setup-gas") */
   setupIncluded: (wallet: boolean) => `including the first set-up of your Winterlock signer on ${wallet ? 'your wallet' : 'this Safe'}`,
@@ -51,23 +56,35 @@ const TEXTS = {
   notYet: (chain: string) => `Your wallet isn’t on ${chain} yet. First the relayer creates it and sets up your Winterlock signer on it, at its own cost. Then it quotes this transfer`,
   /** the title while the transfer goes at an open nonce, in place of what is pending there */
   replaceTitle: (nonce: number) => `Replace at nonce ${nonce}`,
+  /** the list's title, and the form's with the token it sends */
+  title: 'Send',
+  titleOf: (unit: string) => `Send ${unit}`,
   /** data-testid="send-prefilled": the form filled in from the transaction it replaces */
   prefilled: 'Filled in from the transaction it replaces: change what you need.',
   /** data-testid="review-competes": before signing a transfer at an open nonce */
   competes: (pending: number, nonce: number) =>
     `It competes with ${pending === 1 ? 'the transaction' : `the ${pending} transactions`} pending at nonce ${nonce}: whichever is executed first uses the nonce up, and the ${pending === 1 ? 'other' : 'others'} can’t execute any more.`,
+  reading: 'Reading…',
+  /** the list's last fold: a token by its contract */
+  otherToken: 'Another token',
+  tokenContract: 'Token contract',
+  next: 'Next',
+  /** the share slider and the $ switch (design/components.css, 50) */
+  slider: 'Share of the balance',
+  share: (s: number) => (s >= 100 ? 'Max, all of it' : `${s} %`),
+  stop: (s: number) => (s >= 100 ? 'Max' : `${s}%`),
+  inUsd: 'Amount in dollars',
+  balance: 'Balance: ',
+  /** data-testid="send-max-less": on the review, Max's amount less the relayer's fee (lib/send-max.ts) */
+  maxLess: 'Max, less the fee.',
 }
+
+/** The three looks' names where the play page shows them together (lib/send-looks.ts). */
+const LOOK_NAMES: Record<SliderLook, string> = { track: 'A · Track', bands: 'B · Bands', chars: 'C · Characters' }
 
 // Use the very same decimals to interpret the input and to show what will be signed (#137).
 // The review and the receipt never consult the form's changing token label.
 type SendReview = Transfer & { decimals: number; unit: string }
-
-type TokenHint = { chain: number; text: string; info: TokenInfo }
-
-// Ignore a previous selection immediately, even before the next effect runs.
-export function hintFor(label: TokenHint | null, chain: number, text: string) {
-  return label?.chain === chain && label.text === text ? label.info : null
-}
 
 function tokenUnit(symbol?: string) {
   const name = symbol?.trim()
@@ -83,33 +100,250 @@ export function reviewTransfer(to: Address, amount: string, token: Address | nul
   return { to, token, amount: parseUnits(amount, decimals), decimals, unit: tokenUnit(info?.symbol) }
 }
 
+/** "To" as typed, as an address: the one place the field's text becomes one, for the review and the
+ * picture under the field. Throws, in the screen's words, where the text isn't an address. */
+export function recipientOf(text: string): Address {
+  return parseAddress(text)
+}
+
+/** Send's routes (app.tsx), from what follows /safe/{chain}/{safe}/send: nothing, Send's list;
+ * {nonce}, the list at that open nonce; {nonce}/{SafeTx hash}, the form filled in from the transfer
+ * it replaces (#70); token/{token}, the form on a token from its page; pick/{token} and
+ * {nonce}/pick/{token}, the form on a token picked in the list. A token is its contract, or
+ * "native" for the chain's ETH. */
+export function sendRoute(rest: string[]): { nonce?: number; replaces?: Hex; token?: Address | null; from?: 'list' | 'token' } {
+  const nonce = /^\d+$/.test(rest[0] ?? '') ? Number(rest[0]) : undefined
+  const at = nonce === undefined ? rest : rest.slice(1)
+  const replaces = nonce !== undefined && /^0x[0-9a-fA-F]{64}$/.test(at[0] ?? '') ? (at[0] as Hex) : undefined
+  const token = !replaces && (at[0] === 'token' || at[0] === 'pick') && at[1] ? routeToken(at[1]) : undefined
+  return { nonce, replaces, token, from: token === undefined ? undefined : at[0] === 'token' ? 'token' : 'list' }
+}
+
+/** Send's list on `safe`, at `nonce` where one is chosen. */
+export const sendList = (chain: number, safe: Address, nonce?: number) => `/safe/${chain}/${safe}/send${nonce !== undefined ? `/${nonce}` : ''}`
+
+/** Send's form on `token` (null: the chain's ETH), picked in the list. */
+export const sendPick = (chain: number, safe: Address, token: Address | null, nonce?: number) => `${sendList(chain, safe, nonce)}/pick/${token ?? 'native'}`
+
+/** The transfer a replacement fills the form in from (#70). */
+interface Fill {
+  token: Address | null
+  to: Address
+  /** exact, not rounded for reading (#76) */
+  amount: string
+}
+
+/** The transfer of ETH or of a token pending at `hash`, where its fields hash to it; null for any
+ * other transaction. */
+async function readFill(env: Env, chain: number, safe: Address, hash: Hex): Promise<Fill | null> {
+  const got = (await transaction(await queuesFor(env.db, chain), hash, listingHash(env.core, chain, safe))).value
+  if (got.dataDropped) return null
+  const t = fromService(got)
+  if ((await safeTxHash(env.core, chain, safe, t)).toLowerCase() !== hash.toLowerCase()) return null
+  const d = decode(t, safe).decoded
+  if (d.kind === 'eth') return { token: null, to: d.to, amount: exactUnits(d.value, 18) }
+  if (d.kind !== 'erc20') return null
+  const i = await tokenInfo(await ctxFor(env.db, chain), d.token, { db: env.db })
+  return { token: d.token, to: d.to, amount: exactUnits(d.amount, i.decimals) }
+}
+
 /** A new transfer; at `nonce`, an open one, it replaces what is pending there, and `replaces`, the
- * SafeTx hash of a transfer there, fills the form in (#70). `token`: the asset a token's page
- * chose (screens/token.tsx), null for ETH: the form starts on it. */
-export function Send(props: { chain: number; safe: Address; nonce?: number; replaces?: Hex; token?: Address | null }) {
+ * SafeTx hash of a transfer there, fills the form in (#70). `token`: the asset chosen, null for
+ * ETH; none, Send's list first. `from`: where it was chosen, a token's page or the list, where the
+ * screen's back control leads. */
+export function Send(props: { chain: number; safe: Address; nonce?: number; replaces?: Hex; token?: Address | null; from?: 'list' | 'token' }) {
+  const app = useApp()
+  // the transfer it replaces: undefined while it is read, null where there is none to fill in from
+  const [fill, setFill] = useState<Fill | null | undefined>(props.replaces ? undefined : null)
+  useEffect(() => {
+    if (props.replaces) readFill(app.env, props.chain, props.safe, props.replaces).then(setFill, () => setFill(null))
+  }, [])
+  const home = `/safe/${props.chain}/${props.safe}`
+  if (fill === undefined)
+    return (
+      <Screen title={props.nonce !== undefined ? TEXTS.replaceTitle(props.nonce) : TEXTS.title} back={home} testid="send">
+        <p class="t-muted">{TEXTS.reading}</p>
+      </Screen>
+    )
+  const token = fill ? fill.token : props.token
+  if (token === undefined) return <SendList chain={props.chain} safe={props.safe} nonce={props.nonce} />
+  const back = fill ? home : props.from === 'token' ? tokenPage(props.chain, props.safe, token) : props.from === 'list' ? sendList(props.chain, props.safe, props.nonce) : home
+  return <SendForm chain={props.chain} safe={props.safe} nonce={props.nonce} token={token} fill={fill} back={back} />
+}
+
+/** A row of Send's list: the chain's ETH (`token` null) or a token, and what the Safe holds of it
+ * (null where it couldn't be read). */
+type ListRow = { token: Address | null; symbol: string; decimals: number; balance: bigint | null }
+
+/** Send's list (design/components.css, 50): what Home lists, each a row with its mark, symbol and
+ * amount, one link to the form on it: ETH, the relayer's USDC where the Safe holds some and it isn't
+ * hidden, then the other tokens it holds, none hidden and none that looks like spam
+ * (lib/held-tokens.ts, sortedHoldings). Then "Another token", the form on a token by its contract.
+ * At `nonce`: a replacement's, the form at that nonce. */
+function SendList(props: { chain: number; safe: Address; nonce?: number }) {
+  const app = useApp()
+  const [rows, setRows] = useState<ListRow[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [contract, setContract] = useState('')
+  const [contractError, setContractError] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    ;(async () => {
+      const ctx = await ctxFor(app.env.db, props.chain)
+      const o = await chainOffer(app.env.db, props.chain).catch(() => null)
+      const h = await sortedHoldings(app.env.db, ctx, props.safe, [], o?.usdc ?? null)
+      const usdc: ListRow[] = o?.usdc && h.usdc && !isIn(h.choice.hidden, o.usdc) ? [{ token: o.usdc, symbol: 'USDC', decimals: 6, balance: h.usdc }] : []
+      if (live) setRows([{ token: null, symbol: 'ETH', decimals: 18, balance: h.eth ?? null }, ...usdc, ...h.main.map((x: Held) => ({ token: x.token, symbol: x.symbol, decimals: x.decimals, balance: x.balance }))])
+    })().catch((e) => {
+      if (!live) return
+      setError(short(e))
+      setRows([{ token: null, symbol: 'ETH', decimals: 18, balance: null }])
+    })
+    return () => {
+      live = false
+    }
+  }, [])
+
+  /** The form on the token whose contract is typed under "Another token". */
+  function other(e: Event) {
+    e.preventDefault()
+    try {
+      go(sendPick(props.chain, props.safe, parseAddress(contract), props.nonce))
+    } catch (err) {
+      setContractError(short(err))
+    }
+  }
+
+  return (
+    <Screen title={props.nonce !== undefined ? TEXTS.replaceTitle(props.nonce) : TEXTS.title} back={`/safe/${props.chain}/${props.safe}`} testid="send-list">
+      {rows === null ? (
+        <p class="t-muted">{TEXTS.reading}</p>
+      ) : (
+        <ul class="list token-list" aria-label="Tokens" data-testid="send-tokens">
+          {rows.map((r) => (
+            <TokenRow key={r.token ?? 'native'} symbol={r.symbol} logo={tokenLogo(props.chain, r.token)} href={`#${sendPick(props.chain, props.safe, r.token, props.nonce)}`} testid="send-token" token={r.token ?? undefined}>
+              {r.balance !== null && <RowAmount value={r.balance} decimals={r.decimals} unit={r.symbol} />}
+            </TokenRow>
+          ))}
+        </ul>
+      )}
+      <ErrorLine error={error} />
+      <details class="disclosure disclosure--link" data-testid="send-other">
+        <summary class="disclosure__summary">
+          <span class="disclosure__link">{TEXTS.otherToken}</span>
+        </summary>
+        <form class="disclosure__body stack stack--sm" onSubmit={other}>
+          <label class="field">
+            <span class="field__label">{TEXTS.tokenContract}</span>
+            <input
+              class="input input--mono"
+              data-testid="token-input"
+              autocomplete="off"
+              spellcheck={false}
+              value={contract}
+              onInput={(e) => {
+                setContract((e.target as HTMLInputElement).value)
+                setContractError(null)
+              }}
+              placeholder="0x…"
+            />
+          </label>
+          <ErrorLine error={contractError} />
+          <button type="submit" class="btn btn--secondary" data-testid="token-next">
+            {TEXTS.next}
+          </button>
+        </form>
+      </details>
+    </Screen>
+  )
+}
+
+/** The share slider (design/components.css, 50) in `look`: 0 to 100 % of the balance, its stops 25,
+ * 50 and 75 % and Max (lib/send-amount.ts, STOPS: a drag within SNAP of one takes it), drawn under a
+ * native range input, unseen, that takes the pointer and the keys. */
+export function ShareSlider(props: { look: SliderLook; share: number; onShare: (s: number) => void; disabled?: boolean; describedBy?: string }) {
+  const s = Math.min(100, Math.max(0, props.share))
+  // whole, rounded down: an amount just under all of it isn't Max
+  const whole = Math.floor(s)
+  const on = (from: number) => (s >= from - 1e-9 ? '' : undefined)
+  return (
+    <div class={`share-slider share-slider--${props.look}`} style={`--share: ${s}%`} data-testid="share-slider" data-look={props.look} data-share={whole}>
+      <input
+        class="share-slider__input"
+        type="range"
+        min={0}
+        max={100}
+        step={1}
+        value={whole}
+        disabled={props.disabled}
+        aria-label={TEXTS.slider}
+        aria-valuetext={TEXTS.share(whole)}
+        aria-describedby={props.describedBy}
+        onInput={(e) => props.onShare(snapShare(Number((e.target as HTMLInputElement).value)))}
+      />
+      <span class="share-slider__track" aria-hidden="true">
+        {props.look === 'track' && (
+          <>
+            <span class="share-slider__fill" />
+            {STOPS.slice(0, -1).map((x) => (
+              <span key={x} class="share-slider__tick" style={`--at: ${x}%`} data-on={on(x)} />
+            ))}
+            <span class="share-slider__thumb" />
+          </>
+        )}
+        {props.look === 'bands' &&
+          [...Array(8).keys()].map((i) => <span key={i} class="share-slider__band" data-on={on((i + 1) * 12.5)} />)}
+        {props.look === 'chars' &&
+          [...Array(20).keys()].map((i) => (
+            <span key={i} class="share-slider__char" data-on={on((i + 1) * 5)}>
+              {on((i + 1) * 5) === undefined ? '·' : '#'}
+            </span>
+          ))}
+      </span>
+      <span class="share-slider__stops" aria-hidden="true">
+        {STOPS.map((x) => (
+          <span key={x} class="share-slider__stop" style={`--at: ${x}%`} data-on={whole === x ? '' : undefined}>
+            {TEXTS.stop(x)}
+          </span>
+        ))}
+      </span>
+    </div>
+  )
+}
+
+/** Send's form on one token (`token`, null for ETH), and its review: the amount (in dollars too,
+ * where the token has a price), the share slider and the balance under it, "To" with the address
+ * book beside it, then Review in the foot. `fill`: the transfer it replaces, filled in (#70);
+ * `back`: where the screen's back control leads. */
+function SendForm(props: { chain: number; safe: Address; nonce?: number; token: Address | null; fill: Fill | null; back: string }) {
   const app = useApp()
   const admin = app.adminDevice!
   // a quote at a nonce the member chose (lib/replace.ts) carries this browser's keys left there
   const [quoted, setQuoted] = useState<(Quoted & Partial<QuotedAt>) | null>(null)
   const [chosen, setChosen] = useState<number | null>(props.nonce ?? null)
-  const [asset, setAsset] = useState<'eth' | 'usdc' | 'token'>(props.token ? 'token' : 'eth')
-  // the member's own choice of asset, which the default (lib/wallet-view.ts) doesn't overwrite; a
-  // token's page chose one already
-  const chosenAsset = useRef(props.token !== undefined)
-  const [token, setToken] = useState<string>(props.token ?? '')
+  // the token the form sends; "Send that token instead" switches it
+  const [token, setToken] = useState<Address | null>(props.token)
   const [offer, setOffer] = useState<ChainOffer | null>(null)
-  const [usdcBalance, setUsdcBalance] = useState<bigint | null>(null)
-  // the other tokens the Safe is known to hold (lib/held-tokens.ts)
-  const [held, setHeld] = useState<Held[]>([])
+  // its symbol and decimals: at once for ETH and a token the chain prices, else as read
+  const [label, setLabel] = useState<{ symbol: string; decimals: number } | null>(() => knownLabel(props.chain, props.token))
+  // what the Safe holds of it, null while it is read
+  const [balance, setBalance] = useState<bigint | null>(null)
+  const [quotes, setQuotes] = useState<Quotes | null>(null)
+  const [looks, setLooks] = useState<SendLooks>(FIRST_LOOKS)
   // where the estimate of its balance changes stands: the button says when there is none
   const [estimated, setEstimated] = useState<EstimateState>('running')
-  // the token to send: the relayer's USDC on this chain, or one the member names
-  const tokenText = asset === 'usdc' ? (offer?.usdc ?? '') : asset === 'token' ? token : ''
-  const [label, setLabel] = useState<TokenHint | null>(null)
-  const info = hintFor(label, props.chain, tokenText)
-  const [to, setTo] = useState('')
-  const [amount, setAmount] = useState('')
+  const [to, setTo] = useState(props.fill?.to ?? '')
+  // the amount in the token's units, as typed or as the slider set it
+  const [amount, setAmount] = useState(props.fill?.amount ?? '')
+  // the amount in dollars, while the field shows dollars (`inUsd`)
+  const [usd, setUsd] = useState('')
+  const [inUsd, setInUsd] = useState(false)
+  // Max on the slider, unchanged since: the review sends all of it (lib/send-max.ts)
+  const [max, setMax] = useState(false)
+  const [book, setBook] = useState(false)
   const [review, setReview] = useState<SendReview | null>(null)
+  // the review's amount is Max's less the relayer's fee
+  const [less, setLess] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   // what the recipient checks found (lib/recipients.ts)
   const [checks, setChecks] = useState<RecipientCheck | null>(null)
@@ -119,23 +353,21 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
   const [fails, setFails] = useState<string | null>(null)
   // ETH refused by a token's contract: the token, for the button that sends it instead
   const [instead, setInstead] = useState<TokenAt | null>(null)
+  // the nonce of each pending transaction an owner signed that pays the same recipient (#70)
+  const [pendingTo, setPendingTo] = useState<number[]>([])
   // why the call fails, as the screen says it: never the node's words (lib/chain-errors.ts)
   const failsWhy = useMemo(() => (fails ? chainErrorReason(fails) : null), [fails])
-  const [balance, setBalance] = useState<bigint | null>(null)
   const [done, setDone] = useState<{ text: string; hash: string } | null>(null)
   // the Safe as this browser sees it, whether this screen created it, and a 1-of-1 Safe's
   // transaction sent through the relayer
   const [av, setAv] = useState<AdminSafeView | null>(null)
   const [created, setCreated] = useState(false)
   const [sent, setSent] = useState<Sent | null>(null)
-  // the form filled in from the transaction it replaces (#70)
-  const [prefilled, setPrefilled] = useState(false)
-  // the nonce of each pending transaction an owner signed that pays the same recipient (#70)
-  const [pendingTo, setPendingTo] = useState<number[]>([])
   const act = useAction()
-  // the amount field and what the Safe holds under it, which describes it
   const amountId = useId()
-  const holdsId = useId()
+  const balanceId = useId()
+  const toId = useId()
+  const bookId = useId()
   const solo = av?.state.threshold === 1
   const wallet = isSoloSafe(props.safe, getAddress(admin.owner))
   /** the transfer goes to the member's own Winterlock Wallet: its picture takes the badge, as its
@@ -143,103 +375,94 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
   const toWallet = !!review && isSoloSafe(review.to, getAddress(admin.owner))
 
   useEffect(() => {
-    ;(async () => {
-      let eth: bigint | null = null
-      let usdc: bigint | null = null
-      try {
-        const ctx = await ctxFor(app.env.db, props.chain)
-        // the relayer's terms: none where they can't be read, as on Home
-        const o = await chainOffer(app.env.db, props.chain).catch(() => null)
-        setOffer(o)
-        // the relayer's USDC, chosen on its page, is the form's own USDC
-        if (props.token && o?.usdc && props.token.toLowerCase() === o.usdc.toLowerCase()) setAsset('usdc')
-        // the ETH, the relayer's USDC and Home's list of tokens, as Home reads them
-        // (lib/held-tokens.ts, sortedHoldings): the ETH, the USDC and the tokens the app knows in
-        // one call, each other token in a call of its own
-        const h = await sortedHoldings(app.env.db, ctx, props.safe, [], o?.usdc ?? null)
-        eth = h.eth ?? null
-        usdc = h.usdc ?? null
-        setBalance(eth)
-        setUsdcBalance(usdc)
-        setHeld(h.main)
-      } catch {
-        /* not shown */
-      }
-      // the form starts on an asset the Safe holds, unless the member chose one meanwhile
-      if (!chosenAsset.current) setAsset(defaultAsset(eth, usdc))
-    })()
+    // the relayer's terms: none where they can't be read, as on Home
+    chainOffer(app.env.db, props.chain).then(setOffer, () => setOffer(null))
+    sendLooks(app.env.db).then(setLooks, () => {})
+    // the prices Home read, kept for minutes: none on a test network
+    quotesFor(app.env.db, props.chain).then(setQuotes, () => setQuotes(null))
   }, [])
 
-  // a replacement: the form starts from the transfer it replaces, if that is one of ETH or of a
-  // token and its fields hash to its hash; what the member typed or chose meanwhile stays
+  // what the Safe holds of the token, and its label where the app doesn't know it, in one read
+  // (screens/token.tsx, readToken), again where the token changes
   useEffect(() => {
-    if (!props.replaces) return
-    const hash = props.replaces
-    ;(async () => {
-      try {
-        const got = (await transaction(await queuesFor(app.env.db, props.chain), hash, listingHash(app.env.core, props.chain, props.safe))).value
-        if (got.dataDropped) return
-        const t = fromService(got)
-        if ((await safeTxHash(app.env.core, props.chain, props.safe, t)).toLowerCase() !== hash.toLowerCase()) return
-        const d = decode(t, props.safe).decoded
-        // the exact amount, not one rounded for reading (#76)
-        let fill: { asset: 'eth' | 'usdc' | 'token'; token?: Address; to: Address; amount: string }
-        if (d.kind === 'eth') fill = { asset: 'eth', to: d.to, amount: exactUnits(d.value, 18) }
-        else if (d.kind === 'erc20') {
-          const i = await tokenInfo(await ctxFor(app.env.db, props.chain), d.token, { db: app.env.db })
-          const o = await chainOffer(app.env.db, props.chain).catch(() => null)
-          fill = { asset: o?.usdc && o.usdc.toLowerCase() === d.token.toLowerCase() ? 'usdc' : 'token', token: d.token, to: d.to, amount: exactUnits(d.amount, i.decimals) }
-        } else return
-        if (!chosenAsset.current) {
-          chosenAsset.current = true
-          setAsset(fill.asset)
-          if (fill.asset === 'token') setToken(fill.token!)
-        }
-        setTo((x) => x || fill.to)
-        setAmount((x) => x || fill.amount)
-        setPrefilled(true)
-      } catch {
-        /* the form stays as it is */
-      }
-    })()
-  }, [])
-
-  useEffect(() => {
-    setLabel(null)
-    if (!tokenText) return
-    let t: Address
-    try {
-      t = parseAddress(tokenText)
-    } catch {
-      return
-    }
     let live = true
-    const chain = props.chain
+    const known = knownLabel(props.chain, token)
+    setBalance(null)
+    setLabel(known)
     ;(async () => {
-      try {
-        // its symbol and decimals as Home keeps them: none read once kept (lib/held-tokens.ts)
-        const info = await tokenInfo(await ctxFor(app.env.db, chain), t, { db: app.env.db })
-        if (live) setLabel({ chain, text: tokenText, info })
-      } catch {
-        // Review retries the read.
-      }
-    })()
+      const got = await readToken(app.env.db, await ctxFor(app.env.db, props.chain), props.safe, token, known)
+      if (!live) return
+      setBalance(got.balance)
+      if (got.label.decimals !== undefined) setLabel({ symbol: got.label.symbol ?? 'tokens', decimals: got.label.decimals })
+    })().catch(() => {
+      // no balance line; Review reads the label again
+    })
     return () => {
       live = false
     }
-  }, [props.chain, tokenText])
-
-  // the known token the form is on, if the token field holds one (the select shows it by name)
-  const heldPick = asset === 'token' ? held.find((h) => h.token.toLowerCase() === token.trim().toLowerCase()) : undefined
+  }, [token])
 
   // the recipient in full, once the field holds an address: the field itself cuts it off
   const toAddress = (() => {
     try {
-      return parseAddress(to)
+      return recipientOf(to)
     } catch {
       return null
     }
   })()
+
+  // the amount's unit, beside the figure: ETH, or the token's symbol once it is read
+  const unit = token === null ? 'ETH' : label ? tokenUnit(label.symbol) : ''
+  const decimals = label?.decimals
+  // the price of one, where the chain prices the token: the field switches to dollars
+  const price = quotes && coinOf(props.chain, token) ? usdOf(props.chain, oneOf(token), quotes) : null
+  const dollars = inUsd && price !== null
+  const share = max ? 100 : balance !== null && decimals !== undefined ? shareOf(amount, balance, decimals) : 0
+  // the amount in the other unit, small under the field
+  const other = (() => {
+    if (price === null || decimals === undefined || !amount) return null
+    if (dollars) return `${amount} ${unit}`
+    const v = usdFor(amount, decimals, price)
+    return v === null ? null : `≈ $${usdText(Number(v))}`
+  })()
+  const held = balance !== null && decimals !== undefined && label ? (dollars ? `$${usdText(usdOf(props.chain, { token, symbol: label.symbol, decimals, balance }, quotes!) ?? 0)}` : `${rowUnits(balance, decimals)} ${unit}`) : null
+  const figure = dollars ? usd : amount
+  const mark = <TokenMark symbol={unit || '?'} logo={tokenLogo(props.chain, token)} />
+  const logo: LogoPlace = looks.logo
+
+  /** The amount typed in the field: in the token's units, or in dollars. */
+  function typed(text: string) {
+    setMax(false)
+    if (!dollars) return setAmount(text)
+    setUsd(text)
+    setAmount(decimals !== undefined ? tokensFor(text, price!, decimals) : '')
+  }
+
+  /** A share of the balance from the slider: 100 is Max, all of it. */
+  function slide(s: number) {
+    if (balance === null || decimals === undefined) return
+    const a = amountAt(balance, s, decimals)
+    setAmount(a)
+    setMax(s >= 100 && balance > 0n)
+    if (price !== null) setUsd(a ? (usdFor(a, decimals, price) ?? '') : '')
+  }
+
+  /** The field in dollars, or back in the token's units. */
+  function switchUnits() {
+    if (!dollars && price !== null && decimals !== undefined) setUsd(amount ? (usdFor(amount, decimals, price) ?? '') : '')
+    setInUsd(!dollars)
+  }
+
+  /** The relayer's quote for `r`, at the nonce chosen, in `currency` where one is asked. */
+  const ask = (r: SendReview, currency?: FeeCoin) => (chosen === null ? quoteTransfer(app.env, props.chain, props.safe, r, currency) : quoteTransferAt(app.env, admin, props.chain, props.safe, r, chosen, currency)) as Promise<Quoted & Partial<QuotedAt>>
+
+  /** The quote for `r`; with Max, all of the balance, the relayer's fee out of it where the coin
+   * sent pays it (lib/send-max.ts). */
+  function quoteReview(r: SendReview) {
+    if (!max || balance === null || r.amount !== balance) return ask(r).then((quoted) => ({ transfer: r, quoted, less: false }))
+    const coin: FeeCoin | null = !r.token ? 'ETH' : offer?.usdc && r.token.toLowerCase() === offer.usdc.toLowerCase() ? 'USDC' : null
+    return quoteAll(r, balance, coin, ask)
+  }
 
   async function next(e: Event) {
     e.preventDefault()
@@ -247,12 +470,12 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
     setReviewing(true)
     act.setError(null)
     setInstead(null)
+    setLess(false)
     try {
-      const recipient = parseAddress(to)
-      const contract = asset === 'eth' ? null : parseAddress(tokenText)
+      const recipient = recipientOf(to)
       const ctx = await ctxFor(app.env.db, props.chain)
-      const details = contract && !info ? await tokenInfo(ctx, contract, { db: app.env.db }).catch(() => null) : info
-      const r = reviewTransfer(recipient, amount, contract, details)
+      const details = token && !label ? await tokenInfo(ctx, token, { db: app.env.db }).catch(() => null) : label
+      let r = reviewTransfer(recipient, amount, token, details)
       refuseTokenToItself(r.to, r.token)
       const checking = checkRecipient(app.env, ctx, { chain: props.chain, safe: props.safe, owner: getAddress(admin.owner), to: r.to, token: r.token, tokens: offer?.usdc ? [offer.usdc] : [] })
       checking.catch(() => {})
@@ -276,13 +499,19 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
             () => [] as number[],
           )
       setPendingTo(signedTo.sort((a, b) => a - b))
-      setQuoted(!v.toCreate ? await (chosen === null ? quoteTransfer(app.env, props.chain, props.safe, r) : quoteTransferAt(app.env, admin, props.chain, props.safe, r, chosen)) : null)
-      const got = await checking.then(
+      if (v.toCreate) setQuoted(null)
+      else {
+        const got = await quoteReview(r)
+        r = got.transfer
+        setQuoted(got.quoted)
+        setLess(got.less)
+      }
+      const checked = await checking.then(
         (c) => ({ c, away: null }),
         (e: unknown) => ({ c: null, away: short(e) }),
       )
-      setChecks(got.c)
-      setChecksAway(got.away)
+      setChecks(checked.c)
+      setChecksAway(checked.away)
       setListed(await listHits(app.env.db, { addresses: [r.to, ...(r.token ? [r.token] : [])] }))
       setReview(r)
     } catch (err) {
@@ -293,20 +522,14 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
     }
   }
 
-  /** The form on the token whose contract refused the ETH: the relayer's USDC, or the token by its
-   * address, kept as one this wallet dealt with (lib/held-tokens.ts) and its balance read again
-   * for the form's line (#98); the amount stays, and "To" is emptied for the recipient's address. */
+  /** The form on the token whose contract refused the ETH, kept as one this wallet dealt with
+   * (lib/held-tokens.ts) unless it is the relayer's USDC, its balance read for the form's line
+   * (#98); the amount stays, and "To" is emptied for the recipient's address. */
   function sendInstead(t: TokenAt) {
-    chosenAsset.current = true
-    if (offer?.usdc && t.address.toLowerCase() === offer.usdc.toLowerCase()) setAsset('usdc')
-    else {
-      setAsset('token')
-      setToken(t.address)
-      noteTokens(app.env.db, props.chain, props.safe, [t.address])
-        .then(() => ctxFor(app.env.db, props.chain))
-        .then((ctx) => knownHoldings(app.env.db, ctx, props.safe, [], offer?.usdc ?? null))
-        .then(setHeld, () => {})
-    }
+    if (!(offer?.usdc && t.address.toLowerCase() === offer.usdc.toLowerCase())) noteTokens(app.env.db, props.chain, props.safe, [t.address]).catch(() => {})
+    setToken(getAddress(t.address))
+    setMax(false)
+    setInUsd(false)
     setTo('')
     setInstead(null)
     act.setError(null)
@@ -317,12 +540,14 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
     const q = await act.run(async (step, signal) => {
       await createSolo(app.env, admin, props.chain, props.safe, step, signal)
       step('Asking the relayer for its quote')
-      return quoteTransfer(app.env, props.chain, props.safe, review!)
+      return quoteReview(review!)
     })
     if (q) {
       setCreated(true)
       setAv(await adminSafeView(app.env, admin, props.chain, props.safe))
-      setQuoted(q)
+      setReview(q.transfer)
+      setQuoted(q.quoted)
+      setLess(q.less)
     }
   }
 
@@ -347,21 +572,35 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
     if (r) setDone({ text: `Proposed at nonce ${r.nonce} and signed with your ${r.slot === 0 ? 'first' : 'second'} one-time key for it. ${r.note ?? 'The other signers confirm it in Safe’s app or this app.'}${r.refund ? ` ${r.refund}` : ''}`, hash: r.hash })
   }
 
-  // the amount's unit, beside the figure: ETH, or the token's symbol once it is read
-  const unit = asset === 'eth' ? 'ETH' : info ? tokenUnit(info.symbol) : ''
   // signed and handed in, or proposed: what happened leads the screen
   const result = !!sent || !!done
   return (
-    <Screen title={chosen !== null ? TEXTS.replaceTitle(chosen) : 'New transfer'} back={`/safe/${props.chain}/${props.safe}`} testid="send">
+    <Screen title={chosen !== null ? TEXTS.replaceTitle(chosen) : unit ? TEXTS.titleOf(unit) : TEXTS.title} back={props.back} testid="send" data={{ token: token ?? 'native', logo, sliders: looks.sliders.join(' ') }}>
       {!review ? (
         <form class="panel" onSubmit={next}>
-          {/* the amount first, in the amount field at the poster figure's size (posterFigureClass),
-              its unit beside it, what the Safe holds under it */}
-          <div class="field">
+          {/* the amount first, in the amount field at the poster figure's size, a step smaller
+              twice as it grows (lib/send-amount.ts, amountFieldClass), its unit beside it; under
+              it the other unit, the share slider and the balance, with the switch to dollars */}
+          <div class="field send-amount">
+            {logo === 'head' && (
+              <span class="send-amount__head" data-testid="send-logo" data-place="head">
+                {mark}
+              </span>
+            )}
             <label class="field__label" for={amountId}>
-              Amount{unit && <span class="sr-only"> in {unit}</span>}
+              Amount{unit && <span class="sr-only"> in {dollars ? 'dollars' : unit}</span>}
             </label>
-            <div class={`amount-field ${posterFigureClass(amount)}`}>
+            <div class={`amount-field ${amountFieldClass(figure, dollars ? '$' : unit)}`} data-testid="amount-field">
+              {logo === 'field' && (
+                <span class="amount-field__logo" data-testid="send-logo" data-place="field">
+                  {mark}
+                </span>
+              )}
+              {dollars && (
+                <span class="poster__sign" aria-hidden="true" data-testid="amount-sign">
+                  $
+                </span>
+              )}
               <input
                 id={amountId}
                 class="amount-field__input"
@@ -369,72 +608,74 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
                 disabled={reviewing}
                 inputMode="decimal"
                 autocomplete="off"
-                aria-describedby={balance !== null ? holdsId : undefined}
-                value={amount}
-                onInput={(e) => setAmount((e.target as HTMLInputElement).value)}
-                placeholder="0.01"
+                aria-describedby={held ? balanceId : undefined}
+                value={figure}
+                onInput={(e) => typed((e.target as HTMLInputElement).value)}
+                placeholder={dollars ? '0.00' : '0.01'}
               />
-              {unit && (
+              {!dollars && unit && (
                 <span class="poster__unit" aria-hidden="true" data-testid="amount-unit">
                   {unit}
                 </span>
               )}
             </div>
-            {balance !== null && (
-              <p class="field__hint" id={holdsId} data-testid="send-holds">
-                {TEXTS.holds(wallet)}
-                <Holdings eth={balance} usdc={usdcBalance} held={held} />.
+            {other && (
+              <p class="field__hint" data-testid="amount-other">
+                {other}
               </p>
             )}
-          </div>
-          <label>
-            What
-            <select class="input"
-              data-testid="asset"
-              disabled={reviewing}
-              value={heldPick ? `${HELD}${heldPick.token}` : asset}
-              onChange={(e) => {
-                chosenAsset.current = true
-                const v = (e.target as HTMLSelectElement).value
-                // a token the Safe is known to hold: the token field holds its address
-                if (v.startsWith(HELD)) {
-                  setAsset('token')
-                  setToken(v.slice(HELD.length))
-                  return
-                }
-                if (v === 'token') setToken('')
-                setAsset(v as 'eth' | 'usdc' | 'token')
-              }}
-            >
-              <option value="eth">ETH</option>
-              {offer?.usdc && <option value="usdc">USDC</option>}
-              {held.map((h) => (
-                <option key={h.token} value={`${HELD}${h.token}`} data-testid="asset-held">
-                  {h.symbol}
-                </option>
-              ))}
-              <option value="token">An ERC-20 token</option>
-            </select>
-          </label>
-          {asset === 'token' && (
-            <label>
-              Token contract
-              <input class="input" data-testid="token-input" disabled={reviewing} autocomplete="off" spellcheck={false} value={token} onInput={(e) => setToken((e.target as HTMLInputElement).value)} placeholder="0x…" />
-              {info && (
-                <span class="t-muted t-small">
-                  {unit}, {info.decimals} decimals
-                </span>
+            <div class="send-share">
+              <div class="send-share__sliders">
+                {looks.sliders.map((l) => (
+                  <div key={l}>
+                    {looks.sliders.length > 1 && <p class="send-share__name">{LOOK_NAMES[l]}</p>}
+                    <ShareSlider look={l} share={share} onShare={slide} disabled={reviewing || balance === null} describedBy={held ? balanceId : undefined} />
+                  </div>
+                ))}
+              </div>
+              {price !== null && (
+                <button type="button" class="menu-button unit-switch" aria-pressed={dollars} aria-label={TEXTS.inUsd} title={TEXTS.inUsd} data-testid="unit-switch" disabled={reviewing} onClick={switchUnits}>
+                  <svg class="menu-button__icon" aria-hidden="true" focusable="false">
+                    <use href={icon('amount-units')} />
+                  </svg>
+                </button>
               )}
+              {held && (
+                <p class="send-share__balance" id={balanceId} data-testid="send-balance" data-value={balance!.toString()}>
+                  {logo === 'balance' && (
+                    <span class="send-share__logo" data-testid="send-logo" data-place="balance">
+                      {mark}
+                    </span>
+                  )}
+                  {TEXTS.balance}
+                  {held}
+                </p>
+              )}
+            </div>
+          </div>
+          <div class="field">
+            <label class="field__label" for={toId}>
+              To
             </label>
-          )}
-          <label>
-            To
-            <input class="input" data-testid="to-input" disabled={reviewing} list="address-book" autocomplete="off" spellcheck={false} value={to} onInput={(e) => setTo((e.target as HTMLInputElement).value)} placeholder="0x…" />
-          </label>
+            <div class="to-field">
+              <input id={toId} class="input" data-testid="to-input" disabled={reviewing} autocomplete="off" spellcheck={false} value={to} onInput={(e) => setTo((e.target as HTMLInputElement).value)} placeholder="0x…" />
+              <BookButton open={book} controls={bookId} disabled={reviewing} onToggle={() => setBook(!book)} />
+            </div>
+            {book && (
+              <RecipientBook
+                id={bookId}
+                chain={props.chain}
+                from={props.safe}
+                onPick={(a) => {
+                  setTo(a)
+                  setBook(false)
+                }}
+              />
+            )}
+          </div>
           {toAddress && <RecipientAddress address={toAddress} testid="to-address" hash={isSoloSafe(toAddress, getAddress(admin.owner))} />}
-          <AddressBookOptions id="address-book" />
           <NonceChoice chain={props.chain} safe={props.safe} value={chosen} onChange={setChosen} />
-          {prefilled && (
+          {props.fill && (
             <p class="t-small t-muted" data-testid="send-prefilled">
               {TEXTS.prefilled}
             </p>
@@ -480,6 +721,11 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
               <AddrBlocks value={review.to} />
               {toWallet && <span class="sr-only">{HASH_WORDS}</span>}
             </div>
+            {less && (
+              <p class="t-small" data-testid="send-max-less">
+                {TEXTS.maxLess}
+              </p>
+            )}
             {review.token && (
               <p class="t-small">Token contract <ShortAddr value={review.token} /></p>
             )}
@@ -572,6 +818,7 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
     </Screen>
   )
 }
+
 
 /** A 1-of-1 Safe's transaction, signed here and handed to the relayer: where it stands. `wallet`:
  * the member's own Safe, which the way back calls "your wallet". */

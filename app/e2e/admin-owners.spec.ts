@@ -14,7 +14,7 @@
 
 import { type Browser, type Page, expect, test } from './fixtures'
 import { type Address, type Hex, getAddress, parseAbi, parseEther } from 'viem'
-import { newWords, pairHere, tid, useRelayer } from './admin'
+import { newWords, pairHere, sendToken, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, shot, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -135,6 +135,7 @@ test.describe('AdminOwner: a Safe’s signers and threshold', () => {
     await a.p.getByRole('link', { name: 'Back', exact: true }).click()
     await expect(details).toBeHidden()
     await tid(a.p, 'new-transfer').click()
+    await sendToken(a.p)
     await tid(a.p, 'to-input').fill(BOB)
     await tid(a.p, 'amount-input').fill('0.01')
     await tid(a.p, 'review').click()

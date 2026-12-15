@@ -168,12 +168,13 @@ export interface QuotedAt extends Quoted {
   pending: number
 }
 
-/** A transfer at `nonce`, an open nonce or the next free one, with the relayer's refund. */
-export async function quoteTransferAt(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, t: Transfer, nonce: number): Promise<QuotedAt> {
+/** A transfer at `nonce`, an open nonce or the next free one, with the relayer's refund, in
+ * `currency` where one is asked (else the relayer chooses). */
+export async function quoteTransferAt(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, t: Transfer, nonce: number, currency?: 'USDC' | 'ETH'): Promise<QuotedAt> {
   const c = await nonceChoices(env, dev, chainId, safe)
   const why = refusal(c, nonce, 'replace')
   if (why) throw new Refused(why)
-  const q = await adminQuote(env, chainId, safe, transferCall(t), nonce)
+  const q = await adminQuote(env, chainId, safe, transferCall(t), nonce, currency)
   const o = c.options.find((x) => x.nonce === nonce)!
   return { ...q, left: o.left!, pending: o.pending, backup: o.backup }
 }

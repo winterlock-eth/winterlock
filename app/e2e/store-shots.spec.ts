@@ -12,7 +12,7 @@ import { mkdirSync } from 'node:fs'
 import { join as joinPath } from 'node:path'
 import { type Page, expect, test } from './fixtures'
 import { type Address, getAddress, parseEther } from 'viem'
-import { newWords, pairHere, settingOf, tid, useRelayer } from './admin'
+import { newWords, pairHere, settingOf, sendToken, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -73,6 +73,7 @@ test.describe('pictures for the store', () => {
 
     // a transfer: the relayer creates the Safe, then quotes the transfer; the quote is the picture
     await tid(p, 'new-transfer').click()
+    await sendToken(p)
     await tid(p, 'to-input').fill(BOB)
     await tid(p, 'amount-input').fill('0.05')
     await tid(p, 'review').click()

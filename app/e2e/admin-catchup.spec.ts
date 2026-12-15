@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { createServer } from 'vite'
 import { type Address, hashMessage, parseAbiItem, parseEther } from 'viem'
 import { type Page, expect, test } from './fixtures'
-import { PASSWORD, haveWords, newWords, pairHere, tid, useRelayer } from './admin'
+import { PASSWORD, haveWords, newWords, pairHere, sendToken, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, freePort, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -95,6 +95,7 @@ test('a missed revocation blocks signing until the relayer catches up in order (
     // A one-time payment key also works again. The same Safe on the other fork stays untouched.
     const before = await sep.client().getBalance({ address: BOB })
     await tid(first, 'new-transfer').click()
+    await sendToken(first)
     await tid(first, 'to-input').fill(BOB)
     await tid(first, 'amount-input').fill('0.01')
     await tid(first, 'review').click()

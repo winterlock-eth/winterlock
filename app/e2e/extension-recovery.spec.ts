@@ -3,7 +3,7 @@
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { parseEther } from 'viem'
 import { soloSafe } from '../src/lib/solo'
-import { deviceRecord, haveWords, newWords, pairHere, settingOf, tid, useRelayer } from './admin'
+import { deviceRecord, haveWords, newWords, pairHere, settingOf, sendToken, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -33,6 +33,7 @@ test('Chromium recovers a funded Safe from words before its first payment and ag
 
   async function pay(page: Page, amount: string, nonce: number) {
     await tid(page, 'new-transfer').click()
+    await sendToken(page)
     await tid(page, 'to-input').fill(BOB)
     await tid(page, 'amount-input').fill(amount)
     await tid(page, 'review').click()

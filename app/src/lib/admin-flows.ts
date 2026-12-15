@@ -286,12 +286,13 @@ export interface Quoted {
  * asked, pay the relayer's own fee account, and hash as its fields do; what it can cost is computed
  * here from the fields, not taken from the quote's text.
  */
-export async function adminQuote(env: Env, chainId: number, safe: Address, call: { to: Address; value: bigint; data: Hex; operation: 0 | 1 }, nonce: number): Promise<Quoted> {
+export async function adminQuote(env: Env, chainId: number, safe: Address, call: { to: Address; value: bigint; data: Hex; operation: 0 | 1 }, nonce: number, currency?: 'USDC' | 'ETH'): Promise<Quoted> {
   const { url, terms } = await relayerOf(env)
   if (!terms.chains.some((c) => c.chainId === chainId)) throw new Refused(`The relayer at ${url} doesn’t serve ${chainById(chainId).name}.`)
   // a quote now would leave out the setup's gas, and the relayer would refuse the signed transaction
   if (await setupUnderWay(env, chainId, safe)) throw new Refused('The relayer is still setting up your Winterlock signer on this Safe. Ask again once its setup is included: the quote then counts it.')
-  const quote = await askQuote(url, { chainId, safe, to: call.to, value: call.value.toString(), data: call.data, operation: call.operation, nonce: String(nonce) })
+  const quote = await askQuote(url, { chainId, safe, to: call.to, value: call.value.toString(), data: call.data, operation: call.operation, nonce: String(nonce), ...(currency ? { currency } : {}) })
+  if (currency && quote.currency !== currency) throw new Refused(`The relayer’s quote pays in ${quote.currency}, where ${currency} was asked: refusing it.`)
   const tx = fromService(quote.safeTx)
   if (!isAddressEqual(tx.to, call.to) || tx.value !== call.value || tx.data.toLowerCase() !== call.data.toLowerCase() || tx.operation !== call.operation || tx.nonce !== BigInt(nonce))
     throw new Refused('The relayer’s quote changes the transaction itself: refusing it.')
@@ -313,16 +314,17 @@ export function transferCall(t: Transfer): { to: Address; value: bigint; data: H
     : { to: t.to, value: t.amount, data: '0x', operation: 0 }
 }
 
-/** A call (a dapp's, say) at the Safe's next free nonce, with the relayer's refund. */
-export async function quoteCall(env: Env, chainId: number, safe: Address, call: { to: Address; value: bigint; data: Hex }): Promise<Quoted> {
+/** A call (a dapp's, say) at the Safe's next free nonce, with the relayer's refund, in `currency`
+ * where one is asked (else the relayer chooses). */
+export async function quoteCall(env: Env, chainId: number, safe: Address, call: { to: Address; value: bigint; data: Hex }, currency?: 'USDC' | 'ETH'): Promise<Quoted> {
   const ctx = await ctxFor(env.db, chainId)
   const st = await safeState(ctx, safe)
-  return adminQuote(env, chainId, safe, { ...call, operation: 0 }, await nextNonce(env, chainId, safe, st.nonce))
+  return adminQuote(env, chainId, safe, { ...call, operation: 0 }, await nextNonce(env, chainId, safe, st.nonce), currency)
 }
 
-/** A transfer at the Safe's next free nonce, with the relayer's refund. */
-export function quoteTransfer(env: Env, chainId: number, safe: Address, t: Transfer): Promise<Quoted> {
-  return quoteCall(env, chainId, safe, transferCall(t))
+/** A transfer at the Safe's next free nonce, with the relayer's refund (in `currency`: quoteCall). */
+export function quoteTransfer(env: Env, chainId: number, safe: Address, t: Transfer, currency?: 'USDC' | 'ETH'): Promise<Quoted> {
+  return quoteCall(env, chainId, safe, transferCall(t), currency)
 }
 
 /** The member's own Safe, not on the chain yet: the relayer creates it with the setup that puts

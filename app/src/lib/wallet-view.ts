@@ -16,14 +16,6 @@ const TEXTS = {
   theSafe: 'the Safe',
 }
 
-/** The asset a new transfer's form starts on: ETH if the Safe holds some, else the relayer's USDC if
- * it holds some, else ETH. A balance not read yet counts as none. */
-export function defaultAsset(eth: bigint | null, usdc: bigint | null): 'eth' | 'usdc' {
-  if (eth !== null && eth > 0n) return 'eth'
-  if (usdc !== null && usdc > 0n) return 'usdc'
-  return 'eth'
-}
-
 /** Whether a Safe's screens use the Winterlock Wallet's short layout: the member's own Safe while it
  * has one owner and a threshold of 1. A team Safe, or the own Safe once it has more owners, keeps
  * the full one. */

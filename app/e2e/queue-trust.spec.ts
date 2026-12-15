@@ -28,7 +28,7 @@ import { type Page, expect, test } from './fixtures'
 import { type Address, type Hex, parseEther, toHex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { contractSignature } from '../src/lib/safe'
-import { newWords, pairHere, settingOf, tid, useRelayer } from './admin'
+import { newWords, pairHere, settingOf, sendToken, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -238,6 +238,7 @@ test.describe('Two queues that disagree, and the lists the app chooses from', ()
     await p.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/waiting`)
     await expect(five.getByTestId('queue-count')).toHaveAttribute('data-valid', '0', { timeout: 60_000 })
     await tid(p, 'new-transfer').click()
+    await sendToken(p)
     await expect(tid(p, 'nonce-choice')).toHaveValue('1', { timeout: 60_000 })
     expect(await tid(p, 'nonce-choice').locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).toEqual(['0', '1'])
     await tid(p, 'to-input').fill(BOB)

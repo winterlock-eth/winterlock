@@ -29,7 +29,7 @@
 import { type BrowserContext, type Page, expect, test } from './fixtures'
 import { type Address, type Hex, parseEther, toHex, zeroAddress } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import { haveWords, newWords, pairHere, settingOf, tid, useRelayer } from './admin'
+import { haveWords, newWords, pairHere, settingOf, sendToken, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -146,6 +146,7 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     await p.reload()
     await expect(tid(p, 'tree-state')).toHaveAttribute('data-left', '512', { timeout: 30_000 })
     await tid(p, 'new-transfer').click()
+    await sendToken(p)
     await review(p, '0.01')
     await expect(tid(p, 'relayer-cost')).toHaveAttribute('data-nonce', '512')
     await tid(p, 'sign-propose').click()
@@ -164,6 +165,7 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     const home = `${baseURL}/#/safe/${SEPOLIA}/${safe}`
     await p.goto(home)
     await tid(p, 'new-transfer').click()
+    await sendToken(p)
     await review(p, '0.01')
     const queue = `${relayer.url}/queue/**`
     await p.route(queue, route => route.request().method() === 'POST'
@@ -194,6 +196,7 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     // A proposes a transfer at nonce 0; with nothing pending there is no choice of nonce
     await a.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}`)
     await tid(a, 'new-transfer').click()
+    await sendToken(a)
     await review(a, '0.01')
     await expect(tid(a, 'relayer-cost')).toHaveAttribute('data-nonce', '0')
     await expect(tid(a, 'keys-notice')).toHaveCount(0)
@@ -210,7 +213,7 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     await expect(tid(a, 'reject')).toBeVisible()
     await expect(tid(a, 'replace-reserved')).toContainText('reserved for cancellation')
     await expect(tid(a, 'replace')).toHaveCount(0)
-    await a.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/send/0`)
+    await a.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/send/0/pick/native`)
     await expect(tid(a, 'nonce-choice-error')).toContainText('reserved for cancellation', { timeout: 60_000 })
     await expect(tid(a, 'nonce-choice').locator('option[value="0"]')).toBeDisabled()
 
@@ -294,10 +297,11 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     // a new transfer: nonce 0 isn't offered, the next free one is
     await a.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}`)
     await tid(a, 'new-transfer').click()
+    await sendToken(a)
     await expect(tid(a, 'nonce-choice')).toHaveValue('1', { timeout: 60_000 })
     await expect(tid(a, 'nonce-choice').locator('option[value="0"]')).toBeDisabled()
     // asked for nonce 0 anyway, the quote is refused before anything is signed
-    await a.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/send/0`)
+    await a.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/send/0/pick/native`)
     await expect(tid(a, 'nonce-choice-error')).toContainText('it can sign no other transaction there', { timeout: 60_000 })
     await tid(a, 'to-input').fill(BOB)
     await tid(a, 'amount-input').fill('0.03')
@@ -323,7 +327,7 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     await ca.close()
 
     // a first transfer of B's to BOB: the three signed transfers pending at nonce 0 pay BOB too
-    await b.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/send`)
+    await b.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}/send/pick/native`)
     await review(b, '0.001')
     // the pending transfers' note says enough: no first-transfer note beside it (#93)
     await expect(tid(b, 'recipient-pending')).toBeVisible()
@@ -374,6 +378,7 @@ test.describe('AdminOwner: replace and cancel at a nonce, two keys per browser',
     // and its stale-log check passes: A signs at nonce 1
     await a.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}`)
     await tid(a, 'new-transfer').click()
+    await sendToken(a)
     await expect(tid(a, 'nonce-choice')).toHaveValue('1', { timeout: 60_000 })
     await review(a, '0.003')
     await expect(tid(a, 'relayer-cost')).toHaveAttribute('data-nonce', '1')

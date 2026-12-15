@@ -3,13 +3,16 @@
 
 import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import { getAddress } from 'viem'
+import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { short } from '../lib/chain'
 import { parseAddress } from '../lib/flows'
 import { type TokenAt, TEXTS as WALLET_TEXTS, suggestToken } from '../lib/recipient-wallets'
 import { type BookEntry, NAME_MAX, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, howAlike, putBookEntry, removeBookEntry } from '../lib/recipients'
-import { AddrBlocks, AddrPic, ErrorLine, HASH_WORDS, HoldButton, Panel } from '../ui'
+import { isSoloSafe, soloSafe } from '../lib/solo'
+import { accountName, shortAddress } from '../lib/wallet-view'
+import { AddrBlocks, AddrPic, ErrorLine, HASH_WORDS, HoldButton, Panel, ShortAddr, icon } from '../ui'
+import { useJoinedSafes } from './switcher'
 
 export const TEXTS = {
   /** a first transfer, when no red warning is shown */
@@ -232,21 +235,70 @@ export function TokenInstead(props: { token: TokenAt; onSwitch: () => void }) {
   )
 }
 
-/** Suggestions from the address book for an address field: give the field `list={id}`. */
-export function AddressBookOptions(props: { id: string }) {
-  const app = useApp()
-  const [book, setBook] = useState<BookEntry[]>([])
-  useEffect(() => {
-    addressBook(app.env.db)
-      .then(setBook)
-      .catch(() => setBook([]))
-  }, [])
+/** The words of the address book beside Send's "To", in one place for the wording read. */
+export const BOOK_TEXTS = {
+  /** the button's name and tip */
+  button: 'Address book',
+  own: 'Your accounts',
+  book: 'Address book',
+  none: 'No addresses yet. Add one after a transfer, or in Settings.',
+}
+
+/** The button beside Send's "To" that opens the address book on the screen (RecipientBook,
+ * `controls` its id): the book's icon, named for a screen reader and in its tip. */
+export function BookButton(props: { open: boolean; controls: string; onToggle: () => void; disabled?: boolean }) {
   return (
-    <datalist id={props.id}>
-      {book.map((e) => (
-        <option key={e.address} value={e.address} label={e.name || undefined} />
-      ))}
-    </datalist>
+    <button type="button" class="menu-button" aria-expanded={props.open} aria-controls={props.controls} aria-label={BOOK_TEXTS.button} title={BOOK_TEXTS.button} data-testid="book-button" disabled={props.disabled} onClick={props.onToggle}>
+      <svg class="menu-button__icon" aria-hidden="true" focusable="false">
+        <use href={icon('addr-book')} />
+      </svg>
+    </button>
+  )
+}
+
+/** The address book under Send's "To" (design/components.css, 50): the person's own accounts on
+ * `chain` first, their Winterlock Wallet and the Safes they joined there, but `from`, the one
+ * sending, and those hidden from the switcher's list; then the address book's entries, by name.
+ * Each a row with its picture, its name and its short address; a tap fills "To" (`onPick`). */
+export function RecipientBook(props: { id: string; chain: number; from: Address; onPick: (a: Address) => void }) {
+  const app = useApp()
+  const joined = useJoinedSafes()
+  const [book, setBook] = useState<BookEntry[] | null>(null)
+  useEffect(() => {
+    addressBook(app.env.db).then(setBook, () => setBook([]))
+  }, [])
+  const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  const here = (joined ?? []).filter((s) => s.chain === props.chain && !s.hidden && !same(s.safe, props.from))
+  // the person's own wallet, named before it is in the list, as the switcher names it
+  const wallet = owner && !app.earlierOwner && !(joined ?? []).some((s) => s.chain === props.chain && isSoloSafe(s.safe, owner)) && !isSoloSafe(props.from, owner) ? soloSafe(owner) : null
+  const own = [...(wallet ? [{ address: wallet, name: accountName(true) }] : []), ...here.map((s) => ({ address: getAddress(s.safe), name: accountName(!!owner && isSoloSafe(s.safe, owner), s.name) }))]
+  const entries = (book ?? []).filter((e) => !own.some((o) => same(o.address, e.address)) && !same(e.address, props.from))
+  if (joined === null || book === null) return null
+  const row = (a: Address, name: string, kind: 'own' | 'book') => (
+    <li key={a}>
+      <button type="button" class="list-row list-row--link" data-testid="book-pick" data-address={a} data-kind={kind} onClick={() => props.onPick(a)}>
+        <AddrPic address={a} hash={!!owner && isSoloSafe(a, owner)} />
+        <span class="list-row__main">
+          <span class="list-row__title">{name}</span>
+          <span class="list-row__meta">
+            <ShortAddr value={a} />
+          </span>
+        </span>
+      </button>
+    </li>
+  )
+  return (
+    <div class="recipient-book" id={props.id} data-testid="recipient-book">
+      {own.length > 0 && (
+        <>
+          <p class="recipient-book__label">{BOOK_TEXTS.own}</p>
+          <ul class="list">{own.map((o) => row(o.address, o.name, 'own'))}</ul>
+        </>
+      )}
+      <p class="recipient-book__label">{BOOK_TEXTS.book}</p>
+      {entries.length ? <ul class="list">{entries.map((e) => row(e.address, e.name || shortAddress(e.address), 'book'))}</ul> : <p class="recipient-book__none">{BOOK_TEXTS.none}</p>}
+    </div>
   )
 }
 
@@ -348,7 +400,7 @@ export function AddressBookSetting() {
       <details class="disclosure" data-testid="address-book-what">
         <summary class="disclosure__summary">What your address book does</summary>
         <div class="disclosure__body">
-          <p class="t-small">Addresses you send to, with names you give them. The New transfer screen suggests them, and warns when a recipient only looks like one of them. They stay in this browser.</p>
+          <p class="t-small">Addresses you send to, with names you give them. Send lists them beside “To”, and warns when a recipient only looks like one of them. They stay in this browser.</p>
         </div>
       </details>
     </Panel>

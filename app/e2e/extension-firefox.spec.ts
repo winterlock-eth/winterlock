@@ -142,7 +142,7 @@ test.describe('the extension in Firefox', () => {
       // a transfer: the relayer creates the Safe, quotes, and sends what this browser signed
       const before = await chain.client().getBalance({ address: BOB })
       await ff.run(
-        `await wl.click('new-transfer'); await wl.fill('to-input', args[0]); await wl.fill('amount-input', '0.01'); await wl.click('review')
+        `await wl.click('new-transfer'); await wl.el('send-tokens'); await wl.click('token-row'); await wl.fill('to-input', args[0]); await wl.fill('amount-input', '0.01'); await wl.click('review')
          await wl.click('create-safe', 60000)
          await wl.el('relayer-cost', 300000)
          await wl.click('sign-send')

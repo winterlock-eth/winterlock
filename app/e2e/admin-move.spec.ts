@@ -27,7 +27,7 @@ import { type Address, type Hex, getAddress, hexToBytes, parseEther, toHex } fro
 import { EVM } from '../src/lib/derivation'
 import * as admin from '../src/wasm/admin.js'
 import * as core from '../src/wasm/core.js'
-import { deviceRecord, havePhone, newAdminSeed, newWords, pairHere, paste, phone, phoneWithLog, tid, useRelayer } from './admin'
+import { deviceRecord, havePhone, newAdminSeed, newWords, pairHere, paste, phone, phoneWithLog, sendToken, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, shot, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -248,6 +248,7 @@ test.describe('AdminOwner: the admin key moved to the board', () => {
     const before = await chain.client().getBalance({ address: BOB })
     await b.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}`)
     await tid(b, 'new-transfer').click()
+    await sendToken(b)
     await tid(b, 'to-input').fill(BOB)
     await tid(b, 'amount-input').fill('0.01')
     await tid(b, 'review').click()

@@ -8,7 +8,7 @@ import { MULTICALL3 } from '../src/lib/chains'
 import { tokenInfo, tokenInfos } from '../src/lib/flows'
 import { PRICED } from '../src/lib/prices'
 import { ERC20_ABI, exactUnits } from '../src/lib/safe'
-import { hintFor, reviewTransfer } from '../src/screens/send'
+import { reviewTransfer } from '../src/screens/send'
 import { type CallHandler, ChainStandIn, revert } from './chain-stand-in'
 import { freshDb } from './helpers'
 
@@ -27,14 +27,6 @@ describe('the Send review', () => {
     expect(call.to).toBe(usdc)
     expect(call.value).toBe(0n)
     expect(decodeFunctionData({ abi: ERC20_ABI, data: call.data })).toMatchObject({ functionName: 'transfer', args: [to, 1_200_000_000n] })
-  })
-
-  it('ignores a previous token or network while a new label loads', () => {
-    const label = { chain: 11155111, text: usdc, info: { symbol: 'USDC', decimals: 6 } }
-    expect(hintFor(label, 11155111, usdc)).toEqual(label.info)
-    expect(hintFor(label, 11155111, to)).toBeNull()
-    expect(hintFor(label, 1, usdc)).toBeNull()
-    expect(hintFor(null, 11155111, usdc)).toBeNull()
   })
 
   it('keeps the review closed without token decimals, even if a symbol is known', () => {

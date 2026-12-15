@@ -256,12 +256,12 @@ test('a site connects, sends a transaction and has messages signed, through the 
     await p.until(`location.hash === '#/safe/11155111/${wallet}' && ${testid('safe')}?.dataset.mark === 'kept'`, 'the wallet’s screen again, kept')
 
     // one that arrives while the member is filling in a form waits: the bar says so, the form stays
-    await p.eval(`location.hash = '#/safe/11155111/${wallet}/send'`)
+    await p.eval(`location.hash = '#/safe/11155111/${wallet}/send/pick/native'`)
     await p.until(`${testid('to-input')}`, 'the send form')
     await p.eval(`${testid('to-input')}.focus()`)
     const waiting = req('personal_sign', [toHex('Not now'), wallet])
     await p.until(`${testid('dapp-bar')}`, 'the bar for the waiting site')
-    expect(await p.eval('location.hash')).toBe(`#/safe/11155111/${wallet}/send`)
+    expect(await p.eval('location.hash')).toBe(`#/safe/11155111/${wallet}/send/pick/native`)
     // the bar names the site, under the screen's title and back arrow, not over them (#76)
     expect(await p.eval(`${testid('dapp-bar')}.dataset.origin`)).toBe(site)
     expect(await p.eval(`!!document.querySelector('.screen-bar [data-testid="dapp-bar"]') && !!document.querySelector('.screen-bar h1')`)).toBe(true)
@@ -272,7 +272,7 @@ test('a site connects, sends a transaction and has messages signed, through the 
     expect(await waiting).toMatchObject({ error: { code: 4001 } })
     await p.until(`${testid('dapp-leave')}?.dataset.to === 'back'`, 'the rejection’s screen, back to the form')
     await p.click('dapp-leave')
-    await p.until(`location.hash === '#/safe/11155111/${wallet}/send' && !!${testid('to-input')}`, 'the send form again')
+    await p.until(`location.hash === '#/safe/11155111/${wallet}/send/pick/native' && !!${testid('to-input')}`, 'the send form again')
 
     // a call to the wallet itself, refused before it waits: the panel says so, on the wallet's screen
     await p.eval(`location.hash = '#/safe/11155111/${wallet}'`)

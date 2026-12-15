@@ -4,7 +4,7 @@ import { chromium, expect, test, type Page } from '@playwright/test'
 import { getAddress } from 'viem'
 import { soloSafe } from '../src/lib/solo'
 import { initSync, scan } from '../src/wasm/admin.js'
-import { deviceRecord, pickWord, tid, useRelayer } from './admin'
+import { deviceRecord, pickWord, sendToken, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { startGrantRelayer, usdcBalance } from './grant'
 import { BOB, LocalChain, useLocalRpc } from './local'
@@ -90,7 +90,7 @@ for (const intent of ['create', 'wallet', 'safe']) {
           await expect(tid(p, 'safe-balance')).toHaveAttribute('data-usdc', '10000000', { timeout: 120_000 })
           const before = await usdcBalance(chain, BOB)
           await tid(p, 'new-transfer').click()
-          await expect(tid(p, 'asset')).toHaveValue('usdc', { timeout: 30_000 })
+          await sendToken(p, 'USDC')
           await tid(p, 'to-input').fill(BOB)
           await expect(tid(p, 'to-address')).toHaveAttribute('data-value', BOB)
           await tid(p, 'amount-input').fill('0.5')

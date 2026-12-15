@@ -22,7 +22,7 @@
 import { type Page, expect, test } from './fixtures'
 import { type Address, type Hex, encodeFunctionData, getAddress, parseAbi, parseEther, toHex, zeroAddress } from 'viem'
 import { batchTx } from '../src/lib/safe'
-import { newWords, pairHere, settingOf, tid, useRelayer } from './admin'
+import { newWords, pairHere, settingOf, sendToken, tid, useRelayer } from './admin'
 import { FakeService } from './fake-service'
 import { BOB, LocalChain, shot, useLocalRpc } from './local'
 import { TestRelayer, haveRelayerBuild } from './relayer'
@@ -79,9 +79,11 @@ test.describe('Estimated balance changes before signing', () => {
     await p.goto(`${baseURL}/#/safe/${SEPOLIA}/${safe}`)
     await tid(p, 'new-transfer').click()
     if (token) {
-      await tid(p, 'asset').selectOption('token')
+      // a token the list doesn't hold: "Another token", by its contract
+      await tid(p, 'send-other').locator('summary').click()
       await tid(p, 'token-input').fill(token)
-    }
+      await tid(p, 'token-next').click()
+    } else await sendToken(p)
     await tid(p, 'to-input').fill(BOB)
     await tid(p, 'amount-input').fill(amount)
     await tid(p, 'review').click()

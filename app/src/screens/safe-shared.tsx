@@ -2,7 +2,7 @@
 // screens use too: a chain's tokens, the relayer's offer on a chain, what a transaction does, and the
 // lines about the queues.
 
-import { type ComponentChildren, Fragment } from 'preact'
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
@@ -536,31 +536,6 @@ function SendTo(props: { to: Address; reads?: Reads | null; children: ComponentC
   )
 }
 
-/** What a Safe holds, for reading: its ETH, always, the relayer's USDC where there is one and it
- * holds some, and the other tokens it is known to hold (lib/held-tokens.ts), each rounded down and
- * exact in its title. A token it holds none of isn't named (#83). */
-export function Holdings(props: { eth: bigint; usdc: bigint | null; held: Held[] }) {
-  const items = [
-    <Amount key="eth" value={props.eth} decimals={18} unit="ETH" round="down" testid="held-eth" />,
-    ...(props.usdc ? [<Amount key="usdc" value={props.usdc} decimals={6} unit="USDC" round="down" testid="held-usdc" />] : []),
-    ...props.held.map((h) => (
-      <span key={h.token} data-testid="held-token" data-token={h.token}>
-        <Amount value={h.balance} decimals={h.decimals} unit={h.symbol} round="down" title={TEXTS.heldTitle(exactUnits(h.balance, h.decimals), h.symbol, h.token)} />
-      </span>
-    )),
-  ]
-  return (
-    <>
-      {items.map((x, i) => (
-        <Fragment key={i}>
-          {i === 0 ? '' : i === items.length - 1 ? ' and ' : ', '}
-          <strong>{x}</strong>
-        </Fragment>
-      ))}
-    </>
-  )
-}
-
 /** A fee's value in dollars, on a line of its own under the fee in a review (design/components.css,
  * 35, .fee-usd): `wei` of the chain's ETH at its price now (lib/prices.ts, nativeUsdFor), small and
  * muted. Nothing where the chain has no prices (a test network), while the price service is off,
@@ -708,7 +683,7 @@ export function TokenMark(props: { symbol: string; logo: { src: string; disc: bo
  * page (`href`), with no tip (Max, 14 Dec: the contract is on the page). `usd`: its value in
  * dollars, under its amount; `change`: its price's change over 24 hours, under its symbol; each
  * left out where it has none. */
-function TokenRow(props: { symbol: string; logo: { src: string; disc: boolean } | null; href: string; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null }) {
+export function TokenRow(props: { symbol: string; logo: { src: string; disc: boolean } | null; href: string; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null }) {
   return (
     <li data-testid={props.testid} data-token={props.token}>
       <a class="list-row list-row--link token-row" href={props.href} data-testid="token-row">

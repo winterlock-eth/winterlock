@@ -18,7 +18,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Address, getAddress, parseAbi, parseEther } from 'viem'
 import { soloSafe } from '../src/lib/solo'
-import { newWords, pairHere, tid, useRelayer } from './admin'
+import { newWords, pairHere, sendToken, tid, useRelayer } from './admin'
 import * as app from './app'
 import * as chain from './chain'
 import { log } from './env'
@@ -98,6 +98,7 @@ test('a Safe of one’s own, live on Sepolia', async ({ baseURL }) => {
       await page.goto(`${baseURL}/#/safe/${SEPOLIA}/${s.safe}`)
       await expect(tid(page, 'safe-balance')).toHaveAttribute('data-wei', FUNDING.toString(), { timeout: 120_000 })
       await tid(page, 'new-transfer').click()
+      await sendToken(page)
       await tid(page, 'to-input').fill(funder)
       await tid(page, 'amount-input').fill(TRANSFER)
       await tid(page, 'review').click()

@@ -14,7 +14,7 @@
 //     "To" emptied); tokens or ETH to another Safe, no warning; tokens to a contract that isn't
 //     recognised as a wallet (Safe's singleton), a warning and a hold
 //   - a token to its own contract: refused before the review
-//   - the address book in Settings and as the recipient field's suggestions: "Remove" beside the
+//   - the address book in Settings and beside Send's "To", a tap filling it: "Remove" beside the
 //     address, a look-alike's warning above its hold; Settings leads the warning lists with one
 //     sentence and folds what is checked, that the bundled list names no addresses; this browser's
 //     storage, and asking the browser to keep it
@@ -151,11 +151,7 @@ test.describe('recipient checks before a transfer', () => {
   async function review(p: Page, safe: Address, to: string, amount: string, token?: Address) {
     await p.goto(`/#/safe/11155111/${safe}`)
     await expect(tid(p, 'safe')).toBeVisible()
-    await p.goto(`/#/safe/11155111/${safe}/send`)
-    if (token) {
-      await tid(p, 'asset').selectOption('token')
-      await tid(p, 'token-input').fill(token)
-    }
+    await p.goto(`/#/safe/11155111/${safe}/send/pick/${token ?? 'native'}`)
     await tid(p, 'to-input').fill(to)
     await tid(p, 'amount-input').fill(amount)
     await tid(p, 'review').click()
@@ -181,7 +177,7 @@ test.describe('recipient checks before a transfer', () => {
     await chain.setBalance(safe, parseEther('0.05'))
 
     // the recipient under the field: in groups of 4, its first 8 and last 8 in bold
-    await page.goto(`/#/safe/11155111/${safe}/send`)
+    await page.goto(`/#/safe/11155111/${safe}/send/pick/native`)
     await tid(page, 'to-input').fill(BOB.toLowerCase())
     await expect(tid(page, 'to-address')).toHaveAttribute('data-value', BOB)
     await expect(tid(page, 'to-address').locator('.addr-blocks__group')).toHaveCount(10)
@@ -210,10 +206,16 @@ test.describe('recipient checks before a transfer', () => {
     await expect(tid(page, 'recipient-known')).toHaveText('This address is “Bob” in your address book.', { timeout: 60_000 })
     await expect(tid(page, 'first-time')).toHaveCount(0)
     await expect(tid(page, 'sign-send')).toBeVisible()
-    // the recipient field suggests the address book's entries
+    // the address book beside "To" lists its entries; a tap fills "To"
     await page.goto(`/#/safe/11155111/${safe}`)
-    await page.goto(`/#/safe/11155111/${safe}/send`)
-    await expect(page.locator(`datalist#address-book option[value="${BOB}"]`)).toHaveAttribute('label', 'Bob')
+    await page.goto(`/#/safe/11155111/${safe}/send/pick/native`)
+    await tid(page, 'book-button').click()
+    const bob = tid(page, 'recipient-book').locator(`[data-testid="book-pick"][data-address="${BOB}"]`)
+    await expect(bob).toHaveAttribute('data-kind', 'book')
+    await expect(bob).toContainText('Bob')
+    await bob.click()
+    await expect(tid(page, 'to-input')).toHaveValue(BOB)
+    await expect(tid(page, 'recipient-book')).toHaveCount(0)
 
     // a look-alike: a warning, and a hold in place of the button
     const fake = alike(BOB)
@@ -285,7 +287,7 @@ test.describe('recipient checks before a transfer', () => {
     await review(page, safe, token, '0.001')
     // exact words: the refusal of ETH to a token's contract
     await expect(tid(page, 'error')).toHaveText(
-      'That address is the contract of a token that calls itself TST, not a wallet, and it doesn’t take ETH. The button below puts that token under “What”. The amount stays as typed, now in that token: check it. Then put the recipient’s address under “To”.',
+      'That address is the contract of a token that calls itself TST, not a wallet, and it doesn’t take ETH. The button below switches the form to that token. The amount stays as typed, now in that token: check it. Then put the recipient’s address under “To”.',
       { timeout: 60_000 },
     )
     await expect(tid(page, 'error')).not.toContainText('reverted')
@@ -295,17 +297,15 @@ test.describe('recipient checks before a transfer', () => {
     await expect(tid(page, 'send-token-instead')).toHaveAttribute('data-token', token)
     await expect(tid(page, 'send-token-instead')).toHaveAttribute('data-app-knows', 'false')
     await tid(page, 'send-token-instead').click()
-    await expect(tid(page, 'token-input')).toHaveValue(token)
+    await expect(tid(page, 'send')).toHaveAttribute('data-token', token)
     await expect(tid(page, 'to-input')).toHaveValue('')
     await expect(tid(page, 'amount-input')).toHaveValue('0.001')
     await expect(tid(page, 'error')).toHaveCount(0)
     await expect(tid(page, 'send-token-instead')).toHaveCount(0)
     await expect(tid(page, 'amount-unit')).toHaveText('TST')
-    // the token is now one this wallet dealt with: on the balance line at once, with what it holds,
-    // and in "What" by its symbol (#98)
-    await expect(tid(page, 'send-holds').getByTestId('held-token')).toHaveAttribute('data-token', token)
-    await expect(tid(page, 'send-holds').getByTestId('held-token')).toHaveText('10 TST')
-    await expect(tid(page, 'asset')).toHaveValue(`held:${token}`)
+    // the form on that token: what the wallet holds of it on the balance line (#98)
+    await expect(tid(page, 'send-balance')).toHaveText('Balance: 10 TST')
+    await expect(tid(page, 'send-balance')).toHaveAttribute('data-value', '10000000')
     await tid(page, 'to-input').fill(BOB)
     await tid(page, 'review').click()
     await expect(tid(page, 'review-summary')).toContainText('0.001 TST', { timeout: 60_000 })

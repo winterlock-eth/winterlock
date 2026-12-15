@@ -20,7 +20,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Address, type Hex, getAddress, parseEther } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import { havePhone, newAdminSeed, setUpBrowser, tid } from './admin'
+import { havePhone, newAdminSeed, setUpBrowser, sendToken, tid } from './admin'
 import * as app from './app'
 import * as chain from './chain'
 import { log } from './env'
@@ -123,6 +123,7 @@ test('the extension under AdminOwner, live on Sepolia', async ({ baseURL }) => {
       await page.goto(`${baseURL}/#/safe/${SEPOLIA}/${s.safe}`)
       await expect(tid(page, 'tree-state')).toHaveAttribute('data-left', '512', { timeout: 60_000 })
       await tid(page, 'new-transfer').click()
+      await sendToken(page)
       await tid(page, 'to-input').fill(funder)
       await tid(page, 'amount-input').fill(TRANSFER)
       await tid(page, 'review').click()
