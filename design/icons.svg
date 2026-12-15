@@ -80,4 +80,17 @@
   <symbol id="site-disconnect" viewBox="0 0 24 24">
     <path d="M10 7H3v10h7M14 7h7v10h-7M7 12h3M14 12h3M12 2v3M12 19v3" fill="none" stroke="currentColor" stroke-width="2"/>
   </symbol>
+
+  <!-- Send (extension, 15 Dec; components.css, 50): the switch beside the share slider that shows the amount in
+       dollars and back, a toggle named "Amount in dollars" for a screen reader and in its tip: two arrows side by side,
+       one up, one down, as one unit swaps for the other. The address book beside "To", named "Address book": a book,
+       its spine at the left, a signer's head and shoulders on its cover. -->
+  <symbol id="amount-units" viewBox="0 0 24 24">
+    <path d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/>
+  </symbol>
+  <symbol id="addr-book" viewBox="0 0 24 24">
+    <path d="M5 3h14v18H5zM8.5 3v18" fill="none" stroke="currentColor" stroke-width="2"/>
+    <circle cx="14" cy="9.5" r="2.25" fill="none" stroke="currentColor" stroke-width="2"/>
+    <path d="M10.5 17v-.5a2.5 2.5 0 0 1 2.5-2.5h2a2.5 2.5 0 0 1 2.5 2.5v.5" fill="none" stroke="currentColor" stroke-width="2"/>
+  </symbol>
 </svg>

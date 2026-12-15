@@ -54,6 +54,7 @@
     45. The version line: the build's version, to copy (extension)
     46. The range: the span Home's change and ridge cover, 24h, 1W or 1M, on the change's line
         (extension)
+    50. Send: the list first, the amount's share slider, dollars and the address book (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -1615,6 +1616,67 @@ select.input:focus {
 .amount-field__input::placeholder {
   color: var(--text-muted);
   opacity: 1;
+}
+
+/* The amount field's steps (15 Dec; Max's note on Send: "the amount font size is reducing after a
+   bit but then stays the same size. the token ticker starts to break instead ... only change the
+   font size of the amount once more ... (same size jump as from the first one) then let it go 'out
+   of the screen'"). In the field the figure and its unit keep one line: the unit never breaks
+   (flex: none, nowrap) and never shrinks past the long size's half. The figure steps down twice by
+   the same 24 px, --text-poster (72 px), --text-poster-long (48 px), --text-poster-longer (24 px,
+   .poster__figure--longer), and past the longer size's room it scrolls inside the input, the unit
+   in view at the row's end. The step is decided for the field alone, from its characters and its
+   unit's, measured with the fonts' shaping in the 288 px Chrome's 320 px side panel leaves: the
+   figure's weight is twice its characters (digits, group commas and point) plus the unit's
+   letters, as a unit at half the figure's size takes about half a digit a letter. Up to 13 the
+   poster size ("1000 USDC", 266 px; "12345 ETH", 278), up to 20 the long size ("0.1234 ETH",
+   205 px; "12345678 ETH", 276), past it the longer size (about 15 characters beside "USDC" before
+   it scrolls). At 360 px the same steps leave room to spare. In dollars the "$" leads the figure,
+   half its size and raised a quarter of it as on every poster (.poster__sign), and counts one.
+   The token's logo may stand first in the row (.amount-field__logo, an option of 50): 48 px at the
+   poster size, 36 px at the long one, 24 px at the longer one, centred on the row.
+   <div class="amount-field poster__figure poster__figure--longer">
+     <input class="amount-field__input" …>
+     <span class="poster__unit" aria-hidden="true">ETH</span>
+   </div> */
+.poster__figure--longer {
+  font-size: var(--text-poster-longer);
+}
+
+.amount-field > .poster__unit {
+  flex: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.amount-field.poster__figure--longer > .poster__unit {
+  font-size: calc(var(--text-poster-long) / 2);
+}
+
+.amount-field > .poster__sign {
+  flex: none;
+  position: relative;
+  bottom: 0.5em;
+  vertical-align: baseline;
+}
+
+.amount-field__logo {
+  --logo-size: var(--space-9);
+  display: grid;
+  flex: none;
+  align-self: center;
+  place-items: center;
+  width: var(--logo-size);
+  height: var(--logo-size);
+  font-size: var(--text-body);
+}
+
+.amount-field.poster__figure--long > .amount-field__logo {
+  --logo-size: var(--space-8);
+}
+
+.amount-field.poster__figure--longer > .amount-field__logo {
+  --logo-size: var(--space-6);
 }
 
 /* =============================================================================================
@@ -8825,4 +8887,355 @@ a.site-bar__account:is(:focus-visible, .is-focus) {
 
 .tx-summary__network > .net-mark {
   box-shadow: 0 0 0 var(--rule-w) var(--field-edge);
+}
+
+/* =============================================================================================
+   50. Send (extension, 15 Dec; Max's notes of 15 Dec on Send): what to send first, then the
+   amount, its share of the balance and the recipient.
+   The list first: Home's Send opens a list of what the account holds, as Home lists it (30: a
+   .token-list of .token-row links, the mark, the symbol, the amount), each row one link to the form
+   on that token; then "Another token", the disclosure's link variant (18), with a token's contract
+   field and Next. A token's page's Send opens the form on its token at once. The form has no
+   "What", no token contract and no other token's balance: the amount field (4), then:
+     .send-share          under the field: the share slider (or the three, one under the other,
+                          each named, while they are compared), the balance under it
+                          ("Balance: 0.42 ETH", in the rows' rule: rowUnits), and the switch to
+                          dollars (.unit-switch) beside both, where the token has a price. The amount
+                          in the other unit stands small under the field (.field__hint): "≈ $812.40",
+                          or in dollars "0.25 ETH".
+     .unit-switch         a .menu-button (44) with amount-units, a toggle (aria-pressed), named
+                          "Amount in dollars" for a screen reader and in its tip; pressed, the field's
+                          edge inside it. The figure, the balance and the placeholder take dollars.
+     .share-slider        the share of the balance the amount takes (below).
+     .to-field            "To" and the address book's button (.menu-button with addr-book) in one
+                          row; the button opens .recipient-book under the row, on the screen: the
+                          person's own accounts on the network first, then the address book's
+                          entries, each a row with its picture (40), its name and its short address;
+                          a tap fills "To" and closes it. Inside the field's edge, no rules between
+                          rows, a small muted label over each group.
+   The token's logo, three places to compare (an open decision): A, the head, over the amount, as
+   on a token's page (.send-amount__head, 48 px); B, in the field, first in the figure's row
+   (.amount-field__logo, 4); C, on the balance's line, before "Balance" (.send-share__logo, 20 px).
+   The share slider (Max: "under the amount input just give an on brand slider (give me three
+   options on the same screen)"): a share of the balance, its stops 25 %, 50 %, 75 % and Max, their
+   words under it, the share in words for a screen reader ("50 %", "Max, all of it"). A drag within
+   3 points of a stop takes it. One native range input (0 to 100), unseen, lies over the whole
+   control and takes the pointer, a drag and the keys; the look is drawn under it from --share,
+   the share in %, which the page sets with each stop's --at. The input's thumb, --share-thumb
+   wide, insets the drawn track by half of it at each end, so a share is drawn where the input
+   puts it. Its focus ring stands round the drawn track. Three looks, to choose one:
+     --track   A, a track: the field's edge, 3 px, amber up to the share, a slanted tick at each of
+               the first three stops (amber once passed), the thumb a slanted amber band.
+     --bands   B, eight slanted bands, an eighth each, amber up to the share, the rest the field's
+               edge, as the step bar's (34) and the signer bands (6).
+     --chars   C, twenty characters in DM Mono, a twentieth each: "#" in the amber text up to the
+               share, "·" muted after it, as the pictures in characters are drawn.
+   <div class="share-slider share-slider--track" style="--share: 50%">
+     <input class="share-slider__input" type="range" min="0" max="100" step="1" value="50"
+       aria-label="Share of the balance" aria-valuetext="50 %">
+     <span class="share-slider__track" aria-hidden="true">
+       <span class="share-slider__fill"></span>
+       <span class="share-slider__tick" style="--at: 25%" data-on></span> …
+       <span class="share-slider__thumb"></span>
+     </span>
+     <span class="share-slider__stops" aria-hidden="true">
+       <span class="share-slider__stop" style="--at: 25%">25%</span> …
+       <span class="share-slider__stop" style="--at: 100%">Max</span>
+     </span>
+   </div>
+   Contrast on night (#141929): amber 8.3:1, the amber text 12.1:1; the field's edge 4.7:1, so the
+   share not taken reads as a control's part (3:1); the stops' words --ink-muted-night 6.2:1, the
+   stop at hand in the text colour, semibold.
+   ============================================================================================= */
+
+.send-amount__head {
+  --logo-size: var(--space-9);
+  display: grid;
+  place-items: center;
+  width: var(--logo-size);
+  height: var(--logo-size);
+  margin-bottom: var(--space-2);
+}
+
+.send-amount__head .token-row__mark {
+  font-size: var(--text-h3);
+}
+
+.send-share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.send-share__sliders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.send-share__name {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.send-share > .unit-switch {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.unit-switch[aria-pressed="true"] {
+  background: var(--tint-hover);
+  box-shadow: inset 0 0 0 var(--rule-w) var(--field-edge);
+  color: var(--heading-color);
+}
+
+.send-share__balance {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.send-share__logo {
+  --logo-size: var(--space-5);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--logo-size);
+  height: var(--logo-size);
+}
+
+.send-share__logo .token-row__mark {
+  font-size: var(--text-small);
+}
+
+.share-slider {
+  --share-thumb: var(--space-5);
+  position: relative;
+  display: grid;
+  grid-template-rows: var(--space-7) auto;
+  row-gap: var(--space-1);
+  min-width: 0;
+}
+
+.share-slider__input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+}
+
+.share-slider__input::-webkit-slider-runnable-track {
+  height: 100%;
+}
+
+.share-slider__input::-webkit-slider-thumb {
+  width: var(--share-thumb);
+  height: var(--target);
+  appearance: none;
+}
+
+.share-slider__input::-moz-range-thumb {
+  width: var(--share-thumb);
+  height: var(--target);
+  border: 0;
+}
+
+.share-slider__input:disabled {
+  cursor: not-allowed;
+}
+
+.share-slider:has(> .share-slider__input:disabled) {
+  opacity: var(--disabled-opacity);
+}
+
+.share-slider__track,
+.share-slider__stops {
+  position: relative;
+  display: block;
+  margin-inline: calc(var(--share-thumb) / 2);
+}
+
+.share-slider:has(> .share-slider__input:focus-visible) > .share-slider__track {
+  outline: var(--focus-w) solid var(--focus-ring);
+  outline-offset: var(--space-1);
+}
+
+.share-slider__stops {
+  height: calc(var(--text-small) * var(--leading-small));
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.share-slider__stop {
+  position: absolute;
+  top: 0;
+  left: var(--at);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* Max ends at the control's edge. */
+.share-slider__stop:last-child {
+  transform: translateX(calc(-100% + var(--share-thumb) / 2));
+}
+
+.share-slider__stop[data-on] {
+  font-weight: var(--weight-semibold);
+  color: var(--text-main);
+}
+
+/* A, the track. */
+.share-slider--track > .share-slider__track::before,
+.share-slider__fill {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: var(--rule-w-strong);
+  margin-top: calc(var(--rule-w-strong) / -2);
+}
+
+.share-slider--track > .share-slider__track::before {
+  right: 0;
+  background: var(--field-edge);
+}
+
+.share-slider__fill {
+  width: var(--share);
+  background: var(--state-amber);
+}
+
+.share-slider__tick {
+  position: absolute;
+  top: 50%;
+  left: var(--at);
+  width: var(--rule-w-strong);
+  height: var(--space-3);
+  margin: calc(var(--space-3) / -2) 0 0 calc(var(--rule-w-strong) / -2);
+  background: var(--field-edge);
+  transform: skewX(var(--slant));
+}
+
+.share-slider__tick[data-on] {
+  background: var(--state-amber);
+}
+
+.share-slider__thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--share);
+  width: var(--space-3);
+  height: var(--space-6);
+  margin: calc(var(--space-6) / -2) 0 0 calc(var(--space-3) / -2);
+  background: var(--state-amber);
+  transform: skewX(var(--slant));
+  mask-image: var(--edge-band);
+  mask-size: 100% 100%;
+}
+
+/* B, the bands. */
+.share-slider--bands > .share-slider__track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: var(--space-1);
+  padding-inline: calc(var(--space-7) * tan(var(--slant)) / -2);
+}
+
+.share-slider__band {
+  display: block;
+  background: var(--field-edge);
+  transform: skewX(var(--slant));
+  mask-image: var(--edge-band);
+  mask-size: 100% 100%;
+}
+
+.share-slider__band[data-on] {
+  background: var(--state-amber);
+}
+
+/* C, the characters. */
+.share-slider--chars > .share-slider__track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.share-slider__char[data-on] {
+  color: var(--text-amber);
+}
+
+.to-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.to-field > .input {
+  flex: 1 1 auto;
+}
+
+.recipient-book {
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--space-1);
+  border: var(--rule-w) solid var(--field-edge);
+  border-radius: var(--radius);
+}
+
+.recipient-book__label {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.recipient-book__none {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.recipient-book .list {
+  border-top: 0;
+}
+
+.recipient-book .list-row {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 0;
 }
