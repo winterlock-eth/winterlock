@@ -11,10 +11,11 @@ import { type ApplyState, applyOn, ownerList } from '../lib/admin-apply'
 import { type OwnerState, catchUp, ownerSlots, readOwner, sameKey } from '../lib/admin-chain'
 import { ctxFor, short } from '../lib/chain'
 import { type ChainConfig, chainById, enabledChains } from '../lib/chains'
-import { type JoinedSafe, addOwnSafe, joinedSafes } from '../lib/admin-join'
+import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/admin-join'
 import { soloSafe } from '../lib/solo'
+import { accountName } from '../lib/wallet-view'
 import type { AdminDeviceRecord, OpRecord } from '../lib/db'
-import { AddrPic, Chevron, ErrorLine, HASH_WORDS, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
+import { AddrPic, Chevron, ErrorLine, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { OwnerAddress } from './setup'
 import { ConnectedSites } from './dapp-ask'
 import { WalletConnectPanel } from './walletconnect'
@@ -24,7 +25,7 @@ import { ChainPicker } from './l2'
 import { useChainOffer } from './safe-shared'
 
 /** The owner panel's sentences on this browser, in one place (wl-market reads them). */
-const TEXTS = {
+export const TEXTS = {
   /** over the owner's address: the signer the member's Safes list, apart from the slots' keys */
   address: 'Signer address · the one your Safes list',
   /** owner-device, over the slots: where the admin key is, and that it manages the keys in them;
@@ -42,7 +43,8 @@ const TEXTS = {
   moveWhen: { phone: '(recommended after your phone’s app data was cleared)', board: '(recommended after your board was set up again from its words)' },
   /** the fold under the slots (owner-device-details): the operation history */
   details: 'Details',
-  slot: (slot: number, setting: number) => `This browser’s key is in your Winterlock signer’s slot ${slot}, put there by admin operation ${setting}.`,
+  /** under Details while the slots aren't read: the offline phone's key where it holds the keys (#109) */
+  slot: (slot: number, setting: number, phone = false) => `${phone ? 'Your phone’s' : 'This browser’s'} key is in your Winterlock signer’s slot ${slot}, put there by admin operation ${setting}.`,
   kept: (n: number) =>
     n === 0
       ? 'This browser keeps no signed admin operation.'
@@ -106,6 +108,8 @@ export function AdminHome(props: { back?: string }) {
     joinedSafes(env.db).then(setSafes)
     for (const chain of enabledChains()) void readChain(chain)
   }, [])
+  // a Safe renamed in the switcher meanwhile: its new name at once (#145)
+  useEffect(() => watchSafes(() => void joinedSafes(env.db).then(setSafes, () => {})), [])
 
   const answered = list.filter((o) => o.call).length
   const read = rows.every((r) => r.state || r.error)
@@ -150,7 +154,7 @@ export function AdminHome(props: { back?: string }) {
               <a class="list-row list-row--link" href={`#/safe/${s.chain}/${getAddress(s.safe)}`} data-testid="joined-safe" data-solo={s.solo ? 'yes' : 'no'} data-safe={getAddress(s.safe)} data-chain={s.chain}>
                 <AddrPic address={s.safe} />
                 <span class="list-row__main">
-                  <span class="list-row__title">{s.solo ? 'Winterlock Wallet' : 'Safe'}</span>
+                  <span class="list-row__title">{accountName(!!s.solo, s.name)}</span>
                   <span class="list-row__meta">
                     {chainById(s.chain).name} · <ShortAddr value={s.safe} />
                   </span>
@@ -183,9 +187,8 @@ export function AdminHome(props: { back?: string }) {
           <span class="addr__label">{TEXTS.address}</span>
           {/* its picture with the cue from the start, before it is on a chain: this app made it */}
           <div class="addr-pic-row">
-            <AddrPic address={dev.owner} size={32} hash />
+            <AddrPic address={dev.owner} size={32} />
             <OwnerAddress address={dev.owner} />
-            <span class="sr-only">{HASH_WORDS}</span>
           </div>
         </div>
         <OwnerSlots
@@ -208,7 +211,7 @@ export function AdminHome(props: { back?: string }) {
         <details class="disclosure" data-testid="owner-device-details">
           <summary class="disclosure__summary">{TEXTS.details}</summary>
           <div class="disclosure__body">
-            {slots ? <SlotHistory slots={slots} /> : <p class="t-muted t-small">{TEXTS.slot(dev.slot, dev.setting)}</p>}
+            {slots ? <SlotHistory slots={slots} /> : <p class="t-muted t-small">{TEXTS.slot(dev.slot, dev.setting, dev.txDevice === 'phone')}</p>}
             <p class="t-muted t-small">
               {dev.txDevice === 'phone' ? `The phone’s transaction key is in slot ${dev.slot}. ` : ''}
               {TEXTS.kept(answered)}

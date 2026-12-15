@@ -38,6 +38,7 @@ import type { Hex } from './db'
 import { fromEndpoint, rpcReason } from './rpc-errors'
 import { ERC20_ABI, type SafeTx, batchCalls, execCalldata, mostPaid } from './safe'
 import { type Approval, approvalOf } from './approvals'
+import { WETH, symbolOf } from './prices'
 
 /** Safe's storage slots (Safe v1.3.0 to v1.5.0): OwnerManager's threshold, and Safe's nonce. */
 export const THRESHOLD_SLOT = 4n
@@ -58,15 +59,9 @@ const EXECUTION_FAILURE = toEventSelector('ExecutionFailure(bytes32,uint256)')
 const DEPOSIT = toEventSelector('Deposit(address,uint256)')
 const WITHDRAWAL = toEventSelector('Withdrawal(address,uint256)')
 
-/** WETH9 and equivalents can deposit and withdraw without a Transfer event. */
-export const WETH: Record<number, Address> = {
-  1: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
-  10: '0x4200000000000000000000000000000000000006',
-  11155111: '0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',
-  42161: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
-  421614: '0x980B62Da83eFf3D4576C647993b0c1D7faf17c73',
-  11155420: '0x4200000000000000000000000000000000000006',
-}
+/** WETH9 and equivalents can deposit and withdraw without a Transfer event: each chain's, kept in
+ * lib/prices.ts beside the tokens the chain prices, and named here too. */
+export { WETH }
 
 const NFT_ABI = parseAbi(['function balanceOf(address owner, uint256 id) view returns (uint256)'])
 
@@ -479,14 +474,14 @@ export async function tokenSupply(ctx: Ctx, token: Address): Promise<bigint | un
   }
 }
 
-/** A token's symbol and decimals, each if it answers them (an NFT has no decimals). */
+/** A token's symbol and decimals, each if it answers them (an NFT has no decimals); the symbol as
+ * every screen shows it (lib/prices.ts, symbolOf). */
 export async function tokenLabel(ctx: Ctx, token: Address): Promise<TokenInfo> {
   const [symbol, decimals] = await Promise.all([
     ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }).catch(() => undefined),
     ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }).catch(() => undefined),
   ])
-  const printable = typeof symbol === 'string' && /^[\x20-\x7e]{1,16}$/.test(symbol) ? symbol : undefined
-  return { symbol: printable, decimals: decimals === undefined ? undefined : Number(decimals) }
+  return { symbol: symbolOf(ctx.chain.id, token, symbol), decimals: decimals === undefined ? undefined : Number(decimals) }
 }
 
 /** What the Safe held of a holding before the run, at the latest block; null if it doesn't answer. */

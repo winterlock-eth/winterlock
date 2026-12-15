@@ -1,8 +1,9 @@
+import { QUORUM_WORDS } from '../lib/signing-quorum'
 import type { Address } from 'viem'
 import { AddrBlocks, AddrPic, CopyButton, Qr } from '../ui'
 
 /** One explicit network, with the same full address in text, QR and copy. */
-export function ReceiveAddress({ safe, name, network, move = false }: { safe: Address; name: string; network: string; move?: boolean }) {
+export function ReceiveAddress({ safe, name, network, verifiedQuorum, move = false }: { safe: Address; name: string; network: string; verifiedQuorum?: boolean; move?: boolean }) {
   return (
     <section class="receive" aria-label={`${name}’s address`}>
       <div class="note note--pending receive__network">
@@ -15,7 +16,8 @@ export function ReceiveAddress({ safe, name, network, move = false }: { safe: Ad
       </div>
       <div class="receive__address">
         <div class="addr-pic-row">
-          <AddrPic address={safe} size={32} />
+          <AddrPic address={safe} size={32} hash={verifiedQuorum} />
+          {verifiedQuorum && <span class="sr-only">{QUORUM_WORDS}</span>}
           <AddrBlocks value={safe} testid="receive-address" />
         </div>
         <CopyButton text={safe} primary={!move} />

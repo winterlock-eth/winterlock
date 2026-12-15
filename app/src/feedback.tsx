@@ -14,6 +14,7 @@ type Brand = { brand: string; version: string }
  * networks the build serves. */
 export type BuildEnv = {
   version?: string
+  local?: boolean
   networks: readonly { name: string; mainnet?: boolean }[]
 }
 
@@ -59,14 +60,28 @@ function system(ua: string): string {
   return SYSTEMS.find(([, re]) => re.test(ua))?.[0] ?? 'an unknown system'
 }
 
+/** Local Anvil is a separate build, without public testnet access. */
+const buildKind = (env: BuildEnv) => env.local ? 'local' : env.networks.some((n) => n.mainnet) ? 'mainnet' : 'testnet'
+
 /** The app's version and build, and the networks the build serves, e.g. "Winterlock 0.4.0
- * (1a2b3c4d5e6f), testnet build (Sepolia)": Settings' Extension version, and the start of the
- * feedback form's details. */
+ * (1a2b3c4d5e6f), testnet build (Sepolia)": the version line at the foot of the screen bar's menu,
+ * the line the welcome's version copies (ui.tsx, VersionButton), and the start of the feedback
+ * form's details. */
 export function buildLine(env: BuildEnv): string {
   const app = env.version ? `Winterlock ${env.version}` : 'Winterlock web app'
-  const build = `${env.networks.some((n) => n.mainnet) ? 'mainnet' : 'testnet'} build (${env.networks.map((n) => n.name).join(', ')})`
+  const build = `${buildKind(env)} build (${env.networks.map((n) => n.name).join(', ')})`
   return `${app}, ${build}`
 }
+
+/** The build's line in short, for the welcome's foot: the version without its build identifier
+ * and the kind of build, e.g. "v0.4.0 · testnet"; "Web app · testnet" outside the extension. */
+export function buildShort(env: BuildEnv): string {
+  const version = env.version?.split(' ')[0]
+  return `${version ? `v${version}` : 'Web app'} · ${buildKind(env)}`
+}
+
+/** The version line's name: what a tap does, and the whole line it copies. */
+export const versionLabel = (line: string) => `Copy the version: ${line}`
 
 /** One line for the form's version field, e.g. "Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build
  * (Sepolia); Chrome 131 on macOS". Never the full user agent. */
@@ -79,10 +94,13 @@ export function feedbackDetails(env: FeedbackEnv): string {
 export const feedbackUrl = (details: string) => `${FORM}&version=${encodeURIComponent(details)}`
 
 /** This build's: the version and build (version_name) from the extension's manifest, else its
- * version alone; none outside the extension. */
+ * version alone; none outside the extension. On the play page, the stand-in's manifest names the
+ * play server's version, branch and commit (src/play/chrome.ts). */
 export function buildEnv(): BuildEnv {
   const manifest = ext()?.runtime?.getManifest?.()
-  return { version: manifest?.version_name ?? manifest?.version, networks: import.meta.env.DEV && import.meta.env.VITE_FLAT_RPC ? [{ name: 'Local Anvil' }] : enabledChains() }
+  const version = manifest?.version_name ?? manifest?.version
+  if (import.meta.env.DEV && import.meta.env.VITE_FLAT_RPC) return { version, local: true, networks: [{ name: 'Local Anvil' }] }
+  return { version, networks: enabledChains() }
 }
 
 /** This browser's: the build's (buildEnv), the browser and the operating system. */

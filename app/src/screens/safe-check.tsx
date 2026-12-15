@@ -1,7 +1,9 @@
 // The Safe check on a screen (design/components.css, 37): whether a Safe's signers are
 // quantum-protected, read by lib/safe-check.ts and said here: the threshold as numerals, each
-// signer with its short line, the verdict, and the way forward while one is needed. Shown once a
-// Safe is named to join it (admin-join.tsx) and above the list on its signers' screen (owners.tsx).
+// signer with its short line, the verdict, and the way forward while one is needed, as buttons
+// where this browser starts the change. Shown once a Safe is named to join it (admin-join.tsx),
+// where the join screen's own call to action is the way on, and above the list on its signers'
+// screen (owners.tsx).
 // The words come from checkWords and failureWords, apart from the markup, so the tests read them.
 //
 // The rules the words keep: an address with no signature found is "No signature seen", never
@@ -30,6 +32,8 @@ const OFF_CHAIN = '“Not seen” isn’t “never signed”: it may have signed
 const noCode = (chain: string) => `No code on ${chain}: an ordinary key, or a Winterlock signer not created here yet.`
 /** What the protected verdict covers, and no more. */
 const SCOPE = 'The check covers who can sign for this Safe, nothing more.'
+/** The chip on each signer the way forward would replace. */
+const TO_REPLACE = 'To replace'
 
 /** The sentences of the check, in one place for the wording read. */
 export const TEXTS = {
@@ -105,8 +109,19 @@ export const TEXTS = {
   replaceASigner: 'Replace a signer with a hash-based signer',
   replaceSigners: (n: number) => `Replace ${n} signers with hash-based signers`,
   /** beside each signer the way forward would replace */
-  toReplace: 'To replace',
-  replaceTip: 'The Safe’s signers sign this change, as any change of its signers. The replacement must be verified. Adding a signer alone leaves the existing signers able to sign together.',
+  toReplace: TO_REPLACE,
+  /** the verdict's tip, after its reason, while there is a way forward: replacing `count` of the
+   * `of` signers marked "To replace" (keys, where each is one) makes a verified hash-based signer sign;
+   * adding one beside them doesn't */
+  wayTip: (count: number, of: number, keys: boolean) => {
+    const what = keys ? 'key' : 'signer'
+    const them = count === 1 ? (of === 1 ? `the ${what}` : `one of the ${what}s`) : count === of ? `the ${count} ${what}s` : `${count} of the ${what}s`
+    return `Replacing ${them} marked “${TO_REPLACE}” with ${count === 1 ? 'a verified hash-based signer' : 'verified hash-based signers'} means one must sign; adding one alone doesn’t.`
+  },
+  /** "it": the Winterlock signer the rows and the replace button name ("Or require the Winterlock
+   * signer: 3 of 3" wrapped at 320 px); `raiseNamed` where the quantum-safe signers are all of
+   * another make, which "it" wouldn't name */
+  raise: (to: number, n: number) => `Or require it: ${to} of ${n}`,
   raiseNamed: (which: string, to: number, n: number) => `Or require ${which}: ${to} of ${n}`,
   raiseTo: (to: number, n: number) => `Or raise the threshold to ${to} of ${n}`,
   checkAgain: 'Check again',
@@ -149,7 +164,7 @@ export interface CheckWords {
      * may replace is a key, so the words say "key"; `first` and `among`: where a change of signers
      * starts, and the signers it may replace; `marked`: the rows marked "To replace", the choice
      * where the check makes one, else every candidate */
-    replace: { text: string; key: Address | null; keys: boolean; tip: string; first: Address; among: Address[]; marked: Address[] }
+    replace: { text: string; key: Address | null; keys: boolean; first: Address; among: Address[]; marked: Address[] }
     raise: { text: string; to: number } | null
   } | null
   /** a module the verdict doesn't name: said under the way forward */
@@ -231,7 +246,9 @@ export function checkWords(r: SafeSigners, opts: { you?: Address } = {}): CheckW
     const keys = (choice ?? candidates).every((a) => r.signers.some((s) => isAddressEqual(s.address, a) && (s.kind === 'key' || s.kind === 'passkey') && s.quantumSafe === false))
     const text = key ? TEXTS.replaceIt : count === 1 ? (keys ? TEXTS.replaceAKey : TEXTS.replaceASigner) : (keys ? TEXTS.replaceKeys : TEXTS.replaceSigners)(count)
     const raise = w.raiseThreshold ? { to: w.raiseThreshold.to, text: safe.length === 0 ? TEXTS.raiseTo(w.raiseThreshold.to, n) : TEXTS.raiseNamed(the, w.raiseThreshold.to, n) } : null
-    way = { replace: { text, key, keys, tip: TEXTS.replaceTip, first: choice?.[0] ?? candidates[0], among: candidates, marked: choice ?? candidates }, raise }
+    way = { replace: { text, key, keys, first: choice?.[0] ?? candidates[0], among: candidates, marked: choice ?? candidates }, raise }
+    // the way forward's point, in the verdict's tip: on joining it shows no buttons (Max, 14 Dec)
+    verdict = { ...verdict, tip: `${verdict.tip} ${TEXTS.wayTip(count, (choice ?? candidates).length, keys)}` }
   }
   const marked = way?.replace.marked ?? []
   return {
@@ -271,11 +288,17 @@ export interface CheckActions {
 const GLYPH = { protected: 'state-yes', danger: 'state-no', pending: 'state-part', unknown: 'state-unknown' } as const
 const BANDS = 5
 
+/** Where the check is: reading (each read, the first and each "Check again"), read, or failed
+ * (`retry`: it shows "Check again"). */
+export type CheckState = { kind: 'reading' } | { kind: 'read'; result: SafeSigners } | { kind: 'failed'; retry: boolean }
+
 /** Reads the Safe's signers and shows the check. `you`: the member's Winterlock signer. `act`: the
- * way forward as buttons that start the change here; without it, as lines, the change being the
- * Safe's other signers' to make. `onRead`: called with each result the check has read, so the
- * screen it is on reads the chain and Safe's service once. */
-export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions; onRead?: (r: SafeSigners) => void }) {
+ * way forward as buttons that start the change here; without it none, the change being the Safe's
+ * other signers' to make and the screen's own call to action the way on, the verdict's tip saying
+ * it (design/components.css, 37). `onRead`: called with each result the check has read, so the
+ * screen it is on reads the chain and Safe's service once. `onState`: called as each read starts,
+ * is read or fails, for a screen whose words wait on the check. */
+export function SafeCheck(props: { chain: number; safe: Address; you?: Address; act?: CheckActions; onRead?: (r: SafeSigners) => void; onState?: (s: CheckState) => void }) {
   const { env } = useApp()
   const [result, setResult] = useState<SafeSigners | null>(null)
   const [failure, setFailure] = useState<{ e: unknown } | null>(null)
@@ -284,13 +307,19 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
     let live = true
     setResult(null)
     setFailure(null)
+    props.onState?.({ kind: 'reading' })
     checkSafeSigners(props.chain, props.safe, { db: env.db, you: props.you }).then(
       (r) => {
         if (!live) return
         setResult(r)
         props.onRead?.(r)
+        props.onState?.({ kind: 'read', result: r })
       },
-      (e) => live && setFailure({ e }),
+      (e) => {
+        if (!live) return
+        setFailure({ e })
+        props.onState?.({ kind: 'failed', retry: failureWords(e, props.chain).retry })
+      },
     )
     return () => {
       live = false
@@ -359,26 +388,18 @@ export function SafeCheck(props: { chain: number; safe: Address; you?: Address; 
       <h2 class="safe-check__verdict" data-verdict={w.verdict.kind} data-testid="safe-check-verdict">
         <span class="safe-check__label">{TEXTS.label}</span> <Term tip={w.verdict.tip}>{w.verdict.title}</Term>
       </h2>
-      {replace &&
-        (props.act ? (
-          <div class="safe-check__way">
-            <button type="button" class="btn btn--primary safe-check__replace" data-testid="safe-check-replace" onClick={() => props.act!.replace(replace.first, replace.among)}>
-              {replace.text}
+      {replace && props.act && (
+        <div class="safe-check__way">
+          <button type="button" class="btn btn--primary safe-check__replace" data-testid="safe-check-replace" onClick={() => props.act!.replace(replace.first, replace.among)}>
+            {replace.text}
+          </button>
+          {raise && (
+            <button type="button" class="btn btn--quiet safe-check__raise" data-testid="safe-check-raise" onClick={() => props.act!.raise(raise.to)}>
+              {raise.text}
             </button>
-            {raise && (
-              <button type="button" class="btn btn--quiet safe-check__raise" data-testid="safe-check-raise" onClick={() => props.act!.raise(raise.to)}>
-                {raise.text}
-              </button>
-            )}
-          </div>
-        ) : (
-          <div class="safe-check__way">
-            <p class="safe-check__next" data-testid="safe-check-next">
-              <Term tip={replace.tip}>{replace.text}</Term>
-            </p>
-            {raise && <p class="safe-check__next">{raise.text}</p>}
-          </div>
-        ))}
+          )}
+        </div>
+      )}
       {w.warning && (
         <div class="note note--pending" data-testid="safe-check-modules">
           <p>{w.warning}</p>

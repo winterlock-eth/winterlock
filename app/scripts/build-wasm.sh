@@ -6,6 +6,8 @@
 #                             (android/testtool/), loaded only by the admin screens
 # Needs the wasm32-unknown-unknown target and wasm-bindgen-cli 0.2.130, the version the crates pin.
 # FEATURES=sha3 builds the core with RustCrypto's Keccak-f instead of tiny-keccak.
+# Then it checks that app/third-party/rust-crates.json, the crates the package's third-party/ names
+# for each module with their licences, is the crates cargo compiled in (scripts/rust-crates.ts).
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 want="0.2.130"
@@ -42,3 +44,9 @@ echo "built src/wasm/board_bg.wasm: $(wc -c < "$here/src/wasm/board_bg.wasm") by
 wasm-bindgen --target web --out-dir "$here/src/wasm" --out-name admin \
   "$root/target/wasm32-unknown-unknown/release/winterlock_admin_tool.wasm"
 echo "built src/wasm/admin_bg.wasm: $(wc -c < "$here/src/wasm/admin_bg.wasm") bytes"
+# the list is the default build's: a FEATURES build compiles in other crates
+if [ -n "${FEATURES:-}" ]; then
+  echo "FEATURES=$FEATURES: not checked against third-party/rust-crates.json, which lists the default build's crates" >&2
+else
+  (cd "$here" && node scripts/rust-crates.ts --check)
+fi

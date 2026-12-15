@@ -41,7 +41,8 @@ import { type Call, NOT_DECODED, decode, safeTx, tokensOf } from '../lib/safe'
 import { suppliesIn } from '../lib/approvals'
 import { refuseTakeover } from '../lib/takeover'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
-import { Chevron, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
+import { accountName, theSafe } from '../lib/wallet-view'
+import { AddrPic, Chevron, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, useAction } from '../ui'
 import { ApprovalEdit, ApprovalWarnings, PermitFacts, notApproval, usePermitReads } from './approvals'
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, withoutEstimate } from '../lib/balance-changes'
@@ -56,6 +57,7 @@ import { undescribed } from '../lib/readable'
 import { Describe, FeeUsd, TxDetails, useChainOffer, useTokens } from './safe-shared'
 import { BatchButton, BatchNote, CallsAsk, TEXTS as BATCH, initial, useAddToBatch } from './batch'
 import { relayedLine } from './send'
+import { useSafeNames } from './switcher'
 import { AskListGate, ListedNote } from './warning-lists'
 
 /** The requests waiting for the member, kept current. */
@@ -70,8 +72,10 @@ export function useAsks(): Ask[] {
   return asks()
 }
 
-function safeLabel(safe: Address, owner: Address): string {
-  return isSoloSafe(safe, owner) ? TEXTS.wallet : 'the Safe'
+/** The account a request is for, in its title: "your wallet", or the Safe by the name the member
+ * gave it, else "the Safe" (#145). */
+function safeLabel(safe: Address, owner: Address, name?: string): string {
+  return isSoloSafe(safe, owner) ? TEXTS.wallet : theSafe(name)
 }
 
 /** The texts of the bar and the connect screen that #76 changed, in one place (wl-market reads them). */
@@ -91,7 +95,6 @@ export const TEXTS = {
   notMade: (chain: string) => `Your wallet isn’t on ${chain} yet`,
   notMadeMore: (who: 'site' | 'dapp') =>
     `The ${who} sees its address already. When the ${who} asks for a transaction, the relayer creates the wallet first, and then you sign. The ${who} can’t get a message signed until then. ${who === 'dapp' ? 'Its requests wait here while Winterlock is open in this browser. ' : ''}You can disconnect the ${who} on the home screen.`,
-  yourWallet: 'Your wallet',
   /** the request's panel title ("From your wallet", "Sign as your wallet"), and the connected sites ("sees your wallet") */
   wallet: 'your wallet',
   /** a message's note (EIP-1271; data-testid="dapp-signature-note"): one line in view, the fold's
@@ -350,10 +353,30 @@ function AnswerScreen(props: { x: Answered; dev: AdminDeviceRecord }) {
   )
 }
 
-/** A Safe the site may be connected to: `wallet`, the member's Winterlock Wallet. */
+/** A Safe the site may be connected to: `wallet`, the member's Winterlock Wallet; `name`, the one
+ * the member gave it in the switcher. */
 interface Choice {
   safe: Address
   wallet: boolean
+  name?: string
+}
+
+/** A Safe to connect to, in one row (design/components.css, .addr-pic-named): its 24 px picture,
+ * its name as the switcher gives it ("Winterlock Wallet" for the member's own) and its short
+ * address, the address under the name where the two don't fit. The name, the short address
+ * and the badge's words are what a screen reader hears as the radio's name. */
+function choiceWords(c: Choice) {
+  return (
+    <>
+      <AddrPic address={c.safe} />
+      <span class="addr-pic-named__words">
+        <strong class="addr-pic-named__name">{accountName(c.wallet, c.name)}</strong>{' '}
+        <span class="addr-pic-named__addr">
+          <ShortAddr value={c.safe} />
+        </span>
+      </span>
+    </>
+  )
 }
 
 function ConnectAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
@@ -376,7 +399,7 @@ function ConnectAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
       const joined = await joinedSafes(app.env.db)
       const on = joined.filter((s) => s.chain === chain)
       const all: JoinedSafe[] = on.some((s) => s.solo) ? on : [{ chain, safe: own, at: 0, solo: true }, ...on]
-      const choices = all.map((s): Choice => ({ safe: s.safe, wallet: isSoloSafe(s.safe, owner) }))
+      const choices = all.map((s): Choice => ({ safe: s.safe, wallet: isSoloSafe(s.safe, owner), name: s.name }))
       setList(choices)
       // the Safe the member has chosen (the switcher's), if the site's chain has it
       const c = await currentSafe(app.env.db, joined)
@@ -389,8 +412,8 @@ function ConnectAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
   const pickedWallet = !!pick && isSoloSafe(pick, owner)
   const sees = (pickedWallet ? TEXTS.seesWallet : TEXTS.seesSafe)(props.a.via ? 'dapp' : 'site', chainById(chain).name)
   const canAsk = props.a.via
-    ? 'It can ask for transactions and signatures; each one waits here for you, while Winterlock is open in this browser. Disconnect it on the home screen.'
-    : 'It can ask for transactions and signatures; each one waits here for you. Disconnect it on the home screen.'
+    ? 'It can ask for transactions and signatures; each one waits here for you, while Winterlock is open in this browser. Disconnect it under Connected sites, in the menu.'
+    : 'It can ask for transactions and signatures; each one waits here for you. Disconnect it under Connected sites, in the menu.'
 
   async function connect() {
     if (!pick) return
@@ -407,24 +430,19 @@ function ConnectAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
       ) : (
         <div data-testid="dapp-safes" data-count={list.length}>
           {list.length === 1 ? (
-            // one choice: nothing to choose (#79)
-            <p data-testid="dapp-safe" data-value={list[0].safe} data-picked={pick === list[0].safe ? 'yes' : undefined}>
-              <strong>{list[0].wallet ? TEXTS.yourWallet : 'Safe'}</strong> <ShortAddr value={list[0].safe} />
+            // one choice: nothing to choose (#79), the account as a choice shows it, with no radio
+            <p class="addr-pic-named" data-testid="dapp-safe" data-value={list[0].safe} data-picked={pick === list[0].safe ? 'yes' : undefined}>
+              {choiceWords(list[0])}
             </p>
           ) : (
             // radio choices, as an action follows the choice (design/components.css, 4): each a whole
-            // row, the account's name over its short address
+            // row, the radio, then the account's picture, its name and its short address
             <fieldset class="choice-group">
               <legend class="sr-only">Connect it to</legend>
               {list.map((s) => (
-                <label key={s.safe} class="choice">
+                <label key={s.safe} class="choice choice--account">
                   <input type="radio" name="dapp-safe" data-testid="dapp-safe" data-value={s.safe} data-picked={pick === s.safe ? 'yes' : undefined} checked={pick === s.safe} onChange={() => setPick(s.safe)} />
-                  <span>
-                    {s.wallet ? TEXTS.yourWallet : 'Safe'}
-                    <small>
-                      <ShortAddr value={s.safe} />
-                    </small>
-                  </span>
+                  <span class="addr-pic-named">{choiceWords(s)}</span>
                 </label>
               ))}
             </fieldset>
@@ -460,6 +478,7 @@ function MessageAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
   const w = a.want as Extract<Ask['want'], { kind: 'message' }>
   const act = useAction()
   const wallet = isSoloSafe(site.safe, getAddress(dev.owner))
+  const name = useSafeNames()(site.chain, site.safe)
   // a permit's tokens and what the Safe holds of them: whether it is unlimited in practice (#89)
   const reads = usePermitReads(site.chain, site.safe, w.view.typed?.permit)
   // who holds the key that signs: this browser, or the offline phone (#109)
@@ -512,7 +531,7 @@ function MessageAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
         a={a}
         account={
           <p class="t-small" data-testid="dapp-account">
-            {GUARD_TEXTS.askedOf(safeLabel(site.safe, getAddress(dev.owner)))} <ShortAddr value={site.safe} /> on {chainById(site.chain).name}
+            {GUARD_TEXTS.askedOf(safeLabel(site.safe, getAddress(dev.owner), name))} <ShortAddr value={site.safe} /> on {chainById(site.chain).name}
           </p>
         }
       >
@@ -521,7 +540,7 @@ function MessageAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
     )
 
   return (
-    <Panel title={`Sign as ${safeLabel(site.safe, getAddress(dev.owner))}`}>
+    <Panel title={`Sign as ${safeLabel(site.safe, getAddress(dev.owner), name)}`}>
       {account}
       {message(false)}
       <MessageNotes a={a} />
@@ -548,6 +567,7 @@ function TxAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
   const [call, setCall] = useState<Call>(asked)
   const owner = getAddress(dev.owner)
   const wallet = isSoloSafe(site.safe, owner)
+  const name = useSafeNames()(site.chain, site.safe)
   const [av, setAv] = useState<AdminSafeView | null>(null)
   const [quoted, setQuoted] = useState<Quoted | null>(null)
   const [fails, setFails] = useState<string | null>(null)
@@ -659,7 +679,7 @@ function TxAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
           : null
     : null
   return (
-    <Panel title={`From ${safeLabel(site.safe, owner)}`}>
+    <Panel title={`From ${safeLabel(site.safe, owner, name)}`}>
       <p class="t-small" data-testid="dapp-account">
         <ShortAddr value={site.safe} /> on {chainById(site.chain).name}
       </p>
@@ -770,6 +790,7 @@ export function ConnectedSites(props: { here?: { chain: number; safe: Address };
   const [list, setList] = useState<Site[] | null>(null)
   const [n, setN] = useState(0)
   const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
+  const names = useSafeNames()
   useEffect(() => {
     sites(app.env.db).then(setList)
   }, [n])
@@ -792,7 +813,7 @@ export function ConnectedSites(props: { here?: { chain: number; safe: Address };
                 `sees ${owner && isSoloSafe(s.safe, owner) ? TEXTS.wallet : 'this Safe'}`
               ) : (
                 <>
-                  sees {owner && isSoloSafe(s.safe, owner) ? TEXTS.wallet : 'the Safe'} <ShortAddr value={s.safe} />
+                  sees {owner && isSoloSafe(s.safe, owner) ? TEXTS.wallet : theSafe(names(s.chain, s.safe))} <ShortAddr value={s.safe} />
                 </>
               )}
             </span>{' '}

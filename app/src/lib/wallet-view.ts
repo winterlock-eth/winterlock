@@ -3,11 +3,17 @@
 
 import { getAddress, isAddress } from 'viem'
 
-/** The names this file gives (#69), in one place for the wording read. */
+/** The names this file gives (#69, #145), in one place for the wording read. */
 const TEXTS = {
   wallet: 'Winterlock Wallet',
+  /** a team Safe beside its address */
+  safe: 'Safe',
   /** a team Safe, with its short address */
   team: (short: string) => `Safe ${short}`,
+  /** a team Safe given a name, as the bar names it, with its short address */
+  named: (name: string, short: string) => `Safe: ${name}, ${short}`,
+  /** a team Safe in a sentence ("Sign as the Safe") */
+  theSafe: 'the Safe',
 }
 
 /** The asset a new transfer's form starts on: ETH if the Safe holds some, else the relayer's USDC if
@@ -41,9 +47,25 @@ export function keysLow(left: number, capacity: number): boolean {
  * least: address poisoning makes look-alikes with the same four. */
 export const shortAddress = (a: string) => `${a.slice(0, 8)}…${a.slice(-6)}`
 
-/** A Safe's name in the title, the switcher and the address label: the member's own Safe is their
- * Winterlock Wallet; a team Safe is "Safe" with its short address, so that several of them don't
- * look alike (#69). */
-export function safeName(own: boolean, safe: string): string {
-  return own ? TEXTS.wallet : TEXTS.team(shortAddress(isAddress(safe, { strict: false }) ? getAddress(safe) : safe))
+/** A Safe's name where its address shows beside it (the switcher's rows, the owner's list, a site's
+ * choice of Safe): the name the member gave it in the switcher (lib/account-menu.ts, renameSafe),
+ * else its own: the member's own Safe is their Winterlock Wallet, a team Safe "Safe" (#145). */
+export function accountName(own: boolean, name?: string): string {
+  return name || (own ? TEXTS.wallet : TEXTS.safe)
+}
+
+/** A Safe's name where it stands alone (the home's title, the address label): the member's own Safe
+ * is their Winterlock Wallet; a team Safe is "Safe" with its short address, so that several of them
+ * don't look alike (#69), and one given a name is "Safe: " and the name, as the bar names it, its
+ * short address after it (#145). */
+export function safeName(own: boolean, safe: string, name?: string): string {
+  if (own) return accountName(true, name)
+  const short = shortAddress(isAddress(safe, { strict: false }) ? getAddress(safe) : safe)
+  return name ? TEXTS.named(name, short) : TEXTS.team(short)
+}
+
+/** A team Safe in a sentence ("Sign as …", "From …", "sees … 0x7b7198…2A37cC"): the name the member
+ * gave it, else "the Safe" (#145). */
+export function theSafe(name?: string): string {
+  return name || TEXTS.theSafe
 }

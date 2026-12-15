@@ -51,6 +51,9 @@
     42. Receive: the network first, the code on the alpenglow strata (extension)
     43. Network marks: a small mark per network, before an account's short address (extension)
     44. Menus: a short list of actions from a button, the screen bar's and a row's (extension)
+    45. The version line: the build's version, to copy (extension)
+    46. The range: the span Home's change and ridge cover, 24h, 1W or 1M, on the change's line
+        (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -129,21 +132,22 @@
   border-top: 0;
 }
 
-/* A stratum inside an extension screen: a panel's padding, not a page's. The route (29) stands on
-   sky this way at the top of a screen: <div class="stratum stratum--sky stratum--panel
-   stratum--flush">. */
+/* A stratum inside an extension screen: a panel's padding, not a page's, its words the screen's
+   side space from the panel's edges (--screen-side, 16 px; --screen-side-wide from 28rem). The
+   route (29) stands on sky this way at the top of a screen: <div class="stratum stratum--sky
+   stratum--panel stratum--flush">. */
 .stratum--panel {
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-4) var(--screen-side);
 }
 
 /* A band of a stratum inside a screen's body, edge to edge (12 Dec), as the screen's foot (28) is:
-   it gives back the body's padding (--space-4 above, --space-3 at the sides, --space-5 from 28rem),
-   so it runs to both edges of the side panel, and as the body's first child it meets the screen
-   bar. The wallet home's balance and the welcome's opening on sky, a transaction's summary on dusk
-   (35):
+   it gives back the body's padding (--space-4 above, the screen's side space at the sides:
+   --screen-side, 16 px, and --screen-side-wide, 20 px, from 28rem), so it runs to both edges of
+   the side panel, and as the body's first child it meets the screen bar. The wallet home's balance
+   and the welcome's opening on sky, a transaction's summary on dusk (35):
    <div class="stratum stratum--sky stratum--panel stratum--flush stratum--grain stratum--bleed">…</div> */
 .stratum--bleed {
-  margin-inline: calc(-1 * var(--space-3));
+  margin-inline: calc(-1 * var(--screen-side));
 }
 
 .stratum--bleed:first-child {
@@ -152,11 +156,11 @@
 
 @container (min-width: 28rem) {
   .stratum--panel {
-    padding-inline: var(--space-5);
+    padding-inline: var(--screen-side-wide);
   }
 
   .stratum--bleed {
-    margin-inline: calc(-1 * var(--space-5));
+    margin-inline: calc(-1 * var(--screen-side-wide));
   }
 }
 
@@ -1464,10 +1468,20 @@ select.input:focus {
    image to write). A fieldset, its question as the legend, and one row a choice: a native radio,
    its label and a short muted line. The whole row is the 44 px target; the radio keeps the
    browser's own focus ring and keyboard. Not for switching what a table or a view shows: that is
-   .table-switch or .tabs.
+   .table-switch or .tabs. A choice is a row whatever a page sets for its labels (the extension
+   sets a label over its field, a column), so the words stand beside the radio, never under it.
+   An account to choose (.choice--account, 14 Dec: the Safes a site may connect to): the radio,
+   then the account's 24 px picture (16 px that morning), its name and its short address in one
+   row (.addr-pic-named, 40), the radio level with the name's line, the row 44 px on one line. Where the name and the
+   address don't fit on the line, the address goes under the name, aligned with it, and the row
+   grows to 64 px; the radio and the picture stay on the name's line.
    <fieldset class="choice-group"><legend class="field__label">…</legend>
      <label class="choice"><input type="radio" name="…" value="…" checked><span>…<small>…</small></span></label> …
-   </fieldset> */
+   </fieldset>
+   An account:
+     <label class="choice choice--account"><input type="radio" name="…" value="0x…">
+       <span class="addr-pic-named"><span class="addr-pic" aria-hidden="true">…</span>
+         <span class="addr-pic-named__words"><strong class="addr-pic-named__name">Treasury</strong> <span class="addr-pic-named__addr"><code class="addr-short" title="0x…">…</code></span></span></span></label> */
 .choice-group {
   display: flex;
   flex-direction: column;
@@ -1486,6 +1500,7 @@ select.input:focus {
 
 .choice {
   display: flex;
+  flex-direction: row;
   align-items: flex-start;
   gap: var(--space-3);
   min-height: var(--target);
@@ -1506,6 +1521,17 @@ select.input:focus {
   font-size: var(--text-small);
   line-height: var(--leading-small);
   color: var(--text-muted);
+}
+
+/* An account: the name's line is the body size at the label's leading (22.4 px), so on one line
+   the row's padding makes it 44 px (10.8 px each side) and the radio stands 1.2 px down, its
+   middle on the line's. The row's words and picture are .addr-pic-named's (40). */
+.choice--account {
+  padding-block: calc((var(--target) - var(--text-body) * var(--leading-label)) / 2);
+}
+
+.choice--account > input {
+  margin-block-start: calc((var(--text-body) * var(--leading-label) - var(--space-5)) / 2);
 }
 
 /* Short options side by side, as the words of the backup check ("Word #4": four of the person's
@@ -2168,6 +2194,13 @@ select.input:focus {
    screen does, with the night's grain and no rule under it, so at rest the bar and the screen are
    one ground with no seam; the sticky bar keeps its ground, so what scrolls goes under it:
    <div class="screen-bar screen-bar--sticky stratum--night stratum--grain">
+   A note in the bar (a request Winterlock refused, 14 Dec, winterlock#117), its danger bar
+   --state-danger-night on night (1), unsticks the bar while it is there: the note, read once and
+   several lines tall, scrolls away with the screen rather than staying over it. The amber strip
+   of a waiting request is no note: with it alone the bar stays put.
+   Its row, the amber strip and a notice stand the screen's side space from the panel's edges, as
+   the body does (14 Dec, Max: "16px everywhere where there is text or a button"): --screen-side,
+   16 px (12 before), and --screen-side-wide, 20 px, from 28rem.
    ============================================================================================= */
 
 .screen-bar {
@@ -2183,6 +2216,10 @@ select.input:focus {
   position: sticky;
   top: 0;
   z-index: 2;
+}
+
+.screen-bar--sticky:has(.note) {
+  position: relative;
 }
 
 .screen-bar--error {
@@ -2202,7 +2239,7 @@ select.input:focus {
   align-items: center;
   gap: var(--space-2);
   min-height: var(--screen-bar-h);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--screen-side);
 }
 
 .screen-bar__mark {
@@ -2291,7 +2328,7 @@ select.input:focus {
   gap: var(--space-2);
   width: 100%;
   min-height: var(--target);
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--screen-side);
   border: 0;
   background: var(--state-amber);
   color: var(--state-amber-ink);
@@ -2326,7 +2363,7 @@ select.input:focus {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--screen-side);
   border-top: var(--rule-w) solid var(--rule);
   font-size: var(--text-small);
   font-weight: var(--weight-semibold);
@@ -2343,7 +2380,7 @@ select.input:focus {
 
 @container (min-width: 28rem) {
   .screen-bar__row {
-    padding-inline: var(--space-5);
+    padding-inline: var(--screen-side-wide);
     gap: var(--space-3);
   }
 
@@ -2354,7 +2391,7 @@ select.input:focus {
 
   .screen-bar__alert,
   .screen-bar__notice {
-    padding-inline: var(--space-5);
+    padding-inline: var(--screen-side-wide);
   }
 }
 
@@ -3628,6 +3665,44 @@ select.input:focus {
   padding-block: var(--space-2) 0;
 }
 
+/* The link variant on a button (14 Dec): the same link where its choices open under a line it
+   shares, as the Wallet page's "Other browsers", in one line (.cluster) with a link on its own line
+   (24): the choices show under the line, so opening them moves neither the line nor the link. The
+   button looks as the variant's summary does, a 44 px target in the label size, semibold, as wide
+   as its words, and .disclosure__link inside it draws the underline and the chevron. aria-expanded
+   says whether it is open and turns the chevron; aria-controls names the choices, which the page's
+   script shows and hides (hidden). Without JavaScript the choices show: write the button
+   aria-expanded="true" and the choices without hidden, as the reveal does (23). Where the line is
+   too narrow the link goes under the button, and the choices under both.
+   <div class="cluster">
+     <button type="button" class="disclosure__button" aria-expanded="true" aria-controls="ID"><span class="disclosure__link">Other browsers</span></button>
+     <a class="more-link" href="…">…<span aria-hidden="true"> →</span></a>
+   </div>
+   <div id="ID">…</div> */
+.disclosure__button {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-main);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  cursor: pointer;
+  transition: color var(--duration) var(--ease);
+}
+
+.disclosure__button:is(:hover, .is-hover) {
+  color: var(--heading-color);
+}
+
+.disclosure__button[aria-expanded="true"] .disclosure__link::after {
+  transform: rotate(180deg);
+}
+
 /* The quiet fold (extension, 12 Dec): inside a wallet screen (.screen, the extension's screen,
    which holds its screen bar, body and foot), every disclosure but the link variant is quiet, as
    the extension's folds were before they became disclosures, so a screen's title, its figure or
@@ -4167,7 +4242,17 @@ select.input:focus {
    accounts that opens under the bar. On the home it takes the title's place in the bar (the
    title stays for screen readers, .sr-only), first in the bar's row, so the account's picture
    stands where the # mark stood (13 Dec; the mark stays where the bar names no account, and on
-   the welcome and Lock, which have no bar); on other screens it is a row under the bar. The
+   the welcome and Lock, which have no bar); on other screens it is a row under the bar, except
+   where the person chooses no account: a site's request, which decides for one, and the join
+   screens (14 Dec), where the person adds a Safe rather than switches to one: joining a team's
+   Safe (its check, its ask and its setup, and joined), the setup's last step that joins it, and
+   the keys for the person's own wallet. Nor on a token's page (47; 14 Dec, Max: "I would remove
+   the wallet display on top, or what is the reason it is here?"): a detail of Home for the
+   account already chosen, its back control Home's, so a switcher there would only name that
+   account again, and switching from it would leave the token for the other account's Home.
+   There the screen's own parts stand first under the bar, 53.3 px higher (the row: its 1.5 px
+   rule, 4 px, the name's line 22.8, the address's line 21, 4); once joined, the switcher names
+   the Safe on the next screen; back on Home, the bar names the account. The
    toggle names the account on two lines (13 Dec; there were three where the network, a note and
    the address shared the second): its name with the row chevron right after it
    (.switcher__line), the chevron turned down while the menu is open (aria-expanded); under it the
@@ -4183,8 +4268,14 @@ select.input:focus {
    nothing before it (13 Dec). A long name is cut with "…" (the line's first child), so the
    chevron stays right after it. In the menu's rows, under "Safes", a Safe's name stands without
    "Safe: ". The account's picture comes first (its address picture, 40, at 24 px,
-   .addr-pic.switcher__picture, 13 Dec; it was the blockie Safe's app draws).
-   The menu lies over the screen, as wide as the bar. Its rows scroll (.switcher__rows), in this
+   .addr-pic.switcher__picture, 13 Dec; it was the blockie Safe's app draws). The person's own
+   Winterlock Wallet's picture takes the badge, the amber # of a signer that signs with hash-based
+   keys (40, 14 Dec), on the toggle and on its rows in the menu, its words after the address for a
+   screen reader (.sr-only, ", signs with hash-based keys"); a team Safe's doesn't. On the toggle
+   the badge reaches 6 px into the 8 px before the name; in a row, into the row's 16.
+   The menu lies over the screen, as wide as the bar, its rows, label, "Show all" and Rename the
+   screen's side space in from its edges, as the bar's row (--screen-side, 16 px, 14 Dec; 20 px
+   from 28rem). Its rows scroll (.switcher__rows), in this
    order (13 Dec): the person's wallet, a row for each network it is on (one Winterlock Wallet per
    signer, at the same address on each); a rule (.switcher__rule); "Safes" (.switcher__label) and
    the three Safes used last, the one at hand first; "Show all" (.switcher__all), a disclosure's
@@ -4209,7 +4300,7 @@ select.input:focus {
    the network marks, 43.
    <div class="switcher">
      <button class="switcher__toggle" type="button" aria-expanded="false">
-       <span class="addr-pic switcher__picture" aria-hidden="true"><svg class="addr-pic__svg" …>…</svg></span>
+       <span class="addr-pic switcher__picture" aria-hidden="true"><svg class="addr-pic__svg" …>…</svg><span class="addr-pic__cue">…</span></span>
        <span class="switcher__who">
          <span class="switcher__line"><span class="switcher__name">Winterlock Wallet</span>
            <svg class="switcher__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></span>
@@ -4263,7 +4354,7 @@ select.input:focus {
 }
 
 .screen-bar > .switcher .switcher__toggle {
-  padding-inline: var(--space-3);
+  padding-inline: var(--screen-side);
 }
 
 .switcher__toggle:is(:hover, .is-hover) {
@@ -4376,7 +4467,7 @@ select.input:focus {
 }
 
 .switcher__label {
-  padding: var(--space-2) var(--space-3) 0;
+  padding: var(--space-2) var(--screen-side) 0;
   font-size: var(--text-small);
   line-height: var(--leading-small);
   color: var(--text-muted);
@@ -4393,7 +4484,7 @@ select.input:focus {
 .switcher__menu .list-row--link {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  padding-inline: var(--space-3);
+  padding-inline: var(--screen-side);
 }
 
 .switcher__menu .list-row--link:has(> .switcher__picture) {
@@ -4443,7 +4534,7 @@ select.input:focus {
   gap: var(--space-1);
   width: 100%;
   min-height: var(--target);
-  padding: 0 var(--space-3);
+  padding: 0 var(--screen-side);
   border: 0;
   background: transparent;
   color: var(--text-main);
@@ -4489,7 +4580,7 @@ select.input:focus {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3) var(--space-3);
+  padding: var(--space-2) var(--screen-side) var(--space-3);
 }
 
 .switcher__rename-actions {
@@ -4504,7 +4595,7 @@ select.input:focus {
   .switcher__menu .list-row--link,
   .switcher__all,
   .switcher__rename {
-    padding-inline: var(--space-5);
+    padding-inline: var(--screen-side-wide);
   }
 
   .switcher__menu .switcher__entry > .list-row--link {
@@ -4536,6 +4627,9 @@ select.input:focus {
    last call and the setup screen's step bar alike: the night and its grain, ruled above in the
    night's rule, so amber never sits on conifer. The sticky foot keeps its ground, so what scrolls
    goes under it.
+   Its buttons stand the screen's side space from the panel's edges (--screen-side, 16 px, 14 Dec;
+   --screen-side-wide, 20 px, from 28rem), as the body's words do; the foot itself runs edge to
+   edge, out of the body's padding (app/src/styles.css).
    The last call is a large control (13 Dec, --action-disc): every button in the foot is 56 px tall,
    its words at the body's size, 16 px, as Lock's Unlock and the Safe check's replace button are; a
    button that a part of the screen lays out in the foot's row (inside an element with
@@ -4562,7 +4656,7 @@ select.input:focus {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
+  padding: var(--space-3) var(--screen-side) calc(var(--space-3) + env(safe-area-inset-bottom));
   background: var(--surface);
   color: var(--text-main);
   border-top: var(--rule-w) solid var(--rule);
@@ -4598,7 +4692,7 @@ select.input:focus {
 
 @container (min-width: 28rem) {
   .screen-foot {
-    padding-inline: var(--space-5);
+    padding-inline: var(--screen-side-wide);
   }
 }
 
@@ -5111,7 +5205,8 @@ select.input:focus {
    here and a single transfer's amount on a signing screen (35), so a page decides it in one place
    (the extension: one helper both screens call).
    The horizon (.horizon), edge to edge under the poster (.stratum--bleed, 1): a thin band of
-   --horizon, the one gradient, cut by a ridge, the balance's value over 30 days, a point a day.
+   --horizon, the one gradient, cut by a ridge, the balance's value over the range (below): 24
+   hours, a point an hour, or 7 or 30 days, a point a day.
    Above the ridge the alpenglow (.horizon__sky), from the night through sky to dusk at the ridge,
    with the night's grain; under it the night ground. It takes a series where there is a price
    history and stands flat where there isn't, its ridge where the glow reaches dusk (the gradient's
@@ -5123,6 +5218,18 @@ select.input:focus {
    in once, from the left, over --duration-trend, and its dot shows after it; with reduced motion
    nothing draws in and it stands whole. Decoration (aria-hidden): the words beside the figure say
    what it shows, the month's change as .wallet-hero__change does.
+   The range (14 Dec, issue #178 of the public repository): where the balance has a price, the
+   change's line under the figure carries it, 24h, 1W or 1M (46), quietly: the range in the
+   change's words, "+1.24% · 1M", underlined, a button that steps to the next at each click
+   (14 Dec); the horizon keeps its --space-10 under the line (it stood under a
+   row of its own, --space-7, until the switch was made quieter). The change and the ridge follow
+   the range. 24h's change is the 24 hours to now, from each token's 24-hour change, and its ridge
+   the hourly prices: a point on each of the 24 hours before this one, then now; 1W draws the last
+   7 daily points and now, 1M the last 30 and now. Every value is today's tokens at that hour's or
+   day's price, never what the account held then. Neither the figure nor its change has a tip
+   (14 Dec, Max: "remove the tip hints for the big dollar amount of the portfolio and the
+   percentage underneath"): the range beside the change says what it covers, and a token the
+   total leaves out, which the figure's tip named, says so on its own page (47).
    The round actions, three (13 Dec): Send, Receive and Activity, each a column of --space-10,
    --space-4 apart (.wallet-actions--poster), so their centres stay 88 px apart whatever their
    words, and the whole column is the target; the disc --space-9, 48 px, its icon --space-5, 20 px
@@ -5141,7 +5248,12 @@ select.input:focus {
    them, each row --space-2 above and below, every token's mark a third larger: the row's
    --logo-size is --space-9, 48 px, so the letter disc, a logo's coin and ETH's disc are all 48 px
    across (a logo's box a third more, its coin three quarters of it). The letter disc stays ruled,
-   so nothing but Send is bright.
+   so nothing but Send is bright. Each row opens the token's page (47; 14 Dec, Max: "don't make
+   tips on the tokens in the list. make them clickable"): the whole row one link in its <li>
+   (.list-row--link, 11), as an Activity row is (39), 64 px tall, the tint under it hovered, the
+   focus ring inside it; the symbol is plain words with no tip, as a link holds no term, and the
+   token's contract is on its page.
+     <li><a class="list-row list-row--link token-row" href="#/safe/1/0x…/token/0xa0b8…">…</a></li>
    A logo drawn with no coin of its own (13 Dec): ETH's diamond, 1-native.svg, drawn by its four
    light fills, #74A0F3, #CBA7F5, #CABCF8 and #8FFCF3; its dark colour, #202699, is only a hairline
    outline. On night it stands on a disc the coin's size (.token-row__logo--disc), so its row keeps
@@ -5154,7 +5266,14 @@ select.input:focus {
    side, so the diamond is five eighths of the disc's height, 30 of 48 px (13 Dec). It was inset a
    sixth for a while, 24 px, while the coins stood at 36 px, held to their grid track by base.css's
    max-width, which made ETH's 48 px disc look the larger; with the coins at their size the diamond
-   at a sixth read too small. A logo whose coin is drawn (USDC's blue, WETH's white) needs no disc.
+   at a sixth read too small. USDT's and DAI's logos have no coin of their own either (14 Dec,
+   token-logos/NOTICE): Tether's mark, 18 by 14.4 of its 24 units, and DAI's D, 18 by 16.3, so
+   they stand on the same disc, drawn as ETH's is, inset a twelfth: 30 px across on Home's 48 px
+   disc. Their fills on the disc: USDT's #009393 3.17:1, DAI's #FDC134 7.28:1. A logo whose coin
+   is drawn (USDC's blue, WETH's white, WBTC's white ring, 18 of its 24 units across, three
+   quarters, as USDC's coin is) needs no disc. WBTC's file is white only, its ring and its B: it
+   stands on night as drawn (17.5:1) and would vanish on a light ground (1.14:1 on snow), so it is
+   never shown on snow or another light stratum without a disc of the night behind it.
    Never a recoloured logo.
      <img class="token-row__logo token-row__logo--disc" src="token-logos/1-native.svg" width="48" height="48" alt="">
    Contrast on night (#141929): the figure, the name, Receive's ring and icon, the token names and
@@ -5171,7 +5290,7 @@ select.input:focus {
    </section>
    <div class="horizon stratum--bleed" aria-hidden="true"><div class="horizon__sky"></div></div>
    <div class="wallet-actions wallet-actions--poster">… Send, Receive and Activity, each a .wallet-action …</div>
-   <ul class="list token-list" aria-label="Tokens"><li class="list-row token-row">…</li></ul>
+   <ul class="list token-list" aria-label="Tokens"><li><a class="list-row list-row--link token-row" href="…">…</a></li></ul>
    A value in dollars leads with its sign:
      <p class="poster__figure"><span class="poster__sign">$</span>5,392<span class="poster__decimals">.23</span></p>
    The horizon with a series (y in % of the band; x in % of the line's box, which the sky's polygon
@@ -5358,20 +5477,25 @@ select.input:focus {
   border-top: 0;
 }
 
-.token-list > .token-row {
+.token-list .token-row {
   --logo-size: var(--space-9);
   padding-block: var(--space-2);
   border-bottom: 0;
+}
+
+.token-list .list-row--link.token-row {
+  border-radius: var(--radius);
 }
 
 .token-list .token-row__mark {
   font-size: var(--text-h3);
 }
 
-/* A logo with no coin of its own (ETH's diamond), on a disc of --logo-disc-night in the letter
-   disc's place, --logo-size across as the coins beside it are: the drawing inset a twelfth on
-   each side, so the diamond is five eighths of the disc's height, 30 of 48 px, as on the network
-   mark (43). 13 Dec: inset a sixth, 24 px, it read too small once the coins stood at their size. */
+/* A logo with no coin of its own (ETH's diamond; USDT's mark and DAI's D, 14 Dec), on a disc of
+   --logo-disc-night in the letter disc's place, --logo-size across as the coins beside it are:
+   the drawing inset a twelfth on each side, so the diamond is five eighths of the disc's height,
+   30 of 48 px, as on the network mark (43), and USDT's and DAI's are 30 px across. 13 Dec: inset
+   a sixth, 24 px, it read too small once the coins stood at their size. */
 .token-row__logo--disc {
   width: var(--logo-size);
   height: var(--logo-size);
@@ -5893,7 +6017,8 @@ select.input:focus {
    the step. Every step's name is in the list for screen readers, after "Done:" or "Next:" in
    .sr-only words, so no step's state rests on colour alone, and the count is read too ("Step 2 of
    4"). One line for three to six steps at 320 px: six bands and the count take about 217 px of
-   the foot's 296. Amber means done here as everywhere. Nothing moves: each screen draws the bar
+   the foot's 288 (296 until the screen's sides were 16 px, 14 Dec). Amber means done here as
+   everywhere. Nothing moves: each screen draws the bar
    as it stands.
    <div class="step-bar">
      <ol class="step-bar__bands" aria-label="Setting up this browser">
@@ -5973,8 +6098,9 @@ select.input:focus {
    reading). Plain, it is a column of its lines, as a call's summary in a batch's list stays. The
    summary that leads a signing screen adds .tx-summary--lead and stands on dusk, edge to edge
    (.stratum--bleed, 1): its amount (.tx-summary__amount) in the display face at a heading's size,
-   the address in blocks a step larger (the lead size), a name over an address in the display
-   face. Only the lead summary's own parts grow: a summary nested in it stays plain.
+   the address in blocks a step larger (the lead size; beside its picture in Chrome's 320 px side
+   panel the body's size, 40), a name over an address in the display face. Only the lead summary's
+   own parts grow: a summary nested in it stays plain.
    <div class="tx-summary tx-summary--lead stratum stratum--dusk stratum--panel stratum--flush stratum--bleed">
      <p>Send <strong class="tx-summary__amount">0.03 ETH</strong> to</p>
      <p class="addr-blocks">…</p>
@@ -6055,9 +6181,10 @@ select.input:focus {
 /* =============================================================================================
    36. Lock (extension, 13 Dec, A · Night summit): the locked screen, for each of its reasons. A
    title, why it locked in one short line, one field, one primary Unlock and "Forgot your
-   password?" as a link, over the turning # mark (V-42) at poster size rising from the panel's foot.
-   Nothing else: no screen bar (the screen shows nothing of the owner, so the title stands in the
-   body), no switcher.
+   password?" as a link, with Feedback beside it, over the turning # mark (V-42) at poster size
+   rising from the panel's foot. Nothing else: no screen bar (the screen shows nothing of the
+   owner, so the title stands in the body), no switcher; Feedback, which a screen bar holds in its
+   menu (44), stands in the body as the extension's own button, its icon and its word.
    The screen (.lock, on the extension's .screen, which is at least as tall as the panel) crops the
    mark: its box, --mark-lock (400 px), is wider than the side panel and centred, with
    --mark-lock-below (120 px) of it under the foot, so the mark rises from the foot and is cropped
@@ -6072,8 +6199,22 @@ select.input:focus {
    --action-disc, 56 px, its "#" for each hidden character (base.css, the mask font) at
    --text-h2-floor, 24 px, so the characters are the picture as they are typed. Unlock is the view's
    one primary button, as tall, across the column. "Forgot your password?" is the disclosure's link
-   variant (18), centred and muted, its way out folded under it. The mark is decoration
-   (aria-hidden, kit.js); with reduced motion it is one still frame (turn.js).
+   variant (18), muted, its way out folded under it; it and Feedback, the ways out, share one row
+   under Unlock, centred (.lock__ways); open, the fold takes the row's width, its summary centred
+   over its body, and Feedback goes under it. The mark is decoration (aria-hidden, kit.js); with
+   reduced motion it is one still frame (turn.js).
+   Its words stand the screen's side space from the panel's edges, as every screen's (14 Dec,
+   --screen-side: 16 px, as Lock had them before the other screens; --screen-side-wide, 20 px,
+   from 28rem).
+   It fits 360 × 600 px without scrolling (14 Dec, winterlock#140): 36 px over the title, the title
+   34.6, the reason 19.6 a line, the form's 20 px margin, the label 19.6 over the field's 56,
+   Unlock 56, the ways out 44, the body's 8 px gaps, the label's 4 and the form's 12, and the 230
+   px kept clear of the mark: 556 px with a one-line reason, 575 with two ("It locked when the
+   browser restarted or Winterlock was updated."). The ways out share a row for that: one under the
+   other they took 52 px more, 608 and 627. In Chrome's 320 px side panel the title takes two lines
+   (296 px in a column of 288), so under 21rem the body starts --space-6 from the top: 578 px with
+   a one-line reason, 598 with two. A site's request that waits, or the fold open, makes the screen
+   longer, as above.
    Contrast on night (#141929): the title --ink-on-dark, 15.3:1, and what is typed, 13.9:1 on the
    field; the reason, the label and the link --ink-muted-night, 6.2:1; the field's edge
    --rule-field, 4.7:1 on night and 4.3:1 on the field; Unlock --state-amber, 8.3:1, its words
@@ -6088,10 +6229,13 @@ select.input:focus {
          <label class="lock__field">Your password <input class="input lock__input" type="password" autocomplete="current-password"></label>
          <button class="btn btn--primary lock__unlock" type="submit">Unlock</button>
        </form>
-       <details class="disclosure disclosure--link lock__forgot">
-         <summary class="disclosure__summary"><span class="disclosure__link">Forgot your password?</span></summary>
-         <div class="disclosure__body">…</div>
-       </details>
+       <div class="lock__ways">
+         <details class="disclosure disclosure--link lock__forgot">
+           <summary class="disclosure__summary"><span class="disclosure__link">Forgot your password?</span></summary>
+           <div class="disclosure__body">…</div>
+         </details>
+         <button type="button" class="feedback" aria-haspopup="dialog">…Feedback</button>
+       </div>
      </div>
      <div class="hero-mark lock__mark" data-v="V-42"></div>
    </main>
@@ -6108,7 +6252,14 @@ select.input:focus {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-8) var(--space-4) calc(var(--mark-lock) * 7 / 8 - var(--mark-lock-below));
+  padding: var(--space-8) var(--screen-side) calc(var(--mark-lock) * 7 / 8 - var(--mark-lock-below));
+}
+
+/* The screen's side space, as every screen's from 28rem (14 Dec; it kept 16 px at any width). */
+@container (min-width: 28rem) {
+  .lock__body {
+    padding-inline: var(--screen-side-wide);
+  }
 }
 
 .lock__title {
@@ -6156,6 +6307,18 @@ select.input:focus {
   font-size: var(--text-body);
 }
 
+.lock__ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.lock__ways > .lock__forgot[open] {
+  flex-basis: 100%;
+}
+
 .lock__forgot > .disclosure__summary {
   margin-inline: auto;
   color: var(--text-muted);
@@ -6174,6 +6337,13 @@ select.input:focus {
   pointer-events: none;
 }
 
+/* Where the title takes two lines (296 px; the column is 288 in Chrome's 320 px side panel). */
+@container (width < 21rem) {
+  .lock__body {
+    padding-top: var(--space-6);
+  }
+}
+
 /* =============================================================================================
    37. The Safe check (extension, 13 Dec, A · Night summit): whether a Safe's signers are
    quantum-protected, shown once a Safe is named to join it, and on its signers' screen above
@@ -6182,12 +6352,16 @@ select.input:focus {
    The threshold as numerals (.safe-check__threshold): "2 of 3" in Bricolage Grotesque at the
    poster size, --text-poster (.safe-check__numerals), its "of" at --text-h2-floor, muted
    (.safe-check__of), and the words beside it, muted at the label size (.safe-check__needs,
-   "signers must sign"), so a screen reader reads one sentence.
+   "signers must sign"), on the numerals' baseline as the "of" (14 Dec), so a screen reader reads
+   one sentence.
    The signers (.safe-check__signers), one row each in the Safe's order (.safe-check__signer), led
-   by a slanted band at the row's height in its state's colour (drawn by CSS, decoration), then
+   by a slanted band in its state's colour (drawn by CSS, decoration) from the picture's top to the
+   baseline of the signer's line, so the row's two lines stand centred against it (14 Dec), then
    the signer's address picture at 24 px (40, .addr-pic, 13 Dec), with the badge where the check
-   read that it signs with hash-based keys and for "You", and half the badge's room after it: who it
-   is (.safe-check__who: "You", or its short address, .addr-short, 31) over a state mark (5) whose
+   read that it signs with hash-based keys and for "You": who it is (.safe-check__who: "You", or
+   its short address, .addr-short, 31) 8 px beside the picture (14 Dec), and under both, across the
+   row (14 Dec, issue #139 of the public repository), a state mark (5), its glyph centred under the
+   picture and its word under the name (14 Dec), whose
    word is the signer's short line (13 Dec, shorter): "Winterlock signer"; "Key · has signed" for
    a key known to have signed; "No signature seen" for an address with no code and no signature
    found, which may be a key or a Winterlock signer not created on that network yet;
@@ -6206,9 +6380,10 @@ select.input:focus {
    The verdict (.safe-check__verdict, an <h2>), under a small "Quantum check" label, the section's
    name in words (.safe-check__label, the label size, muted, in the text face, inside the heading so
    it reads "Quantum check Not protected yet"), at --text-h2-floor in the display face, a term
-   whose tip gives the reason in a sentence or two; data-verdict colours it: "not-protected",
+   whose tip gives the reason in a sentence or two, and while there is a way forward one short
+   sentence more on it (14 Dec, below); data-verdict colours it: "not-protected",
    "Not protected yet", in the violet text colour (not yet, as on the slab, V-09), one line at
-   320 px (197 of 296 px); "protected", "A Winterlock signer must sign", in the amber text
+   320 px (199 of 288 px; 14 Dec, the screen's sides 16 px); "protected", "A Winterlock signer must sign", in the amber text
    colour, which may wrap; "cannot-tell" (a module, a signer it can't classify, not Safe's own
    contracts) in the text colour. A Safe with a module is never protected: the verdict, or a
    pending note under the way forward (.note--pending, 1), says a module can act without the
@@ -6221,12 +6396,71 @@ select.input:focus {
    be, each marked), and raising the threshold as a quiet button under it (.safe-check__raise:
    "Or require it: 3 of 3", "it" the Winterlock signer the rows and the button above name; "the
    Winterlock signer" made it wrap at 320 px, 270.5 of 269 px). Where the change is the Safe's
-   other signers' to make (before this browser joins), the same words as lines
-   (.safe-check__next), the first a term whose tip says who signs it.
+   other signers' to make (on joining), the check shows no way forward (14 Dec, Max: "do we need
+   the "replace with a winterlock signer" seems to be double with the "not protected yet" or
+   not? and make a small additional sentence in the tooltip?"): the verdict says the state, the
+   "To replace" chip marks the key, and the join screen's own call to action is the one way on
+   (the ask to the Safe's signers names the key and the threshold; or "Set up this browser for
+   the Safe"). The words stood there as lines (.safe-check__next), "Replace with a Winterlock
+   signer" and "Or require it: 3 of 3", a third time beside the verdict and the ask. The verdict's
+   tip keeps their point in one short sentence after its reason, wherever the way forward stands:
+   "Replacing the key marked “To replace” with a Winterlock signer means one must sign; adding one
+   alone doesn't." ("one of the keys" where two or more could be, "the 2 keys" or "2 of the keys"
+   and "Winterlock signers" where two must go, "signer" where one may not be a key).
    While it reads (1 to 6 s at Safe's service), the signer bands loading (6, V-36) with their
    words hold the numerals' line (.safe-check__reading, role="status"); a failure is one plain
    sentence in the danger text (.safe-check__error) with a secondary "Check again" where trying
    again can help.
+   The spacing (14 Dec: "spacing between the picture and the address or name is a bit off.
+   general spacing here is not optimal"), on the 4 and 8 px steps: in a row, the band, 12 px, the
+   picture, 8 px, the name (12 and 18 before); its line 4 px under the picture's line, its glyph
+   in the picture's column and its word under the name (the word was 18 px left of the name); the
+   rows 12 px apart. The band (14 Dec, Max: "make the two lines of the pictogram and address
+   center with the vertical dash blocks on the left, they now look to be on top") runs from the
+   picture's top to the signer line's baseline, 42.5 px (24, 4, 14.5): it ran to the foot of the
+   line's box, 47.6 px, 5.1 px under the baseline and none over the picture, so the two lines
+   stood 2.6 px high in it. Its lean is reckoned for those 42.5 px: 7.0 px in at the row's start
+   (6.0 reckoned for a 36 px band, so the 47.6 px band's foot leaned 1.9 px past the row's start),
+   its top 5.0 px clear of the picture (4.1 before). The parts 12 px apart (16 before), but the
+   verdict 24 px after the rows (16 before), so what the check read and what it says stand apart;
+   the replace button and the raise button 8 px apart, as before.
+   On joining (14 Dec: "'check another safe' put it more down, maybe under the CTA even"),
+   the fold that names another Safe in place of this one (.safe-check__another, outside the
+   section) comes after the screen's call to action ("Set up this browser for the Safe", or the
+   panel that asks the Safe's signers and "Look again now"), so under the way forward too, never
+   between the Safe and its check: the disclosure's link variant (18) in the muted text, centred,
+   as Lock's "Forgot your password?" (36); open, the address field and Check under it, across the
+   column. Its words: "Check another Safe"; "Join another Safe" once joined; "Check another
+   address" on the person's own wallet. It stood under the Safe's row, over the check, as a quiet
+   fold (18).
+   On joining, the Safe's own row leads the screen, over its check (.safe-check__safe on its list,
+   11; 14 Dec: "maybe remove the horizontal line under the "safe" - as the signer info is
+   connected"): no rule under it, so the numerals and the signers under it read as the Safe's. The
+   list's rule over it stays, between the Safe with its check and what stands above them. The row
+   keeps 4 px under its words (--space-1; 12 before, a list row's) and the screen's 20 px gap
+   follows (the extension's body, 28): the numerals' line starts 24 px under the row's last line
+   (14 Dec, Max: "make it 24px"; 32 before, 33.5 with the 1.5 px rule), and their digits 37.7 px
+   under it (45.7 before), still the widest space of the check (the verdict's label is 34 px under
+   the rows), so the check stands apart from the row it belongs to. Where no check follows (a Safe
+   joined), the panel under the row stands 24 px under it too and draws its own rule.
+   The person's own Winterlock Wallet takes no such row (14 Dec, Max: "do we need the "Winterlock
+   Wallet" on top? ... that would help make the button down be seen immediatelly"): its screen's
+   title names it ("Keys for your wallet"), and so did the switcher under the bar, with its
+   picture and address, while it was the account at hand, so its row said it a second time (the
+   join screens show no switcher since later that day, 27). Its
+   panel and call to action stand first, 92.2 px higher (the row's 72.2 px: the list's rule, 12 px,
+   the name's line 22.4, 4, the meta line 20.3 with its short address, 12; and the screen's 20 px
+   gap). A team Safe keeps its row: the name and address of the Safe named are what the check and
+   the call to action are about.
+   The numerals' line (14 Dec: "make the 2 of 3 "signers must sign" bottom alligned like the
+   "of""): the words beside the numerals stand on the numerals' baseline, as their "of" does
+   (align-items: baseline), where they stood centred on the line, their baseline 19.1 px over the
+   digits'. In the numerals' line of 74.9 px (72 px at --leading-display) the digits' baseline is
+   61.2 px down (Bricolage Grotesque's ascent 0.93 em, its descent 0.27); the words' line of 19.6 px
+   (14 px at --leading-label, Atkinson Hyperlegible Next's ascent 0.984 em, descent 0.316) put
+   their baseline 42.1 px down, centred. On the baseline their line runs from 46.7 to 66.3 px, so
+   the numerals' line keeps its height. At 320 px "2 of 3" (131 px), 16 px and the words (109 px)
+   stay on one line.
    Contrast on night (#141929): the numerals, a signer's name and the cannot-tell verdict
    --ink-on-dark, 15.3:1; the "of", the words beside the numerals and an unknown mark and its
    dashed outline, the "Quantum check" label and the "To replace" chip's words and edge
@@ -6235,8 +6469,11 @@ select.input:focus {
    not-protected verdict --state-violet-text-dark, 12.0:1; the bands --state-amber, 8.3:1,
    --state-danger-night, 3.5:1, and --state-violet, 3.3:1 (marks; the words beside them carry
    them); the replace button --state-amber, 8.3:1, its words --state-amber-ink, 7.3:1; the raise
-   button's words --ink-on-dark, 15.3:1; the module note's bar --state-violet, 3.3:1; the focus
-   ring --state-violet-text-dark, 12.0:1.
+   button's words --ink-on-dark, 15.3:1; the module note's bar --state-violet, 3.3:1; "Check
+   another Safe" --ink-muted-night, 6.2:1, --ink-on-dark on hover, 15.3:1; the focus ring
+   --state-violet-text-dark, 12.0:1.
+   On joining, the Safe's own row first, with no rule under it:
+     <ul class="list safe-check__safe"><li class="list-row"><span class="addr-pic" aria-hidden="true">…</span><span class="list-row__main"><span class="list-row__title">Safe</span><span class="list-row__meta">Sepolia · <code class="addr-short">…</code></span></span></li></ul>
    <section class="safe-check" aria-label="Quantum check">
      <p class="safe-check__threshold"><span class="safe-check__numerals">2 <span class="safe-check__of">of</span> 3</span> <span class="safe-check__needs">signers must sign</span></p>
      <ul class="safe-check__signers">
@@ -6247,27 +6484,32 @@ select.input:focus {
          <span class="state-mark state-mark--danger"><svg …><use href="icons.svg#state-no"/></svg><span class="term"><button type="button" class="term__label" aria-describedby="…">Key · has signed</button><span class="term__tip" role="tooltip" id="…">It has sent 4 transactions on Sepolia, so its public key is known.</span></span></span></li>
        <li class="safe-check__signer" data-state="pending">… #state-part … No signature seen …</li>
      </ul>
-     <h2 class="safe-check__verdict" data-verdict="not-protected"><span class="safe-check__label">Quantum check</span> <span class="term"><button type="button" class="term__label" aria-describedby="…">Not protected yet</button><span class="term__tip" role="tooltip" id="…">…</span></span></h2>
+     <h2 class="safe-check__verdict" data-verdict="not-protected"><span class="safe-check__label">Quantum check</span> <span class="term"><button type="button" class="term__label" aria-describedby="…">Not protected yet</button><span class="term__tip" role="tooltip" id="…">2 of its signers can sign without the Winterlock signer. … Replacing the key marked “To replace” with a Winterlock signer means one must sign; adding one alone doesn’t.</span></span></h2>
      <div class="safe-check__way">
        <button class="btn btn--primary safe-check__replace" type="button">Replace with a Winterlock signer</button>
        <button class="btn btn--quiet safe-check__raise" type="button">Or require it: 3 of 3</button>
      </div>
    </section>
-   The way forward as lines, where the Safe's other signers make the change:
-     <div class="safe-check__way"><p class="safe-check__next"><span class="term">…Replace with a Winterlock signer…</span></p><p class="safe-check__next">Or require it: 3 of 3</p></div>
+   On joining, after the screen's call to action:
+     <details class="disclosure disclosure--link safe-check__another"><summary class="disclosure__summary"><span class="disclosure__link">Check another Safe</span></summary><div class="disclosure__body">…the address field and Check…</div></details>
    ============================================================================================= */
 
+/* Its parts 12 px apart (14 Dec; 16 before): the numerals to the rows, the verdict to the way
+   forward, the way forward to a module's note, a failure to "Check again". The verdict stands
+   further off (below). */
 .safe-check {
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
+/* "signers must sign" on the numerals' baseline, as their "of" (14 Dec; centred on their line
+   before, its baseline 19.1 px over the digits'). */
 .safe-check__threshold {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-1) var(--space-4);
   margin: 0;
 }
@@ -6305,33 +6547,62 @@ select.input:focus {
   list-style: none;
 }
 
-/* A row: the band at the slant over both lines, then who it is over its state mark. A band
-   leans out at its foot by half its height times the slant, so a row of two lines keeps that much
-   in at its start. */
+/* A row: the band at the slant beside both lines, then who it is over its state mark. The band
+   runs from the row's top, the picture's, to the baseline of the signer's line (14 Dec): under its
+   caps the line keeps as much as over them, (19.6 - 9.35) / 2 = 5.1 px, Atkinson Hyperlegible
+   Next's caps standing in the middle of its line, so the band stops that far over the row's foot,
+   and the two lines stand centred against it: 42.5 px (--signer-band: the picture 24, 4, the line
+   to its baseline 14.5), where it ran to the foot, 47.6 px, the lines 2.6 px high in it. The row's
+   font is the line's, so 1cap is its caps. A band leans out at its foot by half its height times
+   the slant, so the row keeps that much in at its start: 7.0 px, where 6.0 px was reckoned for a
+   36 px band (--space-8) and the 47.6 px band leaned 1.9 px past it. */
 .safe-check__signer {
+  --signer-band: calc(var(--picture) + var(--space-1) + (var(--text-label) * var(--leading-label) + 1cap) / 2);
   display: grid;
   grid-template-columns: var(--space-4) minmax(0, 1fr);
   column-gap: var(--space-3);
   row-gap: var(--space-1);
   align-items: start;
-  padding-inline-start: calc(var(--space-8) * tan(var(--slant)) / -2);
+  padding-inline-start: calc(var(--signer-band) * tan(var(--slant)) / -2);
+  font-size: var(--text-label);
 }
 
-/* With the signer's picture (40, 13 Dec): between the band and the words, over both lines, and
-   half the badge's room after it, so a row with the badge and one without stay even. */
+/* With the signer's picture (40, 13 Dec): between the band and who it is, on that line, 12 px after
+   the band and 8 px before the name (14 Dec: it was 12 and 18, a column gap and half the badge's
+   room), as the switcher's toggle sets an account's picture beside its name (27). The badge reaches
+   6 px into those 8, under the name's baseline. The signer's line runs under both, across the row
+   (14 Dec), so it keeps the picture's room: in Chrome's 320 px side panel 221 px for its words
+   since the band's lean takes 7.0 px at the row's start (14 Dec; 222 with 6.0, 230 with 12 px
+   sides, 238 until its glyph took the picture's column), where beside the picture it had 196 and
+   "Another Safe · keys have signed" (206 px) or "Signer of another make · can't tell" (218.7 px,
+   the longest line, 2.2 px to spare; measured shaped, with kerning) took two lines.
+   "Winterlock signer · created when you join" (265 px) takes two lines, as it did. Its glyph stands centred under the picture, in the picture's 24 px column, so
+   its word starts under the name: two columns, the picture over the glyph and the name over the
+   word. The picture's 24 px stand over the name's line; the badge reaches 2 px into the line under
+   it, clear of the glyph's box (7 px from the badge's centre, its disc 6) and of the word. */
 .safe-check__signer:has(> .addr-pic) {
   grid-template-columns: var(--space-4) auto minmax(0, 1fr);
+  column-gap: 0;
 }
 
 .safe-check__signer > .addr-pic {
-  grid-row: 1 / span 2;
+  grid-row: 1;
   grid-column: 2;
-  align-self: center;
-  margin-inline-end: calc(var(--picture-cue-size) / 2);
+  margin-inline: var(--space-3) var(--space-2);
 }
 
-.safe-check__signer:has(> .addr-pic) > :is(.safe-check__who, .state-mark) {
+.safe-check__signer:has(> .addr-pic) > .safe-check__who {
   grid-column: 3;
+  align-self: center;
+}
+
+.safe-check__signer:has(> .addr-pic) > .state-mark {
+  grid-column: 2 / -1;
+  margin-inline-start: var(--space-3);
+}
+
+.safe-check__signer:has(> .addr-pic) > .state-mark .state-mark__glyph {
+  margin-inline: calc((var(--picture) - var(--space-4)) / 2);
 }
 
 .safe-check__signer::before {
@@ -6339,6 +6610,7 @@ select.input:focus {
   grid-row: 1 / span 2;
   grid-column: 1;
   align-self: stretch;
+  margin-bottom: calc((var(--text-label) * var(--leading-label) - 1cap) / 2);
   background: var(--state-violet);
   transform: skewX(var(--slant));
   mask-image: var(--edge-band);
@@ -6418,6 +6690,15 @@ select.input:focus {
   color: var(--text-violet);
 }
 
+/* 24 px after the rows (14 Dec; 16 before), twice the section's gap, so what the check read and
+   what it says stand apart. Ink to ink: the numerals' line holds 13.7 px under the digits, so the
+   first row's picture stands 26 px under the digits (30 before); a row's line ends 17 px over the
+   next row's picture; the verdict's label starts 34 px under the last row's line (26 before, when
+   the verdict stood closer to the rows than the rows to their numerals). */
+.safe-check__signers + .safe-check__verdict {
+  margin-top: var(--space-3);
+}
+
 /* "Quantum check" over the verdict, inside its heading. */
 .safe-check__label {
   display: block;
@@ -6450,10 +6731,6 @@ select.input:focus {
   align-self: center;
 }
 
-.safe-check__next {
-  margin: 0;
-}
-
 /* While it reads: the signer bands loading (6) and their words, holding the numerals' line. */
 .safe-check__reading {
   display: flex;
@@ -6468,6 +6745,25 @@ select.input:focus {
   margin: 0;
   font-weight: var(--weight-semibold);
   color: var(--text-danger);
+}
+
+/* On joining, the Safe's own row over its check: no rule under it (14 Dec), so its signers read as
+   its own; the list's rule over it stays. 4 px under its words, so with the screen's 20 px gap the
+   check starts 24 px under the row's last line (14 Dec; 32 before). */
+.safe-check__safe > .list-row {
+  padding-bottom: var(--space-1);
+  border-bottom: 0;
+}
+
+/* On joining: "Check another Safe" after the screen's call to action, muted and centred, as Lock's
+   "Forgot your password?" (36). */
+.safe-check__another > .disclosure__summary {
+  margin-inline: auto;
+  color: var(--text-muted);
+}
+
+.safe-check__another > .disclosure__summary:is(:hover, .is-hover) {
+  color: var(--text-main);
 }
 
 /* =============================================================================================
@@ -6565,18 +6861,46 @@ select.input:focus {
        (received, sent, signers, call, batch, other) and picks the icon only: the mark has no
        colour of its own, so nothing on the list is bright;
      the words (.activity-row__main): what happened (.activity-row__title: "Received", "Sent",
-       "Signer added", "Contract call", "Batch of 2", "Rejection") over the other party as a
-       short address (.addr-short, 31) and the time (.activity-row__meta, a <time>), with no
-       label: no "From", "To" or "Amount" on each row, as the mark and the title say which way;
-       the other party's address picture (40, 16 px, 13 Dec) leads the title's line, which has
-       room for it, where beside the address a 12-hour time ("09:41 AM") would wrap under it; the
-       # after the address where the other party is the person's own Winterlock signer;
+       "Signer added", "Contract call", "Batch of 2", "Rejection") over the other party and the
+       time (.activity-row__meta, a <time>), with no label: no "From", "To" or "Amount" on each
+       row, as the mark and the title say which way. The other party (14 Dec, issues #138 and
+       #139 of the public repository; the picture led the title's line before), .activity-row__party:
+       its address picture (40) at 24 px, 8 px before its words and centred beside them, with the
+       badge where it is the person's own Winterlock signer or Winterlock Wallet (14 Dec: 16 px
+       before, with the # after the address; every party's picture is 24 px, so they stay one
+       size down the list); then its short address (.addr-short, 31), " · " and the time, which
+       wraps under the address where the row is narrow. Where the person's own records or ENS
+       name it (one of their accounts, by the name the switcher gives it; else their address
+       book's name; else its ENS name, read and checked as everywhere), the name (.named__name,
+       31) and " · " and the time on the first line, the short address under the name
+       (.named__addr), so the name stands over its address, never in its place, the picture
+       centred beside the two; where the name comes from is in its title ("Bob, from your address
+       book", "dave.eth: its ENS name, chosen by whoever controls the address"), as a row holds no
+       term. A party with a name keeps its height (its two lines are 39.2 px, the picture 24); one
+       without is 24 px where its line was 20.3, so its row is 3.7 px taller;
      on the right (.activity-row__side), the amount where there is one, in DM Mono
-       (.activity-row__amount): received in the text colour, as it is; sent muted after a minus,
-       U+2212 (.activity-row__amount--out). A failed transaction says so in danger words under
+       (.activity-row__amount): received in the text colour after a plus; sent muted after a
+       minus, U+2212 (.activity-row__amount--out). The sign is hidden from a screen reader
+       (aria-hidden), which hears "received" or "sent" before the amount instead (.sr-only), except
+       on a row whose title says it already ("Received", "Sent") (14 Dec). In a transaction of the account's own, what else
+       moved in and out of it there follows, one amount under another (14 Dec, #138): the tokens
+       a swap got back, as Safe's Transaction Service lists the transaction's transfers, each
+       token once, its net, the payments out first, each as above; so a swap reads "Contract
+       call", "−0.05 ETH" over "+160.12 USDC", and a received transfer "+0.2 ETH". A failed
+       transaction says so in danger words under
        it, never by colour alone: the state mark (5), #state-no and "Failed" (data-ok="false"
-       on the row); its amount muted without the minus, as nothing moved
-       (.activity-row__amount--failed).
+       on the row); its amount muted without a sign, as nothing moved
+       (.activity-row__amount--failed), and nothing else is listed.
+   The words never take less than their widest piece that keeps to one line, the picture with
+   the short address (149 px: DM Mono's 0.6 em a character at the small size, 15 characters, 117
+   px, and the picture's 24 px and its 8; 137 with the 16 px picture, 151 with the # after the
+   address); the amounts take what is left and wrap, a symbol under its figure, a figure itself
+   only where it alone is wider (overflow-wrap: anywhere), so no row is wider than the panel: at
+   Chrome's 320 px side panel a row's words and amounts share 212 px (the body's and the row's
+   padding, the 36 px mark and two gaps out), the amounts at least 63 px, a figure of seven
+   characters ("+160.12", 59 px) on its line; at 360 px, 252 px and 103 px, twelve characters
+   (14 Dec, the 24 px picture; 61 and 101 with the 16 px picture and the #; with the screen's 12 px
+   sides they had 220 and 69, 260 and 109).
    Under the days, "Show more" for the next page, a secondary button (3) in the column's centre
    (.activity__more), loading as B-1 does (aria-busy) while the page is read.
    The screen's other states, each in place of the days: while it reads, the signer bands loading
@@ -6587,9 +6911,9 @@ select.input:focus {
    .activity__state; a failure, one plain sentence in the danger text (.activity__error, role=
    "alert") with a secondary "Try again", in .activity__state too. A failure on a later page shows
    under the days, which stay.
-   Contrast on night (#141929): a row's title, a received amount, the short address's ends, the
-   "Nothing yet" line, the note and its link, and "Show more" with its ring --ink-on-dark,
-   15.3:1; the time, the day's heading, a sent or a failed amount and the address's middle
+   Contrast on night (#141929): a row's title, the other party's name, a received amount, the
+   short address's ends, the "Nothing yet" line, the note and its link, and "Show more" with its
+   ring --ink-on-dark, 15.3:1; the time, the day's heading, a sent or a failed amount and the address's middle
    --ink-muted-night, 6.2:1; the mark's icon --ink-on-dark on its disc
    (--tint-surface, #1D2232), 13.9:1, the disc's rule --rule-night, 1.5:1 (decoration); "Failed"
    and the error --state-danger-text-dark, 11.5:1; on a hovered row (--tint-hover over night,
@@ -6602,9 +6926,17 @@ select.input:focus {
          <li><a class="activity-row" data-kind="received" href="https://sepolia.etherscan.io/tx/0x…" target="_blank" rel="noreferrer noopener">
            <span class="activity-row__mark" aria-hidden="true"><svg class="activity-row__icon" focusable="false"><use href="icons.svg#action-receive"/></svg></span>
            <span class="activity-row__main"><span class="activity-row__title">Received</span>
-             <span class="activity-row__meta"><code class="addr-short" title="0x…">…</code> · <time datetime="2026-12-13T09:41:00Z">09:41</time></span></span>
-           <span class="activity-row__side"><span class="activity-row__amount">0.5 ETH</span></span></a></li>
-         <li><a class="activity-row" data-kind="sent" …>… <span class="activity-row__amount activity-row__amount--out">−200 USDC</span> …</a></li>
+             <span class="activity-row__meta activity-row__party"><span class="addr-pic" aria-hidden="true">…</span><span><code class="addr-short" title="0x…">…</code> · <time datetime="2026-12-13T09:41:00Z">09:41</time></span></span></span>
+           <span class="activity-row__side"><span class="activity-row__amount"><span aria-hidden="true">+</span>0.5 ETH</span></span></a></li>
+         <li><a class="activity-row" data-kind="sent" …>…
+           <span class="activity-row__main"><span class="activity-row__title">Sent</span>
+             <span class="activity-row__meta activity-row__party"><span class="addr-pic" aria-hidden="true">…</span>
+               <span class="named"><span><span class="named__name" title="Bob, from your address book">Bob</span> · <time datetime="…">11:20</time></span>
+                 <span class="named__addr"><code class="addr-short" title="0x…">…</code></span></span></span></span>
+           <span class="activity-row__side"><span class="activity-row__amount activity-row__amount--out"><span aria-hidden="true">−</span>200 USDC</span></span></a></li>
+         <li><a class="activity-row" data-kind="call" …>… <span class="activity-row__title">Contract call</span> …
+           <span class="activity-row__side"><span class="activity-row__amount activity-row__amount--out"><span class="sr-only">sent </span><span aria-hidden="true">−</span>0.05 ETH</span>
+             <span class="activity-row__amount"><span class="sr-only">received </span><span aria-hidden="true">+</span>160.12 USDC</span></span></a></li>
          <li><a class="activity-row" data-kind="call" data-ok="false" …>…
            <span class="activity-row__side"><span class="state-mark state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="icons.svg#state-no"/></svg>Failed</span></span></a></li>
        </ul>
@@ -6650,9 +6982,11 @@ select.input:focus {
   list-style: none;
 }
 
+/* The words' column at least their widest piece that keeps to one line (min-content), the
+   amounts' column what is left, up to their width. */
 .activity-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(min-content, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
   min-height: var(--target);
@@ -6712,6 +7046,19 @@ a.activity-row:is(:focus-visible, .is-focus) {
   font-size: var(--text-small);
 }
 
+/* The other party: its 24 px picture centred beside its words, 8 px before them, the badge
+   reaching 6 px into those 8 (14 Dec; the 16 px picture stood level with the name's line); the
+   words its short address and the time, or a name over the short address (31, .named). */
+.activity-row__party {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.activity-row__party > :not(.addr-pic) {
+  min-width: 0;
+}
+
 .activity-row__side {
   display: flex;
   flex-direction: column;
@@ -6727,7 +7074,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
   line-height: var(--leading-label);
   font-variant-numeric: tabular-nums;
   color: var(--text-main);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .activity-row__amount--out,
@@ -6780,64 +7127,127 @@ a.activity-row:is(:focus-visible, .is-focus) {
    40. Address pictures (extension, 13 Dec; explorations/address-pictures/, C, Strata): a small
    picture beside an address of a person or an account, drawn from the address, so that two
    addresses look different at a glance: a recipient, who proposed a transaction, a Safe's
-   signers, the other party in Activity, the account in the switcher. Never beside a contract's
-   address inside a call's details. A picture is never a check: someone can search for an address
-   whose picture looks like another's, as for the same characters at each end, so the address stays
-   whole and copyable where it is, and the person compares the address itself.
+   signers, the other party in Activity, the account in the switcher; and (14 Dec, issue #139 of
+   the public repository) a transaction's signatures, the Safes a site may connect to, the
+   person's own Winterlock signer where it shows whole for a team to add, and the signers after a
+   change in its review. Never beside a contract's address inside a call's details. A picture is
+   never a check: someone can search for an address whose picture looks like another's, as for the
+   same characters at each end, so the address stays whole and copyable where it is, and the
+   person compares the address itself.
    The picture (.addr-pic, a <span>, decoration: aria-hidden; its <svg class="addr-pic__svg">
    from visuals/addr-pic.js, pictureSvg or picture): three bands, one over the other, each band's
    top edge a ridge in steps, in three of the five picture colours (--picture-1 to --picture-5,
    tokens.css) picked from keccak-256 of the address's 20 bytes, so the checksum's capitals don't
    change it and a look-alike gets an unrelated one. Bands side by side are at least 3:1 apart, so
    a picture holds in grey. Its edges are level or upright, its corners --radius. Three sizes:
-     .addr-pic--sm  --picture-sm, 16 px  in a line of text: Waiting's "By", a recipient in a list,
-                                         Activity's other party; never a badge
+     .addr-pic--sm  --picture-sm, 16 px  in a line of text: Waiting's "By", a recipient in a
+                                         list; never the badge
      .addr-pic      --picture, 24 px     in a row of its own: a signer's row (the Safe check, a
-                                         Safe's signers), the account in the switcher
-     .addr-pic--lg  --picture-lg, 32 px  beside an address in blocks (31): a transfer's recipient,
-                                         Receive's address (42)
+                                         Safe's signers, a signature, the signers after a
+                                         change), the account in the switcher, a Safe a site may
+                                         connect to and Activity's other party (14 Dec; both 16
+                                         px before); in a line of text, an address that takes the
+                                         cue (below)
+     .addr-pic--lg  --picture-lg, 32 px  beside an address whole (31): a transfer's recipient,
+                                         Receive's address (42), the person's own signer
    The ring: a picture keeps its square with a rule round it, --rule-w in its ground's field edge
    (--field-edge; on night --rule-field, 4.7:1), as sky (2.34:1) and conifer (1.41:1) sink into
    night. Every picture takes it, so a list stays even; on a dusk band (a signing screen's summary)
    it is dusk's field edge, so a dusk band of a picture keeps its edge there too.
-   The cue: what signs for an address signs with hash-based keys (a Winterlock signer, another
-   hash-based signer the Safe check knows). It says what signs, never whose the address is, so its
-   words are "signs with hash-based keys", never "a Winterlock account". It is drawn only where the
-   wallet already knows it, never with a read of its own: where the Safe check has read the code at
-   the address on that chain (its rows, a Safe's signers under it), and for the person's own
-   Winterlock signer, which shows it from the start, before it is on a chain.
+   The cue requires verified signer evidence for this network. An individual hash-based
+   signer gets the badge after verification. A personal or team Safe needs enough verified
+   hash-based or lattice signers to meet its threshold, too few remaining owners to meet it
+   separately, and no unchecked modules. An account name or a familiar address never suffices.
+   See app/src/lib/signing-quorum.ts and the address picture tests.
+   One standard, the badge (14 Dec, Max: "maybe increase the picture size to the other standard
+   and it to the bottom right as we have - or what do you think implementing two standards, one at
+   the picture and one after the address? is it ok, that it covers a small portion of the
+   picture?"): the cue is the badge alone, on a 24 or 32 px picture, and nothing after the address.
+   Until then a 16 px picture took the # after its address instead (.addr-cue, gone): two marks
+   for one fact, one of them easy to read as part of the address. A 16 px picture never takes the
+   badge: the same disc would be three quarters of the picture's side and reach 6 px out of it,
+   and drawn to its scale (an 8 px disc) its # would be 5.3 px, under the 8 px at which the # still
+   reads at 1x (--picture-cue-size). So an address that takes the cue never stands with a 16 px
+   picture: where one did (the connect request's rows, Activity's other party, a queue line's
+   recipient, Waiting's "By" you), its picture is 24 px. In a list every row's picture takes 24
+   px with it, so the pictures stay one size down the list (the connect request, Activity); in a
+   line of text the other addresses keep 16 px (a queue line's recipient, Waiting's "By").
+   What it covers: on a 24 px picture the badge is the 12 px disc centred on its bottom-right
+   corner, its # 8 px, as on the Safe check's "You". A quarter of the disc lies on the picture,
+   28.3 of its 576 px², 4.9 % (2.8 % of a 32 px picture), inside the bottom-right 2 by 2 of its 8 by
+   8 cells: the corner cell whole and most of the two beside it, mostly the lowest band. The upper
+   ridge (rows 1 to 4) and the lower ridge's first six of eight columns are never under it, so the
+   three bands and the steps that tell two pictures apart stay in view. That is the badge's
+   pattern, as a status dot covers an avatar's corner. It reaches 6 px out of the picture, so a
+   picture that may carry it keeps 8 px before the words beside it, 2 px clear (the switcher's
+   picture and the check's rows, 37; a choice's and Activity's picture, below; in a line of text,
+   8 px before its address).
      the badge (.addr-pic__cue, inside a 24 or 32 px picture): the # mark in amber alone
        (--picture-cue), 8 px, on a disc of the ground (--picture-cue-size, 12 px, --picture-cue-gap
        round the #), centred on the picture's bottom-right corner, where it bites the corner out
        of the picture and its ring. It reaches 6 px out of the picture, so a row that may show it
-       keeps that much more between the picture and the words (37: the Safe check's signers);
-     the # after an address (.addr-cue), at 16 px and on a line with no picture (Waiting's "By",
-       a line of a review, Activity): the same # mark at the text's cap height, in the stratum's
-       amber text (on night --state-amber-text-dark), --space-1 after the address and outside its
-       element, so it is never part of the address's text, its title or a copy (user-select: none),
-       nor taken for DM Mono's "#", which masks a password (base.css).
-   Words carry it: the picture, the badge and the # are aria-hidden; the row says it in words, a
-   state mark's line and its tip (37), or .sr-only words after the address ("signs with hash-based
+       keeps that much more between the picture and the words (37: the Safe check's signers).
+   Words carry it: the picture and the badge are aria-hidden; the row says it in words, a state
+   mark's line and its tip (37), or .sr-only words after the address ("signs with hash-based
    keys"). Nothing rests on colour: the cue is the # mark's shape. Forced colours leave the picture
-   and the badge as drawn (forced-color-adjust: none); the # after an address takes the system's
-   text colour and keeps its shape.
+   and the badge as drawn (forced-color-adjust: none).
    A picture beside an address in blocks: .addr-pic-row, the picture at the address's first line;
-   in a signing screen's lead summary (35) the blocks are a step larger, so where the row is too
-   narrow for them beside 32 px (under 19rem: Chrome's 320 px side panel) the picture is 24 px. A
-   list row (11) led by a picture takes it as its first column.
+   in a signing screen's lead summary (35) the blocks are a step larger, 283 px a line at the lead
+   size, so where the row is too narrow for them beside 32 px and its gap (under 20.5rem: Chrome's
+   320 px side panel, whose row is 288 px since the screen's sides are 16 px, 14 Dec) they take the
+   body's size, 243 px, 287 with the picture and its gap, as on Receive (42),
+   and the picture stays 32 px (14 Dec, issue #147: it was 24 px under 19rem, a count that left out
+   the "0x", and the last block ran 19 px past the row). A picture in a line of text stays with its
+   address: .addr-pic-inline holds the picture and the short address on one line, so a line that
+   wraps takes them to the next line together, never the picture alone (14 Dec, #139). There a 24
+   px picture with the badge stands 8 px before its address (16 px, 4) and centred on the line,
+   which grows to hold it: "By" you on the small text's line, 24 px where it was 18.85, the badge
+   6 px under it, clear of the next line's capitals; a queue line's recipient on the body's line,
+   about 1 px taller. A list row (11) led by a picture takes it as its first column.
+   A picture with a name and its short address in one row: .addr-pic-named (14 Dec: the Safes a site
+   may connect to, each a radio choice, .choice--account, 4, and the one account where there is
+   nothing to choose). The 24 px picture (16 px until the badge became the one cue, 14 Dec) with
+   its middle on the name's line, 0.8 px over and under it, --space-2 before the name, as the switcher's
+   toggle and the Safe check set a picture beside a name, the badge on the person's own Winterlock
+   Wallet reaching 6 px into those 8; the name in the body face at the body size, semibold, on one
+   line, cut with "…" where the row is too narrow for it, as the bar cuts names (27), whole for a
+   screen reader; the short address (31) after it, --space-2 on, and where the two don't fit on
+   the line, the address on the next under the name, aligned with it, never under the picture or
+   a radio (.addr-pic-named__addr keeps it whole). The wallet is named as the bar and the switcher
+   name it, "Winterlock Wallet" (14 Dec; it read "Your wallet" here). Measured with the fonts'
+   kerning, after a radio (its 20 px and the choice's 12 px gap) the words have 224 px in Chrome's
+   320 px side panel (288 px less the radio's 32 and the picture's 32 with its gap) and 264 px at
+   360 (232 and 272 with the 16 px picture): the short address is 126 px (15 characters at DM
+   Mono's 0.6 em, 14 px), so a name and its address share the line where the name is at most 90 px
+   at 320 ("Treasury" 62.9, "Safe" 32.3) and 130 px at 360: "Winterlock Wallet" (129.7 px) takes
+   its line alone at 320, the address under it, and shares it at 360 with 0.3 px to spare (it took
+   its line alone at both while the # after its address made it 140 px); a longer name takes the
+   line alone, the address under it, and a name past 224 px is cut ("Family savings Safe for the
+   house", 247.8 px, reads "Family savings Safe for the …" at 320 and whole at 360). The row is 44
+   px where the two share a line, 42 px of words where they don't (the name's line 22.4 and the
+   address's 19.6), the picture beside the name's line and the badge reaching 6.8 px under it. With no
+   radio the words have 32 px more (256 and 296 px): the one account, "Winterlock Wallet" and its
+   address share the line at 360 (263.7 of 296 px), not at 320.
    Contrast on night (#141929): the ring --rule-field, 4.7:1; the badge's # --state-amber, 8.3:1
-   on its disc of night, never on a band (1.2:1 on dusk, 1.86:1 on snow); the # after an address
-   --state-amber-text-dark, 12.1:1. The pictures' own colours on night are decoration: --picture-1
-   15.3, --picture-2 9.9, --picture-3 4.67, --picture-4 2.34, --picture-5 1.41:1.
+   on its disc of night, never on a band (1.2:1 on dusk, 1.86:1 on snow). The pictures' own colours
+   on night are decoration: --picture-1 15.3, --picture-2 9.9, --picture-3 4.67, --picture-4 2.34,
+   --picture-5 1.41:1.
    <span class="addr-pic addr-pic--sm" aria-hidden="true"><svg class="addr-pic__svg" viewBox="0 0 8 8" shape-rendering="crispEdges" focusable="false">
      <path style="fill: var(--picture-5)" d="M0 0H8V8H0Z"/><path style="fill: var(--picture-3)" d="M0 2V2H1V1…V8H0Z"/><path style="fill: var(--picture-1)" d="…"/></svg></span>
    With the badge:
      <span class="addr-pic" aria-hidden="true"><svg class="addr-pic__svg" …>…</svg>
        <span class="addr-pic__cue"><svg viewBox="-3.24 -1.4 36.2 36.2" focusable="false"><path d="…"/></svg></span></span>
-   The # after an address, outside it:
-     By <span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><code class="addr-short" title="0x…">…</code><span class="addr-cue" aria-hidden="true"><svg viewBox="1 2 30 28" focusable="false"><path d="…"/></svg></span><span class="sr-only">, signs with hash-based keys</span>
+   In a line of text, the picture and its short address kept on one line; one that takes the cue at
+   24 px with the badge:
+     By <span class="addr-pic-inline"><span class="addr-pic addr-pic--sm" aria-hidden="true">…</span><code class="addr-short" title="0x…">…</code></span>
+     By <span class="addr-pic-inline"><span class="addr-pic" aria-hidden="true">…<span class="addr-pic__cue">…</span></span>you<span class="sr-only">, signs with hash-based keys</span></span>
    Beside an address in blocks:
      <div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true">…</span><p class="addr-blocks">…</p></div>
+   A name and its short address, in one row with the picture (a <p> where it stands alone, a <span>
+   in a choice's label):
+     <p class="addr-pic-named"><span class="addr-pic" aria-hidden="true">…<span class="addr-pic__cue">…</span></span>
+       <span class="addr-pic-named__words"><strong class="addr-pic-named__name">Winterlock Wallet</strong> <span class="addr-pic-named__addr"><code class="addr-short" title="0x…">…</code><span class="sr-only">, signs with hash-based keys</span></span></span></p>
+     A Safe's: <span class="addr-pic-named__words"><strong class="addr-pic-named__name">Treasury</strong> <span class="addr-pic-named__addr"><code class="addr-short" title="0x…">…</code></span></span>
    ============================================================================================= */
 
 .addr-pic {
@@ -6893,29 +7303,27 @@ a.activity-row:is(:focus-visible, .is-focus) {
   display: none;
 }
 
-.addr-pic__cue svg,
-.addr-cue svg {
+.addr-pic__cue svg {
   display: block;
   width: 100%;
   height: 100%;
   fill: currentColor;
 }
 
-/* The # after an address: the mark's 30 by 28 units at the cap height of the text around it. */
-.addr-cue {
-  display: inline-block;
-  width: calc(0.7em * 30 / 28);
-  height: 0.7em;
-  width: calc(1cap * 30 / 28);
-  height: 1cap;
-  margin-inline-start: var(--space-1);
-  color: var(--text-amber);
-  user-select: none;
-  -webkit-user-select: none;
+/* A picture in a line of text with its short address: one line, never the picture at a line's end
+   and its address on the next. */
+.addr-pic-inline {
+  white-space: nowrap;
+}
+
+/* There a 24 px picture, one that takes the cue (14 Dec), stands 8 px before its address: the
+   badge reaches 6 px into them. */
+.addr-pic-inline > .addr-pic:not(.addr-pic--sm) {
+  margin-inline-end: var(--space-2);
 }
 
 /* A picture beside an address in blocks, or a name over one: level with its top. The gap is the
-   picture's own margin, so the lead summary's narrow row can make it smaller. */
+   picture's own margin. */
 .addr-pic-row {
   display: flex;
   align-items: flex-start;
@@ -6930,16 +7338,18 @@ a.activity-row:is(:focus-visible, .is-focus) {
   min-width: 0;
 }
 
-/* In the lead summary (35) the blocks are at the lead size, 260 px: beside 32 px and its gap they
-   need 19rem, more than Chrome's 320 px side panel gives, so there the picture is 24 px. */
+/* In the lead summary (35) the blocks are at the lead size, 283 px a line (DM Mono's 0.6 em a
+   character: the first block with its "0x" 68 px, the other four 46 px, four gaps 32 px): beside
+   32 px and its gap they need 327 px, more than Chrome's 320 px side panel gives the row (288 px,
+   its sides 16 px since 14 Dec), so there they take the body's size, 243 px, 287 with the picture,
+   as on Receive (42). A 360 px panel gives the row 328 px, 20.5rem, so the lead size stays. */
 .tx-summary--lead .addr-pic-row:not(.tx-summary .tx-summary *) {
   container-type: inline-size;
 }
 
-@container (width < 19rem) {
-  .tx-summary--lead .addr-pic-row > .addr-pic--lg {
-    --addr-pic: var(--picture);
-    margin-inline-end: var(--space-2);
+@container (width < 20.5rem) {
+  .tx-summary--lead .addr-pic-row .addr-blocks:not(.tx-summary .tx-summary *) {
+    font-size: var(--text-body);
   }
 }
 
@@ -6949,21 +7359,84 @@ a.activity-row:is(:focus-visible, .is-focus) {
   align-items: center;
 }
 
+/* A picture with a name and its short address in one row: the 24 px picture's middle on the name's
+   line (22.4 px, the body size at the label's leading), so it stands 0.8 px over and under the
+   line, and its margins take that back, so a choice keeps its 44 px (14 Dec; 16 px and 3.2 px down
+   before); the name and the address share that line where they fit, else the address wraps under
+   the name. Each level may narrow below its words (min-width: 0), so a long name is cut rather
+   than the row widened. */
+.addr-pic-named {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+}
+
+.addr-pic-named > .addr-pic {
+  margin-block: calc((var(--text-body) * var(--leading-label) - var(--picture)) / 2);
+  margin-inline-end: 0;
+}
+
+.addr-pic-named__words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  min-width: 0;
+  line-height: var(--leading-label);
+}
+
+.addr-pic-named__name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  color: var(--text-main);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The short address, at the label size wherever the row stands, whole on its line. */
+.addr-pic-named__addr {
+  font-size: var(--text-label);
+  white-space: nowrap;
+}
+
 /* =============================================================================================
    41. The intro pictures (extension, 13 Dec; V-43, visuals/intro.js): what a setup does, drawn in
    characters, on the short screen that the welcome's "I have a wallet" and "I have a Safe" open
-   before the password, so the person reads it first. Read top to bottom, in DM Mono at the mono
-   size (--text-mono, 14 px, a row 16.8 px), medium, large enough to read as words are:
-     .intro-pic--wallet  an ordinary wallet, "Your wallet now" beside it; a column of funds, "$" on
-                         a track of "·" with an arrowhead "v", running down into the Winterlock
-                         Wallet: the # mark in characters, 16 by 8, its bars "=" and its slanted
-                         strokes "##", the middle stroke on the right its cell of light, amber;
-                         "Winterlock Wallet" beside it. 17 rows, 255 px wide with its labels.
+   before the password, so the person reads it first. Read top to bottom, in DM Mono, medium:
+     .intro-pic--wallet  one centred column with no words (14 Dec: "remove the text above the
+                         icons"; the titles "Your wallet now" and "Winterlock Wallet" stood over
+                         the icons that morning): a plain wallet, its outline, the fold along its
+                         top and its clasp on the right with a snap "o" (14 Dec, Max: "make the
+                         wallet less detailed, it looks weird"; it held two cards, a stitched seam
+                         along its top and its foot, and a snap "(o)"), so it reads as a wallet
+                         at a glance; a column of
+                         funds, "$" on a track of "·" with an arrowhead "v", running down to the #
+                         mark in characters, the middle stroke on the right its cell of light, amber.
+                         The two icons in the small characters, --text-glyph-fine, 7 px, a row
+                         8.4 px (Max, 14 Dec: "make the character of the ascii art smaller so our
+                         hash logo is still on brand and the wallet is a bit more detailed"): the
+                         wallet 30 by 8, 126 × 67 px, where it was 17 by 5 at 14 px, 143 × 84 px
+                         (the plain wallet keeps its size);
+                         the mark 30 by 14, 126 × 118 px, the brand mark's shape on a grid where a
+                         column is a unit of its 32 and a row two, its bars and strokes whole rows
+                         (where it was 16 by 8 at 14 px, 134 × 134 px, bars of "=" and strokes of
+                         "##" steeper than the brand's), near the size of the turning mark's
+                         characters (V-42): 6 px on the welcome, about 7 on Lock. The column of
+                         funds, the part that moves, keeps the mono size (--text-mono, 14 px, a row
+                         16.8 px), "the animation can stay that size": 4 rows, 67 px. 252 px tall,
+                         where it was 290 with its titles and 286 (17 rows) before them, and 126 px
+                         wide, where it was 255 with its labels beside.
      .intro-pic--safe    a vault, 28 by 5, its walls double, a dial "(+)" and the word "Safe" on it
                          (never Safe's logo, which is their trademark), with a row of three signers
                          ("o" over "/|\") and a dotted place for one more over a door in its floor;
                          under the door your Winterlock signer, its head the # in amber, an
-                         arrowhead "^" between, and "Your Winterlock signer" beside it, to its left.
+                         arrowhead "^" between, and "Your Winterlock signer" beside it, to its left,
+                         laid in the picture's empty cells, so the picture stays centred. At the
+                         mono size, 14 px: its moving part is the whole signer, on the vault's grid.
                          8 rows, 235 px wide.
    The motion, on the beat of the system's characters (0.34 s), each loop 24 beats, 8.16 s:
      wallet  three "$" leave the wallet three rows apart and run down the column a row a beat; as
@@ -6974,30 +7447,53 @@ a.activity-row:is(:focus-visible, .is-focus) {
    No character changes more than 3 times a second, and only the characters that change are
    touched. Off screen it pauses (WLV.loop). With reduced motion each is its still frame, the
    picture complete: the wallet's column with a "$" under the wallet and its arrowhead; the signer
-   under the Safe's door, the arrowhead pointing up to its place. The box keeps its height (17 rows,
-   8 rows) before the script draws in it, so nothing moves when it does.
-   Decoration: kit.js sets aria-hidden, labels included; the screen's lines say what it shows. Never
-   a claim in the picture: the Safe's picture shows a signer joining, not a Safe protected (the
-   Safe check says later whether a key must be replaced).
+   under the Safe's door, the arrowhead pointing up to its place. The box keeps its height (the
+   wallet's rows, the Safe's 8 rows) before the script draws in it, so nothing moves when it does.
+   Decoration: kit.js sets aria-hidden, the Safe's label included; the screen's lines say what it
+   shows, so the wallet's picture needs no words of its own: "Winterlock makes you a new wallet
+   that signs with hash-based keys." and "Then you send your funds into it from your wallet now."
+   (a screen reader never read the titles). Never a claim in the picture: the Safe's picture shows
+   a signer joining, not a Safe protected (the Safe check says later whether a key must be
+   replaced).
    The intro screen (the extension's styles): the picture, then two or three short lines in "you"
    and "your", then Next, the amber primary, alone in the screen's foot (28), which rests at the
-   panel's foot; no step bar, as the setup's steps start with the password. It fits 360 × 600 px.
+   panel's foot; no step bar, as the setup's steps start with the password. The wallet's picture
+   stands near the body's top, 28 px under the bar (--space-7, as far as the lines stand under it;
+   Max, 14 Dec: "make some air on top of the icons"), the body's own 16 px that morning (14 Dec:
+   "move it a bit up so there is more space under it for the text"), so the room the bar and the
+   foot leave stays under the lines; until then the picture and the lines stood in the middle of
+   that room, and the picture's top was 22 px under the bar at 360 × 600, 67 px at 360 × 690. The
+   Safe's picture, centred, and its lines stay in the middle of the room, its top already 104 px
+   under the bar at 360 × 600 (the body's 16 and half the 176 px left; 91 in Chrome's 320 px side
+   panel), so it takes no more. On both the lines stand 28 px under the picture (--space-7, the
+   intro's gap; Max, 14 Dec: "no leave it centered. but give on both more gap to the text
+   underneath"): the wallet's were 24 px under it (--space-6, that morning; 20 before), the Safe's
+   20 (the extension's body's gap, --space-5). The words 16 px
+   from the panel's edges (Max, 14 Dec: "a bit more space of the text left and right to the
+   edges", on the 4 and 8 px steps): the intro had them first, as Lock did; later that day every
+   screen took them, --screen-side (9, 28 and the extension's body), so the intro needs no rule of
+   its own. It fits 360 × 600 px without scrolling. The wallet about 579 px: the bar 53.5, 28,
+   the picture 252 ((22 × 7 + 4 × 14) × 1.2), 28, four lines (478 and 380 px of Atkinson
+   Hyperlegible Next at 16 px in 328 px take two each) of 25 px and 8 between, 107.8, 28, the foot
+   81.5; 567 with the picture 16 px under the bar, 559 with the 24 px gap, 588 with the titles.
+   The Safe about 424 px: 53.5, 16, the picture 134.4 (8 rows of 16.8), 28, three lines (486 and
+   308 px) 82.9, 28, 81.5; 408 with the 20 px gap. In Chrome's 320 px side panel the Safe's second
+   line wraps too: 449 px.
    Contrast on night (#141929): the art --heading-color (--ink-on-dark), 15.3:1; the light, a "$",
    the hex and the signer's # --state-amber, 8.3:1; the track, the arrowheads, the dotted place and
-   the labels --text-muted (--ink-muted-night), 6.2:1.
-   <div class="intro-pic intro-pic--wallet" data-v="V-43" data-from="Your wallet now" data-to="Winterlock Wallet"></div>
+   the Safe's label --text-muted (--ink-muted-night), 6.2:1.
+   <div class="intro-pic intro-pic--wallet" data-v="V-43"></div>
    <div class="intro-pic intro-pic--safe" data-v="V-43" data-signer="Your Winterlock signer"></div>
    What the script draws in it: an .intro-pic__art for each icon (on the wallet .intro-pic__wallet,
    .intro-pic__flow, .intro-pic__mark), a <span> for each character, the light .g-a and muted .g-m;
-   a label, <span class="intro-pic__label">; on the Safe the label in a box of the art's cells
-   beside the signer, <span class="intro-pic__beside"><span class="intro-pic__label">…</span></span>.
+   on the Safe its label, <span class="intro-pic__label">, in a box of the art's cells beside the
+   signer, <span class="intro-pic__beside"><span class="intro-pic__label">…</span></span>.
    ============================================================================================= */
 
 .intro-pic {
   display: grid;
   justify-content: center;
   align-items: center;
-  column-gap: var(--space-3);
   font-family: var(--font-mono);
   font-size: var(--text-mono);
   font-weight: var(--weight-medium);
@@ -7005,10 +7501,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
   color: var(--heading-color);
 }
 
-/* The wallet: each icon in the first column, its label in the second. */
+/* The wallet: one column, all centred, no words; its height the icons' 22 small rows and the
+   column's 4. */
 .intro-pic--wallet {
-  grid-template-columns: max-content max-content;
-  min-height: calc(17em * var(--leading-tight));
+  grid-template-columns: max-content;
+  justify-items: center;
+  min-height: calc((22 * var(--text-glyph-fine) + 4 * var(--text-mono)) * var(--leading-tight));
 }
 
 /* The Safe: one picture, its label laid over the picture's empty cells beside the signer. */
@@ -7023,19 +7521,11 @@ a.activity-row:is(:focus-visible, .is-focus) {
   white-space: pre;
 }
 
-/* The wallet's rows: the wallet and its label, the column of funds, the mark and its label. */
+/* The wallet's two icons in the small characters; the column of funds between them keeps the
+   box's mono size. */
 .intro-pic__wallet,
-.intro-pic__wallet + .intro-pic__label {
-  grid-row: 1;
-}
-
-.intro-pic__flow {
-  grid-row: 2;
-}
-
-.intro-pic__mark,
-.intro-pic__mark + .intro-pic__label {
-  grid-row: 3;
+.intro-pic__mark {
+  font-size: var(--text-glyph-fine);
 }
 
 .intro-pic--safe > .intro-pic__art {
@@ -7050,8 +7540,8 @@ a.activity-row:is(:focus-visible, .is-focus) {
   color: var(--text-muted);
 }
 
+/* The Safe's label, beside its signer. */
 .intro-pic__label {
-  grid-column: 2;
   font-family: var(--font-sans);
   font-size: var(--text-small);
   font-weight: var(--weight-regular);
@@ -7070,10 +7560,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
   justify-content: flex-end;
   width: 18ch;
   height: calc(2em * var(--leading-tight));
-}
-
-.intro-pic__beside > .intro-pic__label {
-  grid-column: auto;
 }
 
 /* =============================================================================================
@@ -7293,7 +7779,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 /* =============================================================================================
    44. Menus (extension, 13 Dec): a short list of actions that opens from a button, as a layer
-   over the screen. Two: the screen bar's menu (Settings, Lock now and Feedback), from the menu
+   over the screen. Two: the screen bar's menu (Settings, Lock now and Feedback, then the version), from the menu
    control at the bar's right (nav-menu), and a row's own menu, from the button at the row's end
    (nav-more): a Safe's in the switcher (27), its whole address at the head, then Rename, Copy
    address, View on the explorer and Hide from this list.
@@ -7304,7 +7790,10 @@ a.activity-row:is(:focus-visible, .is-focus) {
    then Connected sites. Connected sites holds what Home's last fold, "Sites and dapps", held until
    13 Dec: the sites connected through the extension, then the dapps through WalletConnect.
    Then a rule (.menu__rule, role="separator") and
-   Settings, Lock now, Feedback, as on every other screen, which has no section. The section is a
+   Settings, Lock now, Feedback, as on every other screen, which has no section. At the menu's
+   foot, on every screen, under a rule of its own, the extension's version (14 Dec, 45): the
+   build's whole line, small and muted, a menu item that copies it (.menu__version), its words
+   wrapping in the menu's width, never widening it. The section is a
    role="group" (.menu__group) named by its label (aria-label), and the label (.menu__label, the
    muted small text, as the switcher's "Safes") is aria-hidden, so it isn't read twice; the arrow
    keys go through the section's actions and the others alike. The bar's menu is as wide as its
@@ -7316,7 +7805,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
    buttons (.menu__item), each with tabindex="-1". Open, focus is on its first action; the arrow
    keys move it round the actions, Home and End to the ends; Escape closes it and puts focus back
    on the button, as choosing an action does (unless the action takes focus on, as Rename to its
-   field); Tab or a tap outside closes it. It stands right after its button in the page, so focus
+   field, or the menu stays open, as the version's copy keeps it, 45); Tab or a tap outside closes it. It stands right after its button in the page, so focus
    keeps its order. What heads a row's menu is not an action (.menu__head: the Safe's whole
    address in blocks, 31, its text selected whole at a tap so it can be copied): it stands above
    the list, ruled off from it.
@@ -7331,7 +7820,8 @@ a.activity-row:is(:focus-visible, .is-focus) {
    side, as every layer is (tokens.css, the night context). Its actions are a target tall, their
    words at the ui size; hovered or focused, the tint, as a row that opens has it (11).
    Contrast on night (#141929): the actions and the control's icon --ink-on-dark, 15.3:1 (12.5:1 on
-   the tint); a section's label --ink-muted-night, 6.2:1; the edge --rule-field, 4.7:1; the head's
+   the tint); a section's label and the version at the foot --ink-muted-night, 6.2:1 (the version
+   5.1:1 on the tint, "Copied" --state-amber-text-dark, 12.1:1); the edge --rule-field, 4.7:1; the head's
    rule and the section's --rule-night, 1.5:1 (decoration); the focus ring
    --state-violet-text-dark, 12.0:1.
    <span class="menu-anchor">
@@ -7341,7 +7831,10 @@ a.activity-row:is(:focus-visible, .is-focus) {
        <li role="none"><a class="menu__item" role="menuitem" tabindex="-1" href="#/settings">Settings</a></li>
        <li role="none"><button class="menu__item" role="menuitem" tabindex="-1" type="button">Lock now</button></li>
        <li role="none"><button class="menu__item" role="menuitem" tabindex="-1" type="button">Feedback</button></li>
+       <li role="separator" class="menu__rule"></li>
+       <li role="none"><button class="menu__item menu__version" role="menuitem" tabindex="-1" type="button" aria-label="Copy the version: …">…</button></li>
      </ul></div>
+     <span class="sr-only" aria-live="polite"></span>
    </span>
    On a team Safe's home:
      <div class="menu menu--wide"><ul class="menu__list" role="menu" id="bar-menu" aria-label="Menu">
@@ -7517,8 +8010,272 @@ a.activity-row:is(:focus-visible, .is-focus) {
   color: var(--text-muted);
 }
 
-/* Between the section and the app's actions. */
+/* Between the section and the app's actions, and above the version at the foot. */
 .menu__rule {
   margin: var(--space-1) 0;
   border-top: var(--rule-w) solid var(--rule);
+}
+
+/* The menu's foot (45): the extension's version, a menu item in the smallest text step, muted.
+   Its words wrap in the menu's width and never widen it (contain: inline-size), so the menu
+   stays as wide as its longest action. */
+.menu__version {
+  contain: inline-size;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+/* =============================================================================================
+   45. The version line (extension, 14 Dec; winterlock#142): the installed build, so a tester can
+   tell builds apart, before setup and after it, and copy the build's line on its own. Two quiet
+   places, never a panel of its own (Settings' "Extension version" panel is gone):
+     at the foot of the screen bar's menu (44), on every screen, under a rule after its last
+       action: the whole line, "Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build (Sepolia)", a menu
+       item (.menu__item.menu__version), its words wrapping in the menu's width;
+     at the welcome's very foot, under "Settings · Privacy · Feedback": the short form alone,
+       "v0.4.0 · testnet", the version without its build and the kind of build (.version-line), so
+       it never competes with the welcome's three choices.
+   Both are buttons that copy the whole line, never the short form: a tap, Enter or Space. Their
+   name says what a tap does and the whole line: "Copy the version: Winterlock 0.4.0
+   (1a2b3c4d5e6f), testnet build (Sepolia)" (aria-label). Their words are the smallest text step,
+   --text-small, in the muted ink, --text-muted (--ink-muted-night on night); hovered or focused,
+   the main ink on the welcome, the menu's tint in the menu.
+   Copied: the button's done state (3), .is-done for 1.6 s, its words "Copied" in the amber text
+   (--text-amber), as "Saved" is; both labels in one cell (.btn__labels), so the button keeps its
+   size. "Copied" is said in a polite live region beside the menu or the line, never inside the
+   menu, so it is still said when the menu closes. A copy keeps the menu open, focus on the line,
+   so the done state shows; Escape, Tab or a tap outside closes it as before.
+   On the welcome the line is a 24 px target (--space-6, the smallest that WCAG 2.2's target size,
+   2.5.8, allows), as wide as its words, centred under the links; the welcome's body ends
+   --space-1 under it, where it ended --space-4 under the links, so the welcome still fits
+   360 × 600 px, in Chrome's 320 px side panel too: about 596 px, where it was 584.
+   Contrast on night (#141929): the words --ink-muted-night, 6.2:1, 5.1:1 on the menu's tint
+   (#262A39); the welcome's line hovered --ink-on-dark, 15.3:1; "Copied" --state-amber-text-dark,
+   12.1:1; the focus ring --state-violet-text-dark, 12.0:1.
+   In the bar's menu, its last items:
+     <li role="separator" class="menu__rule"></li>
+     <li role="none"><button class="menu__item menu__version" role="menuitem" tabindex="-1" type="button"
+       aria-label="Copy the version: Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build (Sepolia)">
+       <span class="btn__labels"><span data-s="rest">Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build (Sepolia)</span>
+       <span data-s="done">Copied</span></span></button></li>
+   and after the menu, in its .menu-anchor: <span class="sr-only" aria-live="polite">Copied</span>
+   On the welcome, last:
+     <button class="version-line" type="button" aria-label="Copy the version: Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build (Sepolia)">
+       <span class="btn__labels"><span data-s="rest">v0.4.0 · testnet</span><span data-s="done">Copied</span></span></button>
+     <span class="sr-only" aria-live="polite"></span>
+   ============================================================================================= */
+
+.version-line {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--space-6);
+  margin: 0;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-small);
+  cursor: pointer;
+  transition: color var(--duration) var(--ease);
+}
+
+.version-line:is(:hover, :focus-visible, .is-hover, .is-focus) {
+  color: var(--text-main);
+}
+
+/* Its words, or "Copied" once it has copied, in one cell (3, .btn__labels). */
+:is(.version-line, .menu__version):not(.is-done) .btn__labels > [data-s="rest"],
+:is(.version-line, .menu__version).is-done .btn__labels > [data-s="done"] {
+  visibility: visible;
+}
+
+:is(.version-line, .menu__version).is-done {
+  color: var(--text-amber);
+}
+
+/* =============================================================================================
+   46. The range (extension, 14 Dec; issue #178 of the public repository): the span the wallet
+   home's change and its ridge cover, 24h, 1W or 1M, chosen on the change's own line under the
+   figure (30), kept per browser. It changes only what the change and the ridge show, so it is
+   quiet: no row of its own, no tint, no bar, its words the change's size and muted ink; the
+   horizon under the line keeps its --space-10. The change before it has no tip (14 Dec, Max:
+   "remove the tip hints for the big dollar amount of the portfolio and the percentage
+   underneath"): what the figure and its change cover is said by the range beside them.
+   The range in the change's words, a label that steps on (.range-cycle; 14 Dec, Max: "make the 1M
+   underline and when you click it you click through it"; chosen the same day, "yes, looks good",
+   over A, the switch's three after the change, .range-switch, and B, the range a button that
+   opened a menu of the three, .range-pick and .menu--range, which went with their demos): "▲
+   +1.24% · 1M", the "1M" underlined, no chevron and no menu. Each click, tap, Enter or Space
+   steps to the next range, 24h, 1W, 1M, then 24h again, and the change and the ridge follow at
+   once. One <button>, its name beginning with its words, then the span it shows and what a click
+   does: "1M, change over 30 days; show 24 hours" (the words after "1M" in .sr-only). A polite
+   live region in the line (.sr-only, aria-live="polite", empty until the first step) says the
+   new range and its change, "Change over 7 days: +3.63%", as focus stays on the button. The
+   words --text-small, regular, muted, with an underline of --rule-w in their colour
+   (text-decoration, so forced colours keep it); hovered, the text colour; the target 44 px
+   however short the words. The " · " before it is aria-hidden. The same control sets a token's
+   price range on its page (47). Not tabs, which change a view, nor the table switch's toggle
+   buttons (README, "One format per use case").
+   <div class="poster__sub"><span>▲ +1.24%</span><span aria-hidden="true"> · </span><button type="button" class="range-cycle">1M<span class="sr-only">, change over 30 days; show 24 hours</span></button><span class="sr-only" aria-live="polite"></span></div>
+
+   Contrast on night (#141929): the words and their underline --ink-muted-night, 6.2:1; hovered
+   --ink-on-dark, 15.3:1; the focus ring --state-violet-text-dark, 12.0:1.
+   ============================================================================================= */
+
+/* The range in the change's words, a label that steps on: underlined, no chevron, no menu. */
+.range-cycle {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-w);
+  text-underline-offset: var(--underline-offset);
+  cursor: pointer;
+  transition: color var(--duration) var(--ease);
+}
+
+/* The target reaches 44 px however short the words, as a term's does (1). */
+.range-cycle::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--target));
+  height: max(100%, var(--target));
+  transform: translate(-50%, -50%);
+}
+
+.range-cycle:is(:hover, .is-hover) {
+  color: var(--text-main);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .range-cycle {
+    transition: none;
+  }
+}
+
+/* =============================================================================================
+   47. A token's page (extension, 14 Dec; issue #170 of the public repository; Max: "make them
+   clickable which opens another page that shows the token price history a bit of a different
+   style as the alpenglow - but only colour wise to differentiate. show there the contract and the
+   network its on"): what the person holds of one token, its price over the range, and where the
+   token lives. A token row on Home opens it (30: the whole row one link, as an Activity row is,
+   39). Top to bottom, on night:
+   The screen bar (9): back to Home, the token's symbol as its title ("USDC"); no switcher under
+   it (27, 14 Dec): the page is a detail of the account Home has chosen.
+   The head (.token-head on a .poster, named "Your USDC" for a screen reader): the token's mark in
+   a 48 px box (.token-head__mark, --logo-size --space-9: the token row's logo, its disc or its
+   letter disc, as on Home's rows, 30), --space-2 over the amount held as the poster figure (30:
+   --text-poster, --text-poster-long past six characters, the decimals muted, the unit half its
+   size); under it its value in dollars (.poster__sub) where the token has a price; then the
+   price line (.poster__sub): the price of one, "$3,214.37 per ETH", the token's
+   own change over the range and the range, the range's control (46), as on Home: "$3,214.37
+   per ETH · ▲ +1.24% · 24h". The range is the one Home keeps, so the two stay in step. A
+   stablecoin's change shows as +0.00%, as on Home's rows.
+   The chart (.token-chart): the horizon (30) edge to edge in its own colour, the blue hour
+   (.horizon--token, --horizon-token, tokens.css): the same band, ridge, line and dot as Home's,
+   told apart by colour alone. The ridge is the token's price over the range (the 24 hourly
+   points, then now; the 7 or 30 daily points, then now), flat where its history wasn't read;
+   decoration (aria-hidden), as the price line says it in words. Under the band, --space-2 away,
+   when the price was set, small, muted and centred (.token-chart__time): "Price as of 14:05,
+   from DefiLlama", the service's own time for the price, the day before it where it isn't today.
+   The round actions (30, .wallet-actions--poster): Send, amber, with the token chosen, and
+   Receive.
+   The facts (.kv, 11, .token-facts): Network, the network's mark (43) and its name; Contract, the
+   whole address in DM Mono as the link to it on the network's explorer, the new tab's mark after
+   it (44), wrapping where it must; for the network's own coin, "None: ETH is the network's own
+   coin". Then, where the network keeps an account's activity, "See in Activity", a link on its
+   own line (24, .more-link) to the account's Activity (39), which lists every token.
+   A token without a price (any token on a test network, or one outside the fixed list on a
+   main network): the head with its amount alone and one muted line under it, "No price here, so
+   it isn't in your balance in dollars." ("Test tokens have no price." on a test network); no
+   price line, no chart, no time; the actions and the facts as above. Spending caps (the
+   account's approvals) are not on this page: reading them needs an indexer (issue #173 of the
+   public repository).
+   Contrast on night (#141929): the figure, the facts' values and the link --ink-on-dark, 15.3:1;
+   the unit, the decimals, the value, the price line, the time and the facts' labels
+   --ink-muted-night, 6.2:1; the band as the horizon's (30), --horizon-token's pairs in tokens.css.
+   <section class="poster token-head" aria-label="Your USDC">
+     <span class="token-head__mark"><img class="token-row__logo" src="token-logos/1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48.svg" width="64" height="64" alt=""></span>
+     <p class="poster__figure">320 <span class="poster__unit">USDC</span></p>
+     <p class="poster__sub">$319.97</p>
+     <div class="poster__sub">$0.9999 per USDC<span aria-hidden="true"> · </span><span>+0.00%</span><span aria-hidden="true"> · </span><button type="button" class="range-cycle">24h<span class="sr-only">, change over 24 hours; show 7 days</span></button><span class="sr-only" aria-live="polite"></span></div>
+   </section>
+   <div class="token-chart">
+     <div class="horizon horizon--token stratum--bleed">… as Home's (30) …</div>
+     <p class="token-chart__time">Price as of 14:05, from DefiLlama</p>
+   </div>
+   <div class="wallet-actions wallet-actions--poster">… Send, Receive …</div>
+   <dl class="kv token-facts">
+     <div class="kv__row"><dt>Network</dt><dd><span class="net-mark net-mark--ethereum" aria-hidden="true"><img src="token-logos/1-native.svg" alt=""></span>Ethereum</dd></div>
+     <div class="kv__row"><dt>Contract</dt><dd><a href="https://etherscan.io/address/0xA0b8…" target="_blank" rel="noreferrer noopener" aria-label="0xA0b8… on the explorer (opens in a new tab)"><code>0xA0b8…</code><svg class="menu__external" aria-hidden="true" focusable="false"><use href="icons.svg#nav-external"/></svg></a></dd></div>
+   </dl>
+   <a class="more-link" href="#/safe/1/0x…/activity">See in Activity</a>
+   ============================================================================================= */
+
+.token-head {
+  --logo-size: var(--space-9);
+}
+
+/* The mark's box is the disc's, so a logo's overhanging coin (30) and a disc stand alike. */
+.token-head__mark {
+  display: grid;
+  place-items: center;
+  width: var(--logo-size);
+  height: var(--logo-size);
+  margin-bottom: var(--space-2);
+}
+
+.token-head .token-row__mark {
+  font-size: var(--text-h3);
+}
+
+.token-chart {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* The band leads its wrapper, but not the screen: no pull up under the bar (1). */
+.token-chart > .horizon {
+  margin-top: 0;
+}
+
+.horizon--token .horizon__sky {
+  background: var(--horizon-token);
+}
+
+.token-chart__time {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.token-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.token-facts a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

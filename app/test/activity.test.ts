@@ -1,15 +1,23 @@
 // A Safe's activity from Safe's Transaction Service (lib/activity.ts), against the service's
 // stand-in (queue-stand-in.ts): what each kind of entry becomes, the pages, the switch in Settings,
-// the service failing or asking to wait, and what is left out.
+// the service failing or asking to wait, and what is left out; what else moved in the Safe's own
+// transactions; a token's details from the chain where the service gives none, read once a
+// session; and the name over the other party. On the screen (screens/activity.tsx), the sign before
+// an amount and what a screen reader hears in its place.
 
-import { type Address, type Hex, encodeFunctionData, getAddress, keccak256, parseAbi, parseEther, parseUnits, toBytes } from 'viem'
+import { type Address, type Hex, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, keccak256, parseAbi, parseEther, parseUnits, toBytes, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type ActivityEntry, byDay, dayOf, readActivity } from '../src/lib/activity'
+import { type ActivityEntry, byDay, dayOf, forgetTokenDetails, partyEnsNames, partyName, readActivity } from '../src/lib/activity'
+import type { Ctx } from '../src/lib/chain'
 import { chainById } from '../src/lib/chains'
+import { putSetting } from '../src/lib/db'
+import { ENS_RESOLVER, forgetNames } from '../src/lib/ens'
 import { ownerChangeData } from '../src/lib/owner-calls'
 import { batchTx, cancelTx, safeTx } from '../src/lib/safe'
+import { PRICED } from '../src/lib/prices'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
-import { json, stubNetwork } from './chain-stand-in'
+import { Moved } from '../src/screens/activity'
+import { type CallHandler, ChainStandIn, json, revert, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
 import { QueueStandIn, listing } from './queue-stand-in'
 
@@ -42,6 +50,17 @@ function executed(s: QueueStandIn, n: number, fields: { to: Address; value?: big
 }
 
 const shape = (e: ActivityEntry) => [e.kind, e.change ?? null, e.party, e.amount ? `${e.amount.value} ${e.amount.symbol}` : null, e.ok]
+/** What else moved in an own transaction: each token's way, amount and symbol. */
+const moves = (e: ActivityEntry) => e.moved?.map((m) => `${m.way} ${m.value} ${m.symbol}`)
+const transfer = (to: Address, amount: bigint) => encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [to, amount] })
+const READS = parseAbi(['function symbol() view returns (string)', 'function decimals() view returns (uint8)'])
+/** A token's contract that answers its symbol and decimals. */
+const token =
+  (symbol: string, decimals: number): CallHandler =>
+  (data) => {
+    const { functionName } = decodeFunctionData({ abi: READS, data })
+    return encodeFunctionResult({ abi: READS, functionName, result: functionName === 'symbol' ? symbol : decimals } as never)
+  }
 
 describe('activity', () => {
   it('lists what was sent and received, signer changes, calls, batches and the rest, newest first, each with its explorer link', async () => {
@@ -156,7 +175,7 @@ describe('activity', () => {
     s.index(SAFE, null)
     // a site that spends the Safe's allowance: a transfer out in its own transaction
     s.index(SAFE, row(label('pulled'), at(7), [usdc(SAFE, DAPP, '7000000')]))
-    // a token without decimals at the service, and one whose symbol isn't plain text
+    // a token without decimals at the service, whose RPC doesn't answer either, and one whose symbol isn't plain text
     s.index(SAFE, row(label('unknown token'), at(8), [usdc(CAROL, SAFE, '9', null)]))
     s.index(SAFE, row(label('odd symbol'), at(9), [usdc(CAROL, SAFE, '9', { symbol: 'US‮DC', decimals: 6 })]))
     const p = await readActivity(db, CHAIN, SAFE)
@@ -166,6 +185,165 @@ describe('activity', () => {
       ['received', null, CAROL, null, true],
       ['sent', null, DAPP, '7000000 USDC', true],
     ])
+  })
+
+  it('shows what else moved in and out of the Safe in its own transaction: a swap’s tokens back, each token’s net, the call’s own transfer once', async () => {
+    const { db } = await freshDb()
+    const { s } = service()
+    const WETH = addr('weth')
+    s.token(USDC, 'USDC', 6)
+    s.token(WETH, 'WETH', 18)
+    // a swap through a site: 0.1 ETH paid, which the service lists too, and 250 USDC back
+    executed(s, 0, { to: DAPP, value: parseEther('0.1'), data: '0x12345678' }, at(1))
+    s.moves(label('safe tx 0'), { from: SAFE, to: DAPP, value: parseEther('0.1') }, { from: DAPP, to: SAFE, value: parseUnits('250', 6), token: USDC })
+    // 100 USDC for 0.03 WETH, 10 USDC of it back: the net
+    executed(s, 1, { to: DAPP, data: '0x12345678' }, at(2))
+    s.moves(label('safe tx 1'), { from: SAFE, to: DAPP, value: parseUnits('100', 6), token: USDC }, { from: DAPP, to: SAFE, value: parseEther('0.03'), token: WETH }, { from: DAPP, to: SAFE, value: parseUnits('10', 6), token: USDC })
+    // a token's transfer, which the service lists: shown once
+    executed(s, 2, { to: USDC, data: transfer(CAROL, parseUnits('500', 6)) }, at(3))
+    // a batch paying Bob and Carol: the ETH out as one
+    executed(s, 3, batchTx([{ to: BOB, value: 1n, data: '0x' }, { to: CAROL, value: 2n, data: '0x' }], 3n), at(4))
+    s.moves(label('safe tx 3'), { from: SAFE, to: BOB, value: 1n }, { from: SAFE, to: CAROL, value: 2n })
+    // what nets to nothing, a transfer between two others, a transfer of nothing: nothing moved
+    executed(s, 4, { to: DAPP, data: '0x12345678' }, at(5))
+    s.moves(label('safe tx 4'), { from: SAFE, to: DAPP, value: 5n, token: USDC }, { from: DAPP, to: SAFE, value: 5n, token: USDC }, { from: BOB, to: CAROL, value: 7n }, { from: DAPP, to: SAFE, value: 0n, token: WETH })
+    // a call that failed: what the service lists in it didn't move
+    const failed = safeTx({ to: DAPP, value: 1n, data: '0x12345678', nonce: 5n })
+    s.index(SAFE, {
+      ...listing(SAFE, failed, label('safe tx 5'), { isExecuted: true, isSuccessful: false, transactionHash: label('chain tx 5'), executionDate: at(6) }),
+      txType: 'MULTISIG_TRANSACTION',
+      transfers: [{ type: 'ERC20_TRANSFER', from: DAPP, to: SAFE, value: '9', tokenAddress: USDC, tokenInfo: { symbol: 'USDC', decimals: 6 } }],
+    })
+    const p = await readActivity(db, CHAIN, SAFE)
+    if (p.status !== 'ok') throw new Error(p.status)
+    expect(p.entries.map((e) => [...shape(e), moves(e)])).toEqual([
+      ['call', null, DAPP, '1 ETH', false, undefined],
+      ['call', null, DAPP, null, true, undefined],
+      ['batch', null, null, null, true, ['out 3 ETH']],
+      ['sent', null, CAROL, '500000000 USDC', true, undefined],
+      ['call', null, DAPP, null, true, ['out 90000000 USDC', `in ${parseEther('0.03')} WETH`]],
+      ['call', null, DAPP, `${parseEther('0.1')} ETH`, true, ['in 250000000 USDC']],
+    ])
+    expect(p.entries[4].moved).toEqual([
+      { way: 'out', value: 90_000000n, decimals: 6, symbol: 'USDC', token: USDC },
+      { way: 'in', value: parseEther('0.03'), decimals: 18, symbol: 'WETH', token: WETH },
+    ])
+  })
+
+  it('reads a token’s symbol and decimals from the chain where the service gives none, once a session for each token', async () => {
+    forgetTokenDetails()
+    const { db } = await freshDb()
+    const s = new QueueStandIn({ kind: 'service', base: chainById(CHAIN).service! })
+    const chain = new ChainStandIn()
+    stubNetwork(s, chain)
+    await putSetting(db, `rpc:${CHAIN}`, chain.rpcUrl)
+    const FROST = addr('frost')
+    const ODD = addr('a token whose symbol isn’t plain text')
+    const NOT = addr('a contract that isn’t a token')
+    chain.setContract(FROST, token('FROST', 18))
+    chain.setContract(ODD, token('US‮DC', 6))
+    chain.setContract(NOT, () => {
+      throw revert()
+    })
+    // the service knows none of them: FROST in twice, sent, and back from a swap
+    s.receive(SAFE, { from: CAROL, value: parseEther('1500'), token: FROST, hash: label('frost in'), at: at(1) })
+    s.receive(SAFE, { from: BOB, value: parseEther('2'), token: FROST, hash: label('frost in again'), at: at(2) })
+    executed(s, 0, { to: FROST, data: transfer(BOB, parseEther('100')) }, at(3))
+    executed(s, 1, { to: DAPP, value: parseEther('0.1'), data: '0x12345678' }, at(4))
+    s.moves(label('safe tx 1'), { from: DAPP, to: SAFE, value: parseEther('50'), token: FROST })
+    s.receive(SAFE, { from: CAROL, value: 9n, token: ODD, hash: label('odd in'), at: at(5) })
+    s.receive(SAFE, { from: CAROL, value: 9n, token: NOT, hash: label('not a token in'), at: at(6) })
+    const tokenReads = () => chain.asked.filter((a) => a.method === 'eth_call').map((a) => getAddress(a.params[0].to))
+    const p = await readActivity(db, CHAIN, SAFE)
+    if (p.status !== 'ok') throw new Error(p.status)
+    expect(p.entries.map((e) => [...shape(e), moves(e)])).toEqual([
+      ['received', null, CAROL, null, true, undefined],
+      ['received', null, CAROL, '9 tokens', true, undefined],
+      ['call', null, DAPP, `${parseEther('0.1')} ETH`, true, [`in ${parseEther('50')} FROST`]],
+      ['sent', null, BOB, `${parseEther('100')} FROST`, true, undefined],
+      ['received', null, BOB, `${parseEther('2')} FROST`, true, undefined],
+      ['received', null, CAROL, `${parseEther('1500')} FROST`, true, undefined],
+    ])
+    expect(p.entries[3].amount).toEqual({ value: parseEther('100'), decimals: 18, symbol: 'FROST', token: FROST })
+    // each token asked for its symbol and its decimals once, however many rows name it
+    expect(tokenReads().sort()).toEqual([FROST, FROST, NOT, NOT, ODD, ODD].sort())
+    // read again: the tokens that answered aren't asked again; the one that didn't is
+    await readActivity(db, CHAIN, SAFE)
+    expect(tokenReads().sort()).toEqual([FROST, FROST, NOT, NOT, NOT, NOT, ODD, ODD].sort())
+  })
+
+  it('names Arbitrum One’s USDT “USDT” where the service says “USD₮0”, as Home does; another token with that symbol stays “tokens” (#154)', async () => {
+    const ARB = 42161
+    const { db } = await freshDb()
+    const s = new QueueStandIn({ kind: 'service', base: chainById(ARB).service! })
+    stubNetwork(s)
+    const USDT = PRICED[ARB].find((t) => t.symbol === 'USDT')!.token!
+    const ODD = addr('another token that calls itself USD₮0')
+    s.token(USDT, 'USD₮0', 6)
+    s.token(ODD, 'USD₮0', 6)
+    s.receive(SAFE, { from: CAROL, value: 25_000000n, token: USDT, hash: label('usdt in'), at: at(1) })
+    s.receive(SAFE, { from: BOB, value: 3n, token: ODD, hash: label('odd in'), at: at(2) })
+    executed(s, 0, { to: USDT, data: transfer(BOB, 5_000000n) }, at(3))
+    const p = await readActivity(db, ARB, SAFE)
+    if (p.status !== 'ok') throw new Error(p.status)
+    expect(p.entries.map(shape)).toEqual([
+      ['sent', null, BOB, '5000000 USDT', true],
+      ['received', null, BOB, '3 tokens', true],
+      ['received', null, CAROL, '25000000 USDT', true],
+    ])
+  })
+
+  it('names the other party from the member’s own records first: their accounts, their address book, then its ENS name', () => {
+    const WALLET = addr('your wallet')
+    const TEAM = addr('a team safe')
+    const UNNAMED = addr('another team safe')
+    const accounts = [{ safe: WALLET, solo: true }, { safe: TEAM, name: 'Treasury' }, { safe: UNNAMED }]
+    const book = new Map([
+      [BOB.toLowerCase(), 'Bob'],
+      [TEAM.toLowerCase(), 'Ops'],
+    ])
+    const ens = new Map<string, string | null>([
+      [BOB.toLowerCase(), 'bob.eth'],
+      [CAROL.toLowerCase(), 'carol.eth'],
+      [DAPP.toLowerCase(), null],
+    ])
+    const name = (a: string) => partyName(a, accounts, book, ens)
+    expect([WALLET, TEAM.toLowerCase(), UNNAMED, BOB, CAROL, DAPP, NEW_SIGNER].map(name)).toEqual([
+      { name: 'Winterlock Wallet', from: 'account' },
+      { name: 'Treasury', from: 'account' },
+      { name: 'Safe', from: 'account' },
+      { name: 'Bob', from: 'book' },
+      { name: 'carol.eth', from: 'ens' },
+      null,
+      null,
+    ])
+  })
+
+  it('reads ENS names only for the parties the member’s records don’t name, each address once a session', async () => {
+    forgetNames()
+    const REVERSE = parseAbi(['function reverse(bytes lookupAddress, uint256 coinType) view returns (string primary, address resolver, address reverseResolver)'])
+    const NAMES: Record<string, string> = { [CAROL.toLowerCase()]: 'carol.eth', [BOB.toLowerCase()]: 'bob.eth', [DAPP.toLowerCase()]: 'Not-Normalized.eth' }
+    const asked: string[] = []
+    const request = async ({ method, params }: { method: string; params?: any }) => {
+      if (method === 'eth_chainId') return toHex(CHAIN)
+      const { to, data } = params[0] as { to: Address; data: Hex }
+      expect(getAddress(to)).toBe(getAddress(ENS_RESOLVER[CHAIN]))
+      const who = String(decodeFunctionData({ abi: REVERSE, data }).args[0]).toLowerCase()
+      asked.push(who)
+      if (!NAMES[who]) throw Object.assign(new Error('execution reverted'), { code: 3, data: '0x' })
+      return encodeFunctionResult({ abi: REVERSE, functionName: 'reverse', result: [NAMES[who], getAddress(ENS_RESOLVER[CHAIN]), getAddress(ENS_RESOLVER[CHAIN])] })
+    }
+    const ctx: Ctx = { chain: chainById(CHAIN), rpcUrl: 'https://rpc.example', client: createPublicClient({ transport: custom({ request }, { retryCount: 0 }) }) as Ctx['client'] }
+    const book = new Map([[BOB.toLowerCase(), 'Bob']])
+    const accounts = [{ safe: SAFE }]
+    const parties = [BOB, CAROL, CAROL, DAPP, SAFE, NEW_SIGNER]
+    const got = await partyEnsNames(ctx, parties, accounts, book)
+    // Bob is in the book and the Safe is the member's: not asked; a name not in its normalized form isn't shown
+    expect(asked.sort()).toEqual([CAROL, DAPP, NEW_SIGNER].map((a) => a.toLowerCase()).sort())
+    expect(Object.fromEntries(got)).toEqual({ [CAROL.toLowerCase()]: 'carol.eth', [DAPP.toLowerCase()]: null, [NEW_SIGNER.toLowerCase()]: null })
+    // a second page with the same parties asks nothing more
+    await partyEnsNames(ctx, parties, accounts, book)
+    expect(asked).toHaveLength(3)
   })
 
   it('groups entries by day: today, yesterday, then the date, with the year when it isn’t this year’s', () => {
@@ -180,5 +358,34 @@ describe('activity', () => {
       ['Today', 2],
       ['Fri 11 Dec', 1],
     ])
+  })
+})
+
+/** A component's text as the eye reads it (`ear` false: nothing kept for a screen reader) or as a
+ * screen reader says it (`ear`: nothing hidden from it), its function components called; nothing
+ * here renders preact. */
+function said(n: unknown, ear: boolean): string {
+  if (typeof n === 'string' || typeof n === 'number') return String(n)
+  if (Array.isArray(n)) return n.map((c) => said(c, ear)).join('')
+  if (!n || typeof n !== 'object' || !('type' in n)) return ''
+  const { type, props } = n as { type: unknown; props: Record<string, unknown> }
+  if (typeof type === 'function') return said((type as (p: unknown) => unknown)(props), ear)
+  if (ear ? props['aria-hidden'] === 'true' : String(props.class ?? '').split(' ').includes('sr-only')) return ''
+  return said(props.children, ear)
+}
+
+describe('an amount on a row', () => {
+  const ETH = { decimals: 18, symbol: 'ETH', token: null }
+  const amount = (props: Parameters<typeof Moved>[0]) => [said(Moved(props), false), said(Moved(props), true)]
+
+  it('in after a plus, out after a minus, read as “received” and “sent”; a failed one without either', () => {
+    // a swap: the ETH it paid over the USDC that came back
+    expect(amount({ a: { ...ETH, value: parseEther('0.05') }, out: true, ok: true })).toEqual(['−0.05 ETH', 'sent 0.05 ETH'])
+    expect(amount({ a: { value: parseUnits('160.12', 6), decimals: 6, symbol: 'USDC', token: USDC }, out: false, ok: true })).toEqual(['+160.12 USDC', 'received 160.12 USDC'])
+    // a row whose title says it already, “Received” or “Sent”: the sign alone
+    expect(amount({ a: { ...ETH, value: parseEther('0.2') }, out: false, ok: true, titled: true })).toEqual(['+0.2 ETH', '0.2 ETH'])
+    expect(amount({ a: { ...ETH, value: parseEther('0.2') }, out: true, ok: true, titled: true })).toEqual(['−0.2 ETH', '0.2 ETH'])
+    // a failed transaction: nothing moved
+    expect(amount({ a: { ...ETH, value: parseEther('0.02') }, out: true, ok: false })).toEqual(['0.02 ETH', '0.02 ETH'])
   })
 })

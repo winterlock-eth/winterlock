@@ -6,6 +6,7 @@ import {
   http, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
   zeroAddress, zeroHash,
 } from 'viem'
+import { hasVerifiedQuorum } from './signing-quorum'
 import manifest from '../../../contracts/flat-owner.json'
 import { assertWalletProfile, browserWallet } from './browser-profile'
 import { get, remove, writeStrict } from './db'
@@ -78,6 +79,7 @@ interface Keys extends Device {
 export type Env = { db: IDBDatabase; core: Core }
 
 export interface FlatAccount {
+  verifiedQuorum?: boolean
   cosigner?: Address
   tree?: FlatTree
   held?: { hash: Hex; to: Address; value: bigint; total: bigint; receiver: Address }
@@ -263,7 +265,25 @@ async function registrationState(local: Local, k: Keys, cosigner?: Address) {
 }
 
 export async function readFlat(env: Env, local: Local, cosigner?: Address) {
-  return (await signingState(local, await stored(env.db), cosigner)).state
+  const { state, blockNumber } = await signingState(local, await stored(env.db), cosigner)
+  // Only the local browser profile pins the entire Safe setup. Checking this
+  // device alone would miss other signing algorithms admitted by the manager.
+  if (browserWallet && !cosigner) {
+    const events = await local.client.getContractEvents({
+      address: state.owner, fromBlock: 0n, toBlock: blockNumber, strict: true,
+      abi: parseAbi(['event Configured(bytes32 indexed id, bool enabled)']), eventName: 'Configured',
+    }).catch(() => [])
+    // Conservative for this profile: any additional configuration needs a new check.
+    if (events.length === 1 && events[0].args.enabled && events[0].args.id === profile) {
+      // readSafe and readMember checked the one-owner Safe, threshold, modules
+      // and pinned leanSPHINCS implementation at this block.
+      state.verifiedQuorum = hasVerifiedQuorum({
+        threshold: 1, modules: 0, verdict: { kind: 'protected' },
+        signers: [{ address: state.owner, kind: 'hash-based', quantumSafe: true }],
+      })
+    }
+  }
+  return state
 }
 
 /** Persist both local test keys before deployment. An interrupted enrollment
