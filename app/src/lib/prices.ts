@@ -64,33 +64,56 @@ export interface PricedToken {
  * event (lib/balance-changes.ts reads both). Priced on a mainnet; on a test network listed at 0. */
 export const WETH: Record<number, Address> = {
   1: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
-  10: '0x4200000000000000000000000000000000000006',
   11155111: '0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14',
   42161: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
   421614: '0x980B62Da83eFf3D4576C647993b0c1D7faf17c73',
-  11155420: '0x4200000000000000000000000000000000000006',
+  // Base and Base Sepolia: WETH9 at its OP Stack predeploy, as docs.base.org lists it (Base
+  // Contracts, read 15 Dec 2026)
+  8453: '0x4200000000000000000000000000000000000006',
+  84532: '0x4200000000000000000000000000000000000006',
 }
 
 const ETH: PricedToken = { token: null, symbol: 'ETH', decimals: 18, coin: 'coingecko:ethereum' }
-const priced = (usdt: Address, usdc: Address, weth: Address, dai: Address, wbtc: Address): PricedToken[] => [
+/** A chain's priced tokens, in COINS's order: ETH, then those of its contracts given (USDT, USDC,
+ * WETH, DAI, WBTC), each left out where the chain has none listed. */
+const priced = (t: { usdt?: Address; usdc: Address; weth: Address; dai?: Address; wbtc?: Address }): PricedToken[] => [
   ETH,
-  { token: usdt, symbol: 'USDT', decimals: 6, coin: 'coingecko:tether' },
-  { token: usdc, symbol: 'USDC', decimals: 6, coin: 'coingecko:usd-coin' },
-  { token: weth, symbol: 'WETH', decimals: 18, coin: 'coingecko:weth' },
-  { token: dai, symbol: 'DAI', decimals: 18, coin: 'coingecko:dai' },
-  { token: wbtc, symbol: 'WBTC', decimals: 8, coin: 'coingecko:wrapped-bitcoin' },
+  ...(t.usdt ? [{ token: t.usdt, symbol: 'USDT', decimals: 6, coin: 'coingecko:tether' } as const] : []),
+  { token: t.usdc, symbol: 'USDC', decimals: 6, coin: 'coingecko:usd-coin' },
+  { token: t.weth, symbol: 'WETH', decimals: 18, coin: 'coingecko:weth' },
+  ...(t.dai ? [{ token: t.dai, symbol: 'DAI', decimals: 18, coin: 'coingecko:dai' } as const] : []),
+  ...(t.wbtc ? [{ token: t.wbtc, symbol: 'WBTC', decimals: 8, coin: 'coingecko:wrapped-bitcoin' } as const] : []),
 ]
 
-/** The tokens each chain prices, by contract. The first TOP are Ethereum's three largest by market
- * cap, ETH, USDT and USDC (Etherscan's token tracker, 13 Dec 2026: USDT $172 bn, USDC $70 bn, then
- * stETH $14 bn; ETH, not a token, ahead of them all), shown at 0 where a wallet holds nothing. A
- * chain not here, a test network, has no prices. */
+/** The tokens each chain prices, by contract. TOP_COINS are Ethereum's three largest by market cap,
+ * ETH, USDT and USDC (Etherscan's token tracker, 13 Dec 2026: USDT $172 bn, USDC $70 bn, then stETH
+ * $14 bn; ETH, not a token, ahead of them all): those a chain prices are shown at 0 where a wallet
+ * holds nothing. A chain not here, a test network, has no prices.
+ *
+ * USDC is Circle's native USDC on each chain, as Circle lists it (developers.circle.com, "USDC
+ * contract addresses", read 15 Dec 2026). Base lists ETH, USDC and WETH only: no USDT, DAI or WBTC
+ * contract on Base was found on their issuers' own pages (Tether's supported protocols, Sky's DAI
+ * page, wbtc.network, 15 Dec 2026). */
 export const PRICED: Record<number, PricedToken[]> = {
-  1: priced('0xdAC17F958D2ee523a2206206994597C13D831ec7', '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', WETH[1], '0x6B175474E89094C44Da98b954EedeAC495271d0F', '0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599'),
-  10: priced('0x94b008aA00579c1307B0EF2c499aD98a8ce58e58', '0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85', WETH[10], '0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1', '0x68f180fcCe6836688e9084f035309E29Bf0A2095'),
-  42161: priced('0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9', '0xaf88d065e77c8cC2239327C5EDb3A432268e5831', WETH[42161], '0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1', '0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f'),
+  1: priced({
+    usdt: '0xdAC17F958D2ee523a2206206994597C13D831ec7',
+    usdc: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+    weth: WETH[1],
+    dai: '0x6B175474E89094C44Da98b954EedeAC495271d0F',
+    wbtc: '0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599',
+  }),
+  42161: priced({
+    usdt: '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9',
+    usdc: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831',
+    weth: WETH[42161],
+    dai: '0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1',
+    wbtc: '0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f',
+  }),
+  8453: priced({ usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', weth: WETH[8453] }),
 }
 export const TOP = 3
+/** The coins of Ethereum's TOP largest: ETH, USDT and USDC. */
+export const TOP_COINS: readonly Coin[] = COINS.slice(0, TOP)
 
 export const pricedTokens = (chain: number): PricedToken[] => PRICED[chain] ?? []
 
@@ -112,11 +135,11 @@ export function symbolOf(chain: number, token: Address, own: unknown): string | 
 }
 
 /** The tokens a wallet that holds nothing lists at 0, besides its ETH: where there are prices, the
- * chain's TOP after ETH (USDT and USDC); on a test network, those the app knows there: the relayer's
- * USDC (`usdc`) and the chain's WETH. */
+ * chain's tokens of TOP_COINS after ETH (USDT and USDC, or USDC alone on Base); on a test network,
+ * those the app knows there: the relayer's USDC (`usdc`) and the chain's WETH. */
 export function emptyRows(chain: number, usdc: Address | null): { token: Address; symbol: string; decimals: number }[] {
   const p = pricedTokens(chain)
-  if (p.length) return p.slice(0, TOP).flatMap((t) => (t.token ? [{ token: t.token, symbol: t.symbol, decimals: t.decimals }] : []))
+  if (p.length) return p.filter((t) => TOP_COINS.includes(t.coin)).flatMap((t) => (t.token ? [{ token: t.token, symbol: t.symbol, decimals: t.decimals }] : []))
   return [...(usdc ? [{ token: usdc, symbol: 'USDC', decimals: 6 }] : []), ...(WETH[chain] ? [{ token: WETH[chain], symbol: 'WETH', decimals: 18 }] : [])]
 }
 
