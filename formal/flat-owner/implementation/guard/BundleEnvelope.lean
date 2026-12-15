@@ -1,4 +1,4 @@
-import FlatV.BundleRead
+import FlatV.BundleFields
 import FlatV.SignMember
 import FlatV.GuardReference
 import Flat.Safe.Model
@@ -7,21 +7,6 @@ namespace Blanc.Lift.FlatSafeOwner.Bundle
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage
 set_option autoImplicit false
 set_option maxHeartbeats 850000
-
-def row (x : Part) := wordAt x.envelope 0
-def lane (x : Part) := wordAt x.envelope 32
-def nonce (x : Part) := wordAt x.envelope 352
-def proofSize (x : Part) := wordAt x.envelope 384
-def proof (x : Part) := (x.envelope.drop 416).take (proofSize x)
-def evidence (x : Part) := x.envelope.drop (416+proofSize x)
-
-/-- Only the transaction branch of SafeEnvelope.split reaches preview. -/
-structure Split (x : Part) (n : Nat) : Prop where
-  addressable : row x < 2^128
-  transaction : lane x ≤ 1
-  bound : proofSize x ≤ 32768
-  fits : 416 + proofSize x ≤ x.envelope.length
-  signed : nonce x = n
 
 variable {x : Part} {s : Sevm} {b : Devm} {n i k : Nat}
 

@@ -141,12 +141,14 @@ def lift(work, mode, image, selectors):
             print(f"def {symbol} : Nat := 0x{image[i:i+32].hex()}", file=config)
         print(f"end {NAMESPACE}.Hook", file=config)
     shared = ("retire/RetireHash", "retire/BoolReturn", "edit/Registration",
-              "guard/GuardBytes", "guard/GuardPreview", "guard/BundleRead", "retire/PresenceInstructions")
+              "guard/GuardBytes", "guard/GuardPreview", "guard/BundleRead",
+              "guard/BundleFields", "retire/PresenceInstructions")
     proofs = ["Entry", "Hash", "Gate"]
     if mode == "history":
         proofs.extend(["Bounds", "Link", "Permit", "Loop"])
     proofs.append(mode.title())
-    hook = ["Slice", "Header", "Part", "Walk", "Copy", "Decode", "Entry", "Getter", "Pin", "Check"]
+    hook = ["Slice", "Header", "Part", "Walk", "Copy", "Decode", "Entry", "Getter", "Pin",
+            "Fields", "Split", "Transaction", "Check", "Parsed"]
     names = ["GuardCert", "GuardCheck", "HookConfig"]
     sources = [HERE / "implementation" / f"{name}.lean" for name in shared]
     sources.extend(HERE / "guard" / f"Preview{name}.lean" for name in proofs)
@@ -155,10 +157,10 @@ def lift(work, mode, image, selectors):
     for source in sources:
         shutil.copyfile(source, src / source.name)
         names.append(source.stem)
-    results = ["cert_check", "lifted", "preview_entry", f"preview_{mode}", "Hook.checkTransaction"]
+    results = ["cert_check", "lifted", "preview_entry", f"preview_{mode}", "Hook.checkTransaction", "Hook.parsed"]
     with (src / "Report.lean").open("w") as report:
         print(f"import FlatV.Preview{mode.title()}", file=report)
-        print("import FlatV.HookCheck", file=report)
+        print("import FlatV.HookParsed", file=report)
         for result in results:
             print(f"#print axioms {NAMESPACE}.{result}", file=report)
         print(f"#eval {NAMESPACE}.selector", file=report)
@@ -195,5 +197,6 @@ if __name__ == "__main__":
         if args.lift:
             lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
             subprocess.run([lake, "build", "Flat.Store.Model"], cwd=HERE, check=True)
+            subprocess.run([lake, "build", "Jaune.KeccakSpec"], cwd=verify.OWNER, check=True)
             for mode, image in images.items():
                 lift(Path(tmp) / mode, mode, image, selectors)

@@ -19,7 +19,10 @@ private theorem pinGate
 theorem codePin (small : owner < 2^160) (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (Nat.toB256 nonce :: Nat.toB256 len :: Nat.toB256 base ::
       Nat.toB256 owner :: S) M G) t_08a3_c36 (.returned d)) :
-    CodeMatches b (Nat.toB256 owner).toAdr (Nat.toB256 ownerRuntime) := by
+    CodeMatches b (Nat.toB256 owner).toAdr (Nat.toB256 ownerRuntime) ∧
+    ∃ (u : Devm) (g : Nat), u.state = b.state ∧ SFunc.RunCut prog s []
+      (St u (Nat.toB256 nonce :: Nat.toB256 len :: Nat.toB256 base :: Nat.toB256 owner :: S) M g)
+      t_0935_c8 (.done (.returned d)) := by
   have p := run.cut
   ow at p
   obtain ⟨_,step,p⟩ := ric_next p
@@ -40,7 +43,7 @@ theorem codePin (small : owner < 2^160) (fork : CoveredFork s.benvStat.fork)
   simp only [Nat.and_comm 1461501637330902918203684832716283019655932542975, and_160,
     Nat.reducePow,Nat.mod_eq_of_lt small] at hash
   simp only [Devm.getCode,Devm.getAcct,state] at size
-  refine code_matches ?_ hash
+  refine ⟨code_matches ?_ hash,_,_,(temporalAccountAccessBase_state ..).trans state,p⟩
   onorm
   exact size
 

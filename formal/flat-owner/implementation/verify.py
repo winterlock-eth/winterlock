@@ -365,12 +365,12 @@ GUARD_RESULTS = [
 
 
 BUNDLE = (
-    "BundleRead", "BundleEnvelope", "BundleFacts", "BundleOwner", "BundleVotes",
-    "BundlePolicy", "BundleReport",
+    "BundleRead", "BundleFields", "BundleEnvelope", "BundleFacts", "BundleOwner", "BundleVotes",
+    "BundlePolicy", "BundleFinish", "BundleReport",
 )
 BUNDLE_RESULTS = [
     "same_parts", "wrong_offset", "unsupported", "noncanonical", "trailing", "split_agrees",
-    "dispatch", "counted", "votes", "Counted.reference", "all_reference",
+    "dispatch", "counted", "votes", "Counted.reference", "all_reference", "Parsed.finish",
 ]
 
 

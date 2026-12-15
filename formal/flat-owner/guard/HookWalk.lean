@@ -7,7 +7,7 @@ set_option maxHeartbeats 2100000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G base len i cursor last nonce : Nat}
     {tag : B256} {S : List B256} {bs : Bytes}
 
-private theorem read (span : base+bs.length ≤ s.data.length)
+theorem wordAt (span : base+bs.length ≤ s.data.length)
     (bytes : bs = (s.data.drop base).take bs.length) (ok : i+32 ≤ bs.length) :
     Bundle.wordAt bs i = cdw s (base+i) := by
   unfold Bundle.wordAt cdw
@@ -34,8 +34,9 @@ private theorem first (span : base+bs.length ≤ s.data.length)
   change bs[i].toNat = 0
   omega
 
-def Saw (s : Sevm) (nonce base : Nat) (x : Bundle.Part) :=
-  x.owner < 2^160 ∧ x.envelope = (s.data.drop (base+(x.offset+32))).take x.envelope.length ∧
+def Saw (s : Sevm) (nonce base lengthLimit : Nat) (x : Bundle.Part) :=
+  x.owner < 2^160 ∧ x.offset+32+x.envelope.length ≤ lengthLimit ∧
+  x.envelope = (s.data.drop (base+(x.offset+32))).take x.envelope.length ∧
   Invoked s nonce x.owner (base+(x.offset+32)) x.envelope.length
 
 private theorem dynamic (span : base+bs.length ≤ s.data.length)
@@ -43,12 +44,12 @@ private theorem dynamic (span : base+bs.length ≤ s.data.length)
     (bound : cursor+32+cdw s (base+cursor) ≤ bs.length)
     (addr : cdw s (base+i) < 2^160)
     (ran : Invoked s nonce (cdw s (base+i)) (base+(cursor+32)) (cdw s (base+cursor))) :
-    Saw s nonce base ⟨cdw s (base+i),cursor,Bundle.payload bs cursor⟩ := by
-  have word := read span bytes (i:=cursor) (by omega)
+    Saw s nonce base bs.length ⟨cdw s (base+i),cursor,Bundle.payload bs cursor⟩ := by
+  have word := wordAt span bytes (i:=cursor) (by omega)
   have size : (Bundle.payload bs cursor).length = cdw s (base+cursor) := by
     rw [Bundle.payload,word,List.length_take,List.length_drop,Nat.min_eq_left (by omega)]
   simp only [Saw,size]
-  refine ⟨addr,?_,ran⟩
+  refine ⟨addr,bound,?_,ran⟩
   rw [Bundle.payload,word,bytes,List.drop_take,List.take_take,Nat.min_eq_left (by omega),List.drop_drop]
 
 /-- Every successful backedge consumes one 65-byte header and one
@@ -60,7 +61,7 @@ theorem walkParts (fork : CoveredFork s.benvStat.fork)
     (fixed : last ≤ bs.length)
     (p : SFunc.RunCut prog s [] (St b (headers i cursor last nonce bs.length base tag S)
       M G) t_064e_c37 (.done (.returned d))) :
-    ∃ xs, Bundle.guardParts bs remaining i cursor = some xs ∧ ∀ x ∈ xs, Saw s nonce base x := by
+    ∃ xs, Bundle.guardParts bs remaining i cursor = some xs ∧ ∀ x ∈ xs, Saw s nonce base bs.length x := by
   induction remaining generalizing i cursor b M G with
   | zero =>
     simp only [Nat.mul_zero,Nat.add_zero] at limit
@@ -85,9 +86,9 @@ theorem walkParts (fork : CoveredFork s.benvStat.fork)
     obtain ⟨size,ran,u,g,p⟩ := part fork small bound width p
     obtain ⟨tail,rest,all⟩ := ih (i:=i+65) (by omega) size p
     have v := first span bytes (i:=i+64) (by omega) mode
-    have owner := read span bytes (i:=i) (by omega)
-    have offset := read span bytes (i:=i+32) (by omega)
-    have len := read span bytes (i:=cursor) (by omega)
+    have owner := wordAt span bytes (i:=i) (by omega)
+    have offset := wordAt span bytes (i:=i+32) (by omega)
+    have len := wordAt span bytes (i:=cursor) (by omega)
     refine ⟨⟨cdw s (base+i),cursor,Bundle.payload bs cursor⟩ :: tail,?_,?_⟩
     · rw [Bundle.guardParts,owner,offset,len,ite_eq_left ⟨fit,addr,v,off,size⟩,rest]
       rfl
@@ -104,7 +105,7 @@ theorem fromLoop {threshold : Nat} (fork : CoveredFork s.benvStat.fork)
     let bundle := s.data.sliceD base len 0
     ∃ xs, Bundle.guardParts bundle threshold 0 (65*threshold) = some xs ∧
       Bundle.safeParts bundle (65*threshold) threshold 0 = some xs ∧
-      xs.length = threshold ∧ Bundle.packed len (65*threshold) xs ∧ ∀ x ∈ xs, Saw s nonce base x := by
+      xs.length = threshold ∧ Bundle.packed len (65*threshold) xs ∧ ∀ x ∈ xs, Saw s nonce base len x := by
   let bs := s.data.sliceD base len 0
   have n : bs.length = len := sliceD_length ..
   have bytes : bs = (s.data.drop base).take bs.length := by
@@ -115,7 +116,7 @@ theorem fromLoop {threshold : Nat} (fork : CoveredFork s.benvStat.fork)
   obtain ⟨xs,parsed,called⟩ := walkParts fork small bound span bytes threshold
     (i:=0) (by omega) fixed fixed p
   obtain ⟨safe,size,exactLen⟩ := Bundle.same_parts le_rfl parsed
-  rw [n] at exactLen
+  rw [n] at exactLen called
   exact ⟨xs,parsed,safe,size,exactLen,called⟩
 
 end Blanc.Lift.FlatTransactionGuard.Hook
