@@ -6,6 +6,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { isAddress } from 'viem'
+import { browserWallet } from '../lib/browser-profile'
 import { useApp } from '../app'
 import { clearAgain, noteAgain } from '../lib/again'
 import { short } from '../lib/chain'
@@ -253,7 +254,7 @@ export function Forgotten(props: { later?: boolean; companion?: boolean } = {}) 
  * repeat it. `path`: where the setup opens, which gives the setup's step bar its steps and Back its
  * screen: the intro the path came from, or the welcome. */
 export function CreatePassword(props: { migrate: boolean; path?: string }) {
-  const flat = flatRoute(props.path)
+  const flat = browserWallet || flatRoute(props.path)
   const companion = __COMPANION_PHONE__ && props.path === `/setup/device/${COMPANION}`
   const db = useApp().env.db
   const [a, setA] = useState('')
@@ -278,7 +279,7 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
     })
   }
   return (
-    <Screen title="Choose a password" back={props.migrate ? undefined : passwordBack(props.path)} testid="vault-create" steps={!props.migrate && props.path?.startsWith('/setup') ? passwordSteps(props.path) : null}>
+    <Screen title="Choose a password" back={props.migrate ? undefined : passwordBack(props.path)} testid="vault-create" steps={!flat && !props.migrate && props.path?.startsWith('/setup') ? passwordSteps(props.path) : null}>
       {props.migrate ? (
         <p>
           <strong>Winterlock now encrypts your keys in this browser.</strong> Until you set a password, the app stays closed.
@@ -320,7 +321,7 @@ export function CreatePassword(props: { migrate: boolean; path?: string }) {
         <div class="disclosure__body">
           {!props.migrate && !companion && !flat && <p class="t-small">{TEXTS.createKeys}</p>}
           <p class="t-small">{companion ? TEXTS.createCopyCompanion : TEXTS.createCopy}</p>
-          <p class="t-muted t-small">{TEXTS.createWhen}</p>
+          <p class="t-muted t-small">{browserWallet ? 'You unlock after the browser restarts, the extension updates or the wallet locks from inactivity.' : TEXTS.createWhen}</p>
           <div class="spaced" data-testid="password-forget-note">
             {flat ? <p>This local test wallet has no backup. Losing the password loses its keys.</p> : <Forgotten later={!props.migrate} companion={companion} />}
           </div>
@@ -340,8 +341,8 @@ export function Unlock() {
   const waiting = useWaiting()
   const by = lockedBy(db)
   const local = useLocalWallet(db)
-  const checkingLocal = import.meta.env.DEV && localOnboarding() && (local === 'pending' || local === 'error')
-  const hasLocal = import.meta.env.DEV && localOnboarding() && local === 'open'
+  const checkingLocal = (browserWallet || localOnboarding()) && (local === 'pending' || local === 'error')
+  const hasLocal = browserWallet || (localOnboarding() && local === 'open')
   async function submit(e: Event) {
     e.preventDefault()
     if (await act.run(async (step) => (step('Unlocking'), await unlock(db, pw), true))) setPw('')
@@ -569,7 +570,7 @@ export function LockSettings() {
             </p>
           )}
           <p class="t-muted t-small">
-            {companion ? 'Changing this password only affects this browser. Both signing keys stay on your phone.' : 'A new password protects the same keys. If someone may have a copy of this browser’s files and your old password, replace this browser’s key from your admin key instead.'}
+            {browserWallet ? 'A new password protects the same keys. Anyone with an old copy and the old password can still use those keys.' : companion ? 'Changing this password only affects this browser. Both signing keys stay on your phone.' : 'A new password protects the same keys. If someone may have a copy of this browser’s files and your old password, replace this browser’s key from your admin key instead.'}
           </p>
           <div class="actions">
             <button type="submit" class="btn btn--secondary" data-testid="password-change-submit" disabled={act.busy}>

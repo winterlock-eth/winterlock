@@ -55,6 +55,7 @@ export interface FlatOutcome {
   hash: Hex
   safe: Address
   nonce: string
+  payment?: { to: Address; value: string }
   transaction?: Hex
   winner?: Hex
   refund?: string
