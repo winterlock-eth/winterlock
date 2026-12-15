@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       tier:
-        description: "full: every spec of the local project; smoke: the main paths and the quick ones"
+        description: "Both trusted tiers exercise all supported local wallet and package checks."
         type: choice
         options: [full, smoke]
         default: full
@@ -75,6 +75,7 @@ jobs:
       - name: The relayer's build, from its private repository
         env:
           RELAYER_REPO_KEY: ${{ secrets.RELAYER_REPO_KEY }}
+          RELAYER_REVISION: ${{ secrets.RELAYER_REVISION }}
         run: .github/scripts/build-relayer.sh
       - name: Web app and offline extension tests
         run: app/scripts/regression.sh "$TIER"

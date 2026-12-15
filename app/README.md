@@ -114,7 +114,13 @@ The public browser checks start disposable chains, run the web app and installed
 
 ### Browser regression checks on a trusted second host
 
-The former saved-state and hardware tests exercise retired routes. They cannot validate this candidate. Public checks cover local browser signing. Sponsored setup and submission still require a matching private relayer fixture. Store tests, board and phone signing, public chains and live site checks are outside the public suite.
+Run `RELAYER_DIR="$PWD" REGRESSION_PREPARED=1 winterlock/app/scripts/regression.sh full` from the reviewed private relayer checkout. Its `winterlock/` must resolve to the public checkout you are testing. Install the private dependencies from the lockfile and complete the public contract and app builds above. Install full Chromium and Firefox with `npx --no-install playwright install chromium firefox` from `app/`. On an unprepared public checkout, omit `REGRESSION_PREPARED` to also build the contracts and WebAssembly and install the app dependencies.
+
+Both `full` and `smoke` run all supported checks. They add installed Chromium and Firefox package refusal, feedback privacy and a sponsored loopback setup and payment exercise to the public suite. Trusted GitHub workflows use the read-only deploy key and a reviewed, exact revision supplied through `RELAYER_REPO_KEY` and `RELAYER_REVISION` secrets. Private fixture output stays out of public reports.
+
+`scripts/regression.sh extension` tests the local wallet, feedback and packaged browsers without the private fixture. `scripts/regression.sh store` checks only the closed packages. Neither command authorizes publication. The release workflow can reproduce disabled packages and refuses submission.
+
+These checks do not cover the retired account, queue, board, companion, WalletConnect or saved-state paths. Live tests do not run. The ordinary wallet remains limited to the supported actions above.
 
 ## Build
 

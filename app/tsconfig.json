@@ -17,5 +17,5 @@
     "paths": { "viem": ["./node_modules/viem"] },
     "noEmit": true
   },
-  "include": ["src", "test", "e2e", "vite.config.ts", "vite.play.config.ts", "playwright.config.ts", "playwright.flat.config.ts"]
+  "include": ["src", "test", "e2e", "vite.config.ts", "vite.play.config.ts", "playwright.config.ts"]
 }
