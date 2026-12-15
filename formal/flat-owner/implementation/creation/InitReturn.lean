@@ -1,3 +1,4 @@
+import FlatV.LogSilent
 import Local.Interop
 import FlatV.InitStorage
 
@@ -26,12 +27,12 @@ private theorem packed (wf : Mem.Wf M) (x y z : B256) :
 private theorem emitProxy (space : Space M 100)
     (p : SFunc.RunCut cert.prog s [] (St b (u :: v :: FlatProxy.implementation :: S) M G)
       t_021a_c9 (.done (.halted d))) :
-    d.getStor = b.getStor ∧ d.output = FlatProxy.runtime.toList := by
+    d.getStor = b.getStor ∧ d.logs = b.logs ∧ d.output = FlatProxy.runtime.toList := by
   obtain ⟨f,wf,fp,lo,hi⟩ := space
   ow at p
-  obtain ⟨_,eq,out,stor,_⟩ := ric_return p
+  obtain ⟨_,eq,out,stor,logs⟩ := ric_return p
   cases eq
-  refine ⟨funext stor,?_⟩
+  refine ⟨funext stor,logs,?_⟩
   onorm at out
   simp only [fp] at out
   onorm at out
@@ -49,18 +50,19 @@ private theorem emitProxy (space : Space M 100)
 private theorem hashGuard (wf : Mem.Wf M) (lo : 128 ≤ f) (hi : f + 15000 < 2^256)
     (p : SFunc.RunCut cert.prog s [] (St b (Nat.toB256 (f+14439) :: Nat.toB256 f ::
       u :: v :: FlatProxy.implementation :: S) M G) t_01d6_c9 (.done (.halted d))) :
-    d.getStor = b.getStor ∧ d.output = FlatProxy.runtime.toList := by
+    d.getStor = b.getStor ∧ d.logs = b.logs ∧ d.output = FlatProxy.runtime.toList := by
   ow at p
   okec at p
   ow at p
   obtain ⟨_,step,p⟩ := ric_next p
+  have logs := Ninst.logs_of_logSilent_any (by decide) step
   obtain ⟨a,_,same,rfl⟩ := hash_step step
   ow at p
   obr p with ok
   clear ok
   onorm at p
-  suffices done : d.getStor = a.getStor ∧ d.output = FlatProxy.runtime.toList by
-    refine ⟨done.1.trans ?_,done.2⟩
+  suffices done : d.getStor = a.getStor ∧ d.logs = a.logs ∧ d.output = FlatProxy.runtime.toList by
+    refine ⟨done.1.trans ?_,done.2.1.trans logs,done.2.2⟩
     unfold Devm.getStor Devm.getAcct
     rw [same]
   refine emitProxy ?_ p
@@ -94,7 +96,7 @@ private theorem codeCopied {o : Outcome} {tag : B256}
 theorem proxy_return (space : Space M 15000)
     (p : SFunc.RunCut cert.prog s [] (St b (a :: x :: y :: u :: v :: FlatProxy.implementation :: S) M G)
       t_01c3_c9 (.done (.halted d))) :
-    d.getStor = b.getStor ∧ d.output = FlatProxy.runtime.toList := by
+    d.getStor = b.getStor ∧ d.logs = b.logs ∧ d.output = FlatProxy.runtime.toList := by
   obtain ⟨f,wf,fp,lo,hi⟩ := space
   ow at p
   onorm at p

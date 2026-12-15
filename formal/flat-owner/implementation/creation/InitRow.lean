@@ -8,7 +8,7 @@ set_option maxHeartbeats 3200000
 variable {s : Sevm} {b d : Devm} {M : Mem} {fields : Nat → Nat} {ptr q target G : Nat} {S : List B256}
 
 private theorem locate {x a head c t e h : B256} {stamp epoch : Nat} (fork : CoveredFork s.benvStat.fork)
-    (bound : ptr+192 < 2^256) (lower : 128 ≤ ptr) (low : 128 ≤ q) (size : target < 2^128)
+    (bound : ptr+192 < 2^256) (lower : 128 ≤ ptr) (outside : ptr+192 ≤ q) (low : 128 ≤ q) (size : target < 2^128)
     (room : Room M (q+128) 15000) (atQ : mword M q = Nat.toB256 ptr)
     (key : MemoryKey M ptr fields) (fits : Widths fields) (bounds : ∀ j, fields j < 2^256)
     (stampBound : stamp < 2^256) (epochBound : epoch < 2^64)
@@ -16,7 +16,8 @@ private theorem locate {x a head c t e h : B256} {stamp epoch : Nat} (fork : Cov
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 q :: x :: a :: head :: c :: t :: e ::
       Nat.toB256 ptr :: Nat.toB256 target :: h :: S) M G) (tailAt 59 t_05d7_c19) (.done (.returned d))) :
     WrittenFields s b d (FlatSafeOwner.mapSlot target 3) fields stamp epoch ∧ d.stack = S ∧
-      Space d.memory 15000 ∧ FullWords s b d (FlatSafeOwner.mapSlot target 3) fields epoch := by
+      Space d.memory 15000 ∧ FullWords s b d (FlatSafeOwner.mapSlot target 3) fields epoch ∧
+      d.logs = b.logs ++ registrationEvents s x a c t e (Nat.toB256 target) fields := by
   obtain ⟨wf,fp,lo,high⟩ := room
   ow at p
   okec at p
@@ -30,7 +31,7 @@ private theorem locate {x a head c t e h : B256} {stamp epoch : Nat} (fork : Cov
   mem_simp at p
   unfold mword at atQ
   rw [atQ] at p
-  refine writeFields (ptr := ptr) fork bound ?_ fits bounds ?_ stampBound epochBound ?_ p
+  refine writeFields (ptr := ptr) fork bound (by omega) ?_ fits bounds ?_ stampBound epochBound ?_ p
   case refine_2 =>
     refine ⟨by mem_disch,?_,lo,high⟩
     mem_simp
@@ -54,7 +55,8 @@ theorem installFields {y a c t e h : B256} {stamp hp epoch : Nat} (fork : Covere
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 stamp :: y :: a :: Nat.toB256 hp :: c :: t :: e ::
       Nat.toB256 ptr :: Nat.toB256 target :: h :: S) M G) t_05d7_c19 (.done (.returned d))) :
     WrittenFields s b d (FlatSafeOwner.mapSlot target 3) fields stamp epoch ∧ d.stack = S ∧
-      Space d.memory 15000 ∧ FullWords s b d (FlatSafeOwner.mapSlot target 3) fields epoch := by
+      Space d.memory 15000 ∧ FullWords s b d (FlatSafeOwner.mapSlot target 3) fields epoch ∧
+      d.logs = b.logs ++ registrationEvents s (Nat.toB256 stamp) a c t e (Nat.toB256 target) fields := by
   obtain ⟨wf,fp,low,high⟩ := room
   have hS := fork.shanghaiOnwards
   walk 5 at p
@@ -64,17 +66,19 @@ theorem installFields {y a c t e h : B256} {stamp hp epoch : Nat} (fork : Covere
   onorm at p
   suffices done : WrittenFields s (afterSload s b (Nat.toB256 0)) d (FlatSafeOwner.mapSlot target 3) fields stamp epoch ∧
       d.stack = S ∧ Space d.memory 15000 ∧
-      FullWords s (afterSload s b (Nat.toB256 0)) d (FlatSafeOwner.mapSlot target 3) fields epoch by
-    obtain ⟨w,stk,space,full⟩ := done
+      FullWords s (afterSload s b (Nat.toB256 0)) d (FlatSafeOwner.mapSlot target 3) fields epoch ∧
+      d.logs = (afterSload s b (Nat.toB256 0)).logs ++ registrationEvents s (Nat.toB256 stamp) a c t e (Nat.toB256 target) fields by
+    obtain ⟨w,stk,space,full,events⟩ := done
+    rw [afterSload_logs] at events
     have raw : FullWords s b d (FlatSafeOwner.mapSlot target 3) fields epoch := by
       obtain ⟨mask,tag⟩ := full
       simp only [FlatSafeOwner.words,sto_afterSload] at mask tag
       exact ⟨mask,tag⟩
-    refine ⟨⟨w.key,w.stamp,?_,w.epoch,?_⟩,stk,space,raw⟩
+    refine ⟨⟨w.key,w.stamp,?_,w.epoch,?_⟩,stk,space,raw,events⟩
     · rw [w.era,sto_afterSload]
     intro i ne
     rw [w.other i ne,sto_afterSload]
-  refine locate (ptr := ptr) fork (by omega) lo low size ?_ ?_ ?_ fits bounds stampBound epochBound ?_ p
+  refine locate (ptr := ptr) fork (by omega) lo hi low size ?_ ?_ ?_ fits bounds stampBound epochBound ?_ p
   · refine ⟨by mem_disch,?_,by omega,by omega⟩
     mem_simp
     rw [Nat.add_comm 128 q]

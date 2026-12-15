@@ -133,7 +133,7 @@ CREATION = (
     "InitPath", "InitRowEvents", "InitRowFields", "InitRowMetadata", "InitRowFull", "InitRowKey",
     "InitRow", "InitDomain", "InitHeadEncoding", "InitAdvanceRead", "InitAdvanceWrite",
     "InitAdvance", "InitRegister", "InitRelay", "InitBeginHash", "InitBeginRoot", "InitBegin",
-    "InitHead", "InitComplete", "InitApply", "InitEnd", "InitProof", "InitMember",
+    "InitHead", "InitComplete", "InitApply", "InitEnd", "InitProof", "InitOpening", "InitMember",
     "InitSettlement", "InitResult", "InstallClean", "InstallSettlement", "InitReport",
 )
 CREATION_RESULTS = [
@@ -142,10 +142,11 @@ CREATION_RESULTS = [
     "Init.Member.dispatch", "Init.Member.decode", "Init.Member.profile",
     "Init.Member.writeProfile", "Init.Member.bootstrapFact", "Init.Member.start",
     "Init.Member.beginPlan", "Init.Member.advanceFields", "Init.Member.register",
-    "Init.Member.firstHead", "Init.Member.installFields", "Init.Member.complete",
+    "Init.Member.firstHead", "Init.Member.eventRoom", "Init.Member.installFields", "Init.Member.complete",
     "Init.Member.firstManager", "Init.Member.firstBook", "Init.Member.proxy_return",
     "Init.Member.path", "Init.Member.constructor_run", "Init.Member.constructor_frame",
-    "Init.Member.install", "Init.Member.deployed", "FlatSafeOwner.Init.empty_storage",
+    "Init.Member.install", "Init.Member.genesis_replay", "Init.Member.Installed.replay_logs",
+    "Init.Member.deployed", "FlatSafeOwner.Init.empty_storage",
     "FlatSafeOwner.Init.deposit", "FlatSafeOwner.Init.settlement",
     "FlatSafeOwner.Init.bootstrap_reads", "FlatSafeOwner.Init.bootstrap",
     "FlatSafeOwner.Init.registered", "FlatSafeOwner.Init.interprets",

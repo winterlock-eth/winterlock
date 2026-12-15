@@ -12,14 +12,14 @@ def tail (p : Profile) (pk : Nat) :=
   [Nat.toB256 (profileHash p),Nat.toB256 pk,Nat.toB256 384,
     Nat.toB256 pk,Nat.toB256 384,FlatProxy.implementation]
 
-def Start (s : Sevm) (d : Devm) (p : Profile) (pk : Nat) :=
+def Start (s : Sevm) (d : Devm) (p : Profile) (pk : Nat) (incoming : List Log) :=
   ∃ (b after : Devm) (m : Mem) (gas : Nat),
-    (∀ j, words s b j = (((FlatSafeOwner.Init.cells s p pk).drop 10).lookup (j % 2^256)).getD 0) ∧
+    b.logs = incoming ∧ (∀ j, words s b j = (((FlatSafeOwner.Init.cells s p pk).drop 10).lookup (j % 2^256)).getD 0) ∧
     Room m 1088 99872 ∧ Plan m (profileHash p) pk ∧ Edit.factHash 0 (profileHash p) ≠ 0 ∧
     SFunc.Run prog s (St b (Nat.toB256 0 :: Nat.toB256 (Edit.factHash 0 (profileHash p)) ::
       Nat.toB256 0 :: Nat.toB256 832 :: Nat.toB256 451 :: tail p pk) m gas) t_0359_c13 (.returned after) ∧
     (after.stack = tail p pk → Space after.memory 15000 →
-      d.getStor = after.getStor ∧ d.output = FlatProxy.runtime.toList)
+      d.getStor = after.getStor ∧ d.logs = after.logs ∧ d.output = FlatProxy.runtime.toList)
 
 theorem start (fork : CoveredFork s.benvStat.fork)
     (wf : Mem.Wf M) (free : mword M 64 = Nat.toB256 832)
@@ -29,16 +29,17 @@ theorem start (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b
       [Nat.toB256 (profileHash p), Nat.toB256 0, Nat.toB256 pk, Nat.toB256 384,
        Nat.toB256 pk, Nat.toB256 384, FlatProxy.implementation] M G) t_0110_c9 (.done (.halted d))) :
-    Start s d p pk := by
-  obtain ⟨c,m,_,stored,room,plan,path⟩ :=
+    Start s d p pk b.logs := by
+  obtain ⟨c,m,_,prior,stored,room,plan,path⟩ :=
     writeProfile fork wf free atP reuse rt dr par empty run
   obtain ⟨_,u,fact,path⟩ := Member.call (k := 12) (by decide) rfl path
+  have logs := Member.silent (k:=12) (by decide) rfl fact
   obtain ⟨same,free,keep,stack,nz⟩ := bootstrapFact (n := 99872) room fact
   rw [St.self stack rfl] at path
   have hS := fork.shanghaiOnwards
   ow at path
   obtain ⟨_,after,beginRun,path⟩ := Member.call (k := 13) (by decide) rfl path
-  refine ⟨u,after,u.memory,_,?_,free,?_,nz,beginRun,?_⟩
+  refine ⟨u,after,u.memory,_,logs.trans prior,?_,free,?_,nz,beginRun,?_⟩
   · intro j
     exact (sto_of_stor (congrFun same) s.currentTarget j).trans (stored j)
   · obtain ⟨e,r,v,k⟩ := plan

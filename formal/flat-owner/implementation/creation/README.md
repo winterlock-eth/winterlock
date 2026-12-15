@@ -10,7 +10,22 @@ The arguments are the pinned implementation address, six profile words and a key
 2. [The constructor lift](Local/Lift.lean) checks the first 3,033 bytes and permits an arbitrary [suffix](Local/Suffix.lean). [The image](Local/Interop.lean) appends the checked 14,407-byte implementation and the constructor arguments. CODESIZE and CODECOPY operate on this full image.
 3. [Dispatch](InitFront.lean), [argument decoding](InitDecode.lean) and [profile checks](InitProfile.lean) connect the ABI bytes to the six descriptor writes and the plan in memory.
 4. [The initial book](InitEnd.lean) binds the plan, first group head and bootstrap fact to the manager stamp. [The storage proof](InitComplete.lean) includes the high bits of the packed words and establishes zero everywhere else.
-5. [The return path](InitReturn.lean) proves the exact proxy bytes. [Deposit](InitDeposit.lean) installs them for 9,000 gas and preserves the constructor's storage.
+5. [The return path](InitReturn.lean) proves the exact proxy bytes. [Deposit](InitDeposit.lean) installs them for 9,000 gas and preserves the constructor's storage and logs.
+
+## Bootstrap events
+
+[Installed.logs](InitMember.lean) gives the complete event list of the successful creation frame after code deposit. The emitter is the new member address. The [first two events](InitBegin.lean) announce the era and admission. The [registration pair](InitApply.lean) uses the same event format as [edit](../edit/README.md#registration-logs).
+
+| Event in order | Topics after the signature | Data |
+| --- | --- | --- |
+| `Reset` | Era 1, initial plan hash | Empty |
+| `Configured` | Profile ID | ABI true |
+| `Installed` | Manager stamp, zero predecessor | 96 bytes encoding the initial context, bootstrap authority and zero acceptance |
+| `Written` | Row zero, manager stamp | Six 32-byte words encoding profile ID, key commitment, three zeros and rights 3 |
+
+[Installed.replay_logs](InitMember.lean) identifies both stamp topics with the nonzero value from [replaying the genesis link](InitOpening.lean). It requires the initial plan hash at era 1 and the group digest at the first write of row zero. Exact event equality needs no assumption of hash uniqueness. Interpreting an opening as unique requires the journal model’s collision assumptions.
+
+A creation frame may still be rolled back by its caller. Selecting committed creations, obtaining complete logs, keeping their chain order and deciding finality are separate obligations for a receipt consumer.
 
 ## Reproducing the check
 
@@ -24,4 +39,4 @@ The pinned Blanc generator loses the constant destination of a jump after a left
 
 ## Limits
 
-The proof starts with a creation message containing the selected code. It does not derive that message from a factory, predict a CREATE2 address or cover gas costs outside the creation frame. This constructor checks external code and can reject a profile or the implementation. The example deployment exercises success locally. Code identity at future calls, verifier interpretation, receipt logs and device behavior remain separate obligations.
+The proof starts with a creation message containing the selected code. It does not derive that message from a factory, predict a CREATE2 address or cover gas costs outside the creation frame. This constructor checks external code and can reject a profile or the implementation. The example deployment exercises success locally. Code identity at future calls, verifier interpretation, receipt availability and device behavior remain separate obligations.

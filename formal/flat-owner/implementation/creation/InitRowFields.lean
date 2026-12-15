@@ -22,7 +22,7 @@ def Step (src dst : SFunc) (offset i n : Nat) : Prop :=
     mword M (ptr+offset) = Nat.toB256 (fields offset) →
     fields offset < 2^n → RowPrefix s b k fields →
     SFunc.RunCut prog s [] (St b (Nat.toB256 k :: Nat.toB256 ptr :: S) M G) src (.done (.returned d)) →
-    ∃ c m gas, RowPrefix s c k fields ∧
+    ∃ c m gas, RowPrefix s c k fields ∧ c.logs = b.logs ∧
       sto c s.currentTarget (k+2) = put i n (sto b s.currentTarget (k+2)) (fields offset) ∧
       MemoryKey m ptr fields ∧ m.data = M.data ∧ (Mem.Wf M → Mem.Wf m) ∧
       (∀ j, j%2^256 ≠ (k+2)%2^256 → sto c s.currentTarget j = sto b s.currentTarget j) ∧
@@ -69,7 +69,7 @@ local macro "storeField " steps:num i:num n:num m:num shift:num : tactic =>
     rw [insert (m := $m) (shift := $shift) (i := $i) (n := $n) (sto_lt ..) fits
         (by decide) (by decide) (by decide +kernel) (by decide +kernel)] at path
     have changed := update (i := $i) pre fits (by decide)
-    exact ⟨_,_,_,changed.1,changed.2,readKey key _,rfl,by intro wf; mem_disch,other,path⟩))
+    exact ⟨_,_,_,changed.1,by rw [afterSstore_logs,afterSload_logs],changed.2,readKey key _,rfl,by intro wf; mem_disch,other,path⟩))
 
 theorem scope_step : Step scopeWrite startWrite 64 0 160 := by storeField 34 0 160 1461501637330902918203684832716283019655932542975 0
 theorem start_step : Step startWrite heightWrite 96 160 64 := by storeField 34 160 64 18446744073709551615 20

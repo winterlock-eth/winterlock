@@ -17,6 +17,7 @@ import FlatV.InstallSettlement
 #print axioms Blanc.Lift.Init.Member.advanceFields
 #print axioms Blanc.Lift.Init.Member.register
 #print axioms Blanc.Lift.Init.Member.firstHead
+#print axioms Blanc.Lift.Init.Member.eventRoom
 #print axioms Blanc.Lift.Init.Member.installFields
 #print axioms Blanc.Lift.Init.Member.complete
 #print axioms Blanc.Lift.Init.Member.firstManager
@@ -26,6 +27,8 @@ import FlatV.InstallSettlement
 #print axioms Blanc.Lift.Init.Member.constructor_run
 #print axioms Blanc.Lift.Init.Member.constructor_frame
 #print axioms Blanc.Lift.Init.Member.install
+#print axioms Blanc.Lift.Init.Member.genesis_replay
+#print axioms Blanc.Lift.Init.Member.Installed.replay_logs
 #print axioms Blanc.Lift.Init.Member.deployed
 #print axioms Blanc.Lift.FlatSafeOwner.Init.empty_storage
 #print axioms Blanc.Lift.FlatSafeOwner.Init.deposit
