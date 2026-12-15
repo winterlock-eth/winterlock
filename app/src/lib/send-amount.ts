@@ -1,9 +1,7 @@
 // The amount on Send's form (screens/send.tsx; design/components.css, 4 and 50): the share slider's
 // stops and the amount each sets, Max (the slider's last stop and the balance's button), the amount
 // in dollars and back, and the amount field's one size. Pure: the screen keeps the amount as typed
-// in the token's units, and in dollars where the person switched to them. Also the poster figure's
-// three sizes and a unit's width, which lib/poster-figure.ts measures Home's balance, a token's page
-// and a signing screen's amount with.
+// in the token's units, and in dollars where the person switched to them.
 
 import { SIGNIFICANT, exactUnits, roundUnits } from './amounts'
 import { parseUnits } from './safe'
@@ -92,30 +90,3 @@ export function shareFill(balance: bigint, share: number, decimals: number, pric
  * whatever is typed or the slider sets, so the figure never jumps; a long amount scrolls inside the
  * field, its unit in view at the row's end. */
 export const AMOUNT_FIELD = 'amount-field poster__figure'
-
-/** The poster figure's three sizes, largest first (design/components.css, 30): its classes, and its
- * parts' widths in px, measured from Bricolage Grotesque Bold at each size's optical size with the
- * display tracking: a tabular digit, a group comma, the point, the "$" before the figure at half
- * its size, and the unit's size (half the figure's, the long size's half at the longer size). */
-export const STEPS = [
-  { cls: 'poster__figure', px: 72, digit: 40.6, comma: 11.4, point: 14.5, sign: 21.3, unit: 36 },
-  { cls: 'poster__figure poster__figure--long', px: 48, digit: 27.7, comma: 7.9, point: 9.8, sign: 14.7, unit: 24 },
-  { cls: 'poster__figure poster__figure--longer', px: 24, digit: 14.2, comma: 4.1, point: 5.0, sign: 7.6, unit: 24 },
-] as const
-
-/** Each capital's width in Bricolage Grotesque Bold at 24 px, A to Z, as a unit is most often a
- * token's symbol in capitals; a lower-case letter's on average; anything else as wide as "W". At
- * 36 px a unit takes half again (its optical size a little narrower: "USDC" 96.4 px, counted 98). */
-const CAPS_24 = [16.6, 16.2, 16.2, 16.6, 14.7, 14.0, 17.1, 17.1, 6.9, 8.8, 16.3, 12.0, 22.2, 18.3, 17.2, 15.3, 17.2, 16.1, 15.5, 13.5, 17.2, 16.0, 23.4, 16.5, 15.2, 13.6]
-const LOWER_24 = 13.4
-const OTHER_24 = 23.4
-
-/** The width of `unit` after the figure, at `px`. */
-export function unitWidth(unit: string, px: number): number {
-  let w = 0
-  for (const ch of unit) {
-    const c = ch.charCodeAt(0)
-    w += c >= 65 && c <= 90 ? CAPS_24[c - 65] : c >= 97 && c <= 122 ? LOWER_24 : OTHER_24
-  }
-  return (w * px) / 24
-}

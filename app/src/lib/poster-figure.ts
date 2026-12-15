@@ -1,7 +1,7 @@
 // A figure on the poster (design/components.css, 30 and 35): Home's balance, in ETH or in dollars,
 // the amount held on a token's page, and a signing screen's single amount. It keeps one line in
-// Chrome's 320 px side panel: it steps down twice, 72, 48 and 24 px, as Send's amount does
-// (send-amount.ts), each step decided from the fonts' advances; past the 24 px size's room an amount of a billion or more is written in compact
+// Chrome's 320 px side panel: it steps down twice, 72, 48 and 24 px (STEPS), each step decided from
+// the fonts' advances; past the 24 px size's room an amount of a billion or more is written in compact
 // notation ("1.23B"), still at 24 px, so a larger amount never takes a larger size; and a token's
 // symbol too long for what is left is cut, "…" in its place. The screens keep the exact amount in
 // the figure's title and for a screen reader. Pure.
@@ -9,7 +9,33 @@
 import { compactUnits } from './activity'
 import { exactUnits, posterUnits } from './amounts'
 import { posterUsdText } from './prices'
-import { STEPS, unitWidth } from './send-amount'
+
+/** The poster figure's three sizes, largest first (design/components.css, 30): its classes, and its
+ * parts' widths in px, measured from Bricolage Grotesque Bold at each size's optical size with the
+ * display tracking: a tabular digit, a group comma, the point, the "$" before the figure at half
+ * its size, and the unit's size (half the figure's, the long size's half at the longer size). */
+export const STEPS = [
+  { cls: 'poster__figure', px: 72, digit: 40.6, comma: 11.4, point: 14.5, sign: 21.3, unit: 36 },
+  { cls: 'poster__figure poster__figure--long', px: 48, digit: 27.7, comma: 7.9, point: 9.8, sign: 14.7, unit: 24 },
+  { cls: 'poster__figure poster__figure--longer', px: 24, digit: 14.2, comma: 4.1, point: 5.0, sign: 7.6, unit: 24 },
+] as const
+
+/** Each capital's width in Bricolage Grotesque Bold at 24 px, A to Z, as a unit is most often a
+ * token's symbol in capitals; a lower-case letter's on average; anything else as wide as "W". At
+ * 36 px a unit takes half again (its optical size a little narrower: "USDC" 96.4 px, counted 98). */
+const CAPS_24 = [16.6, 16.2, 16.2, 16.6, 14.7, 14.0, 17.1, 17.1, 6.9, 8.8, 16.3, 12.0, 22.2, 18.3, 17.2, 15.3, 17.2, 16.1, 15.5, 13.5, 17.2, 16.0, 23.4, 16.5, 15.2, 13.6]
+const LOWER_24 = 13.4
+const OTHER_24 = 23.4
+
+/** The width of `unit` after the figure, at `px`. */
+export function unitWidth(unit: string, px: number): number {
+  let w = 0
+  for (const ch of unit) {
+    const c = ch.charCodeAt(0)
+    w += c >= 65 && c <= 90 ? CAPS_24[c - 65] : c >= 97 && c <= 122 ? LOWER_24 : OTHER_24
+  }
+  return (w * px) / 24
+}
 
 /** The room a poster figure has in Chrome's 320 px side panel: the screen's 288 px. */
 export const POSTER_ROOM = 288

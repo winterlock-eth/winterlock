@@ -7,9 +7,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { posterUnits } from '../src/lib/amounts'
-import { COMPACT_FROM, POSTER_ROOM, amountFigure, posterWidth, usdFigure } from '../src/lib/poster-figure'
+import { COMPACT_FROM, POSTER_ROOM, STEPS, amountFigure, posterWidth, usdFigure } from '../src/lib/poster-figure'
 import { usdText } from '../src/lib/prices'
-import { STEPS } from '../src/lib/send-amount'
 import { DollarFigure, PosterFigure } from '../src/screens/safe-home'
 import { PosterAmount } from '../src/screens/safe-shared'
 
