@@ -529,10 +529,11 @@ describe('an amount on a row: one line, the same look at any size', () => {
     for (const look of ACTIVITY_LOOKS) {
       const row = Row({ r: pastRow(e), look, chain: CHAIN })
       const eye = said(row, false)
-      expect(eye, look).toContain(`41.86${NB}USDC0.0278${NB}WETH`)
+      // the strip sets each token's mark before its amount, here their letter discs
+      expect(eye, look).toContain(look === 'strip' ? `U41.86${NB}USDCW0.0278${NB}WETH` : `41.86${NB}USDC0.0278${NB}WETH`)
       expect(eye, look).not.toContain('+0.0278')
       expect(said(row, true), look).toContain('Swapped')
-      expect(find(row, 'activity-art')!['data-art'], look).toBe('swap')
+      expect(find(row, 'activity-art')?.['data-art'], look).toBe(look === 'strip' ? undefined : 'swap')
       // no party on a swap
       expect(find(row, 'activity-row__party'), look).toBeUndefined()
     }
@@ -545,18 +546,22 @@ describe('an amount on a row: one line, the same look at any size', () => {
   it('at the row’s size where it fits its room, a step smaller past that, then a step smaller in compact notation', () => {
     const s = (a: Shown['a'], out = false): Shown => ({ a, out, signed: true })
     const shib = (v: string): Shown => ({ a: { value: parseEther(v), decimals: 18, symbol: 'SHIB', token: USDC }, out: false, signed: true })
-    // the ledger beside "Received": 14 characters, then 16
+    // the ledger beside "Received": 15 characters, then 16
     expect(amountText(s(eth('0.5')))).toBe('+0.5 ETH')
     expect(fitAmounts([s(eth('0.5'))], ROOM.ledger.short)).toEqual(AT_SIZE)
     expect(fitAmounts([s(usdc('1234.56'))], ROOM.ledger.short)).toEqual(AT_SIZE)
     expect(amountText(s(usdc('1234567.89')))).toBe('+1,234,567 USDC')
-    expect(fitAmounts([s(usdc('1234567.89'))], ROOM.ledger.short)).toEqual({ step: true, compact: false })
+    expect(fitAmounts([s(usdc('1234567.89'))], ROOM.ledger.short)).toEqual(AT_SIZE)
+    expect(amountText(s(usdc('12345678.9')))).toBe('+12,345,678 USDC')
+    expect(fitAmounts([s(usdc('12345678.9'))], ROOM.ledger.short)).toEqual({ step: true, compact: false })
     expect(amountText(shib('1234567890'))).toBe('+1,234,567,890 SHIB')
     expect(fitAmounts([shib('1234567890')], ROOM.ledger.short)).toEqual({ step: true, compact: true })
     expect(amountText(shib('1234567890'), true)).toBe('+1.23B SHIB')
-    // beside "Contract call": 11, then 12
+    // beside "Contract call": 12, then 13
     expect(fitAmounts([s(eth('0.02'), true)], ROOM.ledger.long)).toEqual(AT_SIZE)
-    expect(fitAmounts([s(usdc('160.12'))], ROOM.ledger.long)).toEqual({ step: true, compact: false })
+    expect(fitAmounts([s(usdc('160.12'))], ROOM.ledger.long)).toEqual(AT_SIZE)
+    expect(amountText(s(usdc('160.123')))).toBe('+160.123 USDC')
+    expect(fitAmounts([s(usdc('160.123'))], ROOM.ledger.long)).toEqual({ step: true, compact: false })
     expect(fitAmounts([s(usdc('1234.56'))], ROOM.ledger.long)).toEqual({ step: true, compact: true })
     // the headline's line: 23, then 26
     expect(fitAmounts([shib('1234567890')], ROOM.headline.line)).toEqual(AT_SIZE)
@@ -578,19 +583,24 @@ describe('an amount on a row: one line, the same look at any size', () => {
     }
     // DM Mono's every character is 600 of its 1000 units
     const ch = (size: string) => 0.6 * px(size)
-    // the words: the panel less the screen's sides, the row's padding, the art and its gap
-    const words = (art: number) => 320 - 2 * px('--screen-side') - 2 * px('--space-2') - art - px('--space-3')
-    const ledger = words(px('--space-8'))
-    const pair = words(px('--space-8') + px('--space-2'))
-    expect([ledger, pair]).toEqual([224, 216])
-    // beside the title: its icon and gap, the title (Atkinson Hyperlegible Next semibold at 16 px,
-    // measured shaped: "Received" 67.0 px, "Contract call" 93.9) and the gap before the amount
-    const beside = (w: number, title: number) => w - px('--space-4') - px('--space-1') - title - px('--space-3')
+    // the words: the panel less the screen's sides, the row's padding, the art (one size, the large
+    // picture's; the pair's a step more) and its gap; the strip has no art
+    const words = (art: number) => 320 - 2 * px('--screen-side') - 2 * px('--space-2') - (art ? art + px('--space-3') : 0)
+    const ledger = words(px('--picture-lg'))
+    const pair = words(px('--picture-lg') + px('--space-2'))
+    const strip = words(0)
+    expect([ledger, pair, strip]).toEqual([228, 220, 272])
+    // beside the title: its icon (1em of the title's size) and a glyph's gap, the title (Atkinson
+    // Hyperlegible Next semibold at 16 px, measured shaped: "Received" 67.0 px, "Contract call"
+    // 93.9) and the gap before the amount; in the strip, the token's logo and its gap before it
+    const logo = px('--picture') + px('--space-1')
+    const beside = (w: number, title: number, mark: number) => w - px('--text-body') - px('--space-1') - title - px('--space-3') - mark
     const fits = (room: number, size: string) => Math.floor(room / ch(size))
-    for (const [look, w] of [['ledger', ledger], ['pair', pair]] as const) {
-      expect(ROOM[look].short, look).toEqual([fits(beside(w, 67.0), '--text-mono'), fits(beside(w, 67.0), '--text-mono-long')])
-      expect(ROOM[look].long, look).toEqual([fits(beside(w, 93.9), '--text-mono'), fits(beside(w, 93.9), '--text-mono-long')])
-      expect(ROOM[look].line, look).toEqual([fits(w, '--text-mono'), fits(w, '--text-mono-long')])
+    for (const [look, w, mark] of [['ledger', ledger, 0], ['pair', pair, 0], ['people', ledger, 0], ['strip', strip, logo]] as const) {
+      expect(ROOM[look].short, look).toEqual([fits(beside(w, 67.0, mark), '--text-mono'), fits(beside(w, 67.0, mark), '--text-mono-long')])
+      expect(ROOM[look].long, look).toEqual([fits(beside(w, 93.9, mark), '--text-mono'), fits(beside(w, 93.9, mark), '--text-mono-long')])
+      // a line of its own: a swap's two amounts, each with its logo in the strip
+      expect(ROOM[look].line, look).toEqual([fits(w - 2 * mark, '--text-mono'), fits(w - 2 * mark, '--text-mono-long')])
     }
     expect(ROOM.headline.line).toEqual([fits(ledger, '--text-body'), fits(ledger, '--text-mono')])
     // a swap's arrow, 1em and a gap at each side, is under 3 characters at every size

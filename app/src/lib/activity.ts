@@ -24,8 +24,9 @@
 // moved (no NFT, no third token). What waits in the queues (pendingGroups, pendingEntries) is the
 // queue's read (lib/flows.ts, queue), each entry decoded and checked there.
 //
-// The rows' look is one of three while they are compared on the play page (activityLook): the
-// setting activity:look, 'ledger', 'pair' or 'headline' (design/components.css, 39).
+// The rows' look is one of five while they are compared on the play page (activityLook): the
+// setting activity:look, 'ledger', 'pair', 'headline', 'strip' or 'people' (design/components.css,
+// 39).
 
 import { type Address, getAddress, isAddress, isAddressEqual, isHex, size } from 'viem'
 import { roundUnits, rowUnits } from './amounts'
@@ -457,8 +458,10 @@ export function byDay(entries: ActivityEntry[], now = Date.now()): { key: string
 
 /** The looks of Activity's rows compared on the play page (design/components.css, 39): A, the
  * ledger, the amount on the title's line and the other party's picture beside its name; B, the
- * pair, the party's picture on the token's logo; C, the headline, the amount over the words. */
-export const ACTIVITY_LOOKS = ['ledger', 'pair', 'headline'] as const
+ * pair, the party's picture on the token's logo; C, the headline, the amount over the words; D, the
+ * strip, no art, each token's logo before its amount and the party's picture before its name; E,
+ * the people, the other party's picture on the row's left, what moved in words. */
+export const ACTIVITY_LOOKS = ['ledger', 'pair', 'headline', 'strip', 'people'] as const
 export type ActivityLook = (typeof ACTIVITY_LOOKS)[number]
 export const ACTIVITY_LOOK_KEY = 'activity:look'
 
