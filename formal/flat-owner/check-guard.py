@@ -142,7 +142,7 @@ def lift(work, mode, image, selectors):
         print(f"end {NAMESPACE}.Hook", file=config)
     shared = ("retire/RetireHash", "retire/BoolReturn", "edit/Registration",
               "guard/GuardBytes", "guard/GuardPreview", "guard/BundleRead",
-              "guard/BundleFields", "guard/BundleRow", "retire/PresenceInstructions")
+              "guard/BundleFields", "retire/PresenceInstructions", "guard/BundleRow")
     proofs = ["Entry", "Hash", "Gate"]
     if mode == "history":
         proofs.extend(["Bounds", "Link", "Permit", "Loop"])

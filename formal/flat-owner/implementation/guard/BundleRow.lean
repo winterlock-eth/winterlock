@@ -1,3 +1,5 @@
+import FlatV.PresenceInstructions
+import Blanc.Lift.StaticCall
 import FlatV.BundleFields
 import FlatV.GuardPreview
 
@@ -35,6 +37,20 @@ theorem StableFrame.of_state {a b : Devm} (same : b.state = a.state) : StableFra
     simp only [Devm.getStor,Devm.getAcct,same]
   intro addr _
   simp only [Devm.getCode,Devm.getAcct,same]
+
+/-- The owner word is in one of the threshold fixed headers.
+Counting from the end matches the guard loop's remaining vote count. -/
+def Header (s : Sevm) (base threshold owner : Nat) :=
+  ∃ i j, i + 65*(j+1) = 65*threshold ∧ owner = cdw s (base+i)
+
+/-- The rowAt obligation at the guard’s STATICCALL, with the exact code
+pin and the initial storage snapshot. The member theorem below the owner
+accessor discharges it from execution of the forwarding bytecode. -/
+def Answers (s : Sevm) (initial : Devm) (pin base threshold : Nat) (rows : Nat → Nat → Live) :=
+  ∀ (u : Devm) (owner id : Nat), StableFrame initial u → owner < 2^160 → id < 2^128 →
+    Header s base threshold owner → CodeMatches u (Nat.toB256 owner).toAdr (Nat.toB256 pin) →
+    ∀ out, StaticAnswered s u (Nat.toB256 owner).toAdr (rowInput id) out →
+      RowOutput out (rows owner id)
 
 /-- A successful policy check at a counted owner, with the original
 storage snapshot and the allowance mapping read from the guard. -/

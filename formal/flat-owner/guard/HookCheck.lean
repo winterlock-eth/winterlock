@@ -137,8 +137,8 @@ theorem checkTransaction (fork : CoveredFork s.benvStat.fork)
       xs.length = threshold ∧ Bundle.packed (length s) (65*threshold) xs ∧
       ∀ x ∈ xs, Counted s nonce x := by
   obtain ⟨ptr,small,span,caller,_,_,_,_,_,_,_,_,p⟩ := beginLoop fork image fresh sel run replies
-  have step : Step s nonce (offset s) (length s) (fun _ _ _ => True) (Counted s nonce) := by
-    intro rem before after mem x _ saw
+  have step : Step s nonce (offset s) (length s) (65*threshold) (fun _ _ _ => True) (Counted s nonce) := by
+    intro rem before after mem x _ _ saw
     obtain ⟨split,pin,seen⟩ := countedAt fork small ptr span replies.nonceBound saw
     exact ⟨trivial,split,saw.1,saw.2.2.1,before,pin,after,mem,seen⟩
   exact ⟨caller,span,fromLoop (inv:=fun _ _ _ => True) (fact:=Counted s nonce) fork small ptr span fixed (@step) trivial p⟩

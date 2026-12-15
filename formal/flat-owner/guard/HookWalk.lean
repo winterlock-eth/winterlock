@@ -54,8 +54,9 @@ private theorem dynamic {u : Devm} (span : base+bs.length ≤ s.data.length)
 
 /-- A caller can thread a storage and memory invariant through the
 actual entry and return frames of each _count call. -/
-def Step (s : Sevm) (nonce base len : Nat) (inv : Nat → Devm → Mem → Prop) (fact : Bundle.Part → Prop) :=
-  ∀ {remaining b u m x}, inv (remaining+1) b m → Saw s b u m nonce base len x →
+def Step (s : Sevm) (nonce base len last : Nat) (inv : Nat → Devm → Mem → Prop) (fact : Bundle.Part → Prop) :=
+  ∀ {remaining b u m} {x : Bundle.Part}, inv (remaining+1) b m →
+    (∃ i, i + 65*(remaining+1) = last ∧ x.owner = cdw s (base+i)) → Saw s b u m nonce base len x →
     inv remaining u u.memory ∧ fact x
 
 variable {inv : Nat → Devm → Mem → Prop} {fact : Bundle.Part → Prop}
@@ -65,7 +66,7 @@ contiguous length-prefixed envelope, preserving the underlying stack. -/
 theorem walkParts (fork : CoveredFork s.benvStat.fork)
     (small : bs.length < 2^64) (bound : base < 2^66)
     (span : base+bs.length ≤ s.data.length) (bytes : bs = (s.data.drop base).take bs.length)
-    (remaining : Nat) (step : Step s nonce base bs.length inv fact) (initial : inv remaining b M)
+    (remaining : Nat) (step : Step s nonce base bs.length last inv fact) (initial : inv remaining b M)
     (limit : i+65*remaining = last) (width : cursor ≤ bs.length)
     (fixed : last ≤ bs.length)
     (p : SFunc.RunCut prog s [] (St b (headers i cursor last nonce bs.length base tag S)
@@ -93,7 +94,7 @@ theorem walkParts (fork : CoveredFork s.benvStat.fork)
       omega
     obtain ⟨fit,addr,mode,off,_,p⟩ := header (i:=i) small bound (by omega) (by omega) p
     obtain ⟨size,u,ran,g,p⟩ := part fork small bound width p
-    obtain ⟨next,called⟩ := step initial (dynamic span bytes size addr ran)
+    obtain ⟨next,called⟩ := step initial ⟨i,limit,rfl⟩ (dynamic span bytes size addr ran)
     obtain ⟨tail,rest,all⟩ := ih (i:=i+65) next (by omega) size p
     have v := first span bytes (i:=i+64) (by omega) mode
     have owner := wordAt span bytes (i:=i) (by omega)
@@ -110,7 +111,7 @@ theorem walkParts (fork : CoveredFork s.benvStat.fork)
 theorem fromLoop {threshold : Nat} (fork : CoveredFork s.benvStat.fork)
     (small : len < 2^64) (bound : base < 2^66)
     (span : base+len ≤ s.data.length) (fixed : 65*threshold ≤ len)
-    (step : Step s nonce base len inv fact) (initial : inv threshold b M)
+    (step : Step s nonce base len (65*threshold) inv fact) (initial : inv threshold b M)
     (p : SFunc.RunCut prog s [] (St b (headers 0 (65*threshold) (65*threshold) nonce len base tag S)
       M G) t_064e_c47 (.done (.returned d))) :
     let bundle := s.data.sliceD base len 0
