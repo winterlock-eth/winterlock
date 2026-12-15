@@ -132,7 +132,7 @@ The design catalog (`npm run play`) is separate. Its sample accounts and stand-i
 
 In the local extension, approving a site connects that tab to the Safe. Home shows the connected host and a **Disconnect** button. Another tab at the same origin needs its own approval. Disconnecting cancels any outstanding request from that tab. Run `npm run flat:wallet` to check the flow in Chromium.
 
-For round 3 of the design, run `npm run play` and append `?state=site-bar-connected`, `?state=waiting-top`, `?state=token-usdc` or `?state=send-sliders` to the catalog URL. The catalog simulates account switching, pending signatures, token quotes and notifications. The packaged extension has no background queue polling, notification permission or favicon permission.
+For round 3 of the design, run `npm run play` and append `?state=site-bar-connected`, `?state=waiting-top`, `?state=token-usdc` or `?state=activity-networks` to the catalog URL. The catalog simulates account switching, pending signatures, token quotes and notifications. The packaged extension has no background queue polling, notification permission or favicon permission.
 
 The amber # beside a Safe requires a verified quorum on that network. Verified hash-based or lattice signers must meet the threshold, and the remaining owners must fall short even if every unknown signer joins them. An unchecked module prevents the mark. The current checks recognize hash-based implementations only. In the catalog, compare `?state=join-quorum` with `?state=join-add`. Both require a hash-based signer, but only the first has enough verified signers to act alone.
 
