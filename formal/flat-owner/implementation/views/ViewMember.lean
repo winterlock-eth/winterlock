@@ -64,7 +64,7 @@ def Resources (s : Sevm) (initial : Devm) :=
     ∃ g, msg.gas = g + beforeCost (initSevm msg) ∧ access (initDevm msg) ≤ g ∧
       Relay body (initSevm msg) (initDevm msg) g
 
-private theorem plain {image : ByteArray} (size : image.size ≠ eoaDelegatedCodeLength) :
+theorem plain {image : ByteArray} (size : image.size ≠ eoaDelegatedCodeLength) :
     getDelegatedCodeAddress image = none := by
   unfold getDelegatedCodeAddress
   rw [ite_eq_right (fun h => size h.1)]

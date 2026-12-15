@@ -20,6 +20,17 @@ Both read a positive threshold, validate the first threshold headers in strictly
 3. [The owner step](BundleOwner.lean) applies [signed_bridge](../signature/SignBridge.lean) to the implementation execution. This gives the matching magic word, a live credential in the represented state, the base approval and unchanged storage. [row_corresponds](../retire/RowLaw.lean) identifies the profile and registration stamp read by the hook with that same credential. The proof uses the member’s owner domain and storage for a delegated call.
 4. [The bundle step](BundleVotes.lean) instantiates [Safe.check](../../Flat/Safe/Model.lean) with the owner’s base approval rule and proves there are exactly threshold distinct owners. [The policy step](BundlePolicy.lean) uses current or history mode for each vote. History additionally needs journal replay, local hash separation, filter agreement and room in the reference fact budget. These conditions are independent of signature validity.
 
+## From Safe’s signature calls to counted observations
+
+[Views.countedCalls](../views/ViewThreshold.lean) starts with the successful guard scan and a `Validated` Safe transaction. It constructs one observation per counted owner and proves the threshold check and each owner’s approval. The input session supplies the codec, state model and verifier environment for each owner. Its placeholder EVM frames and row values are replaced with the frames and row lookups derived from the calls.
+
+* [CheckedCall](../views/ViewCall.lean) records Safe’s successful STATICCALL with the target, input and actual return bytes. It assumes the release-specific selector and first argument, equality of the second argument with the envelope, and Safe’s identity and chain. The digest function remains a parameter.
+* [implementationCall](../views/ViewCall.lean) derives a fresh execution of the pinned implementation, using [StaticAnswered.runFrom](../../../owner-evm/OwnerEvm/Callee.lean) and, for members, [FlatProxy.delegated](../views/ViewProxy.lean). It preserves the caller, target, calldata and starting world. The member requires the installed implementation and explicit forwarding gas, depth and size bounds.
+* [observed](../views/ViewSigner.lean) uses the hook’s code hash check, local hash binding and the same nonempty code at both calls. It proves the returned magic, owner storage preservation during signature validation and agreement with the hook’s row lookup. It assumes that owner storage at the signature call matches hook entry, and that [Sign.Context](../signature/SignBridge.lean) holds on compatible implementation frames. This includes the model representation and verifier interpretation.
+* [accepted](../views/ViewThreshold.lean) uses signer order to collect the observations without overwriting an earlier owner. It proves `Accepted`, `Hook`, `Getters` and `Stable` for the resulting session. [all_reference](BundlePolicy.lean) additionally needs the policy and history premises.
+
+The proof takes Safe’s positive threshold, membership, ordered contract-signature calls on the shared blob, nonce and getter behavior as external semantics. It does not derive these from Safe bytecode. The base theorem below remains available to callers supplying their own observations.
+
 ## Explicit external premises
 
 [BundleFacts](BundleFacts.lean) records what a deployment proof must supply.

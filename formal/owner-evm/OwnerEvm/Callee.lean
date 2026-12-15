@@ -58,12 +58,12 @@ theorem raw_success {msg : Msg} {raw : Execution} {child : Devm}
       simp [processMessage.settle, bind, Except.bind] at hr
 
 /-- Keep the actual storage address and depth at entry. -/
-theorem StaticAnswered.runAt {sevm : Sevm} {b : Devm} {t : Adr} {input out : Bytes}
+theorem StaticAnswered.runFrom {sevm : Sevm} {b : Devm} {t : Adr} {input out : Bytes}
     (h : StaticAnswered sevm b t input out) (hplain : getDelegatedCodeAddress (b.getCode t) = none)
     (hpre : sevm.benvStat.rules.isPrecomp t = false) :
     ∃ msg : Msg, msg.code = b.getCode t ∧ msg.data = input ∧ msg.benv.stat = sevm.benvStat ∧
       (initDevm msg).state = b.state ∧ msg.value = 0 ∧ msg.isStatic = true ∧
-      msg.currentTarget = t ∧ msg.depth = sevm.depth - 1 ∧
+      msg.currentTarget = t ∧ msg.depth = sevm.depth - 1 ∧ msg.caller = sevm.currentTarget ∧
       ∃ d, Nonempty (Exec 0 (initSevm msg) (initDevm msg) (.ok d)) ∧ d.output = out := by
   obtain ⟨parent, child, xl, dp, na, code, gas, hstate, hsel, hfill, hrun, herr, hout⟩ := h
   rcases hsel with ⟨-, hna, hcode, hdp⟩ | ⟨d, hd, -, -, -⟩
@@ -72,7 +72,7 @@ theorem StaticAnswered.runAt {sevm : Sevm} {b : Devm} {t : Adr} {input out : Byt
     cases hd
   subst na code dp
   set msg := callMsg sevm parent gas 0 sevm.currentTarget t t true true input (b.getCode t) false with hm
-  refine ⟨msg, rfl, rfl, rfl, hstate, rfl, rfl, rfl, rfl, ?_⟩
+  refine ⟨msg, rfl, rfl, rfl, hstate, rfl, rfl, rfl, rfl, rfl, ?_⟩
   have hbt : msg.benvAfterTransfer = .ok msg.benv := by
     unfold Msg.benvAfterTransfer
     rw [ite_eq_right (by simp [hm, callMsg])]
@@ -83,6 +83,17 @@ theorem StaticAnswered.runAt {sevm : Sevm} {b : Devm} {t : Adr} {input out : Byt
   obtain ⟨raw, rfl, hr⟩ := hrun
   obtain ⟨d,rfl,output⟩ := raw_success hr herr
   exact ⟨d,hfill,output.trans hout⟩
+
+/-- Keep the actual storage address and depth at entry. -/
+theorem StaticAnswered.runAt {sevm : Sevm} {b : Devm} {t : Adr} {input out : Bytes}
+    (h : StaticAnswered sevm b t input out) (hplain : getDelegatedCodeAddress (b.getCode t) = none)
+    (hpre : sevm.benvStat.rules.isPrecomp t = false) :
+    ∃ msg : Msg, msg.code = b.getCode t ∧ msg.data = input ∧ msg.benv.stat = sevm.benvStat ∧
+      (initDevm msg).state = b.state ∧ msg.value = 0 ∧ msg.isStatic = true ∧
+      msg.currentTarget = t ∧ msg.depth = sevm.depth - 1 ∧
+      ∃ d, Nonempty (Exec 0 (initSevm msg) (initDevm msg) (.ok d)) ∧ d.output = out := by
+  obtain ⟨msg,code,data,stat,state,value,static,target,depth,_,run⟩ := StaticAnswered.runFrom h hplain hpre
+  exact ⟨msg,code,data,stat,state,value,static,target,depth,run⟩
 
 /-- Preserve the entry state as well: code pins on other addresses
 remain available to a callee that dispatches another STATICCALL. -/

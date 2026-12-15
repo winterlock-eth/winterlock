@@ -188,9 +188,10 @@ BUILD_RESULTS = [
     "build_return", "build_book", "build_raw", "build_install",
 ]
 VIEWS = ("ViewPack", "ViewEncoder", "ViewQuery", "ViewFlags", "ViewPlan", "ViewGuard",
-         "ViewProxy", "ViewMember", "ViewReport")
+         "ViewProxy", "ViewMember", "ViewCall", "ViewSigner", "ViewThreshold", "ViewReport")
 VIEW_RESULTS = ["widths", "encode", "id_decode", "rowAt", "finishWord", "flag", "planHash", "era",
-                "rowOutput", "guardReply", "stable", "memberAnswers", "directAnswers"]
+                "rowOutput", "guardReply", "stable", "memberAnswers", "directAnswers",
+                "implementationCall", "observed", "accepted", "countedCalls"]
 VIEW_METHODS = (
     "rowAt(uint128)", "planHash()", "era()", "MANAGE()", "ROTATE()", "ISSUE()", "TX()", "MESSAGE()", "RECOVER()",
 )

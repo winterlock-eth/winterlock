@@ -18,6 +18,8 @@ The member theorem assumes room for two nested calls and the forwarding bounds i
 
 [Views.stable](ViewMember.lean) identifies the two words used by the threshold proof when the session uses this snapshot. Comparing the snapshot to storage after Safe signature validation and verifying the original code hash binding remain explicit premises.
 
+[The threshold proof](../guard/BUNDLE.md#from-safes-signature-calls-to-counted-observations) uses the same proxy result to recover Safe’s successful contract-signature calls and prove their magic values. These are soundness results for the observed executions.
+
 ## Calls with no arguments
 
 The following proofs construct an execution and show that every execution has that successful result. They assume zero value, a matching selector and calldata length from 4 through `2^256 - 1`. Gas allowances apply at implementation entry.
