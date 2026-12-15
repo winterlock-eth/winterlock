@@ -17,6 +17,9 @@ import { LOGO_PLACE_KEY, type LogoPlace, SLIDER_LOOK_KEY } from '../lib/send-loo
 import { SAFE_SERVICE_ID, setServiceOn } from '../lib/services'
 import { WORDS } from './core'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, FROST, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SHIB, SITE, SPAM, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, companion, history, holds, longAmounts, paired, password, pricedAsMainnet, safes, settings, shibIn, site, spamTokens, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
+// Activity's three looks (lib/activity.ts): imported apart, to keep the lines above as they were
+import { ACTIVITY_LOOK_KEY, type ActivityLook } from '../lib/activity'
+import { waitingSigned, walletCalls } from './world'
 
 export interface State {
   id: string
@@ -246,6 +249,26 @@ async function pricedShib(db: IDBDatabase, w: World) {
 async function pricedLong(db: IDBDatabase, w: World) {
   await pricedWeek(db, w)
   await longAmounts(db, w)
+}
+
+/** Activity in `look` (lib/activity.ts, activityLook), one of three for Max to choose: the team
+ * Safe (`team`), what waits over its History: To sign, the two transfers that wait for your
+ * signature, and Waiting, a site's call you signed, 1 of 2; or the Winterlock Wallet's day and week,
+ * History alone (pricedLong): two swaps, ETH for USDC and USDC for WETH, a call that moved
+ * nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in. Priced as on mainnet, so ETH,
+ * USDC and WETH show their logos. */
+const activityLook = (look: ActivityLook, team: boolean) => async (db: IDBDatabase, w: World) => {
+  if (team) {
+    await home(db, w)
+    pricedAsMainnet()
+    history(w)
+    waitingSigned(w)
+  } else {
+    await pricedLong(db, w)
+    walletSwap(w)
+    walletCalls(w)
+  }
+  await putSetting(db, ACTIVITY_LOOK_KEY, look)
 }
 
 /** Settings' Notifications (#172), scrolled into view. */
@@ -540,6 +563,42 @@ export const STATES: State[] = [
       await pricedWeek(db, w)
       walletSwap(w)
     },
+  },
+  {
+    id: 'activity-ledger',
+    label: 'Activity in look A, the ledger: the title and the amount on one line, the party with its picture and the time under them. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc)',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: activityLook('ledger', true),
+  },
+  {
+    id: 'activity-ledger-history',
+    label: 'Activity in look A, the ledger, History alone: your Winterlock Wallet’s day, two swaps (0.05 ETH for 160.12 USDC, 41.86 USDC for 0.0278 WETH), a call that moved nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in; at 320 px (&w=320) the SHIB’s amount in compact notation, or a step smaller',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: activityLook('ledger', false),
+  },
+  {
+    id: 'activity-pair',
+    label: 'Activity in look B, the pair: the party’s picture on the token’s logo, its words alone, the time under the amount. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc)',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: activityLook('pair', true),
+  },
+  {
+    id: 'activity-pair-history',
+    label: 'Activity in look B, the pair, History alone: your Winterlock Wallet’s day, two swaps (0.05 ETH for 160.12 USDC, 41.86 USDC for 0.0278 WETH), a call that moved nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in; at 320 px (&w=320) the SHIB’s amount in compact notation, or a step smaller',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: activityLook('pair', false),
+  },
+  {
+    id: 'activity-headline',
+    label: 'Activity in look C, the headline: the amount first and a size larger, then the title and the time, then the party. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc)',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: activityLook('headline', true),
+  },
+  {
+    id: 'activity-headline-history',
+    label: 'Activity in look C, the headline, History alone: your Winterlock Wallet’s day, two swaps (0.05 ETH for 160.12 USDC, 41.86 USDC for 0.0278 WETH), a call that moved nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in; at 320 px (&w=320) the SHIB’s amount in compact notation, or a step smaller',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: activityLook('headline', false),
   },
   {
     id: 'activity-long',

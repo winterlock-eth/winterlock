@@ -574,3 +574,32 @@ export function usdtFromOutside(w: World, now = Date.now()) {
   w.service.receive(WALLET, { from: EXCHANGE, value: parseUnits('250', 6), token: USDT, hash: fixed('250 USDT from an exchange'), at: new Date(now - 3_600_000).toISOString() })
   holds(w, WALLET, { usdt: parseUnits('250', 6) })
 }
+
+/** A call to the sample site's contract at the team Safe's nonce 5, paying 0.03 ETH, proposed and
+ * signed by the member's own Winterlock signer (an approved hash, which the chain stand-in answers)
+ * and listed at Safe's service: 1 of the 2 signatures it needs, so it waits on the other signers
+ * (Activity's Waiting), after the two transfers that wait for the member's (`waiting`). */
+export function waitingSigned(w: World) {
+  const tx = siteCall(5n, parseEther('0.03'))
+  const hash = safeTxHashOf(CHAIN, SAFE, tx)
+  // an approved hash's signature: the owner in r, nothing in s, v 1
+  const signature = concat([padHex(OWNER, { size: 32 }), padHex('0x0', { size: 32 }), '0x01'])
+  w.service.put(listing(SAFE, tx, hash, { proposer: OWNER, confirmations: [{ owner: OWNER, signature, signatureType: 'APPROVED_HASH', submissionDate: new Date().toISOString() }] }))
+  w.chain.safe(SAFE).approved.push(`${OWNER.toLowerCase()}:${hash.toLowerCase()}`)
+}
+
+/** More of the Winterlock Wallet's day at Safe's service, for Activity's looks, after its swap of
+ * ETH for USDC (walletSwap, nonce 1): 41.86 USDC swapped for 0.0278 WETH through the sample site
+ * half an hour ago at nonce 2, as the service lists the transaction's transfers; a call to the site
+ * that moved nothing three hours ago at nonce 3; a call paying 0.01 ETH that failed four hours ago
+ * at nonce 4. The wallet's nonce is 5 after them. */
+export function walletCalls(w: World, now = Date.now()) {
+  const done = executed(w, WALLET, 1)
+  w.service.token(WETH, 'WETH', 18)
+  const swap = siteCall(2n, 0n)
+  done(swap, '41.86 USDC swapped for WETH', now - 30 * 60_000)
+  w.service.moves(safeTxHashOf(CHAIN, WALLET, swap), { from: WALLET, to: SITE_CONTRACT, value: parseUnits('41.86', 6), token: USDC }, { from: SITE_CONTRACT, to: WALLET, value: parseEther('0.0278'), token: WETH })
+  done(siteCall(3n, 0n), 'a call to the site', now - 3 * 3_600_000)
+  done(siteCall(4n, parseEther('0.01')), 'a call to the site that failed', now - 4 * 3_600_000, false)
+  w.chain.safe(WALLET).nonce = 5
+}
