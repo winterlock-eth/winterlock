@@ -6,7 +6,7 @@ import { type Hex, getTypesForEIP712Domain, toHex } from 'viem'
 import { checkTypedAccounts, personalBytes, personalMessage, typedMessage } from './dapp-message'
 import { type DappListener, broadcast } from './dapp-port'
 import { CODE, RpcFail, USER_REJECTED, printable } from './dapp-rpc'
-import { checkedIntent } from './flat-intent'
+import { checkedIntent, storeIntent } from './flat-intent'
 import {
   type Env, type FlatAccount, type Local, FLAT_VAULT_LOCK, flatMessage, flatPayment, readFlat, readPendingFlat,
   requireNoPayment, requireReviewedAccount,
@@ -117,10 +117,15 @@ async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: S
   return { review, tx, ignored: call.ignored }
 }
 
-export function flatDapps(env: Env, local: Local, wallet: FlatAccount, show: (ask?: FlatAsk) => void, settled: () => void = () => {}): DappListener {
+export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: (ask?: FlatAsk) => void, settled: () => void = () => {}): DappListener {
   if (![31337, 31338].includes(local.chain) || wallet.cosigner) throw new Error('Expected a local single-owner Safe.')
   const connections = new Map<number, string>()
   let next = 0
+  let shown: number | undefined
+  const show = (ask?: FlatAsk) => {
+    shown = ask?.id
+    display(ask)
+  }
   // `finishes`: an approved transaction, which completes even if its page goes
   let pending: { tab: number; started: boolean; finishes: boolean; cancel(error: RpcFail): void } | undefined
   let stopped = false
@@ -181,7 +186,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, show: (as
         if (pending !== current) return
         const error = refusal(e)
         pending = undefined
-        show({ ...base, refused: error.message, reject: () => show(), async approve() {} })
+        show({ ...base, refused: error.message, reject: () => { if (shown === id) show() }, async approve() {} })
         reject(error)
       })
     })
@@ -192,8 +197,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, show: (as
   async function signedRefusal(e: unknown, tx: SiteTx) {
     const saved = await readPendingFlat(env, local).catch(() => undefined)
     const ours = saved && saved.safe === tx.review.wallet.safe && saved.nonce === tx.tx.nonce &&
-      JSON.stringify(saved.intent, (_, v) => typeof v === 'bigint' ? String(v) : v) ===
-      JSON.stringify(tx.review.intent, (_, v) => typeof v === 'bigint' ? String(v) : v)
+      JSON.stringify(storeIntent(saved.intent)) === JSON.stringify(storeIntent(tx.review.intent))
     if (ours) return new RpcFail(SITE_TX.pending, 'The wallet signed this transaction, and its outcome is pending. Check it in the wallet before sending it again.')
     return refusal(e)
   }
