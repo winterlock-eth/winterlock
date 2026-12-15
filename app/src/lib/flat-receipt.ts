@@ -1,9 +1,14 @@
 // Local SafeL2 1.4.1. Historical state narrows an arbitrarily old payment to
 // one block. The nonce alone never tells us which call won, or if it paid.
-import { type Address, type Hex, getAddress, parseEventLogs } from 'viem'
+//
+// An outcome counts as final only once its block is final on the chain (flat-chain-params.ts):
+// under the chain's finality tag, or enough blocks deep. Before that a reorganization can still
+// take it away, and the approval stays pending.
+import { type Address, type Hex, type TransactionReceipt, getAddress, parseEventLogs } from 'viem'
 import { flatChainParams } from './flat-chain-params'
 import type { Local } from './flat-owner'
 import type { FlatToken } from './flat-tokens'
+import { HistoryUnavailableError, isHistoryUnavailable } from './log-range'
 import { SAFE_ABI, splitExec } from './safe'
 
 type Client = Local['client']
@@ -21,11 +26,73 @@ export async function finalBlock(client: Pick<Client, 'getBlock' | 'getBlockNumb
   return head > confirmations ? head - confirmations : 0n
 }
 
+/** Whether a block that held an outcome is still on the chain, and final. */
+export async function confirmation(client: Pick<Client, 'getBlock' | 'getBlockNumber'>, chain: number, number: bigint, hash: Hex) {
+  const final = await finalBlock(client, chain)
+  const block = await client.getBlock({ blockNumber: number }).catch(() => undefined)
+  if (block?.hash !== hash) return { final: false, reorged: true, finalBlock: final }
+  return { final: number <= final, reorged: false, finalBlock: final }
+}
+
+/** An outcome on chain the wallet doesn't record yet: its block isn't final. The approval stays
+ * pending, and the wallet checks again. */
+export class FlatWaitingError extends Error {
+  static at(block: bigint) {
+    return new FlatWaitingError(`The transaction is in block ${block}, waiting for confirmation. The wallet records the outcome once the chain counts that block as final. Check again in a few minutes.`)
+  }
+}
+
+/** A Safe read at a past block, refused by an RPC that keeps no state that old. */
+function stateGone(block: bigint, nonce: bigint, e: unknown): never {
+  if (!isHistoryUnavailable(e)) throw e
+  throw new HistoryUnavailableError(`This RPC no longer serves the Safe's history at block ${block}, which finding the transaction that used nonce ${nonce} needs. ` +
+    'The approval is still pending. Check again with an RPC that keeps the chain\'s history (an archive node).', { cause: e })
+}
+
+export interface Execution {
+  safeHash: Hex
+  input: Hex
+  receipt: TransactionReceipt
+  success: boolean
+  refund: bigint
+  logIndex: number
+}
+
+/** The direct Safe call in transaction `hash`, if it executed this Safe's transaction at `nonce`:
+ * its SafeTx hash, input, receipt, success and refund. Undefined for anything else. */
+export async function executionOf(local: Pick<Local, 'client'>, safe: Address, nonce: bigint, hash: Hex): Promise<Execution | undefined> {
+  const { client } = local
+  const sent = await client.getTransaction({ hash })
+  if (!sent.to || getAddress(sent.to) !== safe || sent.value !== 0n || sent.hash !== hash || !sent.blockHash) return
+  const call = splitExec(sent.input)
+  if (!call || call.rest !== '0x') return
+  const t = call.tx
+  // A pure function of the call, the chain and the Safe's address: read at the head, it needs no
+  // historical state.
+  const safeHash = await client.readContract({
+    address: safe, abi: SAFE_ABI, functionName: 'getTransactionHash',
+    args: [t.to, t.value, t.data, t.operation, t.safeTxGas, t.baseGas, t.gasPrice, t.gasToken, t.refundReceiver, nonce],
+  })
+  const receipt = await client.getTransactionReceipt({ hash })
+  const found = parseEventLogs({ abi: SAFE_ABI, eventName: ['ExecutionSuccess', 'ExecutionFailure'], logs: receipt.logs, strict: true })
+    .filter(e => getAddress(e.address) === safe && e.args.txHash === safeHash)
+  if (receipt.status !== 'success' || receipt.transactionHash !== hash || receipt.blockHash !== sent.blockHash ||
+      !receipt.to || getAddress(receipt.to) !== safe || found.length !== 1) return
+  const [event] = found
+  return {
+    safeHash, input: sent.input, receipt, success: event.eventName === 'ExecutionSuccess', refund: event.args.payment,
+    logIndex: event.logIndex,
+  }
+}
+
+/** The transaction that used `nonce`, from the first block whose state shows it used, searched
+ * from `start` (a block where the nonce was still open) to `latest`. Needs the Safe's state at
+ * past blocks: an RPC without it leaves the approval pending (HistoryUnavailableError). */
 export async function consumedNonce(local: Local, safe: Address, nonce: bigint, start: bigint, latest: bigint) {
   const { client } = local
   const at = (blockNumber: bigint) => client.readContract({
     address: safe, abi: SAFE_ABI, functionName: 'nonce', blockNumber,
-  })
+  }).catch(e => stateGone(blockNumber, nonce, e))
   if (latest <= start || await at(start) !== nonce || await at(latest) <= nonce)
     throw new Error('Cannot verify the original Safe nonce. The approval is still pending.')
   let low = start
@@ -37,30 +104,18 @@ export async function consumedNonce(local: Local, safe: Address, nonce: bigint, 
   }
   if (await at(low) !== nonce) throw new Error('Inconsistent Safe history. The approval is still pending.')
   const block = await client.getBlock({ blockNumber: high })
-  const logs = await client.getLogs({ address: safe, blockHash: block.hash })
+  const logs = await client.getLogs({ address: safe, blockHash: block.hash }).catch(e => stateGone(high, nonce, e))
   const events = parseEventLogs({ abi: SAFE_ABI, eventName: ['ExecutionSuccess', 'ExecutionFailure'], logs, strict: true })
   const matches = []
   for (const event of events) {
     const hash = event.transactionHash
     if (!hash || getAddress(event.address) !== safe) continue
-    const sent = await client.getTransaction({ hash })
-    if (!sent.to || getAddress(sent.to) !== safe || sent.value !== 0n || sent.hash !== hash || sent.blockHash !== block.hash) continue
-    const call = splitExec(sent.input)
-    if (!call || call.rest !== '0x') continue
-    const t = call.tx
-    const safeHash = await client.readContract({
-      address: safe, abi: SAFE_ABI, functionName: 'getTransactionHash', blockNumber: high,
-      args: [t.to, t.value, t.data, t.operation, t.safeTxGas, t.baseGas, t.gasPrice, t.gasToken, t.refundReceiver, nonce],
-    })
     // Multiple nonces may execute in one block. Match the Safe's event to
     // this exact nonce and direct call, independent of transaction ordering.
-    if (event.args.txHash !== safeHash) continue
-    const receipt = await client.getTransactionReceipt({ hash })
-    const found = parseEventLogs({ abi: SAFE_ABI, eventName: event.eventName, logs: receipt.logs, strict: true })
-    if (receipt.status !== 'success' || receipt.transactionHash !== hash || receipt.blockHash !== block.hash ||
-        !receipt.to || getAddress(receipt.to) !== safe || !found.some(e => getAddress(e.address) === safe &&
-          e.logIndex === event.logIndex && e.args.txHash === safeHash && e.args.payment === event.args.payment)) continue
-    matches.push({ safeHash, input: sent.input, receipt, success: event.eventName === 'ExecutionSuccess', refund: event.args.payment })
+    const run = await executionOf(local, safe, nonce, hash)
+    if (!run || run.receipt.blockHash !== block.hash || run.safeHash !== event.args.txHash || run.logIndex !== event.logIndex ||
+        run.refund !== event.args.payment || run.success !== (event.eventName === 'ExecutionSuccess')) continue
+    matches.push(run)
   }
   if (matches.length !== 1 || (await client.getBlock({ blockNumber: high })).hash !== block.hash)
     throw new Error('No unique direct execution at this Safe nonce. The approval is still pending.')

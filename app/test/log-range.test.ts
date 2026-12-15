@@ -1,9 +1,11 @@
-// The flat wallet's history reads within public RPC limits (lib/log-range.ts), against fake RPCs: a
-// viem client over a custom transport that answers as public nodes do.
+// The flat wallet's history reads within public RPC limits (lib/log-range.ts) and its finality rule
+// (lib/flat-receipt.ts, finalBlock and confirmation), against fake RPCs: a viem client over a custom
+// transport that answers as public nodes do.
 
-import { createPublicClient, custom, numberToHex, parseAbiItem, toHex } from 'viem'
-import { describe, expect, it } from 'vitest'
-import { logBlocks } from '../src/lib/flat-chain-params'
+import { type Hex, createPublicClient, custom, numberToHex, parseAbiItem, toHex } from 'viem'
+import { afterEach, describe, expect, it } from 'vitest'
+import { FLAT_CHAIN_PARAMS, historyFloor, logBlocks } from '../src/lib/flat-chain-params'
+import { confirmation, finalBlock } from '../src/lib/flat-receipt'
 import {
   HistoryUnavailableError, LongReadError, MAX_HALVINGS, isHistoryUnavailable, isRangeError, readChainLogs, readLogRange,
 } from '../src/lib/log-range'
@@ -142,5 +144,64 @@ describe('error kinds', () => {
       'header not found',
     ]) expect(isHistoryUnavailable(new Error(message)), message).toBe(true)
     expect(isHistoryUnavailable(new Error('execution reverted'))).toBe(false)
+  })
+})
+
+describe('finality', () => {
+  const saved = structuredClone(FLAT_CHAIN_PARAMS)
+  afterEach(() => { Object.assign(FLAT_CHAIN_PARAMS, structuredClone(saved)) })
+
+  /** A node at `head` whose `safe` tag answers `safe`, or refuses it when undefined. */
+  function node(head: bigint, safe?: bigint, hashes: Record<string, Hex> = {}) {
+    const block = (n: bigint) => ({
+      number: numberToHex(n), hash: hashes[String(n)] ?? word(n), parentHash: word(n - 1n), timestamp: '0x1', transactions: [],
+      logsBloom: null, nonce: null, difficulty: '0x0', gasLimit: '0x0', gasUsed: '0x0', miner: TOKEN, extraData: '0x',
+      size: '0x0', stateRoot: word(0), receiptsRoot: word(0), transactionsRoot: word(0), sha3Uncles: word(0), uncles: [],
+    })
+    return createPublicClient({
+      cacheTime: 0,
+      transport: custom({
+        async request({ method, params }: Rpc) {
+          if (method === 'eth_blockNumber') return numberToHex(head)
+          if (method !== 'eth_getBlockByNumber') throw new Error('unexpected ' + method)
+          const [tag] = params
+          if (tag === 'safe' || tag === 'finalized') {
+            if (safe === undefined) throw new RpcFail(-32602, 'unknown block tag')
+            return block(safe)
+          }
+          return BigInt(tag) > head ? null : block(BigInt(tag))
+        },
+      }, { retryCount: 0 }),
+    })
+  }
+
+  it('takes the chain\'s tag where the RPC answers it, else its depth', async () => {
+    expect(await finalBlock(node(100_000n, 99_400n), 84532)).toBe(99_400n)
+    expect(await finalBlock(node(100_000n), 84532)).toBe(97_000n)
+    expect(await finalBlock(node(1_000n, 900n), 11155111)).toBe(900n)
+    expect(await finalBlock(node(1_000n), 11155111)).toBe(936n)
+    // a local chain: final when mined, unless a test asks for depth
+    expect(await finalBlock(node(50n, 0n), 31337)).toBe(50n)
+    FLAT_CHAIN_PARAMS[31337].confirmations = 3n
+    expect(await finalBlock(node(50n, 0n), 31337)).toBe(47n)
+    expect(await finalBlock(node(2n, 0n), 31337)).toBe(0n)
+  })
+
+  it('confirms a block only on the chain and under the final block', async () => {
+    FLAT_CHAIN_PARAMS[31337].confirmations = 3n
+    expect(await confirmation(node(10n), 31337, 7n, word(7n))).toMatchObject({ final: true, reorged: false })
+    expect(await confirmation(node(9n), 31337, 7n, word(7n))).toMatchObject({ final: false, reorged: false })
+    expect(await confirmation(node(10n, undefined, { 7: word(77n) }), 31337, 7n, word(7n))).toMatchObject({ final: false, reorged: true })
+    expect(await confirmation(node(6n), 31337, 7n, word(7n))).toMatchObject({ final: false, reorged: true })
+  })
+
+  it('bounds history by the deployment block or the wallet\'s own record', () => {
+    expect(historyFloor(31337)).toBe(0n)
+    expect(historyFloor(31337, 42n)).toBe(42n)
+    expect(() => historyFloor(84532)).toThrow('No deployment block')
+    expect(historyFloor(84532, 7n)).toBe(7n)
+    FLAT_CHAIN_PARAMS[84532].deployBlock = 100n
+    expect(historyFloor(84532)).toBe(100n)
+    expect(historyFloor(84532, 7n)).toBe(100n)
   })
 })

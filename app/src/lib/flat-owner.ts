@@ -20,10 +20,10 @@ import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
 import { historyFloor, logBlocks } from './flat-chain-params'
-import { consumedNonce, type FlatOutcome, finalBlock } from './flat-receipt'
+import { type Execution, type FlatOutcome, FlatWaitingError, confirmation, consumedNonce, executionOf, finalBlock } from './flat-receipt'
 import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, recordStatelessThen } from './keylog'
-import { LongReadError, readChainLogs } from './log-range'
+import { HistoryUnavailableError, LongReadError, isHistoryUnavailable, readChainLogs } from './log-range'
 import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
 import { MODULES_ABI, SENTINEL, SLOTS } from './safe-settings'
@@ -648,8 +648,23 @@ interface PendingPayment extends Held {
   chain: number
   registration: Hex
   treeStamp?: Hex
+  /** Where the search for the nonce's use starts: the block this approval was signed at, or for a
+   * cancellation its original's. */
   block: string
+  /** The block this approval was signed at, its registration live. Missing in older records. */
+  signed?: string
   original?: PendingPayment
+  /** The transaction that used this nonce, seen before its block was final. */
+  included?: Included
+}
+
+/** A hint for the next check, which reads the transaction again: a reorganization can take it off
+ * the chain, and then the approval is plainly pending again. `winner` is the SafeTx it ran. */
+type Included = { transaction: Hex; block: string; blockHash: Hex; winner: Hex }
+
+function withoutHint(pending: PendingPayment): PendingPayment {
+  const { included: _, ...saved } = pending
+  return saved
 }
 
 const OUTCOME = 'flat-outcome.v1:'
@@ -662,7 +677,8 @@ function intentOf(saved: Held & { safe: Address }) {
   return loadIntent(saved.intent, fromService(saved.safeTx), saved.safe)
 }
 
-async function archive(db: IDBDatabase, saved: PendingPayment, result: Pick<FlatOutcome, 'status' | 'transaction' | 'winner' | 'refund'>) {
+async function archive(db: IDBDatabase, pending: PendingPayment, result: Pick<FlatOutcome, 'status' | 'transaction' | 'winner' | 'refund'>) {
+  const saved = withoutHint(pending)
   const { safe, chain, hash, safeTx } = saved
   const summary: FlatOutcome = { ...result, safe, hash: saved.original?.hash ?? hash, nonce: safeTx.nonce }
   if (result.status === 'paid') {
@@ -709,7 +725,56 @@ export async function readPendingFlat(env: Env, local: Local) {
   // recipient and amount are there.
   return { safe: saved.safe, cosigner: saved.cosigner, receiver: tx.refundReceiver, to: tx.to, value: tx.value, nonce: tx.nonce, hash: saved.hash, total: mostPaid(tx),
     intent: intentOf(saved),
-    original: saved.original && { hash: saved.original.hash, to: saved.original.safeTx.to, value: BigInt(saved.original.safeTx.value), intent: intentOf(saved.original) } }
+    original: saved.original && { hash: saved.original.hash, to: saved.original.safeTx.to, value: BigInt(saved.original.safeTx.value), intent: intentOf(saved.original) },
+    // on chain, waiting for its block to be final
+    included: saved.included && { transaction: saved.included.transaction, block: BigInt(saved.included.block) } }
+}
+
+/** The pending approval again, with `run` as the transaction seen to use its nonce, or without any.
+ * Its signed bytes stay as they are. */
+async function noteIncluded(db: IDBDatabase, pending: PendingPayment, run?: Pick<Execution, 'receipt' | 'safeHash'>) {
+  const saved = withoutHint(pending)
+  const value: PendingPayment = run ? {
+    ...saved,
+    included: { transaction: run.receipt.transactionHash, block: String(run.receipt.blockNumber), blockHash: run.receipt.blockHash, winner: run.safeHash },
+  } : saved
+  assertUnlocked(db)
+  await writeStrict(db, 'settings', [{ key: PAYMENT, value }])
+  return value
+}
+
+const notFound = (e: unknown) =>
+  ['TransactionNotFoundError', 'TransactionReceiptNotFoundError', 'BlockNotFoundError'].includes((e as Error)?.name)
+
+/** The transaction the approval's hint names, checked again as at first. Undefined once it left
+ * the chain: its block is gone or another. An RPC that still has the block but not the
+ * transaction is behind or inconsistent: the hint stays, and the check fails. */
+async function recheckIncluded(local: Local, saved: PendingPayment & { included: Included }) {
+  const { included } = saved
+  const run = await executionOf(local, saved.safe, BigInt(saved.safeTx.nonce), included.transaction)
+    .catch(e => { if (notFound(e)) return undefined; throw e })
+  if (run?.safeHash === included.winner) return run
+  const block = await local.client.getBlock({ blockNumber: BigInt(included.block) })
+    .catch(e => { if (notFound(e)) return undefined; throw e })
+  if (block?.hash === included.blockHash)
+    throw new Error(`The RPC did not return the transaction in block ${included.block}. The approval is still pending. Check again.`)
+  return undefined
+}
+
+/** Records the outcome once `run`'s block is final. Until then the approval stays pending with a
+ * hint to the transaction, and this returns undefined. */
+async function recordFinal(env: Env, local: Local, saved: PendingPayment, run: Pick<Execution, 'receipt' | 'safeHash'>,
+  result: Parameters<typeof archive>[2]) {
+  const { receipt } = run
+  const state = await confirmation(local.client, local.chain, receipt.blockNumber, receipt.blockHash)
+  if (state.reorged || await local.client.getChainId() !== local.chain)
+    throw new Error('The chain changed during verification. Check again.')
+  if (!state.final) {
+    await noteIncluded(env.db, saved, run)
+    return
+  }
+  assertUnlocked(env.db)
+  return archive(env.db, saved, result)
 }
 
 /** Enrollment, replacement, payment and recovery share this profile's lock.
@@ -893,8 +958,8 @@ async function sendApproval(env: Env, local: Local, state: FlatAccount, approval
   const { safe, registration } = state
   assertUnlocked(env.db)
   const value: PendingPayment = {
-    ...approval, chain: local.chain, safe, registration, treeStamp: state.tree?.stamp, original,
-    block: original?.block ?? String(blockNumber),
+    ...approval, chain: local.chain, safe, registration, treeStamp: state.tree?.stamp, original: original && withoutHint(original),
+    block: original?.block ?? String(blockNumber), signed: String(blockNumber),
   }
   // Even eth_call would disclose the signed bytes. Seal before simulation.
   await writeStrict(env.db, 'settings', [{ key: PAYMENT, value }], original ? 'put' : 'add')
@@ -925,10 +990,12 @@ function outcomeOf(saved: PendingPayment, receipt: TransactionReceipt, success: 
 /** Read-only on the network. A permanent refusal still leaves a usable
  * signature. Only a verified nonce consumer or loss of the exact signing
  * registration closes the pending record. A device-row change alone would
- * leave a sibling tree live. Compare each actual signing row. */
+ * leave a sibling tree live. Compare each actual signing row. Either must be
+ * final on the chain (flat-chain-params.ts) before the record closes; until
+ * then this throws FlatWaitingError and the record stays pending. */
 export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, step = stepNone): Promise<FlatOutcome> {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
-    const saved = await pendingPayment(env.db, local)
+    let saved = await pendingPayment(env.db, local)
     if (!saved || saved.hash !== expected) throw new Error('Review the pending transaction again.')
     const k = await stored(env.db)
     const { owner, safe } = await addresses(local, k.manager, false)
@@ -939,32 +1006,69 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
     const { nonce } = await readSafe(local, safe, owner, blockNumber, saved.cosigner)
     const intended = BigInt(saved.safeTx.nonce)
     if (blockNumber < BigInt(saved.block) || nonce < intended) throw new Error('The chain moved backwards. The transaction is still pending.')
-    const settle = async (result: Parameters<typeof archive>[2]) => {
+    const unchanged = async () => {
       if ((await client.getBlock({ blockNumber })).hash !== block.hash || await client.getChainId() !== local.chain)
         throw new Error('The chain changed during verification. Check again.')
-      assertUnlocked(env.db)
-      return archive(env.db, saved, result)
     }
-    if (nonce === intended) {
+    // A transaction seen before its block was final is checked again first: it needs no history.
+    let run: Execution | undefined
+    let left = false
+    if (saved.included) {
+      step('Checking the included transaction')
+      run = await recheckIncluded(local, saved as PendingPayment & { included: Included })
+      if (run && nonce === intended) throw new Error('The RPC answered inconsistently. The approval is still pending. Check again.')
+      if (!run) {
+        saved = await noteIncluded(env.db, saved)
+        left = true
+      }
+    }
+    if (!run && nonce === intended) {
       step('Checking each signing registration')
       await checkedCode(local, owner, manifest.member.runtimeKeccak256)
+      // A reorganization could restore a registration whose removal isn't final yet.
+      const final = await finalBlock(client, local.chain)
       for (const approval of saved.original ? [saved, saved.original] : [saved]) {
         const id = signerRow(approval, owner)
         const stamp = id === DEVICE ? approval.registration : id === DEVICE + 1n ? approval.treeStamp : undefined
         if (!stamp) throw new Error('Missing signing registration. The approval is still pending.')
-        const row = await client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [id], blockNumber })
-        if (row.stamp === stamp) throw new Error('The nonce is still open. The signed transaction may execute.')
+        const row = (at: bigint) => client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'rowAt', args: [id], blockNumber: at })
+        if ((await row(blockNumber)).stamp === stamp) throw new Error(left
+          ? 'The transaction left the chain in a reorganization. The approval is pending again, and the signed transaction may still execute.'
+          : 'The nonce is still open. The signed transaction may execute.')
+        // Live where the approval was signed, gone at a final block after it: the removal is final.
+        if (final < blockNumber) {
+          if (final < BigInt(approval.signed ?? approval.block))
+            throw new FlatWaitingError('The signing registration is removed, but not in a final block yet. The approval is still pending. Check again in a few minutes.')
+          const then = await row(final).catch(e => {
+            if (!isHistoryUnavailable(e)) throw e
+            throw new HistoryUnavailableError(`This RPC has no state at the chain's final block ${final}, which confirming the registration's removal needs. The approval is still pending. Check again.`, { cause: e })
+          })
+          if (then.stamp === stamp)
+            throw new FlatWaitingError('The signing registration is removed, but not in a final block yet. The approval is still pending. Check again in a few minutes.')
+        }
       }
-      return settle({ status: 'retired' })
+      await unchanged()
+      assertUnlocked(env.db)
+      return archive(env.db, saved, { status: 'retired' })
     }
-    step('Finding the transaction that used this nonce')
-    const winner = await consumedNonce(local, safe, intended, BigInt(saved.block), blockNumber)
+    if (!run) {
+      step('Finding the transaction that used this nonce')
+      // The nonce was open where the approval was signed, after the wallet's contracts existed.
+      let floor = 0n
+      try { floor = walletFloor(k) } catch {}
+      const start = BigInt(saved.block) > floor ? BigInt(saved.block) : floor
+      run = await consumedNonce(local, safe, intended, start, blockNumber)
+    }
+    const winner = run
     const match = winner.safeHash === saved.hash ? saved : saved.original?.hash === winner.safeHash ? saved.original : undefined
     if (match && approvedInput(match) !== winner.input) throw new Error('The transaction does not match the saved signatures. Check the receipt.')
-    return settle({
+    await unchanged()
+    const outcome = await recordFinal(env, local, saved, winner, {
       status: !match ? 'superseded' : outcomeOf(match, winner.receipt, winner.success),
       winner: winner.safeHash, transaction: winner.receipt.transactionHash, refund: String(winner.refund),
     })
+    if (!outcome) throw FlatWaitingError.at(winner.receipt.blockNumber)
+    return outcome
   })
 }
 
@@ -975,8 +1079,9 @@ export async function resumeFlatPayment(env: Env, local: Local, step = stepNone,
 }
 
 async function finishPayment(env: Env, local: Local, step: typeof stepNone, resume: boolean, expected?: Hex) {
-  const saved = await pendingPayment(env.db, local)
-  if (!saved || (expected && saved.hash !== expected)) throw new Error('No matching pending payment.')
+  const found = await pendingPayment(env.db, local)
+  if (!found || (expected && found.hash !== expected)) throw new Error('No matching pending payment.')
+  let saved = found
   const { safe, hash, signatures, url } = saved
   const { client } = local
   if (url !== local.relayer || url !== flatRelayUrl() || await client.getChainId() !== saved.chain) throw new Error('The relayer or chain changed.')
@@ -988,7 +1093,9 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
     const { state, blockNumber } = await signingState(local, k, saved.cosigner)
     if (state.safe !== safe) throw new Error('The pending payment belongs to another Safe.')
     if (state.nonce > tx.nonce) {
-      const winner = await consumedNonce(local, safe, tx.nonce, BigInt(saved.block), blockNumber)
+      // A transaction seen earlier needs no history; otherwise search for it.
+      const winner = (saved.included && await recheckIncluded(local, saved as PendingPayment & { included: Included })) ||
+        await consumedNonce(local, safe, tx.nonce, BigInt(saved.block), blockNumber)
       if (winner.input !== data || winner.safeHash !== hash || !winner.success)
         throw new Error('Another outcome used this nonce. Check the chain without retrying.')
       return { hash: winner.receipt.transactionHash, payment: winner.refund }
@@ -1003,6 +1110,8 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
     }
     if (browserWallet) await checkIntentTarget(env.db, local, state, intent, tx.refundReceiver)
     await checkIntentLive(local, state, intent, blockNumber)
+    // The nonce is open: a transaction seen earlier left the chain.
+    if (saved.included) saved = await noteIncluded(env.db, saved)
     step('Simulating the saved transaction')
     await simulatePayment(local, safe, data)
     assertUnlocked(env.db)
@@ -1016,14 +1125,18 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
       ? await deliverFlat({ ...saved, url }, tx, signatures, resume ? recover : undefined)
       : { hash: (await local.send(safe, data)).transactionHash, payment: 0n }
   }
-  step('Checking the receipt on Anvil')
+  step('Checking the receipt')
+  // This RPC can be a block behind the node that sent it.
+  const receipt = await client.waitForTransactionReceipt({ hash: included.hash, timeout: 30_000 })
   const sent = await client.getTransaction({ hash: included.hash })
-  const receipt = await client.getTransactionReceipt({ hash: included.hash })
   if (receipt.status !== 'success' || receipt.transactionHash !== included.hash || sent.to?.toLowerCase() !== safe.toLowerCase() ||
       sent.value !== 0n || sent.input !== data) throw new Error('The transaction does not match the signed payment.')
   checkSuccess(receipt, safe, hash, included.payment)
   const status = outcomeOf(saved, receipt, true)
-  await archive(env.db, saved, { status, transaction: included.hash, winner: hash, refund: String(included.payment) })
+  // Before its block is final the payment stays pending, with this transaction as a hint
+  // (readPendingFlat, included). The receipt is still the answer: the transaction is on chain.
+  await recordFinal(env, local, saved, { receipt, safeHash: hash },
+    { status, transaction: included.hash, winner: hash, refund: String(included.payment) })
   // The Safe's call succeeded, but the token moved nothing. The nonce is used.
   if (status === 'failed') throw new Error('The token reported no transfer for this payment. Its nonce is used. Check the token before paying again.')
   return receipt

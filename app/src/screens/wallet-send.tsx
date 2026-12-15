@@ -180,6 +180,7 @@ export function WalletSend(props: Props) {
           <p data-testid="pending-kind" data-kind={pending.intent.kind}>{cancelling
             ? 'You signed a cancellation of this transaction. Either can still execute at this nonce, not both. Check the receipt before paying again.'
             : `This ${pending.intent.kind === 'call' ? 'transaction' : 'payment'} may still execute. Check its receipt before sending again.`}</p>
+          {pending.included && <p data-testid="pending-included">Included in block {String(pending.included.block)}, waiting for confirmation. Check the receipt again in a few minutes.</p>}
           <PendingSummary chain={chain} safe={wallet.safe} intent={shown.intent} to={shown.to} value={shown.value} />
           <Terms {...props} nonce={pending.nonce} value={cancelling ? 0n : pending.value} total={pending.total} receiver={pending.receiver} token={pending.intent.kind === 'erc20'} />
           <Addr value={pending.hash} label={cancelling ? 'Cancellation hash' : 'Safe transaction hash'} testid="pending-hash" />

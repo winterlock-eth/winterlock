@@ -32,13 +32,13 @@ export const FLAT_CHAIN_PARAMS: Record<number, FlatChainParams> = {
   // Sepolia. `safe` is the justified checkpoint, about 50 blocks (10 minutes) behind the head
   // (measured 2026-12-15). 64 blocks are two epochs, the usual distance to finality.
   11155111: { logBlocks: UNKNOWN_LOG_BLOCKS, finality: 'safe', confirmations: 64n },
-  // Arbitrum Sepolia. `safe` is the last block of a batch posted in a safe L1 block, about 11
-  // minutes behind the head (measured). Blocks come about every 0.35 s: 2,000 are about 12 minutes.
+  // Arbitrum Sepolia. `safe` follows the batches posted to L1; it was about 11 minutes behind the
+  // head (measured). Blocks came about every 0.35 s: 2,000 are about 12 minutes.
   // The official RPC answered a range of 50,001 blocks; a smaller cap halves this.
   421614: { logBlocks: 10_000n, finality: 'safe', confirmations: 2_000n },
   // Base Sepolia. Its official RPC refuses ranges of more than 201 blocks ("limited to a 200
   // range"). `safe` is the head derived from batches on L1, about 2 minutes behind (measured).
-  // Blocks come every 0.2 s: 3,000 are 10 minutes.
+  // Blocks came every 0.2 s: 3,000 are 10 minutes.
   84532: { logBlocks: 201n, finality: 'safe', confirmations: 3_000n },
 }
 
