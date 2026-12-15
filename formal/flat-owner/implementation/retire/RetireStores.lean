@@ -17,7 +17,7 @@ theorem finish {a : Nat} (ha : a < 2^128) (free : Space M managerSpace) {l ptr z
     (p : SFunc.RunCut prog s [] (St b
       (Nat.toB256 (epochOf s b k + 1) :: Nat.toB256 0 :: Nat.toB256 (k+1) ::
        Nat.toB256 (epochOf s b k) :: Nat.toB256 k :: Nat.toB256 a :: l :: ptr :: Nat.toB256 group :: z :: t :: S) M G)
-      t_1163_c57 (.done (.returned d))) : Effect s b d k ∧ Manager s d (Nat.toB256 a) ∧
+      t_1240_c59 (.done (.returned d))) : Effect s b d k ∧ Manager s d (Nat.toB256 a) ∧
        d.logs = b.logs ++ [groupRetiredLog s (group % 2^64) (epochOf s d k)] := by
   have hS := fork.shanghaiOnwards
   ow at p
@@ -30,7 +30,7 @@ theorem finish {a : Nat} (ha : a < 2^128) (free : Space M managerSpace) {l ptr z
   unfold clearCount at er
   simp only [insertEpoch hx h, sto_afterSstore, ite_eq_right diff, ↓reduceIte,
     Nat.mod_eq_of_lt fit, er] at p
-  obtain ⟨after,Y,_,hs,len,⟨_,check⟩,_,p⟩ := capture (k := 89) fork (by decide) rfl rfl
+  obtain ⟨after,Y,_,hs,len,⟨_,check⟩,_,p⟩ := capture (k := 90) fork (by decide) rfl rfl
     (by exact .cons trivial (.cons rfl .nil)) p
   change Y.length = 0 at len
   obtain rfl := List.length_eq_zero_iff.mp len
@@ -38,7 +38,7 @@ theorem finish {a : Nat} (ha : a < 2^128) (free : Space M managerSpace) {l ptr z
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
   have passed := manager_check (n := 0) ha free fork check
-  have eventLogs := Edit.silentCall (k := 89) (by decide) rfl check
+  have eventLogs := Edit.silentCall (k := 90) (by decide) rfl check
   simp only [afterSstore_logs,afterSload_logs] at eventLogs
   refine ⟨?_,passed.1.transport ?_,?_⟩
   case refine_3 =>

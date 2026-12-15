@@ -2,6 +2,7 @@ import FlatV.ResetMember
 import FlatV.ResetOpening
 import FlatV.ResetLsf
 
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.bounded_step
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.dispatch
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.issuer
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.guard

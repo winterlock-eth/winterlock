@@ -20,9 +20,9 @@ private theorem admitProfile (fork : CoveredFork s.benvStat.fork) (write : s.isS
     (tail : ∀ (u : Devm) (m : Mem) g,
       (∀ j, j % 2^256 ≠ mapSlot id 5 % 2^256 → words s u j = words s b j) →
       (∀ a, u.getCode a = b.getCode a) → Room m f 1152 → m.size = M.size → G ≤ g+35000 →
-      Reaches prog s (St u (Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_0678_c3 P) :
+      Reaches prog s (St u (Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_06a2_c4 P) :
     Reaches prog s (St b (Nat.toB256 (mapSlot id 4) :: Nat.toB256 36 ::
-      Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_05f4_c2 P := by
+      Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_061e_c3 P := by
   have push := fork.rules_push0
   have low := room.low
   have enough : 96 ≤ M.size := by omega
@@ -45,7 +45,7 @@ private theorem admitProfile (fork : CoveredFork s.benvStat.fork) (write : s.isS
   refine Reaches.sstore fork write (by omega) fun _ _ _ => ?_
   fpay 11
   fwalk 1
-  fby rx_jump (fs := prog) (j := 3) (g := t_0678_c3) rfl
+  fby rx_jump (fs := prog) (j := 4) (g := t_06a2_c4) rfl
   refine tail _ _ _ (fun _ sep => other _ sep) ?_ mem sz (by omega)
   intro a
   simp only [code_store,code_load]
@@ -60,14 +60,14 @@ theorem enableWrite (fork : CoveredFork s.benvStat.fork) (write : s.isStatic = f
       (∀ j, j % 2^256 ≠ mapSlot id 5 % 2^256 →
         (∀ i, i < 6 → j % 2^256 ≠ (mapSlot id 4+i) % 2^256) → words s u j = words s b j) →
       (∀ a, u.getCode a = b.getCode a) → Room m f 1152 → m.size = M.size → G ≤ g+220000 →
-      Reaches prog s (St u (Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_0678_c3 P) :
-    Reaches prog s (St b (Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_05db_c2 P := by
+      Reaches prog s (St u (Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_06a2_c4 P) :
+    Reaches prog s (St b (Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_0605_c3 P := by
   have push := fork.rules_push0
   have low := room.low
   have enough : 96 ≤ M.size := by omega
   obtain ⟨sz,mem,_⟩ := scratchFrame (u := Nat.toB256 id) (v := Nat.toB256 4) room enough
   obtain ⟨c,h,paid,same,code,run⟩ := storeProfile (G := G-95) (b := b) (k := mapSlot id 4)
-    (tag := Nat.toB256 1524) (S := Nat.toB256 (mapSlot id 4) :: Nat.toB256 36 ::
+    (tag := Nat.toB256 1566) (S := Nat.toB256 (mapSlot id 4) :: Nat.toB256 36 ::
       Nat.toB256 id :: (Config.args s ++ tag :: S)) fork write mem adapter dep bit
     (by simp only [Config.args,List.length_append,List.length_cons,List.length_nil]; omega)
     (by omega)

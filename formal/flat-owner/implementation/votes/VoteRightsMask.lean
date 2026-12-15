@@ -26,9 +26,9 @@ private theorem maskPass (fork : CoveredFork s.benvStat.fork)
     (vote : Sign.VoteAt s M f (Sign.asked s) (Sign.voteNonce s)) (hk : Sign.kind s ≤ 2)
     (bound : r.rights < 256) (right : r.rights &&& (if Sign.kind s = 2 then 16 else 8) ≠ 0)
     (aligned : M.size%32=0) (size : M.size = i+320+30) (stack : S.length ≤ 20) (gas : 200 ≤ G)
-    (tail : ∀ g, G ≤ g+200 → Reaches prog s (St b (rightArgs s i f (tag :: S)) M g) t_26c8_c47 P) :
+    (tail : ∀ g, G ≤ g+200 → Reaches prog s (St b (rightArgs s i f (tag :: S)) M g) t_27cd_c48 P) :
     Reaches prog s (St b (Nat.toB256 (if Sign.kind s = 2 then 16 else 8) ::
-      rightArgs s i f (tag :: S)) M G) t_2673_c45 P := by
+      rightArgs s i f (tag :: S)) M G) t_2778_c46 P := by
   have high := frame.room.high
   have push := fork.rules_push0
   have small : (if Sign.kind s = 2 then 16 else 8) < 256 := by split <;> decide
@@ -54,12 +54,12 @@ theorem rightsFlag (fork : CoveredFork s.benvStat.fork)
     (vote : Sign.VoteAt s M f (Sign.asked s) (Sign.voteNonce s)) (hk : Sign.kind s ≤ 2)
     (bound : r.rights < 256) (right : r.rights &&& (if Sign.kind s = 2 then 16 else 8) ≠ 0)
     (aligned : M.size%32=0) (size : M.size = i+320+30) (stack : S.length ≤ 20) (gas : 500 ≤ G)
-    (tail : ∀ g, G ≤ g+500 → Reaches prog s (St b (rightArgs s i f (tag :: S)) M g) t_26c8_c47 P) :
-    Reaches prog s (St b (Nat.toB256 0 :: rightArgs s i f (tag :: S)) M G) t_265a_c44 P := by
+    (tail : ∀ g, G ≤ g+500 → Reaches prog s (St b (rightArgs s i f (tag :: S)) M g) t_27cd_c48 P) :
+    Reaches prog s (St b (Nat.toB256 0 :: rightArgs s i f (tag :: S)) M G) t_275f_c45 P := by
   have high := frame.room.high
   have pass : ∀ g, G ≤ g+200 → Reaches prog s
       (St b (Nat.toB256 (if Sign.kind s = 2 then 16 else 8) :: rightArgs s i f (tag :: S)) M g)
-      t_2673_c45 P :=
+      t_2778_c46 P :=
     fun g paid => maskPass fork outside frame vote hk bound right aligned size stack
       (by omega) (fun u hu => tail u (by omega))
   unfold rightArgs
@@ -77,7 +77,7 @@ theorem rightsFlag (fork : CoveredFork s.benvStat.fork)
     exact pass _ (by omega)
   fby rx_bz (by rw [Sign.flag,ite_eq_right msg]; rfl)
   fwalk 2
-  fby rx_jump (fs := prog) (j := 45) (g := t_2673_c45) rfl
+  fby rx_jump (fs := prog) (j := 46) (g := t_2778_c46) rfl
   rw [ite_eq_right msg] at pass
   exact pass _ (by omega)
 

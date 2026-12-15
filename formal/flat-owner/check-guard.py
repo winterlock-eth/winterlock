@@ -26,15 +26,15 @@ SAFE_INPUTS = ("base/GuardManager.sol", "common/SelfAuthorized.sol", "interfaces
 NAMESPACE = "Blanc.Lift.FlatTransactionGuard"
 METHOD = "preview(bytes32,bytes32,bytes)"
 HOOK = "checkTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes,address)"
-TEMPLATE = "c64abd7bcda9f18c18363c10576797fd353b166a5e16ef121b0f99ff70bcfb90"
+TEMPLATE = "19b83de98046dc73e0c2819a02c72b7d8f0554733eb377f5e803a17af950255d"
 IMAGES = {
-    "history": "3d7f42f51e84ba75d6b7bc56772eb5a24d9f24bdf32e498ffda94b51c1647b18",
-    "current": "a4ed49eff6d091c88d1b75b4d6a343c5bab182e30080eb1c9cc0e6009bd879fe",
+    "history": "9e8bb08d44c34c1f4d4869e40f667336a56037c73ae64eaf68b0a80cbc0a5808",
+    "current": "c760f4300d0b2b1eaa58e616aef8d8f0853f3070d694051f4022756984872e02",
 }
 SLOTS = {
-    "safe": [261, 658, 830, 1305, 1459],
-    "ownerRuntime": [395, 2213],
-    "maxLinks": [208, 987, 1065],
+    "safe": [298, 745, 917, 1045, 1537, 1691],
+    "ownerRuntime": [451, 2607],
+    "maxLinks": [245, 1202, 1280, 3100],
 }
 
 
@@ -165,7 +165,7 @@ def lift(work, mode, image, selectors, owner=None):
     verify.generate_adapter(image, work, "Guard", NAMESPACE, IMAGES[mode])
     with (src / "HookConfig.lean").open("w") as config:
         print(f"namespace {NAMESPACE}.Hook", file=config)
-        for symbol, field in (("account", "safe"), ("ownerRuntime", "ownerRuntime")):
+        for symbol, field in (("account", "safe"), ("ownerRuntime", "ownerRuntime"), ("limit", "maxLinks")):
             i = SLOTS[field][0]
             print(f"def {symbol} : Nat := 0x{image[i:i+32].hex()}", file=config)
         print(f"end {NAMESPACE}.Hook", file=config)
@@ -174,9 +174,9 @@ def lift(work, mode, image, selectors, owner=None):
               "guard/BundleFields", "retire/PresenceInstructions", "guard/BundleRow")
     proofs = ["Entry", "Hash", "Gate"]
     if mode == "history":
-        proofs.extend(["Bounds", "Link", "Permit", "Loop"])
+        proofs.extend(["Bounds", "Link", "Cutoff", "Permit", "Date", "Loop"])
     hook = ["Slice", "Header", "Part", "Walk", "Copy", "Decode", "Entry", "Getter", "Pin",
-            "Fields", "Split", "Transaction", "Check", "Parsed", "Alloc", "Row", "Reply", "Approve", "Complete"]
+            "Fields", "Split", "Transaction", "Check", "Parsed", "Alloc", "Row", "Reply", "Root", "Approve", "Complete"]
     names = ["GuardCert", "GuardCheck", "HookConfig"]
     sources = [HERE / "implementation" / f"{name}.lean" for name in shared]
     sources.extend(HERE / "guard" / f"Preview{name}.lean" for name in proofs)

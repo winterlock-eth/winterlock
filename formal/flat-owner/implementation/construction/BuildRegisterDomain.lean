@@ -13,8 +13,8 @@ theorem build_register_domain (fork : CoveredFork s.benvStat.fork)
     (slot : words s b 1 = plan) (pin : Pinned b) (room : S.length ≤ 24) (gas : 2344 ≤ G)
     (rest : ∀ c (m : Mem) g, Pinned c → m.size = 2368 → Mem.Wf m → mword m 64 = Nat.toB256 2368 →
       Keeps M m 2208 → G ≤ g+2344 → Reaches prog s (St c
-        (Nat.toB256 (domainWord s plan) :: Nat.toB256 0 :: Nat.toB256 2112 :: S) m g) t_0551_c19 P) :
-    Reaches prog s (St b (Nat.toB256 2112 :: Nat.toB256 0 :: S) M G) t_04e8_c17 P := by
+        (Nat.toB256 (domainWord s plan) :: Nat.toB256 0 :: Nat.toB256 2112 :: S) m g) t_0554_c19 P) :
+    Reaches prog s (St b (Nat.toB256 2112 :: Nat.toB256 0 :: S) M G) t_04eb_c17 P := by
   have chain := rules_chainid fork
   have push := fork.rules_push0
   fpay 14
@@ -59,7 +59,7 @@ theorem build_register_domain (fork : CoveredFork s.benvStat.fork)
     (by simp (disch := mem_disch) only [keccak_eq,read128,read_write_word,read_write_disj,
       Nat.reduceAdd,← toU8_append,kec_toU8,← List.append_assoc,domainWord]) (by wroom)
   fwalk 3
-  fby rx_jump (j := 19) (g := t_0551_c19) rfl
+  fby rx_jump (j := 19) (g := t_0554_c19) rfl
   refine rest _ _ _ ?_ (by simp only [Mem.size_write_word_at,size]; decide) (by mem_disch)
     (by unfold mword; mem_simp) ?_ (by omega)
   · unfold Pinned; rw [hash_load]; exact pin

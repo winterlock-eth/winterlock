@@ -11,7 +11,7 @@ variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 theorem tuple192 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 32)
     (lo : 228 ≤ s.data.length) (hi : s.data.length < 2^64) :
     SFunc.RunExact prog s (St b (Nat.toB256 36 :: Nat.toB256 s.data.length :: tag :: S)
-        M (G+53)) t_288e_c118 (.returned (St b (Nat.toB256 36 :: S) M G)) := by
+        M (G+53)) t_29fb_c120 (.returned (St b (Nat.toB256 36 :: S) M G)) := by
   have push := fork.rules_push0
   owalk 6
   refine rx_slt (v := 0) ?_ (by wroom) ?_
@@ -21,15 +21,15 @@ theorem tuple192 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 32)
     change ¬ (2^255 ≤ _ ∨ _ < 192)
     omega
   owalk 2
-  refine rx_branchTo_succ (g := t_289e_c51) (by decide) rfl ?_
+  refine rx_branchTo_succ (g := t_2a0b_c52) (by decide) rfl ?_
   owalk 5
   exact rx_ret
 
 theorem boolean {x : Nat} (stack : S.length ≤ 32) (flag : x ≤ 1) :
     SFunc.RunExact prog s (St b (Nat.toB256 x :: tag :: S) M (G+40))
-      t_28a4_c119 (.returned (St b S M G)) := by
+      t_2a11_c121 (.returned (St b S M G)) := by
   owalk 7
-  refine rx_branchTo_succ (g := t_1e94_c38) ?_ rfl ?_
+  refine rx_branchTo_succ (g := t_1f6c_c39) ?_ rfl ?_
   · have both : x = 0 ∨ x = 1 := by omega
     rcases both with rfl | rfl <;> decide
   owalk 2
@@ -40,7 +40,7 @@ theorem decode (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 16)
     (hi : s.data.length < 2^64) (actor : cdw s 4 < 2^128)
     (flag : cdw s 228 ≤ 1) (sur : cdw s 292 < 2^128) :
     SFunc.RunExact prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S)
-      M (G+615)) t_28f6_c83 (.returned (St b (Config.args s ++ S) M G)) := by
+      M (G+615)) t_2a63_c84 (.returned (St b (Config.args s ++ S) M G)) := by
   have push := fork.rules_push0
   owalk 11
   refine rx_slt (v := 0) ?_ (by wroom) ?_
@@ -85,10 +85,10 @@ theorem entry (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (actor : cdw s 4 < 2^128) (flag : cdw s 228 ≤ 1) (sur : cdw s 292 < 2^128)
     (gas : 1500 ≤ b.gasLeft)
     (main : ∀ G, b.gasLeft-1500 ≤ G → ∃ u N g,
-      SFunc.RunExact prog s (St b (Config.args s ++ [Nat.toB256 422,Nat.toB256 Config.selector])
-        startMem G) t_04d3_c84 (.returned (St u [Nat.toB256 Config.selector] N (g+1)))) :
+      SFunc.RunExact prog s (St b (Config.args s ++ [Nat.toB256 433,Nat.toB256 Config.selector])
+        startMem G) t_04fd_c85 (.returned (St u [Nat.toB256 Config.selector] N (g+1)))) :
     ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧ ∀ out, Exec 0 s b out → out = .ok post := by
-  refine succeeds (k := 180) (c := 91) (f := t_0193_c180)
+  refine succeeds (k := 181) (c := 91) (f := t_019e_c181)
     image fresh fork value (by omega) (by omega) sel (by decide +kernel) rfl (by omega) ?_
   let G := b.gasLeft-815
   obtain ⟨u,N,g,run⟩ := main G (by unfold G; omega)

@@ -121,7 +121,7 @@ theorem advance (image : s.code = code) (fresh : Exec.FreshEntry s b)
       exact ⟨_,logs,.edit sel zero found⟩
     obtain ⟨_,logs,batch⟩ := installed
     exact ⟨_,_,_,Edit.nextCodec s c m k g (Edit.replacement s d),_,step,logs,batch,
-      ⟨post,.next prior.model.history step,prior.model.bounded.edit image fresh fork sel run g⟩,
+      ⟨post,.next prior.model.history step,prior.model.bounded.edit image fresh fork sel ctx.sep.apart run g⟩,
       history,linked,prior.current,fun _ _ _ _ => rfl⟩
 
 end Blanc.Lift.FlatSafeOwner.Journal

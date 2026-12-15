@@ -20,12 +20,12 @@ theorem active {δ : Nat} (fork : CoveredFork s.benvStat.fork) (space : Room M f
     (room : S.length ≤ 40) (gas : 40000 ≤ G) :
     ∃ (c : Devm) (m : Mem) (g : Nat), G ≤ g+40000 ∧ c.state = b.state ∧
       m.size = max M.size (f+192+δ) ∧ Room m (f+192) n ∧ Keeps M m f ∧
-      SFunc.RunExact prog s (St b (Nat.toB256 id :: tag :: S) M G) t_0fde_c54
+      SFunc.RunExact prog s (St b (Nat.toB256 id :: tag :: S) M G) t_10bb_c56
         (.returned (St c (Nat.toB256 1 :: S) m g)) := by
   let P : Outcome → Prop := fun o => ∃ (c : Devm) (m : Mem) (g : Nat), G ≤ g+40000 ∧
     c.state = b.state ∧ m.size = max M.size (f+192+δ) ∧ Room m (f+192) n ∧ Keeps M m f ∧
     o = .returned (St c (Nat.toB256 1 :: S) m g)
-  suffices Reaches prog s (St b (Nat.toB256 id :: tag :: S) M G) t_0fde_c54 P by
+  suffices Reaches prog s (St b (Nat.toB256 id :: tag :: S) M G) t_10bb_c56 P by
     obtain ⟨_,⟨c,m,g,cost,st,size,sp,k,rfl⟩,done⟩ := this
     exact ⟨c,m,g,cost,st,size,sp,k,done⟩
   refine activeGate fork space lo aligned gate room (by omega) ?_

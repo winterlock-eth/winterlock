@@ -8,11 +8,11 @@ set_option maxHeartbeats 1400000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
 theorem validateAddress {x : B256}
-    (run : SFunc.Run prog s (St b (x :: tag :: S) M G) t_0c1d_c44 (.returned d)) :
+    (run : SFunc.Run prog s (St b (x :: tag :: S) M G) t_0eb9_c50 (.returned d)) :
     ∃ gas v, d = St b (v :: S) M gas := by
   have p := run.cut
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=56) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=62) (by decide) rfl p
   rw [← toB256_toNat (Sevm.dataWord s x)] at a
   obtain ⟨_,rfl,_⟩ := address (B256.toNat_lt _) a
   ow at p
@@ -21,7 +21,7 @@ theorem validateAddress {x : B256}
   exact ⟨_,_,rfl⟩
 
 theorem validateOperation {x : B256}
-    (run : SFunc.Run prog s (St b (x :: tag :: S) M G) t_0d4f_c46 (.returned d)) :
+    (run : SFunc.Run prog s (St b (x :: tag :: S) M G) t_0feb_c52 (.returned d)) :
     ∃ gas v, d = St b (v :: S) M gas := by
   have p := run.cut
   ow at p
@@ -33,7 +33,7 @@ theorem validateOperation {x : B256}
   exact ⟨_,_,rfl⟩
 
 theorem copyData {x y : B256} (room : Room M 128 0)
-    (run : SFunc.Run prog s (St b (x :: y :: tag :: S) M G) t_0ca6_c45 (.returned d)) :
+    (run : SFunc.Run prog s (St b (x :: y :: tag :: S) M G) t_0f42_c51 (.returned d)) :
     ∃ gas v m f, d = St b (v :: S) m gas ∧ Room m f (2^128+64) := by
   obtain ⟨wf,fp,_,_⟩ := room
   have p := run.cut

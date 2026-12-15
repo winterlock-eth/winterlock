@@ -18,12 +18,12 @@ theorem factPack (room : Room M f (128+n))
     ∃ (m : Mem) (g : Nat), G ≤ g+1600 ∧ m.size=f+128+pad ∧ Room m f (128+n) ∧
       Keeps M m f ∧ kec (m.read (f+32) 96).1 = factHash r id ∧ SFunc.RunExact prog s
         (St b (Nat.toB256 (f+32) :: Nat.toB256 id :: Nat.toB256 r :: Nat.toB256 formatWord ::
-          tag :: S) M G) t_35e1_c142 (.returned (St b (Nat.toB256 (f+128) :: S) m g)) := by
+          tag :: S) M G) t_374e_c142 (.returned (St b (Nat.toB256 (f+128) :: S) m g)) := by
   let P := fun o => ∃ (m : Mem) (g : Nat), G ≤ g+1600 ∧ m.size=f+128+pad ∧ Room m f (128+n) ∧
     Keeps M m f ∧ kec (m.read (f+32) 96).1 = factHash r id ∧
     o = Outcome.returned (St b (Nat.toB256 (f+128) :: S) m g)
   suffices Reaches prog s (St b (Nat.toB256 (f+32) :: Nat.toB256 id :: Nat.toB256 r ::
-      Nat.toB256 formatWord :: tag :: S) M G) t_35e1_c142 P by
+      Nat.toB256 formatWord :: tag :: S) M G) t_374e_c142 P by
     obtain ⟨_,⟨m,g,cost,sz,rm,keep,eq,rfl⟩,run⟩ := this
     exact ⟨m,g,cost,sz,rm,keep,eq,run⟩
   obtain ⟨wf,fp,low,limit⟩ := room

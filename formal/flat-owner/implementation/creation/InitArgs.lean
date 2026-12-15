@@ -16,9 +16,9 @@ def args (p : Profile) (pk : Nat) : Bytes :=
 theorem args_len (p : Profile) (pk : Nat) : (args p pk).length = 256 := by
   simp only [args,List.length_append,B256.length_toBytes]
 
-theorem creation_size (p : Profile) (pk : Nat) : (creation (args p pk)).size = 17696 := by
-  have baseLen : code.data.toList.length = 3033 := by decide +kernel
-  have runtime : FlatSafeOwner.code.data.toList.length = 14407 := by
+theorem creation_size (p : Profile) (pk : Nat) : (creation (args p pk)).size = 18217 := by
+  have baseLen : code.data.toList.length = 3189 := by decide +kernel
+  have runtime : FlatSafeOwner.code.data.toList.length = 14772 := by
     rw [Array.length_toList]
     exact FlatSafeOwner.code_size
   rw [ByteArray.size_eq_length_toList]
@@ -33,9 +33,9 @@ theorem middle (a b c : Bytes) :
     List.take_length_append' rfl]
 
 theorem window (p : Profile) (pk : Nat) :
-    (creation (args p pk)).sliceD 17440 256 Linst.stop.toUInt8 = args p pk := by
-  have baseLen : code.data.toList.length = 3033 := by decide +kernel
-  have runtime : FlatSafeOwner.code.data.toList.length = 14407 := by
+    (creation (args p pk)).sliceD 17961 256 Linst.stop.toUInt8 = args p pk := by
+  have baseLen : code.data.toList.length = 3189 := by decide +kernel
+  have runtime : FlatSafeOwner.code.data.toList.length = 14772 := by
     rw [Array.length_toList]
     exact FlatSafeOwner.code_size
   have eq := middle (code.data.toList ++ FlatSafeOwner.code.data.toList) (args p pk) []

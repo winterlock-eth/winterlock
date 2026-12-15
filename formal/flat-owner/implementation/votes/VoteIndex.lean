@@ -29,10 +29,10 @@ private theorem lane (outside : f+192 ≤ i) (frame : RowFrame M i 98000 r)
       Reaches prog s (St b (Nat.toB256 (2*(Sign.nonce s-r.start)+Sign.kind s) ::
         Nat.toB256 (i+128) :: Nat.toB256 i :: Nat.toB256 0 :: Nat.toB256 0 ::
         Nat.toB256 (Sign.proofLen s) :: Nat.toB256 (Sign.proofPtr s) ::
-        Nat.toB256 f :: tag :: S) M g) t_27ef_c50 P) :
+        Nat.toB256 f :: tag :: S) M g) t_28f4_c51 P) :
     Reaches prog s (St b (Nat.toB256 0 :: Nat.toB256 (i+128) :: Nat.toB256 i ::
       Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (Sign.proofLen s) ::
-      Nat.toB256 (Sign.proofPtr s) :: Nat.toB256 f :: tag :: S) M G) t_276e_c49 P := by
+      Nat.toB256 (Sign.proofPtr s) :: Nat.toB256 f :: tag :: S) M G) t_2873_c50 P := by
   have lane := vote.which
   have n := vote.nonce
   simp only [Sign.voteNonce,ite_eq_right tx] at n lane
@@ -58,7 +58,7 @@ private theorem lane (outside : f+192 ≤ i) (frame : RowFrame M i 98000 r)
   fwalk 5
   fby rx_callRet rfl (addWord (by omega : 2*(Sign.nonce s-r.start)+Sign.kind s<2^256) (by wroom))
   fwalk 4
-  fby rx_jump (fs := prog) (j := 50) (g := t_27ef_c50) rfl
+  fby rx_jump (fs := prog) (j := 51) (g := t_28f4_c51) rfl
   exact tail _ (by omega)
 
 /-- The reusable path leaves index zero. The tree path validates the nonce window
@@ -72,10 +72,10 @@ theorem index (fork : CoveredFork s.benvStat.fork)
     (tail : ∀ g, G ≤ g+10000 →
       Reaches prog s (St b (Nat.toB256 idx :: Nat.toB256 (i+128) :: Nat.toB256 i ::
         Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (Sign.proofLen s) ::
-        Nat.toB256 (Sign.proofPtr s) :: Nat.toB256 f :: tag :: S) M g) t_27ef_c50 P) :
+        Nat.toB256 (Sign.proofPtr s) :: Nat.toB256 f :: tag :: S) M g) t_28f4_c51 P) :
     Reaches prog s (St b (Nat.toB256 (i+128) :: Nat.toB256 i ::
       Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (Sign.proofLen s) ::
-      Nat.toB256 (Sign.proofPtr s) :: Nat.toB256 f :: tag :: S) M G) t_26c8_c47 P := by
+      Nat.toB256 (Sign.proofPtr s) :: Nat.toB256 f :: tag :: S) M G) t_27cd_c48 P := by
   have push := fork.rules_push0
   have shift := fork.rules_shifts
   have upper := Sign.index64 hk height idxOk
@@ -95,7 +95,7 @@ theorem index (fork : CoveredFork s.benvStat.fork)
     fby rx_mloadN (v := Nat.toB256 0) (i' := f+160) (by onorm) rfl aligned
       (by omega) which (by wroom)
     fwalk 4
-    fby rx_branchTo_succ (j := 50) (g := t_27ef_c50) (by decide) rfl
+    fby rx_branchTo_succ (j := 51) (g := t_28f4_c51) (by decide) rfl
     exact tail _ (by omega)
   fby rx_bz (by onorm; omega)
   have msg := vote.message

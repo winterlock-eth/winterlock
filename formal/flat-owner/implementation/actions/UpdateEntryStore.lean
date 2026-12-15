@@ -13,10 +13,10 @@ theorem fill {u : Devm} {slot mask : B256} (fork : CoveredFork s.benvStat.fork)
     (upper : f+1536 ≤ 65536) (al : (f+δ)%32=0) (small : δ<32)
     (same : u.state = b.state) (mgr : Signer s b (cdw s 4) (f+1536) δ extra) (valid : role ≤ 1) (fields : Edit.Fits s 68) (stack : S.length ≤ 16) (gas : 60000+extra ≤ G)
     (spent : start ≤ G+20000) :
-    Reaches prog s (St u (slot :: Nat.toB256 96 :: Nat.toB256 32 :: Nat.toB256 64 :: mask :: Nat.toB256 4778 :: Nat.toB256 (cdw s 36) ::
-      Nat.toB256 (cdw s 4) :: Nat.toB256 (role+1) :: Nat.toB256 4797 ::
+    Reaches prog s (St u (slot :: Nat.toB256 96 :: Nat.toB256 32 :: Nat.toB256 64 :: mask :: Nat.toB256 4999 :: Nat.toB256 (cdw s 36) ::
+      Nat.toB256 (cdw s 4) :: Nat.toB256 (role+1) :: Nat.toB256 5018 ::
       Nat.toB256 0 :: Nat.toB256 role :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
-      (tailAt 61 t_121f_c18) (GrantOut b S start 80000 (f+1536) δ extra) := by
+      (tailAt 61 t_12fc_c19) (GrantOut b S start 80000 (f+1536) δ extra) := by
   fpay 80
   fwalk 1
   fby rx_mloadN (i':=64) (v:=Nat.toB256 (f+96)) rfl size (by omega) (by omega)
@@ -41,7 +41,7 @@ theorem fill {u : Devm} {slot mask : B256} (fork : CoveredFork s.benvStat.fork)
   rowMove sz7 -> sz8 atIndex (f+160) withSize (f+192+δ) padding δ
   fpay 11
   fwalk 1
-  fby rx_jump (fs:=prog) (j:=102) (g:=t_12aa_c102) rfl
+  fby rx_jump (fs:=prog) (j:=103) (g:=t_1387_c103) rfl
   refine keyBody fork sz8 (by mem_disch) ?_ low upper al small mgr
     ((row_state ..).trans ((row_state ..).trans same)) valid fields stack (by omega) (by omega)
   unfold mword

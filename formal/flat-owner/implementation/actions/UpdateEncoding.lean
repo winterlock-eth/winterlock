@@ -16,10 +16,10 @@ theorem encodeCandidate (room : Room M f (j+192+n))
     (fields : Edit.Fits s 68) (stack : S.length ≤ 24) (gas : 5100 ≤ G) :
     ∃ (m : Mem) (g : Nat), G ≤ g+5100 ∧ m.size=f+j+192+pad ∧ Room m f (j+192+n) ∧
       kec (m.read (f+j) 192).1 = Hk (Edit.editKeyBytes s) ∧ SFunc.RunExact prog s
-        (St b (Nat.toB256 (f+j) :: Nat.toB256 68 :: tag :: S) M G) t_331c_c98
+        (St b (Nat.toB256 (f+j) :: Nat.toB256 68 :: tag :: S) M G) t_3489_c99
         (.returned (St b (Nat.toB256 (f+j+192) :: S) m g)) := by
   obtain ⟨_,⟨m,g,cost,sz,wf,fp,rfl⟩,run⟩ :=
-    encodeAt (G:=G-30) (b:=b) (tag:=Nat.toB256 2091)
+    encodeAt (G:=G-30) (b:=b) (tag:=Nat.toB256 2133)
       (S:=Nat.toB256 (f+j+192) :: Nat.toB256 (f+j) :: Nat.toB256 68 :: tag :: S)
       room.wf room.free room.low (by omega) hi near upper al af small fields (by wroom) (by omega)
   obtain ⟨_,_,eq,_,_,_,bytes⟩ :=

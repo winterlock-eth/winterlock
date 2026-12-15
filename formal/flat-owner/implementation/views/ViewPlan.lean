@@ -94,7 +94,7 @@ theorem planHash (image : s.code = code) (fresh : Exec.FreshEntry s b)
 
 private theorem eraWord {v : B256} {S : List B256} {G : Nat}
     (room : S.length ≤ 4) (gas : 80 ≤ G) :
-    Halts prog s (St b (v :: S) startMem G) t_01bb_c85 := by
+    Halts prog s (St b (v :: S) startMem G) t_01c6_c86 := by
   have sz : startMem.size = 96 := by unfold startMem; rw [Mem.size_write_word_at]; rfl
   have fp : Bytes.toB256 (startMem.read 64 32).1 = Nat.toB256 128 := by
     unfold startMem
@@ -114,8 +114,8 @@ theorem era (image : s.code = code) (fresh : Exec.FreshEntry s b)
     ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧ post.output = toU8 (be 32 (sto b s.currentTarget 0 % 2^64)) ∧
       post.getStor = b.getStor ∧ ∀ out, Exec 0 s b out → out = .ok post := by
   unfold eraSelector at sel
-  suffices tail : Halts prog s (St b [Nat.toB256 0x143e55e0] startMem (b.gasLeft - (113+74))) t_01a8_c181 by
-    obtain ⟨post,⟨run⟩,unique⟩ := succeeds (k := 181) (c := 113) (f := t_01a8_c181)
+  suffices tail : Halts prog s (St b [Nat.toB256 0x143e55e0] startMem (b.gasLeft - (113+74))) t_01b3_c182 by
+    obtain ⟨post,⟨run⟩,unique⟩ := succeeds (k := 182) (c := 113) (f := t_01b3_c182)
       image fresh fork value lo hi sel (by decide +kernel) rfl (by omega) tail
     have eq := stored image fresh fork (.inl sel) run
     rw [ite_eq_left sel] at eq
@@ -126,7 +126,7 @@ theorem era (image : s.code = code) (fresh : Exec.FreshEntry s b)
   refine Halts.sload fork (by omega) (by wroom) fun _ _ _ => ?_
   hpay 110
   hwalk 5
-  hby rx_jump (fs := prog) (j := 85) (g := t_01bb_c85) rfl
+  hby rx_jump (fs := prog) (j := 86) (g := t_01c6_c86) rfl
   exact eraWord (by simp) (by omega)
 
 end Blanc.Lift.FlatSafeOwner.Views

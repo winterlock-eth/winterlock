@@ -15,9 +15,9 @@ theorem domainThen {reserve : Nat} {P : Outcome → Prop} (fork : CoveredFork s.
     (tail : ∀ (c : Devm) (m : Mem) (dom : B256) g, c.state = b.state → m.size = f+160+δ →
       Mem.Wf m → mword m 64 = Nat.toB256 (f+160) → reserve ≤ g → G ≤ g+4900 →
       Reaches prog s (St c (dom :: Nat.toB256 0 :: body :: Nat.toB256 z ::
-        Nat.toB256 op :: tag :: S) m g) t_1796_c139 P) :
+        Nat.toB256 op :: tag :: S) m g) t_1873_c139 P) :
     Reaches prog s (St b (body :: Nat.toB256 z :: Nat.toB256 op :: tag :: S)
-      M G) t_172f_c95 P := by
+      M G) t_180c_c96 P := by
   have push := fork.rules_push0
   fpay 9
   fwalk 4
@@ -50,7 +50,7 @@ theorem domainThen {reserve : Nat} {P : Outcome → Prop} (fork : CoveredFork s.
   change _ ≤ g+105 at cost
   fpay 20
   fwalk 3
-  fby rx_jump (fs := prog) (j := 139) (g := t_1796_c139) rfl
+  fby rx_jump (fs := prog) (j := 139) (g := t_1873_c139) rfl
   exact tail _ _ _ _ (row_state ..) (by omega) wm fm (by omega) (by omega)
 
 theorem digestDomain (fork : CoveredFork s.benvStat.fork)
@@ -59,7 +59,7 @@ theorem digestDomain (fork : CoveredFork s.benvStat.fork)
     (valid : op < 7) (mgr : FreshRow s before z) (same : b.state = before.state)
     (stack : S.length ≤ 32) (gas : 37000 ≤ G) (spent : start+37000 ≤ G+budget) :
     Reaches prog s (St b (body :: Nat.toB256 z :: Nat.toB256 op :: tag :: S)
-      M G) t_172f_c95 (DigestOut before S start budget (f+992) δ) := by
+      M G) t_180c_c96 (DigestOut before S start budget (f+992) δ) := by
   refine domainThen (reserve:=32100) fork size wf fp low hi al small stack (by omega) ?_
   intro c m dom g state sz wm fm left paid
   exact digestRow (f:=f+160) (δ:=δ) fork (by omega) wm fm (by omega) (by omega) (by omega) small
@@ -74,14 +74,14 @@ theorem digestBody {n : Nat} (fork : CoveredFork s.benvStat.fork)
     (same : b.state = before.state)
     (stack : S.length ≤ 32) (gas : 38000 ≤ G) (spent : start+38000 ≤ G+budget) :
     Reaches prog s (St b (Nat.toB256 (f+32+n) :: Nat.toB256 z :: Nat.toB256 op :: tag :: S)
-      M G) t_0810_c123 (DigestOut before S start budget (f+32+n+992) δ) := by
+      M G) t_083a_c126 (DigestOut before S start budget (f+32+n+992) δ) := by
   fpay 1
   fwalk 1
-  refine hash_buffer (F:=.next (.push [0x17,0x2f] (by decide)) (.jump 95)) size wf low (by omega) al fp (by wroom) (by omega) ?_
+  refine hash_buffer (F:=.next (.push [0x18,0x0c] (by decide)) (.jump 96)) size wf low (by omega) al fp (by wroom) (by omega) ?_
   intro m word g sz wm fm cost
   fpay 11
   fwalk 1
-  fby rx_jump (fs := prog) (j := 95) (g := t_172f_c95) rfl
+  fby rx_jump (fs := prog) (j := 96) (g := t_180c_c96) rfl
   exact digestDomain (f:=f+32+n) (δ:=δ) fork (by omega) wm fm (by omega) hi (by omega) small valid
     mgr same stack (by omega) (by omega)
 

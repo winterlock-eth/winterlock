@@ -1,13 +1,14 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { type Hex, encodeFunctionData, parseAbi, size, zeroAddress, zeroHash } from 'viem'
+import { type Hex, concatHex, encodeFunctionData, keccak256, parseAbi, size, toHex, zeroAddress, zeroHash } from 'viem'
 import { afterEach, expect, it, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
 import { flatMember } from '../src/lib/flat-address'
+import { EMPTY_HEAD, flatBootstrap } from '../src/lib/flat-bootstrap'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
 import { type StatelessRecord, all, putSetting } from '../src/lib/db'
-import { confirmEnrollment, connectFlat, prepareEnrollment, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
+import { DEVICE, confirmEnrollment, connectFlat, prepareEnrollment, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
 import { sponsorFlat } from '../src/lib/flat-relay'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, multiSendData } from '../src/lib/safe'
@@ -18,6 +19,7 @@ const relay = 'http://127.0.0.1:8547'
 const abi = parseAbi([
   'function createProxyWithNonce(address,bytes,uint256) returns (address)',
   'function retireGroup(uint128,uint64,bytes,uint128)',
+  'function historyRoot(uint128) view returns (bytes32)',
   'function edit(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bytes,bytes,uint128)',
 ])
 type Request = Parameters<typeof sponsorFlat>[1]
@@ -157,6 +159,12 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('binds creation to
     expect(await client.getCode({ address: review.owner })).toBeUndefined()
     expect(await client.getCode({ address: review.safe })).toBeUndefined()
     expect(await all(db, 'stateless')).toEqual([])
+    // Predict the registration without knowing the future grant block.
+    const profile = manifest.profiles.leanSphincsF.id as Hex
+    const bootstrap = flatBootstrap(review.chain, review.owner, profile, (await stored(db)).manager)
+    const predicted = bootstrap.grantStamp(DEVICE, EMPTY_HEAD, {
+      profile, material: review.device, scope: review.safe, start: 0n, height: 0, rights: 24,
+    })
     const interrupted = {
       ...local,
       send: async (...args: Parameters<typeof local.send>) => {
@@ -166,16 +174,23 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('binds creation to
       },
     }
     await expect(confirmEnrollment(env, member, interrupted, review)).rejects.toThrow('response lost')
-    const after = await client.getBlockNumber()
+    const after = await client.getBlockNumber({ cacheTime: 0 })
     await expect(readFlat(env, local)).rejects.toThrow('Confirm')
     expect(await prepareEnrollment(env, member, local)).toEqual(review)
     const active = await confirmEnrollment(env, member, local, review)
     expect(active.safe).toBe(review.safe)
     expect(active.owner).toBe(review.owner)
+    expect(active.registration).toBe(predicted)
+    // On local Anvil the EVM height is the mined block. The independent
+    // history root binds it even though the wallet lost the response.
+    const history = (row: bigint) => client.readContract({ address: review.owner, abi, functionName: 'historyRoot', args: [row] })
+    expect(await history(DEVICE)).toBe(keccak256(concatHex([
+      keccak256(toHex('Winterlock.history.v2')), await history(0n), predicted, toHex(after, { size: 32 }),
+    ])))
     expect(await readFlat(env, local)).toEqual(active)
     await expect(confirmEnrollment(env, member, local, review)).rejects.toThrow('reviewed')
     await expect(prepareEnrollment(env, member, local)).rejects.toThrow('new enrollment')
-    expect(await client.getBlockNumber()).toBe(after)
+    expect(await client.getBlockNumber({ cacheTime: 0 })).toBe(after)
     expect(await all(db, 'stateless')).toHaveLength(2)
   } finally {
     await member.call('forget')

@@ -35,7 +35,7 @@ theorem enroll (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=false)
     (cap : (Edit.sliceLen s 292).toNat ≤ 32768) (ok : Enrollment s b)
     (stack : S.length≤2) (gas : 4000000 ≤ G) :
     Reaches prog s (St u (empty :: Nat.toB256 448 :: (args s ++ tag :: S)) M G)
-      t_0ee1_c61 (CommitDone S G 4000000) := by
+      t_0f9b_c65 (CommitDone S G 4000000) := by
   have sp : Room M f (192+100000) := ⟨room.wf,room.free,room.low,by omega⟩
   have kind : EnrollmentKind s u 68 := by
     have eq : sto u s.currentTarget = sto b s.currentTarget := pr.words_eq s
@@ -60,7 +60,7 @@ theorem enroll (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=false)
       ((keep' 448 (by decide) (by omega)).trans ptr)
       ((keep' 480 (by decide) (by omega)).trans prior)
       ((keep' 576 (by decide) (by omega)).trans id)
-      lower limit ht fields pl stack (by omega)
+      lower limit fresh.width ht fields pl stack (by omega)
     exact ⟨_,⟨v,N,k,by omega,rfl⟩,run⟩
   rw [ite_eq_right reusable] at pl ⊢
   obtain ⟨v,N,k,spent,run⟩ := place (G:=g) (empty:=empty) (tag:=tag) (S:=S)
@@ -68,7 +68,7 @@ theorem enroll (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=false)
     ((kept 448 (by decide) (by omega)).trans ptr)
     ((kept 480 (by decide) (by omega)).trans prior)
     ((kept 576 (by decide) (by omega)).trans id)
-    lower limit ht fields pl stack (by omega)
+    lower limit fresh.width ht fields pl stack (by omega)
   exact ⟨_,⟨v,N,k,by omega,rfl⟩,run⟩
 
 end Blanc.Lift.FlatSafeOwner.Live.Update

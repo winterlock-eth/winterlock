@@ -28,17 +28,17 @@ theorem Loaded.transport (h : Loaded s b M i) (same : d.getStor = b.getStor) :
 
 theorem issuer (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128)
     (space : Space M 200000)
-    (run : SFunc.Run prog s (St b (args s ++ tag :: S) M G) t_0a83_c66 (.returned d)) :
+    (run : SFunc.Run prog s (St b (args s ++ tag :: S) M G) t_0aad_c71 (.returned d)) :
     Power s b ∧ ∃ u i m gas, u.getStor = b.getStor ∧ u.logs = b.logs ∧ Loaded s u m i ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 i :: (args s ++ tag :: S)) m gas)
-        t_0aa9_c66 (.done (.returned d)) := by
+        t_0ad3_c71 (.done (.returned d)) := by
   obtain ⟨_,room⟩ := space
   have p := run.cut
   unfold args at p
   ow at p
-  obtain ⟨_,u,row,p⟩ := call (k := 74) (by decide) rfl p
+  obtain ⟨_,u,row,p⟩ := call (k := 75) (by decide) rfl p
   obtain ⟨st,i,stack,frame,_,_⟩ := rowLookup (n := 199040) fork room hs row
-  have logs := silentCall (k := 74) (by decide) rfl row
+  have logs := silentCall (k := 75) (by decide) rfl row
   have lo := frame.lo
   obtain ⟨wf,fp,low,hi⟩ := frame.room
   rw [St.self stack rfl] at p
@@ -56,7 +56,7 @@ theorem issuer (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128)
     (show Keeps u.memory u.memory (i+320) from fun _ _ _ => rfl)
   rcases ric_branch p with ⟨_,_,p⟩ | ⟨eq,_,p⟩
   · ow at p
-    obtain ⟨v,Y,_,same,len,⟨_,check⟩,p⟩ := skip (k := 89) fork (by decide) (by decide) rfl rfl
+    obtain ⟨v,Y,_,same,len,⟨_,check⟩,p⟩ := skip (k := 90) fork (by decide) (by decide) rfl rfl
       (by exact .cons trivial (.cons rfl .nil)) p
     change Y.length = 0 at len
     obtain rfl := List.length_eq_zero_iff.mp len
@@ -64,7 +64,7 @@ theorem issuer (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128)
     obtain ⟨mgr,g,left,advance,keep⟩ := go ⟨by mem_disch,fp,low,hi⟩
     have kept : Keeps u.memory v.memory (i+320) := keep
     refine ⟨.inr (mgr.transport st.symm),v,i,_,_,same.trans st,
-      (silentCall (k := 89) (by decide) rfl check).trans logs,Loaded.transport ?_ (same.trans st),p⟩
+      (silentCall (k := 90) (by decide) rfl check).trans logs,Loaded.transport ?_ (same.trans st),p⟩
     exact ⟨g,⟨left.wf,left.free,left.low,by have := left.high; omega⟩,
       source.move kept advance,key.transport kept (by omega)⟩
   have recovery : (lookup s b 4).rights = 32 := by

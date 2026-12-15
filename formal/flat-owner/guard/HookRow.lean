@@ -24,7 +24,7 @@ theorem decode {last : B256}
     (room : Room M (f+288) (128+(192+n))) (lo : 128 ≤ f)
     (id : mword M f = Nat.toB256 profile.val)
     (digest : mword M (f+192) = Nat.toB256 stamp.val)
-    (run : SFunc.Run prog s (St b (Nat.toB256 f :: last :: tag :: S) M G) t_111d_c39 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 f :: last :: tag :: S) M G) t_13cb_c44 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 (f+288) :: S) m gas ∧ Record m (f+288) n profile stamp := by
   have high := room.high
   have wf := room.wf
@@ -35,7 +35,7 @@ theorem decode {last : B256}
   ow at p
   obr p with enough
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=54) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=60) (by decide) rfl p
   obtain ⟨_,rfl⟩ := row room a
   ow at p
   obtain ⟨_,step,p⟩ := ric_next p
@@ -43,24 +43,24 @@ theorem decode {last : B256}
   ow at p
   obr p with size
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=55) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=61) (by decide) rfl p
   have left : Room (allocate M (f+288+128)) (f+288+128) (192+n) := by
     unfold allocate
     exact ⟨by mem_disch,by mem_simp,by omega,by omega⟩
   obtain ⟨_,rfl⟩ := key left a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=56) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=62) (by decide) rfl p
   obtain ⟨_,rfl⟩ := addressOK a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=57) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=63) (by decide) rfl p
   obtain ⟨_,_,rfl⟩ := read64 a
   iterate 2
     ow at p
-    obtain ⟨_,_,a,p⟩ := enter (k:=58) (by decide) rfl p
+    obtain ⟨_,_,a,p⟩ := enter (k:=64) (by decide) rfl p
     obtain ⟨_,rfl⟩ := byteOK a
   iterate 2
     ow at p
-    obtain ⟨_,_,a,p⟩ := enter (k:=57) (by decide) rfl p
+    obtain ⟨_,_,a,p⟩ := enter (k:=63) (by decide) rfl p
     obtain ⟨_,_,rfl⟩ := read64 a
   ow at p
   obtain ⟨_,eq⟩ := ric_ret p

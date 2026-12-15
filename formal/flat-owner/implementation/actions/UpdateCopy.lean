@@ -16,10 +16,10 @@ theorem copy (fork : CoveredFork s.benvStat.fork) (room : Room M f (192+u))
     (fits : Fits s off) (stack : S.length ≤ 24) (gas : 6000 ≤ G) :
     ∃ m g, G ≤ g+6000 ∧ m.size=f+192+pad ∧ Room m (f+192) u ∧ Keeps M m f ∧
       KeyAt s m f off ∧ SFunc.RunExact prog s
-        (St b (Nat.toB256 off :: Nat.toB256 s.data.length :: tag :: S) M G) t_332a_c96
+        (St b (Nat.toB256 off :: Nat.toB256 s.data.length :: tag :: S) M G) t_3497_c97
         (.returned (St b (Nat.toB256 f :: S) m g)) := by
   suffices Reaches prog s (St b (Nat.toB256 off :: Nat.toB256 s.data.length :: tag :: S) M G)
-      t_332a_c96 (fun o => ∃ (d : Devm), o = .returned d ∧
+      t_3497_c97 (fun o => ∃ (d : Devm), o = .returned d ∧
         G ≤ d.gasLeft+6000 ∧ d.memory.size = f+192+pad) by
     obtain ⟨_,⟨d,rfl,cost,size⟩,run⟩ := this
     obtain ⟨m,g,rfl,_,h⟩ := Edit.copy (n := u) room.free (_root_.Blanc.Lift.Init.Member.erase_exact run)

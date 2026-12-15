@@ -16,7 +16,7 @@ def CheckAfter (s : Sevm) (b : Devm) (M : Mem) (f n a slot : Nat) : Prop :=
     N.size = M.size → Room N f (1152+n) → T.length ≤ 20 → 75000 ≤ g →
     ∃ (u : Devm) (m : Mem) (h : Nat), g ≤ h+75000 ∧ f+832 ≤ m.size ∧ m.size%32=0 ∧
       Mem.Wf m ∧ mword m 64 = Nat.toB256 (f+832) ∧ SFunc.RunExact prog s
-        (St c (Nat.toB256 a :: tag :: T) N g) t_12c6_c89 (.returned (St u T m h))
+        (St c (Nat.toB256 a :: tag :: T) N g) t_13a3_c90 (.returned (St u T m h))
 
 def CommitDone (S : List B256) (gas budget : Nat) (o : Outcome) : Prop :=
   ∃ (u : Devm) (m : Mem) (g : Nat), gas ≤ g+budget ∧ o = .returned (St u S m g)
@@ -38,7 +38,7 @@ theorem commitEvent {k a l ptr group z t : B256}
     (low : 128 ≤ p) (inside : p ≤ M.size) (high : p+32 ≤ 65536)
     (al : M.size % 32 = 0) (stack : S.length ≤ 10) (gas : 5000 ≤ G) :
     Reaches prog s (St b (k :: a :: l :: ptr :: group :: z :: t :: S) M G)
-      t_11bd_c57 (CommitDone S G 5000) := by
+      t_129a_c59 (CommitDone S G 5000) := by
   have hp : (Nat.toB256 p).toNat = p := by
     rw [toNat_toB256',Nat.mod_eq_of_lt (by omega)]
   fpay 10

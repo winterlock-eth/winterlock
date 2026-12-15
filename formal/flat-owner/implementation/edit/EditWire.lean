@@ -66,12 +66,12 @@ theorem edit_delete_blank_logs (image : s.code = code) (fresh : Exec.FreshEntry 
 /-- A nonzero installation uses the exact six words of the model key.
 The blank-key hash assumption applies only to deletion. -/
 theorem install_key_bytes (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (apart : Apart s)
     (nz : keyWord s 68 0 ≠ 0) (run : Exec 0 s b (.ok d)) :
     keyBytes (replacement s d) = editKeyBytes s := by
   rw [replacement,ite_eq_right nz]
   obtain ⟨_,_,v,_,_,post⟩ := edit_path image fresh fork sel nz run
-  have h := post.stored
+  have h := (post.stored apart)
   have sc : scopeWord (installed s d).rights.scope = keyWord s 68 64 := by
     simp only [installed,credential,h.account]
     split <;> simp_all only [scopeWord]
@@ -91,13 +91,13 @@ theorem install_key_bytes (image : s.code = code) (fresh : Exec.FreshEntry s b)
   simp only [keyBytes,editKeyBytes,id,material,height,startEq,rights,sc]
 
 theorem key_bytes (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (apart : Apart s)
     (run : Exec 0 s b (.ok d)) (unique : BlankUnique s) :
     keyBytes (replacement s d) = editKeyBytes s := by
   by_cases zero : keyWord s 68 0 = 0
   · rw [replacement,ite_eq_left zero]
     exact (unique (edit_delete image fresh fork sel zero run).1.hash).symm
-  exact install_key_bytes image fresh fork sel zero run
+  exact install_key_bytes image fresh fork sel apart zero run
 
 end Blanc.Lift.FlatSafeOwner.Edit
 

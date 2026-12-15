@@ -57,9 +57,9 @@ theorem edit_rep (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
     (run : Exec 0 s b (.ok d)) (ctx : Context s b d c m e reads) (old : Prior s b c m k g) :
     Rep (nextCodec s c m k g (replacement s d)) reads (words s d) (updated s d m g) := by
-  have bytes := key_bytes image fresh fork sel run ctx.unique
+  have bytes := key_bytes image fresh fork sel ctx.sep.apart run ctx.unique
   have head := old.head_eq ctx.head bytes
-  have bind := stamp_bind image fresh fork sel run old ctx.head bytes
+  have bind := stamp_bind image fresh fork sel ctx.sep.apart run old ctx.head bytes
   have install := edit_target image fresh fork sel ctx.sep run ctx.hash ctx.chain ctx.era bind
   have effect := edit_head image fresh fork sel ctx.sep run
   intro r v read
@@ -82,16 +82,16 @@ theorem edit_bridge (image : s.code = code) (fresh : Exec.FreshEntry s b)
   have old := prior ctx.hash ctx.head issuer targetRep found
   obtain ⟨_,history⟩ := ctx.history
   have valid := Agile.registered history (actor s).group (actor s).id k g found
-  obtain ⟨reusable,candidate⟩ := candidate_eq image fresh fork sel run ctx.hash ctx.chain issuer
+  obtain ⟨reusable,candidate⟩ := candidate_eq image fresh fork sel ctx.sep.apart run ctx.hash ctx.chain issuer
     targetRep (fun nz => ctx.pre _ _ (ctx.proposed nz)) found valid ctx.stamps ctx.unique old (ctx.checks k g found)
   have rep := edit_rep image fresh fork sel run ctx old
   have mgr := edit_survivor_model (c := nextCodec s c m k g (replacement s d)) (e := e)
-    image fresh fork sel run ctx.hash rep
+    image fresh fork sel ctx.sep.apart run ctx.hash rep
     (fun _ _ h => ctx.covers h) ctx.hint ctx.history (by
       intro i
       have env := ctx.environment i
       exact ⟨env.registered,env.digest,env.observe⟩)
-  refine ⟨k,g,found,reusable,key_bytes image fresh fork sel run ctx.unique,?_,rep,mgr⟩
+  refine ⟨k,g,found,reusable,key_bytes image fresh fork sel ctx.sep.apart run ctx.unique,?_,rep,mgr⟩
   rw [Agile.step,candidate]
   simp [Option.filter,mgr]
 

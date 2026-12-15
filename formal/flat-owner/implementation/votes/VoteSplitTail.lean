@@ -18,7 +18,7 @@ private theorem proofSlice (fork : CoveredFork s.benvStat.fork) (hs : Sign.size 
     SFunc.RunExact prog s (St b (Nat.toB256 (Sign.proofLen s) :: Nat.toB256 (Sign.start s) ::
       u :: v :: w :: x :: Nat.toB256 (kind s) :: Nat.toB256 (Sign.row s) ::
       Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) :: tag :: S) M (G+467))
-      t_23f0_c42 (.returned (St b (result s S) M G)) := by
+      t_24f5_c43 (.returned (St b (result s S) M G)) := by
   owalk 8
   refine rx_callRet rfl (plus (x := Sign.start s) (y := Sign.proofLen s)
     (by wroom) (by omega)) ?_
@@ -42,7 +42,7 @@ theorem splitTail (fork : CoveredFork s.benvStat.fork)
     SFunc.RunExact prog s (St b (Nat.toB256 (Sign.start s) :: Nat.toB256 0 ::
       u :: v :: w :: x :: Nat.toB256 (kind s) :: Nat.toB256 (Sign.row s) ::
       Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) :: tag :: S) M (G+783))
-      t_23b7_c42 (.returned (St b (result s S) M G)) := by
+      t_24bc_c43 (.returned (St b (result s S) M G)) := by
   have push := fork.rules_push0
   have lo := (start_bounds s).1
   have mask : (Bytes.toB256 [255,255] &&& Nat.toB256 (Sign.start s)) = Nat.toB256 (Sign.start s) := by

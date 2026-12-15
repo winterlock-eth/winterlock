@@ -10,10 +10,10 @@ theorem nonceRead {a b1 c e : B256} {out : Bytes}
     (room : Room M 738 1000000) (bound : out.length < 2^256) (data : b.returnData = out)
     (p : SFunc.RunCut prog s [] (St b
       (a :: b1 :: c :: e :: Nat.toB256 (nonce s + 1) :: Nat.toB256 (nonce s) :: S)
-      (M.write 738 (out.take 32)) G) t_1658_c129 (.done (.returned d))) :
+      (M.write 738 (out.take 32)) G) t_1735_c130 (.done (.returned d))) :
     32 ≤ out.length ∧ Bytes.toB256 (out.take 32) = Nat.toB256 (nonce s+1) ∧
     ∃ m gas, Space m 100000 ∧
-      SFunc.RunCut prog s [] (St b (Nat.toB256 (nonce s) :: S) m gas) t_16b3_c24 (.done (.returned d)) := by
+      SFunc.RunCut prog s [] (St b (Nat.toB256 (nonce s) :: S) m gas) t_1790_c25 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   ow at p
   onorm at p

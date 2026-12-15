@@ -22,6 +22,7 @@ def rows : Field := ⟨3, 0, 32⟩
 def profiles : Field := ⟨4, 0, 32⟩
 def admitted : Field := ⟨5, 0, 32⟩
 def retired : Field := ⟨6, 0, 32⟩
+def historyRoot : Field := ⟨7, 0, 32⟩
 
 def headDigest : Field := ⟨0, 0, 32⟩
 def headEpoch : Field := ⟨1, 0, 8⟩
@@ -49,7 +50,7 @@ def oneTime : Field := ⟨5, 0, 1⟩
 /-- Export the very constants used below for comparison with solc. -/
 def layout : List (String × Field) := [
   ("era", era), ("planHash", planHash), ("groups", groups), ("rows", rows),
-  ("profiles", profiles), ("admitted", admitted), ("retired", retired),
+  ("profiles", profiles), ("admitted", admitted), ("retired", retired), ("historyRoot", historyRoot),
   ("Head.digest", headDigest), ("Head.epoch", headEpoch), ("Head.writes", headWrites),
   ("Row.key", rowKey), ("Row.stamp", rowStamp), ("Row.era", rowEra), ("Row.epoch", rowEpoch),
   ("Key.profile", profile), ("Key.material", material), ("Key.scope", scope),

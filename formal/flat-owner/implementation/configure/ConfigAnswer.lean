@@ -21,16 +21,16 @@ def Approved (s : Sevm) (b : Devm) (k : SigningKey) (digest field : Nat) : Prop 
 theorem approved_frame {free : Nat} (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial.getStor)
     (key : KeyFrame M ptr k) (space : Room M free (192+(abiSpace+n)))
     (p : SFunc.RunCut prog s [] (St b (dest :: sliceLen s field :: slicePtr s field ::
-      Nat.toB256 0 :: Nat.toB256 digest :: Nat.toB256 ptr :: tag :: S) M G) (.callNext 91 f) r) :
+      Nat.toB256 0 :: Nat.toB256 digest :: Nat.toB256 ptr :: tag :: S) M G) (.callNext 92 f) r) :
     Approved s initial k digest field ∧ ∃ u gas g, u.getStor = initial.getStor ∧ u.logs = b.logs ∧ Room u.memory g n ∧
       free ≤ g ∧ Keeps M u.memory free ∧
       SFunc.RunCut prog s [] (St u S u.memory gas) f r := by
-  obtain ⟨u,Y,gas,same,len,⟨_,h⟩,p⟩ := skip (k := 91) fork (by decide) (by decide) rfl rfl
+  obtain ⟨u,Y,gas,same,len,⟨_,h⟩,p⟩ := skip (k := 92) fork (by decide) (by decide) rfl rfl
     (by exact .cons trivial (.cons trivial (.cons trivial (.cons trivial (.cons trivial (.cons rfl .nil)))))) p
   change Y.length = 0 at len
   obtain rfl := List.length_eq_zero_iff.mp len
   obtain ⟨verified,g,left,advance,keep⟩ := verifier_frame space fork h
-  refine ⟨?_,u,gas,g,same.trans init,silentCall (k := 91) (by decide) rfl h,left,advance,keep,p⟩
+  refine ⟨?_,u,gas,g,same.trans init,silentCall (k := 92) (by decide) rfl h,left,advance,keep,p⟩
   have thin := Space.weaken ⟨_,space⟩ (by omega : 192+abiSpace ≤ 192+(abiSpace+n))
   obtain ⟨cap,post,storage,matchesCode,reply⟩ := answer_at (idx := 0) fork (by decide)
     thin key.lo key.hi key.bound key.fits key.id key.material key.height verified
@@ -48,7 +48,7 @@ theorem approved_frame {free : Nat} (fork : CoveredFork s.benvStat.fork) (init :
 theorem approved (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial.getStor)
     (key : KeyFrame M ptr k) (space : Space M (192+(abiSpace+n)))
     (p : SFunc.RunCut prog s [] (St b (dest :: sliceLen s field :: slicePtr s field ::
-      Nat.toB256 0 :: Nat.toB256 digest :: Nat.toB256 ptr :: tag :: S) M G) (.callNext 91 f) r) :
+      Nat.toB256 0 :: Nat.toB256 digest :: Nat.toB256 ptr :: tag :: S) M G) (.callNext 92 f) r) :
     Approved s initial k digest field ∧ ∃ u gas, u.getStor = initial.getStor ∧ u.logs = b.logs ∧ Space u.memory n ∧
       SFunc.RunCut prog s [] (St u S u.memory gas) f r := by
   obtain ⟨_,room⟩ := space

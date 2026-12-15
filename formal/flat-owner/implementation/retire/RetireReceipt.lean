@@ -33,7 +33,7 @@ structure Invocation (s : Sevm) (b : Devm) where
   same : row.getStor = b.getStor
   read : RowRead s row (Nat.toB256 (cdw s 4)) ptr keySpace
   hash : ∃ gas t tail, SFunc.Run prog s (St row (Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: t :: tail)
-    (keyPtr row ptr).2 gas) t_0a32_c70 (.returned result) ∧ result.stack = digest :: tail
+    (keyPtr row ptr).2 gas) t_0a5c_c73 (.returned result) ∧ result.stack = digest :: tail
   storage : result.getStor = row.getStor
   bound : (proofLen s).toNat ≤ 32768
   profile : let key := (keyPtr row ptr).1.toB256
@@ -41,7 +41,7 @@ structure Invocation (s : Sevm) (b : Devm) where
             ∃ u v gas t tail, u.getStor = result.getStor ∧ v.getStor = u.getStor ∧
               SFunc.Run prog s (St v (free.1.toB256 :: t :: tail)
                 (profileImage s u free.2 free.1.toB256 (profileSlot result.memory key)) gas)
-                t_14bd_c101 (.returned after) ∧ Good after ∧ after.getStor = v.getStor
+                t_159a_c102 (.returned after) ∧ Good after ∧ after.getStor = v.getStor
   answer : let key := (keyPtr row ptr).1.toB256
            StaticAnswered s after (adapterAt after.memory (profileFree result.memory key).1.toB256).1.toB256.toAdr
              (invocationBytes s result.memory key digest after) (toU8 (be 32 1))

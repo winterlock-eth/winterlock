@@ -12,8 +12,8 @@ def headers (i cursor last nonce len base : Nat) (tag : B256) (S : List B256) :=
     Nat.toB256 len :: Nat.toB256 base :: tag :: S
 
 private theorem next {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_0700_c7 (.done (.returned d))) :
-    flag = 0 ∧ ∃ g, SFunc.RunCut prog s [] (St b S M g) t_0737_c7 (.done (.returned d)) := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_07e8_c7 (.done (.returned d))) :
+    flag = 0 ∧ ∃ g, SFunc.RunCut prog s [] (St b S M g) t_081f_c7 (.done (.returned d)) := by
   ow at p
   obr p with ok
   exact ⟨eqCheck_ne_zero ok,_,p⟩
@@ -21,10 +21,10 @@ private theorem next {flag : B256}
 private theorem mode {owner : B256} (small : len < 2^64) (bound : base < 2^66)
     (width : cursor < 2^256) (fit : i+64 < len)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (i+64) :: Nat.toB256 len :: Nat.toB256 base ::
-      owner :: headers i cursor last nonce len base tag S) M G) t_069d_c37 (.done (.returned d))) :
+      owner :: headers i cursor last nonce len base tag S) M G) t_0785_c42 (.done (.returned d))) :
     cdw s (base+(i+64)) / 2^248 = 0 ∧ cdw s (base+(i+32)) = cursor ∧
     ∃ g, SFunc.RunCut prog s [] (St b (owner :: headers i cursor last nonce len base tag S) M g)
-      t_0737_c7 (.done (.returned d)) := by
+      t_081f_c7 (.done (.returned d)) := by
   unfold headers at p ⊢
   ow at p
   obrto p with good
@@ -39,17 +39,17 @@ private theorem mode {owner : B256} (small : len < 2^64) (bound : base < 2^66)
     have high := cdw_lt s (base+(i+64))
     omega
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=30) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=33) (by decide) rfl p
   obtain ⟨_,rfl,_⟩ := addWord a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=30) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=33) (by decide) rfl p
   obtain ⟨_,rfl,_⟩ := addWord a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=31) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=34) (by decide) rfl p
   onorm at a
   obtain ⟨_,rfl,_,_⟩ := region (left:=32+i) (right:=64+i) (by omega) (by omega) (by omega) a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=35) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=40) (by decide) rfl p
   rw [show 64+i-(32+i) = 32 by omega,Nat.add_comm 32 i] at a
   obtain ⟨_,rfl⟩ := loadWord a
   ow at p
@@ -61,24 +61,24 @@ private theorem mode {owner : B256} (small : len < 2^64) (bound : base < 2^66)
 theorem header (small : len < 2^64) (bound : base < 2^66)
     (width : cursor < 2^256) (idx : i < 2^64)
     (p : SFunc.RunCut prog s [] (St b (headers i cursor last nonce len base tag S) M G)
-      t_0657_c37 (.done (.returned d))) :
+      t_073f_c42 (.done (.returned d))) :
     i+65 ≤ len ∧ cdw s (base+i) < 2^160 ∧
     cdw s (base+(i+64)) / 2^248 = 0 ∧ cdw s (base+(i+32)) = cursor ∧
     ∃ g, SFunc.RunCut prog s [] (St b (Nat.toB256 (cdw s (base+i)) ::
-      headers i cursor last nonce len base tag S) M g) t_0737_c7 (.done (.returned d)) := by
+      headers i cursor last nonce len base tag S) M g) t_081f_c7 (.done (.returned d)) := by
   unfold headers at p ⊢
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=30) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=33) (by decide) rfl p
   obtain ⟨_,rfl,_⟩ := addWord a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=31) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=34) (by decide) rfl p
   onorm at a
   obtain ⟨_,rfl,_,_⟩ := region (left:=i) (right:=32+i) (by omega) (by omega) (by omega) a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=51) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=57) (by decide) rfl p
   obtain ⟨_,rfl,address⟩ := readOwner (base:=base+i) (by omega) a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=30) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=33) (by decide) rfl p
   obtain ⟨_,rfl,_⟩ := addWord a
   ow at p
   obr p with enough

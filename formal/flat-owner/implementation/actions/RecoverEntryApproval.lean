@@ -24,9 +24,9 @@ theorem approval {u : Devm} (fork : CoveredFork s.benvStat.fork) (pr : Preserves
       j ≤ m.size → m.size ≤ j+63 → m.size%32=0 → 768 ≤ j → j ≤ 76000 → (j+24)%32=0 →
       mword m 448 = Nat.toB256 576 → mword m 480 = Nat.toB256 (stored s b (cdw s 4)).stamp →
       mword m 576 = Nat.toB256 (stored s b (cdw s 4)).id →
-      Reaches prog s (St c (Nat.toB256 448 :: (Reset.args s ++ tag :: S)) m g) t_0bfe_c93 P) :
-    Reaches prog s (St u (Nat.toB256 (f+320) :: Nat.toB256 3070 ::
-      Nat.toB256 448 :: (Reset.args s ++ tag :: S)) M G) t_0bea_c93 P := by
+      Reaches prog s (St c (Nat.toB256 448 :: (Reset.args s ++ tag :: S)) m g) t_0c8b_c94 P) :
+    Reaches prog s (St u (Nat.toB256 (f+320) :: Nat.toB256 3211 ::
+      Nat.toB256 448 :: (Reset.args s ++ tag :: S)) M G) t_0c77_c94 P := by
   let input := Nat.toB256 448 :: (Reset.args s ++ tag :: S)
   have short : input.length ≤ 12 := by
     simp only [input,Reset.args,List.length_cons,List.length_append,List.length_nil]
@@ -37,14 +37,14 @@ theorem approval {u : Devm} (fork : CoveredFork s.benvStat.fork) (pr : Preserves
     · unfold stored; rw [eq]; exact fresh.era
     · unfold stored; rw [eq]; exact fresh.epoch
   obtain ⟨v,N,h,cost,state,size,wf,fp,keep,statement⟩ :=
-    digest (M:=M) (G:=G-24) (tag:=Nat.toB256 3062) (role:=1) (δ:=28)
-      (S:=Nat.toB256 (f+320) :: Nat.toB256 3070 :: input) fork room (by omega) (by omega)
+    digest (M:=M) (G:=G-24) (tag:=Nat.toB256 3203) (role:=1) (δ:=28)
+      (S:=Nat.toB256 (f+320) :: Nat.toB256 3211 :: input) fork room (by omega) (by omega)
       (by omega) (by omega) (by omega) (by decide) mgr (by decide) era heir (by wroom) (by omega)
   rw [eq] at statement
   have key := root.key.transport keep (by omega)
   obtain ⟨_,⟨c,m,g,j,qr,paid,r,lower,align,inside,a,limit,extra,rfl⟩,verify⟩ :=
     approve (G:=h-20) (k:=f+320) (f:=f+512+1440) (idx:=0) (depth:=0)
-      (tag:=Nat.toB256 3070) (S:=input) fork state (by omega) (by omega) (by omega)
+      (tag:=Nat.toB256 3211) (S:=input) fork state (by omega) (by omega) (by omega)
       (by omega) (by omega) (by omega) (by omega) wf fp key.id key.material key.height
       (enabled.preserved pr) (ok.preserved enabled pr) cap (by decide) (by decide)
       (by omega) (by omega)

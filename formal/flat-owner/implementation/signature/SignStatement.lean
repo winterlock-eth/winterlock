@@ -23,7 +23,7 @@ private theorem bodyLength (f : Nat) :
 theorem statementAt {z : Nat} (fork : CoveredFork s.benvStat.fork) (hr : z < 2^128)
     (room : Room M free (1536+u))
     (run : SFunc.Run prog s (St b (Nat.toB256 (free+224) :: Nat.toB256 z ::
-      Nat.toB256 6 :: tag :: S) M G) t_0810_c123 (.returned d)) :
+      Nat.toB256 6 :: tag :: S) M G) t_083a_c126 (.returned d)) :
     d.stack = Nat.toB256 (statementWord (domainWord s (sto b s.currentTarget 1)) 6 z
         (lookupData (sto b s.currentTarget) z).stamp (kec (M.read (free+32) 192).1)) :: S ∧
       Space d.memory u ∧ Keeps M d.memory free := by
@@ -58,7 +58,7 @@ envelope row. The approval operation has enum value 6. -/
 theorem statement (fork : CoveredFork s.benvStat.fork) (hr : row s < 2^128)
     (room : Room M free (1536+u))
     (run : SFunc.Run prog s (St b (Nat.toB256 (free+224) :: Nat.toB256 (row s) ::
-      Nat.toB256 6 :: tag :: S) M G) t_0810_c123 (.returned d)) :
+      Nat.toB256 6 :: tag :: S) M G) t_083a_c126 (.returned d)) :
     d.stack = Nat.toB256 (statementWord (domainWord s (sto b s.currentTarget 1)) 6 (row s)
         (lookupData (sto b s.currentTarget) (row s)).stamp (kec (M.read (free+32) 192).1)) :: S ∧
       Space d.memory u ∧ Keeps M d.memory free := by

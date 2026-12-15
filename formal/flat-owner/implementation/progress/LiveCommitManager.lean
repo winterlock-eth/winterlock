@@ -41,7 +41,7 @@ theorem commitManager {c : Devm} {tag next l ptr group z t : B256}
     (eff : Effect s b c k) (code : ∀ i, c.getCode i = b.getCode i)
     (hash : ∀ i, extHash c i = extHash b i) :
     Reaches prog s (St c (next :: Nat.toB256 a :: tag :: Nat.toB256 k :: Nat.toB256 a ::
-      l :: ptr :: group :: z :: t :: S) M G) (.callNext 89 t_11bd_c57) (CommitDone S G 80008) := by
+      l :: ptr :: group :: z :: t :: S) M G) (.callNext 90 t_129a_c59) (CommitDone S G 80008) := by
   obtain ⟨u,m,h,cost,size,align,wf,fp,run⟩ := check c M (G-8) tag (Nat.toB256 k :: Nat.toB256 a ::
       l :: ptr :: group :: z :: t :: S) eff code hash rfl room (by wroom) (by omega)
   have low := room.low
@@ -51,7 +51,7 @@ theorem commitManager {c : Devm} {tag next l ptr group z t : B256}
     align stack (by omega)
   refine ⟨_,⟨d,V,g,by omega,rfl⟩,?_⟩
   have pay : G-8+8 = G := by omega
-  have exactRun := rx_callRet (d := next) (j := 89) rfl run done
+  have exactRun := rx_callRet (d := next) (j := 90) rfl run done
   rwa [pay] at exactRun
 
 end Blanc.Lift.FlatSafeOwner.Live

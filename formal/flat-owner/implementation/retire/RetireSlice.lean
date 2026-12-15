@@ -12,7 +12,7 @@ def proofPtr (s : Sevm) := Nat.toB256 (slicePos s + 32)
 def proofBytes (s : Sevm) := s.data.sliceD (proofPtr s).toNat (proofLen s).toNat 0
 
 theorem readSlice {atPos size : B256}
-    (run : SFunc.Run prog s (St b (atPos :: size :: tag :: S) M G) t_28b1_c116 (.returned d)) :
+    (run : SFunc.Run prog s (St b (atPos :: size :: tag :: S) M G) t_2a1e_c118 (.returned d)) :
     ∃ g, d = St b (Sevm.dataWord s atPos :: (atPos + Nat.toB256 32) :: S) M g := by
   have p := run.cut
   ow at p

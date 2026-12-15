@@ -21,14 +21,14 @@ private theorem accountCheck (fork : CoveredFork s.benvStat.fork)
     (scope : r.scope = 0 ∨ r.scope = Sign.account s)
     (right : r.rights &&& (if Sign.kind s = 2 then 16 else 8) ≠ 0)
     (aligned : M.size%32=0) (size : M.size = i+320+30) (stack : S.length ≤ 20) (gas : 1000 ≤ G)
-    (tail : ∀ g, G ≤ g+1000 → Reaches prog s (St b (rightArgs s i f (tag :: S)) M g) t_26c8_c47 P) :
+    (tail : ∀ g, G ≤ g+1000 → Reaches prog s (St b (rightArgs s i f (tag :: S)) M g) t_27cd_c48 P) :
     Reaches prog s (St b (Nat.toB256 i :: Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 0 ::
       Nat.toB256 (Sign.proofLen s) :: Nat.toB256 (Sign.proofPtr s) :: Nat.toB256 f :: tag :: S)
-      M G) t_25d5_c104 P := by
+      M G) t_26da_c105 P := by
   have high := frame.room.high
   have addr := Sign.account_lt s
   have next : ∀ g, G ≤ g+500 → Reaches prog s
-      (St b (Nat.toB256 0 :: rightArgs s i f (tag :: S)) M g) t_265a_c44 P :=
+      (St b (Nat.toB256 0 :: rightArgs s i f (tag :: S)) M g) t_275f_c45 P :=
     fun g paid => rightsFlag fork outside frame vote hk bound right aligned size stack
       (by omega) (fun u hu => tail u (by omega))
   fpay 500
@@ -50,7 +50,7 @@ private theorem accountCheck (fork : CoveredFork s.benvStat.fork)
   rcases scope with blank | exactScope
   · rw [blank]
     fwalk 5
-    fby rx_branchTo_succ (j := 44) (g := t_265a_c44) (by decide) rfl
+    fby rx_branchTo_succ (j := 45) (g := t_275f_c45) (by decide) rfl
     exact next _ (by omega)
   rw [exactScope]
   fwalk 5
@@ -86,9 +86,9 @@ theorem rights (fork : CoveredFork s.benvStat.fork)
         Sign.VoteAt s m f (Sign.asked s) (Sign.voteNonce s) →
         Reaches prog s (St c (Nat.toB256 (i+128) :: Nat.toB256 i ::
           Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (Sign.proofLen s) ::
-          Nat.toB256 (Sign.proofPtr s) :: Nat.toB256 f :: tag :: S) m g) t_26c8_c47 P) :
+          Nat.toB256 (Sign.proofPtr s) :: Nat.toB256 f :: tag :: S) m g) t_27cd_c48 P) :
     Reaches prog s (St b (Nat.toB256 (Sign.proofLen s) :: Nat.toB256 (Sign.proofPtr s) ::
-      Nat.toB256 f :: tag :: S) M G) t_25c6_c104 P := by
+      Nat.toB256 f :: tag :: S) M G) t_26cb_c105 P := by
   have push := fork.rules_push0
   have wide := room.high
   have eq : Sign.voter s b = stored s b (Sign.row s) := by
@@ -101,7 +101,7 @@ theorem rights (fork : CoveredFork s.benvStat.fork)
   have small : (Sign.voter s b).scope < 2^160 := by
     rw [eq]; exact Nat.mod_lt _ (by decide)
   obtain ⟨c,m,g,paid,state,sz,frame,keep,call⟩ :=
-    row_lookup (tag := Nat.toB256 9685) (S := Nat.toB256 0 :: Nat.toB256 0 ::
+    row_lookup (tag := Nat.toB256 9946) (S := Nat.toB256 0 :: Nat.toB256 0 ::
       Nat.toB256 0 :: Nat.toB256 (Sign.proofLen s) :: Nat.toB256 (Sign.proofPtr s) ::
       Nat.toB256 f :: tag :: S) (G := G-32) (pad := 30) (f := f+192) (n := 98000) (M := M)
       fork ⟨room.wf,room.free,room.low,by omega⟩ width era epoch (by omega) (by omega)

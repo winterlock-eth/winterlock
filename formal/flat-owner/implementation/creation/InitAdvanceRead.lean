@@ -11,13 +11,13 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G f n : Nat} {tag : B256} {S : List 
 theorem advance_read {dest : Nat} {fields : Nat → Nat} {ptr : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M f (576+n))
     (ht : dest < 2^128) (lower : 128 ≤ ptr) (outside : ptr+192 ≤ f)
     (key : MemoryKey M ptr fields) (fits : Widths fields)
-    (run : SFunc.Run cert.prog s (St b (Nat.toB256 ptr :: Nat.toB256 (dest) :: tag :: S) M G) t_07fc_c18 (.returned d)) :
+    (run : SFunc.Run cert.prog s (St b (Nat.toB256 ptr :: Nat.toB256 (dest) :: tag :: S) M G) t_0829_c18 (.returned d)) :
     let w := sto b s.currentTarget
     ∃ c m gas, sto c s.currentTarget = w ∧ Room m (f+96) (384+(96+n)) ∧ Keeps M m f ∧
       kec (m.read (f+96+32) 352).1 = installHash dest fields w ∧
       SFunc.RunCut cert.prog s [] (St c (Nat.toB256 (384+(f+96)) :: Nat.toB256 (installHead dest w) ::
         Nat.toB256 f :: Nat.toB256 ptr :: Nat.toB256 (dest) :: tag :: S) m gas)
-          t_088f_c18 (.done (.returned d)) := by
+          t_08bc_c18 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have p := run.cut
   have hS := fork.shanghaiOnwards

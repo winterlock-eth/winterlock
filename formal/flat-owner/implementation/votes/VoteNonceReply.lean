@@ -25,7 +25,7 @@ theorem rxCaller {fs : List SFunc} {f : SFunc} {o : Outcome} (hroom : S.length <
 
 private theorem nonceDecode (fork : CoveredFork s.benvStat.fork) (size : M.size = 800) (stack : S.length ≤ 30) :
     SFunc.RunExact prog s (St b (Nat.toB256 738 :: Nat.toB256 770 :: tag :: S) M (G+56))
-      t_3551_c147 (.returned (St b (mword M 738 :: S) M G)) := by
+      t_36be_c147 (.returned (St b (mword M 738 :: S) M G)) := by
   have push := fork.rules_push0
   owalk 6
   refine rx_slt rfl (by wroom) ?_
@@ -42,9 +42,9 @@ theorem nonceReply {a b₁ c : B256} (fork : CoveredFork s.benvStat.fork)
     (word : mword M 738 = Nat.toB256 (Sign.nonce s + 1))
     (stack : S.length ≤ 24) (gas : 176 ≤ G)
     (tail : ∀ m g, Room m 770 100000 → m.size = 800 → G ≤ g+176 →
-      Reaches prog s (St b (Nat.toB256 (Sign.nonce s) :: S) m g) t_16b3_c24 P) :
+      Reaches prog s (St b (Nat.toB256 (Sign.nonce s) :: S) m g) t_1790_c25 P) :
     Reaches prog s (St b (1 :: a :: b₁ :: c :: Nat.toB256 (Sign.nonce s+1) ::
-      Nat.toB256 (Sign.nonce s) :: S) M G) (tailAt 26 t_160f_c129) P := by
+      Nat.toB256 (Sign.nonce s) :: S) M G) (tailAt 26 t_16ec_c130) P := by
   let m := M.write 64 (Nat.toB256 770).toBytes
   have wf := room.wf
   have size' : m.size = 800 := by unfold m; rw [Mem.size_write_word_at,size]; decide
@@ -71,7 +71,7 @@ theorem nonceReply {a b₁ c : B256} (fork : CoveredFork s.benvStat.fork)
   refine rx_callRet rfl (nonceDecode fork size' (by wroom)) ?_
   rw [value]
   owalk 3
-  refine rx_branchTo_succ (g := t_16b3_c24) ?_ rfl r
+  refine rx_branchTo_succ (g := t_1790_c25) ?_ rfl r
   simp only [B256.eqCheck,ite_true]
   decide
 

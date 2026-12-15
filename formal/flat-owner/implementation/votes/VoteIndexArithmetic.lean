@@ -9,9 +9,9 @@ variable {s : Sevm} {b : Devm} {M : Mem} {G x y : Nat} {tag : B256} {S : List B2
 
 theorem decrement (lo : x ≠ 0) (hi : x ≤ 64) (stack : S.length ≤ 36) :
     SFunc.RunExact prog s (St b (Nat.toB256 x :: Nat.toB256 1 :: tag :: S) M (G+69))
-      t_380a_c112 (.returned (St b (Nat.toB256 (x-1) :: S) M G)) := by
+      t_3977_c113 (.returned (St b (Nat.toB256 (x-1) :: S) M G)) := by
   owalk 14
-  refine rx_branchTo_succ (g := t_082b_c6) ?_ rfl ?_
+  refine rx_branchTo_succ (g := t_0855_c7) ?_ rfl ?_
   · onorm
     simp only [mask8]
     omega
@@ -28,16 +28,16 @@ theorem decrement (lo : x ≠ 0) (hi : x ≤ 64) (stack : S.length ≤ 36) :
 
 theorem subWord (lo : y ≤ x) (hi : x < 2^256) (stack : S.length ≤ 36) :
     SFunc.RunExact prog s (St b (Nat.toB256 x :: Nat.toB256 y :: tag :: S) M (G+54))
-      t_37de_c108 (.returned (St b (Nat.toB256 (x-y) :: S) M G)) := by
+      t_394b_c109 (.returned (St b (Nat.toB256 (x-y) :: S) M G)) := by
   owalk 9
-  refine rx_branchTo_succ (g := t_082b_c6) (by onorm; omega) rfl ?_
+  refine rx_branchTo_succ (g := t_0855_c7) (by onorm; omega) rfl ?_
   owalk 5
   rw [Nat.toB256_sub_toB256 lo hi]
   exact rx_ret
 
 theorem twice (hi : 2*x < 2^256) (stack : S.length ≤ 36) :
     SFunc.RunExact prog s (St b (Nat.toB256 2 :: Nat.toB256 x :: tag :: S) M (G+70))
-      t_3823_c113 (.returned (St b (Nat.toB256 (2*x) :: S) M G)) := by
+      t_3990_c114 (.returned (St b (Nat.toB256 (2*x) :: S) M G)) := by
   owalk 3
   refine rx_mul (v := Nat.toB256 (2*x)) (by rw [mul_eq,Nat.mul_comm]) (by wroom) ?_
   owalk 4
@@ -46,7 +46,7 @@ theorem twice (hi : 2*x < 2^256) (stack : S.length ≤ 36) :
     congr 1
     omega
   owalk 4
-  refine rx_branchTo_succ (g := t_082b_c6) ?_ rfl ?_
+  refine rx_branchTo_succ (g := t_0855_c7) ?_ rfl ?_
   · simp only [B256.eqCheck,ite_true]
     decide
   owalk 5
@@ -54,9 +54,9 @@ theorem twice (hi : 2*x < 2^256) (stack : S.length ≤ 36) :
 
 theorem addWord (hi : x+y < 2^256) (stack : S.length ≤ 36) :
     SFunc.RunExact prog s (St b (Nat.toB256 x :: Nat.toB256 y :: tag :: S) M (G+54))
-      t_353e_c111 (.returned (St b (Nat.toB256 (x+y) :: S) M G)) := by
+      t_36ab_c112 (.returned (St b (Nat.toB256 (x+y) :: S) M G)) := by
   owalk 9
-  refine rx_branchTo_succ (g := t_082b_c6) (by onorm; omega) rfl ?_
+  refine rx_branchTo_succ (g := t_0855_c7) (by onorm; omega) rfl ?_
   owalk 5
   rw [add_eq,Nat.add_comm y x]
   exact rx_ret

@@ -16,12 +16,12 @@ theorem encodeWords {z acct bit which : Nat}
     (msg : mword M (f+96) = Nat.toB256 bit) (num : mword M (f+128) = n)
     (choice : mword M (f+160) = Nat.toB256 which)
     (hr : z < 2^128) (ha : acct < 2^160) (flag : bit ≤ 1) (choiceSmall : which < 256)
-    (run : SFunc.Run prog s (St b (Nat.toB256 f :: tag :: S) M G) t_078a_c82 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 f :: tag :: S) M G) t_07b4_c83 (.returned d)) :
     ∃ m gas child, Room m free (1536+u) ∧ Keeps M m free ∧
       kec (m.read (free+32) 192).1 = Hk (be 32 z ++ be 32 acct ++ be 32 asked ++
         be 32 bit ++ be 32 n.toNat ++ be 32 which) ∧
       SFunc.Run prog s (St b (Nat.toB256 (free+224) :: Nat.toB256 z :: Nat.toB256 6 ::
-        Nat.toB256 2091 :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S) m gas) t_0810_c123 (.returned child) ∧
+        Nat.toB256 2133 :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S) m gas) t_083a_c126 (.returned child) ∧
       d.memory = child.memory ∧
       (∀ a, child.stack = a :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S → d.stack = a :: S) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -34,7 +34,7 @@ theorem encodeWords {z acct bit which : Nat}
   simp (disch := mem_disch) only [read_extend,read_write_disj,r,a,dig,msg,num,choice,
     Nat.add_comm 32 free,Nat.add_assoc,Nat.reduceAdd] at p
   onorm at p
-  obtain ⟨child,Y,_,same,len,⟨gas,guard⟩,stack,p⟩ := capture (k := 123) fork (by decide) rfl rfl
+  obtain ⟨child,Y,_,same,len,⟨gas,guard⟩,stack,p⟩ := capture (k := 126) fork (by decide) rfl rfl
     (by exact .cons trivial (.cons trivial (.cons trivial (.cons rfl .nil)))) p
   change Y.length = 1 at len
   obtain ⟨ans,rfl⟩ := List.length_eq_one_iff.mp len
@@ -60,11 +60,11 @@ theorem encodeWords {z acct bit which : Nat}
 
 theorem encode (fork : CoveredFork s.benvStat.fork) (room : Room M free (1536+u)) (outside : f+192 ≤ free)
     (vote : VoteAt s M f asked n) (hr : row s < 2^128) (hk : kind s ≤ 2)
-    (run : SFunc.Run prog s (St b (Nat.toB256 f :: tag :: S) M G) t_078a_c82 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 f :: tag :: S) M G) t_07b4_c83 (.returned d)) :
     ∃ m gas child, Room m free (1536+u) ∧ Keeps M m free ∧
       kec (m.read (free+32) 192).1 = Hk (voteBytes s asked n) ∧
       SFunc.Run prog s (St b (Nat.toB256 (free+224) :: Nat.toB256 (row s) :: Nat.toB256 6 ::
-        Nat.toB256 2091 :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S) m gas) t_0810_c123 (.returned child) ∧
+        Nat.toB256 2133 :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S) m gas) t_083a_c126 (.returned child) ∧
       d.memory = child.memory ∧
       (∀ a, child.stack = a :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S → d.stack = a :: S) := by
   exact encodeWords (bit:=if kind s = 2 then 1 else 0) fork room outside vote.lo vote.row

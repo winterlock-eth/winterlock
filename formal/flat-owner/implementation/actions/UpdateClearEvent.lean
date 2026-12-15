@@ -15,7 +15,7 @@ theorem clearEvent (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=fals
     (hi : f ≤ 45000) (af : (f+28)%32=0) (fields : Edit.Fits s 68)
     (mgr : CanManage s b (cdw s 324)) (stack : S.length≤2) (gas : 90000 ≤ G) :
     Reaches prog s (St b (Nat.toB256 64 :: 0 :: Nat.toB256 (cdw s 36) :: blank :: 0 ::
-        issuer :: (args s ++ tag :: S)) M G) (tailAt 52 t_0e19_c14) (CommitDone S G 90000) := by
+        issuer :: (args s ++ tag :: S)) M G) (tailAt 61 t_0ec9_c15) (CommitDone S G 90000) := by
   have low := room.low
   have length : (Nat.toB256 (f+192)-Nat.toB256 f).toNat = 192 := by
     rw [sub_eq,toNat_toB256']
@@ -25,7 +25,7 @@ theorem clearEvent (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=fals
   have short : st.length ≤ 18 := by
     simp only [st,args,List.length_cons,List.length_append,List.length_nil]; omega
   obtain ⟨m,g,cost,sz,rm,_,call⟩ :=
-    encodeCandidate (G:=G-41) (b:=b) (tag:=Nat.toB256 3795) (S:=st) (j:=0) (n:=960)
+    encodeCandidate (G:=G-41) (b:=b) (tag:=Nat.toB256 3981) (S:=st) (j:=0) (n:=960)
       room (by omega) (by omega) (by omega) (by omega) af (by decide) fields (by omega) (by omega)
   simp only [st,args,List.cons_append,List.nil_append] at call ⊢
   rw [show G = G-41+41 by omega]
@@ -38,7 +38,7 @@ theorem clearEvent (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=fals
   fwalk 4
   fby rx_log3In (i':=f) (sz':=192) (c:=3036) write (by onorm) length sz (by omega) (by omega) rfl
   fwalk 2
-  fby rx_jump (fs:=prog) (j:=16) (g:=t_0fa5_c16) rfl
+  fby rx_jump (fs:=prog) (j:=17) (g:=t_1082_c17) rfl
   let v := b.addLog ⟨s.currentTarget,[topic,Nat.toB256 (cdw s 36),0],(m.read f 192).1⟩
   have check := mgr.same (u:=v) rfl
   obtain ⟨c,N,h,paid,run⟩ :=

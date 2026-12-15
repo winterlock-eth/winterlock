@@ -99,7 +99,7 @@ theorem commit_after {l ptr z t : B256} (pr : Preserves b u)
     (sep : Untouched s b a (headSlot (sto b s.currentTarget 0 % 2^64) group)) :
     ∃ (v : Devm) (m : Mem) (g : Nat), G ≤ g+160000 ∧
       SFunc.RunExact prog s (St u (Nat.toB256 a :: l :: ptr :: Nat.toB256 group :: z :: t :: S)
-        M G) t_1125_c57 (.returned (St v S m g)) := by
+        M G) t_1202_c59 (.returned (St v S m g)) := by
   refine commit_survives fork write room size near high al fits af small stack gas hg
     ?_ (mgr.preserved pr) ?_
   · unfold epochOf

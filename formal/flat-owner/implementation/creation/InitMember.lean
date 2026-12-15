@@ -23,6 +23,8 @@ structure Installed (msg : Msg) (post : Devm) (p : Profile) (pk : Nat)
   checked : ProfileMatches (entry msg) p
   registered : evmProfile (frame msg) post (profileHash p) = p
   root : stamp (frame msg) p pk ≠ 0
+  dated : words (frame msg) post (FlatSafeOwner.mapSlot 0 7) = FlatSafeOwner.Init.historyRoot (frame msg) p pk ∧
+    FlatSafeOwner.Init.historyRoot (frame msg) p pk ≠ 0
   logs : post.logs = bootstrapLogs (frame msg) p pk
   stored : Writes (frame msg) post p pk
   initial : All.Invariant (domain (frame msg)) (firstPlan (profileHash p) pk) reads
@@ -71,13 +73,13 @@ theorem install (image : msg.code = creation (args p pk)) (bounds : Bounds p pk)
     (enough : raw.output = FlatProxy.runtime.toList → 9000 ≤ raw.gasLeft) :
     ∃ post, processCreateMessage msg = .ok post ∧ Installed msg post p pk reads ∧
       post.gasLeft = raw.gasLeft - 9000 := by
-  obtain ⟨reuse,nz,matched,ad,dep,written,root,out,logs⟩ :=
+  obtain ⟨reuse,nz,matched,ad,dep,written,root,dated,out,logs⟩ :=
     constructor_frame image bounds fork dis run
   obtain ⟨post,exec,err,code,same,gas,keep⟩ :=
     FlatSafeOwner.Init.deposit msg raw create fork zero run clean out (enough out)
   have final : Writes (frame msg) post p pk := fun j =>
     (sto_of_stor (congrFun same) (frame msg).currentTarget j).trans (written j)
   exact ⟨post,exec,⟨err,code,reuse,nz,matched,FlatSafeOwner.Init.stored_profile final dis ad dep,
-    root,keep.trans logs,final,FlatSafeOwner.Init.bootstrap final dis reuse frames,.refl _,All.Bounded.initial _⟩,gas⟩
+    root,⟨final.read dis 0 rfl,dated⟩,keep.trans logs,final,FlatSafeOwner.Init.bootstrap final dis reuse frames,.refl _,All.Bounded.initial _⟩,gas⟩
 
 end Blanc.Lift.Init.Member

@@ -18,7 +18,7 @@ local macro "loadAt " j:num "," n:num "," sz:term "," m:term : tactic => `(tacti
 
 theorem encode (size : M.size = 1152) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 1152)
     (stack : S.length ≤ 24) (gas : 2000 ≤ G) :
-    Reaches prog s (St b (Nat.toB256 1184 :: Nat.toB256 960 :: fmt :: tag :: S) M G) t_3464_c148
+    Reaches prog s (St b (Nat.toB256 1184 :: Nat.toB256 960 :: fmt :: tag :: S) M G) t_35d1_c148
       (fun o => ∃ (m : Mem) (g : Nat), o = .returned (St b (Nat.toB256 1408 :: S) m g) ∧
         G ≤ g+2000 ∧ m.size = 1408 ∧ Mem.Wf m ∧ mword m 64 = Nat.toB256 1152) := by
   fpay 400
@@ -49,7 +49,7 @@ theorem encode (size : M.size = 1152) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB
   fwalk 5
   storeAt 1376, 1376, 6, size
   fwalk 2
-  fby rx_jump (j := 4) (g := t_06f8_c4) rfl
+  fby rx_jump (j := 5) (g := t_0722_c5) rfl
   fwalk 6
   refine ⟨_,?_,rx_ret⟩
   refine ⟨_,_,rfl,?_,?_,?_,?_⟩

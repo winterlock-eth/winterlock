@@ -16,7 +16,7 @@ def Verified (s : Sevm) (b : Devm) (m : Mem) (key digest idx ptr len : B256) : P
 theorem verifier_frame {f n : Nat} (space : Room M f (192+(abiSpace+n))) {key digest idx ptr len : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (len :: ptr :: idx :: digest :: key :: tag :: S) M G)
-      t_137c_c91 (.returned d)) : Verified s b M key digest idx ptr len ∧
+      t_1459_c92 (.returned d)) : Verified s b M key digest idx ptr len ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   have hS := fork.shanghaiOnwards
   have p := run.cut
@@ -59,7 +59,7 @@ theorem verifier_frame {f n : Nat} (space : Room M f (192+(abiSpace+n))) {key di
 theorem verifier_binding {n : Nat} (space : Space M (192+(abiSpace+n))) {key digest idx ptr len : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (len :: ptr :: idx :: digest :: key :: tag :: S) M G)
-      t_137c_c91 (.returned d)) : Verified s b M key digest idx ptr len ∧ Space d.memory n := by
+      t_1459_c92 (.returned d)) : Verified s b M key digest idx ptr len ∧ Space d.memory n := by
   obtain ⟨_,room⟩ := space
   obtain ⟨verified,_,ready,_⟩ := verifier_frame room fork run
   exact ⟨verified,_,ready⟩

@@ -17,9 +17,9 @@ theorem encodeContext {domain target digest epoch count : Nat}
     ∃ (m : Mem) (g : Nat), G ≤ g+5000 ∧ m.size=f+192+pad ∧ Room m f (192+n) ∧ Keeps M m f ∧
       kec (m.read (f+32) 160).1 = contextHash domain target digest epoch count ∧
       SFunc.RunExact prog s (St b (Nat.toB256 (32+f) :: Nat.toB256 hp :: Nat.toB256 target ::
-        Nat.toB256 domain :: tag :: S) M G) t_36c4_c152 (.returned (St b (Nat.toB256 (192+f) :: S) m g)) := by
+        Nat.toB256 domain :: tag :: S) M G) t_3831_c152 (.returned (St b (Nat.toB256 (192+f) :: S) m g)) := by
   suffices run : Reaches prog s (St b (Nat.toB256 (32+f) :: Nat.toB256 hp :: Nat.toB256 target ::
-        Nat.toB256 domain :: tag :: S) M G) t_36c4_c152 (fun o => ∃ (m : Mem) (g : Nat),
+        Nat.toB256 domain :: tag :: S) M G) t_3831_c152 (fun o => ∃ (m : Mem) (g : Nat),
           G ≤ g+5000 ∧ m.size=f+192+pad ∧ o = .returned (St b (Nat.toB256 (192+f) :: S) m g)) by
     obtain ⟨_,⟨m,g,cost,sz,rfl⟩,r⟩ := run
     obtain ⟨_,_,eq,rm,kept,hash⟩ :=
@@ -52,7 +52,7 @@ theorem encodeContext {domain target digest epoch count : Nat}
   rowMove e -> h atIndex (f+160) withSize (f+192+pad) padding pad
   fpay 60
   fwalk 2
-  fby rx_jump (fs := prog) (j := 5) (g := t_0782_c5) rfl
+  fby rx_jump (fs := prog) (j := 6) (g := t_07ac_c6) rfl
   fwalk 7
   rw [show Nat.toB256 (32+f) + Bytes.toB256 [160] = Nat.toB256 (192+f) by
     change Nat.toB256 (32+f) + Nat.toB256 160 = _

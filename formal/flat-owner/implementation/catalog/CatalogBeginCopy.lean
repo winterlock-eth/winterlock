@@ -17,10 +17,10 @@ theorem copy (fork : CoveredFork s.benvStat.fork) (room : Room M f (192+u))
     (stack : S.length ≤ 24) (gas : 6000 ≤ G) :
     ∃ m g, G ≤ g+6000 ∧ m.size=f+192+pad ∧ Room m (f+192) u ∧
       Config.ProfileAt m f (Config.proposed s) ∧ SFunc.RunExact prog s
-        (St b (Nat.toB256 36 :: Nat.toB256 s.data.length :: tag :: S) M G) t_2f9c_c134
+        (St b (Nat.toB256 36 :: Nat.toB256 s.data.length :: tag :: S) M G) t_3109_c135
         (.returned (St b (Nat.toB256 f :: S) m g)) := by
   suffices Reaches prog s (St b (Nat.toB256 36 :: Nat.toB256 s.data.length :: tag :: S) M G)
-      t_2f9c_c134 (fun o => ∃ (m : Mem) (g : Nat), o = .returned (St b (Nat.toB256 f :: S) m g) ∧
+      t_3109_c135 (fun o => ∃ (m : Mem) (g : Nat), o = .returned (St b (Nat.toB256 f :: S) m g) ∧
         G ≤ g+6000 ∧ m.size = f+192+pad) by
     obtain ⟨_,⟨m,g,rfl,cost,size⟩,run⟩ := this
     obtain ⟨f',m',_,heq,r,p,_⟩ := Config.copy (u := u) ⟨f,room⟩

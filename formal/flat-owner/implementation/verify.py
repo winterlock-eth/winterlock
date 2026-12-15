@@ -20,7 +20,7 @@ FLAT = HERE.parent
 OWNER = FLAT.parent / "owner-evm"
 BLANC = OWNER / ".lake/packages/blanc"
 NAMESPACE = "Blanc.Lift.FlatSafeOwner"
-SHA256 = "a8b82e83e6ac3a7c63e22bc7ecee8b65996d6271fcedb12e8e98eae9e3e28af1"
+SHA256 = "9ed1f48705802474a6e2d91a2303afbc41c5b0b040d72d9a9c86350f745e5ed8"
 RESULTS = ["code_size", "cert_execs_staticcall", "cert_check", "jumps_ok", "lifted", "member_run"]
 ADAPTER_NAMESPACE = "Blanc.Lift.LeanSphincsProfile"
 ADAPTER_SHA256 = "1721a744a77a98f6f2574114797c00424bcb9be51bf54dd545d6029cede5f61f"
@@ -50,16 +50,16 @@ LSF_RESULTS = ["lsf_of_answer", "adapter_lsf_verify", "adapter_lsf_sound", "reti
 OPERATIONS = ("Routes", "Trail", "Select", "Guards")
 OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks"]
 EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditFields",
-        "EditEvents", "EditMetadata",
+        "EditEvents", "Registration", "EditDate", "EditMetadata",
         "EditKey", "EditLocate", "EditAllowed", "EditRows", "EditRotation", "EditIssue", "EditPermission",
-        "EditDomain", "EditDigestHead", "EditDigestEncoding", "EditDigest", "EditChecks", "Registration", "EditUpdate",
+        "EditDomain", "EditDigestHead", "EditDigestEncoding", "EditDigest", "EditChecks", "EditUpdate",
         "EditHeadEncoding", "EditAdvanceRead", "EditAdvanceWrite", "EditAdvance", "EditFact", "EditEnc",
         "EditRegister", "EditRelay", "EditResult", "EditLive", "EditSurvivor", "EditTransfer",
         "EditPossession", "EditDeleteGuard", "EditClear", "EditDelete", "EditReach",
         "EditAnswer", "EditAuthorization", "EditProof", "EditModel", "EditWire", "EditHistory",
         "EditStamp", "EditFrame", "EditTarget", "EditPermissionModel", "EditSurvivorModel", "EditEnvironment",
         "EditCandidate", "EditBridge", "EditOpening", "EditJournal", "EditMember", "EditLsf")
-EDIT_RESULTS = ["Edit.eventLogs", "Edit.installLogged", "Edit.registrationLogs",
+EDIT_RESULTS = ["Edit.eventLogs", "Edit.datedHash", "Edit.datedLogs", "Edit.installLogged", "Edit.registrationLogs",
                 "Edit.edit_permission", "Edit.edit_path", "Edit.edit_live", "Edit.edit_survivor",
                 "Edit.edit_install_trace", "Edit.edit_install_logs",
                 "Edit.edit_delete_logs", "Edit.edit_delete", "Edit.delete_authority", "Edit.edit_head", "Edit.edit_other",
@@ -110,6 +110,7 @@ RESET = (
     "ResetEffect", "ResetRepresentation", "ResetBridge", "ResetOpening", "ResetMember", "ResetLsf", "ResetReport",
 )
 RESET_RESULTS = [
+    "Reset.bounded_step",
     "Reset.dispatch", "Reset.issuer", "Reset.guard", "Reset.digestEncoding", "Reset.digest",
     "Reset.prepare", "Reset.verify", "Reset.release", "Reset.accept", "Reset.path", "Reset.facts",
     "Reset.beginPlan", "Reset.install", "Reset.reset", "Reset.final_manager", "Reset.reset_lsf",
@@ -210,13 +211,14 @@ VIEW_RESULTS = [
     "approvalArgs", "editDigest", "resetDigest", "configureDigest", "retireDigest", "approvalDigest",
     "rowOutput", "guardReply", "stable", "memberAnswers", "directAnswers",
     "implementationCall", "observed", "accepted", "countedCalls",
+    "historyRoot", "historyRoot_succeeds", "guardHistoryReply", "memberHistoryAnswers", "directHistoryAnswers",
 ]
 VIEW_METHODS = (
     "rowAt(uint128)", "planHash()", "era()", "retired(bytes32)", "head(uint64)", "active(bytes32)", "profileOf(bytes32)",
     "editDigest(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bool)",
     "resetDigest(uint128,(uint64,uint128,bytes32,bytes32),bool)",
     "configureDigest(uint128,bytes32,bool)", "retireDigest(uint128,uint64)",
-    "approvalDigest((uint128,address,bytes32,bool,uint256,uint8))",
+    "approvalDigest((uint128,address,bytes32,bool,uint256,uint8))", "historyRoot(uint128)",
     "MANAGE()", "ROTATE()", "ISSUE()", "TX()", "MESSAGE()", "RECOVER()",
 )
 PROGRESS = (
@@ -274,7 +276,7 @@ CATALOG_RESULTS = [
 ACTIONS = (
     "RecoverCopyMemory", "RecoverEntry", "UpdateFactFinish", "UpdateOpeningBlank",
     "UpdateWriteContext", "UpdateWriteKey", "UpdateZero", "RecoverCopy", "RecoverEntryAssign",
-    "UpdateCopyRest", "UpdateEntry", "UpdateFactPack", "UpdateWriteBind", "UpdateWriteEvents",
+    "UpdateCopyRest", "UpdateEntry", "UpdateFactPack", "UpdateWriteBind", "UpdateWriteDate", "UpdateWriteEvents",
     "UpdateWriteFields", "RecoverEntryRoot", "UpdateCopy", "UpdateFact",
     "UpdateOpeningLookup", "UpdateWriteLink", "UpdateWriteLocate", "UpdateAdvanceMemory",
     "UpdateOpeningArg", "UpdateWrite", "UpdateWriteRegister", "RecoverEntryEncode",
@@ -302,7 +304,7 @@ ACTIONS_RESULTS = [
     "Live.Update.encodeContext", "Live.Update.packKey", "Live.Update.eventKey",
     "Live.Update.zeroKey", "Live.Recover.copy", "Live.Recover.assign", "Live.Update.arg8",
     "Live.Update.copyRest", "Live.Update.decode", "Live.Update.entry", "Live.Update.factPack",
-    "Live.Update.bind", "Live.Update.events", "Live.Update.fields", "Live.Update.tags",
+    "Live.Update.bind", "Live.Update.date", "Live.Update.events", "Live.Update.fields", "Live.Update.tags",
     "Live.Recover.rootInstall", "Live.Recover.root", "Live.Update.copy", "Live.Update.endArg",
     "Live.Update.fact", "Live.Update.targetLookup", "Live.Update.link", "Live.Update.locate",
     "Live.Update.headStore", "Live.Update.uint8", "Live.Update.uint160", "Live.Update.write",
@@ -328,7 +330,7 @@ ACTIONS_RESULTS = [
     "Live.Update.grant", "Live.Update.possession", "Live.Recover.accept",
     "Live.Recover.opening", "Live.Recover.finishAdmit", "Live.Recover.finishBase",
     "Live.Update.place", "Live.Update.remove", "Live.Recover.finishBegin",
-    "Live.Update.stamp_pre", "Live.Recover.approvals", "Live.Update.enroll",
+    "Live.Update.stamp_pre", "Live.Update.date_pre", "Live.Recover.approvals", "Live.Update.enroll",
     "Live.Recover.finish", "Live.Update.action", "Live.Recover.body", "Live.Recover.succeeds",
     "Live.Update.body", "Live.Update.succeeds",
 ]
@@ -401,9 +403,10 @@ MUTATORS = (
 
 GUARD = (
     "GuardBytes", "GuardPreview", "GuardRecords", "GuardBinding", "GuardReference",
-    "GuardTests", "GuardReport",
+    "GuardReplay", "GuardTests", "GuardReport",
 )
 GUARD_RESULTS = [
+    "replay_chain", "approved_cutoffs", "Tests.late_authority", "Tests.late_acceptance",
     "word_length", "encode_length", "decode_iff", "scan_iff", "current_iff", "history_iff",
     "bounded", "journal_shape", "shapes", "digest_eq", "count", "binding", "oldest",
     "agrees_all", "exact_count", "authenticated", "current_reference", "history_reference",
@@ -753,7 +756,8 @@ def verify_dispatch(output, selectors, check_axioms):
 
 def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material, d6, *, after_check=None):
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
-    subprocess.run([lake, "build", "Flat.External.Update", "Flat.Agile.Lifetime", "Flat.Safe.Model"],
+    subprocess.run([lake, "build", "Flat.External.Update", "Flat.Agile.Lifetime", "Flat.Safe.Model",
+                    "Flat.Reconcile.Bounded"],
                    cwd=FLAT, check=True)
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"], cwd=OWNER, text=True).strip()
     with tempfile.TemporaryDirectory() as tmp:

@@ -19,7 +19,7 @@ theorem Future.initial {p : Profile} {pk : Nat} (raw : Init.Writes s d p pk)
     (dis : Init.Distinct s p pk) (sep : Away heads 1 (Init.Outside s p pk)) :
     Future heads (words s d) := by
   have generation : era.read (words s d) = 1 := by
-    have one : words s d 0 = 1 := raw.read dis 9 rfl
+    have one : words s d 0 = 1 := raw.read dis 10 rfl
     simp [era,Field.read,one]
   intro t g pair later i hi
   rw [generation] at later

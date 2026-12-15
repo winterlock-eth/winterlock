@@ -9,7 +9,7 @@ set_option maxHeartbeats 4000000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
 theorem arg8 {off : Nat}
-    (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_2a9f_c133 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_2c0c_c134 (.returned d)) :
     ∃ g, d = St b (Nat.toB256 (cdw s (off % 2^256)) :: S) M g ∧ cdw s (off % 2^256) < 2^8 := by
   have p := run.cut
   ow at p
@@ -24,7 +24,7 @@ theorem arg8 {off : Nat}
   exact ⟨g,rfl,by simp only [Nat.reducePow]; omega⟩
 
 theorem arg160 {x : Nat}
-    (run : SFunc.Run prog s (St b (Nat.toB256 x :: tag :: S) M G) t_2a7e_c132 (.returned d))
+    (run : SFunc.Run prog s (St b (Nat.toB256 x :: tag :: S) M G) t_2beb_c133 (.returned d))
     (bound : x < 2^256) : ∃ g, d = St b S M g ∧ x < 2^160 := by
   have p := run.cut
   ow at p
@@ -40,7 +40,7 @@ theorem arg160 {x : Nat}
 variable {off : Nat} {last : B256}
 
 theorem enrollmentArg8
-    (run : SFunc.Run prog s (St b (Nat.toB256 off :: last :: tag :: S) M G) t_3393_c106 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 off :: last :: tag :: S) M G) t_3500_c107 (.returned d)) :
     ∃ g, d = St b (Nat.toB256 (cdw s (off % 2^256)) :: S) M g ∧ cdw s (off % 2^256) < 2^8 := by
   have p := run.cut
   ow at p
@@ -49,7 +49,7 @@ theorem enrollmentArg8
   ow at p
   obr p with enough
   ow at p
-  obtain ⟨_, ⟨_,a,p⟩ | ⟨_,_,h⟩⟩ := ric_call (k := 133) rfl p
+  obtain ⟨_, ⟨_,a,p⟩ | ⟨_,_,h⟩⟩ := ric_call (k := 134) rfl p
   · onorm at a p
     obtain ⟨_,rfl,size⟩ := arg8 a
     ow at p
@@ -59,7 +59,7 @@ theorem enrollmentArg8
   cases h
 
 theorem enrollmentArg64
-    (run : SFunc.Run prog s (St b (Nat.toB256 off :: last :: tag :: S) M G) t_2cb6_c71 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 off :: last :: tag :: S) M G) t_2e23_c68 (.returned d)) :
     ∃ g, d = St b (Nat.toB256 (cdw s (off % 2^256)) :: S) M g ∧ cdw s (off % 2^256) < 2^64 := by
   have p := run.cut
   ow at p
@@ -68,7 +68,7 @@ theorem enrollmentArg64
   ow at p
   obr p with enough
   ow at p
-  obtain ⟨_, ⟨_,a,p⟩ | ⟨_,_,h⟩⟩ := ric_call (k := 115) rfl p
+  obtain ⟨_, ⟨_,a,p⟩ | ⟨_,_,h⟩⟩ := ric_call (k := 117) rfl p
   · onorm at a p
     obtain ⟨_,rfl,size⟩ := arg64 a
     ow at p
@@ -78,7 +78,7 @@ theorem enrollmentArg64
   cases h
 
 theorem enrollmentArg160
-    (run : SFunc.Run prog s (St b (Nat.toB256 off :: last :: tag :: S) M G) t_3602_c105 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 off :: last :: tag :: S) M G) t_376f_c106 (.returned d)) :
     ∃ g, d = St b (Nat.toB256 (cdw s (off % 2^256)) :: S) M g ∧ cdw s (off % 2^256) < 2^160 := by
   have p := run.cut
   ow at p
@@ -87,7 +87,7 @@ theorem enrollmentArg160
   ow at p
   obr p with enough
   ow at p
-  obtain ⟨_, ⟨_,a,p⟩ | ⟨_,_,h⟩⟩ := ric_call (k := 132) rfl p
+  obtain ⟨_, ⟨_,a,p⟩ | ⟨_,_,h⟩⟩ := ric_call (k := 133) rfl p
   · onorm at a p
     obtain ⟨_,rfl,size⟩ := arg160 a (cdw_lt ..)
     ow at p

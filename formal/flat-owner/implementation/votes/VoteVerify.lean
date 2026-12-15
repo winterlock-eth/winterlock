@@ -21,17 +21,17 @@ theorem verify (fork : CoveredFork s.benvStat.fork) (same : u.state = b.state)
     (outside : f+192 ≤ i) (hi : i+320 ≤ 2000)
     (size : M.size = i+320+30) (al : M.size%32=0)
     (stack : S.length ≤ 17) (gas : 3220000 ≤ G) :
-    Reaches prog s (St u (proofArgs s idx i f tag S) M G) t_27ef_c50 (Returned S) := by
+    Reaches prog s (St u (proofArgs s idx i f tag S) M G) t_28f4_c51 (Returned S) := by
   have short : (proofArgs s idx i f tag S).length ≤ 29 := by unfold proofArgs; wroom
   obtain ⟨c,m,h,cost,state,sz,wf,fp,keep,statementRun⟩ :=
-    confirm (G:=G-24) (tag:=Nat.toB256 10236)
-      (S:=Nat.toB256 (i+128) :: Nat.toB256 10244 :: proofArgs s idx i f tag S)
+    confirm (G:=G-24) (tag:=Nat.toB256 10497)
+      (S:=Nat.toB256 (i+128) :: Nat.toB256 10505 :: proofArgs s idx i f tag S)
       fork same ok frame vote outside hi size al
       (by unfold proofArgs; wroom) (by omega)
   have low := frame.lo
   have bound := Sign.index64 ok.kind ok.height ok.index
   obtain ⟨_,⟨v,N,g,j,_,charged,room,next,_,inside,align,high,_,rfl⟩,approvalRun⟩ :=
-    approve (G:=h-21) (k:=i+128) (f:=i+320+1216) (idx:=idx) (tag:=Nat.toB256 10244)
+    approve (G:=h-21) (k:=i+128) (f:=i+320+1216) (idx:=idx) (tag:=Nat.toB256 10505)
       (S:=proofArgs s idx i f tag S) (M:=m)
       fork state (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
       (by omega) wf fp

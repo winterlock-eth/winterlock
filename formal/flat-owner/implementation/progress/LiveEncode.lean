@@ -24,7 +24,7 @@ private theorem copyTail (fork : CoveredFork s.benvStat.fork)
         (Nat.toB256 256 + (len + Nat.toB256 (f+36))).toNat (Nat.toB256 0).toBytes) g))) :
     Reaches prog s (St b ((Nat.toB256 (f+36) + Nat.toB256 256) :: ptr :: len ::
       Nat.toB256 (f+36) :: len :: ptr :: height :: idx :: digest :: key :: params :: dep :: tag :: S) M G)
-      (tailAt 50 t_371b_c107) P := by
+      (tailAt 50 t_3888_c108) P := by
   let c := copyCharge M.size (f+292) len.toNat
   let n := memExtSize M.size (f+292) len.toNat
   let t := padCharge n (f+292+len.toNat)
@@ -49,7 +49,7 @@ private theorem encode_walk (fork : CoveredFork s.benvStat.fork)
     (hi : f ≤ 50000) (win : Window M f) (bound : len.toNat ≤ 32768)
     (stack : S.length ≤ 80) (gas : 22000 ≤ G) :
     Reaches prog s (St b (Nat.toB256 (f+36) :: len :: ptr :: height :: idx :: digest ::
-      key :: params :: dep :: tag :: S) M G) t_371b_c107
+      key :: params :: dep :: tag :: S) M G) t_3888_c108
       (fun o => ∃ g, G ≤ g+22000 ∧ o = .returned (St b (endOfArgs (Nat.toB256 (f+36)) len :: S)
         (encodeArgs s M (Nat.toB256 (f+36)) dep params key digest idx height ptr len) g)) := by
   fpay 20
@@ -92,7 +92,7 @@ theorem encode (fork : CoveredFork s.benvStat.fork) (_low : 128 ≤ f) (hi : f �
     ∃ g, G ≤ g+22000 ∧ m.size%32=0 ∧ endPtr.toNat ≤ m.size ∧ m.size ≤ f+33200 ∧
       m.size ≤ endPtr.toNat+63 ∧
       SFunc.RunExact prog s (St b (Nat.toB256 (f+36) :: len :: ptr :: height :: idx :: digest ::
-        key :: params :: dep :: tag :: S) M G) t_371b_c107 (.returned (St b (endPtr :: S) m g)) := by
+        key :: params :: dep :: tag :: S) M G) t_3888_c108 (.returned (St b (endPtr :: S) m g)) := by
   obtain ⟨_,⟨g,paid,rfl⟩,run⟩ := encode_walk (b := b) (tag := tag) (dep := dep) (params := params)
     (key := key) (digest := digest) (idx := idx) (height := height) (ptr := ptr)
     fork hi ⟨size,upper,aligned⟩ bound stack gas

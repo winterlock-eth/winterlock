@@ -18,9 +18,9 @@ theorem confirm (fork : CoveredFork s.benvStat.fork) (same : u.state = b.state)
     ∃ (c : Devm) (m : Mem) (g : Nat), G ≤ g+42000 ∧ c.state = b.state ∧
       m.size = i+320+1216+30 ∧ Mem.Wf m ∧ mword m 64 = Nat.toB256 (i+320+1216) ∧
       Keeps M m (i+320) ∧
-      SFunc.RunExact prog s (St u (Nat.toB256 f :: tag :: S) M G) t_078a_c82
+      SFunc.RunExact prog s (St u (Nat.toB256 f :: tag :: S) M G) t_07b4_c83
         (.returned (St c (Nat.toB256 (Sign.signedDigest s b) :: S) m g)) := by
-  have reached : Reaches prog s (St u (Nat.toB256 f :: tag :: S) M G) t_078a_c82
+  have reached : Reaches prog s (St u (Nat.toB256 f :: tag :: S) M G) t_07b4_c83
       (DigestOut b S G 42000 (i+320+1216) 30) := by
     refine pack fork size frame.room.wf frame.room.free vote.lo (by omega) hi (by omega)
       vote.row stack (by omega) ?_

@@ -11,7 +11,7 @@ set_option maxHeartbeats 3700000
 variable {s : Sevm} {b d : Devm} {M : Mem} {f G n : Nat} {tag : B256} {S : List B256}
 
 theorem increment {x : Nat}
-    (run : SFunc.Run cert.prog s (St b (Nat.toB256 x :: tag :: S) M G) t_0ba1_c21 (.returned d)) :
+    (run : SFunc.Run cert.prog s (St b (Nat.toB256 x :: tag :: S) M G) t_0c3d_c21 (.returned d)) :
     ∃ g, d = St b (Nat.toB256 (x % 2^64 + 1) :: S) M g ∧ x % 2^64 + 1 < 2^64 := by
   have p := run.cut
   ow at p
@@ -55,7 +55,7 @@ theorem advance_write {dest : Nat} {fields : Nat → Nat} {ptr : Nat} {t u : B25
     (fork : CoveredFork s.benvStat.fork) (room : Room M f (384+(96+n)))
     (digest : kec (M.read (f+32) 352).1 = installHash dest fields (sto b s.currentTarget))
     (p : SFunc.RunCut cert.prog s [] (St b (Nat.toB256 (384+f) :: Nat.toB256 (installHead dest (sto b s.currentTarget)) ::
-      Nat.toB256 ptr :: t :: u :: tag :: S) M G) t_088f_c18 (.done (.returned d))) :
+      Nat.toB256 ptr :: t :: u :: tag :: S) M G) t_08bc_c18 (.done (.returned d))) :
     let w := sto b s.currentTarget
     Room d.memory (f+480) n ∧ Keeps M d.memory f ∧ d.stack = Nat.toB256 (f+384) :: S ∧
       HeadUpdate dest fields w (sto d s.currentTarget) ∧

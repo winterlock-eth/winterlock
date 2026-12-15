@@ -20,8 +20,8 @@ theorem retire (fork : CoveredFork s.benvStat.fork) (write : s.isStatic = false)
     (tail : ∀ (u : Devm) (m : Mem) g,
       (∀ j, j % 2^256 ≠ mapSlot id 6 % 2^256 → words s u j = words s b j) →
       (∀ a, u.getCode a = b.getCode a) → Room m f 1152 → m.size = M.size → G ≤ g+30000 →
-      Reaches prog s (St u (Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_0678_c3 P) :
-    Reaches prog s (St b (Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_0641_c84 P := by
+      Reaches prog s (St u (Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_06a2_c4 P) :
+    Reaches prog s (St b (Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_066b_c85 P := by
   have push := fork.rules_push0
   have low := room.low
   have enough : 96 ≤ M.size := by omega

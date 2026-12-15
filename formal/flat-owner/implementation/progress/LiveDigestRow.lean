@@ -26,7 +26,7 @@ theorem digestRow (fork : CoveredFork s.benvStat.fork)
     (valid : op < 7) (mgr : FreshRow s before z) (same : b.state = before.state)
     (stack : S.length ≤ 32) (gas : 32100 ≤ G) (spent : start+32100 ≤ G+budget) :
     Reaches prog s (St b (dom :: Nat.toB256 0 :: body :: Nat.toB256 z ::
-      Nat.toB256 op :: tag :: S) M G) t_1796_c139 (DigestOut before S start budget (f+832) δ) := by
+      Nat.toB256 op :: tag :: S) M G) t_1873_c139 (DigestOut before S start budget (f+832) δ) := by
   have room : Room M f (320+(320+(320+0))) := ⟨wf,fp,low,by omega⟩
   have stor : b.getStor = before.getStor := by
     funext a
@@ -34,7 +34,7 @@ theorem digestRow (fork : CoveredFork s.benvStat.fork)
     rw [same]
   have w : sto b s.currentTarget = words s before := funext (sto_of_stor (congrFun stor) _)
   obtain ⟨c,m,h,cost,state,sz,frame,_,lookup⟩ := row_lookup
-    (pad := δ) (b := b) (G := G-24) (tag := Nat.toB256 6049)
+    (pad := δ) (b := b) (G := G-24) (tag := Nat.toB256 6270)
     (S := Nat.toB256 z :: Nat.toB256 op :: dom :: Nat.toB256 0 :: body ::
       Nat.toB256 z :: Nat.toB256 op :: tag :: S)
     fork room mgr.width (by rw [w]; exact mgr.era) (by rw [w]; exact mgr.epoch)

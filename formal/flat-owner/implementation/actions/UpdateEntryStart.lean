@@ -14,10 +14,10 @@ theorem head {group : B256} (fork : CoveredFork s.benvStat.fork)
     (mgr : Signer s b (cdw s 4) (f+1536) δ extra) (valid : role ≤ 1) (fields : Edit.Fits s 68) (stack : S.length ≤ 16) (gas : 70000+extra ≤ G)
     (spent : start ≤ G+10000) :
     Reaches prog s (St b (Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 96 ::
-      Nat.toB256 32 :: Nat.toB256 64 :: group :: Nat.toB256 4778 :: Nat.toB256 (cdw s 36) ::
-      Nat.toB256 (cdw s 4) :: Nat.toB256 (role+1) :: Nat.toB256 4797 ::
+      Nat.toB256 32 :: Nat.toB256 64 :: group :: Nat.toB256 4999 :: Nat.toB256 (cdw s 36) ::
+      Nat.toB256 (cdw s 4) :: Nat.toB256 (role+1) :: Nat.toB256 5018 ::
       Nat.toB256 0 :: Nat.toB256 role :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
-      (tailAt 37 t_121f_c18) (GrantOut b S start 80000 (f+1536) δ extra) := by
+      (tailAt 37 t_12fc_c19) (GrantOut b S start 80000 (f+1536) δ extra) := by
   refine Reaches.sload fork (by omega) (by wroom) fun _ _ _ => ?_
   fpay 40
   fwalk 5

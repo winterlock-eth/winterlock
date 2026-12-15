@@ -33,6 +33,7 @@ abstract contract FlatMigrationFixture is Test {
     Profile reusable;
     Profile d6;
     bytes history;
+    bytes32 capturedRoot;
     uint128 constant DEVICE = 1 << 64;
     uint128 constant TREE = DEVICE + 1;
     address constant RECIPIENT = address(6677);
@@ -50,7 +51,11 @@ abstract contract FlatMigrationFixture is Test {
             if (entry.emitter == address(owner) && entry.topics[0] == FlatOwner.Installed.selector) {
                 assertEq(entry.topics[2], prior);
                 assertEq(entry.topics[1], owner.rowAt(row).stamp);
-                assertEq(Registration.bind(prior, abi.decode(entry.data, (Link))), entry.topics[1]);
+                (Link memory step, uint256 installedAt) = abi.decode(entry.data, (Link, uint256));
+                assertEq(installedAt, block.number);
+                assertEq(Registration.bind(prior, step), entry.topics[1]);
+                capturedRoot = Registration.date(capturedRoot, entry.topics[1], installedAt);
+                assertEq(owner.historyRoot(row), capturedRoot);
                 history = bytes.concat(history, entry.data);
                 return;
             }
@@ -283,6 +288,7 @@ abstract contract FlatSafeTest is FlatMigrationFixture {
         StatelessKey memory manager = key("member manager");
         bytes32 publicKey = StatelessSigner.publicKey(manager);
         delete history;
+        delete capturedRoot;
         vm.recordLogs();
         owner = FlatSafeOwner(address(new FlatMember(address(implementation), reusable, publicKey)));
         assertEq(address(owner).code.length, 45);
@@ -354,7 +360,7 @@ abstract contract FlatSafeTest is FlatMigrationFixture {
     function test_strict_tree_payment_and_exact_retry() public {
         FlatTransactionGuard guard = guardFor(3);
         WotsKey memory tree = enroll(1);
-        assertTrue(guard.preview(d6.id(), owner.rowAt(TREE).stamp, history));
+        assertTrue(guard.preview(d6.id(), owner.historyRoot(TREE), history));
         SafeTx memory t = SafeHarness.transfer(RECIPIENT, 1, 1);
         bytes memory envelope = treeEnvelope(tree, t, 1);
         bytes memory missing = pack(envelope);
@@ -407,6 +413,7 @@ abstract contract FlatSafeTest is FlatMigrationFixture {
         bytes32 initial = implementation.rowAt(0).stamp;
         StatelessKey memory manager = key("member manager");
         delete history;
+        delete capturedRoot;
         vm.recordLogs();
         owner = FlatSafeOwner(
             address(new FlatMember(address(implementation), reusable, StatelessSigner.publicKey(manager)))
@@ -428,11 +435,11 @@ abstract contract FlatSafeTest is FlatMigrationFixture {
         WotsKey memory tree = enroll(3);
         SafeTx memory t = SafeHarness.transfer(RECIPIENT, 1, 2);
         bytes memory pending = pack(treeEnvelope(tree, t, 0));
-        assertTrue(guard.preview(d6.id(), owner.rowAt(TREE).stamp, ""));
+        assertTrue(guard.preview(d6.id(), 0, ""));
         bytes memory disable = abi.encodeCall(guard.setAllowed, (Registration.fact(Role.Transaction, d6.id()), false));
         SafeTx memory change = SafeHarness.call(address(guard), disable, 1);
         assertTrue(safe.exec(change, pack(deviceEnvelope(change))));
-        assertFalse(guard.preview(d6.id(), owner.rowAt(TREE).stamp, ""));
+        assertFalse(guard.preview(d6.id(), 0, ""));
         vm.expectRevert(FlatTransactionGuard.PolicyDenied.selector);
         safe.exec(t, pending);
         assertEq(safe.nonce(), 2);

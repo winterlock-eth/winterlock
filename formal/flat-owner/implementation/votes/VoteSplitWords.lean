@@ -17,7 +17,7 @@ private theorem diff {a b : Nat} (lo : b ≤ a) (hi : a < 2^256) :
 theorem cut {ptr len a z : Nat} (fork : CoveredFork s.benvStat.fork)
     (room : S.length ≤ 64) (lo : a ≤ z) (hi : z ≤ len) (bound : len < 2^64) :
     SFunc.RunExact prog s (St b (Nat.toB256 ptr :: Nat.toB256 len :: Nat.toB256 a ::
-      Nat.toB256 z :: tag :: S) M (G+95)) t_34db_c109
+      Nat.toB256 z :: tag :: S) M (G+95)) t_3648_c110
       (.returned (St b (Nat.toB256 (z-a) :: Nat.toB256 (ptr+a) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 8
@@ -32,9 +32,9 @@ theorem cut {ptr len a z : Nat} (fork : CoveredFork s.benvStat.fork)
 
 theorem plus {x y : Nat} (room : S.length ≤ 64) (fits : x+y < 2^256) :
     SFunc.RunExact prog s (St b (Nat.toB256 x :: Nat.toB256 y :: tag :: S) M (G+54))
-      t_353e_c111 (.returned (St b (Nat.toB256 (x+y) :: S) M G)) := by
+      t_36ab_c112 (.returned (St b (Nat.toB256 (x+y) :: S) M G)) := by
   owalk 9
-  refine rx_branchTo_succ (g := t_082b_c6) ?_ rfl ?_
+  refine rx_branchTo_succ (g := t_0855_c7) ?_ rfl ?_
   · onorm; omega
   owalk 5
   rw [B256.add_comm (xs := Nat.toB256 y),add_eq]
@@ -42,9 +42,9 @@ theorem plus {x y : Nat} (room : S.length ≤ 64) (fits : x+y < 2^256) :
 
 theorem minus {x y : Nat} (room : S.length ≤ 64) (lo : y ≤ x) (hi : x < 2^256) :
     SFunc.RunExact prog s (St b (Nat.toB256 x :: Nat.toB256 y :: tag :: S) M (G+54))
-      t_37de_c108 (.returned (St b (Nat.toB256 (x-y) :: S) M G)) := by
+      t_394b_c109 (.returned (St b (Nat.toB256 (x-y) :: S) M G)) := by
   owalk 9
-  refine rx_branchTo_succ (g := t_082b_c6) ?_ rfl ?_
+  refine rx_branchTo_succ (g := t_0855_c7) ?_ rfl ?_
   · rw [diff lo hi]
     onorm; omega
   owalk 5
@@ -53,9 +53,9 @@ theorem minus {x y : Nat} (room : S.length ≤ 64) (lo : y ≤ x) (hi : x < 2^25
 
 theorem word {ptr : Nat} (room : S.length ≤ 64) (hi : ptr < 2^256) :
     SFunc.RunExact prog s (St b (Nat.toB256 ptr :: Nat.toB256 32 :: tag :: S) M (G+51))
-      t_3502_c110 (.returned (St b (Nat.toB256 (cdw s ptr) :: S) M G)) := by
+      t_366f_c111 (.returned (St b (Nat.toB256 (cdw s ptr) :: S) M G)) := by
   owalk 8
-  refine rx_branchTo_succ (g := t_082b_c6) (by decide) rfl ?_
+  refine rx_branchTo_succ (g := t_0855_c7) (by decide) rfl ?_
   owalk 5
   rw [dataWord_eq,Nat.mod_eq_of_lt hi]
   exact rx_ret
@@ -68,25 +68,25 @@ private theorem narrow {n bits : Nat} (bound : n < 2^bits) (hi : bits < 256) :
 
 theorem rowWord {off : Nat}
     (room : S.length ≤ 64) (lo : off < 2^256) (width : cdw s off < 2^128) :
-    SFunc.RunExact prog s (St b (Nat.toB256 off :: tag :: S) M (G+52)) t_286f_c114
+    SFunc.RunExact prog s (St b (Nat.toB256 off :: tag :: S) M (G+52)) t_29dc_c116
       (.returned (St b (Nat.toB256 (cdw s off) :: S) M G)) := by
   owalk 3
   rw [dataWord_eq,Nat.mod_eq_of_lt lo]
   owalk 2
   refine rx_and (narrow width (by decide)) (by wroom) ?_
   owalk 3
-  refine rx_branchTo_succ (g := t_0a2d_c8) (by simp [B256.eqCheck]; decide) rfl ?_
+  refine rx_branchTo_succ (g := t_0a57_c9) (by simp [B256.eqCheck]; decide) rfl ?_
   owalk 4
   exact rx_ret
 
 theorem byte {off : Nat}
     (room : S.length ≤ 64) (lo : off < 2^256) (width : cdw s off < 256) :
-    SFunc.RunExact prog s (St b (Nat.toB256 off :: tag :: S) M (G+52)) t_2a9f_c133
+    SFunc.RunExact prog s (St b (Nat.toB256 off :: tag :: S) M (G+52)) t_2c0c_c134
       (.returned (St b (Nat.toB256 (cdw s off) :: S) M G)) := by
   owalk 3
   rw [dataWord_eq,Nat.mod_eq_of_lt lo]
   owalk 6
-  refine rx_branchTo_succ (g := t_0a2d_c8) ?_ rfl ?_
+  refine rx_branchTo_succ (g := t_0a57_c9) ?_ rfl ?_
   · onorm; decide
   owalk 4
   exact rx_ret

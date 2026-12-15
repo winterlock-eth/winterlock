@@ -15,7 +15,7 @@ The owner has one flat table. A row number confers no authority. The first five 
 | 16 | MESSAGE | Approve a message in scope using a reusable key. |
 | 32 | RECOVER | Release a reset. Exclusive, global and reusable. Never counts as a surviving manager. |
 
-A reset requires a distinct successor's acceptance, the live releasing registration and group head, a higher era and both active profiles. It clears prior rows and admissions and preserves permanent bans. The new manager starts with MANAGE and ROTATE. Every mutation must leave an active manager. This is a structural check and cannot establish continued possession of a secret.
+A reset requires a distinct successor's acceptance, the live releasing registration and group head, an era increase from 1 through `2^32` inclusive and both active profiles. It clears prior rows and admissions and preserves permanent bans. The new manager starts with MANAGE and ROTATE. Every mutation must leave an active manager. This is a structural check and cannot establish continued possession of a secret.
 
 Group retirement revokes all siblings including issued trees. A single row removal does not. Ordinary edits have no global operation counter. Each chain requires its own authorizations and inclusion.
 

@@ -14,9 +14,9 @@ theorem fill {u : Devm} {slot mask : B256} (fork : CoveredFork s.benvStat.fork)
     (same : u.state = b.state) (mgr : Signer s b (cdw s 4) (f+1440) δ extra) (valid : role ≤ 1) (era : cdw s 36 < 2^64)
     (heir : cdw s 68 < 2^128) (stack : S.length ≤ 16) (gas : 60000+extra ≤ G)
     (spent : start ≤ G+20000) :
-    Reaches prog s (St u (slot :: mask :: Nat.toB256 96 :: Nat.toB256 32 :: Nat.toB256 64 :: Nat.toB256 (4+role) :: Nat.toB256 1922 ::
+    Reaches prog s (St u (slot :: mask :: Nat.toB256 96 :: Nat.toB256 32 :: Nat.toB256 64 :: Nat.toB256 (4+role) :: Nat.toB256 1964 ::
       Nat.toB256 0 :: Nat.toB256 role :: Nat.toB256 36 :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
-      (tailAt 54 t_0c6c_c12) (GrantOut b S start 80000 (f+1440) δ extra) := by
+      (tailAt 54 t_0d1c_c13) (GrantOut b S start 80000 (f+1440) δ extra) := by
   fpay 80
   fwalk 1
   fby rx_mloadN (i':=64) (v:=Nat.toB256 (f+96)) rfl size (by omega) (by omega)

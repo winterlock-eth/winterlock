@@ -11,10 +11,10 @@ private theorem domainEnd (fork : CoveredFork s.benvStat.fork)
     (stack : S.length ≤ 24) (gas : 300 ≤ G)
     (tail : ∀ (m : Mem) g (hash : B256), G ≤ g+300 → g ≤ G → Mem.Wf m → m.size = 256 →
       mword m 64 = Nat.toB256 256 →
-      Reaches prog s (St b (Nat.toB256 9478 :: flag :: 0 :: hash :: 0 ::
-        z :: ptr :: flag :: caller :: tag :: S) m g) (.branch t_24aa_c146 t_2506_c146) P) :
+      Reaches prog s (St b (Nat.toB256 9739 :: flag :: 0 :: hash :: 0 ::
+        z :: ptr :: flag :: caller :: tag :: S) m g) (.branch t_25af_c146 t_260b_c146) P) :
     Reaches prog s (St b (Nat.toB256 128 :: z :: ptr :: flag :: caller :: tag :: S)
-      M G) (tailAt 24 t_2436_c146) P := by
+      M G) (tailAt 24 t_253b_c146) P := by
   have push := fork.rules_push0
   fpay 300
   fwalk 7
@@ -48,9 +48,9 @@ theorem digestDomain (fork : CoveredFork s.benvStat.fork)
     (lo : 96 ≤ M.size) (hi : M.size ≤ 256) (stack : S.length ≤ 24) (gas : 2000 ≤ G)
     (tail : ∀ (m : Mem) g (hash : B256), G ≤ g+2000 → g ≤ G → Mem.Wf m → m.size = 256 →
       mword m 64 = Nat.toB256 256 →
-      Reaches prog s (St b (Nat.toB256 9478 :: flag :: 0 :: hash :: 0 ::
-        z :: ptr :: flag :: caller :: tag :: S) m g) (.branch t_24aa_c146 t_2506_c146) P) :
-    Reaches prog s (St b (z :: ptr :: flag :: caller :: tag :: S) M G) t_2436_c146 P := by
+      Reaches prog s (St b (Nat.toB256 9739 :: flag :: 0 :: hash :: 0 ::
+        z :: ptr :: flag :: caller :: tag :: S) m g) (.branch t_25af_c146 t_260b_c146) P) :
+    Reaches prog s (St b (z :: ptr :: flag :: caller :: tag :: S) M G) t_253b_c146 P := by
   have chain := rules_chainid fork
   fpay 30
   fwalk 3

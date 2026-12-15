@@ -19,7 +19,7 @@ private theorem copied_size (s : Sevm) : (startMem.write 128 (s.data.sliceD 100 
 
 private theorem copy (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 10) :
     SFunc.RunExact prog s (St b (Nat.toB256 128 :: Nat.toB256 66 :: Nat.toB256 100 :: tag :: S)
-        startMem (G+70)) t_3101_c130 (.returned (St b (Nat.toB256 194 :: S) (copied s) G)) := by
+        startMem (G+70)) t_326e_c131 (.returned (St b (Nat.toB256 194 :: S) (copied s) G)) := by
   have push := fork.rules_push0
   owalk 4
   refine rx_calldatacopy (c := 24) ?_ rfl ?_
@@ -36,12 +36,12 @@ def ReturnsMagic (s : Sevm) (b : Devm) (S : List B256) (G : Nat) (f : SFunc) (ar
 
 theorem body32 (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = 0x1626ba7e)
     (stack : S.length ≤ 1) (gas : b.gasLeft ≤ G+10000) (bound : G ≤ b.gasLeft) (ok : Validates s b) :
-    ReturnsMagic s b S (G+26) t_06c6_c78
+    ReturnsMagic s b S (G+26) t_06f0_c79
       (Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) :: Nat.toB256 (cdw s 4) :: tag :: S) := by
   let rest := Nat.toB256 0 :: Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) ::
       Nat.toB256 (cdw s 4) :: tag :: S
   obtain ⟨sz,wf,fp⟩ := init
-  obtain ⟨u,N,g,j,room,lo,hi,a,left,r⟩ := ok startMem G (Nat.toB256 1746) rest wf fp
+  obtain ⟨u,N,g,j,room,lo,hi,a,left,r⟩ := ok startMem G (Nat.toB256 1788) rest wf fp
     (by rw [sz]) (by omega) (by omega) (by simp [rest]; omega) gas bound
   simp only [Sign.asked,sel,ite_true] at r
   have push := fork.rules_push0
@@ -57,7 +57,7 @@ theorem body32 (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = 0x1
 theorem body66 (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = 0x20c13b0b)
     (first : cdw s 4 = 64) (stack : S.length ≤ 1) (gas : b.gasLeft ≤ G+10000) (bound : G ≤ b.gasLeft)
     (ok : Validates s b) :
-    ReturnsMagic s b S (G+218) t_06ff_c80
+    ReturnsMagic s b S (G+218) t_0729_c81
       (Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) :: Nat.toB256 66 ::
         Nat.toB256 100 :: tag :: S) := by
   let rest := Nat.toB256 0 :: Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) ::
@@ -69,7 +69,7 @@ theorem body66 (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = 0x2
   have payload : ((copied s).read 128 66).1 = s.data.sliceD 100 66 0 := by
     unfold copied
     rw [read_write_disj (by mem_disch) (by left; decide),read_write_self wf (by rw [sliceD_length])]
-  obtain ⟨u,N,g,j,room,lo,hi,a,left,r⟩ := ok (copied s) G (Nat.toB256 1884) rest wf' fp'
+  obtain ⟨u,N,g,j,room,lo,hi,a,left,r⟩ := ok (copied s) G (Nat.toB256 1926) rest wf' fp'
     (by rw [size]) (by omega) (by omega) (by simp [rest]; omega) gas bound
   have push := fork.rules_push0
   have hash : Bytes.keccak ((copied s).read 128 66).1 = Nat.toB256 (Sign.asked s) := by

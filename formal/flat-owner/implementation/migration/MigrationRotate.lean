@@ -33,6 +33,9 @@ structure Rotation (s : Sevm) (b : Devm) (z : Nat) (r : RowData) (id : Nat) : Pr
   possession : Edit.factHash 2 id ≠ 0
   stamp : Update.stamp s (cdw s 36) (keyWord s 68) (words s b) (words s b) r.stamp
     (Edit.factHash 1 r.id) (Edit.factHash 2 id) ≠ 0
+  date : Edit.dateHash (words s b (mapSlot z 7))
+    (Update.stamp s (cdw s 36) (keyWord s 68) (words s b) (words s b) r.stamp
+      (Edit.factHash 1 r.id) (Edit.factHash 2 id)) s.benvStat.number ≠ 0
   layout : Edit.Separated s b
   protect : Update.SafeProfile (cdw s 36) (words s b) id
   oldMark : Edit.Untouched s b (mapSlot r.id 6)
@@ -86,14 +89,17 @@ theorem Rotation.prepare (args : Rotation s b z r id) (manager : Holds s b z r p
   · exact fun h => False.elim (h args.height)
   · intro _; rw [args.profileId]; exact ⟨args.accept,args.possession⟩
   rw [ite_eq_left args.height,args.profileId]
-  refine ⟨args.counter,?_,?_,.inl ⟨args.hint.trans args.target.symm,bit,by rw [args.profileId]; exact enabled,by rw [args.profileId]; exact args.protect⟩⟩
-  · rw [args.signer,eq]; exact args.fact
-  · rw [args.signer,eq]
-    refine Update.stamp_pre ?_ args.stamp
+  have separate : ∀ i, i < 2 → 1 % 2^256 ≠ (Edit.installHead (cdw s 36) (words s b)+i) % 2^256 := by
     intro i hi
     have cases : i = 0 ∨ i = 1 := by omega
     rcases cases with rfl | rfl
     · exact args.layout.plan.1
     · exact args.layout.plan.2.1
+  refine ⟨args.counter,?_,?_,?_,.inl ⟨args.hint.trans args.target.symm,bit,by rw [args.profileId]; exact enabled,by rw [args.profileId]; exact args.protect⟩⟩
+  · rw [args.signer,eq]; exact args.fact
+  · rw [args.signer,eq]
+    exact Update.stamp_pre separate args.stamp
+  · rw [args.signer,eq]
+    exact Update.date_pre separate args.date
 
 end Blanc.Lift.FlatSafeOwner.Live.Migration

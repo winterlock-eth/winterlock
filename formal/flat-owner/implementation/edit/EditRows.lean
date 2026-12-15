@@ -74,32 +74,32 @@ def checkRun (s : Sevm) (b : Devm) : Prop :=
     mword m (ptr+160) = Nat.toB256 issuer.rights ∧
     mword m (ptr+64) = Nat.toB256 issuer.scope ∧
     SFunc.Run prog s (St base ((Nat.toB256 target.stamp =? 0) :: Nat.toB256 68 :: Nat.toB256 ptr ::
-      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: t :: tail) m gas) t_1a10_c120 (.returned post)
+      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: t :: tail) m gas) t_1ae8_c123 (.returned post)
 
 theorem rows {a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
     (hs : cdw s 4 < 2^128) (ht : cdw s 36 < 2^128)
     (space : Space M (960+(960+n)))
     (run : SFunc.Run prog s (St b (a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
-        Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0ce6_c61 (.returned d)) :
+        Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0d96_c65 (.returned d)) :
     checkRun s b ∧ ∃ base g i next, base.getStor = b.getStor ∧ base.logs = b.logs ∧
     Room base.memory next n ∧ IssuerAt s b base.memory i next ∧
     KeyFrame base.memory (i+128) (issuerKey s b) ∧
     SFunc.RunCut prog s [] (St base ((Nat.toB256 (lookup s b 36).stamp =? 0) :: Nat.toB256 i :: a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) base.memory g)
-        t_0d15_c61 (.done (.returned d)) := by
+        t_0dc5_c65 (.done (.returned d)) := by
   obtain ⟨_,room⟩ := space
   have p := run.cut
   ow at p
-  obtain ⟨_,b1',r1,p⟩ := call (k := 74) (by decide) rfl p
+  obtain ⟨_,b1',r1,p⟩ := call (k := 75) (by decide) rfl p
   rw [show 960+(960+n) = 320+(320+(320+(320+(320+(320+n))))) by omega] at room
   obtain ⟨h1,i,st1,k1,_⟩ := rowLookup fork room hs r1
   rw [St.self st1 rfl] at p
   ow at p
-  obtain ⟨_,b2,r2,p⟩ := call (k := 74) (by decide) rfl p
+  obtain ⟨_,b2,r2,p⟩ := call (k := 75) (by decide) rfl p
   obtain ⟨h2,j,st2,k2,le,keep⟩ := rowLookup fork k1.room ht r2
   rw [St.self st2 rfl] at p
   ow at p
-  obtain ⟨base,Y,_,h3,len,⟨gas,guard⟩,p⟩ := skip (k := 120) fork (by decide) (by decide) rfl rfl
+  obtain ⟨base,Y,_,h3,len,⟨gas,guard⟩,p⟩ := skip (k := 123) fork (by decide) (by decide) rfl rfl
     (by exact (.cons trivial (.cons trivial (.cons trivial (.cons trivial (.cons trivial (.cons rfl .nil))))))) p
   change Y.length = 0 at len
   obtain rfl := List.length_eq_zero_iff.mp len
@@ -125,9 +125,9 @@ theorem rows {a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
   refine ⟨?_,base,_,i,_,h3.trans (h2.trans h1),?_,ready,⟨lo,by omega,
     (intact _ lo (by omega)).trans ptr,?_,finalKey.id⟩,finalKey,p⟩
   swap
-  · have l1 := silentCall (k := 74) (by decide) rfl r1
-    have l2 := silentCall (k := 74) (by decide) rfl r2
-    have l3 := silentCall (k := 120) (by decide) rfl guard
+  · have l1 := silentCall (k := 75) (by decide) rfl r1
+    have l2 := silentCall (k := 75) (by decide) rfl r2
+    have l3 := silentCall (k := 123) (by decide) rfl guard
     exact l3.trans (l2.trans l1)
   swap
   · exact ((keep.thenKeep intact (by omega)) _ (by omega) (by omega)).trans k1.stamp

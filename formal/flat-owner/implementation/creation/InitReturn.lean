@@ -1,6 +1,7 @@
 import FlatV.LogSilent
 import Local.Interop
-import FlatV.InitStorage
+import FlatV.PresenceInstructions
+import FlatV.EditPack
 
 namespace Blanc.Lift.Init.Member
 open Jaune Blanc Blanc.Lift OwnerEvm FlatSafeOwner
@@ -26,7 +27,7 @@ private theorem packed (wf : Mem.Wf M) (x y z : B256) :
 
 private theorem emitProxy (space : Space M 100)
     (p : SFunc.RunCut cert.prog s [] (St b (u :: v :: FlatProxy.implementation :: S) M G)
-      t_021a_c9 (.done (.halted d))) :
+      t_021b_c9 (.done (.halted d))) :
     d.getStor = b.getStor ∧ d.logs = b.logs ∧ d.output = FlatProxy.runtime.toList := by
   obtain ⟨f,wf,fp,lo,hi⟩ := space
   ow at p
@@ -48,8 +49,8 @@ private theorem emitProxy (space : Space M 100)
   decide +kernel
 
 private theorem hashGuard (wf : Mem.Wf M) (lo : 128 ≤ f) (hi : f + 15000 < 2^256)
-    (p : SFunc.RunCut cert.prog s [] (St b (Nat.toB256 (f+14439) :: Nat.toB256 f ::
-      u :: v :: FlatProxy.implementation :: S) M G) t_01d6_c9 (.done (.halted d))) :
+    (p : SFunc.RunCut cert.prog s [] (St b (Nat.toB256 (f+14804) :: Nat.toB256 f ::
+      u :: v :: FlatProxy.implementation :: S) M G) t_01d7_c9 (.done (.halted d))) :
     d.getStor = b.getStor ∧ d.logs = b.logs ∧ d.output = FlatProxy.runtime.toList := by
   ow at p
   okec at p
@@ -66,22 +67,22 @@ private theorem hashGuard (wf : Mem.Wf M) (lo : 128 ≤ f) (hi : f + 15000 < 2^2
     unfold Devm.getStor Devm.getAcct
     rw [same]
   refine emitProxy ?_ p
-  have aligned : (Nat.toB256 (f+14439+31) &&& ~~~Nat.toB256 31) =
-      Nat.toB256 ((f+14439+31)/32 * 32) := by
+  have aligned : (Nat.toB256 (f+14804+31) &&& ~~~Nat.toB256 31) =
+      Nat.toB256 ((f+14804+31)/32 * 32) := by
     rw [show (~~~Nat.toB256 31) = Nat.toB256 ((2^251-1)*2^5) by decide +kernel,
-      and_eq,Nat.mod_eq_of_lt (by omega : f+14439+31 < 2^256),
+      and_eq,Nat.mod_eq_of_lt (by omega : f+14804+31 < 2^256),
       Nat.mod_eq_of_lt (by decide : (2^251-1)*2^5 < 2^256), and_mask]
     congr 1
     omega
   rw [aligned]
-  refine ⟨(f+14439+31)/32 * 32,by mem_disch,?_,by omega,by omega⟩
+  refine ⟨(f+14804+31)/32 * 32,by mem_disch,?_,by omega,by omega⟩
   mem_simp
 
 private theorem codeCopied {o : Outcome} {tag : B256}
     (hi : f + 15000 < 2^256)
     (run : SFunc.Run cert.prog s (St b (Nat.toB256 (32+f) :: tag :: S) M G)
-      t_097e_c14 o) :
-    ∃ gas bytes, o = .returned (St b (Nat.toB256 (f+14439) :: S) (M.write (32+f) bytes) gas) := by
+      t_0a1a_c14 o) :
+    ∃ gas bytes, o = .returned (St b (Nat.toB256 (f+14804) :: S) (M.write (32+f) bytes) gas) := by
   have p := run.cut
   ow at p
   obtain ⟨_,step,p⟩ := ric_next p
@@ -90,19 +91,19 @@ private theorem codeCopied {o : Outcome} {tag : B256}
   obtain ⟨_,eq⟩ := ric_ret p
   injection eq with eq
   onorm at eq
-  rw [show 14407+(32+f) = f+14439 by omega] at eq
+  rw [show 14772+(32+f) = f+14804 by omega] at eq
   exact ⟨_,_,eq⟩
 
 theorem proxy_return (space : Space M 15000)
     (p : SFunc.RunCut cert.prog s [] (St b (a :: x :: y :: u :: v :: FlatProxy.implementation :: S) M G)
-      t_01c3_c9 (.done (.halted d))) :
+      t_01c4_c9 (.done (.halted d))) :
     d.getStor = b.getStor ∧ d.logs = b.logs ∧ d.output = FlatProxy.runtime.toList := by
   obtain ⟨f,wf,fp,lo,hi⟩ := space
   ow at p
   onorm at p
   rw [fp,add_eq] at p
   obtain ⟨_,⟨_,run,p⟩ | ⟨_,run,_⟩⟩ :=
-    ric_call (k := 14) (g := t_097e_c14) rfl p
+    ric_call (k := 14) (g := t_0a1a_c14) rfl p
   · obtain ⟨_,_,eq⟩ := codeCopied hi run
     injection eq with eq
     rw [eq] at p

@@ -16,7 +16,7 @@ private theorem le {a b : B256} (h : (a >? b) =? 0 ≠ 0) : a.toNat ≤ b.toNat 
   contradiction
 
 theorem cutSlice {ptr len a z : B256}
-    (run : SFunc.Run prog s (St b (ptr :: len :: a :: z :: tag :: S) M G) t_0f7d_c31 (.returned d)) :
+    (run : SFunc.Run prog s (St b (ptr :: len :: a :: z :: tag :: S) M G) t_1219_c34 (.returned d)) :
     ∃ gas, d = St b ((z - a) :: (ptr + a) :: S) M gas ∧ a.toNat ≤ z.toNat ∧ z.toNat ≤ len.toNat := by
   have p := run.cut
   ow at p
@@ -30,7 +30,7 @@ theorem cutSlice {ptr len a z : B256}
   exact ⟨_,rfl,le lo,le hi⟩
 
 theorem loadWord {ptr : B256}
-    (run : SFunc.Run prog s (St b (ptr :: Nat.toB256 32 :: tag :: S) M G) t_106f_c35 (.returned d)) :
+    (run : SFunc.Run prog s (St b (ptr :: Nat.toB256 32 :: tag :: S) M G) t_131d_c40 (.returned d)) :
     ∃ gas, d = St b (Sevm.dataWord s ptr :: S) M gas := by
   have p := run.cut
   ow at p
@@ -42,7 +42,7 @@ theorem loadWord {ptr : B256}
   exact ⟨_,rfl⟩
 
 theorem addWord {x y : B256}
-    (run : SFunc.Run prog s (St b (x :: y :: tag :: S) M G) t_0f6a_c30 (.returned d)) :
+    (run : SFunc.Run prog s (St b (x :: y :: tag :: S) M G) t_1206_c33 (.returned d)) :
     ∃ gas, d = St b ((x + y) :: S) M gas ∧ x.toNat+y.toNat < 2^256 := by
   have p := run.cut
   ow at p
@@ -62,7 +62,7 @@ theorem addWord {x y : B256}
   omega
 
 theorem subWord {x y : B256}
-    (run : SFunc.Run prog s (St b (x :: y :: tag :: S) M G) t_1014_c40 (.returned d)) :
+    (run : SFunc.Run prog s (St b (x :: y :: tag :: S) M G) t_12c2_c46 (.returned d)) :
     ∃ gas, d = St b ((x - y) :: S) M gas ∧ y.toNat ≤ x.toNat := by
   have p := run.cut
   ow at p
@@ -83,7 +83,7 @@ theorem subWord {x y : B256}
 theorem region {base len left right : Nat}
     (wide : len < 2^256) (stop : right < 2^256) (start : left < 2^256)
     (run : SFunc.Run prog s (St b (Nat.toB256 base :: Nat.toB256 len :: Nat.toB256 left ::
-      Nat.toB256 right :: tag :: S) M G) t_0f7d_c31 (.returned d)) :
+      Nat.toB256 right :: tag :: S) M G) t_1219_c34 (.returned d)) :
     ∃ gas, d = St b (Nat.toB256 (right-left) :: Nat.toB256 (base+left) :: S) M gas ∧
       left ≤ right ∧ right ≤ len := by
   obtain ⟨_,rfl,lo,hi⟩ := cutSlice run
@@ -95,7 +95,7 @@ theorem region {base len left right : Nat}
 /-- The compiler's common address validator. -/
 theorem address {v : Nat} (width : v < 2^256)
     (run : SFunc.Run prog s (St b (Nat.toB256 v :: tag :: S) M G)
-      t_0bf9_c56 (.returned d)) : ∃ gas, d = St b S M gas ∧ v < 2^160 := by
+      t_0e95_c62 (.returned d)) : ∃ gas, d = St b S M gas ∧ v < 2^160 := by
   have p := run.cut
   ow at p
   obrto p with h
@@ -108,7 +108,7 @@ theorem address {v : Nat} (width : v < 2^256)
 
 theorem readOwner {base : Nat} {last : B256} (small : base < 2^256)
     (run : SFunc.Run prog s (St b (Nat.toB256 base :: last :: tag :: S) M G)
-      t_1027_c51 (.returned d)) :
+      t_12d5_c57 (.returned d)) :
     ∃ gas, d = St b (Nat.toB256 (cdw s base) :: S) M gas ∧ cdw s base < 2^160 := by
   have p := run.cut
   ow at p
@@ -117,7 +117,7 @@ theorem readOwner {base : Nat} {last : B256} (small : base < 2^256)
   ow at p
   obr p with enough
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=56) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=62) (by decide) rfl p
   rw [dataWord_eq,Nat.mod_eq_of_lt small] at a
   obtain ⟨_,rfl,bound⟩ := address (cdw_lt ..) a
   ow at p

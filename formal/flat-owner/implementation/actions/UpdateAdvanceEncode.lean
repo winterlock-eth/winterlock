@@ -12,7 +12,7 @@ private theorem encodeKey (room : Room M f 0) (size : M.size = f+192+pad)
     (outside : ptr+192 ≤ f) (stack : S.length ≤ 48)
     (gas : 5000 ≤ G) (spent : start ≤ G+5000) :
     Reaches prog s (St b (Nat.toB256 (f+32) :: Nat.toB256 ptr :: d :: c :: e :: dig :: fmt :: tag :: S)
-      M G) (tailAt 31 t_361d_c140) (Encoded b start f pad S) := by
+      M G) (tailAt 31 t_378a_c140) (Encoded b start f pad S) := by
   fpay 80
   fwalk 9
   fby rx_mloadN (i' := ptr) (by onorm) size (by omega) (by omega) rfl (by wroom)
@@ -45,7 +45,7 @@ private theorem encodeKey (room : Room M f 0) (size : M.size = f+192+pad)
   headMove a5 r5 -> a6 r6 atIndex (f+352) withSize (f+384+pad) padding pad
   fpay 70
   fwalk 2
-  fby rx_jump (j := 41) (g := t_2360_c41) rfl
+  fby rx_jump (j := 42) (g := t_2465_c42) rfl
   fwalk 10
   onorm
   refine ⟨_,?_,rx_ret⟩
@@ -56,7 +56,7 @@ theorem encodeHeadForAdvance (room : Room M f 0) (size : M.size = f+pad)
     (hi : f≤79000) (af : (f+pad)%32=0) (small : pad<32)
     (outside : ptr+192 ≤ f) (stack : S.length ≤ 48) (gas : 10000 ≤ G) :
     Reaches prog s (St b (Nat.toB256 (f+32) :: Nat.toB256 ptr :: d :: c :: e :: dig :: fmt :: tag :: S)
-      M G) t_361d_c140 (Encoded b G f pad S) := by
+      M G) t_378a_c140 (Encoded b G f pad S) := by
   fpay 40
   fwalk 3
   headMove size room -> a1 r1 atIndex (f+32) withSize (f+64+pad) padding pad

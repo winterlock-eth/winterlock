@@ -22,7 +22,7 @@ theorem validate (fork : CoveredFork s.benvStat.fork)
     Validates s b := by
   intro M G tag S wf fp aligned lo hi stack paid less
   suffices run : Reaches prog s (St b (Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) ::
-      Nat.toB256 (Sign.asked s) :: tag :: S) M G) t_157e_c129 (Allocated S) by
+      Nat.toB256 (Sign.asked s) :: tag :: S) M G) t_165b_c130 (Allocated S) by
     obtain ⟨_,⟨u,N,g,j,sp,l,h,a,left,rfl⟩,r⟩ := run
     exact ⟨u,N,g,j,sp,l,h,a,left,r⟩
   refine validateFront fork hp hs hr hk cap fits digestEq tx wf fp aligned lo hi stack

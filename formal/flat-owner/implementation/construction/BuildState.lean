@@ -1,11 +1,13 @@
 import FlatV.BuildWalk
-import FlatV.InitBeginHash
+import FlatV.InitCalls
 import FlatV.LiveCode
 
 namespace Blanc.Lift.Init.Member
 open Jaune Blanc Blanc.Lift OwnerEvm Flat.Storage FlatSafeOwner Forward
 set_option autoImplicit false
 set_option maxHeartbeats 1000000
+
+theorem hash_log (b : Devm) (l : Log) (a : Adr) : extHash (b.addLog l) a = extHash b a := rfl
 
 theorem hash_store (s : Sevm) (b : Devm) (k v : B256) (a : Adr) :
     extHash (afterSstore s b k v) a = extHash b a := by

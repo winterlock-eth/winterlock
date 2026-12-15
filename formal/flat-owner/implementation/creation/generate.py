@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 
-SHA256 = "7a4c82bcb3a1f3be501332fad72f2d5db4dda8b3073764608d8337b74a9b6bca"
+SHA256 = "1053e0138b9ff898063a4877d5274ae4f9df42c78ab0592eb235658b1baaba8f"
 CHECKER = ("Check", "CheckMem", "MemMap", "StaticcallCapability", "Sound", "CheckFast")
 MODULES = (*CHECKER, "Exact", "JumpsFast", "Cert", "Verified", "Suffix", "Lift", "Interop")
 NS = "Blanc.Lift.Init.Member"

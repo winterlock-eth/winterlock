@@ -7,13 +7,13 @@ set_option maxHeartbeats 1500000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {S : List B256} {flag : B256}
 
 private theorem needScope
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1ab2_c27 (.done (.returned d))) : flag = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1b8a_c28 (.done (.returned d))) : flag = 0 := by
   ow at p
   obr p with enough
   exact eqCheck_ne_zero enough
 
 private theorem needRights
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1a68_c26 (.done (.returned d))) : flag = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1b40_c27 (.done (.returned d))) : flag = 0 := by
   ow at p
   obrto p with h
   · exact h
@@ -26,7 +26,7 @@ theorem rotation {ptr rights scope : Nat} {empty tag : B256}
     (bound : ptr+192 < 2^256) (hr : rights < 256) (ha : scope < 2^160)
     (r : mword M (ptr+160) = Nat.toB256 rights) (a : mword M (ptr+64) = Nat.toB256 scope)
     (run : SFunc.Run prog s (St b (empty :: Nat.toB256 68 :: Nat.toB256 ptr ::
-      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1a10_c120 (.returned d)) :
+      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1ae8_c123 (.returned d)) :
     rights &&& 2 ≠ 0 ∧ keyWord s 68 160 = rights ∧ keyWord s 68 64 = scope := by
   have p := run.cut
   ow at p
@@ -37,14 +37,14 @@ theorem rotation {ptr rights scope : Nat} {empty tag : B256}
     · exact (rot (needRights p)).elim
     ow at p
     onorm at p
-    obtain ⟨_,p,size⟩ := enrollmentRead (k := 106) rfl enrollmentArg8 p
+    obtain ⟨_,p,size⟩ := enrollmentRead (k := 107) rfl enrollmentArg8 p
     ow at p
     obrto p with same
     swap
     · exact (same (needScope p)).elim
     ow at p
     onorm at p
-    obtain ⟨_,p,scopeSize⟩ := enrollmentRead (k := 105) rfl enrollmentArg160 p
+    obtain ⟨_,p,scopeSize⟩ := enrollmentRead (k := 106) rfl enrollmentArg160 p
     have same := eqCheck_ne_zero (eqCheck_eq_zero same)
     ow at p
     obr p with sc

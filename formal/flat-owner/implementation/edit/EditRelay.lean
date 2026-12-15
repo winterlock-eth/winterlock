@@ -10,10 +10,10 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256
 
 private theorem relayDomain {f n : Nat} {hp : B256}
     (fork : CoveredFork s.benvStat.fork) (room : Room M f (160+n))
-    (p : SFunc.RunCut prog s [] (St b (hp :: Nat.toB256 0 :: S) M G) t_1f5e_c100 (.done (.returned d))) :
+    (p : SFunc.RunCut prog s [] (St b (hp :: Nat.toB256 0 :: S) M G) t_2036_c101 (.done (.returned d))) :
     ∃ m gas, Room m (f+160) n ∧ Keeps M m f ∧ SFunc.RunCut prog s [] (St (afterSload s b (Nat.toB256 1))
       (Nat.toB256 (domainWord s (sto b s.currentTarget 1)) :: Nat.toB256 0 :: hp :: S)
-      m gas) t_1fc7_c143 (.done (.returned d)) := by
+      m gas) t_209f_c143 (.done (.returned d)) := by
   have hS := fork.shanghaiOnwards
   obtain ⟨wf,fp,lo,hi⟩ := room
   ow at p
@@ -38,25 +38,25 @@ private theorem relayDomain {f n : Nat} {hp : B256}
   unfold mword
   mem_simp
 
-theorem relayPrefix {dest : Nat} {fields : Nat → Nat} {extra authority prior ptr : Nat} (fork : CoveredFork s.benvStat.fork)
-    {f : Nat} (room : Room M f (1344+managerSpace)) (ht : dest < 2^128)
+theorem relayPrefix {dest : Nat} {fields : Nat → Nat} {extra authority prior oldRoot ptr : Nat} (fork : CoveredFork s.benvStat.fork)
+    {f : Nat} (room : Room M f (1504+managerSpace)) (ht : dest < 2^128)
     (lo : 128 ≤ ptr) (outside : ptr+192 ≤ f) (key : MemoryKey M ptr fields) (fits : Widths fields)
-    (run : SFunc.Run prog s (St b (Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior ::
-        Nat.toB256 ptr :: Nat.toB256 (dest) :: tag :: S) M G) t_1f53_c100 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior :: Nat.toB256 oldRoot ::
+        Nat.toB256 ptr :: Nat.toB256 (dest) :: tag :: S) M G) t_202b_c101 (.returned d)) :
     let w := sto b s.currentTarget
     ∃ c m g, let v := sto c s.currentTarget
-      HeadUpdate dest fields w v ∧ c.logs = b.logs ∧ Room m (f+736) (608+managerSpace) ∧ Keeps M m f ∧
+      HeadUpdate dest fields w v ∧ c.logs = b.logs ∧ Room m (f+736) (768+managerSpace) ∧ Keeps M m f ∧
       HeadAt m (f+480) (installHash dest fields w) (epochAt dest w) (countAt dest w) ∧
       SFunc.RunCut prog s [] (St c (Nat.toB256 (domainWord s (v 1)) :: Nat.toB256 0 :: Nat.toB256 (f+480) ::
-        Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior ::
-        Nat.toB256 ptr :: Nat.toB256 dest :: tag :: S) m g) t_1fc7_c143 (.done (.returned d)) := by
+        Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior :: Nat.toB256 oldRoot ::
+        Nat.toB256 ptr :: Nat.toB256 dest :: tag :: S) m g) t_209f_c143 (.done (.returned d)) := by
   have p := run.cut
   have hS := fork.shanghaiOnwards
   ow at p
-  obtain ⟨_,c,h,p⟩ := call (k := 97) (by decide) rfl p
-  obtain ⟨r,keep,stack,adv,head⟩ := advanceFields (n := 768+managerSpace) fork room ht lo outside key fits h
+  obtain ⟨_,c,h,p⟩ := call (k := 98) (by decide) rfl p
+  obtain ⟨r,keep,stack,adv,head⟩ := advanceFields (n := 928+managerSpace) fork room ht lo outside key fits h
   rw [St.self stack rfl] at p
-  obtain ⟨m,gas,rem,k,p⟩ := relayDomain (n := 608+managerSpace) fork r p
+  obtain ⟨m,gas,rem,k,p⟩ := relayDomain (n := 768+managerSpace) fork r p
   rw [show f+576+160 = f+736 by omega] at rem
   have head' : HeadAt m (f+480) (installHash dest fields (sto b s.currentTarget))
       (epochAt dest (sto b s.currentTarget)) (countAt dest (sto b s.currentTarget)) :=
@@ -67,24 +67,24 @@ theorem relayPrefix {dest : Nat} {fields : Nat → Nat} {extra authority prior p
     funext fun _ => sto_afterSload ..
   refine ⟨afterSload s c (Nat.toB256 1),m,gas,?_,?_,rem,keep.thenKeep k (by omega),head',?_⟩
   · rw [same]; exact adv
-  · rw [afterSload_logs]; exact silentCall (k := 97) (by decide) rfl h
+  · rw [afterSload_logs]; exact silentCall (k := 98) (by decide) rfl h
   · rw [same]; exact p
 
 /-- Registration binds the post-update domain and new group head to both facts. -/
-theorem relayFields {dest : Nat} {fields : Nat → Nat} {extra authority prior ptr : Nat} (fork : CoveredFork s.benvStat.fork)
-    {f : Nat} (room : Room M f (1344+managerSpace)) (ht : dest < 2^128)
+theorem relayFields {dest : Nat} {fields : Nat → Nat} {extra authority prior oldRoot ptr : Nat} (fork : CoveredFork s.benvStat.fork)
+    {f : Nat} (room : Room M f (1504+managerSpace)) (ht : dest < 2^128)
     (lo : 128 ≤ ptr) (outside : ptr+192 ≤ f) (key : MemoryKey M ptr fields) (fits : Widths fields)
-    (run : SFunc.Run prog s (St b (Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior ::
-        Nat.toB256 ptr :: Nat.toB256 (dest) :: tag :: S) M G) t_1f53_c100 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior :: Nat.toB256 oldRoot ::
+        Nat.toB256 ptr :: Nat.toB256 (dest) :: tag :: S) M G) t_202b_c101 (.returned d)) :
     let w := sto b s.currentTarget
     ∃ c m g y a, let v := sto c s.currentTarget
       let stamp := bindHash prior (contextHash (domainWord s (v 1)) (dest)
         (installHash dest fields w) (epochAt dest w) (countAt dest w)) authority extra
-      HeadUpdate dest fields w v ∧ Room m (f+1216) (128+managerSpace) ∧ Keeps M m f ∧
+      HeadUpdate dest fields w v ∧ Room m (f+1216) (288+managerSpace) ∧ Keeps M m f ∧
         mword m (f+480+32) = Nat.toB256 (epochAt dest w) ∧ stamp ≠ 0 ∧
         SFunc.RunCut prog s [] (St c (Nat.toB256 stamp :: y :: a :: Nat.toB256 (f+480) ::
-          Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior ::
-          Nat.toB256 ptr :: Nat.toB256 (dest) :: tag :: S) m g) t_2018_c143 (.done (.returned d)) := by
+          Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior :: Nat.toB256 oldRoot ::
+          Nat.toB256 ptr :: Nat.toB256 (dest) :: tag :: S) m g) t_20f0_c143 (.done (.returned d)) := by
   obtain ⟨c,m,_,adv,_,rem,keep,head',p⟩ := relayPrefix fork room ht lo outside key fits run
   obtain ⟨nz,post,mem,gas,y,same,_,r',k',p⟩ := register rem ht (by omega) head'
     (by unfold epochAt; omega) (by rw [← adv.count]; omega) p
@@ -101,35 +101,35 @@ theorem relayFields {dest : Nat} {fields : Nat → Nat} {extra authority prior p
   · rw [eq]; exact nz
   · rw [eq]; exact p
 
-theorem relay {extra authority prior ptr : Nat} (fork : CoveredFork s.benvStat.fork)
-    {f : Nat} (room : Room M f (1344+managerSpace)) (ht : cdw s 36 < 2^128)
+theorem relay {extra authority prior oldRoot ptr : Nat} (fork : CoveredFork s.benvStat.fork)
+    {f : Nat} (room : Room M f (1504+managerSpace)) (ht : cdw s 36 < 2^128)
     (lo : 128 ≤ ptr) (outside : ptr+192 ≤ f) (key : KeyAt s M ptr 68) (fits : Fits s 68)
-    (run : SFunc.Run prog s (St b (Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior ::
-        Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: S) M G) t_1f53_c100 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior :: Nat.toB256 oldRoot ::
+        Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: S) M G) t_202b_c101 (.returned d)) :
     let w := sto b s.currentTarget
     ∃ c m g y a, let v := sto c s.currentTarget
       let stamp := bindHash prior (contextHash (domainWord s (v 1)) (cdw s 36)
         (writeHash s w) (oldEpoch s w) (newCount s w)) authority extra
-      Advanced s w v ∧ Room m (f+1216) (128+managerSpace) ∧ Keeps M m f ∧
+      Advanced s w v ∧ Room m (f+1216) (288+managerSpace) ∧ Keeps M m f ∧
         mword m (f+480+32) = Nat.toB256 (oldEpoch s w) ∧ stamp ≠ 0 ∧
         SFunc.RunCut prog s [] (St c (Nat.toB256 stamp :: y :: a :: Nat.toB256 (f+480) ::
-          Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior ::
-          Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: S) m g) t_2018_c143 (.done (.returned d)) := by
+          Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior :: Nat.toB256 oldRoot ::
+          Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: S) m g) t_20f0_c143 (.done (.returned d)) := by
   obtain ⟨c,m,g,y,a,h,space,keep,epoch,nz,p⟩ := relayFields fork room ht lo outside key.generic fits.generic run
   exact ⟨c,m,g,y,a,h.edit,space,keep,epoch,nz,p⟩
 
 /-- The non-deletion edit carries the post-update plan and both facts
 all the way to the row writer and the two emitted events. -/
-theorem relayLogged {j : B256} {extra authority prior ptr : Nat} (fork : CoveredFork s.benvStat.fork)
-    {f : Nat} (room : Room M f (1344+managerSpace)) (ht : cdw s 36 < 2^128)
+theorem relayLogged {j : B256} {extra authority prior oldRoot ptr : Nat} (fork : CoveredFork s.benvStat.fork)
+    {f : Nat} (room : Room M f (1504+managerSpace)) (ht : cdw s 36 < 2^128)
     (lo : 128 ≤ ptr) (outside : ptr+192 ≤ f) (key : KeyAt s M ptr 68) (fits : Fits s 68)
-    (run : SFunc.Run prog s (St b (Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior ::
-        Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: j :: S) M G) t_1f53_c100 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior :: Nat.toB256 oldRoot ::
+        Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: j :: S) M G) t_202b_c101 (.returned d)) :
     let w := sto b s.currentTarget
     ∃ c, let v := sto c s.currentTarget
       let ctx := contextHash (domainWord s (v 1)) (cdw s 36) (writeHash s w) (oldEpoch s w) (newCount s w)
       let stamp := bindHash prior ctx authority extra
-      Advanced s w v ∧ stamp ≠ 0 ∧ Written s c d (mapSlot (cdw s 36) 3) 68 stamp (oldEpoch s w) ∧
+      Advanced s w v ∧ stamp ≠ 0 ∧ DatedFields s c d (cdw s 36) (keyWord s 68) stamp (oldEpoch s w) oldRoot ∧
       Space d.memory managerSpace ∧
       d.logs = b.logs ++ [installedLog s (Nat.toB256 stamp) (Nat.toB256 prior) (Nat.toB256 ctx)
         (Nat.toB256 authority) (Nat.toB256 extra),

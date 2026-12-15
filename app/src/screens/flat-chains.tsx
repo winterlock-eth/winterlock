@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { useWallet } from '../wallet-context'
 import { flatManagerSession } from '../core/flat-manager-client'
+import { INITIAL_ERA, RECOVERY_ERA } from '../lib/flat-bootstrap'
 import { type Action, type Report, reconcile } from '../lib/flat-chains'
 import { Addr, CopyButton, ErrorLine, Panel, Progress, Screen, useAction } from '../ui'
 
@@ -96,7 +97,7 @@ export default function FlatChains() {
         )}
         {(report.complete || report.publicOnly) && report.goal === 'enrolled' && (
           <Panel title="Replace all keys" tone="warn">
-            <p>Create a fresh manager and request a reset. Once approved, this removes the current manager, payment device and guardian on each chain.</p>
+            <p>Create a fresh manager and request a reset from era {String(INITIAL_ERA)} to era {String(RECOVERY_ERA)}. Once approved, this removes the current manager, payment device and guardian on each chain.</p>
             {button('recover', 'Prepare recovery')}
           </Panel>
         )}
@@ -104,6 +105,9 @@ export default function FlatChains() {
           <Panel title="Guardian approval">
             {report.guardian && <Addr label="Expected guardian" value={report.guardian} />}
             {report.successor && <p>Replacement manager<br /><code style={{ overflowWrap: 'anywhere' }}>{report.successor}</code></p>}
+            {report.resetChains.map(chain => (
+              <p key={chain} data-testid={'chains-era-' + chain}>Chain {chain} · era {String(INITIAL_ERA)} → {String(RECOVERY_ERA)}</p>
+            ))}
             <label class="field">Copy this request to the separate guardian
               <textarea class="input" rows={4} readOnly data-testid="chains-request" value={report.request} onFocus={e => e.currentTarget.select()} />
             </label>

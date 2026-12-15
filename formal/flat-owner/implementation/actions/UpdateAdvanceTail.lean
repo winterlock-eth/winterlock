@@ -14,7 +14,7 @@ private theorem length (f : Nat) :
 
 private theorem nextCount {x : Nat} (fork : CoveredFork s.benvStat.fork)
     (bound : x+1 < 2^64) (stack : S.length ≤ 64) :
-    SFunc.RunExact prog s (St b (Nat.toB256 x :: tag :: S) M (G+59)) t_33d9_c117
+    SFunc.RunExact prog s (St b (Nat.toB256 x :: tag :: S) M (G+59)) t_3546_c119
       (.returned (St b (Nat.toB256 (x+1) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 9
@@ -33,7 +33,7 @@ theorem advanceTail (fork : CoveredFork s.benvStat.fork)
     (count : sto b s.currentTarget (slot+1)/2^64%2^64+1 < 2^64)
     (stack : S.length ≤ 36) (gas : 75000 ≤ G) (spent : start ≤ G+45000) :
     Reaches prog s (St b (Nat.toB256 (f+480) :: Nat.toB256 slot :: Nat.toB256 f ::
-      ptr :: dest :: tag :: S) M G) t_1c84_c97 (AdvancedTo before start f pad S) := by
+      ptr :: dest :: tag :: S) M G) t_1d5c_c98 (AdvancedTo before start f pad S) := by
   obtain ⟨wf,fp,lo,_⟩ := room
   have al : (f+480+pad)%32=0 := by omega
   have shift := fork.rules_shifts

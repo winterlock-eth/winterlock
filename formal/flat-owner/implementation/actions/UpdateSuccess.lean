@@ -8,11 +8,11 @@ set_option maxHeartbeats 1300000
 variable {s : Sevm} {b : Devm} {G : Nat}
 
 theorem body (fork : CoveredFork s.benvStat.fork) (ok : Prepared s b) (gas : 7300000 ≤ G) :
-    ∃ u N g, SFunc.RunExact prog s (St b (args s ++ [Nat.toB256 422,Nat.toB256 Edit.selector])
-      startMem G) t_0ce6_c61 (.returned (St u [Nat.toB256 Edit.selector] N (g+1))) := by
+    ∃ u N g, SFunc.RunExact prog s (St b (args s ++ [Nat.toB256 433,Nat.toB256 Edit.selector])
+      startMem G) t_0d96_c65 (.returned (St u [Nat.toB256 Edit.selector] N (g+1))) := by
   let S := [Nat.toB256 Edit.selector]
-  suffices Reaches prog s (St b (args s ++ Nat.toB256 422 :: S) startMem G)
-      t_0ce6_c61 (CommitDone S G 7290100) by
+  suffices Reaches prog s (St b (args s ++ Nat.toB256 433 :: S) startMem G)
+      t_0d96_c65 (CommitDone S G 7290100) by
     obtain ⟨_,⟨u,N,g,paid,rfl⟩,run⟩ := this
     refine ⟨u,N,g-1,?_⟩
     rwa [Nat.sub_add_cancel (by omega : 1 ≤ g)]
@@ -22,7 +22,7 @@ theorem body (fork : CoveredFork s.benvStat.fork) (ok : Prepared s b) (gas : 730
   refine grant fork st room size (by omega) (by omega) (by omega) ptr stamp id material height
     ok.issuer ok.enabled ok.target ok.fields ok.first.cap ok.grant (by decide) (by omega) ?_
   intro u n h j pr spent space lo upper al inside hi af row prior profile
-  obtain ⟨_,⟨v,N,k,paid,rfl⟩,run⟩ := action (G:=h) (tag:=Nat.toB256 422) (S:=S)
+  obtain ⟨_,⟨v,N,k,paid,rfl⟩,run⟩ := action (G:=h) (tag:=Nat.toB256 433) (S:=S)
     fork ok pr space lo upper al inside hi af row prior profile (by decide) (by omega)
   exact ⟨_,⟨v,N,k,by omega,rfl⟩,run⟩
 

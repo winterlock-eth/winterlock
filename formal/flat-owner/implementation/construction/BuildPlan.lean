@@ -12,9 +12,9 @@ theorem build_plan (size : M.size = 832) (wf : Mem.Wf M) (fp : mword M 64 = Nat.
     (rest : ∀ (m : Mem) g, m.size = 960 → Mem.Wf m →
       mword m 64 = Nat.toB256 960 → Plan m (profileHash p) pk → G ≤ g + 200 →
       Reaches prog s (St b
-        (Nat.toB256 766 :: Nat.toB256 (profileHash p) :: Nat.toB256 0 :: Nat.toB256 445 ::
-         Nat.toB256 0 :: Nat.toB256 832 :: Nat.toB256 451 :: tail p pk) m g)
-        (.callNext 12 t_01bd_c9) P) :
+        (Nat.toB256 767 :: Nat.toB256 (profileHash p) :: Nat.toB256 0 :: Nat.toB256 446 ::
+         Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 832 :: Nat.toB256 452 :: tail p pk) m g)
+        (.callNext 12 t_01be_c9) P) :
     Reaches prog s (St b
       [Nat.toB256 1, Nat.toB256 96, Nat.toB256 64, Nat.toB256 32, Nat.toB256 128, Nat.toB256 0,
        Nat.toB256 (profileHash p), Nat.toB256 0, Nat.toB256 pk, Nat.toB256 384,
@@ -33,7 +33,7 @@ theorem build_plan (size : M.size = 832) (wf : Mem.Wf M) (fp : mword M 64 = Nat.
   fwrite 896 memsz 896 fee 6
   fwalk 4
   fwrite 928 memsz 928 fee 6
-  fwalk 10
+  fwalk 11
   onorm
   refine rest _ _ ?_ (by mem_disch) ?_ ?_ (by omega)
   · simp only [Mem.size_write_word_at,size]; decide

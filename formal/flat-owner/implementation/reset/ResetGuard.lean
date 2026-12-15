@@ -1,3 +1,4 @@
+import Flat.Reconcile.Bounded
 import FlatV.ResetFront
 import FlatV.EditRows
 
@@ -8,25 +9,18 @@ set_option maxHeartbeats 2800000
 variable {s : Sevm} {b d : Devm} {M : Mem} {i G : Nat} {tag flag : B256} {S : List B256}
 
 private theorem passed
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_0b1c_c11 (.done (.returned d))) :
-    flag = 0 ∧ ∃ gas, SFunc.RunCut prog s [] (St b S M gas) t_0b53_c11 (.done (.returned d)) := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_0ba9_c12 (.done (.returned d))) :
+    flag = 0 ∧ ∃ gas, SFunc.RunCut prog s [] (St b S M gas) t_0be0_c12 (.done (.returned d)) := by
   ow at p
   obr p with ok
   exact ⟨eqCheck_ne_zero ok,_,p⟩
 
 private theorem needReusable
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_0af9_c10 (.done (.returned d))) : flag = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_0b86_c11 (.done (.returned d))) : flag = 0 := by
   ow at p
   obrto p with h
   · exact h
   exact (passed p).1
-
-private theorem needMaterial
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_0adb_c9 (.done (.returned d))) : flag = 0 := by
-  ow at p
-  obrto p with h
-  · exact h
-  exact needReusable p
 
 private theorem carry {m : Mem} {free : Nat}
     (room : Room M free 190000) (issuer : IssuerAt s b M i free)
@@ -61,10 +55,10 @@ private theorem different {origin : Devm} {free : Nat}
     (room : Room M free 190000) (issuer : IssuerAt s origin M i free)
     (key : KeyFrame M (i+128) (issuerKey s origin))
     (p : SFunc.RunCut prog s [] (St b (flag :: Nat.toB256 i :: (args s ++ tag :: S)) M G)
-      t_0aff_c10 (.done (.returned d))) :
+      t_0b8c_c11 (.done (.returned d))) :
     ((lookup s origin 4).id ≠ cdw s 100 ∨ (lookup s origin 4).material ≠ cdw s 132) ∧
     ∃ m gas, (Room m free 190000 ∧ IssuerAt s origin m i free ∧ KeyFrame m (i+128) (issuerKey s origin)) ∧
-      SFunc.RunCut prog s [] (St b (Nat.toB256 i :: (args s ++ tag :: S)) m gas) t_0b53_c11 (.done (.returned d)) := by
+      SFunc.RunCut prog s [] (St b (Nat.toB256 i :: (args s ++ tag :: S)) m gas) t_0be0_c12 (.done (.returned d)) := by
   have wf := room.wf
   have hi := room.high
   have bound := issuer.high
@@ -97,29 +91,53 @@ private theorem different {origin : Devm} {free : Nat}
     exact ne (congrArg Nat.toB256 eq.symm)
   exact carry2 room issuer key _ _
 
+/-- The non-increasing branch reverts before subtraction. After both
+uint64 width checks the low word of the difference is the natural step. -/
+private theorem checkEra (fork : CoveredFork s.benvStat.fork)
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 i :: (args s ++ tag :: S)) M G)
+      t_0ad3_c71 (.done (.returned d))) :
+    Flat.Reconcile.Bounded.Step (sto b s.currentTarget 0 % 2^64) (cdw s 36) ∧
+    ∃ gas, SFunc.RunCut prog s [] (St (afterSload s (afterSload s b 0) 0)
+      (Nat.toB256 i :: (args s ++ tag :: S)) M gas) t_0b62_c10 (.done (.returned d)) := by
+  have hS := fork.shanghaiOnwards
+  simp only [args,List.cons_append,List.nil_append] at p
+  ow at p
+  onorm at p
+  obtain ⟨_,p,size⟩ := enrollmentRead (k := 68) rfl enrollmentArg64 p
+  ow at p
+  obrto p with era
+  swap
+  · ow at p
+    obr p with ok
+    exact (era (eqCheck_ne_zero ok)).elim
+  ow at p
+  onorm at p
+  obtain ⟨_,p,_⟩ := enrollmentRead (k := 68) rfl enrollmentArg64 p
+  ow at p
+  obr p with ok
+  have limit := eqCheck_ne_zero ok
+  onorm at era limit
+  simp only [mask64] at era limit
+  change cdw s 36 < 2^64 at size
+  exact ⟨⟨by omega,size,by omega⟩,_,p⟩
+
 /-- Successful resets select a later era, a reusable profile and new key
 material. The manager path can leave the allocator above the issuer row. -/
 theorem guard (fork : CoveredFork s.benvStat.fork)
     (frame : ∃ free, Room M free 190000 ∧ IssuerAt s b M i free ∧ KeyFrame M (i+128) (issuerKey s b))
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 i :: (args s ++ tag :: S)) M G)
-      t_0aa9_c66 (.done (.returned d))) :
-    sto b s.currentTarget 0 % 2^64 < cdw s 36 ∧ cdw s 36 < 2^64 ∧ cdw s 132 ≠ 0 ∧
+      t_0ad3_c71 (.done (.returned d))) :
+    Flat.Reconcile.Bounded.Step (sto b s.currentTarget 0 % 2^64) (cdw s 36) ∧ cdw s 132 ≠ 0 ∧
     sto b s.currentTarget (mapSlot (cdw s 100) 4 + 5) % 256 = 0 ∧
     ((lookup s b 4).id ≠ cdw s 100 ∨ (lookup s b 4).material ≠ cdw s 132) ∧
     ∃ u m gas, u.getStor = b.getStor ∧ u.logs = b.logs ∧
       (∃ free, Room m free 190000 ∧ IssuerAt s b m i free ∧ KeyFrame m (i+128) (issuerKey s b)) ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 i :: (args s ++ tag :: S)) m gas)
-        t_0b53_c11 (.done (.returned d)) := by
+        t_0be0_c12 (.done (.returned d)) := by
   obtain ⟨free,room,issuer,key⟩ := frame
   have hS := fork.shanghaiOnwards
+  obtain ⟨step,_,p⟩ := checkEra fork p
   simp only [args,List.cons_append,List.nil_append] at p
-  ow at p
-  onorm at p
-  obtain ⟨_,p,size⟩ := enrollmentRead (k := 71) rfl enrollmentArg64 p
-  ow at p
-  obrto p with era
-  swap
-  · exact (era (needMaterial p)).elim
   ow at p
   obrto p with mat
   swap
@@ -130,12 +148,10 @@ theorem guard (fork : CoveredFork s.benvStat.fork)
   obrto p with bits
   swap
   · exact (bits (passed p).1).elim
-  onorm at era mat bits p
+  onorm at mat bits p
   simp only [scratch] at bits p
-  rw [mask64,mask64] at era
   rw [mask8,Nat.add_comm 5] at bits
-  change cdw s 36 < 2^64 at size
-  refine ⟨by omega,size,mat,by omega,?_⟩
+  refine ⟨step,mat,by omega,?_⟩
   have wf := room.wf
   have keep : Keeps M (((M.write 0 (Nat.toB256 (cdw s 100)).toBytes).write 32
       (Nat.toB256 4).toBytes).extend 0 64) free := by

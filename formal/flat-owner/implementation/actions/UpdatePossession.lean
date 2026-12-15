@@ -25,15 +25,15 @@ theorem possession (fork : CoveredFork s.benvStat.fork) (pr : Preserves b u)
     (tail : ∀ c m g j, Preserves b c → G ≤ g+3200000 → Room m j 100000 →
       m.size=j+24 → f ≤ j → j ≤ 76000 → (j+24)%32=0 → Keeps M m f →
       Reaches prog s (St c (Nat.toB256 (Edit.factHash 2 (cdw s 68)) :: empty :: issuer ::
-        (args s ++ tag :: S)) m g) t_0f76_c15 P) :
-    Reaches prog s (St u (Nat.toB256 0 :: empty :: issuer :: (args s ++ tag :: S)) M G) t_0f05_c61 P := by
+        (args s ++ tag :: S)) m g) t_1030_c16 P) :
+    Reaches prog s (St u (Nat.toB256 0 :: empty :: issuer :: (args s ++ tag :: S)) M G) t_0fbf_c65 P := by
   let base := Nat.toB256 0 :: empty :: issuer :: (args s ++ tag :: S)
   have short : base.length ≤ 14 := by
     simp only [base,args,List.length_cons,List.length_append,List.length_nil]; omega
   have low := room.low
   have alloc : Room M f (192+2048) := ⟨room.wf,room.free,low,by omega⟩
   obtain ⟨N,h,readFee,sn,rn,keep,key,read⟩ := copy (pad := 28) (u := 2048) (b := u)
-    (G := G-37) (tag := Nat.toB256 3862) (S := Nat.toB256 3883 :: base)
+    (G := G-37) (tag := Nat.toB256 4048) (S := Nat.toB256 4069 :: base)
     fork alloc (by omega) (by omega) (by omega) (by omega) af (by decide)
     lower limit fields (by wroom) (by omega)
   have eq := pr.words_eq s
@@ -42,15 +42,15 @@ theorem possession (fork : CoveredFork s.benvStat.fork) (pr : Preserves b u)
     · unfold stored; rw [eq]; exact fresh.era
     · unfold stored; rw [eq]; exact fresh.epoch
   obtain ⟨v,T,j,digestFee,state,ts,wf,fp,retain,statement⟩ :=
-    digest (M := N) (G := h-27) (tag := Nat.toB256 3875) (role := 1) (δ := 28)
-      (S := Nat.toB256 f :: Nat.toB256 3883 :: base) fork rn (by omega) (by omega)
+    digest (M := N) (G := h-27) (tag := Nat.toB256 4061) (role := 1) (δ := 28)
+      (S := Nat.toB256 f :: Nat.toB256 4069 :: base) fork rn (by omega) (by omega)
       (by omega) (by omega) (by omega) (by decide) mgr (by decide) target fields (by wroom) (by omega)
   rw [eq] at statement
   have height : mword N (f+128) = Nat.toB256 0 := by
     rw [←depth]
     exact key.depth
   obtain ⟨_,⟨c,m,g,q,preserved,paid,r,after,align,inside,a,capM,extra,rfl⟩,verify⟩ :=
-    approve (G := j-20) (k := f) (f := f+192+1536) (idx := 0) (tag := Nat.toB256 3883)
+    approve (G := j-20) (k := f) (f := f+192+1536) (idx := 0) (tag := Nat.toB256 4069)
       (S := base) fork state low (by omega) (by omega) (by omega)
       (by omega) (by omega) (by omega) wf fp
       ((retain f low (by omega)).trans key.id)
@@ -61,7 +61,7 @@ theorem possession (fork : CoveredFork s.benvStat.fork) (pr : Preserves b u)
   obtain ⟨_,_,_,_,unchanged⟩ := verifier_frame (f := f+192+1536) (n := 0)
     ⟨wf,fp,by omega,by unfold abiSpace; omega⟩ fork (_root_.Blanc.Lift.Init.Member.erase_exact verify)
   obtain ⟨W,l,cost,sw,rw',preserve,commit⟩ :=
-    fact (b := c) (G := g-24) (r := 2) (n := 100000) (pad := 24) (tag := Nat.toB256 3895)
+    fact (b := c) (G := g-24) (r := 2) (n := 100000) (pad := 24) (tag := Nat.toB256 4081)
       (S := base) fork ⟨r.wf,r.free,r.low,by omega⟩ (by omega) extra a (by omega) (by omega)
       (by decide) (by decide) nz (by omega) (by omega)
   have prior := ((keep.thenKeep retain (by omega)).thenKeep unchanged (by omega)).thenKeep preserve (by omega)
@@ -85,7 +85,7 @@ theorem possession (fork : CoveredFork s.benvStat.fork) (pr : Preserves b u)
   fby rx_callRet rfl commit
   rw [show l = l-17+17 by omega]
   fwalk 4
-  fby rx_jump (j := 15) (g := t_0f76_c15) rfl
+  fby rx_jump (j := 16) (g := t_1030_c16) rfl
   exact tail c W (l-17) (q+128) (pr.trans preserved) (by omega) rw' sw
     (by omega) (by omega) (by omega) prior
 

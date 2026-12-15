@@ -27,7 +27,7 @@ private theorem mask {x : Nat} (h : x < 2^160) :
 private theorem dep (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M)
     (fields : Config.ProfileAt M 384 p)
     (run : SFunc.RunCut cert.prog s [] (St b (flag :: z :: Nat.toB256 384 :: tag :: S) M G)
-      t_02a4_c3 r) :
+      t_02a5_c3 r) :
     Verdict b M S r (flag ≠ 0 ∧ DepMatches b (Nat.toB256 p.dependency)
       (Nat.toB256 p.dependencyRuntime)) := by
   have addr := fields.dependency
@@ -105,7 +105,7 @@ private theorem transport {m : Mem} (fields : Config.ProfileAt M 384 p)
 
 private theorem checkProfile (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M)
     (fields : Config.ProfileAt M 384 p)
-    (run : SFunc.Run cert.prog s (St b (Nat.toB256 384 :: tag :: S) M G) t_027a_c8 (.returned d)) :
+    (run : SFunc.Run cert.prog s (St b (Nat.toB256 384 :: tag :: S) M G) t_027b_c8 (.returned d)) :
     Verdict b M S (.done (.returned d)) (ProfileMatches b p) := by
   have addr := fields.adapter
   have code := fields.runtime

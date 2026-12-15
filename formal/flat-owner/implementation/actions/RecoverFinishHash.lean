@@ -1,4 +1,5 @@
-import FlatV.RecoverFinishReady
+import FlatV.ResetBegin
+import FlatV.LiveMemory
 
 namespace Blanc.Lift.FlatSafeOwner.Live.Recover
 open Jaune Blanc Blanc.Lift OwnerEvm Forward
@@ -14,8 +15,8 @@ theorem finishHash (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=fals
       Keeps M m f → G ≤ g+30000 →
       Reaches prog s (St (afterSstore s b (Nat.toB256 1) (Nat.toB256 (Reset.planHash s)))
         (Nat.toB256 1 :: Nat.toB256 32 :: Nat.toB256 64 :: Nat.toB256 (f+160) :: S) m g)
-        (tailAt 82 t_1834_c137) P) :
-    Reaches prog s (St b (Nat.toB256 (f+160) :: S) M G) (tailAt 58 t_1834_c137) P := by
+        (tailAt 82 t_1911_c137) P) :
+    Reaches prog s (St b (Nat.toB256 (f+160) :: S) M G) (tailAt 58 t_1911_c137) P := by
   have low := room.low
   have hi := room.high
   have wf := room.wf

@@ -31,6 +31,8 @@ The [state machine](Flat/Agile/Model.lean) has three mutation families. Group re
 | Retire group | Manager in another group signs the target group and expected epoch. | Advance the epoch. All rows under the old epoch stop counting even if their writes were unknown to the manager. |
 | Reset | A current manager or RECOVER credential releases the plan. A distinct successor accepts the same chain-specific consent. Pin the releasing group, old era and complete plan at a higher reset generation. Both verifier IDs must already be active. | Install only the successor manager. Clear other admissions and keep permanent bans. Include the previous authority in the successor's history. |
 
+The 64-bit era starts at 1. Each reset advances it by 1 through 2³². At 2⁶⁴ − 1 no reset is possible, including recovery. Reaching that limit takes [at least 2³² successful resets](Flat/Reconcile/Bounded.lean). Signers should show the old and proposed eras on each chain and flag jumps larger than one.
+
 A reset generation changes only on reset. It does not sequence ordinary edits. The candidate binds **all** signatures to the owner and chain, including management. This gives up one reusable cross-chain admin signature. A signer may review a batch of local statements together. Atomicity ends at the chain boundary. The earlier portable-edit and delayed-recovery experiments remain comparisons. No timer is required here.
 
 ## Verifier identity and the permanent boundary
@@ -57,7 +59,7 @@ The integration supplies the trusted owner address, chain, Safe, transaction non
 
 For unfiltered usage the account must explicitly select an allow-all current policy. The candidate assumes a trusted account-to-policy mapping. For an actual Safe, policy selection must come from the Safe or an immutable binding it controls. The default route and every alternative acceptance path have to enforce that same choice. A Safe-wide requirement on *all* owners needs enforcement by the Safe integration. An individual owner's decision cannot constrain an unrelated co-owner.
 
-**Authorization evidence.** The [linked-stamp variant](HISTORY.md#can-we-skip-receipt-authentication) binds the issuer into the existing row digest. The account can authenticate public installation links against that word. It still needs access to the data. The integrated reference below retains a commitment for comparison.
+**Authorization evidence.** The [linked-stamp variant](HISTORY.md#can-we-skip-receipt-authentication) binds the issuer into the existing row digest. The [current owner](HISTORY.md) also commits each installation height to a separate per-row root so the account can enforce historical deadlines while retaining predictable stamps. It still needs access to the data. The integrated reference below retains a commitment for comparison.
 
 In the integrated reference, each row stores one extra 256-bit commitment. Start at the bootstrap fact. On every grant, prepend the issuer role and verifier and, for a reusable key, the possession role and verifier to the issuer's previous commitment. Reset prepends release and acceptance. A self-rotation reads its old commitment before overwriting it. Siblings remain unchanged. Configuration grants no credential and contributes no issuance fact. The proof covers the path that appointed a credential, excluding unrelated keys, admission decisions and the signer's entire transaction history.
 

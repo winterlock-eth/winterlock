@@ -152,7 +152,8 @@ async function check(local, dir, offline) {
   const installed = logs.install(issueReceipt, target, treeKey, registered.stamp, fact(1, leanSphincsF.id), zeroHash)
   const stamp = (await read('rowAt', target)).stamp
   assert.equal(installed.stamp, stamp)
-  const history = evidence([bootstrap, registered, installed], stamp)
+  const historyRoot = await read('historyRoot', target)
+  const history = evidence([bootstrap, registered, installed], stamp, historyRoot)
   // Preview against the real guard. This fixture does not install it on the Safe.
   const guard = JSON.parse(readFileSync(new URL(
     '../../contracts/out/FlatTransactionGuard.sol/FlatTransactionGuard.json', import.meta.url)))
@@ -161,12 +162,12 @@ async function check(local, dir, offline) {
     ...payer, abi: guard.abi, bytecode: guard.bytecode.object, args: [safe, manifest.member.runtimeKeccak256, 3n, allowed],
   }))
   const preview = data => client.readContract({ address: contractAddress, abi: guard.abi,
-    functionName: 'preview', args: [d6.id, stamp, data] })
+    functionName: 'preview', args: [d6.id, historyRoot, data] })
   assert.equal(await preview(history), true)
   assert.equal(await preview(concatHex([bootstrap.opening, installed.opening])), false)
   assert.equal(await preview(concatHex([registered.opening, bootstrap.opening, installed.opening])), false)
   const altered = hexToBytes(history)
-  altered[96] ^= 1
+  altered[127] ^= 1 // change just the bootstrap height
   assert.equal(await preview(toHex(altered)), false)
   const live = await context(target)
   const uses = log(join(dir, 'leaves'))
@@ -249,7 +250,7 @@ async function check(local, dir, offline) {
   const now = await read('rowAt', 0n)
   assert.equal(now.stamp, rotated.stamp)
   assert.equal(now.key.material, successorKey[1])
-  evidence([bootstrap, rotated], now.stamp)
+  evidence([bootstrap, rotated], now.stamp, await read('historyRoot', 0n))
   successor.free()
   console.log('Checked member receipt order, rollback, registration replay, guard preview and manager rotation.')
   manager.free()

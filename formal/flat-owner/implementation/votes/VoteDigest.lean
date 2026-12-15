@@ -21,7 +21,7 @@ theorem digest {message : Bool} (fork : CoveredFork s.benvStat.fork)
       free ≤ m.size ∧ m.size ≤ free+63 ∧
       SFunc.RunExact prog s (St b (Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) ::
         Nat.toB256 (if message then 1 else 0) :: Nat.toB256 (Sign.account s) :: tag :: S) M G)
-        t_2436_c146 (.returned (St b (Nat.toB256 (Sign.envelopeHash s message) :: S) m gas)) := by
+        t_253b_c146 (.returned (St b (Nat.toB256 (Sign.envelopeHash s message) :: S) m gas)) := by
   refine digestReturn hp hs wf fp ?_
   refine digestDomain fork wf fp aligned lo hi stack (by omega) ?_
   intro m g hash paid upper mw size free

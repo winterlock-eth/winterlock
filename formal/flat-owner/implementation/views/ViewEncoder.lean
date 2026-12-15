@@ -10,7 +10,7 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {f G : Nat} {tag : B256} {S : List B2
     the start of the return buffer. The end pointer is returned on the stack. -/
 theorem encode (frame : RowFrame M f 288 r) (bounds : Widths r)
     (run : SFunc.Run prog s (St b (Nat.toB256 (f+320) :: Nat.toB256 f :: tag :: S) M G)
-      t_2bc7_c75 (.returned d)) :
+      t_2d34_c76 (.returned d)) :
     d.stack = Nat.toB256 (f+608) :: S ∧
       (d.memory.read 64 32).1.toB256 = Nat.toB256 (f+320) ∧
       (d.memory.read (f+320) 288).1 = abiRow r := by

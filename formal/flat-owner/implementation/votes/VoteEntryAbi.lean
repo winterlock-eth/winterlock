@@ -15,13 +15,13 @@ def Validates (s : Sevm) (b : Devm) : Prop :=
     b.gasLeft ≤ G+10000 → G ≤ b.gasLeft → ∃ (u : Devm) (N : Mem) (g j : Nat), Room N j 32 ∧ j ≤ N.size ∧
       N.size ≤ 50000 ∧ N.size%32=0 ∧ 1000 ≤ g ∧ SFunc.RunExact prog s (St b
         (Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) :: Nat.toB256 (Sign.asked s) ::
-          tag :: S) M G) t_157e_c129 (.returned (St u S N g))
+          tag :: S) M G) t_165b_c130 (.returned (St u S N g))
 
 theorem unpack32 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 4)
     (hi : s.data.length < 2^64) (off : cdw s 36 = 64)
     (span : Sign.pos s + Sign.size s ≤ s.data.length) :
     SFunc.RunExact prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S)
-        M (G+292)) t_297c_c77 (.returned (St b
+        M (G+292)) t_2ae9_c78 (.returned (St b
         (Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) :: Nat.toB256 (cdw s 4) :: S) M G)) := by
   have push := fork.rules_push0
   have pos : Sign.pos s = 100 := by unfold Sign.pos slicePtr sliceWord; rw [off]; rfl
@@ -55,7 +55,7 @@ theorem unpack66 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 4)
     (hi : s.data.length < 2^64) (first : cdw s 4 = 64) (off : cdw s 36 = 192)
     (plen : cdw s 68 = 66) (span : Sign.pos s + Sign.size s ≤ s.data.length) :
     SFunc.RunExact prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S)
-        M (G+495)) t_29c4_c79 (.returned (St b
+        M (G+495)) t_2b31_c80 (.returned (St b
         (Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) :: Nat.toB256 66 ::
          Nat.toB256 100 :: S) M G)) := by
   have push := fork.rules_push0

@@ -14,10 +14,10 @@ def tail (p : Profile) (pk : Nat) :=
 
 def Start (s : Sevm) (d : Devm) (p : Profile) (pk : Nat) (incoming : List Log) :=
   ∃ (b after : Devm) (m : Mem) (gas : Nat),
-    b.logs = incoming ∧ (∀ j, words s b j = (((FlatSafeOwner.Init.cells s p pk).drop 10).lookup (j % 2^256)).getD 0) ∧
+    b.logs = incoming ∧ (∀ j, words s b j = (((FlatSafeOwner.Init.cells s p pk).drop 11).lookup (j % 2^256)).getD 0) ∧
     Room m 1088 99872 ∧ Plan m (profileHash p) pk ∧ Edit.factHash 0 (profileHash p) ≠ 0 ∧
     SFunc.Run prog s (St b (Nat.toB256 0 :: Nat.toB256 (Edit.factHash 0 (profileHash p)) ::
-      Nat.toB256 0 :: Nat.toB256 832 :: Nat.toB256 451 :: tail p pk) m gas) t_0359_c13 (.returned after) ∧
+      Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 832 :: Nat.toB256 452 :: tail p pk) m gas) t_035a_c13 (.returned after) ∧
     (after.stack = tail p pk → Space after.memory 15000 →
       d.getStor = after.getStor ∧ d.logs = after.logs ∧ d.output = FlatProxy.runtime.toList)
 

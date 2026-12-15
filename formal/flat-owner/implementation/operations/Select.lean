@@ -54,42 +54,43 @@ theorem operation_paths {sevm : Sevm} {pre post : Devm} (image : sevm.code = cod
   obr path with hv
   ow at path
   obr path with length
-  -- Three binary splits partition the table into eight groups of three.
+  -- Three binary splits partition the table into seven triples and one group of four.
   iterate 3
     all_goals
       ow at path
       rcases ric_branch path with ⟨_, _, path⟩ | ⟨_, _, path⟩
-  · dispatch path fork 159 0xe26e4cf9
-    dispatch path fork 160 0xeb616328
-    dispatch path fork 161 0xee11acdf
+  · dispatch path fork 159 0xa7e5b751
+    dispatch path fork 160 0xe26e4cf9
+    dispatch path fork 161 0xeb616328
+    dispatch path fork 162 0xee11acdf
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 162 0x9d37f7b0
-    dispatch path fork 163 0xa47a97f7
-    dispatch path fork 164 0xa7e5b751
+  · dispatch path fork 163 0x8c5fe32a
+    dispatch path fork 164 0x9d37f7b0
+    dispatch path fork 165 0xa47a97f7
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 165 0x721672d8
-    dispatch path fork 166 0x8b66853c
-    dispatch path fork 167 0x8c5fe32a
+  · dispatch path fork 166 0x6b2817f5
+    dispatch path fork 167 0x721672d8
+    dispatch path fork 168 0x8b66853c
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 168 0x632195b1
-    dispatch path fork 169 0x68fa8822
-    dispatch path fork 170 0x6b2817f5
+  · dispatch path fork 169 0x632195b1
+    dispatch path fork 170 0x68fa8822
+    dispatch path fork 171 0x6976cb67
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 171 0x49dd8510
-    dispatch path fork 172 0x5a7c04d6
-    dispatch path fork 173 0x5bf341c1
+  · dispatch path fork 172 0x49dd8510
+    dispatch path fork 173 0x5a7c04d6
+    dispatch path fork 174 0x5bf341c1
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 174 0x250cc8d6
-    dispatch path fork 175 0x264ce8ef
-    dispatch path fork 176 0x32235cdf
+  · dispatch path fork 175 0x250cc8d6
+    dispatch path fork 176 0x264ce8ef
+    dispatch path fork 177 0x32235cdf
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 177 0x1626ba7e
-    dispatch path fork 178 0x20c13b0b
-    dispatch path fork 179 0x22468e48
+  · dispatch path fork 178 0x1626ba7e
+    dispatch path fork 179 0x20c13b0b
+    dispatch path fork 180 0x22468e48
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
-  · dispatch path fork 180 0x1407f688
-    dispatch path fork 181 0x143e55e0
-    dispatch path fork 182 0x14afb633
+  · dispatch path fork 181 0x1407f688
+    dispatch path fork 182 0x143e55e0
+    dispatch path fork 183 0x14afb633
     exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
 
 theorem view_storage {sevm : Sevm} {pre post : Devm} (image : sevm.code = code)

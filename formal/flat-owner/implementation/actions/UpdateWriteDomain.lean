@@ -15,8 +15,8 @@ theorem domain (fork : CoveredFork s.benvStat.fork) (room : Room M f (160+n))
     (tail : ∀ (m : Mem) g, m.size=f+160+pad → Room m (f+160) n → Keeps M m f → G ≤ g+6000 →
       Reaches prog s (St (afterSload s b (Nat.toB256 1))
         (Nat.toB256 (domainWord s (words s b 1)) :: Nat.toB256 0 :: Nat.toB256 hp :: S)
-        m g) t_1fc7_c143 P) :
-    Reaches prog s (St b (Nat.toB256 hp :: Nat.toB256 0 :: S) M G) t_1f5e_c100 P := by
+        m g) t_209f_c143 P) :
+    Reaches prog s (St b (Nat.toB256 hp :: Nat.toB256 0 :: S) M G) t_2036_c101 P := by
   have push := fork.rules_push0
   have low := room.low
   have wide := room.high
@@ -52,7 +52,7 @@ theorem domain (fork : CoveredFork s.benvStat.fork) (room : Room M f (160+n))
   change _ ≤ g+105 at cost
   fpay 20
   fwalk 3
-  fby rx_jump (fs := prog) (j := 143) (g := t_1fc7_c143) rfl
+  fby rx_jump (fs := prog) (j := 143) (g := t_209f_c143) rfl
   onorm at eq
   simp (disch := mem_disch) only [read128,read_write_word,read_write_disj,
     Nat.add_assoc,Nat.reduceAdd,← toU8_append,kec_toU8,← List.append_assoc] at eq

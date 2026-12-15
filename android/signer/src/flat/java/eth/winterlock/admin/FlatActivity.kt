@@ -325,7 +325,8 @@ class FlatActivity : ComponentActivity() {
         val p = Page(this)
         p.title(if (request.repeat) "Review pairing retry" else "Pair and enable payments")
         p.heading(profileName(cold))
-        p.text("Local Anvil • Chain 31337. Approve two operations together. Configure this owner and grant the D6 payment key permission to sign for the Safe at nonces 0 and 1. Pairing sends no ETH.")
+        p.text("Local Anvil • Chain 31337 • Initial era 1. Configure this owner and grant the D6 payment key permission to sign for the Safe at nonces 0 and 1. Pairing sends no ETH.")
+        p.note("Pairing keeps the owner in era 1. This phone cannot approve an owner reset.")
         if (cold) {
             p.note("This phone holds the payment key and must approve payments and cancellations.")
         } else {

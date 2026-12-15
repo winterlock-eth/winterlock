@@ -16,7 +16,7 @@ theorem Effect.transport {u v : Devm} {slot : Nat}
   exact ⟨hb,hd,hn,hc,hp,ho⟩
 
 theorem increment {x : Nat}
-    (run : SFunc.Run prog s (St b (Nat.toB256 x :: tag :: S) M G) t_33d9_c117 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 x :: tag :: S) M G) t_3546_c119 (.returned d)) :
     ∃ g, d = St b (Nat.toB256 (x % 2^64 + 1) :: S) M g ∧ x % 2^64 + 1 < 2^64 := by
   have p := run.cut
   ow at p
@@ -44,7 +44,7 @@ private theorem lowWord (x : Nat) :
 theorem commitHead {a : Nat} (ha : a < 2^128) (free : Space M managerSpace) {l ptr z t : B256} {group : Nat}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (Nat.toB256 a :: l :: ptr :: Nat.toB256 group :: z :: t :: S) M G)
-      t_1125_c57 (.done (.returned d))) :
+      t_1202_c59 (.done (.returned d))) :
     Effect s b d (headSlot (sto b s.currentTarget 0 % 2^64) (group % 2^64)) ∧ Manager s d (Nat.toB256 a) ∧
       d.logs = b.logs ++ [groupRetiredLog s (group % 2^64)
         (epochOf s d (headSlot (sto b s.currentTarget 0 % 2^64) (group % 2^64)))] := by
@@ -58,7 +58,7 @@ theorem commitHead {a : Nat} (ha : a < 2^128) (free : Space M managerSpace) {l p
   ow at p
   onorm at p
   simp only [scratch, lo64, lowWord, List.set, Fin.val_zero, Fin.val_one] at p
-  obtain ⟨_,_,inc,p⟩ := enter (k := 117) (by decide) rfl p
+  obtain ⟨_,_,inc,p⟩ := enter (k := 119) (by decide) rfl p
   obtain ⟨_,rfl,h⟩ := increment inc
   clear inc
   simp only [Nat.mod_mod] at h p

@@ -9,9 +9,9 @@ set_option maxHeartbeats 3000000
 /-- The non-emitting calls shared by edit, configuration, group retirement
 and reset. The group and profile writers may change storage. -/
 def silentEntries : List Nat :=
-  [4,5,6,7,8,12,17,18,19,20,21,22,23,26,27,28,29,30,31,32,33,34,35,36,37,38,
-   39,40,41,52,54,59,63,68,70,71,74,88,89,91,92,94,95,97,99,101,102,103,105,
-   106,107,114,115,117,119,120,122,123,131,132,133,134,135,138,139,140,141,142,
+  [5,6,7,8,9,13,18,19,20,21,22,23,24,27,28,29,30,31,32,33,34,35,36,37,38,39,
+   40,41,42,53,56,61,67,63,73,68,75,89,90,92,93,95,96,98,100,102,103,104,106,
+   107,108,116,117,119,121,123,125,126,132,133,134,135,136,138,139,140,141,142,
    144,148,150,151,155]
 
 private theorem closed : LogSilentSet prog silentEntries = true := by decide +kernel

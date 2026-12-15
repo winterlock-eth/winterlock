@@ -10,7 +10,7 @@ set_option maxHeartbeats 1800000
 variable {s : Sevm} {b : Devm} {M : Mem} {f G δ : Nat} {tag : B256} {S : List B256}
 
 private theorem firstNonce (stack : S.length ≤ 36) (width : cdw s 164 < 2^64) :
-    SFunc.RunExact prog s (St b (Nat.toB256 164 :: tag :: S) M (G+52)) t_2c6e_c115
+    SFunc.RunExact prog s (St b (Nat.toB256 164 :: tag :: S) M (G+52)) t_2ddb_c117
       (.returned (St b (Nat.toB256 (cdw s 164) :: S) M G)) := by
   owalk 3
   rw [dataWord_eq,Nat.mod_eq_of_lt (by decide : 164 < 2^256)]
@@ -20,7 +20,7 @@ private theorem firstNonce (stack : S.length ≤ 36) (width : cdw s 164 < 2^64) 
     rw [and_eq,Nat.mod_eq_of_lt (by omega : cdw s 164 < 2^256),
       Nat.mod_eq_of_lt (by decide : 2^64-1 < 2^256),and_low_mask,Nat.mod_eq_of_lt width]
   owalk 3
-  refine rx_branchTo_succ (g := t_0a2d_c8) (by simp [B256.eqCheck]; decide) rfl ?_
+  refine rx_branchTo_succ (g := t_0a57_c9) (by simp [B256.eqCheck]; decide) rfl ?_
   owalk 4
   exact rx_ret
 
@@ -31,7 +31,7 @@ theorem encodeAt {j : Nat} (wf : Mem.Wf M)
     (hi : M.size ≤ j+63) (aligned : M.size%32=0) (al : (j+δ)%32=0) (small : δ<32)
     (fields : Edit.Fits s 68) (stack : S.length ≤ 31) (gas : 5000 ≤ G) :
     Reaches prog s (St b (Nat.toB256 68 :: Nat.toB256 j :: tag :: S) M G)
-      t_329e_c141 (fun o => ∃ (m : Mem) (g : Nat), G ≤ g+5000 ∧ m.size = j+192+δ ∧
+      t_340b_c141 (fun o => ∃ (m : Mem) (g : Nat), G ≤ g+5000 ∧ m.size = j+192+δ ∧
         Mem.Wf m ∧ mword m 64 = Nat.toB256 f ∧ o = .returned (St b S m g)) := by
   have size : M.size = M.size := rfl
   fpay 20
@@ -76,7 +76,7 @@ theorem encodeKey (size : M.size = f+352+δ) (wf : Mem.Wf M)
     (upper : f+544 ≤ 65536) (al : (f+δ)%32=0) (small : δ<32)
     (fields : Edit.Fits s 68) (stack : S.length ≤ 31) (gas : 5000 ≤ G) :
     Reaches prog s (St b (Nat.toB256 68 :: Nat.toB256 (f+352) :: tag :: S) M G)
-      t_329e_c141 (fun o => ∃ (m : Mem) (g : Nat), G ≤ g+5000 ∧ m.size = f+544+δ ∧
+      t_340b_c141 (fun o => ∃ (m : Mem) (g : Nat), G ≤ g+5000 ∧ m.size = f+544+δ ∧
         Mem.Wf m ∧ mword m 64 = Nat.toB256 (f+192) ∧ o = .returned (St b S m g)) := by
   exact encodeAt (f:=f+192) (j:=f+352) (δ:=δ) wf fp (by omega) (by omega) upper
     (by omega) (by omega) (by omega) (by omega) small fields stack gas

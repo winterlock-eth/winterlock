@@ -10,7 +10,7 @@ open Jaune Blanc Blanc.Lift OwnerEvm
 def selectors : List Nat := [
   0x1407f688, 0x143e55e0, 0x14afb633, 0x1626ba7e, 0x20c13b0b, 0x22468e48,
   0x250cc8d6, 0x264ce8ef, 0x32235cdf, 0x49dd8510, 0x5a7c04d6, 0x5bf341c1,
-  0x632195b1, 0x68fa8822, 0x6b2817f5, 0x721672d8, 0x8b66853c, 0x8c5fe32a,
+  0x632195b1, 0x68fa8822, 0x6976cb67, 0x6b2817f5, 0x721672d8, 0x8b66853c, 0x8c5fe32a,
   0x9d37f7b0, 0xa47a97f7, 0xa7e5b751, 0xe26e4cf9, 0xeb616328, 0xee11acdf
 ]
 
@@ -32,7 +32,7 @@ theorem selector_cases {sevm : Sevm} {pre post : Devm} (image : sevm.code = code
   obr path with hv
   ow at path
   obr path with length
-  -- Three binary splits partition the table into eight groups of three.
+  -- Three binary splits partition the table into seven triples and one group of four.
   iterate 3
     all_goals
       ow at path
@@ -45,6 +45,11 @@ theorem selector_cases {sevm : Sevm} {pre post : Devm} (image : sevm.code = code
       · onorm at matchSel
         omega
       clear matchSel
+  · ow at path
+    obrto path with matchSel
+    · exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
+    onorm at matchSel
+    omega
   all_goals exact (SFunc.RunCutP.false_of_noOk path (by decide)).elim
 
 end Blanc.Lift.FlatSafeOwner

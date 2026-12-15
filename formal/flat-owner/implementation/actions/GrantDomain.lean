@@ -24,10 +24,10 @@ private theorem anyRow (fork : CoveredFork s.benvStat.fork)
     (valid : op < 7) (width : z < 2^128) (same : b.state = before.state)
     (stack : S.length ≤ 32) (gas : 42100 ≤ G) (spent : start+32100 ≤ G+budget) :
     Reaches prog s (St b (dom :: Nat.toB256 0 :: body :: Nat.toB256 z ::
-      Nat.toB256 op :: tag :: S) M G) t_1796_c139 (GrantOut before S start budget (f+832) 0 10000) := by
+      Nat.toB256 op :: tag :: S) M G) t_1873_c139 (GrantOut before S start budget (f+832) 0 10000) := by
   have room : Room M f (320+(320+(320+2048))) := ⟨wf,fp,low,by omega⟩
   obtain ⟨c,m,h,i,cost,state,layout,sz,frame,_,lookup⟩ := Update.lookupSized
-    (b := b) (G := G-24) (tag := Nat.toB256 6049)
+    (b := b) (G := G-24) (tag := Nat.toB256 6270)
     (S := Nat.toB256 z :: Nat.toB256 op :: dom :: Nat.toB256 0 :: body ::
       Nat.toB256 z :: Nat.toB256 op :: tag :: S)
     fork room (by omega) width (by wroom) (by omega)
@@ -48,7 +48,7 @@ theorem grantDomain (fork : CoveredFork s.benvStat.fork)
     (valid : op < 7) (mgr : Signer s before z (f+992) δ extra) (same : b.state = before.state)
     (stack : S.length ≤ 32) (gas : 37000+extra ≤ G) (spent : start+37000 ≤ G+budget) :
     Reaches prog s (St b (body :: Nat.toB256 z :: Nat.toB256 op :: tag :: S)
-      M G) t_172f_c95 (GrantOut before S start budget (f+992) δ extra) := by
+      M G) t_180c_c96 (GrantOut before S start budget (f+992) δ extra) := by
   cases mgr with
   | checked fresh =>
     obtain ⟨o,out,run⟩ := digestDomain (body:=body) (tag:=tag) (S:=S) fork size wf fp low hi

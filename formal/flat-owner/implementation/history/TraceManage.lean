@@ -27,7 +27,7 @@ theorem reset (image : s.code = code) (fresh : Exec.FreshEntry s b)
       verify (key := (Reset.plan s).key) rfl accept acc⟩
 
 theorem edit (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = Edit.selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = Edit.selector) (apart : Edit.Apart s)
     (run : Exec 0 s b (.ok d)) (found : Agile.row m (actor s) = some (k,g))
     (old : Edit.Prior s b c m k g) (reuse : Agile.kind (scheme k.key) = false)
     (bytes : Edit.keyBytes (Edit.replacement s d) = Edit.editKeyBytes s)
@@ -53,7 +53,7 @@ theorem edit (image : s.code = code) (fresh : Exec.FreshEntry s b)
     have new : Edit.replacement s d = some (Edit.installed s d) := ite_eq_right nz
     have inst := Option.some.inj (new.symm.trans eq)
     have keyEq : (Edit.installed s d).key = .reusable v pk := congrArg Credential.key inst
-    obtain ⟨stored,_,kind,_⟩ := Edit.edit_credential image fresh fork sel nz run
+    obtain ⟨stored,_,kind,_⟩ := Edit.edit_credential image fresh fork sel apart nz run
     have flag : oneTimeByte s b (keyWord s 68 0) = 0 := by
       have reuse : Agile.kind (scheme (Edit.installed s d).key) = false := by rw [keyEq]; rfl
       simpa using kind.symm.trans reuse

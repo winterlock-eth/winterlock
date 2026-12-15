@@ -18,13 +18,13 @@ theorem entry32 (fresh : Exec.FreshEntry s b) (fork : CoveredFork s.benvStat.for
   have pay : b.gasLeft = G+517 := by unfold G; omega
   have pos : Sign.pos s = 100 := by unfold Sign.pos slicePtr sliceWord; rw [off]; rfl
   obtain ⟨u,N,g,j,room,lo,high,a,left,body⟩ :=
-    body32 (G := G) (tag := Nat.toB256 515) (S := [Nat.toB256 0x1626ba7e])
+    body32 (G := G) (tag := Nat.toB256 526) (S := [Nat.toB256 0x1626ba7e])
       fork sel (by decide) (by omega) (by omega) ok
   obtain ⟨d,r,out⟩ := emit (s := s) (b := u) (S := [Nat.toB256 0x1626ba7e]) (G := g)
     room lo high a (by decide) (by omega)
   refine ⟨d,⟨t_0000_c0,rfl,?_⟩,out⟩
   rw [St.self fresh.1 fresh.2,pay]
-  refine dispatched (k := 177) (c := 90) (f := t_01f0_c177) fork zero
+  refine dispatched (k := 178) (c := 90) (f := t_01fb_c178) fork zero
     (by omega) (by omega) sel (by decide +kernel) rfl ?_
   owalk 3
   refine rx_calldatasize (by wroom) ?_
@@ -45,13 +45,13 @@ theorem entry66 (fresh : Exec.FreshEntry s b) (fork : CoveredFork s.benvStat.for
   have pay : b.gasLeft = G+934 := by unfold G; omega
   have pos : Sign.pos s = 228 := by unfold Sign.pos slicePtr sliceWord; rw [off]; rfl
   obtain ⟨u,N,g,j,room,lo,high,a,left,body⟩ :=
-    body66 (G := G) (tag := Nat.toB256 515) (S := [Nat.toB256 0x20c13b0b])
+    body66 (G := G) (tag := Nat.toB256 526) (S := [Nat.toB256 0x20c13b0b])
       fork sel first (by decide) (by omega) (by omega) ok
   obtain ⟨d,r,out⟩ := emit (s := s) (b := u) (S := [Nat.toB256 0x20c13b0b]) (G := g)
     room lo high a (by decide) (by omega)
   refine ⟨d,⟨t_0000_c0,rfl,?_⟩,out⟩
   rw [St.self fresh.1 fresh.2,pay]
-  refine dispatched (k := 178) (c := 112) (f := t_0234_c178) fork zero
+  refine dispatched (k := 179) (c := 112) (f := t_023f_c179) fork zero
     (by omega) (by omega) sel (by decide +kernel) rfl ?_
   owalk 3
   refine rx_calldatasize (by wroom) ?_

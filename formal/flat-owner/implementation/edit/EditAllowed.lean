@@ -60,14 +60,14 @@ private theorem preserve {s : Sevm} {b : Devm} {f : SFunc} {o : Outcome} {ks : L
       ((ih (entry checked ok.2.1 lookup)).trans (tail ⟨ok.1, ok.2.2⟩))
   | pcAt => exact (Bool.false_ne_true ok.1).elim
 
-private def helpers := [4, 8, 21, 26, 27, 28, 29, 30, 31, 38, 105, 106, 120, 132, 133]
+private def helpers := [5, 9, 22, 27, 28, 29, 30, 31, 32, 39, 106, 107, 123, 133, 134]
 private theorem helpers_checked : closed helpers = true := by decide +kernel
 
 theorem allowed_memory {s : Sevm} {b d : Devm} {M : Mem} {G f n : Nat} {S : List B256}
     {x y z u v tag : B256} (space : Room M f n)
     (run : SFunc.Run prog s (St b (x :: y :: z :: u :: v :: tag :: S) M G)
-      t_1a10_c120 (.returned d)) : Room d.memory f n ∧ Keeps M d.memory f := by
-  obtain ⟨eq,le⟩ := preserve helpers_checked (entry (k := 120) helpers_checked (by decide) rfl) run
+      t_1ae8_c123 (.returned d)) : Room d.memory f n ∧ Keeps M d.memory f := by
+  obtain ⟨eq,le⟩ := preserve helpers_checked (entry (k := 123) helpers_checked (by decide) rfl) run
   change d.memory.data = M.data at eq
   change M.size ≤ d.memory.size at le
   obtain ⟨wf,fp,lo,hi⟩ := space

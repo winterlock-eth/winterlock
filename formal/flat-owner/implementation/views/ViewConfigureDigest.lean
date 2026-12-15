@@ -14,12 +14,12 @@ private theorem configureCall (fork : CoveredFork s.benvStat.fork)
     (size : M.size = 224) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 128)
     (actor : cdw s 4 < 2^128) (same : u.state = b.state)
     (stack : S.length ≤ 16) (gas : 49000 ≤ G) (spent : start ≤ G+1000) :
-    Reaches prog s (St u (Nat.toB256 2064 :: Nat.toB256 224 :: Nat.toB256 (cdw s 4) ::
-      Nat.toB256 0 :: Nat.toB256 1922 :: Nat.toB256 0 :: Nat.toB256 (cdw s 68) ::
-      Nat.toB256 id :: Nat.toB256 (cdw s 4) :: tag :: S) M G) (.callNext 123 t_0782_c5)
+    Reaches prog s (St u (Nat.toB256 2106 :: Nat.toB256 224 :: Nat.toB256 (cdw s 4) ::
+      Nat.toB256 0 :: Nat.toB256 1964 :: Nat.toB256 0 :: Nat.toB256 (cdw s 68) ::
+      Nat.toB256 id :: Nat.toB256 (cdw s 4) :: tag :: S) M G) (.callNext 126 t_07ac_c6)
       (GrantOut b S start 40000 1216 0 10000) := by
   obtain ⟨_,⟨e,offset,v,m,word,g,left,state,sz,wm,fm,rfl⟩,call⟩ :=
-    Views.digestBody (f:=128) (n:=64) (z:=cdw s 4) (op:=0) (tag:=Nat.toB256 1922)
+    Views.digestBody (f:=128) (n:=64) (z:=cdw s 4) (op:=0) (tag:=Nat.toB256 1964)
       (G:=G-8)
       (S:=Nat.toB256 0 :: Nat.toB256 (cdw s 68) :: Nat.toB256 id :: Nat.toB256 (cdw s 4) :: tag :: S)
       fork size wf fp (by decide) (by decide) (by omega) (by decide) (by decide)
@@ -37,7 +37,7 @@ private theorem configureRun (fork : CoveredFork s.benvStat.fork)
     (actor : cdw s 4 < 2^128) (same : u.state = b.state)
     (stack : S.length ≤ 16) (gas : 50000 ≤ G) :
     Reaches prog s (St u (Nat.toB256 (cdw s 68) :: Nat.toB256 id ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0fba_c63 (GrantOut b S G 40000 1216 0 10000) := by
+      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1097_c67 (GrantOut b S G 40000 1216 0 10000) := by
   have push := fork.rules_push0
   fpay 200
   fwalk 8
@@ -64,7 +64,7 @@ theorem configureDigest (image : s.code = code) (fresh : Exec.FreshEntry s b)
     ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧
       post.output = toU8 (be 32 (Config.configHashWith s (words s b) (cdw s 36) (cdw s 68))) ∧
       post.getStor = b.getStor ∧ ∀ o, Exec 0 s b o → o = .ok post := by
-  refine readView (k := 163) (cost := 111) (f := t_0455_c163) image fresh fork value
+  refine readView (k := 165) (cost := 133) (f := t_047f_c165) image fresh fork value
     (by omega) hi sel (by decide +kernel) rfl (by decide) (by omega) ?_
   refine Reaches.pay 267 (by omega) fun g _ => ?_
   fwalk 3
@@ -73,7 +73,7 @@ theorem configureDigest (image : s.code = code) (fresh : Exec.FreshEntry s b)
   fby rx_callRet rfl (configureArgs fork (by decide) lo hi actor flag)
   fwalk 2
   obtain ⟨_,⟨e,offset,v,m,word,h,paid,_,sz,wm,fm,rfl⟩,run⟩ :=
-    configureRun (G:=g) (b:=b) (S:=[Nat.toB256 configureDigestSelector]) (tag:=Nat.toB256 482)
+    configureRun (G:=g) (b:=b) (S:=[Nat.toB256 configureDigestSelector]) (tag:=Nat.toB256 493)
       (u:=b) (id:=cdw s 36) fork startSize startRoom.wf startRoom.free actor rfl (by decide) (by omega)
   obtain ⟨exactWord,_,_,_⟩ := Config.digestWith (u:=0) fork
     { startRoom with high := by decide } actor flag

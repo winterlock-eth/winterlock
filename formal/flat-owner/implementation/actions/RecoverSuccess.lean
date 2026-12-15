@@ -9,12 +9,12 @@ set_option maxHeartbeats 850000
 variable {s : Sevm} {b : Devm} {G : Nat}
 
 theorem body (fork : CoveredFork s.benvStat.fork) (ok : Prepared s b) (gas : 7400001 ≤ G) :
-    ∃ u N g, SFunc.RunExact prog s (St b (Reset.args s ++ [Nat.toB256 422,Nat.toB256 Reset.selector])
-      startMem G) t_0a83_c66 (.returned (St u [Nat.toB256 Reset.selector] N (g+1))) := by
+    ∃ u N g, SFunc.RunExact prog s (St b (Reset.args s ++ [Nat.toB256 433,Nat.toB256 Reset.selector])
+      startMem G) t_0aad_c71 (.returned (St u [Nat.toB256 Reset.selector] N (g+1))) := by
   let S := [Nat.toB256 Reset.selector]
   let done := fun o => ∃ (u : Devm) (N : Mem) (g : Nat), o = Outcome.returned (St u S N (g+1))
-  suffices Reaches prog s (St b (Reset.args s ++ Nat.toB256 422 :: S) startMem G)
-      t_0a83_c66 done by
+  suffices Reaches prog s (St b (Reset.args s ++ Nat.toB256 433 :: S) startMem G)
+      t_0aad_c71 done by
     obtain ⟨_,⟨u,N,g,rfl⟩,run⟩ := this
     exact ⟨u,N,g,run⟩
   refine approvals fork ok (by decide) (by omega) ?_
@@ -23,10 +23,10 @@ theorem body (fork : CoveredFork s.benvStat.fork) (ok : Prepared s b) (gas : 740
   have row : stored s c (cdw s 4) = stored s b (cdw s 4) := by
     unfold stored
     rw [kept.words_eq]
-  obtain ⟨u,N,h,cost,run⟩ := finish (b:=c) (S:=S) (tag:=Nat.toB256 422) (G:=g)
+  obtain ⟨u,N,h,cost,run⟩ := finish (b:=c) (S:=S) (tag:=Nat.toB256 433) (G:=g)
     fork ok.write room low upper high aligned af before ptr
     (by rw [row]; exact stamp) (by rw [row]; exact id) (by omega)
-    ok.limit ok.era ok.row (ok.install.preserved kept) (by decide) (by omega)
+    ok.limit ok.issuer.width ok.era ok.row (ok.install.preserved kept) (by decide) (by omega)
   refine ⟨_,⟨u,N,h-1,?_⟩,run⟩
   rw [Nat.sub_add_cancel (by omega : 1 ≤ h)]
 

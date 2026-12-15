@@ -17,18 +17,18 @@ theorem finishEdit {empty : B256} {i ptr : Nat} (fork : CoveredFork s.benvStat.f
     (space : Room M ptr possessionSpace) (issuer : IssuerAt s initial M i ptr)
     (p : SFunc.RunCut prog s [] (St b (empty :: Nat.toB256 i :: Nat.toB256 (cdw s 324) ::
       sliceLen s 292 :: slicePtr s 292 :: sliceLen s 260 :: slicePtr s 260 :: Nat.toB256 68 ::
-      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0eea_c61 (.done (.returned d))) :
+      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0fa4_c65 (.done (.returned d))) :
     Possession s initial ∧ Applied s initial d ∧ Manager s d (Nat.toB256 (cdw s 324)) ∧
       Logged s initial d b.logs := by
   ow at p
   onorm at p
-  obtain ⟨_,p,height⟩ := enrollmentRead (k := 106) rfl enrollmentArg8 p
+  obtain ⟨_,p,height⟩ := enrollmentRead (k := 107) rfl enrollmentArg8 p
   change cdw s 196 < 256 at height
   ow at p
   rcases ric_branch p with ⟨zero,_,p⟩ | ⟨nonzero,_,p⟩
   · ow at p
     onorm at zero p
-    obtain ⟨_,_,a,p⟩ := call (k := 96) (by decide) rfl p
+    obtain ⟨_,_,a,p⟩ := call (k := 97) (by decide) rfl p
     have room := space
     obtain ⟨_,_,rfl,_,key⟩ := copy (n := editDigestSpace + (192 + (abiSpace + (128 + writeSpace)))) room.free a
     obtain ⟨copied,free,keep⟩ := key room
@@ -43,9 +43,9 @@ theorem finishEdit {empty : B256} {i ptr : Nat} (fork : CoveredFork s.benvStat.f
     onorm at p
     obtain ⟨_,_,_,checked,answerLogs,left,saved,answer,p⟩ := verifyDigest (field := 292) (n := 128+writeSpace) (role := 1) fork same preserved left old p
     ow at p
-    obtain ⟨_,u,reg,p⟩ := call (k := 99) (by decide) rfl p
-    have regLogs := silentCall (k := 99) (by decide) rfl reg
-    have unchangedReg := unchanged (k := 99) fork (by decide) rfl reg
+    obtain ⟨_,u,reg,p⟩ := call (k := 100) (by decide) rfl p
+    have regLogs := silentCall (k := 100) (by decide) rfl reg
+    have unchangedReg := unchanged (k := 100) fork (by decide) rfl reg
     onorm at reg
     obtain ⟨ready,intact,stack,nz⟩ := grant left reg
     rw [St.self stack rfl] at p
@@ -58,7 +58,7 @@ theorem finishEdit {empty : B256} {i ptr : Nat} (fork : CoveredFork s.benvStat.f
     refine ⟨.inl ⟨depth,answer⟩,?_⟩
     rw [← show acceptance s = factHash 2 (cdw s 68) from ite_eq_left depth] at p
     obtain ⟨post,manager,logs⟩ :=
-      transfer fork ht hsur ready (unchangedReg.trans checked) (saved.move intact (by omega)) (fun _ => nz) p
+      transfer fork hs ht hsur ready (unchangedReg.trans checked) (saved.move intact (by omega)) (fun _ => nz) p
     rw [regLogs,answerLogs,digestLogs] at logs
     exact ⟨post,manager,logs⟩
   ow at p
@@ -73,6 +73,6 @@ theorem finishEdit {empty : B256} {i ptr : Nat} (fork : CoveredFork s.benvStat.f
   have ready : Room M ptr writeSpace :=
     ⟨space.wf,space.free,space.low,lt_of_le_of_lt (Nat.add_le_add_left (by decide : writeSpace ≤ possessionSpace) _) space.high⟩
   rw [← show Nat.toB256 (acceptance s) = Nat.toB256 0 by rw [acceptance,ite_eq_right depth]] at p
-  exact transfer fork ht hsur ready init issuer (fun h => (depth h).elim) p
+  exact transfer fork hs ht hsur ready init issuer (fun h => (depth h).elim) p
 
 end Blanc.Lift.FlatSafeOwner.Edit

@@ -88,8 +88,24 @@ private theorem group_fields (hash : c.slot = mapSlot) (head : c.head = Edit.his
 
 theorem heir_live (hash : c.slot = mapSlot) (effect : Effect s b d) :
     live c (words s d) (heir s) = some (managerKey s,newStamp s b) := by
-  obtain ⟨u,gen,write⟩ := effect.key
-  have tag : rowEra.read (Edit.row s d (mapSlot (cdw s 68) 3)) = cdw s 36 := write.era.trans gen
+  have data := effect.key
+  simp only [rowData,RowData.mk.injEq] at data
+  obtain ⟨id,material,scope,first,height,rights,stamp,era,rowEpoch⟩ := data
+  have tag : rowEra.read (Edit.row s d (mapSlot (cdw s 68) 3)) = cdw s 36 := by
+    change words s d (mapSlot (cdw s 68) 3+4) / 1 % 2^64 = _
+    rw [Nat.div_one]; exact era
+  have ep : Flat.Storage.rowEpoch.read (Edit.row s d (mapSlot (cdw s 68) 3)) = 0 := rowEpoch
+  have signed : rowStamp.read (Edit.row s d (mapSlot (cdw s 68) 3)) = newStamp s b := by
+    change sto d s.currentTarget (mapSlot (cdw s 68) 3+3) / 1 % 2^256 = _
+    rw [Nat.div_one,Nat.mod_eq_of_lt (sto_lt ..)]; exact stamp
+  have fields : Edit.StoredFields s d (mapSlot (cdw s 68) 3) (rootFields s) := by
+    refine ⟨?_,?_,?_,first,height,rights⟩
+    · change sto d s.currentTarget (mapSlot (cdw s 68) 3) / 1 % 2^256 = _
+      rw [Nat.div_one,Nat.mod_eq_of_lt (sto_lt ..)]; exact id
+    · change sto d s.currentTarget (mapSlot (cdw s 68) 3+1) / 1 % 2^256 = _
+      rw [Nat.div_one,Nat.mod_eq_of_lt (sto_lt ..)]; exact material
+    · change words s d (mapSlot (cdw s 68) 3+2) / 1 % 2^160 = _
+      rw [Nat.div_one]; exact scope
   have row : rowWords c (words s d) (heir s) = Edit.row s d (mapSlot (cdw s 68) 3) := by
     funext i
     simp only [rowWords,hash,rowId_heir,Storage.rows,atOffset]
@@ -104,9 +120,9 @@ theorem heir_live (hash : c.slot = mapSlot) (effect : Effect s b d) :
     simp only [headEpoch,Field.read,atOffset,Nat.reduceMul,Nat.reducePow,Nat.div_one]
     exact effect.epoch
   simp only [live,key]
-  simp only [row,tag,write.epoch,write.stamp,epoch,generation effect,true_and,↓reduceIte]
-  simp only [credential,write.key.mask,write.key.account,write.key.depth,
-    write.key.id,write.key.material]
+  simp only [row,tag,ep,signed,epoch,generation effect,true_and,↓reduceIte]
+  simp only [credential,fields.mask,fields.account,fields.depth,
+    fields.id,fields.material]
   simp [rootFields,managerKey,firstKey]
   decide
 

@@ -8,11 +8,11 @@ variable {s : Sevm} {b d initial : Devm} {M : Mem} {G id : Nat} {tag : B256} {S 
 
 theorem gate {zero : B256} (fork : CoveredFork s.benvStat.fork) (space : Space M 90000)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 id :: zero :: (args s ++ tag :: S)) M G)
-      t_04f4_c84 (.done (.returned d))) :
+      t_051e_c85 (.done (.returned d))) :
     words s b (mapSlot id 6) % 256 = 0 ∧
     ∃ u m gas, u.getStor = b.getStor ∧ u.logs = b.logs ∧ Space m 90000 ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 id :: (args s ++ tag :: S)) m gas)
-        t_053f_c84 (.done (.returned d)) := by
+        t_0569_c85 (.done (.returned d)) := by
   have hS := fork.shanghaiOnwards
   obtain ⟨f,wf,fp,lo,hi⟩ := space
   ow at p

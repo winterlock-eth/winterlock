@@ -50,7 +50,7 @@ Solidity 0.8.28, repository Prague settings. Sizes are for FlatSafeOwner. The co
 
 | Variant | Runtime bytes | Extra storage for protection | Reset gas | Tests passed |
 |---|---:|---|---:|---:|
-| Current candidate with RECOVER | 14,407 | None | 723,930 | 19 |
+| Earlier fixture with RECOVER | 14,407 | None | 723,930 | 19 |
 | RECOVER plus removal notice | 17,044 | Two words per owner when armed | 736,508 | 21 |
 
 Arming cost 332,286 gas in the fixture. Compared with the previous 14,372-byte owner, the extra 35 runtime bytes for the permission exclude the external quorum verifier and the ordinary cost of registering a credential. The protected variant adds 2,672 bytes over the original owner. Its two words store a packed guardian address within the table and deadline, plus the designated profile ID.

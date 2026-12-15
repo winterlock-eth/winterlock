@@ -23,7 +23,7 @@ structure ProfileAt (M : Mem) (f : Nat) (p : Profile) : Prop where
   dependencyBound : p.dependency < 2^160
 
 theorem boolArg {x : Nat}
-    (run : SFunc.Run prog s (St b (Nat.toB256 x :: tag :: S) M G) t_28a4_c119 (.returned d))
+    (run : SFunc.Run prog s (St b (Nat.toB256 x :: tag :: S) M G) t_2a11_c121 (.returned d))
     (bound : x < 2^256) : ∃ g, d = St b S M g ∧ x ≤ 1 := by
   have p := run.cut
   ow at p

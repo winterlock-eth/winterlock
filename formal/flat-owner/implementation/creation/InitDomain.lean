@@ -1,5 +1,4 @@
 import FlatV.InitCalls
-import FlatV.EditRelay
 
 namespace Blanc.Lift.Init.Member
 open Jaune Blanc Blanc.Lift OwnerEvm FlatSafeOwner FlatSafeOwner.Edit
@@ -9,10 +8,10 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256
 
 theorem relayDomain {f n : Nat} {hp : B256}
     (fork : CoveredFork s.benvStat.fork) (room : Room M f (160+n))
-    (p : SFunc.RunCut cert.prog s [] (St b (hp :: Nat.toB256 0 :: S) M G) t_04e8_c17 (.done (.returned d))) :
+    (p : SFunc.RunCut cert.prog s [] (St b (hp :: Nat.toB256 0 :: S) M G) t_04eb_c17 (.done (.returned d))) :
     ∃ m gas, Room m (f+160) n ∧ Keeps M m f ∧ SFunc.RunCut cert.prog s [] (St (afterSload s b (Nat.toB256 1))
       (Nat.toB256 (domainWord s (sto b s.currentTarget 1)) :: Nat.toB256 0 :: hp :: S)
-      m gas) t_0551_c19 (.done (.returned d)) := by
+      m gas) t_0554_c19 (.done (.returned d)) := by
   have hS := fork.shanghaiOnwards
   obtain ⟨wf,fp,lo,hi⟩ := room
   ow at p

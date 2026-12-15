@@ -14,7 +14,7 @@ private theorem checkRow (fork : CoveredFork s.benvStat.fork)
     (size : M.size = f+192+30) (aligned : M.size%32=0)
     (high : f ≤ 1024) (stack : S.length ≤ 17) (gas : 3295000 ≤ G) :
     Reaches prog s (St b (Nat.toB256 (Sign.proofLen s) :: Nat.toB256 (Sign.proofPtr s) ::
-      Nat.toB256 f :: tag :: S) M G) t_25c6_c104 (Returned S) := by
+      Nat.toB256 f :: tag :: S) M G) t_26cb_c105 (Returned S) := by
   refine rights fork room vote ok.kind ok.row.width ok.row.era ok.row.epoch ok.allowed
     size aligned high (by omega) (by omega) ?_
   dsimp only

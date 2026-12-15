@@ -30,14 +30,14 @@ def Loaded (s : Sevm) (b : Devm) (m : Mem) (key digest idx ptr len : B256) :=
 theorem verifier_load {f n : Nat} (space : Room M f (192+(abiSpace+n))) {key digest idx ptr len : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (len :: ptr :: idx :: digest :: key :: tag :: S) M G)
-      t_13ef_c20 (.done (.returned d))) : Loaded s b M key digest idx ptr len ∧
+      t_14cc_c21 (.done (.returned d))) : Loaded s b M key digest idx ptr len ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   have hS := fork.shanghaiOnwards
   have p := run
   ow at p
   okec at p
   ow at p
-  obtain ⟨after,Y,_,hs,lenY,⟨gas,pr⟩,st,p⟩ := capture (k := 103) fork (by decide) rfl rfl
+  obtain ⟨after,Y,_,hs,lenY,⟨gas,pr⟩,st,p⟩ := capture (k := 104) fork (by decide) rfl rfl
     (by exact .cons trivial (.cons trivial (.cons trivial (.cons trivial (.cons trivial
       (.cons trivial (.cons trivial (.cons rfl .nil)))))))) p
   change Y.length = 1 at lenY

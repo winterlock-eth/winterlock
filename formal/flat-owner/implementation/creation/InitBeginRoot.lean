@@ -11,9 +11,9 @@ def initialFields (id pk j : Nat) :=
   if j = 0 then id else if j = 32 then pk else if j = 160 then 3 else 0
 
 private theorem reserve (room : Room M 1248 99712)
-    (q : SFunc.RunCut prog s [] (St b S M G) (tailAt 172 t_0359_c13) (.done (.returned d))) :
+    (q : SFunc.RunCut prog s [] (St b S M G) (tailAt 172 t_035a_c13) (.done (.returned d))) :
     ∃ m gas, Room m 1440 99520 ∧ Keeps M m 1248 ∧
-      SFunc.RunCut prog s [] (St b S m gas) (tailAt 216 t_0359_c13) (.done (.returned d)) := by
+      SFunc.RunCut prog s [] (St b S m gas) (tailAt 216 t_035a_c13) (.done (.returned d)) := by
   obtain ⟨wf,fp,_,_⟩ := room
   walk 44 at q
   onorm at q
@@ -26,10 +26,10 @@ private theorem reserve (room : Room M 1248 99712)
   mem_simp
 
 theorem initialKey (room : Room M 1248 99712) (plan : Plan M id pk)
-    (q : SFunc.RunCut prog s [] (St b (Nat.toB256 832 :: Nat.toB256 1231 :: S) M G)
-      (tailAt 172 t_0359_c13) (.done (.returned d))) :
+    (q : SFunc.RunCut prog s [] (St b (Nat.toB256 832 :: Nat.toB256 1232 :: S) M G)
+      (tailAt 172 t_035a_c13) (.done (.returned d))) :
     ∃ m gas, Room m 1632 99328 ∧ Edit.MemoryKey m 1440 (initialFields id pk) ∧
-      SFunc.RunCut prog s [] (St b (Nat.toB256 1440 :: S) m gas) t_04cf_c16
+      SFunc.RunCut prog s [] (St b (Nat.toB256 1440 :: S) m gas) t_04d0_c16
         (.done (.returned d)) := by
   obtain ⟨m,_,⟨wf,fp,_,_⟩,keep,q⟩ := reserve room q
   have prof := (keep 896 (by decide) (by decide)).trans plan.profile

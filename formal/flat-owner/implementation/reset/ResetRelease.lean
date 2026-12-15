@@ -16,11 +16,11 @@ def Consented (s : Sevm) (b : Devm) :=
 theorem release (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial.getStor)
     (hs : cdw s 4 < 2^128) (loaded : Loaded s initial M i)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 i :: (args s ++ tag :: S)) M G)
-      t_0b53_c11 (.done (.returned d))) :
+      t_0be0_c12 (.done (.returned d))) :
     Released s initial ∧
     ∃ u gas g, u.getStor = initial.getStor ∧ u.logs = b.logs ∧ Room u.memory g 150000 ∧ IssuerAt s initial u.memory i g ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 i :: (args s ++ tag :: S)) u.memory gas)
-        t_0b6c_c11 (.done (.returned d)) := by
+        t_0bf9_c12 (.done (.returned d)) := by
   obtain ⟨f,⟨wf,fp,lo,hi⟩,issuer,key⟩ := loaded
   have bound := issuer.high
   have ptr := issuer.ptr

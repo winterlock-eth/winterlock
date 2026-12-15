@@ -39,7 +39,7 @@ theorem creation_iff (image : msg.code = creation (args p pk)) (bounds : Bounds 
     obtain ⟨z,created,_,paid⟩ := install image bounds create fork zero dis frames run ok enough
     rw [exec] at created
     cases created
-    have remaining := enough (constructor_frame image bounds fork dis run).2.2.2.2.2.2.2.1
+    have remaining := enough (constructor_frame image bounds fork dis run).2.2.2.2.2.2.2.2.1
     exact ⟨r,run,by omega⟩
   · rintro ⟨r,run,gas⟩
     obtain ⟨d,exec,result,paid⟩ :=

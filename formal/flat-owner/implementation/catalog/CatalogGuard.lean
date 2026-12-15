@@ -15,19 +15,19 @@ theorem guard {x : B256} (fork : CoveredFork s.benvStat.fork) (room : Room M f 1
     (stack : S.length ≤ 4) (gas : 18000 ≤ G)
     (tail : ∀ (u : Devm) (m : Mem) g, u.state = b.state → m.size = f+192+28 →
       Room m (f+192) 1152 → G ≤ g+18000 →
-      Reaches prog s (St u (Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_05db_c2 P) :
-    Reaches prog s (St b (x :: Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_058b_c84 P := by
+      Reaches prog s (St u (Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_0605_c3 P) :
+    Reaches prog s (St b (x :: Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_05b5_c85 P := by
   let args := Nat.toB256 id :: (Config.args s ++ tag :: S)
   have short : args.length ≤ 12 := by
     simp only [args,Config.args,List.length_append,List.length_cons,List.length_nil]; omega
   have sp : Room M f (192+1152) := ⟨room.wf,room.free,room.low,by omega⟩
   obtain ⟨m,g,cost,sz,rm,fields,read⟩ :=
-    copy (G:=G-39) (b:=b) (tag:=Nat.toB256 1437) (S:=Nat.toB256 1442 :: args)
+    copy (G:=G-39) (b:=b) (tag:=Nat.toB256 1479) (S:=Nat.toB256 1484 :: args)
       fork sp lo hi al high af (by decide) ok.lower ok.limit ok.adapter ok.dep ok.bit
       (by wroom) (by omega)
   have avail := ok.enable onFlag
   obtain ⟨c,h,state,paid,check⟩ :=
-    presence_if (G:=g-12) (tag:=Nat.toB256 1442) (S:=args) fork sz
+    presence_if (G:=g-12) (tag:=Nat.toB256 1484) (S:=args) fork sz
       (by omega) (by omega) (by omega) fields avail.present avail.adapter avail.dep
       (by omega) (by omega)
   simp only [args,Config.args,List.cons_append,List.nil_append] at check read ⊢

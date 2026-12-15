@@ -9,7 +9,7 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256
 
 /-- The row helper used by this call, including its returned pointer. -/
 def RowRead (s : Sevm) (b : Devm) (row ptr : B256) (n : Nat := 0) : Prop :=
-  ∃ pre m g t tail, SFunc.Run prog s (St pre (row :: t :: tail) m g) t_0831_c74 (.returned b) ∧
+  ∃ pre m g t tail, SFunc.Run prog s (St pre (row :: t :: tail) m g) t_085b_c75 (.returned b) ∧
     b.stack = ptr :: tail ∧ Space m (320+(320+(320+n)))
 
 def keyPtr (b : Devm) (ptr : B256) := b.memory.read ptr.toNat 32
@@ -23,26 +23,26 @@ def Manager (s : Sevm) (b : Devm) (row : B256) : Prop :=
     Nat.toB256 1 &&& (rightsAt after ptr).1.toB256 ≠ 0 ∧ Active s after (idAt after ptr).toNat
 
 private theorem active_word {id : B256} {f n : Nat} (space : Room M f (192+n)) (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.Run prog s (St b (id :: tag :: S) M G) t_0fde_c54 (.returned d))
+    (run : SFunc.Run prog s (St b (id :: tag :: S) M G) t_10bb_c56 (.returned d))
     (ok : Good d) : Active s b id.toNat ∧ Room d.memory (f+192) n ∧ Keeps M d.memory f := by
   exact active_frame (id := id.toNat) space fork (by rw [toB256_toNat]; exact run : SFunc.Run prog s
-    (St b (Nat.toB256 id.toNat :: tag :: S) M G) t_0fde_c54 (.returned d)) ok
+    (St b (Nat.toB256 id.toNat :: tag :: S) M G) t_10bb_c56 (.returned d)) ok
 
 theorem manager_frame {z f n : Nat} (hz : z < 2^128)
     (room : Room M f (320+(320+(320+(192+n)))))
     (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.Run prog s (St b (Nat.toB256 z :: tag :: S) M G) t_12c6_c89 (.returned d)) : Manager s b (Nat.toB256 z) ∧
+    (run : SFunc.Run prog s (St b (Nat.toB256 z :: tag :: S) M G) t_13a3_c90 (.returned d)) : Manager s b (Nat.toB256 z) ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   have p := run.cut
   ow at p
-  obtain ⟨after,Y,_,hs,len,⟨gas,rows⟩,st,p⟩ := capture (k := 74) fork (by decide) rfl rfl
+  obtain ⟨after,Y,_,hs,len,⟨gas,rows⟩,st,p⟩ := capture (k := 75) fork (by decide) rfl rfl
     (by exact .cons trivial (.cons rfl .nil)) p
   change Y.length = 1 at len
   obtain ⟨ptr,rfl⟩ := List.length_eq_one_iff.mp len
   ow at p
   obrto p with right
   · ow at p
-    obtain ⟨a,Y,_,_,len,⟨g,active⟩,ha,p⟩ := capture (k := 54) fork (by decide) rfl rfl
+    obtain ⟨a,Y,_,_,len,⟨g,active⟩,ha,p⟩ := capture (k := 56) fork (by decide) rfl rfl
       (by exact .cons trivial (.cons rfl .nil)) p
     change Y.length = 1 at len
     obtain ⟨flag,rfl⟩ := List.length_eq_one_iff.mp len
@@ -69,7 +69,7 @@ theorem manager_frame {z f n : Nat} (hz : z < 2^128)
 theorem manager_check {z n : Nat} (hz : z < 2^128)
     (space : Space M (320+(320+(320+(192+n)))))
     (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.Run prog s (St b (Nat.toB256 z :: tag :: S) M G) t_12c6_c89 (.returned d)) : Manager s b (Nat.toB256 z) ∧ Space d.memory n := by
+    (run : SFunc.Run prog s (St b (Nat.toB256 z :: tag :: S) M G) t_13a3_c90 (.returned d)) : Manager s b (Nat.toB256 z) ∧ Space d.memory n := by
   obtain ⟨_,room⟩ := space
   obtain ⟨mgr,_,free,_⟩ := manager_frame hz room fork run
   exact ⟨mgr,_,free⟩

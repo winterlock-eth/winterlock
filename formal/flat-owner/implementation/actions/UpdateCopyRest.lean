@@ -9,7 +9,7 @@ variable {s : Sevm} {b : Devm} {M : Mem} {f pad limit G off : Nat} {tag : B256}
     {S : List B256}
 
 theorem arg8 (room : S.length ≤ 32) (lo : off < 2^256) (width : cdw s off < 2^8) :
-    SFunc.RunExact prog s (St b (Nat.toB256 off :: tag :: S) M (G+52)) t_2a9f_c133
+    SFunc.RunExact prog s (St b (Nat.toB256 off :: tag :: S) M (G+52)) t_2c0c_c134
       (.returned (St b (Nat.toB256 (cdw s off) :: S) M G)) := by
   owalk 3
   rw [dataWord_eq,Nat.mod_eq_of_lt lo]
@@ -19,7 +19,7 @@ theorem arg8 (room : S.length ≤ 32) (lo : off < 2^256) (width : cdw s off < 2^
     rw [and_eq,Nat.mod_eq_of_lt (by omega : cdw s off < 2^256),
       Nat.mod_eq_of_lt (by decide : 2^8-1 < 2^256),and_low_mask,Nat.mod_eq_of_lt width]
   owalk 3
-  refine rx_branchTo_succ (g := t_0a2d_c8) (by simp [B256.eqCheck]; decide) rfl ?_
+  refine rx_branchTo_succ (g := t_0a57_c9) (by simp [B256.eqCheck]; decide) rfl ?_
   owalk 4
   exact rx_ret
 
@@ -28,7 +28,7 @@ theorem copyRest (size : M.size = f+64+pad)
     (bound : off+192 < 2^256) (fits : Fits s off) (stack : S.length ≤ 24)
     (gas : 2500 ≤ G) (spent : limit ≤ G+3500) :
     Reaches prog s (St b (Nat.toB256 (keyWord s off 64) :: Nat.toB256 f :: Nat.toB256 0 ::
-      Nat.toB256 off :: Nat.toB256 s.data.length :: tag :: S) M G) t_3360_c96
+      Nat.toB256 off :: Nat.toB256 s.data.length :: tag :: S) M G) t_34cd_c97
       (fun o => ∃ (d : Devm), o = .returned d ∧ limit ≤ d.gasLeft+6000 ∧ d.memory.size = f+192+pad) := by
   obtain ⟨_,first,depth,mask⟩ := fits
   unfold keyWord at first depth mask

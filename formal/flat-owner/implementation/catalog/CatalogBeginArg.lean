@@ -11,7 +11,7 @@ variable {s : Sevm} {b : Devm} {M : Mem} {f x G : Nat} {tag : B256}
     {S : List B256}
 
 theorem arg160 (width : x < 2^160) (stack : S.length ≤ 40) :
-    SFunc.RunExact prog s (St b (Nat.toB256 x :: tag :: S) M (G+40)) t_2a7e_c132
+    SFunc.RunExact prog s (St b (Nat.toB256 x :: tag :: S) M (G+40)) t_2beb_c133
       (.returned (St b S M G)) := by
   owalk 3
   refine rx_and (v := Nat.toB256 x) ?_ (by wroom) ?_
@@ -19,22 +19,22 @@ theorem arg160 (width : x < 2^160) (stack : S.length ≤ 40) :
     rw [and_eq,Nat.mod_eq_of_lt (by omega : x < 2^256),
       Nat.mod_eq_of_lt (by decide : 2^160-1 < 2^256),and_low_mask,Nat.mod_eq_of_lt width]
   owalk 3
-  refine rx_branchTo_succ (g := t_1e94_c38) (by simp [B256.eqCheck]; decide) rfl ?_
+  refine rx_branchTo_succ (g := t_1f6c_c39) (by simp [B256.eqCheck]; decide) rfl ?_
   owalk 2
   exact rx_ret
 
 theorem boolArg (bit : x ≤ 1) (stack : S.length ≤ 40) :
-    SFunc.RunExact prog s (St b (Nat.toB256 x :: tag :: S) M (G+40)) t_28a4_c119
+    SFunc.RunExact prog s (St b (Nat.toB256 x :: tag :: S) M (G+40)) t_2a11_c121
       (.returned (St b S M G)) := by
   owalk 7
-  refine rx_branchTo_succ (g := t_1e94_c38) ?_ rfl ?_
+  refine rx_branchTo_succ (g := t_1f6c_c39) ?_ rfl ?_
   · rcases (show x = 0 ∨ x = 1 by omega) with rfl | rfl <;> decide
   owalk 2
   exact rx_ret
 
 theorem allocate (fp : mword M 64 = Nat.toB256 f) (lo : 96 ≤ M.size)
     (al : M.size%32=0) (hi : f ≤ 80000) (stack : S.length ≤ 40) :
-    SFunc.RunExact prog s (St b (tag :: S) M (G+71)) t_2a30_c131
+    SFunc.RunExact prog s (St b (tag :: S) M (G+71)) t_2b9d_c132
       (.returned (St b (Nat.toB256 f :: S) (M.write 64 (Nat.toB256 (f+192)).toBytes) G)) := by
   owalk 2
   refine rx_mloadN (i' := 64) rfl rfl al lo fp (by wroom) ?_

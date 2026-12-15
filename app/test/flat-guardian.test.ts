@@ -20,7 +20,8 @@ function request(chain: number, guardian: Hex, next?: Hex, initial = manager, cu
   const stamp = next ? rotation.grantStamp(2n << 64n, EMPTY_HEAD, {
     profile: original, material: guardian, scope: zeroAddress, start: 0n, height: 0, rights: 32,
   }) : rotation.stamp
-  return { chain, owner, manager: initial, rotated: current, plan: rotation.plan, stamp, guardian, kind: next ? 'release' : 'enroll', successor: next }
+  return { chain, owner, manager: initial, rotated: current, plan: rotation.plan, stamp, guardian,
+    kind: next ? 'release' : 'enroll', successor: next, nextEra: next ? '2' : undefined }
 }
 
 // Independent static-word encoding of FlatOwner.editDigest and resetDigest.
@@ -32,7 +33,7 @@ function expected(r: ReturnType<typeof request>) {
   const key = [original, r.guardian, 0, 0, 0, 32]
   if (!r.successor) return hash(domain, 2, 0, r.stamp, hash(row, 0, 0, 0, ...key))
   const head = hash(keccak256(stringToHex('Winterlock.write.v1')), 0, 0, 0, row, ...key)
-  return hash(domain, 4, row, r.stamp, hash(head, 0, 1, 2, 0, original, r.successor))
+  return hash(domain, 4, row, r.stamp, hash(head, 0, 1, BigInt(r.nextEra!), 0, original, r.successor))
 }
 
 it('seals an independent key, refuses wallet state and never creates a key at signing time', async () => {
@@ -65,9 +66,13 @@ it('rejects unrecognized roles, unbound context and conflicting chain requests b
   const bad = [
     null, [], [a, a], [a, b], [a, b, b], [request(1, guardian)], [request(31337, guardian, key()), b],
     [a, request(31338, guardian, undefined, key())], [a, request(31338, guardian, undefined, manager, key())],
-    ...[{ kind: 'vote' }, { rights: 31 }, { digest: key() }, { guardian: key() }, { successor }, { manager: key() },
+    ...[{ kind: 'vote' }, { rights: 31 }, { digest: key() }, { guardian: key() }, { successor }, { manager: key() }, { nextEra: '2' },
       { owner: zeroAddress }, { stamp: key() }, { plan: key() }, { stamp: '0x1' }].map(change => [{ ...a, ...change }]),
     ...[guardian, rotated, manager, zeroHash, undefined].map(successor => [{ ...b, successor }]),
+    ...[undefined, 2, '0', '1', '02', ' 2', '2.0', '4294967298', '18446744073709551615', '18446744073709551616']
+      .map(nextEra => [{ ...b, nextEra }]),
+    [{ ...b, currentEra: '1' }], [{ ...b, label: 'era 2' }],
+    [request(31337, guardian, successor), { ...b, nextEra: '3' }],
   ]
   for (const item of bad) {
     const json = JSON.stringify(item)
@@ -76,6 +81,23 @@ it('rejects unrecognized roles, unbound context and conflicting chain requests b
   }
   await expect(signGuardian(env, JSON.stringify([b]))).rejects.toThrow('not enrolled')
   expect(await all(env.db, 'stateless')).toEqual([])
+})
+
+it('shows a bounded era skip but reserves and signs only an immediate successor', async () => {
+  const { db } = await freshDb()
+  const env = { db, core: directCore() }
+  const guardian = await openGuardian(env)
+  await signGuardian(env, JSON.stringify([request(31337, guardian)]))
+  for (const nextEra of ['3', '4294967297']) {
+    const raw = JSON.stringify([{ ...request(31337, guardian, key()), nextEra }])
+    expect(reviewGuardian(raw, guardian).nextEra).toBe(BigInt(nextEra))
+    await expect(signGuardian(env, raw)).rejects.toThrow('skip reset eras')
+  }
+  expect(await all(db, 'stateless')).toHaveLength(1)
+  const release = request(31337, guardian, successor)
+  const raw = JSON.stringify([release])
+  expect(reviewGuardian(raw, guardian).nextEra).toBe(2n)
+  expect(JSON.parse(await signGuardian(env, raw))[0].digest).toBe(expected(release))
 })
 
 it('logs and signs each chain independently, pinning one successor across interruption and retries', async () => {

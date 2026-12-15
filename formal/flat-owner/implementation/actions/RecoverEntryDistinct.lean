@@ -1,4 +1,6 @@
-import FlatV.RecoverEntryRelease
+import FlatV.BuildWalk
+import FlatV.RecoverEntry
+import FlatV.LiveEnabled
 
 namespace Blanc.Lift.FlatSafeOwner.Live.Recover
 open Jaune Blanc Blanc.Lift OwnerEvm Forward
@@ -16,8 +18,8 @@ theorem differentKey {flag : B256}
       (stored s b (cdw s 4)).material ≠ cdw s 132)
     (stack : S.length ≤ 2) (gas : 500 ≤ G)
     (tail : ∀ g, G ≤ g+500 →
-      Reaches prog s (St b (Nat.toB256 448 :: (Reset.args s ++ tag :: S)) M g) t_0b53_c11 P) :
-    Reaches prog s (St b (flag :: Nat.toB256 448 :: (Reset.args s ++ tag :: S)) M G) t_0aff_c10 P := by
+      Reaches prog s (St b (Nat.toB256 448 :: (Reset.args s ++ tag :: S)) M g) t_0be0_c12 P) :
+    Reaches prog s (St b (flag :: Nat.toB256 448 :: (Reset.args s ++ tag :: S)) M G) t_0b8c_c11 P := by
   have key : (stored s b (cdw s 4)).id < 2^256 := sto_lt b s.currentTarget (mapSlot (cdw s 4) 3)
   have mat : (stored s b (cdw s 4)).material < 2^256 := sto_lt b s.currentTarget (mapSlot (cdw s 4) 3+1)
   have c := cdw_lt s 100
@@ -37,7 +39,7 @@ theorem differentKey {flag : B256}
     fwalk 8
     fby rx_bs (by onorm; omega)
     exact tail _ (by omega)
-  fby rx_branchTo_succ (j:=11) (g:=t_0b1c_c11) (by onorm; omega) rfl
+  fby rx_branchTo_succ (j:=12) (g:=t_0ba9_c12) (by onorm; omega) rfl
   fwalk 3
   fby rx_bs (by onorm; omega)
   exact tail _ (by omega)

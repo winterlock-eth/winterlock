@@ -17,10 +17,10 @@ structure VoteAt (s : Sevm) (m : Mem) (f asked : Nat) (n : B256) : Prop where
 
 private theorem choice {dst i j a u v w z : B256}
     (p : SFunc.RunCut prog s [] (St b (dst :: flag s :: i :: j :: a :: u :: v :: w :: z ::
-      Nat.toB256 (kind s) :: S) M G) (t_170f_c24.branch t_1714_c24) (.done (.returned d))) :
+      Nat.toB256 (kind s) :: S) M G) (t_17ec_c25.branch t_17f1_c25) (.done (.returned d))) :
     ∃ g, SFunc.RunCut prog s [] (St b (Nat.toB256 (if kind s = 2 then 0 else kind s) ::
       i :: j :: a :: u :: v :: w :: z :: Nat.toB256 (kind s) :: S) M g)
-      t_1716_c25 (.done (.returned d)) := by
+      t_17f3_c26 (.done (.returned d)) := by
   rcases ric_branch p with ⟨zero,_,p⟩ | ⟨msg,_,p⟩
   · have ne : kind s ≠ 2 := by
       intro eq
@@ -41,11 +41,11 @@ private theorem choice {dst i j a u v w z : B256}
 private theorem voteCall {dd len ptr vote ret a b1 c d1 e f g h i : B256}
     (fork : CoveredFork s.benvStat.fork)
     (p : SFunc.RunCut prog s [] (St b (dd :: len :: ptr :: vote :: ret :: a :: b1 :: c :: d1 ::
-      e :: f :: g :: h :: i :: tag :: S) M G) (.callNext 104 t_1722_c25) (.done (.returned d))) :
+      e :: f :: g :: h :: i :: tag :: S) M G) (.callNext 105 t_17ff_c26) (.done (.returned d))) :
     ∃ after gas, SFunc.Run prog s (St b (len :: ptr :: vote :: ret :: a :: b1 :: c :: d1 ::
-      e :: f :: g :: h :: i :: tag :: S) M gas) t_25c6_c104 (.returned after) ∧
+      e :: f :: g :: h :: i :: tag :: S) M gas) t_26cb_c105 (.returned after) ∧
       (Space after.memory 32 → Space d.memory 32) := by
-  obtain ⟨after,Y,_,_,len,⟨_,a⟩,p⟩ := Edit.skip (k := 104) fork (by decide) (by decide) rfl rfl
+  obtain ⟨after,Y,_,_,len,⟨_,a⟩,p⟩ := Edit.skip (k := 105) fork (by decide) (by decide) rfl rfl
     (by exact .cons trivial (.cons trivial (.cons trivial (.cons rfl .nil)))) p
   change Y.length = 2 at len
   obtain ⟨_,_,rfl⟩ := List.length_eq_two.mp len
@@ -83,10 +83,10 @@ theorem makeVote {asked : Nat} {n : B256} (fork : CoveredFork s.benvStat.fork)
     (p : SFunc.RunCut prog s [] (St b (n :: flag s :: Nat.toB256 (proofLen s) ::
       Nat.toB256 (proofPtr s) :: Nat.toB256 (kind s) :: Nat.toB256 (row s) ::
       Nat.toB256 (size s) :: Nat.toB256 (pos s) :: Nat.toB256 asked :: tag :: S) M G)
-      t_16b3_c24 (.done (.returned d))) :
+      t_1790_c25 (.done (.returned d))) :
     ∃ f m gas t tail after, Room m (f+192) (100000-192) ∧ VoteAt s m f asked n ∧
       SFunc.Run prog s (St b (Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
-        Nat.toB256 f :: t :: tail) m gas) t_25c6_c104 (.returned after) ∧
+        Nat.toB256 f :: t :: tail) m gas) t_26cb_c105 (.returned after) ∧
       (Space after.memory 32 → Space d.memory 32) := by
   obtain ⟨f,wf,fp,lo,hi⟩ := room
   ow at p

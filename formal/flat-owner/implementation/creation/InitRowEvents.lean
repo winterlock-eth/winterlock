@@ -1,4 +1,4 @@
-import FlatV.EditEvents
+import FlatV.EditDate
 import FlatV.InitCalls
 
 namespace Blanc.Lift.Init.Member
@@ -8,12 +8,12 @@ set_option autoImplicit false
 set_option maxHeartbeats 2400000
 variable {s : Sevm} {b d : Devm} {M : Mem} {f G : Nat} {S : List B256}
 
-def rowEvents := tailAt 306 t_05d7_c19
+def rowEvents := tailAt 306 t_05da_c19
 
 private theorem eventKey {ptr tag : B256}
     (room : Room M f 15000)
     (run : SFunc.Run prog s (St b (Nat.toB256 f :: ptr :: tag :: S) M G)
-      t_0aac_c26 (.returned d)) :
+      t_0b48_c24 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 (f+192) :: S) m gas ∧ Room m f 15000 ∧
       ∀ {i fields}, ptr = Nat.toB256 i → i+192 ≤ f → MemoryKey M i fields → Widths fields →
         (m.read f 192).1 = toU8 (fieldBytes fields) := by
@@ -49,10 +49,10 @@ private theorem eventKey {ptr tag : B256}
 /-- The suffix of the compiled row writer executes exactly two LOG3s.
 The opening is determined by the stack. The payload of the second log
 is the ABI key when the source tuple is below the allocation pointer. -/
-theorem eventRoom {q k stamp context hp acceptance authority prior ptr target h : B256}
+private theorem afterDate {stamp context hp acceptance authority prior ptr target h : B256}
     (room : Room M f 15000)
-    (p : SFunc.RunCut prog s [] (St b (q :: k :: stamp :: context :: hp :: acceptance :: authority :: prior :: ptr ::
-      target :: h :: S) M G) rowEvents (.done (.returned d))) :
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 64 :: Nat.toB256 32 :: stamp :: context :: hp :: acceptance :: authority :: prior :: Nat.toB256 0 :: ptr ::
+      target :: h :: S) M G) (tailAt 26 t_0776_c19) (.done (.returned d))) :
     d.getStor = b.getStor ∧ d.stack = S ∧ Space d.memory 15000 ∧
     ∃ payload, d.logs = b.logs ++
       [installedLog s stamp prior context authority acceptance,writtenLog s target stamp payload] ∧
@@ -60,13 +60,11 @@ theorem eventRoom {q k stamp context hp acceptance authority prior ptr target h 
         payload = toU8 (fieldBytes fields) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   ow at p
-  obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
-  ow at p
   onorm at p
   simp only [fp] at p
   onorm at p
   simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp] at p
-  obtain ⟨_,_,run,p⟩ := call (k := 26) (by decide) rfl p
+  obtain ⟨_,_,run,p⟩ := call (k := 24) (by decide) rfl p
   obtain ⟨m,_,rfl,room,key⟩ := eventKey (f := f) (by
     refine ⟨by mem_disch,?_,lo,hi⟩
     mem_simp
@@ -81,7 +79,7 @@ theorem eventRoom {q k stamp context hp acceptance authority prior ptr target h 
     mem_simp
     exact fp1
   refine ⟨(m.read f 192).1,?_,?_⟩
-  · have l1 : (Nat.toB256 (96+f)-Nat.toB256 f).toNat = 96 := by
+  · have l1 : (Nat.toB256 (128+f)-Nat.toB256 f).toNat = 128 := by
       rw [sub_eq,toNat_toB256']
       omega
     have l2 : (Nat.toB256 (f+192)-Nat.toB256 f).toNat = 192 := by
@@ -93,7 +91,89 @@ theorem eventRoom {q k stamp context hp acceptance authority prior ptr target h 
     rfl
   intro i fields addr before words fits
   refine key addr before ?_ fits
-  exact keepsKey (context := context) (authority := authority) (acceptance := acceptance)
+  exact keepsKey (context := context) (authority := authority) (acceptance := acceptance) (height := s.benvStat.number.toB256)
     wf before words
+
+private theorem dated {stamp : Nat} {tag : B256}
+    (fork : CoveredFork s.benvStat.fork)
+    (room : Room M f 15160)
+    (run : SFunc.Run prog s (St b (s.benvStat.number.toB256 :: Nat.toB256 stamp ::
+      Nat.toB256 0 :: tag :: S) M G) t_09ab_c23 (.returned d)) :
+    let root := Edit.dateHash 0 stamp s.benvStat.number
+    root ≠ 0 ∧ ∃ m gas, d = St b (Nat.toB256 root :: S) m gas ∧
+      Room m (f+160) 15000 ∧ Keeps M m f := by
+  obtain ⟨wf,fp,lo,hi⟩ := room
+  have hS := fork.shanghaiOnwards
+  have p := run.cut
+  ow at p
+  okec at p
+  ow at p
+  onorm at p
+  rw [fp] at p
+  onorm at p
+  simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,fp] at p
+  onorm at p
+  have length : Nat.toB256 (2^256+(2^256+(f+160)-f)%2^256-32) = Nat.toB256 128 := by
+    rw [show 2^256+(2^256+(f+160)-f)%2^256-32 = 2^256 + 128 by omega, ← toB256_mod]
+    simp only [Nat.add_mod,Nat.mod_self,Nat.zero_add,Nat.mod_mod,toB256_mod]
+  simp only [Nat.reducePow] at length
+  simp only [length,List.set,Nat.add_comm 32 f,
+    Nat.add_comm 160 f] at p
+  simp (disch := mem_disch) only [read128,read_extend,read_write_disj,read_write_word,
+    toB256_toU8_be,toNat_toB256',Nat.reducePow,Nat.reduceMod,
+    Nat.add_assoc,Nat.reduceAdd,← toU8_append,kec_toU8,← List.append_assoc] at p
+  obr p with nz
+  ow at p
+  obtain ⟨_,eq⟩ := ric_ret p
+  simp only [List.set] at eq
+  cases eq
+  refine ⟨?_,_,_,rfl,⟨by mem_disch,?_,by omega,by omega⟩,?_⟩
+  · onorm at nz
+    unfold Edit.dateHash
+    omega
+  · mem_simp
+  intro i l u
+  unfold mword
+  mem_simp
+
+
+/-- The extra mapping entry records the dated genesis link. Its write
+precedes both logs and is the only storage change in this suffix. -/
+theorem eventRoom {q k context hp acceptance authority prior h : B256}
+    {stamp target ptr : Nat} {fields : Nat → Nat}
+    (fork : CoveredFork s.benvStat.fork)
+    (room : Room M f 15160) (size : target < 2^128)
+    (lo : 128 ≤ ptr) (outside : ptr+192 ≤ f)
+    (key : MemoryKey M ptr fields) (fits : Widths fields)
+    (p : SFunc.RunCut prog s [] (St b (q :: k :: Nat.toB256 stamp :: context :: hp ::
+      acceptance :: authority :: prior :: Nat.toB256 0 :: Nat.toB256 ptr ::
+      Nat.toB256 target :: h :: S) M G) rowEvents (.done (.returned d))) :
+    Edit.DateWrite s b d target stamp 0 ∧ d.stack = S ∧ Space d.memory 15000 ∧ d.logs = b.logs ++
+      [installedLog s (Nat.toB256 stamp) prior context authority acceptance,
+       writtenLog s (Nat.toB256 target) (Nat.toB256 stamp) (toU8 (fieldBytes fields))] := by
+  have hS := fork.shanghaiOnwards
+  ow at p
+  obtain ⟨_,_,run,p⟩ := call (k := 23) (by decide) rfl p
+  obtain ⟨nz,m,_,rfl,⟨wf,fp,lower,hi⟩,keep⟩ := dated fork room run
+  ow at p
+  okec at p
+  walk 4 at p
+  onorm at p
+  simp only [scratch,List.set] at p
+  obtain ⟨same,stk,left,payload,events,bytes⟩ := afterDate (f := f+160) (by
+    refine ⟨by mem_disch,?_,lower,hi⟩
+    mem_simp
+    exact fp) p
+  have emitted := bytes (i:=ptr) (fields:=fields) rfl (by omega)
+    ((key.transport keep lo outside).transport (f := f) (by
+      intro i l u
+      unfold mword
+      mem_simp) lo outside) fits
+  rw [emitted,afterSstore_logs] at events
+  refine ⟨⟨?_,nz,?_⟩,stk,left,events⟩
+  · rw [sto_of_stor (congrFun same),sto_afterSstore,and128,Nat.mod_eq_of_lt size,ite_eq_left rfl,
+      Nat.mod_eq_of_lt (show Edit.dateHash 0 stamp s.benvStat.number < 2^256 from Hk_lt _)]
+  · intro j sep
+    rw [sto_of_stor (congrFun same),sto_afterSstore,and128,Nat.mod_eq_of_lt size,ite_eq_right sep]
 
 end Blanc.Lift.Init.Member

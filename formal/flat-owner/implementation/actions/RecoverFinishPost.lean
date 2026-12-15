@@ -11,7 +11,7 @@ variable {s : Sevm} {b : Devm} {M : Mem} {f G : Nat} {tag : B256} {S : List B256
 private theorem heir (fork : CoveredFork s.benvStat.fork)
     (row : cdw s 68 < 2^128) (stack : S.length ≤ 20) :
     SFunc.RunExact prog s (St b (Nat.toB256 68 :: Nat.toB256 100 :: tag :: S) M (G+125))
-      t_2bae_c73 (.returned (St b (Nat.toB256 (cdw s 68) :: S) M G)) := by
+      t_2d1b_c74 (.returned (St b (Nat.toB256 (cdw s 68) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 6
   refine rx_slt (v:=0) (by decide +kernel) (by wroom) ?_
@@ -27,9 +27,9 @@ theorem finishPost (fork : CoveredFork s.benvStat.fork) (room : Room M f manager
     (mgr : CanManage s b (cdw s 68)) (stack : S.length ≤ 2) (gas : 80000 ≤ G) :
     ∃ (u : Devm) (m : Mem) (g : Nat), G ≤ g+80000 ∧
       SFunc.RunExact prog s (St b (Nat.toB256 448 :: (Reset.args s ++ tag :: S)) M G)
-        t_0c38_c93 (.returned (St u S m g)) := by
+        t_0ce8_c94 (.returned (St u S m g)) := by
   obtain ⟨u,m,g,cost,_,_,_,_,run⟩ :=
-    manager (tag:=Nat.toB256 3152) (S:=Nat.toB256 448 :: (Reset.args s ++ tag :: S))
+    manager (tag:=Nat.toB256 3328) (S:=Nat.toB256 448 :: (Reset.args s ++ tag :: S))
       (G:=G-173) (n:=0) fork room (by omega) (by omega) high (by omega) (by omega) af
       (by decide) mgr (by simp only [Reset.args,List.length_append,List.length_cons,List.length_nil]; omega)
       (by omega)

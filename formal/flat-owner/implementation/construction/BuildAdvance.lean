@@ -14,21 +14,21 @@ provides the gas bound and the inverse lemma identifies the exact writes. -/
 theorem build_advance (fork : CoveredFork s.benvStat.fork) (write : s.isStatic = false)
     (size : M.size = 1632) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 1632)
     (key : MemoryKey M 1440 (initialFields (profileHash p) pk))
-    (before : Staged s b p pk 7) (dis : Distinct s p pk)
+    (before : Staged s b p pk 8) (dis : Distinct s p pk)
     (pin : Pinned b) (len : S.length ≤ 24) (gas : 70000 ≤ G) :
     ∃ c m g, 65000+g ≥ G ∧ m.size = 2208 ∧ Mem.Wf m ∧ mword m 64 = Nat.toB256 2208 ∧
       Keeps M m 1632 ∧ Pinned c ∧ mword m 2112 = Nat.toB256 (digest p pk) ∧
       mword m 2144 = Nat.toB256 0 ∧ mword m 2176 = Nat.toB256 1 ∧
       words s c 1 = planWord (firstPlan (profileHash p) pk) ∧
       SFunc.RunExact cert.prog s (St b (Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) M G)
-        t_07fc_c18 (.returned (St c (Nat.toB256 2112 :: S) m g)) := by
+        t_0829_c18 (.returned (St c (Nat.toB256 2112 :: S) m g)) := by
   have fits : Widths (initialFields (profileHash p) pk) := by
     constructor <;> simp [initialFields]
   have era : words s b 0 = 1 := before.read dis 2 rfl
   have slot : installHead 0 (words s b) = headSlot 1 0 := by rw [installHead,era]; rfl
   have blank : words s b (installHead 0 (words s b)+1) = 0 := by
     rw [slot]
-    exact before.unwritten dis 5 rfl
+    exact before.unwritten dis 6 rfl
   obtain ⟨_,⟨c,m,g,left,sz,pin',rfl⟩,run⟩ := advance_reaches (tag := tag)
     fork write size wf fp key fits blank pin len gas
   obtain ⟨room,keep,_,head,packed,atHead⟩ := advanceFields (dest := 0) (f := 1632) (n := 0)

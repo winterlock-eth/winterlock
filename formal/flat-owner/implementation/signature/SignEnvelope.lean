@@ -33,7 +33,7 @@ theorem envelope (image : s.code = code) (fresh : Exec.FreshEntry s b)
     ∃ u f m gas t tail after, u.getStor = b.getStor ∧
       Room m (f+192) (100000-192) ∧ VoteAt s m f (asked s) (voteNonce s) ∧
       SFunc.Run prog s (St u (Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
-        Nat.toB256 f :: t :: tail) m gas) t_25c6_c104 (.returned after) ∧
+        Nat.toB256 f :: t :: tail) m gas) t_26cb_c105 (.returned after) ∧
       (Space after.memory 32 → d.output = magic s) := by
   obtain ⟨base,_,_,_,_,_,same,init,body,hp,hs,span,legacy,magic⟩ :=
     Sign.dispatch image fresh fork sel run

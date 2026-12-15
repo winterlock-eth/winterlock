@@ -70,14 +70,14 @@ private theorem shape {n : Nat} (changeSel : n ∈ mutableSelectors) (mem : z �
   · change z ∈ edit at mem
     simp only [edit,List.mem_cons,List.not_mem_nil,or_false] at mem
     rcases mem with rfl|rfl|rfl
-    · exact ⟨[allowed,verify],7,rfl,by decide⟩
-    · exact ⟨[allowed,verify,valid],11,rfl,by decide⟩
-    · exact ⟨[allowed,verify,valid,verify],11,rfl,by decide⟩
+    · exact ⟨[allowed,verify],8,rfl,by decide⟩
+    · exact ⟨[allowed,verify,valid],12,rfl,by decide⟩
+    · exact ⟨[allowed,verify,valid,verify],12,rfl,by decide⟩
   · change z ∈ reset at mem
     simp only [reset,List.mem_cons,List.not_mem_nil,or_false] at mem
     rcases mem with rfl|rfl
-    · exact ⟨[verify,verify],14,rfl,by decide⟩
-    · exact ⟨[manager,verify,verify],14,rfl,by decide⟩
+    · exact ⟨[verify,verify],15,rfl,by decide⟩
+    · exact ⟨[manager,verify,verify],15,rfl,by decide⟩
   · change z ∈ retire at mem
     simp only [retire,List.mem_cons,List.not_mem_nil,or_false] at mem
     rcases mem with rfl
@@ -89,15 +89,15 @@ separated by a nonempty sequence of SSTORE executions. -/
 theorem mutator_checks (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (run : Exec 0 s b (.ok d))
     (changeSel : cdw s 0 / 2^224 ∈ mutableSelectors) :
-    Returned s b t_137c_c91 ∧ Returned s d t_12c6_c89 ∧
+    Returned s b t_1459_c92 ∧ Returned s d t_13a3_c90 ∧
     ∃ n, 0 < n ∧ Trail s b d (stores n) := by
   obtain ⟨z,h,t⟩ := operation_paths image fresh fork run
   obtain ⟨x,n,eq,mem,ro,pos⟩ := shape changeSel h
   obtain ⟨a,before,writes⟩ := t.split eq
   obtain ⟨c,middle,after⟩ := writes.split (show finish n = stores n ++ [manager] from rfl)
-  have first : Returned s b t_137c_c91 := before.callAt (e := verify) (k := 91)
+  have first : Returned s b t_1459_c92 := before.callAt (e := verify) (k := 92)
     (by intro i; unfold mark; split <;> simp) rfl ro mem
-  have last : Returned s c t_12c6_c89 := after.callAt (e := manager) (k := 89)
+  have last : Returned s c t_13a3_c90 := after.callAt (e := manager) (k := 90)
     (by intro i; unfold mark; split <;> simp) rfl (by decide) (by decide)
   have eq := after.readOnly (by decide)
   obtain ⟨p,q,e,h⟩ := last

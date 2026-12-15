@@ -12,18 +12,18 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G base len i cursor last nonce owner
 def Invoked (s : Sevm) (before after : Devm) (mem : Mem) (nonce owner base len : Nat) :=
   ∃ (gas : Nat) (tail : List B256),
     SFunc.Run prog s (St before (Nat.toB256 nonce :: Nat.toB256 len :: Nat.toB256 base ::
-      Nat.toB256 owner :: Nat.toB256 1935 :: tail) mem gas) t_08a3_c36 (.returned after)
+      Nat.toB256 owner :: Nat.toB256 2167 :: tail) mem gas) t_0a2d_c41 (.returned after)
 
 private theorem capture (fork : CoveredFork s.benvStat.fork)
-    (p : SFunc.RunCut prog s [] (St b (Bytes.toB256 [0x08,0xa3] :: Nat.toB256 nonce ::
-      Nat.toB256 size :: Nat.toB256 base :: Nat.toB256 owner :: Nat.toB256 1935 :: S) M G)
-      (.callNext 36 t_078f_c7) (.done (.returned d))) :
+    (p : SFunc.RunCut prog s [] (St b (Bytes.toB256 [0x0a,0x2d] :: Nat.toB256 nonce ::
+      Nat.toB256 size :: Nat.toB256 base :: Nat.toB256 owner :: Nat.toB256 2167 :: S) M G)
+      (.callNext 41 t_0877_c7) (.done (.returned d))) :
     ∃ u, Invoked s b u M nonce owner base size ∧
-    SFunc.RunCut prog s [] (St u S u.memory u.gasLeft) t_078f_c7 (.done (.returned d)) := by
-  obtain ⟨_,u,a,p⟩ := enter (k:=36) (by decide) rfl p
-  obtain ⟨ys,stack,arity⟩ := a.entry_stack_below id cert_check fork (k:=36) rfl rfl
-    (ρ:=Nat.toB256 1935) (R:=S)
-    (X:=[Nat.toB256 nonce,Nat.toB256 size,Nat.toB256 base,Nat.toB256 owner,Nat.toB256 1935])
+    SFunc.RunCut prog s [] (St u S u.memory u.gasLeft) t_0877_c7 (.done (.returned d)) := by
+  obtain ⟨_,u,a,p⟩ := enter (k:=41) (by decide) rfl p
+  obtain ⟨ys,stack,arity⟩ := a.entry_stack_below id cert_check fork (k:=41) rfl rfl
+    (ρ:=Nat.toB256 2167) (R:=S)
+    (X:=[Nat.toB256 nonce,Nat.toB256 size,Nat.toB256 base,Nat.toB256 owner,Nat.toB256 2167])
     rfl (.cons trivial (.cons trivial (.cons trivial (.cons trivial (.cons rfl .nil)))))
   change ys.length = 0 at arity
   obtain rfl := List.length_eq_zero_iff.mp arity
@@ -32,15 +32,15 @@ private theorem capture (fork : CoveredFork s.benvStat.fork)
 
 private theorem back
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 size :: Nat.toB256 owner ::
-      headers i (cursor+32) last nonce len base tag S) M G) t_078f_c7 (.done (.returned d))) :
+      headers i (cursor+32) last nonce len base tag S) M G) t_0877_c7 (.done (.returned d))) :
     ∃ g, SFunc.RunCut prog s [] (St b (headers (i+65) (cursor+32+size) last nonce len base tag S) M g)
-      t_064e_c37 (.done (.returned d)) := by
+      t_0736_c42 (.done (.returned d)) := by
   unfold headers at p ⊢
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=30) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=33) (by decide) rfl p
   obtain ⟨_,rfl,_⟩ := addWord a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=30) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=33) (by decide) rfl p
   obtain ⟨_,rfl,_⟩ := addWord a
   ow at p
   obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
@@ -50,19 +50,19 @@ private theorem back
 private theorem invoke (fork : CoveredFork s.benvStat.fork)
     (small : len < 2^64) (stop : cursor+32 ≤ len) (width : size < 2^256)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 size :: Nat.toB256 0 :: Nat.toB256 owner ::
-      headers i cursor last nonce len base tag S) M G) t_075c_c7 (.done (.returned d))) :
+      headers i cursor last nonce len base tag S) M G) t_0844_c7 (.done (.returned d))) :
     cursor+32+size ≤ len ∧ ∃ u, Invoked s b u M nonce owner (base+(cursor+32)) size ∧
     ∃ g, SFunc.RunCut prog s [] (St u (headers (i+65) (cursor+32+size) last nonce len base tag S)
-      u.memory g) t_064e_c37 (.done (.returned d)) := by
+      u.memory g) t_0736_c42 (.done (.returned d)) := by
   unfold headers at p
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=30) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=33) (by decide) rfl p
   obtain ⟨_,rfl,_⟩ := addWord a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=30) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=33) (by decide) rfl p
   obtain ⟨_,rfl,endLt⟩ := addWord a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=31) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=34) (by decide) rfl p
   onorm at a endLt
   obtain ⟨_,rfl,_,enough⟩ := region (left:=cursor+32) (right:=cursor+32+size) (len:=len)
     (by omega) endLt (by omega) a
@@ -75,22 +75,22 @@ private theorem invoke (fork : CoveredFork s.benvStat.fork)
 theorem part (fork : CoveredFork s.benvStat.fork)
     (small : len < 2^64) (bound : base < 2^66) (width : cursor ≤ len)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 owner :: headers i cursor last nonce len base tag S)
-      M G) t_0737_c7 (.done (.returned d))) :
+      M G) t_081f_c7 (.done (.returned d))) :
     let n := cdw s (base+cursor)
     cursor+32+n ≤ len ∧ ∃ u, Invoked s b u M nonce owner (base+(cursor+32)) n ∧
     ∃ g, SFunc.RunCut prog s [] (St u (headers (i+65) (cursor+32+n) last nonce len base tag S)
-      u.memory g) t_064e_c37 (.done (.returned d)) := by
+      u.memory g) t_0736_c42 (.done (.returned d)) := by
   unfold headers at p
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=30) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=33) (by decide) rfl p
   obtain ⟨_,rfl,_⟩ := addWord a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=31) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=34) (by decide) rfl p
   onorm at a
   obtain ⟨_,rfl,_,stop⟩ := region (left:=cursor) (right:=32+cursor) (len:=len)
     (by omega) (by omega) (by omega) a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=35) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=40) (by decide) rfl p
   rw [Nat.add_sub_cancel] at a
   obtain ⟨_,rfl⟩ := loadWord a
   rw [dataWord_eq,Nat.mod_eq_of_lt (by omega : base+cursor < 2^256)] at p

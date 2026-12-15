@@ -10,7 +10,7 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G nonce owner base len : Nat}
     {flag : B256} {S : List B256}
 
 private theorem pinGate
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_08fe_c8 (.done (.returned d))) :
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_0a88_c9 (.done (.returned d))) :
     flag = 0 := by
   ow at p
   obr p with good
@@ -18,11 +18,11 @@ private theorem pinGate
 
 theorem codePin (small : owner < 2^160) (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (Nat.toB256 nonce :: Nat.toB256 len :: Nat.toB256 base ::
-      Nat.toB256 owner :: S) M G) t_08a3_c36 (.returned d)) :
+      Nat.toB256 owner :: S) M G) t_0a2d_c41 (.returned d)) :
     CodeMatches b (Nat.toB256 owner).toAdr (Nat.toB256 ownerRuntime) ∧
     ∃ (u : Devm) (g : Nat), u.state = b.state ∧ SFunc.RunCut prog s []
       (St u (Nat.toB256 nonce :: Nat.toB256 len :: Nat.toB256 base :: Nat.toB256 owner :: S) M g)
-      t_0935_c8 (.done (.returned d)) := by
+      t_0abf_c9 (.done (.returned d)) := by
   have p := run.cut
   ow at p
   obtain ⟨_,step,p⟩ := ric_next p

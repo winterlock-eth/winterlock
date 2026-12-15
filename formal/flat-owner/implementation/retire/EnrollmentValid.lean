@@ -23,7 +23,7 @@ private theorem sloadStorage {k : B256} :
 
 private theorem enrollmentKind {f n : Nat} (space : Room M f n) (fork : CoveredFork s.benvStat.fork)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 off :: tag :: S) M G)
-      t_1dc4_c34 (.done (.returned d))) :
+      t_1e9c_c35 (.done (.returned d))) :
     EnrollmentKind s b off ∧ (Room d.memory f n ∧ Keeps M d.memory f) ∧
        d.getStor = b.getStor ∧ d.stack = S := by
   have hS := fork.shanghaiOnwards
@@ -56,7 +56,7 @@ private theorem enrollmentKind {f n : Nat} (space : Room M f n) (fork : CoveredF
       mem_simp
 
 private theorem needMax {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1d70_c33 (.done (.returned d))) : flag = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1e48_c34 (.done (.returned d))) : flag = 0 := by
   ow at p
   obrto p with h
   · exact h
@@ -65,7 +65,7 @@ private theorem needMax {flag : B256}
   exact eqCheck_ne_zero ok
 
 private theorem needRights {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1d55_c32 (.done (.returned d))) : flag = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1e2d_c33 (.done (.returned d))) : flag = 0 := by
   ow at p
   obrto p with h
   · exact h
@@ -82,12 +82,12 @@ structure ValidEnrollment (s : Sevm) (b : Devm) (off : Nat) : Prop where
 
 theorem enrollment_valid_frame {f n : Nat}
     (space : Room M f (192+n)) (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_1d3d_c122 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_1e15_c125 (.returned d)) :
     ValidEnrollment s b off ∧ (Room d.memory (f+192) n ∧ Keeps M d.memory f) ∧
        d.getStor = b.getStor ∧ d.stack = S := by
   have p := run.cut
   ow at p
-  obtain ⟨after,Y,_,hs,len,⟨gas,act⟩,st,p⟩ := capture (k := 54) fork (by decide) rfl rfl
+  obtain ⟨after,Y,_,hs,len,⟨gas,act⟩,st,p⟩ := capture (k := 56) fork (by decide) rfl rfl
     (by exact .cons trivial (.cons rfl .nil)) p
   change Y.length = 1 at len
   obtain ⟨flag,rfl⟩ := List.length_eq_one_iff.mp len
@@ -97,12 +97,12 @@ theorem enrollment_valid_frame {f n : Nat}
     obrto p with material
     · ow at p
       onorm at p
-      obtain ⟨_,p,size⟩ := enrollmentRead (k := 106) rfl enrollmentArg8 p
+      obtain ⟨_,p,size⟩ := enrollmentRead (k := 107) rfl enrollmentArg8 p
       ow at p
       obrto p with nonzero
       · ow at p
         onorm at p
-        obtain ⟨_,p,_⟩ := enrollmentRead (k := 106) rfl enrollmentArg8 p
+        obtain ⟨_,p,_⟩ := enrollmentRead (k := 107) rfl enrollmentArg8 p
         ow at p
         obr p with maxRight
         onorm at act
@@ -124,7 +124,7 @@ theorem enrollment_valid_frame {f n : Nat}
 
 theorem enrollment_valid {n : Nat}
     (space : Space M (192+n)) (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_1d3d_c122 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 off :: tag :: S) M G) t_1e15_c125 (.returned d)) :
     ValidEnrollment s b off := by
   obtain ⟨f,room⟩ := space
   exact (enrollment_valid_frame room fork run).1

@@ -6,6 +6,17 @@ open Jaune Blanc Blanc.Lift OwnerEvm FlatProxy
 set_option autoImplicit false
 set_option maxHeartbeats 1500000
 
+/-- Identify the observation with this snapshot. Only the image binding
+and storage comparison between signature validation and the hook remain. -/
+theorem stable {w : Bundle.Session} {o : Bundle.Observation}
+    (binding : kec o.actualCode.data.toList = kec w.pin.image.data.toList → o.actualCode = w.pin.image)
+    (storage : o.seen.getStor o.s.currentTarget = o.after.getStor o.s.currentTarget)
+    (lookup : o.rowAt = rows o.seen (ownerOf o.s)) : Bundle.Stable w o := by
+  refine ⟨binding,storage,?_⟩
+  intro z _
+  rw [lookup]
+  simp only [rows,← owner_eq,toAdr_toB256,words,and_self]
+
 /-- The Safe's STATICCALL before interpreting the target's code. -/
 structure Call where
   safe : Sevm

@@ -18,7 +18,7 @@ theorem applyChange (fork : CoveredFork s.benvStat.fork) (room : Room M f 100000
     (lo : f ≤ M.size) (hi : M.size ≤ f+63) (al : M.size%32=0)
     (high : f ≤ 40000) (af : (f+28)%32=0) (ok : Change s b id) (flag : cdw s 228 ≤ 1)
     (stack : S.length ≤ 4) (gas : 340000 ≤ G) :
-    Reaches prog s (St b (Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_055f_c84
+    Reaches prog s (St b (Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_0589_c85
       (CommitDone S G 340000) := by
   simp only [Config.args,List.cons_append,List.nil_append]
   fpay 20

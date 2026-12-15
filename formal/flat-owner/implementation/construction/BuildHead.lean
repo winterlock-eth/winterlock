@@ -41,7 +41,7 @@ private theorem walk_head (w : Nat → Nat) (fork : CoveredFork s.benvStat.fork)
       Nat.toB256 (w (installHead dest w+1) / 2^64 % 2^64) :: Nat.toB256 (w (installHead dest w+1) % 2^64) ::
       Nat.toB256 (w (installHead dest w)) ::
       Nat.toB256 0x29f50163255a203ae2ad7b7ec98051abeedcfd6ddc1f415507f3809ff95b99ff :: tag :: S) M (G+419))
-      t_0b07_c20 (.returned (St b (Nat.toB256 2112 :: S) (headBuf M dest fields w) G)) := by
+      t_0ba3_c20 (.returned (St b (Nat.toB256 2112 :: S) (headBuf M dest fields w) G)) := by
   have shifts := fork.rules_shifts
   owalk 3
   refine rx_mstoreN (i' := 1760) (c := 10) rfl size rfl rfl ?_
@@ -112,7 +112,7 @@ private theorem walk_head (w : Nat → Nat) (fork : CoveredFork s.benvStat.fork)
   owalk 2
   refine rx_mstoreN (i' := 2080) (n := 2080) (c := 6)
     rfl (by simp only [Mem.size_write_word_at,size]; decide) rfl rfl ?_
-  refine rx_jump (j := 24) rfl ?_
+  refine rx_jump (j := 25) rfl ?_
   owalk 10
   exact rx_ret
 
@@ -128,7 +128,7 @@ theorem build_head (w : Nat → Nat) (fork : CoveredFork s.benvStat.fork)
         Nat.toB256 (w (installHead dest w+1) / 2^64 % 2^64) :: Nat.toB256 (w (installHead dest w+1) % 2^64) ::
         Nat.toB256 (w (installHead dest w)) ::
         Nat.toB256 0x29f50163255a203ae2ad7b7ec98051abeedcfd6ddc1f415507f3809ff95b99ff :: tag :: S) M G)
-        t_0b07_c20 (.returned (St b (Nat.toB256 2112 :: S) m gas)) := by
+        t_0ba3_c20 (.returned (St b (Nat.toB256 2112 :: S) m gas)) := by
   refine ⟨headBuf M dest fields w,G-419,by omega,?_,?_,?_,?_,?_,?_⟩
   · simp only [headBuf,Mem.size_write_word_at,size]; decide
   · unfold headBuf; mem_disch

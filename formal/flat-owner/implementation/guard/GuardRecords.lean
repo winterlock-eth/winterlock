@@ -78,22 +78,26 @@ def key : Fact → Word
   | (.message,v) => fact 6 (Agile.ident v)
   | _ => 0
 
-def link (s : Sevm) (plans : Nat → Nat) (i : Stamp.Item) : Link :=
+/-- Each reference denotes its actual committed installation. A single
+clock function supplies the block for both roles recorded in that link. -/
+abbrev Heights := External.Ref → Word
+
+def link (s : Sevm) (plans : Nat → Nat) (heights : Heights) (i : Stamp.Item) : Link :=
   let r := i.child
   let context := Edit.contextHash (domainWord s (plans r.era)) (rowId ⟨r.group,r.id⟩)
     i.head.val r.epoch r.index
   ⟨⟨context,Hk_lt _⟩, (i.facts.head?.map key).getD 0,
-    (i.facts[1]?.map key).getD 0⟩
+    (i.facts[1]?.map key).getD 0, heights r⟩
 
-def digest (ls : List Link) := ls.foldr (fun l prior => bind prior l) 0
+def digest (ls : List Link) := ls.foldr (fun l prior => step prior l) 0
 
-theorem digest_eq (shape : Shapes xs) :
-    digest (xs.map (link s plans)) = Stamp.digest (Edit.mix s plans) xs := by
+theorem digest_eq {heights : Heights} (shape : Shapes xs) :
+    (digest (xs.map (link s plans heights))).stamp = Stamp.digest (Edit.mix s plans) xs := by
   induction xs with
   | nil => rfl
   | cons i tail ih =>
     have h := shape i (by simp)
-    change bind (digest (tail.map (link s plans))) (link s plans i) =
+    change bind (digest (tail.map (link s plans heights))).stamp (link s plans heights i) =
       Edit.mix s plans (Stamp.digest (Edit.mix s plans) tail) i
     rw [ih (fun a ha => shape a (List.mem_cons_of_mem _ ha))]
     rcases i with ⟨child,head,facts⟩

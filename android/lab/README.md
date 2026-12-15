@@ -10,7 +10,10 @@ uses the wallet’s D6 tree and signature history code. This page runs on its ow
 | Both keys on this phone | Phone | Phone |
 | Only manager on phone | Phone | Browser tab |
 
-The phone creates the manager from fresh words. The manager directly
+The phone creates the manager from fresh words. It reconstructs
+the initial plan at era 1 and checks the pairing request against it. Flat Lab
+cannot sign an owner reset. Use the separate [two-chain browser exercise](../../app/README.md#rotate-and-recover-on-two-local-chains)
+to review guardian and successor approvals. The manager directly
 authorizes one D6 payment key for the displayed Safe, covering nonces 0 and 1.
 The local server deploys the fixture and pays gas. It has no manager or issuer
 key and cannot produce a payment signature. The lab accepts chain observations

@@ -19,11 +19,11 @@ def oldEpoch (w : Nat → Nat) (group : Nat) :=
   w (headSlot (w 0 % 2^64) group + 1) % 2^64
 
 theorem digestStart {f z group n : Nat} (room : Room M f (96+n)) (_hg : group < 2^64) (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.Run prog s (St b (Nat.toB256 group :: Nat.toB256 z :: tag :: S) M G) t_0a32_c70 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 group :: Nat.toB256 z :: tag :: S) M G) t_0a5c_c73 (.returned d)) :
     let body := mapSlot group (oldEpoch (sto b s.currentTarget) group)
     ∃ a u m gas t tail digest, a.getStor = b.getStor ∧ Room m (f+96) n ∧ Keeps M m f ∧
       SFunc.RunCut prog s [] (St a (Nat.toB256 body :: Nat.toB256 z :: Nat.toB256 3 :: t :: tail) m gas)
-        t_172f_c95 (.done (.returned u)) ∧ u.stack = digest :: tail ∧ d.stack = digest :: S ∧ d.memory = u.memory := by
+        t_180c_c96 (.done (.returned u)) ∧ u.stack = digest :: tail ∧ d.stack = digest :: S ∧ d.memory = u.memory := by
   have hS := fork.shanghaiOnwards
   obtain ⟨wf,fp,lo,hi⟩ := room
   have p := run.cut
@@ -32,7 +32,7 @@ theorem digestStart {f z group n : Nat} (room : Room M f (96+n)) (_hg : group < 
   ow at p
   okec at p
   ow at p
-  obtain ⟨u,Y,_,_,len,⟨_,first⟩,st,p⟩ := capture (k := 123) fork (by decide) rfl rfl
+  obtain ⟨u,Y,_,_,len,⟨_,first⟩,st,p⟩ := capture (k := 126) fork (by decide) rfl rfl
     (by exact .cons trivial (.cons trivial (.cons trivial (.cons rfl .nil)))) p
   change Y.length = 1 at len
   obtain ⟨digest,rfl⟩ := List.length_eq_one_iff.mp len
@@ -62,11 +62,11 @@ theorem digestFinish {f role z body dom n : Nat}
     (fork : CoveredFork s.benvStat.fork) (hz : z < 2^128)
     (room : Room M f (320+(320+(320+(192+n)))))
     (run : SFunc.RunCut prog s [] (St b (Nat.toB256 dom :: Nat.toB256 0 :: Nat.toB256 body ::
-      Nat.toB256 z :: Nat.toB256 role :: tag :: S) M G) t_1796_c139 (.done (.returned d))) :
+      Nat.toB256 z :: Nat.toB256 role :: tag :: S) M G) t_1873_c139 (.done (.returned d))) :
     d.stack = Nat.toB256 (statementWord dom role z (lookupData (sto b s.currentTarget) z).stamp body) :: S ∧ (∃ g, Room d.memory g n ∧ f ≤ g) ∧ Keeps M d.memory f := by
   have p := run
   ow at p
-  obtain ⟨_,u,f1,p⟩ := enter (k := 74) (by decide) rfl p
+  obtain ⟨_,u,f1,p⟩ := enter (k := 75) (by decide) rfl p
   obtain ⟨_,ptr,hs,frame,le,keep⟩ := rowLookup fork room hz f1
   rw [St.self hs rfl] at p
   ow at p
@@ -96,7 +96,7 @@ def digestSpace := 96 + 160 + 3 * 320 + 192
 theorem digest_bytes {f n : Nat} (fork : CoveredFork s.benvStat.fork)
     (room : Room M f (digestSpace+n)) (signer : cdw s 4 < 2^128) (group : cdw s 36 < 2^64)
     (run : SFunc.Run prog s (St b (Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
-      t_0a32_c70 (.returned d)) :
+      t_0a5c_c73 (.returned d)) :
     let w := sto b s.currentTarget
     d.stack = Nat.toB256 (retirementHash s (w 1) (lookupData w (cdw s 4)).stamp
       (oldEpoch w (cdw s 36))) :: S ∧ Space d.memory n ∧ Keeps M d.memory f := by

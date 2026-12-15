@@ -18,13 +18,13 @@ theorem asked_lt (s : Sevm) : asked s < 2^256 := by
 
 theorem check (room : Room M 128 610) (hp : pos s < 2^65) (hs : size s < 2^64)
     (run : SFunc.Run prog s (St b (sliceLen s 36 :: slicePtr s 36 :: Nat.toB256 (asked s) ::
-        tag :: S) M G) t_157e_c129 (.returned d)) :
+        tag :: S) M G) t_165b_c130 (.returned d)) :
     row s < 2^128 ∧ kind s ≤ 2 ∧ proofLen s ≤ 32768 ∧ start s + proofLen s ≤ size s ∧
     asked s = envelopeHash s (message s) ∧
     ∃ m gas, Room m (if kind s = 2 then 450 else 738) 1000000 ∧
       SFunc.RunCut prog s [] (St b (flag s :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
         Nat.toB256 (kind s) :: Nat.toB256 (row s) :: Nat.toB256 (size s) :: Nat.toB256 (pos s) ::
-        Nat.toB256 (asked s) :: tag :: S) m gas) t_15e3_c129 (.done (.returned d)) := by
+        Nat.toB256 (asked s) :: tag :: S) m gas) t_16c0_c130 (.done (.returned d)) := by
   rw [show sliceLen s 36 = Nat.toB256 (size s) from (toB256_toNat _).symm,
       show slicePtr s 36 = Nat.toB256 (pos s) from (toB256_toNat _).symm] at run
   have p := run.cut

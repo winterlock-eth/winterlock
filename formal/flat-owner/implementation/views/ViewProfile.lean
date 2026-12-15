@@ -10,7 +10,7 @@ def profileSelector : Nat := 0x264ce8ef
 
 private theorem finishProfile {p : Profile} (size : M.size = 512)
     (room : Room M 512 192) (fields : Config.ProfileAt M 320 p) (gas : 280 ≤ G) :
-    Reaches prog s (St b [Nat.toB256 320,tag] M G) t_032a_c76 (Returns (abiProfile p)) := by
+    Reaches prog s (St b [Nat.toB256 320,tag] M G) t_0335_c77 (Returns (abiProfile p)) := by
   obtain ⟨m,enc,sz,free,bytes⟩ := encodeProfile (s := s) (b := b) (G := G-245) (tag := tag)
     room.wf size room.free fields
   rw [show G = G-245+245 by omega]
@@ -31,12 +31,12 @@ local macro "storeField " i:num ", " n:num ", " c:num ", " sz:term : tactic => `
 private theorem fetchProfile {P : Outcome → Prop} (fork : CoveredFork s.benvStat.fork)
     (size : M.size = 320) (space : Room M 320 (192+192)) (gas : 13200 ≤ G)
     (tail : ∀ (u : Devm) g, 280 ≤ g →
-      Reaches prog s (St u [Nat.toB256 320,tag] (profileBuffer s b M 320 id) g) t_032a_c76 P) :
+      Reaches prog s (St u [Nat.toB256 320,tag] (profileBuffer s b M 320 id) g) t_0335_c77 P) :
     Reaches prog s (St b [Nat.toB256 (mapSlot id 4), Nat.toB256 32, Nat.toB256 4, Nat.toB256 64,
-      Nat.toB256 810,tag] M G) (tailAt 59 t_0282_c175) P := by
+      Nat.toB256 821,tag] M G) (tailAt 59 t_028d_c176) P := by
   unfold profileBuffer at tail
   generalize mapSlot id 4 = slot at tail ⊢
-  simp only [tailAt,t_0282_c175]
+  simp only [tailAt,t_028d_c176]
   fpay 30
   fwalk 1
   fby rx_mloadN (i' := 64) rfl size rfl (by decide) space.free (by wroom)
@@ -73,14 +73,14 @@ private theorem fetchProfile {P : Outcome → Prop} (fork : CoveredFork s.benvSt
   fwalk 7
   storeField 480, 480, 6, size
   fwalk 1
-  fby rx_jump (j := 76) (g := t_032a_c76) rfl
+  fby rx_jump (j := 77) (g := t_0335_c77) rfl
   onorm
   refine tail _ _ (by omega)
 
 private theorem readProfile (fork : CoveredFork s.benvStat.fork)
     (size : M.size = 320) (space : Room M 320 (192+192)) (gas : 13200 ≤ G) :
     Reaches prog s (St b [Nat.toB256 (mapSlot id 4), Nat.toB256 32, Nat.toB256 4, Nat.toB256 64,
-      Nat.toB256 810,tag] M G) (tailAt 59 t_0282_c175) (Returns (abiProfile (evmProfile s b id))) := by
+      Nat.toB256 821,tag] M G) (tailAt 59 t_028d_c176) (Returns (abiProfile (evmProfile s b id))) := by
   refine fetchProfile fork size space gas fun _ _ left => ?_
   obtain ⟨room,_,fields⟩ := profileFrame s b id space
   have sz : (profileBuffer s b M 320 id).size = 512 := by
@@ -89,7 +89,7 @@ private theorem readProfile (fork : CoveredFork s.benvStat.fork)
 
 private theorem allocateProfile (fork : CoveredFork s.benvStat.fork)
     (wf : Mem.Wf M) (size : M.size = 96) (free : mword M 64 = Nat.toB256 128) (gas : 13500 ≤ G) :
-    Reaches prog s (St b [Nat.toB256 id,Nat.toB256 810,tag] M G) t_0282_c175
+    Reaches prog s (St b [Nat.toB256 id,Nat.toB256 821,tag] M G) t_028d_c176
       (Returns (abiProfile (evmProfile s b id))) := by
   have push := fork.rules_push0
   fpay 250
@@ -130,7 +130,7 @@ theorem profileOf (image : s.code = code) (fresh : Exec.FreshEntry s b)
     ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧
       post.output = abiProfile (evmProfile s b (cdw s 4)) ∧
       post.getStor = b.getStor ∧ ∀ o, Exec 0 s b o → o = .ok post := by
-  refine readView (k := 175) (cost := 112) (f := t_0274_c175) image fresh fork value
+  refine readView (k := 176) (cost := 112) (f := t_027f_c176) image fresh fork value
     lo hi sel (by decide +kernel) rfl (by decide) (by omega) ?_
   fpay 80
   fwalk 3

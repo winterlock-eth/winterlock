@@ -17,9 +17,9 @@ def editHash (s : Sevm) (w : Nat → Nat) (role : Nat) :=
 private theorem digest_path {role : Nat}
     (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128) (ht : cdw s 36 < 2^128)
     (room : Room M f (192+(352+(160+(3*320+(192+n))))))
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (role+1) :: Nat.toB256 4797 :: Nat.toB256 0 :: Nat.toB256 role ::
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (role+1) :: Nat.toB256 5018 :: Nat.toB256 0 :: Nat.toB256 role ::
       Nat.toB256 68 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
-      t_121f_c18 (.done (.returned d))) :
+      t_12fc_c19 (.done (.returned d))) :
     d.stack = Nat.toB256 (editHash s (sto b s.currentTarget) role) :: S ∧ (∃ g, Room d.memory g n ∧ f ≤ g) ∧ Keeps M d.memory f := by
   obtain ⟨_,m,_,same,⟨wf,fp,lo,hi⟩,first,mem,ep,wr,p⟩ := digest_head fork ht room p
   ow at p
@@ -46,7 +46,7 @@ theorem edit_digest_bytes {role : Nat}
     (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128) (ht : cdw s 36 < 2^128)
     (hrole : role ≤ 1) (room : Room M f (editDigestSpace+n))
     (run : SFunc.Run prog s (St b (Nat.toB256 role :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_120c_c59 (.returned d)) :
+      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_12e9_c61 (.returned d)) :
     d.stack = Nat.toB256 (editHash s (sto b s.currentTarget) role) :: S ∧ (∃ g, Room d.memory g n ∧ f ≤ g) ∧ Keeps M d.memory f := by
   rw [show editDigestSpace+n = 192+(352+(160+(3*320+(192+n)))) by unfold editDigestSpace; omega] at room
   have p := run.cut

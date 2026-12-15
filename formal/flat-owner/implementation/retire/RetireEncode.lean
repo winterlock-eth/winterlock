@@ -24,7 +24,7 @@ def endOfArgs (start len : B256) :=
 
 theorem encoded {start dep params key digest idx height ptr len : B256}
     (run : SFunc.Run prog s (St b (start :: len :: ptr :: height :: idx :: digest :: key :: params :: dep :: tag :: S) M G)
-      t_371b_c107 (.returned d)) :
+      t_3888_c108 (.returned d)) :
     ∃ g, d = St b (endOfArgs start len :: S) (encodeArgs s M start dep params key digest idx height ptr len) g := by
   have p := run.cut
   ow at p

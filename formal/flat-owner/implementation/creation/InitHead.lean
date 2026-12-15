@@ -66,16 +66,16 @@ private theorem initialDigest (id pk : Nat) :
         Edit.historyHead 0 (firstGroup id pk) := by
   rfl
 
-theorem firstHead (before : Staged s b p pk 7) (dis : Distinct s p pk)
+theorem firstHead (before : Staged s b p pk 8) (dis : Distinct s p pk)
     (written : HeadUpdate 0 (initialFields (profileHash p) pk) (words s b) (words s u))
     (full : words s u (headSlot 1 0 + 1) = put 64 64 (words s b (headSlot 1 0 + 1)) (countAt 0 (words s b))) :
-    Staged s u p pk 5 ∧ installHash 0 (initialFields (profileHash p) pk) (words s b) = digest p pk ∧
+    Staged s u p pk 6 ∧ installHash 0 (initialFields (profileHash p) pk) (words s b) = digest p pk ∧
       epochAt 0 (words s b) = 0 ∧ countAt 0 (words s b) = 1 ∧
       words s u 1 = planWord (firstPlan (profileHash p) pk) ∧ words s u 0 = 1 := by
   have era : words s b 0 = 1 := before.read dis 2 rfl
   have slot : installHead 0 (words s b) = headSlot 1 0 := by rw [installHead,era]; rfl
-  have empty : words s b (headSlot 1 0) = 0 := before.unwritten dis 6 rfl
-  have blank : words s b (headSlot 1 0 + 1) = 0 := before.unwritten dis 5 rfl
+  have empty : words s b (headSlot 1 0) = 0 := before.unwritten dis 7 rfl
+  have blank : words s b (headSlot 1 0 + 1) = 0 := before.unwritten dis 6 rfl
   have hash : installHash 0 (initialFields (profileHash p) pk) (words s b) = digest p pk := by
     simp only [installHash,slot,empty,blank,Nat.zero_mod,Nat.zero_div,FlatSafeOwner.Init.digest]
     exact initialDigest _ _
@@ -84,7 +84,7 @@ theorem firstHead (before : Staged s b p pk 7) (dis : Distinct s p pk)
   rw [count,blank] at full
   have head : words s u (headSlot 1 0) = digest p pk := by rw [← slot,written.digest,hash]
   have counter : words s u (headSlot 1 0 + 1) = 2^64 := full
-  have st : Staged s u p pk 5 := by
+  have st : Staged s u p pk 6 := by
     apply before.extend (xs := [cell (headSlot 1 0 + 1) (2^64),cell (headSlot 1 0) (digest p pk)]) rfl
     · intro a ha
       simp only [List.mem_cons,List.not_mem_nil,or_false] at ha

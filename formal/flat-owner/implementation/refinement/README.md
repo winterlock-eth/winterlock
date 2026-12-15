@@ -6,7 +6,7 @@
 | --- | --- |
 | `configure`, `edit`, `reset`, `retireGroup` | An Agile step with the decoded action and manager hint. Final storage represents the successor on the requested reads. The manager is active and all live key heights are at most 64. |
 | Both `isValidSignature` methods | Every account's storage is unchanged. The method returns its own magic word. The owner model counts the approval for the caller's Safe digest, including the transaction nonce when applicable. |
-| Other 18 declared views | Every account's storage is unchanged. This branch excludes both signature selectors and all four mutations. It makes no claim about returned view data. |
+| Other 19 declared views | Every account's storage is unchanged. This branch excludes both signature selectors and all four mutations. It makes no claim about returned view data. |
 
 [All.cases_of_run](AllCases.lean) rules out a successful fallback. `Decodes` ties the step to the selector and arguments. Only an edit or reset can change the interpretation of registration stamps. An edit must also reproduce the exact bytes of the key tuple, including deletion.
 

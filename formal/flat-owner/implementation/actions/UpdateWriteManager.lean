@@ -5,13 +5,14 @@ import FlatV.EditLive
 
 namespace Blanc.Lift.FlatSafeOwner.Live.Update
 open Jaune Blanc Blanc.Lift OwnerEvm
-open Edit (HeadUpdate WrittenFields installHead epochAt)
+open Edit (HeadUpdate DatedFields installHead epochAt)
 set_option autoImplicit false
 set_option maxHeartbeats 850000
-variable {s : Sevm} {b c u : Devm} {z target id value : Nat} {fields : Nat → Nat}
+variable {s : Sevm} {b c u : Devm} {z target id value oldRoot : Nat} {fields : Nat → Nat}
 
 def OutsideRow (target j : Nat) : Prop :=
-  ∀ i, i < 5 → j % 2^256 ≠ (mapSlot target 3+i) % 2^256
+  (∀ i, i < 5 → j % 2^256 ≠ (mapSlot target 3+i) % 2^256) ∧
+  j % 2^256 ≠ mapSlot target 7 % 2^256
 
 def Outside (target : Nat) (w : Nat → Nat) (j : Nat) : Prop :=
   let k := installHead target w
@@ -20,6 +21,7 @@ def Outside (target : Nat) (w : Nat → Nat) (j : Nat) : Prop :=
 /-- Only the manager's actual reads need to avoid the changed slots.
 Its group counter word may be the one whose write count was just advanced. -/
 structure SafeProfile (target : Nat) (w : Nat → Nat) (id : Nat) : Prop where
+  apart : ∀ i, i < 5 → (mapSlot target 3+i)%2^256 ≠ mapSlot target 7%2^256
   era : Outside target w 0
   admission : Outside target w (mapSlot id 5)
   tombstone : Outside target w (mapSlot id 6)
@@ -71,13 +73,13 @@ private theorem counter (head : HeadUpdate target fields (words s b) (words s c)
 /-- A new manager, including the root created by reset, is read from the
 written row. No manager status for the old contents of this row is needed. -/
 theorem targetManager (head : HeadUpdate target fields (words s b) (words s c))
-    (written : WrittenFields s c u (mapSlot target 3) fields value (epochAt target (words s b)))
+    (written : DatedFields s c u target fields value (epochAt target (words s b)) oldRoot)
     (code : ∀ a, u.getCode a=b.getCode a) (width : target < 2^128)
     (bit : (fields 160).testBit 0 = true)
     (enabled : Enabled s b (fields 0)) (safe : SafeProfile target (words s b) (fields 0)) :
     CanManage s u target := by
-  have other : ∀ j, OutsideRow target j → words s u j = words s c j := written.other
-  have row := written.readBack
+  have other : ∀ j, OutsideRow target j → words s u j = words s c j := fun j h => written.other j h.1 h.2
+  have row := written.readBack safe.apart
   change stored s u target = _ at row
   refine ⟨width,?_,?_,?_,?_⟩
   · rw [row,other _ safe.era.2.2]; rfl
@@ -116,10 +118,10 @@ theorem otherManagerCleared (head : HeadUpdate target fields (words s b) (words 
   · rw [st]; exact active head other code mgr.enabled sep.profile
 
 theorem otherManager (head : HeadUpdate target fields (words s b) (words s c))
-    (written : WrittenFields s c u (mapSlot target 3) fields value (epochAt target (words s b)))
+    (written : DatedFields s c u target fields value (epochAt target (words s b)) oldRoot)
     (code : ∀ a, u.getCode a=b.getCode a)
     (mgr : CanManage s b z) (sep : SafeOther s b target z) :
     CanManage s u z :=
-  otherManagerCleared head written.other code mgr sep
+  otherManagerCleared head (fun j h => written.other j h.1 h.2) code mgr sep
 
 end Blanc.Lift.FlatSafeOwner.Live.Update

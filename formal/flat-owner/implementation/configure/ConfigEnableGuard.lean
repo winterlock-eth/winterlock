@@ -9,7 +9,7 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {f G id : Nat} {tag : B256} {S : List
 
 private theorem matchesProfile {profile : Profile}
     (fork : CoveredFork s.benvStat.fork) (bound : f+192 < 2^256) (fields : ProfileAt M f profile)
-    (run : SFunc.Run prog s (St b (Nat.toB256 f :: tag :: S) M G) t_14bd_c101 (.returned d))
+    (run : SFunc.Run prog s (St b (Nat.toB256 f :: tag :: S) M G) t_159a_c102 (.returned d))
     (ok : Good d) : ProfileMatches b profile := by
   obtain ⟨_,code,dep⟩ := presence_run fork run ok
   have addr {x : Nat} {p : B256} (hx : x < 2^160) (h : mword M p.toNat = Nat.toB256 x) :
@@ -28,7 +28,7 @@ private theorem matchesProfile {profile : Profile}
   exact ⟨code,dep⟩
 
 private theorem passed {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_05a4_c2 (.done (.returned d))) : flag = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_05ce_c3 (.done (.returned d))) : flag = 0 := by
   ow at p
   obr p with ok
   exact eqCheck_ne_zero ok
@@ -37,12 +37,12 @@ private theorem passed {flag : B256}
 must pass the code-presence check before the mapping is written. -/
 theorem enableGuard (fork : CoveredFork s.benvStat.fork) (space : Space M 50000)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 id :: (args s ++ tag :: S)) M G)
-      t_0566_c84 (.done (.returned d))) :
+      t_0590_c85 (.done (.returned d))) :
     sto b s.currentTarget (mapSlot id 5) % 2^64 ≠ sto b s.currentTarget 0 % 2^64 ∧
       ∃ observed u m gas, observed.getStor = b.getStor ∧ ProfileMatches observed (proposed s) ∧
         u.getStor = b.getStor ∧ u.logs = b.logs ∧ Space m 40000 ∧
         SFunc.RunCut prog s [] (St u (Nat.toB256 id :: (args s ++ tag :: S)) m gas)
-          t_05db_c2 (.done (.returned d)) := by
+          t_0605_c3 (.done (.returned d)) := by
   have hS := fork.shanghaiOnwards
   obtain ⟨free,wf,fp,lo,hi⟩ := space
   ow at p
@@ -57,12 +57,12 @@ theorem enableGuard (fork : CoveredFork s.benvStat.fork) (space : Space M 50000)
     omega
   unfold args at p
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 134) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 135) (by decide) rfl p
   onorm at a
   obtain ⟨ptr,m,_,rfl,room,fields,_⟩ := Config.copy (u := 40000) (run := a)
     ⟨free,by mem_disch,by mem_simp; exact fp,lo,by omega⟩
   ow at p
-  obtain ⟨after,Y,gas,same,len,⟨_,check⟩,stack,p⟩ := capture (k := 101) fork (by decide) rfl rfl
+  obtain ⟨after,Y,gas,same,len,⟨_,check⟩,stack,p⟩ := capture (k := 102) fork (by decide) rfl rfl
     (by exact .cons trivial (.cons rfl .nil)) p
   change Y.length = 1 at len
   obtain ⟨flag,rfl⟩ := List.length_eq_one_iff.mp len
@@ -73,7 +73,7 @@ theorem enableGuard (fork : CoveredFork s.benvStat.fork) (space : Space M 50000)
   have matchCode := matchesProfile fork (by omega) fields check good
   refine ⟨_,after,_,_,?_,matchCode,same.trans ?_,?_,⟨_,keptRoom (presence_memory check) room⟩,p⟩
   case refine_3 =>
-    have stable := silentCall (k := 101) (by decide) rfl check
+    have stable := silentCall (k := 102) (by decide) rfl check
     simpa only [afterSload_logs] using stable
   all_goals funext a; simp only [afterSload_getStor]
 

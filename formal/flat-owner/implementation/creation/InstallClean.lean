@@ -12,7 +12,7 @@ private def plain : Ninst → Bool
   | .reg (.dup _) | .reg (.swap _) | .reg (.log _) => true
   | .reg .byte | .reg .mod | .reg .calldataload | .reg .calldatasize
   | .reg .add | .reg .mul | .reg .sub | .reg .div | .reg .exp | .reg .and | .reg .or | .reg .not | .reg .shl | .reg .shr | .reg .eq |
-    .reg .iszero | .reg .slt | .reg .gt | .reg .lt | .reg .address | .reg .chainid | .reg .codesize | .reg .callvalue |
+    .reg .iszero | .reg .slt | .reg .gt | .reg .lt | .reg .address | .reg .chainid | .reg .number | .reg .codesize | .reg .callvalue |
     .reg .codecopy | .reg .extcodehash | .reg .extcodesize | .reg .keccak256 | .reg .mload | .reg .mstore | .reg .pop | .reg .sload | .reg .sstore => true
   | _ => false
 

@@ -1,3 +1,4 @@
+import FlatV.EditLive
 import FlatV.ResetEffectDefs
 import FlatV.ConfigStored
 
@@ -16,6 +17,9 @@ structure Separated (s : Sevm) : Prop where
   admissionEra : 0 % 2^256 ≠ mapSlot (cdw s 100) 5 % 2^256
   admissionPlan : 1 % 2^256 ≠ mapSlot (cdw s 100) 5 % 2^256
   head : ∀ j, BaseSlot s j → ∀ i, i < 2 → j % 2^256 ≠ (rootHead s+i) % 2^256
+  date : ∀ j, BaseSlot s j ∨ j = rootHead s ∨ j = rootHead s+1 →
+    j % 2^256 ≠ mapSlot (cdw s 68) 7 % 2^256
+  keyDate : ∀ i, i < 5 → (mapSlot (cdw s 68) 3+i) % 2^256 ≠ mapSlot (cdw s 68) 7 % 2^256
   row : ∀ j, BaseSlot s j ∨ j = rootHead s ∨ j = rootHead s+1 →
     ∀ i, i < 5 → j % 2^256 ≠ (mapSlot (cdw s 68) 3+i) % 2^256
 
@@ -41,9 +45,9 @@ theorem effect (auth : Authorized s b) (applied : Applied s b d) (sep : Separate
   let w := beginWords s (words s b)
   change HeadUpdate (cdw s 68) (rootFields s) w (words s u) at head
   change rootStamp s w (words s u) (lookup s b 4).stamp (releaseFact s b) (acceptFact s) ≠ 0 at nz
-  change WrittenFields s u d (mapSlot (cdw s 68) 3) (rootFields s)
+  change DatedFields s u d (cdw s 68) (rootFields s)
     (rootStamp s w (words s u) (lookup s b 4).stamp (releaseFact s b) (acceptFact s))
-    (epochAt (cdw s 68) w) at key
+    (epochAt (cdw s 68) w) (priorRoot s b) at key
   have first : w 0 % 2^64 = cdw s 36 := by
     simp only [w,beginWords,ite_eq_right (show 0 ≠ mapSlot (cdw s 100) 5 % 2^256 from sep.admissionEra),beginBase,Nat.zero_mod,
       Nat.zero_ne_one,↓reduceIte,Config.low_put auth.era]
@@ -64,7 +68,7 @@ theorem effect (auth : Authorized s b) (applied : Applied s b d) (sep : Separate
     · rw [loc]; exact away 0 (by decide)
     · rw [loc]; exact away 1 (by decide)
   have base (j : Nat) (slot : BaseSlot s j) : words s d j = w j :=
-    (key.other j (sep.row j (.inl slot))).trans (frame j (sep.head j slot))
+    (key.other j (sep.row j (.inl slot)) (sep.date j (.inl slot))).trans (frame j (sep.head j slot))
   have before : words s u 0 % 2^64 = cdw s 36 := by
     rw [frame 0 (sep.head 0 (.inl rfl)),first]
   have stamp : rootStamp s w (words s u) (lookup s b 4).stamp (releaseFact s b) (acceptFact s) =
@@ -84,8 +88,12 @@ theorem effect (auth : Authorized s b) (applied : Applied s b d) (sep : Separate
   rw [loc,ep] at e
   rw [loc,count] at c
   have same (j : Nat) (slot : j = rootHead s ∨ j = rootHead s+1) : words s d j = words s u j :=
-    key.other j (sep.row j (.inr slot))
-  refine ⟨?_,?_,?_,?_,?_,?_,?_,⟨u,before,key⟩,nz,events⟩
+    key.other j (sep.row j (.inr slot)) (sep.date j (.inr slot))
+  have data := key.readBack sep.keyDate
+  change sto u s.currentTarget 0 % 2^64 = cdw s 36 at before
+  rw [before] at data
+  obtain ⟨_,_,date⟩ := id key
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,data,date.root,date.nonzero,nz,events⟩
   · rw [base 0 (.inl rfl),first]
   · rw [base 1 (.inr (.inl rfl)),plan]
   · rw [base _ (.inr (.inr rfl)),admit]
@@ -93,7 +101,7 @@ theorem effect (auth : Authorized s b) (applied : Applied s b d) (sep : Separate
   · rw [same _ (.inr rfl),e]
   · rw [same _ (.inr rfl),c]
   intro j away
-  have after : words s d j = words s u j := key.other j away.row
+  have after : words s d j = words s u j := key.other j away.row away.date
   rw [after,frame j away.head]
   simp only [w,beginWords,beginBase,ite_eq_right away.admission,ite_eq_right away.plan,
     ite_eq_right away.era]

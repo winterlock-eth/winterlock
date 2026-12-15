@@ -13,7 +13,7 @@ theorem reply (fork : CoveredFork s.benvStat.fork)
     (aligned : M.size%32=0) (one : mword M 0 = 1) (room : S.length ≤ 40) :
     SFunc.RunExact prog s (St b
       (1 :: x :: y :: z :: a :: b₁ :: c :: d :: e :: f :: h :: tag :: S) M (G+68))
-      (tailAt 38 t_22c8_c40) (.returned (St b (Nat.toB256 1 :: S) M G)) := by
+      (tailAt 38 t_23cd_c41) (.returned (St b (Nat.toB256 1 :: S) M G)) := by
   have push := fork.rules_push0
   owalk 2
   refine rx_mloadN (i' := 0) rfl rfl aligned (by omega) one (by wroom) ?_

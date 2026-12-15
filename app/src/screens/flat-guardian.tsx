@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { type Hex } from 'viem'
 import { useWallet } from '../wallet-context'
+import { INITIAL_ERA, RECOVERY_ERA } from '../lib/flat-bootstrap'
 import { openGuardian, reviewGuardian, signGuardian } from '../lib/flat-guardian'
 import { Addr, CopyButton, ErrorLine, Panel, Progress, Screen, useAction } from '../ui'
 
@@ -20,6 +21,7 @@ export default function FlatGuardian() {
   const [request, setRequest] = useState('')
   const [review, setReview] = useState<ReturnType<typeof reviewGuardian>>()
   const [response, setResponse] = useState('')
+  const skips = review?.nextEra !== undefined && review.nextEra !== RECOVERY_ERA
 
   function open() {
     void act.run(async step => {
@@ -65,20 +67,23 @@ export default function FlatGuardian() {
           </Panel>
           {review && (
             <Panel title={review.successor ? 'Authorize a reset?' : 'Accept recovery authority?'} tone="warn">
-              <p>Local chain IDs {review.chains.join(', ')}</p>
+              {review.nextEra === undefined ? <p>Local chain IDs {review.chains.join(', ')}</p> : review.chains.map(chain => (
+                <p key={chain} data-testid={'guardian-era-' + chain}>Chain {chain} · era {String(INITIAL_ERA)} → {String(review.nextEra)}</p>
+              ))}
+              {skips && <p role="alert">This request skips eras. This guardian only signs the next era. Ask for a new request.</p>}
               <Addr full label="Member contract" value={review.owner} />
               <PublicKey label="Current manager public key · original leanSphincs" value={review.rotated} />
               <p>Group 2, row 0 · RECOVER only · All accounts using this member. No direct payments or messages.</p>
               {review.successor ? (
                 <>
                   <PublicKey label="New manager public key · original leanSphincs" value={review.successor} />
-                  <p>The reset moves this member from era 1 to era 2. It invalidates every current key, including this guardian, on each listed chain. The new manager must also sign.</p>
+                  <p>The reset invalidates every current key, including this guardian, on each listed chain. The new manager must also sign.</p>
                   <p>Anyone with both signatures can submit the reset. This choice binds the guardian to the same manager across both chains.</p>
                 </>
               ) : (
                 <p>Enrollment lets this guardian choose a new manager and replace every key on the listed chains. Only sign for a member you recognize.</p>
               )}
-              <button type="button" class="btn btn--primary" disabled={act.busy} onClick={sign} data-testid="guardian-sign">
+              <button type="button" class="btn btn--primary" disabled={act.busy || skips} onClick={sign} data-testid="guardian-sign">
                 {review.successor ? 'Sign reset release' : 'Sign enrollment'}
               </button>
             </Panel>

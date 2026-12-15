@@ -37,7 +37,7 @@ theorem approve (fork : CoveredFork s.benvStat.fork) (st : u.state = b.state)
     (cap : len.toNat ≤ 32768) (index : idx < 2^64) (bound : depth < 2^8)
     (stack : S.length ≤ 32) (gas : 3170000 ≤ G) :
     Reaches prog s (St u (len :: ptr :: Nat.toB256 idx :: digest :: Nat.toB256 k :: tag :: S)
-      M G) t_137c_c91 (Verified b G f S) := by
+      M G) t_1459_c92 (Verified b G f S) := by
   refine verifier fork low inside apart high near upper al wf fp key material height
     (enabled.same st) (by omega) (by omega) ?_
   intro v m g vs ms mh ma wm fm fields paid
@@ -65,7 +65,7 @@ theorem approve (fork : CoveredFork s.benvStat.fork) (st : u.state = b.state)
     (adapter:=Nat.toB256 (evmProfile s b id).adapter)
     (x:=Nat.toB256 (f+192)) (y:=Nat.toB256 (evmProfile s b id).adapter) (z:=Nat.toB256 0)
     (a:=len) (b₁:=ptr) (c:=Nat.toB256 depth) (d:=Nat.toB256 idx)
-    (e:=digest) (f:=Nat.toB256 pk) (h:=Nat.toB256 f) (tag:=Nat.toB256 5248)
+    (e:=digest) (f:=Nat.toB256 pk) (h:=Nat.toB256 f) (tag:=Nat.toB256 5469)
     (S:=len :: ptr :: Nat.toB256 idx :: digest :: Nat.toB256 k :: tag :: S)
     fork wr (by omega) (by omega) (by omega) (by omega)
     (bytes.trans wire) (ok.same same) (by wroom) (by omega)

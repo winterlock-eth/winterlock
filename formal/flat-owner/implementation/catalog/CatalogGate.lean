@@ -13,8 +13,8 @@ theorem fresh (fork : CoveredFork s.benvStat.fork) (room : Room M f 100000)
     (stack : S.length ≤ 4) (gas : 5000 ≤ G)
     (tail : ∀ (u : Devm) (m : Mem) g x, u.state = b.state → m.size = M.size →
       Room m f 100000 → G ≤ g+5000 →
-      Reaches prog s (St u (x :: Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_058b_c84 P) :
-    Reaches prog s (St b (Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_0566_c84 P := by
+      Reaches prog s (St u (x :: Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_05b5_c85 P) :
+    Reaches prog s (St b (Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_0590_c85 P := by
   have push := fork.rules_push0
   have low := room.low
   have enough : 96 ≤ M.size := by omega

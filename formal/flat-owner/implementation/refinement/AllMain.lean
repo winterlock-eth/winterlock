@@ -24,7 +24,7 @@ theorem refines (image : s.code = code) (fresh : Exec.FreshEntry s b)
   · have ctx := sound.edit sel
     obtain ⟨_,g,found,_,bytes,step,post,manager⟩ := Edit.edit_bridge image fresh fork sel run ctx
     exact .inl ⟨ctx.pre,_,_,_,_,.edit sel found bytes,step,post,manager,
-      sound.bounded.edit image fresh fork sel run g⟩
+      sound.bounded.edit image fresh fork sel ctx.sep.apart run g⟩
   · have ctx := sound.reset sel
     obtain ⟨_,_,_,_,step,post,manager⟩ := Reset.reset_bridge image fresh fork sel run ctx
     exact .inl ⟨ctx.pre,_,_,_,_,.reset sel,step,post,manager,Bounded.reset s m⟩

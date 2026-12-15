@@ -13,12 +13,12 @@ theorem statement (fork : CoveredFork s.benvStat.fork)
     (lo : 128 ≤ i) (hi : i ≤ 2000) (al : (i+30)%32=0)
     (fresh : FreshRow s before (Sign.row s)) (same : b.state = before.state)
     (stack : S.length ≤ 29) (gas : 39000 ≤ G) (spent : start ≤ G+3000) :
-    Reaches prog s (St b (Nat.toB256 2064 :: Nat.toB256 (i+224) ::
-      Nat.toB256 (Sign.row s) :: Nat.toB256 6 :: Nat.toB256 2091 :: Nat.toB256 0 ::
-      Nat.toB256 f :: tag :: S) M G) (.callNext 123 t_082b_c6)
+    Reaches prog s (St b (Nat.toB256 2106 :: Nat.toB256 (i+224) ::
+      Nat.toB256 (Sign.row s) :: Nat.toB256 6 :: Nat.toB256 2133 :: Nat.toB256 0 ::
+      Nat.toB256 f :: tag :: S) M G) (.callNext 126 t_0855_c7)
       (DigestOut before S start 42000 (i+1216) 30) := by
   obtain ⟨_,⟨u,m,word,g,left,state,sz,wm,fm,rfl⟩,call⟩ :=
-    digestBody (f:=i) (n:=192) (δ:=30) (z:=Sign.row s) (op:=6) (tag:=Nat.toB256 2091)
+    digestBody (f:=i) (n:=192) (δ:=30) (z:=Sign.row s) (op:=6) (tag:=Nat.toB256 2133)
       (G:=G-8) (start:=G-8) (budget:=38000)
       (S:=Nat.toB256 0 :: Nat.toB256 f :: tag :: S)
       fork size wf fp lo (by omega) (by omega) (by decide) (by decide) (by decide)

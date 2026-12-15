@@ -1,3 +1,4 @@
+import FlatV.InitStorage
 import FlatV.InitPlan
 import FlatV.ConfigProfile
 
@@ -41,10 +42,10 @@ private theorem construct (wf : Mem.Wf M) (free : mword M 64 = Nat.toB256 832)
        Nat.toB256 pk, Nat.toB256 384, FlatProxy.implementation] M G)
       (tailAt 114 t_0110_c9) (.done (.halted d))) :
     ∃ m gas, Room m 960 100000 ∧ Plan m id pk ∧ SFunc.RunCut prog s [] (St b
-      [Nat.toB256 766, Nat.toB256 id, Nat.toB256 0, Nat.toB256 445, Nat.toB256 0, Nat.toB256 832,
-       Nat.toB256 451, Nat.toB256 id, Nat.toB256 pk, Nat.toB256 384,
+      [Nat.toB256 767, Nat.toB256 id, Nat.toB256 0, Nat.toB256 446, Nat.toB256 0, Nat.toB256 0, Nat.toB256 832,
+       Nat.toB256 452, Nat.toB256 id, Nat.toB256 pk, Nat.toB256 384,
        Nat.toB256 pk, Nat.toB256 384, FlatProxy.implementation] m gas)
-      (.callNext 12 t_01bd_c9) (.done (.halted d)) := by
+      (.callNext 12 t_01be_c9) (.done (.halted d)) := by
   unfold mword at free
   ow at run
   onorm at run
@@ -63,12 +64,12 @@ theorem writeProfile (fork : CoveredFork s.benvStat.fork)
       [Nat.toB256 (profileHash p), Nat.toB256 0, Nat.toB256 pk, Nat.toB256 384,
        Nat.toB256 pk, Nat.toB256 384, FlatProxy.implementation] M G) t_0110_c9 (.done (.halted d))) :
     ∃ c m gas, c.logs = b.logs ∧ (∀ j, words s c j =
-        (((FlatSafeOwner.Init.cells s p pk).drop 10).lookup (j % 2^256)).getD 0) ∧
+        (((FlatSafeOwner.Init.cells s p pk).drop 11).lookup (j % 2^256)).getD 0) ∧
       Room m 960 100000 ∧ Plan m (profileHash p) pk ∧ SFunc.RunCut prog s [] (St c
-      [Nat.toB256 766, Nat.toB256 (profileHash p), Nat.toB256 0, Nat.toB256 445, Nat.toB256 0, Nat.toB256 832,
-       Nat.toB256 451, Nat.toB256 (profileHash p), Nat.toB256 pk, Nat.toB256 384,
+      [Nat.toB256 767, Nat.toB256 (profileHash p), Nat.toB256 0, Nat.toB256 446, Nat.toB256 0, Nat.toB256 0, Nat.toB256 832,
+       Nat.toB256 452, Nat.toB256 (profileHash p), Nat.toB256 pk, Nat.toB256 384,
        Nat.toB256 pk, Nat.toB256 384, FlatProxy.implementation] m gas)
-      (.callNext 12 t_01bd_c9) (.done (.halted d)) := by
+      (.callNext 12 t_01be_c9) (.done (.halted d)) := by
   have hS := fork.shanghaiOnwards
   obtain ⟨_,a,r,de,h,ps,bit,ha,hd⟩ := atP
   simp only [mword,Nat.reduceAdd,reuse,Bool.false_eq_true,↓reduceIte] at a r de h ps bit

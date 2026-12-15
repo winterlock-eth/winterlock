@@ -9,7 +9,7 @@ variable {s : Sevm} {b : Devm} {M : Mem} {f n a group G : Nat} {S : List B256}
 
 theorem increment {x : Nat} {tag : B256}
     (fork : CoveredFork s.benvStat.fork) (bound : x+1 < 2^64) (stack : S.length ≤ 32) :
-    SFunc.RunExact prog s (St b (Nat.toB256 x :: tag :: S) M (G+59)) t_33d9_c117
+    SFunc.RunExact prog s (St b (Nat.toB256 x :: tag :: S) M (G+59)) t_3546_c119
       (.returned (St b (Nat.toB256 (x+1) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 9
@@ -30,7 +30,7 @@ private theorem ready {k : Nat} {u : Devm} {l ptr group z t : B256}
     Reaches prog s (St u
       (Nat.toB256 (epochOf s b k + 1) :: Nat.toB256 0 :: Nat.toB256 (k+1) ::
        Nat.toB256 (epochOf s b k) :: Nat.toB256 k :: Nat.toB256 a :: l :: ptr :: group :: z :: t :: S) M G)
-      t_1163_c57 (CommitDone S G 154000) := by
+      t_1240_c59 (CommitDone S G 154000) := by
   rw [← same] at h ⊢
   exact commitStores fork write room high stack gas h check
 
@@ -43,9 +43,9 @@ theorem commit {l ptr z t : B256}
     (check : CheckAfter s b M f n a (headSlot (sto b s.currentTarget 0 % 2^64) group)) :
     ∃ (u : Devm) (m : Mem) (g : Nat), G ≤ g+160000 ∧
       SFunc.RunExact prog s (St b (Nat.toB256 a :: l :: ptr :: Nat.toB256 group :: z :: t :: S)
-        M G) t_1125_c57 (.returned (St u S m g)) := by
+        M G) t_1202_c59 (.returned (St u S m g)) := by
   suffices done : Reaches prog s (St b (Nat.toB256 a :: l :: ptr :: Nat.toB256 group :: z :: t :: S)
-      M G) t_1125_c57 (CommitDone S G 160000) by
+      M G) t_1202_c59 (CommitDone S G 160000) by
     obtain ⟨_,⟨u,m,g,cost,rfl⟩,run⟩ := done
     exact ⟨u,m,g,cost,run⟩
   have push := fork.rules_push0

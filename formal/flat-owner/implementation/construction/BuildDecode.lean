@@ -13,7 +13,7 @@ private theorem addrRun {i x : B256} {off n : Nat}
     (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 12)
     (hi : i.toNat = off) (size : M.size = n) (align : n % 32 = 0)
     (inside : off+32 ≤ n) (word : mword M off = x) (small : x.toNat < 2^160) :
-    SFunc.RunExact cert.prog s (St b (i :: tag :: S) M (G+64)) t_098b_c10
+    SFunc.RunExact cert.prog s (St b (i :: tag :: S) M (G+64)) t_0a27_c10
       (.returned (St b (x :: S) M G)) := by
   have shifts := fork.rules_shifts
   owalk 2
@@ -31,7 +31,7 @@ private theorem addrRun {i x : B256} {off n : Nat}
 private theorem boolRun {i : B256} {x : Bool}
     (len : S.length ≤ 12) (hi : i.toNat = 320) (size : M.size = 544)
     (word : mword M 320 = Nat.toB256 (if x then 1 else 0)) :
-    SFunc.RunExact cert.prog s (St b (i :: tag :: S) M (G+52)) t_09a6_c11
+    SFunc.RunExact cert.prog s (St b (i :: tag :: S) M (G+52)) t_0a42_c11
       (.returned (St b (Nat.toB256 (if x then 1 else 0) :: S) M G)) := by
   owalk 2
   refine rx_mloadN hi size (by decide) (by decide) word (by wroom) ?_
@@ -58,7 +58,7 @@ private theorem walk_decode (fork : CoveredFork s.benvStat.fork)
     (abi : Abi M impl p pk) (size : M.size = 384) (lo : impl.toNat < 2^160)
     (adapter : p.adapter < 2^160) (dep : p.dependency < 2^160) :
     SFunc.RunExact cert.prog s (St b [Nat.toB256 128, Nat.toB256 384, tag] M (G+665))
-      t_09b5_c7 (.returned (St b [Nat.toB256 pk, Nat.toB256 384, impl] (decoded M p) G)) := by
+      t_0a51_c7 (.returned (St b [Nat.toB256 pk, Nat.toB256 384, impl] (decoded M p) G)) := by
   have shifts := fork.rules_shifts
   have zero := fork.rules_push0
   have wf := abi.wf
@@ -141,7 +141,7 @@ theorem build_decode (fork : CoveredFork s.benvStat.fork)
     ∃ m gas, gas ≥ G - 2000 ∧ m.size = 576 ∧ Mem.Wf m ∧ mword m 64 = Nat.toB256 576 ∧
       FlatSafeOwner.Config.ProfileAt m 384 p ∧
       SFunc.RunExact cert.prog s (St b [Nat.toB256 128, Nat.toB256 384, tag] M G)
-        t_09b5_c7 (.returned (St b [Nat.toB256 pk, Nat.toB256 384, impl] m gas)) := by
+        t_0a51_c7 (.returned (St b [Nat.toB256 pk, Nat.toB256 384, impl] m gas)) := by
   have wf := abi.wf
   refine ⟨decoded M p,G-665,by omega,?_,?_,?_,⟨by decide,?_,?_,?_,?_,?_,?_,adapter,dep⟩,?run⟩
   · simp only [decoded,Mem.size_write_word_at,size]; decide

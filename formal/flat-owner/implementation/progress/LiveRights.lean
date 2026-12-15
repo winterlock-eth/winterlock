@@ -11,10 +11,10 @@ variable {s : Sevm} {b u d : Devm} {z f n G : Nat} {M : Mem}
 theorem rights (frame : RowFrame M f n r) (inside : f+320 ≤ M.size)
     (aligned : M.size % 32 = 0) (bit : r.rights.testBit 0 = true)
     (room : S.length ≤ 36)
-    (active : SFunc.RunExact prog s (St b (Nat.toB256 r.id :: Nat.toB256 4846 ::
-      Nat.toB256 (f+128) :: w :: tag :: S) M G) t_0fde_c54 (.returned d))
-    (tail : SFunc.RunExact prog s d t_12ee_c89 o) :
-    SFunc.RunExact prog s (St b (Nat.toB256 f :: t :: w :: tag :: S) M (G+74)) t_12d0_c89 o := by
+    (active : SFunc.RunExact prog s (St b (Nat.toB256 r.id :: Nat.toB256 5067 ::
+      Nat.toB256 (f+128) :: w :: tag :: S) M G) t_10bb_c56 (.returned d))
+    (tail : SFunc.RunExact prog s d t_13cb_c90 o) :
+    SFunc.RunExact prog s (St b (Nat.toB256 f :: t :: w :: tag :: S) M (G+74)) t_13ad_c90 o := by
   have end' := frame.room.high
   have low : f < 2^256 := by omega
   have key : f+128 < 2^256 := by omega
@@ -40,7 +40,7 @@ theorem rights (frame : RowFrame M f n r) (inside : f+320 ≤ M.size)
   exact rx_callRet rfl active tail
 
 theorem manager_return (room : S.length ≤ 36) :
-    SFunc.RunExact prog s (St b (Nat.toB256 1 :: t :: w :: tag :: S) M (G+34)) t_12ee_c89
+    SFunc.RunExact prog s (St b (Nat.toB256 1 :: t :: w :: tag :: S) M (G+34)) t_13cb_c90
       (.returned (St b S M G)) := by
   owalk 5
   refine rx_bs (by decide) ?_

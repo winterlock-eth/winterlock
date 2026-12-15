@@ -31,7 +31,7 @@ theorem commit_survives {l ptr z t : B256}
     (sep : Untouched s b a (headSlot (sto b s.currentTarget 0 % 2^64) group)) :
     ∃ (u : Devm) (m : Mem) (g : Nat), G ≤ g+160000 ∧
       SFunc.RunExact prog s (St b (Nat.toB256 a :: l :: ptr :: Nat.toB256 group :: z :: t :: S)
-        M G) t_1125_c57 (.returned (St u S m g)) :=
+        M G) t_1202_c59 (.returned (St u S m g)) :=
   commit fork write room size near high al stack gas hg nonwrap
     (survivor fork size near high al fits af small mgr sep)
 

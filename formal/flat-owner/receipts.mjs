@@ -18,6 +18,7 @@ const configured = (id, enable = true) => event('Configured(bytes32,bool)', [id]
 const written = (row, stamp, key) =>
   event('Written(uint128,bytes32,(bytes32,bytes32,address,uint64,uint8,uint8))', [row, stamp], ...key)
 const binding = tag('Winterlock.registration.v1')
+const history = tag('Winterlock.history.v2')
 
 export function journal(chain, member) {
   let domain
@@ -39,11 +40,12 @@ export function journal(chain, member) {
   function install(receipt, row, key, prior, authority, acceptance, ...prefix) {
     const context = hash(domain, row, ...advance(row, key))
     const stamp = hash(binding, prior, context, authority, acceptance)
+    // Anvil uses the same clock for NUMBER and the receipt height.
     expect(receipt, ...prefix,
-      event('Installed(bytes32,bytes32,bytes32,bytes32,bytes32)', [stamp, prior], context, authority, acceptance),
+      event('Installed(bytes32,bytes32,bytes32,bytes32,bytes32,uint256)', [stamp, prior], context, authority, acceptance, receipt.blockNumber),
       written(row, stamp, key))
     const opening = receipt.logs[prefix.length].data
-    assert.equal(opening.length, 2 + 96 * 2)
+    assert.equal(opening.length, 2 + 128 * 2)
     return { stamp, opening }
   }
   return {
@@ -75,9 +77,16 @@ export function journal(chain, member) {
 }
 
 // Replay just the selected predecessor chain, using only the actual log data.
-export function evidence(links, stamp) {
-  const openings = links.map(link => link.opening)
-  const result = openings.reduce((prior, data) => keccak256(concatHex([binding, prior, data])), zeroHash)
-  assert.equal(result, stamp)
+export function evidence(links, stamp, root) {
+  let prior = zeroHash
+  let dated = zeroHash
+  const openings = links.map(({ opening }) => {
+    assert.equal(opening.length, 2 + 128 * 2)
+    prior = keccak256(concatHex([binding, prior, opening.slice(0, -64)]))
+    dated = hash(history, dated, prior, '0x' + opening.slice(-64))
+    return opening
+  })
+  assert.equal(prior, stamp)
+  assert.equal(dated, root)
   return concatHex(openings)
 }

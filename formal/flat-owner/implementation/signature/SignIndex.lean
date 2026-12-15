@@ -22,14 +22,14 @@ theorem index (outside : f+192 ≤ i) (frame : RowFrame M i 98000 r)
     (height : r.height < 256) (startBound : r.start < 2^64)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (i+128) :: Nat.toB256 i ::
       Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
-      Nat.toB256 f :: tag :: S) M G) t_26c8_c47 (.done (.returned d))) :
+      Nat.toB256 f :: tag :: S) M G) t_27cd_c48 (.done (.returned d))) :
     ∃ idx gas m, RowFrame m i 98000 r ∧ VoteAt s m f asked (voteNonce s) ∧
       (r.height = 0 ∧ kind s ≠ 1 ∧ idx = 0 ∨
        r.height ≠ 0 ∧ kind s ≠ 2 ∧ r.start ≤ nonce s ∧ nonce s - r.start < 2^(r.height-1) ∧
        idx = 2*(nonce s - r.start) + kind s) ∧
       SFunc.RunCut prog s [] (St b (Nat.toB256 idx :: Nat.toB256 (i+128) :: Nat.toB256 i ::
         Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
-        Nat.toB256 f :: tag :: S) m gas) t_27ef_c50 (.done (.returned d)) := by
+        Nat.toB256 f :: tag :: S) m gas) t_28f4_c51 (.done (.returned d)) := by
   have high := frame.room.high
   have wf := frame.room.wf
   have dep := frame.height
@@ -64,7 +64,7 @@ theorem index (outside : f+192 ≤ i) (frame : RowFrame M i 98000 r)
   swap
   · exact (enough (short49 p).1).elim
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 112) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 113) (by decide) rfl p
   onorm at tree tx a
   mem_simp at tx a
   rw [show i+128+128=i+256 by omega,dep] at tree
@@ -79,7 +79,7 @@ theorem index (outside : f+192 ≤ i) (frame : RowFrame M i 98000 r)
   simp only [List.set,show 128+(i+128) = i+256 by omega,dep] at a
   obtain ⟨_,rfl⟩ := decrement nonzero height a
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 108) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 109) (by decide) rfl p
   onorm at a
   mem_simp at a
   simp only [List.set,show 96+(i+128) = i+224 by omega,Nat.add_comm 128 f,first,n,voteNonce,
@@ -96,7 +96,7 @@ theorem index (outside : f+192 ≤ i) (frame : RowFrame M i 98000 r)
   have limit : 2^(r.height-1) < 2^256 := Nat.pow_lt_pow_right (by decide) (by omega)
   onorm at good
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 108) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 109) (by decide) rfl p
   onorm at a
   mem_simp at a
   simp only [List.set,show 96+(i+128) = i+224 by omega,Nat.add_comm 128 f,Nat.add_comm 160 f,
@@ -106,11 +106,11 @@ theorem index (outside : f+192 ≤ i) (frame : RowFrame M i 98000 r)
   obtain ⟨_,rfl,_⟩ := subWord a
   rw [Nat.toB256_sub_toB256 lower bound] at p
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 113) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 114) (by decide) rfl p
   onorm at a
   obtain ⟨_,rfl⟩ := twice a
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 111) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 112) (by decide) rfl p
   obtain ⟨_,rfl,_⟩ := addWord a
   ow at p
   obtain ⟨_,p⟩ := ric_jump (by decide) rfl p

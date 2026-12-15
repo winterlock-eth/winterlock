@@ -25,8 +25,8 @@ theorem lifted {s : Sevm} {b d : Devm} (image : s.code = code)
   intro x admitted
   cases x <;> simp_all only [Xinst.isStaticcall, Bool.false_eq_true]
 
-def helpers := [2,3,4,5,6,7,8,9,10,11,12,13,14,15,18,19,20,21,29,30,31,32,33,34,35,36,37,38,39,
-  40,41,42,43,44,45,46,47,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63]
+def helpers := [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,19,20,21,22,23,32,33,34,35,36,37,38,39,40,
+  41,42,43,44,45,46,47,48,49,50,51,52,53,55,56,57,58,59,60,61,62,63,64,65,66,67,68]
 private theorem returns : NoHaltSet prog helpers = true := by decide +kernel
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
@@ -44,7 +44,7 @@ theorem enter {k : Nat} {f g : SFunc} {r : Seg}
 
 private theorem readEvidence
     (run : SFunc.Run prog s (St b (Nat.toB256 100 :: Nat.toB256 s.data.length :: tag :: S) M G)
-      t_0d5d_c41 (.returned d)) :
+      t_0ff9_c47 (.returned d)) :
     ∃ g, d = St b (Nat.toB256 (cdw s 100) :: Nat.toB256 132 :: S) M g ∧
       cdw s 100 < 2^64 ∧ 132 + cdw s 100 ≤ s.data.length := by
   have p := run.cut
@@ -71,7 +71,7 @@ def args (s : Sevm) := [Nat.toB256 (cdw s 100),Nat.toB256 132,
 
 private theorem decode (offset : cdw s 68 = 96)
     (run : SFunc.Run prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M G)
-      t_0e9f_c18 (.returned d)) : ∃ g, d = St b (args s ++ S) M g ∧
+      t_113b_c19 (.returned d)) : ∃ g, d = St b (args s ++ S) M g ∧
       cdw s 100 < 2^64 ∧ 132 + cdw s 100 ≤ s.data.length := by
   have p := run.cut
   ow at p
@@ -82,7 +82,7 @@ private theorem decode (offset : cdw s 68 = 96)
   ow at p
   obr p with bound
   ow at p
-  obtain ⟨_,_,slice,p⟩ := enter (k := 41) (by decide) rfl p
+  obtain ⟨_,_,slice,p⟩ := enter (k := 47) (by decide) rfl p
   onorm at slice
   rw [offset] at slice
   obtain ⟨_,rfl,h⟩ := readEvidence slice
@@ -101,9 +101,9 @@ theorem preview_entry (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (sel : cdw s 0 / 2^224 = selector) (offset : cdw s 68 = 96)
     (run : Exec 0 s b (.ok d)) :
     cdw s 100 < 2^64 ∧ 132 + cdw s 100 ≤ s.data.length ∧
-    ∃ g u, SFunc.Run prog s (St b (args s ++ [Nat.toB256 182,Nat.toB256 selector])
-      (Mem.empty.write 64 (Nat.toB256 128).toBytes) g) t_03ad_c19 (.returned u) ∧
-      SFunc.RunCut prog s [] u t_00b6_c66 (.done (.halted d)) := by
+    ∃ g u, SFunc.Run prog s (St b (args s ++ [Nat.toB256 219,Nat.toB256 selector])
+      (Mem.empty.write 64 (Nat.toB256 128).toBytes) g) t_0484_c20 (.returned u) ∧
+      SFunc.RunCut prog s [] u t_00db_c70 (.done (.halted d)) := by
   obtain ⟨f,hf,h⟩ := lifted image run
   rw [show prog[0]? = some t_0000_c0 from rfl] at hf
   cases hf
@@ -120,21 +120,20 @@ theorem preview_entry (image : s.code = code) (fresh : Exec.FreshEntry s b)
     swap
     · onorm at cmp
       omega
-  iterate 2
-    ow at q
-    obrto q with cmp
-    swap
-    · onorm at cmp
-      omega
+  ow at q
+  obrto q with cmp
+  swap
+  · onorm at cmp
+    omega
   ow at q
   obrto q with cmp
   · onorm at cmp
     omega
   ow at q
-  obtain ⟨_,_,a,q⟩ := enter (k := 18) (by decide) rfl q
+  obtain ⟨_,_,a,q⟩ := enter (k := 19) (by decide) rfl q
   obtain ⟨_,rfl,short,fits⟩ := decode offset a
   ow at q
-  obtain ⟨_,_,body,q⟩ := enter (k := 19) (by decide) rfl q
+  obtain ⟨_,_,body,q⟩ := enter (k := 20) (by decide) rfl q
   onorm at body
   rw [sel] at body
   exact ⟨short,fits,_,_,body,q⟩

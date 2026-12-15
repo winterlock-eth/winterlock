@@ -15,15 +15,15 @@ theorem finish_body {x y : B256} {op : Nat}
     (fork : CoveredFork s.benvStat.fork) (signer : cdw s 4 < 2^128)
     (room : Room M f (256+(160+(3*320+(192+n)))))
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (f+256) :: Nat.toB256 (cdw s 4) :: Nat.toB256 op ::
-      Nat.toB256 1922 :: Nat.toB256 0 :: x :: y :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
-      t_0810_c12 (.done (.returned d))) :
+      Nat.toB256 1964 :: Nat.toB256 0 :: x :: y :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
+      t_083a_c13 (.done (.returned d))) :
     d.stack = Nat.toB256 (signedHash s (sto b s.currentTarget) op (kec (M.read (f+32) 224).1)) :: S ∧
       (∃ g, Room d.memory g n ∧ f ≤ g) ∧ Keeps M d.memory f := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   ow at p
   okec at p
   ow at p
-  obtain ⟨u,Y,_,_,len,⟨_,dom⟩,st,p⟩ := capture (k := 95) fork (by decide) rfl rfl
+  obtain ⟨u,Y,_,_,len,⟨_,dom⟩,st,p⟩ := capture (k := 96) fork (by decide) rfl rfl
     (by exact .cons trivial (.cons trivial (.cons trivial (.cons rfl .nil)))) p
   change Y.length = 1 at len
   obtain ⟨ans,rfl⟩ := List.length_eq_one_iff.mp len

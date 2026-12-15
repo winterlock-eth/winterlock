@@ -16,12 +16,12 @@ private theorem advanceCall {c e dig fmt : B256}
     (code : ∀ i, b.getCode i=before.getCode i)
     (count : sto b s.currentTarget (slot+1)/2^64%2^64+1 < 2^64)
     (stack : S.length ≤ 36) (gas : 90000 ≤ G) (spent : start ≤ G+30000) :
-    Reaches prog s (St b (Nat.toB256 13853 :: Nat.toB256 (f+128) :: Nat.toB256 ptr ::
-      Nat.toB256 dest :: c :: e :: dig :: fmt :: Nat.toB256 7300 :: Nat.toB256 slot ::
+    Reaches prog s (St b (Nat.toB256 14218 :: Nat.toB256 (f+128) :: Nat.toB256 ptr ::
+      Nat.toB256 dest :: c :: e :: dig :: fmt :: Nat.toB256 7516 :: Nat.toB256 slot ::
       Nat.toB256 f :: Nat.toB256 ptr :: Nat.toB256 dest :: tag :: S) M (G+8))
-      (.callNext 140 t_1c84_c97) (AdvancedTo before start f pad S) := by
+      (.callNext 140 t_1d5c_c98) (AdvancedTo before start f pad S) := by
   obtain ⟨_,⟨m,g,left,sz,rm,rfl⟩,enc⟩ := encodeHeadForAdvance (b := b) (s := s) (G := G)
-    (ptr := ptr) (tag := Nat.toB256 7300) (d := Nat.toB256 dest)
+    (ptr := ptr) (tag := Nat.toB256 7516) (d := Nat.toB256 dest)
     (c := c) (e := e) (dig := dig) (fmt := fmt)
     (S := Nat.toB256 slot :: Nat.toB256 f :: Nat.toB256 ptr :: Nat.toB256 dest :: tag :: S)
     room size (by omega) (by omega) small (by omega) (by wroom) (by omega)
@@ -35,7 +35,7 @@ theorem advanceRead (fork : CoveredFork s.benvStat.fork) (write : s.isStatic = f
     (count : countAt dest (words s b) < 2^64)
     (stack : S.length ≤ 36) (gas : 107000 ≤ G) (spent : start ≤ G+13000) :
     Reaches prog s (St b (Nat.toB256 32 :: Nat.toB256 0 :: Nat.toB256 f :: Nat.toB256 64 ::
-      Nat.toB256 ptr :: Nat.toB256 dest :: tag :: S) M G) (tailAt 26 t_1bf0_c97)
+      Nat.toB256 ptr :: Nat.toB256 dest :: tag :: S) M G) (tailAt 26 t_1cc8_c98)
       (AdvancedTo b start f pad S) := by
   obtain ⟨wf,fp,lo,_⟩ := room
   have shift := fork.rules_shifts

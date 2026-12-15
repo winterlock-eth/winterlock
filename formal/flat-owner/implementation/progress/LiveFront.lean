@@ -43,30 +43,30 @@ theorem retireFront (fork : CoveredFork s.benvStat.fork) (room : Room M 128 1152
       mword m 1440 = Nat.toB256 (stored s b (cdw s 4)).material →
       mword m 1536 = Nat.toB256 (stored s b (cdw s 4)).height →
       G ≤ g+170000 →
-      Reaches prog s (St u (Nat.toB256 4988 :: proofLen s :: proofPtr s :: Nat.toB256 0 ::
-        retireWord s b :: Nat.toB256 1408 :: Nat.toB256 4389 :: Nat.toB256 (cdw s 100) ::
+      Reaches prog s (St u (Nat.toB256 5209 :: proofLen s :: proofPtr s :: Nat.toB256 0 ::
+        retireWord s b :: Nat.toB256 1408 :: Nat.toB256 4610 :: Nat.toB256 (cdw s 100) ::
         proofLen s :: proofPtr s :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S)
-        m g) (.callNext 91 t_1125_c57) P) :
+        m g) (.callNext 92 t_1202_c59) P) :
     Reaches prog s (St b (Nat.toB256 (cdw s 100) :: proofLen s :: proofPtr s ::
-      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_109a_c57 P := by
+      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1177_c59 P := by
   let args := Nat.toB256 (cdw s 100) :: proofLen s :: proofPtr s ::
     Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S
   have short : args.length ≤ 9 := by unfold args; wroom
   obtain ⟨c,m,g,paid,st,sz,rm,_,check⟩ := manager (δ := 0) (n := 0) (G := G-18)
-    (tag := Nat.toB256 4259) (S := args) fork room (by omega) (by omega) (by decide)
+    (tag := Nat.toB256 4480) (S := args) fork room (by omega) (by omega) (by decide)
     (by omega) (by omega) (by decide) (by decide) mgr (by omega) (by omega)
   have sr : Room m 960 (320+(320+(320+0))) := ⟨rm.wf,rm.free,by decide,by decide⟩
   have w := sameStorage s st
   obtain ⟨d,N,h,paid',st',sz',frame,_,lookup⟩ := row_lookup (pad := 0) (b := c) (G := g-71)
-    (tag := Nat.toB256 4378) (S := Nat.toB256 4389 :: args) fork sr mgr.width
+    (tag := Nat.toB256 4599) (S := Nat.toB256 4610 :: args) fork sr mgr.width
     (by rw [w]; exact mgr.era) (by rw [w]; exact mgr.epoch) (by omega) (by omega) (by decide)
     (by omega) (by decide) (by decide) (by wroom) (by omega)
   rw [w] at frame
   have space : Room N 1600 (digestSpace+0) :=
     ⟨frame.room.wf,frame.room.free,by decide,by decide⟩
   have same := st'.trans st
-  obtain ⟨u,T,k,spent,state,final,wf,fp,keep,hash⟩ := digest (G := h-24) (tag := Nat.toB256 3062)
-    (S := Nat.toB256 1408 :: Nat.toB256 4389 :: args) fork space (by omega)
+  obtain ⟨u,T,k,spent,state,final,wf,fp,keep,hash⟩ := digest (G := h-24) (tag := Nat.toB256 3203)
+    (S := Nat.toB256 1408 :: Nat.toB256 4610 :: args) fork space (by omega)
     (mgr.same same) group (by wroom) (by omega)
   rw [sameStorage s same] at hash
   have push := fork.rules_push0

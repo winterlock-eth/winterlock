@@ -9,7 +9,7 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256
 def selector : Nat := 0x1407f688
 
 private theorem boolean {x : Nat} (lt : x < 2^256)
-    (run : SFunc.Run prog s (St b (Nat.toB256 x :: tag :: S) M G) t_28a4_c119 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 x :: tag :: S) M G) t_2a11_c121 (.returned d)) :
     ∃ g, d = St b S M g ∧ x ≤ 1 := by
   have p := run.cut
   ow at p
@@ -24,7 +24,7 @@ private theorem boolean {x : Nat} (lt : x < 2^256)
 
 private theorem arguments
     (run : SFunc.Run prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M G)
-      t_28f6_c83 (.returned d)) :
+      t_2a63_c84 (.returned d)) :
     ∃ g, d = St b (Nat.toB256 (cdw s 292) :: sliceLen s 260 :: slicePtr s 260 ::
       Nat.toB256 (cdw s 228) :: Nat.toB256 36 :: Nat.toB256 (cdw s 4) :: S) M g ∧
       cdw s 4 < 2^128 ∧ cdw s 292 < 2^128 ∧ cdw s 228 ≤ 1 := by
@@ -35,25 +35,25 @@ private theorem arguments
   ow at p
   obr p with enough
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 114) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 116) (by decide) rfl p
   onorm at a
   obtain ⟨_,rfl,h1⟩ := arg128 a
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 118) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 120) (by decide) rfl p
   onorm at a
   obtain ⟨_,rfl⟩ := Edit.tuple a
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 119) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 121) (by decide) rfl p
   onorm at a
   obtain ⟨_,rfl,valid⟩ := boolean (cdw_lt ..) a
   ow at p
   obr p with size
   ow at p
-  obtain ⟨_,_,slice,p⟩ := call (k := 116) (by decide) rfl p
+  obtain ⟨_,_,slice,p⟩ := call (k := 118) (by decide) rfl p
   onorm at slice
   obtain ⟨_,rfl⟩ := readSlice slice
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 114) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 116) (by decide) rfl p
   onorm at a
   obtain ⟨_,rfl,h2⟩ := arg128 a
   ow at p
@@ -71,7 +71,7 @@ theorem dispatchFull (image : s.code = code) (fresh : Exec.FreshEntry s b)
       cdw s 4 < 2^128 ∧ cdw s 292 < 2^128 ∧ cdw s 228 ≤ 1 ∧ Space M 100000 ∧
       SFunc.Run prog s (St base (Nat.toB256 (cdw s 292) :: sliceLen s 260 :: slicePtr s 260 ::
         Nat.toB256 (cdw s 228) :: Nat.toB256 36 :: Nat.toB256 (cdw s 4) :: tag :: tail) M gas)
-        t_04d3_c84 (.returned after) := by
+        t_04fd_c85 (.returned after) := by
   obtain ⟨f,hf,h⟩ := lifted image run
   have hf0 : prog[0]? = some t_0000_c0 := rfl
   rw [hf0] at hf
@@ -95,11 +95,11 @@ theorem dispatchFull (image : s.code = code) (fresh : Exec.FreshEntry s b)
   · onorm at first
     omega
   ow at p
-  obtain ⟨_,_,dec,p⟩ := call (k := 83) (by decide) rfl p
+  obtain ⟨_,_,dec,p⟩ := call (k := 84) (by decide) rfl p
   onorm at dec
   obtain ⟨_,rfl,h1,h2,valid⟩ := arguments dec
   ow at p
-  obtain ⟨gas,after,main,p⟩ := call (k := 84) (by decide) rfl p
+  obtain ⟨gas,after,main,p⟩ := call (k := 85) (by decide) rfl p
   obtain ⟨_,p⟩ := ric_dest p
   have r := ric_stop p
   cases r
@@ -112,7 +112,7 @@ theorem dispatch (image : s.code = code) (fresh : Exec.FreshEntry s b)
       cdw s 4 < 2^128 ∧ cdw s 292 < 2^128 ∧ cdw s 228 ≤ 1 ∧ Space M 100000 ∧
       SFunc.Run prog s (St base (Nat.toB256 (cdw s 292) :: sliceLen s 260 :: slicePtr s 260 ::
         Nat.toB256 (cdw s 228) :: Nat.toB256 36 :: Nat.toB256 (cdw s 4) :: tag :: tail) M gas)
-        t_04d3_c84 (.returned after) := by
+        t_04fd_c85 (.returned after) := by
   obtain ⟨_,_,_,_,_,_,init,final,_,_,_,_,_,_,hs,ht,valid,start,body⟩ :=
     dispatchFull image fresh sel run
   exact ⟨_,_,_,_,_,_,init,final,hs,ht,valid,start,body⟩

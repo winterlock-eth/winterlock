@@ -34,7 +34,7 @@ theorem readView {k cost sel : Nat} {f : SFunc} {out : Bytes}
 theorem decodeWord (fork : CoveredFork s.benvStat.fork)
     (lo : 36 ≤ s.data.length) (hi : s.data.length < 2^255) (len : S.length ≤ 10) :
     SFunc.RunExact prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M (G+56))
-      t_2b26_c53 (.returned (St b (Nat.toB256 (cdw s 4) :: S) M G)) := by
+      t_2c93_c54 (.returned (St b (Nat.toB256 (cdw s 4) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 6
   refine rx_slt (v := 0) ?_ (by wroom) ?_

@@ -9,7 +9,7 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G f n : Nat} {tag : B256} {S : List 
 /-- The compiler uses the same hash-and-reject-zero tail for both registration hashes. -/
 private theorem finish {x y zero : B256} {k : Nat} (room : Room M f ((32+k)+n))
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (32+k+f) :: zero :: x :: y :: tag :: S) M G)
-      t_180f_c99 (.done (.returned d))) :
+      t_18ec_c100 (.done (.returned d))) :
     let hash := kec (M.read (f+32) k).1
     hash ≠ 0 ∧ ∃ m gas, d = St b (Nat.toB256 hash :: S) m gas ∧ Room m (f+(32+k)) n ∧ Keeps M m f := by
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -41,7 +41,7 @@ private theorem finish {x y zero : B256} {k : Nat} (room : Room M f ((32+k)+n))
   unfold mword
   mem_simp
 
-private theorem role {r : B256} (run : SFunc.Run prog s (St b (r :: tag :: S) M G) t_3568_c151 (.returned d)) :
+private theorem role {r : B256} (run : SFunc.Run prog s (St b (r :: tag :: S) M G) t_36d5_c151 (.returned d)) :
     ∃ gas, d = St b S M gas := by
   have p := run.cut
   ow at p
@@ -55,7 +55,7 @@ private theorem role {r : B256} (run : SFunc.Run prog s (St b (r :: tag :: S) M 
 private theorem fact {r id : Nat} (room : Room M f (128+n))
     (run : SFunc.Run prog s (St b (Nat.toB256 (32+f) :: Nat.toB256 id :: Nat.toB256 r ::
       Nat.toB256 0x070115ea28abce3295eac257ee9490281ece0325f7a6a2961bd190a56573763e :: tag :: S) M G)
-      t_35e1_c142 (.returned d)) :
+      t_374e_c142 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 (128+f) :: S) m gas ∧
       Room m f (128+n) ∧ Keeps M m f ∧ kec (m.read (f+32) 96).1 = factHash r id := by
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -80,7 +80,7 @@ private theorem fact {r id : Nat} (room : Room M f (128+n))
 /-- A successful registration fact returns a nonzero digest for this role and profile. -/
 theorem grant {r id : Nat} (room : Room M f (128+n))
     (run : SFunc.Run prog s (St b (Nat.toB256 id :: Nat.toB256 r :: tag :: S) M G)
-      t_17d9_c99 (.returned d)) :
+      t_18b6_c100 (.returned d)) :
     Room d.memory (f+128) n ∧ Keeps M d.memory f ∧
       d.stack = Nat.toB256 (factHash r id) :: S ∧ factHash r id ≠ 0 := by
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -104,7 +104,7 @@ theorem stamp {j prior context authority extra : Nat}
     (ctx : mword M j = Nat.toB256 context) (auth : mword M (j+32) = Nat.toB256 authority)
     (acc : mword M (j+64) = Nat.toB256 extra)
     (run : SFunc.Run prog s (St b (Nat.toB256 j :: Nat.toB256 prior :: tag :: S) M G)
-      t_2819_c153 (.returned d)) :
+      t_291e_c153 (.returned d)) :
     let hash := bindHash prior context authority extra
     hash ≠ 0 ∧ ∃ m gas, d = St b (Nat.toB256 hash :: S) m gas ∧ Room m (f+192) n ∧ Keeps M m f := by
   obtain ⟨wf,fp,low,high⟩ := room

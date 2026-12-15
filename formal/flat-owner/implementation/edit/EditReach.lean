@@ -18,7 +18,7 @@ theorem reach (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128)
     (init : b.getStor = initial.getStor) (space : Space M editSpace)
     (run : SFunc.Run prog s (St b (Nat.toB256 (cdw s 324) :: sliceLen s 292 :: slicePtr s 292 ::
         sliceLen s 260 :: slicePtr s 260 :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) ::
-        Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0ce6_c61 (.returned d)) :
+        Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0d96_c65 (.returned d)) :
     Answer s initial (issuerKey s initial) 0 260 ∧
     Manager s d (Nat.toB256 (cdw s 324)) ∧
     (keyWord s 68 0 = 0 → Removed s initial d ∧ d.logs = b.logs ++ [deletedLog s]) ∧
@@ -71,8 +71,8 @@ theorem reach (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128)
   have nz : keyWord s 68 0 ≠ 0 := by change cdw s 68 ≠ 0; omega
   ow at p
   onorm at p
-  obtain ⟨_,_,val,p⟩ := call (k := 122) (by decide) rfl p
-  have validationLogs := silentCall (k := 122) (by decide) rfl val
+  obtain ⟨_,_,val,p⟩ := call (k := 125) (by decide) rfl p
+  have validationLogs := silentCall (k := 125) (by decide) rfl val
   obtain ⟨valid,⟨ready,keep⟩,stor,stack⟩ := enrollment_valid_frame left fork val
   rw [St.self stack rfl] at p
   obtain ⟨pos,post,manager,logs⟩ := finishEdit fork hs ht hsur (stor.trans eq) ready (oldKey.move keep (by omega)) p

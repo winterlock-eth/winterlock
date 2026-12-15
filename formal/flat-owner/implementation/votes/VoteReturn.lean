@@ -17,7 +17,7 @@ theorem finish {j : Nat} (room : Room M j 100000) (inside : i+320 ≤ j)
     Reaches prog s (St b (Nat.toB256 idx :: Nat.toB256 (i+128) :: Nat.toB256 i ::
       Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (Sign.proofLen s) ::
       Nat.toB256 (Sign.proofPtr s) :: Nat.toB256 f :: tag :: S) M G)
-      t_2804_c50 (Returned S) := by
+      t_2909_c51 (Returned S) := by
   fpay 57
   fwalk 2
   fby rx_mloadN (i' := i+128) (v := mword M (i+128)) (by onorm) rfl al (by omega) rfl (by wroom)

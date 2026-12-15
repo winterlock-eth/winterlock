@@ -63,7 +63,7 @@ theorem accepted (scan : Scanned w initial bs caller xs) (cap : w.cap ≤ 256)
       rw [o.lookup]
       exact seen.active
     change Guard.preview w.allow w.cap ((obs x.owner).rowAt _).profile
-      ((obs x.owner).rowAt _).stamp _ = some true
+      ((obs x.owner).rowAt _).root _ = some true
     rw [o.lookup]
     exact seen.approved)
   refine ⟨obs,accepted,hook,getters,?_⟩

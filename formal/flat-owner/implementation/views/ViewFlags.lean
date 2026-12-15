@@ -28,11 +28,11 @@ def Right.bit : Right → Nat
   | .recover => 32
 
 private def entry (v : UInt8) : SFunc :=
-  .dest (.next (.push [2,98] (by decide)) (.next (.push [v] (by simp))
-    (.next (.reg (.dup 1)) (.jump 1))))
+  .dest (.next (.push [2,109] (by decide)) (.next (.push [v] (by simp))
+    (.next (.reg (.dup 1)) (.jump 2))))
 
 theorem finishWord {w : B256} {S : List B256} (gas : 20 ≤ G) (room : S.length ≤ 4) :
-    Halts prog s (St b (Nat.toB256 160 :: S) (startMem.write 128 w.toBytes) G) t_01d0_c87 := by
+    Halts prog s (St b (Nat.toB256 160 :: S) (startMem.write 128 w.toBytes) G) t_01db_c88 := by
   hpay 20
   hwalk 2
   have sz : startMem.size = 96 := by unfold startMem; rw [Mem.size_write_word_at]; rfl
@@ -56,13 +56,13 @@ private theorem halts (v : UInt8) (sel : Nat) (gas : 96 ≤ G) :
   hpay 96
   unfold entry
   hwalk 4
-  hby rx_jump (fs := prog) (j := 1) (g := t_0262_c1) rfl
+  hby rx_jump (fs := prog) (j := 2) (g := t_026d_c2) rfl
   hwalk 2
   hby rx_mloadN (M := startMem) (i' := 64) (v := Nat.toB256 128) rfl sz (by decide) (by decide) fp (by wroom)
   hwalk 5
   hby rx_mstoreN (M := startMem) (i' := 128) (c := 9) rfl sz (by decide) rfl
   hwalk 3
-  hby rx_jump (fs := prog) (j := 87) (g := t_01d0_c87) rfl
+  hby rx_jump (fs := prog) (j := 88) (g := t_01db_c88) rfl
   exact finishWord (by omega) (by simp)
 
 private theorem answer (v : UInt8) (sel : Nat) {d : Devm}
@@ -90,12 +90,12 @@ private theorem target (right : Right) :
     ∃ k c, route (Nat.toB256 right.selector) k 10 tree c = true ∧
       prog[k]? = some (entry right.bit.toUInt8) ∧ c ≤ 135 := by
   cases right
-  · exact ⟨173,133,by decide +kernel,rfl,by decide⟩
-  · exact ⟨174,90,by decide +kernel,rfl,by decide⟩
-  · exact ⟨176,134,by decide +kernel,rfl,by decide⟩
-  · exact ⟨169,112,by decide +kernel,rfl,by decide⟩
-  · exact ⟨165,89,by decide +kernel,rfl,by decide⟩
-  · exact ⟨172,111,by decide +kernel,rfl,by decide⟩
+  · exact ⟨174,133,by decide +kernel,rfl,by decide⟩
+  · exact ⟨175,90,by decide +kernel,rfl,by decide⟩
+  · exact ⟨177,134,by decide +kernel,rfl,by decide⟩
+  · exact ⟨170,112,by decide +kernel,rfl,by decide⟩
+  · exact ⟨167,111,by decide +kernel,rfl,by decide⟩
+  · exact ⟨173,111,by decide +kernel,rfl,by decide⟩
 
 /-- Each permission constant returns its single-bit mask as a full ABI word. -/
 theorem flag (right : Right) (image : s.code = code) (fresh : Exec.FreshEntry s b)

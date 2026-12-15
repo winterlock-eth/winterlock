@@ -10,7 +10,7 @@ private theorem header (fork : CoveredFork s.benvStat.fork)
     (hp : Sign.pos s < 2^65) (hr : Sign.row s < 2^128)
     (hk : Sign.kind s ≤ 2) (room : S.length ≤ 40) :
     SFunc.RunExact prog s (St b (Nat.toB256 (Sign.pos s) :: Nat.toB256 (Sign.pos s+64) ::
-      tag :: S) M (G+214)) t_37b6_c156
+      tag :: S) M (G+214)) t_3923_c156
       (.returned (St b (Nat.toB256 (Sign.kind s) :: Nat.toB256 (Sign.row s) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 7
@@ -39,7 +39,7 @@ private theorem branch {u v w x y z : B256} (fork : CoveredFork s.benvStat.fork)
     (fits : Sign.start s + Sign.proofLen s ≤ Sign.size s) (stack : S.length ≤ 24) :
     SFunc.RunExact prog s (St b (Nat.toB256 (Sign.kind s) :: Nat.toB256 (Sign.row s) ::
       u :: v :: w :: x :: y :: z :: Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) :: tag :: S)
-      M (G+cost s)) t_238b_c145 (.returned (St b (result s S) M G)) := by
+      M (G+cost s)) t_2490_c145 (.returned (St b (result s S) M G)) := by
   have push := fork.rules_push0
   have go := splitTail (G := G) (b := b) (M := M) (tag := tag)
     (u := u) (v := v) (w := w) (x := x) fork hp hs limit fits stack
@@ -77,7 +77,7 @@ theorem split (fork : CoveredFork s.benvStat.fork)
     (fits : Sign.start s + Sign.proofLen s ≤ Sign.size s) (stack : S.length ≤ 24) (gas : 10000 ≤ G) :
     ∃ gas evidenceLen evidencePtr, G ≤ gas+10000 ∧ gas ≤ G ∧
       SFunc.RunExact prog s (St b (Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) :: tag :: S)
-        M G) t_236b_c145 (.returned (St b (evidenceLen :: evidencePtr ::
+        M G) t_2470_c145 (.returned (St b (evidenceLen :: evidencePtr ::
           Nat.toB256 (Sign.proofLen s) :: Nat.toB256 (Sign.proofPtr s) ::
           Nat.toB256 (Sign.kind s) :: Nat.toB256 (Sign.row s) :: S) M gas)) := by
   have push := fork.rules_push0

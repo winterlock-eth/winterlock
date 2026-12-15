@@ -17,17 +17,17 @@ theorem manager (fork : CoveredFork s.benvStat.fork) (room : Room M f (1152+n))
     (mgr : CanManage s b z) (stack : S.length ≤ 36) (gas : 75000 ≤ G) :
     ∃ c m g, G ≤ g+75000 ∧ c.state = b.state ∧ m.size = max M.size (f+832+δ) ∧
       Room m (f+832) n ∧ Keeps M m f ∧ SFunc.RunExact prog s (St b (Nat.toB256 z :: tag :: S) M G)
-        t_12c6_c89 (.returned (St c S m g)) := by
+        t_13a3_c90 (.returned (St c S m g)) := by
   have space : Room M f (320+(320+(320+(192+n)))) :=
     ⟨room.wf,room.free,room.low,by have := room.high; omega⟩
   obtain ⟨c,m,g,paid,st,sz,frame,keep,rows⟩ :=
-    row_lookup (G := G-20) (tag := Nat.toB256 4816)
+    row_lookup (G := G-20) (tag := Nat.toB256 5037)
       (S := Nat.toB256 0 :: Nat.toB256 z :: tag :: S)
       fork space mgr.width mgr.era mgr.epoch size near (by omega) al af small (by wroom) (by omega)
   have alignment : m.size%32=0 := by omega
   have gate := mgr.enabled.same st
   obtain ⟨u,N,h,cost,state,sn,wn,kept,act⟩ :=
-    active (δ := δ) (G := g-74) (tag := Nat.toB256 4846)
+    active (δ := δ) (G := g-74) (tag := Nat.toB256 5067)
       (S := Nat.toB256 (f+320+128) :: Nat.toB256 z :: tag :: S)
       fork frame.room (by omega) (by omega) (by omega) alignment (by omega) (by omega) small
       gate.gate gate.checked gate.adapter gate.dependency (by wroom) (by omega)

@@ -12,7 +12,7 @@ private theorem event (write : s.isStatic = false) (room : Room M f 0)
     (inside : f ≤ M.size) (high : f+32 ≤ 65536) (al : M.size%32=0)
     (stack : S.length ≤ 4) (gas : 5000 ≤ G) :
     Reaches prog s (St b (Nat.toB256 id :: (Config.args s ++ tag :: S)) M G)
-      t_0681_c3 (CommitDone S G 5000) := by
+      t_06ab_c4 (CommitDone S G 5000) := by
   have wf := room.wf
   have low := room.low
   have hp : (Nat.toB256 f).toNat = f := by rw [toNat_toB256',Nat.mod_eq_of_lt (by omega)]
@@ -31,7 +31,7 @@ private theorem event (write : s.isStatic = false) (room : Room M f 0)
   refine Reaches.write hp al (by omega) (by omega) (by omega) fun _ _ => ?_
   fpay 1500
   fwalk 3
-  fby rx_jump (fs := prog) (j := 90) (g := t_06b5_c90) rfl
+  fby rx_jump (fs := prog) (j := 91) (g := t_06df_c91) rfl
   fwalk 2
   fby rx_mloadN (v := Nat.toB256 f) (i' := 64) rfl rfl (write_aligned al _ _)
     (le_trans (by omega) (write_ge al _ _))
@@ -50,10 +50,10 @@ theorem finish (fork : CoveredFork s.benvStat.fork) (write : s.isStatic = false)
     (mgr : CanManage s b (cdw s 292)) (stack : S.length ≤ 4) (gas : 85000 ≤ G) :
     ∃ (u : Devm) (m : Mem) (g : Nat), G ≤ g+85000 ∧
       SFunc.RunExact prog s (St b (Nat.toB256 id :: (Config.args s ++ tag :: S)) M G)
-        t_0678_c3 (.returned (St u S m g)) := by
+        t_06a2_c4 (.returned (St u S m g)) := by
   have low := room.low
   obtain ⟨c,m,h,cost,_,size,sp,_,call⟩ :=
-    manager (n := 0) (G := G-18) (tag := Nat.toB256 1665)
+    manager (n := 0) (G := G-18) (tag := Nat.toB256 1707)
       (S := Nat.toB256 id :: (Config.args s ++ tag :: S)) fork room (by omega)
       (by omega) (by omega) aligned (by omega) af (by decide) mgr
       (by simp only [Config.args,List.length_append,List.length_cons,List.length_nil]; omega) (by omega)

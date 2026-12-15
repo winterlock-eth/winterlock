@@ -21,7 +21,7 @@ theorem editDigest (image : s.code = code) (fresh : Exec.FreshEntry s b)
     ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧
       post.output = toU8 (be 32 (Edit.editHash s (words s b) (cdw s 260))) ∧
       post.getStor = b.getStor ∧ ∀ o, Exec 0 s b o → o = .ok post := by
-  refine readView (k := 161) (cost := 132) (f := t_04c0_c161) image fresh fork value
+  refine readView (k := 162) (cost := 154) (f := t_04ea_c162) image fresh fork value
     (by omega) hi sel (by decide +kernel) rfl (by decide) (by omega) ?_
   refine Reaches.pay 419 (by omega) fun g _ => ?_
   fwalk 3
@@ -30,7 +30,7 @@ theorem editDigest (image : s.code = code) (fresh : Exec.FreshEntry s b)
   fby rx_callRet rfl (editArgs fork (by decide) lo hi actor target role)
   fwalk 2
   obtain ⟨_,⟨e,offset,v,m,word,h,paid,_,sz,wm,fm,rfl⟩,run⟩ :=
-    Update.runDigest (b:=b) (G:=g) (S:=[Nat.toB256 editDigestSelector]) (tag:=Nat.toB256 482) fork
+    Update.runDigest (b:=b) (G:=g) (S:=[Nat.toB256 editDigestSelector]) (tag:=Nat.toB256 493) fork
       { startRoom with high := by decide } (by rw [startSize]) (by rw [startSize]; decide)
       (by decide) (by rw [startSize]) (δ:=0) (by decide) (by decide)
       (.view actor (by decide)) role fields (by decide) (by omega)
@@ -49,7 +49,7 @@ theorem resetDigest (image : s.code = code) (fresh : Exec.FreshEntry s b)
     ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧
       post.output = toU8 (be 32 (Reset.resetHash s (words s b) (cdw s 164))) ∧
       post.getStor = b.getStor ∧ ∀ o, Exec 0 s b o → o = .ok post := by
-  refine readView (k := 167) (cost := 133) (f := t_042f_c167) image fresh fork value
+  refine readView (k := 163) (cost := 89) (f := t_0459_c163) image fresh fork value
     (by omega) hi sel (by decide +kernel) rfl (by decide) (by omega) ?_
   refine Reaches.pay 335 (by omega) fun g _ => ?_
   fwalk 3
@@ -59,7 +59,7 @@ theorem resetDigest (image : s.code = code) (fresh : Exec.FreshEntry s b)
   fwalk 2
   have room : Room startMem 128 2048 := { startRoom with high := by decide }
   obtain ⟨_,⟨e,offset,v,m,word,h,paid,_,sz,wm,fm,rfl⟩,run⟩ :=
-    Recover.runDigest (b:=b) (G:=g) (S:=[Nat.toB256 resetDigestSelector]) (tag:=Nat.toB256 482) fork
+    Recover.runDigest (b:=b) (G:=g) (S:=[Nat.toB256 resetDigestSelector]) (tag:=Nat.toB256 493) fork
       room (by rw [startSize]) (by rw [startSize]; decide)
       (by decide) (by rw [startSize]) (δ:=0) (by decide) (by decide)
       (.view actor (by decide)) role era heir (by decide) (by omega)

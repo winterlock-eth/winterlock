@@ -1,3 +1,4 @@
+import FlatV.InitBeginHash
 import FlatV.BuildState
 import FlatV.BuildPlan
 
@@ -14,12 +15,12 @@ theorem build_write (fork : CoveredFork s.benvStat.fork) (write : s.isStatic = f
     (rt : p.runtime < 2^256) (dr : p.dependencyRuntime < 2^256)
     (par : p.parameters < 2^256) (empty : ∀ j, words s b j = 0)
     (pin : Pinned b) (gas : 145000 ≤ G)
-    (rest : ∀ c (m : Mem) g, Pinned c → Staged s c p pk 10 → m.size = 960 → Mem.Wf m →
+    (rest : ∀ c (m : Mem) g, Pinned c → Staged s c p pk 11 → m.size = 960 → Mem.Wf m →
       mword m 64 = Nat.toB256 960 → Plan m (profileHash p) pk → G ≤ g + 140000 →
       Reaches prog s (St c
-        (Nat.toB256 766 :: Nat.toB256 (profileHash p) :: Nat.toB256 0 :: Nat.toB256 445 ::
-         Nat.toB256 0 :: Nat.toB256 832 :: Nat.toB256 451 :: tail p pk) m g)
-        (.callNext 12 t_01bd_c9) P) :
+        (Nat.toB256 767 :: Nat.toB256 (profileHash p) :: Nat.toB256 0 :: Nat.toB256 446 ::
+         Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 832 :: Nat.toB256 452 :: tail p pk) m g)
+        (.callNext 12 t_01be_c9) P) :
     Reaches prog s (St b [Nat.toB256 (profileHash p),Nat.toB256 0,Nat.toB256 pk,Nat.toB256 384,
       Nat.toB256 pk,Nat.toB256 384,FlatProxy.implementation] M G) t_0110_c9 P := by
   have shift := fork.rules_shifts

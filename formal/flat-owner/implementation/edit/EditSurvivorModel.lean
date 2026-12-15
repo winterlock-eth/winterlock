@@ -12,7 +12,7 @@ variable {s : Sevm} {b d : Devm} {c : Codec} {e : Agile.Env}
 /-- Establish canonical managers before invoking the model's step check.
 Only the target can acquire a manager from the new credential. -/
 theorem updated_canonical (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (apart : Apart s)
     (run : Exec 0 s b (.ok d)) (old : ∀ r, Canonical m r) :
     ∀ r, Canonical (updated s d m g) r := by
   intro r k h found
@@ -22,14 +22,14 @@ theorem updated_canonical (image : s.code = code) (fresh : Exec.FreshEntry s b)
     · simp [replacement,zero] at found
     simp only [replacement,ite_eq_right zero,Option.map_some,Option.some.injEq,Prod.mk.injEq] at found
     rw [← found.1]
-    exact (edit_credential image fresh fork sel zero run).2.2.2
+    exact (edit_credential image fresh fork sel apart zero run).2.2.2
   rw [updated_other same] at found
   exact old r k h found
 
 /-- The survivor can be the new manager itself. Its row and profile are
 both interpreted from the storage inspected after all writes. -/
 theorem edit_survivor_model (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (apart : Apart s)
     (run : Exec 0 s b (.ok d)) (hash : c.slot = mapSlot)
     (rep : Rep c reads (words s d) (updated s d m g))
     (cover : ∀ k h, Agile.row (updated s d m g) (survivor s) = some (k,h) →
@@ -50,7 +50,7 @@ theorem edit_survivor_model (image : s.code = code) (fresh : Exec.FreshEntry s b
   have post := rep _ _ (cover k h row)
   have enabled := post.catalog.symm.trans facts.enabled
   obtain ⟨_,prior⟩ := history
-  exact manager_of_row (updated_canonical image fresh fork sel run (canonical_reachable prior) _)
+  exact manager_of_row (updated_canonical image fresh fork sel apart run (canonical_reachable prior) _)
     row facts.right enabled (facts.present (post.kindOf enabled))
 
 end Blanc.Lift.FlatSafeOwner.Edit

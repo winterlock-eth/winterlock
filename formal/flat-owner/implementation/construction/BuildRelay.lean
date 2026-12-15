@@ -15,19 +15,19 @@ variable {s : Sevm} {b : Devm} {M : Mem} {G pk : Nat} {tag : B256}
 theorem build_relay (fork : CoveredFork s.benvStat.fork) (write : s.isStatic = false)
     (size : M.size = 1632) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 1632)
     (key : Edit.MemoryKey M 1440 (initialFields (profileHash p) pk))
-    (before : Staged s b p pk 7) (dis : Distinct s p pk) (pin : Pinned b)
-    (nz : stamp s p pk ≠ 0) (room : S.length ≤ 11) (gas : 300000 ≤ G)
+    (before : Staged s b p pk 8) (dis : Distinct s p pk) (pin : Pinned b)
+    (nz : stamp s p pk ≠ 0) (room : S.length ≤ 12) (gas : 300000 ≤ G)
     (rest : ∀ u (m : Mem) g k a, Pinned u → m.size = 2976 → Mem.Wf m → mword m 64 = Nat.toB256 2976 →
       G ≤ g+292000 → Reaches prog s (St u (k :: Nat.toB256 2848 :: Nat.toB256 (stamp s p pk) ::
         a :: Nat.toB256 2112 :: Nat.toB256 0 :: Nat.toB256 (Edit.factHash 0 (profileHash p)) ::
-        Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) m g) rowEvents P) :
+        Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) m g) rowEvents P) :
     Reaches prog s (St b (Nat.toB256 0 :: Nat.toB256 (Edit.factHash 0 (profileHash p)) ::
-      Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) M G) t_04dd_c17 P := by
+      Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) M G) t_04e0_c17 P := by
   have push := fork.rules_push0
   obtain ⟨u,m,g,cost,sz,wm,fm,_,pin',head,epoch,count,plan,run⟩ :=
-    build_advance (G := G-23) (tag := Nat.toB256 1256)
+    build_advance (G := G-23) (tag := Nat.toB256 1259)
       (S := Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (Edit.factHash 0 (profileHash p)) ::
-        Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S)
+        Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S)
       fork write size wf fp key before dis pin (by wroom) (by omega)
   rw [show G = G-23+23 by omega]
   fwalk 6

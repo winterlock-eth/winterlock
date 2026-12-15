@@ -33,32 +33,43 @@ contract CheckGuard {
     function checkLinks(FlatTransactionGuard g, bytes32[] memory facts) private view {
         Link memory first = Link(keccak256("first"), facts[1], 0);
         Link memory second = Link(keccak256("second"), facts[2], facts[3]);
-        bytes32 root = Registration.bind(0, first);
-        bytes32 stamp = Registration.bind(root, second);
-        bytes memory pair = abi.encode(first, second);
-        require(g.preview(PROFILE, root, abi.encode(first)));
-        require(g.preview(PROFILE, stamp, pair));
-        require(!g.preview(PROFILE, stamp, ""));
-        require(!g.preview(PROFILE, stamp, bytes.concat(pair, hex"00")));
-        require(!g.preview(PROFILE, stamp, abi.encode(second, first)));
+        bytes32 stamp = Registration.bind(0, first);
+        bytes32 root = Registration.date(0, stamp, 9);
+        bytes32 end = Registration.date(root, Registration.bind(stamp, second), 10);
+        bytes memory pair = abi.encode(first, 9, second, 10);
+        require(g.preview(PROFILE, root, abi.encode(first, 9)));
+        require(g.preview(PROFILE, end, pair));
+        require(!g.preview(PROFILE, end, ""));
+        require(!g.preview(PROFILE, end, bytes.concat(pair, hex"00")));
+        require(!g.preview(PROFILE, end, abi.encode(second, 10, first, 9)));
+        require(!g.preview(PROFILE, end, abi.encode(first, 8, second, 10)));
+        require(!g.preview(PROFILE, end, abi.encode(first, second)));
         require(!g.preview(PROFILE, root, pair));
-        require(!g.preview(bytes32(0), stamp, pair));
+        require(!g.preview(bytes32(0), end, pair));
         Link memory denied = Link(bytes32(0), facts[2], keccak256("not allowed"));
-        require(!g.preview(PROFILE, Registration.bind(0, denied), abi.encode(denied)));
+        require(!g.preview(PROFILE, Registration.date(0, Registration.bind(0, denied), 9), abi.encode(denied, 9)));
         denied = Link(bytes32(0), keccak256("not allowed"), 0);
-        require(!g.preview(PROFILE, Registration.bind(0, denied), abi.encode(denied)));
+        require(!g.preview(PROFILE, Registration.date(0, Registration.bind(0, denied), 9), abi.encode(denied, 9)));
         checkLimit(g, first);
     }
 
+    struct Dated {
+        Link step;
+        uint256 height;
+    }
+
     function checkLimit(FlatTransactionGuard g, Link memory step) private view {
-        Link[256] memory links;
+        Dated[256] memory links;
         bytes32 stamp;
+        bytes32 root;
         for (uint256 i = 0; i < links.length; ++i) {
-            links[i] = step;
+            links[i] = Dated(step, i);
             stamp = Registration.bind(stamp, step);
+            root = Registration.date(root, stamp, i);
         }
         bytes memory data = abi.encode(links);
-        require(g.preview(PROFILE, stamp, data));
-        require(!g.preview(PROFILE, Registration.bind(stamp, step), bytes.concat(data, abi.encode(step))));
+        require(g.preview(PROFILE, root, data));
+        bytes32 over = Registration.date(root, Registration.bind(stamp, step), 256);
+        require(!g.preview(PROFILE, over, bytes.concat(data, abi.encode(step, 256))));
     }
 }

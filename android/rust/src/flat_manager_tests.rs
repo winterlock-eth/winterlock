@@ -5,13 +5,13 @@ use winterlock_core::leansphincs_f;
 // Independent viem CREATE2 + formal/flat-owner/receipts.mjs reconstruction
 // and core-wasm FlatManagerKey, using the rehearsal's public 0x55 fixture.
 const PUBLIC: Word = h32("4642e6158201ec0ec52e4df2b6ea5528d9d0390859f7dd6181aa5561543ba7f5");
-const OWNER: Address = h20("2E51DF3E4A9C3E14F0dDc4EB5bAf4f446D0FDB93");
+const OWNER: Address = h20("726B66c8830f81E02E8d7e16006701B10423f4Ea");
 const PLAN: Word = h32("39f51c9c3ca10a2cc3e4918c9ecfba08809d084cbb0f55edfaa630c997354666");
-const STAMP: Word = h32("9b20f2cd5862d64ff79d17c55d742336e20dd8af9352d602abd4c8f86845ec19");
-const INSTALLED: Word = h32("32e8fadafce84e8166ae5340c43fc4c6b734f98653be350c39cfd88835272060");
-const CONFIGURE: Word = h32("04b8f050ef1e6a0fda00da965eb67d90181e875f4379705431c918c01c548d6a");
-const GRANT: Word = h32("4c69e939736ee621ed72c5bf7bf870a7a60326b08dafeeec1b9a26020c8f464c");
-const REGISTRATION: &str = "0xd0e77f80842fe6279da0b0c6241c4063c2fa4178d7b396ae7cfd49a6a02a03f2";
+const STAMP: Word = h32("d521c2230eaf4d05637b7ef001604ca570722071b564b87cf1dcc7bdb6a48ae0");
+const INSTALLED: Word = h32("bff1be94da89edad3c16da967c20748456927b56b9af766317e6cd84dad7c69d");
+const CONFIGURE: Word = h32("548dc5b441724b29e4f20fc3854f07726d2f062b2bebb08633fa122dc2cdcc96");
+const GRANT: Word = h32("25b2a1543f74186876fa6dfd391526a2346bf74e3f236b266aec29a9ddc91149");
+const REGISTRATION: &str = "0x15267a7207d3425ccc142b97673e32c9ce917cad68cd6ac22097409b85b9e162";
 const MATERIAL: Word = [0xcc; 32];
 const SAFE: Address = [0xbb; 20];
 
@@ -117,6 +117,15 @@ fn reject_altered_context_or_mode_before_approval() {
     reject(cold.replace(":C:", ":X:"));
     reject(cold.replace("WLF2", "WLF1"));
     reject(cold.replace("WLF2:P:", "WLF2:T:"));
+    // Neither a reset operation nor a different plan with the same manager
+    // can be reviewed as the initial configuration and grant.
+    reject(cold.replace("WLF2:P:", "WLF2:R:"));
+    for era in [2, u64::MAX] {
+        let next = hash(&[word_u64(era), ZERO, MANAGER, PUBLIC]);
+        let redirected = cold.replace(&hex::encode(&PLAN), &hex::encode(&next));
+        assert_ne!(redirected, cold);
+        reject(redirected);
+    }
     reject(format!("{cold} "));
     reject(request('C', &ZERO));
     reject(cold.replace(&hex::encode(&SAFE), &hex::encode(&OWNER)));

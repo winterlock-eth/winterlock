@@ -32,8 +32,8 @@ theorem activeGate (fork : CoveredFork s.benvStat.fork) (space : Room M f n)
     (gate : Gate s b id) (room : S.length ≤ 40) (gas : 7500 ≤ G)
     (tail : ∀ (u : Devm) (m : Mem) g x y, u.state = b.state → m.size = M.size → Room m f n →
       Keeps M m f → G ≤ g+7500 →
-      Reaches prog s (St u (x :: y :: Nat.toB256 id :: tag :: S) m g) t_101e_c17 P) :
-    Reaches prog s (St b (Nat.toB256 id :: tag :: S) M G) t_0fde_c54 P := by
+      Reaches prog s (St u (x :: y :: Nat.toB256 id :: tag :: S) m g) t_10fb_c18 P) :
+    Reaches prog s (St b (Nat.toB256 id :: tag :: S) M G) t_10bb_c56 P := by
   have push := fork.rules_push0
   fpay 10
   fwalk 3

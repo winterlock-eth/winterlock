@@ -17,9 +17,9 @@ theorem row_lookup (fork : CoveredFork s.benvStat.fork)
     (aligned : M.size%32=0) (align : (f+pad)%32=0) (small : pad < 32) (len : S.length ≤ 40) (gas : 30000 ≤ G) :
     ∃ c m g, G ≤ g+30000 ∧ c.state = b.state ∧ m.size = max M.size (f+640+pad) ∧
       RowFrame m (f+320) n (rowData (sto b s.currentTarget) (mapSlot z 3)) ∧ Keeps M m f ∧
-      SFunc.RunExact prog s (St b (Nat.toB256 z :: tag :: S) M G) t_0831_c74
+      SFunc.RunExact prog s (St b (Nat.toB256 z :: tag :: S) M G) t_085b_c75
         (.returned (St c (Nat.toB256 (f+320) :: S) m g)) := by
-  have reached : Reaches prog s (St b (Nat.toB256 z :: tag :: S) M G) t_0831_c74
+  have reached : Reaches prog s (St b (Nat.toB256 z :: tag :: S) M G) t_085b_c75
       (RowOut b G (max M.size (f+640+pad)) (f+320) S) := by
     refine row_prefix fork room hz lo near high aligned align small len (by omega) ?_
     intro m g paid size free

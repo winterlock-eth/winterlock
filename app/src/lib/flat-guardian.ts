@@ -8,7 +8,7 @@ import manifest from '../../../contracts/flat-owner.json'
 import { flatMember } from './flat-address'
 import { get, writeStrict } from './db'
 import { EVM } from './derivation'
-import { EMPTY_HEAD, flatRotation, writeDigest } from './flat-bootstrap'
+import { EMPTY_HEAD, INITIAL_ERA, RECOVERY_ERA, flatRotation, writeDigest } from './flat-bootstrap'
 import { FLAT_VAULT_LOCK, type Env, context } from './flat-owner'
 import { recordStatelessThen } from './keylog'
 import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
@@ -70,11 +70,21 @@ function recoveryKey(guardian: Hex) {
   return { profile: ORIGINAL, material: guardian, scope: zeroAddress, start: 0n, height: 0, rights: 32 }
 }
 
+// The verified bootstrap plan determines the prior era. The request names
+// only its proposed successor era, with no JSON number rounding.
+function proposedEra(value: unknown) {
+  if (typeof value !== 'string' || !/^[1-9][0-9]{0,19}$/.test(value)) throw new Error('Invalid reset era.')
+  const era = BigInt(value)
+  if (era >= (1n << 64n) || era <= INITIAL_ERA || era - INITIAL_ERA > (1n << 32n))
+    throw new Error('Reset era must advance by 1 to 4,294,967,296.')
+  return era
+}
+
 function parseRequest(item: Record<string, unknown>, publicKey: Hex) {
   const { kind, chain } = item
   if (kind !== 'enroll' && kind !== 'release') throw new Error('Unknown guardian operation.')
   const fields = ['kind', 'chain', 'owner', 'manager', 'rotated', 'plan', 'stamp', 'guardian']
-  if (kind === 'release') fields.push('successor')
+  if (kind === 'release') fields.push('successor', 'nextEra')
   if (Object.keys(item).length !== fields.length || !fields.every(k => Object.hasOwn(item, k)))
     throw new Error('Unexpected guardian request fields.')
   if (chain !== 31337 && chain !== 31338) throw new Error('Expected a local Anvil chain.')
@@ -85,6 +95,7 @@ function parseRequest(item: Record<string, unknown>, publicKey: Hex) {
   const manager = word(item.manager)
   const rotated = word(item.rotated)
   const successor = kind === 'release' ? word(item.successor) : undefined
+  const nextEra = kind === 'release' ? proposedEra(item.nextEra) : undefined
   const keys = [manager, rotated, guardian]
   if (successor) keys.push(successor)
   if (new Set(keys).size !== keys.length) throw new Error('The manager, guardian and successor keys must all be distinct.')
@@ -92,7 +103,7 @@ function parseRequest(item: Record<string, unknown>, publicKey: Hex) {
   const root = flatRotation(chain, owner, manifest.profiles.leanSphincsF.id as Hex, manager, ORIGINAL, rotated)
   const stamp = successor ? root.grantStamp(ROW, EMPTY_HEAD, recoveryKey(guardian)) : root.stamp
   if (word(item.plan) !== root.plan || word(item.stamp) !== stamp) throw new Error('Unexpected plan or registration.')
-  return { chain, owner, rotated, guardian, successor, plan: root.plan, stamp }
+  return { chain, owner, rotated, guardian, successor, nextEra, plan: root.plan, stamp }
 }
 
 function parse(request: string, publicKey: Hex) {
@@ -103,20 +114,20 @@ function parse(request: string, publicKey: Hex) {
     if (!item || typeof item !== 'object') throw new Error('Invalid guardian request.')
     return parseRequest(item, publicKey)
   })
-  const { owner, rotated, successor } = requests[0]
-  if (requests.some(r => r.owner !== owner || r.rotated !== rotated || r.successor !== successor))
-    throw new Error('All chains must request the same operation, member and successor.')
+  const { owner, rotated, successor, nextEra } = requests[0]
+  if (requests.some(r => r.owner !== owner || r.rotated !== rotated || r.successor !== successor || r.nextEra !== nextEra))
+    throw new Error('All chains must request the same operation, member, successor and era.')
   const chains = requests.map(r => r.chain)
   if (new Set(chains).size !== chains.length) throw new Error('Duplicate chain.')
-  return { owner, rotated, successor, chains, requests }
+  return { owner, rotated, successor, nextEra, chains, requests }
 }
 
 export function reviewGuardian(request: string, publicKey: Hex) {
-  const { owner, rotated, successor, chains } = parse(request, publicKey)
-  return { owner, rotated, successor, chains, request }
+  const { owner, rotated, successor, nextEra, chains } = parse(request, publicKey)
+  return { owner, rotated, successor, nextEra, chains, request }
 }
 
-function intent({ chain, owner, guardian, successor, plan, stamp }: ReturnType<typeof parseRequest>) {
+function intent({ chain, owner, guardian, successor, nextEra, plan, stamp }: ReturnType<typeof parseRequest>) {
   const ctx = context(chain, owner, plan, successor ? ROW : 0n, stamp)
   const key = recoveryKey(guardian)
   if (!successor) {
@@ -128,7 +139,7 @@ function intent({ chain, owner, guardian, successor, plan, stamp }: ReturnType<t
   // makes this release unusable, even with the same key.
   const head = writeDigest(ROW, EMPTY_HEAD, key)
   const body = encodeAbiParameters(parseAbiParameters('bytes32,uint64,uint64,uint64,uint128,bytes32,bytes32'),
-    [head, 0n, 1n, 2n, 0n, ORIGINAL, successor])
+    [head, 0n, 1n, nextEra!, 0n, ORIGINAL, successor])
   return { ctx, op: 4, body: hexToBytes(body) }
 }
 
@@ -137,9 +148,10 @@ export async function signGuardian({ db, core }: Env, request: string): Promise<
     const key = await load(db)
     if (!key) throw new Error('Open the guardian first.')
     const { publicKey } = key
-    const { owner, rotated, successor, chains, requests } = parse(request, publicKey)
+    const { owner, rotated, successor, nextEra, chains, requests } = parse(request, publicKey)
     if (key.owner && (key.owner !== owner || key.rotated !== rotated)) throw new Error('This guardian already serves a different member or manager.')
     if (successor) {
+      if (nextEra !== RECOVERY_ERA) throw new Error('This guardian cannot skip reset eras.')
       if (chains.some(chain => !key.chains.includes(chain))) throw new Error('This guardian has not enrolled on that chain.')
       if (key.successor && key.successor !== successor) throw new Error('This guardian already chose a different successor.')
       key.successor = successor

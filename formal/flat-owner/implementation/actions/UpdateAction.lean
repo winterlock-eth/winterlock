@@ -36,7 +36,7 @@ theorem action (fork : CoveredFork s.benvStat.fork) (ok : Prepared s b)
     (id : mword M 576 = Nat.toB256 (stored s b (cdw s 4)).id)
     (stack : S.length≤2) (gas : 4000100 ≤ G) :
     Reaches prog s (St u ((Nat.toB256 (Edit.lookup s b 36).stamp =? 0) :: Nat.toB256 448 ::
-      (args s ++ tag :: S)) M G) t_0d2f_c61 (CommitDone S G 4000100) := by
+      (args s ++ tag :: S)) M G) t_0ddf_c65 (CommitDone S G 4000100) := by
   have push := fork.rules_push0
   have lower : 260 ≤ s.data.length := le_trans (by decide) ok.head
   have branch := ok.change

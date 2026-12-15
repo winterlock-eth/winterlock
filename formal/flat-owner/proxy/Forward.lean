@@ -10,7 +10,7 @@ open Jaune Blanc Blanc.Lift
 open OwnerEvm (accessDelegation_plain memExtsSize_two)
 open OwnerEvm.Proxy (Runs advance push dup wordSize readWrite writtenAligned finish)
 
-def implementation : B256 := 0xE603A09E0942361cb69B6088e350c4346cAe7C25
+def implementation : B256 := 0xC6393a0DE4E17f77093C0C8f45762589235a6F64
 
 def runtime : ByteArray :=
   ⟨([0x36, 0x3d, 0x3d, 0x37, 0x3d, 0x3d, 0x3d, 0x36, 0x3d, 0x73] ++
@@ -19,7 +19,7 @@ def runtime : ByteArray :=
 
 /-- Pin the length so resolution cannot follow a delegation designator.
 The deployment check additionally pins the compiled bytes by hash. -/
-def implementationSize : Nat := 14407
+def implementationSize : Nat := 14772
 
 abbrev Body := { code : ByteArray // code.size = implementationSize }
 
@@ -173,7 +173,7 @@ def childAt (body : Body) (s : Sevm) (b : Devm) (g amount : Nat) :=
 /-- The suspended proxy after warming the code address and paying for DELEGATECALL. -/
 def parent (s : Sevm) (b : Devm) (g : Nat) := parentAt s b g (stipend b g)
 
-/-- Child entry, with all calldata and the selected 14,407-byte implementation. -/
+/-- Child entry, with all calldata and the pinned implementation. -/
 def child (body : Body) (s : Sevm) (b : Devm) (g : Nat) := childAt body s b g (stipend b g)
 
 theorem child_context (body : Body) (s : Sevm) (b : Devm) (g : Nat) :

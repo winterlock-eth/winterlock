@@ -42,22 +42,22 @@ private theorem slotZero (k i : Nat) (a : i < 6) :
 
 theorem writeProfile (fork : CoveredFork s.benvStat.fork) (space : Space M n)
     (run : SFunc.Run prog s (St b (Nat.toB256 slot :: Nat.toB256 36 :: tag :: S) M G)
-      t_3002_c88 (.returned d)) :
+      t_316f_c89 (.returned d)) :
     d.stack = S ∧ Space d.memory n ∧ sto d s.currentTarget = wrProfile s slot (sto b s.currentTarget) ∧
       cdw s 36 < 2^160 ∧ cdw s 100 < 2^160 ∧ cdw s 196 ≤ 1 := by
   have hS := fork.shanghaiOnwards
   have p := run.cut
   ow at p
   onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 132) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 133) (by decide) rfl p
   obtain ⟨_,rfl,adapter⟩ := arg160 a (cdw_lt ..)
   ow at p
   onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 132) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 133) (by decide) rfl p
   obtain ⟨_,rfl,dep⟩ := arg160 a (cdw_lt ..)
   ow at p
   onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 119) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 121) (by decide) rfl p
   obtain ⟨_,rfl,bit⟩ := boolArg a (cdw_lt ..)
   ow at p
   obtain ⟨_,last⟩ := ric_ret p

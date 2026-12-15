@@ -18,7 +18,7 @@ def wrEnable (id : Nat) (s : Sevm) (w : Nat → Nat) (j : Nat) : Nat :=
 theorem enableWrite (fork : CoveredFork s.benvStat.fork) (sur : cdw s 292 < 2^128)
     (space : Space M 40000)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 id :: (args s ++ tag :: S)) M G)
-      t_05db_c2 (.done (.returned d))) :
+      t_0605_c3 (.done (.returned d))) :
     sto d s.currentTarget = wrEnable id s (sto b s.currentTarget) ∧
       Manager s d (Nat.toB256 (cdw s 292)) ∧ d.logs = b.logs ++ [configuredLog s id] := by
   have hS := fork.shanghaiOnwards
@@ -29,7 +29,7 @@ theorem enableWrite (fork : CoveredFork s.benvStat.fork) (sur : cdw s 292 < 2^12
   ow at p
   onorm at p
   simp only [scratch,List.set] at p
-  obtain ⟨_,u,a,p⟩ := call (k := 88) (by decide) rfl p
+  obtain ⟨_,u,a,p⟩ := call (k := 89) (by decide) rfl p
   obtain ⟨st,⟨g,wf',fp',lo',hi'⟩,write,_⟩ := writeProfile (n := 10000) fork
     (run := a) ⟨f,by mem_disch,by mem_simp; exact fp,lo,by omega⟩
   rw [St.self st rfl] at p
@@ -45,7 +45,7 @@ theorem enableWrite (fork : CoveredFork s.benvStat.fork) (sur : cdw s 292 < 2^12
   rw [packLow (sto_lt ..) low (by decide) mask] at p
   obtain ⟨same,mgr,events⟩ := finish (id := id) fork sur (p := p)
     ⟨g,by mem_disch,by mem_simp; exact fp',lo',hi'⟩
-  have stable := silentCall (k := 88) (by decide) rfl a
+  have stable := silentCall (k := 89) (by decide) rfl a
   simp only [afterSstore_logs,afterSload_logs,stable] at events
   refine ⟨?_,mgr,events⟩
   funext j

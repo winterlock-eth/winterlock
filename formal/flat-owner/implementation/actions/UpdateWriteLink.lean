@@ -19,10 +19,10 @@ private theorem linkCall {u v : B256} (fork : CoveredFork s.benvStat.fork)
       G ≤ g+6000 →
       Reaches prog s (St b (Nat.toB256 (bindHash prior context authority extra) :: Nat.toB256 0 ::
         Nat.toB256 context :: Nat.toB256 hp :: Nat.toB256 extra :: Nat.toB256 authority ::
-        Nat.toB256 prior :: S) m g) t_2018_c143 P) :
+        Nat.toB256 prior :: S) m g) t_20f0_c143 P) :
     Reaches prog s (St b (u :: Nat.toB256 f :: Nat.toB256 prior :: v :: Nat.toB256 0 ::
       Nat.toB256 context :: Nat.toB256 hp :: Nat.toB256 extra :: Nat.toB256 authority ::
-      Nat.toB256 prior :: S) M G) (.callNext 153 t_2018_c143) P := by
+      Nat.toB256 prior :: S) M G) (.callNext 153 t_20f0_c143) P := by
   obtain ⟨m,g,cost,sz,rm,k,run⟩ := bind (G := G-8) (b := b) (tag := v)
     (S := Nat.toB256 0 :: Nat.toB256 context :: Nat.toB256 hp :: Nat.toB256 extra ::
         Nat.toB256 authority :: Nat.toB256 prior :: S)
@@ -40,9 +40,9 @@ theorem link {zero : B256} (fork : CoveredFork s.benvStat.fork)
       G ≤ g+8000 →
       Reaches prog s (St b (Nat.toB256 (bindHash prior context authority extra) :: Nat.toB256 0 ::
         Nat.toB256 context :: Nat.toB256 hp :: Nat.toB256 extra :: Nat.toB256 authority ::
-        Nat.toB256 prior :: S) m g) t_2018_c143 P) :
+        Nat.toB256 prior :: S) m g) t_20f0_c143 P) :
     Reaches prog s (St b (Nat.toB256 context :: zero :: Nat.toB256 hp :: Nat.toB256 extra ::
-      Nat.toB256 authority :: Nat.toB256 prior :: S) M G) (tailAt 19 t_1fdb_c143) P := by
+      Nat.toB256 authority :: Nat.toB256 prior :: S) M G) (tailAt 19 t_20b3_c143) P := by
   have push := fork.rules_push0
   have wf := room.wf
   have low := room.low

@@ -21,27 +21,27 @@ private theorem narrow {n bits : Nat} (bound : n < 2^bits) (hi : bits < 256) :
 
 theorem arg128 {off : Nat}
     (room : S.length ≤ 32) (lo : off < 2^256) (width : cdw s off < 2^128) :
-    SFunc.RunExact prog s (St b (Nat.toB256 off :: tag :: S) M (G+52)) t_286f_c114
+    SFunc.RunExact prog s (St b (Nat.toB256 off :: tag :: S) M (G+52)) t_29dc_c116
       (.returned (St b (Nat.toB256 (cdw s off) :: S) M G)) := by
   owalk 3
   rw [dataWord_eq,Nat.mod_eq_of_lt lo]
   owalk 2
   refine rx_and (narrow width (by decide)) (by wroom) ?_
   owalk 3
-  refine rx_branchTo_succ (g := t_0a2d_c8) (by simp [B256.eqCheck]; decide) rfl ?_
+  refine rx_branchTo_succ (g := t_0a57_c9) (by simp [B256.eqCheck]; decide) rfl ?_
   owalk 4
   exact rx_ret
 
 theorem arg64 {off : Nat}
     (room : S.length ≤ 32) (lo : off < 2^256) (width : cdw s off < 2^64) :
-    SFunc.RunExact prog s (St b (Nat.toB256 off :: tag :: S) M (G+52)) t_2c6e_c115
+    SFunc.RunExact prog s (St b (Nat.toB256 off :: tag :: S) M (G+52)) t_2ddb_c117
       (.returned (St b (Nat.toB256 (cdw s off) :: S) M G)) := by
   owalk 3
   rw [dataWord_eq,Nat.mod_eq_of_lt lo]
   owalk 2
   refine rx_and (narrow width (by decide)) (by wroom) ?_
   owalk 3
-  refine rx_branchTo_succ (g := t_0a2d_c8) (by simp [B256.eqCheck]; decide) rfl ?_
+  refine rx_branchTo_succ (g := t_0a57_c9) (by simp [B256.eqCheck]; decide) rfl ?_
   owalk 4
   exact rx_ret
 
@@ -49,7 +49,7 @@ theorem readSlice {pos : Nat} (fork : CoveredFork s.benvStat.fork)
     (room : S.length ≤ 32) (fits : pos+32+cdw s pos ≤ s.data.length)
     (hi : s.data.length < 2^64) :
     SFunc.RunExact prog s (St b (Nat.toB256 pos :: Nat.toB256 s.data.length :: tag :: S)
-      M (G+141)) t_28b1_c116
+      M (G+141)) t_2a1e_c118
       (.returned (St b (Nat.toB256 (cdw s pos) :: Nat.toB256 (pos+32) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 7
@@ -81,7 +81,7 @@ theorem decode (fork : CoveredFork s.benvStat.fork)
     (hi : s.data.length < 2^64) (actor : cdw s 4 < 2^128)
     (group : cdw s 36 < 2^64) (sur : cdw s 100 < 2^128) :
     ∃ g, G ≤ g+1000 ∧ SFunc.RunExact prog s
-      (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M G) t_2ed5_c56
+      (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M G) t_3042_c58
       (.returned (St b (Nat.toB256 (cdw s 100) :: proofLen s :: proofPtr s ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: S) M g)) := by
   let g := G-534

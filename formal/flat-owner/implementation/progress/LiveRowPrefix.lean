@@ -14,7 +14,7 @@ theorem row_prefix (fork : CoveredFork s.benvStat.fork)
     (rest : ∀ (m : Mem) g, G ≤ g+5000 → m.size = max M.size (f+320+pad) → Room m (f+320) n →
       Reaches prog s (St b (Nat.toB256 (mapSlot z 3) :: Nat.toB256 64 :: Nat.toB256 32 ::
         Nat.toB256 3 :: Nat.toB256 0 :: Nat.toB256 z :: tag :: S) m g) rowTail P) :
-    Reaches prog s (St b (Nat.toB256 z :: tag :: S) M G) t_0831_c74 P := by
+    Reaches prog s (St b (Nat.toB256 z :: tag :: S) M G) t_085b_c75 P := by
   obtain ⟨wf,fp,low,hi⟩ := room
   have push := fork.rules_push0
   fpay 40

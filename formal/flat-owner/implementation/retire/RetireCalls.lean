@@ -40,14 +40,14 @@ theorem keeps_step {s : Sevm} {b d : Devm} {n : Ninst}
   | _ => contradiction
 
 private def helpers : List Nat :=
-  [6, 7, 8, 17, 19, 20, 21, 22, 23, 38, 40, 41, 54, 70, 74, 89, 91, 95, 101, 103,
-    107, 123, 139, 150, 151, 116]
+  [7, 8, 9, 18, 20, 21, 22, 23, 24, 39, 41, 42, 56, 73, 75, 90, 92, 96, 102, 104,
+    108, 126, 139, 150, 151, 118]
 
 private theorem closed : helpers.all (fun k => match prog[k]? with
     | some g => reads g && g.refs.all (· ∈ helpers)
     | none => false) = true := by decide +kernel
 
-private def allCalls := 57 :: 117 :: 52 :: 56 :: 114 :: 115 :: helpers
+private def allCalls := 59 :: 119 :: 53 :: 58 :: 116 :: 117 :: helpers
 private theorem returns : NoHaltSet prog allCalls = true := by decide +kernel
 
 private def safe (f : SFunc) : Prop := reads f = true ∧ f.refs.all (· ∈ helpers) = true

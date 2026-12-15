@@ -1,10 +1,11 @@
 import OwnerEvm.Steps
+import Blanc.Lift.EnvironmentInv
 
 /-!
 # Walking the lifted program
 
 `ow at h` inverts the straight-line nodes of a cut run one after another: stack and arithmetic instructions,
-calldata, CHAINID, ADDRESS, memory writes and loads, SLOAD and SSTORE (the fork hypothesis is taken from the
+calldata, NUMBER, CHAINID, ADDRESS, memory writes and loads, SLOAD and SSTORE (the fork hypothesis is taken from the
 context), CALLDATACOPY, GAS and LOG. It stops at KECCAK256, STATICCALL, a branch or a leaf.
 
 `okec at h` takes one KECCAK256; `obr h with hc` takes a branch one of whose sides only reverts; `ocall h with …`
@@ -19,7 +20,7 @@ open Lean Elab Tactic Meta
 private def plainOps : List String :=
   ["add", "mul", "sub", "div", "mod", "exp", "lt", "gt", "eq", "iszero", "and", "or", "xor", "not", "byte", "shl",
     "shr", "address", "caller", "callvalue", "calldataload", "calldatasize", "returndatasize", "pop", "mload",
-    "mstore", "chainid", "calldatacopy"]
+    "mstore", "number", "chainid", "calldatacopy"]
 
 /-- How to invert a node: the lemma applied to the step, and how many values it binds before the state. -/
 private def invStep (n : Expr) : MetaM (Option (Term × Nat)) := do
