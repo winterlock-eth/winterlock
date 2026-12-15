@@ -457,11 +457,19 @@ async function vote(env: Env, k: Keys, chain: number, safe: Address, ctx: Uint8A
   )
 }
 
+export function requireReviewedAccount(reviewed: FlatAccount, actual: FlatAccount) {
+  if (reviewed.cosigner || actual.cosigner || actual.safe !== reviewed.safe ||
+      actual.owner !== reviewed.owner || actual.registration !== reviewed.registration)
+    throw new Error('The Safe or device registration changed. Open the wallet again.')
+}
+
 /** Sign a bytes32 EIP-1271 message, checked by the Safe's fallback handler. */
-export async function flatMessage(env: Env, local: Local, hash: Hex) {
+export async function flatMessage(env: Env, local: Local, hash: Hex, reviewed?: FlatAccount) {
   if (!/^0x[0-9a-f]{64}$/i.test(hash)) throw new Error('Expected a 32-byte message hash.')
   const k = await stored(env.db)
-  const { state: { owner, safe }, ctx } = await signingState(local, k)
+  const { state, ctx } = await signingState(local, k)
+  if (reviewed) requireReviewedAccount(reviewed, state)
+  const { owner, safe } = state
   const signature = contractSignature(owner, await vote(env, k, local.chain, safe, ctx, true, hexToBytes(hash)))
   const magic = await local.client.readContract({ address: safe, abi: MESSAGE_ABI, functionName: 'isValidSignature', args: [hash, signature] })
   if (magic !== '0x1626ba7e') throw new Error('The Safe rejected the message signature.')
