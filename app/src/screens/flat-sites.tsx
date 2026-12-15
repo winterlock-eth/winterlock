@@ -134,7 +134,14 @@ export function FlatSiteAsk({ ask, offline, wallet }: FlatSiteState & { wallet: 
   )
 }
 
-/** The listener and its requests in one place, for screens that show them where they are. */
+/** The listener, the connected site's bar and its requests in one place, for screens that show
+ * them where they are. */
 export function FlatSites({ wallet, settled }: { wallet: FlatAccount; settled?: () => void }) {
-  return <FlatSiteAsk {...useFlatSites(wallet, settled)} wallet={wallet} />
+  const sites = useFlatSites(wallet, settled)
+  return (
+    <>
+      <FlatSiteBar connection={sites.connection} />
+      <FlatSiteAsk {...sites} wallet={wallet} />
+    </>
+  )
 }

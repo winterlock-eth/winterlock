@@ -178,7 +178,7 @@ try {
     await panel.click('activity-action')
     await panel.until(el('activity-list') + ' !== null', 'activity')
     assert.deepEqual(await panel.eval(`[...document.querySelectorAll('[data-testid="activity-row"]')]
-      .map(r => r.dataset.kind + ' ' + r.querySelector('[data-testid="activity-amount"] [data-value]').dataset.value)`),
+      .map(r => r.dataset.kind + ' ' + r.querySelector('[data-testid="activity-amount"][data-value]').dataset.value)`),
     [`sent ${parseEther('0.1')}`, `received ${parseEther('1')}`])
     await panel.eval("location.hash = '#/'")
     await panel.until(el('token-row') + ' !== null', 'tokens')
