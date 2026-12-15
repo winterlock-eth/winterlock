@@ -1,13 +1,21 @@
-// A connection lasts for one top-level page and one open flat wallet. Only
-// account discovery and guarded Safe messages are offered on this local route.
+// A connection lasts for one top-level page and one open flat wallet. A connected page can read
+// the local chain (FLAT_READS), ask for guarded Safe messages and send one transaction at a time
+// (flat-site-tx.ts says what it hears). Every request is bound to the page's origin and tab, and
+// each message or transaction gets its own review and hold in the side panel.
 import { type Hex, getTypesForEIP712Domain, toHex } from 'viem'
 import { checkTypedAccounts, personalBytes, personalMessage, typedMessage } from './dapp-message'
 import { type DappListener, broadcast } from './dapp-port'
 import { CODE, RpcFail, USER_REJECTED, printable } from './dapp-rpc'
+import { checkedIntent } from './flat-intent'
 import {
-  type Env, type FlatAccount, type Local, FLAT_VAULT_LOCK, flatMessage, readFlat, requireReviewedAccount,
+  type Env, type FlatAccount, type Local, FLAT_VAULT_LOCK, flatMessage, flatPayment, readFlat, readPendingFlat,
+  requireNoPayment, requireReviewedAccount,
 } from './flat-owner'
-import { LIMIT_EXCEEDED, noteRejected, quietRefusal } from './quiet'
+import { withFlatRefund } from './flat-relay'
+import { type SiteCall, FLAT_READS, SITE_TX, flatRead, parseSiteTx, siteIntent } from './flat-site-tx'
+import { type CallReview, reviewCall, reviewTokenCall } from './flat-transfer'
+import { quietRefusal, noteRejected } from './quiet'
+import { type SafeTx, mostPaid } from './safe'
 import { assertUnlocked } from './sealed'
 
 type Message = {
@@ -17,21 +25,46 @@ type Message = {
   permit: boolean
 }
 
+/** A site's transaction as the member reviews it: the wallet's own review of its intent (the
+ * relayer's quote, the one-time key, the address book), the Safe transaction with the quoted
+ * refund, and the site's fields that the wallet ignored. */
+export interface SiteTx {
+  review: CallReview
+  tx: SafeTx
+  ignored: string[]
+}
+
+type Step = (label: string) => void
+
 export interface FlatAsk {
   id: number
   origin: string
   chain: number
   message?: Message
-  approve(): Promise<void>
+  /** a transaction: 'checking' until the wallet's checks are done */
+  tx?: SiteTx | 'checking'
+  /** why the wallet refused the site's last transaction; the site has heard it already */
+  refused?: string
+  approve(step?: Step): Promise<void>
   reject(): void
 }
 
 const rejected = () => new RpcFail(CODE.rejected, USER_REJECTED)
 const closed = () => new RpcFail(4900, 'The local wallet is no longer connected.')
+const busy = () => new RpcFail(SITE_TX.busy, 'A signed payment from this Safe is pending in the wallet. Resolve it there before sending another transaction.')
+const MESSAGES = new Set(['personal_sign', 'eth_signTypedData_v4'])
+const stepNone: Step = () => {}
+
+/** The wallet's own refusals (a plain Error, written for the member) reach the page with their
+ * words; an RPC, relayer or network failure as a generic refusal. */
+function refusal(e: unknown, code: number = SITE_TX.refused) {
+  if (e instanceof RpcFail) return e
+  return new RpcFail(code, e instanceof Error && e.constructor === Error ? e.message : 'The wallet could not check this transaction. See the wallet for details.')
+}
 
 /** Use the same decoder as the side panel. Never display a truncated
  * message, sign a bare hash, or accept a typed request for another network. */
-export function flatSiteMessage(wallet: FlatAccount, chain: number, method: string, params: unknown): Message {
+export function flatSiteMessage(wallet: Pick<FlatAccount, 'safe' | 'owner'>, chain: number, method: string, params: unknown): Message {
   if (method !== 'personal_sign' && method !== 'eth_signTypedData_v4')
     throw new RpcFail(CODE.unsupported, 'The local wallet supports only personal_sign and eth_signTypedData_v4.')
   if (!Array.isArray(params) || params.length !== 2)
@@ -60,12 +93,147 @@ export function flatSiteMessage(wallet: FlatAccount, chain: number, method: stri
   return { method, hash, body: raw.split('\n').map(line => printable(line, 8001)).join('\n'), permit: !!view.typed?.permit }
 }
 
-export function flatDapps(env: Env, local: Local, wallet: FlatAccount, show: (ask?: FlatAsk) => void): DappListener {
+/** The wallet's checks of a site's call before the member sees it, as for its own payments: the
+ * Safe and its key as reviewed, no pending payment, the intent's own rules, the live checks, the
+ * relayer's quote, and value plus fee within the balance. */
+async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: SiteCall): Promise<SiteTx> {
+  await requireNoPayment(env.db).catch(() => { throw busy() })
+  const current = await readFlat(env, local)
+  requireReviewedAccount(wallet, current)
+  const intent = siteIntent(local.chain, current.safe, call, current.nonce)
+  try {
+    checkedIntent(local.chain, current, intent)
+  } catch (e) {
+    throw refusal(e, SITE_TX.invalid)
+  }
+  if (intent.kind === 'call' && intent.value > current.balance)
+    throw new RpcFail(SITE_TX.refused, 'The Safe’s balance does not cover the value of this transaction.')
+  const review = intent.kind === 'erc20'
+    ? await reviewTokenCall(env.db, local, current, intent.token, intent.to, intent.amount)
+    : await reviewCall(env.db, local, current, { to: intent.to, value: intent.value, data: intent.data })
+  const tx = review.quote ? withFlatRefund(review.tx, review.quote) : review.tx
+  if (tx.value + mostPaid(tx) > current.balance)
+    throw new RpcFail(SITE_TX.refused, 'The Safe’s balance does not cover the value and the fee of this transaction.')
+  return { review, tx, ignored: call.ignored }
+}
+
+export function flatDapps(env: Env, local: Local, wallet: FlatAccount, show: (ask?: FlatAsk) => void, settled: () => void = () => {}): DappListener {
   if (![31337, 31338].includes(local.chain) || wallet.cosigner) throw new Error('Expected a local single-owner Safe.')
   const connections = new Map<number, string>()
   let next = 0
-  let pending: { tab: number; cancel(error: RpcFail): void } | undefined
+  // `finishes`: an approved transaction, which completes even if its page goes
+  let pending: { tab: number; started: boolean; finishes: boolean; cancel(error: RpcFail): void } | undefined
   let stopped = false
+
+  /** Reserve the one review slot for a page's request, or refuse it. */
+  function reserve(origin: string, tab: number, reject: (e: RpcFail) => void) {
+    const quiet = quietRefusal(origin, 0)
+    if (quiet) throw quiet
+    if (pending) throw new RpcFail(SITE_TX.waiting, 'Another request is waiting for review.')
+    const current = {
+      tab,
+      started: false,
+      finishes: false,
+      cancel(error: RpcFail) {
+        if (pending !== current) return
+        pending = undefined
+        show()
+        reject(error)
+      },
+    }
+    pending = current
+    return current
+  }
+
+  function transaction(origin: string, tab: number, params: unknown) {
+    const call = parseSiteTx(wallet.safe, local.chain, params)
+    return new Promise<Hex>((resolve, reject) => {
+      const current = reserve(origin, tab, reject)
+      const id = ++next
+      const base = { id, origin, chain: local.chain }
+      const reject_ = () => {
+        if (current.started || pending !== current) return
+        noteRejected(origin)
+        current.cancel(rejected())
+      }
+      show({ ...base, tx: 'checking', reject: reject_, async approve() {} })
+      reviewSiteTx(env, local, wallet, call).then(tx => {
+        if (pending !== current) return
+        show({
+          ...base, tx, reject: reject_,
+          async approve(step = stepNone) {
+            if (current.started || pending !== current || connections.get(tab) !== origin) return
+            current.started = current.finishes = true
+            try {
+              const receipt = await flatPayment(env, local, tx.review.intent, step, tx.review.quote, tx.review.tree, tx.review.wallet)
+              resolve(receipt.transactionHash)
+            } catch (e) {
+              reject(await signedRefusal(e, tx))
+              throw e
+            } finally {
+              if (pending === current) pending = undefined
+              show()
+              settled()
+            }
+          },
+        })
+      }, e => {
+        if (pending !== current) return
+        const error = refusal(e)
+        pending = undefined
+        show({ ...base, refused: error.message, reject: () => show(), async approve() {} })
+        reject(error)
+      })
+    })
+  }
+
+  /** What the page hears when approval fails: pending in the wallet once the wallet holds the
+   * signed transaction, else why it refused. */
+  async function signedRefusal(e: unknown, tx: SiteTx) {
+    const saved = await readPendingFlat(env, local).catch(() => undefined)
+    const ours = saved && saved.safe === tx.review.wallet.safe && saved.nonce === tx.tx.nonce &&
+      JSON.stringify(saved.intent, (_, v) => typeof v === 'bigint' ? String(v) : v) ===
+      JSON.stringify(tx.review.intent, (_, v) => typeof v === 'bigint' ? String(v) : v)
+    if (ours) return new RpcFail(SITE_TX.pending, 'The wallet signed this transaction, and its outcome is pending. Check it in the wallet before sending it again.')
+    return refusal(e)
+  }
+
+  function ask(origin: string, tab: number, message: Message | undefined) {
+    return new Promise((resolve, reject) => {
+      const current = reserve(origin, tab, reject)
+      show({
+        id: ++next, origin, chain: local.chain, message,
+        reject() {
+          if (current.started || pending !== current) return
+          noteRejected(origin)
+          current.cancel(rejected())
+        },
+        async approve() {
+          if (current.started || pending !== current) return
+          current.started = true
+          try {
+            const result = await navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
+              if (pending !== current) throw closed()
+              if (message) return flatMessage(env, local, message.hash, wallet)
+              requireReviewedAccount(wallet, await readFlat(env, local))
+              return [wallet.safe]
+            })
+            if (pending !== current) return
+            assertUnlocked(env.db)
+            if (!message) connections.set(tab, origin)
+            pending = undefined
+            show()
+            resolve(result)
+            if (!message) broadcast()
+          } catch (e) {
+            if (pending === current && connections.delete(tab)) broadcast()
+            current.cancel(closed())
+            throw e
+          }
+        },
+      })
+    })
+  }
 
   return {
     async answer(origin, tab, method, params) {
@@ -76,68 +244,29 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, show: (as
       const connected = connections.get(tab) === origin
       if (method === 'eth_accounts' || (method === 'eth_requestAccounts' && connected))
         return connected ? [wallet.safe] : []
+      if (method === 'wallet_sendCalls')
+        throw new RpcFail(CODE.unsupported, 'The local wallet does not send batches. Send one transaction at a time.')
+      if (method !== 'eth_requestAccounts' && method !== 'eth_sendTransaction' && !MESSAGES.has(method) && !FLAT_READS.has(method))
+        throw new RpcFail(CODE.unsupported, `${printable(method, 60)} is not supported by the local wallet.`)
       if (!connected && method !== 'eth_requestAccounts') throw new RpcFail(4100, 'Connect this page first.')
-      const quiet = quietRefusal(origin, 0)
-      if (quiet) throw quiet
-      if (pending) throw new RpcFail(LIMIT_EXCEEDED, 'Another request is waiting for review.')
-      const message = connected ? flatSiteMessage(wallet, local.chain, method, params) : undefined
-      return new Promise((resolve, reject) => {
-        let started = false
-        const current = {
-          tab,
-          cancel(error: RpcFail) {
-            if (pending !== current) return
-            pending = undefined
-            show()
-            reject(error)
-          },
-        }
-        pending = current
-        show({
-          id: ++next, origin, chain: local.chain, message,
-          reject() {
-            if (started || pending !== current) return
-            noteRejected(origin)
-            current.cancel(rejected())
-          },
-          async approve() {
-            if (started || pending !== current) return
-            started = true
-            try {
-              const result = await navigator.locks.request(FLAT_VAULT_LOCK, { mode: 'exclusive' }, async () => {
-                if (pending !== current) throw closed()
-                if (message) return flatMessage(env, local, message.hash, wallet)
-                requireReviewedAccount(wallet, await readFlat(env, local))
-                return [wallet.safe]
-              })
-              if (pending !== current) return
-              assertUnlocked(env.db)
-              if (!message) connections.set(tab, origin)
-              pending = undefined
-              show()
-              resolve(result)
-              if (!message) broadcast()
-            } catch (e) {
-              if (pending === current && connections.delete(tab)) broadcast()
-              current.cancel(closed())
-              throw e
-            }
-          },
-        })
-      })
+      if (method === 'eth_requestAccounts') return ask(origin, tab, undefined)
+      if (method === 'eth_sendTransaction') return transaction(origin, tab, params)
+      if (FLAT_READS.has(method)) return flatRead(local.client.transport.url!, method, params)
+      return ask(origin, tab, flatSiteMessage(wallet, local.chain, method, params))
     },
     error(e) {
       // The page may hear parameter errors, never details of a stored key or RPC failure.
-      return e instanceof RpcFail ? { code: e.code, message: e.message } : { code: 4900, message: closed().message }
+      return e instanceof RpcFail ? { code: e.code, message: e.message, ...e.data !== undefined ? { data: e.data } : {} } : { code: 4900, message: closed().message }
     },
     dropTab(tab) {
       connections.delete(tab)
-      if (pending?.tab === tab) pending.cancel(closed())
+      // A transaction the member approved finishes, and the panel shows its outcome.
+      if (pending?.tab === tab && !pending.finishes) pending.cancel(closed())
     },
     close() {
       stopped = true
       connections.clear()
-      pending?.cancel(closed())
+      if (!pending?.finishes) pending?.cancel(closed())
     },
   }
 }
