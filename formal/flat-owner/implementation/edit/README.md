@@ -1,4 +1,4 @@
-# What a successful edit permits and stores
+# What a successful edit permits, stores and emits
 
 The [entry theorems](EditProof.lean) start at PC 0 of the pinned implementation, with a fresh frame, a covered fork, the compiled edit selector and a successful execution. Lean derives all internal allocator bounds from that frame. The proof derives the old row contents from storage and verifies that the key copy survives until the writer reads it.
 
@@ -80,7 +80,7 @@ An unchanged sibling lookup does not preserve a pending edit signature for that 
 
 [Copy](EditCopy.lean) checks the width of the narrow fields and copies six words. [Transfer](EditTransfer.lean) tracks the pointer across the [grant](EditFact.lean), [group update](EditAdvance.lean), [domain](EditRelay.lean) and [registration](EditRegister.lean). Each stage proves that its scratch space and allocations preserve the earlier key. [Locate](EditLocate.lean) checks the two words hashed for the mapping slot, using the target and mapping base 3.
 
-[Key](EditKey.lean) composes two full-word writes with four [packed writes](EditFields.lean). One [mask lemma](EditPack.lean) handles all four insertions, including a previous word with arbitrary high bits. [Metadata](EditMetadata.lean) derives the stamp and both tags and proves that their writes miss the three credential words even under modular slot arithmetic. The [event helpers](EditEvents.lean) and final manager path preserve storage. The proof follows the log instructions without deriving the complete emitted event contents.
+[Key](EditKey.lean) composes two full-word writes with four [packed writes](EditFields.lean). One [mask lemma](EditPack.lean) handles all four insertions, including a previous word with arbitrary high bits. [Metadata](EditMetadata.lean) derives the stamp and both tags and proves that their writes miss the three credential words even under modular slot arithmetic. The [event helpers](EditEvents.lean) and final manager path preserve storage. [The log proofs](#registration-logs) recover the topics and data of every event emitted by a successful edit.
 
 ## Allocation bounds
 
@@ -128,16 +128,22 @@ The [context](EditBridge.lean) makes these premises explicit.
 
 ## Registration logs
 
-[registrationLogs](EditRegister.lean) starts at the shared runtime registration helper, with the domain, target, issuer’s prior stamp, authority and acceptance facts on the stack, the updated group head and key in memory, and the specified layout and width conditions. For a returning execution Lean derives the context and nonzero registration stamp. [installLogged](EditLocate.lean) proves that the stored stamp and the stamp in both log topics agree.
+[`edit_install_trace`](EditProof.lean) starts at PC zero. A successful `edit` with a nonzero proposed profile preserves the incoming logs and appends exactly two events at the current execution address, in the order below. This covers installation and replacement regardless of the previous target contents. The context uses the plan word read after the group update. No slot separation or hash uniqueness is needed for this result.
 
-[eventLogs](EditEvents.lean) derives exactly two logs appended in order, emitted at the current execution address. The following table omits the first topic, which is the compiled event signature hash in each case.
+The first topic of each event is its compiled signature hash.
 
 | Event | Indexed topics after the signature | Data |
 | --- | --- | --- |
 | `Installed` | New stamp, prior stamp | Context, authority, acceptance, in three 32-byte words used in the stamp calculation |
 | `Written` | Target row, new stamp | The same six ABI words as [the group update](EditUpdate.lean), totaling 192 bytes |
 
-The theorem concerns this helper during installation or replacement, including the writer used by reset. The surrounding installation path from PC zero remains open.
+With local slot separation, [`edit_install_logs`](EditProof.lean) identifies that plan with the entry plan and the new stamp in both events with the nonzero stamp read back from the final live row. The prior stamp and authority always come from the issuer at entry. For self-rotation, `edit_rotation_logs` identifies them with the previous target’s stamp and the grant fact for its old profile.
+
+[`edit_install_facts`](EditProof.lean) proves that authority is nonzero and explains the third data word in `Installed`. Reusable enrollment has a nonzero possession fact for the proposed profile and a positive verifier response. One-time enrollment has a zero acceptance word and an empty possession slice. Self-rotation can only take the reusable path.
+
+[`edit_install_model_logs`](EditStamp.lean) uses local slot separation, the prior storage relation and the history digest codec to express both events in model terms. [`install_key_bytes`](EditWire.lean) identifies the six words with the model’s replacement key without any blank-key hash assumption. [`edit_replay_logs`](EditOpening.lean) relates these same logs to the link returned by `External.emitted`. Given the issuer row, agreement with replay at the issuer’s old name, and the plan and group digest at the new name, replay before and after the link supplies the prior and new stamp topics.
+
+[The relay](EditRelay.lean) connects the group update to [`registrationLogs`](EditRegister.lean). [The writer](EditLocate.lean) derives the stored stamp and [the event helpers](EditEvents.lean) recover both logs. Reset shares the writer and requires a separate event proof at entry.
 
 ## Deletion logs
 
@@ -145,8 +151,8 @@ The theorem concerns this helper during installation or replacement, including t
 
 [The clearing proof](EditClear.lean) recovers the 192 bytes from the same six calldata words used by the digest encoder. That exact result requires no hash assumption. The guard checks only the hash of the blank tuple. [`edit_delete_blank_logs`](EditWire.lean) uses `BlankUnique` to identify the payload with the model’s 192 zero bytes.
 
-[The helper check](EditLogFrame.lean) uses Blanc’s `LogSilentSet` for the lookup, permission, digest, verifier, group update and survivor calls, including the verifier’s static descendants. Proxy forwarding, transaction settlement, constructor events and other event paths remain separate. Connecting committed receipts to a complete journal also requires ordering and availability assumptions.
+[The helper check](EditLogFrame.lean) uses Blanc’s `LogSilentSet` for the lookup, permission, digest, verifier, enrollment, fact, group update and survivor calls, including the verifier’s static descendants. Proxy forwarding, transaction settlement, constructor events and other event paths remain separate. Connecting committed receipts to a complete journal also requires ordering and availability assumptions.
 
 ## Remaining proof obligations
 
-Establish the initial representation and replay relation at creation. Preserve them across configuration, retirement and reset. Carry the registration log result through the full execution and cover the other event paths. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.
+Establish the initial representation and replay relation at creation. Preserve them across configuration, retirement and reset. Cover the event paths outside the implementation’s public edit call. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.

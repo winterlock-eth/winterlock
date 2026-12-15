@@ -79,16 +79,17 @@ theorem registrationLogs {domain hp extra authority prior ptr target digest epoc
     let ctx := contextHash domain target digest epoch count
     let stamp := bindHash prior ctx authority extra
     stamp ≠ 0 ∧ WrittenFields s b d (mapSlot target 3) fields stamp epoch ∧
+      Space d.memory managerSpace ∧
       d.logs = b.logs ++ [installedLog s (Nat.toB256 stamp) (Nat.toB256 prior) (Nat.toB256 ctx)
         (Nat.toB256 authority) (Nat.toB256 extra),
         writtenLog s (Nat.toB256 target) (Nat.toB256 stamp) (toU8 (fieldBytes fields))] := by
   obtain ⟨nz,c,m,g,y,same,logs,space,keep,run⟩ := register room size outside head he hc p
   have epochAt : mword m (hp+32) = Nat.toB256 epoch :=
     (keep _ (by omega) (by omega)).trans head.epochWord
-  obtain ⟨stored,_,events⟩ := installLogged fork space lo (by omega) size
+  obtain ⟨stored,left,events⟩ := installLogged fork space lo (by omega) size
     (key.transport keep lo hi) fits bounds (Hk_lt _) lower (by omega) epochAt he run
   rw [logs] at events
-  refine ⟨nz,⟨stored.key,stored.stamp,?_,stored.epoch,?_⟩,events⟩
+  refine ⟨nz,⟨stored.key,stored.stamp,?_,stored.epoch,?_⟩,left,events⟩
   · rw [stored.era,sto_of_stor (congrFun same)]
   · intro i ne
     rw [stored.other i ne,sto_of_stor (congrFun same)]

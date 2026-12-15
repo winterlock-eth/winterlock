@@ -55,7 +55,7 @@ theorem transfer {y b1 c e f : B256} {i ptr : Nat} {initial : Devm} (fork : Cove
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (acceptance s) :: y :: Nat.toB256 i ::
         Nat.toB256 (cdw s 324) :: b1 :: c :: e :: f :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0f76_c15 (.done (.returned d))) :
-    Applied s initial d ∧ Manager s d (Nat.toB256 (cdw s 324)) := by
+    Applied s initial d ∧ Manager s d (Nat.toB256 (cdw s 324)) ∧ Logged s initial d b.logs := by
   ow at p
   onorm at p
   obtain ⟨_,_,a1,p⟩ := call (k := 96) (by decide) rfl p
@@ -70,6 +70,7 @@ theorem transfer {y b1 c e f : B256} {i ptr : Nat} {initial : Devm} (fork : Cove
   onorm at p
   simp only [id] at p
   obtain ⟨_,d1,fact,p⟩ := call (k := 99) (by decide) rfl p
+  have factLogs := silentCall (k := 99) (by decide) rfl fact
   have same1 := unchanged (k := 99) fork (by decide) rfl fact
   have grantRun := grant (f := ptr+192) (n := 1344+managerSpace) (run := fact)
   obtain ⟨free',keep,st,auth⟩ := grantRun ⟨by mem_disch,fp,lo,hi⟩
@@ -87,16 +88,14 @@ theorem transfer {y b1 c e f : B256} {i ptr : Nat} {initial : Devm} (fork : Cove
   walk 2 at p
   have kept : Keeps m d1.memory (ptr+192) := keep
   have moved := fields.transport kept room.low le_rfl
-  obtain ⟨u,_,_,_,_,adv,space,k,epoch,nz,writer⟩ :=
-    relay fork free' bound room.low (by omega) moved size a2
-  have highPtr := room.low
-  have dest := moved.transport k room.low (by omega)
-  obtain ⟨written,left⟩ := install fork space room.low (by omega) bound dest size
-    (Hk_lt _) (by omega) (by omega) epoch (Nat.mod_lt _ (by decide)) writer
+  obtain ⟨u,adv,nz,written,left,events⟩ :=
+    relayLogged fork free' bound room.low (by omega) moved size a2
   have eq : sto d1 s.currentTarget = sto initial s.currentTarget :=
     funext (sto_of_stor (congrFun (same1.trans init)) s.currentTarget)
-  rw [eq] at adv nz written
-  obtain ⟨same,_,manager⟩ := finishManager fork hsur left p
-  exact ⟨⟨auth,extra,u,adv,nz,written.transport same⟩,manager⟩
+  rw [eq] at adv nz written events
+  obtain ⟨same,finalLogs,manager⟩ := finishManager fork hsur left p
+  refine ⟨⟨auth,extra,u,adv,nz,written.transport same⟩,manager,⟨u,adv,nz,written.transport same,?_⟩⟩
+  rw [finalLogs,events,factLogs]
+  rfl
 
 end Blanc.Lift.FlatSafeOwner.Edit

@@ -23,7 +23,7 @@ theorem reach (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128)
     Manager s d (Nat.toB256 (cdw s 324)) ∧
     (keyWord s 68 0 = 0 → Removed s initial d ∧ d.logs = b.logs ++ [deletedLog s]) ∧
     (keyWord s 68 0 ≠ 0 → ∃ checked, checked.getStor = initial.getStor ∧ ValidEnrollment s checked 68 ∧
-      Possession s initial ∧ Applied s initial d) := by
+      Possession s initial ∧ Applied s initial d ∧ Logged s initial d b.logs) := by
   obtain ⟨_,base,_,i,f,same,rowLogs,⟨wf,fp,lo,hi⟩,issuer,key,p⟩ := rows (n := grantSpace) fork hs ht space run
   have le := issuer.high
   ow at p
@@ -72,9 +72,11 @@ theorem reach (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128)
   ow at p
   onorm at p
   obtain ⟨_,_,val,p⟩ := call (k := 122) (by decide) rfl p
+  have validationLogs := silentCall (k := 122) (by decide) rfl val
   obtain ⟨valid,⟨ready,keep⟩,stor,stack⟩ := enrollment_valid_frame left fork val
   rw [St.self stack rfl] at p
-  obtain ⟨pos,post,manager⟩ := finishEdit fork hs ht hsur (stor.trans eq) ready (oldKey.move keep (by omega)) p
-  exact ⟨manager,fun z => (nz z).elim,fun _ => ⟨checked,eq,valid,pos,post⟩⟩
+  obtain ⟨pos,post,manager,logs⟩ := finishEdit fork hs ht hsur (stor.trans eq) ready (oldKey.move keep (by omega)) p
+  rw [validationLogs,answerLogs,digestLogs,rowLogs] at logs
+  exact ⟨manager,fun z => (nz z).elim,fun _ => ⟨checked,eq,valid,pos,post,logs⟩⟩
 
 end Blanc.Lift.FlatSafeOwner.Edit
