@@ -8,10 +8,11 @@ on:
       - 'device/**'
       - 'hardware/board-signer/**/Cargo.toml'
       - 'Cargo.*'
-      - 'app/e2e/*companion*'
+      - 'app/scripts/flat-local.mjs'
+      - 'contracts/flat-owner.json'
+      - 'formal/flat-owner/d6.mjs'
       - '.github/workflows/android-signer.yml'
       - '.github/actions/e2e-setup/**'
-      - '.github/scripts/build-relayer.sh'
   push:
     branches: [main]
     paths:
@@ -21,10 +22,11 @@ on:
       - 'device/**'
       - 'hardware/board-signer/**/Cargo.toml'
       - 'Cargo.*'
-      - 'app/e2e/*companion*'
+      - 'app/scripts/flat-local.mjs'
+      - 'contracts/flat-owner.json'
+      - 'formal/flat-owner/d6.mjs'
       - '.github/workflows/android-signer.yml'
       - '.github/actions/e2e-setup/**'
-      - '.github/scripts/build-relayer.sh'
   # Select a branch or tag when dispatching. All jobs use that same event SHA.
   workflow_dispatch:
 
@@ -113,8 +115,6 @@ jobs:
           done
 
   payments:
-    # Private relayer access is restricted to the trusted main workflow.
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -122,11 +122,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/e2e-setup
-      - name: Build the relayer for local execution
-        env:
-          RELAYER_REPO_KEY: ${{ secrets.RELAYER_REPO_KEY }}
-        run: .github/scripts/build-relayer.sh
-      - name: Pair, reload and send on local Sepolia with the Rust phone stand-in
+      - name: Prepare the local Safe release and candidate bytecode
+        run: |
+          test -f contracts/lib/safe-smart-account-v1.4.1/build/forge-out/SafeL2.sol/SafeL2.json || contracts/setup.sh
+          test -f contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json || (cd contracts && forge build --skip script)
+      - name: Restart the offline Rust signer and execute a payment and a cancellation on Anvil
         run: android/ci/payments.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -136,19 +136,5 @@ jobs:
           path: ${{ runner.temp }}/payment-summary.json
           retention-days: 14
 
-  candidate:
-    needs: [compare, tests, payments]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && success()
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: unsigned-first
-          path: candidate
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: signer-candidate-${{ github.sha }}
-          path: candidate/
-          if-no-files-found: error
-          retention-days: 14
+  # No signer-candidate promotion while the FlatOwner signing path is host-only.
+  # Build diagnostics and independent comparisons remain available above.

@@ -29,7 +29,7 @@ function log(path) {
   }
 }
 
-async function check({ client, account, manifest, deployer, factory, singleton, fallbackHandler }, dir) {
+async function check({ client, account, manifest, deployer, factory, singleton, fallbackHandler }, dir, offline) {
   const chain = BigInt(await client.getChainId())
   const payer = { account, chain: null }
   async function mine(pending) {
@@ -96,21 +96,27 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
   const start = await safeRead('nonce')
   const salt = randomBytes(32)
   const height = 2
-  const tree = core.TreeBuilder.flat(deviceSeed, issuerCtx, numberToBytes(target, { size: 16 }), safeBytes, start, salt, height, path)
-  tree.step(tree.total())
-  const cache = tree.finish()
-  const treeKey = [d6.id, toHex(core.flat_tree_material(cache)), safe, start, height, 8]
+  let cache, material
+  if (offline) {
+    material = offline.create(dir)
+  } else {
+    const tree = core.TreeBuilder.flat(deviceSeed, issuerCtx, numberToBytes(target, { size: 16 }), safeBytes, start, salt, height, path)
+    tree.step(tree.total())
+    cache = tree.finish()
+    material = toHex(core.flat_tree_material(cache))
+  }
+  const treeKey = [d6.id, material, safe, start, height, 8]
   const issue = await sign(device, deviceLog, issuerCtx, 1, await edit(target, treeKey),
     read('editDigest', issuer, target, treeKey, false))
   await write('edit', issuer, target, treeKey, issue, '0x', 0n)
   const live = await context(target)
   const recipient = '0x0000000000000000000000000000000000000777'
   const uses = log(join(dir, 'leaves'))
-  function payment(value, nonce = start) {
-    const args = [recipient, value, '0x', 0, 0n, 0n, 0n, zeroAddress, zeroAddress]
+  function payment(value, nonce = start, to = recipient) {
+    const args = [to, value, '0x', 0, 0n, 0n, 0n, zeroAddress, zeroAddress]
     const tx = hexToBytes(encodePacked(
       ['address', 'uint256', 'uint8', 'uint256', 'uint256', 'uint256', 'address', 'address', 'uint256', 'bytes'],
-      [recipient, value, 0, 0n, 0n, 0n, zeroAddress, zeroAddress, nonce, '0x']))
+      [to, value, 0, 0n, 0n, 0n, zeroAddress, zeroAddress, nonce, '0x']))
     const use = () => core.flat_tree_use(live, safeBytes, start, cache, tx, uses.read())
     const sign = () => core.flat_sign_tree(deviceSeed, issuerCtx, live, safeBytes, start, salt, cache, tx, uses.read(), path)
     const execution = envelope => {
@@ -128,9 +134,17 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
       uses.record(pending.slice(1))
       assert.equal(use()[0], 1)
     }
-    return { use, sign, execution, reserve }
+    return { use, sign, execution, reserve, tx }
   }
 
+  if (offline) {
+    manager.free()
+    device.free()
+    assert.equal(start, 0n)
+    assert.equal(chain, 31337n)
+    assert.equal((await read('rowAt', target)).key.material, material)
+    return offline.exercise({ dir, live: toHex(live), safe, recipient, payment, client, safeRead, mine })
+  }
   const first = payment(1n)
   const replacement = payment(2n)
   assert.throws(first.sign, /record this typed approval/)
@@ -174,12 +188,18 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
   console.log('FlatMember D6 passed on Safe 1.4.1. Missing reservations and a third payment were refused. Only the replacement executed. Group retirement blocked the next payment.')
 }
 
-const dir = mkdtempSync(join(tmpdir(), 'winterlock-d6-'))
-let local
-try {
-  local = await startFlatLocal()
-  await check(local, dir)
-} finally {
-  local?.proc.kill()
-  rmSync(dir, { recursive: true, force: true })
+// The default exercise signs in WASM. A host test can instead supply an
+// independent public tree commitment and receive the live enrollment.
+export async function rehearseD6(offline) {
+  const dir = mkdtempSync(join(tmpdir(), 'winterlock-d6-'))
+  let local
+  try {
+    local = await startFlatLocal()
+    return await check(local, dir, offline)
+  } finally {
+    local?.proc.kill()
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
+
+if (import.meta.main) await rehearseD6()

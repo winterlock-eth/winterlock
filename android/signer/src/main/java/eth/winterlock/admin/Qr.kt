@@ -141,10 +141,10 @@ internal class LumaReader {
     private val hints = mapOf(DecodeHintType.TRY_HARDER to true)
 
     fun read(luma: ByteArray, rowStride: Int, width: Int, height: Int): QrCode? {
-        if (rowStride < width || luma.size < rowStride * (height - 1) + width) return null
+        if (width <= 0 || height <= 0 || rowStride < width || luma.size < rowStride.toLong() * (height - 1) + width) return null
         val bitmap = BinaryBitmap(HybridBinarizer(PlanarYUVLuminanceSource(luma, rowStride, height, 0, 0, width, height, false)))
         // The plain reader takes the first three finder patterns it likes, and some codes' data
-        // looks like one: two of 27 answer parts in the tests. The multi reader tries other
+        // looks like one. The multi reader tries other
         // triples, so it reads those too.
         val result = try {
             reader.decode(bitmap, hints)

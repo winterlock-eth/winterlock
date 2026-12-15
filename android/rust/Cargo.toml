@@ -3,7 +3,7 @@ name         = "winterlock-admin"
 version      = "0.1.0"
 edition      = "2024"
 rust-version = "1.88"
-description  = "The offline admin device's Rust side: the core's admin messages, 12-word phrases and multi-part QR codes (Blockchain Commons UR), for the Android app through UniFFI."
+description  = "Android offline input and QR helpers with host-only review tests."
 license      = "MIT"
 publish      = false
 
@@ -25,5 +25,6 @@ bindgen = ["uniffi/cli"]
 winterlock-core = { path = "../../core", features = ["std"] }
 uniffi          = "0.33.0"
 ur              = "0.5.2"
-serde           = { version = "1", features = ["derive"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
 serde_json      = "1"
