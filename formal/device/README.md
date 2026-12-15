@@ -1,8 +1,8 @@
 # A signing device's rules, from the Rust code, in Lean
 
-The board is AdminOwner's admin device: it signs the owner's admin operations, one number at a time, and must never
-sign two operations under one number (formal/owner/README.md takes that as given: "The admin key signs at most one
-operation per number"). Its rules are a state machine with no I/O, in Rust (`device/src/admin.rs`, the crate
+The board's numbered signing protocol must never sign two different operations under one number.
+These proofs cover the device state machine. They make no claim about the contract that receives a signature.
+The rules are a state machine with no I/O, in Rust (`device/src/admin.rs`, the crate
 `winterlock-device`): `decide` says what to do with a request (refuse, write a record first, sign, nothing to do), and
 `read` takes a record into the state, or refuses it as damage. The records are the board's one append-only log: the
 operations it signed, an adoption, new words, a move to them, its abandon, and the switch to the new key. The board's
@@ -46,12 +46,7 @@ and the new key's half, each on its own, in any order, any number of times.
 - `writes_end`: for one request, `decide` names at most two records before it says something else (an adoption, then
   the operation's number).
 
-`safe` is about digests and the number a request states. It gives formal/owner's assumption (at most one operation per
-number) for each admin key the device holds, as far as this device's signatures go, with three things from outside
-this proof: the board computes each digest itself from the request's owner, number and operation (`device_ask` in
-`core/src/admin.rs`; tested, not proved); that digest is the one the contract checks (the test vectors); and
-keccak256 gives two operations two digests. formal/keylog's `board_admin` states the same of its model of the board;
-no proof links the two models.
+`safe` concerns the digest and number supplied to one device. The device has to recompute the digest from the displayed request. The proof assumes continuous storage and cannot exclude a second copy of the same key.
 
 `test/axioms.lean`: each of these depends on Lean's standard axioms only.
 
@@ -95,7 +90,7 @@ no proof links the two models.
 A board that holds both an owner's admin key and a device key in one of its slots (a treasury's cold signer) needs a
 device key's rules beside the admin key's. They are two more machines in the crate, apart from `admin.rs`:
 - `device/src/onetime.rs`, one tree of one-time keys. A tree covers `nonces` nonces from `start`, two keys a nonce
-  (AdminOwner's index: `(nonce - start) · 2` and the one after it). `decide`: a nonce outside the tree is refused; a
+  (indices `(nonce - start) · 2` and the one after it). `decide`: a nonce outside the tree is refused; a
   key of the nonce that signed this digest signs it again; otherwise the first key of the nonce that signed nothing
   records the digest first; when both signed other digests, it is refused. `read`: a key outside the tree, or one
   recorded twice, is damage.
@@ -106,7 +101,7 @@ device key's rules beside the admin key's. They are two more machines in the cra
 Proved (`Device/CodeTx.lean`, `Device/OneTime.lean`, `Device/Stateless.lean`, `Device/KeylogRule.lean`):
 - `OneTime.decide_spec`, `OneTime.read_spec`, `OneTime.new_spec`, and `Stateless.decide_spec`, `Stateless.read_spec`,
   `Stateless.new_spec`: the Rust functions return, without a panic, what the specifications give.
-  `OneTime.decide_spec` assumes a tree of at most 2^39 nonces (40 levels, AdminOwner's limit), which `Tree::new`
+  `OneTime.decide_spec` assumes a tree of at most 2^39 nonces (40 levels), which `Tree::new`
   gives and `read` keeps; `OneTime.read_spec`, a list shorter than `usize::MAX`.
 - `OneTime.safe`: from a tree just made, in every run of a model of the same kind as `Run.lean`'s (writes that complete
   and are read in, writes that fail and leave any records behind, restarts that read everything again and stop the
@@ -131,8 +126,8 @@ Not proved:
   stateful key seed: the place is its `context`, the salt its `instance`, the height in its key type), and the caller
   files each record under its tree.
 - **The digest and the nonce.** That the digest is the hash of the transaction or message the device shows, and that
-  the nonce the request states is that transaction's, is the caller's. A wrong nonce spends a key of that nonce on a
-  signature no chain takes (AdminOwner picks the key from the transaction's own nonce), and still one digest a key.
+  the nonce the request states is that transaction's, is the caller's. A wrong nonce can spend a key for another nonce.
+  Verifier enforcement of nonce binding is a separate obligation.
 - **A repeat.** The digest recorded last is signed again without a count. That this uses nothing of the key rests on
   the signer: the same digest gives the same signature (the randomizer comes from the seed and the digest;
   `core/src/leansphincs_f.rs`).
@@ -151,95 +146,18 @@ Not proved:
   (formal/keylog), and formal/keylog's rule for picking a key is this machine's (`KeylogRule`, above); that the
   extension's code makes `app_safe`'s steps, and writes the record the machine names, is by reading and tests. No board firmware runs these two machines yet.
 
-## One-time keys and the owner's model
+## What a signing log can establish
 
-The owner counts a Safe transaction when the one-time verifier accepts a signature by the key of the slot's tree that
-belongs to the transaction's nonce, index `(nonce - start) · 2 + which` (`Owner.txCounts`), the index `decide` signs
-with. A one-time scheme is secure only for a key that signs at most once. `Device/TxCounts.lean` (which requires
-`../owner`) states that security for one tree's keys as a hypothesis, in idealised form, and joins it to
-`OneTime.safe`. The digest is the transaction's `rest` (in the owner's model, everything it says besides its nonce;
-for the contract, the Safe hash asked).
+The [one-time signing analysis](../flat-owner/SIGNING.md) explains why all disclosures of a leaf must be visible to the signer. The [bounded search](../system/README.md) reuses the device decision rule and exhibits failure after copying or rollback. The [flat signature proof](../flat-owner/implementation/history/README.md) checks the selected credential and nonce under its own chain and history assumptions.
 
-Proved:
-- `TxCounts.counted_signed`: take a device's run from a tree just made with the owner's tree's first nonce, and
-  `Secure` for the tree's keys and the device's signatures (for a key that gave at most one digest, every signature
-  the verifier accepts is of a digest the key gave; a key that gave none has none accepted). A transaction that
-  counts through the tree was signed by the device, at a request for the transaction's nonce, with the key that
-  belongs to the nonce, over the transaction's `rest`.
-- `TxCounts.one_per_key`: two transactions that count through one key of the tree are the same transaction.
-  `TxCounts.two_per_nonce`: of three that count through the tree at one nonce, two are the same transaction. They
-  may count in different states of the owner, as long as the slot's tree for the Safe is the same tree in each.
-
-Not proved:
-- **Secure** is a hypothesis: the one-time scheme's security in idealised form. It says no signature the verifier
-  accepts exists for another digest, where the scheme gives only that none can be found without the tree's secrets.
-  It is a statement about the model's verifier (`World.wots`, any function). The WOTS specification (`formal/joint`'s
-  `Joint.world`) does not satisfy it as stated, so these theorems are about the owner's model and are not joined to
-  `Joint.tx_valid` or to the contract's bytes. `Secure` also takes as given that this device alone holds the tree's
-  secrets and its signatures are all of those given with them: one log per tree (claim 2 of `docs/claims.md`), and
-  no other tree with the same keys ("Between trees", above). That the tree's keys are the owner's tree's keys, under
-  its root and seed, is part of `Secure`.
-- **A repeat.** `Secure` counts digests, and the rules sign a digest a key already signed again. That this gives the
-  identical signature is by reading: `core/src/wots.rs` derives the randomizer from the seed, the key's index, the
-  message and a counter. A fault while signing is not covered.
-- **The tree.** That the device made the tree the owner holds, with its first nonce (`hstart`), is by reading: the
-  extension enrols the tree it made.
-- **The run.** That the extension makes `OneTime.Step`'s steps is by reading and tests ("Who runs them", above).
-- **The chain.** This is about the owner's model. That each successful call of the contract is a step of the model
-  is `OwnerEvm.refines`; that a chain's calls compose into a run of the model is not proved (claim 1 of
-  `docs/claims.md`, calls over time).
-
-## The admin rules and the owner's model
-
-`formal/owner` assumes the admin key signs at most one operation per number: admin operations name no chain, so two
-different operations under one number could each apply on a chain that has not used the number, and the two chains
-can then hold different keys. `Device/AdminChains.lean` (which requires `../owner`) proves the consequence of that
-assumption, and that devices running the admin rules give it, for keys that each sign in one device.
-
-Proved:
-- `AdminChains.agree_prefix` and `AdminChains.agree`: two runs of one owner on two chains, in the owner's model
-  (`Owner.run`), from states with the same admin key, counter and slots (two new owners with one first admin key, for
-  one). Let `H` be keys for which every admin signature a verifier accepts was given by the key's holder
-  (`Unforgeable`), whose holders sign updates only to keys in `H` (`Closed`) and give at most one operation per key
-  and number (`OnePer`). If the admin key the two start from is in `H`, the admin operations of the two runs' calls
-  (`adminOps`) are the same as far as both go: one list is the start of the other (`agree_prefix`). At the same
-  counter the two runs hold the same admin key, counter and slots (`agree`).
-- `AdminChains.devices_onePer` and `AdminChains.devices_agree`: devices that run the admin rules, each from a device
-  just set up (`Device.Reach (Device.Dev.new key owner)`), give at most one operation per key and number when each
-  key's signatures leave one device (from `Device.safe`); so `agree` holds for them, with `Unforgeable` and `Closed`
-  as hypotheses.
-
-Not proved:
-- **Unforgeable** is a hypothesis: every admin signature a verifier accepts for a key in `H` was given by the key's
-  holder, and in `devices_agree` by one of these devices. That is the signature scheme's security in idealised form
-  (it says no other accepted signature exists, where the scheme gives only that none can be found without the key's
-  secrets; the leanSphincs-f specification does not satisfy it as stated), and also that the
-  key's seed signs nowhere else: not from the paper typed into another tool, not from a seed read out of a board's
-  flash (which needs no PIN), not in a browser. It is stated for the keys in `H` only, since anyone can sign with a
-  key of their own.
-- **Closed:** that the members move the admin key only to keys their devices hold is their choice, which no device
-  can check (the rules sign whatever digest the request names): a hypothesis.
-- **One device a key:** the admin words in one place, as claim 6 of `docs/claims.md` says the extension asks for and
-  can't check. A device set up again from the same words (a recovered board, a phone whose app data was cleared) is a
-  second device here, with an empty log: claim 6, not covered.
-- **The digest.** Here a device's digest is the operation, with the message's owner and number, as the owner model
-  takes a message as its fields. That the board and the phone compute the digest from the operation, owner and
-  number they show is by reading (`device_ask` in `core/src/admin.rs`); that the contract's encoding is injective is
-  proved for the bytecode (`formal/owner-evm`, `encode_inj`), and that keccak256 has no collisions is assumed.
-- **The chain.** This is about the owner's model. That each successful call of the contract is a step of the model
-  is `OwnerEvm.refines`; that a chain's calls compose into a run of the model is not proved (claim 1 of
-  `docs/claims.md`, calls over time).
-- **The browser's admin key** is not a device running these rules: formal/keylog's `kept_one` is about it, and no
-  theorem here takes it as a holder. For an owner whose first admin key a browser holds or held, `devices_agree`
-  covers only what follows a number at which two chains hold the same keys with a device's key as the admin key;
-  that they do at that number is not proved here.
+The earlier device protocol still uses numbered requests. Its local log guarantees do not imply that different chains have the same authority. Each flat authorization has its own chain domain. See the [replacement procedure](../../docs/production.md#recover-a-network-that-missed-a-change).
 
 ## Building
 
 ```
 cd formal/device
 lake build                      # Lean 4.35.0 and the mathlib of formal/wots-evm; Aeneas's Lean library builds once;
-                                # ../keylog and ../owner build too (KeylogRule.lean and AdminChains.lean import them)
+                                # KeylogRule.lean imports ../keylog
 lake env lean test/axioms.lean  # each main theorem: propext, Classical.choice, Quot.sound at most
 ```
 
