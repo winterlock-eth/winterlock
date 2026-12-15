@@ -326,9 +326,8 @@ impl<F: NorFlash> Log<F> {
         self.blank(0, size)
     }
 
-    /// Erases the partition: the first sector first (it holds the seed), then every sector that
-    /// isn't blank. Afterwards the log is empty and takes records again; an erase that fails
-    /// leaves it stopped.
+    /// Erases the partition: erase sector zero, then any nonblank sectors, and verify
+    /// the entire result. A failed erase leaves the log stopped.
     pub fn wipe(&mut self) -> Result<(), LogError> {
         let r = self.erase_all();
         self.stopped = r.is_err();
@@ -344,7 +343,7 @@ impl<F: NorFlash> Log<F> {
             }
             s += SECTOR;
         }
-        if !self.blank(0, SECTOR)? {
+        if !self.all_blank()? {
             return Err(LogError::ReadBack);
         }
         self.end = 0;
