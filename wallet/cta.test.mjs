@@ -1,9 +1,14 @@
 import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { runInNewContext } from 'node:vm'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { browserFor, canShare } = createRequire(import.meta.url)('./cta.js')
+// The relayer's package.json sets type=module when this checkout is its submodule.
+// Run the same classic script in both layouts and collect its test exports.
+const script = readFileSync(new URL('cta.js', import.meta.url), 'utf8')
+const fixture = { exports: {} }
+runInNewContext(script, { module: fixture }, { filename: 'cta.js' })
+const { browserFor, canShare } = fixture.exports
 const wallet = readFileSync(new URL('launch.html', import.meta.url), 'utf8')
 
 const chromeWin = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
