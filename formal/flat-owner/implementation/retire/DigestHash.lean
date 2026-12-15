@@ -44,11 +44,6 @@ def domainWord (s : Sevm) (plan : Nat) :=
   Hk (be 32 0xd2694cd36849ef46896d4701de31dd9b8832ce82e063e9fb0b76e5e65ecd4fac ++
     be 32 (chainOf s) ++ be 32 (ownerOf s) ++ be 32 plan)
 
-theorem read128 (m : Mem) (i : Nat) :
-    (m.read i 128).1 = (m.read i 32).1 ++ ((m.read (i+32) 32).1 ++
-      ((m.read (i+64) 32).1 ++ (m.read (i+96) 32).1)) := by
-  rw [show (128:Nat) = 32 + 96 from rfl, read_split, read_96]
-
 theorem domainLength (f : Nat) :
     Nat.toB256 (2^256 + (2^256 + (160 + f) - f) % 2^256 - 32) = Nat.toB256 128 := by
   rw [show 2^256 + (2^256 + (160 + f) - f) % 2^256 - 32 = 2^256 + 128 by omega, ← toB256_mod]
@@ -86,11 +81,6 @@ theorem hashDomain {body z : B256} {role f n : Nat} (room : Room M f (160+n)) (f
 
 def statementWord (dom role z stamp body : Nat) :=
   Hk (be 32 dom ++ be 32 role ++ be 32 z ++ be 32 stamp ++ be 32 body)
-
-theorem read160 (m : Mem) (i : Nat) :
-    (m.read i 160).1 = (m.read i 32).1 ++ ((m.read (i+32) 32).1 ++
-      ((m.read (i+64) 32).1 ++ ((m.read (i+96) 32).1 ++ (m.read (i+128) 32).1))) := by
-  rw [show (160:Nat) = 32 + 128 from rfl, read_split, read128]
 
 theorem packStatement {f role z body dom stamp n : Nat} (room : Room M f (192+n)) (hz : z < 2^128)
     (run : SFunc.Run prog s (St b (Nat.toB256 (32+f) :: Nat.toB256 body :: Nat.toB256 stamp ::

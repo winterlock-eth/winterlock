@@ -8,7 +8,7 @@ import { type StatelessRecord, all } from '../src/lib/db'
 import { type FlatAsk, flatDapps, flatSiteMessage } from '../src/lib/flat-dapps'
 import { connectFlat, replaceFlatDevice, setupFlat } from '../src/lib/flat-owner'
 import type { Core } from '../src/lib/keylog'
-import { directCore, freshDb, wasm } from './helpers'
+import { directCore, freshDb, wasm } from './flat-helpers'
 
 const ORIGIN = 'https://local.example'
 const CHAIN = 31337

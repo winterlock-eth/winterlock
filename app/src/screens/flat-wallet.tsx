@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { type Hex, formatEther, getAddress, hashMessage, isAddress, parseEther } from 'viem'
-import { useApp } from '../app'
+import { useWallet } from '../wallet-context'
 import { FlatSites } from './flat-sites'
 import { flatManagerSession } from '../core/flat-manager-client'
 import { enrollFlatTree } from '../lib/flat-d6'
@@ -34,7 +34,7 @@ const outcomes = {
 
 /** Only direct development mode uses an unlocked RPC account. */
 export default function FlatWallet() {
-  const { env } = useApp()
+  const { env } = useWallet()
   const sponsored = !!import.meta.env.VITE_FLAT_RELAYER
   const act = useAction()
   const [wallet, setWallet] = useState<FlatAccount>()

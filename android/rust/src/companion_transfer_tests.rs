@@ -138,8 +138,7 @@ fn display_the_same_immutable_flat_payment_or_cancellation_that_reserves_a_leaf(
             ..SafeTx::default()
         };
         let request = device.review(live, 7, tx, &journal).unwrap();
-        let mut shown = transfer(request.transaction(), &request.account()).unwrap();
-        shown.second = request.second();
+        let shown = super::flat_review(&request).unwrap();
         assert_eq!(shown.second, amount == 0);
         assert_eq!(shown.cancel, request.is_cancellation());
         assert_eq!(shown.recipient, checksummed(&to));

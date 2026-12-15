@@ -12,7 +12,7 @@ import { sponsorFlat } from '../src/lib/flat-relay'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, multiSendData } from '../src/lib/safe'
 import { initializer, soloCreation } from '../src/lib/solo'
-import { directCore, freshDb, wasm } from './helpers'
+import { directCore, freshDb, wasm } from './flat-helpers'
 
 const relay = 'http://127.0.0.1:8547'
 const abi = parseAbi([

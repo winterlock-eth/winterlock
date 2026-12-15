@@ -12,7 +12,7 @@ import {
 import type { Core } from '../src/lib/keylog'
 import { cancelTx, execCalldata, fromService, safeTx } from '../src/lib/safe'
 import { lock, unlock } from '../src/lib/vault'
-import { directCore, freshDb, randAddress, TEST_PASSWORD, wasm } from './helpers'
+import { directCore, freshDb, randAddress, TEST_PASSWORD, wasm } from './flat-helpers'
 
 const localTest = it.skipIf(!existsSync('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json') && process.env.FLAT_OWNER_TESTS !== '1')
 async function fixture() {

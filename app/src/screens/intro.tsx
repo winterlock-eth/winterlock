@@ -6,7 +6,6 @@
 // intro. "Create a new wallet" has no intro. The intro is no step of the setup's step bar.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { browserWallet } from '../lib/browser-profile'
 import { Screen, ScreenFoot, go } from '../ui'
 
 /** Only a development server with a configured local relayer changes the
@@ -26,7 +25,6 @@ export function hasLocalWallet(db: IDBDatabase): Promise<boolean> {
 export function useLocalWallet(db: IDBDatabase) {
   const [status, setStatus] = useState<'pending' | 'open' | 'create' | 'error'>('pending')
   useEffect(() => {
-    if (!localOnboarding() && !browserWallet) return
     let active = true
     hasLocalWallet(db).then(
       exists => active && setStatus(exists ? 'open' : 'create'),

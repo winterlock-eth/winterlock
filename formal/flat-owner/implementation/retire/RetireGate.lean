@@ -1,3 +1,4 @@
+import FlatV.BoolReturn
 import FlatV.ProfileMemory
 import OwnerEvm.ReturnWord
 namespace Blanc.Lift.FlatSafeOwner
@@ -9,13 +10,6 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256
 
 /-- At most three row allocations and a six-word profile. -/
 def managerSpace := 3 * 320 + 192
-
-def Good (d : Devm) := ∃ x xs, d.stack = x :: xs ∧ x ≠ 0
-
-theorem Good.ne {x : B256} (h : Good d) (st : d.stack = x :: S) : x ≠ 0 := by
-  obtain ⟨_,_,a,n⟩ := h
-  rw [st] at a
-  exact (List.cons.inj a).1.symm ▸ n
 
 /-- Actual execution of the compiled profile-presence check. -/
 def Present (s : Sevm) (b : Devm) (ptr : B256) (m : Mem) : Prop :=

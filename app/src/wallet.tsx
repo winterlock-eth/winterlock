@@ -1,0 +1,68 @@
+import { lazy, Suspense } from 'preact/compat'
+import { useEffect, useState } from 'preact/hooks'
+import { closeCore, core } from './core/client'
+import { assertWalletProfile } from './lib/browser-profile'
+import { short } from './lib/chain'
+import { watchPointerDowns } from './lib/click-guard'
+import { openDb } from './lib/db'
+import type { Env } from './lib/flat-owner'
+import { activeProfile } from './lib/profiles'
+import { resumeVault } from './lib/vault'
+import type { WalletRoute } from './lib/wallet-route'
+import { VaultGate } from './screens/lock'
+import { Install, Welcome } from './screens/onboarding'
+import { Screen, ScreenDb } from './ui'
+import { WalletContext } from './wallet-context'
+
+const BrowserWallet = lazy(() => import('./screens/browser-wallet'))
+const FlatWallet = lazy(() => import('./screens/flat-wallet'))
+const FlatChains = lazy(() => import('./screens/flat-chains'))
+const FlatGuardian = lazy(() => import('./screens/flat-guardian'))
+
+function page(mode: WalletRoute, path: string) {
+  if (mode === 'ordinary') return <BrowserWallet key={path} path={path} />
+  if (mode === 'guardian') return <FlatGuardian />
+  if (mode === 'chains') return <FlatChains />
+  if (path === '/flat') return <FlatWallet />
+  if (path === '/install') return <Install />
+  return <Welcome fixture />
+}
+
+export default function Wallet({ mode, path }: { mode: WalletRoute; path: string }) {
+  const [env, setEnv] = useState<Env>()
+  const [fatal, setFatal] = useState('')
+  useEffect(() => watchPointerDowns(), [])
+  useEffect(() => {
+    let closed = false
+    let db: IDBDatabase | undefined
+    async function open() {
+      if (!globalThis.indexedDB || !navigator.locks) throw new Error('This wallet requires IndexedDB and Web Locks.')
+      const profile = await activeProfile(indexedDB)
+      db = await openDb(indexedDB, profile.db, () => setFatal('Another version opened this profile. Reload to continue.'))
+      if (closed) return db.close()
+      await assertWalletProfile(db, mode)
+      if (closed) return
+      await resumeVault(db)
+      if (!closed) setEnv({ db, core: core() })
+    }
+    open().catch(error => { if (!closed) setFatal(short(error)) })
+    return () => {
+      closed = true
+      closeCore()
+      db?.close()
+    }
+  }, [mode])
+  if (fatal) return <Screen title="Winterlock"><p class="error" role="alert">{fatal}</p></Screen>
+  if (!env) return <p>Opening wallet…</p>
+  return (
+    <WalletContext.Provider value={{ env }}>
+      <ScreenDb.Provider value={env.db}>
+        <div class="dock-pages">
+          <VaultGate path={path}>
+            <Suspense fallback={<p>Opening wallet…</p>}>{page(mode, path)}</Suspense>
+          </VaultGate>
+        </div>
+      </ScreenDb.Provider>
+    </WalletContext.Provider>
+  )
+}

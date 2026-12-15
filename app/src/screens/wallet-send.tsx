@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { type Address, isAddress, zeroAddress } from 'viem'
-import { useApp } from '../app'
+import { useWallet } from '../wallet-context'
 import { exactUnits } from '../lib/amounts'
 import {
   type FlatAccount, connectFlat, flatPayment, readFlat, readPendingFlat, requireNoPayment,
@@ -35,7 +35,7 @@ function Terms({ wallet, chain, nonce, value, total, receiver }: Pick<Props, 'wa
  * is resubmission of the original bytes following another explicit review. */
 export function WalletSend(props: Props) {
   const { wallet, pending, chain, reopen } = props
-  const { env } = useApp()
+  const { env } = useWallet()
   const act = useAction()
   const [to, setTo] = useState('')
   const [amount, setAmount] = useState('')

@@ -6,7 +6,7 @@ import { createFlatTree, signFlatTree as reserveAndSign } from '../src/lib/flat-
 import { encodeForCore, safeTx } from '../src/lib/safe'
 import { FLAT_TREE_PREFIX } from '../src/lib/sealed'
 import { changePassword, lock, unlock } from '../src/lib/vault'
-import { TEST_PASSWORD, directCore, freshDb, rand, randAddress, wasm } from './helpers'
+import { TEST_PASSWORD, directCore, freshDb, rand, randAddress, wasm } from './flat-helpers'
 
 // These unit tests isolate the two-leaf reservation primitive. The wallet
 // policy and live contract checks run in flat-d6.test.ts.

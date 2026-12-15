@@ -7,7 +7,7 @@ import { type StatelessRecord, all, putSetting, setting } from '../src/lib/db'
 import { type Action, type Report, reconcile } from '../src/lib/flat-chains'
 import { openGuardian, signGuardian } from '../src/lib/flat-guardian'
 import type { Core } from '../src/lib/keylog'
-import { directCore, freshDb, wasm } from './helpers'
+import { directCore, freshDb, wasm } from './flat-helpers'
 
 const artifacts = existsSync('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json')
 it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('resumes verifier retirement and independent recovery on just the missing chains', async () => {

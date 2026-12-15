@@ -18,7 +18,7 @@ const out = join(dir, 'package')
 const { proc, url, client, account } = await startFlatLocal()
 let browser, panel
 try {
-  execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', out, '--emptyOutDir', ...(ordinary ? ['--mode', 'development'] : [])], {
+  execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', out, '--emptyOutDir', '--mode', 'development'], {
     env: { ...process.env, NODE_ENV: 'development', VITE_FLAT_WALLET: ordinary ? '1' : '', VITE_FLAT_RPC: url, VITE_FLAT_RELAYER: '', MAINNETS_ON: '', CHAINS_ON: '' },
   })
   execFileSync(process.execPath, ['scripts/build-extension.mjs', out])

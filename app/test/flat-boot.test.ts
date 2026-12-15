@@ -1,0 +1,54 @@
+import { expect, it } from 'vitest'
+import { deviceOps, flatManagerOps } from '../src/core/ops'
+import { assertWalletProfile } from '../src/lib/browser-profile'
+import { walletRoute } from '../src/lib/wallet-route'
+import { freshDb, wasm } from './flat-helpers'
+
+const rpc = 'http://127.0.0.1:8545'
+const local = { DEV: true, VITE_FLAT_RPC: rpc }
+
+it('keeps production, missing endpoints and retired setup links closed', () => {
+  for (const path of ['/', '/settings', '/setup/start/create', '/flat', '/flat/chains', '/flat/guardian']) {
+    for (const ordinary of [true, false]) {
+      expect(walletRoute(path, { ...local, DEV: false }, ordinary)).toBeNull()
+      expect(walletRoute(path, { DEV: true }, ordinary)).toBeNull()
+      expect(walletRoute(path, { ...local, VITE_FLAT_RPC: 'https://example.org' }, ordinary)).toBeNull()
+      expect(walletRoute(path, { ...local, VITE_FLAT_RELAYER: 'http://user@127.0.0.1' }, ordinary)).toBeNull()
+    }
+  }
+  for (const path of ['/owner', '/slot/1', '/setup/start/safe', '/setup/key', '/setup/words', '/setup/pair', '/join', '/dapp', '/admin-key/move']) {
+    expect(walletRoute(path, local, true)).toBeNull()
+    expect(walletRoute(path, local, false)).toBeNull()
+  }
+})
+
+it('requires explicit, separate entry points for the wallet and guardian', () => {
+  expect(walletRoute('/setup/start/create', local, true)).toBe('ordinary')
+  expect(walletRoute('/flat', local, true)).toBeNull()
+  expect(walletRoute('/flat', local, false)).toBe('fixture')
+  expect(walletRoute('/flat/chains', local, false)).toBeNull()
+  expect(walletRoute('/flat/chains', { ...local, VITE_FLAT_SECOND_RPC: 'http://127.0.0.1:8546' }, false)).toBe('chains')
+  expect(walletRoute('/flat/guardian', local, false)).toBeNull()
+  expect(walletRoute('/flat/guardian', { DEV: true, VITE_FLAT_GUARDIAN_MODE: '1' }, false)).toBe('guardian')
+})
+
+it('keeps the production device and manager worker tables disjoint and flat-only', () => {
+  expect(Object.keys(deviceOps(wasm)).sort()).toEqual([
+    'forgetKeys', 'newDeviceKey', 'safeTxHash', 'statelessStep',
+    'flatOperationDigest', 'flatOriginalVerify', 'flatOriginalKey', 'flatOriginalOperation', 'flatOriginalVote',
+    'flatSignPossession', 'flatVoteDigest', 'flatSignVote', 'flatBuildTree', 'flatTreeUse', 'flatSignTree',
+  ].sort())
+  expect(Object.keys(flatManagerOps(wasm)).sort()).toEqual([
+    'forget', 'openFlatManager', 'flatSignConfigure', 'flatSignGrant', 'flatSignRetire',
+  ].sort())
+})
+
+it('rejects unpaired historical tree records before the vault can migrate them', async () => {
+  const { db } = await freshDb()
+  const tx = db.transaction('trees', 'readwrite')
+  tx.objectStore('trees').put({ id: 'old', salt: '0x11' })
+  for (const role of ['ordinary', 'fixture', 'chains', 'guardian'] as const) {
+    await expect(assertWalletProfile(db, role)).rejects.toThrow('different signing setup')
+  }
+  db.close()
+})
