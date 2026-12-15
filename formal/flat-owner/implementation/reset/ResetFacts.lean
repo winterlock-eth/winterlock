@@ -34,7 +34,7 @@ private theorem post (fork : CoveredFork s.benvStat.fork)
     (space : Space b.memory managerSpace) (hr : cdw s 68 < 2^128)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 i :: (args s ++ tag :: S)) b.memory G)
       t_0c38_c93 (.done (.returned d))) :
-    d.getStor = b.getStor ∧ Manager s d (Nat.toB256 (cdw s 68)) := by
+    d.getStor = b.getStor ∧ d.logs = b.logs ∧ Manager s d (Nat.toB256 (cdw s 68)) := by
   unfold args at p
   ow at p
   onorm at p
@@ -48,7 +48,8 @@ private theorem post (fork : CoveredFork s.benvStat.fork)
   ow at p
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
-  exact ⟨same,(manager_check (n := 0) hr space fork check).1.transport same⟩
+  have logs := silentCall (k := 89) (by decide) rfl check
+  exact ⟨same,logs,(manager_check (n := 0) hr space fork check).1.transport same⟩
 
 /-- Both verifier calls have returned. Re-read the issuer and construct the
 two nonzero role facts. After the write, the manager check uses the new row. -/
@@ -57,12 +58,13 @@ theorem facts (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial.g
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 i :: (args s ++ tag :: S)) b.memory G)
       t_0bfe_c93 (.done (.returned d))) :
     releaseFact s initial ≠ 0 ∧ acceptFact s ≠ 0 ∧
-    ∃ c m gas t tail after, c.getStor = initial.getStor ∧ Room m (f+384) (160+50000) ∧ PlanAt s m f ∧
+    ∃ c m gas t tail after, c.getStor = initial.getStor ∧ c.logs = b.logs ∧
+      Room m (f+384) (160+50000) ∧ PlanAt s m f ∧
       SFunc.Run prog s (St c (Nat.toB256 (acceptFact s) :: Nat.toB256 (releaseFact s initial) ::
         Nat.toB256 (lookup s initial 4).stamp :: Nat.toB256 f :: t :: tail) m gas)
           t_1834_c137 (.returned after) ∧
       (Space after.memory managerSpace → cdw s 68 < 2^128 →
-        d.getStor = after.getStor ∧ Manager s d (Nat.toB256 (cdw s 68))) := by
+        d.getStor = after.getStor ∧ d.logs = after.logs ∧ Manager s d (Nat.toB256 (cdw s 68))) := by
   simp only [args,List.cons_append,List.nil_append] at p
   ow at p
   obtain ⟨_,_,a,p⟩ := call (k := 92) (by decide) rfl p
@@ -75,6 +77,7 @@ theorem facts (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial.g
   onorm at p
   simp only [id,List.set] at p
   obtain ⟨_,d1,a,p⟩ := call (k := 99) (by decide) rfl p
+  have logs1 := silentCall (k := 99) (by decide) rfl a
   have same1 := unchanged (k := 99) fork (by decide) rfl a
   have go := grant (f := f+128) (n := 109744) (run := a)
   obtain ⟨room,keep,st,auth⟩ := go ⟨((wf.extend _ _).extend _ _).extend _ _,fp,lo,hi⟩
@@ -83,6 +86,7 @@ theorem facts (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial.g
   ow at p
   onorm at p
   obtain ⟨_,d2,a,p⟩ := call (k := 99) (by decide) rfl p
+  have logs2 := silentCall (k := 99) (by decide) rfl a
   have same2 := unchanged (k := 99) fork (by decide) rfl a
   obtain ⟨left,second,st,acc⟩ := grant (n := 109616) room a
   rw [St.self st rfl] at p
@@ -95,7 +99,7 @@ theorem facts (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial.g
   obtain rfl := List.length_eq_zero_iff.mp len
   rw [St.stack] at st
   rw [St.self st rfl] at p
-  refine ⟨auth,acc,d2,_,_,_,_,after,same2.trans (same1.trans init),?_,?_,run,?_⟩
+  refine ⟨auth,acc,d2,_,_,_,_,after,same2.trans (same1.trans init),logs2.trans logs1,?_,?_,run,?_⟩
   · exact ⟨left.wf,left.free,left.low,by have := left.high; omega⟩
   · exact plan.kept le_rfl (first.thenKeep second (Nat.le_add_right _ _))
   exact fun mem bound => post fork mem bound p

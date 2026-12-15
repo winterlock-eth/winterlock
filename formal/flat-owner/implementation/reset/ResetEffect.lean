@@ -37,7 +37,7 @@ private theorem firstDigest {w : Nat → Nat}
 
 theorem effect (auth : Authorized s b) (applied : Applied s b d) (sep : Separated s)
     (fresh : ∀ i, i < 2 → words s b (rootHead s+i) = 0) : Effect s b d := by
-  obtain ⟨u,head,nz,key⟩ := applied
+  obtain ⟨u,head,nz,key,events⟩ := applied
   let w := beginWords s (words s b)
   change HeadUpdate (cdw s 68) (rootFields s) w (words s u) at head
   change rootStamp s w (words s u) (lookup s b 4).stamp (releaseFact s b) (acceptFact s) ≠ 0 at nz
@@ -71,6 +71,12 @@ theorem effect (auth : Authorized s b) (applied : Applied s b d) (sep : Separate
       newStamp s b := by
     dsimp only [rootStamp,newStamp]
     rw [frame 1 (sep.head 1 (.inr (.inl rfl))),plan,dig,ep,count]
+  change d.logs = (b.logs ++ beginEvents s (w 0 % 2^64) (w 1)) ++
+    registration s (rootStamp s w (words s u) (lookup s b 4).stamp (releaseFact s b) (acceptFact s))
+      (lookup s b 4).stamp
+      (contextHash (domainWord s (words s u 1)) (cdw s 68) (installHash (cdw s 68) (rootFields s) w)
+        (epochAt (cdw s 68) w) (countAt (cdw s 68) w)) (releaseFact s b) (acceptFact s) at events
+  rw [stamp,frame 1 (sep.head 1 (.inr (.inl rfl))),plan,first,dig,ep,count,List.append_assoc] at events
   rw [stamp] at nz key
   rw [ep] at key
   obtain ⟨h,e,c,_⟩ := head
@@ -79,7 +85,7 @@ theorem effect (auth : Authorized s b) (applied : Applied s b d) (sep : Separate
   rw [loc,count] at c
   have same (j : Nat) (slot : j = rootHead s ∨ j = rootHead s+1) : words s d j = words s u j :=
     key.other j (sep.row j (.inr slot))
-  refine ⟨?_,?_,?_,?_,?_,?_,?_,⟨u,before,key⟩,nz⟩
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,⟨u,before,key⟩,nz,events⟩
   · rw [base 0 (.inl rfl),first]
   · rw [base 1 (.inr (.inl rfl)),plan]
   · rw [base _ (.inr (.inr rfl)),admit]

@@ -1,4 +1,5 @@
 import FlatV.ResetMember
+import FlatV.ResetOpening
 import FlatV.ResetLsf
 
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.dispatch
@@ -28,5 +29,9 @@ import FlatV.ResetLsf
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.step
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.grant
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.reset_bridge
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.reset_emitted
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.reset_replay_logs
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.reset_journal
+#print axioms Blanc.Lift.FlatSafeOwner.Reset.member_logs
 #print axioms Blanc.Lift.FlatSafeOwner.Reset.member_bridge
 #eval Blanc.Lift.FlatSafeOwner.Reset.selector

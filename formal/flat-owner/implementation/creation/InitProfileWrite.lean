@@ -62,7 +62,7 @@ theorem writeProfile (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b
       [Nat.toB256 (profileHash p), Nat.toB256 0, Nat.toB256 pk, Nat.toB256 384,
        Nat.toB256 pk, Nat.toB256 384, FlatProxy.implementation] M G) t_0110_c9 (.done (.halted d))) :
-    ∃ c m gas, (∀ j, words s c j =
+    ∃ c m gas, c.logs = b.logs ∧ (∀ j, words s c j =
         (((FlatSafeOwner.Init.cells s p pk).drop 10).lookup (j % 2^256)).getD 0) ∧
       Room m 960 100000 ∧ Plan m (profileHash p) pk ∧ SFunc.RunCut prog s [] (St c
       [Nat.toB256 766, Nat.toB256 (profileHash p), Nat.toB256 0, Nat.toB256 445, Nat.toB256 0, Nat.toB256 832,
@@ -84,7 +84,8 @@ theorem writeProfile (fork : CoveredFork s.benvStat.fork)
     unfold mword
     mem_simp
     exact free) run
-  refine ⟨_,m,gas,?_,room,plan,rest⟩
+  refine ⟨_,m,gas,?_,?_,room,plan,rest⟩
+  · simp only [afterSstore_logs,afterSload_logs]
   intro j
   unfold FlatSafeOwner.words at empty ⊢
   have a256 : p.adapter < 2^256 := by omega

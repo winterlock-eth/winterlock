@@ -4,7 +4,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useApp } from '../app'
-import { buildEnv, buildLine } from '../feedback'
+import { ExtensionVersion } from './extension-version'
 import { chainsInUse } from '../lib/admin-join'
 import { type RunsAhead, runsAhead } from '../lib/balance-changes'
 import { ctxFor, forgetContexts, monotonicClient, rpcUrlFor, short } from '../lib/chain'
@@ -15,7 +15,7 @@ import { queueHosts } from '../lib/queues'
 import { DEFAULT_RELAYER, putRelayerUrl, relayerUrl } from '../lib/relayer'
 import { CONNECTED_SITES, type OutsideService, PRIVACY_PAGE, SAFE_SERVICE_ID, SERVICES, serviceOn, setServiceOn } from '../lib/services'
 import { holdsTreeBeforeRule } from '../lib/stale'
-import { CopyButton, ErrorLine, Panel, Progress, Screen, Switch, Term, useAction } from '../ui'
+import { ErrorLine, Panel, Progress, Screen, Switch, Term, useAction } from '../ui'
 import { LockSettings } from './lock'
 import { BrowserStorage } from './browser-storage'
 import { AddressBookSetting } from './recipients'
@@ -253,24 +253,6 @@ export function Settings(props: { at?: string }) {
       <BrowserStorage stored={stored} />
       <ExtensionVersion />
     </Screen>
-  )
-}
-
-/** The installed extension's version and build, and the networks it serves (feedback.tsx,
- * buildLine): a line of its own, to select or copy whole, apart from any Safe's version. */
-export function ExtensionVersion() {
-  const line = buildLine(buildEnv())
-  return (
-    <Panel title="Extension version" testid="extension-version-panel">
-      <div class="addr">
-        <div class="addr__row">
-          <p class="addr__value" data-testid="extension-version">
-            {line}
-          </p>
-          <CopyButton text={line} testid="extension-version-copy" />
-        </div>
-      </div>
-    </Panel>
   )
 }
 

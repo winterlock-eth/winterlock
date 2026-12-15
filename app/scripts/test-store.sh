@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Load the exact store payloads into disposable profiles against the local chain.
+# Load the exact store payloads into disposable profiles and require closed wallet access.
 set -euo pipefail
 candidate="$(realpath "$1")"
 cd "$(dirname "$0")/.."
@@ -11,6 +11,5 @@ trap 'rm -rf "$scratch"' EXIT
 export EXTENSION_DIR="$scratch/chromium" FIREFOX_EXTENSION_DIR="$scratch/firefox"
 unzip -q "$base-store.zip" -d "$EXTENSION_DIR"
 unzip -q "$base-firefox.zip" -d "$FIREFOX_EXTENSION_DIR"
-unset DISPLAY WAYLAND_DISPLAY E2E_DIR E2E_PREVIEW WINTERLOCK_ENV_FILE MAINNETS_ON CHAINS_ON
-export E2E_HEADLESS=1 COMPANION_PHONE=0 VIRTUAL_BOARD=0
+unset MAINNETS_ON CHAINS_ON
 node e2e/ci.ts store

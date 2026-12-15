@@ -1,4 +1,5 @@
 import FlatV.EditAuthorization
+import FlatV.EditLogFrame
 
 namespace Blanc.Lift.FlatSafeOwner.Config
 open Jaune Blanc Blanc.Lift OwnerEvm Edit
@@ -21,7 +22,7 @@ theorem approved_frame {free : Nat} (fork : CoveredFork s.benvStat.fork) (init :
     (key : KeyFrame M ptr k) (space : Room M free (192+(abiSpace+n)))
     (p : SFunc.RunCut prog s [] (St b (dest :: sliceLen s field :: slicePtr s field ::
       Nat.toB256 0 :: Nat.toB256 digest :: Nat.toB256 ptr :: tag :: S) M G) (.callNext 91 f) r) :
-    Approved s initial k digest field ∧ ∃ u gas g, u.getStor = initial.getStor ∧ Room u.memory g n ∧
+    Approved s initial k digest field ∧ ∃ u gas g, u.getStor = initial.getStor ∧ u.logs = b.logs ∧ Room u.memory g n ∧
       free ≤ g ∧ Keeps M u.memory free ∧
       SFunc.RunCut prog s [] (St u S u.memory gas) f r := by
   obtain ⟨u,Y,gas,same,len,⟨_,h⟩,p⟩ := skip (k := 91) fork (by decide) (by decide) rfl rfl
@@ -29,7 +30,7 @@ theorem approved_frame {free : Nat} (fork : CoveredFork s.benvStat.fork) (init :
   change Y.length = 0 at len
   obtain rfl := List.length_eq_zero_iff.mp len
   obtain ⟨verified,g,left,advance,keep⟩ := verifier_frame space fork h
-  refine ⟨?_,u,gas,g,same.trans init,left,advance,keep,p⟩
+  refine ⟨?_,u,gas,g,same.trans init,silentCall (k := 91) (by decide) rfl h,left,advance,keep,p⟩
   have thin := Space.weaken ⟨_,space⟩ (by omega : 192+abiSpace ≤ 192+(abiSpace+n))
   obtain ⟨cap,post,storage,matchesCode,reply⟩ := answer_at (idx := 0) fork (by decide)
     thin key.lo key.hi key.bound key.fits key.id key.material key.height verified
@@ -48,10 +49,10 @@ theorem approved (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initia
     (key : KeyFrame M ptr k) (space : Space M (192+(abiSpace+n)))
     (p : SFunc.RunCut prog s [] (St b (dest :: sliceLen s field :: slicePtr s field ::
       Nat.toB256 0 :: Nat.toB256 digest :: Nat.toB256 ptr :: tag :: S) M G) (.callNext 91 f) r) :
-    Approved s initial k digest field ∧ ∃ u gas, u.getStor = initial.getStor ∧ Space u.memory n ∧
+    Approved s initial k digest field ∧ ∃ u gas, u.getStor = initial.getStor ∧ u.logs = b.logs ∧ Space u.memory n ∧
       SFunc.RunCut prog s [] (St u S u.memory gas) f r := by
   obtain ⟨_,room⟩ := space
-  obtain ⟨answer,u,gas,g,st,left,_,_,p⟩ := approved_frame fork init key room p
-  exact ⟨answer,u,gas,st,⟨g,left⟩,p⟩
+  obtain ⟨answer,u,gas,g,st,logs,left,_,_,p⟩ := approved_frame fork init key room p
+  exact ⟨answer,u,gas,st,logs,⟨g,left⟩,p⟩
 
 end Blanc.Lift.FlatSafeOwner.Config

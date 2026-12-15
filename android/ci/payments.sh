@@ -1,18 +1,7 @@
 #!/usr/bin/env bash
-# The browser talks to the Rust phone stand-in and a relayer on a local Sepolia simulation.
+# Host-only Anvil check. Keep APK activation and release approvals separate.
 set -euo pipefail
-test -x target/release/examples/phone
-test -f "${RELAYER_BUILD:?need the relayer build for the payment checks}"
-export E2E_FORK_URL=state
-cd app
-rc=0
-npx --no-install playwright test --project=local e2e/companion.spec.ts --reporter=json \
-  > "${RUNNER_TEMP:?}/signer-payments.json" || rc=$?
-node --input-type=module <<'JS'
-import fs from 'node:fs'
-const {stats, errors} = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/signer-payments.json'))
-console.log(stats)
-fs.writeFileSync(process.env.RUNNER_TEMP + '/payment-summary.json', JSON.stringify(stats))
-if (stats.expected < 2 || stats.skipped || stats.unexpected || stats.flaky || errors.length) process.exit(1)
-JS
-exit "$rc"
+cd "$(dirname "$0")/../.."
+: "${RUNNER_TEMP:?use an empty directory for the summary}"
+cargo build --locked --release -p winterlock-admin-tool --example flat_phone
+node android/ci/flat-phone.mjs "${CARGO_TARGET_DIR:-target}/release/examples/flat_phone" "$RUNNER_TEMP/payment-summary.json"

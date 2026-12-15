@@ -17,23 +17,32 @@ structure Admission (s : Sevm) (b d : Devm) : Prop where
 def Effect (s : Sevm) (b d : Devm) :=
   if cdw s 228 = 0 then words s d = wrRetire (targetId s) (words s b) else Admission s b d
 
-theorem configure (image : s.code = code) (fresh : Exec.FreshEntry s b)
+theorem configure_logged (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
     (run : Exec 0 s b (.ok d)) :
-    Authorized s b ∧ Effect s b d ∧ Manager s d (Nat.toB256 (cdw s 292)) := by
+    Authorized s b ∧ Effect s b d ∧ Manager s d (Nat.toB256 (cdw s 292)) ∧
+      d.logs = b.logs ++ [configuredLog s (targetId s)] := by
   obtain ⟨auth,h⟩ := path image fresh fork sel run
   refine ⟨auth,?_⟩
-  rcases h with ⟨off,w,mgr⟩ | ⟨on,u,a,_,_,_,same,final,space,p⟩
+  rcases h with ⟨off,w,mgr,events⟩ | ⟨on,u,a,_,_,_,same,final,start,done,space,p⟩
   · rw [Effect,ite_eq_left off]
-    exact ⟨w,mgr⟩
+    exact ⟨w,mgr,events⟩
   rw [Effect,ite_eq_right (by omega : cdw s 228 ≠ 0)]
-  obtain ⟨new,observed,v,_,_,st,check,stable,room,p⟩ := enableGuard fork space p
-  obtain ⟨writes,mgr⟩ := enableWrite fork auth.hint room p
+  obtain ⟨new,observed,v,_,_,st,check,stable,logs,room,p⟩ := enableGuard fork space p
+  obtain ⟨writes,mgr,events⟩ := enableWrite fork auth.hint room p
   have eq : sto u s.currentTarget = words s b := funext (sto_of_stor (congrFun same) s.currentTarget)
   rw [eq] at new
   rw [funext (sto_of_stor (congrFun final) s.currentTarget),
     funext (sto_of_stor (congrFun (stable.trans same)) s.currentTarget)] at writes
-  exact ⟨⟨new,⟨observed,st.trans same,check⟩,writes⟩,mgr.transport final.symm⟩
+  rw [logs,start] at events
+  exact ⟨⟨new,⟨observed,st.trans same,check⟩,writes⟩,mgr.transport final.symm,done.trans events⟩
+
+theorem configure (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (run : Exec 0 s b (.ok d)) :
+    Authorized s b ∧ Effect s b d ∧ Manager s d (Nat.toB256 (cdw s 292)) := by
+  obtain ⟨auth,effect,mgr,_⟩ := configure_logged image fresh fork sel run
+  exact ⟨auth,effect,mgr⟩
 
 theorem managers (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)

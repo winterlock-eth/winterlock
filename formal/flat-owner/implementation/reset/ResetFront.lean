@@ -62,6 +62,7 @@ from their dynamic offsets in the supplied calldata. -/
 theorem dispatch (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (sel : cdw s 0 / 2^224 = selector) (run : Exec 0 s b (.ok d)) :
     ∃ base gas M tag tail after, base.getStor = b.getStor ∧ after.getStor = d.getStor ∧
+      base.logs = b.logs ∧ d.logs = after.logs ∧
       cdw s 4 < 2^128 ∧ Space M 200000 ∧
       SFunc.Run prog s (St base (args s ++ tag :: tail) M gas) t_0a83_c66 (.returned after) := by
   obtain ⟨f,hf,h⟩ := lifted image run
@@ -109,7 +110,7 @@ theorem dispatch (image : s.code = code) (fresh : Exec.FreshEntry s b)
   obtain ⟨_,p⟩ := ric_dest p
   have r := ric_stop p
   cases r
-  refine ⟨_,gas,_,_,_,after,rfl,rfl,signer,⟨128,by mem_disch,?_,by decide,by decide⟩,main⟩
+  refine ⟨_,gas,_,_,_,after,rfl,rfl,rfl,rfl,signer,⟨128,by mem_disch,?_,by decide,by decide⟩,main⟩
   mem_simp
 
 end Blanc.Lift.FlatSafeOwner.Reset

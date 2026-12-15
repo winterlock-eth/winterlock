@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { useApp } from '../app'
+import { useWallet } from '../wallet-context'
 import { listenDapps } from '../lib/dapp-port'
 import { inPanel } from '../lib/extension'
 import { type FlatAsk, flatDapps } from '../lib/flat-dapps'
@@ -9,7 +9,7 @@ import { Addr, ErrorLine, HoldButton, Panel, Progress, useAction } from '../ui'
 /** Only the extension's panel has a port to a site. Never accept a site
  * identity from a pasted request or a window.postMessage event. */
 export function FlatSites({ wallet }: { wallet: FlatAccount }) {
-  const { env } = useApp()
+  const { env } = useWallet()
   const [ask, setAsk] = useState<FlatAsk>()
   const act = useAction()
   const [offline, setOffline] = useState(false)

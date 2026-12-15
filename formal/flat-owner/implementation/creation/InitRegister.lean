@@ -17,8 +17,8 @@ theorem register {domain hp extra authority prior ptr target digest epoch count 
       t_0551_c19 (.done (.returned d))) :
     let ctx := contextHash domain target digest epoch count
     let hash := bindHash prior ctx authority extra
-    hash ≠ 0 ∧ ∃ c m g y a, c.getStor = b.getStor ∧ Room m (f+480) (128+15000) ∧ Keeps M m f ∧
-      SFunc.RunCut cert.prog s [] (St c (Nat.toB256 hash :: y :: a :: Nat.toB256 hp :: Nat.toB256 extra ::
+    hash ≠ 0 ∧ ∃ c m g y, c.getStor = b.getStor ∧ c.logs = b.logs ∧ Room m (f+480) (128+15000) ∧ Keeps M m f ∧
+      SFunc.RunCut cert.prog s [] (St c (Nat.toB256 hash :: y :: Nat.toB256 ctx :: Nat.toB256 hp :: Nat.toB256 extra ::
         Nat.toB256 authority :: Nat.toB256 prior :: Nat.toB256 ptr :: Nat.toB256 target :: tag :: S) m g)
         t_05d7_c19 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -53,7 +53,7 @@ theorem register {domain hp extra authority prior ptr target digest epoch count 
     (by unfold mword; rw [Nat.add_comm (192+f) 32]; mem_simp)
     (by unfold mword; rw [show 192+f+64 = 32+(32+(192+f)) by omega]; mem_simp)
   rw [show f+288+192 = f+480 by omega] at r
-  refine ⟨nz,_,_,_,_,_,rfl,r,Keeps.thenKeep ?_ k (by omega),p⟩
+  refine ⟨nz,_,_,_,_,rfl,rfl,r,Keeps.thenKeep ?_ k (by omega),p⟩
   intro i l u
   unfold mword
   mem_simp

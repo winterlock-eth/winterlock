@@ -15,7 +15,7 @@ theorem prepare (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial
     (issuer : IssuerAt s initial M i free) (key : KeyFrame M ptr k) (le : ptr+192 ≤ free)
     (p : SFunc.RunCut prog s [] (St b (dest :: Nat.toB256 role :: Nat.toB256 36 ::
       Nat.toB256 (cdw s 4) :: tag :: S) M G) (.callNext 68 f) r) :
-    ∃ v gas next, v.getStor = initial.getStor ∧ Room v.memory next (192+(abiSpace+n)) ∧
+    ∃ v gas next, v.getStor = initial.getStor ∧ v.logs = b.logs ∧ Room v.memory next (192+(abiSpace+n)) ∧
       IssuerAt s initial v.memory i next ∧ KeyFrame v.memory ptr k ∧
       SFunc.RunCut prog s [] (St v (Nat.toB256 (resetHash s (words s initial) role) :: S)
         v.memory gas) f r := by
@@ -24,7 +24,7 @@ theorem prepare (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial
   rw [show sto b s.currentTarget = words s initial from
     funext (sto_of_stor (congrFun init) s.currentTarget)] at stack
   rw [St.self stack rfl] at p
-  exact ⟨v,_,next,st.trans init,left,issuer.move keep advance,key.transport keep le,p⟩
+  exact ⟨v,_,next,st.trans init,silentCall (k := 68) (by decide) rfl a,left,issuer.move keep advance,key.transport keep le,p⟩
 
 theorem verify (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial.getStor)
     (room : Room b.memory free (192+(abiSpace+n)))
@@ -33,9 +33,9 @@ theorem verify (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial.
       Nat.toB256 0 :: Nat.toB256 (resetHash s (words s initial) role) :: Nat.toB256 ptr ::
       tag :: S) b.memory G) (.callNext 91 f) r) :
     Config.Approved s initial k (resetHash s (words s initial) role) field ∧
-    ∃ u gas g, u.getStor = initial.getStor ∧ Room u.memory g n ∧ IssuerAt s initial u.memory i g ∧
+    ∃ u gas g, u.getStor = initial.getStor ∧ u.logs = b.logs ∧ Room u.memory g n ∧ IssuerAt s initial u.memory i g ∧
       SFunc.RunCut prog s [] (St u S u.memory gas) f r := by
-  obtain ⟨yes,u,gas,g,st,left,advance,keep,p⟩ := Config.approved_frame fork init key room p
-  exact ⟨yes,u,gas,g,st,left,issuer.move keep advance,p⟩
+  obtain ⟨yes,u,gas,g,st,logs,left,advance,keep,p⟩ := Config.approved_frame fork init key room p
+  exact ⟨yes,u,gas,g,st,logs,left,issuer.move keep advance,p⟩
 
 end Blanc.Lift.FlatSafeOwner.Reset

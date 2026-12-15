@@ -54,6 +54,11 @@ export function core(): WorkerClient {
   return device
 }
 
+export function closeCore() {
+  device?.terminate()
+  device = undefined
+}
+
 // Keep each signing key in a dedicated worker and discard all of its WASM memory on end().
 export function keySession(worker: Worker) {
   const w = new WorkerClient(worker)
@@ -66,7 +71,3 @@ export function keySession(worker: Worker) {
     },
   }
 }
-
-export const memberSession = () => keySession(new Worker(new URL('./member-worker.ts', import.meta.url), { type: 'module' }))
-
-export type MemberSession = ReturnType<typeof memberSession>

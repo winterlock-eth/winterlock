@@ -35,7 +35,7 @@ RETIRE = ("RetireCalls", "RetireSlice", "RetireDecode", "RetireHash", "RowMemory
           "EnrollmentCredential", "PresenceInstructions", "PresenceCheck", "PresenceProfile",
           "PresenceEnvironment", "PresenceVerifier", "AdapterForward", "AdapterRun", "RetireBridge")
 RETIRE_RESULTS = ["rowLookup", "presence_memory", "manager_check", "verifier_answer", "digest_bytes",
-                  "verifier_binding", "retire_checked", "retire_effect", "member_retire", "retire_live",
+                  "verifier_binding", "retire_logged", "retire_checked", "retire_effect", "member_retire", "retire_live",
                   "retire_group", "other_group", "model_step", "preserve_lookup", "Retired.step",
                   "manager_pair", "invocation", "verifier_of_answer", "row_corresponds", "read_law",
                   "digest_law", "wire_bytes", "args_bytes", "payload_bytes", "invocation_key",
@@ -51,7 +51,7 @@ OPERATIONS = ("Routes", "Trail", "Select", "Guards")
 OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks"]
 EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditFields",
         "EditEvents", "EditMetadata",
-        "EditKey", "EditLocate", "EditAllowed", "EditLogFrame", "EditRows", "EditRotation", "EditIssue", "EditPermission",
+        "EditKey", "EditLocate", "EditAllowed", "EditRows", "EditRotation", "EditIssue", "EditPermission",
         "EditDomain", "EditDigestHead", "EditDigestEncoding", "EditDigest", "EditChecks", "Registration", "EditUpdate",
         "EditHeadEncoding", "EditAdvanceRead", "EditAdvanceWrite", "EditAdvance", "EditFact", "EditEnc",
         "EditRegister", "EditRelay", "EditResult", "EditLive", "EditSurvivor", "EditTransfer",
@@ -98,16 +98,16 @@ CONFIGURE = (
 CONFIGURE_RESULTS = [
     "Config.dispatch", "Config.copy", "Config.hash", "Config.gate", "Config.digest",
     "Config.approved", "Config.authorize", "Config.path", "Config.enableGuard", "Config.writeProfile",
-    "Config.enableWrite", "Config.retire", "Config.configure", "Config.managers", "Config.admission",
+    "Config.enableWrite", "Config.retire", "Config.configure_logged", "Config.configure", "Config.managers", "Config.admission",
     "Config.retirement", "Config.configure_lsf", "Config.preserve", "Config.grant",
-    "Config.permittedSwitch", "Config.step", "Config.configure_bridge", "Config.member_bridge",
+    "Config.permittedSwitch", "Config.step", "Config.configure_bridge", "Config.member_logs", "Config.member_bridge",
 ]
 RESET = (
     "ResetFront", "ResetGuard", "ResetIssuer", "ResetDigestEncoding", "ResetDigestDomain",
     "ResetDigestHead", "ResetDigest", "ResetVerify", "ResetCopy", "ResetRoot", "ResetRelease",
     "ResetAccept", "ResetPath", "ResetModel", "ResetSigner", "ResetStep", "ResetGrant",
     "ResetBeginHash", "ResetFacts", "ResetInstall", "ResetBegin", "ResetProof", "ResetEffectDefs",
-    "ResetEffect", "ResetRepresentation", "ResetBridge", "ResetMember", "ResetLsf", "ResetReport",
+    "ResetEffect", "ResetRepresentation", "ResetBridge", "ResetOpening", "ResetMember", "ResetLsf", "ResetReport",
 )
 RESET_RESULTS = [
     "Reset.dispatch", "Reset.issuer", "Reset.guard", "Reset.digestEncoding", "Reset.digest",
@@ -115,7 +115,8 @@ RESET_RESULTS = [
     "Reset.beginPlan", "Reset.install", "Reset.reset", "Reset.final_manager", "Reset.reset_lsf",
     "Reset.effect", "Reset.nextCodec_plan", "Reset.next_row", "Reset.heir_live",
     "Reset.preserve_reset", "Reset.signer", "Reset.checked", "Reset.manager_of_acceptance",
-    "Reset.step", "Reset.grant", "Reset.reset_bridge", "Reset.member_bridge",
+    "Reset.step", "Reset.grant", "Reset.reset_bridge", "Reset.reset_emitted",
+    "Reset.reset_replay_logs", "Reset.reset_journal", "Reset.member_logs", "Reset.member_bridge",
 ]
 REFINEMENT = (
     "AllCases", "AllRetire", "AllHeight", "AllResult", "AllMain", "AllMember",
@@ -133,8 +134,9 @@ CREATION = (
     "InitPath", "InitRowEvents", "InitRowFields", "InitRowMetadata", "InitRowFull", "InitRowKey",
     "InitRow", "InitDomain", "InitHeadEncoding", "InitAdvanceRead", "InitAdvanceWrite",
     "InitAdvance", "InitRegister", "InitRelay", "InitBeginHash", "InitBeginRoot", "InitBegin",
-    "InitHead", "InitComplete", "InitApply", "InitEnd", "InitProof", "InitMember",
-    "InitSettlement", "InitResult", "InstallClean", "InstallSettlement", "InitReport",
+    "InitHead", "InitComplete", "InitApply", "InitEnd", "InitProof", "InitOpening", "InitMember",
+    "InitSettlement", "InitResult", "InstallClean", "InstallSettlement",
+    "InitJournal", "InitJournalStep", "InitJournalMember", "InitReport",
 )
 CREATION_RESULTS = [
     "Init.Member.suffix_checked", "Init.Member.lifted", "Init.Member.member_init",
@@ -142,14 +144,18 @@ CREATION_RESULTS = [
     "Init.Member.dispatch", "Init.Member.decode", "Init.Member.profile",
     "Init.Member.writeProfile", "Init.Member.bootstrapFact", "Init.Member.start",
     "Init.Member.beginPlan", "Init.Member.advanceFields", "Init.Member.register",
-    "Init.Member.firstHead", "Init.Member.installFields", "Init.Member.complete",
+    "Init.Member.firstHead", "Init.Member.eventRoom", "Init.Member.installFields", "Init.Member.complete",
     "Init.Member.firstManager", "Init.Member.firstBook", "Init.Member.proxy_return",
     "Init.Member.path", "Init.Member.constructor_run", "Init.Member.constructor_frame",
-    "Init.Member.install", "Init.Member.deployed", "FlatSafeOwner.Init.empty_storage",
+    "Init.Member.install", "Init.Member.genesis_replay", "Init.Member.Installed.replay_logs",
+    "Init.Member.Installed.journal", "Init.Member.deployed", "FlatSafeOwner.Init.empty_storage",
     "FlatSafeOwner.Init.deposit", "FlatSafeOwner.Init.settlement",
     "FlatSafeOwner.Init.bootstrap_reads", "FlatSafeOwner.Init.bootstrap",
     "FlatSafeOwner.Init.registered", "FlatSafeOwner.Init.interprets",
     "Init.Member.raw_clean", "Init.Member.installs", "Init.Member.creation_iff",
+    "FlatSafeOwner.Journal.initial", "FlatSafeOwner.Journal.Invariant.frame",
+    "FlatSafeOwner.Journal.retire_linked", "FlatSafeOwner.Journal.advance",
+    "FlatSafeOwner.Journal.member_advance",
 ]
 TRACE = (
     "TraceOrigin", "TraceKeys", "TraceVote", "TraceAll", "TraceReceipt", "TraceManage", "TraceAdvance",
@@ -337,7 +343,7 @@ REFERENCE_RESULTS = [
 ]
 ADAPTER_LIVE = (
     "AdapterChild", "LsfRuns", "LsfDecode", "LsfJumps", "LsfReply", "LsfCall", "LsfSuccess",
-    "LsfApproval", "LsfOwner", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
+    "LsfApproval", "LsfOwner", "LsfManagement", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
     "WotsKey", "WotsCommit", "WotsEncode", "WotsReply", "WotsAnswer", "WotsForward",
     "WotsSuccess", "WotsApproval", "WotsOwner", "AdapterReport",
 )
@@ -347,6 +353,8 @@ ADAPTER_LIVE_RESULTS = [
     "LeanSphincsProfile.reply", "LeanSphincsProfile.payload_size", "LeanSphincsProfile.verified",
     "LeanSphincsProfile.succeeds", "FlatSafeOwner.Live.lsf_accepts", "FlatSafeOwner.Live.lsf_approval",
     "FlatSafeOwner.Live.lsf_retire_succeeds", "FlatSafeOwner.Live.lsf_vote_succeeds",
+    "FlatSafeOwner.Live.LsfSignature.approval", "FlatSafeOwner.Live.lsf_configure_succeeds",
+    "FlatSafeOwner.Live.lsf_edit_succeeds", "FlatSafeOwner.Live.lsf_reset_succeeds",
     "D6Profile.verifier_decoded", "D6Profile.verifier_runs", "D6Profile.valid_runs", "D6Profile.call",
     "D6Profile.valid", "D6Profile.Valid.index64", "D6Profile.jumps_ok", "D6Profile.Live.dispatch",
     "D6Profile.Live.bounds", "D6Profile.Live.slice", "D6Profile.Live.read", "D6Profile.Live.bindKey",
@@ -475,7 +483,7 @@ def generate(runtime, adapter, work, d6):
     shutil.copyfile(FLAT / "proxy/Forward.lean", src / "Forward.lean")
     shutil.copyfile(BLANC / "Blanc/Lift/FrameSkip.lean", src / "FrameSkip.lean")
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
-    for folder, modules in (("operations", OPERATIONS), ("edit", EDIT),
+    for folder, modules in (("operations", OPERATIONS), ("edit", ("EditLogFrame", *EDIT)),
                             ("signature", SIGNATURE), ("configure", CONFIGURE),
                             ("reset", RESET), ("refinement", REFINEMENT), ("guard", (*GUARD, *BUNDLE)),
                             ("creation", CREATION), ("d6", D6), ("history", TRACE),
@@ -520,12 +528,12 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
         raise SystemExit("The Lean implementation image differs from the deployed implementation.")
     selectors = sorted(int(s, 16) for s in methods.values())
     verify_dispatch(compile_module("Dispatch"), selectors, check_axioms)
+    # All four mutations use the same checked set of non-emitting calls.
+    shutil.copyfile(BLANC / "Blanc/Lift/LogSilent.lean", work / "FlatV/LogSilent.lean")
     check_retirement(compile_module, methods, check_axioms)
     check_adapter(compile_module, work, adapter, check_axioms)
     verify_operations("".join(compile_module(name) for name in OPERATIONS), methods, check_axioms)
-    # Compile Blanc's optional log-preservation proof in the temporary tree.
-    shutil.copyfile(BLANC / "Blanc/Lift/LogSilent.lean", work / "FlatV/LogSilent.lean")
-    verify_edit("".join(compile_module(name) for name in ("LogSilent", *EDIT)), methods, check_axioms)
+    verify_edit("".join(compile_module(name) for name in EDIT), methods, check_axioms)
     guard_results = "".join(compile_module(name) for name in GUARD)
     extra = check_axioms(guard_results, NAMESPACE + ".Guard", GUARD_RESULTS)
     if extra:
@@ -577,7 +585,7 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     compile_module("Fixture")
     if (work / "creation.bin").read_bytes() != fixture:
         raise SystemExit("The certified creation image differs from the deployment fixture.")
-    print(f"Checked {len(CREATION_RESULTS)} creation results and {len(fixture)} fixture bytes.")
+    print(f"Checked {len(CREATION_RESULTS)} creation and journal results and {len(fixture)} fixture bytes.")
     print(f"Checked {len(EDIT_RESULTS)} edit, {len(SIGNATURE_RESULTS)} signature, "
           f"{len(CONFIGURE_RESULTS)} configuration and {len(RESET_RESULTS)} reset results. "
           f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "
@@ -587,7 +595,7 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
 
 
 def check_retirement(compile_module, methods, check_axioms):
-    for name in ("FrameSkip", "Layout"):
+    for name in ("FrameSkip", "Layout", "LogSilent", "EditLogFrame"):
         compile_module(name)
     results = "".join(compile_module(name) for name in RETIRE)
     verify_retire(results, methods, check_axioms)

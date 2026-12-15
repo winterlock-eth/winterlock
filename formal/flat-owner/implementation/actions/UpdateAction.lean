@@ -11,7 +11,7 @@ variable {s : Sevm} {b u : Devm} {M : Mem} {f G : Nat} {tag : B256}
 
 /-- Authorization and branch conditions on the input state. The installation
 case includes both self-rotation and grants to other rows. -/
-structure Prepared (s : Sevm) (b : Devm) : Prop where
+structure Prepared (s : Sevm) (b : Devm) (check : ApprovalRule := Approval) : Prop where
   write : s.isStatic=false
   head : 356 ≤ s.data.length
   first : SliceFits s 260
@@ -23,10 +23,10 @@ structure Prepared (s : Sevm) (b : Devm) : Prop where
   hint : cdw s 324 < 2^128
   fields : Edit.Fits s 68
   allow : Edit.Allowed s b
-  grant : Approval s b (stored s b (cdw s 4)).id (stored s b (cdw s 4)).material
+  grant : check s b (stored s b (cdw s 4)).id (stored s b (cdw s 4)).material
     0 (stored s b (cdw s 4)).height (Nat.toB256 (Edit.editHash s (words s b) 0))
     (Edit.slicePtr s 260) (Edit.sliceLen s 260)
-  change : if cdw s 68 = 0 then Removal s b else Enrollment s b
+  change : if cdw s 68 = 0 then Removal s b else Enrollment s b check
 
 theorem action (fork : CoveredFork s.benvStat.fork) (ok : Prepared s b)
     (pr : Preserves b u) (room : Room M f 100000) (lo : f ≤ M.size)

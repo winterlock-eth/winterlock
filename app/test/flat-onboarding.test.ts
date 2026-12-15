@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hasLocalWallet, localOnboarding, passwordBack, passwordFirst } from '../src/screens/intro'
 import { openDb, putSetting, setting, wipe } from '../src/lib/db'
 import { lock, unlock } from '../src/lib/vault'
-import { TEST_PASSWORD, freshDb } from './helpers'
+import { TEST_PASSWORD, freshDb } from './flat-helpers'
 
 afterEach(() => vi.unstubAllEnvs())
 

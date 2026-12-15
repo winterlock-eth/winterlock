@@ -6,7 +6,7 @@ The storage proof does **not** establish that only an authorized manager can tri
 
 ## From the actual runtime to two storage words
 
-[Run the implementation check](../README.md#run-locally). It binds the Solidity method `retireGroup(uint128,uint64,bytes,uint128)` to selector `0xeb616328`, checks the exact deployed code, compiles the modules here and audits 43 retirement and helper conclusions plus nine adapter and verifier results.
+[Run the implementation check](../README.md#run-locally). It binds the Solidity method `retireGroup(uint128,uint64,bytes,uint128)` to selector `0xeb616328`, checks the exact deployed code, compiles the modules here and audits 44 retirement and helper conclusions plus nine adapter and verifier results.
 
 [Retire.lean](Retire.lean) proves `retire_effect` for a successful execution starting at PC 0 of the pinned runtime with a fresh stack and memory on a covered fork. The signer and survivor fit in 128 bits, the target group fits in 64 bits, and the issuer belongs to a different group. For the executing account, let `era` be the low 64 bits of slot 0. Compute `slot` as follows, with each argument encoded as a 32-byte big-endian word.
 
@@ -29,6 +29,10 @@ Slot arithmetic wraps at 2²⁵⁶. The word-level result needs no collision ass
 * [Calls](RetireCalls.lean) checks a closed set of internal helpers. It proves they preserve storage, including across STATICCALL, and cannot successfully halt the frame in place of returning. Blanc's checked frames preserve the caller's stack underneath each helper. [Body](RetireBody.lean) uses these results to reach the storage update and derive the different-group check.
 * [Hash](RetireHash.lean) proves that both words of each hash input overwrite scratch memory. [Write](RetireWrite.lean) derives the nested mapping location and rules out the overflow path. [Packing](RetirePacking.lean) and [Stores](RetireStores.lean) follow the three SSTORE instructions, the survivor check and the return.
 * `member_retire` gives a corresponding successful [proxy](../../proxy/README.md) execution with this same storage result. It requires the exact target and runtime, a clean delegated execution and the forwarding proof's fork, depth, size and gas premises.
+
+## Group retirement log
+
+[`retire_logged`](Retire.lean) proves that a successful call appends exactly one [`GroupRetired`](RetireStores.lean) after the survivor check. The topics are the compiled signature hash and the requested group. The 32-byte data word encodes the new epoch read back from storage, equal to the previous epoch plus one. No registration link is emitted. [`member_retire`](Retire.lean) preserves the incoming log list and appends the same event at the member address. Selecting committed frames, complete logs, ordering and finality remain [external obligations](../edit/README.md#member-logs).
 
 ## From words to signing authority
 

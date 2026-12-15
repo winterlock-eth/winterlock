@@ -19,6 +19,8 @@ mod companion_wire;
 mod companion_message;
 mod companion_transfer;
 pub use companion_transfer::TransferReview;
+#[cfg(not(target_os = "android"))]
+pub use companion_transfer::flat_review;
 pub use companion_message::MessageReview;
 pub use companion::*;
 

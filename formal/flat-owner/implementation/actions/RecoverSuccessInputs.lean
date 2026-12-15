@@ -28,7 +28,7 @@ variable {s : Sevm} {b : Devm} {G : Nat} {tag : B256} {S : List B256} {P : Outco
 /-- Only entry-state data and verifier answers are assumed. The first
 approval uses the issuer's stored key. The second uses the new root and
 the acceptance role, with the same original era and head. -/
-structure Prepared (s : Sevm) (b : Devm) : Prop where
+structure Prepared (s : Sevm) (b : Devm) (check : ApprovalRule := Approval) : Prop where
   write : s.isStatic = false
   first : SliceFits s 164
   second : SliceFits s 196
@@ -42,10 +42,10 @@ structure Prepared (s : Sevm) (b : Devm) : Prop where
   material : cdw s 132 ≠ 0
   reusable : words s b (mapSlot (cdw s 100) 4 + 5) % 256 = 0
   distinct : (stored s b (cdw s 4)).id ≠ cdw s 100 ∨ (stored s b (cdw s 4)).material ≠ cdw s 132
-  release : Approval s b (stored s b (cdw s 4)).id (stored s b (cdw s 4)).material
+  release : check s b (stored s b (cdw s 4)).id (stored s b (cdw s 4)).material
     0 (stored s b (cdw s 4)).height (Nat.toB256 (Reset.resetHash s (words s b) 0))
     (Edit.slicePtr s 164) (Edit.sliceLen s 164)
-  acceptance : Approval s b (cdw s 100) (cdw s 132) 0 0
+  acceptance : check s b (cdw s 100) (cdw s 132) 0 0
     (Nat.toB256 (Reset.resetHash s (words s b) 1)) (Edit.slicePtr s 196) (Edit.sliceLen s 196)
   install : Ready s b
 

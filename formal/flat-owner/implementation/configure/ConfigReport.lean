@@ -13,6 +13,7 @@ import FlatV.ConfigLsf
 #print axioms Blanc.Lift.FlatSafeOwner.Config.writeProfile
 #print axioms Blanc.Lift.FlatSafeOwner.Config.enableWrite
 #print axioms Blanc.Lift.FlatSafeOwner.Config.retire
+#print axioms Blanc.Lift.FlatSafeOwner.Config.configure_logged
 #print axioms Blanc.Lift.FlatSafeOwner.Config.configure
 #print axioms Blanc.Lift.FlatSafeOwner.Config.managers
 #print axioms Blanc.Lift.FlatSafeOwner.Config.admission
@@ -23,5 +24,6 @@ import FlatV.ConfigLsf
 #print axioms Blanc.Lift.FlatSafeOwner.Config.permittedSwitch
 #print axioms Blanc.Lift.FlatSafeOwner.Config.step
 #print axioms Blanc.Lift.FlatSafeOwner.Config.configure_bridge
+#print axioms Blanc.Lift.FlatSafeOwner.Config.member_logs
 #print axioms Blanc.Lift.FlatSafeOwner.Config.member_bridge
 #eval Blanc.Lift.FlatSafeOwner.Config.selector

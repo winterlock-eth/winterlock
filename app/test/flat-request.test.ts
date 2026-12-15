@@ -12,7 +12,7 @@ import {
 import { type Core } from '../src/lib/keylog'
 import { encodeForCore, safeTx } from '../src/lib/safe'
 import { lock, unlock } from '../src/lib/vault'
-import { directCore, freshDb, randAddress, TEST_PASSWORD, wasm } from './helpers'
+import { directCore, freshDb, randAddress, TEST_PASSWORD, wasm } from './flat-helpers'
 
 it('accepts a single exact request for this Safe and chain and refuses dropped fields', () => {
   const safe = randAddress()

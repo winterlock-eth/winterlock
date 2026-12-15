@@ -12,7 +12,7 @@ import { withFlatRefund } from '../src/lib/flat-relay'
 import type { Core } from '../src/lib/keylog'
 import { SAFE_ABI, execCalldata, fromService, safeTx } from '../src/lib/safe'
 import { lock, unlock } from '../src/lib/vault'
-import { directCore, freshDb, TEST_PASSWORD, wasm } from './helpers'
+import { directCore, freshDb, TEST_PASSWORD, wasm } from './flat-helpers'
 
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
 it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovers the exact sealed payment across lost submissions, lost status and restart', async () => {

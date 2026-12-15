@@ -266,7 +266,7 @@ private theorem resume (p raw : Devm) (c : Msg) (ok : Bool)
     ∃ d, Resume.run (.call p 0 0) ((Frame.ofCall c).settle (result ok raw)) =
           .ok (St d [flag ok, 0] p.memory (p.gasLeft + raw.gasLeft)) ∧
       d.returnData = raw.output ∧ d.state = (if ok then raw.state else c.benv.state) ∧
-      d.error = p.error := by
+      d.error = p.error ∧ d.logs = (if ok then p.logs ++ raw.logs else p.logs) := by
   have room : p.stack.length < 1024 := by rw [stack]; decide
   have rules := fork.rules_stateGas_none
   have sweep : c.benv.stat.rules.settle.touchedSweep = false :=
@@ -279,7 +279,7 @@ private theorem resume (p raw : Devm) (c : Msg) (ok : Bool)
         executeCode.handleErrorWith, rules, executeCode.handleError, processMessage.settle, bind, Except.bind]
       change Except.ok (rolled.recordTouch c.benv.stat.rules _ c.currentTarget) = _
       rw [Devm.recordTouch_of_not_touchedSweep sweep]
-    refine ⟨incorporateChildOnError p rolled rolled.output, ?_, rfl, rfl, rfl⟩
+    refine ⟨incorporateChildOnError p rolled rolled.output, ?_, rfl, rfl, rfl, rfl⟩
     rw [settlement, Resume.run_call_err (by rfl) room, stack]
     rfl
   · have settlement : (Frame.ofCall c).settle (result true raw) = .ok raw := by
@@ -287,7 +287,7 @@ private theorem resume (p raw : Devm) (c : Msg) (ok : Bool)
         executeCode.handleErrorWith, rules, executeCode.handleError, processMessage.settle,
         clean rfl, Option.isSome_none, Bool.false_eq_true, ite_false, bind, Except.bind,
         Devm.recordTouch_of_not_touchedSweep sweep]
-    refine ⟨incorporateChildOnSuccess p raw raw.output, ?_, rfl, rfl, rfl⟩
+    refine ⟨incorporateChildOnSuccess p raw raw.output, ?_, rfl, rfl, rfl, rfl⟩
     rw [settlement, Resume.run_call_ok (by rw [clean rfl]; rfl) room, stack]
     rfl
 
@@ -300,8 +300,9 @@ theorem not_precompile (fork : CoveredFork s.benvStat.fork) :
   exact iff_of_false n Bool.false_ne_true
 
 /-- An actual run of the delegated code from the computed child frame gives a run
-of the proxy from entry. A normal return preserves the child's state. A revert
-restores the original state. Both branches relay the complete output. -/
+of the proxy from entry. A normal return preserves the child's state and appends
+its logs. A revert restores the original state and log prefix. Both branches
+relay the complete output. -/
 theorem forward {body : Body} {ok : Bool} {raw : Devm}
     (image : s.code = runtime) (target : b.state.getCode implementation.toAdr = body.val)
     (fork : CoveredFork s.benvStat.fork) (depth : s.depth ≠ 0)
@@ -313,16 +314,17 @@ theorem forward {body : Body} {ok : Bool} {raw : Devm}
     (size : raw.output.length < 2 ^ 256)
     (budget : afterCost (inputMem s) raw.output ok ≤ (parent s b g).gasLeft + raw.gasLeft) :
     ∃ post, Runs 0 s b (result ok post) ∧ post.output = raw.output ∧
-      post.state = (if ok then raw.state else b.state) ∧ post.error = none := by
+      post.state = (if ok then raw.state else b.state) ∧ post.error = none ∧
+      post.logs = (if ok then b.logs ++ raw.logs else b.logs) := by
   let c := child body s b g
   let p := parent s b g
   have enter : (Frame.ofCall c).enter = .run (initEvm c) :=
     Frame.enter_run_of_nonprecompile (f := Frame.ofCall c) (adr := implementation.toAdr)
       (benv := c.benv) rfl rfl (not_precompile fork)
-  obtain ⟨d, resumeOk, ret, state, err⟩ := resume p raw c ok fork rfl clean
+  obtain ⟨d, resumeOk, ret, state, err, logs⟩ := resume p raw c ok fork rfl clean
   let left := p.gasLeft + raw.gasLeft - afterCost (inputMem s) raw.output ok
   let post := (St d [] ((inputMem s).write 0 raw.output) left).withOutput raw.output
-  refine ⟨post, ?_, rfl, state, err.trans fresh.2.2.2⟩
+  refine ⟨post, ?_, rfl, state, err.trans fresh.2.2.2, logs⟩
   have tail : Runs 32 s (St d [flag ok, 0] p.memory (p.gasLeft + raw.gasLeft)) (result ok post) := by
     have suffix := afterCall (s := s) (b := d) (m := inputMem s) (g := left) (ok := ok) image
       (writtenAligned (by decide : Mem.empty.size % 32 = 0) s.data) (by rw [ret]; exact size)
@@ -360,7 +362,7 @@ theorem lifts_step {body : Body} {raw : Devm}
     ∃ post t, Runs 0 s b (.ok post) ∧ post.error = none ∧ post.output = raw.output ∧
       Flat.Agile.step e d pre a r = some t ∧ Rep post.state s.currentTarget t ∧
       Flat.Agile.manager e t r = true := by
-  obtain ⟨post, exec, output, state, err⟩ := forward (ok := true) (raw := raw)
+  obtain ⟨post, exec, output, state, err, _⟩ := forward (ok := true) (raw := raw)
     image target fork depth fresh bound gasWord gas paid run (fun _ => clean) size budget
   obtain ⟨t, step, rep⟩ := childStep live
   refine ⟨post, t, exec, err, output, step, ?_, (Flat.Agile.applied step).2⟩

@@ -5,7 +5,7 @@ import type { FlatAccount, Local } from '../src/lib/flat-owner'
 import { checkTransferTarget, reviewTransfer, transferIntent } from '../src/lib/flat-transfer'
 import { putBookEntry, recordRecipient } from '../src/lib/recipient-book'
 import { safeTx } from '../src/lib/safe'
-import { freshDb } from './helpers'
+import { freshDb } from './flat-helpers'
 
 const wallet: FlatAccount = {
   owner: getAddress('0x' + '66'.repeat(20)), safe: getAddress('0x' + '77'.repeat(20)),

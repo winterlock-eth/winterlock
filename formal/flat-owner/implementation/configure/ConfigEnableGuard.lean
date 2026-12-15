@@ -40,7 +40,7 @@ theorem enableGuard (fork : CoveredFork s.benvStat.fork) (space : Space M 50000)
       t_0566_c84 (.done (.returned d))) :
     sto b s.currentTarget (mapSlot id 5) % 2^64 ≠ sto b s.currentTarget 0 % 2^64 ∧
       ∃ observed u m gas, observed.getStor = b.getStor ∧ ProfileMatches observed (proposed s) ∧
-        u.getStor = b.getStor ∧ Space m 40000 ∧
+        u.getStor = b.getStor ∧ u.logs = b.logs ∧ Space m 40000 ∧
         SFunc.RunCut prog s [] (St u (Nat.toB256 id :: (args s ++ tag :: S)) m gas)
           t_05db_c2 (.done (.returned d)) := by
   have hS := fork.shanghaiOnwards
@@ -71,7 +71,10 @@ theorem enableGuard (fork : CoveredFork s.benvStat.fork) (space : Space M 50000)
   have good : Good after := ⟨flag,_,stack,eqCheck_eq_zero (eqCheck_ne_zero ok)⟩
   have high := room.high
   have matchCode := matchesProfile fork (by omega) fields check good
-  refine ⟨_,after,_,_,?_,matchCode,same.trans ?_,⟨_,keptRoom (presence_memory check) room⟩,p⟩
+  refine ⟨_,after,_,_,?_,matchCode,same.trans ?_,?_,⟨_,keptRoom (presence_memory check) room⟩,p⟩
+  case refine_3 =>
+    have stable := silentCall (k := 101) (by decide) rfl check
+    simpa only [afterSload_logs] using stable
   all_goals funext a; simp only [afterSload_getStor]
 
 end Blanc.Lift.FlatSafeOwner.Config

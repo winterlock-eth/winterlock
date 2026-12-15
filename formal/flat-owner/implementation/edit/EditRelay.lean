@@ -38,7 +38,7 @@ private theorem relayDomain {f n : Nat} {hp : B256}
   unfold mword
   mem_simp
 
-private theorem relayPrefix {dest : Nat} {fields : Nat → Nat} {extra authority prior ptr : Nat} (fork : CoveredFork s.benvStat.fork)
+theorem relayPrefix {dest : Nat} {fields : Nat → Nat} {extra authority prior ptr : Nat} (fork : CoveredFork s.benvStat.fork)
     {f : Nat} (room : Room M f (1344+managerSpace)) (ht : dest < 2^128)
     (lo : 128 ≤ ptr) (outside : ptr+192 ≤ f) (key : MemoryKey M ptr fields) (fits : Widths fields)
     (run : SFunc.Run prog s (St b (Nat.toB256 extra :: Nat.toB256 authority :: Nat.toB256 prior ::

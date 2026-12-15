@@ -1,18 +1,56 @@
 import { render } from 'preact'
-import { App } from './app'
-import { CAMERA_ROUTE, CHOOSE_ROUTE, inExtension as inExtensionPage } from './lib/extension'
-import { AllowCamera } from './screens/allow-camera'
-import { ChoosePort } from './screens/choose-port'
+import { lazy, Suspense } from 'preact/compat'
+import { useEffect, useState } from 'preact/hooks'
+import { browserWallet } from './lib/browser-profile'
+import { walletRoute } from './lib/wallet-route'
 import './styles.css'
-// the design system's helpers: the terms' tips (ui.tsx, Term) are placed and closed by it
 import '../../design/visuals/kit.js'
-// the turning # mark (V-42) on the welcome (screens/onboarding.tsx)
 import '../../design/visuals/turn.js'
-// the intro pictures (V-43) before the password (screens/intro.tsx)
-import '../../design/visuals/intro.js'
 
-// the extension's chooser and camera windows show only their button (lib/extension.ts)
-const inExtension = inExtensionPage()
-const chooser = inExtension && location.hash.startsWith(`#${CHOOSE_ROUTE}`)
-const camera = inExtension && location.hash.startsWith(`#${CAMERA_ROUTE}`)
-render(chooser ? <ChoosePort /> : camera ? <AllowCamera /> : <App />, document.getElementById('app')!)
+const development = import.meta.env.DEV && import.meta.env.MODE === 'development'
+// Keep the build flags at the import site. Vite discovers worker assets
+// before it removes unused local constants.
+const Wallet = import.meta.env.DEV && import.meta.env.MODE === 'development' &&
+  (import.meta.env.VITE_FLAT_RPC || import.meta.env.VITE_FLAT_GUARDIAN_MODE === '1')
+  ? lazy(() => import('./wallet')) : null
+
+function route() {
+  return location.hash.slice(1) || '/'
+}
+
+function App() {
+  const [path, setPath] = useState(route())
+  useEffect(() => {
+    const change = () => {
+      setPath(route())
+      document.querySelector('.dock-pages')?.scrollTo(0, 0)
+    }
+    addEventListener('hashchange', change)
+    return () => removeEventListener('hashchange', change)
+  }, [])
+  const mode = walletRoute(path, {
+    DEV: development,
+    VITE_FLAT_RPC: import.meta.env.VITE_FLAT_RPC,
+    VITE_FLAT_SECOND_RPC: import.meta.env.VITE_FLAT_SECOND_RPC,
+    VITE_FLAT_RELAYER: import.meta.env.VITE_FLAT_RELAYER,
+    VITE_FLAT_GUARDIAN_MODE: import.meta.env.VITE_FLAT_GUARDIAN_MODE,
+  }, browserWallet)
+  if (Wallet && mode) return (
+    <Suspense fallback={<p>Opening wallet…</p>}>
+      <Wallet key={mode} mode={mode} path={path} />
+    </Suspense>
+  )
+  // No wallet module, storage, worker or provider opens in a release build.
+  return (
+    <main class="screen" data-testid="wallet-unavailable">
+      <div class="body welcome">
+        <h1 class="t-h1">Winterlock Wallet</h1>
+        <p>Wallet access is unavailable in this build or on this route. Public networks are disabled.</p>
+        <p class="t-small">For local testing, use a configured Anvil development build with a fresh browser profile.</p>
+        {development && path !== '/' && <a class="btn btn--secondary" href="#/">Return to start</a>}
+      </div>
+    </main>
+  )
+}
+
+render(<App />, document.getElementById('app')!)
