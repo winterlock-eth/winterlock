@@ -141,7 +141,7 @@ jobs:
           python3 formal/flat-owner/check-storage.py
           python3 formal/flat-owner/check-proxy.py --implementation
 
-      - name: Check both guard fixtures and the history preview entry
+      - name: Check both guard fixtures and prove preview approvals
         run: |
           git submodule update --init --depth 1 contracts/lib/safe-smart-account-v1.5.0
           python3 formal/flat-owner/check-guard.py --lift
