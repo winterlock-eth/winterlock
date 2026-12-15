@@ -1,12 +1,15 @@
 // The play page's notes, their pure parts (main.tsx): where in the list the frame is as the panel
 // goes from screen to screen, the key a note is kept under, and the notes as saved and as Markdown.
 
+import { DECISION } from './decisions'
 import { SCREENS, STATES } from './states'
 
-/** A note typed beside the frame, with the frame's route when it was last typed. */
-export type Note = { text: string; screen: string }
-/** The notes: each under a state's id, or under screenKey(route) for a screen noted apart from a
- * state (one of SCREENS, or a route the frame went to that the list doesn't have). */
+/** A note typed beside the frame, with the frame's route when it was last typed; a decision's note
+ * also keeps the decision's title as it was then. */
+export type Note = { text: string; screen: string; title?: string }
+/** The notes: each under a state's id, under screenKey(route) for a screen noted apart from a
+ * state (one of SCREENS, or a route the frame went to that the list doesn't have), or under
+ * decisionKey(id) for an open decision (decisions.ts). */
 export type Notes = Record<string, Note>
 
 /** Where the list and the notes are: a state, or a screen the frame went to from it. */
@@ -57,14 +60,17 @@ export function byState(saved: Notes): Notes {
   return out
 }
 
+/** The notes as Markdown: the states' in the list's order, the screens' by route, the decisions' by
+ * id, then any other key's (a state no longer in the list), so that no note is left out. */
 export function notesMd(notes: Notes): string {
-  const out = [`# Play notes`, ``, `Saved ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC. One section per state, then the screens noted apart from a state; "screen" is the frame's route when the note was last typed.`]
+  const out = [`# Play notes`, ``, `Saved ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC. One section per state, then the screens noted apart from a state, then the open decisions; "screen" is the frame's route when the note was last typed.`]
+  const typed = Object.keys(notes).filter((k) => notes[k].text.trim())
   for (const s of STATES) {
     const n = notes[s.id]
     if (n?.text.trim()) out.push(``, `## ${s.label} (\`${s.id}\`), screen: \`${n.screen}\``, ``, n.text.trim())
   }
-  const routes = Object.keys(notes)
-    .filter((k) => k.startsWith(screenKey('')) && notes[k].text.trim())
+  const routes = typed
+    .filter((k) => k.startsWith(screenKey('')))
     .map((k) => k.slice(screenKey('').length))
     .sort()
   if (routes.length) out.push(``, `## Screens`)
@@ -72,5 +78,13 @@ export function notesMd(notes: Notes): string {
     const label = screenOf(route)?.[0]
     out.push(``, label ? `### ${label}: \`${route}\`` : `### \`${route}\``, ``, notes[screenKey(route)].text.trim())
   }
+  const decisions = typed.filter((k) => k.startsWith(DECISION)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+  for (const k of decisions) {
+    const title = notes[k].title?.replace(/\s+/g, ' ').trim()
+    out.push(``, `## Decision ${k.slice(DECISION.length)}${title ? `: ${title}` : ''}`, ``, notes[k].text.trim())
+  }
+  const other = typed.filter((k) => !k.startsWith(screenKey('')) && !k.startsWith(DECISION) && !STATES.some((s) => s.id === k)).sort()
+  if (other.length) out.push(``, `## Other notes`)
+  for (const k of other) out.push(``, `### \`${k}\`, screen: \`${notes[k].screen}\``, ``, notes[k].text.trim())
   return out.join('\n') + '\n'
 }

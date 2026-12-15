@@ -5,12 +5,14 @@
 
 import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'viem'
 import { putSetting } from '../lib/db'
+import { noteAgain } from '../lib/again'
 import { lock } from '../lib/vault'
 import { siteAsks } from './chrome'
 import { addSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, waiting, walletCreated, walletHistory } from './world'
+import { WORDS } from './core'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, FROST, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
 
 export interface State {
   id: string
@@ -149,6 +151,12 @@ async function withSite(db: IDBDatabase, w: World) {
   await site(db)
 }
 
+/** A site connected to the team Safe, renamed as in namedSafe. */
+async function namedWithSite(db: IDBDatabase, w: World) {
+  await namedSafe(db, w)
+  await site(db)
+}
+
 /** The new transfer's form filled in: 0.001 ETH to Bob. */
 async function sendToBob() {
   await type('[data-testid="to-input"]', BOB)
@@ -161,15 +169,20 @@ async function wallet(db: IDBDatabase, w: World) {
   await safes(db, WALLET)
 }
 
-/** Home priced as on mainnet (world.ts, pricedAsMainnet): the member's own Winterlock Wallet alone
- * in the list, chosen, not created yet; it holds what the sample data gives it (0.3 ETH, 120 USDC
- * and 0.05 WETH), or nothing (`empty`). */
-const pricedWallet = (empty: boolean) => async (db: IDBDatabase, w: World) => {
+/** The member's own Winterlock Wallet alone in the list, chosen, not created yet. */
+async function walletAlone(db: IDBDatabase, w: World) {
   await password(db)
   await settings(db, w)
   await paired(db)
   await addSafe(db, CHAIN, WALLET, true)
   await chooseSafe(db, CHAIN, WALLET)
+}
+
+/** Home priced as on mainnet (world.ts, pricedAsMainnet): the member's own Winterlock Wallet alone
+ * in the list, chosen, not created yet; it holds what the sample data gives it (0.3 ETH, 120 USDC
+ * and 0.05 WETH), or nothing (`empty`). */
+const pricedWallet = (empty: boolean) => async (db: IDBDatabase, w: World) => {
+  await walletAlone(db, w)
   pricedAsMainnet()
   if (empty) holds(w, WALLET, { eth: 0n, usdc: 0n, weth: 0n })
 }
@@ -184,9 +197,27 @@ async function pricedWeek(db: IDBDatabase, w: World) {
   holds(w, WALLET, { eth: parseEther('0.42'), usdc: 320_000000n, frost: parseEther('1500') })
 }
 
+/** The same, with 250 USDT paid in from outside an hour ago (world.ts, usdtFromOutside): a token
+ * this browser hasn't seen the wallet deal with, listed because the chain prices it. */
+async function pricedUsdt(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  usdtFromOutside(w)
+}
+
+/** Send's What on the USDT, once it offers it, and 100 in the amount. */
+async function sendUsdt() {
+  await shown(`[data-testid="asset-held"][value="held:${USDT}"]`)
+  const what = (await shown('[data-testid="asset"]')) as HTMLSelectElement
+  what.value = `held:${USDT}`
+  what.dispatchEvent(new Event('change', { bubbles: true }))
+  await type('[data-testid="amount-input"]', '100')
+}
+
 /** A setup under way from the welcome's "Create a new wallet": the words are made at once. */
-async function newWords(db: IDBDatabase) {
+async function newWords(db: IDBDatabase, w: World) {
   await password(db)
+  // the networks' stand-in endpoints, so pairing after the word check reaches no public RPC
+  await settings(db, w)
   await putSetting(db, 'adminSetup', { adminDevice: 'browser', intent: 'create' })
 }
 
@@ -218,6 +249,38 @@ async function companionRecover(db: IDBDatabase, w: World) {
   await putSetting(db, 'adminSetup', { adminDevice: 'phone', companion: true, recoverPhone: true, firstAdmin: FIRST_ADMIN, owner: OWNER, device: { publicKey: PHONE_KEY } })
 }
 
+/** The password set, and the stand-ins' RPC and relayer: nothing else, as before a setup. */
+async function nothingSetUp(db: IDBDatabase, w: World) {
+  await password(db)
+  await settings(db, w)
+}
+
+/** The 12 words the member has, typed in with no address: the sample words (core.ts, WORDS),
+ * whose EVM version gives the sample signer; the box that they are nowhere else ticked; sent. */
+async function moveWords() {
+  await type('[data-testid="admin-phrase-input"]', WORDS.join(' '))
+  await click('[data-testid="admin-words-nowhere-else"]')
+  await click('[data-testid="admin-phrase-submit"]:not([disabled])')
+}
+
+/** After a forgotten password's delete (screens/lock.tsx): a new password, the stand-ins' RPC and
+ * relayer, the session's note of the sample signer and its key's slot 1 (lib/again.ts), and the
+ * welcome's "Create a new wallet" chosen since. */
+async function afterReset(db: IDBDatabase, w: World) {
+  await nothingSetUp(db, w)
+  await noteAgain(db, OWNER, 1)
+  await putSetting(db, 'adminSetup', { adminDevice: 'browser', intent: 'create' })
+}
+
+/** The same, the session's note never read: its read waits for good. */
+async function afterResetReading(db: IDBDatabase, w: World) {
+  await afterReset(db, w)
+  const session = (globalThis as any).chrome?.storage?.session
+  if (!session) return
+  const get = session.get
+  session.get = (k?: string | string[] | null) => ([k].flat().some((x) => String(x).startsWith('winterlock-again:')) ? new Promise(() => {}) : get(k))
+}
+
 /** Both keys on the offline phone, the Winterlock Wallet chosen; `prepared`: its first keys
  * approved at pairing. */
 const companionHome = (prepared: boolean) => async (db: IDBDatabase, w: World) => {
@@ -238,9 +301,9 @@ const ask = (origin: string, method: string, params: unknown[] = []) => async ()
 }
 
 export const STATES: State[] = [
-  { id: 'first-open', label: 'Welcome: three choices, nothing set up', route: '/' },
+  { id: 'first-open', label: 'Welcome: three choices, nothing set up; the version in short at the foot (v0.4.0 · testnet), a tap copies the whole line', route: '/' },
   { id: 'welcome-more', label: 'Welcome: More options open in place, the admin key’s three places and the phone alone (test)', route: '/', then: () => click('[data-testid="go-setup"]') },
-  { id: 'settings-first', label: 'Settings before setup, the welcome’s Settings link: the extension’s version last', route: '/settings' },
+  { id: 'settings-first', label: 'Settings before setup, the welcome’s Settings link: networks, the relayer, outside services, this browser’s storage last; the version is in the bar’s menu', route: '/settings' },
   { id: 'intro-wallet', label: 'I have a wallet: the intro before the password, funds into the Winterlock Wallet', route: '/setup/start/wallet' },
   { id: 'intro-safe', label: 'I have a Safe: the intro before the password, your signer joins the Safe', route: '/setup/start/safe' },
   { id: 'password', label: 'Setup, step 1: choose a password', route: '/setup/start/create' },
@@ -266,6 +329,15 @@ export const STATES: State[] = [
     seed: companionHome(false),
     then: () => click('[data-testid="join-ask"]'),
   },
+  {
+    id: 'recovery-choices',
+    label: 'Move your 12 words here, no address entered: both key versions, each with its signer and personal wallet; the EVM one’s wallet holds ETH, USDC and WETH (the sample words typed in)',
+    route: '/setup/words',
+    seed: nothingSetUp,
+    then: moveWords,
+  },
+  { id: 'previous-wallet', label: 'After a reset, Create a new wallet from the welcome: Previous wallet found, recover the previous signer or set up a different wallet', route: '/setup/key', seed: afterReset },
+  { id: 'previous-checking', label: 'After a reset: Checking your previous signer, held while the note of it is read', route: '/setup/key', seed: afterResetReading },
   { id: 'slots', label: 'Your signer and its three slots', route: '/owner', seed: home },
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 waiting', route: '/', seed: home },
   { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
@@ -284,28 +356,70 @@ export const STATES: State[] = [
   },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
-  { id: 'bar-menu', label: 'The screen bar’s menu open on a team Safe’s home: This Safe (Signers and threshold, Details, Connected sites, Open in Safe’s app), then Settings, Lock now, Feedback', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
-  { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Your Winterlock signer and keys, Connected sites), then Settings, Lock now, Feedback', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
+  { id: 'bar-menu', label: 'The screen bar’s menu open on a team Safe’s home: This Safe (Signers and threshold, Details, Connected sites, Open in Safe’s app), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
+  { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Your Winterlock signer and keys, Connected sites), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler, key tree', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
   { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
-  { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity', route: '/', seed: pricedWeek },
+  { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity; no tips on the balance and its change; the range in the change’s words, “24h” underlined, a click steps on to 1W, 1M, 24h', route: '/', seed: pricedWeek },
+  { id: 'home-usdt', label: 'Home, priced as on mainnet: 250 USDT in from outside, never seen here, listed with its value', route: '/', seed: pricedUsdt },
+  { id: 'token-usdc', label: 'A token’s page, priced as on mainnet: your 320 USDC, its price and its change, the price over the range in the blue hour, the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}`, seed: pricedWeek },
+  { id: 'token-eth', label: 'A token’s page, priced as on mainnet: your 0.42 ETH, its price over the range in the blue hour, the network’s own coin, no contract', route: `/safe/${CHAIN}/${WALLET}/token/native`, seed: pricedWeek },
+  { id: 'token-unpriced', label: 'A token’s page: 1,500 FROST, a token without a price, so no chart; the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${FROST}`, seed: pricedWeek },
+  { id: 'send-usdt', label: 'Send, priced as on mainnet: What offers the 250 USDT in from outside; 100 USDT chosen', route: `/safe/${CHAIN}/${WALLET}/send`, seed: pricedUsdt, then: sendUsdt },
   { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
   { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
   {
     id: 'activity',
-    label: 'Activity: the team Safe’s history, 0.5 ETH in, 200 USDC out, your signer added, a site’s call that failed',
+    label: 'Activity: the team Safe’s history, by name: 0.5 ETH from Carol and 200 USDC to Bob (your address book), 0.2 ETH from your Winterlock Wallet, 1,500 FROST from dave.eth (ENS; the token’s details from the chain), your signer added, a site’s call that failed',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: async (db, w) => {
       await home(db, w)
       history(w)
     },
   },
+  {
+    id: 'activity-swap',
+    label: 'Activity: your Winterlock Wallet’s week, a swap through a site two hours ago, 0.05 ETH paid and 160.12 USDC back',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: async (db, w) => {
+      await pricedWeek(db, w)
+      walletSwap(w)
+    },
+  },
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
   { id: 'join-first', label: 'I have a Safe: the setup’s last step, join it', route: '/join/first', seed: home },
   { id: 'safe-check', label: 'The Safe check: the team Safe named to join it, 2 of 3, not protected yet', route: `/join/${SAFE}/${CHAIN}`, seed: beforeJoin },
   { id: 'safe-check-unknown', label: 'The check cannot classify one of three required signers', route: `/join/${ALL_SIGN_SAFE}/${CHAIN}`, seed: beforeJoin },
+  { id: 'join-replace', label: 'Join a Safe that doesn’t list you: 2 of 2 keys, its signers asked to replace the key that has signed with your signer', route: `/join/${NOT_LISTED.keys}/${CHAIN}`, seed: beforeJoin },
+  {
+    id: 'join-reading',
+    label: 'Join a Safe that doesn’t list you: 2 of 2 keys, the Safe check still reading its signers (it never answers here), so no ask to replace or add yet',
+    route: `/join/${NOT_LISTED.keys}/${CHAIN}`,
+    seed: async (db, w) => {
+      await beforeJoin(db, w)
+      checkStalls(w, NOT_LISTED.keys, 'stall')
+    },
+  },
+  {
+    id: 'join-check-failed',
+    label: 'Join a Safe that doesn’t list you: 2 of 2 keys, the Safe check failed (the RPC refused a read), so no ask, only “Check again” above',
+    route: `/join/${NOT_LISTED.keys}/${CHAIN}`,
+    seed: async (db, w) => {
+      await beforeJoin(db, w)
+      checkStalls(w, NOT_LISTED.keys, 'refuse')
+    },
+  },
+  { id: 'join-replace-two', label: 'Join a Safe that doesn’t list you: 2 of 3 keys, 2 to replace with Winterlock signers, one with yours', route: `/join/${NOT_LISTED.threeKeys}/${CHAIN}`, seed: beforeJoin },
+  {
+    id: 'join-replace-raise',
+    label: 'Join a Safe that doesn’t list you: a teammate’s Winterlock signer and 2 keys, 2 of 3; replace a key with your signer, or add it and raise the threshold to 3 of 4',
+    route: `/join/${NOT_LISTED.teammate}/${CHAIN}`,
+    seed: beforeJoin,
+  },
+  { id: 'join-add', label: 'Join a Safe that doesn’t list you: protected (3 of 3, a teammate’s Winterlock signer must sign), its signers asked to add your signer', route: `/join/${NOT_LISTED.teammateAllSign}/${CHAIN}`, seed: beforeJoin },
+  { id: 'join-add-cant-tell', label: 'Join a Safe that doesn’t list you: not of Safe’s official contracts, the check can’t tell, its signers asked to add your signer', route: `/join/${NOT_LISTED.unofficial}/${CHAIN}`, seed: beforeJoin },
   { id: 'join-wallet', label: 'Keys for your wallet: this browser joins the Winterlock Wallet', route: `/join/${WALLET}/${CHAIN}`, seed: wallet },
   { id: 'move-admin', label: 'Move your admin key: from the phone to new words', route: '/admin-key/move', seed: home },
   {
@@ -337,8 +451,9 @@ export const STATES: State[] = [
       await (globalThis as any).chrome.storage.session.remove(null)
     },
   },
-  { id: 'settings', label: 'Settings, unlocked: networks, the relayer, outside services, the extension’s version last', route: '/settings', seed: home },
+  { id: 'settings', label: 'Settings, unlocked: networks, the relayer, outside services, this browser’s storage last; the version is in the bar’s menu', route: '/settings', seed: home },
   { id: 'site-connect', label: 'A site asks to connect', route: '/', seed: home, then: ask(SITE, 'eth_requestAccounts') },
+  { id: 'site-connect-wallet', label: 'A site asks to connect: your wallet alone, nothing to choose', route: '/', seed: walletAlone, then: ask(SITE, 'eth_requestAccounts') },
   { id: 'phishing', label: 'Phishing warning: a listed site', route: '/', seed: home, then: ask(LISTED, 'eth_requestAccounts') },
   {
     id: 'check',
@@ -375,11 +490,25 @@ export const STATES: State[] = [
     then: ask(SITE, 'eth_signTypedData_v4', [SAFE, JSON.stringify(MAIL)]),
   },
   {
+    id: 'typed-named',
+    label: 'A site asks the renamed team Safe to sign typed data: “Sign as” its name',
+    route: '/',
+    seed: namedWithSite,
+    then: ask(SITE, 'eth_signTypedData_v4', [SAFE, JSON.stringify(MAIL)]),
+  },
+  {
     id: 'approve',
     label: 'A site asks to approve unlimited USDC',
     route: '/',
     seed: withSite,
     then: ask(SITE, 'eth_sendTransaction', [{ from: SAFE, to: USDC, data: encodeFunctionData({ abi: parseAbi(['function approve(address spender, uint256 amount) returns (bool)']), functionName: 'approve', args: [PAYEE, maxUint256] }) }]),
+  },
+  {
+    id: 'unwrap',
+    label: 'A site asks to unwrap 0.01 WETH: the description that comes with Winterlock, the token’s contract a link to the explorer',
+    route: '/',
+    seed: withSite,
+    then: ask(SITE, 'eth_sendTransaction', [{ from: SAFE, to: WETH, data: encodeFunctionData({ abi: parseAbi(['function withdraw(uint256 wad)']), functionName: 'withdraw', args: [parseEther('0.01')] }) }]),
   },
   {
     id: 'permit',

@@ -3,16 +3,16 @@
 
 import { IDBFactory } from 'fake-indexeddb'
 import { readFileSync } from 'node:fs'
-import { bytesToHex, hexToBytes, parseEther, toHex } from 'viem'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { bytesToHex, formatUnits, getAddress, hexToBytes, parseEther, toHex } from 'viem'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { joinState, joinedSafes } from '../src/lib/admin-join'
-import { readActivity } from '../src/lib/activity'
+import { partyEnsNames, partyName, readActivity } from '../src/lib/activity'
 import { readOwner } from '../src/lib/admin-chain'
 import { adminSafeView, quoteCall } from '../src/lib/admin-flows'
 import { ctxFor } from '../src/lib/chain'
 import { sendCallsWant } from '../src/lib/batch'
 import { ensName } from '../src/lib/ens'
-import { knownHoldings } from '../src/lib/held-tokens'
+import { heldTokens, knownHoldings, seenTokens } from '../src/lib/held-tokens'
 import { chainOffer } from '../src/lib/relayer'
 import { ERC20_ABI } from '../src/lib/safe'
 import { currentSafe } from '../src/lib/current'
@@ -21,11 +21,20 @@ import { getAdminDevice, openDb, setting } from '../src/lib/db'
 import { collect, queue } from '../src/lib/flows'
 import { checkSafeSigners } from '../src/lib/safe-check'
 import { wordCheck } from '../src/lib/word-check'
+import { addressBook } from '../src/lib/recipients'
 import { sortedHosts } from '../src/lib/warnlist-bundled'
-import { standInOps } from '../src/play/core'
+import { VERIFIER_F, WORDS, ownerOf, standInOps } from '../src/play/core'
+import { installPanel } from '../src/play/chrome'
+import { readAdminKey } from '../src/lib/admin'
+import { againNote } from '../src/lib/again'
+import { DIRECT, EVM } from '../src/lib/derivation'
+import type { Core } from '../src/lib/keylog'
+import { type WalletCheck, browserCandidates, inspectWallets, recoverBrowser, singleHit } from '../src/lib/recover-browser'
+import { soloSafe } from '../src/lib/solo'
+import * as adminWasm from '../src/wasm/admin.js'
 import { PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
-import { type Asset, balanceChangeOf, changeText, emptyRows, quotesFor, ridgeOf, totalOf } from '../src/lib/prices'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, DAVE, EXCHANGE, FIRST_ADMIN, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
+import { type Asset, HOURS, balanceChangeOf, changeText, coinOf, emptyRows, hourRidgeOf, oneOf, priceTimeOf, pricedTokens, quotesFor, rangeRidgeOf, ridgeOf, totalOf } from '../src/lib/prices'
 import { slotStatus } from '../src/screens/admin'
 import { checkWords } from '../src/screens/safe-check'
 
@@ -156,18 +165,49 @@ describe('play states', () => {
     }
   })
 
-  it('activity: the team Safe’s history at Safe’s service, newest first: 0.5 ETH in, a site’s call that failed, 200 USDC out, your signer added', async () => {
+  it('activity: the team Safe’s history at Safe’s service, newest first, its parties by name: 0.5 ETH from Carol, 0.2 ETH from the Winterlock Wallet, a site’s call that failed, 1,500 FROST from dave.eth, 200 USDC to Bob, your signer added', async () => {
     const { db } = await seeded('activity')
     expect(STATES.find((s) => s.id === 'activity')!.route).toBe(`/safe/${CHAIN}/${SAFE}/activity`)
     const p = await readActivity(db, CHAIN, SAFE)
     if (p.status !== 'ok') throw new Error(p.status)
     expect(p.entries.map((e) => [e.kind, e.party, e.amount ? `${e.amount.value} ${e.amount.symbol}` : null, e.ok])).toEqual([
       ['received', CAROL, `${parseEther('0.5')} ETH`, true],
+      ['received', WALLET, `${parseEther('0.2')} ETH`, true],
       ['call', SITE_CONTRACT, `${parseEther('0.02')} ETH`, false],
+      // the service gives no details of FROST: its symbol and decimals are the chain's
+      ['received', DAVE, `${parseEther('1500')} FROST`, true],
       ['sent', BOB, '200000000 USDC', true],
       ['signers', OWNER, null, true],
     ])
     expect(p.next).toBeNull()
+    // the names over them, as the screen reads them (screens/activity.tsx)
+    const accounts = (await joinedSafes(db)).filter((s) => s.chain === CHAIN)
+    const book = new Map((await addressBook(db)).map((e) => [e.address.toLowerCase(), e.name]))
+    const ens = await partyEnsNames(await ctxFor(db, CHAIN), p.entries.flatMap((e) => (e.party ? [e.party] : [])), accounts, book)
+    expect(p.entries.map((e) => e.party && partyName(e.party, accounts, book, ens))).toEqual([
+      { name: 'Carol', from: 'book' },
+      { name: 'Winterlock Wallet', from: 'account' },
+      null,
+      { name: 'dave.eth', from: 'ens' },
+      { name: 'Bob', from: 'book' },
+      null,
+    ])
+  })
+
+  it('activity-swap: a swap through the site from the Winterlock Wallet, the ETH it paid and the USDC that came back', async () => {
+    const { db, env, dev } = await seeded('activity-swap')
+    expect(STATES.find((s) => s.id === 'activity-swap')!.route).toBe(`/safe/${CHAIN}/${WALLET}/activity`)
+    expect((await adminSafeView(env, dev, CHAIN, WALLET)).state.nonce).toBe(2)
+    const p = await readActivity(db, CHAIN, WALLET)
+    if (p.status !== 'ok') throw new Error(p.status)
+    const swap = p.entries[0]
+    expect([swap.kind, swap.party, swap.amount && `${swap.amount.value} ${swap.amount.symbol}`, swap.moved?.map((m) => `${m.way} ${m.value} ${m.symbol}`)]).toEqual([
+      'call',
+      SITE_CONTRACT,
+      `${parseEther('0.05')} ETH`,
+      ['in 160120000 USDC'],
+    ])
+    expect(p.entries).toHaveLength(8)
   })
 
   it('safe-check-unknown: the second team Safe, 3 of 3, read through the check: the required contract cannot be classified', async () => {
@@ -224,8 +264,9 @@ describe('play states', () => {
     expect(totalOf(CHAIN, assets, q)).toEqual({ usd: 0, left: [] })
     expect(balanceChangeOf(CHAIN, assets, q)).toBeNull()
     expect(ridgeOf(CHAIN, assets, q)).toBeNull()
+    expect(hourRidgeOf(CHAIN, assets, q)).toBeNull()
     // the fixed list only
-    expect(w.prices.asked).toHaveLength(3)
+    expect(w.prices.asked).toHaveLength(4)
     for (const u of w.prices.asked) expect(u).not.toMatch(/0x/i)
   })
 
@@ -243,6 +284,7 @@ describe('play states', () => {
     expect(t.left).toEqual([])
     expect(changeText(balanceChangeOf(CHAIN, assets, q)!).sign).toBe('up')
     expect(ridgeOf(CHAIN, assets, q)).toHaveLength(31)
+    expect(hourRidgeOf(CHAIN, assets, q)).toHaveLength(HOURS + 1)
   })
 
   it('home-week: the wallet created a week ago, a token without a price left out of the total, a week of Activity', async () => {
@@ -260,6 +302,10 @@ describe('play states', () => {
     expect(assets[2].token).toBe(FROST)
     expect(totalOf(CHAIN, assets, q).left).toEqual(['FROST'])
     expect(ridgeOf(CHAIN, assets, q)).toHaveLength(31)
+    // the 24 hours a point an hour, ending near now's value
+    const day = hourRidgeOf(CHAIN, assets, q)!
+    expect(day).toHaveLength(HOURS + 1)
+    expect(Math.abs(day[HOURS] - day[HOURS - 1]) / day[HOURS]).toBeLessThan(0.01)
     const p = await readActivity(db, CHAIN, WALLET)
     if (p.status !== 'ok') throw new Error(p.status)
     expect(p.entries.map((e) => [e.kind, e.party, e.amount ? `${e.amount.value} ${e.amount.symbol}` : null])).toEqual([
@@ -273,8 +319,148 @@ describe('play states', () => {
     ])
   })
 
+  it('token-usdc, token-eth and token-unpriced: a token’s page on the week’s wallet, opened from its row on Home', async () => {
+    const ids = ['token-usdc', 'token-eth', 'token-unpriced']
+    expect(ids.map((id) => STATES.find((s) => s.id === id)!.route)).toEqual([`/safe/${CHAIN}/${WALLET}/token/${USDC}`, `/safe/${CHAIN}/${WALLET}/token/native`, `/safe/${CHAIN}/${WALLET}/token/${FROST}`])
+    // each its own route, so the play page's list follows the frame to it
+    for (const id of ids) expect(STATES.filter((s) => s.route === STATES.find((x) => x.id === id)!.route)).toHaveLength(1)
+    // what each page reads: the amount held, at the chain's RPC, and the prices Home reads
+    const { db, w } = await seeded('token-usdc')
+    const ctx = await ctxFor(db, CHAIN)
+    expect(await ctx.client.readContract({ address: USDC, abi: ERC20_ABI, functionName: 'balanceOf', args: [WALLET] })).toBe(320_000000n)
+    expect(await ctx.client.getBalance({ address: WALLET })).toBe(parseEther('0.42'))
+    expect(await ctx.client.readContract({ address: FROST, abi: ERC20_ABI, functionName: 'balanceOf', args: [WALLET] })).toBe(parseEther('1500'))
+    const q = (await quotesFor(db, CHAIN))!
+    // USDC and ETH priced, with the service's time; FROST not
+    expect([coinOf(CHAIN, USDC), coinOf(CHAIN, null), coinOf(CHAIN, FROST)]).toEqual(['coingecko:usd-coin', 'coingecko:ethereum', null])
+    expect(priceTimeOf(CHAIN, USDC, q)).not.toBeNull()
+    expect(rangeRidgeOf(CHAIN, [oneOf(null)], q, '24h')).toHaveLength(HOURS + 1)
+    expect(rangeRidgeOf(CHAIN, [oneOf(USDC)], q, '1m')).toHaveLength(31)
+    expect(w.prices.asked).toHaveLength(4)
+  })
+
+  it('home-usdt and send-usdt: USDT paid in from outside, never seen here, which Home values and Send offers (#143)', async () => {
+    for (const id of ['home-usdt', 'send-usdt']) {
+      const { db } = await seeded(id)
+      const ctx = await ctxFor(db, CHAIN)
+      expect(await seenTokens(db, CHAIN, WALLET)).not.toContain(USDT)
+      // Send's tokens beside ETH and the relayer's USDC (send.tsx), as Home lists them
+      const held = await knownHoldings(db, ctx, WALLET, [USDC])
+      expect(held.map((h) => [h.token, h.symbol, h.decimals, h.balance])).toEqual([
+        [FROST, 'FROST', 18, parseEther('1500')],
+        [WETH, 'WETH', 18, parseEther('0.05')],
+        [USDT, 'USDT', 6, 250_000000n],
+      ])
+      // every priced token the wallet holds is among them
+      const priced = await heldTokens(ctx, WALLET, pricedTokens(CHAIN).flatMap((t) => (t.token ? [t.token] : [])), [USDC])
+      expect(priced.map((h) => h.symbol)).toEqual(['USDT', 'WETH'])
+      expect(held).toEqual(expect.arrayContaining(priced))
+    }
+    const { db } = await seeded('home-usdt')
+    const q = (await quotesFor(db, CHAIN))!
+    const t = totalOf(CHAIN, await walletAssets(db), q)
+    expect(t.usd).toBeCloseTo(0.42 * 3214.37 + 320 * 0.9999 + 0.05 * 3213.91 + 250 * 1.0002, 6)
+    expect(t.left).toEqual(['FROST'])
+    const p = await readActivity(db, CHAIN, WALLET)
+    if (p.status !== 'ok') throw new Error(p.status)
+    expect([p.entries[0].kind, p.entries[0].party, p.entries[0].amount && `${p.entries[0].amount.value} ${p.entries[0].amount.symbol}`]).toEqual(['received', EXCHANGE, '250000000 USDT'])
+    expect(STATES.find((s) => s.id === 'send-usdt')!.route).toBe(`/safe/${CHAIN}/${WALLET}/send`)
+  })
+
   it('phishing: the bundled list names the site', () => {
     const hosts = sortedHosts(readFileSync(new URL('../src/data/phishdestroy.txt', import.meta.url), 'utf8'))
     expect(hosts.has('aave-claim.io')).toBe(true)
+  })
+})
+
+describe('play states: setup and recovery with the stand-in member session', () => {
+  beforeAll(() => adminWasm.initSync({ module: readFileSync(new URL('../src/wasm/admin_bg.wasm', import.meta.url)) }))
+
+  /** A member session of the stand-in core, called as the app calls one (core/client.ts). */
+  const member = (): Core => {
+    const ops = standInOps('member')
+    return { call: async (op, args = {}) => ops[op](args, () => {}) as any }
+  }
+
+  /** The play page's stand-in `chrome` (src/play/chrome.ts), in a page of the extension's. */
+  function onPlay() {
+    for (const g of ['chrome', 'browser', '__WINTERLOCK_PLAY_PANEL__']) vi.stubGlobal(g, undefined)
+    vi.stubGlobal('location', { protocol: 'chrome-extension:', host: '127.0.0.1:5191', href: 'http://127.0.0.1:5191/?state=previous-wallet', hash: '#/setup/key' })
+    installPanel(null)
+  }
+
+  it('the owner a key gives is the real core’s: the admin WebAssembly’s, and the vectors’ for both key versions', () => {
+    const vectors = JSON.parse(readFileSync(new URL('../../core/tests/vectors/erc8499_versions.json', import.meta.url), 'utf8'))
+    for (const v of [vectors.direct, vectors.subroot]) expect(ownerOf(VERIFIER_F, v.winterlock.key)).toBe(getAddress(v.winterlock.owner))
+    expect(ownerOf(FIRST_ADMIN.verifier, FIRST_ADMIN.key)).toBe(getAddress(adminWasm.ownerOf(FIRST_ADMIN.verifier, FIRST_ADMIN.key)))
+    expect(OWNER).toBe(ownerOf(FIRST_ADMIN.verifier, FIRST_ADMIN.key))
+  })
+
+  it('words-check: the words made give the sample signer under the EVM path, and their seed gives it again', async () => {
+    const s = member()
+    await s.call('newAdminPhrase', { derivation: EVM })
+    const k = await readAdminKey(await s.call<Uint8Array>('adminInfo'))
+    expect([k.ownerMatches, getAddress(k.owner), k.key]).toEqual([true, OWNER, FIRST_ADMIN.key])
+    const seed = await s.call<Uint8Array>('adminSeed')
+    await s.call('forget')
+    await expect(s.call('adminInfo')).rejects.toThrow('no 12-word phrase')
+    // the browser's admin key signs the pairing from its kept seed (screens/admin-sign.tsx)
+    await s.call('fromAdminSeed', { seed, derivation: EVM })
+    expect(getAddress((await readAdminKey(await s.call<Uint8Array>('adminInfo'))).owner)).toBe(OWNER)
+    await s.call('fromAdminSeed', { seed, derivation: DIRECT })
+    expect(getAddress((await readAdminKey(await s.call<Uint8Array>('adminInfo'))).owner)).not.toBe(OWNER)
+  })
+
+  it('recovery-choices: the sample words typed in, both key versions read, the EVM one’s wallet the funded sample wallet', async () => {
+    const state = STATES.find((s) => s.id === 'recovery-choices')!
+    expect([state.route, !!state.then]).toEqual(['/setup/words', true])
+    const { env, db } = await seeded('recovery-choices')
+    expect(await setting(db, 'adminSetup')).toBeUndefined()
+    const s = member()
+    await s.call('fromAdminPhrase', { text: ` 1. ${WORDS.slice(0, 6).join(' ')},\n${WORDS.slice(6).join('  ')} ` })
+    const candidates = await browserCandidates(s)
+    expect(candidates.map((c) => c.derivation)).toEqual([DIRECT, EVM])
+    const [legacy, evm] = candidates
+    expect([getAddress(evm.owner), soloSafe(evm.owner), evm.key]).toEqual([OWNER, WALLET, FIRST_ADMIN.key])
+    expect(legacy.owner.toLowerCase()).not.toBe(OWNER.toLowerCase())
+    const checks = await inspectWallets(env, candidates)
+    const amounts = (c: WalletCheck) => c.balances.map((b) => `${formatUnits(b.amount, b.decimals)} ${b.symbol}`)
+    expect(checks.map((c) => [c.key.derivation, c.deployed, c.incomplete, amounts(c)])).toEqual([
+      [DIRECT, false, false, []],
+      [EVM, true, false, ['0.3 ETH', '120 USDC', '0.05 WETH']],
+    ])
+    expect(singleHit(checks)).toBe(checks[1])
+    // an address from the member's records picks a version: the legacy one's personal wallet here
+    expect(recoverBrowser(candidates, undefined, soloSafe(legacy.owner))).toBe(legacy)
+    expect(() => recoverBrowser(candidates, undefined, SAFE)).toThrow('Neither version')
+  })
+
+  it('other 12 words give two signers with nothing on the chain; not 12 words, the real core’s refusal', async () => {
+    const s = member()
+    await expect(s.call('fromAdminPhrase', { text: WORDS.slice(1).join(' ') })).rejects.toThrow('this phrase has 12 words; this has 11')
+    await s.call('fromAdminPhrase', { text: [...WORDS].reverse().join(' ') })
+    const candidates = await browserCandidates(s)
+    expect(candidates.every((c) => c.owner.toLowerCase() !== OWNER.toLowerCase())).toBe(true)
+    const { env } = await seeded('recovery-choices')
+    const checks = await inspectWallets(env, candidates)
+    expect(checks.map((c) => [c.deployed, c.incomplete, c.balances.length])).toEqual([
+      [false, false, 0],
+      [false, false, 0],
+    ])
+    expect(singleHit(checks)).toBeUndefined()
+  })
+
+  it('previous-wallet and previous-checking: after a reset, the session’s note of the sample signer, Create chosen; the second never reads it', async () => {
+    for (const id of ['previous-wallet', 'previous-checking']) expect(STATES.find((s) => s.id === id)!.route).toBe('/setup/key')
+    onPlay()
+    const { db } = await seeded('previous-wallet')
+    expect(await setting(db, 'adminSetup')).toEqual({ adminDevice: 'browser', intent: 'create' })
+    expect(await againNote(db, true)).toMatchObject({ owner: OWNER, slot: 1 })
+    onPlay()
+    const reset = await seeded('previous-checking')
+    const read = await Promise.race([againNote(reset.db, true), new Promise((r) => setTimeout(() => r('still reading'), 200))])
+    expect(read).toBe('still reading')
+    // the session's other reads answer: the unlocked key's
+    expect(await (globalThis as any).chrome.storage.session.get(null)).toBeTypeOf('object')
   })
 })

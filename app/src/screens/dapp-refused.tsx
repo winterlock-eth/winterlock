@@ -9,7 +9,9 @@ import { useApp } from '../app'
 import { printable } from '../lib/dapp'
 import { type RefusedAsk, dismissRefused, refusedAsks, watchAsks } from '../lib/dapp-ext'
 import { isSoloSafe } from '../lib/solo'
+import { theSafe } from '../lib/wallet-view'
 import { DAPP_SELF, SELF_WHY, selfCallWords } from '../lib/takeover'
+import { useSafeNames } from './switcher'
 
 type Who = 'site' | 'dapp'
 
@@ -18,7 +20,8 @@ const TEXTS = {
   /** `from`: the site's origin, or the dapp's name; `safe`: the member's wallet, or the Safe */
   asked: (from: string, via: boolean, safe: string, what: string) => `${from}${via ? ' (through WalletConnect)' : ''} asked ${safe} for ${what}.`,
   yourWallet: 'your Winterlock Wallet',
-  theSafe: (short: string) => `the Safe ${short}`,
+  /** a team Safe, by the name the member gave it, else "the Safe" (#145), and its short address */
+  theSafe: (short: string, name?: string) => `${theSafe(name)} ${short}`,
   what: (method: string): string =>
     method === 'eth_sendTransaction'
       ? 'a transaction'
@@ -78,6 +81,7 @@ function useRefused(): RefusedAsk[] {
 /** A line for each refused request, on every screen, each dismissed on its own. */
 export function RefusedBar() {
   const app = useApp()
+  const names = useSafeNames()
   const list = useRefused()
   if (!list.length) return null
   const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
@@ -86,7 +90,7 @@ export function RefusedBar() {
       {list.map((r) => {
         const wallet = !!owner && isSoloSafe(r.safe, owner)
         const who: Who = r.via ? 'dapp' : 'site'
-        const safe = wallet ? TEXTS.yourWallet : TEXTS.theSafe(short(r.safe))
+        const safe = wallet ? TEXTS.yourWallet : TEXTS.theSafe(short(r.safe), names(r.chain, r.safe))
         const what = r.self ? TEXTS.self(r.method, r.self.where, r.self.what, wallet) : TEXTS.what(r.method)
         const [whyKind, whyText] = why(r, who)
         return (

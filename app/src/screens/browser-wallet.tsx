@@ -83,7 +83,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     if (pending || path === send) return <WalletSend {...view} reopen={reopen} />
     if (path === receive) return (
       <Screen title="Receive" back="/" testid="receive">
-        <ReceiveAddress safe={wallet.safe} name="Your Winterlock Wallet" network={network} />
+        <ReceiveAddress safe={wallet.safe} name="Your Winterlock Wallet" network={network} verifiedQuorum={wallet.verifiedQuorum} />
       </Screen>
     )
     return (
@@ -99,7 +99,7 @@ export default function BrowserWallet({ path }: { path: string }) {
         </div>
         <FlatSites key={wallet.registration} wallet={wallet} />
         {outcome && <TransferResult result={outcome} />}
-        <Addr value={wallet.safe} label="Safe" testid="wallet-safe" full />
+        <Addr value={wallet.safe} picture verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" full />
         <p class="t-small">No backup. Deleting your browser data loses this wallet.</p>
         <button class="btn btn--secondary" type="button" onClick={reopen}>Refresh balance</button>
       </Screen>

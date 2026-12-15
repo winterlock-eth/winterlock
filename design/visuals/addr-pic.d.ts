@@ -20,5 +20,5 @@ export declare function picture(hash: Uint8Array): { fill: string; d: string }[]
 /** The picture as SVG markup, `size` px square. */
 export declare function pictureSvg(hash: Uint8Array, size: number): string
 
-/** The # mark in one colour, and its viewBoxes for the badge and for the # after an address. */
-export declare const CUE: { path: string; badge: string; text: string }
+/** The # mark in one colour, and its viewBox for the badge. */
+export declare const CUE: { path: string; badge: string }

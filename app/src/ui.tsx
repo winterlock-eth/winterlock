@@ -1,10 +1,12 @@
+import { QUORUM_WORDS } from './lib/signing-quorum'
 // Small shared pieces of the screens.
 
 import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'
-import { type Hex, keccak256 } from 'viem'
-import { FeedbackDialog } from './feedback'
+import { type Address, type Hex, keccak256 } from 'viem'
+import { FeedbackDialog, buildEnv, buildLine, buildShort, versionLabel } from './feedback'
+import { explorerUrl } from './lib/account-menu'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
 import type { NetMark } from './lib/chains'
@@ -222,11 +224,13 @@ export function barActions(p: { unlocked: boolean; request: boolean }): ('settin
 
 /** The screen bar's menu, at the bar's right on every screen (design/components.css, "Menus"):
  * on an account's home its `section` first, then Settings, Lock now and Feedback, which keeps its
- * dialog. */
+ * dialog, and at its foot the extension's version, which copies the build's line and keeps the menu
+ * open; "Copied" is said beside the menu, so it is still said once the menu closes. */
 function BarMenu(props: { section?: MenuSection }) {
   const db = useContext(ScreenDb)
   const [open, setOpen] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
+  const version = useVersion()
   const actions: Record<ReturnType<typeof barActions>[number], MenuAction> = {
     settings: { label: BAR_TEXTS.settings, href: '#/settings', current: location.hash.startsWith('#/settings'), testid: 'menu-settings' },
     lock: { label: BAR_TEXTS.lock, run: () => db && lock(db), testid: 'menu-lock' },
@@ -235,9 +239,55 @@ function BarMenu(props: { section?: MenuSection }) {
   const shown = barActions({ unlocked: !!db && vaultView(db).status === 'unlocked', request: location.hash === '#/dapp' })
   return (
     <span class="menu-anchor">
-      <Menu label={BAR_TEXTS.menu} icon="nav-menu" open={open} onOpen={setOpen} section={props.section} actions={shown.map((k) => actions[k])} testid="bar-menu" buttonTestid="bar-menu-button" />
+      <Menu label={BAR_TEXTS.menu} icon="nav-menu" open={open} onOpen={setOpen} section={props.section} actions={shown.map((k) => actions[k])} foot={<VersionButton menu {...version} />} testid="bar-menu" buttonTestid="bar-menu-button" />
+      <span class="sr-only" aria-live="polite">
+        {version.done ? 'Copied' : ''}
+      </span>
       <FeedbackDialog dialog={dialog} />
     </span>
+  )
+}
+
+/** The build's whole line (feedback.tsx, buildLine), and its copy with the done state (useCopy). */
+function useVersion() {
+  const line = buildLine(buildEnv())
+  const [done, copy] = useCopy(line)
+  return { line, done, copy }
+}
+
+/** The extension's version (design/components.css, "The version line"): a button that copies the
+ * build's whole `line`, named for it ("Copy the version: Winterlock 0.4.0 (…)"), its words "Copied"
+ * while `done`. `menu`: the bar's menu's foot, a menu item showing the whole line; else the
+ * welcome's, the short form alone ("v0.4.0 · testnet"). */
+export function VersionButton(props: { line: string; done: boolean; copy: () => void; menu?: boolean }) {
+  return (
+    <button
+      type="button"
+      class={`${props.menu ? 'menu__item menu__version' : 'version-line'}${props.done ? ' is-done' : ''}`}
+      role={props.menu ? 'menuitem' : undefined}
+      tabIndex={props.menu ? -1 : undefined}
+      aria-label={versionLabel(props.line)}
+      data-testid={props.menu ? 'menu-version' : 'welcome-version'}
+      onClick={props.copy}
+    >
+      <span class="btn__labels">
+        <span data-s="rest">{props.menu ? props.line : buildShort(buildEnv())}</span>
+        <span data-s="done">Copied</span>
+      </span>
+    </button>
+  )
+}
+
+/** The welcome's version, at its foot (VersionButton), with the live region that says "Copied". */
+export function VersionLine() {
+  const version = useVersion()
+  return (
+    <>
+      <VersionButton {...version} />
+      <span class="sr-only" aria-live="polite">
+        {version.done ? 'Copied' : ''}
+      </span>
+    </>
   )
 }
 
@@ -267,9 +317,10 @@ export interface MenuSection {
  * them, and Escape, Tab, a tap outside or a choice close it, focus back on the button but for Tab.
  * It follows its button in the page, so focus keeps its order. `head`: what stands above the
  * actions and is none of them (a Safe's whole address); `section`: actions in a group of their own
- * before the others, the menu then as wide as its longest action; `inline`: it opens in place under
- * its row rather than hanging from its button. */
-export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open: boolean; onOpen: (open: boolean) => void; actions: MenuAction[]; section?: MenuSection; head?: ComponentChildren; inline?: boolean; testid?: string; buttonTestid?: string; data?: Record<string, string> }) {
+ * before the others, the menu then as wide as its longest action; `foot`: a menu item of its own
+ * after them, under a rule, that doesn't close the menu (the bar's version); `inline`: it opens in
+ * place under its row rather than hanging from its button. */
+export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open: boolean; onOpen: (open: boolean) => void; actions: MenuAction[]; section?: MenuSection; foot?: ComponentChildren; head?: ComponentChildren; inline?: boolean; testid?: string; buttonTestid?: string; data?: Record<string, string> }) {
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
@@ -379,6 +430,12 @@ export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open
               </>
             )}
             {props.actions.map(item)}
+            {props.foot && (
+              <>
+                <li role="separator" class="menu__rule" />
+                <li role="none">{props.foot}</li>
+              </>
+            )}
           </ul>
         </div>
       )}
@@ -469,14 +526,20 @@ export function CopyButton(props: { text: string; testid?: string; label?: strin
 }
 
 /** An address with a Copy button: `full`, whole in blocks of four (AddrBlocks), where the member
- * acts on it; else cut short with both ends (ShortAddr). */
-export function Addr(props: { value: string; label?: ComponentChildren; testid?: string; full?: boolean }) {
+ * acts on it; else cut short with both ends (ShortAddr). A picture alone says nothing about who can sign. */
+export function Addr(props: { value: string; label?: ComponentChildren; testid?: string; full?: boolean; picture?: boolean; verifiedQuorum?: boolean }) {
   const v = props.value
   return (
     <div class="addr">
       {props.label && <span class="addr__label">{props.label}</span>}
       <div class="addr__row">
-        {props.full ? (
+        {props.full && (props.picture || props.verifiedQuorum) ? (
+          <div class="addr-pic-row">
+            <AddrPic address={v} size={32} hash={props.verifiedQuorum} />
+            <AddrBlocks value={v} testid={props.testid} />
+            {props.verifiedQuorum && <span class="sr-only">{QUORUM_WORDS}</span>}
+          </div>
+        ) : props.full ? (
           <AddrBlocks value={v} testid={props.testid} />
         ) : (
           <span class="addr__value" data-testid={props.testid} data-value={v}>
@@ -521,16 +584,20 @@ export function Named(props: { name: string; address: string; testid?: string })
 /** A word with its explanation in a tip (design/components.css, "Terms"; visuals/kit.js places it in
  * the panel): a dotted underline that opens one or two sentences on hover, focus or a tap, closed by
  * Escape. Its label is a button: never inside a link, a button or a summary. `class`: the label's
- * own classes beside term__label, as a state chip's, whose word the underline then runs under. */
-export function Term(props: { tip: ComponentChildren; children: ComponentChildren; testid?: string; class?: string }) {
+ * own classes beside term__label, as a state chip's, whose word the underline then runs under.
+ * `links`: links at the tip's end, on a line of their own (.term__links); the tip stays open while
+ * focus is in it, so Tab goes from the label to them, and a tap on one follows it. A tip with links
+ * is no tooltip, which holds text only. */
+export function Term(props: { tip: ComponentChildren; links?: ComponentChildren; children: ComponentChildren; testid?: string; class?: string }) {
   const id = useId()
   return (
     <span class="term" data-testid={props.testid}>
       <button type="button" class={props.class ? `term__label ${props.class}` : 'term__label'} aria-describedby={id}>
         {props.children}
       </button>
-      <span class="term__tip" role="tooltip" id={id}>
+      <span class="term__tip" role={props.links ? undefined : 'tooltip'} id={id}>
         {props.tip}
+        {props.links && <span class="term__links">{props.links}</span>}
       </span>
     </span>
   )
@@ -722,6 +789,24 @@ export function Explorer(props: { base: string; tx?: string; address?: string })
   )
 }
 
+/** An address cut short (ShortAddr), a link to its page on `chain`'s explorer in a new tab, the new
+ * tab's mark after it; the link's name says the whole address. The address alone on a chain with no
+ * explorer. */
+/** `full`: the whole address, as a signing screen shows what is signed; else the short form. */
+export function ExplorerAddr(props: { chain: number; address: Address; full?: boolean }) {
+  const href = explorerUrl(props.chain, props.address)
+  const shown = props.full ? <code>{props.address}</code> : <ShortAddr value={props.address} />
+  if (!href) return shown
+  return (
+    <a href={href} target="_blank" rel="noreferrer noopener" aria-label={`${props.address} on the explorer (opens in a new tab)`} data-testid="explorer-addr">
+      {shown}
+      <svg class="menu__external" aria-hidden="true" focusable="false">
+        <use href={icon('nav-external')} />
+      </svg>
+    </a>
+  )
+}
+
 /** How long "hold to continue" is held, in milliseconds: the design system's --duration-hold, which
  * the fill takes (design/tokens.css). */
 export const HOLD_MS = 1500
@@ -838,9 +923,8 @@ export const HASH_WORDS = 'signs with hash-based keys'
 /** An address's picture (design/components.css, "Address pictures"; design/visuals/addr-pic.js),
  * drawn from keccak-256 of its 20 bytes, so it shows at once and the checksum's capitals don't
  * change it. Decoration, never a check: the address stays beside it, whole or cut short. `hash`:
- * what signs for the address is known to sign with hash-based keys, from what the screen already
- * knows (the Safe check's reading, the member's own signer), so a 24 or 32 px picture takes the
- * badge; at 16 px the # goes after the address instead (HashCue). */
+ * what signs for the address is known to sign with hash-based keys, from a signer check or verified Safe quorum, so a 24 or 32 px picture takes the
+ * badge, the one cue; a 16 px picture never does, so an address with the cue takes 24 px. */
 export function AddrPic(props: { address: string; size?: PicSize; hash?: boolean; class?: string }) {
   const size = props.size ?? 24
   const cls = ['addr-pic', size === 16 && 'addr-pic--sm', size === 32 && 'addr-pic--lg', props.class].filter(Boolean).join(' ')
@@ -862,31 +946,15 @@ export function AddrPic(props: { address: string; size?: PicSize; hash?: boolean
   )
 }
 
-/** The # after an address, where a 16 px picture or none stands beside it: the # mark at the
- * text's cap height, outside the address's element, aria-hidden and left out of a copy, so it is
- * never part of the address. With the cue's words for a screen reader, unless the line says them
- * (`words={false}`). */
-export function HashCue(props: { words?: boolean }) {
-  return (
-    <>
-      <span class="addr-cue" aria-hidden="true" data-testid="addr-cue">
-        <svg viewBox={CUE.text} focusable="false">
-          <path d={CUE.path} />
-        </svg>
-      </span>
-      {props.words !== false && <span class="sr-only">, {HASH_WORDS}</span>}
-    </>
-  )
-}
-
-/** An address cut short in a line of text, its 16 px picture before it and, where `hash`, the #
- * after it. */
+/** An address cut short in a line of text, its picture before it, the two on one line
+ * (design/components.css, 40, .addr-pic-inline): 16 px, or where `hash`, 24 px with the badge and
+ * the cue's words for a screen reader after the address. */
 export function PicAddr(props: { value: string; hash?: boolean }) {
   return (
-    <>
-      <AddrPic address={props.value} size={16} />
+    <span class="addr-pic-inline">
+      <AddrPic address={props.value} size={props.hash ? 24 : 16} hash={props.hash} />
       <ShortAddr value={props.value} />
-      {props.hash && <HashCue />}
-    </>
+      {props.hash && <span class="sr-only">, {HASH_WORDS}</span>}
+    </span>
   )
 }

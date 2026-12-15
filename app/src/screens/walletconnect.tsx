@@ -7,9 +7,11 @@ import { getAddress } from 'viem'
 import { useApp } from '../app'
 import { short as errorText } from '../lib/chain'
 import { isSoloSafe } from '../lib/solo'
+import { theSafe } from '../lib/wallet-view'
 import { NOT_A_LINK, PROJECT_ID, isWcLink, useWc, wcModule } from '../lib/wc-state'
 import { ErrorLine, Panel } from '../ui'
 import { CodeReader } from './reader'
+import { useSafeNames } from './switcher'
 import { ListedNote } from './warning-lists'
 
 const short = (a: string) => `${a.slice(0, 10)}…${a.slice(-8)}`
@@ -20,6 +22,7 @@ export function WalletConnectPanel() {
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
+  const names = useSafeNames()
   if (!PROJECT_ID) return null
 
   function onText(text: string): boolean {
@@ -58,7 +61,7 @@ export function WalletConnectPanel() {
         wc.sessions.map((s) => (
           <p key={s.topic} class="t-small row" data-testid="wc-session" data-topic={s.topic}>
             <span>
-              <strong>{s.dapp.name}</strong> {s.dapp.url && <code>{s.dapp.url}</code>}<ListedNote site={s.dapp.url || s.dapp.name} /> sees {owner && isSoloSafe(s.safe, owner) ? 'your Winterlock Wallet' : 'the Safe'} <code>{short(s.safe)}</code>
+              <strong>{s.dapp.name}</strong> {s.dapp.url && <code>{s.dapp.url}</code>}<ListedNote site={s.dapp.url || s.dapp.name} /> sees {owner && isSoloSafe(s.safe, owner) ? 'your Winterlock Wallet' : theSafe(names(s.chain, s.safe))} <code>{short(s.safe)}</code>
             </span>{' '}
             <button type="button" class="btn btn--secondary" data-testid="wc-disconnect" onClick={() => disconnect(s.topic)}>
               Disconnect

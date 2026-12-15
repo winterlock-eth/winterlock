@@ -3,10 +3,10 @@
 
 import { type Address, type Hex, concat, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, encodePacked, getAddress, keccak256, pad, parseAbi, size, toHex } from 'viem'
 import { PASSKEY_FACTORIES, PASSKEY_SHARED_SIGNER, SENTINEL, SLOTS } from '../src/lib/known'
-import { readFileSync } from 'node:fs'
+import vectors from './vectors/standard-owner.json'
 
 /** The standard owner's builds and the verifiers' code (test/vectors/standard-owner.json). */
-export const STANDARD_VECTORS = JSON.parse(readFileSync(new URL('vectors/standard-owner.json', import.meta.url), 'utf8'))
+export const STANDARD_VECTORS = vectors
 /** CBOR metadata as solc appends it (ipfs hash zeroed, solc 0.8.28), 51 bytes and their length. */
 export const METADATA = `a2646970667358221220${'00'.repeat(32)}64736f6c634300081c0033`
 
@@ -170,7 +170,7 @@ export class FakeChain {
     this.set(address, { code: `0x${code}${METADATA}` })
     if (o.verifierCode !== null) {
       const v = STANDARD_VECTORS.verifiers.find((x: any) => x.build === build && x.name === 'LeanSphincsFAsm')
-      this.set(o.verifier, { code: o.verifierCode ?? (`${v.code}${METADATA}` as Hex) })
+      this.set(o.verifier, { code: o.verifierCode ?? (`${v!.code}${METADATA}` as Hex) })
     }
     return address
   }

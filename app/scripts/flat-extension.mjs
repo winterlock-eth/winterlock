@@ -83,7 +83,9 @@ try {
   if (ordinary) {
     const value = id => panel.eval(el(id) + '.dataset.value')
     await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
+    const badge = id => panel.eval(el(id) + ".closest('.addr, .receive__address').querySelector('.addr-pic__cue') !== null")
     safe = await value('wallet-safe')
+    assert.equal(await badge('wallet-safe'), false)
     const owner = await value('wallet-owner')
     const before = await client.getBlockNumber()
     assert.equal(await client.getCode({ address: safe }), undefined)
@@ -95,6 +97,7 @@ try {
     assert.equal(await client.getBlockNumber(), before)
     await panel.eval(el('wallet-confirm') + ".dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))", true)
     await panel.until(el('safe') + ' !== null', 'wallet home', 90_000)
+    assert.equal(await badge('wallet-safe'), true)
     const deployed = await client.getBlockNumber()
     assert.deepEqual(await client.readContract({
       address: safe, abi: parseAbi(['function getOwners() view returns (address[])']), functionName: 'getOwners',
@@ -102,6 +105,7 @@ try {
     await panel.click('go-receive')
     await panel.until(el('receive-address') + ' !== null', 'Safe receive address')
     assert.equal(await value('receive-address'), safe)
+    assert.equal(await badge('receive-address'), true)
     await panel.eval("location.hash = '#/'")
     await panel.until(el('safe') + ' !== null', 'back home')
     await panel.click('bar-menu-button')

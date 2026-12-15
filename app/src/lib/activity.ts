@@ -8,16 +8,27 @@
 // else is asked in its place. What it lists is read as public data from a party that may be wrong:
 // a transaction of the Safe's own (a multisig or a module's) is decoded here from its fields
 // (safe.ts, decode), not from the service's decoding; a transfer in or out outside them is the
-// service's record of it, as is a token's symbol and decimals; a transfer of nothing is left out,
-// as address poisoning sends them; a row that doesn't parse, or isn't this Safe's, is left out.
+// service's record of it, as is what else moved in and out of the Safe in its own transaction (its
+// `transfers`) and a token's symbol and decimals; a transfer of nothing is left out, as address
+// poisoning sends them; a row that doesn't parse, or isn't this Safe's, is left out.
+//
+// A token the service gives no symbol or decimals for is asked for them at the chain's RPC, as Home
+// asks (balance-changes.ts, tokenLabel), once a session for each token, however many rows name it.
+// The name over the other party (partyName) is the member's own: one of their accounts, their
+// address book, or the address's ENS name, read and checked in lib/ens.ts.
 
 import { type Address, getAddress, isAddress, isAddressEqual, isHex, size } from 'viem'
+import { tokenLabel } from './balance-changes'
+import { type Ctx, ctxFor } from './chain'
 import { type ChainConfig, chainById } from './chains'
 import type { Hex } from './db'
+import { ensName } from './ens'
 import type { OwnerChange } from './owner-calls'
+import { symbolOf } from './prices'
 import { type Decoded, decode, fromService } from './safe'
 import { Service, ServiceError } from './service'
 import { SAFE_SERVICE_ID, serviceOn } from './services'
+import { accountName } from './wallet-view'
 
 /** What an entry was: sent, received, a change of the Safe's signers or threshold, a call (a
  * site's, or any other contract's), a batch of calls, or anything else. */
@@ -27,10 +38,15 @@ export interface ActivityAmount {
   /** in the smallest unit (ETH: wei) */
   value: bigint
   decimals: number
-  /** "ETH", or the token's own symbol as the service gives it, if it is plain text */
+  /** "ETH", or the token's symbol as the service gives it, as every screen shows it (prices.ts, symbolOf) */
   symbol: string
   /** the token's contract; null for ETH */
   token: Address | null
+}
+
+/** An amount that moved in or out of the Safe in its own transaction, beside the one its call makes. */
+export interface ActivityMove extends ActivityAmount {
+  way: 'in' | 'out'
 }
 
 export interface ActivityEntry {
@@ -44,6 +60,9 @@ export interface ActivityEntry {
   calls?: number
   /** what was sent or received, where there is an amount */
   amount: ActivityAmount | null
+  /** in a transaction of the Safe's own, what else moved in and out of the Safe (the tokens a swap
+   * got back): each token's net, the payments out first; none where its call failed */
+  moved?: ActivityMove[]
   /** who sent it, who got it, the contract called, the signer added, removed or put in */
   party: Address | null
   /** when it was executed, in milliseconds since 1970 */
@@ -86,7 +105,19 @@ export async function readActivity(db: IDBDatabase, chainId: number, safe: Addre
     return { status: 'failed', reason: 'http', code: e.status }
   }
   if (!page || typeof page !== 'object' || !Array.isArray(page.results)) return { status: 'failed', reason: 'unreadable' }
-  const entries = (page.results as unknown[]).flatMap((r) => entriesOf(r, safe, c))
+  // read once with the service's details of the tokens; where it gives none for a token, again with
+  // the chain's (the rows are parsed twice, the RPC asked once a token)
+  const missing: Address[] = []
+  const parse = (chain: Map<string, Details | null>) =>
+    (page.results as unknown[]).flatMap((r) =>
+      entriesOf(r, safe, c, (token, info) => {
+        const d = detailsOf(chainId, token, info) ?? chain.get(token.toLowerCase())
+        if (d === undefined) missing.push(token)
+        return d ?? null
+      }),
+    )
+  let entries = parse(new Map())
+  if (missing.length) entries = parse(await chainDetails(db, chainId, missing))
   // newest first, as the service orders them; the same moment keeps the service's order
   entries.sort((a, b) => b.at - a.at)
   return { status: 'ok', entries, next: nextOffset(page.next, offset, limit) }
@@ -115,24 +146,70 @@ const time = (d: unknown): number | null => {
 }
 const explorerOf = (c: ChainConfig, hash: Hex) => (c.explorer ? `${c.explorer}/tx/${hash}` : null)
 const eth = (value: bigint): ActivityAmount => ({ value, decimals: 18, symbol: 'ETH', token: null })
+const units = (v: unknown): bigint | null => (typeof v === 'string' && /^\d+$/.test(v) ? BigInt(v) : null)
 
-/** A token's symbol and decimals from the service's record of it, if they are plain text and a
- * whole number of decimals; the symbol "tokens" where it isn't plain text, as the home says it. */
-function tokenOf(info: any, token: Address): Omit<ActivityAmount, 'value'> | null {
-  const decimals = info?.decimals
-  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 77) return null
-  const symbol = typeof info.symbol === 'string' && /^[\x20-\x7e]{1,16}$/.test(info.symbol) ? info.symbol : 'tokens'
-  return { decimals, symbol, token }
+/** A token's symbol and decimals. */
+type Details = Pick<ActivityAmount, 'decimals' | 'symbol'>
+/** A token's details from the service's record of it (`info`, its tokenInfo), else from the chain;
+ * null where neither gives them. */
+type Known = (token: Address, info: unknown) => Details | null
+
+/** A token's details as the screens take them: a whole number of decimals, else none; the symbol
+ * as every screen shows it (prices.ts, symbolOf), else "tokens", as the home says it. */
+function details(chain: number, token: Address, decimals: unknown, symbol: unknown): Details | null {
+  if (typeof decimals !== 'number' || !Number.isInteger(decimals) || decimals < 0 || decimals > 77) return null
+  return { decimals, symbol: symbolOf(chain, token, symbol) ?? 'tokens' }
+}
+
+/** A token's details from the service's record of it (its tokenInfo). */
+const detailsOf = (chain: number, token: Address, info: any): Details | null => details(chain, token, info?.decimals, info?.symbol)
+
+const asked = new Map<string, Promise<Details | null>>()
+
+/** A token's details read from the chain (tokenLabel, which keeps a symbol only if it is plain
+ * text), once a session for each token: a token that doesn't answer is asked again next time. */
+function tokenDetails(ctx: Ctx, token: Address): Promise<Details | null> {
+  const key = `${ctx.chain.id} ${ctx.rpcUrl} ${token.toLowerCase()}`
+  let p = asked.get(key)
+  if (!p) {
+    p = tokenLabel(ctx, token).then(
+      (t) => {
+        const d = details(ctx.chain.id, token, t.decimals, t.symbol)
+        if (!d) asked.delete(key)
+        return d
+      },
+      () => {
+        asked.delete(key)
+        return null
+      },
+    )
+    asked.set(key, p)
+  }
+  return p
+}
+
+/** Forgets the tokens' details read (for tests). */
+export function forgetTokenDetails() {
+  asked.clear()
+}
+
+/** The details of `tokens` read from the chain, by address in lower case; null for each where its
+ * RPC can't be reached. */
+async function chainDetails(db: IDBDatabase, chainId: number, tokens: Address[]): Promise<Map<string, Details | null>> {
+  const each = [...new Set(tokens.map((t) => t.toLowerCase()))]
+  const ctx = await ctxFor(db, chainId).catch(() => null)
+  const got = await Promise.all(each.map((t) => (ctx ? tokenDetails(ctx, getAddress(t)) : null)))
+  return new Map(each.map((t, i) => [t, got[i]]))
 }
 
 /** The entries one row of the service's list gives: none where it doesn't parse. */
-function entriesOf(r: any, safe: Address, c: ChainConfig): ActivityEntry[] {
+function entriesOf(r: any, safe: Address, c: ChainConfig, known: Known): ActivityEntry[] {
   try {
     if (r?.txType === 'MULTISIG_TRANSACTION' || r?.txType === 'MODULE_TRANSACTION') {
-      const e = ownEntry(r, safe, c)
+      const e = ownEntry(r, safe, c, known)
       return e ? [e] : []
     }
-    if (r?.txType === 'ETHEREUM_TRANSACTION') return transferEntries(r, safe, c)
+    if (r?.txType === 'ETHEREUM_TRANSACTION') return transferEntries(r, safe, c, known)
   } catch {
     /* a row that doesn't parse */
   }
@@ -140,7 +217,7 @@ function entriesOf(r: any, safe: Address, c: ChainConfig): ActivityEntry[] {
 }
 
 /** A transaction of the Safe's own, executed: a multisig transaction, or a module's. */
-function ownEntry(r: any, safe: Address, c: ChainConfig): ActivityEntry | null {
+function ownEntry(r: any, safe: Address, c: ChainConfig, known: Known): ActivityEntry | null {
   const multisig = r.txType === 'MULTISIG_TRANSACTION'
   if (!same(r.safe, safe) || (multisig && r.isExecuted !== true)) return null
   const hash = txHash(r.transactionHash)
@@ -149,20 +226,24 @@ function ownEntry(r: any, safe: Address, c: ChainConfig): ActivityEntry | null {
   // a module's transaction has no nonce; decode doesn't read it
   const tx = fromService({ ...r, nonce: multisig ? r.nonce : 0 })
   const id = String((multisig ? r.safeTxHash : r.moduleTransactionId) ?? hash)
-  const base = { id, at, hash, explorer: explorerOf(c, hash), ok: r.isSuccessful !== false }
-  return { ...base, ...whatItDid(decode(tx, safe).decoded, tx.to, tx.value, r.transfers) }
+  const ok = r.isSuccessful !== false
+  const base = { id, at, hash, explorer: explorerOf(c, hash), ok }
+  const did = whatItDid(decode(tx, safe).decoded, tx.to, tx.value, r.transfers, known)
+  const moved = ok ? movedIn(r.transfers, safe, did.amount && did.party ? { ...did.amount, to: did.party } : null, known) : []
+  return { ...base, ...did, ...(moved.length ? { moved } : {}) }
 }
 
 /** An own transaction's kind, other party and amount, from its decoding. An ERC-20 transfer's
- * symbol and decimals are the service's record of the token, among the transaction's transfers. */
-function whatItDid(d: Decoded, to: Address, value: bigint, transfers: unknown): Pick<ActivityEntry, 'kind' | 'change' | 'calls' | 'amount' | 'party'> {
+ * symbol and decimals are the service's record of the token, among the transaction's transfers,
+ * else the chain's. */
+function whatItDid(d: Decoded, to: Address, value: bigint, transfers: unknown, known: Known): Pick<ActivityEntry, 'kind' | 'change' | 'calls' | 'amount' | 'party'> {
   switch (d.kind) {
     case 'eth':
       return d.value > 0n ? { kind: 'sent', amount: eth(d.value), party: d.to } : { kind: 'other', amount: null, party: d.to }
     case 'erc20': {
       const t = Array.isArray(transfers) ? transfers.find((x: any) => same(x?.tokenAddress, d.token)) : undefined
-      const token = tokenOf(t?.tokenInfo, d.token)
-      return { kind: 'sent', amount: token ? { ...token, value: d.amount } : null, party: d.to }
+      const token = known(d.token, t?.tokenInfo)
+      return { kind: 'sent', amount: token ? { ...token, token: d.token, value: d.amount } : null, party: d.to }
     }
     case 'owners': {
       const ch = d.change
@@ -181,8 +262,43 @@ function whatItDid(d: Decoded, to: Address, value: bigint, transfers: unknown): 
   }
 }
 
+/** What else moved in and out of the Safe in its own transaction, from the service's list of its
+ * transfers: ETH and ERC-20 tokens, each token's net (a swap's refund nets against what it paid), the
+ * payments out first; the transfer its call makes (`shown`: its decoded amount and other party) left
+ * out once, as the row shows it already. A token without details is left out. */
+function movedIn(transfers: unknown, safe: Address, shown: (ActivityAmount & { to: Address }) | null, known: Known): ActivityMove[] {
+  if (!Array.isArray(transfers)) return []
+  const net = new Map<string, { token: Address | null; value: bigint; info: unknown }>()
+  let skip = shown
+  for (const t of transfers as any[]) {
+    const from = address(t?.from)
+    const to = address(t?.to)
+    if (!from || !to || (t.type !== 'ETHER_TRANSFER' && t.type !== 'ERC20_TRANSFER')) continue
+    const inbound = isAddressEqual(to, safe)
+    if (inbound === isAddressEqual(from, safe)) continue
+    const value = units(t.value)
+    const token = t.type === 'ERC20_TRANSFER' ? address(t.tokenAddress) : null
+    if (!value || (t.type === 'ERC20_TRANSFER' && !token)) continue
+    if (skip && !inbound && value === skip.value && isAddressEqual(to, skip.to) && (token && skip.token ? isAddressEqual(token, skip.token) : token === skip.token)) {
+      skip = null
+      continue
+    }
+    const key = token?.toLowerCase() ?? 'eth'
+    const n = net.get(key) ?? { token, value: 0n, info: t.tokenInfo }
+    n.value += inbound ? value : -value
+    net.set(key, n)
+  }
+  const out: ActivityMove[] = []
+  for (const n of net.values()) {
+    const d = n.token ? known(n.token, n.info) : { decimals: 18, symbol: 'ETH' }
+    if (!n.value || !d) continue
+    out.push({ ...d, token: n.token, value: n.value < 0n ? -n.value : n.value, way: n.value < 0n ? 'out' : 'in' })
+  }
+  return [...out.filter((m) => m.way === 'out'), ...out.filter((m) => m.way === 'in')]
+}
+
 /** The transfers in and out of the Safe in a transaction that isn't its own: each one an entry. */
-function transferEntries(r: any, safe: Address, c: ChainConfig): ActivityEntry[] {
+function transferEntries(r: any, safe: Address, c: ChainConfig, known: Known): ActivityEntry[] {
   const hash = txHash(r.txHash)
   if (!hash || !Array.isArray(r.transfers)) return []
   const out: ActivityEntry[] = []
@@ -196,14 +312,14 @@ function transferEntries(r: any, safe: Address, c: ChainConfig): ActivityEntry[]
     if (at === null) return
     let amount: ActivityAmount | null = null
     if (t.type === 'ETHER_TRANSFER' || t.type === 'ERC20_TRANSFER') {
-      const value = typeof t.value === 'string' && /^\d+$/.test(t.value) ? BigInt(t.value) : null
+      const value = units(t.value)
       // nothing moved: what address poisoning sends, to put a look-alike in the list
       if (value === null || value === 0n) return
       if (t.type === 'ETHER_TRANSFER') amount = eth(value)
       else {
         const token = address(t.tokenAddress)
-        const info = token ? tokenOf(t.tokenInfo, token) : null
-        amount = info ? { ...info, value } : null
+        const info = token ? known(token, t.tokenInfo) : null
+        amount = info ? { ...info, token, value } : null
       }
     } else if (t.type !== 'ERC721_TRANSFER') return
     out.push({
@@ -218,6 +334,37 @@ function transferEntries(r: any, safe: Address, c: ChainConfig): ActivityEntry[]
     })
   })
   return out
+}
+
+/** Where the name over the other party comes from: one of the member's own accounts, their
+ * address book, or the address's ENS name. */
+export interface PartyName {
+  name: string
+  from: 'account' | 'book' | 'ens'
+}
+
+/** The name over a party's short address, from the member's own records first: one of their
+ * accounts on the chain (`accounts`: the Safes in their list and their own Winterlock Wallet) by its
+ * name as the switcher gives it (wallet-view.ts, accountName); else its name in their address book
+ * (`book`, by address in lower case); else its ENS name (`ens`, by address in lower case, as
+ * lib/ens.ts reads and checks it); null for none. */
+export function partyName(party: string, accounts: { safe: string; solo?: boolean; name?: string }[], book: ReadonlyMap<string, string>, ens: ReadonlyMap<string, string | null>): PartyName | null {
+  const k = party.toLowerCase()
+  const own = accounts.find((a) => a.safe.toLowerCase() === k)
+  if (own) return { name: accountName(!!own.solo, own.name), from: 'account' }
+  const b = book.get(k)
+  if (b) return { name: b, from: 'book' }
+  const e = ens.get(k)
+  return e ? { name: e, from: 'ens' } : null
+}
+
+/** The ENS names of the parties the member's own records don't name (partyName), by address in
+ * lower case, each address asked once: lib/ens.ts reads and checks each name, and keeps it for the
+ * session, so rows and pages that name the same party ask nothing more. */
+export async function partyEnsNames(ctx: Pick<Ctx, 'client' | 'chain' | 'rpcUrl'>, parties: string[], accounts: Parameters<typeof partyName>[1], book: ReadonlyMap<string, string>): Promise<Map<string, string | null>> {
+  const ask = [...new Set(parties.map((p) => p.toLowerCase()))].filter((p) => !partyName(p, accounts, book, new Map()))
+  const names = await Promise.all(ask.map((p) => ensName(ctx, getAddress(p)).catch(() => null)))
+  return new Map(ask.map((p, i) => [p, names[i]]))
 }
 
 /** The day an entry falls on, in this browser's time zone: its key ("2026-12-13") and its heading,

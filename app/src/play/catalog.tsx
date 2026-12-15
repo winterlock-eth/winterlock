@@ -13,6 +13,7 @@ import { ConnectedSites, DappAskScreen } from '../screens/dapp-ask'
 import { OwnersScreen } from '../screens/owners'
 import { Receive } from '../screens/receive'
 import { SafeScreen } from '../screens/safe-home'
+import { TokenScreen, routeToken } from '../screens/token'
 import { Send } from '../screens/send'
 import { Settings } from '../screens/settings'
 import { TxScreen } from '../screens/transaction'
@@ -97,10 +98,12 @@ function safePage(p: string[]) {
         key={`${chain}/${safe}/send/${p[4] ?? ''}/${p[5] ?? ''}`}
         chain={chain}
         safe={safe}
+        token={p[4] === 'token' && p[5] ? routeToken(p[5]) : undefined}
         nonce={/^\d+$/.test(p[4] ?? '') ? Number(p[4]) : undefined}
         replaces={/^0x[0-9a-fA-F]{64}$/.test(p[5] ?? '') ? (p[5] as `0x${string}`) : undefined}
       />
     )
+  if (p[3] === 'token' && p[4]) return <TokenScreen key={`${chain}/${safe}/token/${p[4]}`} chain={chain} safe={safe} token={p[4]} />
   if (p[3] === 'owners') return <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} />
   if (p[3] === 'batch') return <BatchScreen key={`${chain}/${safe}/batch`} chain={chain} safe={safe} />
   if (p[3] === 'activity') return <ActivityScreen key={`${chain}/${safe}/activity`} chain={chain} safe={safe} />

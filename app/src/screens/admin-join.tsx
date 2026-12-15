@@ -1,11 +1,14 @@
+import { hasVerifiedQuorum, QUORUM_WORDS } from '../lib/signing-quorum'
 // Joining a Safe with this browser's key under an AdminOwner (lib/admin-join.ts): the Safe's owners
 // add the member's owner; then this browser makes a key tree for the Safe, and the relayer sets the
 // owner up on the chain and enrols the tree, paid back by the Safe's next transaction through it.
 // #/join/{safe}/{chain} names the chain (Find your Safes does); #/join/{safe} is on the first
 // enabled chain, or on the one the member picks where more than one is on. Once a Safe is named
 // and read, the screen leads with it (its picture, chain and address), the address field and
-// "Check" folded away under it; setting up this browser is the main action; once joined, opening
-// the Safe is, and the Safe is the chosen one (lib/current.ts), so the switcher names it at once.
+// "Check" folded away under the screen's call to action (design/components.css, 37); setting up
+// this browser is the main action; once joined, opening the Safe is, and the Safe is the chosen one
+// (lib/current.ts), so the next screen's switcher names it (none stands on the join screens:
+// lib/account-menu.ts, switcherShown).
 // The title follows: joining, then joined. Before a team's Safe is joined, the Safe check
 // (safe-check.tsx) says whether its signers are quantum-protected. The chain's errors are shown as
 // known reasons (lib/rpc-errors.ts), never in the endpoint's own words.
@@ -23,14 +26,16 @@ import { type ChainOffer, chainOffer, relayerUrl } from '../lib/relayer'
 import { chainTrouble, plainErrors } from '../lib/rpc-errors'
 import { allDefault } from '../lib/safe-settings'
 import { isSoloSafe } from '../lib/solo'
+import { accountName } from '../lib/wallet-view'
 import { fmtBalance } from '../lib/safe'
-import { AddrPic, ErrorLine, Explorer, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
+import { AddrPic, ErrorLine, Explorer, Glyph, Panel, Progress, Screen, ShortAddr, Term, go, useAction } from '../ui'
 import { useAdminDevice } from './admin'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { ChainPicker, NoSafeApp } from './l2'
 import { OwnerAddress, setupSteps } from './setup'
-import { SafeCheck, checkWords } from './safe-check'
+import { type CheckState, SafeCheck, checkWords } from './safe-check'
 import type { SafeSigners } from '../lib/safe-check'
+import { useSafeNames } from './switcher'
 
 const POLL_MS = { listed: 15_000, setup: 5_000 }
 
@@ -60,12 +65,25 @@ const TEXTS = {
   addsLine: 'One of the Safe’s signers adds this address',
   addsTip: (safeApp: boolean) =>
     `In their wallet, one of the Safe’s signers adds this address as a signer${safeApp ? ' (in Safe{Wallet}: Settings, then Setup, then Add new signer)' : ''}, and as many signers as the Safe needs sign that.`,
-  /** the same where the Safe check finds the Safe not quantum-protected (#136): its signers replace
-   * a key with this address, the one the check names, as the check's way forward says; "a signer"
-   * where one it may replace isn't a key */
-  replacesLine: { before: 'One of the Safe’s signers replaces', key: 'a key', signer: 'a signer', after: 'with this address' },
-  replacesTip: (safeApp: boolean, keys: boolean) =>
-    `In their wallet, one of the Safe’s signers replaces that ${keys ? 'key' : 'signer'} with this address${safeApp ? ' (in Safe{Wallet}: Settings, then Setup)' : ''}, and as many signers as the Safe needs sign that. Added beside the ${keys ? 'keys' : 'signers'} it has, with the threshold as it is, your Winterlock signer protects nothing: they could still sign without it.`,
+  /** the same where the Safe check shows a way forward (#136), as it words it: its signers replace
+   * with this address the key the check names, else "a key" ("a signer" where one it may replace
+   * isn't a key), or as many as the check gives, this address one of the Winterlock signers; where
+   * the check also offers raising the threshold, adding this address with the threshold raised to
+   * the check's number, of one signer more. `them`: "that key" in the tip, or "those 2 keys with
+   * Winterlock signers, one"; `raise`: the line's part on raising, or nothing */
+  replacesLine: {
+    before: 'One of the Safe’s signers replaces',
+    what: (count: number, keys: boolean) => (count === 1 ? (keys ? 'a key' : 'a signer') : `${count} ${keys ? 'keys' : 'signers'} with Winterlock signers, one`),
+    after: 'with this address',
+    raise: (to: number, n: number) => `, or adds it and raises the threshold to ${to} of ${n}`,
+  },
+  replacesTip: (safeApp: boolean, them: string, raise: string, keys: boolean) =>
+    `In their wallet, one of the Safe’s signers replaces ${them} with this address${raise}${safeApp ? ' (in Safe{Wallet}: Settings, then Setup)' : ''}, and as many signers as the Safe needs sign that. Added beside the ${keys ? 'keys' : 'signers'} it has, with the threshold as it is, your Winterlock signer protects nothing: they could still sign without it.`,
+  /** in place of the ask while the Safe check reads, and once it has failed (#153); `askRetry` where
+   * the check shows "Check again" */
+  askReading: 'Checking the Safe’s signers…',
+  askFailed: 'What to ask the Safe’s signers couldn’t be worked out: its signers couldn’t be checked.',
+  askRetry: 'Check again above.',
   /** the ready panel's line while the check's rows don't show "You": its result not read, or none */
   listed: 'Your Winterlock signer is a signer of this Safe.',
   compare: 'Compare the first and last 8 characters',
@@ -83,12 +101,101 @@ const TEXTS = {
     safe: { join: 'Join a Safe', joining: 'Joining the Safe', joined: 'Safe joined' },
     wallet: { join: 'Keys for your wallet', joining: 'Making keys for your wallet', joined: 'Your wallet’s keys are made' },
   },
-  /** the Safe named, at the top once read (join-target) */
-  safeName: 'Safe',
-  walletName: 'Your wallet',
-  /** the fold over the address field once a Safe is read (join-another): for a team's Safe, before
-   * and after the join; for the member's own wallet, both */
+  /** the Safe named, at the top once read (join-target): a team's Safe by the name the member gave
+   * it, else "Safe" (lib/wallet-view.ts, accountName, #145); the member's own wallet has no row */
+  /** the fold over the address field once a Safe is read (join-another), after the screen's call to
+   * action: for a team's Safe, before and after the join; for the member's own wallet, both */
   another: { safe: 'Check another Safe', safeJoined: 'Join another Safe', wallet: 'Check another address' },
+}
+
+/** What the not-listed panel asks the Safe's signers to do with this address (#136). */
+export type JoinAsk = { kind: 'add' } | { kind: 'replace'; key: Address | null; count: number; keys: boolean; raise: { to: number; of: number } | null }
+
+/** The ask from the Safe check's result: where the check shows a way forward, replacing as it says,
+ * and where it offers raising the threshold, that too, counting this address among the signers;
+ * else (the Safe protected, or the check with no way forward) adding. */
+export function joinAsk(r: SafeSigners): JoinAsk {
+  const way = checkWords(r).way
+  if (!way || !r.wayForward) return { kind: 'add' }
+  return { kind: 'replace', key: way.replace.key, count: r.wayForward.replace.count, keys: way.replace.keys, raise: way.raise ? { to: way.raise.to, of: r.signers.length + 1 } : null }
+}
+
+/** The ask in words: the line, around the key it names (`key`, shown short), and its tip. */
+export function askWords(a: JoinAsk, safeApp: boolean): { before: string; key: Address | null; after: string; tip: string } {
+  if (a.kind === 'add') return { before: TEXTS.addsLine, key: null, after: '', tip: TEXTS.addsTip(safeApp) }
+  const R = TEXTS.replacesLine
+  const raise = a.raise ? R.raise(a.raise.to, a.raise.of) : ''
+  const them = a.count === 1 ? `that ${a.keys ? 'key' : 'signer'}` : `those ${R.what(a.count, a.keys)}`
+  return { before: a.key ? R.before : `${R.before} ${R.what(a.count, a.keys)}`, key: a.key, after: `${R.after}${raise}`, tip: TEXTS.replacesTip(safeApp, them, raise, a.keys) }
+}
+
+/** The not-listed panel's ask, or where the Safe check is while it has none to give (#153). */
+export type AskState = JoinAsk | { kind: 'reading' } | { kind: 'failed'; retry: boolean }
+
+/** No ask while the check reads or once it has failed, so no one passes on one it would change;
+ * else the ask from its result. */
+export function askState(s: CheckState): AskState {
+  return s.kind === 'read' ? joinAsk(s.result) : s
+}
+
+/** The not-listed panel's ask (join-ask-signers), with the line to compare this address; while the
+ * check reads, "Checking the Safe’s signers…" as a pending state mark; once it has failed, that the
+ * ask couldn't be worked out, and where to check again if the check can. */
+export function SignersAsk(props: { ask: AskState; safeApp: boolean }) {
+  const { ask } = props
+  const compare = (
+    <>
+      <strong>{TEXTS.compare}</strong> {TEXTS.compareWith}
+    </>
+  )
+  if (ask.kind === 'reading' || ask.kind === 'failed')
+    return (
+      <>
+        <p data-testid="join-ask-signers" data-ask={ask.kind}>
+          {ask.kind === 'reading' ? (
+            <span class="state-mark state-mark--pending">
+              <Glyph id="state-part" />
+              {TEXTS.askReading}
+            </span>
+          ) : (
+            `${TEXTS.askFailed}${ask.retry ? ` ${TEXTS.askRetry}` : ''}`
+          )}
+        </p>
+        <p>{compare}</p>
+      </>
+    )
+  const asked = askWords(ask, props.safeApp)
+  return (
+    <p data-testid="join-ask-signers" data-ask={ask.kind}>
+      <Term tip={asked.tip}>
+        {asked.before}
+        {asked.key && (
+          <>
+            {' '}
+            <ShortAddr value={asked.key} />
+          </>
+        )}
+        {asked.after && ` ${asked.after}`}
+      </Term>
+      . {compare}
+    </p>
+  )
+}
+
+/** The Safe's address and Check: the screen's main action until a Safe is named, then secondary
+ * (#116: never the browser's own button). */
+export function SafeField(props: { label: string; draft: string; onDraft: (v: string) => void; named: boolean; onCheck: (e: Event) => void }) {
+  return (
+    <form class="actions" onSubmit={props.onCheck}>
+      <label class="t-small" for="join-safe">
+        {props.label}
+      </label>
+      <input class="input" id="join-safe" data-testid="join-safe-input" autocomplete="off" placeholder="0x…" value={props.draft} onInput={(e) => props.onDraft((e.target as HTMLInputElement).value)} />
+      <button type="submit" class={props.named ? 'btn btn--secondary' : 'btn btn--primary'} data-testid="join-check">
+        Check
+      </button>
+    </form>
+  )
 }
 
 /** `first`: the first screen after a setup that came from the welcome's "I have a Safe": the
@@ -114,6 +221,7 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
   const { chain } = props
   const [draft, setDraft] = useState(props.safe ?? '')
   const [safe, setSafe] = useState<Address | null>(props.safe && isAddress(props.safe) ? getAddress(props.safe) : null)
+  const names = useSafeNames()
   const [state, setState] = useState<JoinState | null>(null)
   const [readError, setReadError] = useState<string | null>(null)
   const [relayer, setRelayer] = useState('')
@@ -195,40 +303,32 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
   const it = wallet ? 'your wallet' : 'the Safe'
   const whose = wallet ? 'your wallet’s' : 'this Safe’s'
 
-  // a team's Safe that doesn't list the owner yet: whether the Safe check finds it not
-  // quantum-protected, and the key its way forward names, so the signers are asked to replace a key
-  // rather than add one (#136). Taken from the check's own result (its onRead), so the chain and
-  // Safe's service are read once; while it reads, or where the check can't answer, adding stays the
-  // ask.
-  const [replace, setReplace] = useState<{ key: Address | null; keys: boolean } | null>(null)
+  // a team's Safe that doesn't list the owner yet: what its signers are asked to do with this
+  // address, as the Safe check's way forward says (#136; joinAsk). Taken from the check's own result
+  // (its onState), so the chain and Safe's service are read once; while it reads, or once it has
+  // failed, no ask (#153). Your wallet has no check: adding is its ask.
+  const [signersAsk, setSignersAsk] = useState<AskState>({ kind: 'reading' })
   // whether the check's rows show the member's signer as "You"; until they do, the ready panel says
   // the Safe lists it
+  const [checked, setChecked] = useState<SafeSigners | null>(null)
+  const verified = !!checked && checked.chain === chain.id && checked.safe === safe && !readError &&
+    (state?.kind === 'not-listed' || state?.kind === 'ready') && hasVerifiedQuorum(checked)
   const [youShown, setYouShown] = useState(false)
   useEffect(() => {
-    setReplace(null)
+    setSignersAsk({ kind: 'reading' })
     setYouShown(false)
   }, [safe])
-  function onCheck(r: SafeSigners) {
-    const way = checkWords(r).way
-    setReplace(r.verdict.kind === 'not-protected' && way ? { key: way.replace.key, keys: way.replace.keys } : null)
-    setYouShown(r.signers.some((s) => isAddressEqual(s.address, getAddress(dev.owner))))
+  function onCheck(s: CheckState) {
+    setChecked(s.kind === 'read' ? s.result : null)
+    setSignersAsk(askState(s))
+    if (s.kind === 'read') setYouShown(s.result.signers.some((x) => isAddressEqual(x.address, getAddress(dev.owner))))
   }
 
   // where the join is, for the title: joining once the relayer has it, joined once the chain says so
   const stage = state?.kind === 'joined' ? 'joined' : state?.kind === 'setup' ? 'joining' : 'join'
   // a Safe named and not refused: the screen leads with it, the field folded away under it
   const named = !!safe && !readError
-  const form = (
-    <form class="actions" onSubmit={check}>
-      <label class="t-small" for="join-safe">
-        {wallet ? 'Your wallet’s' : 'The Safe’s'} address on {chain.name}
-      </label>
-      <input class="input" id="join-safe" data-testid="join-safe-input" autocomplete="off" placeholder="0x…" value={draft} onInput={(e) => setDraft((e.target as HTMLInputElement).value)} />
-      <button type="submit" class={safe ? 'btn btn--secondary' : 'btn btn--primary'} data-testid="join-check">
-        Check
-      </button>
-    </form>
-  )
+  const form = <SafeField label={`${wallet ? 'Your wallet’s' : 'The Safe’s'} address on ${chain.name}`} draft={draft} onDraft={setDraft} named={!!safe} onCheck={check} />
 
   return (
     <Screen
@@ -239,23 +339,23 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
     >
       {props.pick && <ChainPicker chains={enabledChains()} value={chain.id} onChange={props.pick} whose={wallet ? 'wallet' : 'safe'} />}
       {named ? (
-        <div class="actions">
-          <ul class="list">
+        // a team's Safe: its own row, over its check with no rule under it, so its signers read as
+        // its own (design/components.css, 37, .safe-check__safe); the member's own wallet takes
+        // none: the title names it
+        !wallet && (
+          <ul class="list safe-check__safe">
             <li class="list-row" data-testid="join-target" data-safe={safe} data-chain={chain.id}>
-              <AddrPic address={safe} />
+              <AddrPic address={safe} hash={verified} />
+              {verified && <span class="sr-only">{QUORUM_WORDS}</span>}
               <span class="list-row__main">
-                <span class="list-row__title">{wallet ? TEXTS.walletName : TEXTS.safeName}</span>
+                <span class="list-row__title">{accountName(false, names(chain.id, safe))}</span>
                 <span class="list-row__meta">
                   {chain.name} · <ShortAddr value={safe} />
                 </span>
               </span>
             </li>
           </ul>
-          <details class="disclosure" data-testid="join-another">
-            <summary class="disclosure__summary">{TEXTS.another[wallet ? 'wallet' : stage === 'joined' ? 'safeJoined' : 'safe']}</summary>
-            <div class="disclosure__body">{form}</div>
-          </details>
-        </div>
+        )
       ) : (
         form
       )}
@@ -269,22 +369,16 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
       {safe && !state && !readError && <p class="t-muted">Reading {it}…</p>}
       {/* before joining a team's Safe: whether its signers are quantum-protected; read again once
           the Safe lists the member's signer */}
-      {safe && !readError && !wallet && (state?.kind === 'not-listed' || state?.kind === 'ready') && <SafeCheck key={state.kind} chain={chain.id} safe={safe} you={getAddress(dev.owner)} onRead={onCheck} />}
+      {safe && !readError && !wallet && (state?.kind === 'not-listed' || state?.kind === 'ready') && <SafeCheck key={state.kind} chain={chain.id} safe={safe} you={getAddress(dev.owner)} onState={onCheck} />}
       {safe && state && (
         <div data-testid="join-state" data-state={state.kind === 'setup' ? `setup-${state.setup.status}` : state.kind}>
           {state.kind === 'not-listed' && (
             <Panel title={TEXTS.notListed}>
-              <OwnerAddress address={dev.owner} />
-              <p data-testid="join-ask-signers" data-ask={replace ? 'replace' : 'add'}>
-                {replace ? (
-                  <Term tip={TEXTS.replacesTip(!!chain.safeApp, replace.keys)}>
-                    {TEXTS.replacesLine.before} {replace.key ? <ShortAddr value={replace.key} /> : replace.keys ? TEXTS.replacesLine.key : TEXTS.replacesLine.signer} {TEXTS.replacesLine.after}
-                  </Term>
-                ) : (
-                  <Term tip={TEXTS.addsTip(!!chain.safeApp)}>{TEXTS.addsLine}</Term>
-                )}
-                . <strong>{TEXTS.compare}</strong> {TEXTS.compareWith}
-              </p>
+              <div class="addr-pic-row">
+                <AddrPic address={dev.owner} size={32} />
+                <OwnerAddress address={dev.owner} />
+              </div>
+              <SignersAsk ask={wallet ? { kind: 'add' } : signersAsk} safeApp={!!chain.safeApp} />
               <p class="t-muted t-small">{TEXTS.looksAgain}</p>
               <button type="button" class="btn btn--secondary" onClick={() => read(safe)}>
                 Look again now
@@ -333,6 +427,15 @@ function JoinOn(props: { safe?: string; chain: ChainConfig; pick?: (id: number) 
             </Panel>
           )}
         </div>
+      )}
+      {/* another Safe in place of this one: a way out, under the call to action */}
+      {named && (
+        <details class="disclosure disclosure--link safe-check__another" data-testid="join-another">
+          <summary class="disclosure__summary">
+            <span class="disclosure__link">{TEXTS.another[wallet ? 'wallet' : stage === 'joined' ? 'safeJoined' : 'safe']}</span>
+          </summary>
+          <div class="disclosure__body">{form}</div>
+        </details>
       )}
       {safe && state && state.kind !== 'removed' && (
         <SettingsAndDetails

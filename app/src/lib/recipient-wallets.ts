@@ -28,11 +28,13 @@
 //   - a token's contract: a contract none of the above fits is asked whether it answers as an
 //     ERC-20 token (decimals() and balanceOf(the Safe)): the member may have put the token's address
 //     where the recipient's goes. If the Safe holds some of it, or the app knows the token (the
-//     relayer's USDC), the screens say so and suggest choosing the token under "What" (tokenAt);
+//     relayer's USDC, or a token the chain prices, pinned in PRICED), the screens say so and suggest choosing the token under "What" (tokenAt);
 //     ETH refused by it comes with a button that switches the form to the token (TokenRefused).
 //     A token's symbol is its contract's own word, and anyone can send the Safe a token: only a
 //     token the app knows by its address is named as "the {symbol} token"; any other is "a token
-//     that calls itself {symbol}".
+//     that calls itself {symbol}", its symbol shown only if it is plain ASCII, else "a token". A
+//     token the chain prices takes the symbol every screen shows it by (prices.ts, symbolOf:
+//     Arbitrum One's USDT answers "USD₮0" and reads "USDT").
 //
 // What this can't know:
 //   - A recognised account can still be one that nobody controls: a Safe whose owners' keys are
@@ -49,6 +51,7 @@ import { type Address, getAddress, isAddress, parseAbi, zeroAddress } from 'viem
 import type { Ctx } from './chain'
 import { chainErrorReason } from './chain-errors'
 import { Refused } from './keylog'
+import { coinOf, symbolOf } from './prices'
 import { ERC20_ABI, SAFE_ABI } from './safe'
 
 /** A token's contract as a recipient, as the screens name it: by its symbol only if the app knows
@@ -130,18 +133,23 @@ export async function recogniseWallet(ctx: Ctx, to: Address, code: string): Prom
 }
 
 /** A recipient contract that answers as an ERC-20 token: its address, its symbol as it gives it (if
- * a plain one), its decimals, the Safe's balance in it, and whether the app knows its address. */
+ * a plain one; for a token the chain prices, as every screen shows it), its decimals, the Safe's
+ * balance in it, and whether the app knows its address. */
 export interface TokenAt {
   address: Address
   symbol?: string
   decimals: number
   held: bigint
-  /** the app knows the address (the relayer's USDC): only then is it named by its symbol */
+  /** the app knows the address (the relayer's USDC, or a token the chain prices): only then is it
+   * named by its symbol */
   appKnows: boolean
 }
 
-/** A symbol the screens show as it is: letters, digits and a few signs, at most 16. */
-const PLAIN_SYMBOL = /^[\p{L}\p{N}._$-]{1,16}$/u
+/** A symbol the screens show as it is: ASCII letters, digits and a few signs, at most 16. A letter
+ * of another alphabet can look like a Latin one ("USDТ" with a Cyrillic Т reads USDT), so a symbol
+ * with one is never shown, as no other screen shows it (prices.ts, symbolOf); no spaces or other
+ * signs either, as it stands inside a sentence. */
+const PLAIN_SYMBOL = /^[A-Za-z0-9._$-]{1,16}$/
 
 /** Whether the contract at `to` answers as an ERC-20 token, decimals() and balanceOf(`safe`); null
  * if it doesn't. `known`: the addresses of tokens the app knows (the relayer's USDC on the chain). */
@@ -153,12 +161,15 @@ export async function tokenAt(ctx: Ctx, to: Address, safe: Address, known: reado
       ctx.client.readContract({ address: to, abi: ERC20_ABI, functionName: 'symbol' }).catch(() => undefined),
     ])
     if (typeof held !== 'bigint') return null
+    // a token the chain prices is pinned by its address in PRICED: named as every screen names it
+    const priced = coinOf(ctx.chain.id, to) !== null
+    const shown = priced ? symbolOf(ctx.chain.id, to, symbol) : typeof symbol === 'string' && PLAIN_SYMBOL.test(symbol) ? symbol : undefined
     return {
       address: getAddress(to),
-      ...(typeof symbol === 'string' && PLAIN_SYMBOL.test(symbol) ? { symbol } : {}),
+      ...(shown ? { symbol: shown } : {}),
       decimals: Number(decimals),
       held,
-      appKnows: known.some((k) => k.toLowerCase() === to.toLowerCase()),
+      appKnows: priced || known.some((k) => k.toLowerCase() === to.toLowerCase()),
     }
   } catch {
     return null
