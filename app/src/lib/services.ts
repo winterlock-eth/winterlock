@@ -7,6 +7,12 @@
 import { enabledChains } from './chains'
 import { putSetting, setting } from './db'
 
+/** Whether a name typed into Send that is kept offchain (EIP-3668, CCIP-read) is looked up at the
+ * gateway its resolver names (lib/ens.ts, ensAddress). The one switch for the lookup and for what
+ * the RPC's entry below says of it; the privacy page says the same. The reverse lookup of an
+ * address's name never asks a gateway. */
+export const ENS_GATEWAYS = true
+
 /** The extension's privacy page, as the store listings name it (extension/store/README.md). */
 export const PRIVACY_PAGE = 'https://winterlock.eth.limo/extension/privacy/'
 
@@ -61,6 +67,14 @@ export const SERVICES: OutsideService[] = [
     more: [
       'The app reads your Winterlock signer and your Safes through it: addresses, balances, nonces, events, the tokens they hold, and what a site you connect asks to read.',
       'On a chain with ENS, the app looks up through it, and through it only, the names of the addresses a transaction or message shows, so the node learns those addresses before you sign, also when you then don’t.',
+      // lib/ens.ts, ensAddress: Ethereum's ENS for each main network (NAME_CHAINS), the code check only
+      // for an address not set for that network
+      'When you type an ENS name into Send’s “To” on a main network, the app looks up its address through Ethereum’s node, whichever network you send on, so that node learns the name and the network. Where the name gives one address for every network rather than one for yours, the app also asks Ethereum’s node and your network’s whether that address holds a contract.',
+      ...(ENS_GATEWAYS
+        ? [
+            'Some names are kept offchain (EIP-3668), such as those ending in cb.id or base.eth. For those, the app also sends the name you typed and the network to the gateway the name’s resolver names, which sees your IP address: for these two, Coinbase’s, at api.coinbase.com. Ethereum’s node then gets the gateway’s answer, which the name’s resolver checks.',
+          ]
+        : []),
       'Before you sign or confirm a transaction, the app has the node run it on the chain’s current state, to list the balance changes it would make, so the node sees that transaction before you sign it, also when you then don’t.',
       // the Networks test (settings.tsx, runsAhead): the chains in use only, others when asked; the
       // public default, where the member chose another endpoint, only when asked too
