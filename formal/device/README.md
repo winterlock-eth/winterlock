@@ -1,94 +1,12 @@
-# A signing device's rules, from the Rust code, in Lean
+# One-time signing and stateless signature budgets
 
-The board's numbered signing protocol must never sign two different operations under one number.
-These proofs cover the device state machine. They make no claim about the contract that receives a signature.
-The rules are a state machine with no I/O, in Rust (`device/src/admin.rs`, the crate
-`winterlock-device`): `decide` says what to do with a request (refuse, write a record first, sign, nothing to do), and
-`read` takes a record into the state, or refuses it as damage. The records are the board's one append-only log: the
-operations it signed, an adoption, new words, a move to them, its abandon, and the switch to the new key. The board's
-storage and signing code in `hardware/board-signer/logic` is the shell around it:
-- `Store::open` reads every admin record through `read`;
-- `Store::record_admin`, `Store::record_pending` and `Store::record_switch` write the records `decide` names, each
-  read on a copy of the state first;
-- `Store::fresh_seed` gives the seed kept with the new words recorded last, only while the state's `fresh` is their
-  key;
-- `Board::fresh_from_store` rebuilds the new key from that seed and checks it is the key asked for;
-- `Board::admin_sign` signs when `decide` says sign, with the key the state names, and for a move, the new key's half
-  with that seed.
+The two pure state machines in [device](../../device/src/lib.rs) decide when a signer
+must refuse, persist a record or sign. The [translation](extract.sh) covers the Rust
+decision and replay code. The proofs assume that one history contains every release
+for a key. They do not prove that a wallet or its storage supplies that history.
 
-This folder translates the crate to Lean with Aeneas, proves the translation computes a specification, and proves what
-the specification keeps over every run of a model of the shell's loop (`Step`). The crate also holds the rules of a
-device key, for transactions (below: "A device key's rules"), proved the same way.
+## Decision rules
 
-## What is proved
-
-**The code computes the specification** (`Device/Code.lean`). `Device/Types.lean` and `Device/Funs.lean` are Aeneas's
-translation of the crate (`extract.sh`); `Device/Spec.lean` states the rules over any owners, digests and keys, with
-numbers as natural numbers.
-- `decide_spec`: `admin::decide` returns, without a panic, the decision the specification's `decide` gives.
-- `read_spec`: `admin::read` returns the specification's `read`: the same state, or the same damage, and on damage
-  it leaves the state as it was. It assumes the state's two lists are shorter than `usize::MAX`.
-- `new_spec`: `State::new`.
-- The two loops (`signed`, `named`) by their own lemmas.
-
-**What the rules keep over a device's life** (`Device/Run.lean`). The run model (`Step`) is the shell's loop with
-everything that can happen between its steps: a write that completes and is read in (new words, a move, its finish
-and its abandon are such writes); a write that fails and leaves any records at all behind it, after which nothing is
-written until a restart; a restart that reads every stored record from the start, and stops the device for good if
-`read` refuses one; a signature by the device's key when `decide` says sign; and for a move, the device's key's half
-and the new key's half, each on its own, in any order, any number of times.
-- `safe`: from a device just set up, in every run of that model, every key signs at most one digest per number, and
-  every signature is for one owner. No step assumes the new words' key is new to the device: every key that signed is
-  the device's key or one of the keys it moved to or away from, and the rules refuse new words, and a move, to those.
-- `pending_fresh`: while a move is pending, its key is the key of the new words recorded last.
-- `write_reads`: a record `decide` names always reads in (so a board that stored the record as named finds no damage
-  when it reads it in).
-- `writes_end`: for one request, `decide` names at most two records before it says something else (an adoption, then
-  the operation's number).
-
-`safe` concerns the digest and number supplied to one device. The device has to recompute the digest from the displayed request. The proof assumes continuous storage and cannot exclude a second copy of the same key.
-
-`test/axioms.lean`: each of these depends on Lean's standard axioms only.
-
-## What is not proved
-
-- **The translation.** That `Funs.lean` means what the Rust code does is Charon's and Aeneas's job, trusted. So is the
-  compiler (rustc, LLVM, Espressif's Xtensa back end): the proofs are about the source. `extract.sh` records the
-  SHA-256 of the sources it translated (`Device/SOURCES.sha256`), and `check-proofs.py` fails when they have changed
-  since; it doesn't run Charon and Aeneas again.
-- **The phone.** The phone runs the same rules (`android/rust/src/lib.rs`): `replay` reads the records of every line of
-  its log through `read`, `verdict` and `log_records` run `decide`'s loop, and `recorded` checks that `decide` says
-  sign on the log as read again before the answer is shown. That is read and tested, not proved. Its log file is
-  formal/keylog's (`Keylog/Phone.lean`).
-- **The shell.** `Store` and `Board` are read and tested, not proved: that the board scans every stored admin record
-  through `read`, writes only the records `decide` names, reads one in only once it is written and read back, writes
-  nothing after a failed write until it restarts (the log's `Stopped`), and signs only when `decide` says sign, the
-  digest `decide` compared (`AdminJob::rules`), with the key the state names. The board's tests
-  (`hardware/board-signer/logic/tests/admin.rs`, `power_cut.rs` with a cut at every flash operation) cover the shell.
-  `formal/keylog/Keylog/Flash.lean` proves of the flash log's scan that a restart finds what was written and whatever
-  failed writes left; it models the log's records, not their types.
-- **The move to new words** is in the rules and their proof, and on the board from protocol level 6 (ADMIN_NEW_WORDS,
-  ADMIN_FINISH, ADMIN_ABANDON), where the shell is read and tested, not proved. It keeps the new words' seed with
-  their record (PENDING), signs a move's second half with the seed of the new words recorded last (`pending_fresh`
-  says that is the move's key), checks each half against its key before it leaves, and signs with that seed after the
-  switch (SWITCH). Finish and Abandon take the extension's word: a lie costs the board the use of one key, never a
-  second digest under a number. `tests/admin.rs` (`a_board_moves_to_new_words_it_makes`,
-  `a_move_declined_or_abandoned`) and `power_cut.rs` (`a_move_survives_a_cut_anywhere`) cover it.
-  The board keeps every seed until it is erased: its current one and, once it makes new words itself, the seed of
-  every key it moved away from and of every set of new words it made and didn't move to. Reading the flash needs no PIN (docs/notes/signer-app.md, "No
-  secure element"), so whoever reads it gets them all. An earlier admin key is still the owner's admin key on every
-  chain that has not applied the move away from it, and that includes a chain where the owner is made later: there its
-  holder can sign another operation under a number the chain has not used. So erase a board before it leaves your
-  hands, and once the admin key has moved off it and the move has applied.
-- **One setup.** The theorem is about one device from its setup, whose storage keeps what was written: a record that
-  later stops reading, an older copy of the flash put back, or the flash copied to another device is outside the
-  model. Words recovered on another device, or after an erase, start with an empty log, which knows nothing of what
-  the words signed before.
-
-## A device key's rules
-
-A board that holds both an owner's admin key and a device key in one of its slots (a treasury's cold signer) needs a
-device key's rules beside the admin key's. They are two more machines in the crate, apart from `admin.rs`:
 - `device/src/onetime.rs`, one tree of one-time keys. A tree covers `nonces` nonces from `start`, two keys a nonce
   (indices `(nonce - start) · 2` and the one after it). `decide`: a nonce outside the tree is refused; a
   key of the nonce that signed this digest signs it again; otherwise the first key of the nonce that signed nothing
@@ -103,7 +21,7 @@ Proved (`Device/CodeTx.lean`, `Device/OneTime.lean`, `Device/Stateless.lean`, `D
   `Stateless.new_spec`: the Rust functions return, without a panic, what the specifications give.
   `OneTime.decide_spec` assumes a tree of at most 2^39 nonces (40 levels), which `Tree::new`
   gives and `read` keeps; `OneTime.read_spec`, a list shorter than `usize::MAX`.
-- `OneTime.safe`: from a tree just made, in every run of a model of the same kind as `Run.lean`'s (writes that complete
+- `OneTime.safe`: from a tree just made, in every modeled run (writes that complete
   and are read in, writes that fail and leave any records behind, restarts that read everything again and stop the
   device for good on damage, signatures when `decide` says sign), every key of the tree signs at most one digest, and
   every signature given for a request at a nonce is by one of that nonce's two keys. `OneTime.two_per_nonce`: so of
@@ -117,7 +35,7 @@ Proved (`Device/CodeTx.lean`, `Device/OneTime.lean`, `Device/Stateless.lean`, `D
   log of formal/keylog's model and a tree of it, the machine that has read the tree's records from a tree just made
   (`KeylogRule.readAll_new`), refusing none of them, answers what formal/keylog's rule (`pickSlot`) answers: the same slot, whether the key
   already signed the hash, and the same refusals. A record it names is for a name the log holds nothing for, and a key
-  it signs with holds the hash in the log: the conditions of the steps `app_safe` is about (`Run.lean`'s check, its
+  it signs with holds the hash in the log: the conditions of the steps `app_safe` is about (`Keylog/Run.lean`'s check, its
   append only if absent, and its release only after reading back).
 
 Not proved:
@@ -131,26 +49,18 @@ Not proved:
 - **A repeat.** The digest recorded last is signed again without a count. That this uses nothing of the key rests on
   the signer: the same digest gives the same signature (the randomizer comes from the seed and the digest;
   `core/src/leansphincs_f.rs`).
-- **The budget's number.** What `limit` to set is outside this proof. The extension sets 20,000, the number
-  leanSphincs-f is rated for (docs/overview.md estimates about 31,500).
-- **Who runs them.** The browser extension runs both, from the same Rust compiled to WebAssembly
-  (`core-wasm/src/lib.rs`). For a one-time signature it reads every use its durable log holds for the tree into
-  `onetime::read`; if the machine reads the log as damaged, nothing is signed. It then acts on `decide` twice: once to
-  pick the use to record, and again on the uses read back after the record, signing only when `decide` says sign. For
-  an enrolment or a Safe message it does the same with `stateless.rs` and a budget of 20,000 (`DEVICE_KEY_BUDGET` in
-  `core/src/stateless.rs`, leanSphincs-f's rated number). Signatures a device key gave before this version are not in
-  its count. That use is tested (`app/test/keylog.test.ts`, `app/test/stateless-budget.test.ts`), not proved. The
-  machine's guarantee rests on what the extension provides around it, which is outside this proof: a Web Lock for the
-  device key over the whole step, a record that completes durably before the records are read back, the records read
-  back in the order they were written, and one log per tree. The order of record and signature is `app_safe`'s
-  (formal/keylog), and formal/keylog's rule for picking a key is this machine's (`KeylogRule`, above); that the
-  extension's code makes `app_safe`'s steps, and writes the record the machine names, is by reading and tests. No board firmware runs these two machines yet.
+- **The budget.** Each profile and implementation must choose a limit and account for all prior uses.
+- **Integration.** The [signing qualification notes](../flat-owner/SIGNING.md) distinguish the
+  browser on local Anvil from host tests of the Android and board storage designs.
+  Passing these proofs does not qualify a device or allow a one-time tree to be restored.
 
 ## What a signing log can establish
 
 The [one-time signing analysis](../flat-owner/SIGNING.md) explains why all disclosures of a leaf must be visible to the signer. The [bounded search](../system/README.md) reuses the device decision rule and exhibits failure after copying or rollback. The [flat signature proof](../flat-owner/implementation/history/README.md) checks the selected credential and nonce under its own chain and history assumptions.
 
-The earlier device protocol still uses numbered requests. Its local log guarantees do not imply that different chains have the same authority. Each flat authorization has its own chain domain. See the [replacement procedure](../../docs/production.md#recover-a-network-that-missed-a-change).
+A local log cannot establish that different chains have the same authority.
+See the [cross-chain examples](../flat-owner/Flat/Local/Networks.lean) and the
+[replacement procedure](../../docs/production.md#recover-a-network-that-missed-a-change).
 
 ## Building
 

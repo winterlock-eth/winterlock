@@ -24,8 +24,8 @@ Over a key log `log` (every use of every tree, in order) and a tree `t` of it:
 
 Two links, apart: the rule `Rules.lean`'s `Built.oneHash` is about picks what the machine picks (`pickSlot_eq`); and
 `app_safe`, which holds for any key and hash a request names however the key was picked, allows the machine's answers
-(`write_free`, `sign_holds`). That the extension's code makes `Run.lean`'s steps (the store, the lock, the order of
-record and signature), and that the record it writes is the one `recordSign` names, is by reading and tests.
+(`write_free`, `sign_holds`). Whether an implementation makes `Keylog/Run.lean`’s steps (the store, lock, order of
+record and signature) and writes the record named by `recordSign` remains a separate integration obligation.
 -/
 
 namespace Device.KeylogRule

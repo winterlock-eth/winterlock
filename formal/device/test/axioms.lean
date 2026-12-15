@@ -1,17 +1,9 @@
 import Device.Code
-import Device.Run
 import Device.CodeTx
 import Device.KeylogRule
 
 /-! The main theorems and what they rest on: Lean's standard axioms only. -/
 
-#print axioms Device.decide_spec
-#print axioms Device.read_spec
-#print axioms Device.new_spec
-#print axioms Device.safe
-#print axioms Device.pending_fresh
-#print axioms Device.write_reads
-#print axioms Device.writes_end
 #print axioms Device.OneTime.decide_spec
 #print axioms Device.OneTime.read_spec
 #print axioms Device.OneTime.new_spec

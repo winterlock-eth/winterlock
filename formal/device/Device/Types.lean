@@ -20,109 +20,8 @@ set_option maxRecDepth 2048
 
 namespace winterlock_device
 
-/-- [winterlock_device::admin::Move]
-    Source: 'device/src/admin.rs', lines 57:0-61:1
-    Visibility: public -/
-structure admin.Move where
-  number : Std.U64
-  digest : Array Std.U8 32#usize
-  key : Array Std.U8 32#usize
-
-/-- [winterlock_device::admin::State]
-    Source: 'device/src/admin.rs', lines 65:0-83:1
-    Visibility: public -/
-structure admin.State where
-  key : Array Std.U8 32#usize
-  owner : Array Std.U8 20#usize
-  adopted : Option Std.U64
-  ops : alloc.vec.Vec (Std.U64 × (Array Std.U8 32#usize))
-  moving : Option admin.Move
-  moved : alloc.vec.Vec (Array Std.U8 32#usize)
-  fresh : Option (Array Std.U8 32#usize)
-
-/-- [winterlock_device::admin::Record]
-    Source: 'device/src/admin.rs', lines 87:0-100:1
-    Visibility: public -/
-@[discriminant isize]
-inductive admin.Record where
-| Op : Std.U64 → Array Std.U8 32#usize → admin.Record
-| Adopt : Array Std.U8 20#usize → Std.U64 → admin.Record
-| Pending : Array Std.U8 32#usize → admin.Record
-| Move :
-  Std.U64 →
-  Array Std.U8 32#usize →
-  Array Std.U8 32#usize →
-  admin.Record
-| Abandon : admin.Record
-| Switch : admin.Record
-
-/-- [winterlock_device::admin::Ask]
-    Source: 'device/src/admin.rs', lines 104:0-119:1
-    Visibility: public -/
-@[discriminant isize]
-inductive admin.Ask where
-| Op :
-  Array Std.U8 20#usize →
-  Std.U64 →
-  Array Std.U8 32#usize →
-  admin.Ask
-| AsNewKey :
-  Array Std.U8 20#usize →
-  Std.U64 →
-  Array Std.U8 32#usize →
-  admin.Ask
-| NewWords : Array Std.U8 32#usize → admin.Ask
-| Move :
-  Array Std.U8 20#usize →
-  Std.U64 →
-  Array Std.U8 32#usize →
-  Array Std.U8 32#usize →
-  admin.Ask
-| Finish : Std.U64 → Array Std.U8 32#usize → admin.Ask
-| Abandon : Std.U64 → admin.Ask
-
-/-- [winterlock_device::admin::Refusal]
-    Source: 'device/src/admin.rs', lines 123:0-142:1
-    Visibility: public -/
-@[discriminant isize]
-inductive admin.Refusal where
-| OtherOwner : admin.Refusal
-| AlreadyAdmin : admin.Refusal
-| SignedForOwn : admin.Refusal
-| AdoptedOnce : admin.Refusal
-| NumberUsed : admin.Refusal
-| Moving : admin.Refusal
-| NotMoving : admin.Refusal
-| KeyUsed : admin.Refusal
-| NotFresh : admin.Refusal
-
-/-- [winterlock_device::admin::Decision]
-    Source: 'device/src/admin.rs', lines 146:0-154:1
-    Visibility: public -/
-@[discriminant isize]
-inductive admin.Decision where
-| Refuse : admin.Refusal → admin.Decision
-| Write : admin.Record → admin.Decision
-| Sign : admin.Decision
-| Done : admin.Decision
-
-/-- [winterlock_device::admin::Damage]
-    Source: 'device/src/admin.rs', lines 158:0-177:1
-    Visibility: public -/
-@[discriminant isize]
-inductive admin.Damage where
-| NumberTwice : admin.Damage
-| AdoptedTwice : admin.Damage
-| AdoptedLate : admin.Damage
-| WhileMoving : admin.Damage
-| MoveTwice : admin.Damage
-| NothingToAbandon : admin.Damage
-| KeyTwice : admin.Damage
-| NotFresh : admin.Damage
-| NothingToSwitch : admin.Damage
-
 /-- [winterlock_device::onetime::Tree]
-    Source: 'device/src/onetime.rs', lines 47:0-54:1
+    Source: 'device/src/onetime.rs', lines 46:0-53:1
     Visibility: public -/
 structure onetime.Tree where
   start : Std.U64
@@ -130,14 +29,14 @@ structure onetime.Tree where
   uses : alloc.vec.Vec (Std.U64 × (Array Std.U8 32#usize))
 
 /-- [winterlock_device::onetime::Use]
-    Source: 'device/src/onetime.rs', lines 58:0-61:1
+    Source: 'device/src/onetime.rs', lines 57:0-60:1
     Visibility: public -/
 structure onetime.Use where
   index : Std.U64
   digest : Array Std.U8 32#usize
 
 /-- [winterlock_device::onetime::Refusal]
-    Source: 'device/src/onetime.rs', lines 65:0-70:1
+    Source: 'device/src/onetime.rs', lines 64:0-69:1
     Visibility: public -/
 @[discriminant isize]
 inductive onetime.Refusal where
@@ -145,7 +44,7 @@ inductive onetime.Refusal where
 | ThirdVersion : onetime.Refusal
 
 /-- [winterlock_device::onetime::Decision]
-    Source: 'device/src/onetime.rs', lines 74:0-80:1
+    Source: 'device/src/onetime.rs', lines 73:0-79:1
     Visibility: public -/
 @[discriminant isize]
 inductive onetime.Decision where
@@ -154,7 +53,7 @@ inductive onetime.Decision where
 | Sign : Std.U64 → onetime.Decision
 
 /-- [winterlock_device::onetime::Damage]
-    Source: 'device/src/onetime.rs', lines 84:0-89:1
+    Source: 'device/src/onetime.rs', lines 83:0-88:1
     Visibility: public -/
 @[discriminant isize]
 inductive onetime.Damage where
@@ -162,7 +61,7 @@ inductive onetime.Damage where
 | KeyTwice : onetime.Damage
 
 /-- [winterlock_device::stateless::Budget]
-    Source: 'device/src/stateless.rs', lines 27:0-34:1
+    Source: 'device/src/stateless.rs', lines 25:0-32:1
     Visibility: public -/
 structure stateless.Budget where
   limit : Std.U64
@@ -170,7 +69,7 @@ structure stateless.Budget where
   last : Option (Array Std.U8 32#usize)
 
 /-- [winterlock_device::stateless::Decision]
-    Source: 'device/src/stateless.rs', lines 38:0-45:1
+    Source: 'device/src/stateless.rs', lines 36:0-43:1
     Visibility: public -/
 @[discriminant isize]
 inductive stateless.Decision where
@@ -179,7 +78,7 @@ inductive stateless.Decision where
 | Sign : stateless.Decision
 
 /-- [winterlock_device::stateless::Damage]
-    Source: 'device/src/stateless.rs', lines 49:0-51:1
+    Source: 'device/src/stateless.rs', lines 47:0-49:1
     Visibility: public -/
 @[discriminant isize]
 inductive stateless.Damage where

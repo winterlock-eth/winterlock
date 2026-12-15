@@ -1,12 +1,10 @@
 //! A device key's stateless signatures and their budget, as one state machine.
 //!
-//! A device's key in an owner's slot is a stateless hash-based key (leanSphincs-f). It enrols the
-//! device's trees and signs Safe messages, and its security holds for a limited number of
-//! signatures: the budget ([`Budget::limit`]). Its signature of a digest is deterministic (the
-//! same digest gives the same bytes), so signing a digest again costs nothing; this machine counts
-//! conservatively all the same: every record is one signature.
+//! A stateless signature scheme such as leanSphincs-f has a signature budget
+//! ([`Budget::limit`]). Repeating the last digest is free only if signing it
+//! deterministically gives the same bytes. Each new record costs one signature.
 //!
-//! The caller runs it as it runs [`crate::admin`]:
+//! The caller must follow this loop.
 //!
 //! ```text
 //!   loop:
