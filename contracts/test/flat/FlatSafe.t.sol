@@ -2,9 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {FrameFixture} from "./FrameFixture.sol";
-import {AdminOwnerBase} from "../utils/AdminOwnerHarness.sol";
-import {IAdminOwner} from "../../src/safe/IAdminOwner.sol";
-import {console} from "forge-std/Test.sol";
+import {Test, console} from "forge-std/Test.sol";
 import {Vm} from "forge-std/Vm.sol";
 import {ISafe} from "safe-v1.5.0/interfaces/ISafe.sol";
 import {IGuardManager} from "safe-v1.5.0/interfaces/IGuardManager.sol";
@@ -27,7 +25,7 @@ import {Registration, Role, Link} from "../../src/flat/Registration.sol";
 import {FlatTransactionGuard} from "../../src/flat/FlatTransactionGuard.sol";
 
 /// Shared Safe setup and migration assertions for direct and CREATE2 members.
-abstract contract FlatMigrationFixture is AdminOwnerBase {
+abstract contract FlatMigrationFixture is Test {
     using SafeHarness for ISafe;
     using Profiles for Profile;
     FlatSafeOwner owner;
@@ -320,43 +318,35 @@ abstract contract FlatSafeTest is FlatMigrationFixture {
         console.log("same payment strict", vm.lastCallGas().gasTotalUsed);
     }
 
-    function legacySafe() private returns (IAdminOwner legacy, WotsKey memory tree) {
-        _deployShared();
-        StatelessKey memory admin = key("legacy admin");
-        StatelessKey memory device = key("legacy signer");
-        address verifier = reusable.dependency;
-        legacy = _deployOwner(verifier, StatelessSigner.publicKey(admin));
-        address[] memory members = new address[](1);
-        members[0] = address(legacy);
-        safe = SafeHarness.createSafe(SafeHarness.deployRelease(version()), members, 1, 17);
-        vm.deal(address(safe), 1 ether);
-        bytes32 pk = StatelessSigner.publicKey(device);
-        bytes32 slot = _slotDigest(legacy, 1, 1, address(0), 0, verifier, pk);
-        legacy.setSlot(1, address(0), 0, verifier, pk, StatelessSignerF.sign(admin, slot));
-        tree = _tree(legacy, "legacy tree", address(safe), 1, 1, 0, 2);
-        bytes32 digest = _treeDigest(legacy, address(safe), 1, 1, tree.root, 2, 0);
-        legacy.enroll(address(safe), 1, tree.root, 2, 0, StatelessSignerF.sign(device, digest));
-    }
-
-    function test_legacy_safe_authorizes_replacement_then_pays() public {
-        (IAdminOwner legacy, WotsKey memory tree) = legacySafe();
+    function test_tree_authorizes_member_replacement_then_successor_pays() public {
+        StatelessKey memory manager = key("successor manager");
+        FlatSafeOwner successor =
+            FlatSafeOwner(address(new FlatMember(address(owner), reusable, StatelessSigner.publicKey(manager))));
         FlatOwner.Key memory next =
             FlatOwner.Key(reusable.id(), StatelessSigner.publicKey(key("device")), address(safe), 0, 0, 8);
-        owner.edit(
+        successor.edit(
             0,
             DEVICE,
             next,
-            StatelessSignerF.sign(key("manager"), owner.editDigest(0, DEVICE, next, false)),
-            StatelessSignerF.sign(key("device"), owner.editDigest(0, DEVICE, next, true)),
+            StatelessSignerF.sign(manager, successor.editDigest(0, DEVICE, next, false)),
+            StatelessSignerF.sign(key("device"), successor.editDigest(0, DEVICE, next, true)),
             0
         );
-        bytes memory swap = abi.encodeCall(safe.swapOwner, (address(1), address(legacy), address(owner)));
-        SafeTx memory t = SafeHarness.call(address(safe), swap, 0);
-        OwnerSignature[] memory sigs = new OwnerSignature[](1);
-        sigs[0] = SafeHarness.contractSig(address(legacy), _txSig(tree, 0, 0, 1, address(safe), t, safe.hash(t)));
-        assertTrue(safe.exec(t, SafeHarness.pack(sigs)));
-        assertEq(safe.getOwners()[0], address(owner));
-        t = SafeHarness.transfer(RECIPIENT, 1, 1);
+        // The incumbent's D6 tree starts at nonce 1.
+        WotsKey memory tree = enroll(6);
+        SafeTx memory advance = SafeHarness.transfer(address(999), 0, 0);
+        assertTrue(safe.exec(advance, pack(deviceEnvelope(advance))));
+        bytes memory swap = abi.encodeCall(safe.swapOwner, (address(1), address(owner), address(successor)));
+        SafeTx memory t = SafeHarness.call(address(safe), swap, 1);
+        assertTrue(safe.exec(t, pack(treeEnvelope(tree, t, 0))));
+        assertEq(safe.getOwners()[0], address(successor));
+        assertEq(safe.getThreshold(), 1);
+
+        t = SafeHarness.transfer(RECIPIENT, 1, 2);
+        bytes memory previous = pack(deviceEnvelope(t));
+        vm.expectRevert();
+        safe.exec(t, previous);
+        owner = successor;
         assertTrue(safe.exec(t, pack(deviceEnvelope(t))));
         assertEq(RECIPIENT.balance, 1);
     }

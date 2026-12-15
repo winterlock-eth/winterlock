@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {Production} from "../script/Production.s.sol";
 import {Create2Deployment} from "../script/Create2Deployment.sol";
+import {VerifierDeployment as Verifiers} from "../script/VerifierDeployment.sol";
 import {AdminOwnerDeployment as Deployment} from "../script/DeployAdminOwner.s.sol";
 
 contract ApprovalHarness is Production {
@@ -78,11 +79,11 @@ contract ProductionTest is Test {
     }
 
     function test_partialDeploymentAndVerification() public {
-        Deployment.deployWotsVerifierD6();
+        Verifiers.deployWotsVerifierD6();
         script.preflight(1);
         vm.expectRevert("LeanSphincsFVerifier deployed code");
         script.verify(1);
-        Deployment.deployKeyVerifierF();
+        Verifiers.deployKeyVerifierF();
         Deployment.deployCode();
         script.verify(1);
         vm.etch(Deployment.predictCode(), hex"00");
@@ -104,11 +105,11 @@ contract ProductionRehearsalTest is Test {
         Production script = new Production();
         script.preflight(expected);
         bytes32 example = keccak256("Winterlock signer rehearsal fixture");
-        address signer = Deployment.predict(Deployment.predictKeyVerifierF(), example);
+        address signer = Deployment.predict(Verifiers.predictKeyVerifierF(), example);
         for (uint256 i; i < 2; ++i) {
             // The same calls as Production.run, without any broadcast or change to the release manifest.
-            Deployment.deployWotsVerifierD6();
-            address verifier = Deployment.deployKeyVerifierF();
+            Verifiers.deployWotsVerifierD6();
+            address verifier = Verifiers.deployKeyVerifierF();
             address implementation = Deployment.deployCode();
             script.verify(expected);
 
