@@ -22,8 +22,8 @@
 // At the end of the list's first heading's line (To sign's or Waiting's where one shows, else the
 // first day's; a line of its own where no heading shows), a quiet icon button opens the filter's
 // menu (Filter): every network or one, every token or one, a token on its network, and "Clear the
-// filter" first while it filters. The button's name says what the list shows; filtered, its mark
-// says so, one of three while they are compared (lib/activity.ts, filterMark). A token's page opens
+// filter" first while it filters. The button's name says what the list shows; filtered, a dot on it
+// says so. A token's page opens
 // Activity filtered to that token on its network, through its route (activityRoute).
 
 import type { ComponentChildren } from 'preact'
@@ -38,7 +38,6 @@ import {
   type ActivityKind,
   type ActivityStop,
   type ActivitySwap,
-  type FilterMark,
   type NetHistory,
   type NetPending,
   NO_FILTER,
@@ -50,8 +49,6 @@ import {
   activityNetworks,
   byDay,
   compactUnits,
-  filterCount,
-  filterMark,
   filtering,
   mergeHistory,
   partyEnsNames,
@@ -272,7 +269,6 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   // what waits on each network; null while it is read
   const [pending, setPending] = useState<NetPending[] | null>(null)
   const [filter, setFilter] = useState<ActivityFilter>(props.filter ?? NO_FILTER)
-  const [mark, setMark] = useState<FilterMark>('dot')
   // what the end of a row's second line holds, and for the dollar value, today's prices
   const [end, setEnd] = useState<RowEnd>('time')
   const [quotes, setQuotes] = useState<Quotes | null>(null)
@@ -295,7 +291,6 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   }
 
   useEffect(() => {
-    filterMark(app.env.db).then(setMark, () => {})
     let live = true
     const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
     activityNetworks(app.env.db, props.chain, props.safe, owner)
@@ -372,7 +367,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   // the filter, where there is a choice, at the end of the list's first heading's line: To sign's or
   // Waiting's where one shows, else the first day's; a line of its own where no heading shows
   const offered = several || tokens.length > 1 || filtering(filter)
-  const filterButton = offered ? <Filter nets={order} tokens={tokens} filter={filter} set={setFilter} mark={mark} refocus={refocus} /> : null
+  const filterButton = offered ? <Filter nets={order} tokens={tokens} filter={filter} set={setFilter} refocus={refocus} /> : null
   const dated = !!merged && !off && unserved.length !== stops.length && merged.entries.length > 0
   const filterOn = groups.length ? 'group' : dated ? 'day' : 'alone'
   const historyPart = !merged ? (
@@ -607,7 +602,7 @@ export function filterChoices(nets: number[], tokens: TokenChoice[], f: Activity
  * and End move round its items; Escape, Tab, a tap outside or a choice close it, focus back on the
  * button but for Tab. A choice may move the button to another heading's line (it stands on the
  * list's first), so `refocus` asks the button, wherever it stands next, to take focus back. */
-export function Filter(props: { nets: number[]; tokens: TokenChoice[]; filter: ActivityFilter; set: (f: ActivityFilter) => void; mark: FilterMark; refocus: { current: boolean } }) {
+export function Filter(props: { nets: number[]; tokens: TokenChoice[]; filter: ActivityFilter; set: (f: ActivityFilter) => void; refocus: { current: boolean } }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
@@ -668,15 +663,14 @@ export function Filter(props: { nets: number[]; tokens: TokenChoice[]; filter: A
 }
 
 /** The filter as it stands (Filter keeps whether its menu is open): the button, the funnel, named by
- * what the list shows (filterWords) and, while it filters, marked as `mark` says (a dot, inverted,
- * or how many of the menu's groups filter, filterCount); the menu while `open`: "Clear the filter"
- * first while it filters, one tap back to everything, then the choices (filterChoices). */
+ * what the list shows (filterWords) and, while it filters, marked with a dot; the menu while `open`:
+ * "Clear the filter" first while it filters, one tap back to everything, then the choices
+ * (filterChoices). */
 export function FilterView(props: {
   nets: number[]
   tokens: TokenChoice[]
   filter: ActivityFilter
   set: (f: ActivityFilter) => void
-  mark: FilterMark
   open: boolean
   id?: string
   button?: { current: HTMLButtonElement | null }
@@ -728,7 +722,7 @@ export function FilterView(props: {
       <button
         ref={props.button}
         type="button"
-        class={on ? `activity-filter activity-filter--${props.mark}` : 'activity-filter'}
+        class={on ? 'activity-filter activity-filter--dot' : 'activity-filter'}
         aria-haspopup="menu"
         aria-expanded={props.open}
         aria-controls={props.open ? props.id : undefined}
@@ -736,7 +730,6 @@ export function FilterView(props: {
         title={words.name}
         data-testid="activity-filter-button"
         data-filtered={on ? 'true' : undefined}
-        data-mark={on ? props.mark : undefined}
         onClick={props.toggle}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' && !props.open) {
@@ -748,11 +741,6 @@ export function FilterView(props: {
         <svg class="activity-filter__icon" aria-hidden="true" focusable="false">
           <use href={icon('activity-filter')} />
         </svg>
-        {on && props.mark === 'count' && (
-          <span class="activity-filter__count" aria-hidden="true" data-testid="activity-filter-count">
-            {filterCount(props.nets, props.filter)}
-          </span>
-        )}
       </button>
       {props.open && (
         <div class="menu menu--wide menu--scroll" ref={props.box} onKeyDown={props.keys} data-testid="activity-filter-menu">
@@ -1058,7 +1046,8 @@ function Party(props: { party: Address; name?: PartyName | null; hash: boolean }
  * (design/components.css, 39): the token's logo or its letter disc (TokenMark); a swap's two,
  * smaller, both one size, diagonal in the same square, trading places; where nothing moved, the
  * party's picture; else a ruled disc with the kind's icon (`icon`). On its bottom-right corner the
- * logo of the network it happened on (`chain`; #195), over a swap's token that came in. */
+ * logo of the network it happened on (`chain`; #195), over a swap's token that came in; on its
+ * top-right where the party's picture carries the badge on the bottom-right (the CSS moves it). */
 function Art(props: { chain: number; swap: ActivitySwap | null; token: ActivityAmount | null; party: Address | null; hash: boolean; icon: string | null }) {
   const mark = (a: ActivityAmount) => <TokenMark symbol={a.symbol} logo={tokenLogo(props.chain, a.token)} />
   const net = <NetworkMark chain={props.chain} class="activity-art__net" />

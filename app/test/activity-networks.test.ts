@@ -12,12 +12,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NETWORKS_STAND_IN, keepSafeNetworks } from '../src/lib/account-networks'
 import {
   type ActivityEntry,
-  FILTER_MARKS,
   type NetHistory,
   NO_FILTER,
   activityNetworks,
-  filterCount,
-  filterMark,
   filtering,
   mergeHistory,
   readHistories,
@@ -226,7 +223,7 @@ describe('the filter: every network or one, every token or one', () => {
     expect([filtering(NO_FILTER), filtering(t), filtering(withToken(t, null))]).toEqual([false, true, true])
     // "Clear the filter", the menu's first item while it filters, sets no filter
     let set: unknown = null
-    const tree = walk(Filter({ nets, tokens: tokenChoices(rows, nets), filter: t, set: (f) => (set = f), mark: 'dot', open: true }))
+    const tree = walk(Filter({ nets, tokens: tokenChoices(rows, nets), filter: t, set: (f) => (set = f), open: true }))
     const clear = tree.find((e) => e.props['data-testid'] === 'activity-filter-clear')!
     expect([clear.props.role, textOf(clear)]).toEqual(['menuitem', 'Clear the filter'])
     const items = tree.filter((e) => /^menuitem/.test(String(e.props.role)) || e.props.role === 'separator')
@@ -234,8 +231,8 @@ describe('the filter: every network or one, every token or one', () => {
     ;(clear.props.onClick as () => void)()
     expect(set).toEqual(NO_FILTER)
     // never beside the button, and not in the menu while nothing is filtered
-    expect(walk(Filter({ nets, tokens: tokenChoices(rows, nets), filter: t, set: () => {}, mark: 'dot', open: false })).some((e) => e.props['data-testid'] === 'activity-filter-clear')).toBe(false)
-    expect(walk(Filter({ nets, tokens: [], filter: NO_FILTER, set: () => {}, mark: 'dot', open: true })).some((e) => e.props['data-testid'] === 'activity-filter-clear')).toBe(false)
+    expect(walk(Filter({ nets, tokens: tokenChoices(rows, nets), filter: t, set: () => {}, open: false })).some((e) => e.props['data-testid'] === 'activity-filter-clear')).toBe(false)
+    expect(walk(Filter({ nets, tokens: [], filter: NO_FILTER, set: () => {}, open: true })).some((e) => e.props['data-testid'] === 'activity-filter-clear')).toBe(false)
   })
 
   it('the menu’s tokens: each a token on a network, network by network, ETH first, then by symbol; on the network chosen alone', () => {
@@ -279,19 +276,17 @@ describe('the filter: every network or one, every token or one', () => {
     expect(filterWords(NO_FILTER, t)).toEqual({ parts: [], name: 'Filter: every network and token' })
     const f = withToken(NO_FILTER, { chain: 42161, token: ARB_USDC })
     expect(filterWords(f, t)).toEqual({ parts: ['Arbitrum One', 'USDC'], name: 'Filter: Arbitrum One, USDC' })
-    const button = walk(Filter({ nets, tokens: t, filter: f, set: () => {}, mark: 'dot', open: false })).find((e) => e.props['data-testid'] === 'activity-filter-button')!
-    expect([button.props['aria-haspopup'], button.props['aria-label'], button.props.title, button.props['data-filtered'], button.props['data-mark']]).toEqual(['menu', 'Filter: Arbitrum One, USDC', 'Filter: Arbitrum One, USDC', 'true', 'dot'])
+    const button = walk(Filter({ nets, tokens: t, filter: f, set: () => {}, open: false })).find((e) => e.props['data-testid'] === 'activity-filter-button')!
+    expect([button.props['aria-haspopup'], button.props['aria-label'], button.props.title, button.props['data-filtered'], button.props.class]).toEqual(['menu', 'Filter: Arbitrum One, USDC', 'Filter: Arbitrum One, USDC', 'true', 'activity-filter activity-filter--dot'])
     expect(textOf(button)).toBe('')
     expect(walk(button).some((e) => e.props['data-testid'] === 'net-logo')).toBe(false)
-    const plain = walk(Filter({ nets, tokens: t, filter: NO_FILTER, set: () => {}, mark: 'count', open: false })).find((e) => e.props['data-testid'] === 'activity-filter-button')!
-    expect([textOf(plain), plain.props['data-filtered'], plain.props['data-mark']]).toEqual(['', undefined, undefined])
-    // the count: how many of the menu's groups filter
-    expect([filterCount(nets, NO_FILTER), filterCount(nets, withNetwork(NO_FILTER, 42161)), filterCount(nets, f), filterCount([SEPOLIA], withToken(NO_FILTER, { chain: SEPOLIA, token: USDC }))]).toEqual([0, 1, 2, 1])
+    const plain = walk(Filter({ nets, tokens: t, filter: NO_FILTER, set: () => {}, open: false })).find((e) => e.props['data-testid'] === 'activity-filter-button')!
+    expect([textOf(plain), plain.props['data-filtered'], plain.props.class]).toEqual(['', undefined, 'activity-filter'])
   })
 
   it('open, its choices are menuitemradios, the one chosen checked with its mark; choosing sets the filter', () => {
     let set: unknown = null
-    const tree = Filter({ nets, tokens: tokenChoices(rows, nets), filter: withNetwork(NO_FILTER, 42161), set: (f) => (set = f), mark: 'dot', open: true })
+    const tree = Filter({ nets, tokens: tokenChoices(rows, nets), filter: withNetwork(NO_FILTER, 42161), set: (f) => (set = f), open: true })
     const choices = walk(tree).filter((e) => e.props['data-testid'] === 'activity-filter-choice')
     expect(choices.every((c) => c.props.role === 'menuitemradio')).toBe(true)
     const checked = choices.filter((c) => c.props['aria-checked'] === 'true')
@@ -344,17 +339,15 @@ describe('the play states across networks', () => {
     }
   })
 
-  it('the filter’s three marks, each a state of its own with its mark set, filtered once History shows; its menu open while it filters', async () => {
-    for (const mark of FILTER_MARKS) {
-      const { db, s } = await seeded(`activity-filter-${mark}`)
-      expect(s.route, mark).toBe(`/safe/${CHAIN}/${WALLET}/activity`)
-      expect(await filterMark(db), mark).toBe(mark)
-      expect(await activityNetworks(db, CHAIN, WALLET, getAddress((await getAdminDevice(db))!.owner)), mark).toEqual([CHAIN, 10, 42161])
-      expect(s.then, mark).toBeTypeOf('function')
+  it('the filter’s dot, a state of its own, filtered once History shows; its menu open while it filters; the inverted and count states gone', async () => {
+    for (const id of ['activity-filter-dot', 'activity-filter-menu']) {
+      const { db, s } = await seeded(id)
+      expect(s.route, id).toBe(`/safe/${CHAIN}/${WALLET}/activity`)
+      expect(await activityNetworks(db, CHAIN, WALLET, getAddress((await getAdminDevice(db))!.owner)), id).toEqual([CHAIN, 10, 42161])
+      expect(s.then, id).toBeTypeOf('function')
       NETWORKS_STAND_IN.length = 0
     }
-    const { db, s } = await seeded('activity-filter-menu')
-    expect([await filterMark(db), typeof s.then]).toEqual(['dot', 'function'])
+    for (const gone of ['activity-filter-invert', 'activity-filter-count']) expect(STATES.some((s) => s.id === gone), gone).toBe(false)
   })
 
   it('Arbitrum One’s 1,000 USDC and 0.25 ETH, OP Mainnet’s 0.12 ETH and 0.8 WETH, among the wallet’s week on Ethereum', async () => {
