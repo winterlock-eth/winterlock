@@ -96,14 +96,14 @@ describe('a token’s page opens Activity filtered to the token on its network',
     expect(open(`#/safe/1/${SAFE}/activity/native/10`).key).not.toBe(open(`#/safe/1/${SAFE}/activity`).key)
   })
 
-  it('Activity opens filtered: the chip names the network and the token before any row is read; Clear after it', () => {
+  it('Activity opens filtered: the filter’s button names the network and the token before any row is read, and shows its mark', () => {
     const at = open(`#/safe/1/${SAFE}/activity/${USDC(ARB)}/42161`)
     const screen = (ActivityScreen as (p: unknown) => VNode<{ children: unknown }>)(at.props)
-    const [chip] = find(screen, (n) => n.type === Filter)
-    expect(chip.props.filter).toEqual({ chain: ARB, token: { chain: ARB, token: USDC(ARB) } })
-    const words = filterWords(chip.props.filter as never, chip.props.tokens as never)
+    const [filter] = find(screen, (n) => n.type === Filter)
+    expect(filter.props.filter).toEqual({ chain: ARB, token: { chain: ARB, token: USDC(ARB) } })
+    const words = filterWords(filter.props.filter as never, filter.props.tokens as never)
     expect(words.name).toBe('Filter: Arbitrum One, USDC')
-    expect(one(expand(chip), 'activity-filter-clear')).toBeDefined()
+    expect(one(expand(filter), 'activity-filter-button').props['data-filtered']).toBe('true')
   })
 
   it('the menu’s tokens: the chosen one where no row moved it, by the symbol the app knows; a row’s symbol where one did', () => {

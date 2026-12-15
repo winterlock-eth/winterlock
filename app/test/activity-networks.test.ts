@@ -2,7 +2,8 @@
 // networks it lists, History merged newest first from one request a network and at most one a
 // network for each "Show more", a network that doesn't answer said on its own line and never left
 // out silently, what waits on each network, the filter (every network or one, every token or one,
-// a token on its network) and its clear, and each row's network on its art. The trees are walked
+// a token on its network), its clear first in its menu and its mark, and each row's network on its
+// art. The trees are walked
 // as the other Activity tests walk them: nothing here lays anything out.
 
 import { IDBFactory } from 'fake-indexeddb'
@@ -11,9 +12,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NETWORKS_STAND_IN, keepSafeNetworks } from '../src/lib/account-networks'
 import {
   type ActivityEntry,
+  FILTER_MARKS,
   type NetHistory,
   NO_FILTER,
   activityNetworks,
+  filterCount,
+  filterMark,
   filtering,
   mergeHistory,
   readHistories,
@@ -212,7 +216,7 @@ describe('the filter: every network or one, every token or one', () => {
     expect(shows({ ...arb.entries[1], chain: 42161 }, withToken(NO_FILTER, { chain: 42161, token: null }))).toBe(true)
   })
 
-  it('a token chooses its network; another network, or every network, lets it go; the token alone cleared keeps the network; Clear clears both', () => {
+  it('a token chooses its network; another network, or every network, lets it go; the token alone cleared keeps the network; “Clear the filter” clears both', () => {
     const t = withToken(NO_FILTER, { chain: 42161, token: ARB_USDC })
     expect(t).toEqual({ chain: 42161, token: { chain: 42161, token: ARB_USDC } })
     expect(withNetwork(t, 42161)).toEqual(t)
@@ -220,13 +224,18 @@ describe('the filter: every network or one, every token or one', () => {
     expect(withNetwork(t, null)).toEqual(NO_FILTER)
     expect(withToken(t, null)).toEqual({ chain: 42161, token: null })
     expect([filtering(NO_FILTER), filtering(t), filtering(withToken(t, null))]).toEqual([false, true, true])
-    // the chip's Clear sets no filter
+    // "Clear the filter", the menu's first item while it filters, sets no filter
     let set: unknown = null
-    const tree = Filter({ nets, tokens: tokenChoices(rows, nets), filter: t, set: (f) => (set = f), open: false })
-    const clear = walk(tree).find((e) => e.props['data-testid'] === 'activity-filter-clear')!
+    const tree = walk(Filter({ nets, tokens: tokenChoices(rows, nets), filter: t, set: (f) => (set = f), mark: 'dot', open: true }))
+    const clear = tree.find((e) => e.props['data-testid'] === 'activity-filter-clear')!
+    expect([clear.props.role, textOf(clear)]).toEqual(['menuitem', 'Clear the filter'])
+    const items = tree.filter((e) => /^menuitem/.test(String(e.props.role)) || e.props.role === 'separator')
+    expect(items.slice(0, 3).map((e) => e.props['data-testid'] ?? e.props.role)).toEqual(['activity-filter-clear', 'separator', 'activity-filter-choice'])
     ;(clear.props.onClick as () => void)()
     expect(set).toEqual(NO_FILTER)
-    expect(walk(Filter({ nets, tokens: [], filter: NO_FILTER, set: () => {}, open: false })).some((e) => e.props['data-testid'] === 'activity-filter-clear')).toBe(false)
+    // never beside the button, and not in the menu while nothing is filtered
+    expect(walk(Filter({ nets, tokens: tokenChoices(rows, nets), filter: t, set: () => {}, mark: 'dot', open: false })).some((e) => e.props['data-testid'] === 'activity-filter-clear')).toBe(false)
+    expect(walk(Filter({ nets, tokens: [], filter: NO_FILTER, set: () => {}, mark: 'dot', open: true })).some((e) => e.props['data-testid'] === 'activity-filter-clear')).toBe(false)
   })
 
   it('the menu’s tokens: each a token on a network, network by network, ETH first, then by symbol; on the network chosen alone', () => {
@@ -265,22 +274,24 @@ describe('the filter: every network or one, every token or one', () => {
     expect(filterChoices([SEPOLIA], t, NO_FILTER).network).toEqual([])
   })
 
-  it('the chip says what the list shows: “Filter”, or the network and the token with their logos; its name the same for a screen reader', () => {
+  it('the button’s name says what the list shows, for a screen reader and in its tip; no line names it, the button has no words; filtered, its mark', () => {
     const t = tokenChoices(rows, nets)
     expect(filterWords(NO_FILTER, t)).toEqual({ parts: [], name: 'Filter: every network and token' })
     const f = withToken(NO_FILTER, { chain: 42161, token: ARB_USDC })
-    const w = filterWords(f, t)
-    expect([w.parts.map((p) => p.text), w.name]).toEqual([['Arbitrum One', 'USDC'], 'Filter: Arbitrum One, USDC'])
-    const chip = walk(Filter({ nets, tokens: t, filter: f, set: () => {}, open: false })).find((e) => e.props['data-testid'] === 'activity-filter-button')!
-    expect([chip.props['aria-haspopup'], chip.props['aria-label'], chip.props['data-filtered']]).toEqual(['menu', 'Filter: Arbitrum One, USDC', 'true'])
-    expect(textOf(chip)).toBe('Arbitrum OneUSDC')
-    expect(walk(chip).some((e) => e.props['data-testid'] === 'net-logo' && e.props['data-chain'] === '42161')).toBe(true)
-    expect(textOf(walk(Filter({ nets, tokens: t, filter: NO_FILTER, set: () => {}, open: false })).find((e) => e.props['data-testid'] === 'activity-filter-button')!)).toBe('Filter')
+    expect(filterWords(f, t)).toEqual({ parts: ['Arbitrum One', 'USDC'], name: 'Filter: Arbitrum One, USDC' })
+    const button = walk(Filter({ nets, tokens: t, filter: f, set: () => {}, mark: 'dot', open: false })).find((e) => e.props['data-testid'] === 'activity-filter-button')!
+    expect([button.props['aria-haspopup'], button.props['aria-label'], button.props.title, button.props['data-filtered'], button.props['data-mark']]).toEqual(['menu', 'Filter: Arbitrum One, USDC', 'Filter: Arbitrum One, USDC', 'true', 'dot'])
+    expect(textOf(button)).toBe('')
+    expect(walk(button).some((e) => e.props['data-testid'] === 'net-logo')).toBe(false)
+    const plain = walk(Filter({ nets, tokens: t, filter: NO_FILTER, set: () => {}, mark: 'count', open: false })).find((e) => e.props['data-testid'] === 'activity-filter-button')!
+    expect([textOf(plain), plain.props['data-filtered'], plain.props['data-mark']]).toEqual(['', undefined, undefined])
+    // the count: how many of the menu's groups filter
+    expect([filterCount(nets, NO_FILTER), filterCount(nets, withNetwork(NO_FILTER, 42161)), filterCount(nets, f), filterCount([SEPOLIA], withToken(NO_FILTER, { chain: SEPOLIA, token: USDC }))]).toEqual([0, 1, 2, 1])
   })
 
   it('open, its choices are menuitemradios, the one chosen checked with its mark; choosing sets the filter', () => {
     let set: unknown = null
-    const tree = Filter({ nets, tokens: tokenChoices(rows, nets), filter: withNetwork(NO_FILTER, 42161), set: (f) => (set = f), open: true })
+    const tree = Filter({ nets, tokens: tokenChoices(rows, nets), filter: withNetwork(NO_FILTER, 42161), set: (f) => (set = f), mark: 'dot', open: true })
     const choices = walk(tree).filter((e) => e.props['data-testid'] === 'activity-filter-choice')
     expect(choices.every((c) => c.props.role === 'menuitemradio')).toBe(true)
     const checked = choices.filter((c) => c.props['aria-checked'] === 'true')
@@ -331,6 +342,19 @@ describe('the play states across networks', () => {
       if (id !== 'activity-networks') expect(s.then, id).toBeTypeOf(id === 'activity-networks-down' ? 'undefined' : 'function')
       NETWORKS_STAND_IN.length = 0
     }
+  })
+
+  it('the filter’s three marks, each a state of its own with its mark set, filtered once History shows; its menu open while it filters', async () => {
+    for (const mark of FILTER_MARKS) {
+      const { db, s } = await seeded(`activity-filter-${mark}`)
+      expect(s.route, mark).toBe(`/safe/${CHAIN}/${WALLET}/activity`)
+      expect(await filterMark(db), mark).toBe(mark)
+      expect(await activityNetworks(db, CHAIN, WALLET, getAddress((await getAdminDevice(db))!.owner)), mark).toEqual([CHAIN, 10, 42161])
+      expect(s.then, mark).toBeTypeOf('function')
+      NETWORKS_STAND_IN.length = 0
+    }
+    const { db, s } = await seeded('activity-filter-menu')
+    expect([await filterMark(db), typeof s.then]).toEqual(['dot', 'function'])
   })
 
   it('Arbitrum One’s 1,000 USDC and 0.25 ETH, OP Mainnet’s 0.12 ETH and 0.8 WETH, among the wallet’s week on Ethereum', async () => {

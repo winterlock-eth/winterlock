@@ -24,8 +24,9 @@
 // moved (no NFT, no third token). What waits in the queues (pendingGroups, pendingEntries) is the
 // queue's read (lib/flows.ts, queue), each entry decoded and checked there.
 //
-// The box round To sign is one of three while they are compared on the play page (signLook): the
-// setting activity:signLook, 'tint', 'bar' or 'outline' (design/components.css, 39).
+// The filter's mark while it filters is one of three while they are compared on the play page
+// (filterMark): the setting activity:filterMark, 'dot', 'invert' or 'count' (design/components.css,
+// 39).
 //
 // Across the account's networks (#195): the networks it lists are the switcher's
 // (activityNetworks); History is read a page a network, one request each (readHistories), and merged
@@ -467,16 +468,16 @@ export function byDay<T extends Pick<ActivityEntry, 'at'>>(entries: T[], now = D
   return out
 }
 
-/** The subtle amber box round Activity's To sign, edge to edge, compared on the play page
- * (design/components.css, 39): a tint, a line on its left, or a hairline round it. */
-export const SIGN_LOOKS = ['tint', 'bar', 'outline'] as const
-export type SignLook = (typeof SIGN_LOOKS)[number]
-export const SIGN_LOOK_KEY = 'activity:signLook'
+/** The mark on Activity's filter while it filters, compared on the play page (design/components.css,
+ * 39): a dot on its icon, the button inverted, or how many of the menu's groups filter. */
+export const FILTER_MARKS = ['dot', 'invert', 'count'] as const
+export type FilterMark = (typeof FILTER_MARKS)[number]
+export const FILTER_MARK_KEY = 'activity:filterMark'
 
-/** The box this browser's setting chooses, the tint where none is set. */
-export async function signLook(db: IDBDatabase): Promise<SignLook> {
-  const l = await setting<string>(db, SIGN_LOOK_KEY).catch(() => undefined)
-  return (SIGN_LOOKS as readonly string[]).includes(l ?? '') ? (l as SignLook) : SIGN_LOOKS[0]
+/** The mark this browser's setting chooses, the dot where none is set. */
+export async function filterMark(db: IDBDatabase): Promise<FilterMark> {
+  const m = await setting<string>(db, FILTER_MARK_KEY).catch(() => undefined)
+  return (FILTER_MARKS as readonly string[]).includes(m ?? '') ? (m as FilterMark) : FILTER_MARKS[0]
 }
 
 /** The suffixes of compact notation, a thousand times each. */
@@ -624,6 +625,10 @@ export const NO_FILTER: ActivityFilter = { chain: null, token: null }
 
 /** Whether `f` filters anything. */
 export const filtering = (f: ActivityFilter) => f.chain !== null || f.token !== null
+
+/** How many of the filter's menu groups `f` sets, over a list of `nets`: the network where the menu
+ * offers one (more than one network), and the token. */
+export const filterCount = (nets: number[], f: ActivityFilter) => (nets.length > 1 && f.chain !== null ? 1 : 0) + (f.token ? 1 : 0)
 
 /** `f` with a network chosen, null for every network: a token chosen on another network goes, as
  * does any token with every network. */

@@ -16,13 +16,14 @@
 // "Swapped", "Contract call") and at its end what moved, each amount on one line, never broken
 // (fitAmounts); on the second the other party by name where the member's own records or ENS name it
 // (lib/activity.ts, partyName), over its short address, and when. To sign stands in a subtle amber
-// box with the count badge after its heading, one of three boxes while they are compared
-// (lib/activity.ts, signLook).
+// tint with the count badge after its heading.
 //
-// Over the list, a quiet chip opens the filter's menu (Filter): every network or one, every token or
-// one, a token on its network; filtered, the chip says what it shows and "Clear" stands after it.
-// A token's page opens Activity filtered to that token on its network, through its route
-// (activityRoute).
+// At the end of the list's first heading's line (To sign's or Waiting's where one shows, else the
+// first day's; a line of its own where no heading shows), a quiet icon button opens the filter's
+// menu (Filter): every network or one, every token or one, a token on its network, and "Clear the
+// filter" first while it filters. The button's name says what the list shows; filtered, its mark
+// says so, one of three while they are compared (lib/activity.ts, filterMark). A token's page opens
+// Activity filtered to that token on its network, through its route (activityRoute).
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
@@ -36,17 +37,19 @@ import {
   type ActivityKind,
   type ActivityStop,
   type ActivitySwap,
+  type FilterMark,
   type NetHistory,
   type NetPending,
   NO_FILTER,
   type OnNet,
   type PartyName,
   type PendingEntry,
-  type SignLook,
   type TokenChoice,
   activityNetworks,
   byDay,
   compactUnits,
+  filterCount,
+  filterMark,
   filtering,
   mergeHistory,
   partyEnsNames,
@@ -54,7 +57,6 @@ import {
   readHistories,
   readPendingOn,
   shows,
-  signLook,
   tokenChoices,
   withNetwork,
   withToken,
@@ -95,7 +97,8 @@ export const TEXTS = {
   queueDown: 'What waits to be signed couldn’t be read.',
   /** after a row's title, for a screen reader: the network it happened on (the art's logo shows it) */
   rowOn: (chain: string) => ` on ${chain}`,
-  /** the filter (#195): its chip unfiltered, its menu's groups and their first choices, the clear */
+  /** the filter (#195): its menu's name, its button's name, its menu's groups and their first
+   * choices, the clear first in it while it filters */
   filter: 'Filter',
   filterName: (what: string) => `Filter: ${what}`,
   filterAll: 'every network and token',
@@ -103,7 +106,6 @@ export const TEXTS = {
   token: 'Token',
   allNetworks: 'All networks',
   allTokens: 'All tokens',
-  clear: 'Clear',
   clearName: 'Clear the filter',
   /** a filtered list with nothing in what is read */
   none: 'Nothing here with this filter.',
@@ -222,14 +224,6 @@ const exactOf = (a: ActivityAmount) => `${exactUnits(a.value, a.decimals)}${a.sy
 /** What waits, in its two groups, each row on its network. */
 type Pending = { toSign: OnNet<PendingEntry>[]; waiting: OnNet<PendingEntry>[] }
 
-/** To sign's box, as each of the three compared draws it (design/components.css, 39): a tint, an
- * amber line on its left, or a hairline round it. */
-const SIGN_BOX: Record<SignLook, string> = {
-  tint: 'activity__group--tint',
-  bar: 'activity__group--bar',
-  outline: 'activity__group--outline',
-}
-
 /** The sentence for a page that didn't come because it failed. */
 function failure(s: ActivityStop): string {
   if (s.status !== 'failed') return ''
@@ -267,7 +261,9 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   // what waits on each network; null while it is read
   const [pending, setPending] = useState<NetPending[] | null>(null)
   const [filter, setFilter] = useState<ActivityFilter>(props.filter ?? NO_FILTER)
-  const [box, setBox] = useState<SignLook>('tint')
+  const [mark, setMark] = useState<FilterMark>('dot')
+  // set by a choice in the filter's menu, so the button takes focus back wherever it stands next
+  const refocus = useRef(false)
 
   /** A page of each network in `chains`: the first, or the next (readHistories). */
   async function readPages(chains: number[], had: NetHistory[]) {
@@ -285,7 +281,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   }
 
   useEffect(() => {
-    signLook(app.env.db).then(setBox, () => {})
+    filterMark(app.env.db).then(setMark, () => {})
     let live = true
     const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
     activityNetworks(app.env.db, props.chain, props.safe, owner)
@@ -351,6 +347,12 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const shownIn = (n: NetHistory) => filter.chain === null || n.chain === filter.chain
   const foot = <Away testid="activity-away-later" lines={failedLater.filter(shownIn).map((n) => ({ chain: n.chain, text: line(n.chain, failure(n.stop!)), error: true }))} again={again(failedLater, [])} busy={reading.length > 0} />
   const answered = stops.every((n) => !n.stop || n.stop.status === 'unserved')
+  // the filter, where there is a choice, at the end of the list's first heading's line: To sign's or
+  // Waiting's where one shows, else the first day's; a line of its own where no heading shows
+  const offered = several || tokens.length > 1 || filtering(filter)
+  const filterButton = offered ? <Filter nets={order} tokens={tokens} filter={filter} set={setFilter} mark={mark} refocus={refocus} /> : null
+  const dated = !!merged && !off && unserved.length !== stops.length && merged.entries.length > 0
+  const filterOn = groups.length ? 'group' : dated ? 'day' : 'alone'
   const historyPart = !merged ? (
     <p class="activity__reading" role="status" data-testid="activity-reading">
       <span class="bands bands--small bands--loading" aria-hidden="true">
@@ -367,11 +369,13 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   ) : (
     <>
       {merged.entries.length
-        ? byDay(merged.entries).map((d) => (
+        ? byDay(merged.entries).map((d, i) => (
             <section key={d.key} class="activity__day" aria-labelledby={`activity-day-${d.key}`} data-testid="activity-day">
-              <h3 class="activity__date" id={`activity-day-${d.key}`}>
-                {d.label}
-              </h3>
+              <Head filter={!i && filterOn === 'day' ? filterButton : null}>
+                <h3 class="activity__date" id={`activity-day-${d.key}`}>
+                  {d.label}
+                </h3>
+              </Head>
               <ul class="activity__rows">
                 {d.entries.map((e) => (
                   <li key={`${e.chain}:${e.id}`}>{row(pastRow(e), e.chain)}</li>
@@ -409,14 +413,13 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
       )}
     </>
   )
-  const offered = several || tokens.length > 1 || filtering(filter)
   return (
     <Screen title={TEXTS.title} back={home} testid="activity">
       <section class="activity" aria-label={TEXTS.title} data-testid="activity-list" data-n={merged?.entries.length} data-chains={order.join(' ')}>
-        {offered && <Filter nets={order} tokens={tokens} filter={filter} set={setFilter} />}
+        {filterButton && filterOn === 'alone' && <div class="activity__head">{filterButton}</div>}
         {top}
-        {groups.map((g) => (
-          <PendingGroup key={g.id} id={g.id} n={g.rows.length} box={box}>
+        {groups.map((g, i) => (
+          <PendingGroup key={g.id} id={g.id} n={g.rows.length} filter={!i ? filterButton : null}>
             {g.rows.map((p) => (
               <li key={`${p.chain}:${p.id}`}>{row(waitingRow(p, props.safe, props.chain), p.chain)}</li>
             ))}
@@ -435,24 +438,33 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
 }
 
 /** A group of what waits under its heading, its `n` rows the children: To sign in its subtle amber
- * box edge to edge (`box`, one of three compared), the count badge after its heading, as on Home's
- * Activity (WaitMark); Waiting as it is. */
-export function PendingGroup(props: { id: 'to-sign' | 'waiting'; n: number; box: SignLook; children: ComponentChildren }) {
+ * tint edge to edge, the count badge after its heading, as on Home's Activity (WaitMark); Waiting as
+ * it is. `filter`, at the end of the heading's line where the group is the list's first. */
+export function PendingGroup(props: { id: 'to-sign' | 'waiting'; n: number; filter?: ComponentChildren; children: ComponentChildren }) {
   const sign = props.id === 'to-sign'
   return (
-    <section
-      class={sign ? `activity__group activity__group--to-sign ${SIGN_BOX[props.box]}` : 'activity__group'}
-      aria-labelledby={`activity-${props.id}`}
-      data-testid={`activity-${props.id}`}
-      data-n={props.n}
-      data-box={sign ? props.box : undefined}
-    >
-      <h2 class="activity__heading" id={`activity-${props.id}`}>
-        {sign ? TEXTS.toSign : TEXTS.waiting}
-        {sign && <WaitMark n={props.n} />}
-      </h2>
+    <section class={sign ? 'activity__group activity__group--to-sign' : 'activity__group'} aria-labelledby={`activity-${props.id}`} data-testid={`activity-${props.id}`} data-n={props.n}>
+      <Head filter={props.filter}>
+        <h2 class="activity__heading" id={`activity-${props.id}`}>
+          {sign ? TEXTS.toSign : TEXTS.waiting}
+          {sign && <WaitMark n={props.n} />}
+        </h2>
+      </Head>
       <ul class="activity__rows">{props.children}</ul>
     </section>
+  )
+}
+
+/** A heading (`children`) and, where it is the list's first, the filter at the end of its line
+ * (design/components.css, 39, .activity__head). */
+export function Head(props: { filter?: ComponentChildren; children: ComponentChildren }) {
+  return props.filter ? (
+    <div class="activity__head">
+      {props.children}
+      {props.filter}
+    </div>
+  ) : (
+    <>{props.children}</>
   )
 }
 
@@ -512,12 +524,12 @@ export function Away(props: { lines: AwayLine[]; again: (() => void) | null; bus
   )
 }
 
-/** The filter's words: the network chosen, its logo before its name, and the token chosen, its mark
- * before its symbol; "Filter" where none is chosen. For the chip and its name. */
-export function filterWords(f: ActivityFilter, tokens: TokenChoice[]): { parts: { chain?: number; token?: TokenChoice; text: string }[]; name: string } {
+/** The filter's words: the network chosen and the token chosen, by name and symbol; "every network
+ * and token" where none is chosen. The button's name for a screen reader and its tip. */
+export function filterWords(f: ActivityFilter, tokens: TokenChoice[]): { parts: string[]; name: string } {
   const t = f.token && tokens.find((c) => c.chain === f.token!.chain && (c.token === null || f.token!.token === null ? c.token === f.token!.token : isAddressEqual(c.token, f.token!.token)))
-  const parts = [...(f.chain !== null ? [{ chain: f.chain, text: shownName(f.chain) }] : []), ...(t ? [{ token: t, text: t.symbol }] : [])]
-  return { parts, name: TEXTS.filterName(parts.length ? parts.map((p) => p.text).join(', ') : TEXTS.filterAll) }
+  const parts = [...(f.chain !== null ? [shownName(f.chain)] : []), ...(t ? [t.symbol] : [])]
+  return { parts, name: TEXTS.filterName(parts.length ? parts.join(', ') : TEXTS.filterAll) }
 }
 
 /** A choice of the filter's menu. */
@@ -566,17 +578,24 @@ export function filterChoices(nets: number[], tokens: TokenChoice[], f: Activity
   return { network, token }
 }
 
-/** The filter over the list (design/components.css, 39): a quiet chip that opens a menu of choices
+/** The filter (design/components.css, 39): a quiet icon button that opens a menu of choices
  * (design/components.css, 44), every network or one and every token or one, each a menuitemradio,
- * the chosen one checked; choosing closes it (FilterView). The menu keeps a menu's keys: open, focus
- * on the choice made; the arrow keys, Home and End move round the choices; Escape, Tab, a tap
- * outside or a choice close it, focus back on the chip but for Tab. */
-export function Filter(props: { nets: number[]; tokens: TokenChoice[]; filter: ActivityFilter; set: (f: ActivityFilter) => void }) {
+ * the chosen one checked, and while it filters "Clear the filter" first; choosing closes it
+ * (FilterView). The menu keeps a menu's keys: open, focus on the choice made; the arrow keys, Home
+ * and End move round its items; Escape, Tab, a tap outside or a choice close it, focus back on the
+ * button but for Tab. A choice may move the button to another heading's line (it stands on the
+ * list's first), so `refocus` asks the button, wherever it stands next, to take focus back. */
+export function Filter(props: { nets: number[]; tokens: TokenChoice[]; filter: ActivityFilter; set: (f: ActivityFilter) => void; mark: FilterMark; refocus: { current: boolean } }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
-  const items = () => [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
+  const items = () => [...(box.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])]
+  useEffect(() => {
+    if (!props.refocus.current) return
+    props.refocus.current = false
+    button.current?.focus()
+  })
   useEffect(() => {
     if (!open) return
     const all = items()
@@ -619,20 +638,23 @@ export function Filter(props: { nets: number[]; tokens: TokenChoice[]; filter: A
       toggle={() => setOpen(!open)}
       pick={(f) => {
         close(true)
+        props.refocus.current = true
         props.set(f)
       }}
     />
   )
 }
 
-/** The filter as it stands (Filter keeps whether its menu is open): the chip, its words what the list
- * shows (filterWords), the menu while `open` (filterChoices), and "Clear" while it filters, one tap
- * back to everything. */
+/** The filter as it stands (Filter keeps whether its menu is open): the button, the funnel, named by
+ * what the list shows (filterWords) and, while it filters, marked as `mark` says (a dot, inverted,
+ * or how many of the menu's groups filter, filterCount); the menu while `open`: "Clear the filter"
+ * first while it filters, one tap back to everything, then the choices (filterChoices). */
 export function FilterView(props: {
   nets: number[]
   tokens: TokenChoice[]
   filter: ActivityFilter
   set: (f: ActivityFilter) => void
+  mark: FilterMark
   open: boolean
   id?: string
   button?: { current: HTMLButtonElement | null }
@@ -644,6 +666,7 @@ export function FilterView(props: {
   const pick = props.pick ?? props.set
   const words = filterWords(props.filter, props.tokens)
   const choices = filterChoices(props.nets, props.tokens, props.filter)
+  const on = filtering(props.filter)
   const group = (label: string, list: FilterChoice[], testid: string) =>
     !!list.length && (
       <li role="none">
@@ -679,65 +702,59 @@ export function FilterView(props: {
       </li>
     )
   return (
-    <div class="activity__filter" data-testid="activity-filter">
-      <span class="menu-anchor">
-        <button
-          ref={props.button}
-          type="button"
-          class="activity-filter"
-          aria-haspopup="menu"
-          aria-expanded={props.open}
-          aria-controls={props.open ? props.id : undefined}
-          aria-label={words.name}
-          title={words.name}
-          data-testid="activity-filter-button"
-          data-filtered={filtering(props.filter) ? 'true' : undefined}
-          onClick={props.toggle}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown' && !props.open) {
-              e.preventDefault()
-              props.toggle?.()
-            }
-          }}
-        >
-          <span class="activity-filter__what">
-            {words.parts.length
-              ? words.parts.map((p) => (
-                  <span class="activity-filter__part" key={p.text}>
-                    {p.chain !== undefined && <NetworkMark chain={p.chain} />}
-                    {p.token && (
-                      <span class="activity-filter__token" aria-hidden="true">
-                        <TokenMark symbol={p.token.symbol} logo={tokenLogo(p.token.chain, p.token.token)} />
-                      </span>
-                    )}
-                    {p.text}
-                  </span>
-                ))
-              : TEXTS.filter}
+    <span class="menu-anchor activity__filter" data-testid="activity-filter">
+      <button
+        ref={props.button}
+        type="button"
+        class={on ? `activity-filter activity-filter--${props.mark}` : 'activity-filter'}
+        aria-haspopup="menu"
+        aria-expanded={props.open}
+        aria-controls={props.open ? props.id : undefined}
+        aria-label={words.name}
+        title={words.name}
+        data-testid="activity-filter-button"
+        data-filtered={on ? 'true' : undefined}
+        data-mark={on ? props.mark : undefined}
+        onClick={props.toggle}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' && !props.open) {
+            e.preventDefault()
+            props.toggle?.()
+          }
+        }}
+      >
+        <svg class="activity-filter__icon" aria-hidden="true" focusable="false">
+          <use href={icon('activity-filter')} />
+        </svg>
+        {on && props.mark === 'count' && (
+          <span class="activity-filter__count" aria-hidden="true" data-testid="activity-filter-count">
+            {filterCount(props.nets, props.filter)}
           </span>
-          <svg class="activity-filter__chevron" aria-hidden="true" focusable="false">
-            <use href={icon('nav-next')} />
-          </svg>
-        </button>
-        {props.open && (
-          <div class="menu menu--wide menu--start menu--scroll" ref={props.box} onKeyDown={props.keys} data-testid="activity-filter-menu">
-            <ul class="menu__list" role="menu" id={props.id} aria-label={TEXTS.filter}>
-              {group(TEXTS.network, choices.network, 'activity-filter-networks')}
-              {!!choices.network.length && !!choices.token.length && <li role="separator" class="menu__rule" />}
-              {group(TEXTS.token, choices.token, 'activity-filter-tokens')}
-            </ul>
-          </div>
         )}
-      </span>
-      {filtering(props.filter) && (
-        <button type="button" class="activity-filter__clear" aria-label={TEXTS.clearName} title={TEXTS.clearName} data-testid="activity-filter-clear" onClick={() => props.set(NO_FILTER)}>
-          <svg class="activity-filter__clear-icon" aria-hidden="true" focusable="false">
-            <use href={icon('nav-close')} />
-          </svg>
-          {TEXTS.clear}
-        </button>
+      </button>
+      {props.open && (
+        <div class="menu menu--wide menu--scroll" ref={props.box} onKeyDown={props.keys} data-testid="activity-filter-menu">
+          <ul class="menu__list" role="menu" id={props.id} aria-label={TEXTS.filter}>
+            {on && (
+              <>
+                <li role="none">
+                  <button type="button" class="menu__item activity-filter__clear" role="menuitem" tabIndex={-1} data-testid="activity-filter-clear" onClick={() => pick(NO_FILTER)}>
+                    <svg class="activity-filter__clear-icon" aria-hidden="true" focusable="false">
+                      <use href={icon('nav-close')} />
+                    </svg>
+                    {TEXTS.clearName}
+                  </button>
+                </li>
+                <li role="separator" class="menu__rule" />
+              </>
+            )}
+            {group(TEXTS.network, choices.network, 'activity-filter-networks')}
+            {!!choices.network.length && !!choices.token.length && <li role="separator" class="menu__rule" />}
+            {group(TEXTS.token, choices.token, 'activity-filter-tokens')}
+          </ul>
+        </div>
       )}
-    </div>
+    </span>
   )
 }
 

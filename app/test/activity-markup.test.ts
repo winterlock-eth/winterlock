@@ -3,15 +3,16 @@
 // <svg> in a row has its size from a rule, the kind's icon stands on the title's line at its size,
 // every mark in the art is one size, what moved stands at the end of the title's line, a swap's
 // what left there and what came in under it, and every row kind has its time in one place, the
-// second line's words. To sign's three boxes and its count badge, against the same rules. Nothing
-// here lays anything out: the rows are called as functions and their trees walked, and the CSS is
-// read as text, rule by rule.
+// second line's words; a swap's two tokens from bottom left to top right, clear of the network's
+// logo. To sign's tint and its count badge, and the filter at the end of the first heading's line
+// with its three marks, against the same rules. Nothing here lays anything out: the rows are called
+// as functions and their trees walked, and the CSS is read as text, rule by rule.
 
 import { readFileSync } from 'node:fs'
 import { type Address, getAddress, keccak256, parseEther, parseUnits, toBytes } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { type ActivityEntry, type PendingEntry, SIGN_LOOKS } from '../src/lib/activity'
-import { PendingGroup, type RowModel, Row, pastRow, waitingRow } from '../src/screens/activity'
+import { type ActivityEntry, FILTER_MARKS, NO_FILTER, type PendingEntry, withNetwork, withToken } from '../src/lib/activity'
+import { FilterView, Head, PendingGroup, type RowModel, Row, pastRow, waitingRow } from '../src/screens/activity'
 
 const CHAIN = 1
 const addr = (s: string): Address => getAddress(`0x${keccak256(toBytes(`activity markup: ${s}`)).slice(26)}`)
@@ -227,6 +228,23 @@ describe('Activity’s rows against the design copy', () => {
     expect(rule('.token-row__logo').width).toBe('calc(var(--logo-size) * 4 / 3)')
     const tok = rule('.activity-art--swap > .activity-art__token')
     expect([tok.width, tok.height, tok['--logo-size']]).toEqual(['var(--space-5)', 'var(--space-5)', 'var(--space-5)'])
+    // from bottom left to top right: what left at the bottom left, what came in at the top right and
+    // in front, so the network's logo on the bottom-right corner covers neither
+    const out = rule('.activity-art__token--out')
+    const got = rule('.activity-art__token--in')
+    expect([out.bottom, out.left, out.top, out.right]).toEqual(['0', '0', undefined, undefined])
+    expect([got.top, got.right, got.bottom, got.left, got['z-index']]).toEqual(['0', '0', undefined, undefined, '1'])
+    // each trades places along that diagonal: right and up, left and down
+    const frames = (name: string) => CSS.slice(CSS.indexOf(`@keyframes ${name} {`), CSS.indexOf('}\n}', CSS.indexOf(`@keyframes ${name} {`)))
+    expect(frames('activity-swap-out')).toContain('translate(calc(var(--picture-lg) - var(--space-5)), calc(var(--space-5) - var(--picture-lg)))')
+    expect(frames('activity-swap-in')).toContain('translate(calc(var(--space-5) - var(--picture-lg)), calc(var(--picture-lg) - var(--space-5)))')
+    // the logo's centre on the coin's rim at 45° bottom right, 16 px: its edge meets the top-right
+    // coin's (20 px at the top right of 32), never inside it
+    const net = rule('.activity-art__net')
+    expect([net['inset-inline-end'], net['inset-block-end']]).toEqual(['calc(var(--picture-lg) * 0.1464 - var(--net-mark) / 2)', 'calc(var(--picture-lg) * 0.1464 - var(--net-mark) / 2)'])
+    const centre = 32 - 32 * 0.1464
+    expect(Math.hypot(centre - (32 - 10), centre - 10)).toBeGreaterThanOrEqual(10 + 8)
+    expect(Math.hypot(centre - 10, centre - (32 - 10))).toBeGreaterThanOrEqual(10 + 8)
     for (const { name, r, named } of ROWS) {
       const row = rowOf(r, named)
       const a = find(row, 'activity-art')
@@ -243,27 +261,25 @@ describe('Activity’s rows against the design copy', () => {
 })
 
 describe('To sign’s box and its count badge, against the design copy', () => {
-  const group = (box: (typeof SIGN_LOOKS)[number], id: 'to-sign' | 'waiting' = 'to-sign') => expand(PendingGroup({ id, n: 2, box, children: [] }), null)[0] as El
+  const group = (id: 'to-sign' | 'waiting' = 'to-sign') => expand(PendingGroup({ id, n: 2, children: [] }), null)[0] as El
 
   it('To sign: its box’s class, and the count badge after its heading’s words; Waiting: neither', () => {
-    for (const box of SIGN_LOOKS) {
-      const g = group(box)
-      expect(g.cls, box).toEqual(['activity__group', 'activity__group--to-sign', `activity__group--${box}`])
-      expect(g.props['data-box'], box).toBe(box)
-      const h = find(g, 'activity__heading')!
-      expect(h.kids[0], box).toBe('To sign')
-      const badge = find(h, 'count-badge')!
-      expect([text(badge), badge.props['aria-hidden'], badge.props['data-testid']], box).toEqual(['2', 'true', 'wait-mark'])
-      // the words a screen reader hears after the heading's
-      expect(text(find(h, 'sr-only')!), box).toBe(', 2 to sign')
-    }
-    const w = group('tint', 'waiting')
+    const g = group()
+    expect(g.cls).toEqual(['activity__group', 'activity__group--to-sign'])
+    expect(g.props['data-box']).toBeUndefined()
+    const h = find(g, 'activity__heading')!
+    expect(h.kids[0]).toBe('To sign')
+    const badge = find(h, 'count-badge')!
+    expect([text(badge), badge.props['aria-hidden'], badge.props['data-testid']]).toEqual(['2', 'true', 'wait-mark'])
+    // the words a screen reader hears after the heading's
+    expect(text(find(h, 'sr-only')!)).toBe(', 2 to sign')
+    const w = group('waiting')
     expect(w.cls).toEqual(['activity__group'])
     expect(find(w, 'count-badge')).toBeUndefined()
     expect(text(find(w, 'activity__heading')!)).toBe('Waiting')
   })
 
-  it('the badge 8 px after the heading’s words, on its line; the box edge to edge, its rows at their own place, amber only from the tokens', () => {
+  it('the badge 8 px after the heading’s words, on its line; the box edge to edge, a tint, its rows at their own place, amber only from the tokens', () => {
     const h = rule('.activity__heading')
     expect([h.display, h['align-items'], h.gap]).toEqual(['flex', 'center', 'var(--space-2)'])
     // edge to edge: the screen's side given back, and the same side inside, so the rows keep their place
@@ -272,16 +288,100 @@ describe('To sign’s box and its count badge, against the design copy', () => {
     const box = rule('.activity__group--to-sign')
     expect([box['margin-inline'], box['padding-inline']]).toEqual(['calc(-1 * var(--activity-side))', 'var(--activity-side)'])
     expect(box['padding-block']).toMatch(/^var\(--space-\d\)$/)
+    // the tint, the one box (Max, 15 Dec: "I like 1 with the box and the tint"); the line on its
+    // left and the hairline round it are gone
+    expect(box.background).toBe('var(--tint-amber)')
+    expect(box['box-shadow']).toBeUndefined()
+    for (const gone of ['activity__group--tint', 'activity__group--bar', 'activity__group--outline']) expect(NAMED.has(gone), gone).toBe(false)
     // its rows untouched: no rule of the box reaches into them
     expect(RULES.filter((r) => r.sel.startsWith('.activity__group--') && r.sel.includes('activity-row'))).toEqual([])
-    // the three: a tint, an amber line on its left, a hairline round it; none moves the rows
-    expect(rule('.activity__group--tint').background).toBe('var(--tint-amber)')
-    expect(rule('.activity__group--bar')['box-shadow']).toBe('inset var(--rule-w-strong) 0 0 var(--state-amber)')
-    expect(rule('.activity__group--outline')['box-shadow']).toBe('inset 0 0 0 var(--rule-w) var(--state-amber)')
-    for (const b of SIGN_LOOKS) expect(Object.keys(rule(`.activity__group--${b}`)).filter((k) => /margin|padding|border|width/.test(k)), b).toEqual([])
     // the tint is the badge's amber, the toolbar's (section 51), thinned
     const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
     expect(tokens).toMatch(/\n\s*--tint-amber: color-mix\(in srgb, var\(--state-amber\) \d+%, transparent\);/)
     expect(rule('.count-badge').background).toBe('var(--state-amber)')
+  })
+})
+
+describe('the filter on the first heading’s line, against the design copy', () => {
+  const NETS = [1, 10, 42161]
+  const ARB_USDC = getAddress('0xaf88d065e77c8cc2239327c5edb3a432268e5831')
+  const TOKENS = [
+    { chain: 1, token: null, symbol: 'ETH' },
+    { chain: 42161, token: ARB_USDC, symbol: 'USDC' },
+  ]
+  const filterOf = (filter = NO_FILTER, mark: (typeof FILTER_MARKS)[number] = 'dot', open = false) => FilterView({ nets: NETS, tokens: TOKENS, filter, set: () => {}, mark, open })
+  const view = (...a: Parameters<typeof filterOf>) => expand(filterOf(...a), null)[0] as El
+  const button = (el: El) => all(el).find((e) => e.props['data-testid'] === 'activity-filter-button')!
+
+  it('a heading’s line holds the heading and, at its end, the filter; a heading alone stands as it was', () => {
+    const line = expand(Head({ filter: filterOf(), children: 'Today' }), null)[0] as El
+    expect([line.tag, line.cls]).toEqual(['div', ['activity__head']])
+    expect(line.kids[0]).toBe('Today')
+    expect((line.kids[1] as El).cls).toEqual(['menu-anchor', 'activity__filter'])
+    expect(expand(Head({ children: 'Today' }), null)).toEqual(['Today'])
+    // To sign's heading on its line with the filter, the badge still after its words
+    const g = expand(PendingGroup({ id: 'to-sign', n: 1, filter: filterOf(), children: [] }), null)[0] as El
+    const head = find(g, 'activity__head')!
+    expect(head.kids.map((k) => (k as El).cls[0])).toEqual(['activity__heading', 'menu-anchor'])
+    expect(find(head, 'count-badge')).toBeDefined()
+    // the line: a flex row, 12 px at least between the heading and the filter, the filter at its end
+    const r = rule('.activity__head')
+    expect([r.display, r['align-items'], r.gap]).toEqual(['flex', 'center', 'var(--space-3)'])
+    const f = rule('.activity__filter')
+    expect([f['margin-inline-start'], f['margin-inline-end']]).toEqual(['auto', 'var(--space-1)'])
+  })
+
+  it('a quiet icon button, the funnel at 16 px in a 24 px box drawn into the heading’s 20 px line, muted, its target a target tall', () => {
+    const b = button(view())
+    expect(b.cls).toEqual(['activity-filter'])
+    expect([b.props['aria-haspopup'], b.props['aria-label'], b.props.title]).toEqual(['menu', 'Filter: every network and token', 'Filter: every network and token'])
+    // no words: its name says what the list shows
+    expect(text(b)).toBe('')
+    const icon = all(b).find((e) => e.tag === 'svg')!
+    expect(icon.cls).toEqual(['activity-filter__icon'])
+    expect(String((icon.kids[0] as El).props.href)).toMatch(/#activity-filter$/)
+    const r = rule('.activity-filter')
+    expect([r['min-width'], r.height, r['margin-block'], r.border, r.color]).toEqual(['var(--space-6)', 'var(--space-6)', 'calc((var(--space-5) - var(--space-6)) / 2)', '0', 'var(--text-muted)'])
+    expect([rule('.activity-filter__icon').width, rule('.activity-filter__icon').height]).toEqual(['var(--space-4)', 'var(--space-4)'])
+    expect(rule('.activity-filter::before').height).toBe('max(100%, var(--target))')
+    // the sprite holds the funnel
+    const sprite = readFileSync(new URL('../../design/icons.svg', import.meta.url), 'utf8')
+    expect(sprite).toContain('<symbol id="activity-filter" viewBox="0 0 24 24">')
+  })
+
+  it('filtered, its mark: a dot, inverted, or how many of the menu’s groups filter; never a line naming the filter', () => {
+    const byToken = withToken(NO_FILTER, { chain: 42161, token: ARB_USDC })
+    for (const mark of FILTER_MARKS) {
+      const b = button(view(byToken, mark))
+      expect(b.cls, mark).toEqual(['activity-filter', `activity-filter--${mark}`])
+      expect([b.props['data-filtered'], b.props['data-mark'], b.props['aria-label']], mark).toEqual(['true', mark, 'Filter: Arbitrum One, USDC'])
+      // each mark's class is one the CSS names
+      expect(NAMED.has(`activity-filter--${mark}`), mark).toBe(true)
+      // the count alone has words, for the eye: a screen reader hears the button's name
+      const count = all(b).find((e) => e.cls.includes('activity-filter__count'))
+      expect(count && [text(count), count.props['aria-hidden']], mark).toEqual(mark === 'count' ? ['2', 'true'] : undefined)
+    }
+    expect(text(all(button(view(withNetwork(NO_FILTER, 42161), 'count'))).find((e) => e.cls.includes('activity-filter__count'))!)).toBe('1')
+    // unfiltered, no mark, whichever is set
+    for (const mark of FILTER_MARKS) expect(button(view(NO_FILTER, mark)).cls, mark).toEqual(['activity-filter'])
+    // the dot: 8 px of the text colour ringed in the ground; inverted: the box in the text colour
+    const dot = rule('.activity-filter--dot::after')
+    expect([dot.width, dot.height, dot.border, dot.background]).toEqual(['var(--space-2)', 'var(--space-2)', 'var(--rule-w) solid var(--surface)', 'currentColor'])
+    expect(rule('.activity-filter--dot').color).toBe('var(--text-main)')
+    expect(rule('.activity-filter--count').color).toBe('var(--text-main)')
+    const inv = rule('.activity-filter.activity-filter--invert')
+    expect([inv.background, inv.color]).toEqual(['var(--text-main)', 'var(--surface)'])
+    // inverted, it stays so hovered or open: its rule comes after the hover's
+    expect(CSS.indexOf('.activity-filter.activity-filter--invert {')).toBeGreaterThan(CSS.indexOf('.activity-filter:is(:hover'))
+  })
+
+  it('every class the filter carries, shut and open, is one the CSS names; the chip’s words, chevron and the Clear beside it are gone', () => {
+    for (const f of [NO_FILTER, withToken(NO_FILTER, { chain: 42161, token: ARB_USDC })])
+      for (const mark of FILTER_MARKS)
+        for (const open of [false, true]) {
+          const missing = all(view(f, mark, open)).flatMap((e) => e.cls.filter((c) => !NAMED.has(c)))
+          expect(missing, `${mark} ${open}`).toEqual([])
+        }
+    for (const gone of ['activity-filter__what', 'activity-filter__part', 'activity-filter__chevron', 'menu--start']) expect(NAMED.has(gone), gone).toBe(false)
   })
 })

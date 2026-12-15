@@ -17,8 +17,8 @@ import { SLIDER_LOOK_KEY } from '../lib/send-looks'
 import { SAFE_SERVICE_ID, setServiceOn } from '../lib/services'
 import { WORDS } from './core'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, FROST, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SHIB, SITE, SPAM, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, companion, history, holds, longAmounts, paired, password, pricedAsMainnet, safes, settings, shibIn, site, spamTokens, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
-// Activity's looks (lib/activity.ts): imported apart, to keep the lines above as they were
-import { SIGN_LOOK_KEY, type SignLook } from '../lib/activity'
+// Activity's filter marks (lib/activity.ts): imported apart, to keep the lines above as they were
+import { FILTER_MARK_KEY, type FilterMark } from '../lib/activity'
 import { waitingSigned, walletCalls } from './world'
 // what waits (design/components.css, 51): imported apart, as Activity's
 import type { Address } from 'viem'
@@ -386,9 +386,8 @@ async function pricedLong(db: IDBDatabase, w: World) {
  * wait for your signature, and Waiting, a site's call you signed, 1 of 2; or the Winterlock
  * Wallet's day and week, History alone (pricedLong): two swaps, ETH for USDC and USDC for WETH, a
  * call that moved nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in. Priced as on
- * mainnet, so ETH, USDC and WETH show their logos. To sign in `box`, one of three for Max to
- * choose (lib/activity.ts, signLook), the tint where none is set. */
-const activityList = (team: boolean, box?: SignLook) => async (db: IDBDatabase, w: World) => {
+ * mainnet, so ETH, USDC and WETH show their logos. */
+const activityList = (team: boolean) => async (db: IDBDatabase, w: World) => {
   if (team) {
     await home(db, w)
     pricedAsMainnet()
@@ -399,18 +398,20 @@ const activityList = (team: boolean, box?: SignLook) => async (db: IDBDatabase, 
     walletSwap(w)
     walletCalls(w)
   }
-  if (box) await putSetting(db, SIGN_LOOK_KEY, box)
 }
 
 /** Activity across a build of mainnets' three networks (#195): the week's wallet (networksWallet),
  * its week on Ethereum (walletHistory) and what came in on OP Mainnet and Arbitrum One (world.ts,
- * networksHistory); `down`: OP Mainnet's Safe's Transaction Service doesn't answer. */
+ * networksHistory); `down`: OP Mainnet's Safe's Transaction Service doesn't answer; `mark`, the
+ * filter's mark while it filters, one of three for Max to choose (lib/activity.ts, filterMark), the
+ * dot where none is set. */
 const acrossNetworks =
-  (down = false) =>
+  (down = false, mark?: FilterMark) =>
   async (db: IDBDatabase, w: World) => {
     await networksWallet(db, w)
     networksHistory(w)
     if (down) w.op.service.down = true
+    if (mark) await putSetting(db, FILTER_MARK_KEY, mark)
   }
 
 /** Activity's filter, once History shows: its chip opened, and each of `keys`' choices made in turn
@@ -425,6 +426,15 @@ const filterBy =
       if (i) await click('[data-testid="activity-filter-button"]')
       await click(`[data-testid="activity-filter-choice"][data-key="${key}"]`)
     }
+  }
+
+/** Activity's filter set to each of `keys` in turn (filterBy), then its menu opened again: "Clear the
+ * filter" first in it. */
+const filterThenOpen =
+  (...keys: string[]) =>
+  async () => {
+    await filterBy(...keys)()
+    await click('[data-testid="activity-filter-button"]')
   }
 
 /** Settings' Notifications (#172), scrolled into view. */
@@ -845,33 +855,21 @@ export const STATES: State[] = [
   },
   {
     id: 'activity-ledger',
-    label: 'Activity, A, the ledger: the title and what moved on one line, the party with its picture and the time under them. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc); To sign in the tint, where no box is chosen',
+    label: 'Activity, A, the ledger: the title and what moved on one line, the party with its picture and the time under them. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc); To sign in its tint, the filter’s quiet funnel at the end of its line',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: activityList(true),
   },
   {
     id: 'activity-ledger-history',
-    label: 'Activity, A, the ledger, History alone: your Winterlock Wallet’s day, two swaps (0.05 ETH for 160.12 USDC, 41.86 USDC for 0.0278 WETH), each what left at the title’s line’s end, the arrow and what came in under it, the time where every row has it; a call that moved nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in; at 320 px (&w=320) the SHIB’s amount in compact notation',
+    label: 'Activity, A, the ledger, History alone: your Winterlock Wallet’s day, two swaps (0.05 ETH for 160.12 USDC, 41.86 USDC for 0.0278 WETH), their two logos from bottom left to top right, clear of the network’s logo, each what left at the title’s line’s end, the arrow and what came in under it, the time where every row has it; the filter’s quiet funnel at the end of “Today”’s line; a call that moved nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in; at 320 px (&w=320) the SHIB’s amount in compact notation',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: activityList(false),
   },
   {
     id: 'activity-sign-tint',
-    label: 'Activity, To sign in box 1, a subtle amber tint, edge to edge, ending where Waiting starts. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc)',
+    label: 'Activity, To sign in its subtle amber tint, edge to edge, ending where Waiting starts (decided: the line on its left and the hairline round it are gone). The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading, the filter’s funnel at the end of its line; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc)',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
-    seed: activityList(true, 'tint'),
-  },
-  {
-    id: 'activity-sign-bar',
-    label: 'Activity, To sign in box 2, an amber line on its left, edge to edge, ending where Waiting starts. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc)',
-    route: `/safe/${CHAIN}/${SAFE}/activity`,
-    seed: activityList(true, 'bar'),
-  },
-  {
-    id: 'activity-sign-outline',
-    label: 'Activity, To sign in box 3, an amber hairline round it, edge to edge, ending where Waiting starts. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc)',
-    route: `/safe/${CHAIN}/${SAFE}/activity`,
-    seed: activityList(true, 'outline'),
+    seed: activityList(true),
   },
   {
     id: 'activity-long',
@@ -881,27 +879,27 @@ export const STATES: State[] = [
   },
   {
     id: 'activity-networks',
-    label: 'Activity across a build of mainnets’ three networks (#195): your wallet’s week on Ethereum, 0.12 ETH and 0.8 WETH on OP Mainnet, 0.25 ETH and 1,000 USDC on Arbitrum One, one list newest first, each row its network’s logo on the art’s bottom-right corner; over the list the filter’s quiet chip, “Filter”; the three logos stacked in the bar',
+    label: 'Activity across a build of mainnets’ three networks (#195): your wallet’s week on Ethereum, 0.12 ETH and 0.8 WETH on OP Mainnet, 0.25 ETH and 1,000 USDC on Arbitrum One, one list newest first, each row its network’s logo on the art’s bottom-right corner; at the end of “Today”’s line the filter’s quiet funnel; the three logos stacked in the bar',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: acrossNetworks(),
   },
   {
     id: 'activity-networks-network',
-    label: 'Activity filtered by network: Arbitrum One alone, its 1,000 USDC and 0.25 ETH; the chip says “Arbitrum One” with its logo, “Clear” after it',
+    label: 'Activity filtered by network: Arbitrum One alone, its 1,000 USDC and 0.25 ETH; the funnel at the end of “Today”’s line marked with its dot, its name and tip “Filter: Arbitrum One”; no line names the filter',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: acrossNetworks(),
     then: filterBy('42161'),
   },
   {
     id: 'activity-networks-token',
-    label: 'Activity filtered by token: USDC on Arbitrum One, its 1,000 USDC alone; the chip says “Arbitrum One” and “USDC” with their logos, “Clear” after it',
+    label: 'Activity filtered by token: USDC on Arbitrum One, its 1,000 USDC alone; the funnel at the end of “Today”’s line marked with its dot, its name and tip “Filter: Arbitrum One, USDC”',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: acrossNetworks(),
     then: filterBy(`42161:${getAddress(L2_TOKENS[42161].usdc)}`),
   },
   {
     id: 'activity-networks-menu',
-    label: 'Activity’s filter menu open: “Network”, All networks checked, Ethereum, OP Mainnet and Arbitrum One with their logos; under a rule “Token”, All tokens checked, then each token the list moved on its network, the network’s name muted after its symbol',
+    label: 'Activity’s filter menu open, hanging from the funnel at the end of “Today”’s line, its end edge on the button’s: “Network”, All networks checked, Ethereum, OP Mainnet and Arbitrum One with their logos; under a rule “Token”, All tokens checked, then each token the list moved on its network, the network’s name muted after its symbol',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: acrossNetworks(),
     then: filterBy(),
@@ -911,6 +909,34 @@ export const STATES: State[] = [
     label: 'Activity across three networks with OP Mainnet’s Safe’s Transaction Service not answering: at the top “OP Mainnet: Safe’s Transaction Service didn’t answer.” with its logo and “Try again”; Ethereum’s and Arbitrum One’s rows listed',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: acrossNetworks(true),
+  },
+  {
+    id: 'activity-filter-dot',
+    label: 'Activity’s filter while it filters, mark 1, a dot: filtered to USDC on Arbitrum One, the funnel at the end of “Today”’s line in the text colour with a dot on its top-right corner',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(false, 'dot'),
+    then: filterBy(`42161:${getAddress(L2_TOKENS[42161].usdc)}`),
+  },
+  {
+    id: 'activity-filter-invert',
+    label: 'Activity’s filter while it filters, mark 2, inverted: filtered to USDC on Arbitrum One, the funnel’s box at the end of “Today”’s line in the text colour, the funnel in the ground’s',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(false, 'invert'),
+    then: filterBy(`42161:${getAddress(L2_TOKENS[42161].usdc)}`),
+  },
+  {
+    id: 'activity-filter-count',
+    label: 'Activity’s filter while it filters, mark 3, a count: filtered to USDC on Arbitrum One, the funnel at the end of “Today”’s line in the text colour and “2” after it, the network and the token',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(false, 'count'),
+    then: filterBy(`42161:${getAddress(L2_TOKENS[42161].usdc)}`),
+  },
+  {
+    id: 'activity-filter-menu',
+    label: 'Activity filtered by Arbitrum One, its filter’s menu open again: “Clear the filter” first, a rule, then the networks, Arbitrum One checked, and Arbitrum One’s tokens',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(),
+    then: filterThenOpen('42161'),
   },
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three, each its address over what it is, one item (Q104)', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
   { id: 'join-first', label: 'I have a Safe: the setup’s last step, join it', route: '/join/first', seed: home },
