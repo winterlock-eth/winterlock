@@ -1,6 +1,10 @@
 import FlatV.ViewHead
 import FlatV.ViewActivity
 import FlatV.ViewProfile
+import FlatV.ViewGrant
+import FlatV.ViewConfigureDigest
+import FlatV.ViewRetireDigest
+import FlatV.ViewApprovalDigest
 
 #print axioms Blanc.Lift.FlatSafeOwner.Views.widths
 #print axioms Blanc.Lift.FlatSafeOwner.Views.encode
@@ -24,7 +28,20 @@ import FlatV.ViewProfile
 #print axioms Blanc.Lift.FlatSafeOwner.Views.active
 #print axioms Blanc.Lift.FlatSafeOwner.Views.encodeProfile
 #print axioms Blanc.Lift.FlatSafeOwner.Views.profileOf
+#print axioms Blanc.Lift.FlatSafeOwner.Views.returnDigest
+#print axioms Blanc.Lift.FlatSafeOwner.Views.digestBody
+#print axioms Blanc.Lift.FlatSafeOwner.Views.retireArgs
+#print axioms Blanc.Lift.FlatSafeOwner.Views.configureArgs
+#print axioms Blanc.Lift.FlatSafeOwner.Views.resetArgs
+#print axioms Blanc.Lift.FlatSafeOwner.Views.editArgs
+#print axioms Blanc.Lift.FlatSafeOwner.Views.approvalArgs
+#print axioms Blanc.Lift.FlatSafeOwner.Views.editDigest
+#print axioms Blanc.Lift.FlatSafeOwner.Views.resetDigest
+#print axioms Blanc.Lift.FlatSafeOwner.Views.configureDigest
+#print axioms Blanc.Lift.FlatSafeOwner.Views.retireDigest
+#print axioms Blanc.Lift.FlatSafeOwner.Views.approvalDigest
 
 open Blanc.Lift.FlatSafeOwner.Views in
-#eval [rowSelector, planSelector, eraSelector, retiredSelector, headSelector, activeSelector, profileSelector] ++
+#eval [rowSelector, planSelector, eraSelector, retiredSelector, headSelector, activeSelector, profileSelector,
+  editDigestSelector, resetDigestSelector, configureDigestSelector, retireDigestSelector, approvalDigestSelector] ++
   [Right.manage, .rotate, .issue, .transaction, .message, .recover].map Right.selector

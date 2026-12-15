@@ -1,6 +1,6 @@
 # Forward execution
 
-The [refinement theorem](../refinement/README.md) starts with a successful execution. A liveness theorem starts with input conditions and gas, constructs an execution, and establishes success. The results cover dispatch, all four mutations, both Safe signature methods, thirteen getters and the member constructor.
+The [refinement theorem](../refinement/README.md) starts with a successful execution. A liveness theorem starts with input conditions and gas, constructs an execution, and establishes success. The results cover dispatch, all four mutations, both Safe signature methods, all 18 getters and the member constructor.
 
 ## Runtime
 
@@ -20,13 +20,17 @@ The [refinement theorem](../refinement/README.md) starts with a successful execu
 | `profileOf(bytes32)` | 13,800 | [Six stored profile fields](../views/ViewProfile.lean) |
 | `active(bytes32)` | 41,000 | [Activity flag including missing or changed code](../views/README.md#group-and-profile-storage) |
 | `rowAt(uint128)` | 45,000 | [Current row or nine zero words](../views/README.md) |
+| `configureDigest` | 51,000 | [Profile identifier and enable flag](../views/ViewConfigureDigest.lean) |
+| `approvalDigest` | 53,300 | [Six-word vote](../views/ViewApprovalDigest.lean) |
+| `retireDigest` | 61,000 | [Group and current epoch](../views/ViewRetireDigest.lean) |
+| `editDigest`, `resetDigest` | 91,100 | [Both roles and the corresponding group head](../views/ViewGrant.lean) |
 | `retireGroup` | 3,410,000 | [Group writes and manager checks](../progress/README.md) |
 | `configure` | 3,700,000 | [Enable or retire a profile](../catalog/README.md) |
 | Either `isValidSignature` | 4,000,000 | [Correct magic word and unchanged storage](../votes/README.md) |
 | `edit` | 7,500,000 | [Delete, install a reusable credential or install a tree](../actions/README.md#editing-a-row) |
 | `reset` | 7,500,000 | [Cooperative replacement of the book](../actions/README.md#resetting-the-book) |
 
-These proofs construct success and prove determinism under method-specific input, storage, code and callee conditions. They cover all four mutations and both signature selectors. The five digest views have dispatch and storage-preservation proofs. The bounds above do not establish a minimum gas cost or characterize every accepted calldata encoding.
+These proofs construct success and prove determinism under method-specific input, storage, code and callee conditions. The [five digest getters](../views/README.md#signing-digests) return the exact 32-byte statements for canonical field widths even if the signer row is stale. The bounds above do not establish a minimum gas cost or characterize every accepted calldata encoding.
 
 ## Creation
 

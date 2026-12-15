@@ -30,12 +30,12 @@ macro "moveSized " prev:ident " -> " next:ident " atIndex " i:term " withSize " 
     (by omega) (by omega) (by omega) fun _ _ _ $next => ?_)
 
 private theorem stale (fork : CoveredFork s.benvStat.fork)
-    (layout : f = 448 ∨ f = 1088) (size : M.size = f+320) (room : Room M (f+320) 0)
+    (layout : f ≤ 4096 ∧ f%32 = 0) (size : M.size = f+320) (room : Room M (f+320) 0)
     (same : b.state = before.state) (stack : S.length ≤ 40)
     (gas : 5000 ≤ G) (spent : start ≤ G+35000) :
     Reaches prog s (St b (Nat.toB256 f :: Nat.toB256 z :: tag :: S) M G)
       t_09da_c7 (TargetOut before start f S) := by
-  have high : f ≤ 1088 := by omega
+  have high : f ≤ 4096 := by omega
   have align : f%32 = 0 := by omega
   clear layout
   have push := fork.rules_push0
@@ -82,7 +82,7 @@ private theorem stale (fork : CoveredFork s.benvStat.fork)
   exact ⟨_,_,_,f+320,by omega,same,Or.inr rfl,a10,rfl⟩
 
 theorem chooseTarget (fork : CoveredFork s.benvStat.fork)
-    (layout : f = 448 ∨ f = 1088) (size : M.size = f+320) (room : Room M (f+320) 0)
+    (layout : f ≤ 4096 ∧ f%32 = 0) (size : M.size = f+320) (room : Room M (f+320) 0)
     (same : b.state = before.state) (stack : S.length ≤ 40)
     (gas : 6000 ≤ G) (spent : start ≤ G+34000) :
     Reaches prog s (St b (dst :: flag :: Nat.toB256 f :: Nat.toB256 z :: tag :: S) M G)

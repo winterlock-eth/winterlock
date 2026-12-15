@@ -8,12 +8,11 @@ set_option maxHeartbeats 850000
 variable {s : Sevm} {b : Devm} {M : Mem} {G z : Nat}
     {tag : B256} {S : List B256}
 
-/-- The allocator starts at 128 for rowAt and 768 for an edit target.
-A stale row needs one extra allocation regardless of which freshness test
-failed. The inverse lookup proof supplies the returned fields. -/
-theorem lookupAny {f : Nat} (fork : CoveredFork s.benvStat.fork)
+/-- The extra blank allocation for a stale row also applies to the
+aligned scratch buffers used by public digest getters. -/
+theorem lookupSized {f : Nat} (fork : CoveredFork s.benvStat.fork)
     (room : Room M f (320+(320+(320+2048))))
-    (layout : f = 128 ∧ M.size = 96 ∨ f = 768 ∧ M.size = 768) (hz : z < 2^128)
+    (layout : 96 ≤ M.size ∧ M.size ≤ f ∧ f ≤ M.size+32 ∧ M.size%32=0 ∧ f%32=0 ∧ f ≤ 3776) (hz : z < 2^128)
     (len : S.length ≤ 40) (gas : 40000 ≤ G) :
     ∃ (c : Devm) (m : Mem) (g j : Nat), G ≤ g+40000 ∧ c.state = b.state ∧
       (j = f+320 ∨ j = f+640) ∧ m.size = j+320 ∧ RowFrame m j 2048 (lookupData (words s b) z) ∧
@@ -45,6 +44,19 @@ theorem lookupAny {f : Nat} (fork : CoveredFork s.benvStat.fork)
   fby rx_branchTo_succ (j := 7) (g := t_09d4_c7) zero rfl
   fwalk 3
   exact chooseTarget fork (by omega) bound alloc st len (by omega) (by omega)
+
+/-- The allocator starts at 128 for rowAt and 768 for an edit target.
+A stale row needs one extra allocation regardless of which freshness test
+failed. The inverse lookup proof supplies the returned fields. -/
+theorem lookupAny {f : Nat} (fork : CoveredFork s.benvStat.fork)
+    (room : Room M f (320+(320+(320+2048))))
+    (layout : f = 128 ∧ M.size = 96 ∨ f = 768 ∧ M.size = 768) (hz : z < 2^128)
+    (len : S.length ≤ 40) (gas : 40000 ≤ G) :
+    ∃ (c : Devm) (m : Mem) (g j : Nat), G ≤ g+40000 ∧ c.state = b.state ∧
+      (j = f+320 ∨ j = f+640) ∧ m.size = j+320 ∧ RowFrame m j 2048 (lookupData (words s b) z) ∧
+      Keeps M m f ∧ SFunc.RunExact prog s (St b (Nat.toB256 z :: tag :: S) M G) t_0831_c74
+        (.returned (St c (Nat.toB256 j :: S) m g)) := by
+  exact lookupSized fork room (by omega) hz len gas
 
 theorem targetLookup (fork : CoveredFork s.benvStat.fork)
     (room : Room M 768 (320+(320+(320+2048)))) (size : M.size = 768) (hz : z < 2^128)

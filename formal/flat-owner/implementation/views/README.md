@@ -41,4 +41,20 @@ The following proofs construct an execution and show that every execution has th
 | [planHash](ViewPlan.lean) | Storage word 1 | 2,385 |
 | [era](ViewPlan.lean) | Low 64 bits of storage word 0 | 2,400 |
 
-The plan hash proof uses [Live.plan_succeeds](../liveness/LivePlan.lean). The gas bounds include cold access where applicable. Return values and forward execution for the five digest views remain open in #208.
+The plan hash proof uses [Live.plan_succeeds](../liveness/LivePlan.lean). The gas bounds include cold access where applicable.
+
+## Signing digests
+
+Each proof constructs a unique successful execution with unchanged storage and exactly 32 output bytes. It assumes zero value, a matching selector, canonical ABI field widths and calldata shorter than `2^255` bytes. The table gives minimum calldata lengths including the selector and sufficient gas at implementation entry, including cold reads.
+
+| Method | Operation | Body before hashing | Bytes | Gas |
+| --- | ---: | --- | ---: | ---: |
+| [configureDigest](ViewConfigureDigest.lean) | 0 | Profile identifier and enable flag | 100 | 51,000 |
+| [editDigest](ViewGrant.lean) | 1 or 2 | Target, target group head and six key fields | 292 | 91,100 |
+| [retireDigest](ViewRetireDigest.lean) | 3 | Group and current epoch | 68 | 61,000 |
+| [resetDigest](ViewGrant.lean) | 4 or 5 | Signer group head and four plan fields | 196 | 91,100 |
+| [approvalDigest](ViewApprovalDigest.lean) | 6 | Signer, account, digest, message flag, nonce and kind | 196 | 53,300 |
+
+The [shared statement](ViewDigest.lean) binds the domain, operation, signer row ID, current lookup stamp and body hash. The domain covers the version, chain, member and stored plan hash. For edit and reset the last Boolean selects the role. The [vote decoder](ViewApprovalArgs.lean) accepts the entire uint8 range for kind, independently of the message flag.
+
+Storage is arbitrary. [The row proof](../actions/GrantDomain.lean) accounts for the additional blank allocation on either stale branch. A stale signer contributes a zero stamp. Computing a digest does not establish that the signer may perform the corresponding action.

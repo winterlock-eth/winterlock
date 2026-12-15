@@ -20,14 +20,12 @@ private theorem bodyLength (f : Nat) :
   rw [show 2^256 + (2^256 + (f+224) - f) % 2^256 - 32 = 2^256 + 192 by omega, ← toB256_mod]
   rfl
 
-/-- The shared statement helper reads the current stamp at the decoded
-envelope row. The approval operation has enum value 6. -/
-theorem statement (fork : CoveredFork s.benvStat.fork) (hr : row s < 2^128)
+theorem statementAt {z : Nat} (fork : CoveredFork s.benvStat.fork) (hr : z < 2^128)
     (room : Room M free (1536+u))
-    (run : SFunc.Run prog s (St b (Nat.toB256 (free+224) :: Nat.toB256 (row s) ::
+    (run : SFunc.Run prog s (St b (Nat.toB256 (free+224) :: Nat.toB256 z ::
       Nat.toB256 6 :: tag :: S) M G) t_0810_c123 (.returned d)) :
-    d.stack = Nat.toB256 (statementWord (domainWord s (sto b s.currentTarget 1)) 6 (row s)
-        (lookupData (sto b s.currentTarget) (row s)).stamp (kec (M.read (free+32) 192).1)) :: S ∧
+    d.stack = Nat.toB256 (statementWord (domainWord s (sto b s.currentTarget 1)) 6 z
+        (lookupData (sto b s.currentTarget) z).stamp (kec (M.read (free+32) 192).1)) :: S ∧
       Space d.memory u ∧ Keeps M d.memory free := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have p := run.cut
@@ -54,5 +52,16 @@ theorem statement (fork : CoveredFork s.benvStat.fork) (hr : row s < 2^128)
   rw [last i l (by omega), first i l (by omega)]
   unfold mword
   mem_simp
+
+/-- The shared statement helper reads the current stamp at the decoded
+envelope row. The approval operation has enum value 6. -/
+theorem statement (fork : CoveredFork s.benvStat.fork) (hr : row s < 2^128)
+    (room : Room M free (1536+u))
+    (run : SFunc.Run prog s (St b (Nat.toB256 (free+224) :: Nat.toB256 (row s) ::
+      Nat.toB256 6 :: tag :: S) M G) t_0810_c123 (.returned d)) :
+    d.stack = Nat.toB256 (statementWord (domainWord s (sto b s.currentTarget 1)) 6 (row s)
+        (lookupData (sto b s.currentTarget) (row s)).stamp (kec (M.read (free+32) 192).1)) :: S ∧
+      Space d.memory u ∧ Keeps M d.memory free := by
+  exact statementAt fork hr room run
 
 end Blanc.Lift.FlatSafeOwner.Sign

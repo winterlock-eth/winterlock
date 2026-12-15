@@ -188,16 +188,23 @@ VIEWS = (
     "ViewPack", "ViewEncoder", "ViewQuery", "ViewFlags", "ViewPlan",
     "ViewForwardEncoder", "ViewForward", "ViewRead", "ViewRetired",
     "ViewHeadEncode", "ViewHead", "ViewMismatch", "ViewActivity",
-    "ViewProfileEncode", "ViewProfile", "ViewReport",
+    "ViewProfileEncode", "ViewProfile", "ViewDigest", "ViewDigestArgs", "ViewGrant",
+    "ViewConfigureDigest", "ViewRetireDigest", "ViewApprovalArgs", "ViewApprovalDigest", "ViewReport",
 )
 VIEW_RESULTS = [
     "widths", "encode", "id_decode", "rowAt", "decodeExact", "encodeExact", "rowAt_succeeds",
     "finishWord", "flag", "planHash", "era",
     "readView", "decodeWord", "returnBool", "retired", "decodeGroup", "encodeHead", "head",
     "presenceMiss", "active", "encodeProfile", "profileOf",
+    "returnDigest", "digestBody", "retireArgs", "configureArgs", "resetArgs", "editArgs",
+    "approvalArgs", "editDigest", "resetDigest", "configureDigest", "retireDigest", "approvalDigest",
 ]
 VIEW_METHODS = (
     "rowAt(uint128)", "planHash()", "era()", "retired(bytes32)", "head(uint64)", "active(bytes32)", "profileOf(bytes32)",
+    "editDigest(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bool)",
+    "resetDigest(uint128,(uint64,uint128,bytes32,bytes32),bool)",
+    "configureDigest(uint128,bytes32,bool)", "retireDigest(uint128,uint64)",
+    "approvalDigest((uint128,address,bytes32,bool,uint256,uint8))",
     "MANAGE()", "ROTATE()", "ISSUE()", "TX()", "MESSAGE()", "RECOVER()",
 )
 PROGRESS = (
@@ -259,7 +266,7 @@ ACTIONS = (
     "UpdateWriteFields", "RecoverEntryRoot", "UpdateCopy", "UpdateFact",
     "UpdateOpeningLookup", "UpdateWriteLink", "UpdateWriteLocate", "UpdateAdvanceMemory",
     "UpdateOpeningArg", "UpdateWrite", "UpdateWriteRegister", "RecoverEntryEncode",
-    "RecoverEntryInit", "RecoverEntrySeal", "RecoverFinishPost", "UpdateAdvanceEncode",
+    "RecoverEntryInit", "GrantDomain", "RecoverEntrySeal", "RecoverFinishPost", "UpdateAdvanceEncode",
     "UpdateAdvanceFinish", "UpdateEnd", "UpdateOpeningRotate", "UpdateWriteDomain",
     "RecoverEntryPlan", "UpdateAdvanceTail", "UpdateEntryKey", "UpdateOpeningIssue",
     "UpdateValidOneTime", "UpdateValidReusable", "RecoverEntryStore", "UpdateAdvanceRead",
