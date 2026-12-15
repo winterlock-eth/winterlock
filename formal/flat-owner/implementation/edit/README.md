@@ -124,8 +124,21 @@ The [context](EditBridge.lean) makes these premises explicit.
 
 [`edit_opening`](EditOpening.lean) relates the actual stamp read back from storage to the [reference journal](../../Flat/External/Journal.lean). It assumes an existing journal history, agreement of the issuer’s old stamp with replay, and the plan and group digest at the new registration name. It derives an opening for the installed row. Given no [binding failure](../../Flat/External/Stamp.lean) on the two paths compared, a matching opening has exactly the model’s authorization facts. A stamp on an earlier chain of links in this same forward history cannot equal the new stamp under that condition. This result does not cover forks or restored signing devices.
 
-[`edit_journal`](EditJournal.lean) preserves agreement of nonzero live stamps with replay across installations, replacements and deletions. The journal records one link per installation and none on deletion. The proof concerns the reference journal and the stored commitment. Authenticating the exact EVM log topics and data remains separate.
+[`edit_journal`](EditJournal.lean) preserves agreement of nonzero live stamps with replay across installations, replacements and deletions. The journal records one link per installation and none on deletion. The proof concerns the reference journal and the stored commitment. See the runtime helper result below for the corresponding EVM log topics and data.
+
+## Registration logs
+
+[registrationLogs](EditRegister.lean) starts at the shared runtime registration helper, with the domain, target, issuer’s prior stamp, authority and acceptance facts on the stack, the updated group head and key in memory, and the specified layout and width conditions. For a returning execution Lean derives the context and nonzero registration stamp. [installLogged](EditLocate.lean) proves that the stored stamp and the stamp in both log topics agree.
+
+[eventLogs](EditEvents.lean) derives exactly two logs appended in order, emitted at the current execution address. The following table omits the first topic, which is the compiled event signature hash in each case.
+
+| Event | Indexed topics after the signature | Data |
+| --- | --- | --- |
+| `Installed` | New stamp, prior stamp | Context, authority, acceptance, in three 32-byte words used in the stamp calculation |
+| `Written` | Target row, new stamp | The same six ABI words as [the group update](EditUpdate.lean), totaling 192 bytes |
+
+The theorem concerns this helper during installation or replacement, including the writer used by reset. It leaves open the surrounding execution from PC zero, forwarding and settlement, constructor events, deletion and other event paths. Connecting committed receipts to a complete journal also requires ordering and availability assumptions.
 
 ## Remaining proof obligations
 
-Establish the initial representation and replay relation at creation. Preserve them across configuration, retirement and reset. Prove the emitted log contents. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.
+Establish the initial representation and replay relation at creation. Preserve them across configuration, retirement and reset. Carry the helper log result through the full execution and cover the other event paths. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.

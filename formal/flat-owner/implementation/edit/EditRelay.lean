@@ -65,13 +65,16 @@ theorem relayFields {dest : Nat} {fields : Nat → Nat} {extra authority prior p
     ⟨(k _ (by omega) (by omega)).trans head.digestWord,
      (k _ (by omega) (by omega)).trans head.epochWord,
      (k _ (by omega) (by omega)).trans head.countWord⟩
-  obtain ⟨nz,post,mem,gas,y,a,same,r',k',p⟩ := register rem ht (by omega) head'
+  obtain ⟨nz,post,mem,gas,y,same,_,r',k',p⟩ := register rem ht (by omega) head'
     (by unfold epochAt; omega) (by rw [← adv.count]; omega) p
   rw [show f+736+480 = f+1216 by omega] at r'
   have eq : sto post s.currentTarget = sto c s.currentTarget := by
     funext j
     rw [sto_of_stor (congrFun same),sto_afterSload]
-  refine ⟨post,mem,gas,y,a,?_,r',keep.thenKeep (k.thenKeep k' (by omega)) (by omega),
+  refine ⟨post,mem,gas,y,
+    Nat.toB256 (contextHash (domainWord s (sto c s.currentTarget 1)) dest
+      (installHash dest fields (sto b s.currentTarget)) (epochAt dest (sto b s.currentTarget))
+      (countAt dest (sto b s.currentTarget))),?_,r',keep.thenKeep (k.thenKeep k' (by omega)) (by omega),
     (k' _ (by omega) (by omega)).trans head'.epochWord,?_,?_⟩
   · rw [eq]; exact adv
   · rw [eq]; exact nz

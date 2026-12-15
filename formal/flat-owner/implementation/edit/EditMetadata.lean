@@ -34,12 +34,14 @@ structure MetaWritten (s : Sevm) (b d : Devm) (k stamp era epoch : Nat) : Prop w
   other : ∀ j, j%2^256 ≠ (k+3)%2^256 → j%2^256 ≠ (k+4)%2^256 →
     sto d s.currentTarget j = sto b s.currentTarget j
 
-theorem metadataWritten {x a hp c t e u v h j : B256} {q stamp era epoch : Nat} (fork : CoveredFork s.benvStat.fork)
+theorem metadataWritten {x a hp c t e v h j : B256} {q stamp era epoch : Nat}
+    {fields : Nat → Nat} (outside : ptr+192 ≤ q+128) (key : MemoryKey M ptr fields) (fits : Widths fields) (fork : CoveredFork s.benvStat.fork)
     (room : Room M (q+128) managerSpace) (stampBound : stamp < 2^256) (eraBound : era < 2^64)
     (epochBound : epoch < 2^64) (info : MetaAt M q stamp era epoch)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 k :: Nat.toB256 ptr :: Nat.toB256 k :: Nat.toB256 q ::
-        x :: a :: hp :: c :: t :: e :: u :: v :: h :: j :: S) M G)
-      metadata (.done (.returned d))) : MetaWritten s b d k stamp era epoch ∧ Space d.memory managerSpace := by
+        x :: a :: hp :: c :: t :: e :: Nat.toB256 ptr :: v :: h :: j :: S) M G)
+      metadata (.done (.returned d))) : MetaWritten s b d k stamp era epoch ∧ Space d.memory managerSpace ∧
+      d.logs = b.logs ++ [installedLog s x e a t c,writtenLog s v x (toU8 (fieldBytes fields))] := by
   have bound : q+128 < 2^256 := by have := room.high; omega
   have hS := fork.shanghaiOnwards
   walk 62 at p
@@ -52,12 +54,17 @@ theorem metadataWritten {x a hp c t e u v h j : B256} {q stamp era epoch : Nat} 
   rw [insert (m := 18446744073709551615) (shift := 8) (i := 64) (n := 64) (sto_lt ..) epochBound
       (by decide) (by decide) (by decide +kernel) (by decide +kernel)] at p
   have same := eventSame fork p
-  refine ⟨?_,eventRoom (f := q+128) ?_ p⟩
-  case refine_2 =>
+  obtain ⟨space,payload,logs,encoded⟩ := eventLogs (f := q+128) (by
     obtain ⟨wf,fp,lo,hi⟩ := room
     refine ⟨by mem_disch,?_,lo,hi⟩
     mem_simp
-    exact fp
+    exact fp) p
+  refine ⟨?_,space,?_⟩
+  case refine_2 =>
+    have data := encoded (fields := fields) rfl outside
+      ⟨key.id,key.material,key.account,key.first,key.depth,key.mask⟩ fits
+    simp only [data,afterSstore_logs,afterSload_logs] at logs
+    exact logs
   have ne : (k+3)%2^256 ≠ (k+4)%2^256 := by omega
   constructor
   · rw [sto_of_stor (congrFun same),sto_St]
