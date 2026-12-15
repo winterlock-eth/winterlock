@@ -1,8 +1,11 @@
 # Offline phone rehearsal
 
-The FlatSafeOwner phone path is a **host test only**. No phone APK or extension pairing flow is approved for the new owner. Run the [Android payment check](../android/RELEASE.md#candidate-checks) on a disposable Anvil chain with no external RPC or funded account.
+Use a disposable local Anvil chain for both exercises. Neither requires an external RPC or a funded account.
 
-## What runs
+- To use a physical phone, follow the [Flat Lab instructions](../android/lab/README.md). The debug APK holds the manager key. Choose whether the phone or the lab’s browser tab signs payments. The desktop page accepts audio replies. The wallet extension does not support pairing with this APK.
+- The [Android payment check](../android/RELEASE.md#candidate-checks) runs entirely on the host. The standard APKs remain diagnostic.
+
+## Host payment check
 
 The [harness](../android/ci/flat-phone.mjs) uses the [same Safe fixture](../formal/flat-owner/d6.mjs) as the WASM rehearsal. It deploys a member, creates a single-owner Safe 1.4.1 on chain 31337, and grants the D6 credential permission to sign transactions for that Safe.
 
@@ -12,4 +15,4 @@ At nonce zero the test sends one wei. It checks an exact retry after restart and
 
 ## What remains
 
-The fixture controls the chain observations, confirmation and process ordering. Host filesystem tests cannot establish the durability of a phone's storage, prevent a full rollback, or authenticate a QR request. See the [one-time signing assumptions](../formal/flat-owner/SIGNING.md) and [Android storage checks](../android/README.md#flat-d6-qualification). The integration still needs real device review, authenticated enrollment, response transport and hardware qualification. Never copy or restore a one-time tree. Retire its group on each affected chain and enroll fresh keys.
+The fixture controls the chain observations, confirmation and process ordering. Host filesystem tests cannot establish the durability of a phone's storage, prevent a full rollback, or authenticate a QR request. See the [one-time signing assumptions](../formal/flat-owner/SIGNING.md) and [Android storage checks](../android/README.md#flat-d6-qualification). The separate lab exercises pairing and response transport. Independent authentication of live chain state, physical device qualification and wallet extension integration remain open. Never copy or restore a one-time tree. Retire its group on each affected chain and enroll fresh keys.

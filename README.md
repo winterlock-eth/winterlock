@@ -27,7 +27,7 @@ The Safe lists a [FlatMember](contracts/src/flat/FlatMember.sol) proxy as one ow
 |---|---|
 | [`contracts/`](contracts/FLAT-DEPLOYMENT.md) | FlatMember, FlatSafeOwner, verifier profiles, optional transaction guard and Foundry fixtures |
 | [`app/`](app/README.md) | Browser wallet for local Anvil and extension test fixtures |
-| [`android/`](android/README.md) | Offline storage tests and [host-only payment rehearsal](docs/companion.md) |
+| [`android/`](android/README.md) | [Flat Lab debug APK](android/lab/README.md), offline storage tests and [host payment rehearsal](docs/companion.md) |
 | [`hardware/board-signer/`](hardware/board-signer/README.md) | ESP32 platform and flash simulations. No hardware signer is approved. |
 | `core/`, `core-wasm/` | The keys' cryptography and rules in `no_std` Rust, for the browser, the board and the phone, and its WebAssembly bindings |
 | [`formal/`](formal/flat-owner/implementation/README.md) | Flat owner model and bytecode proofs, verifier proofs, device and signing history checks |

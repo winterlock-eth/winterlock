@@ -88,7 +88,7 @@ enabled for normal builds.
 [Android Signer CI](../.github/workflows/android-signer.yml) runs on relevant pull
 requests and pushes to main. Use **Run workflow** to rebuild a selected branch or tag.
 The run records the selected SHA. It produces separate unsigned diagnostics and test
-reports. Candidate promotion is disabled until the APK itself supports the flat owner.
+reports. Candidate promotion remains disabled. The [Flat Lab prototype](lab/README.md) has a separate debug package and cannot produce release APKs.
 
 - Two GitHub-hosted runners independently build both packages. Each checks the actual
   APK ID, version, permissions and debug flag. The comparison job checks both pairs.
