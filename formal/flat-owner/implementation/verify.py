@@ -187,15 +187,15 @@ BUILD_RESULTS = [
 VIEWS = (
     "ViewPack", "ViewEncoder", "ViewQuery", "ViewFlags", "ViewPlan",
     "ViewForwardEncoder", "ViewForward", "ViewRead", "ViewRetired",
-    "ViewHeadEncode", "ViewHead", "ViewReport",
+    "ViewHeadEncode", "ViewHead", "ViewActivity", "ViewReport",
 )
 VIEW_RESULTS = [
     "widths", "encode", "id_decode", "rowAt", "decodeExact", "encodeExact", "rowAt_succeeds",
     "finishWord", "flag", "planHash", "era",
-    "readView", "decodeWord", "returnBool", "retired", "decodeGroup", "encodeHead", "head",
+    "readView", "decodeWord", "returnBool", "retired", "decodeGroup", "encodeHead", "head", "active",
 ]
 VIEW_METHODS = (
-    "rowAt(uint128)", "planHash()", "era()", "retired(bytes32)", "head(uint64)",
+    "rowAt(uint128)", "planHash()", "era()", "retired(bytes32)", "head(uint64)", "active(bytes32)",
     "MANAGE()", "ROTATE()", "ISSUE()", "TX()", "MESSAGE()", "RECOVER()",
 )
 PROGRESS = (

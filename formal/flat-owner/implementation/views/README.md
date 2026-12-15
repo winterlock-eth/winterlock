@@ -14,14 +14,17 @@ This is the same [lookup](../retire/RowLookup.lean) used by the manager checks. 
 
 ## Group and profile storage
 
-These proofs use the same zero-value, selector and length requirements as `rowAt`. They allow arbitrary storage and include cold reads. The [common dispatch proof](ViewRead.lean) connects the precise return bytes to a unique execution and unchanged storage.
+These proofs use the same zero-value, selector and length requirements as `rowAt`. The allowances include cold reads. The `head` and `retired` results allow arbitrary storage. The [common dispatch proof](ViewRead.lean) connects the precise return bytes to a unique execution and unchanged storage.
 
 | Method | Result | Sufficient gas |
 | --- | --- | ---: |
 | [retired(bytes32)](ViewRetired.lean) | One if the low byte of the retirement slot is nonzero, otherwise zero | 3,100 |
 | [head(uint64)](ViewHead.lean) | Digest, epoch and write count for the selected group in the current era | 7,300 |
+| [active(bytes32)](ViewActivity.lean) | Zero for failed admission or retirement, one when the profile passes both storage and code checks | 41,000 |
 
 The group argument must fit in 64 bits. [The encoder](ViewHeadEncode.lean) returns three full ABI words. Both counters come from the second slot, with the epoch in the low 64 bits and the count in the next 64. Higher bits have no effect.
+
+For `active`, an admission from a different era or a nonzero retirement byte returns zero without any code assumption. When both storage checks pass, `PresentWhenAdmitted` requires matching adapter and dependency code and word-sized code lengths for the probes. The [presence proof](../progress/LivePresence.lean) includes the case of no dependency with a zero runtime hash. A missing or mismatched required runtime after both storage checks pass remains open.
 
 ## Calls with no arguments
 
@@ -33,4 +36,4 @@ The following proofs construct an execution and show that every execution has th
 | [planHash](ViewPlan.lean) | Storage word 1 | 2,385 |
 | [era](ViewPlan.lean) | Low 64 bits of storage word 0 | 2,400 |
 
-The plan hash proof uses [Live.plan_succeeds](../liveness/LivePlan.lean). The gas bounds include cold access where applicable. Return values and forward execution for the other seven views remain open in #208.
+The plan hash proof uses [Live.plan_succeeds](../liveness/LivePlan.lean). The gas bounds include cold access where applicable. Return values and forward execution for the other six views remain open in #208.
