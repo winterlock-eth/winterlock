@@ -2,11 +2,8 @@ import OwnerEvm.ProxyBase
 import OwnerEvm.FwdCall
 import Flat.Agile.Safety
 
-/-! EIP-1167 forwarding for the flat owner. This proof specializes
-OwnerEvm/ProxyRuntime.lean and the forwarding part of OwnerEvm/Proxy.lean
-to the flat implementation address. All opcodes are checked against the new
-image. The child implementation is an explicit parameter. We neither import
-the legacy constructor proof nor apply AdminOwner's refinement theorem. -/
+/-! EIP-1167 forwarding for the flat owner. Each opcode is checked against
+the pinned member image. The child implementation is an explicit parameter. -/
 
 namespace FlatProxy
 open Jaune Blanc Blanc.Lift

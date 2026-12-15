@@ -25,12 +25,12 @@ theorem lifted {s : Sevm} {b d : Devm} (image : s.code = code)
   intro x admitted
   cases x <;> simp_all only [Xinst.isStaticcall, Bool.false_eq_true]
 
-private def helpers := [2,3,4,5,6,15,18,19,29,30,31,32,33,34,41,42,43,49,50,59]
+def helpers := [2,3,4,5,6,15,18,19,29,30,31,32,33,34,41,42,43,49,50,59]
 private theorem returns : NoHaltSet prog helpers = true := by decide +kernel
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-private theorem enter {k : Nat} {f g : SFunc} {r : Seg}
+theorem enter {k : Nat} {f g : SFunc} {r : Seg}
     (mem : k ∈ helpers) (lookup : prog[k]? = some g)
     (run : SFunc.RunCut prog s [] (St b (tag :: S) M G) (.callNext k f) r) :
     ∃ G' D, SFunc.Run prog s (St b S M G') g (.returned D) ∧ SFunc.RunCut prog s [] D f r := by
@@ -139,9 +139,3 @@ theorem preview_entry (image : s.code = code) (fresh : Exec.FreshEntry s b)
   exact ⟨short,fits,_,_,body,q⟩
 
 end Blanc.Lift.FlatTransactionGuard
-
-#print axioms Blanc.Lift.FlatTransactionGuard.cert_check
-#print axioms Blanc.Lift.FlatTransactionGuard.lifted
-#print axioms Blanc.Lift.FlatTransactionGuard.preview_entry
-#eval Blanc.Lift.FlatTransactionGuard.selector
-#eval IO.FS.writeBinFile "guard.bin" Blanc.Lift.FlatTransactionGuard.code

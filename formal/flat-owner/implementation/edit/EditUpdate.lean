@@ -1,3 +1,4 @@
+import FlatV.Registration
 import FlatV.EditDigestHead
 import FlatV.EditDigestEncoding
 
@@ -46,15 +47,7 @@ structure HeadAt (m : Mem) (hp digest epoch count : Nat) : Prop where
   epochWord : mword m (hp+32) = Nat.toB256 epoch
   countWord : mword m (hp+64) = Nat.toB256 count
 
-def factHash (role profile : Nat) :=
-  Hk (be 32 0x070115ea28abce3295eac257ee9490281ece0325f7a6a2961bd190a56573763e ++
-    be 32 role ++ be 32 profile)
-
 def contextHash (domain target digest epoch count : Nat) :=
   Hk (be 32 domain ++ be 32 target ++ be 32 digest ++ be 32 epoch ++ be 32 count)
-
-def bindHash (prior contextHashValue authority extra : Nat) :=
-  Hk (be 32 0x202384909ba21247dcd5fdd05e078e71c86b7fc160060c939377e2356dd9ed02 ++
-    be 32 prior ++ be 32 contextHashValue ++ be 32 authority ++ be 32 extra)
 
 end Blanc.Lift.FlatSafeOwner.Edit

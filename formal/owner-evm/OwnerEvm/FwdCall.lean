@@ -4,7 +4,7 @@ import OwnerEvm.Steps
 /-!
 # The owner's STATICCALL, forward
 
-Every call the owner makes has the same shape: `staticcall(gas(), t, ii, is, oi, os)` with both windows inside the
+These lemmas cover `staticcall(gas(), t, ii, is, oi, os)` with both windows inside the
 memory it already has, to an account whose code is not a delegation designator and whose address is not a
 precompile. `rx_staticcall_code` takes such a call forward when the callee's code, run on the message the call
 builds, succeeds with output `out` and uses exactly `V` gas: the run goes on with flag 1, `out` written to the output
