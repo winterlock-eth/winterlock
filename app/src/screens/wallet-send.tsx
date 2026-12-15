@@ -4,6 +4,7 @@ import { type Address, isAddress, zeroAddress } from 'viem'
 import { useWallet } from '../wallet-context'
 import { exactUnits } from '../lib/amounts'
 import type { FlatIntent } from '../lib/flat-intent'
+import { flatNetworkName } from '../lib/flat-networks'
 import {
   type FlatAccount, cancelPendingFlat, connectFlat, flatPayment, readFlat, readPendingFlat, requireNoPayment,
   requireReviewedAccount, resolveFlatPayment, resumeFlatPayment,
@@ -39,7 +40,7 @@ function Terms({ wallet, chain, nonce, value, total, receiver, token }: Pick<Pro
 }) {
   return (
     <>
-      <p>Local Anvil · chain {chain} · Safe nonce {String(nonce)}</p>
+      <p data-testid="send-network">{flatNetworkName(chain)} · Safe nonce {String(nonce)}</p>
       <Addr label="From" value={wallet.safe} full />
       <p data-testid="relayer-cost">Maximum fee {eth(total)}.{!token && ` Total at most ${eth(value + total)}.`}</p>
       {receiver && receiver !== zeroAddress && <Addr label="Fee recipient" value={receiver} full />}
@@ -222,7 +223,7 @@ export function WalletSend(props: Props) {
             Your wallet holds {chosen ? units(chosen.balance, chosen.token) : eth(wallet.balance)}.
           </TransferAmount>
           <TransferRecipient to={to} setTo={setTo} reviewing={act.busy} toAddress={isAddress(to.trim()) ? to.trim() : null} />
-          <p class="t-small">Local Anvil · chain {chain} · Test funds only</p>
+          <p class="t-small">{flatNetworkName(chain)} · Test funds only</p>
           {status}
           <ScreenFoot testid="send-form-foot">
             <button type="submit" class="btn btn--primary" disabled={act.busy} data-testid="review">Review</button>
