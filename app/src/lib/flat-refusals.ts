@@ -2,6 +2,7 @@
 // short, plain sentence, and the relayer's terms for a network (GET /). A refusal is
 // { error, code?, ...extra }; 429 and 503 also carry Retry-After. The relayer's own words, which
 // can be technical, stand only after a refusal without a code, in brackets.
+import { formatEther, formatUnits } from 'viem'
 
 /** A refusal as the relayer answered it. `retryAfter` in seconds, from the Retry-After header. */
 export interface Refusal {
@@ -72,21 +73,23 @@ export function refusalText(r: Refusal, network: string, o: Options = {}): strin
   return `The relayer refused the request${said(r.error ?? String(r.status))}.`
 }
 
+/** A first balance a new Safe's first setup brings: its amount in the token's smallest unit (USDC's
+ * millionths, wei), and how many the relayer gives a UTC day and has left today. */
+export interface Gift {
+  amount: bigint
+  perDay: number
+  leftToday: number
+}
+
 /** A network's terms at the relayer (GET /, testnet mode). */
 export interface RelayerTerms {
   served: boolean
   reason?: string
   /** free setups a day (UTC): absent where the relayer sets up none */
   setups?: { perDay: number; leftToday: number; resetsAt: string }
-  /** the first balance a new Safe's setup brings, in USDC's millionths */
-  grant?: { usdc: bigint; perDay: number; leftToday: number }
-}
-
-/** USDC's millionths in words: 2 USDC, 0.5 USDC. */
-const usdc = (millionths: bigint) => {
-  const whole = millionths / 1_000_000n
-  const part = (millionths % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '')
-  return `${whole}${part ? '.' + part : ''} test USDC`
+  /** what a new Safe's first setup brings: test USDC, and test ETH for its fees (the setup
+   * transaction's value); each absent where the relayer gives none */
+  grant?: { usdc?: Gift; eth?: Gift }
 }
 
 /** What a setup on `network` gets from the relayer today, in short lines. `open` is false where a
@@ -97,6 +100,22 @@ export function termsText(t: RelayerTerms, network: string, o: Options = {}): { 
   const { perDay, leftToday } = t.setups
   if (leftToday <= 0) return { open: false, lines: [refusalText({ status: 429, code: 'setup_daily_cap', extra: { resetsAt: t.setups.resetsAt } }, network, o)] }
   const lines = [`Setup is free: ${leftToday} of ${perDay} left today on ${network}.`]
-  if (t.grant && t.grant.usdc > 0n && t.grant.leftToday > 0) lines.push(`A new wallet gets ${usdc(t.grant.usdc)} with its setup (${t.grant.leftToday} left today).`)
+  const { eth, usdc } = t.grant ?? {}
+  const offered = [
+    ...eth && eth.amount > 0n ? [{ ...eth, name: 'ETH', what: `${formatEther(eth.amount)} test ETH for fees` }] : [],
+    ...usdc && usdc.amount > 0n ? [{ ...usdc, name: 'USDC', what: `${formatUnits(usdc.amount, 6)} test USDC` }] : [],
+  ]
+  const given = offered.filter(g => g.leftToday > 0)
+  const out = offered.filter(g => g.leftToday <= 0)
+  if (given.length) {
+    const left = (g: Gift) => ` (${g.leftToday} left today)`
+    lines.push(given.every(g => g.leftToday === given[0].leftToday)
+      ? `A new wallet comes with ${given.map(g => g.what).join(' and ')}${left(given[0])}.`
+      : `A new wallet comes with ${given.map(g => g.what + left(g)).join(' and ')}.`)
+  }
+  if (out.length) {
+    const none = `No test ${out.map(g => g.name).join(' or ')} is left for new wallets today`
+    lines.push(out.some(g => g.name === 'ETH') ? `${none}: the wallet needs ETH for its fees.` : `${none}.`)
+  }
   return { open: true, lines }
 }

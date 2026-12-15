@@ -1,11 +1,13 @@
 // The flat wallet on a test network, end to end without a public network (#273): a loopback Anvil
 // with Base Sepolia's chain id and its pinned code at the real addresses (flat-testnet-local.mjs),
 // a relayer checkout's testnet mode on it (RELAYER_DIR, flat-testnet-relayer.mjs) with one free
-// setup a day, and the packaged side panel of a development build with VITE_FLAT_NETWORKS=testnets.
+// setup a day and Base Sepolia's first ETH, and the packaged side panel of a development build with
+// VITE_FLAT_NETWORKS=testnets.
 //
-//   1. a new wallet chooses Base Sepolia (preselected), sees the relayer's terms and is set up
-//      through the relayer; its address, funded before it exists, shows Base Sepolia on Receive;
-//   2. a payment through the relayer, its fee in ETH;
+//   1. a new wallet chooses Base Sepolia (preselected), sees the relayer's terms, among them the
+//      first ETH, and is set up through the relayer: the Safe, empty before, holds exactly the
+//      granted wei after the setup transaction; its address shows Base Sepolia on Receive;
+//   2. a payment through the relayer, its fee in ETH paid from that first ETH alone;
 //   3. a second browser profile finds the day's setups used up: the relayer's 429 shows as one
 //      plain sentence, and holding again sends nothing and signs nothing until its Retry-After.
 //
@@ -30,6 +32,12 @@ const RELAYER_DIR = process.env.RELAYER_DIR
 assert.ok(RELAYER_DIR, 'Set RELAYER_DIR to a relayer checkout with testnet mode.')
 const PASSWORD = 'disposable local test'
 const CHAIN = 84532
+/** The relayer's first ETH, given with one setup a day. Anvil's gas price (its tip alone is 1 gwei)
+ * is far above Base Sepolia's, so Base Sepolia's 0.0025 ETH would barely cover one payment's fee
+ * here (0.0023 ETH on 2026-12-15): 0.01 ETH covers about four, as the default does there. */
+const FIRST_ETH = parseEther('0.01')
+/** The payment: what the first ETH covers besides the relayer's fee. */
+const PAYMENT = parseEther('0.0001')
 const verbose = process.env.FLAT_TESTNETS_VERBOSE === '1'
 const READS = new Set(['eth_chainId', 'eth_getCode', 'eth_call', 'eth_blockNumber', 'eth_getBalance', 'eth_getStorageAt',
   'eth_gasPrice', 'eth_getBlockByNumber', 'eth_getBlockByHash', 'eth_getTransactionByHash', 'eth_getTransactionReceipt',
@@ -81,15 +89,18 @@ async function freePort() {
 }
 
 /** The relayer checkout's testnet mode on the local copy, until its first line says it listens. */
-async function startRelayer(rpc, keys) {
+async function startRelayer(rpc, keys, standIns) {
   const port = await freePort()
   const env = {
     ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('RELAYER_') && !k.startsWith('VITE_'))),
     RELAYER_DIR, RELAYER_MODE: 'testnet', RELAYER_ENV_FILE: join(dir, 'no-env-file'), RELAYER_HOST: '127.0.0.1',
     RELAYER_PORT: String(port), RELAYER_DB: join(dir, 'relayer', 'relayer.sqlite'),
     [`RELAYER_RPC_${CHAIN}`]: rpc, RELAYER_SENDER_KEY: keys.sender, RELAYER_SETUP_KEY: keys.setup, RELAYER_FEE_ACCOUNT: keys.fee,
-    // one free setup a day, so that a second wallet meets the cap; the copy has no test USDC
+    // one free setup a day, so that a second wallet meets the cap; the copy has no test USDC, and
+    // the first ETH comes from the setup account's ETH
     [`RELAYER_SETUPS_PER_DAY_${CHAIN}`]: '1', [`RELAYER_FIRST_BALANCES_PER_DAY_${CHAIN}`]: '0',
+    [`RELAYER_FIRST_ETH_WEI_${CHAIN}`]: String(FIRST_ETH), [`RELAYER_FIRST_ETH_PER_DAY_${CHAIN}`]: '1',
+    ...standIns,
   }
   const child = spawn(process.execPath, ['scripts/flat-testnet-relayer.mjs'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
   const lines = []
@@ -126,7 +137,7 @@ try {
   const senderAccount = privateKeyToAccount(keys.sender).address
   for (const address of [setupAccount, senderAccount])
     await client.request({ method: 'anvil_setBalance', params: [address, toHex(parseEther('100'))] })
-  relayer = await startRelayer(chain.url, keys)
+  relayer = await startRelayer(chain.url, keys, chain.relayerEnv)
 
   // The panel's endpoints: chain reads only, and the relayer with each POST and answer recorded.
   rpcProxy = await proxy(chain.url, (req, body) => {
@@ -161,6 +172,7 @@ try {
 
   const value = id => panel.eval(el(id) + '.dataset.value')
   const text = id => panel.eval(el(id) + '.textContent')
+  const lines = id => panel.eval(`[...${el(id)}.querySelectorAll('p')].map(p => p.textContent)`)
   const set = (id, input) => panel.eval(`${el(id)}.value = ${JSON.stringify(input)}\n${el(id)}.dispatchEvent(new Event('input', { bubbles: true }))`)
   const hold = async id => {
     await panel.until(`${el(id)} && !${el(id)}.disabled`, id)
@@ -204,17 +216,18 @@ try {
 
   // 1. Setup through the relayer on Base Sepolia, with its terms shown first.
   await start('first')
-  assert.equal(await text('setup-terms'), 'Setup is free: 1 of 1 left today on Base Sepolia.')
+  const terms = ['Setup is free: 1 of 1 left today on Base Sepolia.', 'A new wallet comes with 0.01 test ETH for fees (1 left today).']
+  assert.deepEqual(await lines('setup-terms'), terms)
   await panel.click('network-continue')
   await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
   assert.equal(await text('setup-network'), 'Base Sepolia · Test funds only')
   await panel.until(`${el('setup-terms')}?.dataset.state === 'open'`, 'terms on the review')
+  assert.deepEqual(await lines('setup-terms'), terms)
   const safe = getAddress(await value('wallet-safe'))
   const owner = getAddress(await value('wallet-owner'))
   assert.equal(await client.getCode({ address: safe }), undefined)
-  // The address takes funds before the Safe exists: 1 ETH from a local account.
-  const funding = await client.sendTransaction({ chain: null, account: chain.account, to: safe, value: parseEther('1') })
-  assert.equal((await client.waitForTransactionReceipt({ hash: funding })).status, 'success')
+  // Nothing funds the Safe but the relayer's first ETH.
+  assert.equal(await client.getBalance({ address: safe }), 0n)
   await hold('wallet-confirm')
   await panel.until(el('safe') + ' !== null', 'wallet home', 90_000)
   const [setup] = sent('/flat/setup')
@@ -225,7 +238,14 @@ try {
   const setupTx = await client.getTransaction({ hash: setup.json.txHash })
   assert.equal(getAddress(setupTx.from), setupAccount)
   assert.deepEqual(await client.readContract({ address: safe, abi: parseAbi(['function getOwners() view returns (address[])']), functionName: 'getOwners' }), [owner])
-  assert.equal(await value('balance-figure'), String(parseEther('1')))
+  // The first ETH is the setup transaction's value, which MultiSendCallOnly forwards to the Safe:
+  // the Safe holds exactly that after the setup's block and nothing before it.
+  assert.equal(setupTx.value, FIRST_ETH)
+  assert.equal(await client.getBalance({ address: safe, blockNumber: setupTx.blockNumber - 1n }), 0n)
+  assert.equal(await client.getBalance({ address: safe, blockNumber: setupTx.blockNumber }), FIRST_ETH)
+  assert.equal(await value('balance-figure'), String(FIRST_ETH))
+  const given = (await (await fetch(relayer.url + '/')).json()).chains.find(c => c.chainId === CHAIN).grant
+  assert.deepEqual(given, { eth: { wei: String(FIRST_ETH), perDay: 1, leftToday: 0 } })
   assert.ok((await panel.eval('document.body.innerText')).includes('Base Sepolia · Test funds only'))
   await panel.click('go-receive')
   await panel.until(el('receive-address') + ' !== null', 'receive')
@@ -235,14 +255,15 @@ try {
   await panel.until(el('safe') + ' !== null', 'home again')
   console.log('Setup through the relayer on a local copy of Base Sepolia passed.')
 
-  // 2. A payment through the relayer, its fee in ETH.
+  // 2. A payment through the relayer, its fee in ETH paid from the first ETH alone.
   const to = '0x2222222222222222222222222222222222222222'
   const balance = address => client.getBalance({ address, blockTag: 'latest' })
   const before = { to: await balance(to), fee: await balance(keys.fee), safe: await balance(safe) }
+  assert.equal(before.safe, FIRST_ETH)
   await panel.click('new-transfer')
   await panel.until(el('amount-input') + ' !== null', 'transfer form')
   await set('to-input', to)
-  await set('amount-input', '0.1')
+  await set('amount-input', '0.0001')
   await panel.click('review')
   await panel.until(el('hold-send') + ' !== null', 'payment review', 90_000)
   assert.equal(await text('send-network'), 'Base Sepolia · Safe nonce 0')
@@ -269,13 +290,15 @@ try {
   assert.equal(event.args.txHash, sent('/transactions')[0].json.id)
   const fee = event.args.payment
   assert.ok(fee > 0n && fee <= BigInt(quote.total))
-  assert.equal(await balance(to), before.to + parseEther('0.1'))
+  assert.equal(await balance(to), before.to + PAYMENT)
   assert.equal(await balance(keys.fee), before.fee + fee)
-  assert.equal(await balance(safe), before.safe - parseEther('0.1') - fee)
+  // the fee came out of the first ETH: what is left of it is the Safe's whole balance
+  assert.equal(await balance(safe), FIRST_ETH - PAYMENT - fee)
+  console.log(`The fee, ${fee} wei, came out of the ${FIRST_ETH} wei of first ETH.`)
   assert.equal(sent('/transactions').length, 1)
   assert.equal(sent('/flat/setup').length, 1)
   await close()
-  console.log('A payment through the relayer on a local copy of Base Sepolia passed.')
+  console.log('A payment through the relayer on a local copy of Base Sepolia, paid from the first ETH, passed.')
 
   // 3. The day's one free setup is used: a second wallet's setup is refused in plain words.
   await start('second')
@@ -306,7 +329,7 @@ try {
 
   assert.deepEqual(failures, [])
   assert.ok(reads > 0)
-  console.log('Flat wallet on a local copy of Base Sepolia passed: setup and payment through the relayer in testnet mode, and its daily cap.')
+  console.log('Flat wallet on a local copy of Base Sepolia passed: setup with first ETH and payment through the relayer in testnet mode, and its daily cap.')
 } catch (e) {
   if (panel) console.error(panel.problems, failures, await panel.eval('document.body.innerText.slice(0, 1500)').catch(() => 'closed'))
   else if (failures.length) console.error(failures)
