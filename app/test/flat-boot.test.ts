@@ -8,7 +8,7 @@ const rpc = 'http://127.0.0.1:8545'
 const local = { DEV: true, VITE_FLAT_RPC: rpc }
 
 it('keeps production, missing endpoints and retired setup links closed', () => {
-  for (const path of ['/', '/settings', '/setup/start/create', '/flat', '/flat/chains', '/flat/guardian']) {
+  for (const path of ['/', '/settings', '/setup/start/create', '/setup/start/phone', '/flat', '/flat/chains', '/flat/guardian']) {
     for (const ordinary of [true, false]) {
       expect(walletRoute(path, { ...local, DEV: false }, ordinary)).toBeNull()
       expect(walletRoute(path, { DEV: true }, ordinary)).toBeNull()
@@ -24,6 +24,9 @@ it('keeps production, missing endpoints and retired setup links closed', () => {
 
 it('requires explicit, separate entry points for the wallet and guardian', () => {
   expect(walletRoute('/setup/start/create', local, true)).toBe('ordinary')
+  expect(walletRoute('/setup/start/phone', local, true)).toBe('ordinary')
+  expect(walletRoute('/setup/start/phone', local, false)).toBeNull()
+  expect(walletRoute('/setup/start/phone', { ...local, VITE_FLAT_RELAYER: rpc }, true)).toBeNull()
   expect(walletRoute('/flat', local, true)).toBeNull()
   expect(walletRoute('/flat', local, false)).toBe('fixture')
   expect(walletRoute('/flat/chains', local, false)).toBeNull()

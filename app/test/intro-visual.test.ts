@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { passwordFirst } from '../src/screens/intro'
 
 it('asks for a password only on supported development setup routes', () => {
-  for (const path of ['/setup/start/create', '/flat', '/flat/chains', '/flat/guardian']) expect(passwordFirst(path)).toBe(true)
+  for (const path of ['/setup/start/create', '/setup/start/phone', '/flat', '/flat/chains', '/flat/guardian']) expect(passwordFirst(path)).toBe(true)
   for (const path of ['/', '/settings', '/install', '/setup', '/setup/key', '/setup/start/safe', '/setup/start/wallet'])
     expect(passwordFirst(path)).toBe(false)
 })

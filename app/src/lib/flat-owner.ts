@@ -177,7 +177,7 @@ export function context(chain: number, owner: Address, plan: Hex, row: bigint, s
   return hexToBytes(encodeAbiParameters(parseAbiParameters('uint64,address,bytes32,uint128,bytes32'), [BigInt(chain), owner, plan, row, stamp]))
 }
 
-async function readMember(local: Local, owner: Address, manager: Hex, blockNumber: bigint) {
+export async function readMember(local: Local, owner: Address, manager: Hex, blockNumber: bigint) {
   const { client, chain } = local
   await checkedCode(local, owner, manifest.member.runtimeKeccak256)
   const member = { address: owner, abi: OWNER_ABI, blockNumber }
@@ -352,6 +352,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   const { client, chain, send } = local
   assertUnlocked(db)
   if (!keyOf(db)) throw new Error('Unlock the wallet first.')
+  if (await get(db, 'settings', 'flat-phone.v1')) throw new Error('Use a separate Android Signer profile.')
   if (await get(db, 'settings', 'flat-guardian.v1')) throw new Error('Keep the guardian in a separate vault.')
   let keys = await savedKeys(db)
   if (enrollment) {
@@ -828,7 +829,7 @@ async function sendApproval(env: Env, local: Local, state: FlatAccount, approval
   return finishPayment(env, local, step, false)
 }
 
-async function simulatePayment(local: Local, safe: Address, data: Hex) {
+export async function simulatePayment(local: Local, safe: Address, data: Hex) {
   const { client, account, relayer } = local
   const result = await client.call({ to: safe, data, account, gasPrice: relayer ? await client.getGasPrice() : undefined })
   if (result.data !== toHex(1, { size: 32 })) throw new Error('Safe simulation failed.')

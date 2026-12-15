@@ -3,7 +3,7 @@
 This is the Signer’s two-profile setup adapted to FlatSafeOwner on a disposable
 Anvil chain (31337). It reuses the 12-word setup and paper check, word pad,
 encrypted companion store, camera and audio transport. The local browser page
-uses the wallet’s D6 tree and signature history code. No extension is needed.
+uses the wallet’s D6 tree and signature history code. This page runs on its own. For the [local wallet extension](../../docs/companion.md#pair-the-local-extension), use a separate fresh setup. The extension keeps its browser payment key across restarts.
 
 | Choose on the phone | Manager | Payment and cancellation |
 | --- | --- | --- |

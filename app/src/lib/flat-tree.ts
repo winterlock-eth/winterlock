@@ -7,9 +7,9 @@ import { type UseRecord, get, reserveFlatUse, setting, usesOf, writeStrict } fro
 import { type Derivation, derivation, treeDerivation } from './derivation'
 import { type Core, type Signed, Refused, encodeUses } from './keylog'
 import { type SafeTx, encodeForCore } from './safe'
-import { FLAT_TREE_PREFIX, type Sealed, keyOf, openRecord } from './sealed'
+import { FLAT_TREE_PREFIX, PHONE_PROFILE, type Sealed, keyOf, openRecord } from './sealed'
 
-type Env = { db: IDBDatabase; core: Core }
+type Env = { db: IDBDatabase; core: Core; phoneTree?: true }
 type Placement = { safe: Address; start: number; height: number }
 type Tree = Placement & { material: Hex }
 type Device = { deviceDerivation?: Derivation; seed: Hex; publicKey: Hex; chain: number; pending?: unknown }
@@ -29,9 +29,11 @@ type Descriptor = Placement & {
 
 const cacheKey = (material: Hex) => 'flat-cache.v1:' + material
 
-async function localDevice(db: IDBDatabase) {
+async function localDevice(db: IDBDatabase, phoneTree?: true) {
   if (!keyOf(db)) throw new Refused('Unlock this wallet first.')
-  const device = await setting<Device>(db, 'flat-owner.v1')
+  const device = phoneTree
+    ? (await setting<{ device?: Device }>(db, PHONE_PROFILE))?.device
+    : await setting<Device>(db, 'flat-owner.v1')
   if (!device?.seed || !device.publicKey || device.pending) throw new Refused('No active local device.')
   return device
 }
@@ -40,11 +42,21 @@ async function localDevice(db: IDBDatabase) {
  * issuerCtx is the five-word ABI context of the issuing device, row the target. */
 export async function createFlatTree(
   { db, core }: Env,
+  placement: Placement & { issuerCtx: Uint8Array; row: bigint },
+  progress?: (done: number, total: number) => void,
+) {
+  const built = await buildFlatTree(core, await localDevice(db), placement, progress)
+  await writeStrict(db, 'settings', built.records, 'add')
+  return built.tree
+}
+
+/** The companion commits the tree, cache and encrypted browser seed together. */
+export async function buildFlatTree(
+  core: Core, device: Device,
   { issuerCtx, row, safe, start, height }: Placement & { issuerCtx: Uint8Array; row: bigint },
   progress?: (done: number, total: number) => void,
 ) {
   issuerCtx = new Uint8Array(issuerCtx)
-  const device = await localDevice(db)
   if (bytesToNumber(issuerCtx.slice(0, 32)) !== device.chain) throw new Refused('Different device chain.')
   if (!Number.isSafeInteger(start) || start < 0 || start >= 2 ** 32 || !Number.isInteger(height) || height < 1 || height > 20)
     throw new Refused('Invalid tree start or height.')
@@ -60,11 +72,11 @@ export async function createFlatTree(
     safe, start, height, salt: bytesToHex(salt), root, cacheHash: keccak256(built.cache), logHash: keccak256('0x'),
   }
   // Keep the large public cache separate so each reservation rewrites only the small sealed descriptor.
-  await writeStrict(db, 'settings', [
+  const records = [
     { key: FLAT_TREE_PREFIX + material, value },
     { key: cacheKey(material), value: built.cache },
-  ], 'add')
-  return { material, root, safe, start, height }
+  ]
+  return { records, tree: { material, root, safe, start, height } }
 }
 
 function logHash(records: UseRecord[]) {
@@ -81,7 +93,7 @@ function logHash(records: UseRecord[]) {
  * Recheck the live issuer and slot policy under the lock before reserving.
  * Never accept a digest or a log from the caller. */
 export async function signFlatTree(
-  { db, core }: Env,
+  { db, core, phoneTree }: Env,
   { material, safe, start, height, ctx }: Tree & { ctx: Uint8Array },
   payment: SafeTx,
   validate: (issuer: Hex, slot: number) => Promise<void>,
@@ -93,7 +105,7 @@ export async function signFlatTree(
   const key = FLAT_TREE_PREFIX + material
   if (!navigator.locks) throw new Refused('Web Locks are required for one-time keys.')
   return navigator.locks.request('winterlock-' + key, { mode: 'exclusive' }, async () => {
-    const device = await localDevice(db)
+    const device = await localDevice(db, phoneTree)
     const raw = await get<{ key: string; sealed: Sealed; value?: Descriptor }>(db, 'settings', key)
     if (!raw?.sealed || raw.value !== undefined) throw new Refused('Missing sealed local tree.')
     const { value: tree } = await openRecord(db, 'settings', raw)

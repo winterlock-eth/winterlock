@@ -8,6 +8,10 @@ After the [local app and contract builds](../README.md#flat-owner-on-local-anvil
 
 The check resumes a review before deployment, verifies the single-owner Safe, locks and unlocks through Settings, and asks for two site messages. It checks ERC-1271 acceptance, loss of access on navigation and refusal to display a receive address after the Safe code changes. It also changes recipient code after review, drops an ETH payment before delivery and checks that reopening sends identical signed bytes exactly once. Sending through a site, importing an account, recovery and public networks are unavailable. The local package uses a separate identity so it cannot open an installed wallet’s storage.
 
+## Android companion
+
+Follow the [local pairing instructions](../../docs/companion.md#pair-the-local-extension) for an unpacked Chromium build with Android Signer. Run `android/lab/run.sh --test-extension` from the repository root with the [Android lab dependencies](../../android/lab/README.md) to check both profiles.
+
 ## Build and load
 
 ```sh

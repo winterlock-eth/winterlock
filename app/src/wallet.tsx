@@ -4,7 +4,8 @@ import { closeCore, core } from './core/client'
 import { assertWalletProfile } from './lib/browser-profile'
 import { short } from './lib/chain'
 import { watchPointerDowns } from './lib/click-guard'
-import { openDb } from './lib/db'
+import { PHONE_PROFILE } from './lib/sealed'
+import { get, openDb } from './lib/db'
 import type { Env } from './lib/flat-owner'
 import { activeProfile } from './lib/profiles'
 import { resumeVault } from './lib/vault'
@@ -40,7 +41,8 @@ export default function Wallet({ mode, path }: { mode: WalletRoute; path: string
       const profile = await activeProfile(indexedDB)
       db = await openDb(indexedDB, profile.db, () => setFatal('Another version opened this profile. Reload to continue.'))
       if (closed) return db.close()
-      await assertWalletProfile(db, mode)
+      const phone = mode === 'ordinary' && !import.meta.env.VITE_FLAT_RELAYER && await get(db, 'settings', PHONE_PROFILE)
+      await assertWalletProfile(db, phone ? 'phone' : mode)
       if (closed) return
       await resumeVault(db)
       if (!closed) setEnv({ db, core: core() })

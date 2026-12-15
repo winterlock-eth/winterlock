@@ -81,13 +81,14 @@ export async function open<T>(key: CryptoKey, place: string, s: Sealed): Promise
   }
 }
 
+export const PHONE_PROFILE = 'flat-phone.v1'
 export const FLAT_TREE_PREFIX = 'flat-tree.v1:'
 
 /** The fields of a record in `store` that are secret. */
 export function secretFields(store: string, rec: any): string[] {
   if (!rec || typeof rec !== 'object') return []
   if (store === 'settings') {
-    const local = rec.key === 'flat-chains.v1' || rec.key === 'flat-guardian.v1' || rec.key === 'flat-payment.v1' ||
+    const local = rec.key === PHONE_PROFILE || rec.key === 'flat-chains.v1' || rec.key === 'flat-guardian.v1' || rec.key === 'flat-payment.v1' ||
       (typeof rec.key === 'string' && rec.key.startsWith('flat-outcome.v1:')) ||
       (typeof rec.key === 'string' && rec.key.startsWith(FLAT_TREE_PREFIX))
     return local || rec.key === 'flat-owner.v1' ? ['value'] : []

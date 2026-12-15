@@ -2,7 +2,7 @@
 
 **Research prototype for disposable test funds only.** A configured development build can create and use a local Winterlock Safe. Release builds and unconfigured development builds display an unavailable message. They open no wallet storage and ship no signing workers or site provider. Public networks are disabled.
 
-Use a separate, fresh browser profile for each exercise. Wallet startup rejects a profile containing keys from a different setup before it opens the vault. There is no import, migration, phone or hardware signing path. The signing workers accept only the device and manager operations covered by [the boot tests](test/flat-boot.test.ts).
+Use a separate, fresh browser profile for each exercise. Wallet startup rejects a profile containing keys from a different setup before it opens the vault. The [Android companion](../docs/companion.md#pair-the-local-extension) requires the Flat Lab debug APK and a direct local development wallet. There is no import, migration or hardware signing path. The signing workers accept only the device and manager operations covered by [the boot tests](test/flat-boot.test.ts).
 
 The separate design catalog (`npm run play`) uses synthetic Safe accounts and a local RPC fixture. Safe checks, queue details, owner lists and call previews there are read-only. The ordinary local wallet below exercises the actual signing workers.
 
@@ -39,6 +39,10 @@ This mode requires chain 31337 and Safe 1.4.1 artifacts from the build above. Th
 Choose **Send** for an ETH payment to an address without code. Review the exact amount, recipient, local chain, Safe nonce, signing key and maximum fee. The wallet checks the local address book, earlier recipients and warning lists. An active D6 key must be used at its assigned nonces. Holding to sign seals the transaction before simulation. A failed delivery blocks new transfers and opens the pending transaction instead. **Check receipt** reads the chain. Resending uses the same signed bytes. Use the additional development controls below for held payments, cancellations or cosigned transactions. Release builds reject this flag.
 
 Run `npm run flat:wallet` with Node 24 and Playwright Chromium for the [side panel exercise](extension/README.md#local-wallet-exercise), including message approval. It starts another disposable chain and removes its temporary extension and profile when done.
+
+### Android companion on local Anvil
+
+With a fresh profile and no relayer, **Pair Android Signer** opens the [QR and audio flow](../docs/companion.md#pair-the-local-extension). The phone holds the manager key. Choose on the phone whether it or the browser signs payments. Both choices limit payments to two Safe nonces. The browser has no reusable fallback for this profile.
 
 ### Additional development controls
 

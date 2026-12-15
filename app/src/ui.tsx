@@ -656,9 +656,9 @@ export function Switch(props: { checked: boolean; onChange: (on: boolean) => voi
 
 /** A QR code on the QR frame's white stage, in the frame's ink. `small`: the small stage, where the
  * code shares a step's screen with its words and button (design/components.css, "QR frame"). */
-export function Qr(props: { text: string; label?: string; children?: ComponentChildren; small?: boolean }) {
+export function Qr(props: { text: string; alphanumeric?: boolean; label?: string; children?: ComponentChildren; small?: boolean }) {
   const q = qrcode(0, 'M')
-  q.addData(props.text)
+  q.addData(props.text, props.alphanumeric ? 'Alphanumeric' : 'Byte')
   q.make()
   const n = q.getModuleCount()
   const cells: string[] = []

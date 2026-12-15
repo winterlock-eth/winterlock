@@ -36,7 +36,7 @@ function word(value: unknown): Hex {
 async function load(db: IDBDatabase) {
   assertUnlocked(db)
   if (!keyOf(db)) throw new Error('Unlock the guardian first.')
-  for (const key of ['flat-chains.v1', 'flat-owner.v1']) {
+  for (const key of ['flat-chains.v1', 'flat-owner.v1', 'flat-phone.v1']) {
     if (await get(db, 'settings', key)) throw new Error('Use a separate browser profile for the guardian.')
   }
   const raw = await get<{ key: string; sealed?: Sealed; value?: Guardian }>(db, 'settings', SETTING)

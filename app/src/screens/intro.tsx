@@ -28,4 +28,4 @@ export function useLocalWallet(db: IDBDatabase) {
 }
 
 export const passwordFirst = (path: string) => import.meta.env.DEV &&
-  ['/setup/start/create', '/flat', '/flat/chains', '/flat/guardian'].includes(path)
+  ['/setup/start/create', '/setup/start/phone', '/flat', '/flat/chains', '/flat/guardian'].includes(path)

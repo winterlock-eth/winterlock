@@ -17,6 +17,7 @@ export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary:
   if (env.VITE_FLAT_GUARDIAN_MODE === '1') return !ordinary && path === '/flat/guardian' ? 'guardian' : null
   if (!loopback(env.VITE_FLAT_RPC) || (env.VITE_FLAT_RELAYER && !loopback(env.VITE_FLAT_RELAYER))) return null
   if (ordinary) {
+    if (path === '/setup/start/phone' && !env.VITE_FLAT_RELAYER) return 'ordinary'
     return ['/', '/settings', '/install', '/setup/start/create'].includes(path) ||
       /^\/safe\/31337\/0x[\da-fA-F]{40}\/(send|receive)$/.test(path) ? 'ordinary' : null
   }
