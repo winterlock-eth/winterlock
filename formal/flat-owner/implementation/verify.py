@@ -364,6 +364,16 @@ GUARD_RESULTS = [
 ]
 
 
+BUNDLE = (
+    "BundleRead", "BundleEnvelope", "BundleFacts", "BundleOwner", "BundleVotes",
+    "BundlePolicy", "BundleReport",
+)
+BUNDLE_RESULTS = [
+    "same_parts", "wrong_offset", "unsupported", "noncanonical", "trailing", "split_agrees",
+    "dispatch", "counted", "votes", "Counted.reference", "all_reference",
+]
+
+
 D6_SHA256 = "25e72eba69ce4215e9fd37779a6bb7626ab29d2ee2df7452ec86fbe3c61303a2"
 D6 = (
     "D6Lift", "D6Input", "D6Verifier", "D6Decode", "D6Call", "D6Commit", "D6Encode",
@@ -425,7 +435,7 @@ def generate(runtime, adapter, work, d6):
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
     for folder, modules in (("operations", OPERATIONS), ("edit", EDIT),
                             ("signature", SIGNATURE), ("configure", CONFIGURE),
-                            ("reset", RESET), ("refinement", REFINEMENT), ("guard", GUARD),
+                            ("reset", RESET), ("refinement", REFINEMENT), ("guard", (*GUARD, *BUNDLE)),
                             ("creation", CREATION), ("d6", D6), ("history", TRACE),
                             ("liveness", LIVE), ("construction", BUILD),
                             ("views", VIEWS), ("progress", PROGRESS), ("votes", VOTES),
@@ -480,6 +490,11 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
         raise SystemExit(f"Unexpected guard evidence output: {extra[:3]}")
     print(f"Checked {len(GUARD_RESULTS)} guard evidence and policy results.")
     verify_signature("".join(compile_module(name) for name in SIGNATURE), methods, check_axioms)
+    bundle_results = "".join(compile_module(name) for name in BUNDLE)
+    extra = check_axioms(bundle_results, NAMESPACE + ".Bundle", BUNDLE_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected counted vote output: {extra[:3]}")
+    print(f"Checked {len(BUNDLE_RESULTS)} threshold bundle and policy results.")
     verify_configure("".join(compile_module(name) for name in CONFIGURE), methods, check_axioms)
     verify_reset("".join(compile_module(name) for name in RESET), methods, check_axioms)
     verify_refinement("".join(compile_module(name) for name in REFINEMENT), check_axioms)
@@ -678,7 +693,8 @@ def verify_dispatch(output, selectors, check_axioms):
 
 def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material, d6):
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
-    subprocess.run([lake, "build", "Flat.External.Update", "Flat.Agile.Lifetime"], cwd=FLAT, check=True)
+    subprocess.run([lake, "build", "Flat.External.Update", "Flat.Agile.Lifetime", "Flat.Safe.Model"],
+                   cwd=FLAT, check=True)
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"], cwd=OWNER, text=True).strip()
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)

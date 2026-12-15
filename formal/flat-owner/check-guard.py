@@ -16,6 +16,11 @@ from implementation import verify
 
 HERE = Path(__file__).resolve().parent
 SAFE = Path("lib/safe-smart-account-v1.5.0")
+# The Safe execution assumptions in implementation/guard/BUNDLE.md refer to exactly these sources.
+SAFE_RELEASES = {
+    Path("lib/safe-smart-account-v1.4.1"): "bf943f80fec5ac647159d26161446ac5d716a294",
+    SAFE: "dc437e8fba8b4805d76bcbd1c668c9fd3d1e83be",
+}
 SAFE_INPUTS = ("base/GuardManager.sol", "common/SelfAuthorized.sol", "interfaces/IERC165.sol",
                "interfaces/IGuardManager.sol", "libraries/Enum.sol", "libraries/ErrorMessage.sol")
 NAMESPACE = "Blanc.Lift.FlatTransactionGuard"
@@ -42,8 +47,11 @@ def stage(work, safe):
     guard = Path("src/flat/FlatTransactionGuard.sol")
     shutil.copyfile(CONTRACTS / guard, work / guard)
     # Use the superproject's gitlink even when the working tree is dirty.
-    revision = subprocess.check_output(
-        ["git", "rev-parse", f"HEAD:contracts/{SAFE}"], cwd=CONTRACTS, text=True).strip()
+    for path, expected in SAFE_RELEASES.items():
+        revision = subprocess.check_output(
+            ["git", "rev-parse", f"HEAD:contracts/{path}"], cwd=CONTRACTS, text=True).strip()
+        require(revision == expected, f"Review Safe signature and hook semantics for changed {path}")
+    revision = SAFE_RELEASES[SAFE]
     require(safe.is_dir(), f"Run git submodule update --init contracts/{SAFE}")
     for name in SAFE_INPUTS:
         target = work / SAFE / "contracts" / name
