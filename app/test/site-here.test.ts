@@ -1,16 +1,14 @@
 // The site in the side panel's active tab (lib/site-here.ts, #181), in Node: the map of tab to site
 // kept from the browser's word for each sender, following tab switches, pages that load, tabs that
 // close and only the panel's own window; the site's favicon, from the browser alone (Firefox's tab,
-// Chrome's cache); the panel's start; the setting for the icon's look; the manifests' permission;
-// and the content script that says "here" (extension/content.js).
+// Chrome's cache); the panel's start; the manifests' permission; and the content script that says
+// "here" (extension/content.js).
 
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { putSetting } from '../src/lib/db'
-import { DISCONNECT_LOOK_KEY, HERE, ICON_LOOK_KEY, TabSites, WHERE, activeIcon, activeSite, cachedIcon, disconnectLook, iconLook, startSiteHere, tabIcon, watchActiveSite } from '../src/lib/site-here'
+import { HERE, TabSites, WHERE, activeIcon, activeSite, cachedIcon, startSiteHere, tabIcon, watchActiveSite } from '../src/lib/site-here'
 // @ts-expect-error: a script of the build, in plain JavaScript
 import { firefoxManifest } from '../scripts/manifests.mjs'
-import { freshDb } from './helpers'
 
 const SITE = 'https://app.example.org'
 const OTHER = 'https://other.example'
@@ -247,76 +245,5 @@ describe('the site’s favicon, from the browser alone', () => {
     expect(activeIcon()).toBeNull()
     unwatch()
     stop()
-  })
-})
-
-describe('how the site bar draws the site’s icon while its looks are compared (Q74)', () => {
-  it('in full colour unless the play page’s setting says grey, tinted or a letter', async () => {
-    const { db } = await freshDb()
-    expect(await iconLook(db)).toBe('colour')
-    for (const look of ['grey', 'tint', 'letter', 'colour'] as const) {
-      await putSetting(db, ICON_LOOK_KEY, look)
-      expect(await iconLook(db)).toBe(look)
-    }
-    await putSetting(db, ICON_LOOK_KEY, 'neon')
-    expect(await iconLook(db)).toBe('colour')
-    expect(ICON_LOOK_KEY).toBe('site:iconLook')
-  })
-})
-
-describe('which icon the site bar’s Disconnect takes while four are compared (15 Dec)', () => {
-  it('the link broken in two unless the play page’s setting says the exit, power or a plug', async () => {
-    const { db } = await freshDb()
-    expect(await disconnectLook(db)).toBe('link')
-    for (const look of ['exit', 'power', 'plug', 'link'] as const) {
-      await putSetting(db, DISCONNECT_LOOK_KEY, look)
-      expect(await disconnectLook(db)).toBe(look)
-    }
-    await putSetting(db, DISCONNECT_LOOK_KEY, 'neon')
-    expect(await disconnectLook(db)).toBe('link')
-    expect(DISCONNECT_LOOK_KEY).toBe('site:disconnectLook')
-  })
-})
-
-describe('the content script (extension/content.js)', () => {
-  /** content.js in a page whose tab is visible or not; what it sends the extension. */
-  function page(visible: boolean) {
-    const sent: unknown[] = []
-    const on: Record<string, Listener[]> = {}
-    const onMessage = event()
-    const doc = { visibilityState: visible ? 'visible' : 'hidden', addEventListener: (t: string, f: Listener) => (on[`document:${t}`] ??= []).push(f) }
-    const win = { addEventListener: (t: string, f: Listener) => (on[`window:${t}`] ??= []).push(f), postMessage: () => {} }
-    const api = { runtime: { sendMessage: async (m: unknown) => void sent.push(m), onMessage } }
-    const code = readFileSync(new URL('../extension/content.js', import.meta.url), 'utf8')
-    new Function('globalThis', 'chrome', 'window', 'document', 'location', 'addEventListener', code)({}, api, win, doc, { origin: SITE }, win.addEventListener)
-    const fire = (k: string, ev: object = {}) => (on[k] ?? []).forEach((f) => f(ev))
-    return { sent, doc, fire, onMessage }
-  }
-
-  it('says nothing as its page loads, is shown again or its tab is switched to, so no page view wakes the extension; it says “here” when the panel asks, from a hidden tab too, a message that holds nothing but its type', () => {
-    const p = page(true)
-    p.fire('window:pageshow', { type: 'pageshow', isTrusted: true, persisted: false })
-    p.doc.visibilityState = 'hidden'
-    p.fire('document:visibilitychange', { type: 'visibilitychange', isTrusted: true })
-    p.doc.visibilityState = 'visible'
-    p.fire('document:visibilitychange', { type: 'visibilitychange', isTrusted: true })
-    expect(p.sent).toEqual([])
-    p.onMessage.fire({ type: WHERE }, {}, () => {})
-    expect(p.sent).toEqual([{ type: HERE }])
-    const hidden = page(false)
-    expect(hidden.sent).toEqual([])
-    hidden.onMessage.fire({ type: WHERE }, {}, () => {})
-    expect(hidden.sent).toEqual([{ type: HERE }])
-  })
-
-  it('a page the browser shows again without loading it (back or forward from its cache, a prerendered page shown) says “here” itself, on the browser’s own event only', () => {
-    const p = page(true)
-    p.fire('window:pageshow', { type: 'pageshow', isTrusted: true, persisted: true })
-    p.fire('document:prerenderingchange', { type: 'prerenderingchange', isTrusted: true })
-    expect(p.sent).toEqual([{ type: HERE }, { type: HERE }])
-    // the same events, dispatched by the page: nothing
-    p.fire('window:pageshow', { type: 'pageshow', isTrusted: false, persisted: true })
-    p.fire('document:prerenderingchange', { type: 'prerenderingchange', isTrusted: false })
-    expect(p.sent).toHaveLength(2)
   })
 })

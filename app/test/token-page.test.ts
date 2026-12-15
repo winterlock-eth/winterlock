@@ -315,7 +315,8 @@ describe('a token without a price', () => {
     const tree = view({ token: OTHER, balance: 1500n * 10n ** 18n, label: { symbol: 'FROST', decimals: 18 } })
     expect(tree.props.title).toBe('FROST')
     expect(shown(one(tree, 'token-amount'))).toBe('1,500 FROST')
-    expect(text(one(tree, 'no-price'))).toBe('No price here, so it isn’t in your balance in dollars.')
+    // both facts in a few words (Q116): no price, and so not in the balance in dollars
+    expect(text(one(tree, 'no-price'))).toBe('No price, so not in your dollar balance.')
     for (const id of ['token-usd', 'token-price', 'horizon', 'price-time', 'range-cycle']) expect(find(tree, byTestid(id)), id).toEqual([])
     // its letter disc, the actions, the contract
     expect(text(find(tree, classed('token-row__mark'))[0])).toBe('F')

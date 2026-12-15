@@ -574,7 +574,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex }) {
                   >
                     {/* its picture, with the cue where the address is the member's own signer */}
                     {cf.owner && <AddrPic address={cf.owner} hash={own} />}
-                    <span class="list-row__main">
+                    <span class="list-row__main list-row__main--tight">
                       <ShortAddr value={cf.owner} />
                       {own && <span class="sr-only">, {HASH_WORDS}</span>}
                       <span>

@@ -36,7 +36,7 @@ import { LONG_SITE, MAINNETS, PAY_BOB_AND_CAROL, STATES } from '../src/play/stat
 // the site bar's states (#181): imported apart, to keep the lines above as they were
 import { REAL_ICONS, UNISWAP, activeTabAt } from '../src/play/chrome'
 import { sites } from '../src/lib/dapp-ext'
-import { DISCONNECT_LOOK_KEY, ICON_LOOK_KEY, activeIcon, activeSite, disconnectLook, iconLook, startSiteHere } from '../src/lib/site-here'
+import { activeIcon, activeSite, startSiteHere } from '../src/lib/site-here'
 import { connectNetworks } from '../src/lib/site-chains'
 import { barAccount } from '../src/screens/site-bar'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, DAVE, EXCHANGE, FIRST_ADMIN, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
@@ -396,38 +396,30 @@ describe('play states', () => {
     expect(STATES.find((s) => s.id === 'send-usdt')!.route).toBe(`/safe/${CHAIN}/${WALLET}/send`)
   })
 
-  it('site-bar-*: the week’s wallet on Home and Treasury beside it, Uniswap (or the long host) in the active tab of the stand-in’s window with the favicon it serves, connected to the wallet, to Treasury or not at all, its icon in each look, Disconnect in each icon, a build of mainnets’ networks; the connect steps and Details opened by taps (#181)', async () => {
-    type Want = [string, string | null, string | null, string, string, boolean, number]
+  it('site-bar-*: the week’s wallet on Home and Treasury beside it, Uniswap (or the long host) in the active tab of the stand-in’s window with the favicon it serves, connected to the wallet, to Treasury or not at all, a build of mainnets’ networks; the connect steps and Details opened by taps (#181)', async () => {
+    type Want = [string, string | null, string | null, boolean, number]
     const want: Record<string, Want> = {
-      'site-bar-connected': [UNISWAP, WALLET, 'Winterlock Wallet', 'colour', 'link', false, 0],
-      'site-bar-details': [UNISWAP, WALLET, 'Winterlock Wallet', 'colour', 'link', false, 1],
-      'site-bar-details-choose': [UNISWAP, WALLET, 'Winterlock Wallet', 'colour', 'link', false, 2],
-      'site-bar-other': [UNISWAP, SAFE, 'Safe: Treasury', 'colour', 'link', false, 1],
-      'site-bar-connect': [UNISWAP, null, null, 'colour', 'link', false, 0],
-      'site-bar-connect-wallet': [UNISWAP, null, null, 'colour', 'link', false, 1],
-      'site-bar-connect-network': [UNISWAP, null, null, 'colour', 'link', true, 2],
-      'site-bar-connect-gets': [UNISWAP, null, null, 'colour', 'link', true, 3],
-      'site-bar-connect-safe': [UNISWAP, null, null, 'colour', 'link', false, 3],
-      'site-bar-uniswap-colour': [UNISWAP, WALLET, 'Winterlock Wallet', 'colour', 'link', false, 0],
-      'site-bar-uniswap-grey': [UNISWAP, WALLET, 'Winterlock Wallet', 'grey', 'link', false, 0],
-      'site-bar-uniswap-tint': [UNISWAP, WALLET, 'Winterlock Wallet', 'tint', 'link', false, 0],
-      'site-bar-uniswap-letter': [UNISWAP, WALLET, 'Winterlock Wallet', 'letter', 'link', false, 0],
-      'site-bar-disconnect-exit': [UNISWAP, WALLET, 'Winterlock Wallet', 'colour', 'exit', false, 0],
-      'site-bar-disconnect-power': [UNISWAP, WALLET, 'Winterlock Wallet', 'colour', 'power', false, 0],
-      'site-bar-disconnect-plug': [UNISWAP, WALLET, 'Winterlock Wallet', 'colour', 'plug', false, 0],
-      'site-bar-long': [LONG_SITE, WALLET, 'Winterlock Wallet', 'colour', 'link', false, 0],
-      'site-bar-long-full': [LONG_SITE, WALLET, 'Winterlock Wallet', 'colour', 'link', false, 1],
+      'site-bar-connected': [UNISWAP, WALLET, 'Winterlock Wallet', false, 0],
+      'site-bar-details': [UNISWAP, WALLET, 'Winterlock Wallet', false, 1],
+      'site-bar-details-choose': [UNISWAP, WALLET, 'Winterlock Wallet', false, 2],
+      'site-bar-other': [UNISWAP, SAFE, 'Safe: Treasury', false, 1],
+      'site-bar-connect': [UNISWAP, null, null, false, 0],
+      'site-bar-connect-wallet': [UNISWAP, null, null, false, 1],
+      'site-bar-connect-network': [UNISWAP, null, null, true, 2],
+      'site-bar-connect-gets': [UNISWAP, null, null, true, 3],
+      'site-bar-connect-safe': [UNISWAP, null, null, false, 3],
+      'site-bar-long': [LONG_SITE, WALLET, 'Winterlock Wallet', false, 0],
+      'site-bar-long-full': [LONG_SITE, WALLET, 'Winterlock Wallet', false, 1],
     }
     expect(STATES.filter((s) => s.id.startsWith('site-bar')).map((s) => s.id)).toEqual(Object.keys(want))
-    for (const [id, [origin, safe, name, look, off, mainnets, taps]] of Object.entries(want)) {
+    for (const [id, [origin, safe, name, mainnets, taps]] of Object.entries(want)) {
       // on Home, which many states share, so the play page's list stays on the state (notes.ts, follow)
       const state = STATES.find((s) => s.id === id)!
       expect(state.route, id).toBe('/')
       expect(!!state.then, id).toBe(taps > 0)
       const { db, dev } = await seeded(id)
-      expect([await iconLook(db), await disconnectLook(db)], id).toEqual([look, off])
-      // a build of mainnets' networks in place of Sepolia, Base planned beside them
-      expect(connectNetworks(), id).toEqual(mainnets ? { chains: MAINNETS, planned: [8453] } : { chains: [CHAIN], planned: [] })
+      // a build of mainnets' networks in place of Sepolia, Base not among them (Q112)
+      expect(connectNetworks(), id).toEqual(mainnets ? MAINNETS : [CHAIN])
       // Treasury beside the wallet, so the wallet step has two to choose from
       expect((await joinedSafes(db)).find((s) => s.safe.toLowerCase() === SAFE.toLowerCase())?.name, id).toBe('Treasury')
       const list = await sites(db)
@@ -453,7 +445,6 @@ describe('play states', () => {
       stop()
       vi.unstubAllGlobals()
     }
-    expect([ICON_LOOK_KEY, DISCONNECT_LOOK_KEY]).toEqual(['site:iconLook', 'site:disconnectLook'])
     // Uniswap's favicon is the one its page names, loaded from its CDN at run time: no copy of it in
     // the repository
     expect(REAL_ICONS).toEqual({ [UNISWAP]: 'https://cdn.app.uniswap.org/favicon.png' })

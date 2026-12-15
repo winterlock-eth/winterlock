@@ -8,7 +8,6 @@ import { putSetting } from '../lib/db'
 import { noteAgain } from '../lib/again'
 import { lock } from '../lib/vault'
 import { UNISWAP, activeTabAt, browserAllows, siteAsks } from './chrome'
-import { DISCONNECT_LOOK_KEY, type DisconnectLook, ICON_LOOK_KEY, type IconLook } from '../lib/site-here'
 import { STAND_IN_NETWORKS } from '../lib/site-chains'
 import { addSafe, updateSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
@@ -347,11 +346,10 @@ export const MAINNETS = [1, 10, 42161]
  * "Treasury" beside it, and `origin` open in this window's active tab (chrome.ts, activeTabAt):
  * Uniswap where none is named, its favicon the one Uniswap serves, as Chrome's favicon cache would
  * give it; another site's a data: URL, as Firefox gives one. The site connected to the wallet, to
- * Treasury (`to`), or not at all (null); the site's icon in `look` (site:iconLook), full colour
- * where none is set; Disconnect's icon `off` (site:disconnectLook); the networks of a build of
- * mainnets offered in Connect where `mainnets`. */
+ * Treasury (`to`), or not at all (null); the networks of a build of mainnets offered in Connect
+ * where `mainnets`. */
 const siteBar =
-  (o: { to?: 'wallet' | 'treasury' | null; origin?: string; look?: IconLook; off?: DisconnectLook; mainnets?: boolean } = {}) =>
+  (o: { to?: 'wallet' | 'treasury' | null; origin?: string; mainnets?: boolean } = {}) =>
   async (db: IDBDatabase, w: World) => {
     const origin = o.origin ?? UNISWAP
     const to = o.to === undefined ? 'wallet' : o.to
@@ -359,8 +357,6 @@ const siteBar =
     await addSafe(db, CHAIN, SAFE)
     await renameSafe(db, CHAIN, SAFE, 'Treasury')
     if (to) await site(db, origin, to === 'treasury' ? SAFE : WALLET)
-    if (o.look) await putSetting(db, ICON_LOOK_KEY, o.look)
-    if (o.off) await putSetting(db, DISCONNECT_LOOK_KEY, o.off)
     STAND_IN_NETWORKS.splice(0, STAND_IN_NETWORKS.length, ...(o.mainnets ? MAINNETS : []))
     activeTabAt(origin)
   }
@@ -595,7 +591,7 @@ export const STATES: State[] = [
   },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
-  { id: 'waiting-top', label: 'What waits, on top: the team Safe’s Home, “Pending transactions” right after the round actions, “2 waiting” with Review and its chevron beside it, then its five tokens; the count badge 2 on Activity (to sign)', route: '/', seed: waitingHome() },
+  { id: 'waiting-top', label: 'What waits, on top: the team Safe’s Home, “Pending transactions” right after the round actions, “2 waiting” with Review and its chevron beside it, then its five tokens, the first 28 px under the chip (Q104); the count badge 2 on Activity (to sign)', route: '/', seed: waitingHome() },
   { id: 'waiting-top-many', label: 'What waits on top, a Safe of eleven tokens: the block where it was, the eleven under it', route: '/', seed: waitingHome(true) },
   { id: 'waiting-none', label: 'Nothing waits: no block on Home, no badge on Activity, the switcher or the menu', route: '/', seed: nothingWaits },
   { id: 'waiting-badge', label: 'The count badge: on the team Safe’s Home, 2 on Activity (to sign) and 1 on the switcher after its chevron (Treasury’s, in your other accounts)', route: '/', seed: badged() },
@@ -604,23 +600,16 @@ export const STATES: State[] = [
   { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Your Winterlock signer and keys, Connected sites), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler, key tree', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
-  { id: 'site-bar-connected', label: 'The site bar on Uniswap (app.uniswap.org), connected to your Winterlock Wallet: Uniswap’s own favicon, its host and the dusk mark, then Details and Disconnect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },
+  { id: 'site-bar-connected', label: 'The site bar on Uniswap (app.uniswap.org), connected to your Winterlock Wallet: Uniswap’s own favicon (cdn.app.uniswap.org/favicon.png, loaded from Uniswap, never kept here) tinted in our duotone, its host and the dusk mark, then Details and Disconnect, the exit (Q110, Q111); the bar 44 px tall, as with Connect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },
   { id: 'site-bar-details', label: 'The site bar’s Details, over the balance: the account Uniswap sees, your Winterlock Wallet on Sepolia, a button with a chevron after the network; no Switch account', route: '/', seed: siteBar(), then: barTaps('site-bar-expand') },
   { id: 'site-bar-details-choose', label: 'Details, the account tapped: the choice of another account for Uniswap, your Winterlock Wallet or the team Safe “Treasury”', route: '/', seed: siteBar(), then: barTaps('site-bar-expand', 'site-bar-account') },
   { id: 'site-bar-other', label: 'Details of Uniswap connected to the team Safe “Treasury”: the same button, a tap chooses another account', route: '/', seed: siteBar({ to: 'treasury' }), then: barTaps('site-bar-expand') },
-  { id: 'site-bar-connect', label: 'Uniswap not connected: its icon, its host and Connect, a quiet chip at the row’s end (Max: “way smaller”)', route: '/', seed: siteBar({ to: null }) },
+  { id: 'site-bar-connect', label: 'Uniswap not connected: its icon, its host and Connect, a quiet chip at the row’s end (Max: “way smaller”); the bar as tall as connected, 44 px', route: '/', seed: siteBar({ to: null }) },
   { id: 'site-bar-connect-wallet', label: 'Connect from the site bar, 1: the wallet, over the balance; your Winterlock Wallet or the team Safe “Treasury”, the one on screen chosen', route: '/', seed: siteBar({ to: null }), then: barTaps('site-bar-connect') },
-  { id: 'site-bar-connect-network', label: 'Connect, 2: the network as a build of mainnets offers it, Ethereum, OP Mainnet and Arbitrum One, each with its logo, then Base, not served yet: disabled, “Soon”', route: '/', seed: siteBar({ to: null, mainnets: true }), then: barTaps('site-bar-connect', 'site-bar-next') },
+  { id: 'site-bar-connect-network', label: 'Connect, 2: the network as a build of mainnets offers it, Ethereum, OP Mainnet and Arbitrum One, each with its logo; Base hidden until the wallet serves it (Q112)', route: '/', seed: siteBar({ to: null, mainnets: true }), then: barTaps('site-bar-connect', 'site-bar-next') },
   { id: 'site-bar-connect-gets', label: 'Connect, 3: what Uniswap gets, your Winterlock Wallet on Ethereum with its logo: “Sees this account’s address and balances. Asks you before anything is signed or sent.”, then Connect', route: '/', seed: siteBar({ to: null, mainnets: true }), then: barTaps('site-bar-connect', 'site-bar-next', 'site-bar-next') },
   { id: 'site-bar-connect-safe', label: 'Connect with the team Safe “Treasury”, a Safe on one network: Next goes from the wallet straight to what Uniswap gets, Sepolia shown there (Q92)', route: '/', seed: siteBar({ to: null }), then: barTreasury },
-  { id: 'site-bar-uniswap-colour', label: 'Uniswap’s own favicon in the site bar (cdn.app.uniswap.org/favicon.png, loaded from Uniswap, never kept here), look 1 of 4: full colour (Q74)', route: '/', seed: siteBar({ look: 'colour' }) },
-  { id: 'site-bar-uniswap-grey', label: 'Uniswap’s favicon, look 2 of 4: grey', route: '/', seed: siteBar({ look: 'grey' }) },
-  { id: 'site-bar-uniswap-tint', label: 'Uniswap’s favicon, look 3 of 4: tinted on the spot in our duotone, sky in the shadows, dusk in the lights', route: '/', seed: siteBar({ look: 'tint' }) },
-  { id: 'site-bar-uniswap-letter', label: 'Uniswap’s favicon, look 4 of 4: a letter disc in its place, U, as for a site with no favicon', route: '/', seed: siteBar({ look: 'letter' }) },
-  { id: 'site-bar-disconnect-exit', label: 'Disconnect’s icon A of 3: the exit, an arrow leaving a box, as MetaMask’s connection bar and RainbowKit draw it (site-bar-connected has today’s, the link broken in two)', route: '/', seed: siteBar({ off: 'exit' }) },
-  { id: 'site-bar-disconnect-power', label: 'Disconnect’s icon B of 3: the power sign, as Uniswap’s web app and extension draw it', route: '/', seed: siteBar({ off: 'power' }) },
-  { id: 'site-bar-disconnect-plug', label: 'Disconnect’s icon C of 3: a plug pulled from the wall', route: '/', seed: siteBar({ off: 'plug' }) },
-  { id: 'site-bar-long', label: 'A long host, connect.wallet.app.example.org.claim-rewards.example, on two lines: its first labels cut, “…” in their place, its registrable domain claim-rewards.example never cut; at 320 px (#site-bar-long&w=320) “…example.org.claim-” over “rewards.example”, at 360 “…wallet.app.example.org.” over “claim-rewards.example”', route: '/', seed: siteBar({ origin: LONG_SITE }) },
+  { id: 'site-bar-long', label: 'A long host, connect.wallet.app.example.org.claim-rewards.example, on two lines: its first labels cut, “…” in their place, its registrable domain claim-rewards.example never cut; at 320 px (#site-bar-long&w=320) “…app.example.org.” over “claim-rewards.example”, at 360 “…wallet.app.example.org.” over it; no underline (Q110)', route: '/', seed: siteBar({ origin: LONG_SITE }) },
   { id: 'site-bar-long-full', label: 'The long host tapped: the whole host in its tip, as a hover shows it too; open it at 320 px (#site-bar-long-full&w=320)', route: '/', seed: siteBar({ origin: LONG_SITE }), then: () => click('.site-bar__term [data-testid="site-bar-host"]') },
   { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
   { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
@@ -636,7 +625,7 @@ export const STATES: State[] = [
   { id: 'home-hidden', label: 'Home, priced as on mainnet: the 250 USDT from outside hidden on its page, under “Hidden tokens (1)”, the balance without it', route: '/', seed: usdtHidden },
   { id: 'token-usdc', label: 'A token’s page, priced as on mainnet: your 320 USDC, its price and its change, the price over the range in the blue hour, the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}`, seed: pricedWeek },
   { id: 'token-eth', label: 'A token’s page, priced as on mainnet: your 0.42 ETH, its price over the range in the blue hour, the network’s own coin, no contract', route: `/safe/${CHAIN}/${WALLET}/token/native`, seed: pricedWeek },
-  { id: 'token-unpriced', label: 'A token’s page: 1,500 FROST, a token without a price, so no chart; the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${FROST}`, seed: pricedWeek },
+  { id: 'token-unpriced', label: 'A token’s page: 1,500 FROST, a token without a price: “No price, so not in your dollar balance.” (Q116), no chart; the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${FROST}`, seed: pricedWeek },
   { id: 'token-dust', label: 'A token’s page: the team Safe’s 0.000000000001 ETH, on a test network, the poster “< 0.00001 ETH”, the exact amount in its title', route: `/safe/${CHAIN}/${SAFE}/token/native`, seed: safeDust },
   {
     id: 'token-huge',
@@ -767,7 +756,7 @@ export const STATES: State[] = [
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: pricedLong,
   },
-  { id: 'owners', label: 'Signers and threshold: the team Safe’s three', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
+  { id: 'owners', label: 'Signers and threshold: the team Safe’s three, each its address over what it is, one item (Q104)', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
   { id: 'join-first', label: 'I have a Safe: the setup’s last step, join it', route: '/join/first', seed: home },
   { id: 'safe-check', label: 'The Safe check: the team Safe named to join it, 2 of 3, not protected yet', route: `/join/${SAFE}/${CHAIN}`, seed: beforeJoin },
   { id: 'safe-check-protected', label: 'I have a Safe: the check says a Winterlock signer must sign', route: `/join/${ALL_SIGN_SAFE}/${CHAIN}`, seed: beforeJoin },

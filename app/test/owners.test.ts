@@ -149,7 +149,8 @@ describe('the replace form, from the Safe check’s button to the review', () =>
 // ordinary account' underneath". A signer's row, its short address over what it is
 // (design/components.css, 11): the two lines on the tight leading with no gap, so 7.1 px of ground
 // part the address (DM Mono, 14 px, no descenders) from the capitals under it (Atkinson Hyperlegible
-// Next, 13 px), where the small leading and 4 px left 14.5.
+// Next, 13 px), where the small leading and 4 px left 14.5. Q104: a modifier, .list-row__main--tight,
+// on the rows whose words are an address over what it is, and on no other.
 describe('a signer’s row', () => {
   const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
   const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
@@ -163,16 +164,28 @@ describe('a signer’s row', () => {
   }
 
   it('stands its two lines on the tight leading with no gap between them', () => {
-    expect(rule('.list-row__main:has(> .addr-short:first-child)')).toMatch(/gap: 0;[\s\S]*line-height: var\(--leading-tight\)/)
-    expect(rule('.list-row__main:has(> .addr-short:first-child) > .list-row__meta')).toMatch(/line-height: var\(--leading-tight\)/)
+    expect(rule('.list-row__main--tight')).toMatch(/gap: 0;[\s\S]*line-height: var\(--leading-tight\)/)
+    expect(rule('.list-row__main--tight > .list-row__meta')).toMatch(/line-height: var\(--leading-tight\)/)
+    // the main's own gap stays, for the rows whose lines are separate facts or hold a box
+    expect(rule('.list-row__main')).toContain('gap: var(--space-1);')
+    expect(css).not.toContain('.list-row__main:has(')
     expect(ground(leading('tight'), 0)).toBeCloseTo(7.1, 1)
     expect(ground(leading('small'), 4)).toBeCloseTo(14.5, 1)
   })
 
   it('puts the short address first in the row’s words, what it is under it, and Remove at the row’s end', () => {
     const src = readFileSync(new URL('../src/screens/owners.tsx', import.meta.url), 'utf8')
-    expect(src).toMatch(/<span class="list-row__main">\s*<ShortAddr value=\{o\} \/>/)
+    expect(src).toMatch(/<span class="list-row__main list-row__main--tight">\s*<ShortAddr value=\{o\} \/>/)
     expect(src).toMatch(/<span class="list-row__meta">\s*\{kinds\.get/)
     expect(src).toMatch(/<span class="list-row__side">\s*<button type="button" class="btn btn--secondary" data-testid=\{`remove-owner-\$\{i\}`\}/)
+  })
+
+  it('takes the modifier wherever a row’s words are an address over what it is: Signers, the signers after a change, a transaction’s signatures; and nowhere else', () => {
+    const read = (f: string) => readFileSync(new URL(`../src/screens/${f}`, import.meta.url), 'utf8')
+    const owners = read('owners.tsx')
+    expect(owners).toMatch(/<span class="list-row__main list-row__main--tight">\s*<code>\{o\}<\/code>/)
+    expect(owners.match(/list-row__main--tight/g)).toHaveLength(2)
+    expect(read('transaction.tsx')).toMatch(/<span class="list-row__main list-row__main--tight">\s*<ShortAddr value=\{cf\.owner\} \/>/)
+    for (const f of ['admin.tsx', 'admin-join.tsx', 'recipients.tsx', 'safe-home.tsx', 'safe-shared.tsx', 'switcher.tsx']) expect(read(f), f).not.toContain('list-row__main--tight')
   })
 })

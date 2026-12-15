@@ -1,7 +1,7 @@
 // The site bar (#181; design/components.css, 48): the site in the active tab of the panel's window
 // (lib/site-here.ts), on top of each screen without a foot of its own (ui.tsx, Screen), scrolling
-// away with it. One row: the site's icon (from the browser, in the look the play page sets), its
-// host as the browser gives it, on two lines at most, its subdomains cut at their start past that
+// away with it. One row: the site's icon (from the browser, tinted in the duotone), its host as the
+// browser gives it, on two lines at most, its subdomains cut at their start past that
 // and its registrable domain never (lib/site-name.ts), the whole host on a tap or hover where it is
 // cut; then, while the site is connected (lib/dapp-ext.ts, sites), a mark, Details and Disconnect;
 // while it isn't, a small Connect. Details and Connect drop a panel over the screen: the account the
@@ -19,7 +19,7 @@ import { type NetMark, chainById, netMarkOf } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { type Site, disconnect, grantSite, sites, watchSites } from '../lib/dapp-ext'
 import { connectNetworks, networkLogo, networkName } from '../lib/site-chains'
-import { type DisconnectLook, type IconLook, activeIcon, activeSite, disconnectLook, iconLook, watchActiveSite } from '../lib/site-here'
+import { activeIcon, activeSite, watchActiveSite } from '../lib/site-here'
 import { type HostParts, type Suffixes, cutSub, hostParts, letterOf, loadSuffixes, suffixesNow } from '../lib/site-name'
 import { isSoloSafe, soloSafe } from '../lib/solo'
 import { AddrPic, Chevron, ErrorLine, HASH_WORDS, NetworkMark, SiteSlot, icon } from '../ui'
@@ -50,8 +50,6 @@ export const TEXTS = {
   network: 'Choose a network',
   gets: 'What the site gets',
   getsWords: 'Sees this account’s address and balances. Asks you before anything is signed or sent.',
-  /** after a network the wallet doesn't serve yet, in the choice of a network */
-  soon: 'Soon',
   next: 'Next',
   back: 'Back',
   grant: 'Connect',
@@ -125,25 +123,23 @@ export function barSite(origin: string, account: BarAccount | null, suffixes: Su
   return { origin, host: hostOf(origin), parts: hostParts(origin, suffixes), account }
 }
 
-/** An account the site may connect to, the networks it may connect on, and those planned, which
- * the choice shows and no one can choose yet. */
+/** An account the site may connect to, and the networks it may connect on. */
 export interface BarChoice extends Choice {
   chains: number[]
-  planned: number[]
 }
 
 /** The accounts to choose from: the member's Winterlock Wallet first, on every network `chains`
- * names, even before it is made there, and beside them the networks `planned`; then each Safe the
- * switcher lists, once, on the networks the member added it on. */
-export function barChoices(joined: JoinedSafe[], owner: Address, chains: number[], planned: number[] = []): BarChoice[] {
+ * names, even before it is made there; then each Safe the switcher lists, once, on the networks the
+ * member added it on. */
+export function barChoices(joined: JoinedSafe[], owner: Address, chains: number[]): BarChoice[] {
   const own = soloSafe(owner)
-  const out: BarChoice[] = [{ safe: own, wallet: true, name: joined.find((s) => isAddressEqual(s.safe, own))?.name, chains: [...chains], planned: planned.filter((c) => !chains.includes(c)) }]
+  const out: BarChoice[] = [{ safe: own, wallet: true, name: joined.find((s) => isAddressEqual(s.safe, own))?.name, chains: [...chains] }]
   for (const s of joined) {
     if (s.hidden || isAddressEqual(s.safe, own) || !chains.includes(s.chain)) continue
     const c = out.find((x) => isAddressEqual(x.safe, s.safe))
     if (c) {
       if (!c.chains.includes(s.chain)) c.chains.push(s.chain)
-    } else out.push({ safe: getAddress(s.safe), wallet: false, name: s.name, chains: [s.chain], planned: [] })
+    } else out.push({ safe: getAddress(s.safe), wallet: false, name: s.name, chains: [s.chain] })
   }
   return out
 }
@@ -195,22 +191,23 @@ const PANEL = 'site-bar-panel'
 const TITLE = 'site-bar-title'
 const TOGGLE = 'site-bar-toggle'
 
-/** The site's icon: the favicon in the look chosen, or its letter disc. Decoration. */
-function SiteIcon(props: { look: IconLook; src: string | null; parts: HostParts; onError(): void }) {
-  if (!props.src || props.look === 'letter')
+/** The site's icon: the favicon, tinted in the duotone (Duotone), or its letter disc where there is
+ * none. Decoration. */
+function SiteIcon(props: { src: string | null; parts: HostParts; onError(): void }) {
+  if (!props.src)
     return (
-      <span class="site-icon site-icon--letter" aria-hidden="true" data-testid="site-icon" data-look="letter">
+      <span class="site-icon site-icon--letter" aria-hidden="true" data-testid="site-icon">
         {letterOf(props.parts)}
       </span>
     )
   return (
-    <span class={`site-icon site-icon--${props.look}`} aria-hidden="true" data-testid="site-icon" data-look={props.look}>
+    <span class="site-icon" aria-hidden="true" data-testid="site-icon">
       <img src={props.src} alt="" width={16} height={16} referrerpolicy="no-referrer" onError={props.onError} />
     </span>
   )
 }
 
-/** The duotone the tinted look draws with: sky (--stratum-sky, #2E5590) in the shadows and dusk
+/** The duotone the favicon is tinted in: sky (--stratum-sky, #2E5590) in the shadows and dusk
  * (--stratum-dusk, #E8B6C2) in the lights, as numbers, which an SVG filter needs. */
 function Duotone() {
   return (
@@ -294,20 +291,18 @@ function Actions(props: { primary: string; testid: string; onPrimary(): void; on
   )
 }
 
-/** A network to choose: its logo and its name, and "Soon" after one the wallet doesn't serve yet. */
-function NetworkWords(props: { chain: number; soon?: boolean }) {
+/** A network to choose: its logo and its name. */
+function NetworkWords(props: { chain: number }) {
   return (
     <span class="site-bar__net">
       <NetLogo chain={props.chain} size={24} />
       {networkName(props.chain)}
-      {props.soon && <span class="site-bar__soon">{TEXTS.soon}</span>}
     </span>
   )
 }
 
 /** The connect steps, in the panel: one account shows as its row, with no radio; the network step
- * shows only for an account on more than one network (stepAfter), its planned networks after them,
- * not to be chosen. */
+ * shows only for an account on more than one network (stepAfter). */
 function FlowPanel(props: { step: Step; flow: Flow; owner: Address; on: BarActions }) {
   const { flow, on } = props
   const choices = flow.choices
@@ -351,12 +346,6 @@ function FlowPanel(props: { step: Step; flow: Flow; owner: Address; on: BarActio
             <label key={c} class="choice choice--network">
               <input type="radio" name="site-bar-network" data-testid="site-bar-chain" data-value={String(c)} data-picked={c === flow.chain ? 'yes' : undefined} checked={c === flow.chain} onChange={() => on.pickChain(c)} />
               <NetworkWords chain={c} />
-            </label>
-          ))}
-          {picked.planned.map((c) => (
-            <label key={c} class="choice choice--network">
-              <input type="radio" name="site-bar-network" data-testid="site-bar-chain" data-value={String(c)} data-planned="yes" disabled />
-              <NetworkWords chain={c} soon />
             </label>
           ))}
         </fieldset>
@@ -432,20 +421,17 @@ function Host(props: { parts: HostParts; host: string; fit: HostFit }) {
   )
 }
 
-/** The Disconnect icon in each look while three are compared (lib/site-here.ts, disconnectLook). */
-export const DISCONNECT_ICONS: Record<DisconnectLook, string> = { link: 'site-disconnect', exit: 'site-disconnect-exit', power: 'site-disconnect-power', plug: 'site-disconnect-plug' }
-
 /** The bar for `site`: its row, and the panel open under it. */
-export function SiteBarView(props: { site: BarSite; look: IconLook; icon: string | null; open: Open; flow: Flow | null; owner: Address; on: BarActions; fit?: HostFit; off?: DisconnectLook }) {
+export function SiteBarView(props: { site: BarSite; icon: string | null; open: Open; flow: Flow | null; owner: Address; on: BarActions; fit?: HostFit }) {
   const { site: s, on, open } = props
   const a = s.account
   const stepping = open !== null && open !== 'details'
   return (
     <section class="site-bar stratum--night stratum--grain" aria-label={TEXTS.region} data-testid="site-bar" data-origin={s.origin} data-connected={a ? 'yes' : 'no'} data-open={open ?? undefined}>
-      {props.look === 'tint' && <Duotone />}
+      {props.icon && <Duotone />}
       <div class="site-bar__row">
         <p class="site-bar__site">
-          <SiteIcon look={props.look} src={props.icon} parts={s.parts} onError={on.iconFailed} />
+          <SiteIcon src={props.icon} parts={s.parts} onError={on.iconFailed} />
           <Host parts={s.parts} host={s.host} fit={props.fit ?? WHOLE} />
           {a && (
             <>
@@ -469,9 +455,9 @@ export function SiteBarView(props: { site: BarSite; look: IconLook; icon: string
             >
               <Chevron class="menu-button__icon site-bar__chevron" />
             </button>
-            <button type="button" class="menu-button site-bar__disconnect" aria-label={TEXTS.disconnectName(s.host)} title={TEXTS.disconnect} data-testid="site-bar-disconnect" data-look={props.off ?? 'link'} onClick={on.disconnect}>
+            <button type="button" class="menu-button site-bar__disconnect" aria-label={TEXTS.disconnectName(s.host)} title={TEXTS.disconnect} data-testid="site-bar-disconnect" onClick={on.disconnect}>
               <svg class="menu-button__icon" aria-hidden="true" focusable="false">
-                <use href={icon(DISCONNECT_ICONS[props.off ?? 'link'])} />
+                <use href={icon('site-disconnect')} />
               </svg>
             </button>
           </span>
@@ -560,8 +546,6 @@ export function SiteBar() {
   const [origin, setOrigin] = useState(activeSite)
   const [favicon, setFavicon] = useState(activeIcon)
   const [broken, setBroken] = useState<string | null>(null)
-  const [look, setLook] = useState<IconLook>('colour')
-  const [off, setOff] = useState<DisconnectLook>('link')
   const [fit, setFit] = useState<HostFit>(WHOLE)
   const [suffixes, setSuffixes] = useState(suffixesNow)
   const [list, setList] = useState<Site[] | null>(null)
@@ -585,8 +569,6 @@ export function SiteBar() {
     const stops = [watchActiveSite(here), watchSites(() => setN((x) => x + 1)), watchChosen(setChosen)]
     // a change between the first render and these watchers told no one
     here()
-    iconLook(app.env.db).then(setLook, () => {})
-    disconnectLook(app.env.db).then(setOff, () => {})
     loadSuffixes().then(setSuffixes, () => {})
     return () => {
       removeEventListener('hashchange', on)
@@ -674,8 +656,7 @@ export function SiteBar() {
     setFlow({ choices: null, pick: null, chain: null, busy: false, error: null })
     joinedSafes(app.env.db).then(
       (joined) => {
-        const { chains, planned } = connectNetworks()
-        const choices = barChoices(joined, owner!, chains, planned)
+        const choices = barChoices(joined, owner!, connectNetworks())
         const pick = (from && choices.find((c) => isAddressEqual(c.safe, from.safe) && c.chains.includes(from.chain))) || choices[0]
         setFlow({ choices, pick: pick.safe, chain: chainFor(pick, from?.chain), busy: false, error: null })
       },
@@ -716,7 +697,7 @@ export function SiteBar() {
   }
   return (
     <>
-      <SiteBarView site={s} look={look} icon={favicon && favicon !== broken ? favicon : null} open={open} flow={flow} owner={owner} on={on} fit={fit} off={off} />
+      <SiteBarView site={s} icon={favicon && favicon !== broken ? favicon : null} open={open} flow={flow} owner={owner} on={on} fit={fit} />
       {told}
     </>
   )

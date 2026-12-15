@@ -42,8 +42,8 @@ const onActivated = event()
 const TAB = 7
 let tabSite: string | null = null
 
-/** The tab's favicon: made up for the play page, two colours and a dot, so the site bar's looks of
- * it (full colour, grey, tinted) differ. */
+/** The tab's favicon: made up for the play page, two colours and a dot, so the site bar's tint of it
+ * shows. */
 const TAB_ICON =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ff6a00'/%3E%3Cpath d='M32 0v32H0z' fill='%230a66ff'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23fff'/%3E%3C/svg%3E"
 

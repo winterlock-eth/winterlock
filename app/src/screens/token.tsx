@@ -42,7 +42,7 @@ export const TEXTS = {
   /** under the chart: when the price service set the price (priceWhen) */
   time: (when: string) => `Price as of ${when}, from DefiLlama`,
   /** under the amount of a token the chain doesn't price, and on a test network */
-  noPrice: 'No price here, so it isn’t in your balance in dollars.',
+  noPrice: 'No price, so not in your dollar balance.',
   testnet: 'Test tokens have no price.',
   network: 'Network',
   contract: 'Contract',

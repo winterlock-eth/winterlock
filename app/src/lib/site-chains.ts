@@ -62,8 +62,7 @@ export function dismissChainRefusal(r: ChainRefused) {
 
 // The networks the site bar offers a site (screens/site-bar.tsx): the build's, each with its logo
 // where the design copy has one (design/network-logos/<chain id>.svg, design/README.md, "Network
-// logos"), and in a build of mainnets those the wallet doesn't serve yet but will, shown and not to
-// be chosen.
+// logos"). A network the wallet doesn't serve yet (Base) isn't offered, nor shown.
 
 /** Each network's logo, by its chain id. */
 const LOGOS: Record<number, string> = Object.fromEntries(
@@ -76,20 +75,12 @@ const LOGOS: Record<number, string> = Object.fromEntries(
 /** The logo of the network `chain`, or null for one the design copy has none for (a test network). */
 export const networkLogo = (chain: number): string | null => LOGOS[chain] ?? null
 
-/** Networks the wallet doesn't serve yet but will: Base. */
-export const PLANNED: readonly { id: number; name: string }[] = [{ id: 8453, name: 'Base' }]
-
 /** The play page's stand-in for a build of mainnets (src/play/states.ts): the networks the site bar
  * offers in place of the build's. Empty outside the play page. */
 export const STAND_IN_NETWORKS: number[] = []
 
-/** The networks a site may be connected on, the build's (or the play page's stand-in), and those
- * planned, which a build of mainnets shows beside them. */
-export function connectNetworks(): { chains: number[]; planned: number[] } {
-  const chains = STAND_IN_NETWORKS.length ? [...STAND_IN_NETWORKS] : enabledChains().map((c) => c.id)
-  const mainnets = chains.length > 0 && chains.every((id) => !!CHAINS.find((c) => c.id === id)?.mainnet)
-  return { chains, planned: mainnets ? PLANNED.map((p) => p.id).filter((id) => !chains.includes(id)) : [] }
-}
+/** The networks a site may be connected on: the build's, or the play page's stand-in. */
+export const connectNetworks = (): number[] => (STAND_IN_NETWORKS.length ? [...STAND_IN_NETWORKS] : enabledChains().map((c) => c.id))
 
-/** A network's name: the app's, else a planned one's. */
-export const networkName = (chain: number): string => CHAINS.find((c) => c.id === chain)?.name ?? PLANNED.find((p) => p.id === chain)?.name ?? `Network ${chain}`
+/** A network's name, as the app knows it. */
+export const networkName = (chain: number): string => CHAINS.find((c) => c.id === chain)?.name ?? `Network ${chain}`
