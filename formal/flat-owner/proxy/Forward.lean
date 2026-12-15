@@ -13,7 +13,7 @@ open Jaune Blanc Blanc.Lift
 open OwnerEvm (accessDelegation_plain memExtsSize_two)
 open OwnerEvm.Proxy (Runs advance push dup wordSize readWrite writtenAligned finish)
 
-def implementation : B256 := 0x7f8A86c74ea7821055cA236a46279B685e13F028
+def implementation : B256 := 0xE603A09E0942361cb69B6088e350c4346cAe7C25
 
 def runtime : ByteArray :=
   ⟨([0x36, 0x3d, 0x3d, 0x37, 0x3d, 0x3d, 0x3d, 0x36, 0x3d, 0x73] ++

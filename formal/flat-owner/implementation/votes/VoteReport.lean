@@ -1,0 +1,34 @@
+import FlatV.VoteSuccess
+
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.unpack32
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.unpack66
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.body32
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.body66
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.emit
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.entry32
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.entry66
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.splitTail
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.split
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.digestDomain
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.digestTx
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.digestMessage
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.digest
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.staticcallAt
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.nonceReply
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.nonceCall
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.nonceGuard
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.voteMemFrame
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.allocateCall
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.allocate
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.rights
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.index
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.Ready.preserved
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.statement
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.pack
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.confirm
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.finish
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.verify
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.check
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.validateFront
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.validate
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Vote.succeeds

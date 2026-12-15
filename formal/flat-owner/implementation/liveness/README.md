@@ -1,0 +1,28 @@
+# Forward execution
+
+The [refinement theorem](../refinement/README.md) starts with a successful execution. A liveness theorem starts with input conditions and gas, constructs an execution, and establishes success. The results cover dispatch, all four mutations, both Safe signature methods, one getter and the member constructor.
+
+## Runtime
+
+[Live.routes_checked](LiveDispatch.lean) checks a route for each of the 24 selectors in the pinned dispatcher. A fresh call on a covered fork with zero value, a matching selector and calldata length from 4 through `2^256 - 1` spends at most 209 gas reaching the selected entry. The entry pays for its own JUMPDEST. [The route checker](LiveSwitch.lean) accounts for each taken branch. To conclude success, `Live.succeeds` still requires a proof that the selected body halts in the remaining gas.
+
+[Live.plan_succeeds](LivePlan.lean) supplies the body proof for `planHash()`. With the above conditions and at least 2,385 gas at implementation entry, an execution exists and every execution gives the same successful result. The budget allows a cold storage read. Proxy overhead and transaction costs are separate. This result establishes success and determinism only.
+
+[LiveCode](LiveCode.lean) handles EXTCODEHASH on warm and cold accounts, including the warm access after a code size check. The following sufficient bounds cover the implementation frame, including its child calls. The proxy and transaction need their own gas.
+
+| Call | Gas | Forward result |
+| --- | ---: | --- |
+| `planHash()` | 2,385 | [Success and determinism](LivePlan.lean) |
+| `retireGroup` | 3,410,000 | [Group writes and manager checks](../progress/README.md) |
+| `configure` | 3,700,000 | [Enable or retire a profile](../catalog/README.md) |
+| Either `isValidSignature` | 4,000,000 | [Correct magic word and unchanged storage](../votes/README.md) |
+| `edit` | 7,500,000 | [Delete, install a reusable credential or install a tree](../actions/README.md#editing-a-row) |
+| `reset` | 7,500,000 | [Cooperative replacement of the book](../actions/README.md#resetting-the-book) |
+
+These proofs construct success and prove determinism under method-specific input, storage, code and callee conditions. They cover all four mutations and both signature selectors. The other 17 views have dispatch and storage-preservation proofs. The 18 view results do not specify the returned data. The bounds above do not establish a minimum gas cost or characterize every accepted calldata encoding.
+
+## Creation
+
+[InstallJumps](InstallJumps.lean) proves that each certified jump into the constructor prefix still targets an instruction boundary after appending the implementation and arguments. [InstallExact](InstallExact.lean) checks all 27 entries and transfers structured exact-gas execution to the raw EVM. The generator shares the pinned execution semantics and checks jump validity with the constructor's extended abstract stack rules.
+
+`installs_exact` combines this transfer with [creation and settlement](../creation/README.md). Given a successful structured walk within a budget and 9,000 additional gas for code deposit, it proves installation of the expected proxy and initial storage with a lower bound on remaining gas. [Member.build_install](../construction/README.md) proves the walk exists under the stated input conditions. The 575,000-gas allowance includes deposit.

@@ -67,9 +67,23 @@ contract LeanSphincsProfile is IFlatVerifier {
         uint8 height,
         bytes calldata proof
     ) external view returns (bool) {
-        if (parameters != 0 || index != 0 || height != 0 || proof.length != 4660) return false;
-        (bool ok, bytes memory result) = verifier.staticcall(abi.encodePacked(key, digest, proof));
-        return ok && result.length == 32 && abi.decode(result, (uint256)) == 1;
+        // Terminal assembly. Memory 0..4723 is scratch, including Solidity's free pointer.
+        // Keep the ABI decoder, then pass key || digest || proof directly to the verifier.
+        assembly {
+            function reject() {
+                mstore(0, 0)
+                return(0, 32)
+            }
+            if or(parameters, or(index, height)) { reject() }
+            if iszero(eq(proof.length, 4660)) { reject() }
+            mstore(0, key)
+            mstore(32, digest)
+            calldatacopy(64, proof.offset, 4660)
+            if iszero(staticcall(gas(), verifier, 0, 4724, 0, 32)) { reject() }
+            if iszero(eq(returndatasize(), 32)) { reject() }
+            mstore(0, eq(mload(0), 1))
+            return(0, 32)
+        }
     }
 }
 
