@@ -24,6 +24,8 @@ where this page and a README differ, the README is right and this page is wrong.
 
 ## What is in scope
 
+The [flat owner verification record](flat-release-evidence.md) covers the local replacement candidate and its separate proof assumptions.
+
 The current system is AdminOwner's: an owner contract for Safes with one admin key from 12 words, three device
 slots, and one-time keys for transactions (`formal/owner/README.md`, "The design").
 
