@@ -61,7 +61,7 @@ export interface SafeSettings {
 }
 
 /** The address in a storage word, or null for zero. */
-function slotAddress(word: Hex | undefined): Address | null {
+export function slotAddress(word: Hex | undefined): Address | null {
   if (!word || BigInt(word) === 0n) return null
   return getAddress(`0x${word.slice(-40)}`)
 }

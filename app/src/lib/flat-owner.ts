@@ -12,7 +12,10 @@ import { assertWalletProfile, browserWallet } from './browser-profile'
 import { get, remove, writeStrict } from './db'
 import { EVM, type Derivation, derivation } from './derivation'
 import { FLAT_DEPLOYER, flatWallet } from './flat-address'
-import { checkTransferTarget } from './flat-transfer'
+import {
+  type FlatIntent, type StoredIntent, bareIntent, checkIntentLive, checkIntentTarget, checkedIntent, intentOutcome,
+  intentTx, loadIntent, paidSummary, storeIntent,
+} from './flat-intent'
 import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
@@ -20,7 +23,7 @@ import { consumedNonce, type FlatOutcome } from './flat-receipt'
 import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, recordStatelessThen } from './keylog'
 import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
-import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, cancelTx, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
+import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
 import { MODULES_ABI, SENTINEL, SLOTS } from './safe-settings'
 import { SAFE_141, initializer } from './solo'
 
@@ -62,7 +65,8 @@ interface Device {
 }
 
 export type FlatTree = { material: Hex; stamp: Hex; device: Hex; start: number }
-type Held = { hash: Hex; safeTx: ReturnType<typeof flatTxJson>; signatures: Hex; url?: string; cosigner?: Address }
+// `intent` is missing only in records from before typed intents: a bare ETH payment or cancel.
+type Held = { hash: Hex; safeTx: ReturnType<typeof flatTxJson>; signatures: Hex; url?: string; cosigner?: Address; intent?: StoredIntent }
 
 interface Keys extends Device {
   // A prepared identity is not yet a wallet. Only explicit confirmation
@@ -598,12 +602,16 @@ function outcomeKey(chain: number, safe: Address, hash: Hex, registration: Hex) 
   return OUTCOME + chain + ':' + safe + ':' + hash + ':' + registration
 }
 
+function intentOf(saved: Held & { safe: Address }) {
+  return loadIntent(saved.intent, fromService(saved.safeTx), saved.safe)
+}
+
 async function archive(db: IDBDatabase, saved: PendingPayment, result: Pick<FlatOutcome, 'status' | 'transaction' | 'winner' | 'refund'>) {
   const { safe, chain, hash, safeTx } = saved
   const summary: FlatOutcome = { ...result, safe, hash: saved.original?.hash ?? hash, nonce: safeTx.nonce }
   if (result.status === 'paid') {
-    const { to, value } = (saved.original ?? saved).safeTx
-    summary.payment = { to, value }
+    const payment = paidSummary(intentOf(saved.original ?? saved))
+    if (payment) summary.payment = payment
   }
   // Recording first leaves a safe retry if the browser dies before deletion.
   // Never drop a signed payment on the strength of a relay response alone.
@@ -641,13 +649,17 @@ export async function readPendingFlat(env: Env, local: Local) {
   const saved = await pendingPayment(env.db, local)
   if (!saved) return
   const tx = fromService(saved.safeTx)
+  // `to` and `value` are the Safe transaction's. `intent` says what it pays: a token payment's
+  // recipient and amount are there.
   return { safe: saved.safe, cosigner: saved.cosigner, receiver: tx.refundReceiver, to: tx.to, value: tx.value, nonce: tx.nonce, hash: saved.hash, total: mostPaid(tx),
-    original: saved.original && { hash: saved.original.hash, to: saved.original.safeTx.to, value: BigInt(saved.original.safeTx.value) } }
+    intent: intentOf(saved),
+    original: saved.original && { hash: saved.original.hash, to: saved.original.safeTx.to, value: BigInt(saved.original.safeTx.value), intent: intentOf(saved.original) } }
 }
 
 /** Enrollment, replacement, payment and recovery share this profile's lock.
- * A second tab cannot replace an outstanding signature or its registration. */
-export async function flatPayment(env: Env, local: Local, intent: SafeTx, step = stepNone, quote?: FlatQuote, tree?: FlatTree, reviewed?: Hex | FlatAccount) {
+ * A second tab cannot replace an outstanding signature or its registration.
+ * A bare Safe transaction is an ETH payment or a cancellation (bareIntent). */
+export async function flatPayment(env: Env, local: Local, intent: FlatIntent | SafeTx, step = stepNone, quote?: FlatQuote, tree?: FlatTree, reviewed?: Hex | FlatAccount) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     const { state, approval, blockNumber } = await approvePayment(env, local, intent, step, quote, tree, { reviewed })
     return sendApproval(env, local, state, approval, blockNumber, step)
@@ -656,10 +668,10 @@ export async function flatPayment(env: Env, local: Local, intent: SafeTx, step =
 
 /** Keep signed bytes local until the user chooses to send them. Even a
  * simulation would disclose the usable signature to the RPC. */
-export async function holdFlatPayment(env: Env, local: Local, intent: SafeTx, step = stepNone, quote: FlatQuote | undefined, tree: FlatTree) {
+export async function holdFlatPayment(env: Env, local: Local, intent: FlatIntent | SafeTx, step = stepNone, quote: FlatQuote | undefined, tree: FlatTree) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
-    if (!tree || intent.value <= 0n) throw new Error('Only D6 payments can be held.')
-    const { k, approval } = await approvePayment(env, local, intent, step, quote, tree)
+    if (!tree) throw new Error('Only D6 payments can be held.')
+    const { k, approval } = await approvePayment(env, local, intent, step, quote, tree, { hold: true })
     await writeStrict(env.db, 'settings', [{ key: SETTING, value: { ...k, tree: { ...k.tree, held: approval } } }])
   })
 }
@@ -730,36 +742,39 @@ export function sendFlatRequest(env: Env, local: Local, request: FlatRequest, st
   })
 }
 
-async function approvePayment(env: Env, local: Local, intent: SafeTx, step: typeof stepNone, quote?: FlatQuote, tree?: FlatTree,
-  options: { original?: PendingPayment; reviewed?: Hex | FlatAccount; request?: FlatRequest } = {}) {
-  const { original, reviewed, request } = options
+async function approvePayment(env: Env, local: Local, input: FlatIntent | SafeTx, step: typeof stepNone, quote?: FlatQuote, tree?: FlatTree,
+  options: { original?: PendingPayment; reviewed?: Hex | FlatAccount; request?: FlatRequest; hold?: true } = {}) {
+  const { original, reviewed, request, hold } = options
   const co = request?.approval
   if (!original) await requireNoPayment(env.db)
   const { client, chain } = local
   const k = await stored(env.db)
   const { state, ctx, blockNumber } = await signingState(local, k, co?.owner)
   const { owner, safe, nonce, balance, registration } = state
+  const intent = checkedIntent(chain, state, 'kind' in input ? input : bareIntent(input, safe))
+  const cancel = intent.kind === 'cancel'
   if (typeof reviewed === 'object') {
     requireReviewedAccount(reviewed, state)
     if (reviewed.nonce !== nonce || k.tree?.installing || k.tree?.held) throw new Error('Review the current nonce and signing key.')
-    await checkTransferTarget(env.db, local, state, intent.to, quote?.receiver)
+    await checkIntentTarget(env.db, local, state, intent, quote?.receiver)
   } else if (reviewed && reviewed !== registration) throw new Error('Review the current signing key.')
   if (nonce !== intent.nonce) throw new Error('The Safe nonce changed. Review the payment again.')
-  const to = getAddress(intent.to)
-  const cancel = (tree || original) && to === safe && intent.value === 0n
   if (original && (!cancel || original.original || original.registration !== registration || original.safe !== safe ||
-      BigInt(original.safeTx.nonce) !== nonce || BigInt(original.safeTx.value) <= 0n || original.url !== local.relayer))
+      BigInt(original.safeTx.nonce) !== nonce || intentOf(original).kind === 'cancel' || original.url !== local.relayer))
     throw new Error('Review the current signed payment before cancelling.')
+  if (cancel && (hold || (!tree && !original))) throw new Error('Only a pending payment or a D6 payment nonce can be cancelled.')
   if (!tree && state.tree && nonce < BigInt(state.tree.start + 2))
     throw new Error('Review the D6 payment before signing.')
-  if ((!cancel && (to === zeroAddress || to === owner || to === safe || intent.value <= 0n)) || intent.operation || intent.data !== '0x' ||
-      intent.safeTxGas || intent.baseGas || intent.gasPrice || intent.gasToken !== zeroAddress || intent.refundReceiver !== zeroAddress)
-    throw new Error('Only a direct local ETH payment with optional relayer terms is supported.')
+  if (request && intent.kind !== 'eth') throw new Error('Imported requests are ETH payments.')
   if (local.relayer !== quote?.url || flatRelayUrl() !== quote?.url || (quote && (quote.chain !== chain || quote.safe !== safe || quote.registration !== registration)))
     throw new Error('The relayer or wallet changed. Review the payment again.')
-  const tx = quote ? withFlatRefund(intent, quote) : intent
+  const base = intentTx(intent, safe)
+  const tx = quote ? withFlatRefund(base, quote) : base
   if (quote && mostPaid(tx) !== quote.total) throw new Error('The reviewed refund changed.')
   if (tx.value + mostPaid(tx) > balance) throw new Error('Insufficient local Safe balance.')
+  // A token payment's transfer must return true from the Safe, and a call must not revert,
+  // before any key signs. Neither check discloses a signature.
+  await checkIntentLive(local, state, intent, blockNumber)
   const payload = encodeForCore(tx)
   const hash = bytesToHex(await env.core.call<Uint8Array>('safeTxHash', { chain, safe: hexToBytes(safe), tx: payload }))
   const onchain = await client.readContract({
@@ -787,7 +802,8 @@ async function approvePayment(env: Env, local: Local, intent: SafeTx, step: type
     { owner, contract: true, data: envelope },
     { owner: co.owner, contract: false, data: hexToBytes(co.signature) },
   ]) : contractSignature(owner, envelope)
-  return { state, k, blockNumber, approval: { cosigner: co?.owner, url: quote?.url, hash, signatures, safeTx: flatTxJson(tx) } }
+  const approval: Held = { cosigner: co?.owner, url: quote?.url, hash, signatures, safeTx: flatTxJson(tx), intent: storeIntent(intent) }
+  return { state, k, blockNumber, approval }
 }
 
 // The only allowed replacement at a pending nonce is an explicit zero-value
@@ -796,7 +812,7 @@ export async function cancelPendingFlat(env: Env, local: Local, expected: Hex, s
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
     const saved = await pendingPayment(env.db, local)
     if (!saved || expected !== saved.hash) throw new Error('Review the current signed payment before cancelling.')
-    const intent = cancelTx(saved.safe, BigInt(saved.safeTx.nonce))
+    const intent: FlatIntent = { kind: 'cancel', nonce: BigInt(saved.safeTx.nonce) }
     const { state, approval, blockNumber } = await approvePayment(env, local, intent, step, quote, tree, { original: saved })
     return sendApproval(env, local, state, approval, blockNumber, step, saved)
   })
@@ -845,9 +861,9 @@ function approvedInput(saved: PendingPayment) {
   return execCalldata(fromService(saved.safeTx), saved.signatures)
 }
 
-function paidOrCancelled(saved: PendingPayment) {
-  const tx = fromService(saved.safeTx)
-  return tx.value === 0n && tx.to === saved.safe ? 'cancelled' : 'paid'
+/** Paid, cancelled or failed, by the approval's kind (intentOutcome). */
+function outcomeOf(saved: PendingPayment, receipt: TransactionReceipt, success: boolean) {
+  return intentOutcome(intentOf(saved), saved.safe, saved.hash, receipt, success)
 }
 
 /** Read-only on the network. A permanent refusal still leaves a usable
@@ -890,7 +906,7 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
     const match = winner.safeHash === saved.hash ? saved : saved.original?.hash === winner.safeHash ? saved.original : undefined
     if (match && approvedInput(match) !== winner.input) throw new Error('The transaction does not match the saved signatures. Check the receipt.')
     return settle({
-      status: !match ? 'superseded' : winner.success ? paidOrCancelled(match) : 'failed',
+      status: !match ? 'superseded' : outcomeOf(match, winner.receipt, winner.success),
       winner: winner.safeHash, transaction: winner.receipt.transactionHash, refund: String(winner.refund),
     })
   })
@@ -909,6 +925,7 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
   const { client } = local
   if (url !== local.relayer || url !== flatRelayUrl() || await client.getChainId() !== saved.chain) throw new Error('The relayer or chain changed.')
   const tx = fromService(saved.safeTx)
+  const intent = intentOf(saved)
   const data = approvedInput(saved)
   const recover = async (missing: boolean) => {
     const k = await stored(env.db)
@@ -928,7 +945,8 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
         throw new Error('The saved tree changed. The payment remains pending.')
       await validateTree(local, k, state.tree, tx.nonce)
     }
-    if (browserWallet) await checkTransferTarget(env.db, local, state, tx.to, tx.refundReceiver)
+    if (browserWallet) await checkIntentTarget(env.db, local, state, intent, tx.refundReceiver)
+    await checkIntentLive(local, state, intent, blockNumber)
     step('Simulating the saved transaction')
     await simulatePayment(local, safe, data)
     assertUnlocked(env.db)
@@ -948,8 +966,9 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
   if (receipt.status !== 'success' || receipt.transactionHash !== included.hash || sent.to?.toLowerCase() !== safe.toLowerCase() ||
       sent.value !== 0n || sent.input !== data) throw new Error('The transaction does not match the signed payment.')
   checkSuccess(receipt, safe, hash, included.payment)
-  await archive(env.db, saved, {
-    status: paidOrCancelled(saved), transaction: included.hash, winner: hash, refund: String(included.payment),
-  })
+  const status = outcomeOf(saved, receipt, true)
+  await archive(env.db, saved, { status, transaction: included.hash, winner: hash, refund: String(included.payment) })
+  // The Safe's call succeeded, but the token moved nothing. The nonce is used.
+  if (status === 'failed') throw new Error('The token reported no transfer for this payment. Its nonce is used. Check the token before paying again.')
   return receipt
 }

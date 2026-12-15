@@ -64,7 +64,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       if (keys?.tree?.held || keys?.tree?.installing) throw new Error('Resolve the pending one-time key operation first.')
       const wallet = await readFlat(env, local)
       const pending = await readPendingFlat(env, local)
-      if (pending && (pending.safe !== wallet.safe || pending.cosigner || pending.original || pending.value <= 0n))
+      if (pending && (pending.safe !== wallet.safe || pending.cosigner || pending.original || (pending.intent.kind !== 'eth' && pending.intent.kind !== 'erc20')))
         throw new Error('Resolve the pending operation in its original wallet.')
       const outcome = pending ? undefined : await lastFlatOutcome(env.db, local.chain, wallet.safe)
       if (active) setView({ wallet, chain: local.chain, pending, outcome })
