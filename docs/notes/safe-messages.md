@@ -2,32 +2,7 @@
 
 > Historical record. For the current contracts, assumptions and rehearsal, use the [release guide](../README.md).
 
-## Under AdminOwner (2026-12-09)
-
-Tests: `test/integration/SafeAdminOwnerMessages.t.sol` (8 per release, on Safe v1.4.1 and v1.5.0, with the real verifiers; issue #37).
-
-The extension answers `personal_sign` and `eth_signTypedData_v4` for a 1-of-1 Safe with AdminOwner's message kind: `[2][slot][safe][keccak256(message)]` and the slot key's leanSphincs-f signature (`app/src/lib/dapp-ext.ts`). How dapps take it, with gas for v1.5.0 / v1.4.1 (Forge, Prague pricing):
-
-| Consumer | Answer | Gas |
-|---|---|---|
-| Sign-in with Ethereum: an eth_call of the Safe's `isValidSignature` with the EIP-191 hash | accepted; a changed message refused | check (cold): 154k / 174k for a 1-of-1 Safe, 283k / 319k for 2-of-3 |
-| Permit2, its code as deployed on mainnet: signature transfer and allowance permit | the tokens move; the same permit again, a changed one, or another spender refused | the transfer's transaction: 294k / 314k with 5,188 B of calldata; 73k with an EOA's signature |
-| EIP-2612, OpenZeppelin's `ERC20Permit` | refused: `ECDSA.recover` only, so no contract account can permit there | - |
-| On-chain approval: a Safe transaction delegatecalls SignMessageLib | then the empty signature and AdminOwner's approved kind are accepted, in Permit2 too | approval: 185k / 186k; checks after it: 19k / 22k (empty), 33k / 38k (approved kind) |
-
-**Sizes.**
-- The slot key's signature is 4,660 bytes, so one owner's entry in the Transaction Service is 4,885 bytes (65 + 32 + 128 + 4,660). It fits the 5,000-byte cap, with 115 bytes to spare. The owner answers both checks the service makes of a contract owner's entry (tested), but the service itself was not run.
-- A 2-of-3 Safe hands the dapp 9,770 bytes.
-- The approved kind is 225 bytes per owner. That is above the 32 bytes viem's check needs (see B below; viem itself not run).
-
-**After the freeze** (EIP-8425: no ecRecover): sign-in and Permit2 accept the Safe's signature as before. An externally owned account's permit is refused (`InvalidSignature`).
-
-**What this means for dapps.**
-- Sign-in and Permit2 work with the signature the extension gives today; no on-chain approval is needed.
-- The on-chain route stays for a dapp that refuses long signatures (none among those tested) or checks the same message often: 19k per check instead of 154k.
-- Tokens whose `permit` runs only `ecrecover` need an approval transaction, or Permit2. Tokens whose permit checks EIP-1271 (USDC's FiatToken v2.2) should behave like Permit2 (not tested).
-
-**Not covered:** the Transaction Service, viem, the `siwe` library, and collecting a team's message signatures; the extension answers messages for 1-of-1 Safes only.
+[December 9 results and signature sizes for the retired signer](https://github.com/winterlock-eth/winterlock/blob/e160e470f36cacb1a4e10c0595f8c81bc5b00dab/docs/notes/safe-messages.md#L5-L31)
 
 ## With WinterlockOwner owners (2026-11-05)
 

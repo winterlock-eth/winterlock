@@ -2,7 +2,7 @@
 
 > Historical record. For the current contracts, assumptions and rehearsal, use the [release guide](README.md).
 
-**Winterlock is a working prototype of accounts controlled by hash-based signatures only: a Safe multisig, an ERC-4337 account and a native frame-transaction account. This page collects what building it showed, with the numbers.** It is written for people who build wallets, write standards or plan the move away from ECDSA. Its Safe figures are the earlier owner's (`WinterlockOwner`, at the commit below); AdminOwner, today's owner, is in [overview.md](overview.md).
+These measurements cover historical Safe, ERC-4337 and frame-transaction experiments. The Safe figures use the earlier WinterlockOwner at the revision below. See the [current architecture](overview.md) and [release evidence](flat-release-evidence.md) for the flat owner.
 
 Everything here ran on test networks, and nothing is audited. Each figure says how it was measured. The full record, with scripts, transactions and addresses, is in [decisions.md](decisions.md); [overview.md](overview.md) explains how Winterlock works. Links into the code point at commit [`3ef9eaf`][commit] of 2026-11-10, so the lines they name don't move.
 
