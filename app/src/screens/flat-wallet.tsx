@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { type Hex, formatEther, getAddress, hashMessage, isAddress, parseEther } from 'viem'
 import { useApp } from '../app'
 import { FlatSites } from './flat-sites'
-import { flatManagerSession } from '../core/client'
+import { flatManagerSession } from '../core/flat-manager-client'
 import { enrollFlatTree } from '../lib/flat-d6'
 import {
   type FlatAccount, type FlatRequest, cancelPendingFlat, connectFlat, flatMessage, flatPayment, holdFlatPayment,

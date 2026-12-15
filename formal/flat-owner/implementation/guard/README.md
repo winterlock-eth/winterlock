@@ -24,4 +24,4 @@ The [reference limit](../../Flat/External/Consumer.lean) counts historical **fac
 
 [GuardTests](GuardTests.lean) covers the 256-link maximum, over-cap input, partial links, denied facts, the absent second fact, zero-hash reverts, reordered pairs and a mismatched terminal stamp. [verify.py](../verify.py) checks these and the policy theorems with the other implementation proofs.
 
-The proof assumes a live transaction report in the same reference state. It leaves the compiled guard execution, committed receipt reconstruction, extraction of the returned row and identity of the counted Safe signatures to separate proofs. It makes no claim about modules or message handlers.
+The [compiled guard check](../../guard/README.md) covers two local deployments and the history fixture’s preview entry. The policy proof assumes a live transaction report in the same reference state. The remaining work covers the compiled loop and return, committed receipt reconstruction, extraction of the returned row and identity of the counted Safe signatures. It makes no claim about modules or message handlers.

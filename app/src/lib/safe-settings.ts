@@ -45,11 +45,11 @@ export const DEFAULT_HANDLER: Readonly<Record<string, { address: Address; codeHa
 /** The release whose default handler is at `a`, if one is. */
 export const handlerRelease = (a: Address): string | undefined => Object.keys(DEFAULT_HANDLER).find((v) => isAddressEqual(DEFAULT_HANDLER[v].address, a))
 
-const SENTINEL: Address = '0x0000000000000000000000000000000000000001'
+export const SENTINEL: Address = '0x0000000000000000000000000000000000000001'
 /** Modules read at once: more than this many is said, not listed. */
 export const MODULES_PAGE = 10
 
-const MODULES_ABI = parseAbi(['function getModulesPaginated(address start, uint256 pageSize) view returns (address[] array, address next)'])
+export const MODULES_ABI = parseAbi(['function getModulesPaginated(address start, uint256 pageSize) view returns (address[] array, address next)'])
 
 export interface SafeSettings {
   modules: Address[]

@@ -11,11 +11,8 @@ export class WorkerClient {
   private next = 1
   private pending = new Map<number, Pending>()
 
-  constructor(kind: 'device' | 'member' | 'flat-manager') {
-    // Literal URLs let the bundler discover each worker.
-    if (kind === 'flat-manager') this.worker = new Worker(new URL('./flat-manager-worker.ts', import.meta.url), { type: 'module' })
-    else if (kind === 'member') this.worker = new Worker(new URL('./member-worker.ts', import.meta.url), { type: 'module' })
-    else this.worker = new Worker(new URL('./device-worker.ts', import.meta.url), { type: 'module' })
+  constructor(worker: Worker) {
+    this.worker = worker
     this.worker.onmessage = (e: MessageEvent) => {
       const { id, ok, value, error, progress } = e.data
       const p = this.pending.get(id)
@@ -53,13 +50,13 @@ let device: WorkerClient | undefined
 
 /** The long-lived device worker. */
 export function core(): WorkerClient {
-  device ??= new WorkerClient('device')
+  device ??= new WorkerClient(new Worker(new URL('./device-worker.ts', import.meta.url), { type: 'module' }))
   return device
 }
 
 // Keep each signing key in a dedicated worker and discard all of its WASM memory on end().
-function keySession(kind: 'member' | 'flat-manager') {
-  const w = new WorkerClient(kind)
+export function keySession(worker: Worker) {
+  const w = new WorkerClient(worker)
   return {
     call: <T>(op: string, args?: unknown, progress?: Progress) => w.call<T>(op, args, progress),
     end() {
@@ -70,7 +67,6 @@ function keySession(kind: 'member' | 'flat-manager') {
   }
 }
 
-export const memberSession = () => keySession('member')
-export const flatManagerSession = () => keySession('flat-manager')
+export const memberSession = () => keySession(new Worker(new URL('./member-worker.ts', import.meta.url), { type: 'module' }))
 
 export type MemberSession = ReturnType<typeof memberSession>
