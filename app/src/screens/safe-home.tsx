@@ -37,7 +37,7 @@ import { L2Long, L2Short, NoSafeApp } from './l2'
 import { useKeyHolder } from './replace-cancel'
 import { WaitMark, useSafeNames, useWaitsForYou } from './switcher'
 import { waitsOnOthers } from '../lib/account-menu'
-import { activityShown, pendingGroups } from '../lib/activity'
+import { WAIT_PLACES, type WaitPlace, activityShown, pendingGroups, pendingWords, waitPlace, waitShown } from '../lib/activity'
 
 /** Each range's words, on the range's button and after the change (#178). */
 const RANGE_WORDS: Record<Range, string> = { '24h': '24h', '1w': '1W', '1m': '1M' }
@@ -109,6 +109,7 @@ const TEXTS = {
   /** Home's block of what waits for signatures (design/components.css, 51; data-testid=
    * "pending-block"): its heading, the count and the link to the list */
   pendingHead: 'Pending transactions',
+  /** the count together; said apart, lib/activity.ts's pendingWords ("2 to sign · 1 waiting") */
   waiting: (n: number) => `${n} waiting`,
   review: 'Review',
   /** a team Safe whose signers or threshold differ between the networks it is on (#195, Max's Q63;
@@ -145,6 +146,11 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // badge.ts, waitingForYou): no request to a queue, read again with the rest
   const waits = useWaitsForYou(k)
   const pendingId = useId()
+  // where what waits shows, as this browser's setting chooses (lib/activity.ts, waitPlace; Q126)
+  const [place, setPlace] = useState<WaitPlace>(WAIT_PLACES[0])
+  useEffect(() => {
+    waitPlace(app.env.db).then(setPlace)
+  }, [])
   useEffect(() => {
     hiddenHashes(app.env.db, props.chain, props.safe)
       .then(setHidden)
@@ -369,10 +375,15 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const split = items && hidden ? splitHidden(items, hidden) : null
   const listed = items && split ? (showHidden ? items : split.shown) : null
   const pending = split?.shown.length ?? 0
-  // what waits for this browser's signer, as Activity's To sign lists it (lib/activity.ts): the count
-  // badge on Activity, on every network the account is on (#195): this one's from Home's own read of
-  // its queue, the others' as the background last counted them from theirs (waitsOnOthers)
-  const toSign = (state ? pendingGroups(split?.shown ?? [], state.threshold, !!isOwner).toSign.length : 0) + waitsOnOthers(waits, props.chain, props.safe)
+  // what waits here, for this browser's signer and on the others or to be sent, as Activity's To
+  // sign and Waiting list it (lib/activity.ts, pendingGroups)
+  const grouped = state ? pendingGroups(split?.shown ?? [], state.threshold, !!isOwner) : null
+  const counts = { toSign: grouped?.toSign.length ?? 0, waiting: grouped?.waiting.length ?? pending }
+  // what waits for this browser's signer: the count badge on Activity, on every network the account
+  // is on (#195): this one's from Home's own read of its queue, the others' as the background last
+  // counted them from theirs (waitsOnOthers)
+  const toSign = counts.toSign + waitsOnOthers(waits, props.chain, props.safe)
+  const show = waitShown(place)
   // the key tree shows on the home only while it runs low, or there is none
   const treeLow = !!aview && !aview.toCreate && !!aview.isOwner && !aview.problem && (!aview.tree || keysLow(aview.left, aview.capacity))
   // the key tree's line (#69, #70)
@@ -504,7 +515,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     )
 
   // what waits for signatures (design/components.css, 51), on top, after the round actions: a heading
-  // over the count, then Review and its chevron
+  // over the count (PendingCount), then Review and its chevron
   const waitingBlock = showWaiting(pending, relayerAway) && (
     <section class="pending-block" aria-labelledby={pendingId} data-testid="pending-block">
       <h2 class="pending-block__head" id={pendingId}>
@@ -515,12 +526,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           <a class="list-row list-row--link" href={`#${here}/waiting`} data-testid="go-waiting" data-count={pending}>
             <span class="list-row__main">
               <span class="pending-block__line">
-                {pending > 0 && (
-                  <span class="state-mark state-mark--pending state-mark--chip">
-                    <Glyph id="state-part" />
-                    {TEXTS.waiting(pending)}
-                  </span>
-                )}
+                {pending > 0 && <PendingCount split={show.split} {...counts} />}
                 <span class="pending-block__review">
                   {TEXTS.review}
                   <Chevron />
@@ -561,7 +567,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       <div class="wallet-actions wallet-actions--poster">
         <RoundAction icon="send" label="Send" primary={!createFirst} disabled={!canSign} onClick={() => go(`${here}/send`)} testid="new-transfer" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
-        {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" mark={toSign > 0 && <WaitMark n={toSign} />} />}
+        {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" mark={show.badge && toSign > 0 && <WaitMark n={toSign} />} />}
       </div>
       {waitingBlock}
       {loadError && <p class="error">{loadError}</p>}
@@ -848,6 +854,20 @@ function SignersDiffer(props: { on: SafeOn[] }) {
         ))}
       </dl>
     </Panel>
+  )
+}
+
+/** The count on Home's block of what waits (design/components.css, 51): every entry together in the
+ * pending chip, "3 waiting"; or, said apart (`split`, lib/activity.ts, waitShown; Q126), what waits
+ * for this browser's signer and what waits on the others or to be sent, "2 to sign · 1 waiting", in
+ * amber where something waits for the signer (.pending-block__sign), else in the pending chip. */
+export function PendingCount(props: { split: boolean; toSign: number; waiting: number }) {
+  const amber = props.split && props.toSign > 0
+  return (
+    <span class={amber ? 'state-mark state-mark--chip pending-block__sign' : 'state-mark state-mark--pending state-mark--chip'} data-testid="pending-count" data-to-sign={props.toSign} data-waiting={props.waiting}>
+      <Glyph id="state-part" />
+      {props.split ? pendingWords(props) : TEXTS.waiting(props.toSign + props.waiting)}
+    </span>
   )
 }
 
