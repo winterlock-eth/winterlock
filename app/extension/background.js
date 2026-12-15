@@ -1,9 +1,6 @@
-// The extension's background: Chromium's service worker, Firefox's background script (the same file;
-// the manifest names it either way, scripts/manifests.mjs). The toolbar button opens the app, which
-// runs unchanged in Chromium's side panel or Firefox's sidebar; the app's storage and the board's
-// serial port belong to that page (Web Serial isn't exposed to service workers, and a side panel
-// stays open across tabs). This script holds nothing; it only drops the unlocked key when the
-// auto-lock is due (below).
+// Chromium uses this file as a service worker and Firefox as a background script.
+// The toolbar opens the panel or sidebar. In a local wallet exercise, the
+// session alarm clears the unlocked key when the panel has closed.
 const firefox = !!globalThis.browser?.sidebarAction
 const api = firefox ? browser : chrome
 

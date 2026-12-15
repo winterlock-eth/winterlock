@@ -53,8 +53,11 @@ def validate(path, version, commit, firefox):
         m = json.loads(archive.read("manifest.json"))
         check(m["version"] == version and m["manifest_version"] == 3 and "key" not in m and "content_scripts" not in m,
               f"Wrong manifest in {path.name}")
+        check(m.get("description") == "Wallet access is unavailable in this build. Public networks are disabled.",
+              "The package must describe disabled wallet access")
         if firefox:
             check(m["browser_specific_settings"]["gecko"]["id"] == "winterlock@citizentech.de"
+                  and m["browser_specific_settings"]["gecko"].get("data_collection_permissions") == {"required": ["none"]}
                   and m["sidebar_action"]["default_panel"] == "index.html"
                   and m["background"] == {"scripts": ["background.js"]}
                   and not {"version_name", "side_panel", "minimum_chrome_version"}.intersection(m),

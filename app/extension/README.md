@@ -1,6 +1,6 @@
 # The app as a browser extension
 
-The normal Manifest V3 package opens the Winterlock side panel with a notice that signing is unavailable. It ships no signing workers, site provider or public network configuration. No store release is authorized. Earlier store listings and screenshots describe previous builds.
+The normal Manifest V3 package opens the Winterlock side panel with a notice that signing is unavailable. It ships no signing workers, site provider or public network configuration. No store release is authorized. [Package verification](store/README.md) covers the disabled archives.
 
 ## Local wallet exercise
 
