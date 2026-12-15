@@ -9771,6 +9771,33 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
                   so nothing stands under the field. The right half is at least its words, never
                   cut: "≈ $1,350.04" and the switch take 121 px of its 138. With no price the slider
                   takes the row.
+   G's line in four versions, to compare (Max, 15 Dec, Q119: "make the slider shorter and make it
+   left alligned. put the dollar estimate closer to the dollar amount. make three versions where
+   you put the balance over the slider [...] one version where is underneath and one where it is on
+   the right of the "switcher" on one line with all other infos"; Q120: "an option B for 119").
+   Each line holds its own amount in the other unit, switch and balance (.send-line, in
+   .send-share--lines, one column). G1 to G3: G's slider, 64 px, at the line's start
+   (.send-line__row), the amount in the other unit right after it, under the amount it converts,
+   taking the room left, so the switch keeps the line's end whatever is typed:
+     --half-over    G1, the balance's line over it, at its start.
+     --half-under   G2, the balance's line under it.
+     --half-line    G3, the balance on it after the switch, its figure and unit alone ("0.42
+                    ETH"), "Balance: " in its name and title.
+     --track-line   B, a line of the switch first, the amount in the other unit right after it
+                    and the balance at its end, over A's track, the row less 72 px (beside the
+                    switch it had the row less 52).
+   On the four, the amount in the other unit stands wherever the token has a price, "≈ $0.00" (or
+   "0 ETH") while none is typed, and the switch with it, so nothing comes and goes as the share
+   leaves 0 (Max: "always show it, as it currently jumps to on and off"). The balance takes at most
+   4 significant digits, rounded down, from a thousand in K, M, B or T as wallets and Activity's
+   compact figures write them ("1.234K", "12.34K", "1.234M"), in dollars to the cent below $1,000
+   and so from it ("$1.35K"); the exact balance in its title and for a screen reader. Measured in
+   Atkinson Hyperlegible Next at 13 px, tabular figures and the font's kerning, G3's line at 320 px
+   is 248.8 px of 288 with 0.21 of 0.42 ETH typed, 259.7 with all of it, 256 with 240 of 320 USDC,
+   276.2 with all of 0.4199 ETH, 258.5 and 285.8 with none and 75 % of 12,345.67 USDC; "Balance: "
+   before the figure took 300.7 at 0.21 ETH, and without the unit 300.6 at all of 0.4199 ETH. Past
+   288 (an estimate of $10,000 or more beside a balance in K) the balance wraps to the line's start
+   under it. B's line: 228.7 px with 0.21 ETH typed, 274 with all of 12,345.67 USDC.
    <div class="share-slider share-slider--track" style="--share: 50%">
      <input class="share-slider__input" type="range" min="0" max="100" step="1" value="50"
        aria-label="Share of the balance" aria-valuetext="50 %">
@@ -9905,6 +9932,47 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+/* G's lines and B, to compare: each line its own amount in the other unit, switch and balance, so
+   the share's block is one column. */
+.send-share--lines {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.send-line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.send-line__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* G1 to G3: the slider 64 px at the line's start, so G3's line keeps to 288 px. */
+.send-line__row > .share-slider {
+  flex: none;
+  width: calc(var(--space-9) + var(--space-4));
+}
+
+/* The amount in the other unit takes the room left: the switch, and G3's balance, keep the line's
+   end whatever is typed. */
+.send-line__row > .send-share__other-amount {
+  flex: 1 1 auto;
+}
+
+.send-line__row > .send-share__balance {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* B: A's track under the line, at its start, a bit shorter: the row less 72 px. */
+.send-line--track-line > .share-slider {
+  width: calc(100% - var(--space-10));
 }
 
 .share-slider {
@@ -10257,10 +10325,15 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    the name input field - it is 1px off or more"). Where neither knows it, a small hint
    under the address (.to-hint): the book's icon, then "Add to address book" in the small size and
    the muted ink, underlined, a 44 px target. It opens in place a name field over the address,
-   where the name will stand, and Save beside it (.to-recipient__naming); Enter saves, Escape
-   leaves. Saved, the name stands there and a polite live region says so. An address that looks
-   like one already known shows the look-alike warning and a hold to save it anyway, as Settings
-   does: once in the book, an address is no longer compared.
+   where the name will stand, Save beside it, then a close button at the row's end, a .menu-button
+   with nav-close named "Don’t add to address book" (.to-recipient__naming; Max, 15 Dec: "a close
+   option when adding a user and typing the name. so I cancel the creation of a new address
+   entry"): at 320 px the field keeps 106.8 px of the 242.5 beside the picture, Save 75.7, the
+   cross 44, 8 between. Enter saves; the cross and Escape drop the name typed and leave the step,
+   the hint back under the address with focus on it; a look-alike's warning takes Save's place,
+   never the cross's. Saved, the name stands there and a polite live region says so. An address
+   that looks like one already known shows the look-alike warning and a hold to save it anyway, as
+   Settings does: once in the book, an address is no longer compared.
    <div class="to-recipient">
      <div class="addr-pic-row">
        <span class="addr-pic addr-pic--lg" aria-hidden="true">…</span>
@@ -10271,8 +10344,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
      </div>
    </div>
    Naming: <div class="to-recipient__naming"><input class="input" aria-label="Name in your address
-   book" placeholder="Name"><button type="button" class="btn btn--secondary">Save</button></div> in
-   the name's place; the hint after the blocks: <button type="button" class="to-hint"><svg
+   book" placeholder="Name"><button type="button" class="btn btn--secondary">Save</button><button
+   type="button" class="menu-button" aria-label="Don’t add to address book" title="Don’t add to
+   address book"><svg class="menu-button__icon" …><use href="icons.svg#nav-close"/></svg></button>
+   </div> in the name's place; the hint after the blocks: <button type="button" class="to-hint"><svg
    class="to-hint__icon" …><use href="icons.svg#addr-book"/></svg><span class="to-hint__words">Add
    to address book</span></button>.
    An ENS name typed into "To" (#258; on the main networks, where the field's placeholder is "0x…
