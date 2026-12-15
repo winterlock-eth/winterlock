@@ -6904,6 +6904,12 @@ select.input:focus {
   border-bottom: 0;
 }
 
+/* On night a list draws no rule over its first row (11); the Safe's row keeps its own, which parts
+   the Safe with its check from what stands above them (14 Dec). */
+.stratum--night .list.safe-check__safe {
+  border-top: var(--rule-w) solid var(--rule);
+}
+
 /* On joining: "Check another Safe" after the screen's call to action, muted and centred, as Lock's
    "Forgot your password?" (36). */
 .safe-check__another > .disclosure__summary {
