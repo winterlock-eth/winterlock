@@ -1,17 +1,19 @@
 // The recipient checks in the Send screen (lib/recipients.ts), the address book's place in it and
-// in Settings, an ENS name typed into "To" (lib/ens.ts), and HoldGate: a hold button in place of an
-// action while a warning stands.
+// in Settings, an ENS name typed into "To" (lib/ens.ts), the warning for a contract on another
+// network with no code on the one sent on (#201), and HoldGate: a hold button in place of an action
+// while a warning stands.
 
 import { type ComponentChildren, Fragment, type Ref } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
+import { namesOf, shownName } from '../lib/account-networks'
 import { short } from '../lib/chain'
 import { chainById } from '../lib/chains'
 import type { NameSource, TypedName } from '../lib/ens'
 import { parseAddress } from '../lib/flows'
 import { type TokenAt, TEXTS as WALLET_TEXTS, suggestToken } from '../lib/recipient-wallets'
-import { type BookEntry, NAME_MAX, type OwnAccount, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, bookName, howAlike, putBookEntry, recipientName, removeBookEntry, saveToBook } from '../lib/recipients'
+import { type BookEntry, NAME_MAX, type OwnAccount, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, bookName, contractElsewhere, howAlike, putBookEntry, recipientName, removeBookEntry, saveToBook } from '../lib/recipients'
 import type { BookClose, BookLook } from '../lib/send-looks'
 import { isSoloSafe, soloSafe } from '../lib/solo'
 import { accountName, shortAddress } from '../lib/wallet-view'
@@ -43,6 +45,40 @@ export const TEXTS = {
     const owner = wallet ? 'your Winterlock signer' : 'a signer'
     return nonces.length === 1 ? `The transaction pending at ${where}, signed by ${owner}, also pays this address.` : `${nonces.length} transactions pending at ${where}, each signed by ${owner}, also pay this address.`
   },
+  /** under the address, on the form and the review: a contract on the networks `on`, with no code
+   * on `here`, the network sent on (#201). In the 242.5 px beside the picture at 320 px, two lines
+   * where it is a contract on one network ("A contract on Ethereum, but not on Arbitrum One." 209.7
+   * and 230.3 px), three on two, never a word alone on the last */
+  elsewhere: (on: string, here: string) => `A contract on ${on}, but not on ${here}. Funds sent may be lost.`,
+}
+
+/** The networks where `address` is a contract while it has no code on `chain`, the network sent on
+ * (lib/recipients.ts, contractElsewhere), read once the address is whole: none while they are read,
+ * none for no address. */
+export function useContractElsewhere(chain: number, address: Address | null): number[] {
+  const app = useApp()
+  const [got, setGot] = useState<{ chain: number; address: Address; on: number[] } | null>(null)
+  useEffect(() => {
+    if (!address) return
+    let live = true
+    contractElsewhere(app.env.db, chain, address).then((on) => live && setGot({ chain, address, on }))
+    return () => {
+      live = false
+    }
+  }, [chain, address])
+  return got && got.chain === chain && got.address === address ? got.on : []
+}
+
+/** The warning under the address "To" holds and under the same address on the review, in the same
+ * words: a contract on the networks `on`, with no code on `chain` (useContractElsewhere); nothing
+ * where `on` is empty. */
+export function ContractElsewhere(props: { chain: number; on: number[]; testid: string }) {
+  if (!props.on.length) return null
+  return (
+    <p class="error t-small" data-testid={props.testid} data-on={props.on.join(' ')}>
+      {TEXTS.elsewhere(namesOf(props.on), shownName(props.chain))}
+    </p>
+  )
 }
 
 /** `children` (an action's button), or while `need`, a hold button that does the same. */
@@ -252,8 +288,6 @@ export const NAME_TEXTS = {
   everyNetwork: 'every network',
   /** the same for a gateway's line: "carol.cb.id · ENS via api.coinbase.com" */
   withName: (name: string, line: string) => `${name} · ${line}`,
-  /** the default address, a contract on Ethereum with no code on the network sent on (#201) */
-  noCode: (chain: string) => `That address is a contract on Ethereum but has no code on ${chain}. Check that they can receive here.`,
   /** the failures, one line each */
   invalid: 'That isn’t an address or an ENS name.',
   noName: (name: string) => `There’s no ENS name ${name}.`,
@@ -278,15 +312,13 @@ export interface NamedTo {
 }
 
 /** What the screens show of a name that gave an address: the name over the address (`name`, of
- * `kind`), the ENS name (`ens`), where the address came from (`line`), and the warning of #201
- * where it applies. */
+ * `kind`), the ENS name (`ens`) and where the address came from (`line`). */
 export interface NameShown {
   name: string
   kind: 'ens' | 'own' | 'book'
   ens: string
   from: NameSource
   line: string
-  warn?: string
 }
 
 /** A name that gave an address, as the screens show it. Names follow Activity's rule (lib/activity.ts,
@@ -300,7 +332,7 @@ export function nameShown(got: Extract<TypedName, { ok: true }>, chain: number, 
   const named = got.via ? NAME_TEXTS.withName(got.name, source) : got.from === 'ethereum' ? source : NAME_TEXTS.addressFor(got.name, got.from === 'network' ? on : NAME_TEXTS.everyNetwork)
   const line = known?.name ? named : source
   const over = known?.name ? { name: known.name, kind: known.kind } : { name: got.name, kind: 'ens' as const }
-  return { ...over, ens: got.name, from: got.from, line, ...(got.noCode ? { warn: NAME_TEXTS.noCode(on) } : {}) }
+  return { ...over, ens: got.name, from: got.from, line }
 }
 
 /** A failed lookup's line. */
@@ -612,8 +644,9 @@ export function BookNaming(props: { name: string; onName: (name: string) => void
  * own Winterlock Wallet, whose picture takes the badge. `ens`: the ENS name typed into "To" that gave
  * the address (nameShown): its name stands over the address, where it came from under it, and the
  * ENS name is offered when the hint is tapped. `onKnown`: told the name the person's records give
- * the address, for nameShown. */
-export function ToRecipient(props: { address: Address; chain: number; from: Address; testid?: string; disabled?: boolean; ens?: NameShown; onKnown?: (k: { address: Address; kind: 'own' | 'book'; name: string } | null) => void }) {
+ * the address, for nameShown. `elsewhere`: the networks where it is a contract while it has no code
+ * on `chain` (useContractElsewhere), warned of under it. */
+export function ToRecipient(props: { address: Address; chain: number; from: Address; testid?: string; disabled?: boolean; ens?: NameShown; elsewhere?: number[]; onKnown?: (k: { address: Address; kind: 'own' | 'book'; name: string } | null) => void }) {
   const app = useApp()
   const known = useKnown(props.chain, props.from)
   const [naming, setNaming] = useState(false)
@@ -702,11 +735,7 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
               {props.ens.line}
             </p>
           )}
-          {props.ens?.warn && (
-            <p class="error t-small" data-testid="to-name-nocode">
-              {props.ens.warn}
-            </p>
-          )}
+          <ContractElsewhere chain={props.chain} on={props.elsewhere ?? []} testid="to-elsewhere" />
           {shown === null && !naming && (
             <button
               ref={hint}

@@ -94,8 +94,9 @@ export function forgetNames() {
 //      contract account on Ethereum may not exist at that address on the L2, and what is sent there
 //      is lost; a key's account is the same on every network. A contract fails as 'contract'.
 // A record that isn't set moves on to the next; any other answer ends the lookup: a failure never
-// moves on. The default address, sent to on an L2, is checked for a contract on Ethereum with no
-// code on that L2 (noCode, #201), which the screen warns of.
+// moves on. An address that is a contract on another network but has no code on the one sent on,
+// the default address's above all, is warned of by Send's own check, as any address typed
+// (lib/recipients.ts, contractElsewhere; #201).
 // A name kept offchain (EIP-3668, CCIP-read), such as *.cb.id and *.base.eth, makes the resolver
 // name a gateway. The Universal Resolver's batch of lookups is made here (viem's local batch
 // gateway), not at a gateway of ENS's, so only the name's own gateway is asked: by GET or POST, it
@@ -139,9 +140,6 @@ export type TypedName =
       name: string
       address: Address
       from: NameSource
-      /** the default address holds a contract on Ethereum but has no code on the network sent on
-       * (#201); false for any other address, or on Ethereum */
-      noCode: boolean
       /** the host of the gateway that gave the address, for a name kept offchain */
       via?: string
     }
@@ -286,17 +284,17 @@ async function lookUpName(eth: NameCtx, on: () => Promise<Pick<Ctx, 'client'>>, 
     }
     if (got === null) continue
     if (typeof got === 'object') return { ok: false, name, ...got }
-    const found = { ok: true as const, name, address: got, from, noCode: false, ...(gateway.host ? { via: gateway.host } : {}) }
-    if (from === 'network' || chainId === 1) return found
+    const found = { ok: true as const, name, address: got, from, ...(gateway.host ? { via: gateway.host } : {}) }
+    // the network's own address and the default are taken as they are (a contract elsewhere with no
+    // code here is Send's own check's, lib/recipients.ts, contractElsewhere); on an L2 the Ethereum
+    // address only where it is an ordinary account on both
+    if (from !== 'ethereum') return found
     const l1 = await codeOn(1, got)
     if (typeof l1 === 'object') return { ok: false, name, ...l1 }
-    if (from === 'ethereum' && isContract(l1)) return { ok: false, name, why: 'contract', chain: 1 }
-    // the default address: a contract on Ethereum that isn't on this network? (#201)
-    if (from === 'default' && !isContract(l1)) return found
+    if (isContract(l1)) return { ok: false, name, why: 'contract', chain: 1 }
     const here = await codeOn(chainId, got)
     if (typeof here === 'object') return { ok: false, name, ...here }
-    if (from === 'ethereum') return isContract(here) ? { ok: false, name, why: 'contract', chain: chainId } : found
-    return { ...found, noCode: !hasCode(here) }
+    return isContract(here) ? { ok: false, name, why: 'contract', chain: chainId } : found
   }
   return { ok: false, name, why: 'no-address' }
 }

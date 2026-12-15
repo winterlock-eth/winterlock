@@ -10,6 +10,8 @@
 //   - a recipient with code is judged by whether it can handle what is sent (recipient-wallets.ts):
 //     ETH it doesn't take is refused, and tokens or ETH to a contract the app doesn't recognise as
 //     a wallet get a warning and "hold to send anyway"; a token's contract is named as one
+//   - a recipient with no code on the network sent on that is a contract on another of the build's
+//     networks gets a warning under the address (contractElsewhere, below)
 //
 // Apart from the two refusals, these are warnings only. An address that passes them is not thereby
 // checked in any other way.
@@ -25,8 +27,10 @@
 //   addressbook:<address>   an entry of the address book: { address, name, at }
 //   recipients:<address>    a recipient of a transfer signed here: { address, chain, safe, at }
 
-import { type Address, getAddress } from 'viem'
+import { type Address, type Hex, getAddress } from 'viem'
+import { buildNetworks, readCtx, shownAs } from './account-networks'
 import { joinedSafes } from './safe-list'
+import { chainById } from './chains'
 import { type Ctx, safeState } from './chain'
 import { type TokenAt, type WalletKind, hasCode, isDelegation, recogniseWallet, tokenAt } from './recipient-wallets'
 import { type BookEntry, type LookAlike, addressBook, lookAlike, putBookEntry, sentTo } from './recipient-book'
@@ -222,6 +226,49 @@ export async function checkRecipient(env: Env, ctx: Ctx, p: { chain: number; saf
     ...(codeAway ? { codeAway } : {}),
     ...(token ? { token } : {}),
   }
+}
+
+// --- a contract on another network (#201) ---
+//
+// The loss across networks: an address that is a contract on one network, a Safe or an exchange's,
+// has no code on the network sent on, and what is sent there stays where nobody can move it unless
+// the same contract can be created at that address. Once "To" holds a whole address, Send reads its
+// code on the network it sends on and, where there is none, on each other main network the build
+// uses, in parallel: one eth_getCode per network, each kept per network and address while the app
+// runs. An EIP-7702 delegation is an ordinary account's, as in lib/ens.ts. A read that fails names
+// nothing and is made again next time; nothing ever says that an address is clear.
+
+const codes = new Map<string, Promise<Hex>>()
+
+/** The code at `address` on `chain`: one read per network and address while the app runs, a read
+ * that fails made again next time. */
+function codeAt(db: IDBDatabase, chain: number, address: Address): Promise<Hex> {
+  const key = `${chain} ${address.toLowerCase()}`
+  let p = codes.get(key)
+  if (!p) {
+    const read = readCtx(db, chain).then(async (ctx) => (await ctx.client.getCode({ address })) ?? '0x')
+    codes.set(key, read)
+    read.catch(() => codes.get(key) === read && codes.delete(key))
+    p = read
+  }
+  return p
+}
+
+/** The build's other main networks, in its order, where `address` is a contract while it has no
+ * code on `chain`, the network sent on. None where it has code on `chain` or that read failed, and
+ * none where the build has no other main network: a build of test networks reads nothing. */
+export async function contractElsewhere(db: IDBDatabase, chain: number, address: Address): Promise<number[]> {
+  const others = buildNetworks().filter((c) => c !== chain && !!chainById(shownAs(c)).mainnet)
+  if (!others.length) return []
+  const here = await codeAt(db, chain, address).catch(() => null)
+  if (here === null || hasCode(here)) return []
+  const contract = await Promise.all(others.map((c) => codeAt(db, c, address).then((code) => hasCode(code) && !isDelegation(code), () => false)))
+  return others.filter((_, i) => contract[i])
+}
+
+/** Forgets the code read (for tests). */
+export function forgetCodes() {
+  codes.clear()
 }
 
 /** An address about to go into the address book, compared with what the book and this browser
