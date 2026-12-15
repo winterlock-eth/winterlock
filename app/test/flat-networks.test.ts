@@ -199,25 +199,64 @@ describe('the hosted relayer’s answers', () => {
     expect(retryText(7200, { now, time })).toBe('Try again after 23:30 your time.')
   })
 
-  it('reads whether a network is served, its free setups left today and its first balance', async () => {
+  it('reads whether a network is served, its free setups left today and what a new wallet gets', async () => {
+    const setups = { perDay: 10, leftToday: 7, resetsAt: '2026-12-16T00:00:00.000Z' }
     const chains = [
       { chainId: 84532, name: 'Base Sepolia', currencies: { USDC: '0x036CbD53842c5426634e7929541eC2318f3dCF7e', ETH: null }, served: true,
-        freeSetups: true, setups: { perDay: 10, leftToday: 7, resetsAt: '2026-12-16T00:00:00.000Z' }, grant: { usdc: '2000000', perDay: 5, leftToday: 3 } },
+        freeSetups: true, setups, grant: { usdc: '2000000', perDay: 5, leftToday: 5, eth: { wei: '2500000000000000', perDay: 5, leftToday: 5 } } },
       { chainId: 421614, name: 'Arbitrum Sepolia', currencies: { ETH: null }, served: false, notServed: 'shared contracts missing: FlatSafeOwner' },
+      // first ETH only: no usdc and none of its counts
+      { chainId: 11155111, name: 'Sepolia', currencies: { ETH: null }, served: true, freeSetups: true, setups,
+        grant: { eth: { wei: '2500000000000000', perDay: 20, leftToday: 20 } } },
     ]
     fetch.mockImplementation(async () => Response.json({ mode: 'testnet', chains, feeAccount: toHex(3, { size: 20 }), accounts: {} }))
     const base = await flatRelayerTerms(84532, 'https://relayer.example')
-    expect(base).toEqual({ served: true, setups: { perDay: 10, leftToday: 7, resetsAt: '2026-12-16T00:00:00.000Z' }, grant: { usdc: 2_000_000n, perDay: 5, leftToday: 3 } })
+    expect(base).toEqual({ served: true, setups, grant: {
+      usdc: { amount: 2_000_000n, perDay: 5, leftToday: 5 }, eth: { amount: 2_500_000_000_000_000n, perDay: 5, leftToday: 5 },
+    } })
     expect(termsText(base, 'Base Sepolia', { now, time })).toEqual({ open: true, lines: [
-      'Setup is free: 7 of 10 left today on Base Sepolia.', 'A new wallet gets 2 test USDC with its setup (3 left today).',
+      'Setup is free: 7 of 10 left today on Base Sepolia.', 'A new wallet comes with 0.0025 test ETH for fees and 2 test USDC (5 left today).',
     ] })
+    const sepolia = await flatRelayerTerms(11155111, 'https://relayer.example')
+    expect(sepolia).toEqual({ served: true, setups, grant: { eth: { amount: 2_500_000_000_000_000n, perDay: 20, leftToday: 20 } } })
+    expect(termsText(sepolia, 'Sepolia').lines).toEqual([
+      'Setup is free: 7 of 10 left today on Sepolia.', 'A new wallet comes with 0.0025 test ETH for fees (20 left today).',
+    ])
     const arb = await flatRelayerTerms(421614, 'https://relayer.example')
+    expect(arb).toEqual({ served: false, reason: 'shared contracts missing: FlatSafeOwner' })
     expect(termsText(arb, 'Arbitrum Sepolia')).toEqual({ open: false, lines: ['The relayer doesn’t serve Arbitrum Sepolia right now.'] })
-    expect(await flatRelayerTerms(11155111, 'https://relayer.example')).toEqual({ served: false, reason: 'not listed' })
-    expect(termsText({ served: true, setups: { perDay: 10, leftToday: 0, resetsAt: '2026-12-16T00:00:00.000Z' } }, 'Base Sepolia', { now, time }))
+    expect(fetch.mock.calls.every(([url, init]) => url === 'https://relayer.example/' && init?.redirect === 'error' && init.credentials === 'omit')).toBe(true)
+
+    // a USDC first balance alone, as before first ETH; malformed amounts are left out
+    fetch.mockImplementation(async () => Response.json({ mode: 'testnet', feeAccount: toHex(3, { size: 20 }), chains: [
+      { chainId: 84532, served: true, freeSetups: true, setups, grant: { usdc: '2000000', perDay: 5, leftToday: 3 } },
+      { chainId: 421614, served: true, freeSetups: true, setups, grant: { usdc: 2, eth: { wei: '-1', perDay: 5, leftToday: 5 } } },
+      { chainId: 11155111, served: true, freeSetups: true, setups, grant: { eth: null } },
+    ] }))
+    const usdcOnly = await flatRelayerTerms(84532, 'https://relayer.example')
+    expect(usdcOnly.grant).toEqual({ usdc: { amount: 2_000_000n, perDay: 5, leftToday: 3 } })
+    expect(termsText(usdcOnly, 'Base Sepolia').lines[1]).toBe('A new wallet comes with 2 test USDC (3 left today).')
+    expect(await flatRelayerTerms(421614, 'https://relayer.example')).toEqual({ served: true, setups })
+    expect(await flatRelayerTerms(11155111, 'https://relayer.example')).toEqual({ served: true, setups })
+    expect(termsText({ served: true, setups }, 'Sepolia').lines).toEqual(['Setup is free: 7 of 10 left today on Sepolia.'])
+  })
+
+  it('says how much of each first balance is left today, and when the ETH for fees is given out', () => {
+    const setups = { perDay: 10, leftToday: 7, resetsAt: '2026-12-16T00:00:00.000Z' }
+    const usdc = (leftToday: number) => ({ amount: 2_000_000n, perDay: 5, leftToday })
+    const eth = (leftToday: number, amount = 3_500_000_000_000_000n) => ({ amount, perDay: 5, leftToday })
+    const lines = (grant: NonNullable<Parameters<typeof termsText>[0]['grant']>) => termsText({ served: true, setups, grant }, 'Arbitrum Sepolia').lines.slice(1)
+    expect(lines({ usdc: usdc(3), eth: eth(5) })).toEqual(['A new wallet comes with 0.0035 test ETH for fees (5 left today) and 2 test USDC (3 left today).'])
+    expect(lines({ usdc: usdc(0), eth: eth(2) })).toEqual(['A new wallet comes with 0.0035 test ETH for fees (2 left today).', 'No test USDC is left for new wallets today.'])
+    expect(lines({ usdc: usdc(4), eth: eth(0) })).toEqual(['A new wallet comes with 2 test USDC (4 left today).', 'No test ETH is left for new wallets today: the wallet needs ETH for its fees.'])
+    expect(lines({ usdc: usdc(0), eth: eth(0) })).toEqual(['No test ETH or USDC is left for new wallets today: the wallet needs ETH for its fees.'])
+    expect(lines({ eth: eth(0) })).toEqual(['No test ETH is left for new wallets today: the wallet needs ETH for its fees.'])
+    // a zero amount is no first balance
+    expect(lines({ usdc: { amount: 0n, perDay: 5, leftToday: 5 }, eth: eth(5, 0n) })).toEqual([])
+    // the day's free setups used up: that alone
+    expect(termsText({ served: true, setups: { ...setups, leftToday: 0 }, grant: { eth: eth(5) } }, 'Base Sepolia', { now, time }))
       .toEqual({ open: false, lines: ['Today’s free setups on Base Sepolia are used up. They reset at 00:00 your time.'] })
     expect(termsText({ served: true }, 'Sepolia').lines).toEqual(['The relayer doesn’t set up wallets on Sepolia.'])
-    expect(fetch.mock.calls.every(([url, init]) => url === 'https://relayer.example/' && init?.redirect === 'error' && init.credentials === 'omit')).toBe(true)
   })
 
   it('honours Retry-After: the same request waits, without reaching the relayer or signing', async () => {

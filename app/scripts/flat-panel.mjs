@@ -17,7 +17,8 @@ export function buildLocalExtension(out, { wallet, rpc, relayer = '', env = {} }
 }
 
 /** Launch Chromium on `profile` with the package in `out` and open its side
- * panel. The same profile and package reopen the same extension storage. */
+ * panel. The same profile and package reopen the same extension storage.
+ * `ws` is the panel's DevTools address, for a second connection to it. */
 export async function openSidePanel(profile, out) {
   const browser = await chromium.launchPersistentContext(profile, {
     channel: 'chromium', headless: true, viewport: null,
@@ -45,7 +46,7 @@ export async function openSidePanel(profile, out) {
       ws = pages.find(p => p.type === 'page' && p.id !== target && p.url.startsWith(extension))?.webSocketDebuggerUrl
       return ws
     }, { timeout: 15_000 }).toBeTruthy()
-    return { browser, page, panel: await Raw.open(ws) }
+    return { browser, page, panel: await Raw.open(ws), ws }
   } catch (e) {
     await browser.close()
     throw e

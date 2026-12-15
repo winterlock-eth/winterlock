@@ -91,7 +91,8 @@ async function request<T>(url: string, path: string, body?: unknown, timeout = 1
 }
 
 /** The relayer's terms for `chain` (GET /): whether it serves it now, and, in testnet mode, its
- * free setups and first balances today. A local relayer serves its chain without setup limits. */
+ * free setups today and what a new Safe's first setup brings (test USDC, test ETH for its fees). A
+ * local relayer serves its chain without setup limits. */
 export async function flatRelayerTerms(chain: number, url = flatRelayUrl()): Promise<RelayerTerms> {
   if (!url) throw new Error('No relayer is configured.')
   const all = await request<Terms & { mode?: string }>(url, '/', undefined, 15_000, chain)
@@ -102,8 +103,17 @@ export async function flatRelayerTerms(chain: number, url = flatRelayUrl()): Pro
   const terms: RelayerTerms = { served: c.served === true, ...(typeof c.notServed === 'string' ? { reason: c.notServed } : {}) }
   if (c.freeSetups === true && c.setups && typeof c.setups.resetsAt === 'string')
     terms.setups = { perDay: whole(c.setups.perDay), leftToday: whole(c.setups.leftToday), resetsAt: c.setups.resetsAt }
-  if (c.grant && typeof c.grant.usdc === 'string' && /^\d{1,30}$/.test(c.grant.usdc))
-    terms.grant = { usdc: BigInt(c.grant.usdc), perDay: whole(c.grant.perDay), leftToday: whole(c.grant.leftToday) }
+  // grant: { usdc?, perDay?, leftToday?, eth?: { wei, perDay, leftToday } }, each part only where
+  // the relayer gives it
+  const amount = (n: unknown) => typeof n === 'string' && /^\d{1,30}$/.test(n) ? BigInt(n) : undefined
+  const g = c.grant && typeof c.grant === 'object' ? c.grant : {}
+  const e = g.eth && typeof g.eth === 'object' ? g.eth : {}
+  const usdc = amount(g.usdc)
+  const eth = amount(e.wei)
+  if (usdc !== undefined || eth !== undefined) terms.grant = {
+    ...usdc !== undefined ? { usdc: { amount: usdc, perDay: whole(g.perDay), leftToday: whole(g.leftToday) } } : {},
+    ...eth !== undefined ? { eth: { amount: eth, perDay: whole(e.perDay), leftToday: whole(e.leftToday) } } : {},
+  }
   return terms
 }
 
