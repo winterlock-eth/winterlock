@@ -9836,7 +9836,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
      .to-recipient        the address "To" holds, under it: its picture beside it in blocks, the
                           name the person's own records give it over it, and where none does, the
                           hint to add it to the address book; an ENS name typed into "To", its
-                          lookup's line and the address it gives (below).
+                          lookup's line and the address it gives; the warning for a contract on
+                          another network (below).
    The token's logo beside "Amount", before the field's label on its line (.send-amount__label with
    .send-amount__logo, 20 px): D, decided (Max, 15 Dec: "I would use D"), of four compared. A, the
    head over the amount, B, in the figure's row, and C, on the balance's line, are gone.
@@ -10477,11 +10478,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
                                                      the gateway's line in its place, as every
                                                      offchain name's (its Ethereum's and the host
                                                      together are 254 px)
-   A default address that is a contract on Ethereum with no code on the network sent on warns
-   after it (.error.t-small): "That address is a contract on Ethereum but has no code on Arbitrum
-   One. Check that they can receive here." The review's summary shows the same name over the same
-   address (.to-recipient__name in .to-recipient__main beside the picture) and the source line under
-   the address in the same column, from its first character (.t-small.t-muted; Max, 15 Dec: "put
+   The review's summary shows the same name over the same address (.to-recipient__name in
+   .to-recipient__main beside the picture) and the source line under the address in the same
+   column, from its first character (.t-small.t-muted; Max, 15 Dec: "put
    the "ENS: its address for every network." at the review screen under the address left alligned
    with the address characters"). A lookup that gives no address says why in one line under the field, in
    the field's error (.field__error), and no address stands under it:
@@ -10492,8 +10491,24 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
      for their Arbitrum One address."                (its only address a contract, on either network)
      "carol.cb.id is kept offchain, and ENS gateways are switched off in Settings."
      "down.cb.id’s gateway didn’t answer. Try again."
+     "Expired name. Ask for their address."          a .eth name whose registration has expired,
+                                                     its grace period included (#260): 233 px
+                                                     of the field's 288 at 320 px
      "Ethereum’s node didn’t answer. Try again."
    "Add to address book" offers the ENS name as the name.
+   A contract on another network (#201): an address "To" holds, typed or a name's, with no code on
+   the network sent on that is a contract on another main network the build uses (a Safe on
+   Ethereum never created on Arbitrum One, where what is sent to its address stays) warns under the
+   address, after the source line where a name gave it, in the warning's style (.error.t-small),
+   naming where it is a contract and where it isn't:
+     "A contract on Ethereum, but not on Arbitrum One. Funds sent may be lost."
+   In the 242.5 px beside the picture at 320 px, two lines with one network (209.7 and 230.3 px in
+   Atkinson Hyperlegible Next at 13 px, semibold), three with two ("A contract on Ethereum and OP
+   Mainnet, but not on Arbitrum One. …"), never a word alone on the last. The review shows the same
+   line under the same address, in .to-recipient__main beside the picture. An EIP-7702 delegation
+   is an ordinary account's; the person's own Winterlock Wallet, which can be created at its
+   address on any network, isn't warned of. A read that fails says nothing, and no line ever says
+   that an address is clear.
    <p class="field__hint">Looking up dave.eth<span class="lookup-dots"><span>.</span><span>.</span><span>.</span></span></p> under .to-field;
    <p class="field__hint">ENS: its address for every network.</p> after the blocks;
    <p class="field__error">There’s no ENS name nobody.eth.</p> under .to-field.
