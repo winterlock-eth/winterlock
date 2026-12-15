@@ -22,7 +22,7 @@ The [manifest](../contracts/production.json) records two SHA-256 digests as 32-b
 
 ## Cryptographic agility
 
-Record each theorem, revision, assumptions and runtime hashes for the release candidate. The [flat owner model](../formal/flat-owner/README.md) and [local checks](../formal/flat-owner/SOLIDITY.md#verification-boundary) leave a proof gap between the model and deployed code.
+Record each theorem, revision, assumptions and runtime hashes for the release candidate. Use the [flat owner verification record](flat-release-evidence.md) to identify the existing bytecode proofs and the assumptions that still require evidence for the selected deployment.
 
 - Verify that only authorized credentials can change keys and profiles. Check scope, group retirement, permanent profile bans, survivor rules and successor consent.
 - Demonstrate a switch to an independently implemented verifier, retirement of the old one and rejection of stale approvals. Keep the member address, Safe owner list and threshold unchanged. Exercise each chain independently.
