@@ -68,11 +68,13 @@ private theorem arguments
   cases hd
   exact ⟨_,rfl,h1,h2,h3⟩
 
-theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
+theorem dispatchFull {s : Sevm} {b d : Devm} (image : s.code = code)
     (fresh : Exec.FreshEntry s b)
     (sel : cdw s 0 / 2^224 = selector) (run : Exec 0 s b (.ok d)) :
     ∃ b' g M t rest raw,
-      b'.getStor = b.getStor ∧ d.getStor = raw.getStor ∧ cdw s 4 < 2^128 ∧ cdw s 36 < 2^128 ∧ cdw s 324 < 2^128 ∧
+      b'.getStor = b.getStor ∧ d.getStor = raw.getStor ∧ b'.logs = b.logs ∧ d.logs = raw.logs ∧
+      b'.error = b.error ∧ b'.output = b.output ∧ d.error = raw.error ∧ d.output = raw.output ∧
+      cdw s 4 < 2^128 ∧ cdw s 36 < 2^128 ∧ cdw s 324 < 2^128 ∧
       (∀ n, 128+n < 2^256 → Room M 128 n) ∧ SFunc.Run prog s (St b' (Nat.toB256 (cdw s 324) ::
         sliceLen s 292 :: slicePtr s 292 :: sliceLen s 260 :: slicePtr s 260 :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: t :: rest) M g) t_0ce6_c61 (.returned raw) := by
@@ -112,9 +114,20 @@ theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
   obtain ⟨_,p⟩ := ric_dest p
   have r := ric_stop p
   cases r
-  refine ⟨_,g,_,_,_,raw,rfl,rfl,h1,h2,h3,?_,main⟩
+  refine ⟨_,g,_,_,_,raw,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,h1,h2,h3,?_,main⟩
   intro n bound
   refine ⟨by mem_disch,?_,by decide,bound⟩
   mem_simp
+
+theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
+    (fresh : Exec.FreshEntry s b)
+    (sel : cdw s 0 / 2^224 = selector) (run : Exec 0 s b (.ok d)) :
+    ∃ b' g M t rest raw,
+      b'.getStor = b.getStor ∧ d.getStor = raw.getStor ∧ cdw s 4 < 2^128 ∧ cdw s 36 < 2^128 ∧ cdw s 324 < 2^128 ∧
+      (∀ n, 128+n < 2^256 → Room M 128 n) ∧ SFunc.Run prog s (St b' (Nat.toB256 (cdw s 324) ::
+        sliceLen s 292 :: slicePtr s 292 :: sliceLen s 260 :: slicePtr s 260 :: Nat.toB256 68 ::
+        Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: t :: rest) M g) t_0ce6_c61 (.returned raw) := by
+  obtain ⟨_,_,_,_,_,_,init,final,_,_,_,_,_,_,hs,ht,hsur,start,body⟩ := dispatchFull image fresh sel run
+  exact ⟨_,_,_,_,_,_,init,final,hs,ht,hsur,start,body⟩
 
 end Blanc.Lift.FlatSafeOwner.Edit
