@@ -122,12 +122,15 @@ localTest('records a payment only once 3 blocks follow it, and shows it included
   expect(receipt.status).toBe('success')
   expect(await paidTo()).toBe(100n)
   const { hash, included } = (await pending())!
-  expect(included).toEqual({ transaction: receipt.transactionHash, block: receipt.blockNumber })
+  // with the outcome it will record, which the pending screen says (wallet-send.tsx, includedText)
+  expect(included).toEqual({ transaction: receipt.transactionHash, block: receipt.blockNumber, status: 'paid' })
   expect(await lastFlatOutcome(db, local.chain, wallet.safe)).toBeUndefined()
   await expect(requireNoPayment(db)).rejects.toThrow('pending payment')
   await expect(check(hash)).rejects.toThrow(`in block ${receipt.blockNumber}, waiting for confirmation`)
   await mine(2)
   await expect(check(hash)).rejects.toBeInstanceOf(FlatWaitingError)
+  // a check that waits keeps the hint and its outcome
+  expect((await pending())?.included).toEqual(included)
 
   // an RPC that still has the block but not the transaction is behind: the hint stays
   vi.spyOn(local.client, 'getTransaction').mockRejectedValueOnce(new TransactionNotFoundError({ hash: receipt.transactionHash }))

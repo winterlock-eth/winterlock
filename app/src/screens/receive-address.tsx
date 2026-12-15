@@ -1,7 +1,6 @@
-import { QUORUM_WORDS } from '../lib/signing-quorum'
 import type { ComponentChildren } from 'preact'
 import type { Address } from 'viem'
-import { AddrBlocks, AddrPic, CopyButton, Qr } from '../ui'
+import { AddrBlocks, AddrPic, CopyButton, HASH_WORDS, Qr } from '../ui'
 
 /** One explicit network, with the same full address in text, QR and copy. `networks`: the design
  * catalog's note of the networks (receive.tsx, ReceiveNetworks) in place of the one network's. */
@@ -21,8 +20,8 @@ export function ReceiveAddress({ safe, name, network, verifiedQuorum, move = fal
       <div class="receive__address">
         <div class="addr-pic-row">
           <AddrPic address={safe} size={32} hash={verifiedQuorum} />
-          {verifiedQuorum && <span class="sr-only">{QUORUM_WORDS}</span>}
           <AddrBlocks value={safe} testid="receive-address" />
+          {verifiedQuorum && <span class="sr-only">, {HASH_WORDS}</span>}
         </div>
         <CopyButton text={safe} primary={!move} />
       </div>
