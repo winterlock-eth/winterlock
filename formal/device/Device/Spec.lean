@@ -1,7 +1,7 @@
 /-!
 # The admin device's rules
 
-What AdminOwner's admin device does with a request and with a record of its storage, over any owners `O`, digests `D`
+What the board's numbered signing protocol does with a request and with a record of its storage, over any owners `O`, digests `D`
 and keys `K`, with numbers as natural numbers. `Code.lean` proves that `device/src/admin.rs`, as Aeneas translates it
 (`Funs.lean`), computes exactly these functions; `Run.lean` proves what they keep over every run of the device.
 
