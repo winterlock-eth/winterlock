@@ -7,7 +7,8 @@
 import { readFileSync } from 'node:fs'
 import { getAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
-import { TEXTS, menuParts, waitsAmong, waitsIn } from '../src/lib/account-menu'
+import { TEXTS, menuParts, waitsAmong, waitsIn, waitsOnOthers } from '../src/lib/account-menu'
+import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
 import type { JoinedSafe } from '../src/lib/admin-join'
 import { soloSafe } from '../src/lib/solo'
 import { waitingKey } from '../src/lib/waiting-badge'
@@ -88,6 +89,30 @@ describe('where it counts', () => {
     const parts = menuParts(list, owner, fromWallet)
     expect(parts.more.map((s) => s.safe)).toEqual([a.safe, e.safe])
     expect(waitsAmong(counts, parts.more)).toBe(2)
+  })
+
+  it('the toggle: the chosen Safe on another of its networks isn’t another account; what waits there counts on its Home’s Activity badge alone (#278)', () => {
+    const OP = 10
+    const [a, b] = team(2)
+    const list = [a, { ...a, chain: OP }, b]
+    const counts = new Map([
+      [waitingKey(SEPOLIA, a.safe), 2],
+      [waitingKey(OP, a.safe), 3],
+      [waitingKey(SEPOLIA, b.safe), 1],
+    ])
+    // on Safe A's Home, on either network: B's alone; from B, A's on both networks
+    expect(waitsAmong(counts, list, { chain: SEPOLIA, safe: a.safe })).toBe(1)
+    expect(waitsAmong(counts, list, { chain: OP, safe: getAddress(a.safe) })).toBe(1)
+    expect(waitsAmong(counts, list, { chain: SEPOLIA, safe: b.safe })).toBe(5)
+    // each transaction on one badge: A's Home on Sepolia reads its own queue (2), its Activity badge
+    // adds OP Mainnet's (3), the toggle B's (1)
+    NETWORKS_STAND_IN.push({ chain: SEPOLIA, as: 1 }, { chain: OP, as: OP })
+    try {
+      expect(waitsOnOthers(counts, SEPOLIA, a.safe)).toBe(3)
+      expect(2 + waitsOnOthers(counts, SEPOLIA, a.safe) + waitsAmong(counts, list, { chain: SEPOLIA, safe: a.safe })).toBe(6)
+    } finally {
+      NETWORKS_STAND_IN.length = 0
+    }
   })
 
   it('its words', () => {

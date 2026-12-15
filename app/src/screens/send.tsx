@@ -154,15 +154,18 @@ export function recipientOf(text: string, named?: NamedTo | null): Address {
  * nothing, Send's list; {nonce}, the list at that open nonce; {nonce}/{SafeTx hash}, the form filled
  * in from the transfer it replaces (#70); token/{token}, the form on a token from its page;
  * pick/{token} and {nonce}/pick/{token}, the form on a token picked in the list. A token is its
- * contract, or "native" for the network's ETH. A form's route acts on its own network, `chain`;
- * after it, home/{chain ID} names the network the account's Home acts on, where it is another
- * (`home`), so the list, the way back and the way home stay there. */
+ * contract, or "native" for the network's ETH. A form's route acts on its own network, `chain`, and
+ * a replacement's on the network of the transaction it replaces; after either, home/{chain ID} names
+ * the network the account's Home acts on, where it is another (`home`), so the list, the way back
+ * and the way home stay there. */
 export function sendRoute(rest: string[]): { nonce?: number; replaces?: Hex; token?: Address | null; from?: 'list' | 'token'; home?: number } {
   const nonce = /^\d+$/.test(rest[0] ?? '') ? Number(rest[0]) : undefined
   const at = nonce === undefined ? rest : rest.slice(1)
   const replaces = nonce !== undefined && /^0x[0-9a-fA-F]{64}$/.test(at[0] ?? '') ? (at[0] as Hex) : undefined
   const token = !replaces && (at[0] === 'token' || at[0] === 'pick') && at[1] ? routeToken(at[1]) : undefined
-  const home = token !== undefined && at[2] === 'home' ? routeNetwork(at[3]) : undefined
+  // what follows a form's token, or a replacement's nonce and the transfer it fills in from
+  const after = token !== undefined ? at.slice(2) : nonce !== undefined ? at.slice(replaces ? 1 : 0) : []
+  const home = after[0] === 'home' ? routeNetwork(after[1]) : undefined
   return { nonce, replaces, token, from: token === undefined ? undefined : at[0] === 'token' ? 'token' : 'list', ...(home !== undefined ? { home } : {}) }
 }
 
@@ -191,10 +194,11 @@ async function readFill(env: Env, chain: number, safe: Address, hash: Hex): Prom
 /** Where Send's form leads back to (`from`: where its token was chosen, a token's page or the list)
  * and the account's Home (`home`), on the network that Home acts on (`homeChain`), whatever the
  * network the form acts on (`chain`): a token's page on the token's network, from that Home, or the
- * list on that Home. A replacement's form, filled in, leads back to the Home. */
+ * list on that Home; a replacement's list at its nonce on the form's network, that Home after it. A
+ * replacement's form, filled in, leads back to the Home. */
 export function sendBack(p: { chain: number; safe: Address; homeChain: number; token: Address | null; from?: 'list' | 'token'; nonce?: number; filled?: boolean }): { back: string; home: string } {
   const home = `/safe/${p.homeChain}/${p.safe}`
-  const back = p.filled ? home : p.from === 'token' ? tokenPage(p.homeChain, p.safe, p.token, p.chain) : p.from === 'list' ? sendList(p.homeChain, p.safe, p.nonce) : home
+  const back = p.filled ? home : p.from === 'token' ? tokenPage(p.homeChain, p.safe, p.token, p.chain) : p.from === 'list' ? sendList(p.nonce !== undefined ? p.chain : p.homeChain, p.safe, p.nonce, p.homeChain) : home
   return { back, home }
 }
 
@@ -218,7 +222,7 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
       </Screen>
     )
   const token = fill ? fill.token : props.token
-  if (token === undefined) return <SendList chain={props.chain} safe={props.safe} nonce={props.nonce} />
+  if (token === undefined) return <SendList chain={props.chain} safe={props.safe} nonce={props.nonce} home={props.home} />
   const { back, home } = sendBack({ chain: props.chain, safe: props.safe, homeChain, token, from: props.from, nonce: props.nonce, filled: !!fill })
   return <SendForm chain={props.chain} safe={props.safe} nonce={props.nonce} token={token} fill={fill} back={back} home={home} homeChain={homeChain} />
 }
@@ -240,7 +244,7 @@ export function listRows(chain: number, home: number, h: Pick<Sorted, 'eth' | 'u
 
 /** Where a row of Send's list leads: the form on its token, on its network (sendPick), and back to
  * this list on the Home's network (`home`) where that is another; at `nonce`, a replacement's, the
- * list holds the Home's network alone. */
+ * list holds the network of the transaction it replaces alone, the Home's named after its form. */
 export const listHref = (r: ListRow, home: number, safe: Address, nonce?: number) => `#${sendPick(r.chain, safe, r.token, nonce, home)}`
 
 /** Send's list (design/components.css, 50): what Home lists (#195), each a row with its mark, its
@@ -248,10 +252,12 @@ export const listHref = (r: ListRow, home: number, safe: Address, nonce?: number
  * its network: the network Home acts on first (`chain`), then each other network the account is on
  * (lib/account-networks.ts, networksOf), its rows as listRows gives them; a network that doesn't
  * answer is left out, the Home's keeping its ETH. Then "Another token", the form on a token by its
- * contract, on the Home's network. At `nonce`: a replacement's, the Home's network alone, the form at
- * that nonce. */
-function SendList(props: { chain: number; safe: Address; nonce?: number }) {
+ * contract, on the Home's network. At `nonce`: a replacement's, its network alone, `chain`, the form
+ * at that nonce; `home`: the network the account's Home acts on, where it is another, where its way
+ * back leads and its rows' forms name after them. */
+function SendList(props: { chain: number; safe: Address; nonce?: number; home?: number }) {
   const app = useApp()
+  const homeChain = props.home ?? props.chain
   const [rows, setRows] = useState<ListRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [contract, setContract] = useState('')
@@ -291,20 +297,20 @@ function SendList(props: { chain: number; safe: Address; nonce?: number }) {
   function other(e: Event) {
     e.preventDefault()
     try {
-      go(sendPick(props.chain, props.safe, parseAddress(contract), props.nonce))
+      go(sendPick(props.chain, props.safe, parseAddress(contract), props.nonce, homeChain))
     } catch (err) {
       setContractError(short(err))
     }
   }
 
   return (
-    <Screen title={props.nonce !== undefined ? TEXTS.replaceTitle(props.nonce) : TEXTS.title} back={`/safe/${props.chain}/${props.safe}`} testid="send-list">
+    <Screen title={props.nonce !== undefined ? TEXTS.replaceTitle(props.nonce) : TEXTS.title} back={`/safe/${homeChain}/${props.safe}`} testid="send-list">
       {rows === null ? (
         <p class="t-muted">{TEXTS.reading}</p>
       ) : (
         <ul class="list token-list" aria-label="Tokens" data-testid="send-tokens">
           {rows.map((r) => (
-            <TokenRow key={`${r.chain}:${r.token ?? 'native'}`} chain={r.chain} symbol={r.symbol} logo={tokenLogo(r.chain, r.token)} href={listHref(r, props.chain, props.safe, props.nonce)} testid="send-token" token={r.token ?? undefined}>
+            <TokenRow key={`${r.chain}:${r.token ?? 'native'}`} chain={r.chain} symbol={r.symbol} logo={tokenLogo(r.chain, r.token)} href={listHref(r, homeChain, props.safe, props.nonce)} testid="send-token" token={r.token ?? undefined}>
               {r.balance !== null && <RowAmount value={r.balance} decimals={r.decimals} unit={r.symbol} />}
             </TokenRow>
           ))}

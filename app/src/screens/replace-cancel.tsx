@@ -9,6 +9,7 @@ import { type TreeRecord, txDeviceOf, usesOf } from '../lib/db'
 import { short } from '../lib/chain'
 import { type Quoted, adminProposeTx, adminQuote } from '../lib/admin-flows'
 import { reserved } from '../lib/reserve'
+import { sendReplace } from '../lib/send-routes'
 import { KEYS_PER_NONCE, type NonceChoices, type NonceOption, checkUnlisted, keysLeft, nonceChoices, refusal } from '../lib/replace'
 import { ErrorLine, HoldButton, Panel, Progress, Term, go, useAction } from '../ui'
 
@@ -200,8 +201,10 @@ export function KeysNotice(props: { nonce: number; left: number }) {
 
 /** On a pending transaction's screen: Replace, which opens a new transfer at its nonce, filled in
  * from the transaction `hash` (#70), while this browser has a key left there and the relayer's
- * queue has room for another proposal. */
-export function ReplaceAction(props: { chain: number; safe: Address; nonce: number; keys: NonceKeys; hash?: string }) {
+ * queue has room for another proposal. On `chain`, the transaction's network; `home`: the network
+ * the account's Home acts on, where it is another, where its way back leads (lib/send-routes.ts,
+ * sendReplace; #195). */
+export function ReplaceAction(props: { chain: number; safe: Address; nonce: number; keys: NonceKeys; hash?: string; home?: number }) {
   const k = props.keys
   if (k.state !== 'ready' || !k.option || !k.option.left) return null
   if (k.option.left === 1 && !k.option.backup) return <p class="t-small" data-testid="replace-reserved">{reserved}</p>
@@ -212,7 +215,7 @@ export function ReplaceAction(props: { chain: number; safe: Address; nonce: numb
       </p>
     )
   return (
-    <button type="button" class="btn btn--secondary" data-testid="replace" onClick={() => go(`/safe/${props.chain}/${props.safe}/send/${props.nonce}${props.hash ? `/${props.hash}` : ''}`)}>
+    <button type="button" class="btn btn--secondary" data-testid="replace" onClick={() => go(sendReplace(props.chain, props.safe, props.nonce, props.hash, props.home))}>
       Replace…
     </button>
   )

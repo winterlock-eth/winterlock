@@ -3,9 +3,11 @@
 // only Send acts on the token's network, from the page and from Send's list, which holds every
 // network's rows; the form and its review name the network they act on. The tests follow a token
 // from its row to the transfer and check that every step that acts names the token's network and
-// no other, and that every way back names the Home's. Nothing here renders preact: the components
-// are called as functions and their trees walked, the screen's frame left out.
+// no other, and that every way back names the Home's. Replace… on a transaction on another network
+// opens its replacement there, the Home's network after it (#278). Nothing here renders preact: the
+// components are called as functions and their trees walked, the screen's frame left out.
 
+import { readFileSync } from 'node:fs'
 import type { VNode } from 'preact'
 import { type Address, getAddress, parseEther } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -14,7 +16,8 @@ import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
 import type { AdminDeviceRecord } from '../src/lib/db'
 import { NO_CHOICE } from '../src/lib/hidden-tokens'
 import { PRICED } from '../src/lib/prices'
-import { sendList, sendPick, sendToken } from '../src/lib/send-routes'
+import { sendList, sendPick, sendReplace, sendToken } from '../src/lib/send-routes'
+import { type NonceKeys, ReplaceAction } from '../src/screens/replace-cancel'
 import { TokenList, tokenPage } from '../src/screens/safe-shared'
 import { ReviewNetwork, Send, SendNetwork, listHref, listRows, sendBack, sendRoute } from '../src/screens/send'
 import { TokenScreen, TokenView, knownLabel, routeNetwork } from '../src/screens/token'
@@ -177,13 +180,16 @@ describe('Send’s list across networks', () => {
     expect(sendRoute(rest(sendPick(ETH, SAFE, null, 4)))).toEqual({ nonce: 4, token: null, from: 'list' })
   })
 
-  it('reads home/<chain ID> after a form’s token, nothing else, and never on the list or a replacement', () => {
+  it('reads home/<chain ID> after a form’s token or a replacement’s nonce, nothing else, and never on the list', () => {
     expect(sendRoute(['pick', 'native', 'home', '1'])).toEqual({ token: null, from: 'list', home: 1 })
     expect(sendRoute(['token', USDC(ARB), 'home', '1'])).toEqual({ token: USDC(ARB), from: 'token', home: 1 })
     expect(sendRoute(['pick', 'native', 'home', 'x'])).toEqual({ token: null, from: 'list' })
     expect(sendRoute(['pick', 'native', 'away', '1'])).toEqual({ token: null, from: 'list' })
     expect(sendRoute(['home', '1'])).toEqual({})
-    expect(sendRoute(['7', `0x${'ab'.repeat(32)}`, 'home', '1'])).toEqual({ nonce: 7, replaces: `0x${'ab'.repeat(32)}` })
+    expect(sendRoute(['7', `0x${'ab'.repeat(32)}`, 'home', '1'])).toEqual({ nonce: 7, replaces: `0x${'ab'.repeat(32)}`, home: 1 })
+    expect(sendRoute(['7', 'home', '1'])).toEqual({ nonce: 7, home: 1 })
+    expect(sendRoute(['7', 'home', 'x'])).toEqual({ nonce: 7 })
+    expect(sendRoute(['7', `0x${'ab'.repeat(32)}`, 'away', '1'])).toEqual({ nonce: 7, replaces: `0x${'ab'.repeat(32)}` })
     // the Home's network after a form on it is left out
     expect(sendPick(ETH, SAFE, null, undefined, ETH)).toBe(`/safe/1/${SAFE}/send/pick/native`)
   })
@@ -192,6 +198,66 @@ describe('Send’s list across networks', () => {
     expect(sendBack({ chain: ARB, safe: SAFE, homeChain: ETH, token: USDC(ARB), from: 'token' })).toEqual({ back: `/safe/1/${SAFE}/token/${USDC(ARB)}/42161`, home: `/safe/1/${SAFE}` })
     expect(sendBack({ chain: ARB, safe: SAFE, homeChain: ETH, token: USDC(ARB), from: 'list' })).toEqual({ back: `/safe/1/${SAFE}/send`, home: `/safe/1/${SAFE}` })
     expect(sendBack({ chain: ETH, safe: SAFE, homeChain: ETH, token: null, nonce: 3, filled: true })).toEqual({ back: `/safe/1/${SAFE}`, home: `/safe/1/${SAFE}` })
+  })
+})
+
+describe('Replace… on a transaction on another network keeps the account’s Home (#278)', () => {
+  const HASH = `0x${'ab'.repeat(32)}`
+  const keys: NonceKeys = { state: 'ready', choices: { safeNonce: 5, next: 6, options: [] }, option: { nonce: 5, next: false, pending: 1, left: 2, room: null } }
+  /** Where Replace… leads on the transaction `hash` at nonce 5 on `chain`, from the Home on `home`. */
+  const replace = (chain: number, hash?: string, home?: number) => {
+    const button = ReplaceAction({ chain, safe: SAFE, nonce: 5, keys, hash, home }) as VNode<{ 'data-testid': string; onClick: () => void }>
+    expect(button.props['data-testid']).toBe('replace')
+    vi.stubGlobal('location', { hash: '' })
+    try {
+      button.props.onClick()
+      return location.hash
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }
+  const call = (n: VNode<Record<string, unknown>>) => (n.type as (p: unknown) => VNode<Record<string, unknown>>)(n.props)
+  /** The screen a route to Send opens: its list, its form, or the screen while it reads the transfer. */
+  const sendAt = (route: string) => call(open(route))
+
+  it('the form filled in from it: on the transaction’s network, the Home’s after it; its way back that Home', () => {
+    const to = replace(ARB, HASH, ETH)
+    expect(to).toBe(`/safe/42161/${SAFE}/send/5/${HASH}/home/1`)
+    expect(to).toBe(sendReplace(ARB, SAFE, 5, HASH, ETH))
+    expect(open(to).props).toMatchObject({ chain: ARB, safe: SAFE, nonce: 5, replaces: HASH, home: ETH })
+    // while the transfer is read, and once it is filled in
+    const reading = sendAt(to)
+    expect(reading.type).toBe(Screen)
+    expect(reading.props.back).toBe(`/safe/1/${SAFE}`)
+    expect(sendBack({ chain: ARB, safe: SAFE, homeChain: ETH, token: null, nonce: 5, filled: true })).toEqual({ back: `/safe/1/${SAFE}`, home: `/safe/1/${SAFE}` })
+  })
+
+  it('the list at its nonce, where it isn’t a transfer: on its network alone; its rows’ forms and its way back keep the Home', () => {
+    const list = sendReplace(ARB, SAFE, 5, undefined, ETH)
+    expect(list).toBe(`/safe/42161/${SAFE}/send/5/home/1`)
+    expect(replace(ARB, undefined, ETH)).toBe(list)
+    expect(sendList(ARB, SAFE, 5, ETH)).toBe(list)
+    const screen = call(sendAt(list))
+    expect(screen.props).toMatchObject({ testid: 'send-list', back: `/safe/1/${SAFE}` })
+    // a row there: the form at the nonce on Arbitrum One, back to this list, home to the Home
+    const href = listHref({ chain: ARB, token: USDC(ARB), symbol: 'USDC', decimals: 6, balance: 1n }, ETH, SAFE, 5)
+    expect(href).toBe(`#/safe/42161/${SAFE}/send/5/pick/${USDC(ARB)}/home/1`)
+    const form = sendAt(href)
+    expect(form.props).toMatchObject({ chain: ARB, nonce: 5, token: USDC(ARB), back: list, home: `/safe/1/${SAFE}`, homeChain: ETH })
+    // the list gives its rows and "Another token" the Home's network
+    const src = readFileSync(new URL('../src/screens/send.tsx', import.meta.url), 'utf8')
+    expect(src).toContain('href={listHref(r, homeChain, props.safe, props.nonce)}')
+    expect(src).toContain('go(sendPick(props.chain, props.safe, parseAddress(contract), props.nonce, homeChain))')
+  })
+
+  it('on the Home’s network, as before: no network after it, its way back that Home; the transaction screen gives it the Home’s network', () => {
+    expect(replace(ETH, HASH, ETH)).toBe(`/safe/1/${SAFE}/send/5/${HASH}`)
+    expect(replace(ETH, HASH)).toBe(`/safe/1/${SAFE}/send/5/${HASH}`)
+    expect(replace(ETH)).toBe(`/safe/1/${SAFE}/send/5`)
+    expect(call(sendAt(sendReplace(ETH, SAFE, 5))).props.back).toBe(`/safe/1/${SAFE}`)
+    expect(sendAt(sendPick(ETH, SAFE, null, 5)).props).toMatchObject({ back: `/safe/1/${SAFE}/send/5`, home: `/safe/1/${SAFE}` })
+    const src = readFileSync(new URL('../src/screens/transaction.tsx', import.meta.url), 'utf8')
+    expect(src).toMatch(/<ReplaceAction [^>]*home=\{props\.home\} \/>/)
   })
 })
 

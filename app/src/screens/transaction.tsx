@@ -801,7 +801,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
                       Reject…
                     </button>
                   )}
-                  {!rejected && !resent && hashOk === true && col && Number(t.nonce) >= col.nonce && <ReplaceAction chain={props.chain} safe={props.safe} nonce={Number(t.nonce)} keys={keys} hash={props.hash} />}
+                  {!rejected && !resent && hashOk === true && col && Number(t.nonce) >= col.nonce && <ReplaceAction chain={props.chain} safe={props.safe} nonce={Number(t.nonce)} keys={keys} hash={props.hash} home={props.home} />}
                 </>
               )}
             </ScreenFoot>
