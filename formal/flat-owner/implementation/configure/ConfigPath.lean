@@ -20,10 +20,12 @@ structure Authorized (s : Sevm) (b : Devm) : Prop where
   approved : Approved s b (issuerKey s b) (configHash s (words s b) (targetId s)) 260
 
 def Changed (s : Sevm) (b d : Devm) :=
-  words s d = wrRetire (targetId s) (words s b) ∧ Manager s d (Nat.toB256 (cdw s 292))
+  words s d = wrRetire (targetId s) (words s b) ∧ Manager s d (Nat.toB256 (cdw s 292)) ∧
+    d.logs = b.logs ++ [configuredLog s (targetId s)]
 
 def Pending (s : Sevm) (b d : Devm) :=
-  ∃ u a gas t tail, u.getStor = b.getStor ∧ a.getStor = d.getStor ∧ Space u.memory 50000 ∧
+  ∃ u a gas t tail, u.getStor = b.getStor ∧ a.getStor = d.getStor ∧
+    u.logs = b.logs ∧ d.logs = a.logs ∧ Space u.memory 50000 ∧
     SFunc.RunCut prog s [] (St u (Nat.toB256 (targetId s) :: (args s ++ t :: tail)) u.memory gas)
       t_0566_c84 (.done (.returned a))
 
@@ -31,19 +33,22 @@ theorem path (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
     (run : Exec 0 s b (.ok d)) :
     Authorized s b ∧ (cdw s 228 = 0 ∧ Changed s b d ∨ cdw s 228 = 1 ∧ Pending s b d) := by
-  obtain ⟨_,_,_,t,tail,a,init,final,hs,sur,flag,space,body⟩ := Config.dispatch image fresh sel run
-  obtain ⟨mgr,live,ad,dep,ot,_,_,_,same,free,p⟩ :=
+  obtain ⟨_,_,_,t,tail,a,init,final,start,done,_,_,_,_,hs,sur,flag,space,body⟩ :=
+    Config.dispatchFull image fresh sel run
+  obtain ⟨mgr,live,ad,dep,ot,_,_,_,same,first,free,p⟩ :=
     beginConfig (tag := t) (S := tail) fork init space hs body
-  obtain ⟨yes,u,_,st,left,p⟩ := authorize fork same free hs flag p
+  obtain ⟨yes,u,_,st,second,left,p⟩ := authorize fork same free hs flag p
+  have logs := second.trans (first.trans start)
   refine ⟨⟨hs,sur,flag,ad,dep,ot,mgr,live,yes⟩,?_⟩
   unfold args at p
   ow at p
   rcases ric_branch p with ⟨on,_,p⟩ | ⟨off,_,p⟩
   · onorm at on
-    exact .inr ⟨by omega,u,a,_,t,tail,st,final,left,p⟩
+    exact .inr ⟨by omega,u,a,_,t,tail,st,final,logs,done,left,p⟩
   onorm at off
-  obtain ⟨writes,after⟩ := retire (id := targetId s) (tag := t) (S := tail) fork sur left p
-  refine .inl ⟨by omega,?_,after.transport final.symm⟩
+  obtain ⟨writes,after,events⟩ := retire (id := targetId s) (tag := t) (S := tail) fork sur left p
+  rw [logs] at events
+  refine .inl ⟨by omega,?_,after.transport final.symm,done.trans events⟩
   unfold words
   rw [← funext (sto_of_stor (congrFun final) s.currentTarget),writes,
       funext (sto_of_stor (congrFun st) s.currentTarget)]

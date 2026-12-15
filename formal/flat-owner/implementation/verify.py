@@ -98,9 +98,9 @@ CONFIGURE = (
 CONFIGURE_RESULTS = [
     "Config.dispatch", "Config.copy", "Config.hash", "Config.gate", "Config.digest",
     "Config.approved", "Config.authorize", "Config.path", "Config.enableGuard", "Config.writeProfile",
-    "Config.enableWrite", "Config.retire", "Config.configure", "Config.managers", "Config.admission",
+    "Config.enableWrite", "Config.retire", "Config.configure_logged", "Config.configure", "Config.managers", "Config.admission",
     "Config.retirement", "Config.configure_lsf", "Config.preserve", "Config.grant",
-    "Config.permittedSwitch", "Config.step", "Config.configure_bridge", "Config.member_bridge",
+    "Config.permittedSwitch", "Config.step", "Config.configure_bridge", "Config.member_logs", "Config.member_bridge",
 ]
 RESET = (
     "ResetFront", "ResetGuard", "ResetIssuer", "ResetDigestEncoding", "ResetDigestDomain",

@@ -10,7 +10,7 @@ theorem gate {zero : B256} (fork : CoveredFork s.benvStat.fork) (space : Space M
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 id :: zero :: (args s ++ tag :: S)) M G)
       t_04f4_c84 (.done (.returned d))) :
     words s b (mapSlot id 6) % 256 = 0 ∧
-    ∃ u m gas, u.getStor = b.getStor ∧ Space m 90000 ∧
+    ∃ u m gas, u.getStor = b.getStor ∧ u.logs = b.logs ∧ Space m 90000 ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 id :: (args s ++ tag :: S)) m gas)
         t_053f_c84 (.done (.returned d)) := by
   have hS := fork.shanghaiOnwards
@@ -22,7 +22,7 @@ theorem gate {zero : B256} (fork : CoveredFork s.benvStat.fork) (space : Space M
   onorm at ok p
   simp only [scratch] at ok
   rw [Nat.and_comm,and_8] at ok
-  refine ⟨by unfold words; omega,_,_,_,?_,⟨f,by mem_disch,?_,lo,hi⟩,p⟩
+  refine ⟨by unfold words; omega,_,_,_,?_,afterSload_logs ..,⟨f,by mem_disch,?_,lo,hi⟩,p⟩
   · unfold afterSload
     split <;> rfl
   · mem_simp

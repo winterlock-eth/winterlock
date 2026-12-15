@@ -161,4 +161,4 @@ The [proxy](../../proxy/Forward.lean) also proves that an explicit child revert 
 
 ## Remaining proof obligations
 
-Extend the [bootstrap replay result](../creation/README.md#bootstrap-events) across configuration, retirement and reset. Cover the event paths for those mutations. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.
+Extend the [bootstrap replay result](../creation/README.md#bootstrap-events) across configuration, retirement and reset. Cover the event paths for group retirement and reset. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.

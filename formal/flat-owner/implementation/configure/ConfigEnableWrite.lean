@@ -20,7 +20,7 @@ theorem enableWrite (fork : CoveredFork s.benvStat.fork) (sur : cdw s 292 < 2^12
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 id :: (args s ++ tag :: S)) M G)
       t_05db_c2 (.done (.returned d))) :
     sto d s.currentTarget = wrEnable id s (sto b s.currentTarget) ∧
-      Manager s d (Nat.toB256 (cdw s 292)) := by
+      Manager s d (Nat.toB256 (cdw s 292)) ∧ d.logs = b.logs ++ [configuredLog s id] := by
   have hS := fork.shanghaiOnwards
   obtain ⟨f,wf,fp,lo,hi⟩ := space
   unfold args at p
@@ -43,9 +43,11 @@ theorem enableWrite (fork : CoveredFork s.benvStat.fork) (sur : cdw s 292 < 2^12
       (2^(256-64)-1)*2^64 := by decide
   have low : sto u s.currentTarget 0 % 18446744073709551616 < 2^64 := Nat.mod_lt _ (by decide)
   rw [packLow (sto_lt ..) low (by decide) mask] at p
-  obtain ⟨same,mgr⟩ := finish (id := id) fork sur (p := p)
+  obtain ⟨same,mgr,events⟩ := finish (id := id) fork sur (p := p)
     ⟨g,by mem_disch,by mem_simp; exact fp',lo',hi'⟩
-  refine ⟨?_,mgr⟩
+  have stable := silentCall (k := 88) (by decide) rfl a
+  simp only [afterSstore_logs,afterSload_logs,stable] at events
+  refine ⟨?_,mgr,events⟩
   funext j
   rw [sto_of_stor (congrFun same)]
   simp only [sto_afterSstore,sto_afterSload,

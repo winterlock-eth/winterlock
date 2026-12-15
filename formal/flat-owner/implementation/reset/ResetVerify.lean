@@ -35,7 +35,7 @@ theorem verify (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial.
     Config.Approved s initial k (resetHash s (words s initial) role) field ∧
     ∃ u gas g, u.getStor = initial.getStor ∧ Room u.memory g n ∧ IssuerAt s initial u.memory i g ∧
       SFunc.RunCut prog s [] (St u S u.memory gas) f r := by
-  obtain ⟨yes,u,gas,g,st,left,advance,keep,p⟩ := Config.approved_frame fork init key room p
+  obtain ⟨yes,u,gas,g,st,_,left,advance,keep,p⟩ := Config.approved_frame fork init key room p
   exact ⟨yes,u,gas,g,st,left,issuer.move keep advance,p⟩
 
 end Blanc.Lift.FlatSafeOwner.Reset
