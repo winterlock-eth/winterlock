@@ -1,0 +1,27 @@
+# Guard evidence and policy
+
+[GuardReference](GuardReference.lean) connects a Lean model of [FlatTransactionGuard.preview](../../../../contracts/src/flat/FlatTransactionGuard.sol) to [External.reference](../../Flat/External/Consumer.lean) for a transaction on a sequential account. The starting inputs are the profile and stamp from a live row and the evidence suffix of its approval. This proof covers the bytes and policy after those inputs have been selected.
+
+## Inputs and outcomes
+
+A deployed guard has a link cap from zero through 256. The guard checks the current transaction fact, role 5 and the full 32-byte profile identifier, in both modes.
+
+* **Current only** requires cap zero and empty evidence. The stamp is unused by preview. The enclosing `_count` separately rejects a zero live stamp.
+* **History** requires between one and the configured maximum number of 96-byte links, at most 24,576 bytes. Each link has three big-endian words in order, context, authority and acceptance. Zero in the third word omits the second fact. The [decoder](GuardBytes.lean) checks size and divisibility before reading. Its round trip excludes trailing bytes.
+* [Preview](GuardPreview.lean) distinguishes a policy rejection (`some false`) from a zero transaction hash or a zero registration hash reached during evaluation (`none`). Those zero hashes cause [Registration](../../../../contracts/src/flat/Registration.sol) to revert. A denied transaction fact stops evaluation before the evidence. A denied historical fact stops it before binding that link.
+
+## Binding the bytes to the reference path
+
+The first supplied link is the oldest. Each step hashes the registration domain, prior stamp starting at zero, context and both fact words using the [owner's bindHash](../edit/EditUpdate.lean). [GuardRecords](GuardRecords.lean) derives the four possible fact lists from the committed journal and shows the right fold on newest-first reference items agrees with [Edit.mix](../edit/EditOpening.lean). [GuardBinding](GuardBinding.lean) proves the reversed wire order gives exactly that digest.
+
+The supplied words can be arbitrary. The local `Bad` predicate extends the [reference binding argument](../../Flat/External/Stamp.lean) to raw triples, including contexts without a semantic opening. It checks for equal registration digests on differing inputs or a nonempty prefix hashing to zero on the two paths compared. The history result explicitly excludes those cases. It requires the live stamp to equal journal replay at that registration name, with the same plan and group digest tables as the owner proof.
+
+The filter is the account's own policy. Its decisions must agree with the guard's allowlist on the current transaction and the actual historical facts, whose hashes must be nonzero. `current_reference` needs only the current decision. `history_reference` additionally derives the exact canonical evidence bytes, live path and approval of every fact. `complete` proves that an available allowed opening within the cap passes if each prefix hash is nonzero.
+
+The [reference limit](../../Flat/External/Consumer.lean) counts historical **facts**. The contract counts **links**. `exact_count` proves that the fact count is the link count plus the number of nonzero third words. A reference budget of at least twice the link cap suffices for the implication. A smaller budget needs its own bound on the actual fact count. The current transaction fact is checked separately.
+
+## Check and scope
+
+[GuardTests](GuardTests.lean) covers the 256-link maximum, over-cap input, partial links, denied facts, the absent second fact, zero-hash reverts, reordered pairs and a mismatched terminal stamp. [verify.py](../verify.py) checks these and the policy theorems with the other implementation proofs.
+
+The [compiled guard check](../../guard/README.md) covers two local deployments and the history fixture’s preview entry. The policy proof assumes a live transaction report in the same reference state. The remaining work covers the compiled loop and return, committed receipt reconstruction, extraction of the returned row and identity of the counted Safe signatures. It makes no claim about modules or message handlers.

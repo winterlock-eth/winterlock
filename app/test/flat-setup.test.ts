@@ -7,7 +7,7 @@ import { flatMember } from '../src/lib/flat-address'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
 import { flatManagerOps } from '../src/core/ops'
 import { type StatelessRecord, all, putSetting } from '../src/lib/db'
-import { connectFlat, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
+import { confirmEnrollment, connectFlat, prepareEnrollment, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
 import { sponsorFlat } from '../src/lib/flat-relay'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, multiSendData } from '../src/lib/safe'
@@ -131,6 +131,52 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before depl
     expect(reads).toContain('eth_call')
     expect(reads).not.toContain('eth_accounts')
     expect(reads).not.toContain('eth_sendTransaction')
+  } finally {
+    await member.call('forget')
+    await env.core.call('forgetKeys')
+    db.close()
+    proc.kill()
+  }
+}, 120_000)
+
+it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('binds creation to the reviewed local chain, addresses and sealed device across an interrupted enrollment', async () => {
+  const { proc, url, client } = await startFlatLocal()
+  const session = flatManagerOps(wasm)
+  const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
+  const { db } = await freshDb()
+  const env = { db, core: directCore() }
+  try {
+    const local = await connectFlat(url)
+    const review = await prepareEnrollment(env, member, local)
+    expect(await prepareEnrollment(env, member, local)).toEqual(review)
+    await expect(setupFlat(env, member, local)).rejects.toThrow('Confirm')
+    await expect(readFlat(env, local)).rejects.toThrow('Confirm')
+    for (const change of [{ chain: 1 }, { safe: zeroAddress }, { owner: zeroAddress }, { device: zeroHash }]) {
+      await expect(confirmEnrollment(env, member, local, { ...review, ...change })).rejects.toThrow('reviewed')
+    }
+    expect(await client.getCode({ address: review.owner })).toBeUndefined()
+    expect(await client.getCode({ address: review.safe })).toBeUndefined()
+    expect(await all(db, 'stateless')).toEqual([])
+    const interrupted = {
+      ...local,
+      send: async (...args: Parameters<typeof local.send>) => {
+        const receipt = await local.send(...args)
+        if (args[0] === review.owner) throw new Error('registration response lost')
+        return receipt
+      },
+    }
+    await expect(confirmEnrollment(env, member, interrupted, review)).rejects.toThrow('response lost')
+    const after = await client.getBlockNumber()
+    await expect(readFlat(env, local)).rejects.toThrow('Confirm')
+    expect(await prepareEnrollment(env, member, local)).toEqual(review)
+    const active = await confirmEnrollment(env, member, local, review)
+    expect(active.safe).toBe(review.safe)
+    expect(active.owner).toBe(review.owner)
+    expect(await readFlat(env, local)).toEqual(active)
+    await expect(confirmEnrollment(env, member, local, review)).rejects.toThrow('reviewed')
+    await expect(prepareEnrollment(env, member, local)).rejects.toThrow('new enrollment')
+    expect(await client.getBlockNumber()).toBe(after)
+    expect(await all(db, 'stateless')).toHaveLength(2)
   } finally {
     await member.call('forget')
     await env.core.call('forgetKeys')

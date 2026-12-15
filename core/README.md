@@ -14,6 +14,7 @@ The Python signer's cryptography and key rules in Rust, `no_std` with `alloc`, f
 | `derive` | the member key, device keys, tree secret seeds, the gas key: under ERC-8499 (`derive::erc8499`, the signer app's since 2026-11-14; feature `hbkd`), and the command-line signer's earlier derivation | `erc8499.py`, `member.py` |
 | `hbkd` | ERC-8499 (Hash-Based Key Derivation from BIP-39): BIP-39's seed, the root, stateless and stateful seeds, application secrets, SLH-DSA seeds (feature `hbkd`, on by default) | `hbkd.py` |
 | `admin` | AdminOwner's admin key: from 12 words, the digests it signs (slot settings, updates), the owner's address, the CBOR payloads between an online device and the offline admin device, and the admin device's signing | none: AdminOwner.sol's header and its proof's definitions are the reference |
+| [`flat_offline`](src/flat_offline.rs) | Offline D6 review, typed reservation and release after readback | [Phone and board storage tests](../formal/flat-owner/SIGNING.md#offline-signer-tests) |
 | [`flat_owner`](src/flat_owner.rs) | Management and Safe approval signatures for the flat owner, D6 derivation and reservation | [v1 Solidity format](../formal/flat-owner/SOLIDITY.md#wire-format-v1) and independent viem vectors in [tests](tests/flat_owner.rs) |
 | `admin_owner` | AdminOwner's device side: a slot key's tree place and seed, the tree and message digests, the transaction and message signatures and their parsers, the owner's calls (`setSlot`, `update`, `enroll`), its storage words | none: as `admin`; `tests/vectors/admin_owner.json` holds the proof's values |
 | `stateless` | the two stateless key types behind one interface, and a signature checked before it is released | `owner.stateless_sign` |
@@ -45,6 +46,16 @@ The platform implements `keylog::KeyLogStore`: look up the hash that one-time ke
 - Under a single writer lock, pass the live tree context and complete per-tree history to `flat_tree_use`. Its first byte says whether the use already exists. If new, persist the remaining 40 bytes, the 8-byte big-endian index and **exact typed approval digest**, before calling `flat_sign_tree` with the history read back. The two leaves hash different selectors. Using the bare Safe transaction hash here would omit the row, stamp and selector.
 
 The checks rely on one complete append-only log per actual tree instance. They cannot detect a second signer running from an earlier copy. On loss or suspected rollback, retire the affected group on each chain and enroll fresh keys and trees.
+
+### Offline D6 review
+
+The [offline signer](src/flat_offline.rs) accepts direct ETH payments and zero-value cancellations with empty calldata and no refund. The platform authenticates the live D6 registration, scope and Safe nonce. It provisions the journal header once for a fresh tree. The header commits to the chain, owner, verifier plan, row, stamp, Safe, start, height and tree material. No existing journal or secret may be imported.
+
+1. `Device::review` checks the transaction and replays the journal. Display the account, full transaction, whether the approval repeats a previous one and whether it uses the second leaf. Only cancellation can use that leaf.
+2. With the sole writer lock held, reload the journal and call `Review::reserve`. Any change since review requires a new review. Durably commit the returned bytes and read them back under the same lock.
+3. `Review::sign` checks the complete readback against the reviewed reservation and recomputes the typed vote. Release the proof only after its local verification succeeds.
+
+The [tests](tests/flat_offline.rs) cover stale approvals, changed registration, malformed history, wrong keys and reservation failures. The [phone and board fixtures](tests/common/offline_d6.rs) use public test secrets. Neither device exposes flat signing to a host. A coherent rollback of all state can evade these checks. If custody or continuity is uncertain, retire the group on every chain and provision fresh keys.
 
 ## Testing
 

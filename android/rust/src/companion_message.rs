@@ -2,7 +2,7 @@
 //! No digest-only requests. The site label is untrusted and is never part of the digest.
 use crate::companion_wire::SiteMessage;
 use std::collections::BTreeSet;
-use winterlock_core::{U256, admin_owner::TreePlace, hex, keccak::keccak256, safe::personal_hash};
+use winterlock_core::{U256, hex, keccak::keccak256, safe::{Account, personal_hash}};
 
 #[derive(Clone, uniffi::Record)]
 pub struct MessageReview {
@@ -93,7 +93,7 @@ fn hash_fields(name: &str, fields: &[Field], shown: &mut String) -> Option<Word>
     Some(keccak256(&data))
 }
 
-fn typed_hash(at: &TreePlace, body: &[u8], shown: &mut String) -> Option<Word> {
+fn typed_hash(at: &Account, body: &[u8], shown: &mut String) -> Option<Word> {
     let (primary, domain, fields): (String, Vec<Field>, Vec<Field>) =
         serde_json::from_slice(body).ok()?;
     if matches!(
@@ -127,7 +127,7 @@ fn typed_hash(at: &TreePlace, body: &[u8], shown: &mut String) -> Option<Word> {
     ))
 }
 
-pub fn inspect(at: &TreePlace, m: &SiteMessage<'_>) -> Result<MessageReview, &'static str> {
+pub fn inspect(at: &Account, m: &SiteMessage<'_>) -> Result<MessageReview, &'static str> {
     let mut content = String::new();
     let hash = if m.typed {
         typed_hash(at,m.body,&mut content).ok_or("Unsupported typed data. Use flat fields, the matching chain ID and a separate verifying contract.")?
@@ -161,14 +161,11 @@ pub fn inspect(at: &TreePlace, m: &SiteMessage<'_>) -> Result<MessageReview, &'s
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn place() -> TreePlace {
-        TreePlace {
+    fn place() -> Account {
+        Account {
             chain: 11155111,
             owner: [1; 20],
             safe: [2; 20],
-            slot: 1,
-            setting: 1,
-            start: 0,
         }
     }
 

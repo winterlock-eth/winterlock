@@ -1,7 +1,5 @@
 package eth.winterlock.admin
 
-import eth.winterlock.admin.core.CompanionPairReview
-import eth.winterlock.admin.core.Signed
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
@@ -55,17 +53,6 @@ internal class CompanionStore(
     }
 
     fun <T> readOnly(view: (ByteArray) -> T): T = exclusive { withBytes(read(), view) }
-
-    /** Keep the lock across both writes. An interruption can leave an admin answer on its
-     * own. Rescanning that pairing reuses the saved answer and completes the certificate. */
-    fun approvePair(review: CompanionPairReview, log: SignedLog): Signed = approve(
-        { current ->
-            val records = review.pairingRecords(log.read(), current)
-            if (records.isNotEmpty()) log.write(records)
-            review.reserve(log.read(), current)
-        },
-        { committed -> review.signReserved(log.read(), committed) },
-    )
 
     /** reserve checks that nothing changed while the person reviewed the request. */
     fun <T> approve(reserve: (ByteArray) -> ByteArray, sign: (ByteArray) -> T): T = exclusive {
