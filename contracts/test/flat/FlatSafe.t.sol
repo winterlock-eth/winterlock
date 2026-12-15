@@ -26,7 +26,8 @@ import {FlatSafeOwner} from "../../src/flat/FlatSafeOwner.sol";
 import {Registration, Role, Link} from "../../src/flat/Registration.sol";
 import {FlatTransactionGuard} from "../../src/flat/FlatTransactionGuard.sol";
 
-abstract contract FlatSafeTest is AdminOwnerBase {
+/// Shared Safe setup and migration assertions for direct and CREATE2 members.
+abstract contract FlatMigrationFixture is AdminOwnerBase {
     using SafeHarness for ISafe;
     using Profiles for Profile;
     FlatSafeOwner owner;
@@ -44,11 +45,7 @@ abstract contract FlatSafeTest is AdminOwnerBase {
         return StatelessSignerF.key(keccak256(abi.encode("flat.test.only", label)), 8);
     }
 
-    function descriptor(address adapter, address dependency, bool oneTime) private view returns (Profile memory) {
-        return Profile(adapter, adapter.codehash, dependency, dependency.codehash, 0, oneTime);
-    }
-
-    function capture(bytes32 prior, uint128 row) private {
+    function capture(bytes32 prior, uint128 row) internal {
         Vm.Log[] memory logs = vm.getRecordedLogs();
         for (uint256 i; i < logs.length; ++i) {
             Vm.Log memory entry = logs[i];
@@ -63,16 +60,7 @@ abstract contract FlatSafeTest is AdminOwnerBase {
         fail();
     }
 
-    function setUp() public {
-        reusable = descriptor(address(new LeanSphincsProfile()), address(new LeanSphincsFVerifier()), false);
-        d6 = descriptor(address(new D6Profile()), address(new WotsVerifierD6()), true);
-        StatelessKey memory manager = key("manager");
-        vm.recordLogs();
-        owner = new FlatSafeOwner(reusable, StatelessSigner.publicKey(manager));
-        joinSafe(manager);
-    }
-
-    function joinSafe(StatelessKey memory manager) private {
+    function joinSafe(StatelessKey memory manager) internal {
         capture(0, 0);
         address[] memory members = new address[](1);
         members[0] = address(owner);
@@ -100,6 +88,104 @@ abstract contract FlatSafeTest is AdminOwnerBase {
         FlatOwner.Vote memory v = FlatOwner.Vote(DEVICE, address(safe), safe.hash(t), false, t.nonce, 0);
         bytes memory sig = StatelessSignerF.sign(key("device"), owner.approvalDigest(v));
         return bytes.concat(abi.encode(DEVICE, uint8(0)), SafeHarness.words(t), abi.encode(sig.length), sig);
+    }
+
+    function migrateManager(StatelessKey memory manager, Profile memory next)
+        internal
+        returns (StatelessKey memory successor)
+    {
+        // Establish that exactly this old approval works before the profile switch.
+        SafeTx memory t = SafeHarness.transfer(RECIPIENT, 1, 0);
+        bytes memory stale = pack(deviceEnvelope(t));
+        uint256 snapshot = vm.snapshotState();
+        assertTrue(safe.exec(t, stale));
+        assertTrue(vm.revertToStateAndDelete(snapshot));
+        successor = rotateManager(manager, next);
+        vm.expectRevert();
+        safe.exec(t, stale);
+        assertEq(safe.nonce(), 0);
+        payAfterMigration(next, successor, t);
+    }
+
+    function rotateManager(StatelessKey memory manager, Profile memory next)
+        private
+        returns (StatelessKey memory successor)
+    {
+        bytes32 initialStamp = owner.rowAt(0).stamp;
+        successor = StatelessSigner.keygen(keccak256("flat.original.successor"), 8);
+        owner.configure(0, next, true, StatelessSignerF.sign(manager, owner.configureDigest(0, next.id(), true)), 0);
+        assertEq(owner.rowAt(0).stamp, initialStamp);
+        assertTrue(owner.active(reusable.id()));
+        assertTrue(owner.active(next.id()));
+        FlatOwner.Key memory incoming =
+            FlatOwner.Key(next.id(), StatelessSigner.publicKey(successor), address(0), 0, 0, 3);
+        owner.edit(
+            0,
+            0,
+            incoming,
+            StatelessSignerF.sign(manager, owner.editDigest(0, 0, incoming, false)),
+            StatelessSigner.sign(successor, owner.editDigest(0, 0, incoming, true)),
+            0
+        );
+        assertTrue(owner.active(reusable.id()));
+        assertEq(owner.rowAt(0).key.material, incoming.material);
+        assertEq(owner.rowAt(0).key.rights, owner.MANAGE() | owner.ROTATE());
+        bytes32 rotated = owner.rowAt(0).stamp;
+        assertNotEq(rotated, initialStamp);
+        owner.configure(
+            0, reusable, false, StatelessSigner.sign(successor, owner.configureDigest(0, reusable.id(), false)), 0
+        );
+        assertFalse(owner.active(reusable.id()));
+        assertTrue(owner.retired(reusable.id()));
+        bytes memory retry = StatelessSigner.sign(successor, owner.configureDigest(0, reusable.id(), true));
+        vm.expectRevert(FlatOwner.Inactive.selector);
+        owner.configure(0, reusable, true, retry, 0);
+        assertEq(owner.rowAt(0).stamp, rotated);
+        assertTrue(owner.active(next.id()));
+        assertEq(owner.rowAt(0).key.profile, next.id());
+    }
+
+    function payAfterMigration(Profile memory next, StatelessKey memory successor, SafeTx memory t) private {
+        uint256 beforeBalance = RECIPIENT.balance;
+        StatelessKey memory device = StatelessSigner.keygen(keccak256("flat.original.device"), 8);
+        FlatOwner.Key memory incoming =
+            FlatOwner.Key(next.id(), StatelessSigner.publicKey(device), address(safe), 0, 0, 8);
+        owner.edit(
+            0,
+            DEVICE,
+            incoming,
+            StatelessSigner.sign(successor, owner.editDigest(0, DEVICE, incoming, false)),
+            StatelessSigner.sign(device, owner.editDigest(0, DEVICE, incoming, true)),
+            0
+        );
+        FlatOwner.Vote memory v = FlatOwner.Vote(DEVICE, address(safe), safe.hash(t), false, t.nonce, 0);
+        bytes memory sig = StatelessSigner.sign(device, owner.approvalDigest(v));
+        bytes memory envelope =
+            bytes.concat(abi.encode(DEVICE, uint8(0)), SafeHarness.words(t), abi.encode(sig.length), sig);
+        assertTrue(safe.exec(t, pack(envelope)));
+        assertEq(RECIPIENT.balance, beforeBalance + 1);
+        assertEq(safe.nonce(), 1);
+        assertEq(safe.getOwners().length, 1);
+        assertEq(safe.getOwners()[0], address(owner));
+        assertEq(safe.getThreshold(), 1);
+    }
+}
+
+abstract contract FlatSafeTest is FlatMigrationFixture {
+    using SafeHarness for ISafe;
+    using Profiles for Profile;
+
+    function descriptor(address adapter, address dependency, bool oneTime) private view returns (Profile memory) {
+        return Profile(adapter, adapter.codehash, dependency, dependency.codehash, 0, oneTime);
+    }
+
+    function setUp() public {
+        reusable = descriptor(address(new LeanSphincsProfile()), address(new LeanSphincsFVerifier()), false);
+        d6 = descriptor(address(new D6Profile()), address(new WotsVerifierD6()), true);
+        StatelessKey memory manager = key("manager");
+        vm.recordLogs();
+        owner = new FlatSafeOwner(reusable, StatelessSigner.publicKey(manager));
+        joinSafe(manager);
     }
 
     function guardFor(uint256 cap) internal returns (FlatTransactionGuard guard) {
@@ -344,66 +430,7 @@ abstract contract FlatSafeTest is AdminOwnerBase {
     function migrateManager(StatelessKey memory manager) private {
         address dependency = deployCode("LeanSphincsAsm.sol:LeanSphincsAsm");
         Profile memory next = descriptor(address(new LeanSphincsOriginalProfile()), dependency, false);
-        bytes32 initialStamp = owner.rowAt(0).stamp;
-        StatelessKey memory successor = StatelessSigner.keygen(keccak256("flat.original.successor"), 8);
-        owner.configure(0, next, true, StatelessSignerF.sign(manager, owner.configureDigest(0, next.id(), true)), 0);
-        assertEq(owner.rowAt(0).stamp, initialStamp);
-        assertTrue(owner.active(reusable.id()));
-        assertTrue(owner.active(next.id()));
-        FlatOwner.Key memory incoming =
-            FlatOwner.Key(next.id(), StatelessSigner.publicKey(successor), address(0), 0, 0, 3);
-        owner.edit(
-            0,
-            0,
-            incoming,
-            StatelessSignerF.sign(manager, owner.editDigest(0, 0, incoming, false)),
-            StatelessSigner.sign(successor, owner.editDigest(0, 0, incoming, true)),
-            0
-        );
-        assertTrue(owner.active(reusable.id()));
-        assertEq(owner.rowAt(0).key.material, incoming.material);
-        assertEq(owner.rowAt(0).key.rights, owner.MANAGE() | owner.ROTATE());
-        bytes32 rotated = owner.rowAt(0).stamp;
-        assertNotEq(rotated, initialStamp);
-        owner.configure(
-            0, reusable, false, StatelessSigner.sign(successor, owner.configureDigest(0, reusable.id(), false)), 0
-        );
-        assertFalse(owner.active(reusable.id()));
-        assertTrue(owner.retired(reusable.id()));
-        bytes memory retry = StatelessSigner.sign(successor, owner.configureDigest(0, reusable.id(), true));
-        vm.expectRevert(FlatOwner.Inactive.selector);
-        owner.configure(0, reusable, true, retry, 0);
-        assertEq(owner.rowAt(0).stamp, rotated);
-        assertTrue(owner.active(next.id()));
-        assertEq(owner.rowAt(0).key.profile, next.id());
-        payAfterMigration(next, successor);
-    }
-
-    function payAfterMigration(Profile memory next, StatelessKey memory successor) private {
-        SafeTx memory t = SafeHarness.transfer(RECIPIENT, 1, 0);
-        bytes memory stale = pack(deviceEnvelope(t));
-        vm.expectRevert();
-        safe.exec(t, stale);
-        StatelessKey memory device = StatelessSigner.keygen(keccak256("flat.original.device"), 8);
-        FlatOwner.Key memory incoming =
-            FlatOwner.Key(next.id(), StatelessSigner.publicKey(device), address(safe), 0, 0, 8);
-        owner.edit(
-            0,
-            DEVICE,
-            incoming,
-            StatelessSigner.sign(successor, owner.editDigest(0, DEVICE, incoming, false)),
-            StatelessSigner.sign(device, owner.editDigest(0, DEVICE, incoming, true)),
-            0
-        );
-        FlatOwner.Vote memory v = FlatOwner.Vote(DEVICE, address(safe), safe.hash(t), false, t.nonce, 0);
-        bytes memory sig = StatelessSigner.sign(device, owner.approvalDigest(v));
-        bytes memory envelope =
-            bytes.concat(abi.encode(DEVICE, uint8(0)), SafeHarness.words(t), abi.encode(sig.length), sig);
-        assertTrue(safe.exec(t, pack(envelope)));
-        assertEq(RECIPIENT.balance, 1);
-        assertEq(safe.getOwners().length, 1);
-        assertEq(safe.getOwners()[0], address(owner));
-        assertEq(safe.getThreshold(), 1);
+        migrateManager(manager, next);
     }
 
     function test_current_policy_rechecked_at_execution() public {
