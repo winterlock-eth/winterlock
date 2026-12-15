@@ -19,6 +19,7 @@ The pinned Blanc generator produces separate owner and adapter certificates in a
 ## What the proof establishes
 
 * [Forward execution](liveness/README.md) checks dispatch costs for 24 methods and constructs unique successful executions for all four mutations, both signature methods and eight getters. [Edits and resets](actions/README.md) include both verifier calls when required. [Constructor execution](construction/README.md) proves installation from valid inputs with 575,000 gas at frame entry, including deposit.
+* [Verifier liveness](adapters/README.md) constructs retirement and both Safe validation executions from a reference leanSphincs-f signature through both pinned runtimes. It also checks the nested WOTS D6 call from the encoded input in adapter memory.
 * [Getter results](views/README.md) specify the exact ABI return values for `rowAt`, the six permission constants, `planHash` and `era`. The `rowAt` result starts from a successful call and covers stale and current rows.
 * [Reference.refines](reference/README.md) derives the verifier implications for leanSphincs-f and WOTS D6 from the pinned code and the interpretation of the model on the checked statements. [Reference.member_refines](reference/ReferenceMember.lean) applies that result to the proxy.
 * [Creation](creation/README.md) proves that a successful creation installs the exact proxy and establishes all 16 initial storage words, zero elsewhere, and the represented initial book. It assumes the selected image, zero value and local slot separation.
