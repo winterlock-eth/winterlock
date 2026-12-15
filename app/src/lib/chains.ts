@@ -51,8 +51,8 @@ export const CHAINS: ChainConfig[] = [
     id: 84532,
     name: 'Base Sepolia',
     enabled: false,
-    // the official endpoint (docs.base.org): archive state, eth_getLogs over at most 201 blocks
-    // (find-safes.ts)
+    // the official endpoint (docs.base.org): state read 10 million blocks back (2026-12-15),
+    // eth_getLogs over at most 201 blocks (find-safes.ts)
     defaultRpc: 'https://sepolia.base.org',
     service: 'https://api.safe.global/tx-service/basesep/api',
     safeApp: 'https://app.safe.global',
