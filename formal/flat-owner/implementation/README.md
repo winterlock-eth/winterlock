@@ -35,7 +35,7 @@ The pinned Blanc generator produces separate owner and adapter certificates in a
 * [D6 transaction verification](d6/README.md) connects a counted approval to the reference WOTS root at the nonce-selected leaf. It requires the exact adapter and verifier code at ordinary addresses.
 * [Generation bounds and registered profiles](generations/README.md) exclude stale rows becoming live through retirement or reset. The proof carries registration and the zero contents of selected future group heads across calls.
 * [Signed credential history](history/README.md) traces a live key to the first manager. For D6 it links the current transaction to the historical leanSphincs-f grant that enrolled the tree. Each historical signature is checked against its own answering world.
-* [Single-manager migration](migration/README.md) composes activation, in-place rotation and permanent retirement under explicit conditions on the three implementation calls.
+* [Single-manager migration](migration/README.md) composes activation, in-place rotation and permanent retirement through the deployed member, including sufficient gas and clean returns under explicit input and environment conditions.
 * [Digest binding](refinement/AllEncoding.lean) shows that distinct signed fields with the same digest imply a Keccak collision. Different roles imply a collision in the outer statement.
 * [Reusable verification](retire/README.md#what-the-reusable-verifier-proves) follows the adapter into the exact leanSphincs-f verifier and derives reference acceptance for retirement, configuration, edit grants, reusable possession, both reset roles and Safe approvals under the respective key, code and dispatch premises.
 
