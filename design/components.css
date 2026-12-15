@@ -1627,21 +1627,28 @@ select.input:focus {
    (flex: none, nowrap) and never shrinks past the long size's half. The figure steps down twice by
    the same 24 px, --text-poster (72 px), --text-poster-long (48 px), --text-poster-longer (24 px,
    .poster__figure--longer), and past the longer size's room it scrolls inside the input, the unit
-   in view at the row's end. The step is decided for the field alone, from its characters and its
-   unit's, measured with the fonts' shaping in the 288 px Chrome's 320 px side panel leaves: the
-   figure's weight is twice its characters (digits, group commas and point) plus the unit's
-   letters, as a unit at half the figure's size takes about half a digit a letter. Up to 13 the
-   poster size ("1000 USDC", 266 px; "12345 ETH", 278), up to 20 the long size ("0.1234 ETH",
-   205 px; "12345678 ETH", 276), past it the longer size (about 15 characters beside "USDC" before
-   it scrolls). At 360 px the same steps leave room to spare. In dollars the "$" leads the figure,
-   half its size and raised a quarter of it as on every poster (.poster__sign), and counts one.
-   The token's logo may stand first in the row (.amount-field__logo, an option of 50): 48 px at the
-   poster size, 36 px at the long one, 24 px at the longer one, centred on the row.
+   in view at the row's end. The step is decided for the field alone (the app's
+   send-amount.ts): the largest size whose row fits the 288 px Chrome's 320 px side panel leaves,
+   2 px kept for the caret, the row reckoned from the fonts' advances at each size's optical size
+   (Bricolage Grotesque Bold's tabular digit 40.6, 27.7 and 14.2 px, a group comma 11.4, 7.9 and
+   4.1, the point 14.5, 9.8 and 5.0; the unit's letters at 36 px, then 24), the 8 px gaps, the "$"
+   in dollars and the token's logo where it stands in the field. So "1000 USDC" (267 px) and
+   "12345 ETH" (278) keep the poster size, "0.1234 ETH" (202) and "12345678 ETH" (275) take the
+   long one, "12345678 USDC" (295 at the long size) the longer one, and past about 15 characters
+   beside "USDC" the figure scrolls. At 360 px the same steps leave room to spare. In dollars the
+   "$" leads the figure, half its size and raised a quarter of it as on every poster
+   (.poster__sign). The token's logo may stand first in the row (.amount-field__logo, B of 50):
+   48 px at the poster size, 36 px at the long one, 24 px at the longer one, centred on the row,
+   and the row counts it, so "1000 USDC" beside it takes the long size. The longer size is set on
+   the field's own compound, .amount-field.poster__figure--longer: the bare modifier lost to the
+   poster's own size (.poster__figure, 30), which comes later in this file at the same weight, so
+   past the long size the figure went back to 72 px (Max, 15 Dec: "long amount switches back to
+   the inital bigger font size and not to a smaller one").
    <div class="amount-field poster__figure poster__figure--longer">
      <input class="amount-field__input" …>
      <span class="poster__unit" aria-hidden="true">ETH</span>
    </div> */
-.poster__figure--longer {
+.amount-field.poster__figure--longer {
   font-size: var(--text-poster-longer);
 }
 
@@ -9135,9 +9142,10 @@ a.site-bar__account:is(:focus-visible, .is-focus) {
    on that token; then "Another token", the disclosure's link variant (18), with a token's contract
    field and Next. A token's page's Send opens the form on its token at once. The form has no
    "What", no token contract and no other token's balance: the amount field (4), then:
-     .send-share          under the field: the share slider (or the three, one under the other,
+     .send-share          under the field: the share slider (or three, one under the other,
                           each named, while they are compared), the balance under it
-                          ("Balance: 0.42 ETH", in the rows' rule: rowUnits), and the switch to
+                          ("Balance: 0.42 ETH", in the rows' rule: rowUnits), a button that sets
+                          the amount to Max (.send-share__max), and the switch to
                           dollars (.unit-switch) beside both, where the token has a price. The amount
                           in the other unit stands small under the field (.field__hint): "≈ $812.40",
                           or in dollars "0.25 ETH".
@@ -9150,10 +9158,15 @@ a.site-bar__account:is(:focus-visible, .is-focus) {
                           person's own accounts on the network first, then the address book's
                           entries, each a row with its picture (40), its name and its short address;
                           a tap fills "To" and closes it. Inside the field's edge, no rules between
-                          rows, a small muted label over each group.
-   The token's logo, three places to compare (an open decision): A, the head, over the amount, as
+                          rows, a small muted label over each group. Four looks to compare (below).
+     .to-recipient        the address "To" holds, under it: its picture beside it in blocks, the
+                          name the person's own records give it over it, and where none does, the
+                          hint to add it to the address book (below).
+   The token's logo, four places to compare (an open decision): A, the head, over the amount, as
    on a token's page (.send-amount__head, 48 px); B, in the field, first in the figure's row
-   (.amount-field__logo, 4); C, on the balance's line, before "Balance" (.send-share__logo, 20 px).
+   (.amount-field__logo, 4); C, on the balance's line, before "Balance" (.send-share__logo, 20 px);
+   D, beside "Amount", before the field's label on its line (.send-amount__label with
+   .send-amount__logo, 20 px; Max, 15 Dec, on B: "can you also try next to amount on the left?").
    The share slider (Max: "under the amount input just give an on brand slider (give me three
    options on the same screen)"): a share of the balance, its stops 25 %, 50 %, 75 % and Max, their
    words under it, the share in words for a screen reader ("50 %", "Max, all of it"). A drag within
@@ -9161,13 +9174,20 @@ a.site-bar__account:is(:focus-visible, .is-focus) {
    control and takes the pointer, a drag and the keys; the look is drawn under it from --share,
    the share in %, which the page sets with each stop's --at. The input's thumb, --share-thumb
    wide, insets the drawn track by half of it at each end, so a share is drawn where the input
-   puts it. Its focus ring stands round the drawn track. Three looks, to choose one:
+   puts it. Its focus ring stands round the drawn track. Six looks, to choose one:
      --track   A, a track: the field's edge, 3 px, amber up to the share, a slanted tick at each of
                the first three stops (amber once passed), the thumb a slanted amber band.
      --bands   B, eight slanted bands, an eighth each, amber up to the share, the rest the field's
                edge, as the step bar's (34) and the signer bands (6).
      --chars   C, twenty characters in DM Mono, a twentieth each: "#" in the amber text up to the
                share, "·" muted after it, as the pictures in characters are drawn.
+   D to F, quieter (Max, 15 Dec, on A to C: "make the slider way more subtle. this is too
+   aggressive now. give me three more options"): hairlines of --rule-w, no band, no bar, few marks.
+     --hairline   D, a hairline in the field's edge, amber up to the share, a thin slanted amber
+                  needle at the share (3 × 16 px); no ticks.
+     --segments   E, four hairline quarters, a short gap at each stop, each amber as far as the
+                  share reaches into it (.share-slider__segment, --from its start); no thumb.
+     --underline  F, the stops' words over a hairline, amber up to the share; no thumb, no marks.
    <div class="share-slider share-slider--track" style="--share: 50%">
      <input class="share-slider__input" type="range" min="0" max="100" step="1" value="50"
        aria-label="Share of the balance" aria-valuetext="50 %">
@@ -9245,7 +9265,8 @@ a.site-bar__account:is(:focus-visible, .is-focus) {
   color: var(--text-muted);
 }
 
-.send-share__logo {
+.send-share__logo,
+.send-amount__logo {
   --logo-size: var(--space-5);
   display: grid;
   flex: none;
@@ -9254,8 +9275,17 @@ a.site-bar__account:is(:focus-visible, .is-focus) {
   height: var(--logo-size);
 }
 
-.send-share__logo .token-row__mark {
+.send-share__logo .token-row__mark,
+.send-amount__logo .token-row__mark {
   font-size: var(--text-small);
+}
+
+/* D, the logo beside "Amount", on the label's line. */
+.send-amount__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .share-slider {
@@ -9476,6 +9506,310 @@ a.site-bar__account:is(:focus-visible, .is-focus) {
   column-gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border-bottom: 0;
+}
+
+/* D, E and F, the quieter sliders: hairlines of --rule-w, amber up to the share.
+   D, a hairline: the field's edge, the amber part over it, a thin slanted needle at the share. */
+.share-slider--hairline > .share-slider__track::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: var(--rule-w);
+  margin-top: calc(var(--rule-w) / -2);
+  background: var(--field-edge);
+}
+
+.share-slider--hairline .share-slider__fill,
+.share-slider--underline .share-slider__fill {
+  height: var(--rule-w);
+  margin-top: calc(var(--rule-w) / -2);
+}
+
+.share-slider--hairline .share-slider__thumb {
+  width: var(--rule-w-strong);
+  height: var(--space-4);
+  margin: calc(var(--space-4) / -2) 0 0 calc(var(--rule-w-strong) / -2);
+}
+
+/* E, four quarters, a short gap at each stop, each amber as far as the share reaches into it. */
+.share-slider--segments > .share-slider__track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-1);
+}
+
+.share-slider__segment {
+  --taken: clamp(0%, (var(--share) - var(--from)) * 4, 100%);
+  display: block;
+  height: var(--rule-w);
+  background: linear-gradient(to right, var(--state-amber) var(--taken), var(--field-edge) var(--taken));
+}
+
+/* F, the stops' words first, the hairline under them, the control's target still 44 px. */
+.share-slider--underline {
+  grid-template-rows: auto var(--space-6);
+}
+
+.share-slider--underline > .share-slider__stops {
+  grid-row: 1;
+}
+
+.share-slider--underline > .share-slider__track {
+  grid-row: 2;
+}
+
+.share-slider--underline > .share-slider__track::before {
+  content: "";
+  position: absolute;
+  top: var(--space-1);
+  right: 0;
+  left: 0;
+  height: var(--rule-w);
+  background: var(--field-edge);
+}
+
+.share-slider--underline .share-slider__fill {
+  top: var(--space-1);
+  margin-top: 0;
+}
+
+/* The balance's line, a button (Max, 15 Dec: "make the Balance of 320 USDC clickable which
+   translates into "max""): it sets the amount to Max, as the slider's last stop does. Its words
+   as the range's are (.range-cycle, 46): the line's size and muted ink, underlined in their
+   colour, the text colour on hover, a 44 px target however short the words. Its name is its words,
+   then what it does: "Balance: 320 USDC, set the amount to Max"; its words keep the id the amount
+   field and the slider are described by.
+   <p class="send-share__balance"><button type="button" class="send-share__max"
+     aria-label="Balance: 320 USDC, set the amount to Max"><span id="…">Balance: 320 USDC</span></button></p> */
+.send-share__max {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-w);
+  text-underline-offset: var(--underline-offset);
+  cursor: pointer;
+  transition: color var(--duration) var(--ease);
+}
+
+.send-share__max::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--target));
+  height: max(100%, var(--target));
+  transform: translate(-50%, -50%);
+}
+
+.send-share__max:is(:hover, .is-hover) {
+  color: var(--text-main);
+}
+
+.send-share__max:disabled {
+  text-decoration: none;
+  cursor: default;
+}
+
+/* The address "To" holds, under the field (Max, 15 Dec: "make a flow when entering an address to
+   add it to the address book - a small button hint under it and after clicking giving it a name
+   and showing the address picture"): its 32 px picture beside it in blocks (.addr-pic-row, 40),
+   and over the address the name the person's own records give it, one of their accounts' or the
+   address book's (.to-recipient__name), never in its place. Where neither knows it, a small hint
+   under the address (.to-hint): the book's icon, then "Add to address book" in the small size and
+   the muted ink, underlined, a 44 px target. It opens in place a name field over the address,
+   where the name will stand, and Save beside it (.to-recipient__naming); Enter saves, Escape
+   leaves. Saved, the name stands there and a polite live region says so. An address that looks
+   like one already known shows the look-alike warning and a hold to save it anyway, as Settings
+   does: once in the book, an address is no longer compared.
+   <div class="to-recipient">
+     <div class="addr-pic-row">
+       <span class="addr-pic addr-pic--lg" aria-hidden="true">…</span>
+       <div class="to-recipient__main">
+         <p class="to-recipient__name">Dave</p>
+         <p class="addr-blocks">…</p>
+       </div>
+     </div>
+   </div>
+   Naming: <div class="to-recipient__naming"><input class="input" aria-label="Name in your address
+   book" placeholder="Name"><button type="button" class="btn btn--secondary">Save</button></div> in
+   the name's place; the hint after the blocks: <button type="button" class="to-hint"><svg
+   class="to-hint__icon" …><use href="icons.svg#addr-book"/></svg><span class="to-hint__words">Add
+   to address book</span></button>.
+   Contrast on night: the name --ink-on-dark 15.3:1; the hint --ink-muted-night 6.2:1, hovered
+   15.3:1. */
+.to-recipient {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.to-recipient__name {
+  margin: 0 0 var(--space-1);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.to-recipient__naming {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.to-recipient__naming > .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.to-recipient__naming > .btn {
+  flex: none;
+}
+
+.to-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  cursor: pointer;
+  transition: color var(--duration) var(--ease);
+}
+
+.to-hint__icon {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.to-hint__words {
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-w);
+  text-underline-offset: var(--underline-offset);
+}
+
+.to-hint:is(:hover, .is-hover) {
+  color: var(--text-main);
+}
+
+/* The address book's looks, to compare (Max, 15 Dec: "make a couple other brand version of the
+   address book"):
+     A, the box     the button beside "To", the book inside the field's edge under it (above).
+     B, pictures    no button: under "To", while it holds no address, a row of the same accounts
+                    and names (.recipient-picks), each its 24 px picture over its name in the small
+                    size, cut with "…", 72 px wide (.recipient-pick), the row scrolling sideways;
+                    named "Your accounts and address book" for a screen reader, each pick its name
+                    and short address.
+     C, the fold    "Address book" under "To", the disclosure's link on a button (18,
+                    .recipient-fold), opening the book in place with no edge, its rows and labels
+                    straight on the ground, level with the field (.recipient-book--fold).
+     D, the layer   the button beside "To" as A, the book a layer over what follows, as the account
+                    menu (44): night grained inside the field's edge (.recipient-book--layer, the
+                    field .send-to its anchor); a pick, Escape or a tap outside closes it. */
+.send-to {
+  position: relative;
+}
+
+.recipient-picks {
+  display: flex;
+  gap: var(--space-1);
+  padding-block: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.recipient-pick {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  width: var(--space-10);
+  min-height: var(--target);
+  padding: var(--space-2) var(--space-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.recipient-pick:is(:hover, .is-hover) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+.recipient-pick__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recipient-fold {
+  align-self: flex-start;
+}
+
+.recipient-book--fold {
+  padding-block: 0;
+  border: 0;
+}
+
+.recipient-book--fold .recipient-book__label,
+.recipient-book--fold .recipient-book__none,
+.recipient-book--fold .list-row {
+  padding-inline: 0;
+}
+
+.recipient-book--layer {
+  position: absolute;
+  top: calc(100% + var(--space-1));
+  inset-inline: 0;
+  z-index: 4;
+  isolation: isolate;
+  background: var(--surface);
+}
+
+.stratum--night .recipient-book--layer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  opacity: var(--grain-opacity-dark);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .send-share__max,
+  .to-hint,
+  .recipient-pick {
+    transition: none;
+  }
 }
 
 /* =============================================================================================
