@@ -38,8 +38,6 @@ const FACTS: OwnerFacts[] = [
   { kind: 'delegated-key', nonce: 1, delegate: SAFE },
   { kind: 'key', nonce: 0, published: 'Hardhat’s and Anvil’s default accounts' },
   { kind: 'delegated-key', nonce: 3, delegate: SAFE, published: 'Hardhat’s and Anvil’s default accounts' },
-  { kind: 'admin', code: '0xE84aFA7209adE375D34b3BC64c03158Cf3e71eA8', wotsVerifier: 'WotsVerifierD6', admin: { verifier: '0x065259C4799A415065184B1e4d622517859A2adf', verifierKind: { name: 'LeanSphincsFVerifier', scheme: 'leanSphincs-f' }, key: '0x9c2800e7a865db33e356df53961c0ec0f66a064f6449de048ca8e1eb1aad3ff7', operations: 1 }, slots: [{ slot: 1, verifier: '0x065259C4799A415065184B1e4d622517859A2adf', verifierKind: { name: 'LeanSphincsFVerifier', scheme: 'leanSphincs-f' }, key: '0x580a94021dfd586b2537f1002eea21bdb6a451466d33cb0171146eba471b8d42', setting: 1 }] },
-  { kind: 'admin', code: '0xE84aFA7209adE375D34b3BC64c03158Cf3e71eA8', wotsVerifier: 'WotsVerifierD6', admin: { verifier: '0x065259C4799A415065184B1e4d622517859A2adf', verifierKind: { name: 'LeanSphincsFVerifier', scheme: 'leanSphincs-f' }, key: '0x9c2800e7a865db33e356df53961c0ec0f66a064f6449de048ca8e1eb1aad3ff7', operations: 0 }, slots: [] },
   { kind: 'standard', build: 'winterlock', key: '0x9c2800e7a865db33e356df53961c0ec0f66a064f6449de048ca8e1eb1aad3ff7', verifier: SAFE, verifierKind: { name: 'LeanSphincsFAsm', scheme: 'leanSphincs-f' }, frameModule: '0x0000000000000000000000000000000000000000' },
   { kind: 'standard', build: 'upstream', key: '0x9c2800e7a865db33e356df53961c0ec0f66a064f6449de048ca8e1eb1aad3ff7', verifier: SAFE, verifierKind: null, frameModule: '0x0000000000000000000000000000000000000000' },
   { kind: 'standard', build: 'upstream', key: '0x9c2800e7a865db33e356df53961c0ec0f66a064f6449de048ca8e1eb1aad3ff7', verifier: SAFE, verifierKind: { name: 'LeanSphincsFAsm', scheme: 'leanSphincs-f' }, frameModule: SAFE },
@@ -155,7 +153,6 @@ describe('wording', () => {
     expect(text('key', 0)).toMatch(/The key’s public key is still known if it ever signed elsewhere/)
     expect(text('key', 0)).toMatch(/If it is a Safe or another smart account, it isn’t deployed on Ethereum: choose its network/)
     expect(text('delegated-key')).toMatch(/Signing the delegation made its public key known/)
-    expect(text('admin')).toMatch(/^This address is made to be one of a Safe’s owners, not a wallet of its own\. Its code is a proxy to Winterlock’s AdminOwner/)
     expect(text('contract')).toMatch(/a smart account other than Safe, or another contract/)
     // with a frame module a standard owner is an account of its own where EIP-8141 is live
     const standard = ACCOUNTS.filter((x) => x.facts.kind === 'standard')

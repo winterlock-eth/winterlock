@@ -103,28 +103,26 @@ describe('the cue', () => {
 
   it('only for a signer the check read as signing with hash-based keys', () => {
     const a = randAddress()
-    expect(signsHashBased({ address: a, kind: 'winterlock', quantumSafe: true, toCreate: false })).toBe(true)
     // the member's own, before it is on this chain
-    expect(signsHashBased({ address: a, kind: 'winterlock', quantumSafe: true, toCreate: true })).toBe(true)
+    expect(signsHashBased({ address: a, kind: 'undeployed', quantumSafe: null })).toBe(false)
     expect(signsHashBased({ address: a, kind: 'hash-based', quantumSafe: true })).toBe(true)
     // never a key, a passkey, a contract, one not read, nor one whose verifier the check doesn't know
     expect(signsHashBased(key(a))).toBe(false)
     expect(signsHashBased({ address: a, kind: 'passkey', quantumSafe: false })).toBe(false)
     expect(signsHashBased({ address: a, kind: 'contract', quantumSafe: null })).toBe(false)
     expect(signsHashBased({ address: a, kind: 'unknown', quantumSafe: null })).toBe(false)
-    expect(signsHashBased({ address: a, kind: 'winterlock', quantumSafe: null, toCreate: false })).toBe(false)
     expect(signsHashBased({ address: a, kind: 'hash-based', quantumSafe: null })).toBe(false)
     // another Safe says whose signers protect it, not what signs: no cue
     expect(signsHashBased({ address: a, kind: 'safe', quantumSafe: true, class: 'hash-based' })).toBe(false)
   })
 
-  it('on the play page’s team Safe: the Winterlock signer only, not the key that signed nor the one not known', async () => {
+  it('leaves the play page’s unclassified contract and both ordinary keys unmarked', async () => {
     const w = standIns()
     network(w)
     const db = await openDb(new IDBFactory())
     await settings(db, w)
     const r = await checkSafeSigners(CHAIN, TEAM, { db, you: OWNER })
-    expect(r.signers.filter(signsHashBased).map((s) => s.address)).toEqual([OWNER])
+    expect(r.signers.filter(signsHashBased)).toEqual([])
     expect(r.signers.map((s) => s.address)).toEqual([OWNER, PROPOSER.address, THIRD_OWNER])
   })
 
