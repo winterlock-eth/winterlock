@@ -1,7 +1,7 @@
 # Public browser tests use the pinned flat owner and a locally compiled Safe on loopback Anvil.
 # The private relayer is only available to trusted workflows.
 name: Browser specs' setup
-description: The app with its WebAssembly, anvil, Chromium and the phone's stand-in, for app/e2e/ci.ts
+description: The app with its WebAssembly, Anvil, Safe and Chromium, for app/e2e/ci.ts
 inputs:
   packages:
     description: Include Firefox and Xvfb for packaged extension tests
@@ -78,15 +78,3 @@ runs:
         else
           npx --no-install playwright install --with-deps chromium
         fi
-    # android/testtool's `phone` example, a native build: kept as a binary, under a key of what it's built from
-    - name: Cache the phone's stand-in
-      id: phone
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: target/release/examples/phone
-        key: phone-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'core/**', 'device/**', 'android/rust/**', 'android/testtool/**') }}
-    - name: The phone's stand-in
-      if: steps.phone.outputs.cache-hit != 'true'
-      shell: bash
-      run: |
-        cargo build --locked --release -p winterlock-admin-tool --example phone
