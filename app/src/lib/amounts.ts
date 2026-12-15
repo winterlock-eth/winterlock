@@ -62,6 +62,19 @@ export function feeUnits(v: bigint, decimals: number): string {
   return outUnits(v, decimals, FEE_SIGNIFICANT)
 }
 
+/** The fee feeUnits shows, in the smallest unit: `v` rounded up to FEE_SIGNIFICANT significant
+ * digits, or 0.000001 where it shows "less than 0.000001"; never less than `v`. An exact amount and
+ * this add up to a total at most that matches the figures beside it. */
+export function feeCeiling(v: bigint, decimals: number): bigint {
+  if (v <= 0n) return v
+  if (decimals > 6 && v < 10n ** BigInt(decimals - 6)) return 10n ** BigInt(decimals - 6)
+  const len = v.toString().length
+  const drop = len - Math.max(FEE_SIGNIFICANT, len - decimals)
+  if (drop <= 0) return v
+  const unit = 10n ** BigInt(drop)
+  return v % unit ? v - (v % unit) + unit : v
+}
+
 /** The attributes that carry an amount exactly beside its rounded text: the exact amount and
  * `unit` in the title (shown on hover), and the amount in the smallest unit in data-value. */
 export function amountAttrs(v: bigint, decimals: number, unit: string): { title: string; 'data-value': string } {

@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, isAddress, zeroAddress } from 'viem'
 import { useWallet } from '../wallet-context'
-import { exactUnits } from '../lib/amounts'
+import { exactUnits, feeCeiling } from '../lib/amounts'
 import type { FlatIntent } from '../lib/flat-intent'
 import { flatNetworkName } from '../lib/flat-networks'
 import {
@@ -28,7 +28,7 @@ const eth = (value: bigint) => exactUnits(value, 18) + ' ETH'
 const units = (value: bigint, token?: Pick<FlatToken, 'symbol' | 'decimals'>) =>
   token ? `${exactUnits(value, token.decimals)} ${token.symbol}` : eth(value)
 /** A fee, or the most one can be: rounded up to a few digits (lib/amounts.ts, feeUnits), exact in
- * its title. */
+ * its title. A total at most is the amount and the fee as shown (feeCeiling), so the figures add up. */
 const Fee = ({ value }: { value: bigint }) => <Amount value={value} decimals={18} unit="ETH" round="fee" />
 
 /** How often the pending screen checks an included transaction again by itself. */
@@ -61,7 +61,7 @@ function Terms({ wallet, chain, nonce, value, total, receiver, token }: Pick<Pro
     <>
       <p data-testid="send-network">{flatNetworkName(chain)} · Safe nonce {String(nonce)}</p>
       <Addr label="From" value={wallet.safe} full />
-      <p data-testid="relayer-cost">Maximum fee <Fee value={total} />.{!token && <> Total at most <Amount value={value + total} decimals={18} unit="ETH" round="up" />.</>}</p>
+      <p data-testid="relayer-cost">Maximum fee <Fee value={total} />.{!token && <> Total at most <Amount value={value + feeCeiling(total, 18)} decimals={18} unit="ETH" round="exact" />.</>}</p>
       {receiver && receiver !== zeroAddress && <Addr label="Fee recipient" value={receiver} full />}
     </>
   )

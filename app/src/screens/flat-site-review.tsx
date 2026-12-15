@@ -7,7 +7,7 @@
 // that fails from the Safe and one to what controls the Safe never get here.
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, zeroAddress } from 'viem'
-import { exactUnits } from '../lib/amounts'
+import { exactUnits, feeCeiling } from '../lib/amounts'
 import { type Estimate, approvalsIn, assetKey, estimate, txKey } from '../lib/balance-changes'
 import type { SiteTx } from '../lib/flat-dapps'
 import { flatCtx } from '../lib/flat-home'
@@ -169,7 +169,7 @@ export function SiteTxReview({ origin, chain, tx: site }: { origin: string; chai
         <p>Local Anvil · chain {chain} · Safe nonce {String(tx.nonce)}</p>
         <Addr label="From" value={wallet.safe} full />
         {quote ? <>
-          <p data-testid="relayer-cost">Maximum fee <Amount value={quote.total} decimals={18} unit="ETH" round="fee" />.{intent.kind !== 'erc20' && <> Total at most <Amount value={tx.value + quote.total} decimals={18} unit="ETH" round="up" />.</>}</p>
+          <p data-testid="relayer-cost">Maximum fee <Amount value={quote.total} decimals={18} unit="ETH" round="fee" />.{intent.kind !== 'erc20' && <> Total at most <Amount value={tx.value + feeCeiling(quote.total, 18)} decimals={18} unit="ETH" round="exact" />.</>}</p>
           <Addr label="Fee recipient" value={quote.receiver} full />
         </> : <p class="t-small" data-testid="relayer-cost">{TEXTS.noFee}</p>}
         <p class="t-small" data-testid="flat-site-ignored" data-fields={ignored.join(',')}>{TEXTS.ignored}{ignored.length > 0 && TEXTS.ignoredHere(ignored)}</p>

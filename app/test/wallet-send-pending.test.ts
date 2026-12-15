@@ -151,10 +151,11 @@ describe('fees', () => {
   it('show a few digits, rounded up, exact in their title, while the amount paid stays exact', () => {
     const { tree, close } = open(pending({ transaction: HASH, block: 5n, status: 'paid' }))
     close()
-    expect(text(one(tree, 'relayer-cost'))).toBe('Maximum fee 0.000363 ETH. Total at most 0.000462618 ETH.')
+    // the total at most: the amount and the fee as shown, so that the figures add up
+    expect(text(one(tree, 'relayer-cost'))).toBe('Maximum fee 0.000363 ETH. Total at most 0.000463 ETH.')
     const [max, total] = amount(one(tree, 'relayer-cost'))
     expect(max.props).toMatchObject({ 'data-value': String(FEE), title: '0.0003626175417223 ETH' })
-    expect(total.props).toMatchObject({ 'data-value': String(FEE + parseEther('0.0001')), title: '0.0004626175417223 ETH' })
+    expect(total.props).toMatchObject({ 'data-value': String(parseEther('0.000463')), title: '0.000463 ETH' })
 
     const done = expand(TransferResult({ result: {
       status: 'paid', hash: HASH, safe: SAFE, nonce: '0', transaction: HASH, refund: '362617541707497',
