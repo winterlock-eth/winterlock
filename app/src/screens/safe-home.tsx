@@ -23,8 +23,8 @@ import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
 import { allowedTokensOf, fmtBalance, tokensOf } from '../lib/safe'
 import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, HASH_WORDS, type MenuAction, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, useAction } from '../ui'
-import { amountAttrs, exactUnits } from '../lib/amounts'
-import { heldFigure, usdFigure } from '../lib/poster-figure'
+import { amountAttrs } from '../lib/amounts'
+import { amountFigure, usdFigure } from '../lib/poster-figure'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
 import { type ListedCounts, countingAt, splitCancelApprovals, hideable, listedCounts, listedHash, splitHidden } from '../lib/queue-view'
@@ -645,7 +645,7 @@ function said(figure: ComponentChildren, rounded: boolean, exact: string) {
   )
 }
 
-/** An amount on the poster (lib/poster-figure.ts, heldFigure): rounded down, at most six decimals,
+/** An amount on the poster (lib/poster-figure.ts, amountFigure): rounded down, at most six decimals,
  * then the unit, on one line in the 320 px side panel: at 72, 48 or 24 px, the largest it fits, and
  * past that in compact notation from a billion ("1.23B SHIB"), a symbol too long cut. Below
  * 0.00001 it shows "< 0.00001" (#199). Exact in its title, and where the figure isn't exact, a
@@ -653,7 +653,7 @@ function said(figure: ComponentChildren, rounded: boolean, exact: string) {
  * a token's page. */
 export function PosterFigure(props: { value: bigint; decimals: number; unit: string; testid: string }) {
   const attrs = amountAttrs(props.value, props.decimals, props.unit)
-  const fit = heldFigure(props.value, props.decimals, props.unit, exactUnits(props.value, props.decimals))
+  const fit = amountFigure(props.value, props.decimals, props.unit)
   const figure = (
     <>
       {mutedDecimals(fit.text)} <span class="poster__unit">{fit.unit}</span>

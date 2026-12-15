@@ -21,8 +21,9 @@ import type { Held } from '../lib/held-tokens'
 import { isIn, namedTokens } from '../lib/hidden-tokens'
 import { type Quotes, changeText, dayChangeOf, emptyRows, feeUsdText, nativeUsdFor, usdOf, usdText } from '../lib/prices'
 import { tokenLogo } from '../lib/token-logos'
-import { AddrBlocks, AddrPic, Amount, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, posterFigureClass, summaryClass } from '../ui'
-import { amountAttrs, posterUnits, rowUnits } from '../lib/amounts'
+import { AddrBlocks, AddrPic, Amount, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, summaryClass } from '../ui'
+import { amountAttrs, rowUnits } from '../lib/amounts'
+import { amountFigure } from '../lib/poster-figure'
 import { callKey, undescribed } from '../lib/readable'
 import { isSoloSafe } from '../lib/solo'
 import { CallReading, type Reads } from './readable'
@@ -380,39 +381,45 @@ export function posterOf(d: Decoded, tokens: Tokens): PosterValue | null {
 
 /** A single amount that leads a signing screen's summary, as the poster figure (design/components.css,
  * "A transaction's summary", the poster amount): the posters' rule, rounded up as what leaves is
- * (lib/amounts.ts, posterUnits): at most six decimals, below 0.00001 "< 0.00001", so it keeps to one
- * line in the 320 px side panel, typed on Send's review too; every digit in the figure's ink, the
- * unit after it at half its size; exact in its title and data-value, as Amount's. Where the figure
- * isn't the exact amount, a screen reader reads the exact one in its place, and Details lists it
- * (ExactAmount; #202). */
+ * (lib/poster-figure.ts, amountFigure): at most six decimals, below 0.00001 "< 0.00001", typed on
+ * Send's review too; on one line in the 320 px side panel at 72, 48 or 24 px, the largest it fits,
+ * past that in compact notation from a billion, a symbol too long cut; every digit in the figure's
+ * ink, the unit after it at half its size; exact in its title and data-value, as Amount's. Where
+ * the figure isn't the exact amount, a screen reader reads the exact one in its place, and Details
+ * lists it (ExactAmount; #202). */
 export function PosterAmount(props: PosterValue) {
-  const text = posterUnits(props.value, props.decimals, 'up')
+  const fit = amountFigure(props.value, props.decimals, props.unit, 'up')
   const attrs = amountAttrs(props.value, props.decimals, props.unit)
-  if (text === exactUnits(props.value, props.decimals))
+  const figure = (
+    <>
+      {fit.text} <span class="poster__unit">{fit.unit}</span>
+    </>
+  )
+  if (!fit.rounded)
     return (
-      <strong class={posterFigureClass(text)} {...attrs}>
-        {text} <span class="poster__unit">{props.unit}</span>
+      <strong class={fit.cls} {...attrs}>
+        {figure}
       </strong>
     )
   return (
-    <strong class={posterFigureClass(text)} {...attrs}>
-      <span aria-hidden="true">
-        {text} <span class="poster__unit">{props.unit}</span>
-      </span>
+    <strong class={fit.cls} {...attrs}>
+      <span aria-hidden="true">{figure}</span>
       <span class="sr-only">{attrs.title}</span>
     </strong>
   )
 }
 
 /** The exact amount of the poster's figure, a row of a signing screen's Details (data-testid=
- * "tx-exact-amount"): every digit, in the mono face, its unit after it, so it is there without a
- * tip (#202). */
-export function ExactAmount(props: PosterValue) {
+ * "tx-exact-amount"), and of a token's page's facts (`testid`): every digit, in the mono face, its
+ * unit after it, the two one phrase with its space, so it is there without a tip (#202). */
+export function ExactAmount(props: PosterValue & { testid?: string }) {
   return (
     <>
       <dt>{TEXTS.exactAmount}</dt>
-      <dd data-testid="tx-exact-amount" data-value={props.value.toString()}>
-        <code>{exactUnits(props.value, props.decimals)}</code> {props.unit}
+      <dd data-testid={props.testid ?? 'tx-exact-amount'} data-value={props.value.toString()}>
+        <span>
+          <code>{exactUnits(props.value, props.decimals)}</code> {props.unit}
+        </span>
       </dd>
     </>
   )

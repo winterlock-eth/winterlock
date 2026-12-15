@@ -1,29 +1,21 @@
-// The poster figure's size on a signing screen (ui.tsx, posterFigureClass): the poster size up to
-// six characters of the amount as written, its unit not counted, and the long size past them. Home's
-// balance and a token's page measure their line instead (lib/poster-figure.ts,
-// test/poster-figure.test.ts); their figures' words are tested here.
+// The poster's figures in words: Home's balance, a token's page and a signing screen's single
+// amount, as written, rounded, and as a screen reader hears them. Their sizes are measured
+// (lib/poster-figure.ts), and test/poster-figure.test.ts walks them.
 
 import { describe, expect, it } from 'vitest'
 import { LEAST_SHOWN, POSTER_LEAST, outUnits, posterUnits, roundUnits, rowUnits } from '../src/lib/amounts'
-import { posterUsdText } from '../src/lib/prices'
+import { posterUsdText, usdText } from '../src/lib/prices'
+import { amountFigure, usdFigure } from '../src/lib/poster-figure'
 import { DollarFigure, PosterFigure } from '../src/screens/safe-home'
 import { ExactAmount, PosterAmount, RowAmount, TokenList, TxDetails, posterOf } from '../src/screens/safe-shared'
-import { POSTER_CHARS, posterFigureClass } from '../src/ui'
 
 const LONG = 'poster__figure poster__figure--long'
 
 describe('the poster figure', () => {
-  it(`takes the poster size up to ${POSTER_CHARS} characters and the long size past them`, () => {
-    expect(posterFigureClass('0.3')).toBe('poster__figure')
-    expect(posterFigureClass('12.345')).toBe('poster__figure')
-    expect(posterFigureClass('1,234.5')).toBe(LONG)
-    expect(posterFigureClass('0.123456')).toBe(LONG)
-  })
-
-  it('counts the amount as the screens write it, its group commas and point too', () => {
-    expect(posterFigureClass(roundUnits(1_234_500_000_000_000_000_000n, 18, 'down'))).toBe(LONG)
-    expect(posterFigureClass(outUnits(50_000_000_000_000_000n, 18))).toBe('poster__figure')
-    expect(posterFigureClass(outUnits(1n, 18))).toBe(LONG)
+  it('writes the amount as the screens do, its group commas and point too, and sizes it by its line', () => {
+    expect(amountFigure(1_234_500_000_000_000_000_000n, 18, 'ETH')).toMatchObject({ text: roundUnits(1_234_500_000_000_000_000_000n, 18, 'down'), cls: LONG })
+    expect(amountFigure(50_000_000_000_000_000n, 18, 'ETH', 'up')).toMatchObject({ text: outUnits(50_000_000_000_000_000n, 18), cls: 'poster__figure' })
+    expect(amountFigure(1n, 18, 'ETH', 'up')).toMatchObject({ text: posterUnits(1n, 18, 'up'), cls: LONG })
   })
 })
 
@@ -54,7 +46,7 @@ describe('the balance in dollars on the poster', () => {
   })
 
   it('takes the long size for each of them', () => {
-    for (const usd of [999_999.99, 1_234_567.89, 12_345_678.9, 123_456_789]) expect(posterFigureClass(posterUsdText(usd))).toBe(LONG)
+    for (const usd of [999_999.99, 1_234_567.89, 12_345_678.9, 123_456_789]) expect(usdFigure(usd, usdText(usd)).cls).toBe(LONG)
   })
 
   it('shows the figure without cents and keeps the exact one in its title and for a screen reader', () => {
@@ -102,7 +94,7 @@ describe('an amount held on the poster', () => {
     // a token with five decimals or fewer has nothing below 0.00001
     expect(posterUnits(1n, 5)).toBe('0.00001')
     expect(posterUnits(1n, 2)).toBe('0.01')
-    expect(posterFigureClass(DUST)).toBe(LONG)
+    expect(amountFigure(1n, 18, 'ETH').cls).toBe(LONG)
   })
 
   it('keeps six significant digits, rounded down, and at most six decimals', () => {
@@ -249,7 +241,10 @@ describe("a signing screen's poster amount", () => {
     expect(dd.props['data-testid']).toBe('tx-exact-amount')
     expect(dd.props['data-value']).toBe('1')
     expect(text(dd)).toBe('0.000000000000000001 ETH')
-    const code = kids(dd).find((k) => isNode(k) && k.type === 'code') as Node
+    // the amount and its unit one phrase, so a row that sets its values in a flex row keeps the space
+    const [phrase] = kids(dd) as Node[]
+    expect(phrase.type).toBe('span')
+    const code = kids(phrase).find((k) => isNode(k) && k.type === 'code') as Node
     expect(text(code)).toBe('0.000000000000000001')
     expect(text(ExactAmount({ value: 1_234_567_891n, decimals: 6, unit: 'USDC' }))).toBe('Exact amount1,234.567891 USDC')
   })

@@ -1,13 +1,13 @@
-// A figure on the poster (design/components.css, 30): Home's balance, in ETH or in dollars, and the
-// amount held on a token's page. It keeps one line in Chrome's 320 px side panel: it steps down
-// twice, 72, 48 and 24 px, as Send's amount does (send-amount.ts), each step decided from the
-// fonts' advances; past the 24 px size's room an amount of a billion or more is written in compact
+// A figure on the poster (design/components.css, 30 and 35): Home's balance, in ETH or in dollars,
+// the amount held on a token's page, and a signing screen's single amount. It keeps one line in
+// Chrome's 320 px side panel: it steps down twice, 72, 48 and 24 px, as Send's amount does
+// (send-amount.ts), each step decided from the fonts' advances; past the 24 px size's room an amount of a billion or more is written in compact
 // notation ("1.23B"), still at 24 px, so a larger amount never takes a larger size; and a token's
 // symbol too long for what is left is cut, "…" in its place. The screens keep the exact amount in
 // the figure's title and for a screen reader. Pure.
 
 import { compactUnits } from './activity'
-import { posterUnits } from './amounts'
+import { exactUnits, posterUnits } from './amounts'
 import { posterUsdText } from './prices'
 import { STEPS, unitWidth } from './send-amount'
 
@@ -67,12 +67,13 @@ export function posterFit(text: string, unit: string, exact: string, compact: st
   return { cls: STEPS[step < 0 ? last : step].cls, text: t, unit: shown, rounded: t !== exact || shown !== unit }
 }
 
-/** An amount held as the poster shows it (Home's balance in ETH, a token's page): written by the
- * posters' rule, rounded down (amounts.ts, posterUnits), in compact notation from a billion where
- * it must be (activity.ts, compactUnits). */
-export function heldFigure(value: bigint, decimals: number, unit: string, exact: string): PosterFit {
+/** An amount as the poster shows it, written by the posters' rule (amounts.ts, posterUnits), in
+ * compact notation from a billion where it must be (activity.ts, compactUnits): rounded down for an
+ * amount held (Home's balance in ETH, a token's page), up for what leaves (a signing screen's single
+ * amount, PosterAmount). */
+export function amountFigure(value: bigint, decimals: number, unit: string, how: 'down' | 'up' = 'down'): PosterFit {
   const big = value >= 10n ** BigInt(decimals) * BigInt(COMPACT_FROM)
-  return posterFit(posterUnits(value, decimals), unit, exact, big ? compactUnits(value, decimals) : null)
+  return posterFit(posterUnits(value, decimals, how), unit, exactUnits(value, decimals), big ? compactUnits(value, decimals, how) : null)
 }
 
 /** The balance in dollars as the poster shows it, after its "$": no cents from $1,000,000 up

@@ -1,16 +1,17 @@
-// The poster's figures on one line (lib/poster-figure.ts; design/components.css, 30): Home's balance
-// and a token's page step down twice, 72, 48 and 24 px, as Send's amount does, the step reckoned
+// The poster's figures on one line (lib/poster-figure.ts; design/components.css, 30 and 35): Home's
+// balance, a token's page and a signing screen's single amount step down twice, 72, 48 and 24 px, as Send's amount does, the step reckoned
 // from the fonts' advances; past the smallest size's room an amount of a billion or more takes
 // compact notation, and a symbol too long for what is left is cut. Each size is read through the
 // design copy's cascade, so a rule later in the file can't undo a step.
 
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { exactUnits, posterUnits } from '../src/lib/amounts'
-import { COMPACT_FROM, POSTER_ROOM, heldFigure, posterWidth, usdFigure } from '../src/lib/poster-figure'
+import { posterUnits } from '../src/lib/amounts'
+import { COMPACT_FROM, POSTER_ROOM, amountFigure, posterWidth, usdFigure } from '../src/lib/poster-figure'
 import { usdText } from '../src/lib/prices'
 import { STEPS } from '../src/lib/send-amount'
 import { DollarFigure, PosterFigure } from '../src/screens/safe-home'
+import { PosterAmount } from '../src/screens/safe-shared'
 
 const CSS = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
 const TOKENS = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
@@ -124,7 +125,7 @@ describe('a figure on the poster', () => {
       for (const n of WALK) {
         const value = n * 10n ** BigInt(decimals)
         const dollars = unit === ''
-        const fit = dollars ? usdFigure(Number(n), usdText(Number(n))) : heldFigure(value, decimals, unit, exactUnits(value, decimals))
+        const fit = dollars ? usdFigure(Number(n), usdText(Number(n))) : amountFigure(value, decimals, unit)
         const what = `${n} ${unit || 'dollars'}: ${fit.text} ${fit.unit} (${fit.cls})`
         const step = stepOf(fit.cls)
         expect(posterWidth(step, fit.text, fit.unit, dollars), what).toBeLessThanOrEqual(POSTER_ROOM)
@@ -147,18 +148,69 @@ describe('a figure on the poster', () => {
 
   it('keeps the whole amount where 24 px holds it, and compact notation past that from a billion', () => {
     const shib = 1_234_567_890n * 10n ** 18n
-    expect(heldFigure(shib, 18, 'SHIB', exactUnits(shib, 18))).toEqual({ cls: STEPS[2].cls, text: '1,234,567,890', unit: 'SHIB', rounded: false })
-    expect(heldFigure(shib, 18, 'BABYDOGECOIN', exactUnits(shib, 18))).toEqual({ cls: STEPS[2].cls, text: '1.23B', unit: 'BABYDOGECOIN', rounded: true })
+    expect(amountFigure(shib, 18, 'SHIB')).toEqual({ cls: STEPS[2].cls, text: '1,234,567,890', unit: 'SHIB', rounded: false })
+    expect(amountFigure(shib, 18, 'BABYDOGECOIN')).toEqual({ cls: STEPS[2].cls, text: '1.23B', unit: 'BABYDOGECOIN', rounded: true })
     // past a thousand trillion, every digit of the T
     const huge = 1_234_567_890_123_456_789n * 10n ** 18n
-    expect(heldFigure(huge, 18, 'SHIB', exactUnits(huge, 18)).text).toBe('1,234,567T')
+    expect(amountFigure(huge, 18, 'SHIB').text).toBe('1,234,567T')
     // under a billion no compact notation: a symbol too long is cut instead
     const big = 123_456_789n
-    expect(heldFigure(big, 0, 'W'.repeat(16), exactUnits(big, 0))).toMatchObject({ cls: STEPS[2].cls, text: '123,456,789', unit: `${'W'.repeat(5)}…`, rounded: true })
+    expect(amountFigure(big, 0, 'W'.repeat(16))).toMatchObject({ cls: STEPS[2].cls, text: '123,456,789', unit: `${'W'.repeat(5)}…`, rounded: true })
     // dollars: the cents go from $1,000,000, the figure steps down, compact past a trillion's room
     expect(usdFigure(1_234.5, usdText(1_234.5))).toEqual({ cls: STEPS[1].cls, text: '1,234.50', unit: '', rounded: false })
     expect(usdFigure(1_234_567_890.12, usdText(1_234_567_890.12))).toEqual({ cls: STEPS[2].cls, text: '1,234,567,890', unit: '', rounded: true })
     expect(usdFigure(1.5e18, usdText(1.5e18)).text).toBe('1,500,000T')
+  })
+})
+
+// A signing screen's single amount (35): Send's review, a transaction's screen and a site's request
+// put it on the lead summary's poster line, in the same 288 px, by the same rule, rounded up.
+describe('a signing screen’s poster amount', () => {
+  it('walks 1 to 1,234,567,890,123 at 320 px, rounded up: one line, the sizes only stepping down', () => {
+    const line = RULES.find((r) => r.selector.split(',').some((s) => s.trim() === '.tx-summary__poster > .poster__figure'))
+    expect(line?.body).toMatch(/white-space:\s*nowrap/)
+    for (const [unit, decimals] of [
+      ['ETH', 18],
+      ['USDC', 6],
+      ['SHIB', 18],
+      ['BABYDOGECOIN', 18],
+    ] as const) {
+      const seen: number[] = []
+      for (const n of WALK) {
+        const value = n * 10n ** BigInt(decimals)
+        const fit = amountFigure(value, decimals, unit, 'up')
+        const what = `${n} ${unit}: ${fit.text} ${fit.unit} (${fit.cls})`
+        const step = stepOf(fit.cls)
+        expect(posterWidth(step, fit.text, fit.unit), what).toBeLessThanOrEqual(POSTER_ROOM)
+        const own = fit.cls.split(' ')
+        const figure = fontSize(own, ['tx-summary__poster'])
+        expect(figure, what).toBe(STEPS[step].px)
+        expect(fontSize(['poster__unit'], own, figure), what).toBe(STEPS[step].unit)
+        seen.push(figure)
+      }
+      expect(
+        seen.every((v, i) => i === 0 || v <= seen[i - 1]),
+        `${unit}: ${seen.join(' ')}`,
+      ).toBe(true)
+    }
+  })
+
+  it('rounds what leaves up, in compact notation too, the exact amount for a screen reader', () => {
+    type Node = { type: unknown; props: { children?: unknown; [k: string]: unknown } }
+    const isNode = (n: unknown): n is Node => !!n && typeof n === 'object' && 'props' in n
+    const kids = (n: unknown): unknown[] => (Array.isArray(n) ? n : isNode(n) ? [n.props.children].flat() : [])
+    const seen = (n: unknown): string => (isNode(n) && n.props.class === 'sr-only' ? '' : typeof n === 'string' || typeof n === 'number' ? String(n) : kids(n).map(seen).join(''))
+    const heard = (n: unknown): string => (isNode(n) && n.props['aria-hidden'] === 'true' ? '' : typeof n === 'string' || typeof n === 'number' ? String(n) : kids(n).map(heard).join(''))
+    const value = 1_234_567_890_120_000_000_000_000_000n
+    const f = PosterAmount({ value, decimals: 18, unit: 'BABYDOGECOIN' }) as unknown as Node
+    expect(seen(f)).toBe('1.24B BABYDOGECOIN')
+    expect(heard(f)).toBe('1,234,567,890.12 BABYDOGECOIN')
+    expect(f.props.class).toBe(STEPS[2].cls)
+    // "1,234,567,890 USDC" broke at the long size, 48 px; now on one line at 24
+    const usdc = PosterAmount({ value: 1_234_567_890_000_000n, decimals: 6, unit: 'USDC' }) as unknown as Node
+    expect(seen(usdc)).toBe('1,234,567,890 USDC')
+    expect(heard(usdc)).toBe('1,234,567,890 USDC')
+    expect(usdc.props.class).toBe(STEPS[2].cls)
   })
 })
 

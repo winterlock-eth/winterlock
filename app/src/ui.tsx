@@ -488,15 +488,6 @@ export function Panel(props: { title?: ComponentChildren; children: ComponentChi
   )
 }
 
-/** The most characters a poster figure shows at the poster size, --text-poster: its digits, group
- * commas and point, not its unit. Past them it takes the long size, --text-poster-long, so it stays
- * on one line in the 320 px side panel (design/components.css, "When the long size applies"). */
-export const POSTER_CHARS = 6
-
-/** The poster figure's classes for an amount as written ("1.42", "1,234.5"): the balance on the
- * home and a single transfer's amount on a signing screen. */
-export const posterFigureClass = (amount: string) => (amount.length > POSTER_CHARS ? 'poster__figure poster__figure--long' : 'poster__figure')
-
 /** The classes of what a transaction does and to whom (design/components.css, "A transaction's
  * summary"): `lead`, the summary at the top of a signing screen, on dusk from edge to edge; any
  * other, a summary in a list or nested in another, plain. */
