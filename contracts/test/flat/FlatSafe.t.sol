@@ -323,11 +323,33 @@ abstract contract FlatSafeTest is AdminOwnerBase {
     }
 
     function test_real_algorithm_migration_without_changing_safe_owner() public {
+        migrateManager(key("manager"));
+    }
+
+    function test_single_manager_migration_via_member() public {
+        FlatSafeOwner implementation = owner;
+        bytes32 initial = implementation.rowAt(0).stamp;
+        StatelessKey memory manager = key("member manager");
+        delete history;
+        vm.recordLogs();
+        owner = FlatSafeOwner(
+            address(new FlatMember(address(implementation), reusable, StatelessSigner.publicKey(manager)))
+        );
+        joinSafe(manager);
+        migrateManager(manager);
+        assertEq(implementation.rowAt(0).stamp, initial);
+        assertTrue(implementation.active(reusable.id()));
+    }
+
+    function migrateManager(StatelessKey memory manager) private {
         address dependency = deployCode("LeanSphincsAsm.sol:LeanSphincsAsm");
         Profile memory next = descriptor(address(new LeanSphincsOriginalProfile()), dependency, false);
-        StatelessKey memory manager = key("manager");
+        bytes32 initialStamp = owner.rowAt(0).stamp;
         StatelessKey memory successor = StatelessSigner.keygen(keccak256("flat.original.successor"), 8);
         owner.configure(0, next, true, StatelessSignerF.sign(manager, owner.configureDigest(0, next.id(), true)), 0);
+        assertEq(owner.rowAt(0).stamp, initialStamp);
+        assertTrue(owner.active(reusable.id()));
+        assertTrue(owner.active(next.id()));
         FlatOwner.Key memory incoming =
             FlatOwner.Key(next.id(), StatelessSigner.publicKey(successor), address(0), 0, 0, 3);
         owner.edit(
@@ -338,17 +360,33 @@ abstract contract FlatSafeTest is AdminOwnerBase {
             StatelessSigner.sign(successor, owner.editDigest(0, 0, incoming, true)),
             0
         );
+        assertTrue(owner.active(reusable.id()));
+        assertEq(owner.rowAt(0).key.material, incoming.material);
+        assertEq(owner.rowAt(0).key.rights, owner.MANAGE() | owner.ROTATE());
+        bytes32 rotated = owner.rowAt(0).stamp;
+        assertNotEq(rotated, initialStamp);
         owner.configure(
             0, reusable, false, StatelessSigner.sign(successor, owner.configureDigest(0, reusable.id(), false)), 0
         );
         assertFalse(owner.active(reusable.id()));
+        assertTrue(owner.retired(reusable.id()));
+        bytes memory retry = StatelessSigner.sign(successor, owner.configureDigest(0, reusable.id(), true));
+        vm.expectRevert(FlatOwner.Inactive.selector);
+        owner.configure(0, reusable, true, retry, 0);
+        assertEq(owner.rowAt(0).stamp, rotated);
+        assertTrue(owner.active(next.id()));
         assertEq(owner.rowAt(0).key.profile, next.id());
+        payAfterMigration(next, successor);
+    }
+
+    function payAfterMigration(Profile memory next, StatelessKey memory successor) private {
         SafeTx memory t = SafeHarness.transfer(RECIPIENT, 1, 0);
         bytes memory stale = pack(deviceEnvelope(t));
         vm.expectRevert();
         safe.exec(t, stale);
         StatelessKey memory device = StatelessSigner.keygen(keccak256("flat.original.device"), 8);
-        incoming = FlatOwner.Key(next.id(), StatelessSigner.publicKey(device), address(safe), 0, 0, 8);
+        FlatOwner.Key memory incoming =
+            FlatOwner.Key(next.id(), StatelessSigner.publicKey(device), address(safe), 0, 0, 8);
         owner.edit(
             0,
             DEVICE,
@@ -363,7 +401,9 @@ abstract contract FlatSafeTest is AdminOwnerBase {
             bytes.concat(abi.encode(DEVICE, uint8(0)), SafeHarness.words(t), abi.encode(sig.length), sig);
         assertTrue(safe.exec(t, pack(envelope)));
         assertEq(RECIPIENT.balance, 1);
+        assertEq(safe.getOwners().length, 1);
         assertEq(safe.getOwners()[0], address(owner));
+        assertEq(safe.getThreshold(), 1);
     }
 
     function test_current_policy_rechecked_at_execution() public {
