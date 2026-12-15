@@ -1,8 +1,7 @@
 import Lake
 open Lake DSL
 
-/-! A model of the signers' key log (core Lean only): the rules that let a one-time key sign one hash, and the
-ways the three signers keep those rules when requests overlap and the power fails. -/
+/-! Core Lean models of one-time key reservations, concurrent requests and storage failures. -/
 
 package «keylog» where
   leanOptions := #[⟨`autoImplicit, false⟩]

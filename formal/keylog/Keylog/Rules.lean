@@ -3,11 +3,11 @@ import Keylog.Log
 /-!
 # The key log's rules for one-time keys
 
-What the signers do before a one-time key signs, as `core/src/keylog.rs` writes it (`pick_slot`, `record_sign`,
-`record`). `signer/winterlock_signer/keylog.py` has the same rules under the same names. The app runs the one-time
-machine of `device/src/onetime.rs` through core-wasm; formal/device's `Device/KeylogRule.lean` proves that `pickSlot`
-answers what it answers over the same log. That the record the app writes is `recordSign`'s is by reading. (The board holds no one-time keys: it signs admin operations only.) Byte strings (Safe, root, hash) are numbers here, and the rules only
-compare them.
+The rules model `core/src/keylog.rs` and the Python reference log. See
+`formal/device/Device/KeylogRule.lean` for the correspondence between `pickSlot` and the
+Lean one-time key machine over the same log. Byte strings (Safe, root, hash) are numbers
+here, compared only for equality. A slot selects one of two leaves for a nonce.
+The browser's Flat D6 cancellation policy imposes a further restriction on the second leaf.
 
 The rules:
 - a one-time key signs one hash; the same hash again is allowed, since a signature is a function of the key and
