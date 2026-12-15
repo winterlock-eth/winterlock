@@ -132,7 +132,7 @@
     };
 
     const owner = (ctx, k, L, x, y, n, lit) => {
-      y = head(ctx, k, L, x, y, "Winterlock signer", "Its key tree’s root, certified in advance", root);
+      y = head(ctx, k, L, x, y, "Winterlock D6 tree", "Tree root registered in advance", root);
       text(ctx, "One-time keys, two per nonce", x, y, L.pw, k.small, 400, k.sans, k.cMuted);
       y += L.line(k.small);
       const cw = L.mono * L.adv;
@@ -155,7 +155,7 @@
         ctx.globalAlpha = 1;
       }
       y += KEY_ROWS * L.ml + k.s3;
-      if (!n) text(ctx, "No signature yet: only the root is on the chain", x, y, L.pw, k.label, 400, k.sans, k.cMuted);
+      if (!n) text(ctx, "No signature yet. The root is registered.", x, y, L.pw, k.label, 400, k.sans, k.cMuted);
       else text(ctx, "Transaction " + n + ": a fresh one-time key signs", x, y, L.pw, k.label, k.semibold, k.sans, k.cAmber);
       text(ctx, "Used keys retire; keys still to come are never revealed", x, y + L.line(k.label), L.pw, k.label, 400, k.sans, k.cMuted);
     };

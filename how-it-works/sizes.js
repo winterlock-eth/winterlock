@@ -1,4 +1,4 @@
-// B-V-23: signature sizes drawn to one scale. Each bar's length is its signature's size in bytes.
+// B-V-23: proof sizes drawn to one scale. Each bar's length is its size in bytes.
 // Winterlock's own signatures are amber; the others are outlined. The hex inside a bar is texture,
 // not real bytes. A still drawing: nothing moves, so there is nothing to pause. A picture: the text
 // beside it says the same, and kit.js marks it aria-hidden. It sets its own height.
@@ -9,9 +9,8 @@
 
   const ROWS = [
     { label: "ECDSA", bytes: 65, ours: false },
-    { label: "Winterlock transaction", bytes: 1832, ours: true },
-    { label: "Winterlock admin and device keys", bytes: 4660, ours: true },
-    { label: "Ethereum Foundation’s leanSPHINCS", bytes: 5646, ours: false }
+    { label: "D6 proof (height 2)", bytes: 1288, ours: true },
+    { label: "leanSphincs-f proof", bytes: 4660, ours: true }
   ];
   const MAX = Math.max(...ROWS.map((row) => row.bytes));
   const bytes = (n) => n.toLocaleString("en-US") + " B";

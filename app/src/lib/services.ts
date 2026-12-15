@@ -1,8 +1,6 @@
-// Every service outside this browser that Winterlock talks to, with what it gets and whether the
-// member can switch it off (Settings, "Outside services"). A feature that talks to a new service
-// adds it here first, with a switch, and asks `serviceOn` before each request: nothing reaches a
-// service the list doesn't name. The extension's privacy page (extension/privacy/) names the same
-// services with the same facts, in the same order: a change here changes it there too.
+// Service settings used by the wallet helpers. A service being listed here does
+// not enable it. The privacy page describes the disabled package and the actual
+// connections made by the local exercise separately.
 
 import { enabledChains } from './chains'
 import { putSetting, setting } from './db'
