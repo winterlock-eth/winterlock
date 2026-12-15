@@ -1,15 +1,15 @@
 // All networks to see, one network to act (#195): the networks an account is on, a team Safe's on
 // each read with Home's balances in one read a network and kept for the switcher, where its signers
 // differ; Home's total over every network; its rows a token on a network, the network's logo on the
-// token's and its name under the symbol (Max's Q61, Q62); and the reads a refresh makes.
+// token's, its name in the logo's tip and for a screen reader, never under the symbol (Max's Q61,
+// Q62, Q121); and the reads a refresh makes.
 
 import { readFileSync } from 'node:fs'
 import { type Address, decodeFunctionData, encodeFunctionResult, getAddress, multicall3Abi, parseEther, parseUnits } from 'viem'
 import { afterEach, describe, expect, it } from 'vitest'
-import { NETWORKS_STAND_IN, ROW_LOOK_KEY, type SafeOn, accountNetworks, buildNetworks, keepSafeNetworks, keptSafeNetworks, namesOf, readCtx, rowNamed, safeOn, safeReads, shownAs, shownName, signersDiffer } from '../src/lib/account-networks'
+import { NETWORKS_STAND_IN, type SafeOn, accountNetworks, buildNetworks, keepSafeNetworks, keptSafeNetworks, namesOf, readCtx, safeOn, safeReads, shownAs, shownName, signersDiffer } from '../src/lib/account-networks'
 import { ctxFor } from '../src/lib/chain'
 import { MULTICALL3 } from '../src/lib/chains'
-import { putSetting } from '../src/lib/db'
 import { sortedHoldings } from '../src/lib/held-tokens'
 import { PRICED, type Quotes, rangeChangeOf, totalOf } from '../src/lib/prices'
 import { soloSafe } from '../src/lib/solo'
@@ -194,7 +194,7 @@ describe('Home’s rows, a token on a network', () => {
   const quotes: Quotes = { usd: { 'coingecko:ethereum': 3000, 'coingecko:usd-coin': 1 }, pct: { 'coingecko:ethereum': 1.24, 'coingecko:usd-coin': 0 }, days: null, hours: null }
   const usdc = (chain: number, n: string) => ({ token: usdcOn(chain), symbol: 'USDC', decimals: 6, balance: parseUnits(n, 6) })
 
-  it('the same token on two networks is two rows (Q62), each with its network’s logo on the token’s and its name under the symbol, the change beside the symbol (Q61)', () => {
+  it('the same token on two networks is two rows (Q62), each with its network’s logo on the token’s, its name in the logo’s tip and for a screen reader alone (Q121)', () => {
     const tree = expand(
       TokenList({
         chain: 1,
@@ -224,10 +224,15 @@ describe('Home’s rows, a token on a network', () => {
     const [art] = find(rows[3], classed('token-row__art'))
     const badge = kids(art)[1] as Node
     expect([badge.type, badge.props.class, badge.props['data-chain'], badge.props['aria-hidden'], badge.props.title]).toEqual(['img', 'net-logo token-row__net', '42161', 'true', 'Arbitrum One'])
-    // the change beside the symbol, on its line; the network's name the line under it
-    const [main] = find(rows[0], classed('list-row__main'))
-    expect((kids(main) as Node[]).map((k) => k.props.class)).toEqual(['token-row__head', 'list-row__meta'])
-    expect(text(find(main, classed('token-row__head'))[0])).toMatch(/^ETH\s*\+1\.24%$/)
+    // no name in sight: the symbol, the name for a screen reader after it, the change under them
+    const [main] = find(rows[3], classed('list-row__main'))
+    expect((kids(main) as Node[]).map((k) => [k.props.class, text(k)])).toEqual([
+      ['list-row__title', 'USDC'],
+      ['sr-only', 'Arbitrum One'],
+      ['list-row__meta', '+0.00%'],
+    ])
+    expect(text(find(rows[0], classed('list-row__main'))[0])).toMatch(/^ETHEthereum\s*\+1\.24%$/)
+    expect(find(tree, classed('token-row__head'))).toEqual([])
     // each row opens the token's page on its own network, the page on the Home that lists it (#195)
     expect(find(rows[3], classed('token-row'))[0].props.href).toBe(`#/safe/1/${SAFE}/token/${usdcOn(42161)}/42161`)
     expect(find(rows[1], classed('token-row'))[0].props.href).toBe(`#/safe/1/${SAFE}/token/${usdcOn(1)}`)
@@ -235,49 +240,6 @@ describe('Home’s rows, a token on a network', () => {
     const [list] = find(tree, byId('safe-balance'))
     expect(list.props['data-wei']).toBe(parseEther('1').toString())
     expect(find(tree, byId('held-eth'))).toHaveLength(1)
-  })
-
-  it('B, the badge alone (Q121): the network’s logo on the token’s, its name said for a screen reader after the symbol, the change under the symbol', () => {
-    const tree = expand(
-      TokenList({
-        chain: 1,
-        safe: SAFE,
-        eth: parseEther('1'),
-        usdc: null,
-        usdcToken: null,
-        held: [usdc(1, '320')],
-        read: true,
-        quotes,
-        others: [{ chain: 42161, eth: 0n, usdc: null, usdcToken: null, held: [usdc(42161, '1000')] }],
-        named: false,
-      }),
-    )
-    const rows = find(tree, (n) => n.type === 'li')
-    expect(rows.map((r) => r.props['data-chain'])).toEqual([1, 1, 42161])
-    // the badge as A's
-    const badge = kids(find(rows[2], classed('token-row__art'))[0])[1] as Node
-    expect([badge.props.class, badge.props['data-chain'], badge.props.title]).toEqual(['net-logo token-row__net', '42161', 'Arbitrum One'])
-    // no name in sight: the symbol, the name for a screen reader, the change under them
-    const [main] = find(rows[2], classed('list-row__main'))
-    expect((kids(main) as Node[]).map((k) => [k.props.class, text(k)])).toEqual([
-      ['list-row__title', 'USDC'],
-      ['sr-only', 'Arbitrum One'],
-      ['list-row__meta', '+0.00%'],
-    ])
-    expect(find(tree, classed('token-row__head'))).toEqual([])
-    expect(rows.map((r) => text(find(r, byId('row-network'))[0]))).toEqual(['Ethereum', 'Ethereum', 'Arbitrum One'])
-    // A by default
-    const a = expand(TokenList({ chain: 1, safe: SAFE, eth: parseEther('1'), usdc: null, usdcToken: null, held: [], read: true, quotes }))
-    expect(find(a, classed('token-row__head'))).toHaveLength(1)
-  })
-
-  it('A or B as this browser’s setting chooses: A where none is set', async () => {
-    const { db } = await freshDb()
-    expect(await rowNamed(db)).toBe(true)
-    await putSetting(db, ROW_LOOK_KEY, 'badge')
-    expect(await rowNamed(db)).toBe(false)
-    await putSetting(db, ROW_LOOK_KEY, 'name')
-    expect(await rowNamed(db)).toBe(true)
   })
 
   it('held nowhere: the rows at 0 once, on the network Home acts on', () => {
@@ -299,7 +261,7 @@ describe('Home’s rows, a token on a network', () => {
     expect(find(fold, (n) => n.type === 'li').map((r) => r.props['data-chain'])).toEqual([42161])
   })
 
-  it('the design copy: the logo’s box, the badge on the coin’s rim, the change beside the symbol', () => {
+  it('the design copy: the logo’s box, the badge on the coin’s rim; no line for the symbol and its change, as no name stands under them (Q121)', () => {
     const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
     const rule = (selector: string) => {
       const at = css.indexOf(`\n${selector} {`)
@@ -308,8 +270,7 @@ describe('Home’s rows, a token on a network', () => {
     }
     expect(rule('.token-row__art')).toContain('width: var(--logo-size);')
     expect(rule('.token-row__net')).toContain('position: absolute;')
-    expect(rule('.token-row__head')).toContain('gap: 0 var(--space-2);')
-    expect(rule('.token-row__head')).toContain('flex-wrap: wrap;')
+    expect(css).not.toContain('\n.token-row__head {')
     // the letter-disc marks of the mainnets are gone; a test network keeps its own
     expect(css).not.toContain('.net-mark--ethereum')
     expect(rule('.net-mark--sepolia::before')).toContain('content: "S";')

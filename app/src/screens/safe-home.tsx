@@ -13,7 +13,7 @@ import { useApp } from '../app'
 import { paysRelayer } from '../lib/safe-quote'
 import { type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
 import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
-import { type SafeOn, buildNetworks, keepSafeNetworks, readCtx, rowNamed, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
+import { type SafeOn, buildNetworks, keepSafeNetworks, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
 import { chainOffer } from '../lib/relayer'
 import { type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
 import { Change, type Holdings, TokenList } from './safe-shared'
@@ -170,8 +170,6 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [quotes, setQuotes] = useState<Quotes | null | undefined>(pricedTokens(props.chain).length ? undefined : null)
   // the range the change and the ridge are over (#178), kept per browser: undefined while it is read
   const [range, setRange] = useState<Range | undefined>(undefined)
-  // the token rows' network, A (its name) or B (its badge alone): this browser's setting
-  const [named, setNamed] = useState(true)
   // its modules, guard and fallback handler, read again with the rest
   const settings = useSafeSettings(props.chain, props.safe, k)
 
@@ -219,10 +217,6 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     rangeSetting(app.env.db).then(
       (r) => live && setRange(r),
       () => live && setRange(RANGES[0]),
-    )
-    rowNamed(app.env.db).then(
-      (n) => live && setNamed(n),
-      () => {},
     )
     return () => {
       live = false
@@ -519,7 +513,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </div>
       {waitingBlock}
       {loadError && <p class="error">{loadError}</p>}
-      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} others={others} named={named} />}
+      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} others={others} />}
       {differ && <SignersDiffer on={on} />}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={false} part="rest" />}
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
@@ -624,8 +618,9 @@ export function DollarFigure(props: { usd: number; left: string[] }) {
  * band), the sky clipped to it and the ridge drawn as a line ending in a dot; flat, where the
  * gradient reaches dusk, with no line and no dot, where there are no `points`. The line draws in
  * again when the `range` changes. `token`: a token's price on its page, on the token's band in the
- * alpenglow's duotone (47). */
-export function Horizon(props: { points: { x: number; y: number }[] | null; range?: Range; token?: boolean }) {
+ * alpenglow's duotone (47). `label`: a drawn ridge's words, an image's name for a screen reader and
+ * its tip, where the band's scale needs saying (47: "Range $0.9997 to $1.0001"). */
+export function Horizon(props: { points: { x: number; y: number }[] | null; range?: Range; token?: boolean; label?: string }) {
   const pts = props.points
   const r = props.range
   const cls = props.token ? 'horizon horizon--token stratum--bleed' : 'horizon stratum--bleed'
@@ -639,7 +634,7 @@ export function Horizon(props: { points: { x: number; y: number }[] | null; rang
   const at = (x: number) => (x === 0 ? '0' : `calc((100% - var(--space-6)) * ${Number((x / 100).toFixed(4))})`)
   const sky = ['0 0', '100% 0', `100% ${end.y}%`, `calc(100% - var(--space-6)) ${end.y}%`, ...pts.slice(0, -1).reverse().map((p) => `${at(p.x)} ${p.y}%`)].join(', ')
   return (
-    <div class={cls} data-testid="horizon" data-ridge="drawn" data-points={pts.length} data-range={r}>
+    <div class={cls} data-testid="horizon" data-ridge="drawn" data-points={pts.length} data-range={r} role={props.label ? 'img' : undefined} aria-label={props.label} title={props.label}>
       <div class="horizon__sky" aria-hidden="true" style={{ clipPath: `polygon(${sky})` }} />
       <div class="horizon__line" aria-hidden="true" key={r}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
