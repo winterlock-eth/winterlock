@@ -1,5 +1,7 @@
 # A signer without a terminal: design note (proposal, 2026-11-06)
 
+> Historical record. For the current contracts, assumptions and rehearsal, use the [release guide](../README.md).
+
 **Status:** proposal. Decided by the user on 2026-11-06: one Rust core for the browser and an ESP32 board, a TypeScript app around it, Arbitrum One with play money, and the decisions below. On 2026-11-07: the app first, without a board, developed on Ethereum Sepolia. An ESP32 timing firmware is built (branch `esp32-bench`); its numbers decide whether the board can hold the member key in the first round. **The core is built (2026-11-07, branch `rust-core`):** it matches the Python vectors byte for byte natively, under Node, in QEMU and on the ESP32 itself (all 54 board checks pass, 2026-11-10; decisions.md, "2026-11-07: Rust core"). **On 2026-11-10 the user decided: in the round, the board is each member's only device,** over USB, with two buttons and a PIN (decision 7). The app without a board stays the development path and the fallback. **The board's firmware is built the same day, before the hardware** (`hardware/board-signer/`): natively, as screen images and in QEMU, not yet on a board (decisions.md, "2026-11-10: the board signer, before the hardware"). **The app's side followed on 2026-11-11:** Web Serial, and a virtual board (the board's own logic in WebAssembly), so the app's flows run end to end without hardware (decisions.md, "2026-11-11: the app with a board").
 
 ## Why
