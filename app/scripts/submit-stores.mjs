@@ -37,7 +37,7 @@ export function candidate(dir, { VERSION, GITHUB_SHA, SUMS_SHA256 }) {
   const build = JSON.parse(read('build.json'))
   requireThat(build.commit === GITHUB_SHA && build.version === VERSION, 'Wrong commit or version.')
   requireThat(Array.isArray(build.networks) && build.networks.length > 0 &&
-    build.networks.every(id => Number.isSafeInteger(id) && id > 0 && id !== 31337),
+    build.networks.every(id => Number.isSafeInteger(id) && id > 0 && id !== 31337 && id !== 31338),
     'Cannot submit a disabled or local wallet package.')
   const base = 'winterlock-extension-' + VERSION
   const reviewer = read('FIREFOX.md').toString().split('**Reviewer notes**')[1]?.replace(/^  > ?/gm, '').trim()

@@ -193,7 +193,7 @@ test('require tested digests, commit and version before using bytes', t => {
 
   // Even an internally consistent, trusted preparation must not submit
   // a disabled package or the development exercise.
-  for (const networks of [undefined, [], [31337], [1, 31337], ['1']]) {
+  for (const networks of [undefined, [], [31337], [31338], [1, 31337], [1, 31338], ['1']]) {
     const build = JSON.stringify({ commit, version: files.version, networks })
     const closedSums = hash(build) + '  build.json\n'
     writeFileSync(join(dir, 'build.json'), build)
