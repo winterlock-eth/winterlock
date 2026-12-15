@@ -1,11 +1,6 @@
-# Runs ./check-proofs.py (issue #25) on a push to main or a pull request that changes a file it checks or builds from,
-# and by hand from the Actions tab: each Lean proof under formal/ builds and its main theorems use Lean's standard
-# axioms only, the contracts compile to the bytes the bytecode proofs are about, the code at the Sepolia addresses is
-# those bytes, and each specification gives the expected answers on generated cases (the Rust core's for
-# leanSphincs-f; the earlier deployed verifier's and the Python signer's for WOTS). From scratch it takes about 20
-# minutes (the first run, on 9 December 2026: 17 minutes for the checks, 10 of them for the first bytecode proof with
-# Blanc and Jaune), plus the specification cases. Lake's builds are cached (below); Lake rebuilds what changed and
-# replays the warnings of what it does not rebuild, and the axioms are printed afresh on every run.
+# Check verifier builds, testnet verifier code, the shared EVM library, and
+# the flat model, deployment, proxy and implementation proofs. The flat
+# candidate has no approved public addresses.
 name: check-proofs
 
 on:
@@ -17,16 +12,19 @@ on:
       - "contracts/test/flat/PermissionVectors.sol"
       - "contracts/src/flat/**"
       - "contracts/flat-owner.json"
+      - ".gitmodules"
+      - "contracts/lib/safe-smart-account-v1.5.0"
       - "contracts/script/CheckFlatProxy.s.sol"
       - "contracts/script/DeployFlatOwner.s.sol"
+      - "contracts/script/VerifierDeployment.sol"
+      - "contracts/src/interfaces/IStatelessVerifier.sol"
+      - "contracts/src/interfaces/IWotsVerifier.sol"
+      - "contracts/src/vendor/sphincs-minus/LeanSphincsAsm.sol"
       - "check-proofs.py"
       - ".github/workflows/check-proofs.yml"
       # the proved bytecode's sources, and the settings they are compiled with
       - "contracts/src/WotsVerifierD6.sol"
       - "contracts/src/LeanSphincsFVerifier.sol"
-      - "contracts/src/safe/AdminOwner.sol"
-      - "contracts/script/CheckSignerProxy.s.sol"
-      - "contracts/script/DeployAdminOwner.s.sol"
       - "contracts/script/Create2Deployment.sol"
       - "contracts/foundry.toml"
       # the Rust sources formal/device is translated from (Device/SOURCES.sha256)
@@ -134,6 +132,11 @@ jobs:
           ./check-proofs.py
           python3 formal/flat-owner/check-storage.py
           python3 formal/flat-owner/check-proxy.py --implementation
+
+      - name: Check both guard fixtures and prove preview approvals
+        run: |
+          git submodule update --init --depth 1 contracts/lib/safe-smart-account-v1.5.0
+          python3 formal/flat-owner/check-guard.py --lift
 
       # the packages once all checks passed (they are kept under their pins, never saved again); the projects' builds
       # also when a check failed, so that the next run builds only what changed since

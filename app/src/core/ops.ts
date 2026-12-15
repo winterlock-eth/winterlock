@@ -1,9 +1,11 @@
 // The operations the core's worker runs, over the WebAssembly bindings (core-wasm). The worker
-// (worker.ts) and the unit tests run this same code; the tests load the WebAssembly in Node.
+// (serve.ts) and the unit tests run this same code; the tests load the WebAssembly in Node.
 //
-// Two kinds of worker run these:
+// The workers have separate operation tables:
 //   the device worker   long-lived: this browser's device key, its key trees and their enrolment,
 //                       the key log's one-time signatures, hashes and checks
+//   a flat manager      short-lived: a single flat manager key for configuration, grants and
+//                       retirement. The worker never returns the seed.
 //   a member session    short-lived: it holds an admin key's 12 words (the admin key kept in this
 //                       browser, or read once during setup), and the app terminates it as soon as
 //                       it is done, which discards its whole WebAssembly memory
@@ -200,6 +202,52 @@ export function deviceOps(w: typeof Wasm): Record<string, Op> {
   }
 }
 
+/** Opening another manager clears the previous one, even when the new seed,
+ * derivation or saved public key is invalid. End the worker after the operation. */
+export function flatManagerOps(w: typeof Wasm): Record<string, Op> {
+  let key: Wasm.FlatManagerKey | undefined
+
+  function forget() {
+    key?.free()
+    key = undefined
+    return true
+  }
+
+  function current() {
+    if (!key) throw new Error('Open the flat manager first.')
+    return key
+  }
+
+  return {
+    forget,
+    openFlatManager(a: { seed: Uint8Array; derivation?: Derivation; expected?: Uint8Array }) {
+      forget()
+      const next = w.FlatManagerKey.from_seed_versioned(a.seed, derivation(a.derivation))
+      const material = next.public_key()
+      const expected = a.expected
+      if (expected !== undefined &&
+          (expected.length !== material.length || material.some((b, i) => b !== expected[i]))) {
+        next.free()
+        throw new Error('The saved manager key does not match.')
+      }
+      key = next
+      return material
+    },
+    flatSignConfigure(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 0) throw new Error('Expected a verifier configuration request.')
+      return current().flat_sign_operation(a.ctx, a.op, a.body, a.records)
+    },
+    flatSignGrant(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 1) throw new Error('Expected a grant request.')
+      return current().flat_sign_operation(a.ctx, a.op, a.body, a.records)
+    },
+    flatSignRetire(a: FlatOperation & { records: Uint8Array }) {
+      if (a.op !== 3) throw new Error('Expected a group retirement request.')
+      return current().flat_sign_operation(a.ctx, a.op, a.body, a.records)
+    },
+  }
+}
+
 /** A member session: the phrase's seed and the member key live only here, in a worker the app
  * terminates after use. The seed never leaves; the words leave once, to be shown. */
 export function memberOps(w: typeof Wasm): Record<string, Op> {
@@ -250,21 +298,6 @@ export function memberOps(w: typeof Wasm): Record<string, Op> {
       seed = a.seed.slice()
       words = undefined
       return true
-    },
-    flatManagerKey() {
-      return adminKey().public_key()
-    },
-    flatSignConfigure(a: FlatOperation & { records: Uint8Array }) {
-      if (a.op !== 0) throw new Error('Expected a verifier configuration request.')
-      return adminKey().flat_sign_operation(a.ctx, a.op, a.body, a.records)
-    },
-    flatSignGrant(a: FlatOperation & { records: Uint8Array }) {
-      if (a.op !== 1) throw new Error('Expected a grant request.')
-      return adminKey().flat_sign_operation(a.ctx, a.op, a.body, a.records)
-    },
-    flatSignRetire(a: FlatOperation & { records: Uint8Array }) {
-      if (a.op !== 3) throw new Error('Expected a group retirement request.')
-      return adminKey().flat_sign_operation(a.ctx, a.op, a.body, a.records)
     },
     /** The setup payload (CBOR): the admin key and the owner, as the phone's and the board's. */
     adminInfo() {

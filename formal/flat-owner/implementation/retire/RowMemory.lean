@@ -1,6 +1,6 @@
 import FlatV.RetireHash
 import FlatV.RetireDecode
-import OwnerEvm.Call
+import OwnerEvm.ReturnWord
 
 /-! Memory layout of the 320-byte row returned by the compiled helper. -/
 namespace Blanc.Lift.FlatSafeOwner
@@ -10,34 +10,14 @@ set_option maxHeartbeats 4000000
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
-/-- A local invariant of the Solidity allocator. The slack is in bytes. -/
-structure Room (m : Mem) (f n : Nat) : Prop where
-  wf : Mem.Wf m
-  free : (m.read 64 32).1.toB256 = Nat.toB256 f
-  low : 128 ≤ f
-  high : f + n < 2^256
-
-def mword (m : Mem) (i : Nat) := (m.read i 32).1.toB256
-
 theorem mask64 (n : Nat) : 18446744073709551615 &&& n = n % 2^64 := by
   rw [Nat.and_comm, and_64]
-
-theorem mask8 (n : Nat) : 255 &&& n = n % 256 := by
-  rw [Nat.and_comm]; exact and_8 _
 
 def Space (m : Mem) (n : Nat) := ∃ f, Room m f n
 
 theorem Space.weaken {m : Mem} {n k : Nat} (h : Space m n) (le : k ≤ n) : Space m k := by
   obtain ⟨f,wf,fp,lo,hi⟩ := h
   exact ⟨f,wf,fp,lo,by omega⟩
-
-/-- No earlier allocation is overwritten. Exclude the scratch and allocator words. -/
-def Keeps (a b : Mem) (f : Nat) :=
-  ∀ i, 128 ≤ i → i + 32 ≤ f → mword b i = mword a i
-
-theorem Keeps.thenKeep {a b c : Mem} {f g : Nat} (h : Keeps a b f) (j : Keeps b c g)
-    (le : f ≤ g) : Keeps a c f :=
-  fun i lo hi => (j i lo (by omega)).trans (h i lo hi)
 
 def tailAt : Nat → SFunc → SFunc
   | 0, f => f

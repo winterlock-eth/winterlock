@@ -6,7 +6,9 @@ The signer without a terminal: a browser app, and a Chromium extension, for memb
 
 ## Flat owner on local Anvil
 
-The [flat v1 candidate](../formal/flat-owner/FREEZE.md) has a separate development route with fresh test keys. It creates a signer and a single-owner Safe. The manager grants a reusable device key permission to sign payments and messages for that Safe only. The existing vault encrypts both keys and the app records each signature digest before signing. These local keys have no recovery phrase.
+The [flat v1 candidate](../formal/flat-owner/FREEZE.md) runs with fresh test keys on a local development chain. It creates a signer and a single-owner Safe. The manager grants a reusable device key permission to sign payments and messages for that Safe only. The existing vault encrypts both keys and the app records each signature digest before signing. These local keys have no recovery phrase.
+
+The [manager worker](src/core/flat-manager-worker.ts) opens one leanSphincs-f key with its recorded ERC-8499 derivation. It checks the public material on reopen and accepts only profile configuration, grants and group retirement. A failed reopen clears the old key. Device signatures and one-time trees stay with the device worker. [Address prediction](src/lib/flat-address.ts) uses the initial public manager key, the [pinned member template](../contracts/flat-owner.json) and the exact proxy creation code returned by the Safe factory. Rotating a manager does not change the initial member or Safe address.
 
 With Foundry and the [app build tools](#run) installed, start from the repository root.
 
@@ -19,6 +21,25 @@ npm run wasm
 npm run flat:local
 ```
 
+### Ordinary wallet screens on local Anvil
+
+With `npm run flat:local` still running, use a fresh browser profile. In another terminal run
+
+```sh
+cd app
+VITE_FLAT_WALLET=1 VITE_FLAT_RPC=http://127.0.0.1:8545 npm run dev
+```
+
+Open the root page and choose **Create a new wallet**. The password protects the manager and reusable device keys in this browser. Check the owner and Safe addresses before holding to create. An interruption returns to the same review. Reopening an enrolled wallet only reads the local chain. The home screen shows the ETH balance, receive address and last verified transfer result. Settings includes password and lock controls. There is no backup, import or migration. Keep only disposable test funds here.
+
+This mode requires chain 31337 and Safe 1.4.1 artifacts from the build above. The app checks the pinned owner and verifier code, the locally built Safe contracts, the proxy and singleton, the sole owner and threshold, modules, guard, fallback handler and device authorization. A conflicting signing profile blocks opening.
+
+Choose **Send** for an ETH payment to an address without code. Review the exact amount, recipient, local chain, Safe nonce, signing key and maximum fee. The wallet checks the local address book, earlier recipients and warning lists. An active D6 key must be used at its assigned nonces. Holding to sign seals the transaction before simulation. A failed delivery blocks new transfers and opens the pending transaction instead. **Check receipt** reads the chain. Resending uses the same signed bytes. Use the additional development controls below for held payments, cancellations or cosigned transactions. Release builds reject this flag.
+
+Run `npm run flat:wallet` with Node 24 and Playwright Chromium for the [side panel exercise](extension/README.md#local-wallet-exercise), including message approval. It starts another disposable chain and removes its temporary extension and profile when done.
+
+### Additional development controls
+
 In another terminal, run `cd app && npm run dev`. Open **More options → Test the flat owner on local Anvil** from the welcome screen or visit `/#/flat`. Settings has the same link. Add test ETH and send a payment to another local address. The browser simulates the full signed Safe execution and checks its receipt. You can also sign a message and verify it through the Safe, then reload and unlock to reopen the same wallet.
 
 Choose **Enroll D6 tree** to use WOTS for the current and next Safe nonce. The manager grants the tree transaction rights for this Safe only. Messages stay on the reusable device. After the two nonces, the review shows that the reusable key will sign payments again.
@@ -27,7 +48,7 @@ Choose **Sign without sending** to keep a signed payment encrypted in this brows
 
 Choose **Replace device key** to retire the whole group, including its tree, and install a new scoped device in one transaction. Reopen after an interruption. If only retirement landed, the encrypted replacement record lets the wallet finish the exact intended grant. Both addresses stay the same. Old messages and unexecuted tree approvals stop verifying when retirement lands. Use **Enroll D6 tree** again for fresh keys. The development wallet needs the local manager to survive device loss. Losing the whole profile also loses that manager.
 
-The helper starts a disposable node on 127.0.0.1 port 8545. An unlocked Anvil account pays for gas. The locally built Safe v1.4.1 factory can have different compiler metadata and CREATE2 addresses from public releases. The browser checks the pinned flat runtimes and trusts the local Safe deployment. This route excludes public networks and the extension build. Ordinary wallet screens still use AdminOwner.
+The helper starts a disposable node on 127.0.0.1 port 8545. An unlocked Anvil account pays for gas. The locally built Safe v1.4.1 factory can have different compiler metadata and CREATE2 addresses from public releases. The browser checks the pinned flat runtimes and trusts the local Safe deployment. The default release packages exclude this route. The flat wallet accepts only local Anvil networks. Ordinary wallet screens still use AdminOwner.
 
 For sponsored setup, use a compatible local service on disposable Anvil chain 31337. Set `VITE_FLAT_RELAYER=http://127.0.0.1:PORT` and `VITE_FLAT_RPC` to the corresponding node when starting Vite. In an empty development profile choose **Create a new wallet**. After a reload, unlock and choose **Open local wallet**. The browser only needs read access to the node. A separate sponsor creates the identity and Safe, installs the scoped device and funds the first grant with 1 test ETH. Replacement keeps both addresses and receives no further funding. The test sponsor charges no setup fee.
 
@@ -36,6 +57,10 @@ Review the ETH refund estimate and recipient before signing. Both payment routes
 **Check and retry if needed** can send only the same bytes after checking the current nonce, registration, funds and simulation. The sponsor must also report an explicit missing record (HTTP 404). While the payment is open, **Review cancellation** signs a new same-nonce cancellation. The original can still execute first. **Review device retirement** invalidates the device and sibling tree even if the sponsor lost the payment. The wallet verifies the original signing rows have changed at the still-open nonce or checks which transaction won. No local action can erase an unresolved approval. The encrypted history retains both signatures and the last verified outcome. These checks trust a consistent local Anvil chain with historical reads and do not establish public-chain finality.
 
 Run `FLAT_OWNER_TESTS=1 npm test -- test/flat-d6.test.ts test/flat-tree.test.ts` or `npm run flat:browser` with Playwright Chromium installed. Chromium signs and cancels, reopens a held payment, verifies that retirement invalidates it at an unchanged nonce, enrolls a fresh tree and pays. The direct test races two tabs for the same payment leaf.
+
+Run `npm run flat:extension` with Node 24 and Playwright Chromium to exercise the [flat side panel](src/screens/flat-sites.tsx) in a temporary development build. The test starts its own loopback Anvil and opens a fresh browser profile. A local page discovers Winterlock through EIP-6963, requests the single-owner Safe, and asks for a personal message and EIP-712 signature. The test checks both signatures with that Safe and verifies loss of access after navigation.
+
+The [flat listener](src/lib/flat-dapps.ts) uses the browser’s top-level origin and tab. Hold to approve each connection and signature. The panel checks the Safe owner, threshold and device registration before signing with the reusable device. The Safe must accept the signature before the page receives it. This route refuses 32-byte personal messages and requires a signed local chain ID in typed messages. It supports account and chain discovery only alongside these messages. It does not forward transactions or RPC reads. Connections stay in memory and end when the page navigates, the wallet closes or another wallet operation takes over the screen.
 
 The [reservation log](src/lib/flat-tree.ts) uses Web Locks, strict IndexedDB transactions and a sealed commitment to the recorded uses. This detects a missing individual record while the descriptor remains current. A coherent rollback or a copied profile can still reuse a key. Never restore one-time keys. Issue a new tree after loss of history.
 
@@ -251,7 +276,7 @@ npm run extension   # the same, as a Chromium extension in dist-extension/ (exte
 
 `CHAINS_ON=421614,11155420` switches on chains that `src/lib/chains.ts` keeps off, for a local build, the dev server or a test run: Arbitrum Sepolia and OP Sepolia stay off by default until the relayer serves them (#64). Safe's app and Transaction Service serve neither, so there the relayer's queue is the only queue. `CHAINS_ON` accepts testnets only.
 
-The [production release checklist](../docs/production.md) covers Ethereum (1), OP Mainnet (10) and Arbitrum One (42161). `MAINNETS_ON=1,10,42161` selects those networks for a production build, or list a subset. The build excludes testnets and requires an HTTPS `RELAYER_URL`, digests for both settled standards, verified deployment entries in `contracts/production.json`, and matching core addresses and proof bytes. The digests record human signoff. The build does not query deployed bytecode.
+The [production release checklist](../docs/production.md) covers Ethereum (1), OP Mainnet (10) and Arbitrum One (42161). The [flat candidate](../contracts/flat-owner.json) is local only. Builds reject any request to enable mainnets, even when supplied with edited flags or an HTTPS relayer.
 
 The testnet and mainnet ERC-7730 clear-signing registries come from the [same pinned upstream commit](https://github.com/ethereum/clear-signing-erc7730-registry/tree/39ec54235d61581ada2ce7db92a2b50703e729a4). Each build loads only the appropriate registry. Without a matching descriptor the app falls back to its other decoders or raw calldata. To refresh them together from a reviewed checkout, run these commands from `app/`.
 
@@ -261,7 +286,7 @@ node scripts/erc7730-extract.mjs "$REGISTRY_CHECKOUT" "$REGISTRY_COMMIT" 1,10,42
 npm test -- test/erc7730.test.ts
 ```
 
-`LIVE_CODE=1 npx vitest run test/live-code.test.ts` checks Safe v1.4.1 contracts on all configured chains and Winterlock contracts on testnets. Also set `LIVE_MAINNET_CODE=1` after deployment to check Winterlock contracts on all three mainnets.
+`LIVE_CODE=1 npx vitest run test/live-code.test.ts` checks Safe v1.4.1 contracts on all configured chains and the two shared verifier runtimes on testnets. The optional `LIVE_MAINNET_CODE=1` check extends the verifier comparison to the three mainnets. Neither check establishes a flat owner deployment.
 
 `dist/` is a static site. Its Content Security Policy allows scripts only from the app itself; nothing loads from another server at run time, and there is no analytics. RPC endpoints, Safe's service and the relayer are the network peers, and WalletConnect's relay (`wss://relay.walletconnect.org`) for dapps in another browser or on a phone. A build has WalletConnect only with `VITE_WALLETCONNECT_PROJECT_ID`; the ID isn't in the repository (extension/README.md, "Dapps through WalletConnect").
 

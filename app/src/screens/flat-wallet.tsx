@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks'
 import { type Hex, formatEther, getAddress, hashMessage, isAddress, parseEther } from 'viem'
 import { useApp } from '../app'
-import { memberSession } from '../core/client'
+import { FlatSites } from './flat-sites'
+import { flatManagerSession } from '../core/flat-manager-client'
 import { enrollFlatTree } from '../lib/flat-d6'
 import {
   type FlatAccount, type FlatRequest, cancelPendingFlat, connectFlat, flatMessage, flatPayment, holdFlatPayment,
@@ -60,7 +61,7 @@ export default function FlatWallet() {
     if (!wallet) return
     void act.run(async step => {
       const local = await connectFlat()
-      const manager = memberSession()
+      const manager = flatManagerSession()
       try {
         const change = enroll ? enrollFlatTree : replaceFlatDevice
         if (pending) {
@@ -86,7 +87,7 @@ export default function FlatWallet() {
     void act.run(async step => {
       step('Connecting to local Anvil')
       const local = await connectFlat()
-      const manager = memberSession()
+      const manager = flatManagerSession()
       try {
         const saved = await readPendingFlat(env, local)
         setPending(saved)
@@ -202,7 +203,7 @@ export default function FlatWallet() {
   function signMessage() {
     void act.run(async step => {
       step('Checking the message signature with the Safe')
-      await flatMessage(env, await connectFlat(), hashMessage(text))
+      await flatMessage(env, await connectFlat(), hashMessage(text), wallet)
       setSigned(true)
     })
   }
@@ -214,6 +215,9 @@ export default function FlatWallet() {
         {sponsored && <p class="t-small" data-testid="flat-sponsored">The local relayer pays for setup, tree enrollment and device replacement. A new wallet receives 1 test ETH. Review the refund before each payment.</p>}
         {!sponsored && !wallet && <p class="t-small">Start <code>npm run flat:local</code> in the app folder. Anvil pays for setup.</p>}
       </Panel>
+      {wallet && !wallet.cosigner && !act.busy && !pending && !review && !confirming && (
+        <FlatSites key={wallet.registration} wallet={wallet} />
+      )}
       {outcome && !review && !pending && !receipt && (
         <Panel title={'Last signed transaction · nonce ' + outcome.nonce} tone={outcome.status === 'paid' || outcome.status === 'cancelled' ? 'ok' : 'warn'} testid="flat-outcome">
           <p>{outcomes[outcome.status]}</p>

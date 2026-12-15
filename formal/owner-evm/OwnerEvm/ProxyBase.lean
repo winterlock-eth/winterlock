@@ -3,8 +3,7 @@ import Blanc.Reverts
 import Blanc.Lift.Deploy
 import Blanc.CommonProofs.MemImage
 
-/-! The signer's exact deployment bytes and steps over Jaune's execution relation.
-The implementation address is the CREATE2 address in check-proofs.py. -/
+/-! Shared proxy steps over the EVM execution relation. -/
 
 namespace OwnerEvm.Proxy
 
@@ -12,18 +11,6 @@ open Jaune Blanc Blanc.Lift
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 600000
-
-def implementation : B256 := 0xE84aFA7209adE375D34b3BC64c03158Cf3e71eA8
-
-def runtime : ByteArray :=
-  ⟨([0x36, 0x3d, 0x3d, 0x37, 0x3d, 0x3d, 0x3d, 0x36, 0x3d, 0x73] ++
-    implementation.toAdr.toBytes ++
-    [0x5a, 0xf4, 0x3d, 0x82, 0x80, 0x3e, 0x90, 0x3d, 0x91, 0x60, 0x2b, 0x57, 0xfd, 0x5b, 0xf3]).toArray⟩
-
-/-- Two full-width pushes, including any leading zeroes, then copy and return. -/
-def creation (w k : B256) : ByteArray :=
-  ⟨⟨[0x7f] ++ w.toBytes ++ [0x60, 0, 0x55, 0x7f] ++ k.toBytes ++
-    [0x60, 1, 0x55, 0x60, 0x2d, 0x80, 0x60, 0x53, 0x60, 0, 0x39, 0x60, 0, 0xf3] ++ runtime.toList⟩⟩
 
 abbrev Runs (pc : Nat) (s : Sevm) (d : Devm) (r : Execution) := Nonempty (Exec pc s d r)
 

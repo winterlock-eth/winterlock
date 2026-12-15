@@ -19,3 +19,6 @@ declare const __PRODUCTION_NETWORKS__: boolean
 
 // Experimental QR transaction signer, available only in explicitly selected testnet builds.
 declare const __COMPANION_PHONE__: boolean
+
+// Safe 1.4.1 runtime pins, set only in the opt-in local wallet build.
+declare const __LOCAL_SAFE_PINS__: Record<string, string> | null

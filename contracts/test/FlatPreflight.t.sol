@@ -3,17 +3,13 @@ pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 import {Create2Deployment as Create2} from "../script/Create2Deployment.sol";
-import {AdminOwnerDeployment as Verifiers} from "../script/DeployAdminOwner.s.sol";
+import {VerifierDeployment as Verifiers} from "../script/VerifierDeployment.sol";
 import {FlatOwnerDeployment as Deployment} from "../script/DeployFlatOwner.s.sol";
 import {FlatPreflight} from "../script/FlatPreflight.s.sol";
 
 contract FlatPreflightHarness is FlatPreflight {
     function candidate(string memory json) external view {
         _candidate(json, false);
-    }
-
-    function shared(string memory json) external view {
-        _checkShared(json, false);
     }
 }
 
@@ -71,6 +67,9 @@ contract FlatPreflightTest is Test {
         vm.setNonce(target, 1);
         vm.expectRevert("FlatSafeOwner occupied");
         script.preflight(1);
+        vm.setNonce(Verifiers.predictWotsVerifierD6(), 1);
+        vm.expectRevert("WotsVerifierD6 occupied");
+        script.preflight(1);
     }
 
     function test_wrong_chain_or_deployer() public {
@@ -90,6 +89,9 @@ contract FlatPreflightTest is Test {
         script.candidate(changed);
         changed = vm.replace(json, '"deploy": false', '"deploy": true');
         vm.expectRevert("unexpected candidate approval");
+        script.candidate(changed);
+        changed = vm.replace(json, '"chains": {', '"chains": {"99":{"deploy":true,"verified":true},');
+        vm.expectRevert("candidate chains");
         script.candidate(changed);
         changed = vm.replace(json, '"verified": false', '"verified": true');
         vm.expectRevert("unexpected candidate approval");
@@ -120,10 +122,17 @@ contract FlatPreflightTest is Test {
         script.candidate(changed);
     }
 
-    function test_drift_in_legacy_verifier_pin() public {
-        string memory json = vm.readFile("production.json");
+    function test_verifier_pins_match_the_candidate() public {
+        string memory json = vm.readFile("flat-owner.json");
+        _reject(json, ".contracts.LeanSphincsFVerifier.salt", ".contracts.LeanSphincsFVerifier.salt");
+        _reject(json, ".contracts.WotsVerifierD6.salt", ".contracts.WotsVerifierD6.salt");
+        _reject(json, ".contracts.LeanSphincsFVerifier.runtimeKeccak256", "LeanSphincsFVerifier build");
+        _reject(json, ".contracts.WotsVerifierD6.runtimeKeccak256", "WotsVerifierD6 build");
         string memory changed = vm.replace(json, vm.toString(Verifiers.predictKeyVerifierF()), vm.toString(address(0)));
         vm.expectRevert("LeanSphincsFVerifier CREATE2 address");
-        script.shared(changed);
+        script.candidate(changed);
+        changed = vm.replace(json, vm.toString(Verifiers.predictWotsVerifierD6()), vm.toString(address(0)));
+        vm.expectRevert("WotsVerifierD6 CREATE2 address");
+        script.candidate(changed);
     }
 }

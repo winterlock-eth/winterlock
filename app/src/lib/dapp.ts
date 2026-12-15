@@ -19,6 +19,7 @@
 
 import { type Address, getAddress, isAddress, isHex, toHex } from 'viem'
 import type { DappTxRecord, Hex } from './db'
+import { CODE, RpcFail, printable } from './dapp-rpc'
 import { approveCall, envelopes, splitApprove } from './nested'
 import { type Call, type SafeTx, batchTx, safeTx, splitExec } from './safe'
 import { selfCallRefusal } from './takeover'
@@ -56,36 +57,8 @@ const SUPPORTED = new Set([...SIGN_METHODS, ...READ_METHODS])
 const EVENTS = ['chainChanged', 'accountsChanged']
 const MESSAGES = new Set(['personal_sign', 'eth_sign', 'eth_signTypedData', 'eth_signTypedData_v3', 'eth_signTypedData_v4'])
 
-/** EIP-1193's codes (4001 rejected, 4200 unsupported, 4902 unknown chain), WalletConnect's (5100
- * unsupported chains, 5104 unsupported namespace), EIP-5792's (5700, 5730) and JSON-RPC's. */
-export const CODE = {
-  rejected: 4001,
-  unsupported: 4200,
-  unknownChain: 4902,
-  chains: 5100,
-  namespace: 5104,
-  capability: 5700,
-  unknownBundle: 5730,
-  params: -32602,
-  failed: -32000,
-  internal: -32603,
-}
-
+export { CODE, RpcFail, USER_REJECTED, printable } from './dapp-rpc'
 export const MESSAGES_LATER = "messages aren't supported yet"
-/** What a site or dapp hears when the member rejects its request: EIP-1193's own words for 4001
- * (#81). "Member" is Winterlock's word, not the site's. */
-export const USER_REJECTED = 'The user rejected the request.'
-
-/** An error for the dapp; `data` as an RPC gave it (a revert's data, say). */
-export class RpcFail extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-    readonly data?: unknown,
-  ) {
-    super(message)
-  }
-}
 
 /** A dapp's call to the Safe itself, refused (parseCall, takeover.ts): `where` is the request's call
  * ("the transaction", "call 2"), `what` the function it names. The dapp gets 4001 and the message. */
@@ -97,32 +70,6 @@ export class SelfCallFail extends RpcFail {
   ) {
     super(CODE.rejected, message)
   }
-}
-
-// --- the dapp's strings ---
-
-// control characters, bidi overrides and isolates, zero-width characters: never shown raw
-// (messages.py's printable). Code points, not escapes, so the source stays ASCII.
-const HIDDEN: [number, number][] = [
-  [0x00, 0x1f],
-  [0x7f, 0x9f],
-  [0x061c, 0x061c],
-  [0x200b, 0x200f],
-  [0x202a, 0x202e],
-  [0x2060, 0x2069],
-  [0xfeff, 0xfeff],
-]
-
-/** A dapp's string as the app shows it: hidden characters as a visible mark, cut at `limit`. */
-export function printable(v: unknown, limit = 120): string {
-  const s = typeof v === 'string' ? v : v == null ? '' : String(v)
-  let out = ''
-  for (const ch of s) {
-    const c = ch.codePointAt(0)!
-    out += HIDDEN.some(([a, b]) => c >= a && c <= b) ? '·' : ch
-    if (out.length >= limit) return `${out.slice(0, limit)}…`
-  }
-  return out
 }
 
 export interface DappInfo {

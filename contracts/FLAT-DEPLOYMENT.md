@@ -1,6 +1,6 @@
 # Flat owner v1 local deployment
 
-[flat-owner.json](flat-owner.json) is a reproducible **local candidate**. No public chain has a deployment or verification approval. The existing [release manifest](production.json) and AdminOwner proof inputs remain separate. The [FlatMember forwarding proof](../formal/flat-owner/proxy/README.md) covers the candidate’s 45-byte runtime and takes the delegated execution as a premise. The [implementation proof](../formal/flat-owner/implementation/README.md) checks the exact runtime’s control flow, external call instructions and selector dispatch. The [group retirement proof](../formal/flat-owner/implementation/retire/README.md) checks storage effects, manager checks and the verifier response. It derives allocator bounds and proves the exact verifier target and ABI input for a represented reusable issuer and matching target epoch. Lean checks the profile code hashes and proves storage preservation for the 20 read-only methods. For the pinned leanSphincs-f pair, the [adapter proof](../formal/flat-owner/implementation/retire/README.md#what-the-reusable-verifier-proves) derives reference acceptance under explicit code and dispatch premises. The [constructor proof](../formal/flat-owner/implementation/construction/README.md) establishes initialization and the [edit proof](../formal/flat-owner/implementation/edit/README.md) covers enrollment writes. The [verification record](../docs/flat-release-evidence.md) lists assumptions and release gaps.
+[flat-owner.json](flat-owner.json) is a reproducible **local candidate**. No public chain has a deployment or verification approval. It records the deployment pins that preflight and the isolated proof builds check against compiled artifacts. The [FlatMember forwarding proof](../formal/flat-owner/proxy/README.md) covers the candidate’s 45-byte runtime and takes the delegated execution as a premise. The [implementation proof](../formal/flat-owner/implementation/README.md) checks the exact runtime’s control flow, external call instructions and selector dispatch. The [group retirement proof](../formal/flat-owner/implementation/retire/README.md) checks storage effects, manager checks and the verifier response. It derives allocator bounds and proves the exact verifier target and ABI input for a represented reusable issuer and matching target epoch. Lean checks the profile code hashes and proves storage preservation for the 20 read-only methods. For the pinned leanSphincs-f pair, the [adapter proof](../formal/flat-owner/implementation/retire/README.md#what-the-reusable-verifier-proves) derives reference acceptance under explicit code and dispatch premises. The [constructor proof](../formal/flat-owner/implementation/construction/README.md) establishes initialization and the [edit proof](../formal/flat-owner/implementation/edit/README.md) covers enrollment writes. The [verification record](../docs/flat-release-evidence.md) lists assumptions and release gaps.
 
 ## Reproduce the candidate
 
@@ -8,7 +8,7 @@ Use the repository's pinned Foundry, app dependencies and WASM build tools. From
 
 ```sh
 contracts/setup.sh
-(cd contracts && forge build && forge test --offline --match-path 'test/{FlatDeployment,FlatPreflight,Production}.t.sol')
+(cd contracts && forge build && forge test --offline --match-path 'test/{FlatDeployment,FlatPreflight,FlatRehearsal,flat/FlatSafe}.t.sol')
 (cd app && npm ci && npm run wasm)
 node contracts/script/flat-manifest.mjs
 node formal/flat-owner/d6.mjs
@@ -20,7 +20,7 @@ node formal/flat-owner/d6.mjs
 
 ## Check the candidate on an isolated fork
 
-[FlatPreflight](script/FlatPreflight.s.sol) has two read-only entry points. Both require the expected chain ID (1, 10 or 42161), the correct CREATE2 deployer and a local-only candidate with deployment and verification disabled on all three chains. Both compare the two shared verifier builds with the [existing production pins](production.json) and the verifier runtime files used by Lean. The flat implementation and adapter proofs have a [separate build check](../formal/flat-owner/implementation/README.md).
+[FlatPreflight](script/FlatPreflight.s.sol) has two read-only entry points. Both require the expected chain ID (1, 10 or 42161), the correct CREATE2 deployer and a local-only candidate with deployment and verification disabled on all three chains. Both check the [shared verifier salts and predictions](script/VerifierDeployment.sol) against [flat-owner.json](flat-owner.json). [DeploymentChecks](script/DeploymentChecks.sol) also compares the leanSphincs-f and WOTS D6 runtime hashes with the verifier bytes used by Lean. The flat implementation and adapter proofs have a [separate build check](../formal/flat-owner/implementation/README.md).
 
 From `contracts/`, set `FORK_RPC` to an isolated local fork and `CHAIN_ID` to its expected chain ID.
 
@@ -33,6 +33,28 @@ forge script script/FlatPreflight.s.sol:FlatPreflight --offline \
 - `verifyShared` also requires all seven shared runtimes of the local candidate, including the optional original leanSphincs pair. Run the same command with `--sig 'verifyShared(uint256)'` on a populated fork. The member address is a prediction. No member needs to exist.
 
 The [offline tests](test/FlatPreflight.t.sol) simulate empty, partial and populated deployments and reject altered pins and approval flags. Passing these checks leaves the [production release gates](../docs/production.md) in place. The supported profiles, client and relayer checks, and per-chain release evidence still need review.
+
+## Rehearse deployment and migration
+
+[FlatRehearsal](test/FlatRehearsal.t.sol) runs entirely in Forge’s disposable test state. The offline run starts from an empty deployment under each of chain IDs 1, 10 and 42161. It inserts the test CREATE2 deployer and checks that the same public fixture key yields distinct registration stamps across the three signing domains. This is a synthetic regression. Real network evidence remains pending.
+
+From `contracts/`, run the synthetic matrix with `FLAT_FORK_CHAIN` and `FLAT_FORK_BLOCK` unset.
+
+```sh
+forge test --offline --match-path test/FlatRehearsal.t.sol -vv
+```
+
+For each isolated fork, set `FORK_RPC` to the local endpoint, `CHAIN_ID` to the target chain ID and `BLOCK` to a reviewed positive block number. Use the same block for both Safe versions. The fork mode checks the active chain, the block height and the deployer bytes directly at the source block. Forge can add a default deployer to its test state even when the source has none. Supplying fork settings without an active fork fails.
+
+```sh
+FLAT_FORK_CHAIN="$CHAIN_ID" FLAT_FORK_BLOCK="$BLOCK" \
+  forge test --offline --match-path test/FlatRehearsal.t.sol -vv \
+  --fork-url "$FORK_RPC" --fork-block-number "$BLOCK" --no-storage-caching
+```
+
+Each run preflights the existing contracts, fills missing shared deployments and checks all seven runtimes. The fixture member must be fresh. It checks the proxy, plan and initial manager, then repeats the deployment and checks the CREATE2 deployer nonce. The [migration fixture](test/flat/FlatSafe.t.sol) uses locally built Safe 1.4.1 and 1.5.0 contracts and public test keys. It exercises a payment in a snapshot, then restores that snapshot and switches the sole manager from leanSphincs-f to the original leanSphincs profile. After retiring the old profile, it rejects the same payment approval at the same nonce, pays using a fresh credential, and checks the unchanged owner and threshold. The rehearsal retires the device group and retries deployment again, checking that the retired profile stays retired. A separate Safe test exercises a D6-authorized owner swap to a fresh FlatMember. It rejects the removed owner’s next approval and accepts a payment from the successor.
+
+Save the verbose results with the commit, compiler and execution settings, block number and independently checked block hash. Output includes the manifest SHA-256, implementation and member addresses and runtime hashes, registration stamps and Safe fixture address. The fixtures use simulated funding and gas for test signing. The [release record](../docs/flat-release-evidence.md) still needs verification of actual Safe deployments, client and relayer flows, cross-chain interruption, fees and finality. These tests grant no deployment approval.
 
 ## Deploy shared code on a disposable Anvil
 

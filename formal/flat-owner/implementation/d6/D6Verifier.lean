@@ -1,4 +1,4 @@
-import Joint.Callee
+import OwnerEvm.Callee
 import WotsEvm.Main
 import OwnerEvm.Norm
 
@@ -28,11 +28,12 @@ private theorem read {k x : Nat} {rest : Bytes} (hk : k < 2^256) (hx : x < 2^256
       ← toNat_toB256_of_le (by rw [n]),toB256_toU8_be,toNat_toB256',Nat.mod_eq_of_lt hx]
   rw [← List.drop_drop,data,List.drop_left' n]
 
-private theorem decoded (seedBound : seed < 2^128) (indexBound : index < 2^64)
+theorem verifier_decoded (seedBound : seed < 2^128) (indexBound : index < 2^64)
     (digestBound : digest < 2^256) (bound : proof.length ≤ 32768)
     (data : s.data = verifierInput seed index digest proof) :
     WotsEvm.cdWord s 4 = 0x1af00000418 ∧ WotsEvm.cdWord s 36 = seed ∧ WotsEvm.cdWord s 68 = index ∧
-    WotsEvm.cdWord s 100 = digest ∧ WotsEvm.sigOf s = proof ∧ s.data.length < 2^64 := by
+    WotsEvm.cdWord s 100 = digest ∧ WotsEvm.sigOf s = proof ∧ s.data.length < 2^64 ∧
+    WotsEvm.offOf s = 160 ∧ WotsEvm.lenOf s = proof.length := by
   have size : s.data.length < 2^64 := by
     rw [data]
     simp only [verifierInput,List.length_append,List.length_replicate,toU8_length,be_length]
@@ -46,14 +47,14 @@ private theorem decoded (seedBound : seed < 2^128) (indexBound : index < 2^64)
   obtain ⟨msg,tail⟩ := read (by decide) digestBound tail
   obtain ⟨off,tail⟩ := read (by decide) (by decide) tail
   obtain ⟨len,tail⟩ := read (by decide) (by omega) tail
-  refine ⟨param,sd,idx,msg,?_,size⟩
   change WotsEvm.offOf s = 160 at off
   have l : WotsEvm.lenOf s = proof.length := by rw [WotsEvm.lenOf,off]; exact len
+  refine ⟨param,sd,idx,msg,?_,size,off,l⟩
   rw [WotsEvm.sigOf,off,l]
   change s.data.drop (160+36) = _ at tail
   rw [tail,List.take_left]
 
-/-- As in Joint.World, the specification value itself fits a word. This
+/-- The specification value itself fits a word. This
 rules out ambiguity from truncation when the adapter compares the root. -/
 private theorem result_bound (s : Sevm) : WotsEvm.resultOf s < 2^256 := by
   have fits (xs : List Nat) : WotsEvm.p6.trunc (WotsEvm.p6.hash WotsEvm.Hk xs) < 2^256 :=
@@ -86,9 +87,9 @@ theorem verifier_of_answer (code : pre.getCode dep = WotsVerifierD6.code)
     rw [code]
     unfold getDelegatedCodeAddress
     rw [ite_eq_right (fun valid => size valid.1)]
-  obtain ⟨msg,image,data,_,post,⟨run⟩,returned⟩ := Joint.StaticAnswered.run answer plain ordinary
-  obtain ⟨param,sd,idx,md,sig,short⟩ :=
-    decoded (s := initSevm msg) seedBound indexBound digestBound bound data
+  obtain ⟨msg,image,data,_,post,⟨run⟩,returned⟩ := OwnerEvm.StaticAnswered.run answer plain ordinary
+  obtain ⟨param,sd,idx,md,sig,short,_⟩ :=
+    verifier_decoded (s := initSevm msg) seedBound indexBound digestBound bound data
   have issued := WotsEvm.checked (sevm := initSevm msg) (image.trans code) ⟨rfl,rfl⟩ short run
   obtain ⟨w,ok,output⟩ := WotsEvm.returns (sevm := initSevm msg) WotsEvm.Hk rfl
     (image.trans code) ⟨rfl,rfl⟩ short run

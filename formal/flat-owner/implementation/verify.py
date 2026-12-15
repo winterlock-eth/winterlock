@@ -26,7 +26,7 @@ ADAPTER_NAMESPACE = "Blanc.Lift.LeanSphincsProfile"
 ADAPTER_SHA256 = "1721a744a77a98f6f2574114797c00424bcb9be51bf54dd545d6029cede5f61f"
 PARTS = 3
 RETIRE = ("RetireCalls", "RetireSlice", "RetireDecode", "RetireHash", "RowMemory", "RowLoad",
-          "RowLookup", "ProfileMemory", "RetireGate", "RetireManager", "RetireAnswer", "RetireEncode",
+          "RowLookup", "ProfileMemory", "BoolReturn", "RetireGate", "RetireManager", "RetireAnswer", "RetireEncode",
           "AbiMemory", "DigestHash", "DigestMemory", "RetireFront", "RetireCheck", "RetireLoad",
           "RetireVerify", "RetireBody", "RetirePacking", "RetireStores", "RetireWrite", "Retire",
           "RetireRows", "RetireModel", "RetireAuthority", "RetireReceipt", "RowLaw", "DigestProof",
@@ -51,8 +51,8 @@ OPERATIONS = ("Routes", "Trail", "Select", "Guards")
 OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks"]
 EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditFields",
         "EditEvents", "EditMetadata",
-        "EditKey", "EditLocate", "EditAllowed", "EditRows", "EditRotation", "EditIssue", "EditPermission",
-        "EditDomain", "EditDigestHead", "EditDigestEncoding", "EditDigest", "EditChecks", "EditUpdate",
+        "EditKey", "EditLocate", "EditAllowed", "EditLogFrame", "EditRows", "EditRotation", "EditIssue", "EditPermission",
+        "EditDomain", "EditDigestHead", "EditDigestEncoding", "EditDigest", "EditChecks", "Registration", "EditUpdate",
         "EditHeadEncoding", "EditAdvanceRead", "EditAdvanceWrite", "EditAdvance", "EditFact", "EditEnc",
         "EditRegister", "EditRelay", "EditResult", "EditLive", "EditSurvivor", "EditTransfer",
         "EditPossession", "EditDeleteGuard", "EditClear", "EditDelete", "EditReach",
@@ -61,14 +61,17 @@ EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditField
         "EditCandidate", "EditBridge", "EditOpening", "EditJournal", "EditMember", "EditLsf")
 EDIT_RESULTS = ["Edit.eventLogs", "Edit.installLogged", "Edit.registrationLogs",
                 "Edit.edit_permission", "Edit.edit_path", "Edit.edit_live", "Edit.edit_survivor",
-                "Edit.edit_delete", "Edit.delete_authority", "Edit.edit_head", "Edit.edit_other",
+                "Edit.edit_install_trace", "Edit.edit_install_logs",
+                "Edit.edit_delete_logs", "Edit.edit_delete", "Edit.delete_authority", "Edit.edit_head", "Edit.edit_other",
                 "Edit.copy", "Edit.install",
-                "Edit.edit_grant", "Edit.edit_proofs", "Edit.edit_credential", "Edit.edit_rotation", "Edit.edit_delegation",
-                "Edit.member_edit", "Edit.key_bytes", "Edit.Prior.digest_eq", "Edit.Prior.head_eq",
+                "Edit.edit_grant", "Edit.edit_proofs", "Edit.edit_install_facts", "Edit.edit_rotation_logs",
+                "Edit.edit_credential", "Edit.edit_rotation", "Edit.edit_delegation",
+                "Edit.member_edit", "Edit.edit_delete_blank_logs", "Edit.install_key_bytes", "Edit.edit_install_model_logs",
+                "Edit.key_bytes", "Edit.Prior.digest_eq", "Edit.Prior.head_eq",
                 "Edit.stamp_bind", "Edit.edit_permission_model", "Edit.issuer_reusable", "Edit.candidate_eq",
                 "Edit.edit_survivor_model", "Edit.edit_rep", "Edit.edit_bridge", "Edit.edit_emitted",
-                "Edit.replay_eq", "Edit.edit_opening", "Edit.edit_journal", "Edit.member_bridge", "Edit.grant_lsf",
-                "Edit.possession_lsf", "Edit.sound_lsf"]
+                "Edit.replay_eq", "Edit.edit_replay_logs", "Edit.edit_opening", "Edit.edit_journal", "Edit.member_bridge",
+                "Edit.grant_lsf", "Edit.possession_lsf", "Edit.sound_lsf"]
 SIGNATURE = (
     "SignDefs", "SignAbi", "SignBody", "SignMagic", "SignFront", "SignHeader", "SignSlice",
     "SignSplit", "SignDomain", "SignDigest", "SignCheck", "SignReturn", "SignNonceRead",
@@ -329,14 +332,38 @@ REFERENCE_RESULTS = [
     "All.ReferenceRetire.context", "Sign.ReferenceContext.context", "Reference.sound",
     "Reference.refines", "Reference.member_refines",
 ]
+ADAPTER_LIVE = (
+    "AdapterChild", "LsfRuns", "LsfDecode", "LsfJumps", "LsfReply", "LsfCall", "LsfSuccess",
+    "LsfApproval", "LsfOwner", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
+    "WotsKey", "WotsCommit", "WotsEncode", "WotsReply", "WotsAnswer", "WotsForward",
+    "WotsSuccess", "WotsApproval", "WotsOwner", "AdapterReport",
+)
+ADAPTER_LIVE_RESULTS = [
+    "Init.Member.error_eq", "FlatSafeOwner.Live.verifier_child", "FlatSafeOwner.Live.lsf_length",
+    "FlatSafeOwner.Live.lsf_runs", "LeanSphincsProfile.jumps_ok", "LeanSphincsProfile.dispatch",
+    "LeanSphincsProfile.reply", "LeanSphincsProfile.payload_size", "LeanSphincsProfile.verified",
+    "LeanSphincsProfile.succeeds", "FlatSafeOwner.Live.lsf_accepts", "FlatSafeOwner.Live.lsf_approval",
+    "FlatSafeOwner.Live.lsf_retire_succeeds", "FlatSafeOwner.Live.lsf_vote_succeeds",
+    "D6Profile.verifier_decoded", "D6Profile.verifier_runs", "D6Profile.valid_runs", "D6Profile.call",
+    "D6Profile.valid", "D6Profile.Valid.index64", "D6Profile.jumps_ok", "D6Profile.Live.dispatch",
+    "D6Profile.Live.bounds", "D6Profile.Live.slice", "D6Profile.Live.read", "D6Profile.Live.bindKey",
+    "D6Profile.Live.body_size", "D6Profile.Live.allocation", "D6Profile.Live.encode",
+    "D6Profile.Live.reply", "D6Profile.Live.finish", "D6Profile.Live.answer",
+    "D6Profile.Live.forward", "D6Profile.Live.shape", "D6Profile.Live.succeeds",
+    "FlatSafeOwner.Live.d6_accepts", "FlatSafeOwner.Live.d6_approval",
+    "FlatSafeOwner.Live.d6_vote_succeeds",
+]
 MIGRATION = (
     "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",
-    "MigrationSequence", "MigrationRetired", "MigrationReport",
+    "MigrationSequence", "MigrationRetired", "MigrationProxy", "MigrationExit",
+    "MigrationReturned", "MigrationVoid", "MigrationMember", "MigrationContinue", "MigrationReport",
 )
 MIGRATION_RESULTS = [
     "Admitted.resume", "Admitted.enabled", "Admitted.keep", "Holds.resume", "Holds.current",
     "Holds.usable", "Holds.keep", "Change.execute", "enable", "retire", "Admitted.reusable",
     "Rotation.prepare", "rotate", "blocked", "again", "migrate", "permanent",
+    "MemberCall.reserve", "MemberCall.deliver", "MemberCall.enter", "sameStep", "helper_exit",
+    "member_migrate", "MemberCall.funded", "member_again",
 ]
 TAGS = (
     "TagState", "TagInit", "TagConfig", "TagEdit", "TagReset", "TagRetire", "TagCoverage",
@@ -359,6 +386,21 @@ MUTATORS = (
     "reset(uint128,(uint64,uint128,bytes32,bytes32),bytes,bytes)",
     "retireGroup(uint128,uint64,bytes,uint128)",
 )
+
+
+GUARD = (
+    "GuardBytes", "GuardPreview", "GuardRecords", "GuardBinding", "GuardReference",
+    "GuardTests", "GuardReport",
+)
+GUARD_RESULTS = [
+    "word_length", "encode_length", "decode_iff", "scan_iff", "current_iff", "history_iff",
+    "bounded", "journal_shape", "shapes", "digest_eq", "count", "binding", "oldest",
+    "agrees_all", "exact_count", "authenticated", "current_reference", "history_reference",
+    "complete", "Tests.tx_revert", "Tests.tx_denied", "Tests.current_extra", "Tests.malformed",
+    "Tests.partial_link", "Tests.maximum", "Tests.over", "Tests.authority_denied",
+    "Tests.acceptance_denied", "Tests.absent", "Tests.bind_revert", "Tests.mismatch",
+    "Tests.reordered",
+]
 
 
 D6_SHA256 = "25e72eba69ce4215e9fd37779a6bb7626ab29d2ee2df7452ec86fbe3c61303a2"
@@ -416,18 +458,19 @@ def generate(runtime, adapter, work, d6):
         text = path.read_text().replace(f"import {NAMESPACE}.", "import FlatV.")
         path.write_text(text.replace("import Blanc.Lift.CheckRange\n", "import FlatV.Range\n"))
     shutil.copyfile(BLANC / "Blanc/Lift/CheckRange.lean", src / "Range.lean")
+    shutil.copyfile(BLANC / "Blanc/ExecutionErrorKeep.lean", src / "MigrationKeep.lean")
     shutil.copyfile(FLAT / "proxy/Forward.lean", src / "Forward.lean")
     shutil.copyfile(BLANC / "Blanc/Lift/FrameSkip.lean", src / "FrameSkip.lean")
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
     for folder, modules in (("operations", OPERATIONS), ("edit", EDIT),
                             ("signature", SIGNATURE), ("configure", CONFIGURE),
-                            ("reset", RESET), ("refinement", REFINEMENT),
+                            ("reset", RESET), ("refinement", REFINEMENT), ("guard", GUARD),
                             ("creation", CREATION), ("d6", D6), ("history", TRACE),
                             ("liveness", LIVE), ("construction", BUILD),
                             ("views", VIEWS), ("progress", PROGRESS), ("votes", VOTES),
                             ("catalog", CATALOG), ("generations", TAGS),
                             ("actions", ACTIONS), ("reference", REFERENCE),
-                            ("migration", MIGRATION)):
+                            ("migration", MIGRATION), ("adapters", ADAPTER_LIVE)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -467,7 +510,14 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     check_retirement(compile_module, methods, check_axioms)
     check_adapter(compile_module, work, adapter, check_axioms)
     verify_operations("".join(compile_module(name) for name in OPERATIONS), methods, check_axioms)
-    verify_edit("".join(compile_module(name) for name in EDIT), methods, check_axioms)
+    # Compile Blanc's optional log-preservation proof in the temporary tree.
+    shutil.copyfile(BLANC / "Blanc/Lift/LogSilent.lean", work / "FlatV/LogSilent.lean")
+    verify_edit("".join(compile_module(name) for name in ("LogSilent", *EDIT)), methods, check_axioms)
+    guard_results = "".join(compile_module(name) for name in GUARD)
+    extra = check_axioms(guard_results, NAMESPACE + ".Guard", GUARD_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected guard evidence output: {extra[:3]}")
+    print(f"Checked {len(GUARD_RESULTS)} guard evidence and policy results.")
     verify_signature("".join(compile_module(name) for name in SIGNATURE), methods, check_axioms)
     verify_configure("".join(compile_module(name) for name in CONFIGURE), methods, check_axioms)
     verify_reset("".join(compile_module(name) for name in RESET), methods, check_axioms)
@@ -498,8 +548,14 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(VIEW_RESULTS)} getter results.")
     verify_reference("".join(compile_module(name) for name in REFERENCE), check_axioms)
     print(f"Checked {len(REFERENCE_RESULTS)} reference verifier results.")
+    compile_module("MigrationKeep")
     verify_migration("".join(compile_module(name) for name in MIGRATION), check_axioms)
     print(f"Checked {len(MIGRATION_RESULTS)} single-manager migration results.")
+    adapter_results = "".join(compile_module(name) for name in ADAPTER_LIVE)
+    extra = check_axioms(adapter_results, "Blanc.Lift", ADAPTER_LIVE_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected adapter execution output: {extra[:3]}")
+    print(f"Checked {len(ADAPTER_LIVE_RESULTS)} verifier and adapter execution results.")
     compile_module("Fixture")
     if (work / "creation.bin").read_bytes() != fixture:
         raise SystemExit("The certified creation image differs from the deployment fixture.")
@@ -678,8 +734,8 @@ def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material
         generate(runtime, adapter, work, d6)
         member.generate(work, BLANC, creation, runtime, init_pin)
         member.fixture(work, init_pin, material)
-        # check-proofs.py builds the verifier and the nested call semantics first.
-        projects = [FLAT, FLAT.parent / "joint", FLAT.parent / "lsf-evm", FLAT.parent / "wots-evm"]
-        paths = os.pathsep.join([tmp, *(str(p / ".lake/build/lib/lean") for p in projects), deps])
+        # The EVM helper library supplies call semantics. Each verifier supplies its own proof.
+        projects = [FLAT, FLAT.parent / "lsf-evm", FLAT.parent / "wots-evm"]
+        paths = os.pathsep.join([tmp, deps, *(str(p / ".lake/build/lib/lean") for p in projects)])
         env = dict(os.environ, LEAN_PATH=paths, ELAN_TOOLCHAIN=(OWNER / "lean-toolchain").read_text().strip())
         check_files(work, runtime, adapter, methods, env, check_axioms, init_pin + material, d6)

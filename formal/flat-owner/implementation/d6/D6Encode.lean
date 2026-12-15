@@ -10,13 +10,13 @@ set_option maxHeartbeats 1500000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G seed index digest len : Nat}
     {tag : B256} {S : List B256}
 
-private def encoded (M : Mem) (seed index digest len : Nat) (proof : Bytes) : Mem :=
+def encoded (M : Mem) (seed index digest len : Nat) (proof : Bytes) : Mem :=
   (((((((M.write 260 (Nat.toB256 0x1af00000418).toBytes).write
     292 (Nat.toB256 seed).toBytes).write 324 (Nat.toB256 index).toBytes).write
     356 (Nat.toB256 digest).toBytes).write 388 (Nat.toB256 160).toBytes).write
     420 (Nat.toB256 len).toBytes).write 452 proof).write (452+len) (Nat.toB256 0).toBytes
 
-private theorem read_encoded (wf : Mem.Wf M)
+theorem read_encoded (wf : Mem.Wf M)
     (sel : (M.read 256 4).1 = toU8 (be 4 0x1a926dff)) :
     ((encoded M seed index digest len (s.data.sliceD 324 len 0)).read 256
       (4 + (192+len+pad len))).1 = verifierInput seed index digest (s.data.sliceD 324 len 0) := by

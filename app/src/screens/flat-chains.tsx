@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { useApp } from '../app'
-import { memberSession } from '../core/client'
+import { flatManagerSession } from '../core/flat-manager-client'
 import { type Action, type Report, reconcile } from '../lib/flat-chains'
 import { Addr, CopyButton, ErrorLine, Panel, Progress, Screen, useAction } from '../ui'
 
@@ -20,7 +20,7 @@ export default function FlatChains() {
   const [response, setResponse] = useState('')
   function run(action: Action, input?: string) {
     void act.run(async step => {
-      const member = memberSession()
+      const member = flatManagerSession()
       try {
         step('Opening the two-chain wallet')
         const next = await reconcile(env, member, urls, action, input, step)

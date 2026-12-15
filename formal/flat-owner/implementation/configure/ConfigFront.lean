@@ -63,9 +63,11 @@ private theorem arguments
 
 /-- Dispatch and ABI checks for configure, including the canonical boolean
 and the dynamic proof slice at calldata offset 260. -/
-theorem dispatch (image : s.code = code) (fresh : Exec.FreshEntry s b)
+theorem dispatchFull (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (sel : cdw s 0 / 2^224 = selector) (run : Exec 0 s b (.ok d)) :
     ∃ base gas M tag tail after, base.getStor = b.getStor ∧ after.getStor = d.getStor ∧
+      base.logs = b.logs ∧ d.logs = after.logs ∧ base.error = b.error ∧ base.output = b.output ∧
+      d.error = after.error ∧ d.output = after.output ∧
       cdw s 4 < 2^128 ∧ cdw s 292 < 2^128 ∧ cdw s 228 ≤ 1 ∧ Space M 100000 ∧
       SFunc.Run prog s (St base (Nat.toB256 (cdw s 292) :: sliceLen s 260 :: slicePtr s 260 ::
         Nat.toB256 (cdw s 228) :: Nat.toB256 36 :: Nat.toB256 (cdw s 4) :: tag :: tail) M gas)
@@ -101,7 +103,18 @@ theorem dispatch (image : s.code = code) (fresh : Exec.FreshEntry s b)
   obtain ⟨_,p⟩ := ric_dest p
   have r := ric_stop p
   cases r
-  refine ⟨_,gas,_,_,_,after,rfl,rfl,h1,h2,valid,⟨128,by mem_disch,?_,by decide,by decide⟩,main⟩
+  refine ⟨_,gas,_,_,_,after,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,h1,h2,valid,⟨128,by mem_disch,?_,by decide,by decide⟩,main⟩
   mem_simp
+
+theorem dispatch (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (sel : cdw s 0 / 2^224 = selector) (run : Exec 0 s b (.ok d)) :
+    ∃ base gas M tag tail after, base.getStor = b.getStor ∧ after.getStor = d.getStor ∧
+      cdw s 4 < 2^128 ∧ cdw s 292 < 2^128 ∧ cdw s 228 ≤ 1 ∧ Space M 100000 ∧
+      SFunc.Run prog s (St base (Nat.toB256 (cdw s 292) :: sliceLen s 260 :: slicePtr s 260 ::
+        Nat.toB256 (cdw s 228) :: Nat.toB256 36 :: Nat.toB256 (cdw s 4) :: tag :: tail) M gas)
+        t_04d3_c84 (.returned after) := by
+  obtain ⟨_,_,_,_,_,_,init,final,_,_,_,_,_,_,hs,ht,valid,start,body⟩ :=
+    dispatchFull image fresh sel run
+  exact ⟨_,_,_,_,_,_,init,final,hs,ht,valid,start,body⟩
 
 end Blanc.Lift.FlatSafeOwner.Config

@@ -17,6 +17,8 @@ uniffi::setup_scaffolding!();
 mod companion;
 mod companion_wire;
 mod companion_message;
+mod companion_transfer;
+pub use companion_transfer::TransferReview;
 pub use companion_message::MessageReview;
 pub use companion::*;
 

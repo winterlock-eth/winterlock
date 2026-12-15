@@ -4,6 +4,8 @@
 
 The verifier uses leaf `2 * (nonce - start) + kind`. The two transaction kinds select separate leaves. The accepted nonce lies in the stored window. A message cannot satisfy these conditions. The [live-row invariant](../refinement/AllHeight.lean) supplies the upper bound of 64 on the stored height. The adapter supplies the positive lower bound.
 
+The [forward proof](../adapters/README.md#wots-d6) constructs a successful transaction vote from reference acceptance on the selected leaf.
+
 ## How the bytes are checked
 
 1. [Dispatch](D6Dispatch.lean) and [input decoding](D6Input.lean) start with a fresh adapter execution that returned the true word. [Bounds](D6Bounds.lean) derives a zero parameter word, a height from 1 to 64, an index below `2^height` and a proof length of `1240 + 24 * height` bytes.

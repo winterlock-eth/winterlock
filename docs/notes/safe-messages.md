@@ -1,5 +1,7 @@
 # Safe messages
 
+> Historical record. For the current contracts, assumptions and rehearsal, use the [release guide](../README.md).
+
 ## Under AdminOwner (2026-12-09)
 
 Tests: `test/integration/SafeAdminOwnerMessages.t.sol` (8 per release, on Safe v1.4.1 and v1.5.0, with the real verifiers; issue #37).

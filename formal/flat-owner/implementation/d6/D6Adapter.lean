@@ -54,7 +54,7 @@ theorem adapter_d6_verify {s : Sevm} {b : Devm} {p : Profile} {key digest index 
     unfold getDelegatedCodeAddress
     rw [ite_eq_right (fun valid => size valid.1)]
   obtain ⟨msg,image,data,stat,state,_,_,post,⟨run⟩,out⟩ :=
-    Joint.StaticAnswered.runWithState answer plain pins.ordinary
+    OwnerEvm.StaticAnswered.runWithState answer plain pins.ordinary
   have same : (initDevm msg).getCode = b.getCode := by
     funext a
     unfold Devm.getCode Devm.getAcct
