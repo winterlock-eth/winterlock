@@ -1,4 +1,5 @@
-import FlatV.EditOpening
+import OwnerEvm.Norm
+import Flat.Store.Model
 
 namespace Blanc.Lift.FlatSafeOwner.Guard
 open Jaune Blanc Blanc.Lift OwnerEvm Flat

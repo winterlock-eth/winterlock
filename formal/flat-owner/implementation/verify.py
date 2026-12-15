@@ -26,7 +26,7 @@ ADAPTER_NAMESPACE = "Blanc.Lift.LeanSphincsProfile"
 ADAPTER_SHA256 = "1721a744a77a98f6f2574114797c00424bcb9be51bf54dd545d6029cede5f61f"
 PARTS = 3
 RETIRE = ("RetireCalls", "RetireSlice", "RetireDecode", "RetireHash", "RowMemory", "RowLoad",
-          "RowLookup", "ProfileMemory", "RetireGate", "RetireManager", "RetireAnswer", "RetireEncode",
+          "RowLookup", "ProfileMemory", "BoolReturn", "RetireGate", "RetireManager", "RetireAnswer", "RetireEncode",
           "AbiMemory", "DigestHash", "DigestMemory", "RetireFront", "RetireCheck", "RetireLoad",
           "RetireVerify", "RetireBody", "RetirePacking", "RetireStores", "RetireWrite", "Retire",
           "RetireRows", "RetireModel", "RetireAuthority", "RetireReceipt", "RowLaw", "DigestProof",
@@ -52,7 +52,7 @@ OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mu
 EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditFields",
         "EditEvents", "EditMetadata",
         "EditKey", "EditLocate", "EditAllowed", "EditLogFrame", "EditRows", "EditRotation", "EditIssue", "EditPermission",
-        "EditDomain", "EditDigestHead", "EditDigestEncoding", "EditDigest", "EditChecks", "EditUpdate",
+        "EditDomain", "EditDigestHead", "EditDigestEncoding", "EditDigest", "EditChecks", "Registration", "EditUpdate",
         "EditHeadEncoding", "EditAdvanceRead", "EditAdvanceWrite", "EditAdvance", "EditFact", "EditEnc",
         "EditRegister", "EditRelay", "EditResult", "EditLive", "EditSurvivor", "EditTransfer",
         "EditPossession", "EditDeleteGuard", "EditClear", "EditDelete", "EditReach",
