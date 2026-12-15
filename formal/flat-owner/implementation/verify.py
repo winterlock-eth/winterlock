@@ -313,7 +313,9 @@ REFERENCE_RESULTS = [
 ]
 ADAPTER_LIVE = (
     "AdapterChild", "LsfRuns", "LsfDecode", "LsfJumps", "LsfReply", "LsfCall", "LsfSuccess",
-    "LsfApproval", "LsfOwner", "WotsRuns", "WotsChild", "AdapterReport",
+    "LsfApproval", "LsfOwner", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
+    "WotsKey", "WotsCommit", "WotsEncode", "WotsReply", "WotsAnswer", "WotsForward",
+    "WotsSuccess", "WotsApproval", "WotsOwner", "AdapterReport",
 )
 ADAPTER_LIVE_RESULTS = [
     "Init.Member.error_eq", "FlatSafeOwner.Live.verifier_child", "FlatSafeOwner.Live.lsf_length",
@@ -322,6 +324,13 @@ ADAPTER_LIVE_RESULTS = [
     "LeanSphincsProfile.succeeds", "FlatSafeOwner.Live.lsf_accepts", "FlatSafeOwner.Live.lsf_approval",
     "FlatSafeOwner.Live.lsf_retire_succeeds", "FlatSafeOwner.Live.lsf_vote_succeeds",
     "D6Profile.verifier_decoded", "D6Profile.verifier_runs", "D6Profile.valid_runs", "D6Profile.call",
+    "D6Profile.valid", "D6Profile.Valid.index64", "D6Profile.jumps_ok", "D6Profile.Live.dispatch",
+    "D6Profile.Live.bounds", "D6Profile.Live.slice", "D6Profile.Live.read", "D6Profile.Live.bindKey",
+    "D6Profile.Live.body_size", "D6Profile.Live.allocation", "D6Profile.Live.encode",
+    "D6Profile.Live.reply", "D6Profile.Live.finish", "D6Profile.Live.answer",
+    "D6Profile.Live.forward", "D6Profile.Live.shape", "D6Profile.Live.succeeds",
+    "FlatSafeOwner.Live.d6_accepts", "FlatSafeOwner.Live.d6_approval",
+    "FlatSafeOwner.Live.d6_vote_succeeds",
 ]
 MIGRATION = (
     "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",

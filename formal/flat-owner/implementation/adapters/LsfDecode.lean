@@ -38,8 +38,8 @@ private theorem proofSlice (fork : CoveredFork s.benvStat.fork)
   owalk 6
   exact rx_ret
 
-private theorem shuffle {a b1 c d e f g h i j k l m n : B256} :
-    SFunc.RunExact prog s (St b (a :: b1 :: c :: d :: e :: f :: g :: h :: i :: j :: k :: l :: m :: n :: S) M (G+58))
+theorem shuffle {fs : List SFunc} {a b1 c d e f g h i j k l m n : B256} :
+    SFunc.RunExact fs s (St b (a :: b1 :: c :: d :: e :: f :: g :: h :: i :: j :: k :: l :: m :: n :: S) M (G+58))
       t_01bf_c2 (.returned (St b (a :: b1 :: f :: g :: h :: i :: j :: k :: S) M G)) := by
   refine rx_dest ?_
   refine rx_swap (S' := k :: b1 :: c :: d :: e :: f :: g :: h :: i :: j :: a :: l :: m :: n :: S) rfl ?_
