@@ -15,6 +15,13 @@ These theorems use the existing owner entry conditions and gas bounds, 3,410,000
 
 ## WOTS D6
 
-[verifier_runs](WotsRuns.lean) proves that the pinned verifier returns the computed root on the encoded input and consumes exactly `49,843 + 261 × height` gas. [valid_runs and call](WotsChild.lean) connect `d6Verify` to the root and seed in canonical adapter calldata, execute the pinned adapter block at PC `0x1b0` and reach the success branch at `0x1cb` with that root in memory and returndata.
+[Live.d6_vote_succeeds](WotsOwner.lean) constructs the unique successful execution of either Safe validation method for a transaction signature accepted by [d6Verify](../d6/D6Model.lean). It gives the method's exact magic word and unchanged storage. The owner selects leaf `2 * (nonce - start) + kind` in the active tree. The [index rule](../signature/SignQuery.lean) excludes WOTS messages.
 
-The D6 block proof starts with the encoded verifier input already in memory at offset 256. It needs 200,000 gas at STATICCALL, a remaining call level and ordinary dispatch to the pinned verifier. The forward proof from adapter entry through the commitment checks and input construction, and the final root comparison and return, remain open. D6 owner liveness still assumes the outer adapter answer. The [inverse proof](../d6/README.md) already covers the full successful path.
+This theorem uses the same [entry and transaction conditions](../votes/README.md) and 4,000,000 gas at implementation entry. The account must answer the nonce query. Both pinned runtime images must be present at ordinary addresses with two remaining call levels. [Live.d6_approval](WotsApproval.lean) proves the adapter response for the requested slice and digest from those runtime conditions and reference acceptance.
+
+1. [Dispatch](WotsDecode.lean) and [check](WotsBounds.lean) the ABI widths, zero parameter word, height in 1 through 64, index below `2^height` and signature length `1240 + 24 * height`.
+2. [Decode](WotsKey.lean) the nonzero aligned root and 128-bit seed. [Hash](WotsCommit.lean) the domain, root and seed and compare with the stored key.
+3. [Encode](WotsEncode.lean) the proof after the first 64 bytes, accounting for copying, memory growth and padding. [Forward](WotsForward.lean) the resulting input at memory offset 256 to the pinned verifier. The [nested call](WotsChild.lean) covers cold and warm access and the EIP-150 allowance.
+4. [Run the verifier](WotsRuns.lean) for exactly `49,843 + 261 × height` gas. [Read](WotsAnswer.lean) the returned word, [compare](WotsReply.lean) it with the committed root and return the 32-byte true word. [The complete adapter execution](WotsSuccess.lean) starts at PC zero with the owner's 3,000,000-gas grant.
+
+The [inverse proof](../d6/README.md) derives the reference root from a successful vote.

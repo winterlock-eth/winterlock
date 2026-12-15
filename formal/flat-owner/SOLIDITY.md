@@ -120,6 +120,10 @@ The [proxy proof](proxy/Forward.lean) checks forwarding to the pinned implementa
 
 The Rust and WASM signer implements the new domains and instance derivation. The [D6 exercise](d6.mjs) uses a temporary single-writer log. The [recovery exercise](recover.mjs) uses a separate reusable credential on two chains. Neither establishes durable storage on consumer devices. See the [replacement checklist](FREEZE.md#replacement-checklist).
 
+The [receipt checks](receipts.mjs) independently encode the event topics and data expected from the fixtures. They compare every log, in order, at the member address. The D6 and recovery runs cover bootstrap, profile admission and retirement, reusable and tree grants, clearing and reinstallation, group retirement, manager self-rotation and reset. The final manager check can revert after a write. A mined transaction with an invalid survivor leaves the group head and row unchanged and has no receipt logs.
+
+The fixtures replay selected 96-byte openings from receipts against the live stamp. The D6 path also checks the guard's `preview` on a complete path and on missing, reordered and altered links. The guard is deployed separately for this check. These tests assume a trusted local node. A matching path does not prove that a remote log query is complete, that a block is final or that Safe counted these votes.
+
 Run from the repository root with the repository's Lean, Forge, Anvil and app dependencies installed.
 
 ~~~sh

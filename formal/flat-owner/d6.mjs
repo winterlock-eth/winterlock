@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startFlatLocal } from '../../app/scripts/flat-local.mjs'
+import { evidence, fact, journal } from './receipts.mjs'
 import init, * as core from '../../app/src/wasm/core.js'
 
 const require = createRequire(new URL('../../app/package.json', import.meta.url))
@@ -35,6 +36,7 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
   async function mine(pending) {
     const receipt = await client.waitForTransactionReceipt({ hash: await pending })
     assert.equal(receipt.status, 'success')
+    return receipt
   }
   const path = 'erc8499:95080db7ff9030871dd8de2291bcab4810577681:slip44:60'
   const manager = core.FlatManagerKey.from_seed_versioned(new Uint8Array(16).fill(0x55), path)
@@ -44,7 +46,7 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
   const device = builder.finish()
   const initCode = concatHex([manifest.member.initCodePrefix, toHex(manager.public_key())])
   const owner = getContractAddress({ opcode: 'CREATE2', from: deployer, salt: manifest.member.salt, bytecode: initCode })
-  await mine(client.sendTransaction({ ...payer, to: deployer, data: concatHex([manifest.member.salt, initCode]) }))
+  const creation = await mine(client.sendTransaction({ ...payer, to: deployer, data: concatHex([manifest.member.salt, initCode]) }))
   assert.equal(keccak256(await client.getCode({ address: owner })), manifest.member.runtimeKeccak256)
 
   // Simulate the exact factory call to obtain the local proxy address.
@@ -78,10 +80,13 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
       [row, head.digest, head.epoch, head.writes, ...key])
   }
   const { leanSphincsF, d6 } = manifest.profiles
+  const logs = journal(chain, owner)
+  const bootstrap = logs.begin(creation, [1n, 0n, leanSphincsF.id, toHex(manager.public_key())])
+  assert.equal(bootstrap.stamp, (await read('rowAt', 0n)).stamp)
   const root = await context(0n)
   const configure = await sign(manager, managerLog, root, 0, bytes('bytes32,bool', [d6.id, true]),
     read('configureDigest', 0n, d6.id, true))
-  await write('configure', 0n, d6, true, configure, 0n)
+  logs.configure(await write('configure', 0n, d6, true, configure, 0n), d6.id)
 
   // A scoped device with ISSUE and TX grants its own sibling tree.
   const issuer = 1n << 64n
@@ -90,7 +95,20 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
   const grantBody = await edit(issuer, deviceKey)
   const grant = await sign(manager, managerLog, root, 1, grantBody, read('editDigest', 0n, issuer, deviceKey, false))
   const possession = await sign(device, deviceLog, root, 2, grantBody, read('editDigest', 0n, issuer, deviceKey, true))
-  await write('edit', 0n, issuer, deviceKey, grant, possession, 0n)
+  // The survivor is unsigned. Change only this hint to reach the final
+  // manager check after _install, then mine the reverting transaction.
+  const bad = { ...payer, ...member, functionName: 'edit', args: [0n, issuer, deviceKey, grant, possession, issuer] }
+  await assert.rejects(client.simulateContract(bad), /NoManager/)
+  const beforeEdit = await read('head', issuer >> 64n)
+  const failed = await client.waitForTransactionReceipt({ hash: await client.writeContract({ ...bad, gas: 12_000_000n }) })
+  assert.equal(failed.status, 'reverted')
+  assert.deepEqual(failed.logs, [])
+  assert.deepEqual(await read('head', issuer >> 64n), beforeEdit)
+  assert.equal((await read('rowAt', issuer)).stamp, zeroHash)
+  const grantReceipt = await write('edit', 0n, issuer, deviceKey, grant, possession, 0n)
+  const registered = logs.install(grantReceipt, issuer, deviceKey, bootstrap.stamp,
+    fact(1, leanSphincsF.id), fact(2, leanSphincsF.id))
+  assert.equal(registered.stamp, (await read('rowAt', issuer)).stamp)
   const issuerCtx = await context(issuer)
   const safeBytes = hexToBytes(safe)
   const start = await safeRead('nonce')
@@ -108,7 +126,26 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
   const treeKey = [d6.id, material, safe, start, height, 8]
   const issue = await sign(device, deviceLog, issuerCtx, 1, await edit(target, treeKey),
     read('editDigest', issuer, target, treeKey, false))
-  await write('edit', issuer, target, treeKey, issue, '0x', 0n)
+  const issueReceipt = await write('edit', issuer, target, treeKey, issue, '0x', 0n)
+  const installed = logs.install(issueReceipt, target, treeKey, registered.stamp, fact(1, leanSphincsF.id), zeroHash)
+  const stamp = (await read('rowAt', target)).stamp
+  assert.equal(installed.stamp, stamp)
+  const history = evidence([bootstrap, registered, installed], stamp)
+  // Preview against the real guard. This fixture does not install it on the Safe.
+  const guard = JSON.parse(readFileSync(new URL(
+    '../../contracts/out/FlatTransactionGuard.sol/FlatTransactionGuard.json', import.meta.url)))
+  const allowed = [fact(0, leanSphincsF.id), fact(1, leanSphincsF.id), fact(2, leanSphincsF.id), fact(5, d6.id)]
+  const { contractAddress } = await mine(client.deployContract({
+    ...payer, abi: guard.abi, bytecode: guard.bytecode.object, args: [safe, manifest.member.runtimeKeccak256, 3n, allowed],
+  }))
+  const preview = data => client.readContract({ address: contractAddress, abi: guard.abi,
+    functionName: 'preview', args: [d6.id, stamp, data] })
+  assert.equal(await preview(history), true)
+  assert.equal(await preview(concatHex([bootstrap.opening, installed.opening])), false)
+  assert.equal(await preview(concatHex([registered.opening, bootstrap.opening, installed.opening])), false)
+  const altered = hexToBytes(history)
+  altered[96] ^= 1
+  assert.equal(await preview(toHex(altered)), false)
   const live = await context(target)
   const recipient = '0x0000000000000000000000000000000000000777'
   const uses = log(join(dir, 'leaves'))
@@ -177,12 +214,31 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
   const head = await read('head', group)
   const revoke = await sign(manager, managerLog, root, 3, bytes('uint64,uint64', [group, head.epoch]),
     read('retireDigest', 0n, group))
-  await write('retireGroup', 0n, group, revoke, 0n)
+  logs.retire(await write('retireGroup', 0n, group, revoke, 0n), group)
   assert.equal((await read('rowAt', issuer)).stamp, zeroHash)
   assert.equal((await read('rowAt', target)).stamp, zeroHash)
   await assert.rejects(client.simulateContract(pending), reverted('Forbidden()'))
   assert.equal(await safeRead('nonce'), start + 1n)
   assert.throws(payment(4n, start + 2n).use, /nonce outside this tree/)
+  // Retire the unused profile and rotate the manager in place. The
+  // predecessor for a self-rotation is the stamp before the write.
+  const ban = await sign(manager, managerLog, root, 0, bytes('bytes32,bool', [d6.id, false]),
+    read('configureDigest', 0n, d6.id, false))
+  logs.configure(await write('configure', 0n, d6, false, ban, 0n), d6.id, false)
+  const successor = core.FlatManagerKey.from_seed_versioned(new Uint8Array(16).fill(0x66), path)
+  const successorKey = [leanSphincsF.id, toHex(successor.public_key()), zeroAddress, 0n, 0, 3]
+  const rotation = await edit(0n, successorKey)
+  const release = await sign(manager, managerLog, root, 1, rotation, read('editDigest', 0n, 0n, successorKey, false))
+  const accept = await sign(successor, log(join(dir, 'successor')), root, 2, rotation,
+    read('editDigest', 0n, 0n, successorKey, true))
+  const rotated = logs.install(await write('edit', 0n, 0n, successorKey, release, accept, 0n), 0n, successorKey,
+    bootstrap.stamp, fact(1, leanSphincsF.id), fact(2, leanSphincsF.id))
+  const now = await read('rowAt', 0n)
+  assert.equal(now.stamp, rotated.stamp)
+  assert.equal(now.key.material, successorKey[1])
+  evidence([bootstrap, rotated], now.stamp)
+  successor.free()
+  console.log('Checked member receipt order, rollback, registration replay, guard preview and manager rotation.')
   manager.free()
   device.free()
   console.log('FlatMember D6 passed on Safe 1.4.1. Missing reservations and a third payment were refused. Only the replacement executed. Group retirement blocked the next payment.')

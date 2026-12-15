@@ -51,6 +51,7 @@ app:
   - 'formal/flat-owner/wire.mjs'
   - 'contracts/test/flat/FlatOwner.t.sol'
   - 'formal/flat-owner/d6.mjs'
+  - 'formal/flat-owner/receipts.mjs'
   - 'formal/flat-owner/recover.mjs'
   - 'contracts/lib/**'
   - '.gitmodules'
