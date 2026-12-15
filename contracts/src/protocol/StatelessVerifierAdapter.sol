@@ -6,8 +6,8 @@ import {IStatelessVerifier} from "../interfaces/IStatelessVerifier.sol";
 /// @title StatelessVerifierAdapter
 /// @notice A stateless verifier with SPHINCs-' interface (IStatelessVerifier, such as the leanSphincs-f verifier),
 ///         called the way EIP-8141 calls a contract verifier: on key (32 bytes) | message (32 bytes) | signature, raw,
-///         it returns the word 1 when VERIFIER accepts the signature, and reverts otherwise. So an owner that calls every
-///         key the same way, as AdminOwner does, can hold a key of that type.
+///         it returns the word 1 when VERIFIER accepts the signature, and reverts otherwise.
+///         LeanSphincsProfile uses this calling convention.
 ///
 ///         The key is a leanSphincs-f public key as the core gives it: root (16 bytes) ‖ public parameter P (16 bytes).
 ///         VERIFIER takes P ‖ 0^16 and root ‖ 0^16.

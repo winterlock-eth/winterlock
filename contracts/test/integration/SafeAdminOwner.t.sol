@@ -6,6 +6,7 @@ import {ISafe} from "safe-v1.5.0/interfaces/ISafe.sol";
 
 import {IAdminOwner} from "../../src/safe/IAdminOwner.sol";
 import {Create2Deployment} from "../../script/Create2Deployment.sol";
+import {VerifierDeployment as Verifiers} from "../../script/VerifierDeployment.sol";
 import {AdminOwnerDeployment} from "../../script/DeployAdminOwner.s.sol";
 import {WotsKey} from "../utils/WotsSigner.sol";
 import {StatelessKey, StatelessSigner} from "../utils/StatelessSigner.sol";
@@ -35,7 +36,7 @@ abstract contract SafeAdminOwnerTest is AdminOwnerBase {
     function setUp() public {
         rel = SafeHarness.deployRelease(_version());
         _deployShared();
-        verifier = AdminOwnerDeployment.deployKeyVerifierF();
+        verifier = Verifiers.deployKeyVerifierF();
         adminSk = StatelessSignerF.testKey("admin owner: admin");
         extSk = StatelessSignerF.testKey("admin owner: extension");
         owner = _deployOwner(verifier, StatelessSigner.publicKey(adminSk));

@@ -2,9 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {Create2Deployment as Create2} from "./Create2Deployment.sol";
-import {AdminOwnerDeployment as Verifiers} from "./DeployAdminOwner.s.sol";
-import {WotsVerifierD6} from "../src/WotsVerifierD6.sol";
-import {LeanSphincsFVerifier} from "../src/LeanSphincsFVerifier.sol";
+import {VerifierDeployment as Verifiers} from "./VerifierDeployment.sol";
 import {FlatSafeOwner} from "../src/flat/FlatSafeOwner.sol";
 import {FlatMember} from "../src/flat/FlatMember.sol";
 import {Profile, Profiles, LeanSphincsProfile, LeanSphincsOriginalProfile, D6Profile} from "../src/flat/Profiles.sol";
@@ -36,7 +34,7 @@ library FlatOwnerDeployment {
             Create2._create2(LEAN_SALT, type(LeanSphincsProfile).creationCode),
             keccak256(type(LeanSphincsProfile).runtimeCode),
             Verifiers.predictKeyVerifierF(),
-            keccak256(type(LeanSphincsFVerifier).runtimeCode),
+            Verifiers.keyVerifierFRuntimeHash(),
             0,
             false
         );
@@ -58,7 +56,7 @@ library FlatOwnerDeployment {
             Create2._create2(D6_SALT, type(D6Profile).creationCode),
             keccak256(type(D6Profile).runtimeCode),
             Verifiers.predictWotsVerifierD6(),
-            keccak256(type(WotsVerifierD6).runtimeCode),
+            Verifiers.wotsVerifierD6RuntimeHash(),
             0,
             true
         );
@@ -93,12 +91,8 @@ library FlatOwnerDeployment {
         return abi.encodePacked(hex"363d3d373d3d3d363d73", predictCode(), hex"5af43d82803e903d91602b57fd5bf3");
     }
 
-    function checkProxy() internal view {
-        require(Create2.DEPLOYER.codehash == keccak256(Create2.DEPLOYER_CODE), "wrong CREATE2 proxy");
-    }
-
     function deployShared() internal returns (address implementation) {
-        checkProxy();
+        Create2.checkProxy();
         Verifiers.deployKeyVerifierF();
         Create2._deploy(ORIGINAL_VERIFIER_SALT, VM.getCode(ORIGINAL_VERIFIER));
         Verifiers.deployWotsVerifierD6();
@@ -117,7 +111,7 @@ library FlatOwnerDeployment {
     /// Requires the shared implementation and first profile. Existing members
     /// may have changed manager, enabled new profiles or retired the first one.
     function deploy(bytes32 material) internal returns (FlatSafeOwner member) {
-        checkProxy();
+        Create2.checkProxy();
         require(predictCode().codehash == runtimeHash(), "wrong implementation");
         address deployed = Create2._deploy(SALT, initCode(material));
         require(deployed.codehash == keccak256(memberRuntime()), "wrong member runtime");

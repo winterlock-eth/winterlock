@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {ProductionChecks} from "./Production.s.sol";
+import {DeploymentChecks} from "./DeploymentChecks.sol";
 import {Create2Deployment as Create2} from "./Create2Deployment.sol";
-import {AdminOwnerDeployment as Verifiers} from "./DeployAdminOwner.s.sol";
+import {VerifierDeployment as Verifiers} from "./VerifierDeployment.sol";
 import {FlatOwnerDeployment as Deployment} from "./DeployFlatOwner.s.sol";
 import {Profile, Profiles} from "../src/flat/Profiles.sol";
 
 /// Read-only rehearsal for the entire local candidate. No release approval,
-/// account creation or broadcast entry point. Production still uses AdminOwner.
-contract FlatPreflight is ProductionChecks {
+/// account creation or broadcast entry point.
+contract FlatPreflight is DeploymentChecks {
     using Profiles for Profile;
 
     /// Missing shared deployments are allowed, conflicting deployments are not.
@@ -24,8 +24,6 @@ contract FlatPreflight is ProductionChecks {
 
     function _inspect(uint256 expected, bool required) private view {
         _chain(expected);
-        // Both manifests must agree with the same two proved verifier builds.
-        _checkShared(_release(), required);
         _candidate(VM.readFile("flat-owner.json"), required);
     }
 
@@ -43,8 +41,6 @@ contract FlatPreflight is ProductionChecks {
     ) private view {
         _pin(json, string.concat(".contracts.", name, ".salt"), salt);
         _checkBuild(json, name, expected, runtime, required);
-        // An empty runtime alone does not mean CREATE2 can create the account.
-        if (expected.code.length == 0) require(VM.getNonce(expected) == 0, string.concat(name, " occupied"));
     }
 
     function _profile(string memory json, string memory path, Profile memory p) private pure {
@@ -63,6 +59,7 @@ contract FlatPreflight is ProductionChecks {
     function _blocked(string memory json) private pure {
         require(keccak256(bytes(VM.parseJsonString(json, ".status"))) == keccak256("local-only"), "candidate status");
         uint256[3] memory ids = [uint256(1), 10, 42161];
+        require(VM.parseJsonKeys(json, ".chains").length == ids.length, "candidate chains");
         for (uint256 i; i < ids.length; ++i) {
             string memory path = string.concat(".chains.", VM.toString(ids[i]));
             require(
@@ -75,6 +72,9 @@ contract FlatPreflight is ProductionChecks {
 
     function _candidate(string memory json, bool required) internal view {
         _blocked(json);
+        _checkVerifiers(json, required);
+        _pin(json, ".contracts.WotsVerifierD6.salt", Verifiers.WOTS_D6_SALT);
+        _pin(json, ".contracts.LeanSphincsFVerifier.salt", Verifiers.KEY_VERIFIER_F_SALT);
         require(VM.parseJsonAddress(json, ".deployer") == Create2.DEPLOYER, "deployer");
         _pin(json, ".deployerRuntimeKeccak256", keccak256(Create2.DEPLOYER_CODE));
         _pin(json, ".implementationMaterial", Deployment.PLACEHOLDER);
@@ -91,21 +91,12 @@ contract FlatPreflight is ProductionChecks {
         _contract(json, "D6Profile", tree.adapter, Deployment.D6_SALT, tree.runtime, required);
         _contract(
             json,
-            "LeanSphincsFVerifier",
-            first.dependency,
-            Verifiers.KEY_VERIFIER_F_SALT,
-            first.dependencyRuntime,
-            required
-        );
-        _contract(
-            json,
             "LeanSphincsAsm",
             original.dependency,
             Deployment.ORIGINAL_VERIFIER_SALT,
             original.dependencyRuntime,
             required
         );
-        _contract(json, "WotsVerifierD6", tree.dependency, Verifiers.WOTS_D6_SALT, tree.dependencyRuntime, required);
         _contract(
             json, "FlatSafeOwner", Deployment.predictCode(), Deployment.CODE_SALT, Deployment.runtimeHash(), required
         );
