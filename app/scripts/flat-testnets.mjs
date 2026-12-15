@@ -173,6 +173,8 @@ try {
   const value = id => panel.eval(el(id) + '.dataset.value')
   const text = id => panel.eval(el(id) + '.textContent')
   const lines = id => panel.eval(`[...${el(id)}.querySelectorAll('p')].map(p => p.textContent)`)
+  // this build has no provider for sites: no screen speaks of connecting one
+  const noSites = async where => assert.ok(!(await panel.eval('document.body.innerText')).includes('Could not connect'), `a site connection error on ${where}`)
   const set = (id, input) => panel.eval(`${el(id)}.value = ${JSON.stringify(input)}\n${el(id)}.dispatchEvent(new Event('input', { bubbles: true }))`)
   const hold = async id => {
     await panel.until(`${el(id)} && !${el(id)}.disabled`, id)
@@ -247,6 +249,7 @@ try {
   const given = (await (await fetch(relayer.url + '/')).json()).chains.find(c => c.chainId === CHAIN).grant
   assert.deepEqual(given, { eth: { wei: String(FIRST_ETH), perDay: 1, leftToday: 0 } })
   assert.ok((await panel.eval('document.body.innerText')).includes('Base Sepolia · Test funds only'))
+  await noSites('the home')
   await panel.click('go-receive')
   await panel.until(el('receive-address') + ' !== null', 'receive')
   assert.equal(await value('receive-address'), safe)
@@ -276,6 +279,7 @@ try {
   // (src/lib/flat-chain-params.ts): the payment waits on the pending screen until then.
   await panel.until(el('pending-included') + ' !== null', 'included, waiting for confirmation', 120_000)
   assert.equal(sent('/transactions').length, 1)
+  await noSites('the pending screen')
   await client.request({ method: 'anvil_mine', params: [toHex(3_001)] })
   await panel.click('check-receipt')
   await panel.until(el('done') + '?.dataset.status === "paid"', 'paid', 120_000)
