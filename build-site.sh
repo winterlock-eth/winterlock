@@ -16,7 +16,7 @@
 #   board/, signer/           diagnostic status only
 #   extension/                 browser status and local exercise privacy
 # Usage: ./build-site.sh [out-dir]   (default: site-dist, which must not exist yet)
-# For local copy review, ./build-site.sh --launch-preview <out-dir> also requests no indexing.
+# For launch copy at /wallet/ with no indexing, use ./build-site.sh --launch-preview <out-dir>.
 # Requires Node, npm and Python 3.11+. Neither mode publishes signing software.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -37,7 +37,14 @@ cp "$here/index.html" "$out/"
 cp -r "$here/fonts" "$out/fonts"
 cp -r "$here/design" "$out/design"
 rm -f "$out/design/README.md"
-if [ -d "$here/wallet" ]; then cp -r "$here/wallet" "$out/wallet"; fi
+mkdir -p "$out/wallet"
+cp "$here/wallet/"{wallet.css,wallet.js} "$out/wallet/"
+if $preview; then
+  cp "$here/wallet/launch.html" "$out/wallet/index.html"
+  cp "$here/wallet/"{cta.js,launch-features.js} "$out/wallet/"
+else
+  cp "$here/wallet/index.html" "$out/wallet/"
+fi
 cp -r "$here/hardware-wallet" "$out/hardware-wallet"
 if [ -d "$here/security" ]; then cp -r "$here/security" "$out/security"; fi
 cp -r "$here/docs-site" "$out/docs"

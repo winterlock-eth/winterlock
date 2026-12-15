@@ -86,7 +86,7 @@ Use Node 24, npm and Python 3.11 or later. For a local preview with a no-index r
 python3 -m http.server --bind 127.0.0.1 --directory site-preview 8000
 ```
 
-Open <http://127.0.0.1:8000/>. A normal `./build-site.sh` creates `site-dist/`. The static pages use local assets. The exposure check can query an RPC endpoint and Safe’s Transaction Service for an address. A public lookup does not enable wallet signing or establish that a deployment is approved.
+Open <http://127.0.0.1:8000/wallet/> to review the launch copy and browser picker. Both install buttons lead to the extension status page. The preview uses `wallet/launch.html` in place of `wallet/index.html`. A normal `./build-site.sh` creates `site-dist/`. The static pages use local assets. The exposure check can query an RPC endpoint and Safe’s Transaction Service for an address. A public lookup does not enable wallet signing or establish that a deployment is approved.
 
 **Publishing to winterlock.eth:**
 1. Pin the built folder to IPFS, with a pinning service or a local node (`ipfs add -r --cid-version 1 site-dist`), and note its CID (`bafy…`). Two pinning services keep it up if one drops it.
