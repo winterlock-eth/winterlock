@@ -1,22 +1,14 @@
-// Find your Safes (src/lib/find-safes.ts): the relayer's list asked under its queue's base, its
-// failures said for the chain; Safe's service asked only while it is switched on; each list's pages
-// followed only on its own base; the chain searched back in ranges the endpoint takes, with
-// what it searched reported (its blocks, the time they span, and why it stopped, as a known reason:
-// never the endpoint's own words); each address offered only once getOwners lists the owner, with
-// its owners, threshold and ETH balance as the chain says. "Add" adds a Safe this browser's keys are
-// enrolled for, and opens the join flow for any other. The RPC, the relayer and Safe's service are
-// stand-ins behind fetch. No network.
 
-import { type Address, bytesToHex, concat, decodeFunctionData, encodeFunctionResult, getAddress, numberToHex, pad, parseAbi, toHex } from 'viem'
+import { type Address, decodeFunctionData, encodeFunctionResult, getAddress, pad, parseAbi, toHex } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addSafe, askToJoin, joinedSafes } from '../src/lib/admin-join'
-import { ctxFor, forgetContexts } from '../src/lib/chain'
+import { addSafe } from '../src/lib/safe-list'
+import { forgetContexts } from '../src/lib/chain'
 import { CHAINS } from '../src/lib/chains'
-import { type Hex, type TreeRecord, putSetting, putTree, treeId } from '../src/lib/db'
-import { ADDED_OWNER, ENROLLED, HOW, addChoice, findByRelayer, findByService, findOnChain, joinPath, ownerSafes, relayerList, serviceList, serviceSafes } from '../src/lib/find-safes'
+import { putSetting } from '../src/lib/db'
+import { ADDED_OWNER, HOW, findByRelayer, findByService, findOnChain, ownerSafes, relayerList, serviceList, serviceSafes } from '../src/lib/find-safes'
 import { SAFE_SERVICE_ID, ServiceOff, setServiceOn } from '../src/lib/services'
 import { soloSafe } from '../src/lib/solo'
-import { deviceWithTree, directCore, freshDb, hexBytes, randAddress } from './helpers'
+import { freshDb, randAddress } from './helpers'
 
 const CHAIN = CHAINS[0]
 /** Sepolia's: Safe's service serves it */
@@ -254,37 +246,34 @@ describe('the relayer: signers → Safes, under its queue’s base', () => {
   })
 })
 
-describe('the chain: Enrolled and AddedOwner events, searched back from the latest block', () => {
-  const enrolled = (safe: Address, block: bigint) => ({ address: OWNER, topics: [ENROLLED, topic(safe), topic(randAddress())], block })
+describe('the chain: AddedOwner events, searched back from the latest block', () => {
   const addedTo = (safe: Address, block: bigint) => ({ address: safe, topics: [ADDED_OWNER, topic(OWNER)], block })
 
-  it('finds the Safes the signer enrolled keys for, those that added it, and its own Safe; offers those that list it now', async () => {
-    const { chain, env } = await setup({ logs: [enrolled(JOINED, 100n), addedTo(TEAM, 90_000n), addedTo(LEFT, 5n), addedTo(JOINED, 99n), { address: randAddress(), topics: [ADDED_OWNER, topic(randAddress())], block: 7n }] })
+  it('finds the Safes that added the signer, and its own Safe; offers those that list it now', async () => {
+    const { chain, env } = await setup({ logs: [addedTo(TEAM, 90_000n), addedTo(LEFT, 5n), addedTo(JOINED, 99n), { address: randAddress(), topics: [ADDED_OWNER, topic(randAddress())], block: 7n }] })
     await addSafe(env.db, CHAIN.id, JOINED)
     const [r] = await findOnChain(env, OWNER, step)
     const by = Object.fromEntries(r.found.map((f) => [f.safe, f]))
     expect(Object.keys(by).sort()).toEqual([JOINED, TEAM, LEFT, OWN].sort())
-    expect(by[JOINED]).toMatchObject({ how: ['enrolled', 'added'], listed: true, have: true })
+    expect(by[JOINED]).toMatchObject({ how: ['added'], listed: true, have: true })
     expect(by[TEAM]).toMatchObject({ how: ['added'], listed: true, have: false })
     expect(by[LEFT]).toMatchObject({ listed: false })
     expect(by[OWN]).toMatchObject({ how: ['own'], solo: true, listed: true })
     // the whole chain: no time to read
-    expect(r.enrolled).toEqual({ from: 0n, to: HEAD, complete: true })
     expect(r.added).toEqual({ from: 0n, to: HEAD, complete: true })
     expect(chain.asked.filter((a) => a.method === 'eth_getBlockByNumber')).toEqual([])
     // 120,001 blocks in ranges of 50,000: three requests each
-    expect(chain.asked.filter((a) => a.method === 'eth_getLogs')).toHaveLength(6)
+    expect(chain.asked.filter((a) => a.method === 'eth_getLogs')).toHaveLength(3)
   })
 
   it('an endpoint that refuses a search without an address: the Enrolled search still runs, and the result says so as a known reason, not in the endpoint’s words', async () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
-    const { env } = await setup({ needsAddress: true, logs: [enrolled(JOINED, 100n), addedTo(TEAM, 90_000n)] })
+    const { env } = await setup({ needsAddress: true, logs: [addedTo(TEAM, 90_000n)] })
     const [r] = await findOnChain(env, OWNER, step)
     // the member's own Safe has code here: it follows from the owner, no search needed
-    expect(r.found.map((f) => f.safe)).toEqual([JOINED, OWN])
+    expect(r.found.map((f) => f.safe)).toEqual([OWN])
     expect(r.added).toMatchObject({ complete: false, refused: true, stopped: 'needs-address' })
     expect(r.added!.seconds).toBeUndefined()
-    expect(r.enrolled?.complete).toBe(true)
     // the advertisement only in the developer log
     expect(JSON.stringify(r, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))).not.toMatch(/allnodes|dedicated/)
     expect(debug.mock.calls.flat().join(' ')).toContain('allnodes')
@@ -311,9 +300,9 @@ describe('the chain: Enrolled and AddedOwner events, searched back from the late
     expect(r.added!.from >= 110_001n && r.added!.from < 110_001n + 500n).toBe(true)
     // the time it covered, from its first and last block's timestamps
     expect(r.added!.seconds).toBe(Number(HEAD - r.added!.from) * BLOCK_SECONDS)
-    expect(chain.asked.filter((a) => a.method === 'eth_getBlockByNumber').map((a) => BigInt(a.params[0])).sort()).toEqual([...new Set([r.added!.from, r.enrolled!.from, HEAD])].sort())
+    expect(chain.asked.filter((a) => a.method === 'eth_getBlockByNumber').map((a) => BigInt(a.params[0])).sort()).toEqual([...new Set([r.added!.from, HEAD])].sort())
     // bounded: no search asks more than 40 times
-    expect(chain.asked.filter((a) => a.method === 'eth_getLogs').length).toBeLessThanOrEqual(80)
+    expect(chain.asked.filter((a) => a.method === 'eth_getLogs').length).toBeLessThanOrEqual(40)
     expect(r.added!.capped).toBeUndefined()
   })
 
@@ -321,121 +310,6 @@ describe('the chain: Enrolled and AddedOwner events, searched back from the late
     const { env } = await setup({ maxRange: 500n, logs: [] })
     const [r] = await findOnChain(env, OWNER, step)
     expect(r.added).toMatchObject({ to: HEAD, complete: false, capped: true, stopped: '40 requests' })
-  })
-})
-
-describe('“Add”: added where this browser’s keys are enrolled, the join flow otherwise', () => {
-  const core = directCore()
-
-  /** The owner's storage word for a tree (core admin_owner.rs, TreeWord): root (24) ‖ setting (3) ‖
-   * start (4) ‖ height (1). */
-  const treeWord = (t: { root: Hex; setting: number; start: number; height: number }) =>
-    concat([`0x${t.root.slice(2, 50)}`, numberToHex(t.setting, { size: 3 }), numberToHex(t.start, { size: 4 }), numberToHex(t.height, { size: 1 })])
-
-  /** An RPC whose owner holds `word` in the tree slot of (safe, slot), and nothing elsewhere. */
-  async function chainWith(owner: Address, safe: Address, slot: number, word: Hex | null, fail = false) {
-    const key = bytesToHex(await core.call<Uint8Array>('adminTreeStorageKey', { safe: hexBytes(safe), slot }))
-    const asked: string[] = []
-    vi.stubGlobal('fetch', async (_input: string, init?: RequestInit) => {
-      const { id, method, params } = JSON.parse(String(init!.body))
-      asked.push(method)
-      const ok = (result: unknown) => new Response(JSON.stringify({ jsonrpc: '2.0', id, result }), { status: 200 })
-      if (method === 'eth_chainId') return ok(toHex(CHAIN.id))
-      if (method === 'eth_blockNumber') return ok(toHex(HEAD))
-      if (method === 'eth_getStorageAt') {
-        if (fail) return new Response('busy', { status: 503 })
-        const mine = params[0].toLowerCase() === owner.toLowerCase() && params[1].toLowerCase() === key.toLowerCase()
-        return ok(mine && word ? word : pad('0x', { size: 32 }))
-      }
-      return new Response(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message: `unexpected ${method}` } }), { status: 200 })
-    })
-    return asked
-  }
-
-  async function browser() {
-    const { db } = await freshDb()
-    await putSetting(db, `rpc:${CHAIN.id}`, RPC)
-    const s = await deviceWithTree(db, core)
-    return { env: { db, core }, ...s }
-  }
-
-  const onChain = (t: TreeRecord, setting = t.generation) => treeWord({ root: t.root, setting, start: t.start, height: t.height })
-
-  it('its tree enrolled for the Safe on the chain: added', async () => {
-    const { env, device, tree } = await browser()
-    await chainWith(device.owner, tree.safe, device.slot, onChain(tree))
-    expect(await addChoice(env, device, CHAIN.id, tree.safe)).toBe('add')
-  })
-
-  it('no tree of this browser for the Safe: the join flow, without reading the chain', async () => {
-    const { env, device } = await browser()
-    const other = randAddress()
-    const asked = await chainWith(device.owner, other, device.slot, null)
-    expect(await addChoice(env, device, CHAIN.id, other)).toBe('join')
-    expect(asked).toEqual([])
-  })
-
-  it('a tree made, but the signer holds none for the Safe (a setup not sent, or refused): the join flow', async () => {
-    const { env, device, tree } = await browser()
-    await chainWith(device.owner, tree.safe, device.slot, null)
-    expect(await addChoice(env, device, CHAIN.id, tree.safe)).toBe('join')
-  })
-
-  it('the signer holds another tree for this slot, or one under an earlier setting: the join flow', async () => {
-    const { env, device, tree } = await browser()
-    await chainWith(device.owner, tree.safe, device.slot, treeWord({ root: toHex(crypto.getRandomValues(new Uint8Array(32))), setting: device.setting, start: tree.start, height: tree.height }))
-    expect(await addChoice(env, device, CHAIN.id, tree.safe)).toBe('join')
-    forgetContexts()
-    await chainWith(device.owner, tree.safe, device.slot, onChain(tree, device.setting - 1))
-    expect(await addChoice(env, device, CHAIN.id, tree.safe)).toBe('join')
-  })
-
-  it('only this browser’s trees count: one of another slot or setting, or another signer, is no tree here', async () => {
-    const { env, device, tree } = await browser()
-    const safe = randAddress()
-    const asked = await chainWith(device.owner, safe, device.slot, null)
-    await putTree(env.db, { ...tree, id: `${tree.id}-slot`, safe, device: device.slot + 1 })
-    await putTree(env.db, { ...tree, id: `${tree.id}-setting`, safe, generation: device.setting - 1 })
-    await putTree(env.db, { ...tree, id: `${tree.id}-owner`, safe, owner: randAddress() })
-    expect(await addChoice(env, device, CHAIN.id, safe)).toBe('join')
-    expect(asked).toEqual([])
-  })
-
-  it('the chain doesn’t answer: no choice (the screen shows the error)', async () => {
-    const { env, device, tree } = await browser()
-    await chainWith(device.owner, tree.safe, device.slot, onChain(tree), true)
-    await expect(addChoice(env, device, CHAIN.id, tree.safe)).rejects.toThrow()
-  })
-
-  it('the member’s own Safe, joined after it exists (as Add opens it): listed as theirs', async () => {
-    const { env, device, tree } = await browser()
-    const own = soloSafe(device.owner)
-    // its tree and enroll call made already: the join goes on to the relayer, which isn't there
-    const t = { ...tree, id: treeId(CHAIN.id, own, tree.root), safe: own }
-    await putTree(env.db, t)
-    await putSetting(env.db, `enroll:${t.id}`, '0x1234')
-    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
-      if (String(input).replace(/\/$/, '') !== RPC) return new Response('not here', { status: 503 })
-      const { id, method, params } = JSON.parse(String(init!.body))
-      const ok = (result: unknown) => new Response(JSON.stringify({ jsonrpc: '2.0', id, result }), { status: 200 })
-      if (method === 'eth_chainId') return ok(toHex(CHAIN.id))
-      if (method === 'eth_blockNumber') return ok(toHex(HEAD))
-      if (method === 'eth_getCode') return ok('0x6000')
-      if (method === 'eth_getStorageAt') return ok(pad('0x', { size: 32 }))
-      if (method === 'eth_call') {
-        const d = decodeFunctionData({ abi: SAFE_READS, data: params[0].data })
-        const result = { nonce: 0n, getThreshold: 1n, getOwners: [device.owner], VERSION: '1.4.1' }[d.functionName]
-        return ok(encodeFunctionResult({ abi: SAFE_READS, functionName: d.functionName, result } as never))
-      }
-      return new Response(JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message: `unexpected ${method}` } }), { status: 200 })
-    })
-    await expect(askToJoin(env, device, await ctxFor(env.db, CHAIN.id), own, () => {})).rejects.toThrow()
-    expect(await joinedSafes(env.db)).toEqual([expect.objectContaining({ chain: CHAIN.id, safe: own, solo: true })])
-  })
-
-  it('the join flow’s route names the Safe and its chain', () => {
-    const safe = randAddress()
-    expect(joinPath(CHAIN.id, safe.toLowerCase() as Address)).toBe(`/join/${safe}/${CHAIN.id}`)
   })
 })
 

@@ -3,24 +3,19 @@
 // proposed elsewhere (Safe's app, say) that this browser is asked to confirm. A dapp's call that
 // changes owners stays refused (dapp.ts).
 
-import { type Address, bytesToHex, isAddressEqual } from 'viem'
-import { type Ctx, adminOwnerProxy } from './chain'
+import { type Address, isAddressEqual } from 'viem'
+import { type Ctx } from './chain'
 import type { Core } from './keylog'
 import { type OwnerChange, afterChange } from './owner-calls'
 
-/** What an owner is, as the chain shows it: this member's owner, another Winterlock owner (an
- * AdminOwner), an address without code (an ordinary account, or a Winterlock owner not created
- * on this chain yet: it is created when its member joins a Safe here), or another contract. */
-export type OwnerKind = 'you' | 'winterlock' | 'no-code' | 'contract'
+export type OwnerKind = 'you' | 'no-code' | 'contract'
 
-export async function ownerKinds(ctx: Ctx, core: Core, addresses: Address[], me: Address): Promise<Map<string, OwnerKind>> {
-  const { code } = await core.call<{ code: Uint8Array }>('adminContracts')
-  const proxy = adminOwnerProxy(bytesToHex(code))
+export async function ownerKinds(ctx: Ctx, _core: Core, addresses: Address[], me: Address): Promise<Map<string, OwnerKind>> {
   const out = new Map<string, OwnerKind>()
   await Promise.all(
     addresses.map(async (a) => {
       const c = await ctx.client.getCode({ address: a })
-      const kind: OwnerKind = isAddressEqual(a, me) ? 'you' : !c || c === '0x' ? 'no-code' : c.toLowerCase() === proxy ? 'winterlock' : 'contract'
+      const kind: OwnerKind = isAddressEqual(a, me) ? 'you' : !c || c === '0x' ? 'no-code' : 'contract'
       out.set(a.toLowerCase(), kind)
     }),
   )
@@ -29,7 +24,6 @@ export async function ownerKinds(ctx: Ctx, core: Core, addresses: Address[], me:
 
 export const kindText: Record<OwnerKind, string> = {
   you: 'your Winterlock signer',
-  winterlock: 'a Winterlock signer',
   'no-code': 'no code on this chain: an ordinary account, or a Winterlock signer not created here yet',
   contract: 'a contract that isn’t a Winterlock signer',
 }
@@ -57,7 +51,7 @@ export async function explainOwnerChange(ctx: Ctx, core: Core, safe: Address, be
       warnings.push(
         `${a} has no code on ${chain}. A Winterlock signer is created on a chain when its member joins a Safe there, so this may be one. Compare its first and last 8 characters with what its member’s setup showed them: a wrong address can’t sign.`,
       )
-    if (k === 'contract') warnings.push(`${a} is a contract, but not a Winterlock signer: it signs only as its own code allows.`)
+    if (k === 'contract') warnings.push(`${a} is an unverified contract. Its code determines when it can sign.`)
   }
   const leaving = change.kind === 'remove' ? change.owner : change.kind === 'swap' ? change.oldOwner : null
   if (leaving && isAddressEqual(leaving, me)) warnings.push('Your own signer leaves this Safe: this browser signs nothing more for it.')
@@ -66,6 +60,6 @@ export async function explainOwnerChange(ctx: Ctx, core: Core, safe: Address, be
   if (after.owners.length > 1 && after.threshold === after.owners.length) warnings.push(`Every signer must sign from now on (${after.threshold} of ${after.owners.length}): if one of them loses their keys, the Safe is stuck.`)
   if (after.owners.length > 1 && after.threshold === 1) warnings.push('Any one signer alone can move everything the Safe holds from now on.')
   const count = (ks: OwnerKind[]) => after.owners.filter((o) => ks.includes(kinds.get(o.toLowerCase())!)).length
-  if (count(['you', 'winterlock', 'no-code']) === 0) warnings.push('No Winterlock signer is left: the relayer won’t send this Safe’s transactions, and this browser can’t sign for it.')
+  if (count(['you', 'no-code']) === 0) warnings.push('Only other contracts remain. Verify that they can sign for this Safe before continuing.')
   return { change, before, after, kinds, warnings }
 }

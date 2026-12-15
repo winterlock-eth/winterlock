@@ -2,15 +2,13 @@
 // and uses WalletContext, which has no administrative account state.
 import { createContext } from 'preact'
 import { useContext } from 'preact/hooks'
-import type { AdminDeviceRecord } from './lib/db'
+import type { SafeAccount } from './lib/db'
 import type { Env } from './lib/flows'
 
 export interface AppState {
   env: Env
-  /** this browser's device key under an AdminOwner, once set up */
-  adminDevice: AdminDeviceRecord | null
-  /** the owner is of AdminOwner's first version (set up with 0.2): this version can't manage it */
-  earlierOwner?: boolean
+  /** Public address for read-only Safe previews. */
+  safeAccount: SafeAccount | null
   reload(): Promise<void>
 }
 

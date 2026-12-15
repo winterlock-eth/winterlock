@@ -12,7 +12,7 @@ import { ReceiveAddress } from './receive-address'
 export function Receive(props: { chain: number; safe: Address; move?: boolean }) {
   const app = useApp()
   const c = chainById(props.chain)
-  const dev = app.adminDevice
+  const dev = app.safeAccount
   const wallet = !!dev && isSoloSafe(props.safe, getAddress(dev.owner))
   const name = wallet ? 'Your Winterlock Wallet' : 'Safe'
   const home = `/safe/${props.chain}/${props.safe}`

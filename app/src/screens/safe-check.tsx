@@ -1,7 +1,6 @@
 // The Safe check on a screen (design/components.css, 37): whether a Safe's signers are
 // quantum-protected, read by lib/safe-check.ts and said here: the threshold as numerals, each
-// signer with its short line, the verdict, and the way forward while one is needed. Shown once a
-// Safe is named to join it (admin-join.tsx) and above the list on its signers' screen (owners.tsx).
+// signer’s status, the verdict and what could improve it.
 // The words come from checkWords and failureWords, apart from the markup, so the tests read them.
 //
 // The rules the words keep: an address with no signature found is "No signature seen", never

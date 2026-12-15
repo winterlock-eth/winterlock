@@ -3,7 +3,7 @@
 
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
-import { DB_NAME, openDb, putSetting, setting, txDeviceOf } from '../src/lib/db'
+import { DB_NAME, openDb, putSetting, setting } from '../src/lib/db'
 import { FIRST, activeProfile, addProfile, profiles, setActiveProfile, walletConnectPrefix } from '../src/lib/profiles'
 
 describe('profiles', () => {
@@ -39,12 +39,5 @@ describe('profiles', () => {
     expect(await setting(two, 'relayerUrl')).toBeUndefined()
     await putSetting(two, 'relayerUrl', 'https://relayer.two.example')
     expect(await setting(one, 'relayerUrl')).toBe('https://relayer.one.example')
-  })
-})
-
-describe('where the transaction key lives', () => {
-  it('a record from before the field: this browser', () => {
-    expect(txDeviceOf({})).toBe('browser')
-    expect(txDeviceOf({ txDevice: 'board' })).toBe('board')
   })
 })

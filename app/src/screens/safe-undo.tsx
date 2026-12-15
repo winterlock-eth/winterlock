@@ -8,16 +8,14 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Address, Hex } from 'viem'
 import { useApp } from '../app'
-import { type Quoted, type Sent, handInDirect } from '../lib/admin-flows'
-import { chainById } from '../lib/chains'
+import { type Quoted } from '../lib/safe-quote'
 import { registry, registryName, registryOwner } from '../lib/erc7730'
 import { type UndoAsk, handlerRelease, settingCall } from '../lib/safe-undo'
-import { type UndoPlan, bookNameOf, planUndo, quoteUndo, signUndo } from '../lib/safe-undo-flows'
-import { ErrorLine, HoldButton, Progress, go, summaryClass, useAction } from '../ui'
+import { type UndoPlan, bookNameOf, planUndo, quoteUndo } from '../lib/safe-undo-flows'
+import { ErrorLine, summaryClass, useAction } from '../ui'
 import { putsBack } from '../lib/safe'
 import { defaultHandler } from '../lib/safe-settings'
-import { SentResult } from './send'
-import { SigningNote, TxDetails } from './safe-shared'
+import { TxDetails } from './safe-shared'
 
 const TEXTS = {
   /** #91: the fold with the nonce, named for it: the Safe's screen has a "Details" fold of its own */
@@ -229,12 +227,8 @@ function UndoWhat(props: { plan: UndoPlan; chain: number }) {
  */
 export function UndoPanel(props: { chain: number; safe: Address; ask: UndoAsk; onClose: () => void }) {
   const app = useApp()
-  const admin = app.adminDevice!
-  const c = chainById(props.chain)
   const [plan, setPlan] = useState<UndoPlan | null>(null)
   const [quoted, setQuoted] = useState<Quoted | null>(null)
-  const [sent, setSent] = useState<Sent | null>(null)
-  const [done, setDone] = useState<{ text: string; hash: Hex } | null>(null)
   const act = useAction()
 
   async function quote(p: UndoPlan) {
@@ -254,29 +248,10 @@ export function UndoPanel(props: { chain: number; safe: Address; ask: UndoAsk; o
     })()
   }, [])
 
-  async function sign() {
-    const r = await act.run((step, signal) => signUndo(app.env, admin, props.chain, props.safe, quoted!.tx, step, signal))
-    if (r?.sent) setSent(r.sent)
-    if (r?.proposed)
-      setDone({
-        text: `Proposed at nonce ${r.proposed.nonce} and signed with your ${r.proposed.slot === 0 ? 'first' : 'second'} one-time key for it. ${r.proposed.note ?? 'The other signers confirm it in this app or in Safe’s app.'}`,
-        hash: r.proposed.hash,
-      })
-  }
-  async function handInAgain() {
-    const v = await act.run((step, signal) => handInDirect(app.env, sent!.hash, step, signal))
-    if (v) setSent({ ...sent!, relay: v, handInError: undefined })
-  }
-
-  const solo = plan?.threshold === 1
-  const held = plan?.undo.kind === 'guard' || plan?.undo.kind === 'module-guard'
-  const included = sent?.relay?.status === 'included' && !sent.handInError
-  const state = included ? (sent!.relay!.callSuccess === false ? 'failed' : 'executed') : sent || done ? 'signed' : 'check'
-  const title = state === 'executed' ? TEXTS.done[props.ask.kind] : state === 'failed' ? TEXTS.failed : state === 'signed' ? TEXTS.signed : TEXTS.check
   return (
-    <div data-testid="undo-panel" data-kind={props.ask.kind} data-state={state}>
+    <div data-testid="undo-panel" data-kind={props.ask.kind} data-state="check">
       <p>
-        <strong data-testid="undo-title">{title}</strong>
+        <strong data-testid="undo-title">{TEXTS.check}</strong>
       </p>
       {plan && <UndoWhat plan={plan} chain={props.chain} />}
       {plan?.fails && (
@@ -291,59 +266,8 @@ export function UndoPanel(props: { chain: number; safe: Address; ask: UndoAsk; o
       )}
       {/* the nonce in Details, as on a site's request (#79) */}
       {quoted && <TxDetails nonce={quoted.tx.nonce} summary={TEXTS.nonceFold} />}
-      {/* how it is signed and sent, folded */}
-      {quoted && (
-        <details class="disclosure" data-testid="undo-how">
-          <summary class="disclosure__summary">How it is signed</summary>
-          <div class="disclosure__body">
-            <SigningNote solo={solo} />
-          </div>
-        </details>
-      )}
-      {quoted && held && !sent && !done && (
-        <p class="t-small" data-testid="undo-hold-why">
-          {TEXTS.holdWhy(plan?.undo.kind === 'module-guard')}
-        </p>
-      )}
       <ErrorLine error={act.error} />
-      {sent ? (
-        <SentResult sent={sent} explorer={c.explorer} busy={act.busy} onAgain={handInAgain} back={props.onClose} />
-      ) : done ? (
-        <>
-          <p class="okline" data-testid="done" data-hash={done.hash}>
-            {done.text}
-          </p>
-          <div class="actions row">
-            <button class="btn btn--primary" type="button" onClick={() => go(`/safe/${props.chain}/${props.safe}/tx/${done.hash}`)}>
-              See it
-            </button>
-            <button type="button" class="btn btn--secondary" data-testid="undo-back" onClick={props.onClose}>
-              Back to the Safe
-            </button>
-          </div>
-        </>
-      ) : act.busy ? (
-        <Progress step={act.step} started={act.started} />
-      ) : (
-        <div class="actions row">
-          {plan && !plan.fails && !quoted && (
-            <button class="btn btn--primary" type="button" data-testid="quote-again" onClick={() => quote(plan)}>
-              Ask for the quote again
-            </button>
-          )}
-          {quoted &&
-            (held ? (
-              <HoldButton label={solo ? 'Hold to sign and send' : 'Hold to sign and propose'} onDone={sign} testid="undo-hold" tone="danger" />
-            ) : (
-              <button class="btn btn--primary" type="button" data-testid="undo-sign" onClick={sign}>
-                {solo ? 'Sign and send' : 'Sign and propose'}
-              </button>
-            ))}
-          <button type="button" class="btn btn--secondary" data-testid="undo-cancel" onClick={props.onClose}>
-            Keep it
-          </button>
-        </div>
-      )}
+      <button type="button" class="btn btn--secondary" onClick={props.onClose}>Close preview</button>
     </div>
   )
 }

@@ -14,17 +14,11 @@ import { batchCalls, execCalldata, pack, type SafeTx } from './safe'
 /**
  * Gas of a Safe transaction besides its inner call, without intrinsic gas and calldata, measured
  * with Safe v1.4.1 (v1.5.0 uses a little less) on the Prague schedule (SafeRefundGas.t.sol;
- * 2026-12-08, AdminOwner's signers 2026-12-09). A refund in ETH to the account that sends the
+ * 2026-12-08). A refund in ETH to the account that sends the
  * transaction.
  */
 export const GAS = {
-  /** the Safe's own work: the nonce, the hash, the events, the refund; and the first AdminOwner
-   * signer's contracts, cold */
   safe: 31_500n,
-  /** one AdminOwner signature from a tree of height 4, and per level more or less (measured at
-   * heights 2 to 6) */
-  admin: 69_250n,
-  adminPerLevel: 340n,
   /** an owner's ECDSA signature */
   eoa: 6_100n,
   /** the Safe's first transaction: its nonce goes from zero to one */
@@ -49,14 +43,6 @@ export const GAS = {
  * (Sepolia's Glamsterdam) and for signers the table doesn't know. */
 export const MARGIN_PERCENT = 10n
 
-/** The tree height assumed for another member's signature: the app's (flows.ts, TREE_HEIGHT). */
-export const ASSUMED_HEIGHT = 10
-
-/** The bytes of an AdminOwner transaction signature at height h, in words: [which key: 0 or 1]
- * [slot][safe][the SafeTx: 10 words][one-time signature: 1,176 bytes][path: 24 bytes per level]
- * (core/src/admin_owner.rs, tx_signature). */
-export const adminSignatureLength = (h: number) => 3 * 32 + 10 * 32 + 1_176 + 24 * h
-
 export interface RefundFields {
   safeTxGas: bigint
   baseGas: bigint
@@ -70,7 +56,7 @@ export interface RefundFields {
 export const FLAT_PROOF_BYTES = 4_660
 export const FLAT_SIGNATURE_BYTES = 13 * 32 + FLAT_PROOF_BYTES
 
-export type SignerKind = 'admin' | 'flat' | 'eoa' | 'contract'
+export type SignerKind = 'flat' | 'eoa' | 'contract'
 
 /** simulateAndRevert's revert: [delegatecall success][length][SimulateTxAccessor's return]. */
 export function decodeSimulation(raw: Hex): { estimate: bigint; success: boolean } | null {
@@ -97,32 +83,23 @@ export function calldataGas(data: Hex): { standard: bigint; tokens: bigint } {
   return { standard: 4n * zeros + 16n * others, tokens: zeros + 4n * others }
 }
 
-/** The signatures for `signers`, each of its real size and with the zero bytes the real one has: an
- * AdminOwner's with its header words and the transaction's words in it as the real one has (the
- * costlier key and a slot, one byte each), `fill`'s bytes for the rest. */
-function signatureStandIns(tx: SafeTx, safe: Address, signers: { owner: Address; kind: SignerKind }[], fill: (n: number, seed: number) => Uint8Array): Hex {
+function signatureStandIns(tx: SafeTx, _safe: Address, signers: { owner: Address; kind: SignerKind }[], fill: (n: number, seed: number) => Uint8Array): Hex {
   const words = hexToBytes(
     encodeAbiParameters(
       [{ type: 'address' }, { type: 'uint256' }, { type: 'bytes32' }, { type: 'uint8' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'address' }, { type: 'address' }, { type: 'uint256' }],
       [tx.to, tx.value, keccak256(tx.data), tx.operation, tx.safeTxGas, tx.baseGas, tx.gasPrice, tx.gasToken, tx.refundReceiver, tx.nonce],
     ),
   )
-  const header = hexToBytes(encodeAbiParameters([{ type: 'uint8' }, { type: 'uint8' }, { type: 'address' }], [1, 1, safe]))
   return pack(
     signers.map((s, i) => {
       if (s.kind === 'eoa') return { owner: s.owner, data: fill(65, i), contract: false }
-      if (s.kind === 'flat') {
-        // row (up to 128 bits), kind 0, SafeTx words, proof length, raw proof
-        const data = new Uint8Array(FLAT_SIGNATURE_BYTES)
-        data.fill(0xff, 16, 32)
-        data.set(words, 64)
-        data.set(hexToBytes(encodeAbiParameters([{ type: 'uint256' }], [BigInt(FLAT_PROOF_BYTES)])), 384)
-        data.set(fill(FLAT_PROOF_BYTES, i), 416)
-        return { owner: s.owner, data, contract: true }
-      }
-      const data = fill(adminSignatureLength(ASSUMED_HEIGHT), i)
-      data.set(header, 0)
-      data.set(words, 96)
+      // Use the full flat proof size as a placeholder for unknown contracts.
+      // row, kind 0, SafeTx words, proof length, raw proof
+      const data = new Uint8Array(FLAT_SIGNATURE_BYTES)
+      data.fill(0xff, 16, 32)
+      data.set(words, 64)
+      data.set(hexToBytes(encodeAbiParameters([{ type: 'uint256' }], [BigInt(FLAT_PROOF_BYTES)])), 384)
+      data.set(fill(FLAT_PROOF_BYTES, i), 416)
       return { owner: s.owner, data, contract: true }
     }),
   )
@@ -170,13 +147,10 @@ export function l1Calldata(tx: SafeTx, safe: Address, signers: { owner: Address;
   return execCalldata(tx, l1StandIns(tx, safe, signers))
 }
 
-/** The gas of one signer's check (execution only). An owner contract that isn't Winterlock's is
- * counted as an AdminOwner's. */
-export function signerGas(kind: SignerKind, height = ASSUMED_HEIGHT): bigint {
+export function signerGas(kind: SignerKind): bigint {
   // Local SafeL2 1.4.1 and 1.5.0 payments with the v1 proxy and leanSPHINCS-f.
   // Counts the signer before the margin, separately from calldata and Safe costs.
-  if (kind === 'flat') return 180_000n
-  return kind === 'eoa' ? GAS.eoa : GAS.admin + GAS.adminPerLevel * BigInt(height - 4)
+  return kind === 'eoa' ? GAS.eoa : 180_000n
 }
 
 /**

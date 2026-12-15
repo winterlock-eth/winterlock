@@ -14,7 +14,7 @@ import type { ComponentChildren } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
-import { type JoinedSafe, addOwnSafe, joinedSafes } from '../lib/admin-join'
+import { type JoinedSafe, addOwnSafe, joinedSafes } from '../lib/safe-list'
 import { type Lines, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../lib/account-menu'
 import { ctxFor } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
@@ -58,7 +58,7 @@ export function Who(props: { lines: Lines; address: Address; title: string; addr
 export function SafeSwitch() {
   const app = useApp()
   const inBar = useContext(InBar)
-  const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
+  const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
   const [list, setList] = useState<JoinedSafe[] | null>(null)
   const [chosen, setChosen] = useState<Chosen | null>(null)
   const [open, setOpen] = useState(false)
@@ -106,7 +106,7 @@ export function SafeSwitch() {
       if (!owner) return
       // whether the member's own wallets are created: those in the list, or the one not in it yet
       const mine = l.filter((s) => isSoloSafe(s.safe, owner))
-      const wallets = mine.length ? mine : app.earlierOwner ? [] : [{ chain: enabledChains()[0].id, safe: soloSafe(owner) }]
+      const wallets = mine.length ? mine : [{ chain: enabledChains()[0].id, safe: soloSafe(owner) }]
       for (const w of wallets) {
         const k = madeKey(w)
         if (seenMade.has(k)) {
@@ -154,7 +154,7 @@ export function SafeSwitch() {
   const own = (s: { safe: Address }) => isSoloSafe(s.safe, owner)
   /** the member's own wallet while it isn't in the list: its address is known before it is created
    * (lib/solo.ts), and the home offers to make it on this chain */
-  const wallet = !list.some(own) && !app.earlierOwner ? { chain: enabledChains()[0].id, safe: soloSafe(owner) } : null
+  const wallet = !list.some(own) ? { chain: enabledChains()[0].id, safe: soloSafe(owner) } : null
   /** The member's own Safe, as the home's "Make my Winterlock Wallet" makes it: its screen next. */
   async function makeOwn(e: Event) {
     e.preventDefault()

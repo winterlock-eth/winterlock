@@ -6,10 +6,10 @@
 import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'viem'
 import { lock } from '../lib/vault'
 import { siteAsks } from './chrome'
-import { addSafe } from '../lib/admin-join'
+import { addSafe } from '../lib/safe-list'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, PAYEE, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, history, holds, paired, password, pricedAsMainnet, safes, settings, site, waiting, walletCreated, walletHistory } from './world'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, PAYEE, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, history, holds, sampleAccount, password, pricedAsMainnet, safes, settings, site, waiting, walletCreated, walletHistory } from './world'
 
 export interface State {
   id: string
@@ -98,19 +98,12 @@ async function shown(selector: string): Promise<HTMLElement> {
   throw new Error(`play: ${selector} never showed`)
 }
 
-/** Types `value` into the field `selector` finds, as a person does. */
-async function type(selector: string, value: string) {
-  const el = (await shown(selector)) as HTMLInputElement
-  el.value = value
-  el.dispatchEvent(new Event('input', { bubbles: true }))
-}
-
 /** The member's Safes listed, with the team Safe's two transfers waiting; Bob and Carol in the
  * address book. */
 async function home(db: IDBDatabase, w: World) {
   await password(db)
   await settings(db, w)
-  await paired(db)
+  await sampleAccount(db)
   await safes(db)
   await waiting(w)
   await book(db)
@@ -135,23 +128,17 @@ async function namedSafe(db: IDBDatabase, w: World) {
   await renameSafe(db, CHAIN, SAFE, 'Family savings Safe for the house')
 }
 
-/** A team Safe before this browser joins it: paired, with no key tree for it here. */
-async function beforeJoin(db: IDBDatabase, w: World) {
+/** A team Safe before this browser joins it: before it is on the list. */
+async function sampleSigner(db: IDBDatabase, w: World) {
   await password(db)
   await settings(db, w)
-  await paired(db, false)
+  await sampleAccount(db)
 }
 
 /** The same, with the sample site connected to the team Safe. */
 async function withSite(db: IDBDatabase, w: World) {
   await home(db, w)
   await site(db)
-}
-
-/** The new transfer's form filled in: 0.001 ETH to Bob. */
-async function sendToBob() {
-  await type('[data-testid="to-input"]', BOB)
-  await type('[data-testid="amount-input"]', '0.001')
 }
 
 /** The same, with the member's own Winterlock Wallet chosen: funded, not created yet. */
@@ -166,7 +153,7 @@ async function wallet(db: IDBDatabase, w: World) {
 const pricedWallet = (empty: boolean) => async (db: IDBDatabase, w: World) => {
   await password(db)
   await settings(db, w)
-  await paired(db)
+  await sampleAccount(db)
   await addSafe(db, CHAIN, WALLET, true)
   await chooseSafe(db, CHAIN, WALLET)
   pricedAsMainnet()
@@ -197,23 +184,12 @@ export const STATES: State[] = [
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 waiting', route: '/', seed: home },
   { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
   { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },
-  { id: 'sign', label: 'Team signing: 0.25 ETH to bob.eth, Confirm pinned', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
-  { id: 'send', label: 'Send: 0.001 ETH to Bob, filled in', route: `/safe/${CHAIN}/${SAFE}/send`, seed: home, then: sendToBob },
-  {
-    id: 'send-review',
-    label: 'Send: checked before signing, Bob’s address in full',
-    route: `/safe/${CHAIN}/${SAFE}/send`,
-    seed: home,
-    then: async () => {
-      await sendToBob()
-      await click('[data-testid="review"]')
-    },
-  },
+  { id: 'sign', label: 'Review the team Safe’s transfer of 0.25 ETH to bob.eth', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
   { id: 'bar-menu', label: 'The screen bar’s menu open on a team Safe’s home: This Safe (Signers and threshold, Details, Connected sites, Open in Safe’s app), then Settings, Lock now, Feedback', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Your Winterlock signer and keys, Connected sites), then Settings, Lock now, Feedback', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
-  { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler, key tree', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
+  { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
   { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
   { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
@@ -230,10 +206,8 @@ export const STATES: State[] = [
     },
   },
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
-  { id: 'safe-check', label: 'The Safe check: the team Safe named to join it, 2 of 3, not protected yet', route: `/join/${SAFE}/${CHAIN}`, seed: beforeJoin },
-  { id: 'safe-check-unknown', label: 'The check cannot classify one of three required signers', route: `/join/${ALL_SIGN_SAFE}/${CHAIN}`, seed: beforeJoin },
-  { id: 'join-wallet', label: 'Keys for your wallet: this browser joins the Winterlock Wallet', route: `/join/${WALLET}/${CHAIN}`, seed: wallet },
-  { id: 'move-admin', label: 'Move your admin key: from the phone to new words', route: '/admin-key/move', seed: home },
+  { id: 'safe-check', label: 'Check the team Safe’s signers, 2 of 3', route: `/safe/${CHAIN}/${SAFE}/check`, seed: sampleSigner },
+  { id: 'safe-check-unknown', label: 'The check cannot classify one of three required signers', route: `/safe/${CHAIN}/${ALL_SIGN_SAFE}/check`, seed: sampleSigner },
   {
     id: 'locked',
     label: 'Locked: the password asked again',
@@ -325,13 +299,12 @@ export const STATES: State[] = [
 
 const safe = `/safe/${CHAIN}/${SAFE}`
 
-/** The app's routes (app.tsx), with the sample data's Safe and transfer. */
+/** The catalog's previews (catalog.tsx), with the sample data's Safe and transfer. */
 export const SCREENS: [string, string][] = [
   ['Home', '/'],
   ['Team Safe', safe],
   ['Waiting for signatures', `${safe}/waiting`],
   ['The waiting transfer', `${safe}/tx/${WAITING_HASH}`],
-  ['New transfer', `${safe}/send`],
   ['Receive', `${safe}/receive`],
   ['Activity', `${safe}/activity`],
   ['Signers and threshold', `${safe}/owners`],
@@ -339,8 +312,7 @@ export const SCREENS: [string, string][] = [
   ['Connected sites', `${safe}/sites`],
   ['Batch', `${safe}/batch`],
   ['Winterlock Wallet', `/safe/${CHAIN}/${WALLET}`],
-  ['Join a Safe', '/join'],
+  ['Check the Safe', `${safe}/check`],
   ['Requests from sites', '/dapp'],
   ['Settings', '/settings'],
-  ['Install (iOS)', '/install'],
 ]

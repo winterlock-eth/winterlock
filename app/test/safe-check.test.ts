@@ -15,17 +15,16 @@ import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
 import { SAFE_141 } from '../src/lib/solo'
 import { CHAIN as PLAY_CHAIN, OWNER, PROPOSER, PROPOSER_SENT, SAFE as TEAM, THIRD_OWNER, network, settings, standIns } from '../src/play/world'
 import { ChainStandIn, SOME_CODE, safeTxHashOf, stubNetwork } from './chain-stand-in'
-import { directCore, rand, randAddress } from './helpers'
+import { rand, randAddress } from './helpers'
 import { QueueStandIn, listing } from './queue-stand-in'
 
-const core = directCore()
 
 let chain: ChainStandIn
 let service: QueueStandIn
 let db: IDBDatabase
 
 beforeEach(async () => {
-  chain = new ChainStandIn({ core })
+  chain = new ChainStandIn()
   service = new QueueStandIn({ kind: 'service', base: chainById(chain.id).service!, chain })
   stubNetwork(chain, service)
   db = await openDb(new IDBFactory())

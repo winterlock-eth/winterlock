@@ -6,7 +6,7 @@ import { type Address, encodeFunctionData, hashMessage, hashTypedData, parseAbi,
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CODE, RpcFail } from '../src/lib/dapp'
 import { CHANGED, DAPP, answer, asks, connectSite, disconnect, dismissRefused, personalMessage, refusedAsks, reject, rpcError, sites, startDapps, typedMessage } from '../src/lib/dapp-ext'
-import type { AdminDeviceRecord } from '../src/lib/db'
+import type { SafeAccount } from '../src/lib/db'
 import type { Env } from '../src/lib/flows'
 import { freshDb } from './helpers'
 // the bar for a waiting request and the way back (#76): imported apart, to keep the line above as it was
@@ -19,7 +19,7 @@ import { setBusyCheck } from '../src/lib/dapp-ext'
 const SAFE = '0x7e3ad4Cd7d0f546c22aA19635066cfA859fD12c1' as Address
 const OTHER = '0x1FD721fE2C564fFcf6Ef60ac7514fca1FeA056A2' as Address
 const SITE = 'https://app.example'
-const DEV = { owner: '0x4896d2dA92365388A0f9FA553c23dD50361d986a' } as unknown as AdminDeviceRecord
+const DEV = { owner: '0x4896d2dA92365388A0f9FA553c23dD50361d986a' } as unknown as SafeAccount
 
 const PERMIT = {
   types: {
@@ -267,7 +267,7 @@ describe('the answer, said in the panel (#79)', () => {
     const one = enqueue({ origin: SITE, tabId: null }, site, { kind: 'tx', call })
     expect(loc.hash).toBe('#/dapp')
     const a = asks()[0]
-    noteAnswer(a, { kind: 'proposed', hash: '0x01', nonce: 3, slot: 0 })
+    noteAnswer(a, { kind: 'proposed', hash: '0x01', nonce: 3 })
     a.done('0x01')
     expect(await one).toBe('0x01')
     expect(asks()).toEqual([])

@@ -1,10 +1,10 @@
 // What the switcher shows (screens/switcher.tsx), kept apart from the screen so it is tested: the
 // account's two lines, the parts of its menu (the member's wallet, then the Safes used last and the
 // others under "Show all"), a Safe's own menu, and its name and whether it is hidden, kept in the
-// list of the member's Safes (lib/admin-join.ts).
+// list of the member's Safes (lib/safe-list.ts).
 
 import { type Address, isAddressEqual } from 'viem'
-import { type JoinedSafe, updateSafe } from './admin-join'
+import { type JoinedSafe, updateSafe } from './safe-list'
 import { type NetMark, chainById, netMarkOf } from './chains'
 import type { Chosen } from './current'
 import { bookName } from './recipients'

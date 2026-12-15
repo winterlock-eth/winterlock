@@ -1,0 +1,82 @@
+import { type Address, getAddress, isAddressEqual } from 'viem'
+import type { Ctx } from './chain'
+import { chainEnabled, enabledChains } from './chains'
+import { putSetting, setting } from './db'
+import { soloSafe } from './solo'
+
+/** The Safes this browser has joined or is joining. */
+export interface JoinedSafe {
+  chain: number
+  safe: Address
+  at: number
+  /** the member's own 1-of-1 Safe (lib/solo.ts) */
+  solo?: boolean
+  /** the name the member gave it in the switcher; none: its own ("Safe", "Winterlock Wallet") */
+  name?: string
+  /** left out of the switcher's list, where "Show all" shows it again */
+  hidden?: boolean
+  /** when it was last chosen (lib/current.ts): the switcher lists the Safes used last first */
+  used?: number
+}
+
+/** What the member changes of a Safe in the list (updateSafe); a field set to undefined goes. */
+export type SafeChange = Partial<Pick<JoinedSafe, 'name' | 'hidden' | 'used'>>
+
+// Keep records for disabled networks intact when this build joins another Safe.
+async function savedSafes(db: IDBDatabase): Promise<JoinedSafe[]> {
+  return (await setting<JoinedSafe[] | null>(db, 'joinedSafes')) ?? []
+}
+
+export async function joinedSafes(db: IDBDatabase): Promise<JoinedSafe[]> {
+  return (await savedSafes(db)).filter((s) => chainEnabled(s.chain))
+}
+
+export async function chainsInUse(db: IDBDatabase): Promise<Set<number>> {
+  return new Set((await joinedSafes(db)).map((s) => s.chain))
+}
+
+/** The writes of the list, one after another: each reads the list the one before it wrote, so two
+ * changes at once (a Safe joined while another is renamed or chosen) both stay. */
+let writes: Promise<unknown> = Promise.resolve()
+
+/** Changes the list (`edit` gives the new one, or null for no write), after the writes before it. */
+function editSafes(db: IDBDatabase, edit: (list: JoinedSafe[]) => JoinedSafe[] | null): Promise<void> {
+  const run = writes.then(async () => {
+    const next = edit(await savedSafes(db))
+    if (next) await putSetting(db, 'joinedSafes', next)
+  })
+  writes = run.catch(() => {})
+  return run
+}
+
+export async function addSafe(db: IDBDatabase, chain: number, safe: Address, solo = false) {
+  if (!chainEnabled(chain)) throw new Error(`This app doesn’t use chain ${chain}.`)
+  await editSafes(db, (list) => (list.some((s) => s.chain === chain && isAddressEqual(s.safe, safe)) ? null : [...list, { chain, safe: getAddress(safe), at: Date.now(), ...(solo ? { solo: true } : {}) }]))
+}
+
+/** Changes a Safe of the list (`change`): its name, whether it is hidden, when it was used. A Safe
+ * not in the list is left alone. */
+export function updateSafe(db: IDBDatabase, chain: number, safe: Address, change: SafeChange): Promise<void> {
+  return editSafes(db, (list) => {
+    const at = list.findIndex((s) => s.chain === chain && isAddressEqual(s.safe, safe))
+    if (at < 0) return null
+    const next = { ...list[at], ...change }
+    for (const k of Object.keys(change) as (keyof SafeChange)[]) if (change[k] === undefined) delete next[k]
+    return list.map((s, i) => (i === at ? next : s))
+  })
+}
+
+/** The member's own Safe (lib/solo.ts) in their list, on `chain` (the first chain this app serves
+ * unless the member picked another): its address is known before it exists, the same on every
+ * chain, and its screen is where it is created. */
+export async function addOwnSafe(db: IDBDatabase, owner: Address, chain: number = enabledChains()[0].id): Promise<{ chain: number; safe: Address }> {
+  const safe = soloSafe(owner)
+  await addSafe(db, chain, safe, true)
+  return { chain, safe }
+}
+
+/** Whether the Safe is deployed on the chain. */
+export async function deployed(ctx: Ctx, safe: Address): Promise<boolean> {
+  const code = await ctx.client.getCode({ address: safe })
+  return !!code && code !== '0x'
+}

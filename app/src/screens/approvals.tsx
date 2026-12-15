@@ -132,7 +132,7 @@ interface Spender {
  * is given (a list of transactions) or no owner is set up. */
 function useSpender(chain: number | undefined, safe: Address | undefined, spender: Address): Spender | null {
   const app = useApp()
-  const owner = app.adminDevice?.owner
+  const owner = app.safeAccount?.owner
   const [found, setFound] = useState<Spender | null>(null)
   useEffect(() => {
     setFound(null)

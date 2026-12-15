@@ -1,10 +1,11 @@
+import { directCore } from './helpers'
 // A Safe's owners and threshold (#40): the calls that change them, read back; what the owners and
 // threshold become, or why the Safe refuses (OwnerManager's checks); and what the member is told.
 
 import { IDBFactory } from 'fake-indexeddb'
-import { type Address, type Hex, bytesToHex, concat, encodeFunctionData, getAddress } from 'viem'
+import { type Address, type Hex, concat, encodeFunctionData, getAddress } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { adminOwnerProxy, ctxFor, safeState } from '../src/lib/chain'
+import { ctxFor, safeState } from '../src/lib/chain'
 import { openDb } from '../src/lib/db'
 import { OWNER_ABI, SENTINEL, afterChange, decodeOwnerChange, ownerChangeData, prevOwnerOf } from '../src/lib/owner-calls'
 import { explainOwnerChange } from '../src/lib/owners'
@@ -73,11 +74,10 @@ describe('the signers and threshold after a change (OwnerManager’s checks)', (
 })
 
 describe('what the member is told', () => {
-  const ownerCode = new Uint8Array(20).fill(0x11)
-  const proxy = adminOwnerProxy(bytesToHex(ownerCode))
+  const proxy = '0x6081'
   const codes: Record<string, Hex> = { [A.toLowerCase()]: proxy, [B.toLowerCase()]: proxy, [D.toLowerCase()]: '0x6080' }
   const ctx = { chain: { name: 'Sepolia' }, client: { getCode: async ({ address }: { address: Address }) => codes[address.toLowerCase()] } } as never
-  const core = { call: async () => ({ code: ownerCode }) } as never
+  const core = directCore()
   const explain = (owners: Address[], threshold: number, change: Parameters<typeof explainOwnerChange>[4], me = A) => explainOwnerChange(ctx, core, SAFE, { owners, threshold }, change, me)
 
   it('a new signer without code: may be a Winterlock signer not created here yet; compare it', async () => {
@@ -89,15 +89,19 @@ describe('what the member is told', () => {
     expect(v.warnings.join(' ')).toMatch(/Every signer must sign from now on \(2 of 2\)/)
   })
 
-  it('a Winterlock signer added: no warning about it; another contract: one', async () => {
-    expect((await explain([A], 1, { kind: 'add', owner: B, threshold: 1 })).warnings).toEqual(['Any one signer alone can move everything the Safe holds from now on.'])
-    expect((await explain([A], 1, { kind: 'add', owner: D, threshold: 1 })).warnings.join(' ')).toMatch(/a contract, but not a Winterlock signer/)
+  it('warns about unknown contracts even if they have the same code as my owner', async () => {
+    for (const owner of [B, D]) {
+      const result = await explain([A], 1, { kind: 'add', owner, threshold: 1 })
+      expect(result.kinds.get(owner.toLowerCase())).toBe('contract')
+      expect(result.warnings.join(' ')).toMatch(/unverified contract/)
+      expect(result.warnings.join(' ')).toMatch(/Any one signer alone/)
+    }
   })
 
   it('removing one’s own signer, and leaving no Winterlock signer', async () => {
     const v = await explain([A, D], 1, { kind: 'remove', prevOwner: SENTINEL, owner: A, threshold: 1 })
     expect(v.warnings.join(' ')).toMatch(/Your own signer leaves this Safe/)
-    expect(v.warnings.join(' ')).toMatch(/No Winterlock signer is left/)
+    expect(v.warnings.join(' ')).toMatch(/Only other contracts remain/)
   })
 
   it('a change the Safe would refuse says so, with nothing after it', async () => {

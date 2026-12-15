@@ -1,9 +1,7 @@
-// ETH or tokens to a Winterlock owner contract are refused before a key signs: AdminOwner has no
-// receive function, its fallback isn't payable, and it can't move tokens. The first wired board
-// signed 0.01 ETH to its own owner contract (2026-11-15): valid on-chain, never executable. Another
-// member's owner is recognized by its code, the ERC-1167 proxy to AdminOwner's code.
+// Payment refusals use the candidate member runtime from the checked-in creation bytecode.
+import manifest from '../../contracts/flat-owner.json'
 
-import { type Address, bytesToHex, createPublicClient, custom, encodeFunctionData } from 'viem'
+import { type Address, createPublicClient, custom, encodeFunctionData } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { type Ctx, isOwnerContract } from '../src/lib/chain'
 import { CHAINS } from '../src/lib/chains'
@@ -20,12 +18,9 @@ const CLONE = '0x00000000000000000000000000000000000000e5' as Address
 const EARLIER = '0x00000000000000000000000000000000000000f6' as Address
 
 const core = directCore()
-const OWNER_CODE = bytesToHex((await core.call<{ code: Uint8Array }>('adminContracts')).code).slice(2)
 /** The ERC-1167 proxy to `to`, written out here rather than taken from the app. */
 const proxy = (to: string) => `0x363d3d373d3d3d363d73${to}5af43d82803e903d91602b57fd5bf3`
 
-/** OTHER_OWNER holds an AdminOwner (the proxy to AdminOwner's code), CLONE a proxy to another
- * contract, EARLIER the earlier setup's owner (another code), TOKEN a token; the rest nothing. */
 const ctx: Ctx = {
   chain: CHAINS[0],
   rpcUrl: 'test',
@@ -34,7 +29,7 @@ const ctx: Ctx = {
       async request({ method, params }) {
         if (method !== 'eth_getCode') throw new Error(`unexpected ${method}`)
         const a = (params as [string])[0].toLowerCase()
-        if (a === OTHER_OWNER) return proxy(OWNER_CODE)
+        if (a === OTHER_OWNER) return proxy(manifest.contracts.FlatSafeOwner.address.slice(2))
         if (a === CLONE) return proxy('11'.repeat(20))
         return a === EARLIER ? '0x3d602d80600a3d3981f3' : a === TOKEN ? '0x02' : '0x'
       },
@@ -77,7 +72,7 @@ describe('payments to a Winterlock signer contract', () => {
     await expect(refused(eth(TOKEN))).resolves.toBeUndefined()
   })
 
-  it('a proxy to another contract, or the earlier setup’s signer, isn’t an AdminOwner: allowed', async () => {
+  it('other contracts do not match the candidate runtime', async () => {
     await expect(isOwnerContract(ctx, env.core, CLONE)).resolves.toBe(false)
     await expect(isOwnerContract(ctx, env.core, EARLIER)).resolves.toBe(false)
     await expect(refused(eth(CLONE))).resolves.toBeUndefined()

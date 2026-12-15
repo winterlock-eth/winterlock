@@ -119,7 +119,7 @@ export function ActivityScreen(props: { chain: number; safe: Address }) {
               <ul class="activity__rows">
                 {d.entries.map((e) => (
                   <li key={e.id}>
-                    <Row e={e} you={app.adminDevice?.owner} />
+                    <Row e={e} you={app.safeAccount?.owner} />
                   </li>
                 ))}
               </ul>

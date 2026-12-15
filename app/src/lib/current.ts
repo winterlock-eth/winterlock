@@ -3,7 +3,7 @@
 // in the profile's database). Opening a Safe's screen chooses it.
 
 import { type Address, getAddress } from 'viem'
-import { type JoinedSafe, updateSafe } from './admin-join'
+import { type JoinedSafe, updateSafe } from './safe-list'
 import { putSetting, setting } from './db'
 
 export interface Chosen {

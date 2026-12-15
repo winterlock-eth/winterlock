@@ -15,7 +15,7 @@
 //     hash and a confirmation of it counts. One that no owner's confirmation backs is only the
 //     queue's word: the member's own cancel is proposed instead. So is one whose refund this browser
 //     wouldn't sign (takeover.ts: a refund to anyone but the relayer's fee account, in a currency it
-//     quotes; admin-flows.ts's cancelSignable).
+//     quotes; safe-quote.ts's cancelSignable).
 // The relayer's room at a nonce (queues.ts's roomAt) reads that queue's own list unchecked: it
 // foretells what the relayer's queue will take, which the relayer decides anyway.
 

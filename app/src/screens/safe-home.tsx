@@ -1,3 +1,4 @@
+import { type SafeView, safeView } from '../lib/safe-view'
 // A Safe's home: its balances and what needs the member, its address, threshold and modules on its
 // Details screen, the rows of each in the bar's menu. A transaction of the queue is on its own
 // screen (transaction.tsx), and so are a new transfer (send.tsx) and the Safe's owners and threshold
@@ -6,12 +7,10 @@
 import { Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
-import { CurrentNonce } from './replace-cancel'
-import { DeviceBudget, PaymentKeys, useDeviceBudget } from './key-renewal'
 import { chooseSafe } from '../lib/current'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
-import { type AdminSafeView, createSolo, adminSafeView, paysRelayer } from '../lib/admin-flows'
+import { paysRelayer } from '../lib/safe-quote'
 import { ctxFor } from '../lib/chain'
 import { type Held, heldTokens, knownHoldings, noteTokens } from '../lib/held-tokens'
 import { type Asset, type Quotes, balanceChangeOf, pricedTokens, quotesFor, ridgeOf, ridgeShape, totalOf, usdText } from '../lib/prices'
@@ -20,17 +19,16 @@ import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
-import { ERC20_ABI, fmtBalance, tokensOf } from '../lib/safe'
-import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, HashCue, type MenuAction, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, posterFigureClass, useAction } from '../ui'
+import { ERC20_ABI, tokensOf } from '../lib/safe'
+import { Addr, AddrPic, BAR_TEXTS, Chevron, Glyph, HashCue, type MenuAction, Panel, PicAddr, RoundAction, Screen, Term, go, homeSection, posterFigureClass } from '../ui'
 import { Horizon, PosterFigure } from './wallet-balance'
 import { SafeSettingsView, useSafeSettings } from './guards'
-import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
+import { plainWallet, safeName, showWaiting } from '../lib/wallet-view'
 import { type ListedCounts, countingAt, splitCancelApprovals, hideable, listedCounts, listedHash, splitHidden } from '../lib/queue-view'
 import { hiddenHashes, hideEntry, unhideEntry } from '../lib/queue-hidden'
 import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSafeService, useTokens } from './safe-shared'
 import { cachedTerms, relayerUrl } from '../lib/relayer'
-import { L2Long, L2Short, NoSafeApp } from './l2'
-import { useKeyHolder } from './replace-cancel'
+import { L2Long, NoSafeApp } from './l2'
 
 /** The sentences this file adds or changes (#69, #70, #75, #88), in one place for the wording read. */
 const TEXTS = {
@@ -46,27 +44,9 @@ const TEXTS = {
   /** the tip of the balance in dollars where it leaves tokens out (data-left) */
   leftOut: (symbols: string[]) =>
     `The total of your tokens with a price. It leaves out ${symbols.length === 1 ? symbols[0] : `${symbols.slice(0, -1).join(', ')} and ${symbols.at(-1)}`}: ${symbols.length === 1 ? 'it has' : 'they have'} no price here.`,
-  /** the panel of the member's own Safe before it is created (data-testid="to-create"), its title,
-   * its one line, and the tip of the line: what it receives now, then how it is created */
-  toCreate: 'Ready to receive',
-  createdWith: 'Your wallet is created with your first transfer out.',
-  receivesNow: (chain: string) => `Its address is fixed already, so it can receive ETH and tokens on ${chain} now. Your Winterlock signer is its only signer.`,
-  createFree: (chain: string, grant: string | null) =>
-    `On ${chain} the relayer creates your wallet, your Winterlock signer on it and its signing keys, in one transaction at its own cost, which your wallet never pays back.${grant ? ` It also gives your wallet ${grant} test USDC to start, once for each signer, while its supply lasts: enough for a few transactions and their fees.` : ''}`,
-  createsOnFirst:
-    'The relayer creates your wallet, sets up your Winterlock signer on it and enrols the signing keys, in one transaction at its own cost. That first transfer pays it back. It needs at least 0.001 ETH for that.',
-  /** data-testid="phone-prepared": the phone approved the wallet's first keys when it was paired */
   /** data-testid="not-owner": how a signer of the Safe adds the member's Winterlock signer */
   addHow: (safeApp: boolean) =>
     `One of its current signers adds your Winterlock signer’s address: in their Winterlock extension, under the Safe’s Signers and threshold${safeApp ? ', or in Safe’s app under Settings, Setup, choosing the threshold the team agrees on' : ''}. The signers sign and execute that change as usual.`,
-  /** the tip of "key tree" where the keys' holder has none for the Safe; `who`: "this browser", or
-   * "your phone" where the offline phone holds the keys (#109) */
-  keyTreeTip: (who: string) => `The one-time keys ${who} signs with here, one pair for each nonce. Joining the Safe makes it.`,
-  /** the key tree's line, under Details: the nonces it has left, from the Safe's nonce on (#70) */
-  keyTree: (left: number, capacity: number, from: number, to: number, wallet: boolean, who: string) =>
-    `Key tree: ${left} of ${capacity} nonces left for ${who} on ${wallet ? 'your wallet' : 'this Safe'}${left > 0 ? ` (nonces ${from} to ${to})` : ''}.`,
-  /** the link to the join screen for the member's own Safe */
-  setUp: (who: string) => `Set up ${who} for your wallet`,
   /** #70: a queue entry with enough signatures (data-testid="queue-ready", its data-state) */
   readyTag: 'ready',
   ready: {
@@ -99,14 +79,11 @@ const TEXTS = {
  * its own. */
 export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' | 'waiting' | 'details' }) {
   const app = useApp()
-  const admin = app.adminDevice!
-  // who holds the one-time keys, in the key tree's lines: this browser, or the offline phone (#109)
-  const { holder } = useKeyHolder()
-  const who = holder.toLowerCase()
+  const account = app.safeAccount!
   useEffect(() => {
     chooseSafe(app.env.db, props.chain, props.safe).catch(() => {})
   }, [])
-  const [aview, setAview] = useState<AdminSafeView | null>(null)
+  const [aview, setAview] = useState<SafeView | null>(null)
   const [items, setItems] = useState<QueueItem[] | null>(null)
   // #88: the entries this browser hides (lib/queue-hidden.ts), and whether they are shown for now
   const [hidden, setHidden] = useState<Set<string> | null>(null)
@@ -114,7 +91,6 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [away, setAway] = useState<Away[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [k, setK] = useState(0)
-  const budget = useDeviceBudget(k)
   useEffect(() => {
     hiddenHashes(app.env.db, props.chain, props.safe)
       .then(setHidden)
@@ -157,7 +133,6 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [heldRead, setHeldRead] = useState(false)
   // the prices (lib/prices.ts): undefined while they are read, null where there are none
   const [quotes, setQuotes] = useState<Quotes | null | undefined>(pricedTokens(props.chain).length ? undefined : null)
-  const create = useAction()
   // its modules, guard and fallback handler, read again with the rest
   const settings = useSafeSettings(props.chain, props.safe, k)
 
@@ -209,21 +184,12 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     }
   }, [k])
 
-  /** The member's own Safe, created now at the relayer's cost: where setups are free, it needs nothing first. */
-  async function createNow() {
-    const ok = await create.run(async (step, signal) => {
-      await createSolo(app.env, admin, props.chain, props.safe, step, signal)
-      return true
-    })
-    if (ok) setK((n) => n + 1)
-  }
-
   useEffect(() => {
     let live = true
     setLoadError(null)
     ;(async () => {
       try {
-        const av = await adminSafeView(app.env, admin, props.chain, props.safe)
+        const av = await safeView(app.env, account, props.chain, props.safe)
         if (!live) return
         setAview(av)
         // a Safe still to be created has nothing at Safe's service
@@ -231,7 +197,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           setItems([])
           return
         }
-        const q = await queue(app.env, admin, props.chain, props.safe, av.state.nonce)
+        const q = await queue(app.env, account, props.chain, props.safe, av.state.nonce)
         if (!live) return
         setItems(q.items)
         setAway(q.away)
@@ -256,14 +222,12 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
 
   const state = aview?.state
   const isOwner = aview?.isOwner
-  const canSign = (!!aview?.tree && aview.left > 0) || (!!aview?.toCreate && !aview.problem)
   // the member's own 1-of-1 Safe (lib/solo.ts) is their Winterlock Wallet
-  const wallet = isSoloSafe(props.safe, getAddress(admin.owner))
+  const wallet = isSoloSafe(props.safe, getAddress(account.owner))
   // its short layout (lib/wallet-view.ts): an L2's long text goes under Details. While the Safe is
   // being read, a wallet counts as one of one.
   const plain = plainWallet(wallet, state ? state.threshold : 1)
   // the free creation is the first step there: a transfer waits for it
-  const createFirst = !!aview?.toCreate && !aview.problem && !!offer?.freeSetups
   const here = `/safe/${props.chain}/${props.safe}`
   const stateLine = state && !aview?.toCreate && (
     <p class="t-small" data-testid="safe-state">
@@ -292,10 +256,6 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const split = items && hidden ? splitHidden(items, hidden) : null
   const listed = items && split ? (showHidden ? items : split.shown) : null
   const pending = split?.shown.length ?? 0
-  // the key tree shows on the home only while it runs low, or there is none
-  const treeLow = !!aview && !aview.toCreate && !!aview.isOwner && !aview.problem && (!aview.tree || keysLow(aview.left, aview.capacity))
-  // the key tree's line (#69, #70)
-  const treeText = aview && aview.isOwner && !aview.problem && aview.tree ? TEXTS.keyTree(aview.left, aview.capacity, Math.max(aview.tree.start, aview.state.nonce), aview.tree.start + aview.capacity - 1, wallet, who) : null
 
   // its Details, on their own screen from the bar's menu, and in Home's page unseen
   const detailsId = plain ? 'wallet-details' : 'safe-details'
@@ -305,11 +265,6 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       {stateLine}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} part="default" />}
       {plain && <L2Long chain={c} whose="wallet" />}
-      {treeText && !treeLow && (
-        <p class="t-small" data-testid="tree-state" data-left={aview?.left}>
-          {treeText}
-        </p>
-      )}
     </>
   )
   if (props.view === 'details')
@@ -371,10 +326,10 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
                       {it.service.proposer && (
                         <span class="list-row__meta" data-testid="queue-proposer" data-address={it.service.proposer}>
                           By{' '}
-                          {it.service.proposer.toLowerCase() === admin.owner.toLowerCase() ? (
+                          {it.service.proposer.toLowerCase() === account.owner.toLowerCase() ? (
                             // the member's own Winterlock signer: its picture, and the # after it
                             <>
-                              <AddrPic address={admin.owner} size={16} />
+                              <AddrPic address={account.owner} size={16} />
                               you
                               <HashCue />
                             </>
@@ -410,7 +365,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
             </button>
           )}
           <div class="actions row">
-            <button type="button" class="btn btn--primary" data-testid="new-transfer" disabled={!canSign} onClick={() => go(`${here}/send`)}>
+            <button type="button" class="btn btn--primary" data-testid="new-transfer" disabled onClick={() => go(`${here}/send`)}>
               New transfer
             </button>
             <button type="button" class="btn btn--secondary" data-testid="refresh" onClick={() => setK(k + 1)}>
@@ -452,7 +407,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </section>
       <Horizon points={ridge} />
       <div class="wallet-actions wallet-actions--poster">
-        <RoundAction icon="send" label="Send" primary={!createFirst} disabled={!canSign} onClick={() => go(`${here}/send`)} testid="new-transfer" />
+        <RoundAction icon="send" label="Send" primary disabled onClick={() => go(`${here}/send`)} testid="new-transfer" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
         {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
@@ -483,42 +438,15 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           </li>
         </ul>
       )}
-      {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={!!aview.tree && !aview.problem} part="rest" />}
+      {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={false} part="rest" />}
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
-      {aview?.toCreate && (
-        <Panel title={TEXTS.toCreate} tone={aview.problem ? 'danger' : 'plain'} testid="to-create">
-          {aview.problem ? (
-            <p class="error" data-testid="chain-problem">
-              {aview.problem}
-            </p>
-          ) : offer?.freeSetups ? (
-            <>
-              <p data-testid="create-free">
-                <Term tip={`${TEXTS.receivesNow(c.name)} ${TEXTS.createFree(c.name, offer.grantUsdc ? fmtBalance(offer.grantUsdc, 6) : null)}`}>{TEXTS.createdWith}</Term>
-              </p>
-              <ErrorLine error={create.error} />
-              {create.busy ? (
-                <Progress step={create.step} started={create.started} />
-              ) : (
-                <button class="btn btn--primary" type="button" data-testid="create-now" onClick={createNow}>
-                  Create it now
-                </button>
-              )}
-            </>
-          ) : (
-            <p>
-              <Term tip={`${TEXTS.receivesNow(c.name)} ${TEXTS.createsOnFirst}`}>{TEXTS.createdWith}</Term>
-            </p>
-          )}
-          <L2Short chain={c} whose="wallet" />
-        </Panel>
-      )}
+      {aview?.toCreate && <p>This sample Safe has not been deployed.</p>}
       {state && !isOwner && (
         <Panel title="Ask your team to add you" tone="warn" testid="not-owner">
           <p>
             Your Winterlock signer isn’t <Term tip={TEXTS.addHow(!!c.safeApp)}>a signer of this Safe</Term> yet. Send its address to one of its signers.
           </p>
-          <Addr value={admin.owner} full />
+          <Addr value={account.owner} full />
           {c.safeApp && (
             <a class="more-link" href={`${c.safeApp}/settings/setup?safe=${c.shortName}:${props.safe}`} target="_blank" rel="noreferrer noopener">
               Its Settings, Setup in Safe’s app
@@ -529,52 +457,9 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           </button>
         </Panel>
       )}
-      {aview && !aview.toCreate && aview.isOwner && aview.problem && (
-        <Panel title="Signing unavailable here" tone="danger" testid="tree-panel">
-          <p data-testid="chain-problem">{aview.problem}</p>
-          {aview.catchUpOnly && (
-            <p>
-              <a href="#/owner" data-testid="go-catch-up">
-                Review pending admin operations
-              </a>{' '}
-              and choose “Send them now” on {c.name}.
-            </p>
-          )}
-          {aview.behind && !aview.catchUpOnly && (
-            <p>
-              <a href={`#/join/${props.safe}/${props.chain}`} data-testid="go-join-safe">
-                {wallet ? TEXTS.setUp(who) : 'Join the Safe'}
-              </a>. The relayer includes the pending admin operations in the setup.
-            </p>
-          )}
-        </Panel>
-      )}
-      <DeviceBudget budget={budget} slot={admin.slot} />
-      {aview?.tree && aview.left > 0 && <CurrentNonce tree={aview.tree} nonce={aview.state.nonce} refresh={k} />}
-      {treeLow && (
-        <Panel title={!aview.tree ? 'No one-time keys here yet' : aview.left ? 'Payment keys running low' : 'Payment keys exhausted'} tone="warn" testid="tree-panel">
-          {aview.tree ? (
-            <>
-              <p data-testid="tree-state" data-left={aview.left}>
-                <Term tip={treeText}>{aview.left} of {aview.capacity} nonces left</Term> for {who} on {wallet ? 'your wallet' : 'this Safe'}.
-              </p>
-              <PaymentKeys budget={budget} key={aview.tree.id} tree={aview.tree} left={aview.left} refresh={() => setK((n) => n + 1)} />
-            </>
-          ) : (
-            <>
-              <p data-testid="tree-state" data-left="0">
-                {holder} has no <Term tip={TEXTS.keyTreeTip(who)}>key tree</Term> for {wallet ? 'your wallet' : 'this Safe'} yet.
-              </p>
-              <a href={`#/join/${props.safe}/${props.chain}`} data-testid="go-join-safe">
-                {wallet ? TEXTS.setUp(who) : 'Join the Safe'}
-              </a>
-            </>
-          )}
-        </Panel>
-      )}
       {!aview?.toCreate && !c.safeApp && !wallet && <NoSafeApp chain={c} />}
       {/* Details' lines in the page, unseen, as the closed fold kept them: the browser checks read
-          the account's address, state and key tree from its home (#149) */}
+          the account's address, state  from its home (#149) */}
       <div hidden data-testid={detailsId}>
         {details}
       </div>

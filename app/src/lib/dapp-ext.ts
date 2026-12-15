@@ -1,4 +1,4 @@
-// Dapps in the extension, under an AdminOwner: web pages reach the side panel through the
+// Dapps in the extension: web pages reach the side panel through the
 // extension's content scripts. extension/inpage.js is the EIP-1193 provider, announced through
 // EIP-6963 in the page's own world; extension/content.js carries its requests to the extension. The
 // side panel answers them here: it holds this browser's keys, and the member approves there what a
@@ -24,7 +24,7 @@
 //                                 (the three EIP-5792 methods for a page's site; a dapp through
 //                                 WalletConnect isn't offered them, and gets 4200)
 //   personal_sign,                a SafeMessage of the message's EIP-191 or EIP-712 hash, signed by
-//   eth_signTypedData_v4          this browser's key in its slot, for a 1-of-1 Safe on the chain:
+//   eth_signTypedData_v4          a message request, for a 1-of-1 Safe on the chain:
 //                                 the Safe must accept it (EIP-1271) before it is given out. Some are
 //                                 refused, and 32 bytes are held to sign (lib/message-guards.ts)
 //   reads                         passed to the member's RPC as they are, for any site
@@ -55,7 +55,7 @@
 import { type Address, getAddress, isAddressEqual, toHex } from 'viem'
 import { type MessageView, personalMessage, typedMessage } from './dapp-message'
 export { type MessageView, personalMessage, typedMessage } from './dapp-message'
-import { type AdminDeviceRecord, type Hex, putSetting, setting } from './db'
+import { type SafeAccount, type Hex, putSetting, setting } from './db'
 import { CODE, READ_METHODS, RpcFail, SelfCallFail, USER_REJECTED, plan, printable } from './dapp'
 import { broadcast, listenDapps } from './dapp-port'
 export { CHANGED, DAPP, broadcast } from './dapp-port'
@@ -250,12 +250,12 @@ function finish(a: Ask) {
 }
 
 /** What the member's answer did (#79). `sent`: handed to the relayer and sent, `hash` its SafeTx
- * hash; `proposed`: at Safe's service, with this browser's one-time key in `slot`; `signed`: a
+ * hash; `proposed`: at Safe’s service; `signed`: a
  * message; `batched`: put in the Safe's batch, which now holds `calls` calls; `rejected`: the
  * member said no (#92). */
 export type Outcome =
   | { kind: 'sent'; hash: Hex; nonce: number; relay: RelayedView }
-  | { kind: 'proposed'; hash: Hex; nonce: number; slot: number; note?: string }
+  | { kind: 'proposed'; hash: Hex; nonce: number; note?: string }
   | { kind: 'signed' }
   | { kind: 'batched'; calls: number }
   | { kind: 'rejected' }
@@ -470,7 +470,7 @@ function switchChain(origin: string, ps: unknown[], chain: number, canSwitch = f
 }
 
 /** The answer to one request of `origin`'s page in tab `tabId`, or RpcFail. */
-export async function answer(env: Env, dev: AdminDeviceRecord | null, origin: string, tabId: number, method: string, params: unknown): Promise<unknown> {
+export async function answer(env: Env, dev: SafeAccount | null, origin: string, tabId: number, method: string, params: unknown): Promise<unknown> {
   const ps = asList(params)
   const site = dev ? ((await sites(env.db)).find((s) => s.origin === origin) ?? null) : null
   const chain = site?.chain ?? DAPP_CHAIN
@@ -528,12 +528,12 @@ export async function answerSite(env: Env, from: From, site: Site, method: strin
 export const OFFERED = ['eth_sendTransaction', 'personal_sign', 'eth_signTypedData_v4', 'wallet_switchEthereumChain']
 
 /**
- * In the side panel: answers its window's pages from now on. `adminOf` is the browser's AdminOwner
+ * In the side panel: answers its window's pages from now on. `accountOf` is the preview's public account
  * record as it is now (none before setup). Returns a function that stops it.
  */
-export async function startDapps(env: Env, adminOf: () => AdminDeviceRecord | null): Promise<() => void> {
+export async function startDapps(env: Env, accountOf: () => SafeAccount | null): Promise<() => void> {
   return listenDapps({
-    answer: (origin, tab, method, params) => answer(env, adminOf(), origin, tab, method, params),
+    answer: (origin, tab, method, params) => answer(env, accountOf(), origin, tab, method, params),
     error: rpcError,
     dropTab,
     close() {

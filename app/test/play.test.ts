@@ -1,3 +1,4 @@
+import { safeView } from '../src/lib/safe-view'
 // The play page's states (src/play/states.ts), in Node: each seeds, and the app's reads give what its
 // screen is for. The stand-in core (src/play/core.ts) answers in place of the WebAssembly.
 
@@ -5,9 +6,9 @@ import { IDBFactory } from 'fake-indexeddb'
 import { readFileSync } from 'node:fs'
 import { parseEther, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { joinState, joinedSafes } from '../src/lib/admin-join'
+import { joinedSafes } from '../src/lib/safe-list'
 import { readActivity } from '../src/lib/activity'
-import { adminSafeView, quoteCall } from '../src/lib/admin-flows'
+import { quoteCall } from '../src/lib/safe-quote'
 import { ctxFor } from '../src/lib/chain'
 import { sendCallsWant } from '../src/lib/batch'
 import { ensName } from '../src/lib/ens'
@@ -16,7 +17,7 @@ import { chainOffer } from '../src/lib/relayer'
 import { ERC20_ABI } from '../src/lib/safe'
 import { currentSafe } from '../src/lib/current'
 import { answer, asks, reject } from '../src/lib/dapp-ext'
-import { getAdminDevice, openDb } from '../src/lib/db'
+import { getSafeAccount, openDb } from '../src/lib/db'
 import { collect, queue } from '../src/lib/flows'
 import { checkSafeSigners } from '../src/lib/safe-check'
 import { sortedHosts } from '../src/lib/warnlist-bundled'
@@ -33,7 +34,7 @@ async function seeded(id: string) {
   const db = await openDb(new IDBFactory())
   await STATES.find((s) => s.id === id)!.seed?.(db, w)
   const env = { db, core: w.core }
-  return { w, db, env, dev: (await getAdminDevice(db))! }
+  return { w, db, env, dev: (await getSafeAccount(db))! }
 }
 
 describe('play states', () => {
@@ -41,10 +42,10 @@ describe('play states', () => {
     expect(new Set(STATES.map((s) => s.id)).size).toBe(STATES.length)
   })
 
-  it('home: the team Safe signs here, with its two transfers waiting', async () => {
+  it('home: the team Safe lists this owner, with its two transfers waiting', async () => {
     const { env, dev } = await seeded('home')
-    const v = await adminSafeView(env, dev, CHAIN, SAFE)
-    expect({ owner: v.isOwner, problem: v.problem, tree: !!v.tree, nonce: v.state.nonce }).toEqual({ owner: true, problem: null, tree: true, nonce: 3 })
+    const v = await safeView(env, dev, CHAIN, SAFE)
+    expect({ owner: v.isOwner, problem: v.problem, nonce: v.state.nonce }).toEqual({ owner: true, problem: null, nonce: 3 })
     const q = await queue(env, dev, CHAIN, SAFE, v.state.nonce)
     expect(q.items.map((i) => [i.hash, i.confirmations, i.hashOk])).toEqual([
       [WAITING_HASH, 1, true],
@@ -74,7 +75,7 @@ describe('play states', () => {
 
   it('wallet: the Winterlock Wallet, funded, to be created', async () => {
     const { env, dev } = await seeded('wallet')
-    const v = await adminSafeView(env, dev, CHAIN, WALLET)
+    const v = await safeView(env, dev, CHAIN, WALLET)
     expect({ toCreate: v.toCreate, balance: v.balance }).toEqual({ toCreate: true, balance: parseEther('0.3') })
   })
 
@@ -126,10 +127,8 @@ describe('play states', () => {
   })
 
   it('safe-check-unknown: the second team Safe, 3 of 3, read through the check: the required contract cannot be classified', async () => {
-    const { db, env, dev } = await seeded('safe-check-unknown')
-    expect(STATES.find((s) => s.id === 'safe-check-unknown')!.route).toBe(`/join/${ALL_SIGN_SAFE}/${CHAIN}`)
-    // the join screen shows the check while the Safe is ready to join
-    expect((await joinState(env, dev, await ctxFor(db, CHAIN), ALL_SIGN_SAFE)).kind).toBe('ready')
+    const { db } = await seeded('safe-check-unknown')
+    expect(STATES.find((s) => s.id === 'safe-check-unknown')!.route).toBe(`/safe/${CHAIN}/${ALL_SIGN_SAFE}/check`)
     const r = await checkSafeSigners(CHAIN, ALL_SIGN_SAFE, { db, you: OWNER })
     expect({ threshold: r.threshold, signers: r.signers.map((s) => [s.address, s.kind, 'signed' in s ? s.signed.state : null]) }).toEqual({
       threshold: 3,
@@ -166,7 +165,7 @@ describe('play states', () => {
 
   it('home-empty: a new wallet that holds nothing, priced as on mainnet: ETH, USDT and USDC at $0, no change, a flat ridge', async () => {
     const { db, env, dev, w } = await seeded('home-empty')
-    const v = await adminSafeView(env, dev, CHAIN, WALLET)
+    const v = await safeView(env, dev, CHAIN, WALLET)
     expect({ toCreate: v.toCreate, balance: v.balance }).toEqual({ toCreate: true, balance: 0n })
     expect(await joinedSafes(db).then((s) => s.map((x) => x.safe))).toEqual([WALLET])
     expect(emptyRows(CHAIN, USDC).map((t) => [t.symbol, t.token])).toEqual([
@@ -202,8 +201,8 @@ describe('play states', () => {
 
   it('home-week: the wallet created a week ago, a token without a price left out of the total, a week of Activity', async () => {
     const { db, env, dev } = await seeded('home-week')
-    const v = await adminSafeView(env, dev, CHAIN, WALLET)
-    expect({ toCreate: v.toCreate, owner: v.isOwner, problem: v.problem, tree: !!v.tree, nonce: v.state.nonce, balance: v.balance }).toEqual({ toCreate: undefined, owner: true, problem: null, tree: true, nonce: 1, balance: parseEther('0.42') })
+    const v = await safeView(env, dev, CHAIN, WALLET)
+    expect({ toCreate: v.toCreate, owner: v.isOwner, problem: v.problem, nonce: v.state.nonce, balance: v.balance }).toEqual({ toCreate: undefined, owner: true, problem: null, nonce: 1, balance: parseEther('0.42') })
     const q = (await quotesFor(db, CHAIN))!
     const assets = await walletAssets(db)
     expect(assets.map((a) => [a.symbol, a.balance])).toEqual([
