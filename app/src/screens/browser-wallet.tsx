@@ -154,10 +154,11 @@ export default function BrowserWallet({ path }: { path: string }) {
     return () => { active = false }
   }, [env, path, refresh, picked])
   const reload = (soft: boolean) => setRefresh(r => ({ n: r.n + 1, soft }))
-  // Sites reach the home and the pending screen only, where their requests show.
+  // Sites reach the home and the pending screen only, where their requests show. The test networks'
+  // build has no provider for sites (scripts/build-extension.mjs), so nothing listens there.
   const shown = view && typeof view === 'object' && 'wallet' in view ? view : undefined
   const home = shown && `/safe/${shown.chain}/${shown.wallet.safe}`
-  const listening = shown && (shown.pending || ![`${home}/send`, `${home}/receive`, `${home}/activity`].includes(path) && !path.startsWith(`${home}/token/`))
+  const listening = !testnets && shown && (shown.pending || ![`${home}/send`, `${home}/receive`, `${home}/activity`].includes(path) && !path.startsWith(`${home}/token/`))
   const sites = useFlatSites(listening ? shown.wallet : undefined, () => reload(true))
 
   if (path === '/install') return <Install />
