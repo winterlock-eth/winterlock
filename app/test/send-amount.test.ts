@@ -9,7 +9,8 @@ import { putSetting } from '../src/lib/db'
 import { exactUnits } from '../src/lib/amounts'
 import { AMOUNT_FIELD, MAX, STOPS, amountAt, dollarsOf, shareFill, shareOf, snapShare, tokensFor, unitsOf, usdFor } from '../src/lib/send-amount'
 import { BOOK_CLOSES, BOOK_CLOSE_KEY, BOOK_LOOKS, BOOK_LOOK_KEY, FIRST_LOOKS, SLIDER_LOOKS, SLIDER_LOOK_KEY, SLIDER_SETS, sendLooks } from '../src/lib/send-looks'
-import { BalanceMax, ShareSlider, sendList, sendPick, sendRoute } from '../src/screens/send'
+import { sendList, sendPick } from '../src/lib/send-routes'
+import { BalanceMax, ShareSlider, sendRoute } from '../src/screens/send'
 import { freshDb } from './helpers'
 
 const ETH = 18n

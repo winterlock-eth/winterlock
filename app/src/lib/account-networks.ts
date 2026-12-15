@@ -54,6 +54,17 @@ export function accountNetworks(account: Address, owner: Address | null, listed:
   return buildNetworks().filter((c) => listed.includes(c) || stands.includes(c))
 }
 
+/** The networks `account` is on as Receive names them and Send's list reads them, with no read of
+ * its own: accountNetworks, a team Safe's from where Home last read it standing (keptSafeNetworks),
+ * so it is never named on a network it wasn't seen on. `listed`: the networks the member has it in
+ * the list, the one at hand first, which stands alone where nothing else does. */
+export async function networksOf(db: IDBDatabase, account: Address, owner: Address | null, listed: number[]): Promise<number[]> {
+  const solo = !!owner && isSoloSafe(account, owner)
+  const stands = solo ? [] : (await keptSafeNetworks(db, account)).map((s) => s.chain)
+  const on = accountNetworks(account, owner, listed, stands)
+  return on.length ? on : listed.slice(0, 1)
+}
+
 /** A team Safe on one network: its threshold and its signers, as read there. */
 export interface SafeOn {
   chain: number

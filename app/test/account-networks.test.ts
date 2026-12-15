@@ -219,8 +219,9 @@ describe('Home’s rows, a token on a network', () => {
     const [main] = find(rows[0], classed('list-row__main'))
     expect((kids(main) as Node[]).map((k) => k.props.class)).toEqual(['token-row__head', 'list-row__meta'])
     expect(text(find(main, classed('token-row__head'))[0])).toMatch(/^ETH\s*\+1\.24%$/)
-    // each row opens the token's page on its own network
-    expect(find(rows[3], classed('token-row'))[0].props.href).toBe(`#/safe/42161/${SAFE}/token/${usdcOn(42161)}`)
+    // each row opens the token's page on its own network, the page on the Home that lists it (#195)
+    expect(find(rows[3], classed('token-row'))[0].props.href).toBe(`#/safe/1/${SAFE}/token/${usdcOn(42161)}/42161`)
+    expect(find(rows[1], classed('token-row'))[0].props.href).toBe(`#/safe/1/${SAFE}/token/${usdcOn(1)}`)
     // the list's figures stay the network Home acts on
     const [list] = find(tree, byId('safe-balance'))
     expect(list.props['data-wei']).toBe(parseEther('1').toString())

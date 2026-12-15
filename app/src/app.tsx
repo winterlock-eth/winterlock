@@ -27,7 +27,7 @@ import { SafeScreen } from './screens/safe-home'
 import { TxScreen } from './screens/transaction'
 import { Send, sendRoute } from './screens/send'
 import { Receive } from './screens/receive'
-import { TokenScreen } from './screens/token'
+import { TokenScreen, routeNetwork } from './screens/token'
 import { ActivityScreen } from './screens/activity'
 import { AdminHome } from './screens/admin'
 import { EmptySlot } from './screens/slots'
@@ -351,8 +351,9 @@ function safePage(p: string[]) {
   if (p[3] === 'tx' && p[4]) return <TxScreen key={`${chain}/${safe}/${p[4]}`} chain={chain} safe={safe} hash={p[4] as `0x${string}`} />
   // Send's list, or its form on a token (screens/send.tsx, sendRoute)
   if (p[3] === 'send') return <Send key={`${chain}/${safe}/${p.slice(3).join('/')}`} chain={chain} safe={safe} {...sendRoute(p.slice(4))} />
-  // a token's page (#170), from its row on the Safe's home
-  if (p[3] === 'token' && p[4]) return <TokenScreen key={`${chain}/${safe}/token/${p[4]}`} chain={chain} safe={safe} token={p[4]} />
+  // a token's page (#170), from its row on the Safe's home: on that Home's network, or on another
+  // after it (#195), the page and its way back on that Home all the same
+  if (p[3] === 'token' && p[4]) return <TokenScreen key={`${chain}/${safe}/token/${p.slice(4).join('/')}`} chain={chain} safe={safe} token={p[4]} on={routeNetwork(p[5])} />
   if (p[3] === 'owners') return <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} />
   if (p[3] === 'batch') return <BatchScreen key={`${chain}/${safe}/batch`} chain={chain} safe={safe} />
   if (p[3] === 'activity') return <ActivityScreen key={`${chain}/${safe}/activity`} chain={chain} safe={safe} />

@@ -10,7 +10,11 @@
 // under a fold (#171, lib/hidden-tokens.ts): read from this browser's settings and what the page
 // reads anyway, its symbol matched against the same originals as Home's (lib/held-tokens.ts,
 // knownOn: the relayer's USDC and the registry's tickers among them). The quiet action stands beside
-// Activity, the two quiet buttons side by side with their icons (design/components.css, 47).
+// Activity, the two quiet buttons side by side with their icons (design/components.css, 47). A token
+// on another network than the one the account's Home acts on (#195) keeps the page and its back step
+// on that Home: everything the page reads and shows of the token is of its own network (`on`), and
+// Send acts there, the only step that does (lib/send-routes.ts, sendToken); Receive and Activity
+// stay the account's.
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress } from 'viem'
@@ -25,6 +29,7 @@ import { knownOn, labelsWith, shownLabel } from '../lib/held-tokens'
 import { type Original, type Place, type TokenChoice, hideToken, placeOf, showToken, tokenChoice } from '../lib/hidden-tokens'
 import { type Quotes, type Range, RANGES, coinOf, oneOf, priceTimeOf, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, usdOf, usdText } from '../lib/prices'
 import { chainOffer } from '../lib/relayer'
+import { sendToken } from '../lib/send-routes'
 import { keptSend, noteSend } from '../lib/send-state'
 import { amountFigure } from '../lib/poster-figure'
 import { tokenLogo } from '../lib/token-logos'
@@ -98,20 +103,30 @@ export async function readToken(
  * undefined for anything else. */
 export const routeToken = (t: string): Address | null | undefined => (t === 'native' ? null : isAddress(t, { strict: false }) ? getAddress(t) : undefined)
 
-/** The token's page on `safe`'s home, at /safe/{chain}/{safe}/token/{address, or "native"}: reads
- * the amount held, the symbol and decimals where the app doesn't know them, the prices where the
- * chain prices the token, and the range Home keeps; TokenView draws it. */
-export function TokenScreen(props: { chain: number; safe: Address; token: string }) {
+/** The network a route names after the token (app.tsx): another network than the Home's, by its
+ * chain ID; undefined for none, or anything else. */
+export const routeNetwork = (n: string | undefined): number | undefined => (n && /^\d+$/.test(n) && Number(n) > 0 ? Number(n) : undefined)
+
+/** The token's page on `safe`'s home, at /safe/{chain}/{safe}/token/{address, or "native"}, or for a
+ * token on another network than the one that Home acts on (`chain`), at
+ * /safe/{chain}/{safe}/token/{token}/{its network} (`on`; safe-shared.tsx, tokenPage): reads, on the
+ * token's network, the amount held, the symbol and decimals where the app doesn't know them, the
+ * prices where that network prices the token, and whether Send can act there; and the range Home
+ * keeps; TokenView draws it. */
+export function TokenScreen(props: { chain: number; safe: Address; token: string; on?: number }) {
   const app = useApp()
   const token = routeToken(props.token)
-  const [label, setLabel] = useState(token === undefined ? null : knownLabel(props.chain, token))
+  // the token's network: where it is read, and where Send acts
+  const on = props.on ?? props.chain
+  const [label, setLabel] = useState(token === undefined ? null : knownLabel(on, token))
   const [balance, setBalance] = useState<bigint | null>(null)
   // the prices: undefined while they are read, null where the token has none here
-  const [quotes, setQuotes] = useState<Quotes | null | undefined>(token !== undefined && coinOf(props.chain, token) ? undefined : null)
+  const [quotes, setQuotes] = useState<Quotes | null | undefined>(token !== undefined && coinOf(on, token) ? undefined : null)
   const [range, setRange] = useState<Range | undefined>(undefined)
   const [error, setError] = useState<string | null>(token === undefined ? TEXTS.notToken : null)
   // why Send is off, as Home decided it: undefined while it is read, null where it is on
-  const [noSend, setNoSend] = useState<string | null | undefined>(() => keptSend(app.adminDevice!, props.chain, props.safe))
+  // on the token's network, where Send acts
+  const [noSend, setNoSend] = useState<string | null | undefined>(() => keptSend(app.adminDevice!, on, props.safe))
   // the symbol its contract gives, where it isn't shown (lib/held-tokens.ts, Held)
   const [own, setOwn] = useState<string | undefined>(undefined)
   // what the member chose to hide and show, the tokens the app knows on the chain and the originals
@@ -124,7 +139,7 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
     let live = true
     ;(async () => {
       try {
-        const ctx = await readCtx(app.env.db, props.chain)
+        const ctx = await readCtx(app.env.db, on)
         const { balance: b, label: l } = await readToken(app.env.db, ctx, props.safe, token as Address | null, label)
         if (!live) return
         if (l.decimals === undefined) return setError(TEXTS.notToken)
@@ -136,7 +151,7 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
       }
     })()
     if (quotes === undefined)
-      quotesFor(app.env.db, props.chain).then(
+      quotesFor(app.env.db, on).then(
         (q) => live && setQuotes(q),
         () => live && setQuotes(null),
       )
@@ -146,7 +161,7 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
     )
     // the relayer's USDC, an original as on Home: none where its terms can't be read
     if (token)
-      Promise.all([tokenChoice(app.env.db, props.chain, props.safe), chainOffer(app.env.db, props.chain).then((o) => knownOn(props.chain, o.usdc), () => knownOn(props.chain))]).then(
+      Promise.all([tokenChoice(app.env.db, on, props.safe), chainOffer(app.env.db, on).then((o) => knownOn(on, o.usdc), () => knownOn(on))]).then(
         ([c, k]) => {
           if (!live) return
           setChoice(c)
@@ -157,9 +172,9 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
     // Home's decision shows at once where it kept one; the Safe is read once all the same, as Home
     // reads it, and its decision replaces Home's, which may be older than the page (a row tapped
     // before Home's read came back). A read that fails shows why only where nothing was kept.
-    adminSafeView(app.env, app.adminDevice!, props.chain, props.safe).then(
+    adminSafeView(app.env, app.adminDevice!, on, props.safe).then(
       (v) => {
-        const why = noteSend(app.adminDevice!, props.chain, props.safe, v)
+        const why = noteSend(app.adminDevice!, on, props.safe, v)
         if (live) setNoSend(why)
       },
       (e) => live && noSend === undefined && setNoSend(short(e)),
@@ -176,14 +191,14 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
   }
 
   // where Home lists the token, once it and the member's choice are read; none for ETH
-  const place = token && label && balance !== null && choice && knownHere ? placeOf(props.chain, { token, symbol: label.symbol, decimals: label.decimals, balance, ...(own !== undefined ? { own } : {}) }, knownHere.known, choice, knownHere.originals) : null
+  const place = token && label && balance !== null && choice && knownHere ? placeOf(on, { token, symbol: label.symbol, decimals: label.decimals, balance, ...(own !== undefined ? { own } : {}) }, knownHere.known, choice, knownHere.originals) : null
   /** Hides the token from Home's list, or shows it there again, as this browser keeps it. */
   function toggle() {
     if (!token || !place) return
-    ;(place === 'main' ? hideToken : showToken)(app.env.db, props.chain, props.safe, token).then(setChoice, () => {})
+    ;(place === 'main' ? hideToken : showToken)(app.env.db, on, props.safe, token).then(setChoice, () => {})
   }
 
-  return <TokenView chain={props.chain} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} noSend={noSend} error={error} place={place} toggle={toggle} />
+  return <TokenView chain={props.chain} on={on} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} noSend={noSend} error={error} place={place} toggle={toggle} />
 }
 
 /** A foot button's icon (design/icons.svg), before its words. */
@@ -193,7 +208,8 @@ const footIcon = (id: string) => (
   </svg>
 )
 
-/** The page (design/components.css, 47), top to bottom: the bar, back to the account's home; the
+/** The page (design/components.css, 47), top to bottom: the bar, back to the account's home on the
+ * network it acts on (`chain`), whatever the token's network (`on`, `chain` where none is given); the
  * head, the token's mark, the amount held as the poster and its value, then the price of one with
  * the token's change over `range` and the range's control to step it on (`choose`); the price over
  * the range as the horizon in the blue hour, where the chain prices the token, and when the price
@@ -206,6 +222,8 @@ const footIcon = (id: string) => (
  * where it is null. */
 export function TokenView(props: {
   chain: number
+  /** the token's network, where it is read and Send acts: `chain` where none is given */
+  on?: number
   safe: Address
   token: Address | null
   label: { symbol: string; decimals: number } | null
@@ -221,9 +239,12 @@ export function TokenView(props: {
   /** hides it, or shows it again */
   toggle?: () => void
 }) {
-  const { chain, token, range } = props
+  const { token, range } = props
+  // everything of the token is of its own network; the way back, Receive and Activity the Home's
+  const chain = props.on ?? props.chain
   const c = chainById(chain)
-  const here = `/safe/${chain}/${props.safe}`
+  const home = chainById(props.chain)
+  const here = `/safe/${props.chain}/${props.safe}`
   const symbol = props.label?.symbol
   const q = props.quotes ?? null
   // the chain prices it: a chart (flat while the prices are read) unless they can't be read
@@ -287,7 +308,7 @@ export function TokenView(props: {
         </div>
       )}
       <div class="wallet-actions wallet-actions--poster">
-        <RoundAction icon="send" label="Send" primary disabled={props.noSend !== null} href={`#${here}/send/token/${token ?? 'native'}`} testid="token-send" />
+        <RoundAction icon="send" label="Send" primary disabled={props.noSend !== null} href={`#${sendToken(chain, props.safe, token, props.chain)}`} testid="token-send" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="token-receive" />
       </div>
       {props.noSend && (
@@ -315,7 +336,7 @@ export function TokenView(props: {
           </dd>
         </div>
       </dl>
-      {(!!c.service || props.place) && (
+      {(!!home.service || props.place) && (
         <div class="token-foot">
           {props.place && props.place !== 'main' && (
             <p class="t-small t-muted" data-testid="token-place" data-place={props.place}>
@@ -323,7 +344,7 @@ export function TokenView(props: {
             </p>
           )}
           <div class="token-foot__actions">
-            {!!c.service && (
+            {!!home.service && (
               <a class="btn btn--quiet" href={`#${here}/activity`} data-testid="token-activity">
                 {footIcon(ACTION_ICONS.activity)}
                 {TEXTS.activity}

@@ -574,8 +574,10 @@ export function FeeUsd(props: { chain: number; wei: bigint }) {
   )
 }
 
-/** A token's page on `safe`'s home (screens/token.tsx): `token` its contract, null for the chain's ETH. */
-export const tokenPage = (chain: number, safe: Address, token: Address | null) => `/safe/${chain}/${safe}/token/${token ?? 'native'}`
+/** A token's page on `safe`'s home on `chain`, the network that Home acts on (screens/token.tsx):
+ * `token` its contract, null for the network's ETH; `on`, the token's network where it is another,
+ * so the page and its way back stay on that Home (#195). */
+export const tokenPage = (chain: number, safe: Address, token: Address | null, on?: number) => `/safe/${chain}/${safe}/token/${token ?? 'native'}${on !== undefined && on !== chain ? `/${on}` : ''}`
 
 /** What an account holds on one network, as Home lists it (TokenList): its ETH, the relayer's USDC
  * there (`usdcToken`) and its balance of it, the other tokens it holds there by where Home lists them
@@ -629,7 +631,7 @@ export function TokenList(props: Holdings & { safe: Address; read: boolean; quot
   // what a row shows of the token's price: its value now and its change
   const priced = (chain: number, token: Address | null, symbol: string, decimals: number, balance: bigint) =>
     q ? { usd: usdOf(chain, { token, symbol, decimals, balance }, q), change: dayChangeOf(chain, token, q) } : {}
-  const page = (chain: number, token: Address | null) => `#${tokenPage(chain, props.safe, token)}`
+  const page = (chain: number, token: Address | null) => `#${tokenPage(props.chain, props.safe, token, chain)}`
   const row = (chain: number, h: Held, testid: string) => (
     <TokenRow key={`${chain}:${h.token}`} chain={chain} symbol={h.symbol} logo={tokenLogo(chain, h.token)} href={page(chain, h.token)} testid={testid} token={h.token} {...priced(chain, h.token, h.symbol, h.decimals, h.balance)}>
       <RowAmount value={h.balance} decimals={h.decimals} unit={h.symbol} title={TEXTS.heldTitle(exactUnits(h.balance, h.decimals), h.symbol, h.token)} />

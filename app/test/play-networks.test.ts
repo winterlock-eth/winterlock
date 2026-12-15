@@ -2,13 +2,15 @@
 // Node: each seeds a build of mainnets stood in (lib/account-networks.ts, NETWORKS_STAND_IN), and the
 // app's reads give what its screens show: the wallet across three networks, the same token on two,
 // a team Safe whose signers differ, the account menu a row an address, a token's page naming its
-// network; and the reads a refresh of Home makes on each network.
+// network; and the reads a refresh of Home makes on each network. The second half's: Receive's
+// networks, Send's list across networks, its form and review on the token row's network, and a
+// token's page on another network than the one Home acts on, its way back on that Home.
 
 import { IDBFactory } from 'fake-indexeddb'
 import { getAddress, parseEther } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { menuParts } from '../src/lib/account-menu'
-import { NETWORKS_STAND_IN, accountNetworks, buildNetworks, keptSafeNetworks, namesOf, readCtx, safeOn, safeReads, shownAs, signersDiffer } from '../src/lib/account-networks'
+import { NETWORKS_STAND_IN, accountNetworks, buildNetworks, keptSafeNetworks, namesOf, networksOf, readCtx, safeOn, safeReads, shownAs, shownName, signersDiffer } from '../src/lib/account-networks'
 import { joinedSafes } from '../src/lib/admin-join'
 import { adminSafeView } from '../src/lib/admin-flows'
 import { MULTICALL3 } from '../src/lib/chains'
@@ -18,7 +20,10 @@ import { sortedHoldings } from '../src/lib/held-tokens'
 import { countedAssets } from '../src/lib/hidden-tokens'
 import { quotesFor, totalOf } from '../src/lib/prices'
 import { chainOffer } from '../src/lib/relayer'
-import { readToken } from '../src/screens/token'
+import { keptSend } from '../src/lib/send-state'
+import { page } from '../src/app'
+import { listRows } from '../src/screens/send'
+import { TokenScreen, readToken } from '../src/screens/token'
 import { STATES } from '../src/play/states'
 import { ALL_SIGN_SAFE, CHAIN, L2_TOKENS, OWNER, PROPOSER, SAFE, WALLET, WETH, network, standIns } from '../src/play/world'
 import type { ChainStandIn } from './chain-stand-in'
@@ -58,10 +63,17 @@ describe('#195 on the play page', () => {
     expect(STATES.filter((s) => s.id.startsWith('networks-')).map((s) => [s.id, s.route])).toEqual([
       ['networks-home', '/'],
       ['networks-same-token', '/'],
-      ['networks-acting', `/safe/${CHAIN}/${WALLET}/send`],
+      ['networks-acting', `/safe/${CHAIN}/${WALLET}/send/pick/native`],
       ['networks-menu', '/'],
       ['networks-signers-differ', '/'],
       ['networks-token', `/safe/${CHAIN}/${WALLET}/token/${WETH}`],
+      ['networks-token-other', `/safe/${CHAIN}/${WALLET}/token/${L2_TOKENS[42161].usdc}/42161`],
+      ['networks-token-safe', `/safe/${CHAIN}/${SAFE}/token/${L2_TOKENS[42161].usdc}/42161`],
+      ['networks-send-list', `/safe/${CHAIN}/${WALLET}/send`],
+      ['networks-send-form', `/safe/42161/${WALLET}/send/pick/${L2_TOKENS[42161].usdc}/home/${CHAIN}`],
+      ['networks-send-review', `/safe/${CHAIN}/${WALLET}/send/pick/native`],
+      ['networks-receive', `/safe/${CHAIN}/${WALLET}/receive`],
+      ['networks-receive-safe', `/safe/${CHAIN}/${SAFE}/receive`],
     ])
   })
 
@@ -135,5 +147,57 @@ describe('#195 on the play page', () => {
     const got = await readToken(db, await readCtx(db, CHAIN), WALLET, WETH, { symbol: 'WETH', decimals: 18 })
     expect(got.balance).toBe(parseEther('0.05'))
     expect(shownAs(CHAIN)).toBe(1)
+  })
+
+  it('networks-receive: your wallet’s address on all three networks; networks-receive-safe: the team Safe on Ethereum and Arbitrum One, never OP Mainnet', async () => {
+    const wallet = await seeded('networks-receive')
+    expect(await networksOf(wallet.db, WALLET, OWNER, [CHAIN])).toEqual([CHAIN, 10, 42161])
+    expect(namesOf([CHAIN, 10, 42161])).toBe('Ethereum, OP Mainnet and Arbitrum One')
+    NETWORKS_STAND_IN.length = 0
+    const team = await seeded('networks-receive-safe')
+    expect(await networksOf(team.db, SAFE, OWNER, [CHAIN])).toEqual([CHAIN, 42161])
+  })
+
+  it('networks-send-list: the rows of every network, Ethereum’s first, each on its own network', async () => {
+    const { db } = await seeded('networks-send-list')
+    const read = await Promise.all(
+      (await networksOf(db, WALLET, OWNER, [CHAIN])).map(async (chain) => {
+        const usdc = await chainOffer(db, chain).then((o) => o.usdc, () => null)
+        return listRows(chain, CHAIN, await sortedHoldings(db, await readCtx(db, chain), WALLET, [], usdc), usdc)
+      }),
+    )
+    expect(read.flat().map((r) => `${r.chain} ${r.symbol}`)).toEqual([`${CHAIN} ETH`, `${CHAIN} USDC`, `${CHAIN} FROST`, `${CHAIN} WETH`, '10 ETH', '10 WETH', '42161 ETH', '42161 USDC'])
+    expect(read.flat().find((r) => r.chain === 42161 && r.symbol === 'USDC')?.token).toBe(L2_TOKENS[42161].usdc)
+  })
+
+  it('networks-send-form: the form on Arbitrum One’s USDC acts on Arbitrum One, its balance read through its stand-in, its way back on Ethereum', async () => {
+    const { db, dev } = await seeded('networks-send-form')
+    const at = page(state('networks-send-form').route, dev) as unknown as { props: Record<string, unknown> }
+    expect(at.props).toMatchObject({ chain: 42161, safe: WALLET, token: L2_TOKENS[42161].usdc, from: 'list', home: CHAIN })
+    const got = await readToken(db, await readCtx(db, 42161), WALLET, L2_TOKENS[42161].usdc, { symbol: 'USDC', decimals: 6 })
+    expect(got.balance).toBe(1_000_000000n)
+  })
+
+  it('networks-token-other and networks-token-safe: the page on the Home on Ethereum, the token read on Arbitrum One, Send on there', async () => {
+    for (const [id, safe, held] of [
+      ['networks-token-other', WALLET, 1_000_000000n],
+      ['networks-token-safe', SAFE, 500_000000n],
+    ] as const) {
+      NETWORKS_STAND_IN.length = 0
+      const { db, dev } = await seeded(id)
+      const at = page(state(id).route, dev) as unknown as { type: unknown; props: Record<string, unknown> }
+      expect(at.type, id).toBe(TokenScreen)
+      expect(at.props, id).toMatchObject({ chain: CHAIN, safe, token: L2_TOKENS[42161].usdc, on: 42161 })
+      expect((await readToken(db, await readCtx(db, 42161), safe, L2_TOKENS[42161].usdc, { symbol: 'USDC', decimals: 6 })).balance, id).toBe(held)
+      // the play page can't read the Safe there as the page does: it keeps the page's answer, Send on
+      expect(keptSend(dev, 42161, safe), id).toBeNull()
+    }
+  })
+
+  it('networks-send-review: the form on the play page’s chain, named Ethereum, reviewed', async () => {
+    const { dev } = await seeded('networks-send-review')
+    expect(state('networks-send-review').then).toBeTypeOf('function')
+    expect(page(state('networks-send-review').route, dev) as unknown).toMatchObject({ props: { chain: CHAIN, token: null, from: 'list' } })
+    expect(shownName(CHAIN)).toBe('Ethereum')
   })
 })

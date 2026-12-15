@@ -1,8 +1,12 @@
 // New transfer (design/components.css, 50): the list of what to send, the form on one token, the
 // recipient checks, the review and the signature. Home's Send opens the list (/send); a token's page
 // opens the form on its token (/send/token/{token}); a pending transaction's Replace opens the form
-// filled in from it (/send/{nonce}/{hash}), or the list at its nonce. SentResult, where a 1-of-1
-// Safe's transaction stands once handed to the relayer, is used by other screens too.
+// filled in from it (/send/{nonce}/{hash}), or the list at its nonce. The list holds what the
+// account holds on every network it is on, as Home lists it, each row a token on a network; the form
+// acts on the network of the row picked, and only the form does: its route names that network, and
+// the Home's where it is another (lib/send-routes.ts; #195). The form and its review name the
+// network, with its logo. SentResult, where a 1-of-1 Safe's transaction stands once handed to the
+// relayer, is used by other screens too.
 
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
@@ -11,15 +15,17 @@ import { useApp } from '../app'
 import { type AdminSafeView, type Quoted, type Sent, createSolo, adminProposeTx, adminSafeView, adminSendTx, handInDirect, mostPaid, quoteTransfer, transferCall } from '../lib/admin-flows'
 import { type ChainOffer, type RelayedView, chainOffer } from '../lib/relayer'
 import { ctxFor, safeCallFails } from '../lib/chain'
+import { networksOf, readCtx, shownName } from '../lib/account-networks'
+import { joinedSafes } from '../lib/admin-join'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import type { Hex } from '../lib/db'
 import { type Env, type Transfer, parseAddress, refusePaymentToOwner, tokenInfo } from '../lib/flows'
 import { parseUnits, safeTx } from '../lib/safe'
-import { AddrBlocks, AddrPic, HASH_WORDS, ShortAddr, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, Term, go, icon, summaryClass, useAction } from '../ui'
+import { AddrBlocks, AddrPic, HASH_WORDS, NetworkMark, ShortAddr, ErrorLine, Explorer, Panel, Progress, Screen, ScreenFoot, Term, go, icon, summaryClass, useAction } from '../ui'
 import { BalanceChanges, signLabel } from './balance-changes'
 import { type EstimateState, type TokenInfo, withoutEstimate } from '../lib/balance-changes'
-import { type Held, noteTokens, sortedHoldings } from '../lib/held-tokens'
+import { type Held, type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
 import { isIn } from '../lib/hidden-tokens'
 import { FeeUsd, PosterAmount, RowAmount, TokenMark, TokenRow, TxDetails, tokenPage } from './safe-shared'
 import { KeysNotice, NonceChoice } from './replace-cancel'
@@ -42,7 +48,8 @@ import { tokenLogo } from '../lib/token-logos'
 import { AMOUNT_FIELD, MAX, STOPS, shareFill, shareOf, snapShare, tokensFor, usdFor } from '../lib/send-amount'
 import { type FeeCoin, quoteAll } from '../lib/send-max'
 import { FIRST_LOOKS, type SendLooks, type SliderLook, sendLooks } from '../lib/send-looks'
-import { knownLabel, readToken, routeToken } from './token'
+import { sendList, sendPick } from '../lib/send-routes'
+import { knownLabel, readToken, routeNetwork, routeToken } from './token'
 
 /** The sentences #70 and #76 added or changed here, in one place (wl-market reads them). `wallet`:
  * the member's own Safe, "your wallet". */
@@ -80,6 +87,10 @@ const TEXTS = {
   balanceMax: 'set the amount to Max',
   /** data-testid="send-max-less": on the review, the amount at Max less the relayer's fee (lib/send-max.ts) */
   maxLess: 'Max, less the fee.',
+  /** the network the form acts on, between the amount and "To", and in the review's sentence after
+   * the recipient (#195; design/components.css, 49 and 50) */
+  on: 'On',
+  onReview: 'on',
 }
 
 /** The looks' names where the play page shows them together (lib/send-looks.ts). */
@@ -123,24 +134,21 @@ export function recipientOf(text: string, named?: NamedTo | null): Address {
   return named.got.address
 }
 
-/** Send's routes (app.tsx), from what follows /safe/{chain}/{safe}/send: nothing, Send's list;
- * {nonce}, the list at that open nonce; {nonce}/{SafeTx hash}, the form filled in from the transfer
- * it replaces (#70); token/{token}, the form on a token from its page; pick/{token} and
- * {nonce}/pick/{token}, the form on a token picked in the list. A token is its contract, or
- * "native" for the chain's ETH. */
-export function sendRoute(rest: string[]): { nonce?: number; replaces?: Hex; token?: Address | null; from?: 'list' | 'token' } {
+/** Send's routes (app.tsx; lib/send-routes.ts), from what follows /safe/{chain}/{safe}/send:
+ * nothing, Send's list; {nonce}, the list at that open nonce; {nonce}/{SafeTx hash}, the form filled
+ * in from the transfer it replaces (#70); token/{token}, the form on a token from its page;
+ * pick/{token} and {nonce}/pick/{token}, the form on a token picked in the list. A token is its
+ * contract, or "native" for the network's ETH. A form's route acts on its own network, `chain`;
+ * after it, home/{chain ID} names the network the account's Home acts on, where it is another
+ * (`home`), so the list, the way back and the way home stay there. */
+export function sendRoute(rest: string[]): { nonce?: number; replaces?: Hex; token?: Address | null; from?: 'list' | 'token'; home?: number } {
   const nonce = /^\d+$/.test(rest[0] ?? '') ? Number(rest[0]) : undefined
   const at = nonce === undefined ? rest : rest.slice(1)
   const replaces = nonce !== undefined && /^0x[0-9a-fA-F]{64}$/.test(at[0] ?? '') ? (at[0] as Hex) : undefined
   const token = !replaces && (at[0] === 'token' || at[0] === 'pick') && at[1] ? routeToken(at[1]) : undefined
-  return { nonce, replaces, token, from: token === undefined ? undefined : at[0] === 'token' ? 'token' : 'list' }
+  const home = token !== undefined && at[2] === 'home' ? routeNetwork(at[3]) : undefined
+  return { nonce, replaces, token, from: token === undefined ? undefined : at[0] === 'token' ? 'token' : 'list', ...(home !== undefined ? { home } : {}) }
 }
-
-/** Send's list on `safe`, at `nonce` where one is chosen. */
-export const sendList = (chain: number, safe: Address, nonce?: number) => `/safe/${chain}/${safe}/send${nonce !== undefined ? `/${nonce}` : ''}`
-
-/** Send's form on `token` (null: the chain's ETH), picked in the list. */
-export const sendPick = (chain: number, safe: Address, token: Address | null, nonce?: number) => `${sendList(chain, safe, nonce)}/pick/${token ?? 'native'}`
 
 /** The transfer a replacement fills the form in from (#70). */
 interface Fill {
@@ -164,39 +172,68 @@ async function readFill(env: Env, chain: number, safe: Address, hash: Hex): Prom
   return { token: d.token, to: d.to, amount: exactUnits(d.amount, i.decimals) }
 }
 
-/** A new transfer; at `nonce`, an open one, it replaces what is pending there, and `replaces`, the
- * SafeTx hash of a transfer there, fills the form in (#70). `token`: the asset chosen, null for
- * ETH; none, Send's list first. `from`: where it was chosen, a token's page or the list, where the
- * screen's back control leads. */
-export function Send(props: { chain: number; safe: Address; nonce?: number; replaces?: Hex; token?: Address | null; from?: 'list' | 'token' }) {
+/** Where Send's form leads back to (`from`: where its token was chosen, a token's page or the list)
+ * and the account's Home (`home`), on the network that Home acts on (`homeChain`), whatever the
+ * network the form acts on (`chain`): a token's page on the token's network, from that Home, or the
+ * list on that Home. A replacement's form, filled in, leads back to the Home. */
+export function sendBack(p: { chain: number; safe: Address; homeChain: number; token: Address | null; from?: 'list' | 'token'; nonce?: number; filled?: boolean }): { back: string; home: string } {
+  const home = `/safe/${p.homeChain}/${p.safe}`
+  const back = p.filled ? home : p.from === 'token' ? tokenPage(p.homeChain, p.safe, p.token, p.chain) : p.from === 'list' ? sendList(p.homeChain, p.safe, p.nonce) : home
+  return { back, home }
+}
+
+/** A new transfer on `chain`; at `nonce`, an open one, it replaces what is pending there, and
+ * `replaces`, the SafeTx hash of a transfer there, fills the form in (#70). `token`: the asset
+ * chosen, null for ETH; none, Send's list first. `from`: where it was chosen, a token's page or the
+ * list, where the screen's back control leads; `home`: the network the account's Home acts on, where
+ * it is another than the form's (lib/send-routes.ts). */
+export function Send(props: { chain: number; safe: Address; nonce?: number; replaces?: Hex; token?: Address | null; from?: 'list' | 'token'; home?: number }) {
   const app = useApp()
   // the transfer it replaces: undefined while it is read, null where there is none to fill in from
   const [fill, setFill] = useState<Fill | null | undefined>(props.replaces ? undefined : null)
   useEffect(() => {
     if (props.replaces) readFill(app.env, props.chain, props.safe, props.replaces).then(setFill, () => setFill(null))
   }, [])
-  const home = `/safe/${props.chain}/${props.safe}`
+  const homeChain = props.home ?? props.chain
   if (fill === undefined)
     return (
-      <Screen title={props.nonce !== undefined ? TEXTS.replaceTitle(props.nonce) : TEXTS.title} back={home} testid="send">
+      <Screen title={props.nonce !== undefined ? TEXTS.replaceTitle(props.nonce) : TEXTS.title} back={`/safe/${homeChain}/${props.safe}`} testid="send">
         <p class="t-muted">{TEXTS.reading}</p>
       </Screen>
     )
   const token = fill ? fill.token : props.token
   if (token === undefined) return <SendList chain={props.chain} safe={props.safe} nonce={props.nonce} />
-  const back = fill ? home : props.from === 'token' ? tokenPage(props.chain, props.safe, token) : props.from === 'list' ? sendList(props.chain, props.safe, props.nonce) : home
-  return <SendForm chain={props.chain} safe={props.safe} nonce={props.nonce} token={token} fill={fill} back={back} />
+  const { back, home } = sendBack({ chain: props.chain, safe: props.safe, homeChain, token, from: props.from, nonce: props.nonce, filled: !!fill })
+  return <SendForm chain={props.chain} safe={props.safe} nonce={props.nonce} token={token} fill={fill} back={back} home={home} />
 }
 
-/** A row of Send's list: the chain's ETH (`token` null) or a token, and what the Safe holds of it
- * (null where it couldn't be read). */
-type ListRow = { token: Address | null; symbol: string; decimals: number; balance: bigint | null }
+/** A row of Send's list: the network's ETH (`token` null) or a token, on `chain`, and what the
+ * Safe holds of it there (null where it couldn't be read). */
+export type ListRow = { chain: number; token: Address | null; symbol: string; decimals: number; balance: bigint | null }
 
-/** Send's list (design/components.css, 50): what Home lists, each a row with its mark, symbol and
- * amount, one link to the form on it: ETH, the relayer's USDC where the Safe holds some and it isn't
- * hidden, then the other tokens it holds, none hidden and none that looks like spam
- * (lib/held-tokens.ts, sortedHoldings). Then "Another token", the form on a token by its contract.
- * At `nonce`: a replacement's, the form at that nonce. */
+/** The rows of Send's list on one network, `chain`, from its read (lib/held-tokens.ts,
+ * sortedHoldings; `usdc`, the relayer's USDC there): its ETH, on another network than the Home's
+ * (`home`) only where it holds some; the relayer's USDC where it holds some and it isn't hidden;
+ * then the other tokens it holds, none hidden and none that looks like spam. As Home lists them
+ * (safe-shared.tsx, TokenList). */
+export function listRows(chain: number, home: number, h: Pick<Sorted, 'eth' | 'usdc' | 'main' | 'choice'>, usdc: Address | null): ListRow[] {
+  const eth: ListRow[] = chain === home || (h.eth ?? 0n) > 0n ? [{ chain, token: null, symbol: 'ETH', decimals: 18, balance: h.eth ?? null }] : []
+  const u: ListRow[] = usdc && h.usdc && !isIn(h.choice.hidden, usdc) ? [{ chain, token: usdc, symbol: 'USDC', decimals: 6, balance: h.usdc }] : []
+  return [...eth, ...u, ...h.main.map((x: Held) => ({ chain, token: x.token, symbol: x.symbol, decimals: x.decimals, balance: x.balance }))]
+}
+
+/** Where a row of Send's list leads: the form on its token, on its network (sendPick), and back to
+ * this list on the Home's network (`home`) where that is another; at `nonce`, a replacement's, the
+ * list holds the Home's network alone. */
+export const listHref = (r: ListRow, home: number, safe: Address, nonce?: number) => `#${sendPick(r.chain, safe, r.token, nonce, home)}`
+
+/** Send's list (design/components.css, 50): what Home lists (#195), each a row with its mark, its
+ * network's logo on it, its symbol, its network's name and its amount, one link to the form on it on
+ * its network: the network Home acts on first (`chain`), then each other network the account is on
+ * (lib/account-networks.ts, networksOf), its rows as listRows gives them; a network that doesn't
+ * answer is left out, the Home's keeping its ETH. Then "Another token", the form on a token by its
+ * contract, on the Home's network. At `nonce`: a replacement's, the Home's network alone, the form at
+ * that nonce. */
 function SendList(props: { chain: number; safe: Address; nonce?: number }) {
   const app = useApp()
   const [rows, setRows] = useState<ListRow[] | null>(null)
@@ -206,15 +243,28 @@ function SendList(props: { chain: number; safe: Address; nonce?: number }) {
   useEffect(() => {
     let live = true
     ;(async () => {
-      const ctx = await ctxFor(app.env.db, props.chain)
-      const o = await chainOffer(app.env.db, props.chain).catch(() => null)
-      const h = await sortedHoldings(app.env.db, ctx, props.safe, [], o?.usdc ?? null)
-      const usdc: ListRow[] = o?.usdc && h.usdc && !isIn(h.choice.hidden, o.usdc) ? [{ token: o.usdc, symbol: 'USDC', decimals: 6, balance: h.usdc }] : []
-      if (live) setRows([{ token: null, symbol: 'ETH', decimals: 18, balance: h.eth ?? null }, ...usdc, ...h.main.map((x: Held) => ({ token: x.token, symbol: x.symbol, decimals: x.decimals, balance: x.balance }))])
+      const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
+      const listed = (await joinedSafes(app.env.db).catch(() => [])).filter((e) => e.safe.toLowerCase() === props.safe.toLowerCase()).map((e) => e.chain)
+      const on = props.nonce !== undefined ? [props.chain] : await networksOf(app.env.db, props.safe, owner, [props.chain, ...listed])
+      const nets = [props.chain, ...on.filter((c) => c !== props.chain)]
+      // one read a network, as Home's (safe-home.tsx): the Home's network's failure is the list's
+      const read = await Promise.all(
+        nets.map(async (chain) => {
+          try {
+            const ctx = await readCtx(app.env.db, chain)
+            const o = await chainOffer(app.env.db, chain).catch(() => null)
+            return listRows(chain, props.chain, await sortedHoldings(app.env.db, ctx, props.safe, [], o?.usdc ?? null), o?.usdc ?? null)
+          } catch (e) {
+            if (chain === props.chain) throw e
+            return []
+          }
+        }),
+      )
+      if (live) setRows(read.flat())
     })().catch((e) => {
       if (!live) return
       setError(short(e))
-      setRows([{ token: null, symbol: 'ETH', decimals: 18, balance: null }])
+      setRows([{ chain: props.chain, token: null, symbol: 'ETH', decimals: 18, balance: null }])
     })
     return () => {
       live = false
@@ -238,7 +288,7 @@ function SendList(props: { chain: number; safe: Address; nonce?: number }) {
       ) : (
         <ul class="list token-list" aria-label="Tokens" data-testid="send-tokens">
           {rows.map((r) => (
-            <TokenRow key={r.token ?? 'native'} symbol={r.symbol} logo={tokenLogo(props.chain, r.token)} href={`#${sendPick(props.chain, props.safe, r.token, props.nonce)}`} testid="send-token" token={r.token ?? undefined}>
+            <TokenRow key={`${r.chain}:${r.token ?? 'native'}`} chain={r.chain} symbol={r.symbol} logo={tokenLogo(r.chain, r.token)} href={listHref(r, props.chain, props.safe, props.nonce)} testid="send-token" token={r.token ?? undefined}>
               {r.balance !== null && <RowAmount value={r.balance} decimals={r.decimals} unit={r.symbol} />}
             </TokenRow>
           ))}
@@ -348,11 +398,36 @@ export function BalanceMax(props: { label: string; id: string; onMax: () => void
   )
 }
 
-/** Send's form on one token (`token`, null for ETH), and its review: the amount (in dollars too,
- * where the token has a price), the share slider and the balance under it, "To" with the address
- * book beside it, then Review in the foot. `fill`: the transfer it replaces, filled in (#70);
- * `back`: where the screen's back control leads. */
-function SendForm(props: { chain: number; safe: Address; nonce?: number; token: Address | null; fill: Fill | null; back: string }) {
+/** The network Send's form acts on, named with its logo (#195; design/components.css, 50): a line
+ * between the amount and "To", "On" and the network, so the form reads as the review does. */
+export function SendNetwork(props: { chain: number }) {
+  return (
+    <p class="send-network" data-testid="send-network" data-chain={props.chain}>
+      {TEXTS.on}
+      <NetworkMark chain={props.chain} />
+      <strong>{shownName(props.chain)}</strong>
+    </p>
+  )
+}
+
+/** The network in the review's sentence (design/components.css, 49): after the recipient, "on",
+ * the network's logo and its name, so the band reads "Send 250 USDC to 0x… on Arbitrum One". */
+export function ReviewNetwork(props: { chain: number }) {
+  return (
+    <p class="tx-summary__network" data-testid="review-network" data-chain={props.chain}>
+      {TEXTS.onReview}
+      <NetworkMark chain={props.chain} />
+      <strong>{shownName(props.chain)}</strong>
+    </p>
+  )
+}
+
+/** Send's form on one token (`token`, null for ETH) on `chain`, the token's network, which it acts
+ * on and names, and its review: the amount (in dollars too, where the token has a price), the share
+ * slider and the balance under it, the network, "To" with the address book beside it, then Review
+ * in the foot. `fill`: the transfer it replaces, filled in (#70); `back`: where the screen's back
+ * control leads; `home`: the account's Home, where the way back after a transfer leads. */
+function SendForm(props: { chain: number; safe: Address; nonce?: number; token: Address | null; fill: Fill | null; back: string; home: string }) {
   const app = useApp()
   const admin = app.adminDevice!
   // a quote at a nonce the member chose (lib/replace.ts) carries this browser's keys left there
@@ -437,7 +512,7 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
     setBalance(null)
     setLabel(known)
     ;(async () => {
-      const got = await readToken(app.env.db, await ctxFor(app.env.db, props.chain), props.safe, token, known)
+      const got = await readToken(app.env.db, await readCtx(app.env.db, props.chain), props.safe, token, known)
       if (!live) return
       setBalance(got.balance)
       if (got.label.decimals !== undefined) setLabel({ symbol: got.label.symbol ?? 'tokens', decimals: got.label.decimals })
@@ -745,6 +820,8 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
               )}
             </div>
           </div>
+          {/* the network the form acts on, the token row's (#195) */}
+          <SendNetwork chain={props.chain} />
           {/* "To", and the address book beside it in one of its looks (lib/send-looks.ts): the box
               and the layer open upward from the field's row; the address it holds under it, with
               the name the person's records give it or the hint to add it to the address book
@@ -807,7 +884,7 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
         <Panel title={result ? undefined : 'Check before you sign'} testid={result ? 'send-result' : 'send-review'}>
           {/* once signed, the result leads: the checks before signing no longer apply */}
           {sent ? (
-            <SentResult sent={sent} explorer={chainById(props.chain).explorer} busy={act.busy} onAgain={handInAgain} back={() => go(`/safe/${props.chain}/${props.safe}`)} wallet={wallet} />
+            <SentResult sent={sent} explorer={chainById(props.chain).explorer} busy={act.busy} onAgain={handInAgain} back={() => go(props.home)} wallet={wallet} />
           ) : done ? (
             <>
               <p class="okline" data-testid="done" data-hash={done.hash}>
@@ -816,7 +893,7 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
               <button class="btn btn--primary" type="button" onClick={() => go(`/safe/${props.chain}/${props.safe}/tx/${done.hash}`)}>
                 See it
               </button>
-              <button type="button" class="btn btn--secondary" onClick={() => go(`/safe/${props.chain}/${props.safe}`)}>
+              <button type="button" class="btn btn--secondary" onClick={() => go(props.home)}>
                 {wallet ? 'Back to your wallet' : 'Back to the Safe'}
               </button>
             </>
@@ -854,6 +931,7 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
               )}
               {toWallet && <span class="sr-only">{HASH_WORDS}</span>}
             </div>
+            <ReviewNetwork chain={props.chain} />
             {less && (
               <p class="t-small" data-testid="send-max-less">
                 {TEXTS.maxLess}

@@ -1,0 +1,22 @@
+// Send's routes (app.tsx; screens/send.tsx, sendRoute), under /safe/{chain}/{safe}/send. Each acts
+// on the network its route names, `chain` (#195: all networks to see, one network to act): Send's
+// list on the network the account's Home acts on; its form on the network of the token row picked,
+// in the list or on a token's page. Where that is another network than the Home's, the route names
+// the Home's network too (`home`), so Send's list, the way back and the way home after it stay on
+// the account's Home, and nothing but the transfer acts on the token's network.
+
+import type { Address } from 'viem'
+
+/** Send's list on `safe`, on `chain`, at `nonce` where one is chosen. */
+export const sendList = (chain: number, safe: Address, nonce?: number) => `/safe/${chain}/${safe}/send${nonce !== undefined ? `/${nonce}` : ''}`
+
+/** The Home's network after a form's route, where it is another than the one the form acts on. */
+const homeOf = (chain: number, home?: number) => (home !== undefined && home !== chain ? `/home/${home}` : '')
+
+/** Send's form on `token` (null: the network's ETH) on `chain`, the token row's network, picked in
+ * the list; `home`: the network the account's Home acts on, where it is another. */
+export const sendPick = (chain: number, safe: Address, token: Address | null, nonce?: number, home?: number) => `${sendList(chain, safe, nonce)}/pick/${token ?? 'native'}${homeOf(chain, home)}`
+
+/** Send's form on `token` on `chain`, the token's network, from the token's page; `home` as
+ * sendPick's. */
+export const sendToken = (chain: number, safe: Address, token: Address | null, home?: number) => `/safe/${chain}/${safe}/send/token/${token ?? 'native'}${homeOf(chain, home)}`
