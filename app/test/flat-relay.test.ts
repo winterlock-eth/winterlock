@@ -56,6 +56,9 @@ it('supplies only the signed payment and waits for the matching transaction', as
   expect(await deliverFlat(q, payment, '0x1234')).toEqual({ hash: txHash, payment: 48000n })
   expect(fetch.mock.calls.map(([path]) => path)).toEqual([url + '/', url + '/quote', url + '/transactions', url + '/transactions/' + hash])
   expect(JSON.parse(String(fetch.mock.calls[2][1]?.body))).toEqual({ chainId, safe, safeTx: fields, signatures: '0x1234' })
+  expect(JSON.parse(String(fetch.mock.calls[1][1]?.body))).toEqual({
+    chainId, safe, to: tx.to, value: '250', data: '0x', operation: 0, nonce: '0', currency: 'ETH',
+  })
   for (const [, init] of fetch.mock.calls) expect(init).toMatchObject({ redirect: 'error', credentials: 'omit' })
 })
 

@@ -78,6 +78,11 @@ export function flatTokens(chain: number): readonly FlatToken[] {
   return lists.get(chain) ?? []
 }
 
+/** A chain's list as plain records, for screens that show held tokens. */
+export function listedTokens(chain: number): FlatToken[] {
+  return flatTokens(chain).map(t => ({ ...t }))
+}
+
 /** The listed token at this address, exactly as listed. */
 export function listedToken(chain: number, address: Address): FlatToken | undefined {
   return flatTokens(chain).find(t => t.address === getAddress(address))
