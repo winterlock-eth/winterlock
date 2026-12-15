@@ -31,6 +31,8 @@ import { getAddress } from 'viem'
 import { L2_TOKENS, networksHistory } from './world'
 // A stablecoin's week on its token's page (Max, 15 Dec): imported apart, as the lines above
 import { putRange } from '../lib/prices'
+// Where waiting transactions live (Q126): imported apart, as the lines above
+import { WAIT_PLACE_KEY, type WaitPlace } from '../lib/activity'
 
 export interface State {
   id: string
@@ -378,6 +380,21 @@ const withValue = (seed: (db: IDBDatabase, w: World) => Promise<void>) => async 
   await putSetting(db, ROW_END_KEY, 'value')
 }
 
+/** Where waiting transactions live (Q126; lib/activity.ts, waitPlace): the setting at `place`, on
+ * the team Safe as Activity's states have it (activityList): the two transfers that wait for your
+ * signature, the site's call you signed that waits on the other signers, and its History; or, with
+ * nothing waiting (`none`), its History alone. */
+const waitsAt =
+  (place: WaitPlace, none = false) =>
+  async (db: IDBDatabase, w: World) => {
+    if (none) {
+      await nothingWaits(db, w)
+      pricedAsMainnet()
+      history(w)
+    } else await activityList(true)(db, w)
+    await putSetting(db, WAIT_PLACE_KEY, place)
+  }
+
 /** Activity across a build of mainnets' three networks (#195): the week's wallet (networksWallet),
  * its week on Ethereum (walletHistory) and what came in on Arbitrum One and Base (world.ts,
  * networksHistory); `down`: Base's Safe's Transaction Service doesn't answer. */
@@ -625,6 +642,54 @@ export const STATES: State[] = [
     label: 'Activity, To sign in its subtle amber tint, edge to edge, ending where Waiting starts (decided: the line on its left and the hairline round it are gone). The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading, the filter’s funnel at the end of its line; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc)',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: activityList(true),
+  },
+  {
+    id: 'pending-a-home',
+    label: 'Where waiting transactions live, A (Q126): Activity is history only. The team Safe’s Home: “Pending transactions”, then “2 to sign · 1 waiting” in amber and Review with its chevron on one line, 228 of 272 px at 320 px (&w=320); no badge on Activity, the block marks what waits',
+    route: '/',
+    seed: waitsAt('history'),
+  },
+  {
+    id: 'pending-a-review',
+    label: 'A (Q126): what Review opens, the list of what waits, as today: the two transfers that wait for your signature, 1 of 2 signatures each, and the site’s call you signed, 1 of 2, including yours',
+    route: `/safe/${CHAIN}/${SAFE}/waiting`,
+    seed: waitsAt('history'),
+  },
+  {
+    id: 'pending-a-activity',
+    label: 'A (Q126): Activity, what happened alone: received, sent, your signer added, a call that failed, 1,500 FROST in; no To sign and no Waiting, the filter’s funnel on “Today”’s line',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: waitsAt('history'),
+  },
+  {
+    id: 'pending-a-none',
+    label: 'A (Q126), nothing waits: the team Safe’s Home, no block and no badge on Activity; its Activity, History alone',
+    route: '/',
+    seed: waitsAt('history', true),
+  },
+  {
+    id: 'pending-b-home',
+    label: 'Where waiting transactions live, B (Q126): Activity is history plus Waiting. The team Safe’s Home as A’s: “2 to sign · 1 waiting” in amber with Review and its chevron on one line (&w=320); no badge on Activity, the block marks what waits',
+    route: '/',
+    seed: waitsAt('waiting'),
+  },
+  {
+    id: 'pending-b-review',
+    label: 'B (Q126): what Review opens, as A’s and today’s: the two transfers that wait for your signature, 1 of 2 signatures each, and the site’s call you signed, 1 of 2, including yours',
+    route: `/safe/${CHAIN}/${SAFE}/waiting`,
+    seed: waitsAt('waiting'),
+  },
+  {
+    id: 'pending-b-activity',
+    label: 'B (Q126): Activity, Waiting over History: the site’s call you signed, 1 of 2, the filter’s funnel on Waiting’s line; no To sign (the two transfers that wait for you are on Home’s block); then History: received, sent, your signer added, a call that failed, 1,500 FROST in',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: waitsAt('waiting'),
+  },
+  {
+    id: 'pending-b-none',
+    label: 'B (Q126), nothing waits: the team Safe’s Home, no block and no badge on Activity; its Activity, History alone, no Waiting',
+    route: '/',
+    seed: waitsAt('waiting', true),
   },
   {
     id: 'activity-long',

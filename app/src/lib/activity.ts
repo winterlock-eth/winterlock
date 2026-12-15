@@ -22,7 +22,8 @@
 // A swap (swapOf) is read from the service's list of the transaction's transfers alone, never from
 // its call: where one token, ETH or an ERC-20, left the Safe and one other came in, and nothing else
 // moved (no NFT, no third token). What waits in the queues (pendingGroups, pendingEntries) is the
-// queue's read (lib/flows.ts, queue), each entry decoded and checked there.
+// queue's read (lib/flows.ts, queue), each entry decoded and checked there; where Activity and Home
+// show it, this browser's setting activity:waitPlace (waitPlace, waitShown).
 //
 // Across the account's networks (#195): the networks it lists are the switcher's
 // (activityNetworks); History is read a page a network, one request each (readHistories), and merged
@@ -534,6 +535,44 @@ export interface PendingEntry extends Pick<ActivityEntry, 'kind' | 'change' | 'c
 export function pendingGroups<T extends Pick<Waiting, 'hashOk' | 'mine' | 'confirmations'>>(items: readonly T[], threshold: number, signer: boolean): { toSign: T[]; waiting: T[] } {
   const toSign = items.filter((i) => signer && i.hashOk && !i.mine && i.confirmations < threshold)
   return { toSign, waiting: items.filter((i) => !toSign.includes(i)) }
+}
+
+/** Where what waits is shown, compared on the play page (Q126; design/components.css, 39 and 51):
+ * 'groups', To sign and Waiting over Activity's History, Home's count in the pending chip and the
+ * count badge on Home's Activity; 'history' (A), Activity History alone; 'waiting' (B), Activity
+ * Waiting over History, To sign only on Home's block and the list it opens. In A and B Home's block
+ * says the two counts apart, "2 to sign · 1 waiting", in amber where something waits for this
+ * browser's signer, and Home's Activity carries no badge: the block marks what waits. */
+export const WAIT_PLACES = ['groups', 'history', 'waiting'] as const
+export type WaitPlace = (typeof WAIT_PLACES)[number]
+export const WAIT_PLACE_KEY = 'activity:waitPlace'
+
+/** The place this browser's setting chooses, the groups where none is set. */
+export async function waitPlace(db: IDBDatabase): Promise<WaitPlace> {
+  const m = await setting<string>(db, WAIT_PLACE_KEY).catch(() => undefined)
+  return (WAIT_PLACES as readonly string[]).includes(m ?? '') ? (m as WaitPlace) : WAIT_PLACES[0]
+}
+
+/** What `p` shows where: Activity's To sign and Waiting groups; Home's count said apart (split);
+ * the count badge on Home's Activity. */
+export function waitShown(p: WaitPlace): { toSign: boolean; waiting: boolean; split: boolean; badge: boolean } {
+  return { toSign: p === 'groups', waiting: p !== 'history', split: p !== 'groups', badge: p === 'groups' }
+}
+
+/** What waits that Activity shows where `p` is the setting (waitShown), from each network's read
+ * (readPendingOn, those that answered): To sign's rows and Waiting's, each on its network, in the
+ * networks' order; none of a group `p` doesn't show. */
+export function pendingShown<T>(nets: readonly { chain: number; toSign: T[]; waiting: T[] }[], p: WaitPlace): { toSign: OnNet<T>[]; waiting: OnNet<T>[] } {
+  const s = waitShown(p)
+  const on = (rows: (n: (typeof nets)[number]) => T[]) => nets.flatMap((n) => rows(n).map((r) => ({ ...r, chain: n.chain })))
+  return { toSign: s.toSign ? on((n) => n.toSign) : [], waiting: s.waiting ? on((n) => n.waiting) : [] }
+}
+
+/** Home's count said apart (waitShown's split): what waits for this browser's signer and what
+ * waits on the others or to be sent (pendingGroups), each where there is some: "2 to sign · 1
+ * waiting". */
+export function pendingWords(c: { toSign: number; waiting: number }): string {
+  return [c.toSign ? `${c.toSign} to sign` : '', c.waiting ? `${c.waiting} waiting` : ''].filter(Boolean).join(' · ')
 }
 
 /** The rows of entries that wait (pendingGroups), each as its decoding says (whatItDid), an

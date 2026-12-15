@@ -2,7 +2,9 @@
 // 39; #195: all networks to see, one network to act). First what waits in its queues on each network
 // (lib/activity.ts, readPendingOn): To sign, what waits for this browser's signer, then Waiting, what
 // waits on the other signers or to be sent, each row opening the transaction's screen here on its
-// network, as Home's waiting rows do; a group with nothing in it doesn't show. Then History: its past
+// network, as Home's waiting rows do; a group with nothing in it doesn't show. Which groups show is
+// this browser's setting (lib/activity.ts, waitPlace and waitShown; Q126): both, Waiting alone (B), or
+// neither (A), where the queues aren't read here at all. Then History: its past
 // transactions and the transfers in and out of it on each network, merged newest first and by day, a
 // page at a time, one request a network to Safe's Transaction Service while it is on in Settings
 // (lib/activity.ts, readHistories and mergeHistory), each row opening the transaction on its chain's
@@ -46,6 +48,8 @@ import {
   type PendingEntry,
   type RowEnd,
   type TokenChoice,
+  WAIT_PLACES,
+  type WaitPlace,
   activityNetworks,
   byDay,
   compactUnits,
@@ -53,11 +57,14 @@ import {
   mergeHistory,
   partyEnsNames,
   partyName,
+  pendingShown,
   readHistories,
   readPendingOn,
   rowEnd,
   shows,
   tokenChoices,
+  waitPlace,
+  waitShown,
   withNetwork,
   withToken,
 } from '../lib/activity'
@@ -266,8 +273,10 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const [history, setHistory] = useState<NetHistory[] | null>(null)
   // the networks whose page is being read
   const [reading, setReading] = useState<number[]>([])
-  // what waits on each network; null while it is read
+  // what waits on each network; null while it is read, and where none of it shows here
   const [pending, setPending] = useState<NetPending[] | null>(null)
+  // which of what waits shows here, as this browser's setting chooses (Q126)
+  const [place, setPlace] = useState<WaitPlace>(WAIT_PLACES[0])
   const [filter, setFilter] = useState<ActivityFilter>(props.filter ?? NO_FILTER)
   // what the end of a row's second line holds, and for the dollar value, today's prices
   const [end, setEnd] = useState<RowEnd>('time')
@@ -293,13 +302,15 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   useEffect(() => {
     let live = true
     const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
-    activityNetworks(app.env.db, props.chain, props.safe, owner)
-      .catch(() => [props.chain])
-      .then((on) => {
+    Promise.all([activityNetworks(app.env.db, props.chain, props.safe, owner).catch(() => [props.chain]), waitPlace(app.env.db)])
+      .then(([on, p]) => {
         if (!live) return
         setNets(on)
+        setPlace(p)
         readPages(on, [])
-        readQueues(on, on)
+        // the queues, only where some of what waits shows here
+        const s = waitShown(p)
+        if (s.toSign || s.waiting) readQueues(on, on)
         // the dollar value, where this browser's setting asks for it: the prices one priced network
         // reads, the same coins for every network (lib/prices.ts)
         const priced = on.find((c) => pricedTokens(c).length)
@@ -319,7 +330,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const merged = history ? mergeHistory(history, filter) : null
   const ready = (pending ?? []).flatMap((p) => ('failed' in p ? [] : [p]))
   const onNet = <T,>(chain: number, rows: T[]) => rows.map((r) => ({ ...r, chain }))
-  const all: Pending = { toSign: ready.flatMap((p) => onNet(p.chain, p.toSign)), waiting: ready.flatMap((p) => onNet(p.chain, p.waiting)) }
+  const all: Pending = pendingShown(ready, place)
   const shown: Pending = { toSign: all.toSign.filter((e) => shows(e, filter)), waiting: all.waiting.filter((e) => shows(e, filter)) }
   // the tokens the menu offers: those every row read moved, on the network chosen
   const loaded = (history ?? []).flatMap((n) => onNet(n.chain, n.entries))
