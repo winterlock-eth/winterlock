@@ -25,6 +25,9 @@ import type { Address } from 'viem'
 import { ext } from '../lib/extension'
 import { WAITING_MESSAGE, watchList } from '../lib/waiting-badge'
 import { moreTokens, treasuryWaiting } from './world'
+// Send's second round (lib/send-looks.ts): imported apart, as Activity's
+import { BOOK_LOOK_KEY, type BookLook } from '../lib/send-looks'
+import { DAVE } from './world'
 
 export interface State {
   id: string
@@ -378,6 +381,24 @@ async function weekWithTreasury(db: IDBDatabase, w: World) {
   await renameSafe(db, CHAIN, SAFE, 'Treasury')
 }
 
+/** The week's wallet with Treasury (weekWithTreasury), Send's address book in `look`. */
+const sendBookSeed = (look: BookLook) => async (db: IDBDatabase, w: World) => {
+  await weekWithTreasury(db, w)
+  await putSetting(db, BOOK_LOOK_KEY, look)
+}
+
+/** Send's form once it has read the balance: Dave's address in "To", which neither the person's
+ * accounts nor the address book know; then, as far as `step` goes, the hint tapped and "Dave"
+ * typed as its name, and that saved. */
+const toDave = (step: 'hint' | 'naming' | 'saved') => async () => {
+  await shown('[data-testid="send-balance"]')
+  await type('[data-testid="to-input"]', DAVE)
+  if (step === 'hint') return
+  await click('[data-testid="to-book-hint"]')
+  await type('[data-testid="to-book-name"]', 'Dave')
+  if (step === 'saved') await click('[data-testid="to-book-save"]:not([disabled])')
+}
+
 /** `amount` in Send's amount field, once the form has read the balance (the slider follows it). */
 const amountOf = (amount: string) => async () => {
   await shown('[data-testid="send-balance"]')
@@ -602,7 +623,26 @@ export const STATES: State[] = [
     seed: weekWithTreasury,
     then: () => click('[data-testid="book-button"]'),
   },
-  { id: 'send-long', label: 'Send with a long amount, 0.4199999999 ETH: the figure a second step smaller, 24 px, its unit whole beside it; longer still it scrolls inside the field (open at 320 px: #send-long&w=320)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: amountOf('0.4199999999') },
+  { id: 'send-sliders-quiet', label: 'Send’s share slider, the quieter three one under the other at 75 % of 320 USDC: D, a hairline with a thin slanted needle; E, four hairline quarters; F, the stops’ words over a hairline', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed('quiet', null), then: amountOf('240') },
+  { id: 'send-logo-label', label: 'Send’s token logo, D: beside “Amount”, before the field’s label on its line (120 USDC)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed(null, 'label'), then: amountOf('120') },
+  { id: 'send-logo-field-long', label: 'Send’s token logo, B, with a long amount, 1234.5678 USDC: the row counts the logo, so the figure and the logo take the longer size, 24 px (open at 320 px: #send-logo-field-long&w=320)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed(null, 'field'), then: amountOf('1234.5678') },
+  {
+    id: 'send-balance-max',
+    label: 'Send’s balance tapped: “Balance: 320 USDC” is a button that sets the amount to Max, all 320 USDC, the slider at Max',
+    route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`,
+    seed: pricedWeek,
+    then: async () => {
+      await shown('[data-testid="send-balance"]')
+      await click('[data-testid="balance-max"]')
+    },
+  },
+  { id: 'send-book-hint', label: 'Send with an address in “To” that neither your accounts nor the address book know (Dave’s): “Add to address book” under it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave('hint') },
+  { id: 'send-book-naming', label: 'The hint tapped: a name field over Dave’s address, where the name will stand, “Dave” typed, and Save', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave('naming') },
+  { id: 'send-book-saved', label: 'Saved: “Dave” over the address in “To”, now in the address book', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave('saved') },
+  { id: 'send-book-pictures', label: 'Send’s address book, B: no button; under “To” a row of pictures, your accounts (Treasury) then the address book (Bob, Carol), each over its name; a tap fills “To”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('pictures') },
+  { id: 'send-book-fold', label: 'Send’s address book, C: “Address book” under “To” as a fold, open, the book in place with no edge', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('fold'), then: () => click('[data-testid="book-button"]') },
+  { id: 'send-book-layer', label: 'Send’s address book, D: the button beside “To”, the book a layer over what follows, as the account menu; Escape or a tap outside closes it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('layer'), then: () => click('[data-testid="book-button"]') },
+  { id: 'send-long', label: 'Send with a long amount, 0.4199999999 ETH: the figure a second step smaller, 24 px, never back to 72, its unit whole beside it; longer still it scrolls inside the field (open at 320 px: #send-long&w=320)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: amountOf('0.4199999999') },
   { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
   { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
   {
