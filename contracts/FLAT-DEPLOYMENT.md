@@ -88,3 +88,34 @@ The optional `profiles.leanSphincsOriginal` entry pairs `LeanSphincsOriginalProf
 4. Send `member.salt || initCode` to `deployer` on the local node. Compare the resulting 45-byte runtime hash with `member.runtimeKeccak256` and verify the shared code pins. Read the resulting proxy using the FlatSafeOwner ABI. At creation only the leanSPHINCS-f profile is active and row zero holds the manager with MANAGE and ROTATE.
 
 Equal inputs produce the same member address on independent networks. Registration stamps and authorizations remain chain-specific. A previously deployed member can rotate or revoke the initial manager. Check live authority separately on each network before signing.
+
+## Experimental profile for Ethereum's leanSPHINCS verifier
+
+[LeanSphincs160Profile](src/flat/LeanSphincs160Profile.sol) adapts Ethereum's reference verifier for the 20-byte parameter set, [vendored unchanged](vendor/lean-sphincs/README.md) from ethereum/lean-sphincs at commit `27c690a`. Upstream is under audit and may change. The verifier and the adapter are tested, not proved. The profile is outside [flat-owner.json](flat-owner.json), the deployment script and preflight. It has no salt, no predicted address and no deployment approval. FlatOwner, FlatMember, FlatSafeOwner and the three existing profiles are unchanged.
+
+A manager admits it with `configure`, like any stored profile: the two addresses, the two runtime hashes below, zero parameters and reusable keys.
+
+| Part | Built with | Runtime | keccak256 |
+|---|---|---:|---|
+| Adapter | This project's settings: solc 0.8.28, optimizer with 1,000,000 runs, EVM version prague, no metadata hash | 557 bytes | `0x538cb7e4aa48f48cb373203ebcae69c795afd1abf04e216f642280bba532462e` |
+| Verifier | Upstream's settings, by `setup.sh`: solc 0.8.39, via-IR, optimizer with 1,000,000 runs, EVM version cancun, metadata hash included | 11,918 bytes | `0x5fa3df472a4ef0f93e961f7171c66cd6d125d10c54b6ab915d5fff524642cb40` |
+
+Key material is `keccak256(pk)`, where `pk` is the 20-byte public seed followed by the 20-byte root. A proof is `pk` followed by the 6,772-byte signature: exactly 6,812 bytes. The adapter checks the commitment and calls `verify(seed, root, digest, 0, signature)` with each key half alone in its word. The key therefore signs the 32-byte digest followed by eight zero bytes. EIP-8141 defines no padding for this set yet. Check this message form again when its pin moves.
+
+```sh
+forge test --offline --match-path test/flat/LeanSphincs160.t.sol -vv
+```
+
+[The tests](test/flat/LeanSphincs160.t.sol) pin both runtimes. They run upstream's ten valid vectors against the verifier, and signatures of the adapter's message form by upstream's Python reference signer through `Profiles.check`. They reject altered keys, digests and every part of a signature, other lengths, a message with a tail that is not zero and a valid proof of the older 18-byte set. In Forge's disposable state a member of the manifest's shared implementation admits the profile, installs a fresh credential with its proof of possession and pays from a Safe 1.4.1 and a Safe 1.5.0. [The fixture script](script/leansphincs160-vectors.py) makes the signatures. The possession and approval digests depend on the test's addresses, so the test prints the new digests when they change and the script signs them.
+
+Measured locally on 15 December 2026 over six signatures:
+
+| | Gas |
+|---|---:|
+| `Profiles.check`, adapter and verifier cold | 100,184 to 100,366 |
+| `Profiles.check`, both warm | 95,378 to 95,560 |
+| The verifier alone, warm (upstream's ceiling is 91,330) | 90,917 to 91,052 |
+| Calldata of the 6,812 proof bytes at 4 and 16 gas per byte | 108,536 to 108,728 |
+| The same bytes at EIP-7623's floor of 10 and 40 gas per byte | 271,340 to 271,820 |
+
+The first three rows are execution only, measured inside a contract frame. A payment's `execTransaction` carried 7,716 bytes of calldata and used about 380,000 gas as one transaction: 21,000, about 113,000 for calldata and about 246,000 for execution. These are local numbers for the Prague rules. They say nothing about fees on a public network.
