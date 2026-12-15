@@ -22,6 +22,8 @@ remappings = [
 fs_permissions = [
   # Flat preflight compares both shared verifier builds with the proof inputs.
   { access = "read", path = "./flat-owner.json" },
+  # The testnet record must name the manifest's addresses.
+  { access = "read", path = "./flat-testnets.json" },
   { access = "read", path = "../formal/wots/test/WotsVerifierD6.runtime.hex" },
   { access = "read", path = "../formal/lsf/LeanSphincsFVerifier.runtime.hex" },
   { access = "read", path = "./test/fixtures" },
