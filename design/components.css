@@ -7176,8 +7176,8 @@ select.input:focus {
    px apart, and its name for a screen reader and its tip "Filter: Arbitrum One, USDC". Filtered,
    "Clear" follows 8 px after it, a quiet button with no edge, the cross (nav-close) 4 px before its
    word (.activity-filter__clear), one tap back to everything; at 320 px the chip and Clear keep
-   one line (Arbitrum One and USDC with Clear: 260 px of 288), Clear wrapping under the chip only
-   where they can't. The menu hangs from the chip, its start edge on the chip's (44, .menu--start,
+   one line (Arbitrum One and USDC with Clear: 274 px of 288, measured with Atkinson Hyperlegible
+   Next's advances), Clear wrapping under the chip only where they can't. The menu hangs from the chip, its start edge on the chip's (44, .menu--start,
    .menu--wide, .menu--scroll), a menu of choices (role="menuitemradio", .menu__item--choice), each
    choice's logo at 24 px, a choice's size: under "Network", All networks and each network the
    account is on, where it is on more than one; under a rule, "Token", All tokens and each token the
