@@ -55,6 +55,8 @@
     46. The range: the span Home's change and ridge cover, 24h, 1W or 1M, on the change's line
         (extension)
     50. Send: the list first, the amount's share slider, dollars and the address book (extension)
+    51. What waits: Home's block of pending transactions, and the mark of what waits for the
+        person's own signature (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -9439,4 +9441,167 @@ a.site-bar__account:is(:focus-visible, .is-focus) {
   column-gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border-bottom: 0;
+}
+
+/* =============================================================================================
+   51. What waits (extension, 15 Dec; Max's note of 15 Dec on Home's "2 waiting"): Home's block of
+   pending transactions, and the mark that something waits for the person's own signature. Both
+   are open for Max to choose (README.md, Open): where the block stands, A or B, and the mark's
+   look, a dot, a count or a chip.
+   The block (.pending-block): a heading, "Pending transactions", muted in the display face at the
+   label's size, 8 px in as the rows' words, as Activity's day is (39; .pending-block__head);
+   under it one row, a link to the list of what waits (.list-row--link, 11), with no rules, as the
+   tokens: the count as a pending state mark in a chip ("2 waiting", #state-part, violet: what
+   waits on anyone's signature) and Review with the row's chevron right beside it
+   (.pending-block__line, .pending-block__review), never at the row's far end; under them a muted
+   line where a queue doesn't answer. It shows only while something waits or a queue is away.
+   Where it stands, two layouts to compare:
+     A, on top: after the round actions, before the tokens, so it is on screen whatever the
+       account holds; the token list stays whole. Recommended.
+     B, at the foot: after the tokens, where it stood. While it shows, a list of four rows or
+       more keeps its first two, and a disclosure's button under it (18, .disclosure__button with
+       .disclosure__link; .pending-more), "Show 7 more tokens", shows the rest and the folds after
+       them ("Other tokens", "Hidden tokens") in place; open, it reads "Show fewer tokens". Three
+       rows stay whole: two and the button stand as tall. Two rows, measured for Chrome's side
+       panel at 320 and 360 px wide (the same at both: nothing on Home wraps there) and 690 px
+       tall, the play page's frame: the bar 60, the body's top 16, the poster 98, the horizon 72,
+       the round actions 76, two rows 128, the button 44, the block 74 and five gaps of 20: the
+       block ends at 668 px. A third row would end it at 732. The site bar (48) stands 47 px over
+       the body, so there the block ends at 715, under the fold of a 690 px panel.
+   The mark (.wait-mark): something waits for the person's own signature. Amber, the colour of the
+   toolbar icon's count (the extension's background.js: --state-amber, its figures in
+   --state-amber-ink), which says "waiting for you" and nothing else here; what waits on the other
+   signers takes no mark. Three places: the way into Activity (Home's round action), the
+   switcher's toggle while another of the person's accounts has something (27; the account at
+   hand shows its own on its Home), and in the switcher's menu the row of each account that has,
+   and "Show all" while one under it has. Three looks to compare, each with words:
+     .wait-mark--dot    an amber disc of --space-2. Presence alone, no count: its words only for a
+                        screen reader and in its title, so it bends "never colour alone"
+                        (README.md); here to compare.
+     .wait-mark--count  the toolbar's count in small: the number, bold, in the count's ink on
+                        amber, --space-5 tall and at least as wide, "99+" past 99.
+     .wait-mark--chip   the number and "to sign" in words, on amber, as a state chip (5):
+                        "2 to sign".
+   Each is ringed in the ground (--surface), so it stands clear of an outline or a picture under
+   it, and keeps its colours in forced colours. On a round action the dot and the count stand on
+   the disc's rim at its upper right, at 45°, as the browser sets its count on the toolbar icon;
+   the chip stands under the action's word. On the toggle each stands right after the chevron, on
+   the name's line (the name is cut first, 27), as the menu the toggle opens holds the accounts; in
+   a row right after the name, where "Open" stands; on "Show all" after its words.
+   Words: the dot and the count are aria-hidden, with ", 2 to sign" in .sr-only words after them
+   and "2 to sign" in their title; on the toggle ", 2 to sign in your other accounts". The chip's
+   words are its own; on the toggle " in your other accounts" follows them for a screen reader.
+   Contrast on night (#141929): amber 8.3:1; the ink on amber 7.3:1.
+   <section class="pending-block" aria-labelledby="pending-head">
+     <h2 class="pending-block__head" id="pending-head">Pending transactions</h2>
+     <ul class="list"><li><a class="list-row list-row--link" href="…">
+       <span class="list-row__main"><span class="pending-block__line">
+         <span class="state-mark state-mark--pending state-mark--chip"><svg class="state-mark__glyph" …><use href="icons.svg#state-part"/></svg>2 waiting</span>
+         <span class="pending-block__review">Review<svg class="list-row__chevron" …><use href="icons.svg#nav-next"/></svg></span>
+       </span></span></a></li></ul>
+   </section>
+   <a class="wallet-action" href="…"><span class="wallet-action__disc">…</span>Activity<span
+     class="wait-mark wait-mark--count" aria-hidden="true" title="2 to sign">2</span><span
+     class="sr-only">, 2 to sign</span></a>
+   ============================================================================================= */
+
+.pending-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.pending-block__head {
+  margin: 0;
+  padding-inline: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+.pending-block .list {
+  border-top: 0;
+}
+
+.pending-block .list-row {
+  border-bottom: 0;
+  border-radius: var(--radius);
+}
+
+/* The count and Review side by side, Review never pushed to the row's far end. */
+.pending-block__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.pending-block__review {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+}
+
+/* B's button under the cut list: as wide as its words, 8 px in as the rows' words. */
+.pending-more {
+  align-self: flex-start;
+  margin-inline: var(--space-2);
+}
+
+.wait-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: var(--rule-w) solid var(--surface);
+  background: var(--state-amber);
+  color: var(--state-amber-ink);
+  forced-color-adjust: none;
+}
+
+.wait-mark--dot {
+  width: calc(var(--space-2) + 2 * var(--rule-w));
+  height: calc(var(--space-2) + 2 * var(--rule-w));
+  border-radius: var(--radius-round);
+}
+
+.wait-mark--count {
+  min-width: var(--space-5);
+  height: var(--space-5);
+  padding-inline: var(--space-1);
+  border-radius: var(--radius);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.wait-mark--chip {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+}
+
+/* On a round action: the dot and the count on the disc's rim at its upper right, at 45° from its
+   centre (the rim's point there is 14.64 % of the disc down from its top and 35.36 % of it right
+   of its centre); the chip under the action's word. */
+.wallet-action:has(> .wait-mark) {
+  position: relative;
+}
+
+.wallet-action > .wait-mark:not(.wait-mark--chip) {
+  position: absolute;
+  top: calc(var(--space-9) * 0.1464);
+  left: calc(50% + var(--space-9) * 0.3536);
+  transform: translate(-50%, -50%);
 }
