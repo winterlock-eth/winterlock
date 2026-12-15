@@ -183,6 +183,11 @@ BUILD_RESULTS = [
     "build_locate", "build_fields", "build_meta", "build_relay", "build_events", "build_manager",
     "build_return", "build_book", "build_raw", "build_install",
 ]
+VIEWS = ("ViewPack", "ViewEncoder", "ViewQuery", "ViewFlags", "ViewPlan", "ViewReport")
+VIEW_RESULTS = ["widths", "encode", "id_decode", "rowAt", "finishWord", "flag", "planHash", "era"]
+VIEW_METHODS = (
+    "rowAt(uint128)", "planHash()", "era()", "MANAGE()", "ROTATE()", "ISSUE()", "TX()", "MESSAGE()", "RECOVER()",
+)
 PROGRESS = (
     "LiveMemory", "LivePresence", "LiveStaticFrame", "LiveDecode", "LiveCommitEvent",
     "LiveDigestSeal", "LiveEncodeBound", "LivePrepare", "LiveRowEpoch", "LiveRowWrite",
@@ -400,7 +405,7 @@ def generate(runtime, adapter, work, d6):
                             ("reset", RESET), ("refinement", REFINEMENT),
                             ("creation", CREATION), ("d6", D6), ("history", TRACE),
                             ("liveness", LIVE), ("construction", BUILD),
-                            ("progress", PROGRESS), ("votes", VOTES),
+                            ("views", VIEWS), ("progress", PROGRESS), ("votes", VOTES),
                             ("catalog", CATALOG), ("generations", TAGS),
                             ("actions", ACTIONS), ("reference", REFERENCE),
                             ("migration", MIGRATION)):
@@ -460,6 +465,8 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(LIVE_RESULTS)} forward execution results.")
     verify_build("".join(compile_module(name) for name in BUILD), check_axioms)
     print(f"Checked {len(BUILD_RESULTS)} constructor execution results.")
+    verify_views("".join(compile_module(name) for name in VIEWS), methods, check_axioms)
+    print(f"Checked {len(VIEW_RESULTS)} getter results.")
     verify_progress("".join(compile_module(name) for name in PROGRESS), check_axioms)
     print(f"Checked {len(PROGRESS_RESULTS)} retirement execution results.")
     verify_votes("".join(compile_module(name) for name in VOTES), check_axioms)
@@ -555,6 +562,13 @@ def verify_build(output, check_axioms):
     extra = check_axioms(output, "Blanc.Lift.Init.Member", BUILD_RESULTS)
     if extra:
         raise SystemExit(f"Unexpected constructor execution output: {extra[:3]}")
+
+
+def verify_views(output, methods, check_axioms):
+    lines = check_axioms(output, NAMESPACE + ".Views", VIEW_RESULTS)
+    if not all(name in methods for name in VIEW_METHODS) or json.loads(" ".join(lines)) != [
+            int(methods[name], 16) for name in VIEW_METHODS]:
+        raise SystemExit("The proved getter selectors differ from the compiled methods.")
 
 
 def verify_progress(output, check_axioms):
