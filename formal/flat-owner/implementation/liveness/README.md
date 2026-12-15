@@ -18,7 +18,7 @@ The [refinement theorem](../refinement/README.md) starts with a successful execu
 | `retired(bytes32)` | 3,100 | [Retirement flag](../views/ViewRetired.lean) |
 | `head(uint64)` | 7,300 | [Current group digest, epoch and write count](../views/ViewHead.lean) |
 | `profileOf(bytes32)` | 13,800 | [Six stored profile fields](../views/ViewProfile.lean) |
-| `active(bytes32)` | 41,000 | [Activity flag under the stated code conditions](../views/README.md#group-and-profile-storage) |
+| `active(bytes32)` | 41,000 | [Activity flag including missing or changed code](../views/README.md#group-and-profile-storage) |
 | `rowAt(uint128)` | 45,000 | [Current row or nine zero words](../views/README.md) |
 | `retireGroup` | 3,410,000 | [Group writes and manager checks](../progress/README.md) |
 | `configure` | 3,700,000 | [Enable or retire a profile](../catalog/README.md) |

@@ -20,6 +20,7 @@ import FlatV.ViewProfile
 #print axioms Blanc.Lift.FlatSafeOwner.Views.decodeGroup
 #print axioms Blanc.Lift.FlatSafeOwner.Views.encodeHead
 #print axioms Blanc.Lift.FlatSafeOwner.Views.head
+#print axioms Blanc.Lift.FlatSafeOwner.Views.presenceMiss
 #print axioms Blanc.Lift.FlatSafeOwner.Views.active
 #print axioms Blanc.Lift.FlatSafeOwner.Views.encodeProfile
 #print axioms Blanc.Lift.FlatSafeOwner.Views.profileOf

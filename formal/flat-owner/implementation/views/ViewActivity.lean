@@ -1,5 +1,6 @@
 import FlatV.ViewRetired
 import FlatV.LiveActive
+import FlatV.ViewMismatch
 
 namespace Blanc.Lift.FlatSafeOwner.Views
 open Jaune Blanc Blanc.Lift OwnerEvm Forward Live
@@ -71,23 +72,85 @@ private theorem inactive (fork : CoveredFork s.benvStat.fork)
   rw [ite_eq_right (by omega)]
   refine skipProfile (sz.trans size) sp (by omega) (by omega)
 
-/-- If the profile passes the storage gate, the two code probes
-must match and any code size read by the EVM must fit a word. There
-is no code premise on a profile outside the era or already retired. -/
-def PresentWhenAdmitted (s : Sevm) (b : Devm) (id : Nat) : Prop :=
-  let p := evmProfile s b id
-  Gate s b id → ProfileMatches b p ∧ (b.getCode (Nat.toB256 p.adapter).toAdr).size < 2^256 ∧
-    (Nat.toB256 p.dependency ≠ 0 → (b.getCode (Nat.toB256 p.dependency).toAdr).size < 2^256)
+open scoped Classical
 
+/-- Only code lengths that the activity check can read need to fit a word. -/
+def ProbeBounds (s : Sevm) (b : Devm) (id : Nat) : Prop :=
+  let p := evmProfile s b id
+  Gate s b id → (b.getCode (Nat.toB256 p.adapter).toAdr).size < 2^256 ∧
+    (CodeMatches b (Nat.toB256 p.adapter).toAdr (Nat.toB256 p.runtime) →
+      Nat.toB256 p.dependency ≠ 0 → (b.getCode (Nat.toB256 p.dependency).toAdr).size < 2^256)
+
+private theorem checkedProfile (fork : CoveredFork s.benvStat.fork)
+    (gate : Gate s b id) (bounds : ProbeBounds s b id) (gas : 40000 ≤ G) :
+    let flag := if ProfileMatches b (evmProfile s b id) then 1 else 0
+    ∃ (u : Devm) (m : Mem) (g : Nat), G ≤ g+40000 ∧ m.size = 320 ∧ Room m 320 32 ∧
+      SFunc.RunExact prog s (St b [Nat.toB256 id,tag,sel] startMem G) t_0fde_c54
+        (.returned (St u [Nat.toB256 flag,sel] m g)) := by
+  let flag := if ProfileMatches b (evmProfile s b id) then 1 else 0
+  let P : Outcome → Prop := fun o => ∃ (c : Devm) (m : Mem) (g : Nat),
+    G ≤ g+40000 ∧ m.size = 320 ∧ Room m 320 32 ∧
+    o = .returned (St c [Nat.toB256 flag,sel] m g)
+  suffices Reaches prog s (St b [Nat.toB256 id,tag,sel] startMem G) t_0fde_c54 P by
+    obtain ⟨_,⟨c,m,g,left,size,sp,rfl⟩,done⟩ := this
+    exact ⟨c,m,g,left,size,sp,done⟩
+  have room : Room startMem 128 (192+32) := { startRoom with high := by decide }
+  refine activeGate fork room (by rw [startSize]) (by rw [startSize]) gate (by wroom) (by omega) ?_
+  intro u m0 g0 x y us sz0 sp0 k0 fee0
+  rw [startSize] at sz0
+  refine activeInit fork sp0 (by omega) (by omega) (by wroom) (by omega) ?_
+  intro m g1 sz sp k fee1
+  refine activeFetch (M := m) (id := id) (f := 128) fork (by omega) (by decide) (by omega)
+    (by wroom) (by omega) ?_
+  intro v g vs fetchFee
+  have state := vs.trans us
+  let out := profileBuffer s u m 128 id
+  have size : out.size = 320 := by
+    unfold out
+    rw [profileSize (δ:=0) _ _ _ (by decide) (by decide) (by omega) (by omega),sz,sz0]
+    rfl
+  obtain ⟨post,_,fields⟩ := profileFrame s u id sp
+  have wordsEq : words s u = words s b :=
+    funext (sto_of_stor (congrFun (fromState us)) s.currentTarget)
+  have prof : evmProfile s u id = evmProfile s b id := by
+    unfold evmProfile; rw [wordsEq]
+  rw [prof] at fields
+  have code (a : Adr) : v.getCode a = b.getCode a := by
+    unfold Devm.getCode Devm.getAcct; rw [state]
+  obtain ⟨adapter,dep⟩ := bounds gate
+  have probe : ∃ c h, h ≥ g-17-11000 ∧
+      SFunc.RunExact prog s (St v [Nat.toB256 128,Nat.toB256 2091,y,Nat.toB256 id,tag,sel] out (g-17))
+        t_14bd_c101 (.returned (St c [Nat.toB256 flag,y,Nat.toB256 id,tag,sel] out h)) := by
+    unfold flag
+    split
+    · rename_i good
+      obtain ⟨c,h,_,left,run⟩ := presence_if (s := s) (b := v) (G := g-17) (tag := Nat.toB256 2091)
+        (S := [y,Nat.toB256 id,tag,sel]) fork size rfl le_rfl (by decide) fields
+        (good.transport state.symm) (by rw [code]; exact adapter) (by rw [code]; exact dep good.1)
+        (by wroom) (by omega)
+      exact ⟨c,h,left,run⟩
+    · rename_i bad
+      exact presenceMiss fork size fields (fun h => bad (h.transport state))
+        (by rw [code]; exact adapter) (fun ok => by rw [code]; exact dep (code_transport state ok)) (by wroom) (by omega)
+  obtain ⟨c,h,left,run⟩ := probe
+  refine ⟨_,⟨c,out,h-19,by omega,size,post,rfl⟩,?_⟩
+  rw [show g = g-17+17 by omega]
+  owalk 3
+  refine rx_callRet rfl run ?_
+  rw [show h = h-19+19 by omega]
+  owalk 5
+  exact rx_ret
+
+/-- Active exactly when the profile is admitted, unretired and present.
+Both the adapter and the optional dependency use the actual account code. -/
 theorem active (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (value : s.value = 0)
     (lo : 36 ≤ s.data.length) (hi : s.data.length < 2^255)
     (sel : cdw s 0 / 2^224 = activeSelector) (gas : 41000 ≤ b.gasLeft)
-    (present : PresentWhenAdmitted s b (cdw s 4)) :
-    let w := sto b s.currentTarget
+    (bounds : ProbeBounds s b (cdw s 4)) :
     let id := cdw s 4
     ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧
-      post.output = boolWord (if w (mapSlot id 5) % 2^64 = w 0 % 2^64 ∧ w (mapSlot id 6) % 256 = 0
+      post.output = boolWord (if Gate s b id ∧ ProfileMatches b (evmProfile s b id)
         then 1 else 0) ∧
       post.getStor = b.getStor ∧ ∀ o, Exec 0 s b o → o = .ok post := by
   dsimp only
@@ -101,24 +164,19 @@ theorem active (image : s.code = code) (fresh : Exec.FreshEntry s b)
   fby rx_callRet rfl (decodeWord fork lo hi (by decide))
   fwalk 2
   by_cases gate : Gate s b (cdw s 4)
-  · obtain ⟨matched,adapter,dep⟩ := present gate
-    have room : Room startMem 128 (192+32) := { startRoom with high := by decide }
-    obtain ⟨u,m,h,left,_,size,sp,_,call⟩ := Live.active (G := g) (δ := 0)
-      (S := [Nat.toB256 activeSelector]) (tag := Nat.toB256 1162) fork room
-      (by rw [startSize]) (by rw [startSize]) (by decide) (by rw [startSize])
-      (by rw [startSize]; decide) (by decide) (by decide) gate matched adapter dep
-      (by decide) (by unfold g; omega)
-    rw [ite_eq_left ⟨gate.admitted,gate.unretired⟩]
+  · obtain ⟨u,m,h,left,size,sp,call⟩ := checkedProfile (G := g)
+      (sel := Nat.toB256 activeSelector) (tag := Nat.toB256 1162) fork gate bounds (by unfold g; omega)
+    simp only [gate,true_and]
     fby rx_callRet rfl call
-    rw [startSize] at size
-    refine returnBool (j := 55) rfl (by decide) sp (.inr ⟨rfl,size⟩) (by decide) ?_
+    refine returnBool (j := 55) rfl (by decide) sp (.inr ⟨rfl,size⟩) ?_ ?_
+    · split <;> decide
     unfold g at left
     omega
   have room : Room startMem 128 32 := { startRoom with high := by decide }
   obtain ⟨_,⟨u,m,h,left,size,sp,rfl⟩,call⟩ := inactive (G := g)
     (sel := Nat.toB256 activeSelector) (tag := Nat.toB256 1162) fork room startSize gate
     (by unfold g; omega)
-  rw [ite_eq_right (fun h => gate ⟨h.1,h.2⟩)]
+  rw [ite_eq_right (fun h => gate h.1)]
   fby rx_callRet rfl call
   refine returnBool (j := 55) rfl (by decide) sp (.inl ⟨rfl,size⟩) (by decide) ?_
   unfold g at left

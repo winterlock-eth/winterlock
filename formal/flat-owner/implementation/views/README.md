@@ -21,13 +21,15 @@ These proofs use the same zero-value, selector and length requirements as `rowAt
 | [retired(bytes32)](ViewRetired.lean) | One if the low byte of the retirement slot is nonzero, otherwise zero | 3,100 |
 | [head(uint64)](ViewHead.lean) | Digest, epoch and write count for the selected group in the current era | 7,300 |
 | [profileOf(bytes32)](ViewProfile.lean) | The six stored profile fields, including those of inactive profiles | 13,800 |
-| [active(bytes32)](ViewActivity.lean) | Zero for failed admission or retirement, one when the profile passes both storage and code checks | 41,000 |
+| [active(bytes32)](ViewActivity.lean) | One exactly when the profile passes the admission, retirement and code checks | 41,000 |
 
 The group argument must fit in 64 bits. [The encoder](ViewHeadEncode.lean) returns three full ABI words. Both counters come from the second slot, with the epoch in the low 64 bits and the count in the next 64. Higher bits have no effect.
 
 [The profile encoder](ViewProfileEncode.lean) returns the adapter address, its runtime hash, the dependency address and runtime hash, the parameters and the one-time flag. It masks both addresses to 160 bits and normalizes the low byte of the last slot to a Boolean. This getter reads storage without probing code.
 
-For `active`, an admission from a different era or a nonzero retirement byte returns zero without any code assumption. When both storage checks pass, `PresentWhenAdmitted` requires matching adapter and dependency code and word-sized code lengths for the probes. The [presence proof](../progress/LivePresence.lean) includes the case of no dependency with a zero runtime hash. A missing or mismatched required runtime after both storage checks pass remains open.
+For `active`, an admission from a different era or a nonzero retirement byte returns zero without probing code. Otherwise the [presence proof](../progress/LivePresence.lean) checks that the adapter has nonempty code with the registered hash. The same check applies to a nonzero dependency. A zero dependency address requires a zero dependency runtime hash.
+
+[`presenceMiss`](ViewMismatch.lean) covers a missing adapter, changed adapter code, a missing or changed dependency and a stray runtime hash for a zero dependency address. All these cases return zero. `ProbeBounds` requires each code length the execution reads to fit in a 256-bit word. The dependency length matters only after the adapter passes and the dependency address is nonzero.
 
 ## Calls with no arguments
 
