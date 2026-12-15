@@ -71,11 +71,16 @@ function checked(token: FlatToken): FlatToken {
 /** Circle's native USDC on the release networks, Ethereum, Arbitrum One and Base, as Circle lists
  * it (https://developers.circle.com/stablecoins/usdc-contract-addresses, read 15 Dec 2026): the
  * same addresses lib/prices.ts prices (PRICED). Circle's FiatToken returns true from transfer. These
- * lists name tokens only: the flat wallet still runs on local chains alone. */
+ * lists name tokens only: the flat wallet runs on local chains and, in a development build, on the
+ * test networks (flat-networks.ts). There Circle's test USDC (symbol USDC, 6 decimals: read on each
+ * network 15 Dec 2026) is what a relayer's first balance gives a new Safe. */
 const USDC: Record<number, Address> = {
   1: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
   42161: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831',
   8453: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+  11155111: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
+  421614: '0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d',
+  84532: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
 }
 
 // A listed token's transfer must return true (flat-intent.ts): tokens that return nothing

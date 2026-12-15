@@ -26,7 +26,7 @@ const CSP = [
   "object-src 'none'",
 ].join('; ')
 
-function csp(networks: Awaited<ReturnType<typeof buildNetworks>>): Plugin {
+function csp(networks: Awaited<ReturnType<typeof buildNetworks>> & { flatTestnets?: boolean }): Plugin {
   return {
     name: 'winterlock-csp',
     apply: 'build',
@@ -60,11 +60,15 @@ export default defineConfig(async ({ command, mode }) => {
   const local = mode === 'development' && env.NODE_ENV !== 'production' && !!env.VITE_FLAT_RPC
   if (local && networks.testnets.length) throw new Error('The local wallet cannot enable public test networks.')
   networks.ids = local ? [31337] : []
+  // The flat wallet on the test networks (src/lib/flat-networks.ts): a side panel with no provider
+  // for sites, packaged apart from the release (scripts/build-extension.mjs)
+  const flatTestnets = !!pins && env.VITE_FLAT_NETWORKS === 'testnets'
+  const emitted = flatTestnets ? { ...networks, flatTestnets } : networks
   return {
     base: './',
     // the optimize cache beside this file, not in node_modules: worktrees sharing node_modules shared one, and one dev server's rebuild gave another "504 Outdated Optimize Dep"
     cacheDir: fileURLToPath(new URL('.vite-cache', import.meta.url)),
-    plugins: [preact(), csp(networks), thirdPartyLicences()],
+    plugins: [preact(), csp(emitted), thirdPartyLicences()],
     // The relayer a build uses until the member names another in Settings: RELAYER_URL at build
     // time (src/lib/relayer.ts), so that no address is written into the repo
     define: {
@@ -73,6 +77,7 @@ export default defineConfig(async ({ command, mode }) => {
       ...(command === 'build' && {
         'import.meta.env.VITE_FLAT_RPC': JSON.stringify(env.VITE_FLAT_RPC ?? ''),
         'import.meta.env.VITE_FLAT_GUARDIAN_MODE': JSON.stringify(env.VITE_FLAT_GUARDIAN_MODE ?? ''),
+        'import.meta.env.VITE_FLAT_NETWORKS': JSON.stringify(flatTestnets ? 'testnets' : ''),
       }),
       __LOCAL_SAFE_PINS__: JSON.stringify(pins),
       __DEFAULT_RELAYER__: JSON.stringify(relayerOrigin(process.env.RELAYER_URL)),
