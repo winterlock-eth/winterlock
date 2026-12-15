@@ -1,7 +1,10 @@
 # ERC-8499 compatibility and recovery
 
-**Never restore a one-time tree.** A phrase can recover a permanent manager key.
-It cannot recover an authoritative record of which WOTS leaves have already signed.
+**Never restore a one-time tree.** A recovery phrase can reproduce a manager key
+only if that key was derived from the phrase and the exact derivation is known.
+It cannot recover the record of which WOTS leaves have already signed.
+The [local browser](../app/README.md) generates fresh keys and has no recovery
+phrase, backup or import feature.
 If a profile or device was copied, lost or rolled back, retire its registrations on
 every affected chain. Enroll a fresh device and tree with independent randomness.
 See [signing assumptions](../formal/flat-owner/SIGNING.md) and
@@ -9,7 +12,7 @@ See [signing assumptions](../formal/flat-owner/SIGNING.md) and
 
 ## Identify a manager
 
-The local candidate exercises two derivations for comparison. [Issue #129](https://github.com/winterlock-eth/winterlock/issues/129)
+The reference tests exercise two derivations for comparison. [Issue #129](https://github.com/winterlock-eth/winterlock/issues/129)
 tracks version selection. No release choice is implied by these examples.
 
 1. Preserve the full derivation identifier, public manager key, original member address

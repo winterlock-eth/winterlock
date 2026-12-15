@@ -151,9 +151,8 @@ packet fails there. Operations within one group still require ordering.
 
 The compact model makes explicit which comparisons need a collision assumption.
 Concrete digest encoding, gas bounds, automatic delivery, key recovery and
-Solidity implementation remain outside the proof. The group model does not update the existing device
-code that logs management decisions by operation number. That log would need a
-new identity for each decision, including the group and expected prior state.
+Solidity implementation remain outside the proof. A device tracking management decisions across groups would need
+to identify the group and expected prior state for each decision.
 A copied WOTS secret and rolled-back use log still have the problem shown below.
 
 The independent-group variant has 54 named results including concrete scenarios. Run the commands above to build this variant and the earlier baselines.
