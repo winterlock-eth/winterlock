@@ -36,11 +36,11 @@ theorem finishEdit {empty : B256} {i ptr : Nat} (fork : CoveredFork s.benvStat.f
       ⟨room.low,by omega,cdw_lt ..,height,copied.id,copied.material,copied.depth⟩
     ow at p
     onorm at p
-    obtain ⟨_,_,_,same,preserved,left,old,p⟩ := runDigest (role := 1) (n := 192 + (abiSpace + (128 + writeSpace)))
+    obtain ⟨_,_,_,same,_,preserved,left,old,p⟩ := runDigest (role := 1) (n := 192 + (abiSpace + (128 + writeSpace)))
       fork hs ht (by decide) init free (issuer.move keep (by omega)) frame le_rfl p
     ow at p
     onorm at p
-    obtain ⟨_,_,_,checked,left,saved,answer,p⟩ := verifyDigest (field := 292) (n := 128+writeSpace) (role := 1) fork same preserved left old p
+    obtain ⟨_,_,_,checked,_,left,saved,answer,p⟩ := verifyDigest (field := 292) (n := 128+writeSpace) (role := 1) fork same preserved left old p
     ow at p
     obtain ⟨_,u,reg,p⟩ := call (k := 99) (by decide) rfl p
     have unchangedReg := unchanged (k := 99) fork (by decide) rfl reg

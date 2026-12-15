@@ -54,6 +54,15 @@ theorem installed_signing (h : Stored s d (mapSlot (cdw s 36) 3) 68) :
 def BlankUnique (s : Sevm) := Hk (editKeyBytes s) = Hk (List.replicate 192 0) →
   editKeyBytes s = List.replicate 192 0
 
+/-- The deletion guard checks a hash. Only this normalization to the
+model's blank tuple requires uniqueness at that hash. -/
+theorem edit_delete_blank_logs (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (zero : keyWord s 68 0 = 0) (run : Exec 0 s b (.ok d)) (unique : BlankUnique s) :
+    d.logs = b.logs ++ [writtenLog s (Nat.toB256 (cdw s 36)) (Nat.toB256 0) (toU8 (keyBytes none))] := by
+  have blank := unique (edit_delete image fresh fork sel zero run).1.hash
+  rw [edit_delete_logs image fresh fork sel zero run, deletedLog, blank, keyBytes]
+
 theorem key_bytes (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
     (run : Exec 0 s b (.ok d)) (unique : BlankUnique s) :
@@ -82,3 +91,5 @@ theorem key_bytes (image : s.code = code) (fresh : Exec.FreshEntry s b)
   simp only [keyBytes,editKeyBytes,id,material,height,startEq,rights,sc]
 
 end Blanc.Lift.FlatSafeOwner.Edit
+
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delete_blank_logs

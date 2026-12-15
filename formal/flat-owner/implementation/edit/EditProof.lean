@@ -38,6 +38,16 @@ theorem edit_survivor (image : s.code = code) (fresh : Exec.FreshEntry s b)
   obtain ⟨_,manager,_⟩ := reach fork hs ht hsur init ⟨_,start _ (by decide)⟩ body
   exact survivor_checked fork hsur (manager.transport finalStorage)
 
+/-- A successful public deletion emits exactly one Written, with the
+zero stamp and the six encoded calldata words. No hash premise is used. -/
+theorem edit_delete_logs (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (zero : keyWord s 68 0 = 0) (run : Exec 0 s b (.ok d)) :
+    d.logs = b.logs ++ [deletedLog s] := by
+  obtain ⟨_,_,_,_,_,_,init,_,before,after,_,_,_,_,hs,ht,hsur,start,body⟩ := dispatchFull image fresh sel run
+  obtain ⟨_,_,del,_⟩ := reach fork hs ht hsur init ⟨_,start _ (by decide)⟩ body
+  rw [after,(del zero).2,before]
+
 /-- No slot separation or cryptographic premise is needed to rule out
 the deleted row as survivor. The guard checks the old live stamp. -/
 theorem edit_delete (image : s.code = code) (fresh : Exec.FreshEntry s b)
@@ -47,7 +57,7 @@ theorem edit_delete (image : s.code = code) (fresh : Exec.FreshEntry s b)
       (cdw s 4 ≠ cdw s 36 → (lookup s b 4).rights &&& 1 ≠ 0) := by
   obtain ⟨_,_,_,_,_,_,init,finalStorage,hs,ht,hsur,start,body⟩ := dispatch image fresh sel run
   obtain ⟨_,manager,del,_⟩ := reach fork hs ht hsur init ⟨_,start _ (by decide)⟩ body
-  have removed := (del zero).transport finalStorage
+  have removed := (del zero).1.transport finalStorage
   have bit := (survivor_checked fork hsur (manager.transport finalStorage)).1
   refine ⟨removed,removed.blank,?_,?_⟩
   · intro eq
@@ -245,6 +255,7 @@ end Blanc.Lift.FlatSafeOwner.Edit
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_path
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_live
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_survivor
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delete_logs
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delete
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.delete_authority
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_head

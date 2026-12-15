@@ -124,7 +124,7 @@ The [context](EditBridge.lean) makes these premises explicit.
 
 [`edit_opening`](EditOpening.lean) relates the actual stamp read back from storage to the [reference journal](../../Flat/External/Journal.lean). It assumes an existing journal history, agreement of the issuer’s old stamp with replay, and the plan and group digest at the new registration name. It derives an opening for the installed row. Given no [binding failure](../../Flat/External/Stamp.lean) on the two paths compared, a matching opening has exactly the model’s authorization facts. A stamp on an earlier chain of links in this same forward history cannot equal the new stamp under that condition. This result does not cover forks or restored signing devices.
 
-[`edit_journal`](EditJournal.lean) preserves agreement of nonzero live stamps with replay across installations, replacements and deletions. The journal records one link per installation and none on deletion. The proof concerns the reference journal and the stored commitment. See the runtime helper result below for the corresponding EVM log topics and data.
+[`edit_journal`](EditJournal.lean) preserves agreement of nonzero live stamps with replay across installations, replacements and deletions. The journal records one link per installation and none on deletion. The proof concerns the reference journal and the stored commitment. The proofs below cover EVM log topics and data for registration and deletion.
 
 ## Registration logs
 
@@ -137,8 +137,16 @@ The [context](EditBridge.lean) makes these premises explicit.
 | `Installed` | New stamp, prior stamp | Context, authority, acceptance, in three 32-byte words used in the stamp calculation |
 | `Written` | Target row, new stamp | The same six ABI words as [the group update](EditUpdate.lean), totaling 192 bytes |
 
-The theorem concerns this helper during installation or replacement, including the writer used by reset. It leaves open the surrounding execution from PC zero, forwarding and settlement, constructor events, deletion and other event paths. Connecting committed receipts to a complete journal also requires ordering and availability assumptions.
+The theorem concerns this helper during installation or replacement, including the writer used by reset. The surrounding installation path from PC zero remains open.
+
+## Deletion logs
+
+[`edit_delete_logs`](EditProof.lean) starts at PC zero of the pinned implementation. A successful `edit` with a zero replacement ID preserves the incoming logs and appends exactly one `Written` at the current execution address. The indexed arguments are the target row and the zero stamp. There is no `Installed` event.
+
+[The clearing proof](EditClear.lean) recovers the 192 bytes from the same six calldata words used by the digest encoder. That exact result requires no hash assumption. The guard checks only the hash of the blank tuple. [`edit_delete_blank_logs`](EditWire.lean) uses `BlankUnique` to identify the payload with the model’s 192 zero bytes.
+
+[The helper check](EditLogFrame.lean) uses Blanc’s `LogSilentSet` for the lookup, permission, digest, verifier, group update and survivor calls, including the verifier’s static descendants. Proxy forwarding, transaction settlement, constructor events and other event paths remain separate. Connecting committed receipts to a complete journal also requires ordering and availability assumptions.
 
 ## Remaining proof obligations
 
-Establish the initial representation and replay relation at creation. Preserve them across configuration, retirement and reset. Carry the helper log result through the full execution and cover the other event paths. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.
+Establish the initial representation and replay relation at creation. Preserve them across configuration, retirement and reset. Carry the registration log result through the full execution and cover the other event paths. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.
