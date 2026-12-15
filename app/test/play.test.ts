@@ -7,7 +7,6 @@ import { bytesToHex, hexToBytes, parseEther, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { joinState, joinedSafes } from '../src/lib/admin-join'
 import { readActivity } from '../src/lib/activity'
-import { readOwner } from '../src/lib/admin-chain'
 import { adminSafeView, quoteCall } from '../src/lib/admin-flows'
 import { ctxFor } from '../src/lib/chain'
 import { sendCallsWant } from '../src/lib/batch'
@@ -26,7 +25,6 @@ import { standInOps } from '../src/play/core'
 import { PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
 import { type Asset, balanceChangeOf, changeText, emptyRows, quotesFor, ridgeOf, totalOf } from '../src/lib/prices'
-import { slotStatus } from '../src/screens/admin'
 import { checkWords } from '../src/screens/safe-check'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -57,13 +55,6 @@ describe('play states', () => {
       [WAITING_HASH, 1, true],
       [WAITING_USDC_HASH, 1, true],
     ])
-  })
-
-  it('slots: this browser’s key active in slot 1, another in slot 2', async () => {
-    const { env, dev } = await seeded('slots')
-    const st = await readOwner(await ctxFor(env.db, CHAIN), env.core, dev.owner)
-    expect(slotStatus(dev, st)).toBe('active')
-    expect(st.slots.map((s) => s?.setting ?? null)).toEqual([null, 1, 2, null])
   })
 
   it('home: the team Safe holds USDC and WETH beside its ETH; Bob and Carol have ENS names', async () => {

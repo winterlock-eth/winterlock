@@ -115,14 +115,3 @@ export function standInCore(): Core {
   const ops = standInOps('device')
   return { call: async (op, args, progress) => ops[op](args, progress ?? (() => {})) as any }
 }
-
-/** The design catalog's simulated session has no signing key or worker. */
-export function memberSession() {
-  const ops = standInOps('member')
-  return {
-    call: async <T>(op: string, args?: unknown, progress?: (done: number, total: number) => void) =>
-      ops[op](args, progress ?? (() => {})) as T,
-    end() {},
-  }
-}
-export type MemberSession = ReturnType<typeof memberSession>

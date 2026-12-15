@@ -1,7 +1,7 @@
 import { walletPins } from '../scripts/wallet-local'
 import { assertWalletProfile } from '../src/lib/browser-profile'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { hasLocalWallet, localOnboarding, passwordBack, passwordFirst } from '../src/screens/intro'
+import { hasLocalWallet, localOnboarding, passwordFirst } from '../src/screens/intro'
 import { openDb, putSetting, setting, wipe } from '../src/lib/db'
 import { lock, unlock } from '../src/lib/vault'
 import { TEST_PASSWORD, freshDb } from './flat-helpers'
@@ -15,7 +15,9 @@ describe('local wallet onboarding', () => {
     vi.stubEnv('VITE_FLAT_RELAYER', 'http://127.0.0.1:8547')
     expect(localOnboarding()).toBe(true)
     expect(passwordFirst('/flat')).toBe(true)
-    expect(passwordBack('/flat')).toBe('/')
+    expect(passwordFirst('/setup/start/create')).toBe(true)
+    for (const path of ['/', '/settings', '/install', '/setup/start/safe', '/setup/device/phone', '/setup/key'])
+      expect(passwordFirst(path)).toBe(false)
     vi.stubEnv('DEV', false)
     expect(localOnboarding()).toBe(false)
     expect(passwordFirst('/flat')).toBe(false)

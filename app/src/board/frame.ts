@@ -21,30 +21,11 @@ export const MAX_PAYLOAD = 16 * 1024
 /** Message types: requests below 0x80, answers and events above. */
 export const T = {
   STATUS: 0x01,
-  SETUP: 0x02,
-  RECOVER: 0x03,
-  // 0x04 to 0x07 (and their answers 0x84 to 0x87) were a member's board's, up to firmware 0.2.0
   CANCEL: 0x08,
-  // since 0.2.0 (STATUS level 2): the admin device of AdminOwner
-  ADMIN_INFO: 0x09,
-  ADMIN_SIGN: 0x0a,
-  // since level 4: an update of another owner's admin key to the board's own, signed as the new key
-  ADMIN_NEW_KEY: 0x0b,
-  // since level 6: the move to new words the board makes itself, then its finish or abandonment
-  ADMIN_NEW_WORDS: 0x0c,
-  ADMIN_FINISH: 0x0d,
-  ADMIN_ABANDON: 0x0e,
-  // test builds only (the firmware's test-hooks feature)
-  TEST_BUTTONS: 0x70,
-  TEST_SCREEN: 0x71,
   A_STATUS: 0x81,
-  A_IDENTITY: 0x82,
   A_DONE: 0x88,
-  A_ADMIN_INFO: 0x89,
-  A_ADMIN_SIGNED: 0x8a,
   A_ERROR: 0x8f,
   EV_BOOTED: 0xa0,
-  A_SCREEN: 0xf0,
 } as const
 
 // --- checksums ---
@@ -213,34 +194,5 @@ export class Reader {
   }
   rest(): number {
     return this.b.length - this.at
-  }
-}
-
-export class Writer {
-  private parts: number[] = []
-  u8(v: number) {
-    this.parts.push(v & 0xff)
-    return this
-  }
-  u16(v: number) {
-    this.parts.push((v >> 8) & 0xff, v & 0xff)
-    return this
-  }
-  u32(v: number) {
-    if (!Number.isInteger(v) || v < 0 || v > 0xffffffff) throw new Error('a u32 is 0 to 2^32 - 1')
-    this.parts.push((v >>> 24) & 0xff, (v >>> 16) & 0xff, (v >>> 8) & 0xff, v & 0xff)
-    return this
-  }
-  u64(v: bigint | number) {
-    const b = new Uint8Array(8)
-    new DataView(b.buffer).setBigUint64(0, BigInt(v))
-    return this.bytes(b)
-  }
-  bytes(b: Uint8Array) {
-    for (const x of b) this.parts.push(x)
-    return this
-  }
-  out(): Uint8Array {
-    return Uint8Array.from(this.parts)
   }
 }

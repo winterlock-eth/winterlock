@@ -6,7 +6,6 @@
 
 import { type Address, concat, encodeFunctionData, keccak256, pad, size, slice, toHex } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { BoardError, CODE, adoptRefused } from '../src/board/client'
 import type { Ctx } from '../src/lib/chain'
 import type { Hex, KeyRef, OpRecord } from '../src/lib/db'
 import { BUDGET, type Finding, type Records, type Source, UPDATED, UPDATE_ABI, UPDATE_DOMAIN, latestUpdated, lookChains, lookOn, moveSource, sum, updateDigest } from '../src/lib/relearn'
@@ -359,19 +358,3 @@ describe('where the logs can’t settle it: a signed update whose two signatures
     expect(sum([found, { chain: 'C', kind: 'disagree', updates: [] }]).kind).toBe('disagree')
   })
 })
-
-describe('the board’s refusals to relearn', () => {
-  // the core's texts (core/src/admin.rs, SIGNED_FOR_OWN and ADOPTED_ONCE), as board 0.5.0 sends them
-  const refused = (text: string) => new BoardError(CODE.REFUSED, text)
-  it('SignedForOwn and AdoptedOnce are told apart; anything else is not one of them', () => {
-    expect(adoptRefused(refused('this device has signed for its own owner; erase it and set it up with new words to become another owner\'s admin key'))).toBe('signed-for-own')
-    expect(adoptRefused(refused('this device already became another owner\'s admin key; erase it and set it up with new words for another'))).toBe('adopted-once')
-    // board 0.5.1's texts of the same two refusals
-    expect(adoptRefused(refused("this device has signed for its own owner, so it doesn't become another owner's admin key; the app says what to do next"))).toBe('signed-for-own')
-    expect(adoptRefused(refused("this device already became another owner's admin key; the app says what to do next"))).toBe('adopted-once')
-    expect(adoptRefused(refused('this request is for another owner'))).toBeNull()
-    expect(adoptRefused(new BoardError(CODE.REJECTED, 'rejected'))).toBeNull()
-    expect(adoptRefused(new Error('this device has signed for its own owner'))).toBeNull()
-  })
-})
-
