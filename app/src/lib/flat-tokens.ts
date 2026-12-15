@@ -69,10 +69,10 @@ function checked(token: FlatToken): FlatToken {
 }
 
 // TODO(#273): the public networks' lists, such as Circle's USDC, once the flat wallet runs there.
-const lists = new Map<number, readonly FlatToken[]>([
-  [31337, [LOCAL_TEST_TOKEN]],
-  [31338, [LOCAL_TEST_TOKEN]],
-])
+// A listed token's transfer must return true (flat-intent.ts): tokens that return nothing
+// (USDT-style) need a different rule before they can be listed.
+// The test token is listed on local chain 31337 in development builds only.
+const lists = new Map<number, readonly FlatToken[]>(import.meta.env.DEV ? [[31337, [LOCAL_TEST_TOKEN]]] : [])
 
 export function flatTokens(chain: number): readonly FlatToken[] {
   return lists.get(chain) ?? []

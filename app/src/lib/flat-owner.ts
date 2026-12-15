@@ -774,7 +774,7 @@ async function approvePayment(env: Env, local: Local, input: FlatIntent | SafeTx
   if (tx.value + mostPaid(tx) > balance) throw new Error('Insufficient local Safe balance.')
   // A token payment's transfer must return true from the Safe, and a call must not revert,
   // before any key signs. Neither check discloses a signature.
-  await checkIntentLive(local, state, intent)
+  await checkIntentLive(local, state, intent, blockNumber)
   const payload = encodeForCore(tx)
   const hash = bytesToHex(await env.core.call<Uint8Array>('safeTxHash', { chain, safe: hexToBytes(safe), tx: payload }))
   const onchain = await client.readContract({
@@ -946,7 +946,7 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
       await validateTree(local, k, state.tree, tx.nonce)
     }
     if (browserWallet) await checkIntentTarget(env.db, local, state, intent, tx.refundReceiver)
-    await checkIntentLive(local, state, intent)
+    await checkIntentLive(local, state, intent, blockNumber)
     step('Simulating the saved transaction')
     await simulatePayment(local, safe, data)
     assertUnlocked(env.db)

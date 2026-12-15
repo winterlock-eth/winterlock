@@ -3,7 +3,7 @@
 // from a reviewed relayer quote (flat-relay.ts).
 //   eth     a direct ETH payment to an address without code
 //   erc20   exactly transfer(address,uint256) on a listed token (flat-tokens.ts), value 0
-//   call    any target other than the Safe, value and calldata, operation 0
+//   call    value and calldata, operation 0, to any target but the Safe and what controls it
 //   cancel  the zero-value self-call at a pending nonce
 import {
   type Address, type Hex, type TransactionReceipt, encodeFunctionData, getAddress, isAddress, isHex,
@@ -12,6 +12,7 @@ import {
 import type { FlatAccount, Local } from './flat-owner'
 import { type FlatToken, listedToken } from './flat-tokens'
 import { ERC20_ABI, MAX_UINT256, SAFE_ABI, type SafeTx, cancelTx, safeTx } from './safe'
+import { MODULES_ABI, SENTINEL, SLOTS, slotAddress } from './safe-settings'
 import { listHits } from './warning-lists'
 
 export type FlatIntent =
@@ -123,7 +124,8 @@ export function checkedIntent(chain: number, wallet: Wallet, intent: FlatIntent)
     }
     case 'call': {
       const to = address(intent.to)
-      if (to === zeroAddress || to === safe) throw new Error('A call goes to an address other than the zero address or this Safe.')
+      if (to === zeroAddress || to === safe || to === owner)
+        throw new Error('A call goes to an address other than the zero address, this Safe or its owner.')
       if (!amount(intent.value) || typeof intent.data !== 'string' || !isHex(intent.data, { strict: true }) || intent.data.length % 2)
         throw new Error('Invalid call value or data.')
       return { kind: 'call', nonce, to, value: intent.value, data: intent.data.toLowerCase() as Hex }
@@ -170,11 +172,36 @@ export async function checkIntentTarget(db: IDBDatabase, local: Local, wallet: W
 }
 
 const TRUE = toHex(1, { size: 32 })
+const MODULE_PAGE = 50n
+const MODULE_PAGES = 20
+
+/** What controls the Safe at this block: the Safe, its owner, guard, module guard (Safe 1.5.0),
+ * fallback handler and every enabled module. A call to one could change the Safe's policy with a
+ * single approval, so a call never goes there. Policy changes have their own flows. */
+async function controllers(local: Local, wallet: Wallet, blockNumber?: bigint) {
+  const { client } = local
+  const at = { address: wallet.safe, blockNumber }
+  const words = await Promise.all([SLOTS.guard, SLOTS.moduleGuard, SLOTS.fallbackHandler].map(slot => client.getStorageAt({ ...at, slot })))
+  const out = new Set<Address>([wallet.safe, wallet.owner])
+  for (const word of words) {
+    const a = slotAddress(word)
+    if (a) out.add(a)
+  }
+  let start: Address = SENTINEL
+  for (let page = 0; ; page++) {
+    if (page === MODULE_PAGES) throw new Error('This Safe has too many modules to check a call.')
+    const [modules, next] = await client.readContract({ ...at, abi: MODULES_ABI, functionName: 'getModulesPaginated', args: [start, MODULE_PAGE] })
+    for (const m of modules) out.add(getAddress(m))
+    if (next === zeroAddress || getAddress(next) === SENTINEL) return out
+    start = next
+  }
+}
 
 /** Live checks that disclose no signature: a token payment's token has code and the decimals it is
- * listed with, the Safe holds the amount, and transfer from the Safe returns true; a call from the
- * Safe does not revert. Run before signing and before resubmitting. */
-export async function checkIntentLive(local: Local, wallet: Wallet, input: FlatIntent) {
+ * listed with, the Safe holds the amount, and transfer from the Safe returns true; a call goes to
+ * nothing that controls the Safe at `blockNumber` (the signing block) and does not revert from the
+ * Safe. Run under the signing lock before signing and before resubmitting. */
+export async function checkIntentLive(local: Local, wallet: Wallet, input: FlatIntent, blockNumber?: bigint) {
   const intent = checkedIntent(local.chain, wallet, input)
   const { client } = local
   if (intent.kind === 'erc20') {
@@ -192,6 +219,8 @@ export async function checkIntentLive(local: Local, wallet: Wallet, input: FlatI
     const result = await client.call({ account: wallet.safe, to: address, data }).catch(() => undefined)
     if (result?.data !== TRUE) throw new Error(`The ${token.symbol} contract does not confirm this transfer.`)
   } else if (intent.kind === 'call') {
+    if ((await controllers(local, wallet, blockNumber)).has(intent.to))
+      throw new Error('A call cannot go to the Safe’s owner, guard, modules or fallback handler.')
     await client.call({ account: wallet.safe, to: intent.to, value: intent.value, data: intent.data }).catch(() => {
       throw new Error('This call fails when the Safe makes it.')
     })

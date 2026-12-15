@@ -18,6 +18,7 @@ import { type FlatToken, LOCAL_TEST_TOKEN, flatTokenBalances, flatTokens, listed
 import { reviewCall, reviewTransfer, transferIntent } from '../src/lib/flat-transfer'
 import type { Core } from '../src/lib/keylog'
 import { ERC20_ABI, SAFE_ABI, cancelTx, execCalldata, fromService, safeTx } from '../src/lib/safe'
+import { SENTINEL, SLOTS, slotAddress } from '../src/lib/safe-settings'
 import { FALSE_TOKEN_ABI, FALSE_TOKEN_CODE } from './false-token'
 import { directCore, freshDb, randAddress, wasm } from './flat-helpers'
 
@@ -33,9 +34,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('lists the local test token on Anvil only, and only valid tokens once each', () => {
+it('lists the local test token on Anvil 31337 only, and only valid tokens once each', () => {
   expect(flatTokens(31337)).toEqual([TST])
-  expect(flatTokens(31338)).toEqual([TST])
+  expect(flatTokens(31338)).toEqual([])
   expect(flatTokens(1)).toEqual([])
   expect(listedTokens(31337)).toEqual([{ address: TST.address, symbol: 'TST', decimals: 6 }])
   expect(listedToken(31337, TST.address.toLowerCase() as Address)).toEqual(TST)
@@ -78,8 +79,8 @@ it('refuses unlisted tokens, other recipients of a token and calls to the Safe',
     .toEqual(pay({}))
   const call = (changes: object): FlatIntent => ({ kind: 'call', nonce: 3n, to, value: 0n, data: '0xABCD', ...changes })
   expect(checkedIntent(31337, wallet, call({}))).toEqual(call({ data: '0xabcd' }))
-  // Unlike ETH, a call may go to the owner. Never to the Safe: that would change its settings.
-  expect(checkedIntent(31337, wallet, call({ to: wallet.owner }))).toMatchObject({ to: wallet.owner })
+  // Never to the Safe or its owner: a call there could change the Safe's policy.
+  expect(() => checkedIntent(31337, wallet, call({ to: wallet.owner }))).toThrow('owner')
   for (const bad of [{ to: wallet.safe }, { to: zeroAddress }, { data: '0xabc' }, { data: 'abcd' }, { value: -1n }])
     expect(() => checkedIntent(31337, wallet, call(bad))).toThrow()
   expect(() => checkedIntent(31337, wallet, { kind: 'delegatecall', nonce: 3n } as unknown as FlatIntent)).toThrow('Unknown')
@@ -201,6 +202,48 @@ localTest('reviews a contract call from the Safe and refuses one that reverts be
   expect(allowance).toBe(5n)
   expect(await latest()).toMatchObject({ status: 'paid', payment: { kind: 'call', to: TST.address, value: '0' } })
   expect(await signed()).toBe(1)
+})
+
+localTest('refuses a call to the Safe’s owner, fallback handler, guard or modules, also before resubmitting', async () => {
+  const { env, db, local, client, safe, pending, signed } = await fixture()
+  const wallet = await readFlat(env, local)
+  const data = encodeFunctionData({ abi: ERC20_ABI, functionName: 'approve', args: [randAddress(), 1n] })
+  const call = (to: Address): FlatIntent => ({ kind: 'call', nonce: 0n, to, value: 0n, data })
+  const store = async (slot: Hex, value: Address) => {
+    await client.transport.request({ method: 'anvil_setStorageAt', params: [safe, slot, encodeAbiParameters(parseAbiParameters('address'), [value])] })
+    await client.transport.request({ method: 'anvil_mine', params: ['0x1'] })
+  }
+  // Safe 1.4.1 keeps its modules as a linked list in slot 1, from SENTINEL back to SENTINEL.
+  const moduleSlot = (key: Address) => keccak256(encodeAbiParameters(parseAbiParameters('address, uint256'), [key, 1n]))
+  const enable = async (module: Address) => {
+    await store(moduleSlot(module), SENTINEL)
+    await store(moduleSlot(SENTINEL), module)
+  }
+  await expect(flatPayment(env, local, call(wallet.owner))).rejects.toThrow('owner')
+  const handler = slotAddress(await client.getStorageAt({ address: safe, slot: SLOTS.fallbackHandler }))!
+  expect(handler).toMatch(/^0x/)
+  await expect(reviewCall(db, local, wallet, { to: handler, value: 0n, data: '0x' })).rejects.toThrow('fallback handler')
+  await expect(flatPayment(env, local, call(handler))).rejects.toThrow('fallback handler')
+  const guard = randAddress()
+  await store(SLOTS.guard as Hex, guard)
+  await expect(flatPayment(env, local, call(guard))).rejects.toThrow('guard, modules')
+  await store(SLOTS.guard as Hex, zeroAddress)
+  const module = randAddress()
+  await enable(module)
+  await expect(flatPayment(env, local, call(module))).rejects.toThrow('guard, modules')
+  await store(moduleSlot(module), zeroAddress)
+  await store(moduleSlot(SENTINEL), SENTINEL)
+  expect(await signed()).toBe(0)
+  expect(await pending()).toBeUndefined()
+  // Signed while the token was no module, then the token becomes one: no resubmission.
+  const dropped = { ...local, send: (async () => { throw new Error('dropped before delivery') }) as Send }
+  await expect(flatPayment(env, dropped, call(TST.address))).rejects.toThrow('dropped before delivery')
+  expect(await signed()).toBe(1)
+  await enable(TST.address)
+  const simulate = vi.spyOn(local.client, 'call')
+  await expect(resumeFlatPayment(env, local)).rejects.toThrow('guard, modules')
+  expect(simulate).not.toHaveBeenCalled()
+  expect((await pending())?.intent).toEqual(call(TST.address))
 })
 
 localTest('retries the exact signed token payment after a lost response, without signing again', async () => {
