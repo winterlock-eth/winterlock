@@ -2,6 +2,7 @@
 // one block. The nonce alone never tells us which call won, or if it paid.
 import { type Address, type Hex, getAddress, parseEventLogs } from 'viem'
 import type { Local } from './flat-owner'
+import type { FlatToken } from './flat-tokens'
 import { SAFE_ABI, splitExec } from './safe'
 
 export async function consumedNonce(local: Local, safe: Address, nonce: bigint, start: bigint, latest: bigint) {
@@ -55,7 +56,9 @@ export interface FlatOutcome {
   hash: Hex
   safe: Address
   nonce: string
-  payment?: { to: Address; value: string }
+  /** What a paid approval paid: ETH or a call's value in wei to `to`, or a token amount in its
+   * smallest unit to the token's recipient. */
+  payment?: { kind: 'eth' | 'erc20' | 'call'; to: Address; value: string; token?: FlatToken }
   transaction?: Hex
   winner?: Hex
   refund?: string

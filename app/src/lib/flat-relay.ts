@@ -1,4 +1,4 @@
-// Local sponsorship and plain ETH transfers. Never forward a signature
+// Local sponsorship of flat payments, the refund in ETH. Never forward a signature
 // across a redirect, or substitute direct execution if the relayer fails.
 import { type Address, type Hex, getAddress, zeroAddress } from 'viem'
 import type { FlatAccount } from './flat-owner'
@@ -110,7 +110,8 @@ export async function quoteFlat(chain: number, wallet: FlatAccount, tx: SafeTx):
   if (receiver === zeroAddress || !terms.chains.some(c => c.chainId === chain && c.currencies.ETH === null))
     throw new Error('The local relayer does not serve this chain in ETH.')
   const q = await request<Quote>(url, '/quote', {
-    chainId: chain, safe, to: tx.to, value: tx.value.toString(), nonce: tx.nonce.toString(), currency: 'ETH',
+    chainId: chain, safe, to: tx.to, value: tx.value.toString(), data: tx.data, operation: tx.operation,
+    nonce: tx.nonce.toString(), currency: 'ETH',
   })
   if (q.chainId !== chain || q.safe !== safe || q.currency !== 'ETH' || q.token !== null || q.decimals !== 18 ||
       q.signers.length !== 1 || q.signers[0] !== owner || q.debt !== '0' || !/^0x[0-9a-f]{64}$/.test(q.safeTxHash))
