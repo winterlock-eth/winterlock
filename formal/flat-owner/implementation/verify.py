@@ -305,6 +305,15 @@ REFERENCE_RESULTS = [
     "All.ReferenceRetire.context", "Sign.ReferenceContext.context", "Reference.sound",
     "Reference.refines", "Reference.member_refines",
 ]
+MIGRATION = (
+    "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",
+    "MigrationSequence", "MigrationRetired", "MigrationReport",
+)
+MIGRATION_RESULTS = [
+    "Admitted.resume", "Admitted.enabled", "Admitted.keep", "Holds.resume", "Holds.current",
+    "Holds.usable", "Holds.keep", "Change.execute", "enable", "retire", "Admitted.reusable",
+    "Rotation.prepare", "rotate", "blocked", "again", "migrate", "permanent",
+]
 TAGS = (
     "TagState", "TagInit", "TagConfig", "TagEdit", "TagReset", "TagRetire", "TagCoverage",
     "TagAdvance", "TagFuture", "TagRuntime", "RegistryState", "RegistryConfig", "RegistryEdit",
@@ -393,7 +402,8 @@ def generate(runtime, adapter, work, d6):
                             ("liveness", LIVE), ("construction", BUILD),
                             ("progress", PROGRESS), ("votes", VOTES),
                             ("catalog", CATALOG), ("generations", TAGS),
-                            ("actions", ACTIONS), ("reference", REFERENCE)):
+                            ("actions", ACTIONS), ("reference", REFERENCE),
+                            ("migration", MIGRATION)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -462,6 +472,8 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(ACTIONS_RESULTS)} edit and reset execution results.")
     verify_reference("".join(compile_module(name) for name in REFERENCE), check_axioms)
     print(f"Checked {len(REFERENCE_RESULTS)} reference verifier results.")
+    verify_migration("".join(compile_module(name) for name in MIGRATION), check_axioms)
+    print(f"Checked {len(MIGRATION_RESULTS)} single-manager migration results.")
     compile_module("Fixture")
     if (work / "creation.bin").read_bytes() != fixture:
         raise SystemExit("The certified creation image differs from the deployment fixture.")
@@ -573,6 +585,12 @@ def verify_reference(output, check_axioms):
     extra = check_axioms(output, NAMESPACE, REFERENCE_RESULTS)
     if extra:
         raise SystemExit(f"Unexpected reference verifier output: {extra[:3]}")
+
+
+def verify_migration(output, check_axioms):
+    extra = check_axioms(output, NAMESPACE + ".Live.Migration", MIGRATION_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected migration output: {extra[:3]}")
 
 
 def verify_tags(output, check_axioms):
