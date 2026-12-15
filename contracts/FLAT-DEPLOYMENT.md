@@ -103,9 +103,9 @@ forge script script/FlatPreflight.s.sol:FlatPreflight --offline \
 
 Rehearse the deployment on a local fork first. Start `anvil --fork-url "$RPC" --auto-impersonate` and run DeployFlatOwner against it with `--unlocked --sender` set to the deployer. Then run `verifyShared` against the fork. A second run of DeployFlatOwner sends nothing. The [fork rehearsal](#rehearse-deployment-and-migration) also takes the testnet chain IDs.
 
-Sepolia runs Glamsterdam, where contract creation costs much more than on Prague. EIP-7825 caps each transaction at 16,777,216 gas. Anvil's fork does not enforce that cap, so a passing fork rehearsal does not show that each transaction fits. Check each transaction's estimate against the live chain before sending.
+Sepolia runs Glamsterdam, where contract creation costs much more than on Prague. EIP-7825 caps a transaction's execution gas at 16,777,216. Under EIP-8037 that cap does not apply to state gas, such as the code deposit, which is paid from the part of the gas limit above it. FlatSafeOwner's creation needs 25,174,445 gas on Sepolia, of which about 0.92 million is execution. Send it with an explicit gas limit above the estimate, for example `cast send --gas-limit 27200000`. A tool that rejects or clamps gas limits above 2^24 cannot send it. Anvil picks its hardfork from the forked chain, so check each estimate against the live chain before sending.
 
-On 2026-12-15 all seven contracts went to Arbitrum Sepolia and Base Sepolia. Their runtime hashes were read back through a second node, and `verifyShared` passes on both. Sepolia has only the two verifiers. There, `eth_estimateGas` for FlatSafeOwner's creation returns 25,174,445 gas with the other shared contracts lent as state overrides, so it cannot fit in one transaction. Hoodi measures the same. The same contract needs 3,711,454 gas on Ethereum mainnet's current rules.
+On 2026-12-15 all seven contracts went to Sepolia, Arbitrum Sepolia and Base Sepolia. Each runtime hash was read back through a second node, and `verifyShared` passes on all three. FlatSafeOwner's creation used 24,778,795 gas on Sepolia and 3,651,163 gas on the two L2s.
 
 ## Predict a member
 

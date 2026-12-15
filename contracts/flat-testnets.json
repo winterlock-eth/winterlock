@@ -15,8 +15,8 @@
         },
         "LeanSphincsAsm": {
           "address": "0x94171e94b542C453012263770De59c395dF99B3c",
-          "txHash": "",
-          "block": ""
+          "txHash": "0x9205ea849a2620b33c7cab4f163e9d4116fe0190a04a8eb3fe56fc7f71c0e1eb",
+          "block": 12345292
         },
         "WotsVerifierD6": {
           "address": "0xE26788f72565bFf28a5Cc7a34a82585203E8e6d2",
@@ -26,27 +26,27 @@
         },
         "LeanSphincsProfile": {
           "address": "0x3C00d05906454bC75bf8bfB6FEA6cfc77321EBd7",
-          "txHash": "",
-          "block": ""
+          "txHash": "0x62c2488efa5a5da63e4bf00ced5de7eb91e177a1f0a3c74cae98d754a70bd476",
+          "block": 12345293
         },
         "LeanSphincsOriginalProfile": {
           "address": "0xd604Cde5cEBc04013e14aD5049ae4B55137Ca14a",
-          "txHash": "",
-          "block": ""
+          "txHash": "0x3f5a468760f0b0887abc36affc55732047838cbb2818efdae936149dfd7fe6e6",
+          "block": 12345294
         },
         "D6Profile": {
           "address": "0x4EdBaE0EE33a2Aab814937d8715C73830B1D1fDD",
-          "txHash": "",
-          "block": ""
+          "txHash": "0xa7df6b89d95fd3ee9cdca2ef3b6f71e789af3698eb7979e4d061320579304c94",
+          "block": 12345295
         },
         "FlatSafeOwner": {
           "address": "0xC6393a0DE4E17f77093C0C8f45762589235a6F64",
-          "txHash": "",
-          "block": ""
+          "txHash": "0xbf2a0b88e83885452758bd9c0dc4784aa7b0d3c6144af31c3b2c5badc4f30156",
+          "block": 12345297
         }
       },
-      "status": "blocked",
-      "note": "FlatSafeOwner's creation needs 25,174,445 gas under Sepolia's Glamsterdam rules (eth_estimateGas on 2026-12-15, the other shared contracts lent as state overrides), above the 16,777,216 gas per-transaction cap of EIP-7825. Only the two verifiers are on Sepolia. Hoodi measures the same."
+      "status": "deployed",
+      "note": "All seven runtime hashes checked against the manifest through a second node after the receipts. FlatSafeOwner's creation used 24,778,795 gas: under Glamsterdam (EIP-8037) EIP-7825's 16,777,216 cap binds execution gas only, and the code deposit is paid from the gas limit above it."
     },
     "421614": {
       "chainId": 421614,
