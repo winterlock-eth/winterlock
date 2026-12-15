@@ -7041,8 +7041,8 @@ select.input:focus {
    rows in the browser; A, the ledger, decided, a swap laid out as every row and To sign in a
    subtle amber box, his notes of 15 Dec on the looks; the box the tint, a swap's tokens from
    bottom left to top right and the filter at the end of the first heading's line, his later notes
-   of 15 Dec; every row on one grid, his note of 15 Dec on History at 320 px): an account's
-   transactions in one list on a
+   of 15 Dec; every row on one grid, his note of 15 Dec on History at 320 px; the filter's dot, in
+   the days' colour, his last notes of 15 Dec): an account's transactions in one list on a
    screen of their own that Home's Activity round action opens. The rows stand straight on the ground, as the token rows do on Home (30): no rules
    between them, and no line under a heading.
    Three groups, each under a heading (.activity__group, .activity__heading, an <h2>), the list's
@@ -7226,6 +7226,13 @@ select.input:focus {
    corner (.activity-art__net), its centre on the 32 px coin's rim at 45° as a token row's badge
    (49), ringed in the ground, clear of a swap's two tokens (above); the art stays decoration, and
    the network's name follows the title for a screen reader ("Received on Arbitrum One", .sr-only).
+   Where the art is a party's picture that carries the # badge (40), the person's own Winterlock
+   signer or Winterlock Wallet, the badge keeps the bottom-right corner, its one place, and the
+   network's logo stands on the top-right corner, its centre on the same rim at 45° (15 Dec: on
+   the bottom-right it covered the badge). The logo stays in view rather than go: a team Safe's
+   "Signer added" for the person's signer stands once on each network, and the logo alone tells
+   those rows apart. It covers the top band's end and the upper ridge's last columns there, as it
+   covers the lower ridge's on the bottom-right of any other picture.
    The filter (.activity__filter), where there is a choice (more than one network, or more than one
    token), stands at the end of the list's first heading's line (15 Dec, Max: "put the filter on
    the same line as "today" and on the very right. make it more subtle"): To sign's or Waiting's
@@ -7233,25 +7240,20 @@ select.input:focus {
    the heading's words, then the filter at the line's end, 12 px at least between them); where no
    heading shows (while History is read, a filtered list with nothing in it, a list that can't be
    read here), on a line of its own at the list's top, at its end. A quiet icon button
-   (.activity-filter): the funnel (activity-filter, icons.svg) at 16 px in the muted text, in a
-   24 px box with no edge, drawn into the heading's line so the line keeps its 20 px; its target a
-   target tall and wide, reaching into the first row's 8 px padding, never its words; hovered or
-   open, the hover tint and the text colour. Its icon's end stands on the rows' amounts' end (a
+   (.activity-filter): the funnel (activity-filter, icons.svg) at 16 px in a day's heading's
+   colour, --text-muted, as "Today" (15 Dec, Max: "make the filter the same colour as "Today""),
+   on any heading's line, filtered, hovered or open alike, in a 24 px box with no edge, drawn into
+   the heading's line so the line keeps its 20 px; its target a target tall and wide, reaching
+   into the first row's 8 px padding, never its words; hovered or open, the hover tint under it,
+   as a row's. Its icon's end stands on the rows' amounts' end (a
    row's 8 px padding, less the box's 4). A menu button (aria-haspopup="menu"), named for a screen
    reader and in its tip by what the list shows: "Filter: every network and token", "Filter:
    Arbitrum One, USDC". The list never names the filter on a line of its own (Max: "we don't need
    to show what is currently filtered on the top, that might get too long or noisy"): filtered,
-   the button shows that it is on by a mark, one of three while they are compared (15 Dec, an open
-   decision, Max: "just indicate when a filter is active with an "active" filter indicator - like
-   a dot on it or a inverted colour make some options please"; the extension's setting
-   activity:filterMark, the dot where none is set):
-     1, a dot (.activity-filter--dot): the icon in the text colour, and a dot of it on the icon's
-       top-right corner, 8 px with its ring in the ground (--rule-w), so 5 px of colour;
-     2, inverted (.activity-filter--invert): the box in the text colour, the icon in the ground's;
-     3, a count (.activity-filter--count): the icon in the text colour and, 4 px after it, how many
-       of the menu's two groups filter (.activity-filter__count: "1" for a network, or for a token
-       where the account is on one network; "2" for a token on its network where it is on
-       several), the small size, semibold; the box widens to the left for it.
+   the button shows that it is on by a dot (.activity-filter--dot; 15 Dec, Max: "the dot is good
+   enough"; the button inverted and a count, compared with it, are gone, with the setting
+   activity:filterMark): a dot of the icon's colour on the icon's top-right corner, 8 px with its
+   ring in the ground (--rule-w), so 5 px of colour; the dot says it, never a colour.
    The menu hangs from the button, under it, its end edge on the button's, as the bar's menu does
    (44, .menu--wide, .menu--scroll), a menu of choices (role="menuitemradio", .menu__item--choice), each
    choice's logo at 24 px, a choice's size: under "Network", All networks and each network the
@@ -7289,9 +7291,8 @@ select.input:focus {
    --state-violet-text-dark, 12.0:1. In To sign's tint (--tint-amber over night, #21212A) the title
    14.0:1, the muted words 5.7:1, the badge's amber 7.5:1; on a hovered row in it (#32323A) 11.2:1
    and 4.5:1.
-   The filter's icon --ink-muted-night, 6.2:1 (5.7:1 in To sign's tint); hovered or open
-   --ink-on-dark on the hover tint, 12.5:1; filtered, the icon, the dot and the count
-   --ink-on-dark, 15.3:1 (14.0:1 in the tint), inverted the night on --ink-on-dark, 15.3:1;
+   The filter's icon and its dot --ink-muted-night, as a day's heading, 6.2:1 (5.7:1 in To sign's
+   tint); hovered or open, on the hover tint, 5.1:1 (4.5:1 in the tint);
    "Clear the filter" as the menu's actions; a choice's network name in the menu
    --ink-muted-night, 6.2:1 (5.1:1 on the tint); a network's line as the note and the error are; a
    row's network logo decoration, ringed in the ground.
@@ -7345,7 +7346,6 @@ select.input:focus {
        <span class="menu-anchor activity__filter">
        <button class="activity-filter activity-filter--dot" type="button" aria-haspopup="menu" aria-expanded="true" aria-label="Filter: Arbitrum One, USDC" title="Filter: Arbitrum One, USDC">
          <svg class="activity-filter__icon" aria-hidden="true" focusable="false"><use href="icons.svg#activity-filter"/></svg></button>
-         (the count: …</svg><span class="activity-filter__count" aria-hidden="true">2</span></button>)
        <div class="menu menu--wide menu--scroll"><ul class="menu__list" role="menu" aria-label="Filter">
          <li role="none"><button class="menu__item activity-filter__clear" role="menuitem" tabindex="-1" type="button"><svg class="activity-filter__clear-icon" aria-hidden="true" focusable="false"><use href="icons.svg#nav-close"/></svg>Clear the filter</button></li>
          <li role="separator" class="menu__rule"></li>
@@ -7503,6 +7503,13 @@ a.activity-row:is(:focus-visible, .is-focus) {
   inset-inline-end: calc(var(--picture-lg) * 0.1464 - var(--net-mark) / 2);
   inset-block-end: calc(var(--picture-lg) * 0.1464 - var(--net-mark) / 2);
   box-shadow: 0 0 0 var(--rule-w) var(--surface);
+}
+
+/* On a party's picture that carries the # badge on its bottom-right corner (40), the top-right
+   corner, so neither covers the other. */
+.activity-art--party:has(.addr-pic__cue) > .activity-art__net {
+  inset-block-start: calc(var(--picture-lg) * 0.1464 - var(--net-mark) / 2);
+  inset-block-end: auto;
 }
 
 /* A swap's two tokens, smaller and both one size, 20 px, diagonal in the art's 32 px square from
@@ -7756,30 +7763,24 @@ a.activity-row:is(:focus-visible, .is-focus) {
   margin-inline-end: var(--space-1);
 }
 
-/* A 24 px box with no edge round the 16 px funnel, muted, drawn into its heading's 20 px line so the
-   line keeps its height; its target a target tall and wide. */
+/* A 24 px box with no edge round the 16 px funnel, in a day's heading's colour ("Today"), drawn into
+   its heading's 20 px line so the line keeps its height; its target a target tall and wide. */
 .activity-filter {
   position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: var(--space-1);
-  min-width: var(--space-6);
+  width: var(--space-6);
   height: var(--space-6);
   margin-block: calc((var(--space-5) - var(--space-6)) / 2);
-  padding: 0 var(--space-1);
+  padding: 0;
   border: 0;
   border-radius: var(--radius);
   background: none;
   color: var(--text-muted);
-  font-family: var(--font-sans);
-  font-size: var(--text-small);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
-  white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+  transition: background-color var(--duration) var(--ease);
 }
 
 .activity-filter::before {
@@ -7794,7 +7795,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 .activity-filter:is(:hover, :active, [aria-expanded="true"], .is-hover, .is-pressed) {
   background: var(--tint-hover);
-  color: var(--text-main);
 }
 
 .activity-filter__icon {
@@ -7804,15 +7804,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
   height: var(--space-4);
 }
 
-/* Filtered, one of three marks while they are compared (the setting activity:filterMark). 1, a dot:
-   the icon in the text colour and a dot of it on the icon's top-right corner, 8 px with its ring in
-   the ground; 3, a count: the icon in the text colour and how many of the menu's groups filter, 4 px
-   after it. */
-.activity-filter--dot,
-.activity-filter--count {
-  color: var(--text-main);
-}
-
+/* Filtered, a dot of the icon's colour on its top-right corner, 8 px with its ring in the ground. */
 .activity-filter--dot::after {
   content: "";
   position: absolute;
@@ -7823,16 +7815,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
   border: var(--rule-w) solid var(--surface);
   border-radius: var(--radius-round);
   background: currentColor;
-}
-
-.activity-filter__count {
-  font-variant-numeric: tabular-nums;
-}
-
-/* 2, inverted: the box in the text colour, the icon in the ground's, hovered or open too. */
-.activity-filter.activity-filter--invert {
-  background: var(--text-main);
-  color: var(--surface);
 }
 
 /* A token's mark in the filter's menu: 24 px, a choice's (44); its letter disc's letter at the
