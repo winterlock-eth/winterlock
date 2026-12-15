@@ -3,7 +3,7 @@
 //! The checksum is the first byte of SHA-256(seed).
 //!
 //! A 12-word phrase ([`WORDS_12`]) encodes a 16-byte seed the same way, with BIP-39's 4-bit
-//! checksum (the top half of that byte): the admin key's phrase in the owner's admin-key design.
+//! checksum (the top half of that byte). A manager can derive a key from these words.
 //! Its key is a leanSphincs-f key, whose hashes are 16 bytes, and ERC-8499's "Phrase length" pairs
 //! such parameter sets with 12 words.
 //!

@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from winterlock_signer import hbkd
+from winterlock_signer.keccak import keccak256 as keccak
 
 
 VECTORS = Path(__file__).resolve().parents[2] / "core/tests/vectors/erc8499_versions.json"
@@ -15,6 +16,30 @@ def evm(root, version):
     if version == "subroot":
         return hbkd.hkdf_expand(root, bytes([4, 0, 64, 9]) + b"slip44:60", 64)
     raise ValueError(version)
+
+
+def flat_examples(version, key):
+    # Independent encoding of the member init code and Flat D6 placement.
+    manifest = json.loads((VECTORS.parents[3] / "contracts/flat-owner.json").read_text())
+    member = manifest["member"]
+    init = bytes.fromhex(member["initCodePrefix"][2:] + key[2:])
+    owner = keccak(b"\xff" + bytes.fromhex(manifest["deployer"][2:] + member["salt"][2:]) + keccak(init))[-20:]
+    device = evm(hbkd.root(bytes([7]) * 32), version)
+    salt = bytes([0xa5]) * 32
+
+    def word(n):
+        return n.to_bytes(32, "big")
+
+    result = {"owner": "0x" + owner.hex()}
+    for chain in (1, 10, 42161):
+        domain = keccak(keccak(b"Winterlock.flat.v1") + word(chain) + owner.rjust(32, b"\0") + b"\x11" * 32)
+        context = keccak(keccak(b"Winterlock.D6.place.v1") + domain + word(1) + b"\x55" * 32 +
+                         word(2) + bytes(12) + b"\x22" * 20 + word(0) + word(10))
+        public = keccak(keccak(b"Winterlock.D6.public.v1") + context + salt)[:16]
+        secret = hbkd.stateful_seed(device, "winterlock.eth/wots-d6-keccak/tree-h10", 32, context, salt)
+        result[str(chain)] = {"context": "0x" + context.hex(), "public": "0x" + public.hex(),
+                              "tree": "0x" + secret.hex()}
+    return result
 
 
 class DerivationVersions(unittest.TestCase):
@@ -30,13 +55,8 @@ class DerivationVersions(unittest.TestCase):
                     self.assertEqual(b"".join(hbkd.slh_dsa_seeds(k, slh["key type"])).hex(), slh["seed"])
 
     def test_device_tree_seeds(self):
-        # The context comes from AdminOwner, which differs from the older Python owner format.
         for version, suite in json.loads(VECTORS.read_text()).items():
-            device = evm(hbkd.root(bytes([7]) * 32), version)
-            for chain in ("1", "10", "42161"):
-                with self.subTest(version=version, chain=chain):
-                    case = suite["winterlock"][chain]
-                    context = bytes.fromhex(case["context"].removeprefix("0x"))
-                    seed = hbkd.stateful_seed(device, "winterlock.eth/wots-d6-keccak/tree-h10", 32,
-                                              context, bytes([0xa5]) * 32)
-                    self.assertEqual("0x" + seed.hex(), case["tree"])
+            winterlock = suite["winterlock"]
+            for field, value in flat_examples(version, winterlock["key"]).items():
+                with self.subTest(version=version, field=field):
+                    self.assertEqual(value, winterlock[field])

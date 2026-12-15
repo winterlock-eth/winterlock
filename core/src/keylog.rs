@@ -28,8 +28,7 @@ use crate::{Error, U256, hex};
 /// second (D4).
 pub const SLOTS: usize = 2;
 
-/// Nonces a tree of `height` covers (two keys each). Like owner.py, this takes heights above 40,
-/// which no owner allows ([`crate::admin_owner::MAX_HEIGHT`]; up to 64 here; Python has no limit).
+/// Two keys per nonce. This arithmetic supports up to 64 levels. Profiles can restrict the maximum height.
 pub fn capacity(height: u32) -> Result<u64, Error> {
     if height == 0 || height > 64 {
         return Err(Error::Invalid("tree height is 1 to 64"));
@@ -84,7 +83,7 @@ pub trait KeyLogStore {
 }
 
 /// Proof that a key use is in the log: only [`record_sign`] makes one, and signing a one-time
-/// key needs one ([`crate::wots::sign_recorded`], [`crate::admin_owner::sign_transaction`]).
+/// key needs one ([`crate::wots::sign_recorded`], [`crate::flat_owner::Context::sign_tree`]).
 #[derive(Debug)]
 pub struct Recorded {
     key_use: KeyUse,

@@ -16,12 +16,8 @@
 //! - [`hbkd`]: hash-based key derivation from BIP-39 (draft ERC-8499)
 //!   (feature `hbkd`, on by default)
 //! - [`stateless`]: the two stateless key types behind one interface
-//! - [`admin`]: AdminOwner's admin key: the digests it signs, the owner's address, and the payloads
-//!   between an online device and the offline admin device
 //! - [`flat_offline`]: offline D6 payment review, journal reservation and readback
 //! - [`flat_owner`]: v1 signing contexts, management proofs, Safe approval envelopes and D6 reservations
-//! - [`admin_owner`]: AdminOwner's device side: what a slot's key and its trees sign, the Safe
-//!   signatures, the calls that change an owner, and its storage words
 //! - [`safe`]: the SafeTx and SafeMessage hashes, from fields
 //! - [`keylog`]: which one-time key may sign what, recorded before it signs
 
@@ -36,8 +32,6 @@ extern crate alloc;
 extern crate std;
 
 pub mod abi;
-pub mod admin;
-pub mod admin_owner;
 pub mod derive;
 pub mod flat_offline;
 pub mod flat_owner;
