@@ -6,15 +6,32 @@ namespace Blanc.Lift.FlatSafeOwner.Live.Update
 open Jaune Blanc Blanc.Lift OwnerEvm Edit
 set_option autoImplicit false
 
-/-- Sufficient entry-state test for the nonzero stamp in both installation
-paths. Only the plan slot has to avoid the two group-head writes. -/
+/-- Only the plan hash is read from the state after the group update.
+The plan slot must miss the two group-head writes. -/
+private theorem stamp_eq {s : Sevm} {target prior auth extra : Nat} {fields w v : Nat → Nat}
+    (separate : ∀ i, i < 2 → 1 % 2^256 ≠ (installHead target w+i) % 2^256)
+    (head : HeadUpdate target fields w v) :
+    stamp s target fields w v prior auth extra = stamp s target fields w w prior auth extra := by
+  unfold stamp
+  rw [head.other 1 (separate 0 (by decide)) (separate 1 (by decide))]
+
+/-- Sufficient entry-state test for a nonzero stamp in both installation paths. -/
 theorem stamp_pre {s : Sevm} {target prior auth extra : Nat} {fields w : Nat → Nat}
     (separate : ∀ i, i < 2 → 1 % 2^256 ≠ (installHead target w+i) % 2^256)
     (nz : stamp s target fields w w prior auth extra ≠ 0) :
     ∀ v, HeadUpdate target fields w v → stamp s target fields w v prior auth extra ≠ 0 := by
   intro v head
-  unfold stamp
-  rw [head.other 1 (separate 0 (by decide)) (separate 1 (by decide))]
+  rw [stamp_eq separate head]
+  exact nz
+
+/-- The history root uses the issuer's original root even on self-replacement. -/
+theorem date_pre {s : Sevm} {target prior auth extra oldRoot : Nat} {fields w : Nat → Nat}
+    (separate : ∀ i, i < 2 → 1 % 2^256 ≠ (installHead target w+i) % 2^256)
+    (nz : dateHash oldRoot (stamp s target fields w w prior auth extra) s.benvStat.number ≠ 0) :
+    ∀ v, HeadUpdate target fields w v →
+      dateHash oldRoot (stamp s target fields w v prior auth extra) s.benvStat.number ≠ 0 := by
+  intro v head
+  rw [stamp_eq separate head]
   exact nz
 
 end Blanc.Lift.FlatSafeOwner.Live.Update
@@ -38,6 +55,7 @@ structure Prepared (s : Sevm) (b : Devm) (check : ApprovalRule := Approval) : Pr
   power : (stored s b (cdw s 4)).rights = 32 ∨ (stored s b (cdw s 4)).rights.testBit 0 = true
   advance : words s b 0 % 2^64 < cdw s 36
   era : cdw s 36 < 2^64
+  distance : cdw s 36 - words s b 0 % 2^64 ≤ 2^32
   row : cdw s 68 < 2^128
   material : cdw s 132 ≠ 0
   reusable : words s b (mapSlot (cdw s 100) 4 + 5) % 256 = 0
@@ -55,10 +73,10 @@ theorem approvals (fork : CoveredFork s.benvStat.fork) (ok : Prepared s b)
       j ≤ m.size → m.size ≤ j+63 → m.size%32=0 → 768 ≤ j → j ≤ 76000 → (j+24)%32=0 →
       mword m 448 = Nat.toB256 576 → mword m 480 = Nat.toB256 (stored s b (cdw s 4)).stamp →
       mword m 576 = Nat.toB256 (stored s b (cdw s 4)).id →
-      Reaches prog s (St c (Nat.toB256 448 :: (Reset.args s ++ tag :: S)) m g) t_0bfe_c93 P) :
-    Reaches prog s (St b (Reset.args s ++ tag :: S) startMem G) t_0a83_c66 P := by
-  refine opening fork ok.issuer ok.enabled ok.power ok.advance ok.era ok.material ok.reusable
-    ok.distinct stack (by omega) ?_
+      Reaches prog s (St c (Nat.toB256 448 :: (Reset.args s ++ tag :: S)) m g) t_0c8b_c94 P) :
+    Reaches prog s (St b (Reset.args s ++ tag :: S) startMem G) t_0aad_c71 P := by
+  refine opening fork ok.issuer ok.enabled ok.power ok.advance ok.era ok.distance ok.material
+    ok.reusable ok.distinct stack (by omega) ?_
   intro u m h j state paid room size al lo hi ptr stamp id material height
   refine release fork state room size al lo hi ptr stamp id material height ok.issuer ok.enabled
     ok.era ok.row ok.first.cap ok.release stack (by omega) ?_

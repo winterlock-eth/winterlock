@@ -57,15 +57,15 @@ theorem succeeds (image : s.code = code) (fresh : Exec.FreshEntry s b)
   exact ⟨post,⟨ex⟩,fun _ e => Exec.result_unique e ex⟩
 
 /-- Each selector of the deployed ABI reaches a checked entry with at
-most 209 gas spent, before executing the first instruction of the body. -/
+most 228 gas spent, before executing the first instruction of the body. -/
 def costs : List (Nat × Nat) := [
-  (180,91), (181,113), (182,135), (177,90), (178,112), (179,134),
-  (174,90), (175,112), (176,134), (171,89), (172,111), (173,133),
-  (168,90), (169,112), (170,134), (165,89), (166,111), (167,133),
-  (162,89), (163,111), (164,133), (159,88), (160,110), (161,132)]
+  (181,91), (182,113), (183,135), (178,90), (179,112), (180,134),
+  (175,90), (176,112), (177,134), (172,89), (173,111), (174,133),
+  (169,90), (170,112), (171,134), (166,89), (167,111), (168,133),
+  (163,89), (164,111), (165,133), (159,88), (160,110), (161,132), (162,154)]
 
 theorem routes_checked : selectors.length = costs.length ∧
     (selectors.zip costs).all (fun (v,k,c) => route (Nat.toB256 v) k 10 tree c &&
-      decide (c+74 ≤ 209) && decide (k < prog.length)) = true := by decide +kernel
+      decide (c+74 ≤ 228) && decide (k < prog.length)) = true := by decide +kernel
 
 end Blanc.Lift.FlatSafeOwner.Live

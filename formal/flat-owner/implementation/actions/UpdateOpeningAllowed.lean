@@ -16,7 +16,7 @@ theorem allowed (fork : CoveredFork s.benvStat.fork) (size : 768 ≤ M.size)
     (allow : Edit.Allowed s before) (fits : Edit.Fits s 68) (gas : 3000 ≤ G) :
     Reaches prog s (St b ((Nat.toB256 (Edit.lookup s before 36).stamp =? 0) ::
       Nat.toB256 68 :: Nat.toB256 576 :: Nat.toB256 (cdw s 36) ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1a10_c120 (Permitted b G M S) := by
+      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1ae8_c123 (Permitted b G M S) := by
   obtain ⟨hs,era,epoch⟩ := issuer
   have fresh : Edit.lookup s before 4 = stored s before (cdw s 4) := by
     unfold stored words at era epoch
@@ -47,7 +47,7 @@ theorem allowed (fork : CoveredFork s.benvStat.fork) (size : 768 ≤ M.size)
   fwalk 5
   have bit : (stored s before (cdw s 4)).rights &&& 1 ≤ 1 := Nat.and_le_right
   by_cases manage : (stored s before (cdw s 4)).rights &&& 1 ≠ 0
-  · fby rx_branchTo_succ (j := 21) (g := t_14b6_c21) (by onorm; rw [Nat.and_comm]; omega) rfl
+  · fby rx_branchTo_succ (j := 22) (g := t_1593_c22) (by onorm; rw [Nat.and_comm]; omega) rfl
     fwalk 6
     refine ⟨_,?_,rx_ret⟩
     refine ⟨_,?_,rfl⟩

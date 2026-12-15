@@ -13,10 +13,10 @@ theorem checkHeight (fork : CoveredFork s.benvStat.fork) (fits : Edit.Fits s 68)
     (none : cdw s 196 ≠ 0 → Edit.sliceLen s 292 = 0)
     (stack : S.length ≤ 2) (gas : 300 ≤ G)
     (reuse : ∀ g, cdw s 196 = 0 → G ≤ g+300 →
-      Reaches prog s (St b (Nat.toB256 0 :: empty :: issuer :: (args s ++ tag :: S)) M g) t_0f05_c61 P)
+      Reaches prog s (St b (Nat.toB256 0 :: empty :: issuer :: (args s ++ tag :: S)) M g) t_0fbf_c65 P)
     (one : ∀ g, cdw s 196 ≠ 0 → G ≤ g+300 →
-      Reaches prog s (St b (Nat.toB256 0 :: empty :: issuer :: (args s ++ tag :: S)) M g) t_0f76_c15 P) :
-    Reaches prog s (St b (empty :: issuer :: (args s ++ tag :: S)) M G) t_0eea_c61 P := by
+      Reaches prog s (St b (Nat.toB256 0 :: empty :: issuer :: (args s ++ tag :: S)) M g) t_1030_c16 P) :
+    Reaches prog s (St b (empty :: issuer :: (args s ++ tag :: S)) M G) t_0fa4_c65 P := by
   have push := fork.rules_push0
   have height : cdw s 196 < 256 := fits.depth
   simp only [args,List.cons_append,List.nil_append]
@@ -29,7 +29,7 @@ theorem checkHeight (fork : CoveredFork s.benvStat.fork) (fits : Edit.Fits s 68)
     exact reuse _ zero (by omega)
   fby rx_bs (by onorm; rw [mask8]; omega)
   fwalk 4
-  fby rx_branchTo_succ (j := 15) (g := t_0f76_c15) (by rw [none zero]; decide) rfl
+  fby rx_branchTo_succ (j := 16) (g := t_1030_c16) (by rw [none zero]; decide) rfl
   exact one _ zero (by omega)
 
 theorem candidate (fork : CoveredFork s.benvStat.fork) (room : Room M f (192+n))
@@ -42,10 +42,10 @@ theorem candidate (fork : CoveredFork s.benvStat.fork) (room : Room M f (192+n))
     (tail : ∀ c m g, G ≤ g+51000 → c.state=b.state → m.size=f+192+pad →
       Room m (f+192) n → Keeps M m f →
       Reaches prog s (St c (Nat.toB256 0 :: empty :: issuer :: (args s ++ tag :: S)) m g)
-        (if cdw s 196 = 0 then t_0f05_c61 else t_0f76_c15) P) :
-    Reaches prog s (St b (empty :: issuer :: (args s ++ tag :: S)) M G) t_0ee1_c61 P := by
+        (if cdw s 196 = 0 then t_0fbf_c65 else t_1030_c16) P) :
+    Reaches prog s (St b (empty :: issuer :: (args s ++ tag :: S)) M G) t_0f9b_c65 P := by
   obtain ⟨c,m,h,cost,state,size,rm,kept,checked⟩ :=
-    valid (G := G-18) (tag := Nat.toB256 3818) (S := empty :: issuer :: (args s ++ tag :: S))
+    valid (G := G-18) (tag := Nat.toB256 4004) (S := empty :: issuer :: (args s ++ tag :: S))
       fork room near upper aligned hi af small fits enabled material nonzero rights kind
       (by simp only [args,List.length_append,List.length_cons,List.length_nil]; omega) (by omega)
   simp only [args,List.cons_append,List.nil_append] at checked ⊢

@@ -19,10 +19,10 @@ theorem build_register_context (fork : CoveredFork s.benvStat.fork)
       G ≤ g+730 → Reaches prog s (St b
         (Nat.toB256 (Edit.bindHash 0 (Edit.contextHash domain 0 digest 0 1) authority 0) ::
           x :: y :: Nat.toB256 2112 :: Nat.toB256 0 :: Nat.toB256 authority ::
-          Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) m g) t_05d7_c19 P) :
+          Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) m g) t_05da_c19 P) :
     Reaches prog s (St b (Nat.toB256 domain :: Nat.toB256 0 :: Nat.toB256 2112 ::
-      Nat.toB256 0 :: Nat.toB256 authority :: Nat.toB256 0 :: Nat.toB256 1440 ::
-      Nat.toB256 0 :: tag :: S) M G) t_0551_c19 P := by
+      Nat.toB256 0 :: Nat.toB256 authority :: Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 1440 ::
+      Nat.toB256 0 :: tag :: S) M G) t_0554_c19 P := by
   have shift := fork.rules_shifts
   have push := fork.rules_push0
   fpay 730

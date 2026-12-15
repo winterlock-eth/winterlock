@@ -25,7 +25,7 @@ theorem remove (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=false)
     (ht : cdw s 36 < 2^128) (fields : Edit.Fits s 68)
     (ok : Removal s b) (stack : S.length≤2) (gas : 390000 ≤ G) :
     Reaches prog s (St u ((Nat.toB256 (Edit.lookup s b 36).stamp =? 0) :: Nat.toB256 448 ::
-      (args s ++ tag :: S)) M G) t_0d38_c61 (CommitDone S G 390000) := by
+      (args s ++ tag :: S)) M G) t_0de8_c65 (CommitDone S G 390000) := by
   have high := room.high
   have mem : Room M f (640+(192+(576+managerSpace))) :=
     ⟨room.wf,room.free,room.low,by unfold managerSpace; omega⟩

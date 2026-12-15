@@ -22,24 +22,24 @@ theorem opening (fork : CoveredFork s.benvStat.fork) (room : Room M 128 1152)
       mword m 608 = Nat.toB256 (stored s b (cdw s 4)).material →
       mword m 704 = Nat.toB256 (stored s b (cdw s 4)).height →
       Reaches prog s (St c ((Nat.toB256 (Edit.lookup s b 36).stamp =? 0) :: Nat.toB256 448 ::
-        (args s ++ tag :: S)) m g) t_0d15_c61 P) :
-    Reaches prog s (St b (args s ++ tag :: S) M G) t_0ce6_c61 P := by
+        (args s ++ tag :: S)) m g) t_0dc5_c65 P) :
+    Reaches prog s (St b (args s ++ tag :: S) M G) t_0d96_c65 P := by
   let base := args s ++ tag :: S
   have short : base.length ≤ 11 := by simp only [base,args,List.length_append,List.length_cons,List.length_nil]; omega
   have free : Room M 128 (320+(320+(320+(320+(320+(320+2048)))))) :=
     ⟨room.wf,room.free,by decide,by decide⟩
   obtain ⟨c,m,h,left,state,ms,frame,_,source⟩ := row_lookup
-    (n := 320+(320+(320+2048))) (pad := 0) (tag := Nat.toB256 3312) (G := G-20)
+    (n := 320+(320+(320+2048))) (pad := 0) (tag := Nat.toB256 3488) (G := G-20)
     (S := Nat.toB256 0 :: base) fork free issuer.width issuer.era issuer.epoch
     (by omega) (by omega) (by decide) (by omega) (by decide) (by decide) (by wroom) (by omega)
   obtain ⟨u,n,j,i,paid,st,choice,sz,row,keep,target⟩ := targetLookup (b := c) (G := h-25)
-    (tag := Nat.toB256 3324) (S := Nat.toB256 0 :: Nat.toB256 448 :: base)
+    (tag := Nat.toB256 3500) (S := Nat.toB256 0 :: Nat.toB256 448 :: base)
     fork frame.room (by omega) ht (by wroom) (by omega)
   have eq : words s c = words s b := funext (sto_of_stor (congrFun (fromState state)) s.currentTarget)
   rw [eq] at row
   have ptr : mword n 448 = Nat.toB256 576 := (keep 448 (by decide) (by decide)).trans frame.ptr
   have aligned : n.size % 32 = 0 := by omega
-  obtain ⟨_,⟨g,budget,rfl⟩,permit⟩ := allowed (b := u) (G := j-62) (tag := Nat.toB256 3349)
+  obtain ⟨_,⟨g,budget,rfl⟩,permit⟩ := allowed (b := u) (G := j-62) (tag := Nat.toB256 3525)
     (S := (Nat.toB256 (Edit.lookup s b 36).stamp =? 0) :: Nat.toB256 448 :: base)
     fork (by omega) aligned (by wroom) issuer ht
     ((keep 736 (by decide) (by decide)).trans frame.rights)

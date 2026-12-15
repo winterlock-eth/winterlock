@@ -47,7 +47,7 @@ theorem edit_journal (image : s.code = code) (fresh : Exec.FreshEntry s b)
     subst h
     obtain ⟨_,dst⟩ := ctx.dest
     have old := prior ctx.hash ctx.head (ctx.pre _ _ (ctx.issuer k g found)) (ctx.pre _ _ dst) found
-    have bind := stamp_bind image fresh fork sel run old ctx.head bytes zero
+    have bind := stamp_bind image fresh fork sel ctx.sep.apart run old ctx.head bytes zero
     rw [ite_eq_right zero]
     refine ⟨?_,replay_eq zero plan (head zero) (priorLinks _ _ _ found).2⟩
     exact fun bad => (edit_live image fresh fork sel zero ctx.sep run).1.stamp (bind.symm.trans bad)

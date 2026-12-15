@@ -1,5 +1,4 @@
 import Local.Interop
-import FlatV.InitStorage
 import FlatV.ConfigProfile
 
 namespace Blanc.Lift.Init.Member
@@ -35,7 +34,7 @@ private theorem invoke {k : Nat} {f g : SFunc} {dd : B256}
 
 private theorem address {i x : Nat} (hi : i < 2^256) (hx : x < 2^256)
     (word : mword M i = Nat.toB256 x)
-    (run : SFunc.Run cert.prog s (St b (Nat.toB256 i :: tag :: S) M G) t_098b_c10 (.returned d)) :
+    (run : SFunc.Run cert.prog s (St b (Nat.toB256 i :: tag :: S) M G) t_0a27_c10 (.returned d)) :
     ∃ gas, d = St b (Nat.toB256 x :: S) (M.extend i 32) gas ∧ x < 2^160 := by
   have q := run.cut
   ow at q
@@ -52,7 +51,7 @@ private theorem address {i x : Nat} (hi : i < 2^256) (hx : x < 2^256)
 
 private theorem flag {i x : Nat} (hi : i < 2^256) (hx : x < 2^256)
     (word : mword M i = Nat.toB256 x)
-    (run : SFunc.Run cert.prog s (St b (Nat.toB256 i :: tag :: S) M G) t_09a6_c11 (.returned d)) :
+    (run : SFunc.Run cert.prog s (St b (Nat.toB256 i :: tag :: S) M G) t_0a42_c11 (.returned d)) :
     ∃ gas, d = St b (Nat.toB256 x :: S) (M.extend i 32) gas ∧ x ≤ 1 := by
   have q := run.cut
   ow at q
@@ -69,7 +68,7 @@ private theorem flag {i x : Nat} (hi : i < 2^256) (hx : x < 2^256)
 
 theorem decode (abi : Abi M impl p pk)
     (run : SFunc.Run cert.prog s (St b (Nat.toB256 128 :: Nat.toB256 384 :: tag :: S) M G)
-      t_09b5_c7 (.returned d)) :
+      t_0a51_c7 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 pk :: Nat.toB256 384 :: impl :: S) m gas ∧
       Mem.Wf m ∧ mword m 64 = Nat.toB256 576 ∧ FlatSafeOwner.Config.ProfileAt m 384 p ∧
       impl.toNat < 2^160 := by

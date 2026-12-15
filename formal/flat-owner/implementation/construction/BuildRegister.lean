@@ -1,3 +1,4 @@
+import FlatV.InitStorage
 import FlatV.BuildRegisterContext
 import FlatV.BuildRegisterDomain
 
@@ -22,10 +23,10 @@ theorem build_register (fork : CoveredFork s.benvStat.fork)
       mword m 64 = Nat.toB256 2848 → G ≤ g+6000 →
       Reaches prog s (St c (Nat.toB256 (FlatSafeOwner.Init.stamp s p pk) :: x :: y ::
         Nat.toB256 2112 :: Nat.toB256 0 :: Nat.toB256 (Edit.factHash 0 (profileHash p)) ::
-        Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) m g) t_05d7_c19 P) :
+        Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) m g) t_05da_c19 P) :
     Reaches prog s (St b (Nat.toB256 2112 :: Nat.toB256 0 :: Nat.toB256 0 ::
       Nat.toB256 (Edit.factHash 0 (profileHash p)) :: Nat.toB256 0 ::
-      Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) M G) t_04e8_c17 P := by
+      Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) M G) t_04eb_c17 P := by
   refine build_register_domain fork size wf fp plan pin (by wroom) (by omega) ?_
   intro c m g pinned sz well free keep budget
   refine build_register_context fork sz well free

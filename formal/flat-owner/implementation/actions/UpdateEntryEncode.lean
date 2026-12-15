@@ -12,9 +12,9 @@ private theorem keyCall (size : M.size = f+352+δ) (wf : Mem.Wf M)
     (fields : Edit.Fits s 68) (stack : S.length ≤ 25) (gas : 5100 ≤ G) (spent : start ≤ G+4900) :
     Reaches prog s (St b (Nat.toB256 (f+544) :: Nat.toB256 (f+224) ::
       Nat.toB256 68 :: Nat.toB256 (f+96) :: Nat.toB256 (cdw s 36) :: tag :: S) M G)
-      t_3457_c155 (EncodedAt b S start f (f+544) δ) := by
+      t_35c4_c155 (EncodedAt b S start f (f+544) δ) := by
   obtain ⟨_,⟨m,g,cost,sz,wm,fm,rfl⟩,call⟩ :=
-    encodeKey (G:=G-27) (tag:=Nat.toB256 1922) (S:=Nat.toB256 (f+544) ::
+    encodeKey (G:=G-27) (tag:=Nat.toB256 1964) (S:=Nat.toB256 (f+544) ::
       Nat.toB256 (f+224) :: Nat.toB256 68 :: Nat.toB256 (f+96) :: Nat.toB256 (cdw s 36) :: tag :: S)
       size wf fp low upper al small fields (by wroom) (by omega)
   refine ⟨_,⟨m,g-23,by omega,sz,wm,fm,rfl⟩,?_⟩
@@ -32,7 +32,7 @@ theorem encode (size : M.size = f+192+δ) (wf : Mem.Wf M)
     (upper : f+544 ≤ 65536) (al : (f+δ)%32=0) (small : δ<32)
     (fields : Edit.Fits s 68) (stack : S.length ≤ 25) (gas : 10000 ≤ G) :
     Reaches prog s (St b (Nat.toB256 (f+224) :: Nat.toB256 68 :: Nat.toB256 (f+96) ::
-      Nat.toB256 (cdw s 36) :: tag :: S) M G) t_3405_c144 (EncodedAt b S G f (f+544) δ) := by
+      Nat.toB256 (cdw s 36) :: tag :: S) M G) t_3572_c144 (EncodedAt b S G f (f+544) δ) := by
   fpay 20
   fwalk 5
   rowMove size -> sz1 atIndex (f+224) withSize (f+256+δ) padding δ
@@ -53,7 +53,7 @@ theorem encode (size : M.size = f+192+δ) (wf : Mem.Wf M)
   rowMove sz3 -> sz4 atIndex (f+320) withSize (f+352+δ) padding δ
   fpay 20
   fwalk 2
-  fby rx_jump (fs:=prog) (j:=155) (g:=t_3457_c155) rfl
+  fby rx_jump (fs:=prog) (j:=155) (g:=t_35c4_c155) rfl
   rw [show Nat.toB256 (f+224) + Bytes.toB256 [1,64] = Nat.toB256 (f+544) from add_eq _ 320]
   refine keyCall sz4 (by mem_disch) ?_ low upper al small fields stack (by omega) (by omega)
   unfold mword

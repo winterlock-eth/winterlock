@@ -15,7 +15,7 @@ def proofPtr (s : Sevm) (pos : Nat) := pos + start s pos
 
 private theorem narrow {v : Nat} (width : v < 2^256)
     (run : SFunc.Run prog s (St b (Nat.toB256 v :: tag :: S) M G)
-      t_110f_c58 (.returned d)) : ∃ gas, d = St b S M gas ∧ v < 256 := by
+      t_13bd_c64 (.returned d)) : ∃ gas, d = St b S M gas ∧ v < 256 := by
   have p := run.cut
   ow at p
   obrto p with h
@@ -28,7 +28,7 @@ private theorem narrow {v : Nat} (width : v < 2^256)
 
 theorem fields {last : B256} (hp : pos < 2^67)
     (run : SFunc.Run prog s (St b (Nat.toB256 pos :: last :: tag :: S) M G)
-      t_11e4_c53 (.returned d)) :
+      t_1492_c59 (.returned d)) :
     ∃ gas, d = St b (Nat.toB256 (kind s pos) :: Nat.toB256 (row s pos) :: S) M gas ∧
       row s pos < 2^128 ∧ kind s pos < 256 := by
   have p := run.cut
@@ -40,7 +40,7 @@ theorem fields {last : B256} (hp : pos < 2^67)
   ow at p
   obr p with small
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=58) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=64) (by decide) rfl p
   onorm at small a
   obtain ⟨_,rfl,n⟩ := narrow (cdw_lt ..) a
   ow at p
@@ -59,10 +59,10 @@ theorem start_bounds (s : Sevm) (pos : Nat) : 32 ≤ start s pos ∧ start s pos
 theorem headerBranch {u v w x y z : B256}
     (hk : kind s pos < 256)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (kind s pos) :: Nat.toB256 (row s pos) ::
-      u :: v :: w :: x :: y :: z :: S) M G) t_0ad6_c38 (.done (.returned d))) :
+      u :: v :: w :: x :: y :: z :: S) M G) t_0d59_c43 (.done (.returned d))) :
     kind s pos ≤ 2 ∧ ∃ g, SFunc.RunCut prog s [] (St b (Nat.toB256 (start s pos) :: Nat.toB256 0 ::
       u :: v :: w :: x :: Nat.toB256 (kind s pos) :: Nat.toB256 (row s pos) :: S) M g)
-      t_0b02_c11 (.done (.returned d)) := by
+      t_0d85_c12 (.done (.returned d)) := by
   ow at p
   obr p with enough
   onorm at enough

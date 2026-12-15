@@ -11,25 +11,26 @@ continuation supply different offsets and allocator positions. -/
 structure Input where
   size : Nat
   base : Nat
-  stamp : Guard.Word
+  root : Guard.Word
   profile : Guard.Word
 
 def inputs (cfg : Input) := [Nat.toB256 cfg.size,Nat.toB256 cfg.base,
-  Nat.toB256 cfg.stamp.val,Nat.toB256 cfg.profile.val]
+  Nat.toB256 cfg.root.val,Nat.toB256 cfg.profile.val]
 
 variable {s : Sevm} {cfg : Input} {b d : Devm} {M : Mem} {G f n : Nat} {tag : B256} {S : List B256}
 
-def permissions (s : Sevm) (b : Devm) : Guard.Allow :=
-  fun fact => decide (sto b s.currentTarget (mapSlot fact.val 0) % 256 ≠ 0)
+def ofStorage (t : Stor) : Guard.Allow :=
+  ⟨fun key => decide ((t.get (Nat.toB256 (mapSlot key.val 0))).toNat %256 ≠ 0),
+   fun key => ⟨(t.get (Nat.toB256 (mapSlot key.val 1))).toNat,B256.toNat_lt _⟩⟩
+
+def permissions (s : Sevm) (b : Devm) := ofStorage (b.getStor s.currentTarget)
 
 def atWord (s : Sevm) (i : Nat) : Guard.Word := ⟨cdw s i,cdw_lt ..⟩
 
 theorem samePermissions (s : Sevm) (same : d.getStor = b.getStor) :
     permissions s d = permissions s b := by
-  funext fact
-  change decide (((d.getStor s.currentTarget).get (Nat.toB256 (mapSlot fact.val 0))).toNat % 256 ≠ 0) = _
+  unfold permissions
   rw [same]
-  rfl
 
 theorem sameState (s : Sevm) (same : d.state = b.state) :
     permissions s d = permissions s b := by
@@ -44,12 +45,11 @@ theorem loadState (key : B256) :
 
 theorem permissions_load (key : B256) :
     permissions s (afterSload s b key) = permissions s b := by
-  funext x
-  simp only [permissions,sto_afterSload]
+  exact sameState (d:=afterSload s b key) (b:=b) s (loadState (s:=s) (b:=b) key)
 
 theorem returned {x a b1 c e : B256} (ok : Good d)
     (p : SFunc.RunCut prog s [] (St b (x :: a :: b1 :: c :: e :: tag :: S) M G)
-      t_050c_c6 (.done (.returned d))) : x ≠ 0 := by
+      t_05f4_c6 (.done (.returned d))) : x ≠ 0 := by
   ow at p
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
@@ -57,17 +57,17 @@ theorem returned {x a b1 c e : B256} (ok : Good d)
 
 theorem transaction (fork : CoveredFork s.benvStat.fork) (room : Room M f (128+n))
     (ok : Good d) (run : SFunc.Run prog s (St b (inputs cfg ++ tag :: S) M G)
-      t_03ad_c19 (.returned d)) :
+      t_0484_c20 (.returned d)) :
     let tx := Guard.fact 5 cfg.profile.val
     tx ≠ 0 ∧ permissions s b tx = true ∧
     ∃ (b' : Devm) (m : Mem) (g : Nat), b'.state = b.state ∧ Room m (f+128) n ∧
       SFunc.RunCut prog s [] (St b' (Nat.toB256 0 :: (inputs cfg ++ tag :: S)) m g)
-        t_03d9_c19 (.done (.returned d)) := by
+        t_04b0_c20 (.done (.returned d)) := by
   have hS := fork.shanghaiOnwards
   have p := run.cut
   simp only [inputs,List.cons_append,List.nil_append] at p ⊢
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k := 42) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k := 48) (by decide) rfl p
   obtain ⟨m,_,rfl,left,nz⟩ := role_hash (r := 5) room a
   ow at p
   okec at p
@@ -90,7 +90,7 @@ theorem transaction (fork : CoveredFork s.benvStat.fork) (room : Room M f (128+n
     exact free
 
 
-def workspace := 128 + 256*288
+def workspace := 128 + 256*448
 
 /-- On approval the same permissions are available for the next vote.
 The free pointer can advance by the transaction fact plus 256 links. -/
@@ -98,8 +98,8 @@ def Internal (cap : Nat) :=
   ∀ {s : Sevm} {b d : Devm} {cfg : Input} {M : Mem} {f n G : Nat} {tag : B256} {S : List B256},
     CoveredFork s.benvStat.fork → cfg.size < 2^64 → cfg.base < 2^68 → cfg.base+cfg.size ≤ s.data.length →
     Room M f (workspace+n) → Good d →
-    SFunc.Run prog s (St b (inputs cfg ++ tag :: S) M G) t_03ad_c19 (.returned d) →
-    Guard.preview (permissions s b) cap cfg.profile cfg.stamp (s.data.sliceD cfg.base cfg.size 0) = some true ∧
+    SFunc.Run prog s (St b (inputs cfg ++ tag :: S) M G) t_0484_c20 (.returned d) →
+    Guard.preview (permissions s b) cap cfg.profile cfg.root (s.data.sliceD cfg.base cfg.size 0) = some true ∧
     d.state = b.state ∧ ∃ j, Room d.memory j n
 
 theorem preview_abi {cap : Nat} (internal : Internal cap) (fork : CoveredFork s.benvStat.fork)

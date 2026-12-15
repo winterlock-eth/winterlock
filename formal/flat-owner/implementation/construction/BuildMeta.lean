@@ -1,5 +1,6 @@
 import FlatV.BuildState
-import FlatV.InitRowMetadata
+import FlatV.InitRowFields
+import FlatV.InitRowEvents
 import Blanc.Lift.WalkKitSupport
 
 namespace Blanc.Lift.Init.Member

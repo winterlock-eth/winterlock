@@ -13,10 +13,10 @@ theorem finishManager {x y a b1 c e f t z tag : B256}
     (fork : CoveredFork s.benvStat.fork) (bound : cdw s 324 < 2^128)
     (free : Space M managerSpace)
     (p : SFunc.RunCut prog s [] (St b (x :: y :: Nat.toB256 (cdw s 324) ::
-        a :: b1 :: c :: e :: f :: t :: z :: tag :: S) M G) t_0fa5_c16 (.done (.returned d))) :
+        a :: b1 :: c :: e :: f :: t :: z :: tag :: S) M G) t_1082_c17 (.done (.returned d))) :
     d.getStor = b.getStor ∧ d.logs = b.logs ∧ Manager s d (Nat.toB256 (cdw s 324)) := by
   ow at p
-  obtain ⟨after,Y,_,hs,len,⟨_,check⟩,_,p⟩ := capture (k := 89) fork (by decide) rfl rfl
+  obtain ⟨after,Y,_,hs,len,⟨_,check⟩,_,p⟩ := capture (k := 90) fork (by decide) rfl rfl
     (by exact .cons trivial (.cons rfl .nil)) p
   change Y.length = 0 at len
   obtain rfl := List.length_eq_zero_iff.mp len
@@ -24,7 +24,7 @@ theorem finishManager {x y a b1 c e f t z tag : B256}
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
   have passed := manager_check (n := 0) bound free fork check
-  have logs := silentCall (k := 89) (by decide) rfl check
+  have logs := silentCall (k := 90) (by decide) rfl check
   exact ⟨hs,logs,passed.1.transport hs⟩
 
 /-- State the manager check in terms of the final live lookup. A stale

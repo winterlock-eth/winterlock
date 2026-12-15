@@ -11,17 +11,17 @@ def selector := 0x75f0bb52
 
 def Reached (s : Sevm) (b : Devm) := ∃ after mem gas tail f, Room mem f (2^128+64) ∧
   SFunc.Run prog s (St b (Nat.toB256 (length s) :: Nat.toB256 (offset s) ::
-    Nat.toB256 927 :: tail) mem gas) t_0514_c47 (.returned after)
+    Nat.toB256 1142 :: tail) mem gas) t_05fc_c53 (.returned after)
 
 private theorem caller {f : Nat} (room : Room M f (2^128+64))
     (run : SFunc.Run prog s (St b (tag :: Nat.toB256 (length s) ::
-      Nat.toB256 (offset s) :: S) M G) t_0326_c21 (.returned d)) :
+      Nat.toB256 (offset s) :: S) M G) t_03fd_c22 (.returned d)) :
     s.caller.toB256.toNat = account ∧ Reached s b := by
   have p := run.cut
   ow at p
   obr p with called
   ow at p
-  obtain ⟨_,_,a,_⟩ := enter (k:=47) (by decide) rfl p
+  obtain ⟨_,_,a,_⟩ := enter (k:=53) (by decide) rfl p
   have equal := congrArg B256.toNat (eqCheck_ne_zero called)
   onorm at equal
   exact ⟨equal.symm,_,_,_,_,f,room,a⟩
@@ -55,12 +55,12 @@ theorem entry
   · onorm at matchSel
     omega
   ow at q
-  obtain ⟨_,u,a,q⟩ := enter (k:=20) (by decide) rfl q
+  obtain ⟨_,u,a,q⟩ := enter (k:=21) (by decide) rfl q
   have init : Room (Mem.empty.write 64 (Nat.toB256 128).toBytes) 128 0 :=
     ⟨Mem.wf_empty.write ..,by rw [read_write_word Mem.wf_empty,toB256_toU8_be],by decide,by decide⟩
   obtain ⟨ptr,small,span,_,_,_,_,_,rfl,left⟩ := decoded init a
   ow at q
-  obtain ⟨_,_,body,_⟩ := enter (k:=21) (by decide) rfl q
+  obtain ⟨_,_,body,_⟩ := enter (k:=22) (by decide) rfl q
   exact ⟨ptr,small,span,caller left body⟩
 
 end Blanc.Lift.FlatTransactionGuard.Hook

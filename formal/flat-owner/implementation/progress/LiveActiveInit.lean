@@ -12,8 +12,8 @@ theorem activeInit (fork : CoveredFork s.benvStat.fork)
     (tail : ∀ (m : Mem) g, m.size = M.size → Room m f n → Keeps M m f → G ≤ g+150 →
       Reaches prog s (St b (Nat.toB256 f :: Nat.toB256 (mapSlot id 4) :: Nat.toB256 32 ::
        Nat.toB256 4 :: Nat.toB256 64 :: y :: Nat.toB256 id :: tag :: S)
-       (m.write 64 (Nat.toB256 (f+192)).toBytes) g) (tailAt 22 t_101e_c17) P) :
-    Reaches prog s (St b (x :: y :: Nat.toB256 id :: tag :: S) M G) t_101e_c17 P := by
+       (m.write 64 (Nat.toB256 (f+192)).toBytes) g) (tailAt 22 t_10fb_c18) P) :
+    Reaches prog s (St b (x :: y :: Nat.toB256 id :: tag :: S) M G) t_10fb_c18 P := by
   have push := fork.rules_push0
   obtain ⟨sz,sp,keep⟩ := scratchFrame (u := Nat.toB256 id) (v := Nat.toB256 4) space lo
   fpay 150
@@ -39,8 +39,8 @@ theorem activeFinish (fork : CoveredFork s.benvStat.fork)
     (room : S.length ≤ 40) (gas : 11100 ≤ G) :
     ∃ (c : Devm) (g : Nat), G ≤ g+11100 ∧ c.state = b.state ∧
       SFunc.RunExact prog s (St b (Nat.toB256 f :: y :: Nat.toB256 id :: tag :: S) M G)
-        (tailAt 84 t_101e_c17) (.returned (St c (Nat.toB256 1 :: S) M g)) := by
-  obtain ⟨c,g,st,left,run⟩ := presence_if (tag := Nat.toB256 2091)
+        (tailAt 84 t_10fb_c18) (.returned (St c (Nat.toB256 1 :: S) M g)) := by
+  obtain ⟨c,g,st,left,run⟩ := presence_if (tag := Nat.toB256 2133)
     (S := y :: Nat.toB256 id :: tag :: S) (G := G-17)
     fork rfl aligned inside bound fields matchCode adapter dep (by wroom) (by omega)
   refine ⟨c,g-19,by omega,st,?_⟩

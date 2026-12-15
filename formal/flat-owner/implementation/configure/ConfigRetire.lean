@@ -25,7 +25,7 @@ checks the survivor against that updated storage. -/
 theorem retire (fork : CoveredFork s.benvStat.fork) (sur : cdw s 292 < 2^128)
     (space : Space M 50000)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 id :: (args s ++ tag :: S)) M G)
-      t_0641_c84 (.done (.returned d))) :
+      t_066b_c85 (.done (.returned d))) :
     sto d s.currentTarget = wrRetire id (sto b s.currentTarget) ∧
       Manager s d (Nat.toB256 (cdw s 292)) ∧ d.logs = b.logs ++ [configuredLog s id] := by
   have hS := fork.shanghaiOnwards

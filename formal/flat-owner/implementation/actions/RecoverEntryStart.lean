@@ -15,9 +15,9 @@ theorem head (fork : CoveredFork s.benvStat.fork)
     (heir : cdw s 68 < 2^128) (stack : S.length ≤ 16) (gas : 70000+extra ≤ G)
     (spent : start ≤ G+10000) :
     Reaches prog s (St b (Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 96 ::
-      Nat.toB256 32 :: Nat.toB256 64 :: Nat.toB256 (4+role) :: Nat.toB256 1922 ::
+      Nat.toB256 32 :: Nat.toB256 64 :: Nat.toB256 (4+role) :: Nat.toB256 1964 ::
       Nat.toB256 0 :: Nat.toB256 role :: Nat.toB256 36 :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
-      (tailAt 28 t_0c6c_c12) (GrantOut b S start 80000 (f+1440) δ extra) := by
+      (tailAt 28 t_0d1c_c13) (GrantOut b S start 80000 (f+1440) δ extra) := by
   have shift := fork.rules_shifts
   refine Reaches.sload fork (by omega) (by wroom) fun _ _ _ => ?_
   fpay 40

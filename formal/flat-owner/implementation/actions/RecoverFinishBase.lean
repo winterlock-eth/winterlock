@@ -1,10 +1,12 @@
 import FlatV.RecoverFinishHash
+import FlatV.LiveCommitManager
+import FlatV.LiveRowWrite
 
 namespace Blanc.Lift.FlatSafeOwner.Live.Recover
 open Jaune Blanc Blanc.Lift OwnerEvm Forward
 set_option autoImplicit false
 set_option maxHeartbeats 1800000
-variable {s : Sevm} {b : Devm} {M : Mem} {f p G : Nat} {tag x y z : B256}
+variable {s : Sevm} {b : Devm} {M : Mem} {f p G : Nat} {tag x y z oldRoot : B256}
     {S : List B256} {P : Outcome → Prop}
 
 theorem finishBase (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=false)
@@ -16,9 +18,9 @@ theorem finishBase (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=fals
       Reset.PlanAt s m p → words s u = Reset.beginBase s (words s b) →
       (∀ a, u.getCode a=b.getCode a) → G ≤ g+75000 →
       Reaches prog s (St u (Nat.toB256 1 :: Nat.toB256 32 :: Nat.toB256 64 ::
-        Nat.toB256 (f+160) :: x :: y :: z :: Nat.toB256 p :: tag :: S) m g)
-        (tailAt 82 t_1834_c137) P) :
-    Reaches prog s (St b (x :: y :: z :: Nat.toB256 p :: tag :: S) M G) t_1834_c137 P := by
+        Nat.toB256 (f+160) :: x :: y :: z :: oldRoot :: Nat.toB256 p :: tag :: S) m g)
+        (tailAt 82 t_1911_c137) P) :
+    Reaches prog s (St b (x :: y :: z :: oldRoot :: Nat.toB256 p :: tag :: S) M G) t_1911_c137 P := by
   have push := fork.rules_push0
   have low := room.low
   have hi := room.high

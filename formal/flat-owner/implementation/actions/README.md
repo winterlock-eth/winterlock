@@ -14,16 +14,18 @@ Both proofs start with a fresh writable frame, zero value, a covered fork and th
 | [Install a reusable key](UpdatePossession.lean) | Valid reusable credential and a second approval on the possession digest | The registration binds the grant and possession facts. |
 | [Install a one-time tree](UpdateValidDispatch.lean) | Active one-time profile, permitted scope, height and rights, empty possession slice | The credential is installed without a second verifier call. |
 
-[Placement](UpdatePlace.lean) accepts the replacement itself as manager when its rights and profile permit that. An existing manager can also survive, including a sibling in the same group. [The proof](UpdateWriteManager.lean) uses preservation of the epoch when the group's digest and write count change. [The final check](UpdateEnd.lean) actually executes on the post-write storage.
+[Placement](UpdatePlace.lean) reads the issuer’s history root before writing the target, including when a key replaces itself. The [new commitment](UpdateWriteDate.lean) binds that predecessor, the registration stamp and the execution block number. The success proof requires both the stamp and commitment to be nonzero. [The write and events](UpdateWriteEvents.lean) use the same block number.
+
+Placement accepts the replacement itself as manager when its rights and profile permit that. An existing manager can also survive, including a sibling in the same group. [The proof](UpdateWriteManager.lean) uses preservation of the epoch when the group's digest and write count change. [The final check](UpdateEnd.lean) actually executes on the post-write storage.
 
 For deletion, the forward proof starts with the blank bytes and obtains equal hashes. The reverse implication from equal hashes to equal bytes still needs the [blank-key assumption](../edit/README.md#survivor-and-deletion).
 
 ## Resetting the book
 
-[Prepared](RecoverSuccessInputs.lean) accepts a current recovery-only credential or a manager. The new era must be higher. The proposed root must use a reusable, enabled profile, have nonzero material and differ from the issuer in profile or material. [Release](RecoverEntryRelease.lean) and [acceptance](RecoverEntryAccept.lean) sign different roles over the plan. [The final path](RecoverFinish.lean) writes the era, plan hash and admission, installs the root and checks the new manager. This is cooperative recovery.
+[Prepared](RecoverSuccessInputs.lean) accepts a current recovery-only credential or a manager. The new era must fit in 64 bits and advance by 1 through 2³² inclusive. The proposed root must use a reusable, enabled profile, have nonzero material and differ from the issuer in profile or material. [Release](RecoverEntryRelease.lean) and [acceptance](RecoverEntryAccept.lean) sign different roles over the plan. [The final path](RecoverFinish.lean) writes the era, plan hash and admission, installs the new manager, records its dated history root and checks the manager. This is cooperative recovery.
 
 ## Storage and memory conditions
 
-The operation must leave room for the group write count to increment, keep the required storage slots separate, and produce nonzero registration hashes where checked. [stamp_pre](RecoverSuccessInputs.lean) reduces the stamp check to the initial words when the group update cannot alias the plan hash. The proofs use the actual unaligned free pointer after each ABI encoding. A shared [memory bound](../progress/LiveMemory.lean) covers a word write adding at most 21 words in the first 80 KiB.
+The operation must leave room for the group write count to increment, keep the required storage slots separate, and produce nonzero registration hashes where checked. [`stamp_pre` and `date_pre`](RecoverSuccessInputs.lean) reduce the two nonzero checks to the initial words and the execution block number when the group update cannot alias the plan hash. The proofs use the actual unaligned free pointer after each ABI encoding. A shared [memory bound](../progress/LiveMemory.lean) covers a word write adding at most 21 words in the first 80 KiB.
 
 These are sufficient conditions. The [inverse edit](../edit/README.md) and [inverse reset](../reset/README.md) proofs describe successful executions independently of the gas bounds above.

@@ -20,9 +20,9 @@ theorem advance (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=false)
       HeadAt m (f+480) (installHash dest fields (words s b)) (epochAt dest (words s b))
         (countAt dest (words s b)) ∧
       SFunc.RunExact prog s (St b (Nat.toB256 ptr :: Nat.toB256 dest :: tag :: S) M G)
-        t_1bf0_c97 (.returned (St c (Nat.toB256 (f+480) :: S) m g)) := by
+        t_1cc8_c98 (.returned (St c (Nat.toB256 (f+480) :: S) m g)) := by
   suffices Reaches prog s (St b (Nat.toB256 ptr :: Nat.toB256 dest :: tag :: S) M G)
-      t_1bf0_c97 (AdvancedTo b G f pad S) by
+      t_1cc8_c98 (AdvancedTo b G f pad S) by
     obtain ⟨_,⟨c,m,g,left,size,code,rfl⟩,run⟩ := this
     obtain ⟨post,keep,_,head,atHead⟩ := advanceFields fork room ht lower outside key fits
       (_root_.Blanc.Lift.Init.Member.erase_exact run)

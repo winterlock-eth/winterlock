@@ -19,7 +19,7 @@ private theorem sealBind {value : Nat} {x y zero : B256} {N : Mem}
     (keep : Keeps N M f) (eq : kec (M.read (f+32) 160).1 = value) (nz : value ≠ 0)
     (stack : S.length ≤ 32) (gas : 300 ≤ G) (spent : start ≤ G+4700) :
     Reaches prog s (St b (Nat.toB256 (f+192) :: zero :: x :: y :: tag :: S) M G)
-      t_180f_c158 (Bound b N f pad n start value S) := by
+      t_18ec_c158 (Bound b N f pad n start value S) := by
   obtain ⟨m,g,cost,sz,rm,k,run⟩ := factFinish (n := 160) (b := b) (tag := tag)
     (zero := zero) (x := x) (y := y) fork room size al (by omega) (by decide)
     (by rw [eq]; exact nz) stack gas
@@ -35,9 +35,9 @@ theorem bind {prior context authority extra : Nat}
     (nz : bindHash prior context authority extra ≠ 0)
     (stack : S.length ≤ 32) (gas : 5000 ≤ G) :
     ∃ (m : Mem) (g : Nat), G ≤ g+5000 ∧ m.size=f+192+pad ∧ Room m (f+192) n ∧ Keeps M m f ∧
-      SFunc.RunExact prog s (St b (Nat.toB256 j :: Nat.toB256 prior :: tag :: S) M G) t_2819_c153
+      SFunc.RunExact prog s (St b (Nat.toB256 j :: Nat.toB256 prior :: tag :: S) M G) t_291e_c153
         (.returned (St b (Nat.toB256 (bindHash prior context authority extra) :: S) m g)) := by
-  suffices run : Reaches prog s (St b (Nat.toB256 j :: Nat.toB256 prior :: tag :: S) M G) t_2819_c153
+  suffices run : Reaches prog s (St b (Nat.toB256 j :: Nat.toB256 prior :: tag :: S) M G) t_291e_c153
       (Bound b M f pad n G (bindHash prior context authority extra) S) by
     obtain ⟨_,⟨m,g,cost,sz,rm,k,rfl⟩,r⟩ := run
     exact ⟨m,g,cost,sz,rm,k,r⟩
@@ -73,7 +73,7 @@ theorem bind {prior context authority extra : Nat}
   rowMove e -> h atIndex (f+160) withSize (f+192+pad) padding pad
   fpay 60
   fwalk 5
-  fby rx_jump (fs := prog) (j := 158) (g := t_180f_c158) rfl
+  fby rx_jump (fs := prog) (j := 158) (g := t_18ec_c158) rfl
   rw [show Bytes.toB256 [192] + Nat.toB256 f = Nat.toB256 (f+192) by
     change Nat.toB256 192 + Nat.toB256 f = _
     rw [add_eq,Nat.add_comm]]

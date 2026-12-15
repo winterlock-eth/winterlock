@@ -134,8 +134,10 @@ The first topic of each event is its compiled signature hash.
 
 | Event | Indexed topics after the signature | Data |
 | --- | --- | --- |
-| `Installed` | New stamp, prior stamp | Context, authority, acceptance, in three 32-byte words used in the stamp calculation |
+| `Installed` | New stamp, prior stamp | Context, authority, acceptance and the execution height in four 32-byte words |
 | `Written` | Target row, new stamp | The same six ABI words as [the group update](EditUpdate.lean), totaling 192 bytes |
+
+[`datedHash` and `datedLogs`](EditDate.lean) check the compiled hash, nonzero test, mapping write and both event payloads. [`transfer`](EditTransfer.lean) reads the issuer’s root before the update. [`Applied.live`](EditLive.lean) relates the final target root to that prior root, the new stamp and the frame’s block number. `Apart` excludes collisions between this mapping cell and the five words of the target row. The frame condition also excludes that cell from the words promised unchanged. Explicit deletion zeroes the cell.
 
 With local slot separation, [`edit_install_logs`](EditProof.lean) identifies that plan with the entry plan and the new stamp in both events with the nonzero stamp read back from the final live row. The prior stamp and authority always come from the issuer at entry. For self-rotation, `edit_rotation_logs` identifies them with the previous target’s stamp and the grant fact for its old profile.
 

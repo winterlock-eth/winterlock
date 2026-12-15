@@ -17,7 +17,7 @@ def DepMatches (b : Devm) (addr hash : B256) : Prop :=
 
 private theorem leave {x y : B256}
     (p : SFunc.RunCut prog s [] (St b (flag :: x :: y :: tag :: S) M G)
-      t_082b_c6 (.done (.returned d))) (ok : Good d) : flag ≠ 0 ∧ d.state = b.state := by
+      t_0855_c7 (.done (.returned d))) (ok : Good d) : flag ≠ 0 ∧ d.state = b.state := by
   ow at p
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
@@ -25,7 +25,7 @@ private theorem leave {x y : B256}
 
 private theorem finishDep {x y : B256}
     (p : SFunc.RunCut prog s [] (St b (flag :: x :: y :: tag :: S) M G)
-      t_1570_c23 (.done (.returned d))) (ok : Good d) : flag ≠ 0 ∧ d.state = b.state := by
+      t_164d_c24 (.done (.returned d))) (ok : Good d) : flag ≠ 0 ∧ d.state = b.state := by
   ow at p
   obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
   exact leave p ok
@@ -34,7 +34,7 @@ private theorem finishDep {x y : B256}
 flag returns immediately. Success then depends on the optional verifier. -/
 private theorem depGate {z : B256} (fork : CoveredFork s.benvStat.fork)
     (p : SFunc.RunCut prog s [] (St b (flag :: z :: ptr :: tag :: S) M G)
-      t_1501_c22 (.done (.returned d))) (ok : Good d) :
+      t_15de_c23 (.done (.returned d))) (ok : Good d) :
     flag ≠ 0 ∧ d.state = b.state ∧
       DepMatches b (addrWord M (ptr + Nat.toB256 64)) (mword M (ptr + Nat.toB256 96).toNat) := by
   ow at p
@@ -86,7 +86,7 @@ theorem dep_transport {a : Devm} {x hash : B256}
 /-- The check at PC 0x14bd preserves the account state even though its
 code accesses can warm accounts. A true return authenticates both pins. -/
 theorem presence_run (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.Run prog s (St b (ptr :: tag :: S) M G) t_14bd_c101 (.returned d))
+    (run : SFunc.Run prog s (St b (ptr :: tag :: S) M G) t_159a_c102 (.returned d))
     (ok : Good d) : d.state = b.state ∧
     CodeMatches b (addrWord M ptr).toAdr (mword M (ptr + Nat.toB256 32).toNat) ∧
     DepMatches b (addrWord M (ptr + Nat.toB256 64)) (mword M (ptr + Nat.toB256 96).toNat) := by

@@ -9,7 +9,7 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256
 
 theorem decrement {h : Nat} (lo : h ≠ 0) (hi : h < 256)
     (run : SFunc.Run prog s (St b (Nat.toB256 h :: Nat.toB256 1 :: tag :: S) M G)
-      t_380a_c112 (.returned d)) :
+      t_3977_c113 (.returned d)) :
     ∃ gas, d = St b (Nat.toB256 (h-1) :: S) M gas := by
   have p := run.cut
   ow at p
@@ -30,7 +30,7 @@ theorem decrement {h : Nat} (lo : h ≠ 0) (hi : h < 256)
 
 theorem twice {a : Nat}
     (run : SFunc.Run prog s (St b (Nat.toB256 2 :: Nat.toB256 a :: tag :: S) M G)
-      t_3823_c113 (.returned d)) :
+      t_3990_c114 (.returned d)) :
     ∃ gas, d = St b (Nat.toB256 (2*a) :: S) M gas := by
   have p := run.cut
   ow at p
@@ -46,15 +46,15 @@ theorem twice {a : Nat}
   exact ⟨_,rfl⟩
 
 theorem short49 {cond : B256}
-    (p : SFunc.RunCut prog s [] (St b (cond :: S) M G) t_2737_c49 (.done (.returned d))) :
-    cond = 0 ∧ ∃ g, SFunc.RunCut prog s [] (St b S M g) t_276e_c49 (.done (.returned d)) := by
+    (p : SFunc.RunCut prog s [] (St b (cond :: S) M G) t_283c_c50 (.done (.returned d))) :
+    cond = 0 ∧ ∃ g, SFunc.RunCut prog s [] (St b S M g) t_2873_c50 (.done (.returned d)) := by
   ow at p
   obr p with good
   exact ⟨eqCheck_ne_zero good,_,p⟩
 
 theorem short48 {cond : B256}
-    (p : SFunc.RunCut prog s [] (St b (cond :: S) M G) t_26f8_c48 (.done (.returned d))) :
-    cond = 0 ∧ ∃ g, SFunc.RunCut prog s [] (St b (cond :: S) M g) t_26fe_c48 (.done (.returned d)) := by
+    (p : SFunc.RunCut prog s [] (St b (cond :: S) M G) t_27fd_c49 (.done (.returned d))) :
+    cond = 0 ∧ ∃ g, SFunc.RunCut prog s [] (St b (cond :: S) M g) t_2803_c49 (.done (.returned d)) := by
   ow at p
   obrto p with good
   · exact ⟨good,_,p⟩

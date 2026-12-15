@@ -24,8 +24,8 @@ private theorem code_size {a : Adr} {h : B256} (existsCode : CodeMatches b a h)
 
 private theorem finish {answer : B256} :
     SFunc.RunExact prog s (St b (answer :: z :: Nat.toB256 f :: tag :: S) M (G+19))
-      t_082b_c6 (.returned (St b (answer :: S) M G)) := by
-  unfold t_082b_c6
+      t_0855_c7 (.returned (St b (answer :: S) M G)) := by
+  unfold t_0855_c7
   owalk 5
   exact rx_ret
 
@@ -33,8 +33,8 @@ theorem noDep {answer : B256} (size : M.size = n) (aligned : n % 32 = 0) (inside
     (bound : n < 2^256) (fields : Config.ProfileAt M f p)
     (room : S.length ≤ 64) (check : B256.eqCheck (Nat.toB256 p.dependencyRuntime) 0 = answer) :
     SFunc.RunExact prog s (St b (z :: Nat.toB256 f :: tag :: S) M (G+26))
-      t_1575_c22 (.returned (St b (answer :: S) M G)) := by
-  unfold t_1575_c22
+      t_1652_c23 (.returned (St b (answer :: S) M G)) := by
+  unfold t_1652_c23
   owalk 4
   refine rx_mloadN (M := M) (i' := f+96) (by onorm; omega) size aligned (by omega)
     fields.dependencyRuntime (by wroom) ?_
@@ -51,10 +51,10 @@ theorem withDep {actual answer : B256} (fork : CoveredFork s.benvStat.fork)
     (lim : (b.getCode (Nat.toB256 p.dependency).toAdr).size < 2^256) :
     let a := (Nat.toB256 p.dependency).toAdr
     SFunc.RunExact prog s (St b (z :: Nat.toB256 f :: tag :: S) M
-      (G+191+temporalAccountAccessCost b a+18)) t_1529_c22
+      (G+191+temporalAccountAccessCost b a+18)) t_1606_c23
       (.returned (St (temporalAccountAccessBase b a) (answer :: S) M G)) := by
   dsimp only
-  unfold t_1529_c22
+  unfold t_1606_c23
   owalk 3
   refine rx_mloadN (M := M) (i' := f+64) (v := Nat.toB256 p.dependency) (by onorm)
     size aligned (by omega) fields.dependency (by wroom) ?_
@@ -64,7 +64,7 @@ theorem withDep {actual answer : B256} (fork : CoveredFork s.benvStat.fork)
   refine rx_iszero (iszero (code_size dep lim)) (by wroom) ?_
   owalk 4
   refine rx_btz (by decide) ?_
-  unfold t_154d_c22
+  unfold t_162a_c23
   owalk 4
   refine rx_mloadN (M := M) (i' := f+96) (v := Nat.toB256 p.dependencyRuntime) (by onorm; omega)
     size aligned (by omega) fields.dependencyRuntime (by wroom) ?_
@@ -75,22 +75,22 @@ theorem withDep {actual answer : B256} (fork : CoveredFork s.benvStat.fork)
   refine rx_and (maskAddress fields.dependencyBound) (by wroom) ?_
   refine Live.rx_hash_after_size fork (by wroom) dep ?_
   refine rx_eq check (by wroom) ?_
-  unfold t_1570_c23
+  unfold t_164d_c24
   owalk 2
-  exact rx_jump (j := 6) (g := t_082b_c6) rfl (finish)
+  exact rx_jump (j := 7) (g := t_0855_c7) rfl (finish)
 
 theorem chooseDep {o : Outcome}
     (size : M.size = n) (aligned : n % 32 = 0) (inside : f+192 ≤ n)
     (bound : n < 2^256) (fields : Config.ProfileAt M f p)
     (room : S.length ≤ 64)
     (tail : SFunc.RunExact prog s (St b (z :: Nat.toB256 f :: tag :: S) M G)
-      (if Nat.toB256 p.dependency = 0 then t_1575_c22 else t_1529_c22) o) :
+      (if Nat.toB256 p.dependency = 0 then t_1652_c23 else t_1606_c23) o) :
     SFunc.RunExact prog s (St b (Nat.toB256 1 :: z :: Nat.toB256 f :: tag :: S) M (G+56))
-      t_1501_c22 o := by
-  unfold t_1501_c22
+      t_15de_c23 o := by
+  unfold t_15de_c23
   owalk 4
   refine rx_btz (by decide) ?_
-  unfold t_1508_c22
+  unfold t_15e5_c23
   owalk 4
   refine rx_mloadN (M := M) (i' := f+64) (v := Nat.toB256 p.dependency) (by onorm)
     size aligned (by omega) fields.dependency (by wroom) ?_
@@ -110,11 +110,11 @@ theorem probeAdapter {o : Outcome} {actual answer : B256} (fork : CoveredFork s.
     (check : B256.eqCheck actual (Nat.toB256 p.runtime) = answer)
     (lim : (b.getCode (Nat.toB256 p.adapter).toAdr).size < 2^256)
     (tail : SFunc.RunExact prog s (St (temporalAccountAccessBase b (Nat.toB256 p.adapter).toAdr)
-      (answer :: 0 :: Nat.toB256 f :: tag :: S) M G) t_1501_c22 o) :
+      (answer :: 0 :: Nat.toB256 f :: tag :: S) M G) t_15de_c23 o) :
     SFunc.RunExact prog s (St b (Nat.toB256 f :: tag :: S) M
-      (G+154+temporalAccountAccessCost b (Nat.toB256 p.adapter).toAdr+18)) t_14bd_c101 o := by
+      (G+154+temporalAccountAccessCost b (Nat.toB256 p.adapter).toAdr+18)) t_159a_c102 o := by
   have push := fork.rules_push0
-  unfold t_14bd_c101
+  unfold t_159a_c102
   owalk 2
   refine rx_mloadN (M := M) (i' := f) (v := Nat.toB256 p.adapter)
     (by rw [toNat_toB256',Nat.mod_eq_of_lt (by omega : f < 2^256)])
@@ -125,7 +125,7 @@ theorem probeAdapter {o : Outcome} {actual answer : B256} (fork : CoveredFork s.
   refine rx_iszero (iszero (code_size matchCode lim)) (by wroom) ?_
   owalk 4
   refine rx_btz (by decide) ?_
-  unfold t_14e1_c101
+  unfold t_15be_c102
   owalk 4
   refine rx_mloadN (M := M) (i' := f+32) (v := Nat.toB256 p.runtime) (by onorm)
     size aligned (by omega) fields.runtime (by wroom) ?_
@@ -158,7 +158,7 @@ theorem presence_if (fork : CoveredFork s.benvStat.fork)
     (dep : Nat.toB256 p.dependency ≠ 0 → (b.getCode (Nat.toB256 p.dependency).toAdr).size < 2^256)
     (room : S.length ≤ 64) (gas : 11000 ≤ G) :
     ∃ u g, u.state = b.state ∧ g ≥ G-11000 ∧
-      SFunc.RunExact prog s (St b (Nat.toB256 f :: tag :: S) M G) t_14bd_c101
+      SFunc.RunExact prog s (St b (Nat.toB256 f :: tag :: S) M G) t_159a_c102
         (.returned (St u (Nat.toB256 1 :: S) M g)) := by
   let a := (Nat.toB256 p.adapter).toAdr
   let v := temporalAccountAccessBase b a
@@ -190,7 +190,7 @@ theorem presence (fork : CoveredFork s.benvStat.fork)
     (dep : (b.getCode (Nat.toB256 p.dependency).toAdr).size < 2^256)
     (room : S.length ≤ 64) (gas : 11000 ≤ G) :
     ∃ u g, u.state = b.state ∧ g ≥ G-11000 ∧
-      SFunc.RunExact prog s (St b (Nat.toB256 f :: tag :: S) M G) t_14bd_c101
+      SFunc.RunExact prog s (St b (Nat.toB256 f :: tag :: S) M G) t_159a_c102
         (.returned (St u (Nat.toB256 1 :: S) M g)) := by
   exact presence_if fork size aligned inside bound fields matchCode adapter (fun _ => dep) room gas
 

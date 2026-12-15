@@ -11,11 +11,11 @@ private theorem callNonce {x y z : B256}
     (size : M.size = 800) (wire : (M.read 738 4).1 = [0xaf,0xfe,0xd0,0xe0])
     (ok : NonceAnswer s b) (stack : S.length ≤ 24) (gas : 600000 ≤ G) (bound : G < 2^256)
     (tail : ∀ u m g, Preserves b u → Room m 770 100000 → m.size = 800 → G ≤ g+502776 →
-      Reaches prog s (St u (Nat.toB256 (Sign.nonce s) :: S) m g) t_16b3_c24 P) :
+      Reaches prog s (St u (Nat.toB256 (Sign.nonce s) :: S) m g) t_1790_c25 P) :
     Reaches prog s (St b (Nat.toB256 G :: s.caller.toB256 :: Nat.toB256 738 ::
       Nat.toB256 4 :: Nat.toB256 738 :: Nat.toB256 32 :: x :: y :: z ::
       Nat.toB256 (Sign.nonce s+1) :: Nat.toB256 (Sign.nonce s) :: S) M G)
-      (tailAt 25 t_160f_c129) P := by
+      (tailAt 25 t_16ec_c130) P := by
   obtain ⟨V,limit,answer⟩ := ok.answer
   have acc : accessCost s.caller.toB256.toAdr b.accessedAddresses ≤ 2600 := by unfold accessCost; split <;> decide
   obtain ⟨u,step,post,cost,code⟩ := staticcallAt (G := G) (V := V)
@@ -57,9 +57,9 @@ theorem nonceCall (fork : CoveredFork s.benvStat.fork) (room : Room M 738 100000
     (aligned : M.size%32=0) (lo : 738 ≤ M.size) (high : M.size ≤ 738+63)
     (ok : NonceAnswer s b) (stack : S.length ≤ 24) (gas : 610000 ≤ G) (bound : G < 2^256)
     (tail : ∀ u m g, Preserves b u → Room m 770 100000 → m.size = 800 → G ≤ g+503000 →
-      Reaches prog s (St u (Nat.toB256 (Sign.nonce s) :: S) m g) t_16b3_c24 P) :
+      Reaches prog s (St u (Nat.toB256 (Sign.nonce s) :: S) m g) t_1790_c25 P) :
     Reaches prog s (St b (Nat.toB256 (Sign.nonce s+1) :: Nat.toB256 (Sign.nonce s) :: S) M G)
-      t_160f_c129 P := by
+      t_16ec_c130 P := by
   let sel := Nat.toB256 0xaffed0e000000000000000000000000000000000000000000000000000000000
   let m := M.write 738 sel.toBytes
   have wf := room.wf

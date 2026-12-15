@@ -215,7 +215,7 @@ theorem edit_rotation_logs (image : s.code = code) (fresh : Exec.FreshEntry s b)
 /-- Profile classification uses the initial storage. The decoded fields
 refer to the final target row, independently of its previous contents. -/
 theorem edit_credential (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (apart : Apart s)
     (nz : keyWord s 68 0 ≠ 0) (run : Exec 0 s b (.ok d)) :
     let slot := mapSlot (cdw s 36) 3
     let k := Flat.Storage.credential (chainOf s) (row s d slot)
@@ -223,7 +223,7 @@ theorem edit_credential (image : s.code = code) (fresh : Exec.FreshEntry s b)
     Agile.kind (scheme k.key) = decide (oneTimeByte s b (keyWord s 68 0) ≠ 0) ∧
     (k.rights.manage = true → k.rights.scope = .all ∧ Agile.kind (scheme k.key) = false) := by
   obtain ⟨_,same,v,_,_,post⟩ := edit_path image fresh fork sel nz run
-  have post := post.stored
+  have post := (post.stored apart)
   have facts := v.credential_facts (chainOf s) post.account post.depth post.mask
   unfold oneTimeByte at facts
   rw [sto_of_stor (congrFun same)] at facts
@@ -232,20 +232,20 @@ theorem edit_credential (image : s.code = code) (fresh : Exec.FreshEntry s b)
 /-- A successful self-replacement, even by a manager, preserves the
 permission mask and scope in storage and requires the ROTATE bit. -/
 theorem edit_rotation (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (apart : Apart s)
     (nz : keyWord s 68 0 ≠ 0) (self : cdw s 4 = cdw s 36) (run : Exec 0 s b (.ok d)) :
     let old := lookup s b 4
     let final := row s d (mapSlot (cdw s 36) 3)
     old.rights &&& 2 ≠ 0 ∧ Flat.Storage.rights.read final = old.rights ∧ scope.read final = old.scope := by
   have ok := edit_permission image fresh fork sel run
   simp only [Allowed,ite_eq_left self] at ok
-  obtain ⟨post,_⟩ := edit_credential image fresh fork sel nz run
+  obtain ⟨post,_⟩ := edit_credential image fresh fork sel apart nz run
   exact ⟨ok.1,post.mask.trans ok.2.1,post.account.trans ok.2.2⟩
 
 /-- A non-manager installing another row can only issue a transaction
 tree for one account in its own group. -/
 theorem edit_delegation (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (apart : Apart s)
     (nz : keyWord s 68 0 ≠ 0) (other : cdw s 4 ≠ cdw s 36)
     (limited : (lookup s b 4).rights &&& 1 = 0) (run : Exec 0 s b (.ok d)) :
     let issuer := lookup s b 4
@@ -258,7 +258,7 @@ theorem edit_delegation (image : s.code = code) (fresh : Exec.FreshEntry s b)
   simp only [Allowed,ite_eq_right other] at ok
   obtain ⟨group,empty,tree,tx,scopeOk⟩ := ok.resolve_left (fun h => h limited)
   obtain ⟨_,same,v,_,pos,post⟩ := edit_path image fresh fork sel nz run
-  have post := post.stored
+  have post := (post.stored apart)
   have noProof := (pos.resolve_left (fun h => tree h.1)).2
   rcases v.kind with ⟨byte,lo,hi,mask,addr,_⟩ | ⟨_,zero,_⟩
   · unfold oneTimeByte at byte
@@ -280,7 +280,7 @@ theorem member_edit {raw : Devm} {g : Nat}
     (fresh : b.stack = [] ∧ b.memory = .empty ∧ b.returnData = [] ∧ b.error = none)
     (bound : s.data.length < 2 ^ 256) (gasWord : g < 2 ^ 256)
     (gas : b.gasLeft = g + beforeCost s) (paid : access b ≤ g)
-    (sel : cdw s 0 / 2^224 = selector)
+    (sel : cdw s 0 / 2^224 = selector) (apart : Apart s)
     (run : Runs 0 (initSevm (child body s b g)) (initDevm (child body s b g)) (.ok raw))
     (clean : raw.error = none) (size : raw.output.length < 2 ^ 256)
     (budget : afterCost (inputMem s) raw.output true ≤ (parent s b g).gasLeft + raw.gasLeft) :
@@ -321,13 +321,13 @@ theorem member_edit {raw : Devm} {g : Nat}
     refine ⟨grant.2,Removed.transport (d := raw) ?_ same,diff,?_⟩
     · exact ⟨occ,proof,⟨fits.account,fits.first,fits.depth,fits.mask⟩,hash,c,
         ⟨head.digest,head.epoch,head.count,head.other⟩,
-        ⟨clear.blank,clear.other,clear.optionsPadding,clear.tagPadding⟩⟩
+        ⟨clear.blank,clear.date,clear.other,clear.optionsPadding,clear.tagPadding⟩⟩
     rw [logs,removed,initial,List.nil_append]
     rfl
   have auth := edit_proofs (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
     rfl ⟨rfl,rfl⟩ fork sel nz run.some
-  obtain ⟨installed,valid,_⟩ := edit_credential (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
-    rfl ⟨rfl,rfl⟩ fork sel nz run.some
+  obtain ⟨_,valid,_⟩ := edit_credential (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
+    rfl ⟨rfl,rfl⟩ fork sel apart nz run.some
   obtain ⟨_,_,_,_,_,applied⟩ := edit_path (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
     rfl ⟨rfl,rfl⟩ fork sel nz run.some
   obtain ⟨grantFact,extra,_⟩ := applied
@@ -337,11 +337,12 @@ theorem member_edit {raw : Devm} {g : Nat}
   let w := sto b s.currentTarget
   have advanced : Advanced s w (sto c s.currentTarget) :=
     ⟨head.digest,head.epoch,head.count,head.other⟩
-  have write : Written s c post (mapSlot (cdw s 36) 3) 68
-      (registration s w (sto c s.currentTarget 1)) (oldEpoch s w) :=
-    WrittenFields.transport (d:=raw)
-      ⟨⟨installed.id,installed.material,installed.account,installed.first,installed.depth,installed.mask⟩,
-        written.stamp,written.era,written.epoch,written.other⟩ same
+  have write : DatedFields s c post (cdw s 36) (keyWord s 68)
+      (registration s w (sto c s.currentTarget 1)) (oldEpoch s w) (predecessor s w) := by
+    obtain ⟨z,row,date⟩ := written
+    apply DatedFields.transport (d:=raw) _ same
+    exact ⟨z,⟨⟨row.key.id,row.key.material,row.key.account,row.key.first,row.key.depth,row.key.mask⟩,
+      row.stamp,row.era,row.epoch,row.other⟩,⟨date.root,date.nonzero,date.other⟩⟩
   refine ⟨auth,⟨grantFact,extra,c,advanced,nzStamp,write⟩,⟨c,advanced,nzStamp,write,?_⟩,?_⟩
   · rw [logs,events,initial,List.nil_append]
     rfl

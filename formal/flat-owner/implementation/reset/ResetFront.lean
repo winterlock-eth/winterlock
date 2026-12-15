@@ -12,7 +12,7 @@ def args (s : Sevm) := [sliceLen s 196, slicePtr s 196, sliceLen s 164, slicePtr
   Nat.toB256 36, Nat.toB256 (cdw s 4)]
 
 private theorem tuple {x last : B256}
-    (run : SFunc.Run prog s (St b (x :: last :: tag :: S) M G) t_2d08_c125 (.returned d)) :
+    (run : SFunc.Run prog s (St b (x :: last :: tag :: S) M G) t_2e75_c122 (.returned d)) :
     ∃ g, d = St b (x :: S) M g := by
   have p := run.cut
   ow at p
@@ -28,7 +28,7 @@ private theorem tuple {x last : B256}
 
 private theorem arguments
     (run : SFunc.Run prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M G)
-      t_2d18_c65 (.returned d)) :
+      t_2e85_c70 (.returned d)) :
     ∃ g, d = St b (args s ++ S) M g ∧ cdw s 4 < 2^128 := by
   have p := run.cut
   ow at p
@@ -37,18 +37,18 @@ private theorem arguments
   ow at p
   obr p with enough
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 114) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 116) (by decide) rfl p
   onorm at a
   obtain ⟨_,rfl,signer⟩ := arg128 a
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 125) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 122) (by decide) rfl p
   onorm at a
   obtain ⟨_,rfl⟩ := tuple a
   iterate 2
     ow at p
     obr p with size
     ow at p
-    obtain ⟨_,_,slice,p⟩ := call (k := 116) (by decide) rfl p
+    obtain ⟨_,_,slice,p⟩ := call (k := 118) (by decide) rfl p
     onorm at slice
     obtain ⟨_,rfl⟩ := readSlice slice
   ow at p
@@ -64,7 +64,7 @@ theorem dispatch (image : s.code = code) (fresh : Exec.FreshEntry s b)
     ∃ base gas M tag tail after, base.getStor = b.getStor ∧ after.getStor = d.getStor ∧
       base.logs = b.logs ∧ d.logs = after.logs ∧
       cdw s 4 < 2^128 ∧ Space M 200000 ∧
-      SFunc.Run prog s (St base (args s ++ tag :: tail) M gas) t_0a83_c66 (.returned after) := by
+      SFunc.Run prog s (St base (args s ++ tag :: tail) M gas) t_0aad_c71 (.returned after) := by
   obtain ⟨f,hf,h⟩ := lifted image run
   have hf0 : prog[0]? = some t_0000_c0 := rfl
   rw [hf0] at hf
@@ -99,14 +99,19 @@ theorem dispatch (image : s.code = code) (fresh : Exec.FreshEntry s b)
     omega
   ow at p
   obrto p with second
+  swap
   · onorm at second
     omega
   ow at p
-  obtain ⟨_,_,dec,p⟩ := call (k := 65) (by decide) rfl p
+  obrto p with third
+  · onorm at third
+    omega
+  ow at p
+  obtain ⟨_,_,dec,p⟩ := call (k := 70) (by decide) rfl p
   onorm at dec
   obtain ⟨_,rfl,signer⟩ := arguments dec
   ow at p
-  obtain ⟨gas,after,main,p⟩ := call (k := 66) (by decide) rfl p
+  obtain ⟨gas,after,main,p⟩ := call (k := 71) (by decide) rfl p
   obtain ⟨_,p⟩ := ric_dest p
   have r := ric_stop p
   cases r

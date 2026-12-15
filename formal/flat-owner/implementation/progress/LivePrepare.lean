@@ -38,9 +38,9 @@ theorem prepare (fork : CoveredFork s.benvStat.fork)
       Reaches prog s (St b (Nat.toB256 3000000 :: adapter :: Nat.toB256 (f+32) :: n ::
         Nat.toB256 0 :: Nat.toB256 32 :: Nat.toB256 f :: adapter :: unused ::
         len :: ptr :: height :: idx :: digest :: key :: row :: tag :: S) m G)
-        (tailAt 37 t_22c8_c40) P) :
+        (tailAt 37 t_23cd_c41) P) :
     Reaches prog s (St b (endPtr :: data :: adapter :: unused :: len :: ptr :: height ::
-      idx :: digest :: key :: row :: tag :: S) M (G+107)) t_22c8_c40 P := by
+      idx :: digest :: key :: row :: tag :: S) M (G+107)) t_23cd_c41 P := by
   have push := fork.rules_push0
   have start := room.low
   have low : f+292 ≤ endPtr.toNat := by rw [ep]; exact (endOfArgs_num high cap).1

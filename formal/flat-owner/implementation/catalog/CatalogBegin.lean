@@ -19,21 +19,21 @@ theorem begin (fork : CoveredFork s.benvStat.fork) (size : M.size = 96) (room : 
     (tail : ∀ (u : Devm) (m : Mem) (g : Nat), u.state = b.state → G ≤ g+115000 →
       m.size = 1408 → Room m 1408 1152 →
       Reaches prog s (St u (Nat.toB256 (Config.targetId s) :: (Config.args s ++ tag :: S)) m g)
-        t_053f_c84 P) :
-    Reaches prog s (St b (Config.args s ++ tag :: S) M G) t_04d3_c84 P := by
+        t_0569_c85 P) :
+    Reaches prog s (St b (Config.args s ++ tag :: S) M G) t_04fd_c85 P := by
   let args := Config.args s ++ tag :: S
   have short : args.length ≤ 11 := by simp only [args,Config.args,List.length_append,List.length_cons,List.length_nil]; omega
   obtain ⟨c,m,g,paid,st,sz,rm,_,check⟩ := manager (δ := 0) (n := 0) (G := G-18)
-    (tag := Nat.toB256 1244) (S := args) fork room (by omega) (by omega) (by decide)
+    (tag := Nat.toB256 1286) (S := args) fork room (by omega) (by omega) (by decide)
     (by omega) (by omega) (by decide) (by decide) mgr (by omega) (by omega)
   have alloc : Room m 960 (192+(256+1152)) := ⟨rm.wf,rm.free,by decide,by decide⟩
   have sz0 : m.size = 960 := by omega
   obtain ⟨n,h,spent,sn,rn,fields,read⟩ := copy (pad := 0) (b := c) (G := g-40)
-    (tag := Nat.toB256 1263) (S := Nat.toB256 1268 :: Nat.toB256 0 :: args)
+    (tag := Nat.toB256 1305) (S := Nat.toB256 1310 :: Nat.toB256 0 :: args)
     fork alloc (by omega) (by omega) (by omega) (by decide) (by decide) (by decide)
     lower limit adapter dep bit (by wroom) (by omega)
   obtain ⟨t,j,cost,ts,tr,digest⟩ := hash (b := c) (G := h-12)
-    (tag := Nat.toB256 1268) (S := Nat.toB256 0 :: args)
+    (tag := Nat.toB256 1310) (S := Nat.toB256 0 :: args)
     fork rn sn fields (by wroom) (by omega)
   have push := fork.rules_push0
   simp only [args,Config.args,List.cons_append,List.nil_append] at check read digest ⊢

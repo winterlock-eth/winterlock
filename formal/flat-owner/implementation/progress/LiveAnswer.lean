@@ -31,7 +31,7 @@ theorem answer {i : Nat} (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M)
       SFunc.RunExact prog s (St b
         (Nat.toB256 3000000 :: adapter :: Nat.toB256 i :: n :: Nat.toB256 0 :: Nat.toB256 32 ::
           x :: y :: z :: a :: b₁ :: c :: d :: e :: f :: h :: tag :: S) M G)
-        (tailAt 37 t_22c8_c40) (.returned (St u (Nat.toB256 1 :: S) m g)) := by
+        (tailAt 37 t_23cd_c41) (.returned (St u (Nat.toB256 1 :: S) m g)) := by
   have offset : (Nat.toB256 i).toNat = i := by onorm
   obtain ⟨u,step,post,cost,code⟩ := call_capped (G:=G) (g:=Nat.toB256 3000000)
     (t:=adapter) (ii:=Nat.toB256 i) (is:=n) (oi:=Nat.toB256 0) (os:=Nat.toB256 32)

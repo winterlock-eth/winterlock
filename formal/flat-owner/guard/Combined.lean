@@ -33,7 +33,7 @@ def Outcome (s : Sevm) (b : Devm) (w : Bundle.Session) (calls : Nat → Views.Ca
 
 theorem compose {s : Sevm} {b : Devm} {w : Bundle.Session} {cap : Nat} {pin : Bundle.Runtime}
     {calls : Nat → Views.Call} (sound : Hook.Sound cap) (bound : cap ≤ 256)
-    (entry : Invocation s b w cap pin) (answers : Hook.Rows s b w.threshold (Views.rows b))
+    (entry : Invocation s b w cap pin) (answers : Hook.Rows s b w.threshold cap (Views.rows b))
     (safe : Views.Validated w b (bundle s) calls) :
     Outcome s b w calls := by
   obtain ⟨d,⟨run⟩⟩ := entry.success

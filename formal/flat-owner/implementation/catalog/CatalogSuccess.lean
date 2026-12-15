@@ -23,12 +23,12 @@ structure Ready (s : Sevm) (b : Devm) (check : ApprovalRule := Approval) : Prop 
     (Edit.slicePtr s 260) (Edit.sliceLen s 260)
 
 theorem body (fork : CoveredFork s.benvStat.fork) (ready : Ready s b) (gas : 3660000 ≤ G) :
-    ∃ u N g, SFunc.RunExact prog s (St b (Config.args s ++ [Nat.toB256 422,Nat.toB256 Config.selector])
-      startMem G) t_04d3_c84 (.returned (St u [Nat.toB256 Config.selector] N (g+1))) := by
+    ∃ u N g, SFunc.RunExact prog s (St b (Config.args s ++ [Nat.toB256 433,Nat.toB256 Config.selector])
+      startMem G) t_04fd_c85 (.returned (St u [Nat.toB256 Config.selector] N (g+1))) := by
   let S := [Nat.toB256 Config.selector]
   let ok := ready.change
-  suffices Reaches prog s (St b (Config.args s ++ Nat.toB256 422 :: S) startMem G)
-      t_04d3_c84 (CommitDone S G 3655000) by
+  suffices Reaches prog s (St b (Config.args s ++ Nat.toB256 433 :: S) startMem G)
+      t_04fd_c85 (CommitDone S G 3655000) by
     obtain ⟨_,⟨u,N,g,paid,rfl⟩,run⟩ := this
     refine ⟨u,N,g-1,?_⟩
     rwa [Nat.sub_add_cancel (by omega : 1 ≤ g)]
@@ -44,7 +44,7 @@ theorem body (fork : CoveredFork s.benvStat.fork) (ready : Ready s b) (gas : 366
     exact Accepts.same accept st
   intro u n g f pr paid space lo hi al high af
   obtain ⟨_,⟨v,N,j,spent,rfl⟩,run⟩ :=
-    applyChange (G:=g) (S:=S) (tag:=Nat.toB256 422) fork space lo hi al high af
+    applyChange (G:=g) (S:=S) (tag:=Nat.toB256 433) fork space lo hi al high af
       (ok.preserved (pr.before st)) ready.flag (by decide) (by omega)
   exact ⟨_,⟨v,N,j,by omega,rfl⟩,run⟩
 

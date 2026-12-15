@@ -18,7 +18,7 @@ theorem RowResult.transport {base : Nat} {a : Devm} {r : RowData} {n : Nat}
 theorem chooseRow {f n : Nat} {r : RowData} {flag z dst : B256}
     (frame : RowFrame M f (320+n) r)
     (p : SFunc.RunCut prog s [] (St b (dst :: flag :: Nat.toB256 f :: z :: tag :: S) M G)
-      (.branchTo t_09da_c7 8) (.done (.returned d))) :
+      (.branchTo t_0a04_c8 9) (.done (.returned d))) :
     RowResult M f b d S n (if flag = 0 then blank else r) := by
   obrto p with h
   · rw [ite_eq_left h]
@@ -49,7 +49,7 @@ theorem compareEpoch {f n z : Nat} {r : RowData} {test : B256}
     (fork : CoveredFork s.benvStat.fork) (hz : z < 2^128)
     (bound : r.epoch < 2^64) (frame : RowFrame M f (320+n) r)
     (p : SFunc.RunCut prog s [] (St b (test :: Nat.toB256 f :: Nat.toB256 z :: tag :: S) M G)
-      t_099a_c74 (.done (.returned d))) :
+      t_09c4_c75 (.done (.returned d))) :
     RowResult M f b d S n (if rowHead (sto b s.currentTarget) z = r.epoch then r else blank) := by
   have hS := fork.shanghaiOnwards
   have hi := frame.room.high
@@ -95,7 +95,7 @@ def lookupData (w : Nat → Nat) (z : Nat) :=
 
 theorem rowLookup {z f n : Nat} (fork : CoveredFork s.benvStat.fork)
     (room : Room M f (320+(320+(320+n)))) (hz : z < 2^128)
-    (run : SFunc.Run prog s (St b (Nat.toB256 z :: tag :: S) M G) t_0831_c74 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 z :: tag :: S) M G) t_085b_c75 (.returned d)) :
     RowResult M f b d S n (lookupData (sto b s.currentTarget) z) := by
   obtain ⟨_,_,a,first,p⟩ := rowBegin room hz run
   obtain ⟨u,_,_,same,frame,second,p⟩ := loadRow a fork p

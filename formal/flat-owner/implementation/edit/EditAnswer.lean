@@ -27,7 +27,7 @@ theorem answer_at {idx : Nat} (fork : CoveredFork s.benvStat.fork) (index : idx 
   let q := Nat.toB256 ptr
   change SFunc.Run prog s (St v ((profileFree M q).1.toB256 :: t :: tail)
     (profileImage s u (profileFree M q).2 (profileFree M q).1.toB256 (profileSlot M q)) gas)
-      t_14bd_c101 (.returned a) at pr
+      t_159a_c102 (.returned a) at pr
   change StaticAnswered s a (adapterAt a.memory (profileFree M q).1.toB256).1.toB256.toAdr
     (payload s a.memory (profileFree M q).1.toB256 (materialAt (keyMemory M q) q).1.toB256
       (Nat.toB256 digest) (Nat.toB256 idx) (heightAt (keyMemory M q) q).1.toB256 p l)

@@ -17,7 +17,7 @@ theorem decodeGroup (fork : CoveredFork s.benvStat.fork)
     (lo : 36 ≤ s.data.length) (hi : s.data.length < 2^255) (width : cdw s 4 < 2^64)
     (len : S.length ≤ 10) :
     SFunc.RunExact prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M (G+125))
-      t_2cb6_c71 (.returned (St b (Nat.toB256 (cdw s 4) :: S) M G)) := by
+      t_2e23_c68 (.returned (St b (Nat.toB256 (cdw s 4) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 6
   refine rx_slt (v := 0) ?_ (by wroom) ?_
@@ -37,7 +37,7 @@ private theorem finishHead {digest epoch count : Nat} (wf : Mem.Wf M) (size : M.
     (fp : mword M 64 = Nat.toB256 320) (a : mword M 224 = Nat.toB256 digest)
     (e : mword M 256 = Nat.toB256 epoch) (c : mword M 288 = Nat.toB256 count)
     (he : epoch < 2^64) (hc : count < 2^64) (gas : 200 ≤ G) :
-    Reaches prog s (St b [Nat.toB256 224,tag] M G) t_0407_c72 (Returns (abiHead digest epoch count)) := by
+    Reaches prog s (St b [Nat.toB256 224,tag] M G) t_0431_c69 (Returns (abiHead digest epoch count)) := by
   obtain ⟨m,enc,sz,free,bytes⟩ := encodeHead (s := s) (b := b) (G := G-158) (tag := tag)
     wf size fp a e c he hc
   rw [show G = G-158+158 by omega]
@@ -56,7 +56,7 @@ private theorem readHeadSlots {slot : Nat} (fork : CoveredFork s.benvStat.fork)
     (gas : 4550 ≤ G) :
     let w := sto b s.currentTarget
     Reaches prog s (St b [Nat.toB256 slot, Nat.toB256 96, Nat.toB256 32, Nat.toB256 64,
-      Nat.toB256 (2^64-1), Nat.toB256 1031,tag] M G) (tailAt 52 t_0398_c170)
+      Nat.toB256 (2^64-1), Nat.toB256 1073,tag] M G) (tailAt 52 t_03c2_c166)
         (Returns (abiHead (w slot) (w (slot+1) % 2^64) (w (slot+1) / 2^64 % 2^64))) := by
   dsimp only
   fpay 25
@@ -78,7 +78,7 @@ private theorem readHeadSlots {slot : Nat} (fork : CoveredFork s.benvStat.fork)
   fwalk 10
   fwrite 288 memsz 288 fee 6
   fwalk 1
-  fby rx_jump (j := 72) (g := t_0407_c72) rfl
+  fby rx_jump (j := 69) (g := t_0431_c69) rfl
   onorm
   refine finishHead (by mem_disch) (by simp only [Mem.size_write_word_at,size]; decide)
     ?_ ?_ ?_ ?_ (Nat.mod_lt _ (by decide)) (Nat.mod_lt _ (by decide)) (by omega)
@@ -93,7 +93,7 @@ private theorem lookupHead (fork : CoveredFork s.benvStat.fork)
     (wf : Mem.Wf M) (size : M.size = 224) (fp : mword M 64 = Nat.toB256 224)
     (width : cdw s 4 < 2^64) (gas : 6820 ≤ G) :
     Reaches prog s (St b [Nat.toB256 0,Nat.toB256 0,Nat.toB256 96,Nat.toB256 32,Nat.toB256 64,
-      Nat.toB256 (cdw s 4), Nat.toB256 1031,tag] M G) (tailAt 28 t_0398_c170)
+      Nat.toB256 (cdw s 4), Nat.toB256 1073,tag] M G) (tailAt 28 t_03c2_c166)
         (Returns (headBytes (sto b s.currentTarget) (cdw s 4))) := by
   refine Reaches.sload fork (by omega) (by wroom) fun _ _ _ => ?_
   fpay 180
@@ -139,7 +139,7 @@ theorem head (image : s.code = code) (fresh : Exec.FreshEntry s b)
     ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧
       post.output = headBytes (sto b s.currentTarget) (cdw s 4) ∧
       post.getStor = b.getStor ∧ ∀ o, Exec 0 s b o → o = .ok post := by
-  refine readView (k := 170) (cost := 134) (f := t_038a_c170) image fresh fork value
+  refine readView (k := 166) (cost := 89) (f := t_03b4_c166) image fresh fork value
     lo hi sel (by decide +kernel) rfl (by decide) (by omega) ?_
   have size := startSize
   have wf := startRoom.wf

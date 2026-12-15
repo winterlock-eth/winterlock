@@ -25,7 +25,7 @@ theorem build_register_hash (fork : CoveredFork s.benvStat.fork)
     (nz : Edit.bindHash 0 ctx authority 0 ≠ 0) (room : S.length ≤ 32) :
     ∃ m, m.size = 2848 ∧ Mem.Wf m ∧ mword m 64 = Nat.toB256 2848 ∧
       SFunc.RunExact prog s (St b (Nat.toB256 2560 :: Nat.toB256 0 :: tag :: S) M (G+322))
-        t_0928_c22 (.returned (St b (Nat.toB256 (Edit.bindHash 0 ctx authority 0) :: S) m G)) := by
+        t_0955_c22 (.returned (St b (Nat.toB256 (Edit.bindHash 0 ctx authority 0) :: S) m G)) := by
   let a := bindData M ctx authority
   have asz : a.size = 2848 := by
     simp only [a,bindData,Mem.size_write_word_at,size]
@@ -76,6 +76,6 @@ theorem build_register_hash (fork : CoveredFork s.benvStat.fork)
   refine rx_mstoreN (i' := 2816) (n := 2816) (c := 6)
     rfl (by simp only [Mem.size_write_word_at,size]; decide) rfl rfl ?_
   owalk 5
-  exact rx_jump (j := 25) (g := t_0334_c25) rfl finish
+  exact rx_jump (j := 26) (g := t_0335_c26) rfl finish
 
 end Blanc.Lift.Init.Member

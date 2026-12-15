@@ -25,7 +25,7 @@ theorem advanceFinish (fork : CoveredFork s.benvStat.fork)
     (code : ∀ i, b.getCode i=before.getCode i)
     (stack : S.length ≤ 36) (gas : 41000 ≤ G) (spent : start ≤ G+79000) :
     Reaches prog s (St b (v :: Nat.toB256 8 :: a :: old :: slot :: Nat.toB256 f ::
-      ptr :: dest :: tag :: S) M G) t_1ce4_c97 (AdvancedTo before start f pad S) := by
+      ptr :: dest :: tag :: S) M G) t_1dbc_c98 (AdvancedTo before start f pad S) := by
   fpay 10
   fwalk 2
   refine Reaches.sload fork (by omega) (by wroom) fun _ _ _ => ?_

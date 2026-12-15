@@ -19,18 +19,18 @@ theorem clear (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=false)
     (mgr : CanManage s b (cdw s 324)) (safe : SafeOther s b (cdw s 36) (cdw s 324))
     (stack : S.length≤2) (gas : 370000 ≤ G) :
     Reaches prog s (St b (blank :: 0 :: issuer :: (args s ++ tag :: S)) M G)
-      t_0e01_c14 (CommitDone S G 370000) := by
+      t_0eb1_c15 (CommitDone S G 370000) := by
   let st := blank :: 0 :: issuer :: (args s ++ tag :: S)
   have short : st.length ≤ 15 := by
     simp only [st,args,List.length_cons,List.length_append,List.length_nil]; omega
   have low := room.low
   obtain ⟨m,g,cost,sz,rm,_,key,read⟩ :=
-    copy (G:=G-41) (tag:=Nat.toB256 3604) (b:=b)
-      (S:=Nat.toB256 (cdw s 36) :: Nat.toB256 3609 :: st)
+    copy (G:=G-41) (tag:=Nat.toB256 3780) (b:=b)
+      (S:=Nat.toB256 (cdw s 36) :: Nat.toB256 3785 :: st)
       fork room (by omega) (by omega) (by omega) (by omega) af (by decide)
       lower limit fields (by wroom) (by omega)
   obtain ⟨c,t,h,paid,ts,rt,_,code,head,_,moved⟩ :=
-    advance (G:=g-12) (tag:=Nat.toB256 3609) (b:=b) (S:=st) (pad:=28)
+    advance (G:=g-12) (tag:=Nat.toB256 3785) (b:=b) (S:=st) (pad:=28)
       fork write rm (by omega) (by omega) (by omega) (by omega) (by omega) (by decide)
       ht low le_rfl key.generic fields.generic count (by omega) (by omega)
   simp only [st,args,List.cons_append,List.nil_append] at moved read ⊢

@@ -21,7 +21,7 @@ private theorem plan (size : M.size = f+320+δ) (wf : Mem.Wf M)
     (stack : S.length ≤ 26) (gas : 5000 ≤ G) (spent : start ≤ G+5000) :
     Reaches prog s (St b (Nat.toB256 (f+448) :: Nat.toB256 (f+224) ::
       Nat.toB256 36 :: Nat.toB256 (f+96) :: tag :: S) M G)
-      t_31df_c138 (EncodedAt b S start f (f+448) δ) := by
+      t_334c_c138 (EncodedAt b S start f (f+448) δ) := by
   fpay 120
   fwalk 5
   fby rx_callRet rfl (arg64 (by wroom) (by decide) era)
@@ -52,7 +52,7 @@ theorem encode (size : M.size = f+192+δ) (wf : Mem.Wf M)
     (era : cdw s 36 < 2^64) (heir : cdw s 68 < 2^128)
     (stack : S.length ≤ 26) (gas : 10000 ≤ G) :
     Reaches prog s (St b (Nat.toB256 (f+224) :: Nat.toB256 36 :: Nat.toB256 (f+96) ::
-      tag :: S) M G) t_31a6_c94 (EncodedAt b S G f (f+448) δ) := by
+      tag :: S) M G) t_3313_c95 (EncodedAt b S G f (f+448) δ) := by
   fpay 40
   fwalk 8
   fby rx_mloadN (i':=f+96) (by onorm) size (by omega) (by omega) rfl (by wroom)
@@ -70,7 +70,7 @@ theorem encode (size : M.size = f+192+δ) (wf : Mem.Wf M)
   rowMove sz2 -> sz3 atIndex (f+288) withSize (f+320+δ) padding δ
   fpay 20
   fwalk 2
-  fby rx_jump (fs:=prog) (j:=138) (g:=t_31df_c138) rfl
+  fby rx_jump (fs:=prog) (j:=138) (g:=t_334c_c138) rfl
   rw [show Nat.toB256 (f+224) + Bytes.toB256 [224] = Nat.toB256 (f+448) from add_eq _ 224]
   refine plan sz3 (by mem_disch) ?_ low upper al small era heir stack (by omega) (by omega)
   unfold mword

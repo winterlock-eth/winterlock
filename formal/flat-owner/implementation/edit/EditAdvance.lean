@@ -11,7 +11,7 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {f G n : Nat} {tag : B256} {S : List 
 theorem advanceFields {dest : Nat} {fields : Nat → Nat} {ptr : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M f (576+n))
     (ht : dest < 2^128) (lo : 128 ≤ ptr) (outside : ptr+192 ≤ f)
     (key : MemoryKey M ptr fields) (fits : Widths fields)
-    (run : SFunc.Run prog s (St b (Nat.toB256 ptr :: Nat.toB256 (dest) :: tag :: S) M G) t_1bf0_c97 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 ptr :: Nat.toB256 (dest) :: tag :: S) M G) t_1cc8_c98 (.returned d)) :
     let w := sto b s.currentTarget
     Room d.memory (f+576) n ∧ Keeps M d.memory f ∧ d.stack = Nat.toB256 (f+480) :: S ∧
       HeadUpdate dest fields w (sto d s.currentTarget) ∧ HeadAt d.memory (f+480) (installHash dest fields w) (epochAt dest w) (countAt dest w) := by
@@ -26,7 +26,7 @@ theorem advanceFields {dest : Nat} {fields : Nat → Nat} {ptr : Nat} (fork : Co
 theorem advance {ptr : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M f (576+n))
     (ht : cdw s 36 < 2^128) (lo : 128 ≤ ptr) (outside : ptr+192 ≤ f)
     (key : KeyAt s M ptr 68) (fits : Fits s 68)
-    (run : SFunc.Run prog s (St b (Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: S) M G) t_1bf0_c97 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 ptr :: Nat.toB256 (cdw s 36) :: tag :: S) M G) t_1cc8_c98 (.returned d)) :
     let w := sto b s.currentTarget
     Room d.memory (f+576) n ∧ Keeps M d.memory f ∧ d.stack = Nat.toB256 (f+480) :: S ∧
       Advanced s w (sto d s.currentTarget) ∧ HeadAt d.memory (f+480) (writeHash s w) (oldEpoch s w) (newCount s w) := by

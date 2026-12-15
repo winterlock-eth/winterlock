@@ -12,7 +12,7 @@ variable {s : Sevm} {b d initial : Devm}
 
 def Applied (s : Sevm) (b d : Devm) :=
   let w := beginWords s (words s b)
-  Installed s d w (lookup s b 4).stamp (releaseFact s b) (acceptFact s)
+  Installed s d w (lookup s b 4).stamp (releaseFact s b) (acceptFact s) (priorRoot s b)
     (b.logs ++ beginEvents s (w 0 % 2^64) (w 1))
 
 theorem reset (image : s.code = code) (fresh : Exec.FreshEntry s b)
@@ -21,7 +21,7 @@ theorem reset (image : s.code = code) (fresh : Exec.FreshEntry s b)
     Authorized s b ∧ releaseFact s b ≠ 0 ∧ acceptFact s ≠ 0 ∧ Applied s b d ∧
       Manager s d (Nat.toB256 (cdw s 68)) := by
   obtain ⟨auth,_,_,_,f,_,_,_,init,final,start,done,room,issuer,p⟩ := path image fresh fork sel run
-  obtain ⟨rel,acc,c,_,_,_,_,_,st,quiet,space,plan,a⟩ := facts fork init room issuer p
+  obtain ⟨rel,acc,c,_,_,_,_,_,st,quiet,space,plan,a⟩ := facts fork init auth.signer room issuer p
   obtain ⟨run,complete⟩ := a
   obtain ⟨v,_,_,written,admission,free,copy,p⟩ :=
     beginPlan fork space (by omega) plan auth.era auth.row run

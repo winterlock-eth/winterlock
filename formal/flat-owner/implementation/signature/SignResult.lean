@@ -29,7 +29,7 @@ theorem checked (fork : CoveredFork s.benvStat.fork) (env : Envelope s b)
     (vote : VoteAt s M f (asked s) (voteNonce s)) (bound : idx < 2^64)
     (p : SFunc.RunCut prog s [] (St u (Nat.toB256 idx :: Nat.toB256 (i+128) :: Nat.toB256 i ::
       Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
-      Nat.toB256 f :: tag :: S) M G) t_27ef_c50 (.done (.returned d))) :
+      Nat.toB256 f :: tag :: S) M G) t_28f4_c51 (.done (.returned d))) :
     Space d.memory 32 ∧ Accepted s b idx := by
   obtain ⟨height,_,id⟩ := widths s b
   obtain ⟨space,⟨adm,ret⟩,after,st,obs,yes⟩ := verify fork outside frame vote env.row env.kind height id bound p

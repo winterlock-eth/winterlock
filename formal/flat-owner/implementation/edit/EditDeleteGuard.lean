@@ -7,8 +7,8 @@ set_option maxHeartbeats 3200000
 variable {s : Sevm} {b d : Devm} {M : Mem} {f G n : Nat} {tag : B256} {S : List B256}
 
 private theorem passed {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_0dca_c14 (.done (.returned d))) :
-    flag = 0 ∧ ∃ g, SFunc.RunCut prog s [] (St b S M g) t_0e01_c14 (.done (.returned d)) := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_0e7a_c15 (.done (.returned d))) :
+    flag = 0 ∧ ∃ g, SFunc.RunCut prog s [] (St b S M g) t_0eb1_c15 (.done (.returned d)) := by
   ow at p
   rcases ric_branch p with ⟨_,_,p⟩ | ⟨h,_,p⟩
   · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
@@ -16,9 +16,9 @@ private theorem passed {flag : B256}
 
 private theorem checked {flag blank empty issuer survivor len : B256}
     (p : SFunc.RunCut prog s [] (St b (flag :: blank :: empty :: issuer :: survivor :: len :: S) M G)
-      t_0dc0_c13 (.done (.returned d))) :
+      t_0e70_c14 (.done (.returned d))) :
     flag = 0 ∧ len = 0 ∧ ∃ g, SFunc.RunCut prog s []
-      (St b (blank :: empty :: issuer :: survivor :: len :: S) M g) t_0e01_c14 (.done (.returned d)) := by
+      (St b (blank :: empty :: issuer :: survivor :: len :: S) M g) t_0eb1_c15 (.done (.returned d)) := by
   ow at p
   obrto p with h
   swap
@@ -29,7 +29,7 @@ private theorem checked {flag blank empty issuer survivor len : B256}
 
 private theorem calldataEncoding (room : Room M f (224+n))
     (run : SFunc.Run prog s (St b (Nat.toB256 (32+f) :: Nat.toB256 68 :: tag :: S) M G)
-      t_331c_c98 (.returned d)) :
+      t_3489_c99 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 (224+f) :: S) m gas ∧
       Room m f (224+n) ∧ kec (m.read (f+32) 192).1 = Hk (editKeyBytes s) := by
   have p := run.cut
@@ -52,7 +52,7 @@ def Blank (m : Mem) (i : Nat) :=
 theorem blankEncoding {j : Nat} (room : Room M f (224+n))
     (outside : j+192 ≤ f) (zero : Blank M j)
     (run : SFunc.Run prog s (St b (Nat.toB256 (32+f) :: Nat.toB256 j :: tag :: S) M G)
-      t_3235_c121 (.returned d)) :
+      t_33a2_c124 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 (224+f) :: S) m gas ∧
       Room m f (224+n) ∧ kec (m.read (f+32) 192).1 = Hk (List.replicate 192 0) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -85,9 +85,9 @@ private theorem keyLength (f : Nat) :
 private theorem lastHash {xs ys : List Nat} {blank empty issuer survivor len : B256}
     (room : Room M f (224+n)) (word : kec (M.read (f+32) 192).1 = Hk xs)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (224+f) :: Nat.toB256 (Hk ys) :: blank ::
-        empty :: issuer :: survivor :: len :: S) M G) t_0da7_c61 (.done (.returned d))) :
+        empty :: issuer :: survivor :: len :: S) M G) t_0e57_c65 (.done (.returned d))) :
     len = 0 ∧ Hk xs = Hk ys ∧ ∃ m g, Space m n ∧ SFunc.RunCut prog s []
-      (St b (blank :: empty :: issuer :: survivor :: len :: S) m g) t_0e01_c14 (.done (.returned d)) := by
+      (St b (blank :: empty :: issuer :: survivor :: len :: S) m g) t_0eb1_c15 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   ow at p
   okec at p
@@ -111,15 +111,15 @@ private theorem lastHash {xs ys : List Nat} {blank empty issuer survivor len : B
 private theorem compareBlank {blank empty issuer survivor len a b1 c : B256}
     (room : Room M f (224+(224+n))) (word : kec (M.read (f+32) 192).1 = Hk (List.replicate 192 0))
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (224+f) :: blank :: empty :: issuer ::
-        survivor :: len :: a :: b1 :: c :: Nat.toB256 68 :: S) M G) t_0d80_c61 (.done (.returned d))) :
+        survivor :: len :: a :: b1 :: c :: Nat.toB256 68 :: S) M G) t_0e30_c65 (.done (.returned d))) :
     len = 0 ∧ Hk (editKeyBytes s) = Hk (List.replicate 192 0) ∧ ∃ m g, Space m n ∧ SFunc.RunCut prog s []
       (St b (blank :: empty :: issuer :: survivor :: len :: a :: b1 :: c :: Nat.toB256 68 :: S) m g)
-      t_0e01_c14 (.done (.returned d)) := by
+      t_0eb1_c15 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   ow at p
   okec at p
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 98) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 99) (by decide) rfl p
   onorm at a
   rw [fp] at a
   onorm at a
@@ -137,19 +137,19 @@ private theorem compareBlank {blank empty issuer survivor len a b1 c : B256}
 theorem delete_guard {empty issuer survivor possessionLen a b1 c t signer : B256}
     (_fork : CoveredFork s.benvStat.fork) (space : Room M f (640+n))
     (p : SFunc.RunCut prog s [] (St b (empty :: issuer :: survivor :: possessionLen ::
-        a :: b1 :: c :: Nat.toB256 68 :: t :: signer :: tag :: S) M G) t_0d38_c61 (.done (.returned d))) :
+        a :: b1 :: c :: Nat.toB256 68 :: t :: signer :: tag :: S) M G) t_0de8_c65 (.done (.returned d))) :
     empty = 0 ∧ possessionLen = 0 ∧ Hk (editKeyBytes s) = Hk (List.replicate 192 0) ∧
       ∃ u gas blankPtr, u.getStor = b.getStor ∧ u.logs = b.logs ∧ Space u.memory n ∧
         SFunc.RunCut prog s [] (St u (blankPtr :: empty :: issuer :: survivor :: possessionLen ::
           a :: b1 :: c :: Nat.toB256 68 :: t :: signer :: tag :: S) u.memory gas)
-          t_0e01_c14 (.done (.returned d)) := by
+          t_0eb1_c15 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := space
   ow at p
   obrto p with h
   swap
   · exact (h (checked p).1).elim
   ow at p
-  obtain ⟨_,_,run,p⟩ := call (k := 121) (by decide) rfl p
+  obtain ⟨_,_,run,p⟩ := call (k := 124) (by decide) rfl p
   onorm at run
   rw [fp] at run
   onorm at run

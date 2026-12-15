@@ -21,7 +21,7 @@ theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
       b'.getStor = b.getStor ∧ d.getStor = raw.getStor ∧ b'.logs = b.logs ∧ d.logs = raw.logs ∧
       cdw s 4 < 2^128 ∧ cdw s 36 < 2^64 ∧ cdw s 100 < 2^128 ∧
       Room M 128 entrySpace ∧ SFunc.Run prog s (St b' (Nat.toB256 (cdw s 100) :: proofLen s :: proofPtr s :: Nat.toB256 (cdw s 36) ::
-        Nat.toB256 (cdw s 4) :: t :: rest) M g) t_109a_c57 (.returned raw) := by
+        Nat.toB256 (cdw s 4) :: t :: rest) M g) t_1177_c59 (.returned raw) := by
   obtain ⟨f,hf,h⟩ := lifted image run
   have hf0 : prog[0]? = some t_0000_c0 := rfl
   rw [hf0] at hf
@@ -42,6 +42,11 @@ theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
     · onorm at bad
       omega
   ow at p
+  obrto p with previous
+  swap
+  · onorm at previous
+    omega
+  ow at p
   obrto p with first
   swap
   · onorm at first
@@ -51,11 +56,11 @@ theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
   · onorm at second
     omega
   ow at p
-  obtain ⟨_,_,dec,p⟩ := enter (k := 56) (by decide) rfl p
+  obtain ⟨_,_,dec,p⟩ := enter (k := 58) (by decide) rfl p
   onorm at dec
   obtain ⟨_,rfl,h1,h2,h3⟩ := decode dec
   ow at p
-  obtain ⟨g,raw,main,p⟩ := enter (k := 57) (by decide) rfl p
+  obtain ⟨g,raw,main,p⟩ := enter (k := 59) (by decide) rfl p
   obtain ⟨_,p⟩ := ric_dest p
   have r := ric_stop p
   cases r

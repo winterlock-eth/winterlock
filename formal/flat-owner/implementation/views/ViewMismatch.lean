@@ -9,13 +9,13 @@ variable {s : Sevm} {b : Devm} {M : Mem} {G : Nat} {tag z : B256}
 
 private theorem rejected :
     SFunc.RunExact prog s (St b (Nat.toB256 0 :: z :: Nat.toB256 128 :: tag :: S) M (G+19))
-      t_082b_c6 (.returned (St b (Nat.toB256 0 :: S) M G)) := by
+      t_0855_c7 (.returned (St b (Nat.toB256 0 :: S) M G)) := by
   owalk 5
   exact rx_ret
 
 private theorem failedAdapter (room : S.length ≤ 64) :
     SFunc.RunExact prog s (St b (Nat.toB256 0 :: 0 :: Nat.toB256 128 :: tag :: S) M (G+39))
-      t_1501_c22 (.returned (St b (Nat.toB256 0 :: S) M G)) := by
+      t_15de_c23 (.returned (St b (Nat.toB256 0 :: S) M G)) := by
   owalk 4
   exact rx_branchTo_succ (by decide) rfl rejected
 
@@ -25,7 +25,7 @@ private theorem missingAdapter (fork : CoveredFork s.benvStat.fork)
     (empty : (b.getCode (Nat.toB256 p.adapter).toAdr).size = 0) :
     let a := (Nat.toB256 p.adapter).toAdr
     SFunc.RunExact prog s (St b (Nat.toB256 128 :: tag :: S) M
-      (G+64+temporalAccountAccessCost b a+18)) t_14bd_c101
+      (G+64+temporalAccountAccessCost b a+18)) t_159a_c102
       (.returned (St (temporalAccountAccessBase b a) (Nat.toB256 0 :: S) M G)) := by
   have push := fork.rules_push0
   dsimp only
@@ -43,7 +43,7 @@ private theorem missingDependency (fork : CoveredFork s.benvStat.fork)
     (empty : (b.getCode (Nat.toB256 p.dependency).toAdr).size = 0) :
     let a := (Nat.toB256 p.dependency).toAdr
     SFunc.RunExact prog s (St b (z :: Nat.toB256 128 :: tag :: S) M
-      (G+56+temporalAccountAccessCost b a+18)) t_1529_c22
+      (G+56+temporalAccountAccessCost b a+18)) t_1606_c23
       (.returned (St (temporalAccountAccessBase b a) (Nat.toB256 0 :: S) M G)) := by
   dsimp only
   owalk 3
@@ -53,9 +53,9 @@ private theorem missingDependency (fork : CoveredFork s.benvStat.fork)
   refine rx_extcodesize fork (by wroom) ?_
   refine rx_iszero (v := Nat.toB256 1) (by rw [empty]; rfl) (by wroom) ?_
   owalk 4
-  refine rx_branchTo_succ (g := t_1570_c23) (by decide) rfl ?_
+  refine rx_branchTo_succ (g := t_164d_c24) (by decide) rfl ?_
   owalk 2
-  exact rx_jump (j := 6) rfl rejected
+  exact rx_jump (j := 7) rfl rejected
 
 private theorem changed {a : Adr} {expected : B256}
     (bad : ¬ CodeMatches b a expected) (someCode : (b.getCode a).size ≠ 0) :
@@ -74,7 +74,7 @@ theorem presenceMiss (fork : CoveredFork s.benvStat.fork)
       Nat.toB256 p.dependency ≠ 0 → (b.getCode (Nat.toB256 p.dependency).toAdr).size < 2^256)
     (room : S.length ≤ 64) (gas : 11000 ≤ G) :
     ∃ u g, g ≥ G-11000 ∧
-      SFunc.RunExact prog s (St b (Nat.toB256 128 :: tag :: S) M G) t_14bd_c101
+      SFunc.RunExact prog s (St b (Nat.toB256 128 :: tag :: S) M G) t_159a_c102
         (.returned (St u (Nat.toB256 0 :: S) M g)) := by
   let a := (Nat.toB256 p.adapter).toAdr
   let v := temporalAccountAccessBase b a

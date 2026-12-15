@@ -9,14 +9,14 @@ variable {s : Sevm} {b d initial : Devm} {M : Mem} {G i f : Nat} {tag : B256} {S
 theorem accept (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial.getStor)
     (hs : cdw s 4 < 2^128) (space : Room b.memory f 150000) (issuer : IssuerAt s initial b.memory i f)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 i :: (args s ++ tag :: S)) b.memory G)
-      t_0b6c_c11 (.done (.returned d))) :
+      t_0bf9_c12 (.done (.returned d))) :
     Consented s initial ∧ cdw s 36 < 2^64 ∧ cdw s 68 < 2^128 ∧
     ∃ u gas g, u.getStor = initial.getStor ∧ u.logs = b.logs ∧ Room u.memory g 110000 ∧ IssuerAt s initial u.memory i g ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 i :: (args s ++ tag :: S)) u.memory gas)
-        t_0bfe_c93 (.done (.returned d)) := by
+        t_0c8b_c94 (.done (.returned d)) := by
   unfold args at p
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 92) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 93) (by decide) rfl p
   obtain ⟨_,_,rfl,room,plan,keep,he,hr⟩ := copy (u := 149872) space a
   obtain ⟨_,_,⟨wf,fp,lo,hi⟩,kept,rootKey,p⟩ := root (u := 149488) plan room le_rfl p
   have src := (issuer.move keep (Nat.le_add_right f 128)).move kept (Nat.le_add_right (f+128) 384)

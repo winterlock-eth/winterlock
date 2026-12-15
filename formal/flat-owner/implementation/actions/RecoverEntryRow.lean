@@ -17,14 +17,14 @@ theorem issuer (fork : CoveredFork s.benvStat.fork)
       mword m 576 = Nat.toB256 (stored s b (cdw s 4)).id →
       mword m 608 = Nat.toB256 (stored s b (cdw s 4)).material →
       mword m 704 = Nat.toB256 (stored s b (cdw s 4)).height →
-      Reaches prog s (St u (Nat.toB256 448 :: (Reset.args s ++ tag :: S)) m g) t_0aa9_c66 P) :
-    Reaches prog s (St b (Reset.args s ++ tag :: S) startMem G) t_0a83_c66 P := by
+      Reaches prog s (St u (Nat.toB256 448 :: (Reset.args s ++ tag :: S)) m g) t_0ad3_c71 P) :
+    Reaches prog s (St b (Reset.args s ++ tag :: S) startMem G) t_0aad_c71 P := by
   let input := Reset.args s ++ tag :: S
   have short : input.length ≤ 12 := by
     simp only [input,Reset.args,List.length_cons,List.length_append,List.length_nil]
     omega
   obtain ⟨c,m,g,paid,st,sz,frame,_,lookup⟩ :=
-    row_lookup (G:=G-20) (pad:=0) (n:=192) (tag:=Nat.toB256 2701)
+    row_lookup (G:=G-20) (pad:=0) (n:=192) (tag:=Nat.toB256 2743)
       (S:=Nat.toB256 0 :: input) fork startRoom fresh.width fresh.era fresh.epoch
       (by rw [startSize]) (by rw [startSize]) (by decide)
       (by rw [startSize]) (by decide) (by decide) (by wroom) (by omega)
@@ -52,7 +52,7 @@ theorem issuer (fork : CoveredFork s.benvStat.fork)
   have mgr : CanManage s b (cdw s 4) :=
     ⟨fresh.width,fresh.era,fresh.epoch,rights.resolve_left recover,enabled⟩
   have room : Room m 768 (1152+2048) := ⟨frame.room.wf,frame.room.free,by decide,by decide⟩
-  obtain ⟨u,n,h,cost,state,size,r,keep,checked⟩ := manager (δ:=0) (G:=g-66) (tag:=Nat.toB256 2729)
+  obtain ⟨u,n,h,cost,state,size,r,keep,checked⟩ := manager (δ:=0) (G:=g-66) (tag:=Nat.toB256 2771)
     (S:=Nat.toB256 448 :: input) fork room (by omega) (by omega) (by decide)
     (by omega) (by omega) (by decide) (by decide) (mgr.same st) (by wroom) (by omega)
   unfold input

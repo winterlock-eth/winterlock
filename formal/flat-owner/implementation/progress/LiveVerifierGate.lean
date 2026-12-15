@@ -18,8 +18,8 @@ theorem verifierGate (fork : CoveredFork s.benvStat.fork)
     (gate : Gate s b id) (room : S.length ≤ 32) (gas : 7500 ≤ G)
     (tail : ∀ (u : Devm) (m : Mem) g, u.state = b.state → m.size = M.size →
       Room m f 192 → Keeps M m f → G ≤ g+7500 →
-      Reaches prog s (St u (verifierArgs len ptr digest idx k ++ tag :: S) m g) t_13ef_c20 P) :
-    Reaches prog s (St b (verifierArgs len ptr digest idx k ++ tag :: S) M G) t_137c_c91 P := by
+      Reaches prog s (St u (verifierArgs len ptr digest idx k ++ tag :: S) m g) t_14cc_c21 P) :
+    Reaches prog s (St b (verifierArgs len ptr digest idx k ++ tag :: S) M G) t_1459_c92 P := by
   have push := fork.rules_push0
   have lo : 96 ≤ M.size := by omega
   have high := space.high
@@ -72,8 +72,8 @@ theorem verifierInit (fork : CoveredFork s.benvStat.fork)
       Reaches prog s (St b (Nat.toB256 f :: Nat.toB256 (mapSlot id 4) ::
        Nat.toB256 4 :: Nat.toB256 64 :: Nat.toB256 height :: Nat.toB256 128 ::
        Nat.toB256 pk :: Nat.toB256 32 :: (verifierArgs len ptr digest idx k ++ tag :: S))
-       (m.write 64 (Nat.toB256 (f+192)).toBytes) g) (tailAt 33 t_13ef_c20) P) :
-    Reaches prog s (St b (verifierArgs len ptr digest idx k ++ tag :: S) M G) t_13ef_c20 P := by
+       (m.write 64 (Nat.toB256 (f+192)).toBytes) g) (tailAt 33 t_14cc_c21) P) :
+    Reaches prog s (St b (verifierArgs len ptr digest idx k ++ tag :: S) M G) t_14cc_c21 P := by
   have push := fork.rules_push0
   have lo : 96 ≤ M.size := by omega
   have high := space.high

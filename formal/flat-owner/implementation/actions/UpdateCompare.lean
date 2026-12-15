@@ -16,16 +16,16 @@ theorem compareCandidate (room : Room M f (224+n)) (size : M.size=f+28)
     (fields : Edit.Fits s 68) (zero : Edit.editKeyBytes s = List.replicate 192 0)
     (none : Edit.sliceLen s 292 = 0) (stack : S.length ≤ 2) (gas : 6000 ≤ G)
     (tail : ∀ (m : Mem) g, G ≤ g+6000 → m.size=f+224+28 → Room m (f+224) n →
-      Reaches prog s (St b (blank :: 0 :: issuer :: (args s ++ tag :: S)) m g) t_0e01_c14 P) :
+      Reaches prog s (St b (blank :: 0 :: issuer :: (args s ++ tag :: S)) m g) t_0eb1_c15 P) :
     Reaches prog s (St b (Nat.toB256 (Hk (List.replicate 192 0)) :: blank :: 0 :: issuer ::
-      (args s ++ tag :: S)) M G) (tailAt 19 t_0d80_c61) P := by
+      (args s ++ tag :: S)) M G) (tailAt 19 t_0e30_c65) P := by
   let st := Nat.toB256 (Hk (List.replicate 192 0)) :: blank :: 0 :: issuer :: (args s ++ tag :: S)
   have short : st.length ≤ 16 := by
     simp only [st,args,List.length_cons,List.length_append,List.length_nil]; omega
   have low := room.low
   have high := room.high
   obtain ⟨m,g,cost,sz,rm,eq,call⟩ :=
-    encodeCandidate (G:=G-35) (b:=b) (tag:=Nat.toB256 3495) (S:=st) (j:=32) (n:=n)
+    encodeCandidate (G:=G-35) (b:=b) (tag:=Nat.toB256 3671) (S:=st) (j:=32) (n:=n)
       room (by omega) (by omega) (by omega) (by omega) (by omega : (f+32+28)%32=0)
       (by decide) fields (by omega) (by omega)
   simp only [st,args,List.cons_append,List.nil_append] at call ⊢
@@ -39,7 +39,7 @@ theorem compareCandidate (room : Room M f (224+n)) (size : M.size=f+28)
   fby rx_callRet rfl call
   fpay 1
   fwalk 1
-  refine hash_value (F:=tailAt 19 t_0da7_c61) (n:=192) (δ:=28) (f:=f)
+  refine hash_value (F:=tailAt 19 t_0e57_c65) (n:=192) (δ:=28) (f:=f)
     sz rm.wf low (by omega) (by omega) rm.free (by wroom) (by change 117 ≤ _; omega) ?_
   intro t word h ts wf fp paid hw _
   change _ ≤ h+117 at paid

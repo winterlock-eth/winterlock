@@ -21,11 +21,11 @@ theorem account_lt (s : Sevm) : account s < 2^160 := by
 
 theorem domain {z ptr flag : B256} (room : Room M 128 610)
     (run : SFunc.Run prog s (St b (z :: ptr :: flag :: Nat.toB256 (account s) :: tag :: S) M G)
-      t_2436_c146 (.returned d)) :
+      t_253b_c146 (.returned d)) :
     ∃ m gas, Room m 256 482 ∧
-      SFunc.RunCut prog s [] (St b (Nat.toB256 9478 :: flag :: Nat.toB256 0 :: Nat.toB256 (safeDomain s) ::
+      SFunc.RunCut prog s [] (St b (Nat.toB256 9739 :: flag :: Nat.toB256 0 :: Nat.toB256 (safeDomain s) ::
         Nat.toB256 0 :: z :: ptr :: flag :: Nat.toB256 (account s) :: tag :: S) m gas)
-          (t_24aa_c146.branch t_2506_c146) (.done (.returned d)) := by
+          (t_25af_c146.branch t_260b_c146) (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have p := run.cut
   ow at p
@@ -62,7 +62,7 @@ private theorem read1901 (wf : Mem.Wf M) (i : Nat) :
 private theorem finalHash {f n : Nat} {t v u z ptr flag caller : B256}
     (room : Room M f (98+n))
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 98 :: Nat.toB256 f :: t :: v ::
-        u :: z :: ptr :: flag :: caller :: tag :: S) M G) (tailAt 24 t_2567_c43) (.done (.returned d))) :
+        u :: z :: ptr :: flag :: caller :: tag :: S) M G) (tailAt 24 t_266c_c44) (.done (.returned d))) :
     ∃ m gas, d = St b (Nat.toB256 (kec (M.read (f+32) 66).1) :: S) m gas ∧
       Room m (f+98) n := by
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -85,7 +85,7 @@ private theorem finalHash {f n : Nat} {t v u z ptr flag caller : B256}
 theorem hash712 {body dom f n : Nat} {t u z ptr flag caller : B256}
     (room : Room M f (98+n))
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 body :: t :: Nat.toB256 dom ::
-        u :: z :: ptr :: flag :: caller :: tag :: S) M G) t_2567_c43 (.done (.returned d))) :
+        u :: z :: ptr :: flag :: caller :: tag :: S) M G) t_266c_c44 (.done (.returned d))) :
     ∃ m gas, d = St b (Nat.toB256 (Hk (be 2 6401 ++ be 32 dom ++ be 32 body)) :: S) m gas ∧
       Room m (f+98) n := by
   obtain ⟨wf,fp,lo,hi⟩ := room

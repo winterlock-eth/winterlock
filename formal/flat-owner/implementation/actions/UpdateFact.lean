@@ -15,11 +15,11 @@ theorem fact (fork : CoveredFork s.benvStat.fork) (room : Room M f (128+n))
     (valid : r < 7) (nonzero : factHash r id ≠ 0) (stack : S.length ≤ 28) (gas : 2000 ≤ G) :
     ∃ (m : Mem) (g : Nat), G ≤ g+2000 ∧ m.size=f+128+pad ∧ Room m (f+128) n ∧
       Keeps M m f ∧ SFunc.RunExact prog s (St b (Nat.toB256 id :: Nat.toB256 r :: tag :: S) M G)
-        t_17d9_c99 (.returned (St b (Nat.toB256 (factHash r id) :: S) m g)) := by
+        t_18b6_c100 (.returned (St b (Nat.toB256 (factHash r id) :: S) m g)) := by
   have push := fork.rules_push0
   have low := room.low
   obtain ⟨m,g,cost,sz,rm,keep,eq,pack⟩ :=
-    factPack (G:=G-50) (b:=b) (tag:=Nat.toB256 6159)
+    factPack (G:=G-50) (b:=b) (tag:=Nat.toB256 6380)
       (S:=0 :: Nat.toB256 id :: Nat.toB256 r :: tag :: S) (id:=id)
       room near upper al hi af small valid (by wroom) (by omega)
   obtain ⟨t,h,paid,size,sp,rest,finish⟩ :=

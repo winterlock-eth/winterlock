@@ -58,7 +58,7 @@ theorem finalHash {body t dom u z ptr flag caller : B256}
     (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f) (stack : S.length ≤ 24)
     (gas : 300 ≤ G) (spent : limit ≤ G+19000) (upper : G ≤ limit) :
     Reaches prog s (St b (body :: t :: dom :: u :: z :: ptr :: flag :: caller :: tag :: S) M G)
-      t_2567_c43 (Finished limit (f+98)) := by
+      t_266c_c44 (Finished limit (f+98)) := by
   rcases size with ⟨rfl,sz⟩ | ⟨rfl,sz⟩
   · finalSteps 352, 384, 386, 418, 352, 416, 448, 480, 9, 6, sz, fp
   · finalSteps 640, 672, 674, 706, 672, 704, 736, 768, 6, 7, sz, fp

@@ -9,7 +9,7 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G nonce owner len pos : Nat}
     {flag : B256} {S : List B256}
 
 private theorem transactionGate
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_0977_c9 (.done (.returned d))) :
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_0b01_c10 (.done (.returned d))) :
     flag = 0 := by
   ow at p
   obr p with good
@@ -24,13 +24,13 @@ def ready (s : Sevm) (nonce owner pos len : Nat) (tail : List B256) :=
 envelope nonce against the old Safe nonce supplied by the outer loop. -/
 theorem transaction (hp : pos < 2^67) (hs : len < 2^64) (hn : nonce < 2^256)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 nonce :: Nat.toB256 len ::
-      Nat.toB256 pos :: Nat.toB256 owner :: S) M G) t_0935_c8 (.done (.returned d))) :
+      Nat.toB256 pos :: Nat.toB256 owner :: S) M G) t_0abf_c9 (.done (.returned d))) :
     row s pos < 2^128 ∧ kind s pos ≤ 1 ∧ cdw s (pos+384) ≤ 32768 ∧
     416+cdw s (pos+384) ≤ len ∧ cdw s (pos+352) = nonce ∧
     ∃ gas, SFunc.RunCut prog s [] (St b (ready s nonce owner pos len S) M gas)
-      t_09ae_c9 (.done (.returned d)) := by
+      t_0b38_c10 (.done (.returned d)) := by
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=38) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=43) (by decide) rfl p
   obtain ⟨_,rfl,small,lane,limit,fit⟩ := split hp hs a
   ow at p
   obrto p with kindOk
@@ -44,11 +44,11 @@ theorem transaction (hp : pos < 2^67) (hs : len < 2^64) (hn : nonce < 2^256)
   rw [size] at limit fit
   rw [beginAt] at fit
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=31) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=34) (by decide) rfl p
   obtain ⟨_,rfl,_,_⟩ := region (left:=352) (right:=384) (len:=len)
     (by omega) (by decide) (by decide) a
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=35) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=40) (by decide) rfl p
   obtain ⟨_,rfl⟩ := loadWord a
   ow at p
   obr p with good

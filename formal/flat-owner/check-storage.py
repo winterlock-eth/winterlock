@@ -23,6 +23,7 @@ TYPES = {
     "rows": "mapping(uint128 => struct FlatOwner.Row)",
     "profiles": "mapping(bytes32 => struct Profile)",
     "admitted": "mapping(bytes32 => uint64)", "retired": "mapping(bytes32 => bool)",
+    "historyRoot": "mapping(uint128 => bytes32)",
     "Head.digest": "bytes32", "Head.epoch": "uint64", "Head.writes": "uint64",
     "Row.key": "struct FlatOwner.Key", "Row.stamp": "bytes32", "Row.era": "uint64", "Row.epoch": "uint64",
     "Key.profile": "bytes32", "Key.material": "bytes32", "Key.scope": "address",

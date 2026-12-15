@@ -62,7 +62,7 @@ theorem grant_checked (image : s.code = code) (fresh : Exec.FreshEntry s b)
   exact (edit_grant image fresh fork sel run).2
 
 theorem well_formed (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (apart : Apart s)
     (run : Exec 0 s b (.ok d)) (hash : c.slot = mapSlot)
     (dst : RepAt c (words s b) m (target s) v)
     (profile : keyWord s 68 0 ≠ 0 → RepAt c (words s b) m (target s) (scheme (installed s d).key))
@@ -74,8 +74,8 @@ theorem well_formed (image : s.code = code) (fresh : Exec.FreshEntry s b)
   by_cases zero : keyWord s 68 0 = 0
   · simp only [Local.wellFormed,packet,changeRequest,replacement,ite_eq_left zero,Agile.installable]
     exact ⟨trivial,edit_delete_present image fresh fork sel zero run hash dst⟩
-  obtain ⟨stored,valid,kind,manager⟩ := edit_credential image fresh fork sel zero run
-  have active := installed_active image fresh fork sel zero run hash (profile zero) (checks.proposed zero)
+  obtain ⟨stored,valid,kind,manager⟩ := edit_credential image fresh fork sel apart zero run
+  have active := installed_active image fresh fork sel apart zero run hash (profile zero) (checks.proposed zero)
   have globalScope : (!(installed s d).rights.manage || (installed s d).rights.scope == .all) = true := by
     by_cases h : (installed s d).rights.manage = true
     · have eq : (installed s d).rights.scope = .all := (manager h).1
@@ -102,7 +102,7 @@ theorem well_formed (image : s.code = code) (fresh : Exec.FreshEntry s b)
     exact verified
 
 theorem candidate_eq (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (apart : Apart s)
     (run : Exec 0 s b (.ok d)) (hash : c.slot = mapSlot) (chain : c.chain = chainOf s)
     (src : RepAt c (words s b) m (actor s) (scheme k.key))
     (dst : RepAt c (words s b) m (target s) v)
@@ -112,11 +112,11 @@ theorem candidate_eq (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (unique : BlankUnique s) (old : Prior s b c m k g) (checks : Checks s b d c m e k g) :
     Agile.kind (scheme k.key) = false ∧
     Agile.candidate e (domain s) m (action s d m g) = some (updated s d m g) := by
-  have allowed := edit_permission_model image fresh fork sel run hash chain src dst found stamps unique
+  have allowed := edit_permission_model image fresh fork sel apart run hash chain src dst found stamps unique
   have kind := issuer_reusable valid allowed
-  have bytes := key_bytes image fresh fork sel run unique
+  have bytes := key_bytes image fresh fork sel apart run unique
   have checked := grant_checked image fresh fork sel run hash src old bytes kind checks
-  obtain ⟨ready,wf⟩ := well_formed image fresh fork sel run hash dst profile old bytes checks
+  obtain ⟨ready,wf⟩ := well_formed image fresh fork sel apart run hash dst profile old bytes checks
   let w := Agile.rules e (domain s) m.catalog
   have issuer : Local.issuer m.ledger.current.base.book (packet s d m g).req = some (k,g) := found
   have ok : Local.ok (w.ordinary m.ledger.current.base.era) (domain s).owner

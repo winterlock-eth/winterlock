@@ -18,7 +18,7 @@ private theorem readStep_keep {s : Sevm} {b d : Devm} {n : Ninst}
   · exact .of_eq (run_extcodesize_memory step).symm
   · exact .of_eq (run_extcodehash_memory step).symm
 
-private def memCalls : List Nat := [6,22,23,101]
+private def memCalls : List Nat := [7,23,24,102]
 
 private def readsMem : SFunc → Bool
   | .branch f g => readsMem f && readsMem g
@@ -67,8 +67,8 @@ private theorem keepMemory {s : Sevm} {b : Devm} {f : SFunc} {o : Outcome}
     exact (MemKeep.of_eq pop.memory).trans ((ih (memHelper ok.2.1 lookup)).trans (tail ⟨ok.1, ok.2.2⟩))
 
 theorem presence_memory {s : Sevm} {b d : Devm}
-    (run : SFunc.Run prog s b t_14bd_c101 (.returned d)) : MemKeep b d :=
-  keepMemory (memHelper (k := 101) (by decide) rfl) run
+    (run : SFunc.Run prog s b t_159a_c102 (.returned d)) : MemKeep b d :=
+  keepMemory (memHelper (k := 102) (by decide) rfl) run
 
 end Blanc.Lift.FlatSafeOwner
 #print axioms Blanc.Lift.FlatSafeOwner.presence_memory

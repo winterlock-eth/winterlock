@@ -25,6 +25,7 @@ theorem Cleared.transport {post : Devm} (h : Cleared s b d) (same : post.getStor
     funext (sto_of_stor (congrFun same) s.currentTarget)
   constructor <;> rw [eq]
   · exact h.blank
+  · exact h.date
   · exact h.other
   · exact h.optionsPadding
   · exact h.tagPadding
@@ -40,6 +41,10 @@ theorem Removed.blank (h : Removed s b d) : lookup s d 36 = FlatSafeOwner.blank 
   rw [clear.blank]
   simp
 
+theorem Removed.date (h : Removed s b d) : sto d s.currentTarget (mapSlot (cdw s 36) 7) = 0 := by
+  obtain ⟨_,_,clear⟩ := h.change
+  exact clear.date
+
 theorem Removed.head (h : Removed s b d) (sep : Separated s b) : HeadEffect s b d := by
   obtain ⟨_,adv,clear⟩ := h.change
   exact headEffect adv clear.other sep
@@ -51,7 +56,7 @@ theorem remove {issuer a b1 c : B256} (fork : CoveredFork s.benvStat.fork)
     (init : b.getStor = initial.getStor) (space : Space M deleteSpace)
     (p : SFunc.RunCut prog s [] (St b ((Nat.toB256 (lookup s initial 36).stamp =? 0) ::
       issuer :: Nat.toB256 (cdw s 324) :: sliceLen s 292 :: a :: b1 :: c :: Nat.toB256 68 ::
-      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0d38_c61 (.done (.returned d))) :
+      Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0de8_c65 (.done (.returned d))) :
     Removed s initial d ∧ Manager s d (Nat.toB256 (cdw s 324)) ∧
       d.logs = b.logs ++ [deletedLog s] := by
   obtain ⟨_,room⟩ := space
@@ -63,11 +68,11 @@ theorem remove {issuer a b1 c : B256} (fork : CoveredFork s.benvStat.fork)
     exact eqCheck_eq_zero empty rfl
   ow at p
   onorm at p
-  obtain ⟨_,_,a1,p⟩ := call (k := 96) (by decide) rfl p
+  obtain ⟨_,_,a1,p⟩ := call (k := 97) (by decide) rfl p
   obtain ⟨_,_,rfl,size,key⟩ := copy (n := 576+managerSpace) room.free a1
   obtain ⟨fields,free,_⟩ := key room
   ow at p
-  obtain ⟨_,after,a2,p⟩ := call (k := 97) (by decide) rfl p
+  obtain ⟨_,after,a2,p⟩ := call (k := 98) (by decide) rfl p
   obtain ⟨left,_,stack,adv,_⟩ := advance (n := managerSpace) fork free ht room.low le_rfl fields size a2
   rw [St.self stack rfl] at p
   obtain ⟨post,_,_,_,cleared,logs,space,p⟩ := clear fork ht left p
@@ -75,7 +80,7 @@ theorem remove {issuer a b1 c : B256} (fork : CoveredFork s.benvStat.fork)
   have eq : sto base s.currentTarget = sto initial s.currentTarget :=
     funext (sto_of_stor (congrFun (same.trans init)) s.currentTarget)
   rw [eq] at adv
-  have headLogs := silentCall (k := 97) (by decide) rfl a2
+  have headLogs := silentCall (k := 98) (by decide) rfl a2
   refine ⟨⟨occupied,proof,size,hash,after,adv,cleared.transport final⟩,manager,?_⟩
   rw [finalLogs,logs,headLogs,guardLogs]
 

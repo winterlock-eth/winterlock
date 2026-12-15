@@ -20,10 +20,10 @@ theorem assign {k : Nat} {dest : SFunc} (next : prog[k]? = some dest)
     (before : p+128 ≤ f) (lo : 128 ≤ p)
     (profile : mword M (p+64) = Nat.toB256 (cdw s 100))
     (material : mword M (p+96) = Nat.toB256 (cdw s 132))
-    (stack : S.length≤16) (gas : 6000 ≤ G)
+    (stack : S.length ≤ 17) (gas : 6000 ≤ G)
     (tail : ∀ m g, G ≤ g+6000 → m.size=f+192+pad → Room m (f+192) n → Keeps M m f →
       Reset.RootAt s m f → Reaches prog s (St b (Nat.toB256 f :: S) m g) dest P) :
-    Reaches prog s (St b (Nat.toB256 p :: tag :: S) M G) (goTo k (tailAt 45 t_0b81_c11)) P := by
+    Reaches prog s (St b (Nat.toB256 p :: tag :: S) M G) (goTo k (tailAt 45 t_0c0e_c12)) P := by
   obtain ⟨wf,fp,low,hi⟩ := room
   have push := fork.rules_push0
   fpay 60

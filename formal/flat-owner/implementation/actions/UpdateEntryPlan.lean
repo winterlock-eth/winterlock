@@ -15,13 +15,13 @@ theorem keyBody (fork : CoveredFork s.benvStat.fork)
     (valid : role ≤ 1) (fields : Edit.Fits s 68)
     (stack : S.length ≤ 16) (gas : 50000+extra ≤ G) (spent : start ≤ G+30000) :
     Reaches prog s (St u (Nat.toB256 (f+96) :: Nat.toB256 (cdw s 36) ::
-      Nat.toB256 (cdw s 4) :: Nat.toB256 (role+1) :: Nat.toB256 4797 ::
+      Nat.toB256 (cdw s 4) :: Nat.toB256 (role+1) :: Nat.toB256 5018 ::
       Nat.toB256 0 :: Nat.toB256 role :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_12aa_c102
+      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1387_c103
       (GrantOut b S start 80000 (f+1536) δ extra) := by
   obtain ⟨_,⟨m,g,cost,sz,wm,fm,rfl⟩,call⟩ :=
-    encode (b:=u) (G:=G-42) (tag:=Nat.toB256 2064)
-      (S:=Nat.toB256 (cdw s 4) :: Nat.toB256 (role+1) :: Nat.toB256 4797 ::
+    encode (b:=u) (G:=G-42) (tag:=Nat.toB256 2106)
+      (S:=Nat.toB256 (cdw s 4) :: Nat.toB256 (role+1) :: Nat.toB256 5018 ::
         Nat.toB256 0 :: Nat.toB256 role :: Nat.toB256 68 :: Nat.toB256 (cdw s 36) ::
         Nat.toB256 (cdw s 4) :: tag :: S)
       size wf fp low (by omega) al small fields (by wroom) (by omega)
@@ -33,7 +33,7 @@ theorem keyBody (fork : CoveredFork s.benvStat.fork)
     change Nat.toB256 32 + _ = _
     rw [add_eq,Nat.add_comm 32]]
   fby rx_callRet rfl call
-  refine sealGrant (f:=f+192) (n:=320) (δ:=δ) (k:=t_12bd_c102) fork sz wm fm
+  refine sealGrant (f:=f+192) (n:=320) (δ:=δ) (k:=t_139a_c103) fork sz wm fm
     (by omega) upper (by omega) small (by decide) (by omega) mgr same (by wroom) (by omega) ?_
   intro v m word h e offset left state ms wn fn'
   refine ⟨_,⟨e,offset,v,m,word,h-25,by omega,state,ms,wn,fn',rfl⟩,?_⟩

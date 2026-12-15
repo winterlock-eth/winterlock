@@ -8,7 +8,8 @@ set_option autoImplicit false
 variable {s : Sevm} {b d : Devm}
 
 def OutsideRow (s : Sevm) (j : Nat) : Prop :=
-  ∀ i, i < 5 → j % 2^256 ≠ (mapSlot (cdw s 36) 3 + i) % 2^256
+  (∀ i, i < 5 → j % 2^256 ≠ (mapSlot (cdw s 36) 3 + i) % 2^256) ∧
+  j % 2^256 ≠ mapSlot (cdw s 36) 7 % 2^256
 
 /-- A word missed by both stages of an edit. -/
 def Untouched (s : Sevm) (b : Devm) (j : Nat) : Prop :=
@@ -17,6 +18,7 @@ def Untouched (s : Sevm) (b : Devm) (j : Nat) : Prop :=
 
 /-- Only the concrete storage slots used by this edit must be separated. -/
 structure Separated (s : Sevm) (b : Devm) : Prop where
+  apart : Apart s
   era : Untouched s b 0
   plan : Untouched s b 1
   digest : OutsideRow s (editHeadSlot s (sto b s.currentTarget))
@@ -41,6 +43,10 @@ structure HeadEffect (s : Sevm) (b d : Devm) : Prop where
 
 structure LiveEdit (s : Sevm) (b d : Devm) : Prop extends HeadEffect s b d where
   live : lookupData (sto d s.currentTarget) (cdw s 36) = expectedRow s (sto b s.currentTarget)
+  history : let w := sto b s.currentTarget
+            sto d s.currentTarget (mapSlot (cdw s 36) 7) =
+              dateHash (predecessor s w) (registration s w (w 1)) s.benvStat.number
+  dated : sto d s.currentTarget (mapSlot (cdw s 36) 7) ≠ 0
   authority : factHash 1 (issuerKey s b).id ≠ 0
   possession : acceptance s = 0 ↔ keyWord s 68 128 ≠ 0
   stamp : registration s (sto b s.currentTarget) (sto b s.currentTarget 1) ≠ 0
@@ -66,6 +72,19 @@ theorem WrittenFields.readBack {fields : Nat → Nat} {k stamp epoch : Nat}
   simp only [rowData,RowData.mk.injEq]
   exact ⟨id,material,scope,start,height,rights,tag,era,ep⟩
 
+theorem DatedFields.readBack {fields : Nat → Nat} {target stamp epoch oldRoot : Nat}
+    (h : DatedFields s b d target fields stamp epoch oldRoot)
+    (sep : ∀ i, i < 5 → (mapSlot target 3 + i)%2^256 ≠ mapSlot target 7 % 2^256) :
+    rowData (sto d s.currentTarget) (mapSlot target 3) =
+      ⟨fields 0, fields 32, fields 64, fields 96,
+        fields 128, fields 160, stamp, sto b s.currentTarget 0 % 2^64, epoch⟩ := by
+  obtain ⟨e, w, a⟩ := h
+  rw [← w.readBack]
+  have zero := a.other _ (sep 0 (by decide))
+  simp only [Nat.add_zero] at zero
+  simp only [rowData,zero,a.other _ (sep 1 (by decide)),a.other _ (sep 2 (by decide)),
+    a.other _ (sep 3 (by decide)),a.other _ (sep 4 (by decide))]
+
 theorem headEffect {c : Devm} (advance : Advanced s (sto b s.currentTarget) (sto c s.currentTarget))
     (other : ∀ j, OutsideRow s j → sto d s.currentTarget j = sto c s.currentTarget j)
     (sep : Separated s b) : HeadEffect s b d := by
@@ -87,11 +106,11 @@ theorem Applied.live (h : Applied s b d) (sep : Separated s b) : LiveEdit s b d 
   obtain ⟨authority,extra,c,advance,stamp,write⟩ := h
   have before : ∀ j, Untouched s b j → sto c s.currentTarget j = sto b s.currentTarget j :=
     fun j u => advance.other j u.1 u.2.1
-  have effect := headEffect advance write.other sep
-  have read := write.readBack
+  have effect := headEffect advance (fun j u => write.other j u.1 u.2) sep
+  have read := write.readBack sep.apart
   rw [before 1 sep.plan] at stamp read
   rw [before 0 sep.era] at read
-  have counters := write.other _ sep.counters
+  have counters := write.other _ sep.counters.1 sep.counters.2
   have epoch : rowHead (sto d s.currentTarget) (cdw s 36) = oldEpoch s (sto b s.currentTarget) := by
     unfold rowHead
     rw [effect.era]
@@ -103,7 +122,11 @@ theorem Applied.live (h : Applied s b d) (sep : Separated s b) : LiveEdit s b d 
     split_ifs with h
     · exact iff_of_false (extra h) (fun ne => ne h)
     · exact iff_of_true rfl h
-  refine ⟨effect,?_,authority,acc,stamp⟩
+  obtain ⟨_,_,date⟩ := write
+  have root := date.root
+  have nz := date.nonzero
+  rw [before 1 sep.plan] at root nz
+  refine ⟨effect,?_,root,by rw [root]; exact nz,authority,acc,stamp⟩
   unfold lookupData expectedRow
   simp only [read,epoch,effect.era,↓reduceIte]
 

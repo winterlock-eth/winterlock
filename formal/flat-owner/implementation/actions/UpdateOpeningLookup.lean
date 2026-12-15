@@ -16,9 +16,9 @@ theorem lookupSized {f : Nat} (fork : CoveredFork s.benvStat.fork)
     (len : S.length ≤ 40) (gas : 40000 ≤ G) :
     ∃ (c : Devm) (m : Mem) (g j : Nat), G ≤ g+40000 ∧ c.state = b.state ∧
       (j = f+320 ∨ j = f+640) ∧ m.size = j+320 ∧ RowFrame m j 2048 (lookupData (words s b) z) ∧
-      Keeps M m f ∧ SFunc.RunExact prog s (St b (Nat.toB256 z :: tag :: S) M G) t_0831_c74
+      Keeps M m f ∧ SFunc.RunExact prog s (St b (Nat.toB256 z :: tag :: S) M G) t_085b_c75
         (.returned (St c (Nat.toB256 j :: S) m g)) := by
-  suffices Reaches prog s (St b (Nat.toB256 z :: tag :: S) M G) t_0831_c74 (TargetOut b G (f+320) S) by
+  suffices Reaches prog s (St b (Nat.toB256 z :: tag :: S) M G) t_085b_c75 (TargetOut b G (f+320) S) by
     obtain ⟨_,⟨c,m,g,j,left,st,choice,sz,rfl⟩,run⟩ := this
     obtain ⟨_,i,stack,frame,_,keeps⟩ := rowLookup (n := 2048) fork room hz
       (_root_.Blanc.Lift.Init.Member.erase_exact run)
@@ -41,7 +41,7 @@ theorem lookupSized {f : Nat} (fork : CoveredFork s.benvStat.fork)
       (Nat.mod_lt _ (by decide)) alloc.free st len (by omega) (by omega) ?_
     intro v t j _ _ same size2 room2 budget _ _
     exact chooseTarget fork (by omega) size2 room2 same len (by omega) (by omega)
-  fby rx_branchTo_succ (j := 7) (g := t_09d4_c7) zero rfl
+  fby rx_branchTo_succ (j := 8) (g := t_09fe_c8) zero rfl
   fwalk 3
   exact chooseTarget fork (by omega) bound alloc st len (by omega) (by omega)
 
@@ -54,7 +54,7 @@ theorem lookupAny {f : Nat} (fork : CoveredFork s.benvStat.fork)
     (len : S.length ≤ 40) (gas : 40000 ≤ G) :
     ∃ (c : Devm) (m : Mem) (g j : Nat), G ≤ g+40000 ∧ c.state = b.state ∧
       (j = f+320 ∨ j = f+640) ∧ m.size = j+320 ∧ RowFrame m j 2048 (lookupData (words s b) z) ∧
-      Keeps M m f ∧ SFunc.RunExact prog s (St b (Nat.toB256 z :: tag :: S) M G) t_0831_c74
+      Keeps M m f ∧ SFunc.RunExact prog s (St b (Nat.toB256 z :: tag :: S) M G) t_085b_c75
         (.returned (St c (Nat.toB256 j :: S) m g)) := by
   exact lookupSized fork room (by omega) hz len gas
 
@@ -63,7 +63,7 @@ theorem targetLookup (fork : CoveredFork s.benvStat.fork)
     (len : S.length ≤ 40) (gas : 40000 ≤ G) :
     ∃ (c : Devm) (m : Mem) (g j : Nat), G ≤ g+40000 ∧ c.state = b.state ∧
       (j = 1088 ∨ j = 1408) ∧ m.size = j+320 ∧ RowFrame m j 2048 (lookupData (words s b) z) ∧
-      Keeps M m 768 ∧ SFunc.RunExact prog s (St b (Nat.toB256 z :: tag :: S) M G) t_0831_c74
+      Keeps M m 768 ∧ SFunc.RunExact prog s (St b (Nat.toB256 z :: tag :: S) M G) t_085b_c75
         (.returned (St c (Nat.toB256 j :: S) m g)) := by
   exact lookupAny (f := 768) fork room (Or.inr ⟨rfl,size⟩) hz len gas
 

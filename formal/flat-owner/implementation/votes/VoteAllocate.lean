@@ -29,7 +29,7 @@ private theorem lastSlot {a b1 c d t x lane : B256} {start : Nat}
     Reaches prog s (St b (lane ::
       x :: Nat.toB256 f :: t :: Sign.voteNonce s :: Sign.flag s ::
       Nat.toB256 (Sign.proofLen s) :: Nat.toB256 (Sign.proofPtr s) ::
-      Nat.toB256 (Sign.kind s) :: a :: b1 :: c :: d :: tag :: S) m G) t_1716_c25 (Allocated S) := by
+      Nat.toB256 (Sign.kind s) :: a :: b1 :: c :: d :: tag :: S) m G) t_17f3_c26 (Allocated S) := by
   subst lane
   intro m al low
   have high : f ≤ 770 := by split at atFree <;> omega
@@ -73,12 +73,12 @@ theorem allocate (fork : CoveredFork s.benvStat.fork)
         Nat.toB256 (Sign.proofLen s) :: Nat.toB256 (Sign.proofPtr s) ::
         Nat.toB256 (Sign.kind s) :: Nat.toB256 (Sign.row s) :: Nat.toB256 (Sign.size s) ::
         Nat.toB256 (Sign.pos s) :: Nat.toB256 (Sign.asked s) :: tag :: S) M G)
-        t_16b3_c24 (.returned (St u S N g)) := by
+        t_1790_c25 (.returned (St u S N g)) := by
   suffices run : Reaches prog s (St b (Sign.voteNonce s :: Sign.flag s ::
         Nat.toB256 (Sign.proofLen s) :: Nat.toB256 (Sign.proofPtr s) ::
         Nat.toB256 (Sign.kind s) :: Nat.toB256 (Sign.row s) :: Nat.toB256 (Sign.size s) ::
         Nat.toB256 (Sign.pos s) :: Nat.toB256 (Sign.asked s) :: tag :: S) M G)
-        t_16b3_c24 (Allocated S) by
+        t_1790_c25 (Allocated S) by
     obtain ⟨_,⟨u,N,g,j,sp,l,h,a,left,rfl⟩,r⟩ := run
     exact ⟨u,N,g,j,sp,l,h,a,left,r⟩
   have high : f ≤ 770 := by split at atFree <;> omega
@@ -125,7 +125,7 @@ theorem allocate (fork : CoveredFork s.benvStat.fork)
       (by onorm; omega) (by rw [ite_eq_left msg]; rfl) a5 l5
   fby rx_bz (by rw [Sign.flag,ite_eq_right msg]; rfl)
   fwalk 2
-  fby rx_jump (fs := prog) (j := 25) (g := t_1716_c25) rfl
+  fby rx_jump (fs := prog) (j := 26) (g := t_17f3_c26) rfl
   exact lastSlot atFree room aligned lo hi hk stack (by omega) (by omega) tail
     (by onorm; omega) (by rw [ite_eq_right msg]) a5 l5
 

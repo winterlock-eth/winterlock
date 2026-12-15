@@ -11,19 +11,19 @@ variable {s : Sevm} {b : Devm} {M : Mem} {id G pk height f k idx : Nat}
 private theorem verifierCall (room : S.length ≤ 32)
     (tail : Reaches prog s (St b
       (len :: ptr :: Nat.toB256 height :: Nat.toB256 idx :: digest :: Nat.toB256 pk ::
-        Nat.toB256 f :: Nat.toB256 5248 :: len :: ptr :: Nat.toB256 idx :: digest ::
-        Nat.toB256 k :: tag :: S) M G) t_227b_c103
+        Nat.toB256 f :: Nat.toB256 5469 :: len :: ptr :: Nat.toB256 idx :: digest ::
+        Nat.toB256 k :: tag :: S) M G) t_2380_c104
         (fun o => ∃ c a h, o = .returned (St c (Nat.toB256 1 :: len :: ptr :: Nat.toB256 idx ::
           digest :: Nat.toB256 k :: tag :: S) a (h+33)) ∧ P (.returned (St c S a h)))) :
     Reaches prog s (St b (Nat.toB256 height :: Nat.toB256 pk :: Nat.toB256 f ::
-      (verifierArgs len ptr digest idx k ++ tag :: S)) M (G+41)) (tailAt 97 t_13ef_c20) P := by
+      (verifierArgs len ptr digest idx k ++ tag :: S)) M (G+41)) (tailAt 97 t_14cc_c21) P := by
   obtain ⟨_,⟨c,a,h,rfl,post⟩,run⟩ := tail
   refine ⟨_,post,?_⟩
   simp only [verifierArgs,List.cons_append,List.nil_append]
   owalk 11
   refine rx_callRet rfl run ?_
   owalk 2
-  refine rx_branchTo_succ (g := t_14b6_c21) (by decide) rfl ?_
+  refine rx_branchTo_succ (g := t_1593_c22) (by decide) rfl ?_
   owalk 6
   exact rx_ret
 
@@ -42,12 +42,12 @@ theorem verifier (fork : CoveredFork s.benvStat.fork)
       Mem.Wf m → mword m 64 = Nat.toB256 (f+192) → Config.ProfileAt m f (evmProfile s b id) →
       G ≤ g+30000 → Reaches prog s (St u
       (len :: ptr :: Nat.toB256 height :: Nat.toB256 idx :: digest :: Nat.toB256 pk ::
-        Nat.toB256 f :: Nat.toB256 5248 :: len :: ptr :: Nat.toB256 idx :: digest ::
-        Nat.toB256 k :: tag :: S) m g) t_227b_c103
+        Nat.toB256 f :: Nat.toB256 5469 :: len :: ptr :: Nat.toB256 idx :: digest ::
+        Nat.toB256 k :: tag :: S) m g) t_2380_c104
         (fun o => ∃ c a h, o = .returned (St c (Nat.toB256 1 :: len :: ptr :: Nat.toB256 idx ::
           digest :: Nat.toB256 k :: tag :: S) a (h+33)) ∧ P (.returned (St c S a h)))) :
     Reaches prog s (St b (len :: ptr :: Nat.toB256 idx :: digest :: Nat.toB256 k :: tag :: S) M G)
-      t_137c_c91 P := by
+      t_1459_c92 P := by
   have space : Room M f 192 := ⟨wf,fp,by omega,by omega⟩
   refine verifierGate (len := len) (ptr := ptr) (digest := digest) (tag := tag)
     fork low inside apart al space key enabled.gate room (by omega) ?_

@@ -22,7 +22,7 @@ theorem sealGrant (fork : CoveredFork s.benvStat.fork)
       Reaches prog s (St v (word :: S) m g) k P) :
     Reaches prog s (St u (Nat.toB256 (f+32+n) :: Nat.toB256 (cdw s 4) ::
       Nat.toB256 op :: tag :: S) M G)
-      (.dest (hashBuffer (.next (.push [0x17,0x2f] (by decide)) (.callNext 95 k)))) P := by
+      (.dest (hashBuffer (.next (.push [0x18,0x0c] (by decide)) (.callNext 96 k)))) P := by
   fpay 1
   fwalk 1
   refine hash_buffer size wf low (by omega) al fp (by wroom) (by omega) ?_

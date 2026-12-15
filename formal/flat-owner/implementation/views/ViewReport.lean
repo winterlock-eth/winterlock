@@ -51,8 +51,14 @@ import FlatV.ViewApprovalDigest
 #print axioms Blanc.Lift.FlatSafeOwner.Views.observed
 #print axioms Blanc.Lift.FlatSafeOwner.Views.accepted
 #print axioms Blanc.Lift.FlatSafeOwner.Views.countedCalls
+#print axioms Blanc.Lift.FlatSafeOwner.Views.historyRoot
+#print axioms Blanc.Lift.FlatSafeOwner.Views.historyRoot_succeeds
+#print axioms Blanc.Lift.FlatSafeOwner.Views.guardHistoryReply
+#print axioms Blanc.Lift.FlatSafeOwner.Views.memberHistoryAnswers
+#print axioms Blanc.Lift.FlatSafeOwner.Views.directHistoryAnswers
 
 open Blanc.Lift.FlatSafeOwner.Views in
 #eval [rowSelector, planSelector, eraSelector, retiredSelector, headSelector, activeSelector, profileSelector,
-  editDigestSelector, resetDigestSelector, configureDigestSelector, retireDigestSelector, approvalDigestSelector] ++
+  editDigestSelector, resetDigestSelector, configureDigestSelector, retireDigestSelector, approvalDigestSelector,
+  historySelector] ++
   [Right.manage, .rotate, .issue, .transaction, .message, .recover].map Right.selector

@@ -35,7 +35,7 @@ theorem Registry.initial {msg : Msg} {post : Devm} {p : Profile} {pk : Nat}
     (frames : ∀ r v, reads r v → Init.Frame (frame msg) p pk r v) :
     Registry (frame msg) post reads := by
   refine ⟨?_,fun r v h => Init.registered_at init.stored dis init.reusable (frames r v h) init.registered⟩
-  have one : words (frame msg) post 0 = 1 := init.stored.read dis 9 rfl
+  have one : words (frame msg) post 0 = 1 := init.stored.read dis 10 rfl
   simp [era,Field.read,one]
 
 theorem Registry.stable (pre : Registry s b reads) (eq : d.getStor = b.getStor) :

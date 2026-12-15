@@ -11,15 +11,17 @@ inductive Mode (w : Session) (x : Part) (o : Observation) (r : External.Report)
     (filter : Agile.Filter) : Prop where
   | current (cap : w.cap = 0) (mode : filter.mode = .current)
   | history {limit : Nat} {p : Reconcile.Plan} {j : External.Journal}
-      {plans : Nat → Nat} {heads : Stamp.Heads}
+      {plans : Nat → Nat} {heads : Stamp.Heads} {heights : Guard.Heights}
       (positive : 0 < w.cap) (run : External.History (domain w x) p o.model j)
       (mode : filter.mode = .history limit) (budget : 2*w.cap ≤ limit)
       (past : ∀ path, o.model.ledger.paths (approval o).group (approval o).q.id = some path →
         ∀ f ∈ path, Guard.Agrees w.allow filter f)
       (stored : o.codec.stamp o.model.ledger (Sign.signer o.s) (group o) =
         (Stamp.replay (Edit.mix o.s plans) heads j (some r.atRow)).val)
+      (dated : ∀ xs, Stamp.Chain j heads (some r.atRow) xs →
+        words o.s o.before (mapSlot (row x) 7) = (Guard.digest (xs.map (Guard.link o.s plans heights))).root.val)
       (safe : ∀ xs, Stamp.Chain j heads (some r.atRow) xs →
-        Guard.Safe (xs.map (Guard.link o.s plans)) w.cap (evidence x))
+        Guard.Safe (xs.map (Guard.link o.s plans heights)) w.cap (evidence x))
 
 def PolicyFor (pol : Agile.Policies) (w : Session) (x : Part) (o : Observation) :=
   ∀ r, report w x o = some r → ∃ filter, pol r.account = some filter ∧
@@ -39,9 +41,9 @@ theorem Counted.reference (ok : Counted w x o) (auth : PolicyFor pol w x o) :
   | current cap mode =>
     rw [cap] at yes
     exact (Guard.current_reference live tx id policy mode today yes).2
-  | history positive run mode budget past stored safe =>
+  | history positive run mode budget past stored dated safe =>
     exact (Guard.history_reference positive run live tx id policy mode budget today past
-      (Fin.ext (ok.stamp.trans stored)) safe yes).1
+      (Fin.ext (ok.stamp.trans stored)) (fun xs chain => Fin.ext (ok.root.trans (dated xs chain))) safe yes).1
 
 theorem all_reference (safe : Accepted w bs) (hook : Hook w bs caller threshold observed xs)
     (getters : Getters w threshold observed)

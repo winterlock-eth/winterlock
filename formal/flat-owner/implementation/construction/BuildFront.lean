@@ -24,7 +24,7 @@ theorem build_front {s : Sevm} {b : Devm} {p : Profile} {pk : Nat}
     (image : s.code = creation (args p pk)) (_fork : CoveredFork s.benvStat.fork)
     (zero : s.value = 0) {G : Nat} {u post : Devm}
     (a : SFunc.RunExact prog s (St b [Nat.toB256 128, Nat.toB256 384, Nat.toB256 46]
-      (buf (args p pk)) G) t_09b5_c7 (.returned u))
+      (buf (args p pk)) G) t_0a51_c7 (.returned u))
     (tail : SFunc.RunExact prog s u t_002e_c0 (.halted post)) :
     SFunc.RunExact prog s (St b [] Mem.empty (G+154)) t_0000_c0 (.halted post) := by
   have size := (congrArg ByteArray.size image).trans (creation_size p pk)

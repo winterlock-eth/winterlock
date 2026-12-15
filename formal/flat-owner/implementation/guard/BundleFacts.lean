@@ -105,7 +105,7 @@ structure Checked (w : Session) (n : Nat) (x : Part) (o : Observation) : Prop wh
   split : Split x n
   live : (o.rowAt (row x)).stamp ≠ 0
   approved : Guard.preview w.allow w.cap (o.rowAt (row x)).profile
-    (o.rowAt (row x)).stamp (evidence x) = some true
+    (o.rowAt (row x)).root (evidence x) = some true
 
 /-- Model of a successful checkTransaction hook, before execution. -/
 structure Hook (w : Session) (bs : Bytes) (caller threshold observed : Nat)
@@ -117,12 +117,13 @@ structure Hook (w : Session) (bs : Bytes) (caller threshold observed : Nat)
   counted : ∀ x ∈ xs, Checked w (observed-1) x (w.observe x.owner)
 
 /-- No intervening writes. Views.stable proves the read condition from the
-hook entry snapshot. Only the two returned words used here are needed. -/
+hook entry snapshot. Current mode ignores the history word. -/
 structure Stable (w : Session) (o : Observation) : Prop where
   binding : kec o.actualCode.data.toList = kec w.pin.image.data.toList → o.actualCode = w.pin.image
   storage : o.seen.getStor o.s.currentTarget = o.after.getStor o.s.currentTarget
   read : ∀ z, z < 2^128 →
     let r := lookupData (words o.s o.seen) z
-    (o.rowAt z).profile.val = r.id ∧ (o.rowAt z).stamp.val = r.stamp
+    (o.rowAt z).profile.val = r.id ∧ (o.rowAt z).stamp.val = r.stamp ∧
+      (o.rowAt z).root.val = words o.s o.seen (mapSlot z 7)
 
 end Blanc.Lift.FlatSafeOwner.Bundle

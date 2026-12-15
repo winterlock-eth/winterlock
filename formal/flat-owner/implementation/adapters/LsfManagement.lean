@@ -71,8 +71,8 @@ theorem lsf_reset_succeeds (image : s.code = code) (fresh : Exec.FreshEntry s b)
       Reset.releaseFact s b ≠ 0 ∧ Reset.acceptFact s ≠ 0 ∧ Reset.Applied s b post ∧
       Manager s post (Nat.toB256 (cdw s 68)) ∧ ∀ out, Exec 0 s b out → out = .ok post :=
   Recover.succeeds image fresh fork value sel
-    ⟨ok.write,ok.first,ok.second,ok.limit,ok.issuer,ok.enabled,ok.power,ok.advance,ok.era,ok.row,
-     ok.material,ok.reusable,ok.distinct,ok.release.approval fork depth (sto_lt ..),
+    ⟨ok.write,ok.first,ok.second,ok.limit,ok.issuer,ok.enabled,ok.power,ok.advance,ok.era,ok.distance,
+     ok.row,ok.material,ok.reusable,ok.distinct,ok.release.approval fork depth (sto_lt ..),
      ok.acceptance.approval fork depth (cdw_lt ..),ok.install⟩ gas
 
 end Blanc.Lift.FlatSafeOwner.Live

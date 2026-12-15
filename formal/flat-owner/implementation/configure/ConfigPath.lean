@@ -27,7 +27,7 @@ def Pending (s : Sevm) (b d : Devm) :=
   ∃ u a gas t tail, u.getStor = b.getStor ∧ a.getStor = d.getStor ∧
     u.logs = b.logs ∧ d.logs = a.logs ∧ Space u.memory 50000 ∧
     SFunc.RunCut prog s [] (St u (Nat.toB256 (targetId s) :: (args s ++ t :: tail)) u.memory gas)
-      t_0566_c84 (.done (.returned a))
+      t_0590_c85 (.done (.returned a))
 
 theorem path (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)

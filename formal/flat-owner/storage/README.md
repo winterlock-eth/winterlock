@@ -13,6 +13,9 @@ Run `python3 formal/flat-owner/check-storage.py` from the repository root with t
 | Slot 3 | Five words per row. The row ID joins a 64-bit group and local ID. Scope, start, height and rights occupy bytes 0, 20, 28 and 29 of word 2, counting from the low end. Era and epoch share word 4. |
 | Slot 4 | Six words per profile, including adapter and dependency pins |
 | Slots 5–6 | Admission era and permanent retirement flag by profile ID |
+| Slot 7 | Dated history root indexed by row ID. Pair it with a live row from the same storage snapshot. |
+
+The five-word row retains its predictable stamp. Installation writes the separate root after assigning the row. Explicit deletion clears both. Group retirement and reset invalidate other rows by epoch and era, so a stale row may still have a nonzero raw history root. [The runtime write proof](../implementation/edit/EditDate.lean) and [guard proofs](../guard/README.md) cover the extra mapping separately from the stamp relation.
 
 The script reads the field constants from Lean and compares the slots, offsets, widths and nominal types with both compiler layouts. It also checks that changing a slot, rights offset, mapping key type or counter width fails comparison.
 

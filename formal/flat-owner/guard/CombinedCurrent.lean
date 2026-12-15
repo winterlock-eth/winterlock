@@ -9,7 +9,7 @@ theorem combined_current {s : Sevm} {b : Devm} {w : Bundle.Session} {calls : Nat
     (entry : Invocation s b w 0 .direct)
     (safe : Views.Validated w b (bundle s) calls) :
     Outcome s b w calls :=
-  compose hook_current (by decide) entry (Views.directAnswers entry.fork entry.pinned) safe
+  compose hook_current (by decide) entry ⟨Views.directAnswers entry.fork entry.pinned,fun nz => (nz rfl).elim⟩ safe
 
 end Blanc.Lift.FlatTransactionGuard
 

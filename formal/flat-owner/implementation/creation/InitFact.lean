@@ -1,5 +1,5 @@
 import FlatV.InitCalls
-import FlatV.EditFact
+import FlatV.Registration
 
 namespace Blanc.Lift.Init.Member
 open Jaune Blanc Blanc.Lift OwnerEvm
@@ -12,7 +12,7 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G f n : Nat} {tag : B256} {S : List 
 /-- The compiler uses the same hash-and-reject-zero tail for both registration hashes. -/
 private theorem finish {x y zero : B256} {k : Nat} (room : Room M f ((32+k)+n))
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (32+k+f) :: zero :: x :: y :: tag :: S) M G)
-      t_0334_c12 (.done (.returned d))) :
+      t_0335_c12 (.done (.returned d))) :
     let hash := kec (M.read (f+32) k).1
     hash ≠ 0 ∧ ∃ m gas, d = St b (Nat.toB256 hash :: S) m gas ∧ Room m (f+(32+k)) n ∧ Keeps M m f := by
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -47,7 +47,7 @@ private theorem finish {x y zero : B256} {k : Nat} (room : Room M f ((32+k)+n))
 private theorem fact {r id : Nat} (room : Room M f (128+n))
     (run : SFunc.Run prog s (St b (Nat.toB256 (32+f) :: Nat.toB256 id :: Nat.toB256 r ::
       Nat.toB256 0x070115ea28abce3295eac257ee9490281ece0325f7a6a2961bd190a56573763e :: tag :: S) M G)
-      t_0a78_c15 (.returned d)) :
+      t_0b14_c15 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 (128+f) :: S) m gas ∧
       Room m f (128+n) ∧ Keeps M m f ∧ kec (m.read (f+32) 96).1 = factHash r id := by
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -71,7 +71,7 @@ private theorem fact {r id : Nat} (room : Room M f (128+n))
 /-- A successful registration fact returns a nonzero digest for this role and profile. -/
 theorem bootstrapFact {r id : Nat} (room : Room M f (128+n))
     (run : SFunc.Run prog s (St b (Nat.toB256 id :: Nat.toB256 r :: tag :: S) M G)
-      t_02fe_c12 (.returned d)) :
+      t_02ff_c12 (.returned d)) :
     d.getStor = b.getStor ∧ Room d.memory (f+128) n ∧ Keeps M d.memory f ∧
       d.stack = Nat.toB256 (factHash r id) :: S ∧ factHash r id ≠ 0 := by
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -95,7 +95,7 @@ theorem stampWord {j prior context authority extra : Nat}
     (ctx : mword M j = Nat.toB256 context) (auth : mword M (j+32) = Nat.toB256 authority)
     (acc : mword M (j+64) = Nat.toB256 extra)
     (run : SFunc.Run prog s (St b (Nat.toB256 j :: Nat.toB256 prior :: tag :: S) M G)
-      t_0928_c22 (.returned d)) :
+      t_0955_c22 (.returned d)) :
     let hash := FlatSafeOwner.Edit.bindHash prior context authority extra
     hash ≠ 0 ∧ ∃ m gas, d = St b (Nat.toB256 hash :: S) m gas ∧ Room m (f+192) n ∧ Keeps M m f := by
   obtain ⟨wf,fp,low,high⟩ := room

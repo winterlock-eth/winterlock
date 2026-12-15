@@ -24,7 +24,7 @@ private theorem policy (fork : CoveredFork s.benvStat.fork)
     (room : Room M f n) (lo : 96 ≤ M.size) (al : M.size%32=0)
     (rights : cdw s 228 ≤ 32) (kind : EnrollmentKind s b 68)
     (stack : S.length ≤ 15) (gas : 7000 ≤ G) :
-    Reaches prog s (St b (Nat.toB256 68 :: tag :: S) M G) t_1dc4_c34
+    Reaches prog s (St b (Nat.toB256 68 :: tag :: S) M G) t_1e9c_c35
       (fun o => ∃ c m g, G ≤ g+7000 ∧ c.state=b.state ∧ m.size=M.size ∧
         Room m f n ∧ Keeps M m f ∧ o = .returned (St c S m g)) := by
   have push := fork.rules_push0
@@ -61,10 +61,10 @@ theorem valid (fork : CoveredFork s.benvStat.fork) (room : Room M f (192+n))
     (kind : EnrollmentKind s b 68) (stack : S.length ≤ 15) (gas : 50000 ≤ G) :
     ∃ c m g, G ≤ g+50000 ∧ c.state=b.state ∧ m.size=f+192+pad ∧ Room m (f+192) n ∧
       Keeps M m f ∧ SFunc.RunExact prog s (St b (Nat.toB256 68 :: tag :: S) M G)
-        t_1d3d_c122 (.returned (St c S m g)) := by
+        t_1e15_c125 (.returned (St c S m g)) := by
   have low := room.low
   obtain ⟨u,N,h,left,st,size,free,keep,checked⟩ :=
-    active (δ := pad) (G := G-21) (tag := Nat.toB256 7495) (S := Nat.toB256 68 :: tag :: S)
+    active (δ := pad) (G := G-21) (tag := Nat.toB256 7711) (S := Nat.toB256 68 :: tag :: S)
       fork room (by omega) near (by omega) aligned (by omega) af small enabled.gate
       enabled.checked enabled.adapter enabled.dependency (by wroom) (by omega)
   have eq := funext (sto_of_stor (congrFun (fromState st)) s.currentTarget)

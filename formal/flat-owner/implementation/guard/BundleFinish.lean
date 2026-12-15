@@ -13,7 +13,7 @@ structure Remaining (w : Session) (x : Part) (before : Devm) : Prop where
   image : (w.observe x.owner).actualCode = before.getCode (Nat.toB256 x.owner).toAdr
   live : ((w.observe x.owner).rowAt (row x)).stamp ≠ 0
   approved : let r := (w.observe x.owner).rowAt (row x)
-             Guard.preview w.allow w.cap r.profile r.stamp (evidence x) = some true
+             Guard.preview w.allow w.cap r.profile r.root (evidence x) = some true
 
 /-- Identify the two immutable values and Safe getter results with the
 session, then supply only the remaining per-vote facts. The two results

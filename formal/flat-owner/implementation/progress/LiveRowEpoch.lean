@@ -34,9 +34,9 @@ theorem compare_until_return {e : Nat} {P : Outcome → Prop} (fork : CoveredFor
       m.size = cap → Room m (f+320) 0 → start ≤ g+29900 → 100 ≤ g →
       (rowHead (sto b s.currentTarget) z = e → flag ≠ 0) →
       Reaches prog s (St u (dst :: flag :: Nat.toB256 f :: Nat.toB256 z :: tag :: S) m g)
-        (.branchTo t_09da_c7 8) P) :
+        (.branchTo t_0a04_c8 9) P) :
     Reaches prog s (St b (test :: Nat.toB256 f :: Nat.toB256 z :: tag :: S) M G)
-      t_099a_c74 P := by
+      t_09c4_c75 P := by
   have shift := fork.rules_shifts
   have push := fork.rules_push0
   fpay 10
@@ -90,12 +90,12 @@ theorem row_compare {e : Nat} (fork : CoveredFork s.benvStat.fork)
     (same : b.state = before.state)
     (len : S.length ≤ 40) (gas : 5000 ≤ G) (spent : start ≤ G+25000) :
     Reaches prog s (St b (test :: Nat.toB256 f :: Nat.toB256 z :: tag :: S) M G)
-      t_099a_c74 (RowOut before start cap f S) := by
+      t_09c4_c75 (RowOut before start cap f S) := by
   refine compare_until_return (start := start) (before := before) fork size align lo inside high wf
     atEpoch hz (by rw [←age]; exact Nat.mod_lt _ (by decide)) fp same len gas spent ?_
   intro u m g dst flag st sz _ cost left passed
   fpay 80
-  fby rx_branchTo_succ (j := 8) (passed age) rfl
+  fby rx_branchTo_succ (j := 9) (passed age) rfl
   fwalk 4
   refine ⟨_,?_,rx_ret⟩
   refine ⟨_,_,_,?_,st,sz,rfl⟩

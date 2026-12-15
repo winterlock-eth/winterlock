@@ -1,6 +1,5 @@
 import FlatV.BundleFields
 import FlatV.SignMember
-import FlatV.GuardReference
 import Flat.Safe.Model
 
 namespace Blanc.Lift.FlatSafeOwner.Bundle

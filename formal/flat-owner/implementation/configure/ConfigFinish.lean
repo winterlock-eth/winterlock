@@ -16,24 +16,24 @@ subsequent event and return leave the observed storage unchanged. -/
 theorem finish (fork : CoveredFork s.benvStat.fork) (sur : cdw s 292 < 2^128)
     (space : Space M 10000)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 id :: (args s ++ tag :: S)) M G)
-      t_0678_c3 (.done (.returned d))) :
+      t_06a2_c4 (.done (.returned d))) :
     d.getStor = b.getStor ∧ Manager s d (Nat.toB256 (cdw s 292)) ∧
       d.logs = b.logs ++ [configuredLog s id] := by
   unfold args at p
   ow at p
-  obtain ⟨after,Y,_,same,len,⟨_,check⟩,p⟩ := Edit.skip (k := 89) fork (by decide) (by decide) rfl rfl
+  obtain ⟨after,Y,_,same,len,⟨_,check⟩,p⟩ := Edit.skip (k := 90) fork (by decide) (by decide) rfl rfl
     (by exact .cons trivial (.cons rfl .nil)) p
   change Y.length = 0 at len
   obtain rfl := List.length_eq_zero_iff.mp len
   obtain ⟨manager,f,wf,fp,lo,hi⟩ := manager_check (n := 32) sur (space.weaken (by decide)) fork check
   ow at p
   obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
-  have last := unchanged (k := 90) fork (by decide) rfl p.uncut
+  have last := unchanged (k := 91) fork (by decide) rfl p.uncut
   refine ⟨last.trans same,manager.transport (last.trans same),?_⟩
   ow at p
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
-  have stable := silentCall (k := 89) (by decide) rfl check
+  have stable := silentCall (k := 90) (by decide) rfl check
   have word {m : Mem} {x : B256} (wf : Mem.Wf m) :
       ((m.write f x.toBytes).read f 32).1 = x.toBytes :=
     read_write_self wf (B256.length_toBytes _).symm

@@ -20,7 +20,7 @@ theorem zeroKey (fork : CoveredFork s.benvStat.fork) (room : Room M f (192+n))
     (stack : S.length ≤ 30) (gas : 2500 ≤ G)
     (tail : ∀ (m : Mem) g, G ≤ g+2500 → m.size=f+192+pad → Room m (f+192) n →
       Keeps M m f → Edit.Blank m f → Reaches prog s (St b (Nat.toB256 f :: S) m g) F P) :
-    Reaches prog s (St b S M G) (prefixSteps 43 t_0d38_c61 F) P := by
+    Reaches prog s (St b S M G) (prefixSteps 43 t_0de8_c65 F) P := by
   obtain ⟨wf,fp,low,limit⟩ := room
   have push := fork.rules_push0
   fpay 80

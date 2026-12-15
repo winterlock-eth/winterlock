@@ -9,20 +9,20 @@ variable {s : Sevm} {b : Devm} {G : Nat}
 
 private theorem word {v : B256} (S : List B256) (room : S.length ≤ 10)
     (gas : 58 ≤ G) :
-    Halts prog s (St b (v :: S) startMem G) t_01e2_c86 := by
+    Halts prog s (St b (v :: S) startMem G) t_01ed_c1 := by
   have sz : startMem.size = 96 := by unfold startMem; rw [Mem.size_write_word_at]; rfl
   have fp : Bytes.toB256 (startMem.read 64 32).1 = Nat.toB256 128 := by
     unfold startMem
     rw [read_write_word Mem.wf_empty,toB256_toU8_be]
   hpay 58
-  unfold t_01e2_c86
+  unfold t_01ed_c1
   hwalk 2
   hby rx_mloadN (M := startMem) (i' := 64) (v := Nat.toB256 128) rfl sz (by decide) (by decide) fp (by wroom)
   hwalk 2
   hby rx_mstoreN (M := startMem) (v := v) (i' := 128) (c := 9) rfl sz (by decide) rfl
   hwalk 3
-  hby rx_jump (fs := prog) (j := 136) (g := t_01d0_c136) rfl
-  unfold t_01d0_c136
+  hby rx_jump (fs := prog) (j := 87) (g := t_01db_c87) rfl
+  unfold t_01db_c87
   hwalk 2
   have size : (startMem.write 128 v.toBytes).size = 160 := by rw [Mem.size_write_word_at,sz]; decide
   have free : Bytes.toB256 ((startMem.write 128 v.toBytes).read 64 32).1 = Nat.toB256 128 := by
@@ -38,15 +38,15 @@ theorem plan_succeeds (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (lo : 4 ≤ s.data.length) (hi : s.data.length < 2^256)
     (selector : cdw s 0 / 2^224 = 0x14afb633) (gas : 2385 ≤ b.gasLeft) :
     ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧ ∀ out, Exec 0 s b out → out = .ok post := by
-  refine succeeds (k := 182) (c := 135) (f := t_01d9_c182)
+  refine succeeds (k := 183) (c := 135) (f := t_01e4_c183)
     image fresh fork value lo hi selector (by decide +kernel) rfl (by omega) ?_
   hpay 2176
-  unfold t_01d9_c182
+  unfold t_01e4_c183
   hwalk 3
   refine Halts.sload fork (by omega) (by wroom) fun _ _ _ => ?_
   hpay 69
   hwalk 1
-  hby rx_jump (fs := prog) (j := 86) (g := t_01e2_c86) rfl
+  hby rx_jump (fs := prog) (j := 1) (g := t_01ed_c1) rfl
   exact word _ (by decide) (by omega)
 
 end Blanc.Lift.FlatSafeOwner.Live

@@ -9,7 +9,7 @@ set_option maxHeartbeats 4000000
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
 
 theorem rowBegin {z f n : Nat} (room : Room M f (320+n)) (hz : z < 2^128)
-    (run : SFunc.Run prog s (St b (Nat.toB256 z :: tag :: S) M G) t_0831_c74 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 z :: tag :: S) M G) t_085b_c75 (.returned d)) :
     ∃ m gas, Room m (f+320) n ∧ Keeps M m f ∧ SFunc.RunCut prog s [] (St b (Nat.toB256 (mapSlot z 3) ::
       Nat.toB256 64 :: Nat.toB256 32 :: Nat.toB256 3 :: Nat.toB256 0 :: Nat.toB256 z :: tag :: S) m gas)
       rowTail (.done (.returned d)) := by
@@ -36,8 +36,8 @@ theorem loadRow {z f k n : Nat} (room : Room M f (320+n)) (fork : CoveredFork s.
     let w := sto b s.currentTarget
     let x := changedEra w k
     ∃ after m gas, after.getStor = b.getStor ∧ RowFrame m f n (rowData w k) ∧ Keeps M m f ∧
-      SFunc.RunCut prog s [] (St after (Nat.toB256 2516 :: x :: x :: Nat.toB256 f :: Nat.toB256 z :: tag :: S)
-        m gas) (.branchTo t_099a_c74 7) (.done (.returned d)) := by
+      SFunc.RunCut prog s [] (St after (Nat.toB256 2558 :: x :: x :: Nat.toB256 f :: Nat.toB256 z :: tag :: S)
+        m gas) (.branchTo t_09c4_c75 8) (.done (.returned d)) := by
   have wf := room.wf
   have fp := room.free
   have lo := room.low
@@ -58,7 +58,7 @@ theorem loadRow {z f k n : Nat} (room : Room M f (320+n)) (fork : CoveredFork s.
   exact rowMem_keeps wf _
 
 theorem clearRow {old z : B256} {f n : Nat} (room : Room M f (320+n))
-    (p : SFunc.RunCut prog s [] (St b (old :: z :: tag :: S) M G) t_09da_c7 (.done (.returned d))) :
+    (p : SFunc.RunCut prog s [] (St b (old :: z :: tag :: S) M G) t_0a04_c8 (.done (.returned d))) :
     ∃ gas, d = St b (Nat.toB256 f :: S) (rowMem M f blank) gas := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   ow at p

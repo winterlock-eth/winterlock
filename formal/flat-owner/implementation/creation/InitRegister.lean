@@ -1,5 +1,4 @@
 import FlatV.InitFact
-import FlatV.EditRegister
 
 namespace Blanc.Lift.Init.Member
 open Jaune Blanc Blanc.Lift OwnerEvm FlatSafeOwner FlatSafeOwner.Edit
@@ -9,18 +8,18 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G f : Nat} {tag : B256} {S : List B2
 
 /-- The field writer receives the exact nonzero registration stamp. -/
 theorem register {domain hp extra authority prior ptr target digest epoch count : Nat} {zero : B256}
-    (room : Room M f (608+15000))
+    (room : Room M f (608+15160))
     (size : target < 2^128) (outside : hp+96 ≤ f)
     (head : HeadAt M hp digest epoch count) (he : epoch < 2^64) (hc : count < 2^64)
     (p : SFunc.RunCut cert.prog s [] (St b (Nat.toB256 domain :: zero :: Nat.toB256 hp :: Nat.toB256 extra ::
-      Nat.toB256 authority :: Nat.toB256 prior :: Nat.toB256 ptr :: Nat.toB256 target :: tag :: S) M G)
-      t_0551_c19 (.done (.returned d))) :
+      Nat.toB256 authority :: Nat.toB256 prior :: Nat.toB256 0 :: Nat.toB256 ptr :: Nat.toB256 target :: tag :: S) M G)
+      t_0554_c19 (.done (.returned d))) :
     let ctx := contextHash domain target digest epoch count
     let hash := bindHash prior ctx authority extra
-    hash ≠ 0 ∧ ∃ c m g y, c.getStor = b.getStor ∧ c.logs = b.logs ∧ Room m (f+480) (128+15000) ∧ Keeps M m f ∧
+    hash ≠ 0 ∧ ∃ c m g y, c.getStor = b.getStor ∧ c.logs = b.logs ∧ Room m (f+480) (128+15160) ∧ Keeps M m f ∧
       SFunc.RunCut cert.prog s [] (St c (Nat.toB256 hash :: y :: Nat.toB256 ctx :: Nat.toB256 hp :: Nat.toB256 extra ::
-        Nat.toB256 authority :: Nat.toB256 prior :: Nat.toB256 ptr :: Nat.toB256 target :: tag :: S) m g)
-        t_05d7_c19 (.done (.returned d)) := by
+        Nat.toB256 authority :: Nat.toB256 prior :: Nat.toB256 0 :: Nat.toB256 ptr :: Nat.toB256 target :: tag :: S) m g)
+        t_05da_c19 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   obtain ⟨h,e,c⟩ := head
   unfold mword at h e c
@@ -43,7 +42,7 @@ theorem register {domain hp extra authority prior ptr target digest epoch count 
   simp only [len,Nat.add_comm 32 f] at reg
   simp (disch := mem_disch) only [read160,read_extend,read_write_disj,read_write_word,
     Nat.add_assoc,Nat.reduceAdd,← toU8_append,kec_toU8,← List.append_assoc] at reg
-  have result := stampWord (n := 128+15000) (f := f+288)
+  have result := stampWord (n := 128+15160) (f := f+288)
     (context := contextHash domain target digest epoch count)
     (authority := authority) (extra := extra) (run := reg)
   obtain ⟨nz,_,_,rfl,r,k⟩ := result

@@ -14,13 +14,13 @@ private theorem advance_call {start : Nat} (w : Nat → Nat)
     (key : MemoryKey M 1440 fields) (fits : Widths fields)
     (blank : words s b (installHead 0 w+1) = 0)
     (pin : Pinned b) (len : S.length ≤ 24) (gas : 61000 ≤ G) (spent : start ≤ G+7500) :
-    Reaches cert.prog s (St b (Nat.toB256 2823 :: Nat.toB256 1760 :: Nat.toB256 1440 :: Nat.toB256 0 ::
+    Reaches cert.prog s (St b (Nat.toB256 2979 :: Nat.toB256 1760 :: Nat.toB256 1440 :: Nat.toB256 0 ::
       Nat.toB256 (w (installHead 0 w+1) / 2^64 % 2^64) :: Nat.toB256 (w (installHead 0 w+1) % 2^64) ::
       Nat.toB256 (w (installHead 0 w)) ::
-      Nat.toB256 0x29f50163255a203ae2ad7b7ec98051abeedcfd6ddc1f415507f3809ff95b99ff :: Nat.toB256 2191 ::
+      Nat.toB256 0x29f50163255a203ae2ad7b7ec98051abeedcfd6ddc1f415507f3809ff95b99ff :: Nat.toB256 2236 ::
       Nat.toB256 (installHead 0 w) :: Nat.toB256 1632 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) M (G+8))
-      (.callNext 20 t_088f_c18) (AdvanceOut start S) := by
-  obtain ⟨m,g,left,sz,wf',fp',_,_,enc⟩ := build_head (b := b) (G := G) (tag := Nat.toB256 2191)
+      (.callNext 20 t_08bc_c18) (AdvanceOut start S) := by
+  obtain ⟨m,g,left,sz,wf',fp',_,_,enc⟩ := build_head (b := b) (G := G) (tag := Nat.toB256 2236)
     (S := Nat.toB256 (installHead 0 w) :: Nat.toB256 1632 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S)
     (dest := 0) w fork (by decide) key fits wf fp size (by wroom) (by omega)
   fby rx_callRet rfl enc
@@ -32,7 +32,7 @@ theorem advance_reaches (fork : CoveredFork s.benvStat.fork)
     (blank : words s b (installHead 0 (words s b)+1) = 0)
     (pin : Pinned b) (len : S.length ≤ 24) (gas : 70000 ≤ G) :
     Reaches cert.prog s (St b (Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) M G)
-      t_07fc_c18 (AdvanceOut G S) := by
+      t_0829_c18 (AdvanceOut G S) := by
   have shift := fork.rules_shifts
   have push := fork.rules_push0
   fpay 120

@@ -12,13 +12,13 @@ elab "walk " n:num " at " h:ident : tactic => do
   for _ in [:n.getNat] do
     unless ← OwnerEvm.Walk.stepTac h do throwError "expected another straight-line step"
 
-def keyWrites := tailAt 72 t_2018_c143
-def scopeWrite := tailAt 88 t_2018_c143
-def startWrite := tailAt 114 t_2018_c143
-def heightWrite := tailAt 140 t_2018_c143
-def rightsWrite := tailAt 166 t_2018_c143
-def metadata := tailAt 192 t_2018_c143
-def events := tailAt 254 t_2018_c143
+def keyWrites := tailAt 72 t_20f0_c143
+def scopeWrite := tailAt 88 t_20f0_c143
+def startWrite := tailAt 114 t_20f0_c143
+def heightWrite := tailAt 140 t_20f0_c143
+def rightsWrite := tailAt 166 t_20f0_c143
+def metadata := tailAt 192 t_20f0_c143
+def events := tailAt 254 t_20f0_c143
 
 structure KeyAt (s : Sevm) (m : Mem) (ptr off : Nat) : Prop where
   id : mword m ptr = Nat.toB256 (keyWord s off 0)

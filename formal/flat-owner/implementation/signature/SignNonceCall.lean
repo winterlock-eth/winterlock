@@ -15,9 +15,9 @@ def NonceReply (s : Sevm) (b : Devm) :=
 
 theorem nonceCall (fork : CoveredFork s.benvStat.fork) (room : Room M 738 1000000)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (nonce s+1) :: Nat.toB256 (nonce s) :: S) M G)
-      t_160f_c129 (.done (.returned d))) :
+      t_16ec_c130 (.done (.returned d))) :
     NonceReply s b ∧ ∃ u m gas, u.getStor = b.getStor ∧ Space m 100000 ∧
-      SFunc.RunCut prog s [] (St u (Nat.toB256 (nonce s) :: S) m gas) t_16b3_c24 (.done (.returned d)) := by
+      SFunc.RunCut prog s [] (St u (Nat.toB256 (nonce s) :: S) m gas) t_1790_c25 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have hc : s.caller.toB256 = Nat.toB256 (account s) := (toB256_toNat _).symm
   ow at p

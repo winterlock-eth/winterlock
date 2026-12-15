@@ -19,6 +19,9 @@ structure Replaced (s : Sevm) (b d : Devm) (z : Nat) (r : RowData) (id : Nat)
   profileId : (successor s b).id = id
   material : (successor s b).material = cdw s 100
   stamp : (successor s b).stamp ≠ 0
+  history : words s d (mapSlot z 7) =
+    Edit.dateHash (words s b (mapSlot z 7)) (successor s b).stamp s.benvStat.number
+  dated : words s d (mapSlot z 7) ≠ 0
   scope : (successor s b).scope = r.scope
   rights : (successor s b).rights = r.rights
   oldClear : words s d (mapSlot r.id 6) % 256 = 0
@@ -40,9 +43,13 @@ theorem rotate (args : Rotation s b z r id) (manager : Holds s b z r p)
   have profileId : (successor s b).id = id := args.profileId
   have rights : (successor s b).rights = r.rights := args.rights
   have eq := live.live
-  rw [args.target] at eq
+  have history := live.history
+  have dated := live.dated
+  dsimp only [Edit.predecessor] at history
+  rw [args.target,args.signer] at history
+  rw [args.target] at eq dated
   refine ⟨post,⟨⟨run⟩,unique⟩,result.2,⟨manager.width,eq,?_,?_⟩,profileId,rfl,live.stamp,
-    args.global.trans can.global.symm,rights,?_⟩
+    history,dated,args.global.trans can.global.symm,rights,?_⟩
   · rw [rights]; exact manager.manage
   · rw [profileId]; exact after
   · unfold words

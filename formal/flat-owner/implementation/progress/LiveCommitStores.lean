@@ -22,7 +22,7 @@ theorem commitStores {l ptr group z t : B256}
     Reaches prog s (St b
       (Nat.toB256 (epochOf s b k + 1) :: Nat.toB256 0 :: Nat.toB256 (k+1) ::
        Nat.toB256 (epochOf s b k) :: Nat.toB256 k :: Nat.toB256 a :: l :: ptr :: group :: z :: t :: S) M G)
-      t_1163_c57 (CommitDone S G 154000) := by
+      t_1240_c59 (CommitDone S G 154000) := by
   have push := fork.rules_push0
   fpay 4
   fwalk 2

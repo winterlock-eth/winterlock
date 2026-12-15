@@ -33,24 +33,24 @@ private def Continue (s : Sevm) (b d : Devm) (i f asked : Nat) (n : B256) (r : R
   ∃ m gas, Holds s m i f asked n r ∧
     SFunc.RunCut prog s [] (St b (Nat.toB256 (i+128) :: Nat.toB256 i ::
       Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
-      Nat.toB256 f :: S) m gas) t_26c8_c47 (.done (.returned d))
+      Nat.toB256 f :: S) m gas) t_27cd_c48 (.done (.returned d))
 
 private theorem passed {x : B256}
-    (p : SFunc.RunCut prog s [] (St b (x :: S) M G) t_2691_c47 (.done (.returned d))) :
-    x = 0 ∧ ∃ g, SFunc.RunCut prog s [] (St b S M g) t_26c8_c47 (.done (.returned d)) := by
+    (p : SFunc.RunCut prog s [] (St b (x :: S) M G) t_2796_c48 (.done (.returned d))) :
+    x = 0 ∧ ∃ g, SFunc.RunCut prog s [] (St b S M g) t_27cd_c48 (.done (.returned d)) := by
   ow at p
   obr p with ok
   exact ⟨eqCheck_ne_zero ok,_,p⟩
 
 private theorem passedMask {x : B256}
-    (p : SFunc.RunCut prog s [] (St b (x :: S) M G) t_267f_c46 (.done (.returned d))) : x = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (x :: S) M G) t_2784_c47 (.done (.returned d))) : x = 0 := by
   ow at p
   obrto p with h
   · exact h
   exact (passed p).1
 
 private theorem passedAccount {x : B256}
-    (p : SFunc.RunCut prog s [] (St b (x :: S) M G) t_265a_c44 (.done (.returned d))) : x = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (x :: S) M G) t_275f_c45 (.done (.returned d))) : x = 0 := by
   ow at p
   obrto p with h
   · exact h
@@ -60,7 +60,7 @@ private theorem maskCheck (bound : r.rights < 256) (h : Holds s M i f asked n r)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (if kind s = 2 then 16 else 8) ::
       Nat.toB256 (i+128) :: Nat.toB256 i :: Nat.toB256 0 :: Nat.toB256 0 ::
       Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) :: Nat.toB256 f :: S) M G)
-      t_2673_c45 (.done (.returned d))) :
+      t_2778_c46 (.done (.returned d))) :
     r.rights &&& (if kind s = 2 then 16 else 8) ≠ 0 ∧ Continue s b d i f asked n r S := by
   have high := h.key.room.high
   have wf := h.key.room.wf
@@ -86,7 +86,7 @@ private theorem useMask {bad : B256} (bound : r.rights < 256) (h : Holds s M i f
     (p : SFunc.RunCut prog s [] (St b (bad ::
       Nat.toB256 (i+128) :: Nat.toB256 i :: Nat.toB256 0 :: Nat.toB256 0 ::
       Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) :: Nat.toB256 f :: S) M G)
-      t_265a_c44 (.done (.returned d))) :
+      t_275f_c45 (.done (.returned d))) :
     bad = 0 ∧ r.rights &&& (if kind s = 2 then 16 else 8) ≠ 0 ∧ Continue s b d i f asked n r S := by
   have high := h.key.room.high
   have low := h.low
@@ -128,7 +128,7 @@ private theorem scopeCheck {x : B256} (bound : r.rights < 256) (small : r.scope 
     (h : Holds s M i f asked n r)
     (p : SFunc.RunCut prog s [] (St b (x :: Nat.toB256 (i+128) :: Nat.toB256 i ::
       Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
-      Nat.toB256 f :: S) M G) t_25fd_c104 (.done (.returned d))) :
+      Nat.toB256 f :: S) M G) t_2702_c105 (.done (.returned d))) :
     (r.scope = 0 ∨ r.scope = account s) ∧ r.rights &&& (if kind s = 2 then 16 else 8) ≠ 0 ∧
       Continue s b d i f asked n r S := by
   have high := h.key.room.high
@@ -161,7 +161,7 @@ private theorem accountCheck (bound : r.rights < 256) (small : r.scope < 2^160)
     (h : Holds s M i f asked n r)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 i :: Nat.toB256 0 :: Nat.toB256 0 ::
       Nat.toB256 0 :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
-      Nat.toB256 f :: S) M G) t_25d5_c104 (.done (.returned d))) :
+      Nat.toB256 f :: S) M G) t_26da_c105 (.done (.returned d))) :
     account s ≠ 0 ∧ (r.scope = 0 ∨ r.scope = account s) ∧
       r.rights &&& (if kind s = 2 then 16 else 8) ≠ 0 ∧ Continue s b d i f asked n r S := by
   have high := h.key.room.high
@@ -187,7 +187,7 @@ require bit 4, while either Safe transaction lane requires bit 3. -/
 theorem rights (fork : CoveredFork s.benvStat.fork) (room : Room M (f+192) (100000-192))
     (vote : VoteAt s M f asked n) (hr : row s < 2^128) (_hk : kind s ≤ 2)
     (run : SFunc.Run prog s (St b (Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
-      Nat.toB256 f :: tag :: S) M G) t_25c6_c104 (.returned d)) :
+      Nat.toB256 f :: tag :: S) M G) t_26cb_c105 (.returned d)) :
     let r := lookupData (sto b s.currentTarget) (row s)
     account s ≠ 0 ∧ (r.scope = 0 ∨ r.scope = account s) ∧
       r.rights &&& (if kind s = 2 then 16 else 8) ≠ 0 ∧
@@ -195,13 +195,13 @@ theorem rights (fork : CoveredFork s.benvStat.fork) (room : Room M (f+192) (1000
         RowFrame m i 98000 r ∧ VoteAt s m f asked n ∧
         SFunc.RunCut prog s [] (St c (Nat.toB256 (i+128) :: Nat.toB256 i ::
           Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
-          Nat.toB256 f :: tag :: S) m gas) t_26c8_c47 (.done (.returned d)) := by
+          Nat.toB256 f :: tag :: S) m gas) t_27cd_c48 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have ptr := vote.row
   unfold mword at ptr
   have p := run.cut
   ow at p
-  obtain ⟨_,c,a,p⟩ := call (k := 74) (by decide) rfl p
+  obtain ⟨_,c,a,p⟩ := call (k := 75) (by decide) rfl p
   onorm at a
   rw [ptr] at a
   obtain ⟨same,i,stack,key,low,keeps⟩ := rowLookup (M := (M.read f 32).2) (f := f+192) (n := 98000) fork

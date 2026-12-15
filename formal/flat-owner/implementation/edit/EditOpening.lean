@@ -135,7 +135,7 @@ theorem edit_opening (image : s.code = code) (fresh : Exec.FreshEntry s b)
   have replay := Stamp.stored (Stamp.consistent (mix s plans) heads post) chain
   obtain ⟨_,dst⟩ := ctx.dest
   have old := prior ctx.hash ctx.head (ctx.pre _ _ (ctx.issuer k g found)) (ctx.pre _ _ dst) found
-  have bind := stamp_bind image fresh fork sel run old ctx.head bytes nz
+  have bind := stamp_bind image fresh fork sel ctx.sep.apart run old ctx.head bytes nz
   have linked := replay_eq (k := k) nz plan head parent
   have live := (edit_live image fresh fork sel nz ctx.sep run).1.live
   have eq : (lookup s d 36).stamp = (Stamp.digest (mix s plans) actual).val := by

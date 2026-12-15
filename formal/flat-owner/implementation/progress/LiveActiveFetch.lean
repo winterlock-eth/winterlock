@@ -26,10 +26,10 @@ theorem activeFetch (fork : CoveredFork s.benvStat.fork)
     (aligned : M.size % 32 = 0) (room : S.length ≤ 40) (gas : 16000 ≤ G)
     (tail : ∀ (u : Devm) g, u.state = b.state → G ≤ g+16000 →
       Reaches prog s (St u (Nat.toB256 f :: y :: Nat.toB256 id :: tag :: S)
-        (profileBuffer s b M f id) g) (tailAt 84 t_101e_c17) P) :
+        (profileBuffer s b M f id) g) (tailAt 84 t_10fb_c18) P) :
     Reaches prog s (St b (Nat.toB256 f :: Nat.toB256 (mapSlot id 4) :: Nat.toB256 32 ::
        Nat.toB256 4 :: Nat.toB256 64 :: y :: Nat.toB256 id :: tag :: S)
-       (M.write 64 (Nat.toB256 (f+192)).toBytes) G) (tailAt 22 t_101e_c17) P := by
+       (M.write 64 (Nat.toB256 (f+192)).toBytes) G) (tailAt 22 t_10fb_c18) P := by
   have al := write_aligned aligned 64 (Nat.toB256 (f+192))
   have start := near.trans (Nat.add_le_add_right (write_ge aligned 64 (Nat.toB256 (f+192))) 32)
   fpay 5

@@ -19,7 +19,7 @@ structure Replies (s : Sevm) (b : Devm) (nonce threshold : Nat) : Prop where
   nonceBound : nonce + 1 < 2^256
 
 private theorem read {x : B256} (small : f < 2^256)
-    (run : SFunc.Run prog s (St b (Nat.toB256 f :: x :: tag :: S) M G) t_0ffd_c62 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 f :: x :: tag :: S) M G) t_12ab_c45 (.returned d)) :
     ∃ gas, d = St b (mword M f :: S) (M.read f 32).2 gas := by
   have p := run.cut
   ow at p
@@ -67,7 +67,7 @@ local macro "queryGetter " p:ident f:ident fp:ident small:ident sel:ident reply:
   mem_simp at $p:ident
   simp only [($fp),show Nat.toB256 63 &&& ~~~Nat.toB256 31 = Nat.toB256 32 by decide] at $p:ident
   onorm at $p:ident
-  obtain ⟨_,_,a,$p:ident⟩ := enter (k:=62) (by decide) rfl $p:ident
+  obtain ⟨_,_,a,$p:ident⟩ := enter (k:=45) (by decide) rfl $p:ident
   obtain ⟨_,eq⟩ := read $small a
   cases eq
   unfold mword at $p:ident
@@ -75,10 +75,10 @@ local macro "queryGetter " p:ident f:ident fp:ident small:ident sel:ident reply:
   ))
 
 theorem getNonce (fork : CoveredFork s.benvStat.fork) (replies : Replies s b nonce threshold) (room : Room M f (n+32))
-    (run : SFunc.Run prog s (St b S M G) t_0514_c47 (.returned d)) :
+    (run : SFunc.Run prog s (St b S M G) t_05fc_c53 (.returned d)) :
     ∃ (u : Devm) (m : Mem) (gas : Nat), Bundle.StableFrame b u ∧ Room m (f+32) n ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 nonce :: Nat.toB256 0 :: S) m gas)
-        t_05ae_c47 (.done (.returned d)) := by
+        t_0696_c53 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have small : f < 2^256 := by omega
   have p := run.cut
@@ -86,7 +86,7 @@ theorem getNonce (fork : CoveredFork s.benvStat.fork) (replies : Replies s b non
     [0xaf,0xfe,0xd0,0xe0] := by decide +kernel
   queryGetter p f fp small sel (fun out => replies.nonceReply b out rfl) (nonce+1) with u st
   ow at p
-  obtain ⟨_,_,a,p⟩ := enter (k:=40) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := enter (k:=46) (by decide) rfl p
   obtain ⟨_,rfl,_⟩ := subWord a
   rw [Nat.toB256_sub_toB256 (by omega : 1 ≤ nonce+1) replies.nonceBound,
     Nat.add_sub_cancel] at p
@@ -96,10 +96,10 @@ theorem getNonce (fork : CoveredFork s.benvStat.fork) (replies : Replies s b non
 theorem getThreshold {v : Devm} (fork : CoveredFork s.benvStat.fork)
     (replies : Replies s b nonce threshold) (same : Bundle.StableFrame b v) (room : Room M f (n+32))
     (p : SFunc.RunCut prog s [] (St v (Nat.toB256 nonce :: Nat.toB256 0 :: S) M G)
-      t_05ae_c47 (.done (.returned d))) :
+      t_0696_c53 (.done (.returned d))) :
     ∃ (u : Devm) (m : Mem) (gas : Nat), Bundle.StableFrame b u ∧ Room m (f+32) n ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 threshold :: Nat.toB256 0 :: Nat.toB256 nonce :: S)
-        m gas) t_063e_c47 (.done (.returned d)) := by
+        m gas) t_0726_c53 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have small : f < 2^256 := by omega
   have sel : (Nat.toB256 (0xe75235b8*2^224)).toBytes.sliceD 0 4 0 =

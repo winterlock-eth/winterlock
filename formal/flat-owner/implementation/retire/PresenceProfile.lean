@@ -51,7 +51,7 @@ private theorem profileWords {f id : Nat} (room : Room M f 192) :
 theorem evm_profile_run {f id G : Nat} {tag : B256} {S : List B256}
     (fork : CoveredFork s.benvStat.fork)
     (room : Room M f 192) (run : SFunc.Run prog s (St v (Nat.toB256 f :: tag :: S)
-      (profileImage s u M (Nat.toB256 f) (mapSlot id 4)) G) t_14bd_c101 (.returned d))
+      (profileImage s u M (Nat.toB256 f) (mapSlot id 4)) G) t_159a_c102 (.returned d))
     (ok : Good d) : d.state = v.state ∧ ProfileMatches v (evmProfile s u id) := by
   obtain ⟨eq,a,p⟩ := presence_run fork run ok
   obtain ⟨addr,rt,dep,drt⟩ := profileWords (s := s) (b := u) (id := id) room
@@ -62,7 +62,7 @@ theorem evm_profile_run {f id G : Nat} {tag : B256} {S : List B256}
 theorem profile_run {f id G : Nat} {tag : B256} {S : List B256}
     (fork : CoveredFork s.benvStat.fork) (hash : c.slot = mapSlot)
     (room : Room M f 192) (run : SFunc.Run prog s (St v (Nat.toB256 f :: tag :: S)
-      (profileImage s u M (Nat.toB256 f) (mapSlot id 4)) G) t_14bd_c101 (.returned d))
+      (profileImage s u M (Nat.toB256 f) (mapSlot id 4)) G) t_159a_c102 (.returned d))
     (ok : Good d) : d.state = v.state ∧ ProfileMatches v (profileOf c (words s u) id) := by
   rw [profileOf_evm id hash]
   exact evm_profile_run fork room run ok

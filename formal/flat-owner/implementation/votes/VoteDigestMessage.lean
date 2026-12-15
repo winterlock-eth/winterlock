@@ -12,7 +12,7 @@ theorem digestMessage {dom caller : B256}
     (stack : S.length ≤ 24) (gas : 2000 ≤ G) (spent : limit ≤ G+17000) (upper : G ≤ limit) :
     Reaches prog s (St b (0 :: dom :: 0 :: Nat.toB256 (Sign.size s) ::
       Nat.toB256 (Sign.pos s) :: Nat.toB256 1 :: caller :: tag :: S)
-      M G) t_2506_c146 (Finished limit 450) := by
+      M G) t_260b_c146 (Finished limit 450) := by
   fpay 700
   fwalk 8
   fby rx_callRet rfl (cut (ptr := Sign.pos s) (a := 64) (z := 96)

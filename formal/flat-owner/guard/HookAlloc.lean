@@ -10,7 +10,7 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {f n G : Nat} {tag : B256} {S : List 
 def allocate (m : Mem) (free : Nat) := (m.extend 64 32).write 64 (Nat.toB256 free).toBytes
 
 theorem row (room : Room M f (128+n))
-    (run : SFunc.Run prog s (St b (tag :: S) M G) t_0c5a_c54 (.returned d)) :
+    (run : SFunc.Run prog s (St b (tag :: S) M G) t_0ef6_c60 (.returned d)) :
     ∃ gas, d = St b (Nat.toB256 f :: S) (allocate M (f+128)) gas := by
   obtain ⟨_,fp,_,hi⟩ := room
   have p := run.cut
@@ -28,7 +28,7 @@ theorem row (room : Room M f (128+n))
   exact ⟨_,rfl⟩
 
 theorem key (room : Room M f (192+n))
-    (run : SFunc.Run prog s (St b (tag :: S) M G) t_0c83_c55 (.returned d)) :
+    (run : SFunc.Run prog s (St b (tag :: S) M G) t_0f1f_c61 (.returned d)) :
     ∃ gas, d = St b (Nat.toB256 f :: S) (allocate M (f+192)) gas := by
   obtain ⟨_,fp,_,hi⟩ := room
   have p := run.cut
@@ -46,14 +46,14 @@ theorem key (room : Room M f (192+n))
   exact ⟨_,rfl⟩
 
 theorem addressOK {x : B256}
-    (run : SFunc.Run prog s (St b (x :: tag :: S) M G) t_0bf9_c56 (.returned d)) :
+    (run : SFunc.Run prog s (St b (x :: tag :: S) M G) t_0e95_c62 (.returned d)) :
     ∃ gas, d = St b S M gas := by
   rw [← toB256_toNat x] at run
   obtain ⟨_,rfl,_⟩ := address (B256.toNat_lt _) run
   exact ⟨_,rfl⟩
 
 theorem byteOK {x : B256}
-    (run : SFunc.Run prog s (St b (x :: tag :: S) M G) t_110f_c58 (.returned d)) :
+    (run : SFunc.Run prog s (St b (x :: tag :: S) M G) t_13bd_c64 (.returned d)) :
     ∃ gas, d = St b S M gas := by
   have p := run.cut
   ow at p
@@ -65,7 +65,7 @@ theorem byteOK {x : B256}
   exact ⟨_,rfl⟩
 
 theorem read64 {x : B256}
-    (run : SFunc.Run prog s (St b (x :: tag :: S) M G) t_10f8_c57 (.returned d)) :
+    (run : SFunc.Run prog s (St b (x :: tag :: S) M G) t_13a6_c63 (.returned d)) :
     ∃ gas v, d = St b (v :: S) (M.read x.toNat 32).2 gas := by
   have p := run.cut
   ow at p

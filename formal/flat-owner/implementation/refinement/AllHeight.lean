@@ -48,7 +48,7 @@ theorem Bounded.retire (h : Bounded m) {g : Local.Group}
 /-- Only the replacement can introduce a new height. Its bound comes
 from the enrollment branch of the concrete execution. -/
 private theorem replacement_height (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = Edit.selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = Edit.selector) (apart : Edit.Apart s)
     (run : Exec 0 s b (.ok d)) {k : Credential} (eq : Edit.replacement s d = some k) :
     Edit.keyHeight k.key ≤ 64 := by
   unfold Edit.replacement at eq
@@ -58,7 +58,7 @@ private theorem replacement_height (image : s.code = code) (fresh : Exec.FreshEn
   cases eq
   obtain ⟨_,_,valid,_,_,post⟩ := Edit.edit_path image fresh fork sel nz run
   have height : Edit.keyHeight (Edit.installed s d).key = keyWord s 68 128 :=
-    congrArg Edit.SigningKey.height (Edit.installed_signing post.stored)
+    congrArg Edit.SigningKey.height (Edit.installed_signing (post.stored apart))
   rw [height]
   rcases valid.kind with ⟨_,_,bound,_⟩ | ⟨_,zero,_⟩
   · exact bound
@@ -66,7 +66,7 @@ private theorem replacement_height (image : s.code = code) (fresh : Exec.FreshEn
   exact Nat.zero_le _
 
 theorem Bounded.edit (h : Bounded m) (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = Edit.selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = Edit.selector) (apart : Edit.Apart s)
     (run : Exec 0 s b (.ok d)) (g : Local.Group) : Bounded (Edit.updated s d m g) := by
   intro r k stamp found
   by_cases group : r.group = (Edit.target s).group
@@ -75,7 +75,7 @@ theorem Bounded.edit (h : Bounded m) (image : s.code = code) (fresh : Exec.Fresh
     · simp only [Local.Group.get,Local.Group.put,Local.lookup,id,↓reduceIte] at found
       obtain ⟨a,replace,eq⟩ := Option.map_eq_some_iff.mp found
       cases eq
-      exact replacement_height image fresh fork sel run replace
+      exact replacement_height image fresh fork sel apart run replace
     rw [Local.get_other _ _ id] at found
     apply h r k stamp
     rw [Agile.row,group]

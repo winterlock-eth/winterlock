@@ -12,9 +12,9 @@ These theorems use the existing owner entry conditions and gas bounds, 3,410,000
 | --- | --- | ---: |
 | `lsf_configure_succeeds` | Manager authorizes profile admission or retirement | 3,700,000 |
 | `lsf_edit_succeeds` | Issuer grants the edit. A reusable successor also proves possession. Trees and deletions require no possession signature. | 7,500,000 |
-| `lsf_reset_succeeds` | A manager or recovery credential releases the old plan and the new manager accepts. Both use the old domain. | 7,500,000 |
+| `lsf_reset_succeeds` | A manager or recovery credential releases the old plan and the new manager accepts. Both use the old domain. The plan advances the 64-bit era by 1 through 2³² inclusive. | 7,500,000 |
 
-The same survivor, nonzero commitment, layout, authority and storage conditions still apply. The gas allowances are unchanged. The configured profile or newly installed tree can have a different verifier. Only the credentials providing reusable signatures here must use the pinned pair.
+The same survivor, layout, authority and storage conditions still apply. [Installation](../actions/README.md#storage-and-memory-conditions) requires a nonzero stamp and a nonzero dated history root. The gas allowances are unchanged. The configured profile or newly installed tree can have a different verifier. Only the credentials providing reusable signatures here must use the pinned pair.
 
 1. [Decode](LsfDecode.lean) the canonical 4,932-byte outer input, including Solidity's width and slice checks.
 2. [Pack](LsfCall.lean) the key, digest and unpadded proof into 4,724 bytes, then [execute STATICCALL](AdapterChild.lean) using the actual cold or warm access cost and the EIP-150 allowance.

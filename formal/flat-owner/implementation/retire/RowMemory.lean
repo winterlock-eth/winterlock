@@ -24,7 +24,7 @@ def tailAt : Nat → SFunc → SFunc
   | n+1, .next _ f | n+1, .dest f => tailAt n f
   | _, f => f
 
-def rowTail := tailAt 84 t_0831_c74
+def rowTail := tailAt 84 t_085b_c75
 
 structure RowData where
   id : Nat

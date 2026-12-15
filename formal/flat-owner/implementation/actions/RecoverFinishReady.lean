@@ -1,3 +1,4 @@
+import FlatV.ResetFacts
 import FlatV.UpdateWriteManager
 import FlatV.ResetBegin
 import FlatV.ResetInstall
@@ -26,13 +27,19 @@ structure Ready (s : Sevm) (b : Devm) : Prop where
   stampNZ : ∀ v, HeadUpdate (cdw s 68) (rootFields s) (beginWords s (words s b)) v →
     Update.stamp s (cdw s 68) (rootFields s) (beginWords s (words s b)) v
       (stored s b (cdw s 4)).stamp (factHash 3 (stored s b (cdw s 4)).id) (factHash 4 (cdw s 100)) ≠ 0
+  dateNZ : ∀ v, HeadUpdate (cdw s 68) (rootFields s) (beginWords s (words s b)) v →
+    Edit.dateHash (Reset.priorRoot s b)
+      (Update.stamp s (cdw s 68) (rootFields s) (beginWords s (words s b)) v
+        (stored s b (cdw s 4)).stamp (factHash 3 (stored s b (cdw s 4)).id) (factHash 4 (cdw s 100)))
+      s.benvStat.number ≠ 0
 
 theorem Ready.preserved (ok : Ready s b) (pr : Preserves b u) : Ready s u := by
-  refine ⟨ok.enabled.preserved pr,ok.tombstone,ok.profile,?_,?_,?_,ok.extraNZ,?_⟩
+  refine ⟨ok.enabled.preserved pr,ok.tombstone,ok.profile,?_,?_,?_,ok.extraNZ,?_,?_⟩
   · rw [pr.words_eq]; exact ok.safe
   · rw [pr.words_eq]; exact ok.countBound
   · unfold stored; rw [pr.words_eq]; exact ok.authNZ
   · unfold stored; rw [pr.words_eq]; exact ok.stampNZ
+  · unfold stored Reset.priorRoot; rw [pr.words_eq]; exact ok.dateNZ
 
 theorem Ready.afterBegin (ok : Ready s b) (_era : cdw s 36 < 2^64)
     (same : words s u = beginWords s (words s b)) (code : ∀ a, u.getCode a=b.getCode a) :

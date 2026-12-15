@@ -39,7 +39,7 @@ private theorem possession_eq (stored : Stored s d (mapSlot (cdw s 36) 3) 68) :
   split_ifs <;> rfl
 
 theorem stamp_bind (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (apart : Apart s)
     (run : Exec 0 s b (.ok d)) (prior : Prior s b c m k g) (head : c.head = historyHead)
     (bytes : keyBytes (replacement s d) = editKeyBytes s) (nz : keyWord s 68 0 ≠ 0) :
     nextStamp s c m k g (replacement s d) (updated s d m g).ledger (target s)
@@ -52,7 +52,7 @@ theorem stamp_bind (image : s.code = code) (fresh : Exec.FreshEntry s b)
     prior.epoch.symm
   have count : (Local.result (changeRequest s d m g).op).writes.length = newCount s (words s b) :=
     congrArg Nat.succ prior.count.symm
-  simp only [nextStamp,↓reduceIte,someKey,possession_eq applied.stored,rowId_target,
+  simp only [nextStamp,↓reduceIte,someKey,possession_eq (applied.stored apart),rowId_target,
     digest,epoch,count,←prior.plan,←prior.stamp,←prior.profile]
   rfl
 
@@ -72,8 +72,8 @@ theorem edit_install_model_logs (image : s.code = code) (fresh : Exec.FreshEntry
       (Nat.toB256 (possessionFact (installed s d))),
       writtenLog s (Nat.toB256 (rowId (target s))) stamp (toU8 (keyBytes (replacement s d)))] := by
   obtain ⟨_,_,_,_,_,applied⟩ := edit_path image fresh fork sel nz run
-  have bytes := install_key_bytes image fresh fork sel nz run
-  have bind := stamp_bind image fresh fork sel run prior head bytes nz
+  have bytes := install_key_bytes image fresh fork sel sep.apart nz run
+  have bind := stamp_bind image fresh fork sel sep.apart run prior head bytes nz
   have digest := prior.head_eq head bytes
   rw [head] at digest
   have epoch : (Local.result (changeRequest s d m g).op).epoch = oldEpoch s (words s b) :=
@@ -81,7 +81,7 @@ theorem edit_install_model_logs (image : s.code = code) (fresh : Exec.FreshEntry
   have count : (Local.result (changeRequest s d m g).op).writes.length = newCount s (words s b) :=
     congrArg Nat.succ prior.count.symm
   simp only [bind,rowId_target,digest,epoch,count,←prior.plan,←prior.stamp,←prior.profile,
-    possession_eq applied.stored,bytes]
+    possession_eq (applied.stored sep.apart),bytes]
   exact (edit_install_logs image fresh fork sel nz sep run).1
 
 end Blanc.Lift.FlatSafeOwner.Edit

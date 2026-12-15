@@ -12,17 +12,17 @@ def editHeadSlot (s : Sevm) (w : Nat → Nat) := headSlot (w 0 % 2^64) (cdw s 36
 theorem digest_head {op role : Nat}
     (fork : CoveredFork s.benvStat.fork) (ht : cdw s 36 < 2^128)
     (room : Room M f (192+n))
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 op :: Nat.toB256 4797 :: Nat.toB256 0 :: Nat.toB256 role ::
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 op :: Nat.toB256 5018 :: Nat.toB256 0 :: Nat.toB256 role ::
       Nat.toB256 68 :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
-      t_121f_c18 (.done (.returned d))) :
+      t_12fc_c19 (.done (.returned d))) :
     let w := sto b s.currentTarget
     let k := editHeadSlot s w
     ∃ c m gas, sto c s.currentTarget = w ∧ Room m (f+192) n ∧ Keeps M m f ∧
       mword m (f+96) = Nat.toB256 (w k) ∧ mword m (f+96+32) = Nat.toB256 (w (k+1) % 2^64) ∧
       mword m (f+96+64) = Nat.toB256 (w (k+1) / 2^64 % 2^64) ∧
       SFunc.RunCut prog s [] (St c (Nat.toB256 (f+96) :: Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) ::
-        Nat.toB256 op :: Nat.toB256 4797 :: Nat.toB256 0 :: Nat.toB256 role :: Nat.toB256 68 ::
-        Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) m gas) t_12aa_c102 (.done (.returned d)) := by
+        Nat.toB256 op :: Nat.toB256 5018 :: Nat.toB256 0 :: Nat.toB256 role :: Nat.toB256 68 ::
+        Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) m gas) t_1387_c103 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have hS := fork.shanghaiOnwards
   ow at p

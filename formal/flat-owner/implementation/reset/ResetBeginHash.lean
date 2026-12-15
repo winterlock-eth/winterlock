@@ -5,7 +5,7 @@ namespace Blanc.Lift.FlatSafeOwner.Reset
 open Jaune Blanc Blanc.Lift OwnerEvm Edit
 set_option autoImplicit false
 set_option maxHeartbeats 1200000
-variable {s : Sevm} {b d : Devm} {M : Mem} {f free G extra auth prior : Nat}
+variable {s : Sevm} {b d : Devm} {M : Mem} {f free G extra auth prior oldRoot : Nat}
   {tag : B256} {S : List B256}
 
 def planHash (s : Sevm) :=
@@ -29,13 +29,13 @@ theorem clear64 : 11579208923731619542357098500868790785326998466564056403943913
 theorem beginHash (fork : CoveredFork s.benvStat.fork)
     (room : Room M free (160+50000)) (outside : f+128 ≤ free) (plan : PlanAt s M f)
     (he : cdw s 36 < 2^64) (hr : cdw s 68 < 2^128)
-    (run : SFunc.Run prog s (St b (Nat.toB256 extra :: Nat.toB256 auth :: Nat.toB256 prior ::
-      Nat.toB256 f :: tag :: S) M G) t_1834_c137 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 extra :: Nat.toB256 auth :: Nat.toB256 prior :: Nat.toB256 oldRoot ::
+      Nat.toB256 f :: tag :: S) M G) t_1911_c137 (.returned d)) :
     ∃ c m gas, sto c s.currentTarget = beginBase s (sto b s.currentTarget) ∧ c.logs = b.logs ∧
       Room m (free+160) 50000 ∧ PlanAt s m f ∧
       SFunc.RunCut prog s [] (St c (Nat.toB256 1 :: Nat.toB256 32 :: Nat.toB256 64 ::
-        Nat.toB256 (free+160) :: Nat.toB256 extra :: Nat.toB256 auth :: Nat.toB256 prior ::
-        Nat.toB256 f :: tag :: S) m gas) (tailAt 82 t_1834_c137) (.done (.returned d)) := by
+        Nat.toB256 (free+160) :: Nat.toB256 extra :: Nat.toB256 auth :: Nat.toB256 prior :: Nat.toB256 oldRoot ::
+        Nat.toB256 f :: tag :: S) m gas) (tailAt 82 t_1911_c137) (.done (.returned d)) := by
   have hS := fork.shanghaiOnwards
   have ⟨lo,era,row,profile,material⟩ := plan
   unfold mword at era row profile material

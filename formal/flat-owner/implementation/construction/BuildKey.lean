@@ -12,8 +12,8 @@ private theorem reserve (fork : CoveredFork s.benvStat.fork)
     (room : S.length ≤ 24) (gas : 200 ≤ G)
     (rest : ∀ (m : Mem) g, m.size = 1440 → Mem.Wf m → mword m 64 = Nat.toB256 1440 →
       Keeps M m 1248 → G ≤ g+200 →
-      Reaches prog s (St b S m g) (tailAt 216 t_0359_c13) P) :
-    Reaches prog s (St b S M G) (tailAt 172 t_0359_c13) P := by
+      Reaches prog s (St b S m g) (tailAt 216 t_035a_c13) P) :
+    Reaches prog s (St b S M G) (tailAt 172 t_035a_c13) P := by
   have push := fork.rules_push0
   fpay 200
   fwalk 2
@@ -46,9 +46,9 @@ theorem build_key (fork : CoveredFork s.benvStat.fork)
     (plan : Plan M id pk) (room : S.length ≤ 20) (gas : 500 ≤ G)
     (rest : ∀ (m : Mem) g, m.size = 1632 → Mem.Wf m → mword m 64 = Nat.toB256 1632 →
       Edit.MemoryKey m 1440 (initialFields id pk) → G ≤ g+500 →
-      Reaches prog s (St b (Nat.toB256 1440 :: S) m g) t_04cf_c16 P) :
-    Reaches prog s (St b (Nat.toB256 832 :: Nat.toB256 1231 :: S) M G)
-      (tailAt 172 t_0359_c13) P := by
+      Reaches prog s (St b (Nat.toB256 1440 :: S) m g) t_04d0_c16 P) :
+    Reaches prog s (St b (Nat.toB256 832 :: Nat.toB256 1232 :: S) M G)
+      (tailAt 172 t_035a_c13) P := by
   have push := fork.rules_push0
   refine reserve fork size wf fp (by wroom) (by omega) ?_
   intro m g sz wm fm keep cost
@@ -77,7 +77,7 @@ theorem build_key (fork : CoveredFork s.benvStat.fork)
   fwalk 4
   fwrite 1600 memsz 1600 fee 7
   fwalk 1
-  fby rx_jump (fs := prog) (j := 16) (g := t_04cf_c16) rfl
+  fby rx_jump (fs := prog) (j := 16) (g := t_04d0_c16) rfl
   unfold mword at prof mat
   onorm
   simp (disch := mem_disch) only [read_write_disj,prof,mat,List.set]

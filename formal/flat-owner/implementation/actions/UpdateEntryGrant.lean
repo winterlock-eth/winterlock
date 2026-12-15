@@ -29,20 +29,20 @@ theorem grant {empty : B256} (fork : CoveredFork s.benvStat.fork) (same : u.stat
       j ≤ m.size → m.size ≤ j+63 → m.size%32=0 → 768 ≤ j → j ≤ 40000 → (j+28)%32=0 →
       mword m 448 = Nat.toB256 576 → mword m 480 = Nat.toB256 (stored s b (cdw s 4)).stamp →
       mword m 576 = Nat.toB256 (stored s b (cdw s 4)).id →
-      Reaches prog s (St c (empty :: Nat.toB256 448 :: (args s ++ tag :: S)) m g) t_0d2f_c61 P) :
-    Reaches prog s (St u (empty :: Nat.toB256 448 :: (args s ++ tag :: S)) M G) t_0d15_c61 P := by
+      Reaches prog s (St c (empty :: Nat.toB256 448 :: (args s ++ tag :: S)) m g) t_0ddf_c65 P) :
+    Reaches prog s (St u (empty :: Nat.toB256 448 :: (args s ++ tag :: S)) M G) t_0dc5_c65 P := by
   let input := empty :: Nat.toB256 448 :: (args s ++ tag :: S)
   have short : input.length ≤ 13 := by
     simp only [input,args,List.length_cons,List.length_append,List.length_nil]
     omega
   obtain ⟨mgr,eq⟩ := freshSame fresh same
   obtain ⟨v,N,h,cost,state,sz,wf,fp,keep,statement⟩ :=
-    digest (M:=M) (G:=G-38) (tag:=Nat.toB256 3367) (role:=0) (δ:=0)
-      (S:=Nat.toB256 576 :: Nat.toB256 3375 :: input) fork room (by omega) (by omega)
+    digest (M:=M) (G:=G-38) (tag:=Nat.toB256 3543) (role:=0) (δ:=0)
+      (S:=Nat.toB256 576 :: Nat.toB256 3551 :: input) fork room (by omega) (by omega)
       (by omega) (by omega) al (by decide) mgr (by decide) target fields (by wroom) (by omega)
   rw [eq] at statement
   obtain ⟨c,m,g,j,pr,paid,r,inside,limit,a,lower,upper,align,preserve,verify⟩ :=
-    approveIssuer (G:=h-20) (f:=f+1536) (tag:=Nat.toB256 3375) (S:=input)
+    approveIssuer (G:=h-20) (f:=f+1536) (tag:=Nat.toB256 3551) (S:=input)
       fork (state.trans same) (by omega) (by omega) sz (by omega) wf fp
       ((keep 576 (by decide) (by omega)).trans id)
       ((keep 608 (by decide) (by omega)).trans material)

@@ -15,7 +15,7 @@ theorem issue (fork : CoveredFork s.benvStat.fork) (size : 768 ≤ M.size)
     (rightsOk : rights &&& 12 = 12) (scopeOk : scope = 0 ∨ cdw s 132 = scope)
     (hr : rights < 256) (ha : scope < 2^160) (gas : 1600 ≤ G) (spent : start ≤ G+1400) :
     Reaches prog s (St b ((Nat.toB256 0 =? 0) :: Nat.toB256 68 :: Nat.toB256 576 :: Nat.toB256 (cdw s 36) ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1afd_c120 (Permitted b start M S) := by
+      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1bd5_c123 (Permitted b start M S) := by
   have shift := fork.rules_shifts
   fpay 1200
   fwalk 17
@@ -35,9 +35,9 @@ theorem issue (fork : CoveredFork s.benvStat.fork) (size : 768 ≤ M.size)
   fwalk 7
   by_cases zero : scope = 0
   · subst scope
-    fby rx_branchTo_succ (j := 31) (g := t_1bb9_c31) (by decide) rfl
+    fby rx_branchTo_succ (j := 32) (g := t_1c91_c32) (by decide) rfl
     fwalk 3
-    fby rx_branchTo_succ (j := 21) (g := t_14b6_c21) (by decide) rfl
+    fby rx_branchTo_succ (j := 22) (g := t_1593_c22) (by decide) rfl
     fwalk 6
     refine ⟨_,?_,rx_ret⟩
     refine ⟨_,?_,rfl⟩
@@ -50,7 +50,7 @@ theorem issue (fork : CoveredFork s.benvStat.fork) (size : 768 ≤ M.size)
   fwalk 6
   fby rx_mloadN (i' := 640) rfl rfl aligned (by omega) a (by wroom)
   fwalk 7
-  fby rx_branchTo_succ (j := 21) (g := t_14b6_c21) (by onorm; decide) rfl
+  fby rx_branchTo_succ (j := 22) (g := t_1593_c22) (by onorm; decide) rfl
   fwalk 6
   refine ⟨_,?_,rx_ret⟩
   refine ⟨_,?_,rfl⟩

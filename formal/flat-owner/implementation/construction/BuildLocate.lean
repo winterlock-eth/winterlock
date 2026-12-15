@@ -13,10 +13,10 @@ theorem build_locate {x y a c t e : B256}
     (room : S.length ≤ 14) (gas : 3000 ≤ G)
     (rest : ∀ u (m : Mem) g k, Pinned u → m.size = 2976 → Mem.Wf m → mword m 64 = Nat.toB256 2976 →
       G ≤ g+3000 → Reaches prog s (St u (k :: Nat.toB256 1440 :: k :: Nat.toB256 2848 ::
-        x :: a :: Nat.toB256 2112 :: c :: t :: e :: Nat.toB256 1440 :: Nat.toB256 0 :: S) m g)
+        x :: a :: Nat.toB256 2112 :: c :: t :: e :: Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: S) m g)
         keyWrites P) :
-    Reaches prog s (St b (x :: y :: a :: Nat.toB256 2112 :: c :: t :: e ::
-      Nat.toB256 1440 :: Nat.toB256 0 :: S) M G) t_05d7_c19 P := by
+    Reaches prog s (St b (x :: y :: a :: Nat.toB256 2112 :: c :: t :: e :: Nat.toB256 0 ::
+      Nat.toB256 1440 :: Nat.toB256 0 :: S) M G) t_05da_c19 P := by
   have shift := fork.rules_shifts
   have push := fork.rules_push0
   fpay 120

@@ -37,6 +37,6 @@ theorem preview_current (fork : CoveredFork s.benvStat.fork)
       (s.data.sliceD 132 (cdw s 100) 0) = some true :=
   preview_abi internal fork image fresh sel offset run yes
 
-theorem hook_current : Hook.Sound 0 := Hook.compiled internal
+theorem hook_current : Hook.Sound 0 := Hook.compiled rfl internal
 
 end Blanc.Lift.FlatTransactionGuard

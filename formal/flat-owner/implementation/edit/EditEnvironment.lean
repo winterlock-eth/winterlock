@@ -59,14 +59,14 @@ theorem accepted_model {role field digest : Nat} {statement : Agile.Statement}
   exact reply
 
 theorem installed_active (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (apart : Apart s)
     (nz : keyWord s 68 0 ≠ 0) (run : Exec 0 s b (.ok d)) (hash : c.slot = mapSlot)
     (rep : RepAt c (words s b) m (target s) (scheme (installed s d).key))
     (env : Interprets s b e (scheme (installed s d).key)) :
     Agile.active e m.catalog (scheme (installed s d).key) = true := by
   obtain ⟨checked,same,v,_,_,post⟩ := edit_path image fresh fork sel nz run
   have id : Agile.ident (scheme (installed s d).key) = keyWord s 68 0 :=
-    congrArg SigningKey.id (installed_signing post.stored)
+    congrArg SigningKey.id (installed_signing (post.stored apart))
   obtain ⟨⟨admit,ret⟩,obs⟩ := v.active
   have matched := observed_profile fork hash obs
   have eq : words s checked = words s b := funext (sto_of_stor (congrFun same) s.currentTarget)

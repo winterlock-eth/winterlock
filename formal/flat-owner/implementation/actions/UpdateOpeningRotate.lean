@@ -16,7 +16,7 @@ theorem rotate (fork : CoveredFork s.benvStat.fork) (size : 768 ≤ M.size)
     (bit : rights &&& 2 ≠ 0) (sameR : cdw s 228 = rights) (sameA : cdw s 132 = scope)
     (hr : rights < 256) (ha : scope < 2^160) (gas : 1600 ≤ G) (spent : start ≤ G+1400) :
     Reaches prog s (St b (empty :: Nat.toB256 68 :: Nat.toB256 576 :: Nat.toB256 (cdw s 36) ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1a3c_c120 (Permitted b start M S) := by
+      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1b14_c123 (Permitted b start M S) := by
   subst rights scope
   fpay 1200
   fwalk 3
@@ -36,7 +36,7 @@ theorem rotate (fork : CoveredFork s.benvStat.fork) (size : 768 ≤ M.size)
   fwalk 7
   fby rx_bs (by onorm; decide)
   fwalk 2
-  fby rx_jump (j := 21) (g := t_14b6_c21) rfl
+  fby rx_jump (j := 22) (g := t_1593_c22) rfl
   fwalk 6
   refine ⟨_,?_,rx_ret⟩
   refine ⟨_,?_,rfl⟩

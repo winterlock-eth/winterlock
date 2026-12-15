@@ -23,10 +23,11 @@ def firstRegistration (s : Sevm) (p : Profile) (pk : Nat) :=
 
 theorem firstManager (fork : CoveredFork s.benvStat.fork)
     (room : Room M 1632 99328) (key : Edit.MemoryKey M 1440 (initialFields (profileHash p) pk))
-    (bound : pk < 2^256) (before : Staged s b p pk 7) (dis : Distinct s p pk)
+    (bound : pk < 2^256) (before : Staged s b p pk 8) (dis : Distinct s p pk)
     (run : SFunc.Run prog s (St b (Nat.toB256 0 :: Nat.toB256 (Edit.factHash 0 (profileHash p)) ::
-        Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) M G) t_04dd_c17 (.returned d)) :
-    Writes s d p pk ∧ stamp s p pk ≠ 0 ∧ d.stack = S ∧ Space d.memory 15000 ∧
+        Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) M G) t_04e0_c17 (.returned d)) :
+    Writes s d p pk ∧ stamp s p pk ≠ 0 ∧ FlatSafeOwner.Init.historyRoot s p pk ≠ 0 ∧
+      d.stack = S ∧ Space d.memory 15000 ∧
       d.logs = b.logs ++ firstRegistration s p pk := by
   have fits : Edit.Widths (initialFields (profileHash p) pk) :=
     by constructor <;> simp [initialFields]
@@ -58,11 +59,11 @@ theorem firstManager (fork : CoveredFork s.benvStat.fork)
   rw [stampEq] at nz path
   rw [ep] at epoch
   have moved := key.transport keep (by decide) (by decide)
-  obtain ⟨written,stack,space,full,events⟩ :=
+  obtain ⟨_,written,date,stack,space,full,events⟩ :=
     Member.installFields (hp := 1632+480) (stamp := stamp s p pk) (epoch := 0)
       fork left (by decide) (by decide) (by decide) moved fits limits (Hk_lt _)
       (by decide) (by decide) epoch (by decide) path
-  refine ⟨complete staged dis written full,nz,stack,space,?_⟩
+  refine ⟨complete staged dis written full date,nz,date.nonzero,stack,space,?_⟩
   unfold FlatSafeOwner.words at plan digest ct
   rw [logs,plan,digest,ep,ct] at events
   exact events

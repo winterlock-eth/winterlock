@@ -15,7 +15,7 @@ theorem verify {f i asked idx : Nat} {n : B256} {r : RowData}
     (height : r.height < 256) (id : r.id < 2^256) (index : idx < 2^64)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 idx :: Nat.toB256 (i+128) :: Nat.toB256 i ::
       Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 (proofLen s) :: Nat.toB256 (proofPtr s) ::
-      Nat.toB256 f :: tag :: S) M G) t_27ef_c50 (.done (.returned d))) :
+      Nat.toB256 f :: tag :: S) M G) t_28f4_c51 (.done (.returned d))) :
     let profile := evmProfile s b r.id
     Space d.memory 32 ∧ Gate s b r.id ∧
       ∃ after, after.getStor = b.getStor ∧ ProfileMatches after profile ∧
@@ -23,13 +23,13 @@ theorem verify {f i asked idx : Nat} {n : B256} {r : RowData}
         (adapterInputAt profile r.material (approvalDigest s (sto b s.currentTarget) asked n) idx r.height
           (s.data.sliceD (Nat.toB256 (proofPtr s)).toNat (Nat.toB256 (proofLen s)).toNat 0)) (toU8 (be 32 1)) := by
   ow at p
-  obtain ⟨_,u,digest,p⟩ := Edit.call (k := 82) (by decide) rfl p
+  obtain ⟨_,u,digest,p⟩ := Edit.call (k := 83) (by decide) rfl p
   have free := frame.room
   rw [show (98000 : Nat) = 1536 + 96464 by decide] at free
   obtain ⟨stack,space,keep,init⟩ := approval fork free (by omega) vote hr hk digest
   rw [St.self stack rfl] at p
   ow at p
-  obtain ⟨v,Y,_,_,len,⟨_,check⟩,p⟩ := Edit.skip (k := 91) fork (by decide) (by decide) rfl rfl
+  obtain ⟨v,Y,_,_,len,⟨_,check⟩,p⟩ := Edit.skip (k := 92) fork (by decide) (by decide) rfl rfl
     (by exact .cons trivial (.cons trivial (.cons trivial (.cons trivial (.cons trivial (.cons rfl .nil)))))) p
   change Y.length = 0 at len
   obtain rfl := List.length_eq_zero_iff.mp len

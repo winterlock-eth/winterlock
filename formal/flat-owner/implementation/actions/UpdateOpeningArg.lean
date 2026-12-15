@@ -11,7 +11,7 @@ variable {s : Sevm} {b : Devm} {M : Mem} {G off : Nat} {tag : B256}
 theorem uint8 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 24)
     (low : off+32 < 2^64) (width : cdw s off < 256) :
     SFunc.RunExact prog s (St b (Nat.toB256 off :: Nat.toB256 (off+32) :: tag :: S) M (G+125))
-      t_3393_c106 (.returned (St b (Nat.toB256 (cdw s off) :: S) M G)) := by
+      t_3500_c107 (.returned (St b (Nat.toB256 (cdw s off) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 6
   refine rx_slt (v := 0) ?_ (by wroom) ?_
@@ -30,7 +30,7 @@ theorem uint8 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 24)
 theorem uint160 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 24)
     (low : off+32 < 2^64) (width : cdw s off < 2^160) :
     SFunc.RunExact prog s (St b (Nat.toB256 off :: Nat.toB256 (off+32) :: tag :: S) M (G+119))
-      t_3602_c105 (.returned (St b (Nat.toB256 (cdw s off) :: S) M G)) := by
+      t_376f_c106 (.returned (St b (Nat.toB256 (cdw s off) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 6
   refine rx_slt (v := 0) ?_ (by wroom) ?_

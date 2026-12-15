@@ -10,10 +10,10 @@ variable {s : Sevm} {b : Devm} {M : Mem} {G f δ op : Nat}
   {dom z body stamp tag : B256} {S : List B256}
 
 theorem role (valid : op < 7) (stack : S.length ≤ 60) :
-    SFunc.RunExact prog s (St b (Nat.toB256 op :: tag :: S) M (G+34)) t_3568_c151
+    SFunc.RunExact prog s (St b (Nat.toB256 op :: tag :: S) M (G+34)) t_36d5_c151
       (.returned (St b S M G)) := by
   owalk 5
-  refine rx_branchTo_succ (g := t_1e94_c38) (by onorm; omega) rfl ?_
+  refine rx_branchTo_succ (g := t_1f6c_c39) (by onorm; omega) rfl ?_
   owalk 2
   exact rx_ret
 
@@ -26,7 +26,7 @@ private theorem pack (size : M.size = f+δ) (wf : Mem.Wf M)
     (valid : op < 7) (gas : 1800 ≤ G)
     (fp : mword M 64 = Nat.toB256 f) (stack : S.length ≤ 42) :
     Reaches prog s (St b (Nat.toB256 (f+32) :: body :: stamp :: z :: Nat.toB256 op :: dom ::
-      tag :: S) M G) t_359d_c150 (Packed b S G f δ) := by
+      tag :: S) M G) t_370a_c150 (Packed b S G f δ) := by
   fpay 20
   fwalk 3
   rowMove size -> sz1 atIndex (f+32) withSize (f+64+δ) padding δ
@@ -61,7 +61,7 @@ private theorem finish (size : M.size = f+192+δ) (wf : Mem.Wf M)
     (low : 128 ≤ f) (hi : f+192 ≤ 65536) (al : (f+δ)%32=0)
     (fp : mword M 64 = Nat.toB256 f) (stack : S.length ≤ 36) :
     Reaches prog s (St b (Nat.toB256 (f+192) :: Nat.toB256 0 :: body :: z :: Nat.toB256 op ::
-      tag :: S) M (G+137)) t_17ba_c139 (FinalWord b S G f δ) := by
+      tag :: S) M (G+137)) t_1897_c139 (FinalWord b S G f δ) := by
   have align : (f+192+δ)%32=0 := by omega
   have sz1 : (M.write f (Nat.toB256 160).toBytes).size = f+192+δ :=
     Mem.size_write_word_of_le size (by omega)
@@ -102,10 +102,10 @@ theorem digestPack {i : Nat} (size : M.size = i+320+δ) (wf : Mem.Wf M)
       Mem.Wf m ∧ mword m 64 = Nat.toB256 (i+320+192) ∧
       SFunc.RunExact prog s (St b (Nat.toB256 i :: z :: Nat.toB256 op :: dom ::
         Nat.toB256 0 :: body :: z :: Nat.toB256 op :: tag :: S) M G)
-        t_17a1_c139 (.returned (St b (word :: S) m g)) := by
+        t_187e_c139 (.returned (St b (word :: S) m g)) := by
   obtain ⟨_,⟨m,h,cost,sz,wm,fm,rfl⟩,packed⟩ :=
     pack (s := s) (b := b) (G := G-57) (f := i+320) (δ := δ)
-      (body := body) (z := z) (dom := dom) (stamp := mword M (i+32)) (tag := Nat.toB256 6074)
+      (body := body) (z := z) (dom := dom) (stamp := mword M (i+32)) (tag := Nat.toB256 6295)
       (S := Nat.toB256 0 :: body :: z :: Nat.toB256 op :: tag :: S)
       size wf (by omega) hi (by omega) small valid (by omega) fp (by wroom)
   obtain ⟨_,⟨m',word,sz',wm',fm',rfl⟩,done⟩ := finish (s := s) (b := b) (G := h-137)

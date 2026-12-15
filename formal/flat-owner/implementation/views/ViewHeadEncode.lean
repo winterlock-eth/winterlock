@@ -22,8 +22,8 @@ theorem encodeHead {digest epoch count : Nat} (wf : Mem.Wf M) (size : M.size = 3
     (fp : mword M 64 = Nat.toB256 320) (a : mword M 224 = Nat.toB256 digest)
     (e : mword M 256 = Nat.toB256 epoch) (c : mword M 288 = Nat.toB256 count)
     (he : epoch < 2^64) (hc : count < 2^64) :
-    ∃ m, SFunc.RunExact prog s (St b [Nat.toB256 320,Nat.toB256 224,Nat.toB256 464,tag] M (G+131))
-      t_2ccf_c126 (.returned (St b [Nat.toB256 416,tag] m G)) ∧
+    ∃ m, SFunc.RunExact prog s (St b [Nat.toB256 320,Nat.toB256 224,Nat.toB256 475,tag] M (G+131))
+      t_2e3c_c127 (.returned (St b [Nat.toB256 416,tag] m G)) ∧
       m.size = 416 ∧ mword m 64 = Nat.toB256 320 ∧ (m.read 320 96).1 = abiHead digest epoch count := by
   refine ⟨(((M.write 320 (Nat.toB256 digest).toBytes).write 352
     (Nat.toB256 epoch).toBytes).write 384 (Nat.toB256 count).toBytes),?_,?_⟩
@@ -48,7 +48,7 @@ theorem encodeHead {digest epoch count : Nat} (wf : Mem.Wf M) (size : M.size = 3
     owalk 3
     appendWord 384 withSize sz'
     owalk 2
-    refine rx_jump (j := 6) (g := t_082b_c6) rfl ?_
+    refine rx_jump (j := 7) (g := t_0855_c7) rfl ?_
     owalk 5
     exact rx_ret
   refine ⟨?_,?_,?_⟩

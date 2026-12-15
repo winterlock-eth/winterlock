@@ -5,7 +5,7 @@
 | Step | Authorization and result | Sufficient gas at implementation entry |
 | --- | --- | ---: |
 | [Enable](MigrationConfig.lean) | The old manager admits a fresh reusable profile. The manager's row, stamp and descriptor are unchanged. | 3,700,000 |
-| [Rotate](MigrationHandover.lean) | The same row authorizes its own replacement. The successor proves possession. Its material and nonzero registration stamp are read back, with unchanged rights and scope. | 7,500,000 |
+| [Rotate](MigrationHandover.lean) | The same row authorizes its own replacement. The successor proves possession. The successor keeps the same rights and scope. Its nonzero history root binds the previous root, the successor stamp and the block number. | 7,500,000 |
 | [Retire](MigrationConfig.lean) | The successor authorizes retirement of the original profile against the new registration. The successor stays active. | 3,700,000 |
 
 [Holds](MigrationState.lean) records the current lookup, MANAGE bit, admission and exact descriptor at each interruption point. With the corresponding code present, `Holds.usable` derives the compiled manager precondition. [Rotation.prepare](MigrationRotate.lean) derives the self-edit preconditions from the previous manager and new admission. These steps use [Catalog.succeeds](../catalog/CatalogSuccess.lean) and [Update.succeeds](../actions/UpdateSuccess.lean). Neither manager is tied to a specific signature algorithm.
@@ -20,7 +20,7 @@ The [return proof](MigrationVoid.lean) uses the two decoder and STOP paths and t
 
 ## What must be supplied
 
-The three transactions can be separated in time. `FollowUp` requires the caller to supply the next well-formed signed frame after each successful result. `Continues` requires the same member address and chain, and the next call must see exactly the storage returned by the previous one. External state can change. Each call needs the specified deployed code, valid ABI widths, available gas, exact positive adapter answers and applicable storage separation. Rotation also needs room for the group counter and nonzero fact and registration hashes. The proof constructs each success and shows its outcome is unique.
+The three transactions can be separated in time. `FollowUp` requires the caller to supply the next well-formed signed frame after each successful result. `Continues` requires the same member address and chain, and the next call must see exactly the storage returned by the previous one. External state can change. Each call needs the specified deployed code, valid ABI widths, available gas, exact positive adapter answers and applicable storage separation. Rotation also needs room for the group counter and nonzero authorization, possession, registration and dated history hashes. The proof constructs each success and shows its outcome is unique.
 
 A fresh profile is provably distinct from the admitted one. Distinct profile IDs alone do not establish independent cryptographic algorithms. The old manager must still work when authorizing rotation. The theorem does not establish key custody, inclusion, recovery from lost keys or progress through concurrent writes.
 

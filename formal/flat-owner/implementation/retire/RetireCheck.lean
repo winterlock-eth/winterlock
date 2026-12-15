@@ -20,7 +20,7 @@ def payload (s : Sevm) (m : Mem) (profile key digest idx height ptr len : B256) 
 
 def Checked (s : Sevm) (b : Devm) (m : Mem) (profile key digest idx height ptr len : B256) : Prop :=
   len.toNat ≤ 32768 ∧ ∃ g t tail after,
-    SFunc.Run prog s (St b (profile :: t :: tail) m g) t_14bd_c101 (.returned after) ∧
+    SFunc.Run prog s (St b (profile :: t :: tail) m g) t_159a_c102 (.returned after) ∧
     Good after ∧ after.getStor = b.getStor ∧
     StaticAnswered s after (adapterAt after.memory profile).1.toB256.toAdr
       (payload s after.memory profile key digest idx height ptr len) (toU8 (be 32 1))
@@ -40,13 +40,13 @@ private theorem verifier_memory {m : Mem} {f n : Nat} {dep params key digest idx
 theorem verifier_check {f n : Nat} (space : Room M f (abiSpace+n)) {profile key digest idx height ptr len : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (len :: ptr :: height :: idx :: digest :: key :: profile :: tag :: S) M G)
-      t_227b_c103 (.returned d)) (ok : Good d) : Checked s b M profile key digest idx height ptr len ∧
+      t_2380_c104 (.returned d)) (ok : Good d) : Checked s b M profile key digest idx height ptr len ∧
       ∃ g, Room d.memory g n ∧ f ≤ g ∧ Keeps M d.memory f := by
   have p := run.cut
   ow at p
   obrto p with cap
   · ow at p
-    obtain ⟨after,Y,_,hs,lenY,⟨gas,pr⟩,st,p⟩ := capture (k := 101) fork (by decide) rfl rfl
+    obtain ⟨after,Y,_,hs,lenY,⟨gas,pr⟩,st,p⟩ := capture (k := 102) fork (by decide) rfl rfl
       (by exact .cons trivial (.cons rfl .nil)) p
     change Y.length = 1 at lenY
     obtain ⟨flag,rfl⟩ := List.length_eq_one_iff.mp lenY
@@ -59,7 +59,7 @@ theorem verifier_check {f n : Nat} (space : Room M f (abiSpace+n)) {profile key 
       cases eq
       exact (ok.ne (St.stack ..) rfl).elim
     ow at p
-    obtain ⟨g,u,enc,p⟩ := enter (k := 107) (by decide) rfl p
+    obtain ⟨g,u,enc,p⟩ := enter (k := 108) (by decide) rfl p
     obtain ⟨_,rfl⟩ := encoded enc
     have answer := verifier_answer fork p ok
     have bound : len.toNat ≤ 32768 := by

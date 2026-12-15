@@ -1,3 +1,4 @@
+import FlatV.EditKey
 import FlatV.InitRowMetadata
 import FlatV.InitRowFull
 
@@ -21,17 +22,19 @@ private theorem initial (bounds : ∀ j, fields j < 2^256) :
   simp only [RowPrefix,Nat.add_comm 1 k,sto_afterSstore,ite_eq_right ne,↓reduceIte,
     Nat.mod_eq_of_lt (bounds _),and_self]
 
-theorem writeFields {x a hp c0 t e v h : B256} {q stamp epoch : Nat} (fork : CoveredFork s.benvStat.fork)
+theorem writeFields {a hp c0 t e h : B256} {target : Nat} {q stamp epoch : Nat} (fork : CoveredFork s.benvStat.fork)
+    (size : target < 2^128) (lower : 128 ≤ ptr)
     (bound : ptr+192 < 2^256) (outside : ptr+192 ≤ q+128)
     (key : MemoryKey M ptr fields) (fits : Widths fields)
-    (bounds : ∀ j, fields j < 2^256) (room : Room M (q+128) 15000)
+    (bounds : ∀ j, fields j < 2^256) (room : Room M (q+128) 15160)
     (stampBound : stamp < 2^256) (epochBound : epoch < 2^64)
     (info : MetaAt M q stamp (sto b s.currentTarget 0 % 2^64) epoch)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 k :: Nat.toB256 ptr :: Nat.toB256 k :: Nat.toB256 q ::
-        x :: a :: hp :: c0 :: t :: e :: Nat.toB256 ptr :: v :: h :: S) M G)
-      keyWrites (.done (.returned d))) : WrittenFields s b d k fields stamp epoch ∧
-       d.stack = S ∧ Space d.memory 15000 ∧ FullWords s b d k fields epoch ∧
-       d.logs = b.logs ++ registrationEvents s x a c0 t e v fields := by
+        Nat.toB256 stamp :: a :: hp :: c0 :: t :: e :: Nat.toB256 0 :: Nat.toB256 ptr :: Nat.toB256 target :: h :: S) M G)
+      keyWrites (.done (.returned d))) :
+      ∃ u, WrittenFields s b u k fields stamp epoch ∧ Edit.DateWrite s u d target stamp 0 ∧
+       d.stack = S ∧ Space d.memory 15000 ∧ FullWords s b u k fields epoch ∧
+       d.logs = b.logs ++ registrationEvents s (Nat.toB256 stamp) a c0 t e (Nat.toB256 target) fields := by
   have hS := fork.shanghaiOnwards
   walk 16 at p
   onorm at p
@@ -46,25 +49,25 @@ theorem writeFields {x a hp c0 t e v h : B256} {q stamp epoch : Nat} (fork : Cov
   obtain ⟨_,_,_,pre,logs3,h3,k3,m3,w3,f3,p⟩ := height_step hS bound k2 k2.depth fits.depth pre p
   obtain ⟨c,_,_,pre,logs4,h4,k4,m4,w4,f4,p⟩ := rights_step hS bound k3 k3.mask fits.mask pre p
   have data := m4.trans (m3.trans (m2.trans m1))
-  obtain ⟨tags,stk,space,tag,events⟩ := metadataWritten fork (by
+  obtain ⟨u,tags,date,stk,space,tag,events⟩ := metadataWritten fork size lower (by
     obtain ⟨wf,fp,lo,hi⟩ := room
     refine ⟨w4 (w3 (w2 (w1 (by mem_disch)))),?_,lo,hi⟩
     unfold Mem.read
     rw [data]
     exact fp) outside k4 fits stampBound (Nat.mod_lt _ (by decide)) epochBound (info.kept data) p
-  have full : FullWords s b d k fields epoch := by
+  have full : FullWords s b u k fields epoch := by
     constructor <;> unfold FlatSafeOwner.words
     · rw [tags.other _ (by omega) (by omega),h4,h3,h2,h1,Nat.add_comm 1 k,
         sto_afterSstore,ite_eq_right (by omega),sto_afterSstore,ite_eq_right (by omega)]
     rw [tag,f4 _ (by omega),f3 _ (by omega),f2 _ (by omega),f1 _ (by omega),Nat.add_comm 1 k,
         sto_afterSstore,ite_eq_right (by omega),sto_afterSstore,ite_eq_right (by omega)]
   rw [logs4,logs3,logs2,logs1,afterSstore_logs,afterSstore_logs] at events
-  refine ⟨⟨?_,?_,?_,tags.epochWord,?_⟩,stk,space,full,events⟩
+  refine ⟨u,⟨?_,?_,?_,tags.epochWord,?_⟩,date,stk,space,full,events⟩
   case refine_2 =>
-    change sto d s.currentTarget (k+3) / 1 % 2^256 = stamp
+    change sto u s.currentTarget (k+3) / 1 % 2^256 = stamp
     rw [Nat.div_one,Nat.mod_eq_of_lt (sto_lt ..),tags.stampWord]
   case refine_3 =>
-    change sto d s.currentTarget (k+4) / 1 % 2^64 = _
+    change sto u s.currentTarget (k+4) / 1 % 2^64 = _
     rw [Nat.div_one,tags.eraWord]
   case refine_4 =>
     intro j ne
@@ -72,12 +75,12 @@ theorem writeFields {x a hp c0 t e v h : B256} {q stamp epoch : Nat} (fork : Cov
     rw [tags.other j (ne 3 (by decide)) (ne 4 (by decide)),f4 j n2,f3 j n2,f2 j n2,f1 j n2,
       Nat.add_comm 1 k,sto_afterSstore,ite_eq_right (ne 1 (by decide)),sto_afterSstore,
       ite_eq_right (show j%2^256 ≠ k%2^256 from ne 0 (by decide))]
-  have same (i : Nat) (hi : i ≤ 2) : sto d s.currentTarget (k+i) = sto c s.currentTarget (k+i) :=
+  have same (i : Nat) (hi : i ≤ 2) : sto u s.currentTarget (k+i) = sto c s.currentTarget (k+i) :=
     tags.other _ (by omega) (by omega)
   constructor
-  · change sto d s.currentTarget (k+0) / 1 % 2^256 = _
+  · change sto u s.currentTarget (k+0) / 1 % 2^256 = _
     rw [same 0 (by decide),Nat.div_one,Nat.mod_eq_of_lt (sto_lt ..),Nat.add_zero,pre.1]
-  · change sto d s.currentTarget (k+1) / 1 % 2^256 = _
+  · change sto u s.currentTarget (k+1) / 1 % 2^256 = _
     rw [same 1 (by decide),Nat.div_one,Nat.mod_eq_of_lt (sto_lt ..),pre.2]
   all_goals
     simp only [Field.read,scope,start,height,rights,row,same 2 (by decide),h4,h3,h2,h1]

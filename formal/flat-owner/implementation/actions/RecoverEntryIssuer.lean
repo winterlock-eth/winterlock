@@ -39,7 +39,7 @@ theorem approveIssuer (fork : CoveredFork s.benvStat.fork) (same : u.state = b.s
       j ≤ m.size ∧ m.size ≤ j+63 ∧ m.size%32=0 ∧ 768 ≤ j ∧ j ≤ 40000 ∧ (j+28)%32=0 ∧
       Keeps M m f ∧ SFunc.RunExact prog s (St u
         (len :: ptr :: Nat.toB256 0 :: word :: Nat.toB256 576 :: tag :: S) M G)
-        t_137c_c91 (.returned (St c S m g)) := by
+        t_1459_c92 (.returned (St c S m g)) := by
   obtain ⟨_,⟨c,m,g,j,pr,cost,r,lower,align,inside,a,limit,extra,rfl⟩,approved⟩ :=
     approve (G:=G) (k:=576) (f:=f) (idx:=0) (tag:=tag) (S:=S)
       fork same (by decide) (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)

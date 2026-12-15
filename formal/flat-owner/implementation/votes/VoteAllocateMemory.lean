@@ -75,7 +75,7 @@ def CheckVote (s : Sevm) (b : Devm) (f G : Nat) : Prop :=
     ∃ (u : Devm) (N : Mem) (h j : Nat) (x y : B256), Room N j 32 ∧ j ≤ N.size ∧
       N.size ≤ 50000 ∧ N.size%32=0 ∧ 1100 ≤ h ∧
       SFunc.RunExact prog s (St b (Nat.toB256 (Sign.proofLen s) ::
-        Nat.toB256 (Sign.proofPtr s) :: Nat.toB256 f :: t :: S') m g) t_25c6_c104
+        Nat.toB256 (Sign.proofPtr s) :: Nat.toB256 f :: t :: S') m g) t_26cb_c105
         (.returned (St u (x :: y :: S') N h))
 
 end Blanc.Lift.FlatSafeOwner.Live.Vote

@@ -12,14 +12,14 @@ theorem config_void (args : Entry x.inner x.start Config.selector fuel) : Return
   intro d run
   obtain ⟨_,_,_,_,_,_,_,_,_,_,e0,o0,e1,o1,_,_,_,_,main⟩ :=
     Config.dispatchFull args.image args.fresh args.selector run
-  have eq := helper_exit (k := 84) args.fork rfl main
+  have eq := helper_exit (k := 85) args.fork rfl main
   exact ⟨e1.trans (eq.1.symm.trans e0),o1.trans (eq.2.symm.trans o0)⟩
 
 theorem edit_void (args : Entry x.inner x.start Edit.selector fuel) : ReturnsVoid x := by
   intro d run
   obtain ⟨_,_,_,_,_,_,_,_,_,_,e0,o0,e1,o1,_,_,_,_,main⟩ :=
     Edit.dispatchFull args.image args.fresh args.selector run
-  have eq := helper_exit (k := 61) args.fork rfl main
+  have eq := helper_exit (k := 65) args.fork rfl main
   exact ⟨e1.trans (eq.1.symm.trans e0),o1.trans (eq.2.symm.trans o0)⟩
 
 end Blanc.Lift.FlatSafeOwner.Live.Migration.MemberCall

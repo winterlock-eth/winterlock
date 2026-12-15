@@ -18,9 +18,9 @@ def resetHash (s : Sevm) (w : Nat → Nat) (role : Nat) :=
 private theorem digest_path {role : Nat}
     (fork : CoveredFork s.benvStat.fork) (hs : cdw s 4 < 2^128)
     (room : Room M free (2048+u))
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (4+role) :: Nat.toB256 1922 :: Nat.toB256 0 ::
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (4+role) :: Nat.toB256 1964 :: Nat.toB256 0 ::
       Nat.toB256 role :: Nat.toB256 36 :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
-      t_0c6c_c12 (.done (.returned d))) :
+      t_0d1c_c13 (.done (.returned d))) :
     d.stack = Nat.toB256 (resetHash s (sto b s.currentTarget) role) :: S ∧
       (∃ next, Room d.memory next u ∧ free ≤ next) ∧ Keeps M d.memory free ∧
       cdw s 36 < 2^64 ∧ cdw s 68 < 2^128 := by
@@ -36,11 +36,11 @@ private theorem digest_path {role : Nat}
 theorem digest {role : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M free (2048+u))
     (hs : cdw s 4 < 2^128) (flag : role ≤ 1)
     (run : SFunc.Run prog s (St b (Nat.toB256 role :: Nat.toB256 36 ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0c59_c68 (.returned d)) :
+      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0d09_c63 (.returned d)) :
     d.stack = Nat.toB256 (resetHash s (sto b s.currentTarget) role) :: S ∧
       (∃ next, Room d.memory next u ∧ free ≤ next) ∧ Keeps M d.memory free ∧
       d.getStor = b.getStor ∧ cdw s 36 < 2^64 ∧ cdw s 68 < 2^128 := by
-  have same := Edit.unchanged (k := 68) fork (by decide) rfl run
+  have same := Edit.unchanged (k := 63) fork (by decide) rfl run
   have p := run.cut
   ow at p
   rcases ric_branch p with ⟨zero,_,p⟩ | ⟨nonzero,_,p⟩

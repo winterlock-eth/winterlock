@@ -8,6 +8,8 @@ These results concern the pinned FlatSafeOwner implementation starting at PC zer
 
 [Views.rowAt_succeeds](ViewForward.lean) constructs the execution for arbitrary storage and proves that every execution has that successful result. It requires zero value, the matching selector, a 128-bit argument, calldata length from 36 through `2^255 - 1` and at least 45,000 gas at implementation entry. This is a sufficient allowance including cold reads. Proxy and transaction costs are separate.
 
+[`historyRoot(uint128)`](ViewQuery.lean) returns the single word at the row ID’s slot 7 mapping cell. [`historyRoot_succeeds`](ViewRetired.lean) gives a sufficient entry allowance of 3,400 gas under the same argument conditions. This getter is raw. Only a matching live `rowAt` response from the same snapshot authorizes using it. [The direct and member proofs](ViewMember.lean) identify both returned values through the corresponding calls.
+
 The [shared lookup proof](../actions/UpdateOpeningLookup.lean) handles both the initial free pointer of 128 and the edit path’s pointer of 768. For `rowAt`, the current row starts at 448. Either stale branch allocates a blank row at 768. The [forward encoder](ViewForwardEncoder.lean) checks that the reads stay inside the row and bounds the cost of the nine writes. It reuses the return-value proof to identify the resulting bytes.
 
 This is the same [lookup](../retire/RowLookup.lean) used by the manager checks. An era or group epoch mismatch produces nine zero words. The proof makes no assumption that the row is authorized. [Views.guardReply](ViewGuard.lean) specializes this result to the [guard’s exact request and response projection](../guard/BundleRow.lean). The compiled guard validates the nonzero stamp and applies its policy to that profile and stamp.
@@ -20,7 +22,7 @@ For a member, the initial state must also contain the exact implementation at th
 
 The member theorem assumes room for two nested calls and the forwarding bounds in `Resources`. Each successful compatible proxy frame must have enough gas for the prefix and account access. For the actual settled child, the return length must fit in a word and the resumed proxy must have enough gas to copy and relay that output on either branch. There is no assumed child success or row response. The proof makes no claim that a particular transaction gas limit suffices.
 
-[Views.stable](ViewMember.lean) identifies the two words used by the threshold proof when the session uses this snapshot. Comparing the snapshot to storage after Safe signature validation and verifying the original code hash binding remain explicit premises.
+[Views.stable](ViewCall.lean) identifies the profile, stamp and dated root used by the threshold proof when the session uses this snapshot. Comparing the snapshot to storage after Safe signature validation and verifying the original code hash binding remain explicit premises.
 
 [The threshold proof](../guard/BUNDLE.md#from-safes-signature-calls-to-counted-observations) uses the same proxy result to recover Safe’s successful contract-signature calls and prove their magic values. These are soundness results for the observed executions.
 

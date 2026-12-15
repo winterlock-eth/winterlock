@@ -17,7 +17,7 @@ private theorem store (fork : CoveredFork s.benvStat.fork) (write : s.isStatic =
     (adapter : cdw s 36 < 2^160) (dep : cdw s 100 < 2^160) (bit : cdw s 196 ≤ 1)
     (stack : S.length ≤ 24) (gas : 170000 ≤ G) :
     Reaches prog s (St b (Nat.toB256 k :: Nat.toB256 36 :: tag :: S) M G)
-      t_3002_c88 (Saved b S M G) := by
+      t_316f_c89 (Saved b S M G) := by
   fpay 150
   fwalk 6
   rw [dataWord_eq,Nat.mod_eq_of_lt (by decide : 36<2^256)]
@@ -73,7 +73,7 @@ theorem storeProfile (fork : CoveredFork s.benvStat.fork) (write : s.isStatic = 
       (∀ j, (∀ i, i < 6 → j % 2^256 ≠ (k+i) % 2^256) → words s u j = words s b j) ∧
       (∀ a, u.getCode a = b.getCode a) ∧
       SFunc.RunExact prog s (St b (Nat.toB256 k :: Nat.toB256 36 :: tag :: S) M G)
-        t_3002_c88 (.returned (St u S M g)) := by
+        t_316f_c89 (.returned (St u S M g)) := by
   obtain ⟨_,⟨u,g,paid,code,rfl⟩,run⟩ := store (k := k) (M := M) (tag := tag)
     (b := b) fork write adapter dep bit stack gas
   obtain ⟨_,_,same,_⟩ := Config.writeProfile (n := 1152) fork

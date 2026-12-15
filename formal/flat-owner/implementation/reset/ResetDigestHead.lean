@@ -12,19 +12,19 @@ def resetHeadSlot (s : Sevm) (w : Nat → Nat) := headSlot (w 0 % 2^64) (cdw s 4
 theorem digest_head {op role : Nat}
     (fork : CoveredFork s.benvStat.fork) (ht : cdw s 4 < 2^128)
     (room : Room M f (192+n))
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 op :: Nat.toB256 1922 :: Nat.toB256 0 :: Nat.toB256 role ::
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 op :: Nat.toB256 1964 :: Nat.toB256 0 :: Nat.toB256 role ::
       Nat.toB256 36 :: Nat.toB256 (cdw s 4) :: tag :: S) M G)
-      t_0c6c_c12 (.done (.returned d))) :
+      t_0d1c_c13 (.done (.returned d))) :
     let w := sto b s.currentTarget
     let k := resetHeadSlot s w
     ∃ c m gas a, sto c s.currentTarget = w ∧ Room m (f+192) n ∧ Keeps M m f ∧
       mword m (f+96) = Nat.toB256 (w k) ∧ mword m (f+96+32) = Nat.toB256 (w (k+1) % 2^64) ∧
       mword m (f+96+64) = Nat.toB256 (w (k+1) / 2^64 % 2^64) ∧
       SFunc.Run prog s (St c (Nat.toB256 (32+(f+192)) :: Nat.toB256 36 :: Nat.toB256 (f+96) ::
-        Nat.toB256 2064 :: Nat.toB256 (cdw s 4) :: Nat.toB256 op :: Nat.toB256 1922 ::
+        Nat.toB256 2106 :: Nat.toB256 (cdw s 4) :: Nat.toB256 op :: Nat.toB256 1964 ::
         Nat.toB256 0 :: Nat.toB256 role :: Nat.toB256 36 :: Nat.toB256 (cdw s 4) ::
-        tag :: S) m gas) t_31a6_c94 (.returned a) ∧
-      SFunc.RunCut prog s [] a t_0810_c12 (.done (.returned d)) := by
+        tag :: S) m gas) t_3313_c95 (.returned a) ∧
+      SFunc.RunCut prog s [] a t_083a_c13 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have hS := fork.shanghaiOnwards
   ow at p
@@ -32,7 +32,7 @@ theorem digest_head {op role : Nat}
   ow at p
   okec at p
   ow at p
-  obtain ⟨_,_,a,p⟩ := call (k := 94) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 95) (by decide) rfl p
   onorm at a
   simp only [fp,scratch,mask64,List.set] at a
   onorm at a

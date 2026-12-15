@@ -23,7 +23,7 @@ theorem SliceFits.cap {field : Nat} (fits : SliceFits s field) :
 theorem readAt {field : Nat} (fork : CoveredFork s.benvStat.fork) (room : S.length ≤ 32)
     (fits : SliceFits s field) (hi : s.data.length < 2^64) :
     SFunc.RunExact prog s (St b ((Nat.toB256 4 + Nat.toB256 (cdw s field)) ::
-      Nat.toB256 s.data.length :: tag :: S) M (G+141)) t_28b1_c116
+      Nat.toB256 s.data.length :: tag :: S) M (G+141)) t_2a1e_c118
       (.returned (St b (sliceLen s field :: slicePtr s field :: S) M G)) := by
   have off := fits.2.1
   unfold sliceLen slicePtr sliceWord
@@ -35,7 +35,7 @@ namespace Recover
 theorem tuple128 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 32)
     (lo : 164 ≤ s.data.length) (hi : s.data.length < 2^255) :
     SFunc.RunExact prog s (St b (Nat.toB256 36 :: Nat.toB256 s.data.length :: tag :: S)
-        M (G+53)) t_2d08_c125 (.returned (St b (Nat.toB256 36 :: S) M G)) := by
+        M (G+53)) t_2e75_c122 (.returned (St b (Nat.toB256 36 :: S) M G)) := by
   have push := fork.rules_push0
   owalk 6
   refine rx_slt (v := 0) ?_ (by wroom) ?_
@@ -45,7 +45,7 @@ theorem tuple128 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 32)
     change ¬ (2^255 ≤ _ ∨ _ < 128)
     omega
   owalk 2
-  refine rx_branchTo_succ (g := t_289e_c51) (by decide) rfl ?_
+  refine rx_branchTo_succ (g := t_2a0b_c52) (by decide) rfl ?_
   owalk 5
   exact rx_ret
 
@@ -53,7 +53,7 @@ theorem decode (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 16)
     (first : SliceFits s 164) (second : SliceFits s 196)
     (hi : s.data.length < 2^64) (actor : cdw s 4 < 2^128) :
     SFunc.RunExact prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S)
-      M (G+683)) t_2d18_c65 (.returned (St b (Reset.args s ++ S) M G)) := by
+      M (G+683)) t_2e85_c70 (.returned (St b (Reset.args s ++ S) M G)) := by
   have push := fork.rules_push0
   have head := second.1
   owalk 11
@@ -97,16 +97,16 @@ theorem entry (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (hi : s.data.length < 2^64) (actor : cdw s 4 < 2^128)
     (gas : 1500 ≤ b.gasLeft)
     (main : ∀ G, b.gasLeft-1500 ≤ G → ∃ u N g,
-      SFunc.RunExact prog s (St b (Reset.args s ++ [Nat.toB256 422,Nat.toB256 Reset.selector])
-        startMem G) t_0a83_c66 (.returned (St u [Nat.toB256 Reset.selector] N (g+1)))) :
+      SFunc.RunExact prog s (St b (Reset.args s ++ [Nat.toB256 433,Nat.toB256 Reset.selector])
+        startMem G) t_0aad_c71 (.returned (St u [Nat.toB256 Reset.selector] N (g+1)))) :
     ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧ ∀ out, Exec 0 s b out → out = .ok post := by
   have head := second.1
-  refine succeeds (k := 166) (c := 111) (f := t_041c_c166)
+  refine succeeds (k := 168) (c := 133) (f := t_0446_c168)
     image fresh fork value (by omega) (by omega) sel (by decide +kernel) rfl (by omega) ?_
-  let G := b.gasLeft-903
+  let G := b.gasLeft-925
   obtain ⟨u,N,g,run⟩ := main G (by unfold G; omega)
   refine ⟨St u [Nat.toB256 Reset.selector] N g,?_⟩
-  rw [show b.gasLeft-(111+74) = G+718 by unfold G; omega]
+  rw [show b.gasLeft-(133+74) = G+718 by unfold G; omega]
   owalk 3
   refine rx_calldatasize (by wroom) ?_
   owalk 2

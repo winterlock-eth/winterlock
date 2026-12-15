@@ -15,9 +15,9 @@ theorem encodeExact (fork : CoveredFork s.benvStat.fork)
     ∃ (c : Devm) (m : Mem) (g : Nat), G ≤ g+4000 ∧ m.size = f+608 ∧
       mword m 64 = Nat.toB256 (f+320) ∧
       SFunc.RunExact prog s (St b [Nat.toB256 (f+320), Nat.toB256 f, tag, Nat.toB256 rowSelector] M G)
-        t_2bc7_c75 (.returned (St c [Nat.toB256 (f+608), Nat.toB256 rowSelector] m g)) := by
+        t_2d34_c76 (.returned (St c [Nat.toB256 (f+608), Nat.toB256 rowSelector] m g)) := by
   suffices Reaches prog s (St b [Nat.toB256 (f+320), Nat.toB256 f, tag, Nat.toB256 rowSelector] M G)
-      t_2bc7_c75 (fun o => ∃ (c : Devm) (m : Mem) (g : Nat) (x : B256),
+      t_2d34_c76 (fun o => ∃ (c : Devm) (m : Mem) (g : Nat) (x : B256),
         G ≤ g+4000 ∧ m.size = f+608 ∧ o = .returned (St c [x,Nat.toB256 rowSelector] m g)) by
     obtain ⟨_,⟨c,m,g,x,left,sz,rfl⟩,run⟩ := this
     obtain ⟨stack,fp,_⟩ := encode frame bounds (_root_.Blanc.Lift.Init.Member.erase_exact run)
@@ -65,7 +65,7 @@ theorem encodeExact (fork : CoveredFork s.benvStat.fork)
   clear a5
   fpay 80
   fwalk 2
-  fby rx_jump (j := 127) (g := t_2c35_c127) rfl
+  fby rx_jump (j := 128) (g := t_2da2_c128) rfl
   fwalk 4
   fby rx_mloadN (i' := f+32) (by onorm) a6 (by omega) (by omega) rfl (by wroom)
   fwalk 3

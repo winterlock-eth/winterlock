@@ -20,12 +20,12 @@ def approvalHash (s : Sevm) (w : Nat → Nat) :=
 private theorem approvalCall (fork : CoveredFork s.benvStat.fork)
     (size : M.size = 544) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 320)
     (actor : cdw s 4 < 2^128) (stack : S.length ≤ 4) (gas : 49000 ≤ G) (spent : start ≤ G+3000) :
-    Reaches prog s (St b (Nat.toB256 2064 :: Nat.toB256 544 ::
-      Nat.toB256 (cdw s 4) :: Nat.toB256 6 :: Nat.toB256 2091 :: Nat.toB256 0 ::
-      Nat.toB256 128 :: tag :: S) M G) (.callNext 123 t_082b_c6)
+    Reaches prog s (St b (Nat.toB256 2106 :: Nat.toB256 544 ::
+      Nat.toB256 (cdw s 4) :: Nat.toB256 6 :: Nat.toB256 2133 :: Nat.toB256 0 ::
+      Nat.toB256 128 :: tag :: S) M G) (.callNext 126 t_0855_c7)
       (GrantOut b S start 42000 1536 0 10000) := by
   obtain ⟨_,⟨e,offset,u,m,word,g,left,state,sz,wm,fm,rfl⟩,call⟩ :=
-    Views.digestBody (f:=320) (n:=192) (z:=cdw s 4) (op:=6) (tag:=Nat.toB256 2091)
+    Views.digestBody (f:=320) (n:=192) (z:=cdw s 4) (op:=6) (tag:=Nat.toB256 2133)
       (G:=G-8) (b:=b) (before:=b) (S:=Nat.toB256 0 :: Nat.toB256 128 :: tag :: S)
       fork size wf fp (by decide) (by decide) (by omega) (by decide) (by decide) actor rfl
       (by wroom) (by omega)
@@ -39,7 +39,7 @@ private theorem approvalCall (fork : CoveredFork s.benvStat.fork)
 
 private theorem approvalRun (fork : CoveredFork s.benvStat.fork)
     (vote : VoteArgs s M) (actor : cdw s 4 < 2^128) (stack : S.length ≤ 4) (gas : 52000 ≤ G) :
-    Reaches prog s (St b (Nat.toB256 128 :: tag :: S) M G) t_078a_c82
+    Reaches prog s (St b (Nat.toB256 128 :: tag :: S) M G) t_07b4_c83
       (GrantOut b S G 42000 1536 0 10000) := by
   refine Vote.packAt (i:=320) (pad:=0) (by decide) fork vote.size vote.room.wf vote.room.free
     (by decide) (by decide) (by decide) (by decide) vote.row (by omega) (by omega) ?_
@@ -55,19 +55,19 @@ theorem approvalDigest (image : s.code = code) (fresh : Exec.FreshEntry s b)
     ∃ post, Nonempty (Exec 0 s b (.ok post)) ∧
       post.output = toU8 (be 32 (approvalHash s (words s b))) ∧
       post.getStor = b.getStor ∧ ∀ o, Exec 0 s b o → o = .ok post := by
-  refine readView (k := 179) (cost := 134) (f := t_0247_c179) image fresh fork value
+  refine readView (k := 180) (cost := 134) (f := t_0252_c180) image fresh fork value
     (by omega) hi sel (by decide +kernel) rfl (by decide) (by omega) ?_
   refine Reaches.pay 584 (by omega) fun g _ => ?_
   fwalk 3
   fby rx_calldatasize (by wroom)
   fwalk 2
-  obtain ⟨M,vote,decode⟩ := approvalArgs (G:=g+12) (b:=b) (tag:=Nat.toB256 597)
-    (S:=[Nat.toB256 482,Nat.toB256 approvalDigestSelector]) fork (by decide) lo hi
+  obtain ⟨M,vote,decode⟩ := approvalArgs (G:=g+12) (b:=b) (tag:=Nat.toB256 608)
+    (S:=[Nat.toB256 493,Nat.toB256 approvalDigestSelector]) fork (by decide) lo hi
     actor account flag kind startSize startRoom.wf startRoom.free
   fby rx_callRet rfl decode
   fwalk 2
   obtain ⟨_,⟨e,offset,v,m,word,h,paid,_,sz,wm,fm,rfl⟩,run⟩ :=
-    approvalRun (G:=g) (b:=b) (S:=[Nat.toB256 approvalDigestSelector]) (tag:=Nat.toB256 482)
+    approvalRun (G:=g) (b:=b) (S:=[Nat.toB256 approvalDigestSelector]) (tag:=Nat.toB256 493)
       fork vote actor (by decide) (by omega)
   obtain ⟨_,_,_,room,_,body,sub,_,stack⟩ := Sign.encodeWords (f:=128) fork vote.room
     (by decide) (by decide) vote.row vote.account vote.digest vote.message vote.nonce vote.kind

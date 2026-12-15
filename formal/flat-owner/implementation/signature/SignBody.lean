@@ -19,7 +19,7 @@ def Initial (M : Mem) := ∀ n : Nat, 128+n < 2^256 → Room M 128 n
 
 private theorem legacy_copy {ptr : B256} (init : Initial M)
     (run : SFunc.Run prog s (St b (Nat.toB256 128 :: Nat.toB256 66 :: ptr :: tag :: S) M G)
-      t_3101_c130 (.returned d)) :
+      t_326e_c131 (.returned d)) :
     ∃ m g, d = St b (Nat.toB256 194 :: S) m g ∧ Initial m ∧
       (m.read 128 66).1 = s.data.sliceD ptr.toNat 66 0 := by
   have p := run.cut
@@ -38,13 +38,13 @@ private theorem legacy_copy {ptr : B256} (init : Initial M)
 
 theorem digest_body (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.Run prog s (St b (sliceLen s 36 :: slicePtr s 36 :: Nat.toB256 (cdw s 4) :: tag :: S)
-        M G) t_06c6_c78 (.returned d)) :
+        M G) t_06f0_c79 (.returned d)) :
     ∃ g t rest raw, SFunc.Run prog s (St b (sliceLen s 36 :: slicePtr s 36 ::
-      Nat.toB256 (cdw s 4) :: t :: rest) M g) t_157e_c129 (.returned raw) ∧
+      Nat.toB256 (cdw s 4) :: t :: rest) M g) t_165b_c130 (.returned raw) ∧
       ∃ gas, d = St raw (Nat.toB256 (cdw s 0 / 2^224 * 2^224) :: S) raw.memory gas := by
   have p := run.cut
   ow at p
-  obtain ⟨raw,Y,_,same,len,⟨gas,guard⟩,p⟩ := skip (k := 129) fork (by decide) (by decide) rfl rfl
+  obtain ⟨raw,Y,_,same,len,⟨gas,guard⟩,p⟩ := skip (k := 130) fork (by decide) (by decide) rfl rfl
     (by exact .cons trivial (.cons trivial (.cons trivial (.cons rfl .nil)))) p
   change Y.length = 0 at len
   obtain rfl := List.length_eq_zero_iff.mp len
@@ -59,11 +59,11 @@ theorem digest_body (fork : CoveredFork s.benvStat.fork)
 
 theorem legacy_body (fork : CoveredFork s.benvStat.fork) (init : Initial M)
     (run : SFunc.Run prog s (St b (sliceLen s 36 :: slicePtr s 36 :: sliceLen s 4 :: slicePtr s 4 ::
-        tag :: S) M G) t_06ff_c80 (.returned d)) :
+        tag :: S) M G) t_0729_c81 (.returned d)) :
     (sliceLen s 4).toNat = 66 ∧ ∃ g m t rest raw, Initial m ∧
       SFunc.Run prog s (St b (sliceLen s 36 :: slicePtr s 36 ::
         Nat.toB256 (kec (s.data.sliceD (slicePtr s 4).toNat 66 0)) :: t :: rest) m g)
-        t_157e_c129 (.returned raw) ∧
+        t_165b_c130 (.returned raw) ∧
       ∃ gas, d = St raw (Nat.toB256 (cdw s 0 / 2^224 * 2^224) :: S) raw.memory gas := by
   have p := run.cut
   ow at p
@@ -73,7 +73,7 @@ theorem legacy_body (fork : CoveredFork s.benvStat.fork) (init : Initial M)
   refine ⟨by rw [length]; decide,?_⟩
   have fp := (init 0 (by decide)).free
   ow at p
-  obtain ⟨_,_,copy,p⟩ := call (k := 130) (by decide) rfl p
+  obtain ⟨_,_,copy,p⟩ := call (k := 131) (by decide) rfl p
   onorm at copy
   rw [length,fp] at copy
   have initRead : Initial (M.read 64 32).2 := by
@@ -89,7 +89,7 @@ theorem legacy_body (fork : CoveredFork s.benvStat.fork) (init : Initial M)
   rw [fp'] at p
   onorm at p
   simp only [read_snd,read_extend,payload] at p
-  obtain ⟨raw,Y,_,same,len,⟨gas,guard⟩,p⟩ := skip (k := 129) fork (by decide) (by decide) rfl rfl
+  obtain ⟨raw,Y,_,same,len,⟨gas,guard⟩,p⟩ := skip (k := 130) fork (by decide) (by decide) rfl rfl
     (by exact .cons trivial (.cons trivial (.cons trivial (.cons rfl .nil)))) p
   change Y.length = 0 at len
   obtain rfl := List.length_eq_zero_iff.mp len

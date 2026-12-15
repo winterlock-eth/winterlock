@@ -17,7 +17,7 @@ theorem digestEncoding {j epoch writes hash : Nat}
     (wr : mword M (j+64) = Nat.toB256 writes) (lt1 : epoch < 2^64) (lt2 : writes < 2^64)
     (outside : j+96 ≤ f) (room : Room M f (256+n))
     (run : SFunc.Run prog s (St b (Nat.toB256 (32+f) :: Nat.toB256 36 :: Nat.toB256 j ::
-      tag :: S) M G) t_31a6_c94 (.returned d)) :
+      tag :: S) M G) t_3313_c95 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 (f+256) :: S) m gas ∧ Room m f (256+n) ∧ Keeps M m f ∧
       kec (m.read (f+32) 224).1 = resetBody s hash epoch writes ∧
       cdw s 36 < 2^64 ∧ cdw s 68 < 2^128 := by
@@ -31,11 +31,11 @@ theorem digestEncoding {j epoch writes hash : Nat}
   simp (disch := mem_disch) only [read_snd,read_extend,read_write_disj,Nat.add_comm 32 f,
     mem,ep,wr] at p
   onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 115) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 117) (by decide) rfl p
   obtain ⟨_,rfl,era⟩ := arg64 a
   ow at p
   onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 114) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 116) (by decide) rfl p
   obtain ⟨_,rfl,who⟩ := arg128 a
   ow at p
   onorm at p

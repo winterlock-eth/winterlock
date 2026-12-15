@@ -30,34 +30,34 @@ theorem retire_body (fork : CoveredFork s.benvStat.fork) (ready : ReadyRetiremen
     (gas : 3400010 ≤ G) :
     ∃ (v : Devm) (N : Mem) (g : Nat),
       SFunc.RunExact prog s (St b [Nat.toB256 (cdw s 100), proofLen s, proofPtr s,
-        Nat.toB256 (cdw s 36), Nat.toB256 (cdw s 4), Nat.toB256 422,
-        Nat.toB256 retireSelector] startMem G) t_109a_c57
+        Nat.toB256 (cdw s 36), Nat.toB256 (cdw s 4), Nat.toB256 433,
+        Nat.toB256 retireSelector] startMem G) t_1177_c59
         (.returned (St v [Nat.toB256 retireSelector] N (g+1))) := by
   let P := fun o => ∃ v N g, o = Outcome.returned (St v [Nat.toB256 retireSelector] N (g+1))
   suffices Reaches prog s (St b [Nat.toB256 (cdw s 100), proofLen s, proofPtr s,
-      Nat.toB256 (cdw s 36), Nat.toB256 (cdw s 4), Nat.toB256 422,
-      Nat.toB256 retireSelector] startMem G) t_109a_c57 P by
+      Nat.toB256 (cdw s 36), Nat.toB256 (cdw s 4), Nat.toB256 433,
+      Nat.toB256 retireSelector] startMem G) t_1177_c59 P by
     obtain ⟨_,⟨v,N,g,rfl⟩,run⟩ := this
     exact ⟨v,N,g,run⟩
   refine retireFront fork startRoom startSize ready.issuer ready.group ready.other
     (by decide) (by omega) ?_
   intro u m h st sz wf fp id key height cost
   obtain ⟨_,⟨c,T,j,f,pr,spent,room,low,align,inside,al,high,_,rfl⟩,approved⟩ :=
-    approve (G:=h-8) (k:=1408) (f:=2688) (idx:=0) (tag:=Nat.toB256 4389)
+    approve (G:=h-8) (k:=1408) (f:=2688) (idx:=0) (tag:=Nat.toB256 4610)
       (S:=[Nat.toB256 (cdw s 100), proofLen s, proofPtr s, Nat.toB256 (cdw s 36),
-        Nat.toB256 (cdw s 4), Nat.toB256 422, Nat.toB256 retireSelector])
+        Nat.toB256 (cdw s 4), Nat.toB256 433, Nat.toB256 retireSelector])
       fork st (by decide) (by omega) (by decide) (by decide) (by omega) (by omega) (by omega)
       wf fp id key height ready.issuer.enabled ready.approval ready.cap (by decide)
       (Nat.mod_lt _ (by decide : 0 < 256)) (by wroom) (by omega)
   obtain ⟨v,N,g,feeBound,run⟩ :=
     commit_after (n:=0) (G:=j) (l:=proofLen s) (ptr:=proofPtr s) (z:=Nat.toB256 (cdw s 4))
-      (t:=Nat.toB256 422) (S:=[Nat.toB256 retireSelector])
+      (t:=Nat.toB256 433) (S:=[Nat.toB256 retireSelector])
       pr fork ready.write ⟨room.wf,room.free,room.low,by omega⟩ (by omega) (by omega) (by omega) al (by omega)
       align (by decide) (by decide) (by omega) ready.group ready.nonwrap ready.survivor ready.sep
   refine ⟨.returned (St v [Nat.toB256 retireSelector] N g),⟨v,N,g-1,?_⟩,?_⟩
   · rw [Nat.sub_add_cancel (by omega : 1 ≤ g)]
   · rw [show h = h-8+8 by omega]
-    exact rx_callRet (d:=Nat.toB256 4988) (j:=91) rfl approved run
+    exact rx_callRet (d:=Nat.toB256 5209) (j:=92) rfl approved run
 
 /-- Sufficient frame gas, including the entire verifier stipend. Neither
 a successful owner execution nor a post-state manager check is assumed. -/

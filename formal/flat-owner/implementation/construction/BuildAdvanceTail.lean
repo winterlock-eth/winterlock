@@ -20,7 +20,7 @@ private theorem expStep {f : SFunc} {o : Outcome} {x y : B256}
 
 private theorem firstCount (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 500) :
     SFunc.RunExact cert.prog s (St b (Nat.toB256 0 :: tag :: S) M (G+86))
-      t_0ba1_c21 (.returned (St b (Nat.toB256 1 :: S) M G)) := by
+      t_0c3d_c21 (.returned (St b (Nat.toB256 1 :: S) M G)) := by
   have shift := fork.rules_shifts
   have push := fork.rules_push0
   owalk 14
@@ -40,7 +40,7 @@ private theorem advance_finish {start : Nat} {u t : B256} (fork : CoveredFork s.
     (pin : Pinned b) (len : S.length ≤ 24) (gas : 34500 ≤ G) (spent : start ≤ G+34000) :
     Reaches cert.prog s (St b (Nat.toB256 1 :: Nat.toB256 8 :: u :: Nat.toB256 0 :: t :: Nat.toB256 1632 ::
       Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) M G)
-      t_08d0_c18 (AdvanceOut start S) := by
+      t_08fd_c18 (AdvanceOut start S) := by
   have shift := fork.rules_shifts
   fpay 10
   fwalk 2
@@ -83,7 +83,7 @@ theorem advance_tail {start : Nat} (fork : CoveredFork s.benvStat.fork)
     (pin : Pinned b) (len : S.length ≤ 24) (gas : 60000 ≤ G) (spent : start ≤ G+8500) :
     Reaches cert.prog s (St b (Nat.toB256 2112 :: Nat.toB256 slot :: Nat.toB256 1632 ::
       Nat.toB256 1440 :: Nat.toB256 0 :: tag :: S) M G)
-      t_088f_c18 (AdvanceOut start S) := by
+      t_08bc_c18 (AdvanceOut start S) := by
   have shift := fork.rules_shifts
   fpay 200
   fwalk 3

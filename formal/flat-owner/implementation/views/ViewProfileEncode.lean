@@ -33,8 +33,8 @@ local macro "profileAppend " i:num : tactic => `(tactic|
 
 theorem encodeProfile {p : Profile} (wf : Mem.Wf M) (size : M.size = 512)
     (fp : mword M 64 = Nat.toB256 512) (fields : Config.ProfileAt M 320 p) :
-    ∃ m, SFunc.RunExact prog s (St b [Nat.toB256 512,Nat.toB256 320,Nat.toB256 464,tag] M (G+218))
-      t_2b3d_c128 (.returned (St b [Nat.toB256 704,tag] m G)) ∧
+    ∃ m, SFunc.RunExact prog s (St b [Nat.toB256 512,Nat.toB256 320,Nat.toB256 475,tag] M (G+218))
+      t_2caa_c129 (.returned (St b [Nat.toB256 704,tag] m G)) ∧
       m.size = 704 ∧ mword m 64 = Nat.toB256 512 ∧ (m.read 512 192).1 = abiProfile p := by
   refine ⟨packed M p,?_,?_⟩
   · owalk 9
@@ -66,7 +66,7 @@ theorem encodeProfile {p : Profile} (wf : Mem.Wf M) (size : M.size = 512)
     owalk 3
     profileAppend 672
     owalk 2
-    refine rx_jump (j := 6) (g := t_082b_c6) rfl ?_
+    refine rx_jump (j := 7) (g := t_0855_c7) rfl ?_
     owalk 5
     exact rx_ret
   unfold packed

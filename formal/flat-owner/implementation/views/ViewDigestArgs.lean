@@ -19,7 +19,7 @@ theorem retireArgs (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 4)
     (lo : 68 ≤ s.data.length) (hi : s.data.length < 2^255)
     (actor : cdw s 4 < 2^128) (group : cdw s 36 < 2^64) :
     SFunc.RunExact prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M (G+214))
-      t_2c85_c69 (.returned (St b (Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: S) M G)) := by
+      t_2df2_c72 (.returned (St b (Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 7
   refine rx_slt (lengthCheck (n:=64) lo hi (by decide)) (by wroom) ?_
@@ -36,7 +36,7 @@ theorem configureArgs (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 4
     (lo : 100 ≤ s.data.length) (hi : s.data.length < 2^255)
     (actor : cdw s 4 < 2^128) (flag : cdw s 68 ≤ 1) :
     SFunc.RunExact prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M (G+232))
-      t_2ea3_c62 (.returned (St b (Nat.toB256 (cdw s 68) :: Nat.toB256 (cdw s 36) ::
+      t_3010_c66 (.returned (St b (Nat.toB256 (cdw s 68) :: Nat.toB256 (cdw s 36) ::
         Nat.toB256 (cdw s 4) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 8
@@ -59,7 +59,7 @@ theorem resetArgs (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 4)
     (lo : 196 ≤ s.data.length) (hi : s.data.length < 2^255)
     (actor : cdw s 4 < 2^128) (flag : cdw s 164 ≤ 1) :
     SFunc.RunExact prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M (G+300))
-      t_2da9_c67 (.returned (St b (Nat.toB256 (cdw s 164) :: Nat.toB256 36 ::
+      t_2f16_c62 (.returned (St b (Nat.toB256 (cdw s 164) :: Nat.toB256 36 ::
         Nat.toB256 (cdw s 4) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 8
@@ -81,7 +81,7 @@ theorem editArgs (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 4)
     (lo : 292 ≤ s.data.length) (hi : s.data.length < 2^255)
     (actor : cdw s 4 < 2^128) (target : cdw s 36 < 2^128) (flag : cdw s 260 ≤ 1) :
     SFunc.RunExact prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M (G+384))
-      t_2f46_c58 (.returned (St b (Nat.toB256 (cdw s 260) :: Nat.toB256 68 ::
+      t_30b3_c60 (.returned (St b (Nat.toB256 (cdw s 260) :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: S) M G)) := by
   have push := fork.rules_push0
   owalk 9

@@ -129,7 +129,7 @@ private theorem issue_permission (other : cdw s 4 ≠ cdw s 36) (nz : keyWord s 
 /-- Coverage of the queried rows suffices. Only limited issuance needs the
 nonzero stamp premise, and only self-deletion needs the blank hash premise. -/
 theorem edit_permission_model (image : s.code = code) (fresh : Exec.FreshEntry s b)
-    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector) (apart : Apart s)
     (run : Exec 0 s b (.ok d)) (hash : c.slot = mapSlot) (chain : c.chain = chainOf s)
     (issuer : RepAt c (words s b) m (actor s) v)
     (atTarget : RepAt c (words s b) m (target s) w)
@@ -146,14 +146,14 @@ theorem edit_permission_model (image : s.code = code) (fresh : Exec.FreshEntry s
   · obtain ⟨other,bit⟩ := delete_authority image fresh fork sel zero unique run
     exact managed other (manager bit)
   by_cases self : cdw s 4 = cdw s 36
-  · obtain ⟨bit,mask,account⟩ := edit_rotation image fresh fork sel zero self run
+  · obtain ⟨bit,mask,account⟩ := edit_rotation image fresh fork sel apart zero self run
     refine rotation_permission self zero ?_ ?_
     · rw [rights]
       exact hasBit (i := 1) bit
     rw [installed_rights,mask,account,rights]
   by_cases limited : (lookup s b 4).rights &&& 1 = 0
   · obtain ⟨group,empty,bits,heightPos,_,mask,account,scopeOK,_⟩ :=
-      edit_delegation image fresh fork sel zero self limited run
+      edit_delegation image fresh fork sel apart zero self limited run
     obtain ⟨issue,tx⟩ := issueBits bits
     refine issue_permission self zero group (target_empty hash atTarget stamps empty)
       ?_ ?_ heightPos mask account ?_

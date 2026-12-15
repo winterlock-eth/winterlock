@@ -31,7 +31,7 @@ theorem advance_write {dest : Nat} {fields : Nat → Nat} {ptr : Nat} {t u : B25
     (fork : CoveredFork s.benvStat.fork) (room : Room M f (384+(96+n)))
     (digest : kec (M.read (f+32) 352).1 = installHash dest fields (sto b s.currentTarget))
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (384+f) :: Nat.toB256 (installHead dest (sto b s.currentTarget)) ::
-      Nat.toB256 ptr :: t :: u :: tag :: S) M G) t_1c84_c97 (.done (.returned d))) :
+      Nat.toB256 ptr :: t :: u :: tag :: S) M G) t_1d5c_c98 (.done (.returned d))) :
     let w := sto b s.currentTarget
     Room d.memory (f+480) n ∧ Keeps M d.memory f ∧ d.stack = Nat.toB256 (f+384) :: S ∧
       HeadUpdate dest fields w (sto d s.currentTarget) ∧ HeadAt d.memory (f+384) (installHash dest fields w) (epochAt dest w) (countAt dest w) := by
@@ -53,7 +53,7 @@ theorem advance_write {dest : Nat} {fields : Nat → Nat} {ptr : Nat} {t u : B25
   simp only [Nat.reducePow] at cut
   simp only [sto_afterSstore,ite_eq_right ne] at p
   simp only [mask64,Nat.reducePow,cut] at p
-  obtain ⟨_,_,a,p⟩ := call (k := 117) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 119) (by decide) rfl p
   obtain ⟨_,rfl,size⟩ := increment a
   simp only [Nat.reducePow,Nat.mod_mod] at p size
   ow at p

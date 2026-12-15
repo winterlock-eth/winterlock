@@ -18,7 +18,7 @@ reserve a length word and may also have an earlier head to preserve. -/
 theorem encode_key {lenWord pad : Nat}
     (room : Room M f (lenWord+pad+192+n))
     (run : SFunc.Run prog s (St b (Nat.toB256 68 :: Nat.toB256 (f+lenWord+pad) :: tag :: S) M G)
-      t_329e_c141 (.returned d)) :
+      t_340b_c141 (.returned d)) :
     ∃ m gas, d = St b S m gas ∧ Room m f (lenWord+pad+192+n) ∧ Keeps M m f ∧
       (m.read (f+lenWord) pad).1 = (M.read (f+lenWord) pad).1 ∧
       (m.read (f+lenWord+pad) 192).1 = toU8 (editKeyBytes s) := by
@@ -26,19 +26,19 @@ theorem encode_key {lenWord pad : Nat}
   have p := run.cut
   ow at p
   onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 132) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 133) (by decide) rfl p
   obtain ⟨_,rfl,address⟩ := arg160 a (cdw_lt ..)
   ow at p
   onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 115) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 117) (by decide) rfl p
   obtain ⟨_,rfl,start⟩ := arg64 a
   ow at p
   onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 133) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 134) (by decide) rfl p
   obtain ⟨_,rfl,height⟩ := arg8 a
   ow at p
   onorm at p
-  obtain ⟨_,_,a,p⟩ := call (k := 133) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := call (k := 134) (by decide) rfl p
   obtain ⟨_,rfl,rights⟩ := arg8 a
   ow at p
   onorm at p
@@ -62,7 +62,7 @@ theorem digestEncoding {j epoch writes hash : Nat} (ht : cdw s 36 < 2^128)
     (wr : mword M (j+64) = Nat.toB256 writes) (lt1 : epoch < 2^64) (lt2 : writes < 2^64)
     (outside : j+96 ≤ f) (room : Room M f (352+n))
     (run : SFunc.Run prog s (St b (Nat.toB256 (32+f) :: Nat.toB256 68 :: Nat.toB256 j ::
-      Nat.toB256 (cdw s 36) :: tag :: S) M G) t_3405_c144 (.returned d)) :
+      Nat.toB256 (cdw s 36) :: tag :: S) M G) t_3572_c144 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 (f+352) :: S) m gas ∧ Room m f (352+n) ∧ Keeps M m f ∧
       kec (m.read (f+32) 320).1 = editBody s hash epoch writes := by
   obtain ⟨wf,fp,lo,hi⟩ := room

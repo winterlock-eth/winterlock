@@ -34,7 +34,7 @@ private theorem stale (fork : CoveredFork s.benvStat.fork)
     (same : b.state = before.state) (stack : S.length ≤ 40)
     (gas : 5000 ≤ G) (spent : start ≤ G+35000) :
     Reaches prog s (St b (Nat.toB256 f :: Nat.toB256 z :: tag :: S) M G)
-      t_09da_c7 (TargetOut before start f S) := by
+      t_0a04_c8 (TargetOut before start f S) := by
   have high : f ≤ 4096 := by omega
   have align : f%32 = 0 := by omega
   clear layout
@@ -76,7 +76,7 @@ private theorem stale (fork : CoveredFork s.benvStat.fork)
   moveSized a9 -> a10 atIndex (f+416) withSize (f+640)
   fpay 40
   fwalk 1
-  fby rx_jump (j := 6) (g := t_082b_c6) rfl
+  fby rx_jump (j := 7) (g := t_0855_c7) rfl
   fwalk 5
   refine ⟨_,?_,rx_ret⟩
   exact ⟨_,_,_,f+320,by omega,same,Or.inr rfl,a10,rfl⟩
@@ -86,12 +86,12 @@ theorem chooseTarget (fork : CoveredFork s.benvStat.fork)
     (same : b.state = before.state) (stack : S.length ≤ 40)
     (gas : 6000 ≤ G) (spent : start ≤ G+34000) :
     Reaches prog s (St b (dst :: flag :: Nat.toB256 f :: Nat.toB256 z :: tag :: S) M G)
-      (.branchTo t_09da_c7 8) (TargetOut before start f S) := by
+      (.branchTo t_0a04_c8 9) (TargetOut before start f S) := by
   fpay 80
   by_cases zero : flag = 0
   · fby rx_btz zero
     exact stale fork layout size room same stack (by omega) (by omega)
-  fby rx_branchTo_succ (j := 8) zero rfl
+  fby rx_branchTo_succ (j := 9) zero rfl
   fwalk 4
   refine ⟨_,?_,rx_ret⟩
   exact ⟨_,_,_,f,by omega,same,Or.inl rfl,size,rfl⟩

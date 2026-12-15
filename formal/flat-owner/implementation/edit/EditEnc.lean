@@ -11,7 +11,7 @@ theorem linkEncoding {hp domain target digest epoch count : Nat}
     (room : Room M f (192+n)) (size : target < 2^128) (outside : hp+96 ≤ f)
     (head : HeadAt M hp digest epoch count) (he : epoch < 2^64) (hc : count < 2^64)
     (run : SFunc.Run prog s (St b (Nat.toB256 (32+f) :: Nat.toB256 hp :: Nat.toB256 target ::
-      Nat.toB256 domain :: tag :: S) M G) t_36c4_c152 (.returned d)) :
+      Nat.toB256 domain :: tag :: S) M G) t_3831_c152 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 (192+f) :: S) m gas ∧ Room m f (192+n) ∧ Keeps M m f ∧
       kec (m.read (f+32) 160).1 = contextHash domain target digest epoch count := by
   obtain ⟨wf,fp,lo,hi⟩ := room

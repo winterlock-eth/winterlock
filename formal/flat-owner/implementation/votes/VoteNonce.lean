@@ -20,15 +20,15 @@ theorem nonceGuard {a b₁ c e : B256} (fork : CoveredFork s.benvStat.fork)
       m.size%32=0 → (if Sign.kind s = 2 then 450 else 770) ≤ m.size →
       m.size ≤ (if Sign.kind s = 2 then 450 else 770)+63 → G ≤ g+600000 →
       Reaches prog s (St u (Sign.voteNonce s :: Sign.flag s :: a :: b₁ :: c :: e ::
-        Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) :: S) m g) t_16b3_c24 P) :
+        Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) :: S) m g) t_1790_c25 P) :
     Reaches prog s (St b (Sign.flag s :: a :: b₁ :: c :: e ::
-      Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) :: S) M G) t_15e3_c129 P := by
+      Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) :: S) M G) t_16c0_c130 P := by
   have push := fork.rules_push0
   by_cases msg : Sign.kind s = 2
   · simp only [Sign.voteNonce,ite_eq_left msg] at room lo high tail
     fpay 19
     fwalk 4
-    fby rx_branchTo_succ (g := t_16b3_c24) (by rw [Sign.flag,ite_eq_left msg]; decide) rfl
+    fby rx_branchTo_succ (g := t_1790_c25) (by rw [Sign.flag,ite_eq_left msg]; decide) rfl
     exact tail b M _ ⟨fun _ => rfl,fun _ _ => rfl⟩ room aligned lo high (by omega)
   obtain ⟨fits,small,ans⟩ := tx msg
   simp only [Sign.voteNonce,ite_eq_right msg] at room lo high tail

@@ -10,10 +10,11 @@ theorem combined_history {s : Sevm} {b : Devm} {w : Bundle.Session} {calls : Nat
     (safe : Views.Validated w b (bundle s) calls)
     (depth : 1 < s.depth)
     (installed : b.getCode FlatProxy.implementation.toAdr = FlatSafeOwner.code)
-    (resources : Views.Resources s b) :
+    (resources : Views.Resources s b) (history : Views.HistoryResources s b) :
     Outcome s b w calls :=
   compose hook_history le_rfl entry
-    (Views.memberAnswers entry.fork depth entry.pinned installed resources) safe
+    ⟨Views.memberAnswers entry.fork depth entry.pinned installed resources,
+      fun _ => Views.memberHistoryAnswers entry.fork depth entry.pinned installed history⟩ safe
 
 end Blanc.Lift.FlatTransactionGuard
 

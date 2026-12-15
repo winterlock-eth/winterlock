@@ -29,6 +29,9 @@ def stamp (s : Sevm) (p : Profile) (pk : Nat) :=
   Edit.bindHash 0 (Edit.contextHash domain 0 (digest p pk) 0 1)
     (Edit.factHash 0 (profileHash p)) 0
 
+def historyRoot (s : Sevm) (p : Profile) (pk : Nat) :=
+  Edit.dateHash 0 (stamp s p pk) s.benvStat.number
+
 def codec (s : Sevm) (p : Profile) (pk : Nat) : Codec :=
   ⟨mapSlot,planWord,Edit.historyHead,fun _ _ _ => stamp s p pk,chainOf s⟩
 
@@ -41,7 +44,8 @@ def cells (s : Sevm) (p : Profile) (pk : Nat) : List (Nat × Nat) :=
   let row := mapSlot 0 3
   let h := headSlot 1 0
   let desc := mapSlot id 4
-  [cell (row+4) 1, cell (row+3) (stamp s p pk), cell (row+2) (3 * 2^232),
+  [cell (mapSlot 0 7) (historyRoot s p pk),
+   cell (row+4) 1, cell (row+3) (stamp s p pk), cell (row+2) (3 * 2^232),
    cell (row+1) pk, cell row id,
    cell (h+1) (2^64), cell h (digest p pk),
    cell (mapSlot id 5) 1, cell 1 (planWord (firstPlan id pk)), cell 0 1,
@@ -109,12 +113,12 @@ theorem stored_profile (raw : Writes s d p pk) (dis : Distinct s p pk)
     (adapterBound : p.adapter < 2^160) (dependencyBound : p.dependency < 2^160) :
     evmProfile s d (profileHash p) = p := by
   let base := mapSlot (profileHash p) 4
-  have a : words s d base = p.adapter := raw.read dis 15 rfl
-  have rt : words s d (base+1) = p.runtime := raw.read dis 14 rfl
-  have dep : words s d (base+2) = p.dependency := raw.read dis 13 rfl
-  have dr : words s d (base+3) = p.dependencyRuntime := raw.read dis 12 rfl
-  have par : words s d (base+4) = p.parameters := raw.read dis 11 rfl
-  have flag : words s d (base+5) = (if p.oneTime then 1 else 0) := raw.read dis 10 rfl
+  have a : words s d base = p.adapter := raw.read dis 16 rfl
+  have rt : words s d (base+1) = p.runtime := raw.read dis 15 rfl
+  have dep : words s d (base+2) = p.dependency := raw.read dis 14 rfl
+  have dr : words s d (base+3) = p.dependencyRuntime := raw.read dis 13 rfl
+  have par : words s d (base+4) = p.parameters := raw.read dis 12 rfl
+  have flag : words s d (base+5) = (if p.oneTime then 1 else 0) := raw.read dis 11 rfl
   simp only [evmProfile,profiles,adapter,runtime,dependency,dependencyRuntime,
     parameters,oneTime,Field.read,atOffset,Nat.add_zero]
   change Profile.mk (words s d base / 1 % 2^160) (words s d (base+1) / 1 % 2^256)
@@ -146,7 +150,7 @@ theorem interprets {e : Agile.Env} (raw : Writes s d p pk) (dis : Distinct s p p
 theorem bootstrap_reads (raw : Writes s d p pk) (dis : Distinct s p pk)
     (reusable : p.oneTime = false) (frame : Frame s p pk r v) :
     BootstrapReads (codec s p pk) (words s d) (profileHash p) pk r v := by
-  have gen : words s d 0 = 1 := raw.read dis 9 rfl
+  have gen : words s d 0 = 1 := raw.read dis 10 rfl
   have eraEq : era.read (words s d) = 1 := by
     change words s d 0 / 1 % 2^64 = 1
     rw [gen]
@@ -159,40 +163,40 @@ theorem bootstrap_reads (raw : Writes s d p pk) (dis : Distinct s p pk)
   have root (g : r.group = 0) (i : r.id = 0) : rowId r = 0 := by
     simp only [rowId,g,i,Nat.zero_mul,Nat.add_zero]
   refine ⟨gen,?_,rfl,?_,?_,?_,?_,?_,raw.empty frame.tombstone,?_⟩
-  · have eq : words s d 1 = planWord (firstPlan (profileHash p) pk) := raw.read dis 8 rfl
+  · have eq : words s d 1 = planWord (firstPlan (profileHash p) pk) := raw.read dis 9 rfl
     rw [Nat.mod_eq_of_lt (show words s d 1 < 2^256 from sto_lt ..)]
     exact eq
   · rw [group]
     split_ifs with same
     · rw [same,Nat.add_zero,Nat.mod_eq_of_lt (show words s d (headSlot 1 0) < 2^256 from sto_lt ..)]
-      exact raw.read dis 6 rfl
+      exact raw.read dis 7 rfl
     rw [raw.empty (frame.head same 0 (by decide)),Nat.zero_mod]
   · rw [group]
     split_ifs with same
     · rw [same]
-      exact raw.read dis 5 rfl
+      exact raw.read dis 6 rfl
     exact raw.empty (frame.head same 1 (by decide))
   · rw [row]
     split_ifs with same
     · rw [root same.1 same.2]
-      exact raw.read dis 0 rfl
+      exact raw.read dis 1 rfl
     exact raw.empty (frame.row same)
   · intro g i
     simp only [row,root g i,Nat.add_zero]
-    have h0 : words s d (mapSlot 0 3) = profileHash p := raw.read dis 4 rfl
-    have h1 : words s d (mapSlot 0 3 + 1) = pk := raw.read dis 3 rfl
-    have h2 : words s d (mapSlot 0 3 + 2) = 3 * 2^232 := raw.read dis 2 rfl
-    have h3 : words s d (mapSlot 0 3 + 3) = stamp s p pk := raw.read dis 1 rfl
+    have h0 : words s d (mapSlot 0 3) = profileHash p := raw.read dis 5 rfl
+    have h1 : words s d (mapSlot 0 3 + 1) = pk := raw.read dis 4 rfl
+    have h2 : words s d (mapSlot 0 3 + 2) = 3 * 2^232 := raw.read dis 3 rfl
+    have h3 : words s d (mapSlot 0 3 + 3) = stamp s p pk := raw.read dis 2 rfl
     simp only [h0,h1,h2,h3,Nat.mod_eq_of_lt (stored_lt h0),Nat.mod_eq_of_lt (stored_lt h1),
       Nat.mod_eq_of_lt (stored_lt h3),codec,and_self]
   · split_ifs with same
     · rw [same]
-      exact raw.read dis 7 rfl
+      exact raw.read dis 8 rfl
     exact raw.empty (frame.admission same)
   intro same
   rw [same,atOffset]
   have flag : words s d (mapSlot (profileHash p) 4 + 5) = (if p.oneTime then 1 else 0) :=
-    raw.read dis 10 rfl
+    raw.read dis 11 rfl
   rw [reusable] at flag
   exact flag
 

@@ -70,7 +70,7 @@ theorem walkParts (fork : CoveredFork s.benvStat.fork)
     (limit : i+65*remaining = last) (width : cursor ≤ bs.length)
     (fixed : last ≤ bs.length)
     (p : SFunc.RunCut prog s [] (St b (headers i cursor last nonce bs.length base tag S)
-      M G) t_064e_c37 (.done (.returned d))) :
+      M G) t_0736_c42 (.done (.returned d))) :
     ∃ xs, Bundle.guardParts bs remaining i cursor = some xs ∧ ∀ x ∈ xs, fact x := by
   induction remaining generalizing i cursor b M G with
   | zero =>
@@ -113,7 +113,7 @@ theorem fromLoop {threshold : Nat} (fork : CoveredFork s.benvStat.fork)
     (span : base+len ≤ s.data.length) (fixed : 65*threshold ≤ len)
     (step : Step s nonce base len (65*threshold) inv fact) (initial : inv threshold b M)
     (p : SFunc.RunCut prog s [] (St b (headers 0 (65*threshold) (65*threshold) nonce len base tag S)
-      M G) t_064e_c47 (.done (.returned d))) :
+      M G) t_0736_c53 (.done (.returned d))) :
     let bundle := s.data.sliceD base len 0
     ∃ xs, Bundle.guardParts bundle threshold 0 (65*threshold) = some xs ∧
       Bundle.safeParts bundle (65*threshold) threshold 0 = some xs ∧

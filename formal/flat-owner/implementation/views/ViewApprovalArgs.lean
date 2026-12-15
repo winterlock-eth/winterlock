@@ -25,7 +25,7 @@ theorem approvalArgs (fork : CoveredFork s.benvStat.fork) (len : S.length ≤ 4)
     (size : M.size = 96) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 128) :
     ∃ m, VoteArgs s m ∧
       SFunc.RunExact prog s (St b (Nat.toB256 4 :: Nat.toB256 s.data.length :: tag :: S) M (G+549))
-        t_2aaf_c81 (.returned (St b (Nat.toB256 128 :: S) m G)) := by
+        t_2c1c_c82 (.returned (St b (Nat.toB256 128 :: S) m G)) := by
   have push := fork.rules_push0
   let x := (M.write 64 (Nat.toB256 320).toBytes).write 128 (Nat.toB256 (cdw s 4)).toBytes
   let y := (x.write 160 (Nat.toB256 (cdw s 36)).toBytes).write 192 (Nat.toB256 (cdw s 68)).toBytes

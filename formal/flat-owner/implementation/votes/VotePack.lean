@@ -14,10 +14,10 @@ theorem packAt {z pad : Nat} (small : pad < 32) (fork : CoveredFork s.benvStat.f
     (row : mword M f = Nat.toB256 z) (stack : S.length ≤ 29) (gas : 3000 ≤ G)
     (tail : ∀ (m : Mem) (g : Nat), m.size = i+224+pad → Mem.Wf m →
       mword m 64 = Nat.toB256 i → G ≤ g+3000 →
-      Reaches prog s (St b (Nat.toB256 2064 :: Nat.toB256 (i+224) :: Nat.toB256 z ::
-        Nat.toB256 6 :: Nat.toB256 2091 :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S) m g)
-        (.callNext 123 t_082b_c6) P) :
-    Reaches prog s (St b (Nat.toB256 f :: tag :: S) M G) t_078a_c82 P := by
+      Reaches prog s (St b (Nat.toB256 2106 :: Nat.toB256 (i+224) :: Nat.toB256 z ::
+        Nat.toB256 6 :: Nat.toB256 2133 :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S) m g)
+        (.callNext 126 t_0855_c7) P) :
+    Reaches prog s (St b (Nat.toB256 f :: tag :: S) M G) t_07b4_c83 P := by
   have push := fork.rules_push0
   fpay 100
   fwalk 7
@@ -73,10 +73,10 @@ theorem pack (fork : CoveredFork s.benvStat.fork)
     (row : mword M f = Nat.toB256 (Sign.row s)) (stack : S.length ≤ 29) (gas : 3000 ≤ G)
     (tail : ∀ (m : Mem) (g : Nat), m.size = i+224+30 → Mem.Wf m →
       mword m 64 = Nat.toB256 i → G ≤ g+3000 →
-      Reaches prog s (St b (Nat.toB256 2064 :: Nat.toB256 (i+224) :: Nat.toB256 (Sign.row s) ::
-        Nat.toB256 6 :: Nat.toB256 2091 :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S) m g)
-        (.callNext 123 t_082b_c6) P) :
-    Reaches prog s (St b (Nat.toB256 f :: tag :: S) M G) t_078a_c82 P := by
+      Reaches prog s (St b (Nat.toB256 2106 :: Nat.toB256 (i+224) :: Nat.toB256 (Sign.row s) ::
+        Nat.toB256 6 :: Nat.toB256 2133 :: Nat.toB256 0 :: Nat.toB256 f :: tag :: S) m g)
+        (.callNext 126 t_0855_c7) P) :
+    Reaches prog s (St b (Nat.toB256 f :: tag :: S) M G) t_07b4_c83 P := by
   exact packAt (pad:=30) (by decide) fork size wf fp lo outside hi al row stack gas tail
 
 end Blanc.Lift.FlatSafeOwner.Live.Vote

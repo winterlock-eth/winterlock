@@ -16,7 +16,7 @@ theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
     ∃ base g M t rest raw,
       base.getStor = b.getStor ∧ (∀ n, 128+n < 2^256 → Room M 128 n) ∧
       SFunc.Run prog s (St base (sliceLen s 36 :: slicePtr s 36 :: Nat.toB256 (asked s) ::
-        t :: rest) M g) t_157e_c129 (.returned raw) ∧
+        t :: rest) M g) t_165b_c130 (.returned raw) ∧
       pos s < 2^65 ∧ size s < 2^64 ∧ pos s + size s ≤ s.data.length ∧
       (cdw s 0 / 2^224 = 0x20c13b0b →
         (sliceLen s 4).toNat = 66 ∧ (slicePtr s 4).toNat + 66 ≤ s.data.length) ∧
@@ -53,12 +53,12 @@ theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
     · onorm at second
       omega
     ow at p
-    obtain ⟨_,_,dec,p⟩ := call (k := 79) (by decide) rfl p
+    obtain ⟨_,_,dec,p⟩ := call (k := 80) (by decide) rfl p
     onorm at dec
     obtain ⟨_,rfl,envelope,payload⟩ := legacy_args dec
     obtain ⟨hp,hs,span⟩ := envelope_bounds envelope
     ow at p
-    obtain ⟨_,_,main,p⟩ := call (k := 80) (by decide) rfl p
+    obtain ⟨_,_,main,p⟩ := call (k := 81) (by decide) rfl p
     obtain ⟨len,gas,m,t,rest,raw,init,guard,_,rfl⟩ := legacy_body fork (by
       intro n bound
       refine ⟨by mem_disch,?_,by decide,bound⟩
@@ -70,12 +70,12 @@ theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
   onorm at first
   have direct : cdw s 0 / 2^224 = 0x1626ba7e := by omega
   ow at p
-  obtain ⟨_,_,dec,p⟩ := call (k := 77) (by decide) rfl p
+  obtain ⟨_,_,dec,p⟩ := call (k := 78) (by decide) rfl p
   onorm at dec
   obtain ⟨_,rfl,envelope⟩ := digest_args dec
   obtain ⟨hp,hs,span⟩ := envelope_bounds envelope
   ow at p
-  obtain ⟨_,_,main,p⟩ := call (k := 78) (by decide) rfl p
+  obtain ⟨_,_,main,p⟩ := call (k := 79) (by decide) rfl p
   obtain ⟨gas,t,rest,raw,guard,_,rfl⟩ := digest_body fork main
   rw [asked,ite_eq_left direct]
   refine ⟨_,gas,_,t,rest,raw,rfl,?_,guard,hp,hs,span,by intro; omega,fun space => emit_magic space p⟩

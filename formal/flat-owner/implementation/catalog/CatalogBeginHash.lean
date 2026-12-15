@@ -19,9 +19,9 @@ theorem hash (fork : CoveredFork s.benvStat.fork)
     (profile : Config.ProfileAt M 960 (Config.proposed s))
     (stack : S.length ≤ 20) (gas : 3000 ≤ G) :
     ∃ (m : Mem) (g : Nat), G ≤ g+3000 ∧ m.size = 1408 ∧ Room m 1408 1152 ∧
-      SFunc.RunExact prog s (St b (Nat.toB256 960 :: tag :: S) M G) t_132b_c135
+      SFunc.RunExact prog s (St b (Nat.toB256 960 :: tag :: S) M G) t_1408_c136
         (.returned (St b (Nat.toB256 (Config.targetId s) :: S) m g)) := by
-  suffices Reaches prog s (St b (Nat.toB256 960 :: tag :: S) M G) t_132b_c135
+  suffices Reaches prog s (St b (Nat.toB256 960 :: tag :: S) M G) t_1408_c136
       (fun o => ∃ (d : Devm), o = .returned d ∧ G ≤ d.gasLeft+3000 ∧
         d.memory.size = 1408 ∧ mword d.memory 64 = Nat.toB256 1408) by
     obtain ⟨_,⟨d,rfl,cost,sz,fp⟩,run⟩ := this
@@ -31,7 +31,7 @@ theorem hash (fork : CoveredFork s.benvStat.fork)
   have push := fork.rules_push0
   obtain ⟨_,⟨m,g,rfl,cost,sz,wf,fp⟩,run⟩ := encode (b := b) (s := s) (G := G-44)
     (fmt := Nat.toB256 0x7f7a00e7ae5a6c99296db107e69aa9e54d4d531f2b58190337ceb99b5278bf3f)
-    (tag := Nat.toB256 4959) (S := Nat.toB256 0 :: Nat.toB256 960 :: tag :: S)
+    (tag := Nat.toB256 5180) (S := Nat.toB256 0 :: Nat.toB256 960 :: tag :: S)
     size room.wf room.free (by wroom) (by omega)
   rw [show G = G-44+44 by omega]
   fwalk 5

@@ -17,7 +17,7 @@ theorem headEncoding {dest : Nat} {fields : Nat → Nat} {ptr : Nat} (w : Nat �
       Nat.toB256 (w (installHead dest w+1) / 2^64 % 2^64) :: Nat.toB256 (w (installHead dest w+1) % 2^64) ::
       Nat.toB256 (w (installHead dest w)) ::
       Nat.toB256 0x29f50163255a203ae2ad7b7ec98051abeedcfd6ddc1f415507f3809ff95b99ff :: tag :: S) M G)
-      t_0b07_c20 (.returned d)) :
+      t_0ba3_c20 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 (384+f) :: S) m gas ∧ Room m f (384+n) ∧ Keeps M m f ∧
       kec (m.read (f+32) 352).1 = installHash dest fields w := by
   obtain ⟨wf,fp,lo,hi⟩ := room

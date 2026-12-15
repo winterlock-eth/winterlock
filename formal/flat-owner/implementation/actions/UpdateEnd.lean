@@ -14,10 +14,10 @@ theorem finish (fork : CoveredFork s.benvStat.fork)
     (al : M.size%32=0) (bound : M.size < 2^256) (af : (f+pad)%32=0) (small : pad<32)
     (mgr : CanManage s b (cdw s 324)) (stack : S.length ≤ 2) (gas : 76000 ≤ G) :
     ∃ (u : Devm) (m : Mem) (g : Nat), G ≤ g+76000 ∧ SFunc.RunExact prog s
-      (St b (x :: y :: (args s ++ tag :: S)) M G) t_0fa5_c16 (.returned (St u S m g)) := by
+      (St b (x :: y :: (args s ++ tag :: S)) M G) t_1082_c17 (.returned (St u S m g)) := by
   have low := room.low
   obtain ⟨u,m,g,cost,_,_,_,_,run⟩ :=
-    manager (G:=G-18) (n:=0) (tag:=Nat.toB256 4014) (S:=x :: y :: (args s ++ tag :: S))
+    manager (G:=G-18) (n:=0) (tag:=Nat.toB256 4235) (S:=x :: y :: (args s ++ tag :: S))
       fork room (by omega) (by omega) high al bound af small mgr
       (by simp only [args,List.length_cons,List.length_append,List.length_nil]; omega) (by omega)
   refine ⟨u,m,g-29,by omega,?_⟩

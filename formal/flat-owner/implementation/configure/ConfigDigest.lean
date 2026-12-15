@@ -13,7 +13,7 @@ def configHash (s : Sevm) (w : Nat → Nat) (id : Nat) :=
 private theorem statement (fork : CoveredFork s.benvStat.fork) (hr : cdw s 4 < 2^128)
     (room : Room M free (1536+u))
     (run : SFunc.Run prog s (St b (Nat.toB256 (96+free) :: Nat.toB256 (cdw s 4) ::
-      Nat.toB256 0 :: tag :: S) M G) t_0810_c123 (.returned d)) :
+      Nat.toB256 0 :: tag :: S) M G) t_083a_c126 (.returned d)) :
     d.stack = Nat.toB256 (statementWord (domainWord s (sto b s.currentTarget 1)) 0 (cdw s 4)
       (lookupData (sto b s.currentTarget) (cdw s 4)).stamp (kec (M.read (free+32) 64).1)) :: S ∧
       Space d.memory u ∧ Keeps M d.memory free := by
@@ -53,7 +53,7 @@ def configHashWith (s : Sevm) (w : Nat → Nat) (id enabled : Nat) :=
 theorem digestWith {id enabled : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M free (1536+u))
     (hr : cdw s 4 < 2^128) (flag : enabled ≤ 1)
     (run : SFunc.Run prog s (St b (Nat.toB256 (enabled) :: Nat.toB256 id ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0fba_c63 (.returned d)) :
+      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1097_c67 (.returned d)) :
     d.stack = Nat.toB256 (configHashWith s (sto b s.currentTarget) id enabled) :: S ∧
       Space d.memory u ∧ Keeps M d.memory free ∧ d.getStor = b.getStor := by
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -64,7 +64,7 @@ theorem digestWith {id enabled : Nat} (fork : CoveredFork s.benvStat.fork) (room
   onorm at p
   have bool : (if ¬enabled = 0 then 1 else 0) = enabled := by split <;> omega
   rw [bool,show 64 + (32 + free) = 96 + free by omega,Nat.add_comm 32 free] at p
-  obtain ⟨_,_,a,p⟩ := Edit.call (k := 123) (by decide) rfl p
+  obtain ⟨_,_,a,p⟩ := Edit.call (k := 126) (by decide) rfl p
   obtain ⟨word,space,keep⟩ := statement (u := u) fork hr (run := a)
     ⟨by mem_disch,by mem_simp; exact fp,lo,hi⟩
   simp (disch := mem_disch) only [read_64,read_write_disj,read_write_word,
@@ -73,7 +73,7 @@ theorem digestWith {id enabled : Nat} (fork : CoveredFork s.benvStat.fork) (room
   ow at p
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
-  have same := Edit.unchanged (k := 63) fork (by decide) rfl run
+  have same := Edit.unchanged (k := 67) fork (by decide) rfl run
   refine ⟨rfl,space,?_,same⟩
   intro i l h
   rw [St.memory,keep i l h]
@@ -85,7 +85,7 @@ and enable flag under the current issuer stamp and member domain. -/
 theorem digest {id : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M free (1536+u))
     (hr : cdw s 4 < 2^128) (flag : cdw s 228 ≤ 1)
     (run : SFunc.Run prog s (St b (Nat.toB256 (cdw s 228) :: Nat.toB256 id ::
-      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0fba_c63 (.returned d)) :
+      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_1097_c67 (.returned d)) :
     d.stack = Nat.toB256 (configHash s (sto b s.currentTarget) id) :: S ∧
       Space d.memory u ∧ Keeps M d.memory free ∧ d.getStor = b.getStor := by
   exact digestWith fork room hr flag run

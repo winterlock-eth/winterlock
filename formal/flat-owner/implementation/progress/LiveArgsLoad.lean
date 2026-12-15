@@ -53,11 +53,11 @@ theorem argsPrefix (fork : CoveredFork s.benvStat.fork)
     (cap : len.toNat ≤ 32768) (stack : S.length ≤ 40) (gas : 11200 ≤ G)
     (tail : ∀ (u : Devm) g, u.state = b.state → G ≤ g+11200 →
       Reaches prog s (St u (Nat.toB256 0 :: (verifierValues len ptr digest height key f idx ++ tag :: S))
-        M g) t_229e_c40 P) :
-    Reaches prog s (St b (verifierValues len ptr digest height key f idx ++ tag :: S) M G) t_227b_c103 P := by
+        M g) t_23a3_c41 P) :
+    Reaches prog s (St b (verifierValues len ptr digest height key f idx ++ tag :: S) M G) t_2380_c104 P := by
   have push := fork.rules_push0
   let values := verifierValues len ptr digest height key f idx ++ tag :: S
-  obtain ⟨u,g,st,left,run⟩ := presence_if (tag := Nat.toB256 8848)
+  obtain ⟨u,g,st,left,run⟩ := presence_if (tag := Nat.toB256 9109)
     (S := Nat.toB256 0 :: values) (G := G-47)
     fork rfl aligned size fits fields matchCode adapter dep
     (by simp only [values,verifierValues,List.cons_append,List.nil_append]; wroom) (by omega)
@@ -87,16 +87,16 @@ theorem argsCall {g : Nat} (fork : CoveredFork s.benvStat.fork)
     (fields : Config.ProfileAt M f p) (stack : S.length ≤ 40)
     (run : SFunc.RunExact prog s (St b (Nat.toB256 (f+192+36) :: len :: ptr :: Nat.toB256 height ::
         Nat.toB256 idx :: digest :: Nat.toB256 key :: Nat.toB256 p.parameters ::
-        Nat.toB256 p.dependency :: Nat.toB256 8904 :: Nat.toB256 0 :: Nat.toB256 p.adapter ::
-        Nat.toB256 0 :: (verifierValues len ptr digest height key f idx ++ tag :: S)) M G) t_371b_c107
+        Nat.toB256 p.dependency :: Nat.toB256 9165 :: Nat.toB256 0 :: Nat.toB256 p.adapter ::
+        Nat.toB256 0 :: (verifierValues len ptr digest height key f idx ++ tag :: S)) M G) t_3888_c108
       (.returned (St b (endOfArgs (Nat.toB256 (f+192+36)) len :: Nat.toB256 0 :: Nat.toB256 p.adapter ::
         Nat.toB256 0 :: (verifierValues len ptr digest height key f idx ++ tag :: S))
         (argMemory s M p key digest height f idx ptr len) g)))
     (tail : Reaches prog s (St b (endOfArgs (Nat.toB256 (f+192+36)) len :: Nat.toB256 0 ::
       Nat.toB256 p.adapter :: Nat.toB256 0 :: (verifierValues len ptr digest height key f idx ++ tag :: S))
-      (argMemory s M p key digest height f idx ptr len) g) t_22c8_c40 P) :
+      (argMemory s M p key digest height f idx ptr len) g) t_23cd_c41 P) :
     Reaches prog s (St b (Nat.toB256 0 :: (verifierValues len ptr digest height key f idx ++ tag :: S))
-      M (G+107)) t_229e_c40 P := by
+      M (G+107)) t_23a3_c41 P := by
   have push := fork.rules_push0
   obtain ⟨o,q,done⟩ := tail
   refine ⟨o,q,?_⟩

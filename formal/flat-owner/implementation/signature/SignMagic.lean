@@ -10,7 +10,7 @@ def magic (s : Sevm) := toU8 (be 32 (cdw s 0 / 2^224 * 2^224))
 
 theorem emit_magic (space : Space M 32)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 (cdw s 0 / 2^224 * 2^224) :: S) M G)
-      t_0203_c177 (.done (.halted d))) : d.output = magic s := by
+      t_020e_c178 (.done (.halted d))) : d.output = magic s := by
   obtain ⟨f,wf,fp,lo,hi⟩ := space
   ow at p
   obtain ⟨_,p⟩ := ric_jump (by decide) rfl p

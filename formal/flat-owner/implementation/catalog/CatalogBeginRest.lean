@@ -12,7 +12,7 @@ theorem rest (size : M.size = f+64+pad)
     (hi : f≤40000) (af : (f+pad)%32=0) (small : pad<32)
     (bit : cdw s 196 ≤ 1) (stack : S.length ≤ 24) (gas : 2500 ≤ G) (spent : limit ≤ G+3500) :
     Reaches prog s (St b (Nat.toB256 (cdw s 100) :: Nat.toB256 f :: Nat.toB256 0 ::
-      Nat.toB256 36 :: Nat.toB256 s.data.length :: tag :: S) M G) t_2fdb_c134
+      Nat.toB256 36 :: Nat.toB256 s.data.length :: tag :: S) M G) t_3148_c135
       (fun o => ∃ (m : Mem) (g : Nat), o = .returned (St b (Nat.toB256 f :: S) m g) ∧
         limit ≤ g+6000 ∧ m.size = f+192+pad) := by
   fpay 25

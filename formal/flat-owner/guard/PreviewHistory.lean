@@ -8,9 +8,9 @@ set_option maxHeartbeats 1500000
 variable {s : Sevm} {cfg : Input} {b d : Devm}
 
 private theorem splitHistory (fits : cfg.base + cfg.size ≤ s.data.length)
-    (pos : 0 < cfg.size) (full : cfg.size % 96 = 0) (bound : cfg.size ≤ 24576) :
+    (pos : 0 < cfg.size) (full : cfg.size % 128 = 0) (bound : cfg.size ≤ 32768) :
     ∃ ls, Guard.decode 256 (s.data.sliceD cfg.base (cfg.size) 0) = some ls ∧
-      ls.length*96 = cfg.size ∧
+      ls.length*128 = cfg.size ∧
       s.data.drop cfg.base = Guard.encode ls ++ (s.data.drop cfg.base).drop (cfg.size) := by
   let bs := s.data.sliceD cfg.base (cfg.size) 0
   have n : bs.length = cfg.size := sliceD_length ..
@@ -31,7 +31,7 @@ theorem internal : Internal 256 := by
   obtain ⟨nz,enabled,_,m,_,same,left,q⟩ := transaction fork room ok run
   obtain ⟨pos,full,bound,_,p⟩ := bounds (cfg:=cfg) ok small q
   obtain ⟨ls,decoded,len,bytes⟩ := splitHistory (cfg:=cfg) fits pos full bound
-  have space : Room m (f+128) (ls.length*288+n) := ⟨left.wf,left.free,left.low,by
+  have space : Room m (f+128) (ls.length*448+n) := ⟨left.wf,left.free,left.low,by
     have := left.high
     omega⟩
   obtain ⟨scan,perm,rest⟩ := loop (cfg:=cfg) (i:=0) (prior:=0) base fork ok ls space bytes
@@ -52,6 +52,6 @@ theorem preview_history (fork : CoveredFork s.benvStat.fork)
       (s.data.sliceD 132 (cdw s 100) 0) = some true :=
   preview_abi internal fork image fresh sel offset run yes
 
-theorem hook_history : Hook.Sound 256 := Hook.compiled internal
+theorem hook_history : Hook.Sound 256 := Hook.compiled rfl internal
 
 end Blanc.Lift.FlatTransactionGuard

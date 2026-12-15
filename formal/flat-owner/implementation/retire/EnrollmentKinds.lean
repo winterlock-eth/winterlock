@@ -22,21 +22,21 @@ def ReusableEnrollment (s : Sevm) (off : Nat) : Prop :=
 
 /-- The final shared failure branch only permits a cleared error flag. -/
 private theorem accepted {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1e5d_c37 (.done (.returned d))) : flag = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1f35_c38 (.done (.returned d))) : flag = 0 := by
   ow at p
   obrto p with h
   · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
   exact eqCheck_ne_zero h
 
 private theorem needScope {flag : B256}
-    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1e2e_c36 (.done (.returned d))) : flag = 0 := by
+    (p : SFunc.RunCut prog s [] (St b (flag :: S) M G) t_1f06_c37 (.done (.returned d))) : flag = 0 := by
   ow at p
   obrto p with h
   · exact h
   exact accepted p
 
 private theorem finishEnrollment {key : B256}
-    (p : SFunc.RunCut prog s [] (St b (key :: tag :: S) M G) t_1e94_c38 (.done (.returned d))) :
+    (p : SFunc.RunCut prog s [] (St b (key :: tag :: S) M G) t_1f6c_c39 (.done (.returned d))) :
     ∃ gas, d = St b S M gas := by
   ow at p
   obtain ⟨_,eq⟩ := ric_ret p
@@ -45,25 +45,25 @@ private theorem finishEnrollment {key : B256}
 
 theorem enrollmentOneTime
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 off :: tag :: S) M G)
-      t_1de0_c34 (.done (.returned d))) : OneTimeEnrollment s off ∧ ∃ gas, d = St b S M gas := by
+      t_1eb8_c35 (.done (.returned d))) : OneTimeEnrollment s off ∧ ∃ gas, d = St b S M gas := by
   ow at p
   onorm at p
-  obtain ⟨_,p,size⟩ := enrollmentRead (k := 106) rfl enrollmentArg8 p
+  obtain ⟨_,p,size⟩ := enrollmentRead (k := 107) rfl enrollmentArg8 p
   ow at p
   obrto p with height
   · ow at p
     onorm at p
-    obtain ⟨_,p,_⟩ := enrollmentRead (k := 106) rfl enrollmentArg8 p
+    obtain ⟨_,p,_⟩ := enrollmentRead (k := 107) rfl enrollmentArg8 p
     ow at p
     obrto p with maxHeight
     · ow at p
       onorm at p
-      obtain ⟨_,p,rightSize⟩ := enrollmentRead (k := 106) rfl enrollmentArg8 p
+      obtain ⟨_,p,rightSize⟩ := enrollmentRead (k := 107) rfl enrollmentArg8 p
       ow at p
       obrto p with rights
       · ow at p
         onorm at p
-        obtain ⟨_,p,scopeSize⟩ := enrollmentRead (k := 105) rfl enrollmentArg160 p
+        obtain ⟨_,p,scopeSize⟩ := enrollmentRead (k := 106) rfl enrollmentArg160 p
         ow at p
         obrto p with didReturn
         · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
@@ -84,20 +84,20 @@ theorem enrollmentOneTime
 
 theorem enrollmentReusable
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 off :: tag :: S) M G)
-      t_1e97_c34 (.done (.returned d))) : ReusableEnrollment s off ∧ ∃ gas, d = St b S M gas := by
+      t_1f6f_c35 (.done (.returned d))) : ReusableEnrollment s off ∧ ∃ gas, d = St b S M gas := by
   ow at p
   onorm at p
-  obtain ⟨_,p,size⟩ := enrollmentRead (k := 106) rfl enrollmentArg8 p
+  obtain ⟨_,p,size⟩ := enrollmentRead (k := 107) rfl enrollmentArg8 p
   ow at p
   obrto p with height
   · ow at p
     onorm at p
-    obtain ⟨_,p,startSize⟩ := enrollmentRead (k := 71) rfl enrollmentArg64 p
+    obtain ⟨_,p,startSize⟩ := enrollmentRead (k := 68) rfl enrollmentArg64 p
     ow at p
     obrto p with start
     · ow at p
       onorm at p
-      obtain ⟨_,p,rightSize⟩ := enrollmentRead (k := 106) rfl enrollmentArg8 p
+      obtain ⟨_,p,rightSize⟩ := enrollmentRead (k := 107) rfl enrollmentArg8 p
       ow at p
       onorm at height start
       rw [Nat.and_comm,and_8] at height
@@ -108,7 +108,7 @@ theorem enrollmentReusable
       obrto p with rights
       · ow at p
         onorm at p
-        obtain ⟨_,p,scopeSize⟩ := enrollmentRead (k := 105) rfl enrollmentArg160 p
+        obtain ⟨_,p,scopeSize⟩ := enrollmentRead (k := 106) rfl enrollmentArg160 p
         ow at p
         obrto p with scope
         · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim

@@ -1,4 +1,5 @@
 import FlatV.BundleFacts
+import FlatV.GuardReference
 
 namespace Blanc.Lift.FlatSafeOwner.Bundle
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage
@@ -28,12 +29,13 @@ structure Counted (w : Session) (x : Part) (o : Observation) : Prop where
   suffix : x.envelope.drop 416 = Sign.signature o.s ++ evidence x
   nonzero : (o.rowAt (row x)).stamp ≠ 0
   stamp : (o.rowAt (row x)).stamp.val = o.codec.stamp o.model.ledger (Sign.signer o.s) (group o)
+  root : (o.rowAt (row x)).root.val = words o.s o.before (mapSlot (row x) 7)
   active : ∃ k, Agile.row o.model (Sign.signer o.s) = some (k,group o)
   valid : Agile.base o.env (domain w x) o.model (demand w w.tx) (approval o) = true
   inspected : ∃ r, report w x o = some r ∧ r.use = .transaction ∧
     (o.rowAt (row x)).profile.val = Agile.ident r.profile
   approved : Guard.preview w.allow w.cap (o.rowAt (row x)).profile
-    (o.rowAt (row x)).stamp (evidence x) = some true
+    (o.rowAt (row x)).root (evidence x) = some true
 
 private theorem agrees (stable : Stable w o) (readable : row x < 2^128)
     (same : row x = Sign.row o.s)
@@ -41,7 +43,8 @@ private theorem agrees (stable : Stable w o) (readable : row x < 2^128)
     (ctx : Sign.Context o.s o.before o.codec o.model o.env)
     (found : Agile.row o.model (Sign.signer o.s) = some (k,group o)) :
     (o.rowAt (row x)).profile.val = Agile.ident (Policy.scheme k.key) ∧
-    (o.rowAt (row x)).stamp.val = o.codec.stamp o.model.ledger (Sign.signer o.s) (group o) := by
+    (o.rowAt (row x)).stamp.val = o.codec.stamp o.model.ledger (Sign.signer o.s) (group o) ∧
+    (o.rowAt (row x)).root.val = words o.s o.before (mapSlot (row x) 7) := by
   have inherited : words o.s o.seen = words o.s o.before := by
     funext j
     change ((o.seen.getStor o.s.currentTarget).get (Nat.toB256 j)).toNat =
@@ -54,7 +57,7 @@ private theorem agrees (stable : Stable w o) (readable : row x < 2^128)
   obtain ⟨_,rep⟩ := ctx.row
   have corr := row_corresponds (s:=o.s) (b:=o.before) ctx.hash (Sign.rowId_signer o.s) rfl
   simp only [rep.credential,found,Option.map_some] at corr
-  exact ⟨live.1.trans corr.1,live.2.trans corr.2.2.1⟩
+  exact ⟨live.1.trans corr.1,live.2.1.trans corr.2.2.1,live.2.2⟩
 
 theorem counted (called : Called w x o) (stable : Stable w o)
     (checked : Checked w w.tx.nonce x o) : Counted w x o := by
@@ -72,9 +75,9 @@ theorem counted (called : Called w x o) (stable : Stable w o)
   have demandEq : Sign.demand o.s = demand w w.tx := by
     simp only [Sign.demand,account,Sign.purpose,ite_eq_right tx,Agile.nonceOf,n,digest,demand]
   rw [domainEq,demandEq] at valid
-  obtain ⟨profile,stamp⟩ := agrees stable checked.split.addressable same stor ctx found
+  obtain ⟨profile,stamp,root⟩ := agrees stable checked.split.addressable same stor ctx found
   refine ⟨runtime,called.target,account,digest,magic,called.input,same,laneEq,tx,n,proofEq,tail,
-    checked.live,stamp,
+    checked.live,stamp,root,
     ⟨k,found⟩,valid,?_,checked.approved⟩
   have yes : Agile.base o.env (domain w x) (External.shell (External.erase o.model))
       (demand w w.tx) (approval o) = true := valid

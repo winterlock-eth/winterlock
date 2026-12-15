@@ -34,9 +34,9 @@ theorem validateFront (fork : CoveredFork s.benvStat.fork)
       Reaches prog s (St u (Sign.voteNonce s :: Sign.flag s ::
         Nat.toB256 (Sign.proofLen s) :: Nat.toB256 (Sign.proofPtr s) ::
         Nat.toB256 (Sign.kind s) :: Nat.toB256 (Sign.row s) :: Nat.toB256 (Sign.size s) ::
-        Nat.toB256 (Sign.pos s) :: Nat.toB256 (Sign.asked s) :: tag :: S) m g) t_16b3_c24 P) :
+        Nat.toB256 (Sign.pos s) :: Nat.toB256 (Sign.asked s) :: tag :: S) m g) t_1790_c25 P) :
     Reaches prog s (St b (Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) ::
-      Nat.toB256 (Sign.asked s) :: tag :: S) M G) t_157e_c129 P := by
+      Nat.toB256 (Sign.asked s) :: tag :: S) M G) t_165b_c130 P := by
   have push := fork.rules_push0
   have enough : (if Sign.message s then 96 else 384) ≤ Sign.size s := by
     simp only [Sign.message,decide_eq_true_eq]
@@ -50,13 +50,13 @@ theorem validateFront (fork : CoveredFork s.benvStat.fork)
   let rest := Nat.toB256 (Sign.size s) :: Nat.toB256 (Sign.pos s) ::
     Nat.toB256 (Sign.asked s) :: tag :: S
   obtain ⟨g,elen,eptr,paid,less,parts⟩ :=
-    Vote.split (b := b) (M := M) (G := G-29) (tag := Nat.toB256 5516)
+    Vote.split (b := b) (M := M) (G := G-29) (tag := Nat.toB256 5737)
       (S := Nat.toB256 0 :: Nat.toB256 s.data.length :: Nat.toB256 0 :: Nat.toB256 0 :: rest)
       fork hp hs hr hk cap fits (by unfold rest; wroom) (by omega)
   let suffix := Nat.toB256 (Sign.asked s) :: Sign.flag s :: Nat.toB256 (Sign.proofLen s) ::
       Nat.toB256 (Sign.proofPtr s) :: Nat.toB256 (Sign.kind s) :: Nat.toB256 (Sign.row s) :: rest
   obtain ⟨m,h,charged,below,room,al,low,high,hash⟩ :=
-    digest (b := b) (message := Sign.message s) (G := g-74) (tag := Nat.toB256 5548)
+    digest (b := b) (message := Sign.message s) (G := g-74) (tag := Nat.toB256 5769)
       (S := suffix) fork hp hs enough wf fp aligned lo hi (by unfold suffix rest; wroom) (by omega)
   simp only [Sign.message,decide_eq_true_eq] at room low high
   rw [show (if Sign.message s then 1 else 0 : Nat) =

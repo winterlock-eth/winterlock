@@ -24,6 +24,7 @@ import FlatV.RecoverSuccess
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.entry
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.factPack
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.bind
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.date
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.events
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.fields
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.tags
@@ -106,6 +107,7 @@ import FlatV.RecoverSuccess
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.remove
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.finishBegin
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.stamp_pre
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Update.date_pre
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.approvals
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Update.enroll
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Recover.finish

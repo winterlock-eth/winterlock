@@ -26,9 +26,9 @@ theorem args (fork : CoveredFork s.benvStat.fork)
       wire m endPtr = adapterInputAt p key digest.toNat idx height (s.data.sliceD ptr.toNat len.toNat 0) →
       Reaches prog s (St u (endPtr :: Nat.toB256 0 :: Nat.toB256 p.adapter :: Nat.toB256 0 ::
         len :: ptr :: Nat.toB256 height :: Nat.toB256 idx :: digest :: Nat.toB256 key ::
-        Nat.toB256 f :: tag :: S) m g) t_22c8_c40 P) :
+        Nat.toB256 f :: tag :: S) m g) t_23cd_c41 P) :
     Reaches prog s (St b (len :: ptr :: Nat.toB256 height :: Nat.toB256 idx :: digest ::
-      Nat.toB256 key :: Nat.toB256 f :: tag :: S) M G) t_227b_c103 P := by
+      Nat.toB256 key :: Nat.toB256 f :: tag :: S) M G) t_2380_c104 P := by
   refine argsPrefix (idx := idx) (ptr := ptr) (digest := digest) (key := key) (height := height) (tag := tag)
     fork size aligned (by omega) fields matchCode adapter dep cap stack (by omega) ?_
   intro u g state cost
@@ -36,7 +36,7 @@ theorem args (fork : CoveredFork s.benvStat.fork)
   obtain ⟨h,fee,al,inside,high,near,run⟩ := encode (f := f+192) (b := u) (G := g-107)
     (dep := Nat.toB256 p.dependency) (params := Nat.toB256 p.parameters)
     (key := Nat.toB256 key) (digest := digest) (idx := Nat.toB256 idx) (height := Nat.toB256 height)
-    (ptr := ptr) (tag := Nat.toB256 8904)
+    (ptr := ptr) (tag := Nat.toB256 9165)
     (S := Nat.toB256 0 :: Nat.toB256 p.adapter :: Nat.toB256 0 :: values)
     fork (by omega) hi size upper aligned cap
     (by simp only [values,verifierValues,List.cons_append,List.nil_append]; wroom) (by omega)

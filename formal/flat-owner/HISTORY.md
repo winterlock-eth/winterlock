@@ -1,10 +1,33 @@
-# Can the owner drop the authorization-history commitment?
+# Credential history and block cutoffs
 
-**Yes, if a strict account can authenticate individual registration events.** Keep the existing registration version in the owner. Emit one link when a registration is installed. Accounts checking only today's signature need no history service. A strict account can reconstruct just its signer's ancestry, even if nobody was following the owner when it enrolled that key.
+A treasury can allow an old verifier for grants completed before a deadline while requiring a different verifier for today's payment. Each counted credential has its own path. A later grant by an approved replacement key can still pass. This says nothing about unrelated keys in the wallet or when anyone signed.
 
-This removes the extra policy-history slot per row. It preserves the group commitment used to order edits, the registration stamp, revocation epochs, the reset era, verifier admission and all signature checks. It adds no owner callback, subscriber registry or new global counter. A failed external service cannot stop the owner rotating a credential. It can stop a strict account accepting a vote.
+## Current local candidate
 
-A [follow-up experiment](#can-we-skip-receipt-authentication) reuses the registration digest so that even a strict account can skip receipt verification.
+The owner keeps a predictable registration stamp and a separate dated history root. Wallets can prepare a bootstrap, sign an edit and reconcile a lost receipt using the original stamp formula. The contract supplies the height when installation actually executes. The extra storage cost is one 32-byte mapping value per installed row. See the [wire format](SOLIDITY.md#wire-format-v1) and [measured call costs](guard/README.md).
+
+1. Read `rowAt(row)` and `historyRoot(row)` at the same block from the pinned owner or member. A zero stamp means the row cannot authorize a payment. A raw root may remain after group retirement or an era change.
+2. Follow the indexed prior stamp in each `Installed` event to bootstrap. Retain all four data words for every step. Concatenate the 128-byte payloads oldest first. A self-rotation uses the old row as its issuer. A reset follows the releasing credential, even when the successor uses the same row number.
+3. Start with zero stamp and zero root. For each payload, reconstruct the next stamp from the prior stamp, context, authority and acceptance. Hash the domain tag `Winterlock.history.v2`, prior root, new stamp and installation height using [Registration.date](../../contracts/src/flat/Registration.sol). Both hashes must be nonzero. Strict checking compares the final root with live storage.
+4. The Safe must allow each applicable historical role/profile fact. `setCutoff(fact, limit)` additionally requires `installedAt < limit` when the limit is nonzero. It cannot grant permission. Bootstrap, grant, possession, release and acceptance are checked on their corresponding installation. The current transaction profile is checked separately. A zero link cap uses empty evidence and skips the root query.
+
+For example, a grant by a legacy key at height 27,999,999 can pass a cutoff of 28,000,000. The same grant at 28,000,000 fails even if the request was signed earlier. A later WOTS grant authorized by the new key is checked under its own grant fact.
+
+## Reorgs and chain clocks
+
+A deadline uses the executing chain’s EVM `NUMBER`. Check the chain’s definition before choosing a cutoff. On [Arbitrum](https://docs.arbitrum.io/build-decentralized-apps/troubleshooting-building), Solidity’s `block.number` tracks an approximate L1 height. An L2 explorer height can give a different answer. A cutoff on one chain makes no statement about delivery on another.
+
+After a reorg, refresh both the live row and its evidence. Replaying a signed request at another height produces the same stamp but changes the dated root. A stale opening then fails. Replaying the same path at the same heights is indistinguishable. These commitments contain neither block hashes nor a finality proof.
+
+Old three-word openings have no authenticated height. Strict mode cannot accept them. Start the new local fixture from a fresh bootstrap. Do not copy a previous guard, member address, or undated log index into this candidate.
+
+## Verification scope
+
+The [edit](implementation/edit/README.md), [reset](implementation/reset/README.md) and [constructor](implementation/creation/README.md) results cover individual updates. The [guard](guard/README.md) checks the live root, link encoding and cutoffs for the counted approvals. The [bundle proof](implementation/guard/BUNDLE.md#dated-history) states the remaining assumptions about Safe execution, storage continuity, local hash binding and agreement of the dated path with the canonical journal. The older journal theorem covers the predictable stamps. It does not derive that dated agreement for an arbitrary chain history. Keeping logs available and selecting a finalized snapshot are operational responsibilities.
+
+## Earlier experiments
+
+The following design comparisons and measurements predate the separate dated root. They explore what can be recovered with receipt proofs or with only a predictable stamp. Their sizes and costs apply to those experiments.
 
 ## Why some evidence must survive
 
@@ -95,9 +118,7 @@ The [Solidity experiment](../../contracts/test/RegistrationStamp.t.sol) compares
 
 These are isolated checker calls. Budget separately for transaction calldata, original context construction, live verification, decoding policy facts and policy evaluation. The fixture takes already authorized inputs and tests the hash operation. It omits production input derivation and access control. Its 32-step cap is illustrative.
 
-## Recommendation
-
-The [Solidity implementation](SOLIDITY.md) uses the linked stamp. The [binding proof](Flat/External/Stamp.lean) covers false openings and reuse of a previous stamp by a later installation. The [incremental update proof](Flat/External/Update.lean) connects the issuer's previous stamp to the complete reference path through every modeled transition. It uses a ghost map of original group digests and the exact installation facts. Proving that the concrete encodings, verifier calls, signed statements and deployed bytes preserve this model remains open. The stored-root approach remains available when the row layout lacks a digest to reuse.
+## Reproduce the experiments
 
 Run from the repository root.
 

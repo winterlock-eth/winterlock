@@ -1,3 +1,4 @@
+import FlatV.EditFields
 import FlatV.InitCalls
 
 namespace Blanc.Lift.Init.Member
@@ -9,12 +10,12 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {fields : Nat → Nat} {ptr k G : Nat
 
 /-- The constructor emits shifts and subtractions for the two wider
 masks. The four bit insertions use the runtime proof of Edit.insert. -/
-def keyWrites := tailAt 92 t_05d7_c19
-def scopeWrite := tailAt 108 t_05d7_c19
-def startWrite := tailAt 142 t_05d7_c19
-def heightWrite := tailAt 176 t_05d7_c19
-def rightsWrite := tailAt 202 t_05d7_c19
-def metadata := tailAt 228 t_05d7_c19
+def keyWrites := tailAt 92 t_05da_c19
+def scopeWrite := tailAt 108 t_05da_c19
+def startWrite := tailAt 142 t_05da_c19
+def heightWrite := tailAt 176 t_05da_c19
+def rightsWrite := tailAt 202 t_05da_c19
+def metadata := tailAt 228 t_05da_c19
 
 def Step (src dst : SFunc) (offset i n : Nat) : Prop :=
   ∀ {s : Sevm} {b d : Devm} {M : Mem} {fields : Nat → Nat} {ptr k G : Nat} {S : List B256},

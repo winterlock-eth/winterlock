@@ -13,7 +13,7 @@ def managerSpace := 3 * 320 + 192
 
 /-- Actual execution of the compiled profile-presence check. -/
 def Present (s : Sevm) (b : Devm) (ptr : B256) (m : Mem) : Prop :=
-  ∃ g t tail post, SFunc.Run prog s (St b (ptr :: t :: tail) m g) t_14bd_c101 (.returned post) ∧ Good post
+  ∃ g t tail post, SFunc.Run prog s (St b (ptr :: t :: tail) m g) t_159a_c102 (.returned post) ∧ Good post
 
 def profileImage (s : Sevm) (b : Devm) (m : Mem) (p : B256) (k : Nat) :=
   let w := sto b s.currentTarget
@@ -61,13 +61,13 @@ private theorem loadState (s : Sevm) (b : Devm) (k : B256) :
 private theorem observed {f id n : Nat} {test zero : B256}
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (test :: zero :: Nat.toB256 id :: tag :: S) M G)
-      t_101e_c17 (.done (.returned d))) (ok : Good d) (space : Room M f (192+n)) : Observed s b id ∧ Room d.memory (f+192) n ∧ Keeps M d.memory f := by
+      t_10fb_c18 (.done (.returned d))) (ok : Good d) (space : Room M f (192+n)) : Observed s b id ∧ Room d.memory (f+192) n ∧ Keeps M d.memory f := by
   have hS := fork.shanghaiOnwards
   have p := run
   ow at p
   okec at p
   ow at p
-  obtain ⟨after,Y,_,_,len,⟨gas,pr⟩,st,p⟩ := capture (k := 101) fork (by decide) rfl rfl
+  obtain ⟨after,Y,_,_,len,⟨gas,pr⟩,st,p⟩ := capture (k := 102) fork (by decide) rfl rfl
     (by exact .cons trivial (.cons rfl .nil)) p
   change Y.length = 1 at len
   obtain ⟨flag,rfl⟩ := List.length_eq_one_iff.mp len
@@ -105,7 +105,7 @@ def Active (s : Sevm) (b : Devm) (id : Nat) : Prop :=
   Gate s b id ∧ Observed s b id
 
 theorem active_frame {f id n : Nat} (space : Room M f (192+n)) (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.Run prog s (St b (Nat.toB256 id :: tag :: S) M G) t_0fde_c54 (.returned d))
+    (run : SFunc.Run prog s (St b (Nat.toB256 id :: tag :: S) M G) t_10bb_c56 (.returned d))
     (ok : Good d) : Active s b id ∧ Room d.memory (f+192) n ∧ Keeps M d.memory f := by
   have hS := fork.shanghaiOnwards
   have p := run.cut
@@ -152,7 +152,7 @@ theorem active_frame {f id n : Nat} (space : Room M f (192+n)) (fork : CoveredFo
     exact (ok.ne (St.stack ..) (eqCheck_ne_zero h)).elim
 
 theorem active_gate {id n : Nat} (space : Space M (192+n)) (fork : CoveredFork s.benvStat.fork)
-    (run : SFunc.Run prog s (St b (Nat.toB256 id :: tag :: S) M G) t_0fde_c54 (.returned d))
+    (run : SFunc.Run prog s (St b (Nat.toB256 id :: tag :: S) M G) t_10bb_c56 (.returned d))
     (ok : Good d) : Active s b id ∧ Space d.memory n := by
   obtain ⟨_,room⟩ := space
   obtain ⟨gate,ready,_⟩ := active_frame room fork run ok

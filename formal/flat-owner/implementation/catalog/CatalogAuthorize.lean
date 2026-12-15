@@ -21,21 +21,21 @@ theorem authorize (fork : CoveredFork s.benvStat.fork)
     (stack : S.length ≤ 4) (gas : 3300000 ≤ G)
     (tail : ∀ c m g f, Preserves b c → G ≤ g+3200000 → Room m f 100000 →
       f ≤ m.size → m.size ≤ f+63 → m.size%32=0 → f ≤ 40000 → (f+28)%32=0 →
-      Reaches prog s (St c (Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_055f_c84 P) :
-    Reaches prog s (St b (Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_053f_c84 P := by
+      Reaches prog s (St c (Nat.toB256 id :: (Config.args s ++ tag :: S)) m g) t_0589_c85 P) :
+    Reaches prog s (St b (Nat.toB256 id :: (Config.args s ++ tag :: S)) M G) t_0569_c85 P := by
   let args := Nat.toB256 id :: (Config.args s ++ tag :: S)
   have short : args.length ≤ 12 := by simp only [args,Config.args,List.length_cons,List.length_append,List.length_nil]; omega
   obtain ⟨u,N,h,paid,same,sz,frame,_,lookup⟩ :=
-    row_lookup (pad:=0) (n:=192) (b:=b) (G:=G-21) (tag:=Nat.toB256 1355)
-      (S:=Nat.toB256 1375 :: args) fork room mgr.width mgr.era mgr.epoch
+    row_lookup (pad:=0) (n:=192) (b:=b) (G:=G-21) (tag:=Nat.toB256 1397)
+      (S:=Nat.toB256 1417 :: args) fork room mgr.width mgr.era mgr.epoch
       (by omega) (by omega) (by decide) (by omega) (by decide) (by decide) (by wroom) (by omega)
   have space : Room N 2048 1536 := ⟨frame.room.wf,frame.room.free,by decide,by decide⟩
   obtain ⟨v,T,k,spent,state,final,wf,fp,keep,hash⟩ :=
-    digest (G:=h-27) (id:=id) (tag:=Nat.toB256 1367)
-      (S:=Nat.toB256 1856 :: Nat.toB256 1375 :: args)
+    digest (G:=h-27) (id:=id) (tag:=Nat.toB256 1409)
+      (S:=Nat.toB256 1856 :: Nat.toB256 1417 :: args)
       fork space (by omega) mgr same flag (by wroom) (by omega)
   obtain ⟨_,⟨c,m,g,f,pr,charged,r,_,align,inside,al,limit,extra,rfl⟩,approved⟩ :=
-    approve (G:=k-20) (k:=1856) (f:=3136) (idx:=0) (tag:=Nat.toB256 1375) (S:=args)
+    approve (G:=k-20) (k:=1856) (f:=3136) (idx:=0) (tag:=Nat.toB256 1417) (S:=args)
       fork state (by decide) (by omega) (by decide) (by decide) (by omega) (by omega) (by omega)
       wf fp ((keep 1856 (by decide) (by decide)).trans frame.id)
       ((keep 1888 (by decide) (by decide)).trans frame.material)

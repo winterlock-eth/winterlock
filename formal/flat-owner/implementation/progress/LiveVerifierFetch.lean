@@ -27,11 +27,11 @@ theorem verifierFetch (fork : CoveredFork s.benvStat.fork)
     (aligned : M.size%32=0) (room : S.length ≤ 42) (gas : 16000 ≤ G)
     (tail : ∀ (u : Devm) g, u.state = b.state → G ≤ g+16000 →
       Reaches prog s (St u (Nat.toB256 height :: Nat.toB256 pk :: Nat.toB256 f :: S)
-        (profileBuffer s b M f id) g) (tailAt 97 t_13ef_c20) P) :
+        (profileBuffer s b M f id) g) (tailAt 97 t_14cc_c21) P) :
     Reaches prog s (St b (Nat.toB256 f :: Nat.toB256 (mapSlot id 4) ::
        Nat.toB256 4 :: Nat.toB256 64 :: Nat.toB256 height :: Nat.toB256 128 ::
        Nat.toB256 pk :: Nat.toB256 32 :: S)
-       (M.write 64 (Nat.toB256 (f+192)).toBytes) G) (tailAt 33 t_13ef_c20) P := by
+       (M.write 64 (Nat.toB256 (f+192)).toBytes) G) (tailAt 33 t_14cc_c21) P := by
   have al := write_aligned aligned 64 (Nat.toB256 (f+192))
   have start := near.trans (Nat.add_le_add_right (write_ge aligned 64 (Nat.toB256 (f+192))) 32)
   fpay 20

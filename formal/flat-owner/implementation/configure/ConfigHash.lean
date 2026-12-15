@@ -13,7 +13,7 @@ private theorem format : profileFormat =
 private theorem encode {profile : Profile} (room : Room M free (256+u)) (outside : f+192 ≤ free)
     (atProfile : ProfileAt M f profile)
     (run : SFunc.Run prog s (St b (Nat.toB256 (32+free) :: Nat.toB256 f :: Nat.toB256 profileFormat ::
-      tag :: S) M G) t_3464_c148 (.returned d)) :
+      tag :: S) M G) t_35d1_c148 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 (free+256) :: S) m gas ∧ Room m free (256+u) ∧
       kec (m.read (free+32) 224).1 = profileHash profile := by
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -43,7 +43,7 @@ private theorem length (free : Nat) :
 
 theorem hash (_fork : CoveredFork s.benvStat.fork) (room : Room M (f+192) (256+u))
     (atProfile : ProfileAt M f (proposed s))
-    (run : SFunc.Run prog s (St b (Nat.toB256 f :: tag :: S) M G) t_132b_c135 (.returned d)) :
+    (run : SFunc.Run prog s (St b (Nat.toB256 f :: tag :: S) M G) t_1408_c136 (.returned d)) :
     ∃ m gas, d = St b (Nat.toB256 (profileHash (proposed s)) :: S) m gas ∧ Space m u := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have p := run.cut

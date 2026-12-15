@@ -8,17 +8,17 @@ set_option maxHeartbeats 2300000
 variable {s : Sevm} {b : Devm} {M : Mem} {f hp ptr G pad : Nat} {tag : B256}
     {S : List B256} {P : Outcome → Prop}
 
-theorem locate {x y a c t e dest : B256} (fork : CoveredFork s.benvStat.fork)
-    (room : Room M f (128+managerSpace)) (lo : f ≤ M.size) (hi : M.size ≤ f+63)
+theorem locate {x y a c t e oldRoot dest : B256} (fork : CoveredFork s.benvStat.fork)
+    (room : Room M f (288+managerSpace)) (lo : f ≤ M.size) (hi : M.size ≤ f+63)
     (high : f ≤ 80000) (aligned : M.size%32=0) (af : (f+pad)%32=0)
     (small : pad < 32) (headHi : hp+96 ≤ f) (stack : S.length ≤ 24) (gas : 6000 ≤ G)
     (rest : ∀ (u : Devm) (m : Mem) g k, (∀ a, u.getCode a = b.getCode a) →
-      m.size=f+128+pad → Room m (f+128) managerSpace → G ≤ g+6000 →
+      m.size=f+128+pad → Room m (f+128) (160+managerSpace) → G ≤ g+6000 →
       Reaches prog s (St u (k :: Nat.toB256 ptr :: k :: Nat.toB256 f ::
-        x :: a :: Nat.toB256 hp :: c :: t :: e :: Nat.toB256 ptr :: dest :: tag :: S) m g)
+        x :: a :: Nat.toB256 hp :: c :: t :: e :: oldRoot :: Nat.toB256 ptr :: dest :: tag :: S) m g)
         keyWrites P) :
-    Reaches prog s (St b (x :: y :: a :: Nat.toB256 hp :: c :: t :: e ::
-      Nat.toB256 ptr :: dest :: tag :: S) M G) t_2018_c143 P := by
+    Reaches prog s (St b (x :: y :: a :: Nat.toB256 hp :: c :: t :: e :: oldRoot ::
+      Nat.toB256 ptr :: dest :: tag :: S) M G) t_20f0_c143 P := by
   have wf := room.wf
   have low := room.low
   have wide := room.high

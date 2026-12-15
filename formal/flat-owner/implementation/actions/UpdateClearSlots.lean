@@ -26,8 +26,8 @@ theorem clearSlots (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=fals
       (∀ j, OutsideRow (cdw s 36) j → words s u j = words s b j) →
       (∀ a, u.getCode a=b.getCode a) → Room m f managerSpace → m.size=M.size → G≤g+145000 →
       Reaches prog s (St u (Nat.toB256 64 :: 0 :: Nat.toB256 (cdw s 36) :: blank :: 0 ::
-        issuer :: (args s ++ tag :: S)) m g) (tailAt 52 t_0e19_c14) P) :
-    Reaches prog s (St b (hp :: blank :: 0 :: issuer :: (args s ++ tag :: S)) M G) t_0e19_c14 P := by
+        issuer :: (args s ++ tag :: S)) m g) (tailAt 61 t_0ec9_c15) P) :
+    Reaches prog s (St b (hp :: blank :: 0 :: issuer :: (args s ++ tag :: S)) M G) t_0ec9_c15 P := by
   have push := fork.rules_push0
   have low := room.low
   have enough : 96 ≤ M.size := by omega
@@ -65,9 +65,37 @@ theorem clearSlots (fork : CoveredFork s.benvStat.fork) (write : s.isStatic=fals
   fpay 30
   fwalk 3
   refine Reaches.sstore fork write (by omega) fun _ _ _ => ?_
-  refine tail _ _ _ ?_ ?_ mem sz (by omega)
+  -- The compiler reuses the row key in scratch and switches the base to slot 7.
+  let scratch := (M.write 0 (Nat.toB256 (cdw s 36)).toBytes).write 32 (Nat.toB256 3).toBytes
+  let next := scratch.write 32 (Nat.toB256 7).toBytes
+  have nextSize : next.size = M.size := by
+    unfold next
+    rw [scratchSize (by unfold scratch; omega),sz]
+  have digest : Bytes.keccak (next.read 0 64).1 = Nat.toB256 (mapSlot (cdw s 36) 7) := by
+    have wf := room.wf
+    unfold next scratch
+    rw [keccak_eq]
+    mem_simp
+    rw [← toU8_append,kec_toU8,mapSlot]
+  have space : Room next f managerSpace := by
+    have wf := mem.wf
+    refine ⟨by unfold next; exact wf.write ..,?_,mem.low,mem.high⟩
+    unfold next
+    rw [read_write_disj wf (by mem_disch)]
+    exact mem.free
+  fpay 80
+  fwalk 2
+  fby rx_mstoreN (i':=32) (c:=3) rfl sz
+    (by rw [memExtSize_of_le al (by omega),Nat.sub_self]) rfl
+  fwalk 2
+  fby rx_keccakN (i':=0) (sz':=64) (c:=42) (v:=Nat.toB256 (mapSlot (cdw s 36) 7))
+    rfl rfl nextSize al (by omega) rfl digest (by wroom)
+  fwalk 2
+  refine Reaches.sstore fork write (by omega) fun _ _ _ => ?_
+  refine tail _ _ _ ?_ ?_ space nextSize (by omega)
   · intro j sep
-    rw [show Nat.toB256 (mapSlot (cdw s 36) 3) + Bytes.toB256 [1] =
+    obtain ⟨sep,root⟩ := sep
+    rw [other _ root,show Nat.toB256 (mapSlot (cdw s 36) 3) + Bytes.toB256 [1] =
           Nat.toB256 (mapSlot (cdw s 36) 3+1) from add_eq _ 1,
       show Nat.toB256 (mapSlot (cdw s 36) 3) + Bytes.toB256 [2] =
           Nat.toB256 (mapSlot (cdw s 36) 3+2) from add_eq _ 2,

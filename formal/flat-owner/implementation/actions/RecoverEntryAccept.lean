@@ -28,15 +28,15 @@ theorem accept {u : Devm} (fork : CoveredFork s.benvStat.fork) (pr : Preserves b
       j ≤ m.size → m.size ≤ j+63 → m.size%32=0 → 768 ≤ j → j ≤ 76000 → (j+24)%32=0 →
       mword m 448 = Nat.toB256 576 → mword m 480 = Nat.toB256 (stored s b (cdw s 4)).stamp →
       mword m 576 = Nat.toB256 (stored s b (cdw s 4)).id →
-      Reaches prog s (St c (Nat.toB256 448 :: (Reset.args s ++ tag :: S)) m g) t_0bfe_c93 P) :
-    Reaches prog s (St u (Nat.toB256 448 :: (Reset.args s ++ tag :: S)) M G) t_0b6c_c11 P := by
+      Reaches prog s (St c (Nat.toB256 448 :: (Reset.args s ++ tag :: S)) m g) t_0c8b_c94 P) :
+    Reaches prog s (St u (Nat.toB256 448 :: (Reset.args s ++ tag :: S)) M G) t_0bf9_c12 P := by
   let input := Nat.toB256 448 :: (Reset.args s ++ tag :: S)
   have short : input.length ≤ 12 := by
     simp only [input,Reset.args,List.length_cons,List.length_append,List.length_nil]
     omega
   have space : Room M f (128+(384+2048)) := ⟨room.wf,room.free,room.low,by omega⟩
-  obtain ⟨N,h,cost,sz,r,first,plan,read⟩ := copy (G:=G-41) (tag:=Nat.toB256 2945) (b:=u)
-    (S:=Nat.toB256 3050 :: Nat.toB256 3070 :: input)
+  obtain ⟨N,h,cost,sz,r,first,plan,read⟩ := copy (G:=G-41) (tag:=Nat.toB256 3086) (b:=u)
+    (S:=Nat.toB256 3191 :: Nat.toB256 3211 :: input)
     fork space (by omega) upper aligned (by omega) al (by decide)
     lower limit era heir (by wroom) (by omega)
   simp only [input,Reset.args,List.cons_append,List.nil_append] at read ⊢
@@ -46,7 +46,7 @@ theorem accept {u : Devm} (fork : CoveredFork s.benvStat.fork) (pr : Preserves b
   fwalk 7
   rw [Catalog.endArg limit]
   fby rx_callRet rfl read
-  refine root (S:=Nat.toB256 3070 :: input) fork r sz (by omega) (by decide) (by omega)
+  refine root (S:=Nat.toB256 3211 :: input) fork r sz (by omega) (by decide) (by omega)
     le_rfl plan (by wroom) (by omega) ?_
   intro m g paid size space' second key
   have keep := first.thenKeep second (by omega)

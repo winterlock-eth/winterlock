@@ -28,7 +28,7 @@ theorem build_finish {x y zero : B256} {hash : Nat}
     (digest : kec (M.read (f+32) k).1 = hash) (nz : hash ≠ 0) (room : S.length ≤ 32) :
     ∃ m, m.size = f+32+k ∧ Mem.Wf m ∧ mword m 64 = Nat.toB256 (f+32+k) ∧ Keeps M m f ∧
       SFunc.RunExact prog s (St b (Nat.toB256 (f+32+k) :: zero :: x :: y :: tag :: S) M
-        (G+50+(30+6*ceilDiv k 32)+52)) t_0334_c12 (.returned (St b (Nat.toB256 hash :: S) m G)) := by
+        (G+50+(30+6*ceilDiv k 32)+52)) t_0335_c12 (.returned (St b (Nat.toB256 hash :: S) m G)) := by
   let a := M.write f (Nat.toB256 k).toBytes
   let m := a.write 64 (Nat.toB256 (f+32+k)).toBytes
   have asz : a.size = f+32+k := Mem.size_write_word_of_le size (by omega)
@@ -65,7 +65,7 @@ theorem build_finish {x y zero : B256} {hash : Nat}
     (by rw [toNat_toB256',Nat.mod_eq_of_lt kh]) msz align le_rfl rfl bytes (by wroom) ?_
   · onorm; omega
   owalk 8
-  refine rx_branchTo_succ (j := 5) (g := t_02f8_c5) ?_ rfl ?_
+  refine rx_branchTo_succ (j := 5) (g := t_02f9_c5) ?_ rfl ?_
   · onorm; omega
   owalk 5
   exact rx_ret
@@ -80,7 +80,7 @@ private def factData (M : Mem) (id : Nat) :=
 set_option maxHeartbeats 240000
 private theorem encodeFact (size : M.size = 960) (room : S.length ≤ 20) :
     SFunc.RunExact prog s (St b (Nat.toB256 992 :: Nat.toB256 id :: Nat.toB256 0 ::
-      Nat.toB256 factType :: tag :: S) M (G+101)) t_0a78_c15
+      Nat.toB256 factType :: tag :: S) M (G+101)) t_0b14_c15
       (.returned (St b (Nat.toB256 1088 :: S) (factData M id) G)) := by
   owalk 3
   refine rx_mstoreN (i' := 992) (c := 10) rfl size rfl rfl ?_
@@ -102,7 +102,7 @@ theorem build_fact (fork : CoveredFork s.benvStat.fork)
     (nz : factHash 0 id ≠ 0) (room : S.length ≤ 12) (gas : 1000 ≤ G) :
     ∃ m g, g ≥ G-1000 ∧ m.size = 1088 ∧ Mem.Wf m ∧ mword m 64 = Nat.toB256 1088 ∧
       Keeps M m 960 ∧ SFunc.RunExact prog s (St b (Nat.toB256 id :: Nat.toB256 0 :: tag :: S) M G)
-        t_02fe_c12 (.returned (St b (Nat.toB256 (factHash 0 id) :: S) m g)) := by
+        t_02ff_c12 (.returned (St b (Nat.toB256 (factHash 0 id) :: S) m g)) := by
   let g := G-301
   let a := factData M id
   have asz : a.size = 1088 := by
@@ -134,8 +134,8 @@ theorem build_fact (fork : CoveredFork s.benvStat.fork)
   owalk 8
   onorm
   simp only [List.set]
-  exact rx_callRet (j := 15) (g := t_0a78_c15) rfl
-    (encodeFact (s := s) (b := b) (id := id) (G := g+150) (tag := Nat.toB256 820)
+  exact rx_callRet (j := 15) (g := t_0b14_c15) rfl
+    (encodeFact (s := s) (b := b) (id := id) (G := g+150) (tag := Nat.toB256 821)
       (S := 0 :: Nat.toB256 id :: Nat.toB256 0 :: tag :: S) size (by wroom)) finish
 
 end Blanc.Lift.Init.Member
