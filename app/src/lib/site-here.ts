@@ -14,8 +14,15 @@
 // tabs are that window's panel's. A tab opened before the extension was installed has no content
 // script, so it shows nothing until it reloads. The same works in Firefox's sidebar.
 //
-// Where the bar stands while its two positions are compared (#181, Q33) is a setting only the play
-// page sets (site:barPlace, barPlace below): under the screen bar, or at the screen's foot.
+// The site's icon comes from the browser too, never fetched from the site: in Firefox the tab's own
+// favicon, which it gives as a data: URL (MessageSender.tab.favIconUrl, and tabs.onUpdated as it
+// changes), as the content script's sites are the add-on's host permissions; in Chrome, which gives
+// neither without the "tabs" permission, its favicon cache for the site's origin
+// (chrome-extension://<id>/_favicon/, with the "favicon" permission, read from the browser's own
+// store). Where there is neither, the bar draws a letter disc.
+//
+// How the bar draws the icon while its looks are compared (Q74) is a setting only the play page
+// sets (site:iconLook, iconLook below).
 
 import { setting } from './db'
 import { siteOf } from './dapp-ext'
@@ -28,15 +35,24 @@ export const WHERE = 'winterlock:where'
 
 /** Who sent a message, as the browser says (runtime.MessageSender). */
 export interface Sender {
-  tab?: { id?: number; windowId?: number }
+  tab?: { id?: number; windowId?: number; favIconUrl?: string }
   frameId?: number
   origin?: string
   url?: string
 }
 
+/** The biggest favicon kept, as a data: URL. */
+const ICON_MAX = 256 * 1024
+
+/** A tab's favicon as the browser gives it, where it is an image in a data: URL (Firefox's): one the
+ * panel shows without fetching anything. Any other (a site's URL) is none. */
+export function tabIcon(url: unknown): string | null {
+  return typeof url === 'string' && url.length <= ICON_MAX && /^data:image\/[a-z0-9.+-]+[;,]/i.test(url) ? url : null
+}
+
 /** One window's tabs and the site each shows, and which of them is active. */
 export class TabSites {
-  private sites = new Map<number, string>()
+  private sites = new Map<number, { origin: string; icon: string | null }>()
   active: number | null = null
 
   constructor(readonly windowId: number) {}
@@ -44,16 +60,22 @@ export class TabSites {
   /** The site in the active tab, or null: no active tab known, or no word from it (a page without
    * the content script, one between two pages, or one whose origin is opaque). */
   get here(): string | null {
-    return this.active === null ? null : (this.sites.get(this.active) ?? null)
+    return this.active === null ? null : (this.sites.get(this.active)?.origin ?? null)
+  }
+
+  /** The active tab's favicon as the browser gave it (tabIcon), or null. */
+  get hereIcon(): string | null {
+    return this.active === null ? null : (this.sites.get(this.active)?.icon ?? null)
   }
 
   /** A content script's "here": its tab's top frame, in this window. The site is the browser's
-   * word for the sender, whatever the message holds. */
+   * word for the sender, whatever the message holds, and so is its favicon: the sender's tab's. */
   heard(sender: Sender): void {
     const tab = sender?.tab
     if (!tab || typeof tab.id !== 'number' || tab.windowId !== this.windowId || sender.frameId !== 0) return
     const origin = siteOf(sender)
-    if (origin) this.sites.set(tab.id, origin)
+    const before = this.sites.get(tab.id)
+    if (origin) this.sites.set(tab.id, { origin, icon: tabIcon(tab.favIconUrl) ?? (before?.origin === origin ? before.icon : null) })
     else this.sites.delete(tab.id)
   }
 
@@ -66,9 +88,14 @@ export class TabSites {
   }
 
   /** A tab's page changed: one that starts loading loses its site until its new page says "here";
-   * whether to ask it where it is: it has finished loading. */
-  updated(tabId: number, info: { status?: string }): boolean {
+   * a new favicon is its site's (Firefox says so here); whether to ask it where it is: it has
+   * finished loading. */
+  updated(tabId: number, info: { status?: string; favIconUrl?: string }): boolean {
     if (info?.status === 'loading') this.sites.delete(tabId)
+    else if (info?.favIconUrl !== undefined) {
+      const s = this.sites.get(tabId)
+      if (s) s.icon = tabIcon(info.favIconUrl)
+    }
     return info?.status === 'complete'
   }
 
@@ -83,9 +110,9 @@ let tabs: TabSites | null = null
 let shown: string | null = null
 const watchers = new Set<() => void>()
 
-/** Tells the watchers when the active tab's site changes. */
+/** Tells the watchers when the active tab's site or its favicon changes. */
 function notify() {
-  const now = tabs?.here ?? null
+  const now = tabs?.here ? `${tabs.here} ${tabs.hereIcon ?? ''}` : null
   if (now === shown) return
   shown = now
   for (const f of watchers) f()
@@ -94,7 +121,23 @@ function notify() {
 /** The site in the active tab of the panel's window, or null (none, or not in the side panel). */
 export const activeSite = (): string | null => tabs?.here ?? null
 
-/** Calls `f` when the active tab's site changes; returns the way to stop. */
+/** Chrome's favicon of `origin` from its own cache, where the extension has the "favicon"
+ * permission (Firefox has no such permission); null elsewhere. */
+export function cachedIcon(origin: string): string | null {
+  const c = ext()
+  const permissions: unknown = c?.runtime?.getManifest?.()?.permissions
+  if (!c?.runtime?.getURL || !Array.isArray(permissions) || !permissions.includes('favicon')) return null
+  return c.runtime.getURL(`/_favicon/?${new URLSearchParams({ pageUrl: origin, size: '32' })}`)
+}
+
+/** The favicon of the active tab's site, from the browser: the tab's own where it gave one, else its
+ * cache's; null where there is neither (the bar draws a letter disc). */
+export function activeIcon(): string | null {
+  const origin = tabs?.here
+  return origin ? (tabs!.hereIcon ?? cachedIcon(origin)) : null
+}
+
+/** Calls `f` when the active tab's site or its favicon changes; returns the way to stop. */
 export function watchActiveSite(f: () => void): () => void {
   watchers.add(f)
   return () => watchers.delete(f)
@@ -122,7 +165,7 @@ export async function startSiteHere(): Promise<() => void> {
     if (t.activated(info)) ask(info.tabId)
     notify()
   }
-  const onUpdated = (tabId: number, info: { status?: string }, tab?: { windowId?: number }) => {
+  const onUpdated = (tabId: number, info: { status?: string; favIconUrl?: string }, tab?: { windowId?: number }) => {
     if (tab && typeof tab.windowId === 'number' && tab.windowId !== t.windowId) return
     if (t.updated(tabId, info)) ask(tabId)
     notify()
@@ -159,14 +202,18 @@ export async function startSiteHere(): Promise<() => void> {
   }
 }
 
-/** Where the site bar stands (#181, Q33): under the screen bar, or at the screen's foot. */
-export type SitePlace = 'top' | 'foot'
+/** How the site bar draws the site's icon (Q74): the favicon in full colour, in grey, tinted in the
+ * duotone, or a letter disc in its place. */
+export type IconLook = 'colour' | 'grey' | 'tint' | 'letter'
 
-/** The setting that chooses it, while the two are compared: nothing in the app sets it; the play
+const LOOKS: readonly IconLook[] = ['colour', 'grey', 'tint', 'letter']
+
+/** The setting that chooses it, while the looks are compared: nothing in the app sets it; the play
  * page seeds it. */
-export const BAR_PLACE_KEY = 'site:barPlace'
+export const ICON_LOOK_KEY = 'site:iconLook'
 
-/** Where this browser shows the site bar: at the foot where the setting says so, else on top. */
-export async function barPlace(db: IDBDatabase): Promise<SitePlace> {
-  return (await setting<unknown>(db, BAR_PLACE_KEY)) === 'foot' ? 'foot' : 'top'
+/** How this browser draws the site's icon: as the setting says, else in full colour. */
+export async function iconLook(db: IDBDatabase): Promise<IconLook> {
+  const v = await setting<unknown>(db, ICON_LOOK_KEY)
+  return LOOKS.includes(v as IconLook) ? (v as IconLook) : 'colour'
 }

@@ -514,11 +514,21 @@ export async function connectSite(db: IDBDatabase, a: Ask, safe: Address): Promi
     a.done([getAddress(safe)])
     return
   }
-  const site: Site = { origin: a.origin, chain, safe: getAddress(safe), at: Date.now() }
-  await putSetting(db, 'dappSites', [...(await sites(db)).filter((s) => s.origin !== a.origin), site])
+  await grantSite(db, a.origin, chain, safe)
+}
+
+/** Connects the site at `origin`, a tab's origin as the browser gives it, to `safe` on `chain`, in
+ * place of any account it had: from a site's request (connectSite) or from the site bar
+ * (screens/site-bar.tsx). Its requests to connect on that chain get the Safe, those it made on
+ * another chain go, and its pages are told (broadcast: accountsChanged, and chainChanged where the
+ * chain changed). */
+export async function grantSite(db: IDBDatabase, origin: string, chain: number, safe: Address): Promise<void> {
+  if (!chainEnabled(chain)) throw new Error('This network is disabled.')
+  const site: Site = { origin, chain, safe: getAddress(safe), at: Date.now() }
+  await putSetting(db, 'dappSites', [...(await sites(db)).filter((s) => s.origin !== origin), site])
   sitesChanged()
-  for (const x of queue.filter((x) => x.origin === a.origin && !x.via && x.want.kind === 'connect' && connectionChain(x) === chain)) x.done([site.safe])
-  dropAsks((x) => x.origin === a.origin && !x.via && x.site !== null && x.site.chain !== chain, 'The site changed networks.')
+  for (const x of queue.filter((x) => x.origin === origin && !x.via && x.want.kind === 'connect' && connectionChain(x) === chain)) x.done([site.safe])
+  dropAsks((x) => x.origin === origin && !x.via && x.site !== null && x.site.chain !== chain, 'The site changed networks.')
   broadcast()
 }
 

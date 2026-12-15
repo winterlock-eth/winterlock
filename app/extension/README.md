@@ -15,7 +15,11 @@ provider and a content script ("Dapps" below).
   Transaction Service is on and the browser holds an account, for the count) and `unlimitedStorage`: the keys are in the extension's IndexedDB, which Chrome
   counts as best-effort storage it may evict under storage pressure (`navigator.storage.persist()`
   answers no in an extension's page), and the permission exempts it. Chrome names no warning for
-  it at install. Its content scripts run on https sites and on localhost, top frames only, so Chrome
+  it at install. `favicon` (the site bar's icon of the site in the active tab: Chrome's own cache of
+  the site's favicon, `chrome-extension://<id>/_favicon/?pageUrl=<origin>&size=32`, read from the
+  browser's store, never fetched from the site; its warning, "Read the icons of the websites you
+  visit", is covered by the content scripts' "all your data on all websites", so installing or
+  updating shows none of its own). Its content scripts run on https sites and on localhost, top frames only, so Chrome
   says on installing that it can read and change data on those sites. Its `key` fixes the extension's ID while it is loaded unpacked:
   `ejblmljcmhepodkhfkhjnahbdipehhib`, wherever the folder is, so its storage stays. The store's
   copy has the store's own ID: its upload leaves the `key` field out. One optional permission,
@@ -180,14 +184,20 @@ approves).
    opened it even for a request the page made at load, with no click (2026-12-09); Chrome may want
    the member's gesture.
 4. The side panel's site bar (#181, `src/lib/site-here.ts` and `src/screens/site-bar.tsx`) names
-   the site in its window's active tab while it is connected, with no new permission: `content.js`
+   the site in its window's active tab, with Disconnect where it is connected and Connect where it
+   isn't (the wallet, the network, then what the site gets; the grant is the tab's origin as the
+   browser gives it, and the page hears `accountsChanged`): `content.js`
    says "here" (`winterlock:here`, a message that carries nothing) while its page is shown, at its
    start, on `pageshow` and when its tab becomes visible, and whenever the panel asks
    (`winterlock:where`). The panel keeps a map of tab to site from the browser's word for each
    sender, and follows its window's `tabs.onActivated`, `onUpdated` (a page that starts loading
    loses its site until it says "here" again, and is asked once loaded) and `onRemoved`. A tab
    opened before the extension was installed has no content script, so it shows nothing until it
-   reloads.
+   reloads. The site's icon comes from the browser: Chrome's favicon cache (the `favicon`
+   permission), Firefox's tab (`favIconUrl`, a data: URL, from the sender's tab and
+   `tabs.onUpdated`); a letter disc where there is none. Its host is the browser's, cut only in its
+   subdomains, never in its registrable domain, by the Public Suffix List that comes with the app
+   (`src/data/public-suffix-list.txt`, `scripts/update-psl.mjs`).
 
 What a site gets:
 

@@ -60,6 +60,8 @@ funding steps only when the production package and relayer are ready.
   > The wallet locks itself after a time without use. While the side panel is closed no page of the extension runs, so an alarm wakes the extension's background script when the lock is due, and it removes the decryption key from storage.session. A second alarm, every 5 minutes while the user has Safe's Transaction Service switched on in Settings and has added an account, wakes it to read the accounts' pending transactions from the relayer's queue and Safe's Transaction Service and show on the toolbar icon how many wait for the user's signature.
 - `notifications` (optional, not granted at install):
   > Asked for only when the user turns on "Tell me when a transaction waits for me" in Settings, and given back when they turn it off. The background script then shows one notification for each new transaction that waits for the user's signature, naming the account; what the transaction does is shown only while the wallet is unlocked.
+- `favicon`:
+  > The side panel names the website in the active tab, so the user sees which site they are about to connect or are connected to. Beside the site's name it shows that site's icon from Chrome's own favicon cache, through the extension's _favicon URL. Nothing is fetched from the site, and the icon is never shown without the site's name.
 - `unlimitedStorage`:
   > The wallet's keys are kept in the extension's IndexedDB, as are the user's Safe accounts (addresses and names) whose pending transactions the background script counts on the toolbar icon, and what it last found. Without this permission Chrome may evict that storage under storage pressure, which would delete the user's keys.
 

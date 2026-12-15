@@ -356,7 +356,7 @@ function AnswerScreen(props: { x: Answered; dev: AdminDeviceRecord }) {
 
 /** A Safe the site may be connected to: `wallet`, the member's Winterlock Wallet; `name`, the one
  * the member gave it in the switcher. */
-interface Choice {
+export interface Choice {
   safe: Address
   wallet: boolean
   name?: string
@@ -367,7 +367,7 @@ interface Choice {
  * address, the address under the name where the two don't fit; on the member's own wallet the
  * badge on its picture, as its signer signs with hash-based keys (40). The name, the short address
  * and the badge's words are what a screen reader hears as the radio's name. */
-function choiceWords(c: Choice) {
+export function choiceWords(c: Choice) {
   return (
     <>
       <AddrPic address={c.safe} hash={c.wallet} />

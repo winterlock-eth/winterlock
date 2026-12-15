@@ -19,7 +19,7 @@ import { RefusedBar } from './screens/dapp-refused'
 import { BatchBar, BatchScreen } from './screens/batch'
 import { WalletConnectPanel } from './screens/walletconnect'
 import { setBusyCheck, startDapps } from './lib/dapp-ext'
-import { type SitePlace, barPlace, startSiteHere } from './lib/site-here'
+import { startSiteHere } from './lib/site-here'
 import { SiteBar } from './screens/site-bar'
 import { watchPointerDowns } from './lib/click-guard'
 import { resumeWc } from './lib/wc-state'
@@ -121,11 +121,6 @@ export function App() {
       stop?.()
     }
   }, [])
-  // where the site bar stands while its two positions are compared: the play page's setting
-  const [sitePlace, setSitePlace] = useState<SitePlace>('top')
-  useEffect(() => {
-    if (env) barPlace(env.db).then(setSitePlace, () => {})
-  }, [env])
 
   // an owner of AdminOwner's first version (set up with 0.2): its address doesn't follow from its
   // first admin key under the code this version knows
@@ -238,7 +233,7 @@ export function App() {
           ) : null
         }
       >
-      <SiteSlot.Provider value={adminDevice && !flat ? { place: sitePlace, bar: <SiteBar /> } : null}>
+      <SiteSlot.Provider value={adminDevice && !flat ? { bar: <SiteBar /> } : null}>
         <div class={dock ? 'with-dock' : ''}>
           <div ref={pages} class="dock-pages">
             <VaultGate path={path}>

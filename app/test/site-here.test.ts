@@ -1,12 +1,15 @@
 // The site in the side panel's active tab (lib/site-here.ts, #181), in Node: the map of tab to site
 // kept from the browser's word for each sender, following tab switches, pages that load, tabs that
-// close and only the panel's own window; the panel's start; the setting that places the site bar;
+// close and only the panel's own window; the site's favicon, from the browser alone (Firefox's tab,
+// Chrome's cache); the panel's start; the setting for the icon's look; the manifests' permission;
 // and the content script that says "here" (extension/content.js).
 
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { putSetting } from '../src/lib/db'
-import { BAR_PLACE_KEY, HERE, TabSites, WHERE, activeSite, barPlace, startSiteHere, watchActiveSite } from '../src/lib/site-here'
+import { HERE, ICON_LOOK_KEY, TabSites, WHERE, activeIcon, activeSite, cachedIcon, iconLook, startSiteHere, tabIcon, watchActiveSite } from '../src/lib/site-here'
+// @ts-expect-error: a script of the build, in plain JavaScript
+import { firefoxManifest } from '../scripts/manifests.mjs'
 import { freshDb } from './helpers'
 
 const SITE = 'https://app.example.org'
@@ -185,15 +188,79 @@ describe('in the side panel', () => {
   })
 })
 
-describe('where the site bar stands while the two are compared (Q33)', () => {
-  it('on top unless the play page’s setting says at the foot', async () => {
+const PNG = 'data:image/png;base64,iVBORw0KGgo='
+
+describe('the site’s favicon, from the browser alone', () => {
+  it('a tab’s favicon counts where the browser gives it as an image in a data: URL, as Firefox does; a site’s URL or anything else is none', () => {
+    expect(tabIcon(PNG)).toBe(PNG)
+    expect(tabIcon('data:image/svg+xml,%3Csvg%3E')).toBe('data:image/svg+xml,%3Csvg%3E')
+    for (const u of ['https://app.example.org/favicon.ico', 'data:text/html,<script>1</script>', 'javascript:alert(1)', `data:image/png;base64,${'A'.repeat(300_000)}`, undefined, 7]) expect(tabIcon(u)).toBeNull()
+  })
+
+  it('kept with its tab’s site from the sender’s tab, changed as the browser says so, gone with the page; what the message says counts for nothing', () => {
+    const t = new TabSites(1)
+    t.activated({ tabId: 5, windowId: 1 })
+    t.heard({ tab: { id: 5, windowId: 1, favIconUrl: PNG }, frameId: 0, origin: SITE })
+    expect([t.here, t.hereIcon]).toEqual([SITE, PNG])
+    // said again without one (the browser had none yet): the site keeps its icon; another site doesn't
+    t.heard({ tab: { id: 5, windowId: 1 }, frameId: 0, origin: SITE })
+    expect(t.hereIcon).toBe(PNG)
+    const svg = 'data:image/svg+xml,%3Csvg%3E'
+    t.updated(5, { favIconUrl: svg })
+    expect(t.hereIcon).toBe(svg)
+    t.updated(5, { favIconUrl: 'https://evil.example/x.png' })
+    expect(t.hereIcon).toBeNull()
+    t.heard({ tab: { id: 5, windowId: 1, favIconUrl: PNG }, frameId: 0, origin: SITE })
+    t.heard({ tab: { id: 5, windowId: 1 }, frameId: 0, origin: OTHER })
+    expect([t.here, t.hereIcon]).toEqual([OTHER, null])
+    t.updated(5, { status: 'loading', favIconUrl: PNG })
+    expect([t.here, t.hereIcon]).toEqual([null, null])
+  })
+
+  it('Chrome’s cache of the site’s favicon, where the extension has the favicon permission: the extension’s own URL, never the site’s', () => {
+    ;(globalThis as any).location = { protocol: 'chrome-extension:', hash: '' }
+    ;(globalThis as any).chrome = { runtime: { getURL: (p: string) => `chrome-extension://abc${p}`, getManifest: () => ({ permissions: ['sidePanel', 'favicon'] }) } }
+    expect(cachedIcon(SITE)).toBe('chrome-extension://abc/_favicon/?pageUrl=https%3A%2F%2Fapp.example.org&size=32')
+    ;(globalThis as any).chrome.runtime.getManifest = () => ({ permissions: ['sidePanel'] })
+    expect(cachedIcon(SITE)).toBeNull()
+  })
+
+  it('Chrome’s manifest asks for the favicon permission; Firefox’s leaves it out, as Firefox has none', () => {
+    const m = JSON.parse(readFileSync(new URL('../extension/manifest.json', import.meta.url), 'utf8'))
+    expect(m.permissions).toContain('favicon')
+    expect(firefoxManifest(m).permissions).not.toContain('favicon')
+  })
+
+  it('in the panel: the active tab’s own favicon first, else Chrome’s cache; none without a site', async () => {
+    const p = fakePanel({ tabs: [{ id: 5, active: true }], sites: { 5: SITE } })
+    ;(globalThis as any).chrome.runtime.getURL = (path: string) => `chrome-extension://abc${path}`
+    ;(globalThis as any).chrome.runtime.getManifest = () => ({ permissions: ['favicon'] })
+    const stop = await startSiteHere()
+    await vi.waitFor(() => expect(activeSite()).toBe(SITE))
+    expect(activeIcon()).toBe(cachedIcon(SITE))
+    const seen: (string | null)[] = []
+    const unwatch = watchActiveSite(() => seen.push(activeIcon()))
+    p.onUpdated.fire(5, { favIconUrl: PNG }, { id: 5, windowId: 1 })
+    expect(activeIcon()).toBe(PNG)
+    expect(seen).toEqual([PNG])
+    p.onActivated.fire({ tabId: 9, windowId: 1 })
+    expect(activeIcon()).toBeNull()
+    unwatch()
+    stop()
+  })
+})
+
+describe('how the site bar draws the site’s icon while its looks are compared (Q74)', () => {
+  it('in full colour unless the play page’s setting says grey, tinted or a letter', async () => {
     const { db } = await freshDb()
-    expect(await barPlace(db)).toBe('top')
-    await putSetting(db, BAR_PLACE_KEY, 'foot')
-    expect(await barPlace(db)).toBe('foot')
-    await putSetting(db, BAR_PLACE_KEY, 'side')
-    expect(await barPlace(db)).toBe('top')
-    expect(BAR_PLACE_KEY).toBe('site:barPlace')
+    expect(await iconLook(db)).toBe('colour')
+    for (const look of ['grey', 'tint', 'letter', 'colour'] as const) {
+      await putSetting(db, ICON_LOOK_KEY, look)
+      expect(await iconLook(db)).toBe(look)
+    }
+    await putSetting(db, ICON_LOOK_KEY, 'neon')
+    expect(await iconLook(db)).toBe('colour')
+    expect(ICON_LOOK_KEY).toBe('site:iconLook')
   })
 })
 

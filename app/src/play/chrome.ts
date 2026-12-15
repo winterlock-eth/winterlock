@@ -3,7 +3,8 @@
 // storage.session keeps the unlocked key in this page's memory, as the extension does; a site's
 // request comes in through runtime.onMessage, as content.js passes one on. The play page has no
 // tabs: a state may stand a site in this window's active tab (activeTabAt), whose content script
-// says "here" when the panel asks, for the site bar (lib/site-here.ts).
+// says "here" when the panel asks, for the site bar (lib/site-here.ts); the tab's favicon is a data:
+// URL, as Firefox gives one, a made-up icon of two colours and a dot.
 //
 // The extension's own background script (extension/background.js) runs here too, on a `chrome` of
 // its own that shares storage, alarms, permissions and the toolbar icon with the panel's: the
@@ -37,8 +38,13 @@ const onActivated = event()
 const TAB = 7
 let tabSite: string | null = null
 
+/** The tab's favicon: made up for the play page, two colours and a dot, so the site bar's looks of
+ * it (full colour, grey, tinted) differ. */
+const TAB_ICON =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ff6a00'/%3E%3Cpath d='M32 0v32H0z' fill='%230a66ff'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23fff'/%3E%3C/svg%3E"
+
 /** The sender of a message from the tab's page, as the browser gives it to the panel. */
-const tabSender = (origin: string) => ({ tab: { id: TAB, windowId: 1 }, frameId: 0, origin, url: `${origin}/` })
+const tabSender = (origin: string) => ({ tab: { id: TAB, windowId: 1, favIconUrl: TAB_ICON }, frameId: 0, origin, url: `${origin}/` })
 
 /** Stands `origin`'s page in the window's active tab (null: no tab), as a state's seed does before
  * the panel opens; with the panel open, the tab is activated again, so the panel asks it. */

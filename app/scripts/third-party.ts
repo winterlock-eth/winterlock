@@ -32,6 +32,7 @@ export const LICENCES: Record<string, string> = {
   'design/token-logos/': 'design/token-logos/NOTICE',
   'design/browser-logos/': 'design/browser-logos/NOTICE',
   'app/src/data/phishdestroy.txt': 'app/public/third-party/phishdestroy-destroylist.txt',
+  'app/src/data/public-suffix-list.txt': 'app/public/third-party/public-suffix-list.txt',
 }
 /** Folders of third-party files: a file bundled from one must have its licence in LICENCES. */
 export const THIRD_PARTY = ['fonts/', 'design/token-logos/', 'design/browser-logos/']

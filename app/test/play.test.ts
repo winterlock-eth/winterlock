@@ -36,8 +36,8 @@ import { LONG_SITE, PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
 // the site bar's states (#181): imported apart, to keep the lines above as they were
 import { activeTabAt } from '../src/play/chrome'
 import { sites } from '../src/lib/dapp-ext'
-import { activeSite, barPlace, startSiteHere } from '../src/lib/site-here'
-import { accountOnScreen, barSite } from '../src/screens/site-bar'
+import { ICON_LOOK_KEY, activeIcon, activeSite, iconLook, startSiteHere } from '../src/lib/site-here'
+import { accountOnScreen, barAccount } from '../src/screens/site-bar'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, DAVE, EXCHANGE, FIRST_ADMIN, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
 import { type Asset, HOURS, balanceChangeOf, changeText, coinOf, emptyRows, hourRidgeOf, oneOf, priceTimeOf, pricedTokens, quotesFor, rangeRidgeOf, ridgeOf, totalOf } from '../src/lib/prices'
 import { slotStatus } from '../src/screens/admin'
@@ -395,36 +395,53 @@ describe('play states', () => {
     expect(STATES.find((s) => s.id === 'send-usdt')!.route).toBe(`/safe/${CHAIN}/${WALLET}/send`)
   })
 
-  it('site-bar-top, -foot, -other, -other-foot and -long: the week’s wallet on Home, the site connected and in the active tab of the stand-in’s window, the bar on top or at the foot (#181)', async () => {
-    const want = {
-      'site-bar-top': ['top', SITE, WALLET, 'Winterlock Wallet', false],
-      'site-bar-foot': ['foot', SITE, WALLET, 'Winterlock Wallet', false],
-      'site-bar-other': ['top', SITE, SAFE, 'Safe: Treasury', true],
-      'site-bar-other-foot': ['foot', SITE, SAFE, 'Safe: Treasury', true],
-      'site-bar-long': ['top', LONG_SITE, WALLET, 'Winterlock Wallet', false],
-    } as const
-    for (const [id, [place, origin, safe, name, other]] of Object.entries(want)) {
+  it('site-bar-*: the week’s wallet on Home and Treasury beside it, the site in the active tab of the stand-in’s window with its favicon, connected to the wallet, to Treasury or not at all, its icon in each look; the connect steps and Details opened by taps (#181)', async () => {
+    const want: Record<string, [string, string | null, string | null, string, number]> = {
+      'site-bar-connected': [SITE, WALLET, 'Winterlock Wallet', 'colour', 0],
+      'site-bar-details': [SITE, WALLET, 'Winterlock Wallet', 'colour', 1],
+      'site-bar-other': [SITE, SAFE, 'Safe: Treasury', 'colour', 1],
+      'site-bar-connect': [SITE, null, null, 'colour', 0],
+      'site-bar-connect-wallet': [SITE, null, null, 'colour', 1],
+      'site-bar-connect-network': [SITE, null, null, 'colour', 2],
+      'site-bar-connect-gets': [SITE, null, null, 'colour', 3],
+      'site-bar-icon-colour': [SITE, WALLET, 'Winterlock Wallet', 'colour', 0],
+      'site-bar-icon-grey': [SITE, WALLET, 'Winterlock Wallet', 'grey', 0],
+      'site-bar-icon-tint': [SITE, WALLET, 'Winterlock Wallet', 'tint', 0],
+      'site-bar-icon-letter': [SITE, WALLET, 'Winterlock Wallet', 'letter', 0],
+      'site-bar-long': [LONG_SITE, WALLET, 'Winterlock Wallet', 'colour', 0],
+    }
+    expect(STATES.filter((s) => s.id.startsWith('site-bar')).map((s) => s.id)).toEqual(Object.keys(want))
+    for (const [id, [origin, safe, name, look, taps]] of Object.entries(want)) {
       // on Home, which many states share, so the play page's list stays on the state (notes.ts, follow)
-      expect(STATES.find((s) => s.id === id)!.route, id).toBe('/')
+      const state = STATES.find((s) => s.id === id)!
+      expect(state.route, id).toBe('/')
+      expect(!!state.then, id).toBe(taps > 0)
       const { db, dev } = await seeded(id)
-      expect(await barPlace(db), id).toBe(place)
-      const [site] = await sites(db)
-      expect([site.origin, site.chain, site.safe], id).toEqual([origin, CHAIN, safe])
+      expect(await iconLook(db), id).toBe(look)
+      // Treasury beside the wallet, so the wallet step has two to choose from
+      expect((await joinedSafes(db)).find((s) => s.safe.toLowerCase() === SAFE.toLowerCase())?.name, id).toBe('Treasury')
+      const list = await sites(db)
+      expect(list.map((s) => [s.origin, s.chain, s.safe]), id).toEqual(safe ? [[origin, CHAIN, safe]] : [])
       // Home shows the wallet; the site's account is it, or Treasury beside it
       const chosen = await currentSafe(db, await joinedSafes(db))
       expect(chosen, id).toEqual({ chain: CHAIN, safe: WALLET })
-      const named = (await joinedSafes(db)).find((s) => s.safe.toLowerCase() === site.safe.toLowerCase())?.name
-      const bar = barSite(site, getAddress(dev.owner), named, accountOnScreen('#/', chosen))
-      expect([bar.name, bar.other, bar.network, bar.host], id).toEqual([name, other, 'Sepolia', new URL(origin).host])
-      // the stand-in's active tab says where it is when the panel asks (src/play/chrome.ts)
+      if (safe) {
+        const named = (await joinedSafes(db)).find((s) => s.safe.toLowerCase() === safe.toLowerCase())?.name
+        const bar = barAccount(list[0], getAddress(dev.owner), named, accountOnScreen('#/', chosen))
+        expect([bar.name, bar.other, bar.network], id).toEqual([name, safe !== WALLET, 'Sepolia'])
+      }
+      // the stand-in's active tab says where it is when the panel asks (src/play/chrome.ts), its
+      // favicon a data: URL, as Firefox gives one
       for (const g of ['chrome', 'browser', '__WINTERLOCK_PLAY_PANEL__']) vi.stubGlobal(g, undefined)
       vi.stubGlobal('location', { protocol: 'chrome-extension:', hash: '#/' })
       installPanel(null)
       const stop = await startSiteHere()
       await vi.waitFor(() => expect(activeSite(), id).toBe(origin))
+      expect(activeIcon(), id).toMatch(/^data:image\/svg\+xml,/)
       stop()
       vi.unstubAllGlobals()
     }
+    expect(ICON_LOOK_KEY).toBe('site:iconLook')
     // the long host is longer than the bar's room at 320 px, so the bar cuts it at its start
     expect(new URL(LONG_SITE).host.length).toBeGreaterThan(30)
     // a state that stands no site in a tab: the stand-in's window has none

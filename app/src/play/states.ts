@@ -8,7 +8,7 @@ import { putSetting } from '../lib/db'
 import { noteAgain } from '../lib/again'
 import { lock } from '../lib/vault'
 import { activeTabAt, browserAllows, siteAsks } from './chrome'
-import { BAR_PLACE_KEY, type SitePlace } from '../lib/site-here'
+import { ICON_LOOK_KEY, type IconLook } from '../lib/site-here'
 import { addSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
@@ -249,22 +249,33 @@ async function pricedLong(db: IDBDatabase, w: World) {
 /** Settings' Notifications (#172), scrolled into view. */
 const notifications = async () => (await shown('[data-testid="waiting-panel"]')).scrollIntoView({ block: 'center' })
 
-/** A site whose host is longer than the site bar's room: the bar cuts it at its start. */
+/** A site whose host is longer than the site bar's room: the bar cuts its subdomains at their
+ * start, never its registrable domain, claim-rewards.example. */
 export const LONG_SITE = 'https://app.example.org.claim-rewards.example'
 
-/** The site bar's states (#181): the week's wallet (pricedWeek) on Home, with `origin` connected to
- * it, or to the team Safe named "Treasury" beside it (`treasury`), and open in this window's active
- * tab (chrome.ts, activeTabAt); the bar at `place` (site:barPlace), on top where none is set. */
-const siteBar = (place: SitePlace | null, treasury = false, origin = SITE) => async (db: IDBDatabase, w: World) => {
-  await pricedWeek(db, w)
-  if (treasury) {
+/** The site bar's states (#181): the week's wallet (pricedWeek) on Home, the team Safe named
+ * "Treasury" beside it, and `origin` open in this window's active tab (chrome.ts, activeTabAt), its
+ * favicon a data: URL as Firefox gives one; the site connected to the wallet, to Treasury (`to`),
+ * or not at all (null); the site's icon in `look` (site:iconLook), full colour where none is set. */
+const siteBar =
+  (o: { to?: 'wallet' | 'treasury' | null; origin?: string; look?: IconLook } = {}) =>
+  async (db: IDBDatabase, w: World) => {
+    const origin = o.origin ?? SITE
+    const to = o.to === undefined ? 'wallet' : o.to
+    await pricedWeek(db, w)
     await addSafe(db, CHAIN, SAFE)
     await renameSafe(db, CHAIN, SAFE, 'Treasury')
+    if (to) await site(db, origin, to === 'treasury' ? SAFE : WALLET)
+    if (o.look) await putSetting(db, ICON_LOOK_KEY, o.look)
+    activeTabAt(origin)
   }
-  await site(db, origin, treasury ? SAFE : WALLET)
-  if (place) await putSetting(db, BAR_PLACE_KEY, place)
-  activeTabAt(origin)
-}
+
+/** The site bar's taps, in order: each waits for its control. */
+const barTaps =
+  (...testids: string[]) =>
+  async () => {
+    for (const id of testids) await click(`[data-testid="${id}"]`)
+  }
 
 /** Send's What on the USDT, once it offers it, and 100 in the amount. */
 async function sendUsdt() {
@@ -422,11 +433,18 @@ export const STATES: State[] = [
   { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Your Winterlock signer and keys, Connected sites), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler, key tree', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
-  { id: 'site-bar-top', label: 'The site bar on top (Q33, A): app.example.org in the active tab, connected to your Winterlock Wallet, the account on screen; under the screen bar, before the balance, scrolling with the screen; Disconnect on the bar', route: '/', seed: siteBar(null) },
-  { id: 'site-bar-foot', label: 'The site bar at the foot (Q33, B): app.example.org in the active tab, connected to your Winterlock Wallet, the account on screen; pinned at the panel’s foot while Home scrolls; Disconnect on the bar', route: '/', seed: siteBar('foot') },
-  { id: 'site-bar-other', label: 'The site bar on top: app.example.org connected to the team Safe “Treasury”, not the account on screen; a tap on its account line opens Treasury’s Home (Q36)', route: '/', seed: siteBar(null, true) },
-  { id: 'site-bar-other-foot', label: 'The site bar at the foot: app.example.org connected to the team Safe “Treasury”, not the account on screen; a tap on its account line opens Treasury’s Home (Q36)', route: '/', seed: siteBar('foot', true) },
-  { id: 'site-bar-long', label: 'The site bar on top: a long host, app.example.org.claim-rewards.example, cut at its start, “…” first, so its real ending shows', route: '/', seed: siteBar(null, false, LONG_SITE) },
+  { id: 'site-bar-connected', label: 'The site bar, one row: app.example.org connected to your Winterlock Wallet, the account on screen; its icon, its host and the dusk mark, then Details and Disconnect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },
+  { id: 'site-bar-details', label: 'The site bar’s Details, open over the balance: the account the site sees, your Winterlock Wallet, its network, and Switch account', route: '/', seed: siteBar(), then: barTaps('site-bar-expand') },
+  { id: 'site-bar-other', label: 'The site bar’s Details: app.example.org connected to the team Safe “Treasury”, not the account on screen; a tap on its line opens Treasury’s Home (Q36)', route: '/', seed: siteBar({ to: 'treasury' }), then: barTaps('site-bar-expand') },
+  { id: 'site-bar-connect', label: 'The site bar on a site that isn’t connected: its icon, its host and Connect (Q75)', route: '/', seed: siteBar({ to: null }) },
+  { id: 'site-bar-connect-wallet', label: 'Connect from the site bar, 1: the wallet, over the balance; your Winterlock Wallet or the team Safe “Treasury”, the one on screen chosen', route: '/', seed: siteBar({ to: null }), then: barTaps('site-bar-connect') },
+  { id: 'site-bar-connect-network', label: 'Connect from the site bar, 2: the network; this build has Sepolia alone, its row with no radio; where a build has more, each is a radio', route: '/', seed: siteBar({ to: null }), then: barTaps('site-bar-connect', 'site-bar-next') },
+  { id: 'site-bar-connect-gets', label: 'Connect from the site bar, 3: what the site gets, your Winterlock Wallet on Sepolia: “Sees this account’s address and balances. Asks you before anything is signed or sent.”, then Connect', route: '/', seed: siteBar({ to: null }), then: barTaps('site-bar-connect', 'site-bar-next', 'site-bar-next') },
+  { id: 'site-bar-icon-colour', label: 'The site’s icon in the site bar, look 1 of 4: the favicon in full colour (Q74)', route: '/', seed: siteBar({ look: 'colour' }) },
+  { id: 'site-bar-icon-grey', label: 'The site’s icon, look 2 of 4: the favicon in grey', route: '/', seed: siteBar({ look: 'grey' }) },
+  { id: 'site-bar-icon-tint', label: 'The site’s icon, look 3 of 4: the favicon tinted on the spot in our duotone, sky in the shadows, dusk in the lights', route: '/', seed: siteBar({ look: 'tint' }) },
+  { id: 'site-bar-icon-letter', label: 'The site’s icon, look 4 of 4: a letter disc, as for a site with no favicon', route: '/', seed: siteBar({ look: 'letter' }) },
+  { id: 'site-bar-long', label: 'The site bar with a long host, app.example.org.claim-rewards.example: its subdomains cut at their start, “…” first, its registrable domain claim-rewards.example never cut; open it at 320 px (#site-bar-long&w=320)', route: '/', seed: siteBar({ origin: LONG_SITE }) },
   { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
   { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
   { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity; no tips on the balance and its change; the range in the change’s words, “24h” underlined, a click steps on to 1W, 1M, 24h', route: '/', seed: pricedWeek },

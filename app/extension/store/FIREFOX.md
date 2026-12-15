@@ -27,7 +27,9 @@ The same extension as Chrome's, packed for Firefox from the same build by `npm r
 - **`unlimitedStorage`:** the keys are in the extension's IndexedDB, which Firefox may evict under
   storage pressure unless the add-on has this permission. Firefox names it at install ("Store
   unlimited amount of client-side data").
-- No `key`, `side_panel`, `minimum_chrome_version` or `version_name`.
+- No `key`, `side_panel`, `minimum_chrome_version` or `version_name`, and no `favicon`, a permission
+  Firefox doesn't have: the sidebar's site bar takes the site's icon from its tab, which Firefox
+  gives as a data: URL to an add-on whose content scripts run on the site.
 
 Not in Firefox: the board as the admin device. Firefox has no Web Serial, and the setup says so.
 The phone, by QR codes, works.
