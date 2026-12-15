@@ -8,7 +8,7 @@ Use the repository's pinned Foundry, app dependencies and WASM build tools. From
 
 ```sh
 contracts/setup.sh
-(cd contracts && forge build && forge test --match-path test/FlatDeployment.t.sol)
+(cd contracts && forge build && forge test --offline --match-path 'test/{FlatDeployment,FlatPreflight,Production}.t.sol')
 (cd app && npm ci && npm run wasm)
 node contracts/script/flat-manifest.mjs
 node formal/flat-owner/d6.mjs
@@ -17,6 +17,22 @@ node formal/flat-owner/d6.mjs
 [The manifest check](script/flat-manifest.mjs) recomputes every field from the compiled artifacts and a public test vector. Pass `--write` only when intentionally regenerating the checked-in candidate. The generator always disables release. A change to this file can change every predicted member address. Review the compiler and code changes and reconcile the clients before accepting new values.
 
 [The deployment tests](test/FlatDeployment.t.sol) independently reconstruct the same inputs in Solidity. [The WASM test](../formal/flat-owner/d6.mjs) starts a loopback Anvil and deploys a real member and a Safe 1.4.1 proxy. The manager admits D6 and grants a scoped device the TX and ISSUE rights. The device enrolls a fresh tree. The test checks the typed approval against the owner and the Safe, records uses in a temporary file, exercises competing payments and rejects an outstanding payment after group retirement. It assumes one writer and an uninterrupted, complete log. The temporary file is a fixture and supplies no evidence about resistance to copying or rollback on a real device.
+
+## Check the candidate on an isolated fork
+
+[FlatPreflight](script/FlatPreflight.s.sol) has two read-only entry points. Both require the expected chain ID (1, 10 or 42161), the correct CREATE2 deployer and a local-only candidate with deployment and verification disabled on all three chains. Both compare the two shared verifier builds with the [existing production pins](production.json) and the verifier runtime files used by Lean. The flat implementation and adapter proofs have a [separate build check](../formal/flat-owner/implementation/README.md).
+
+From `contracts/`, set `FORK_RPC` to an isolated local fork and `CHAIN_ID` to its expected chain ID.
+
+```sh
+forge script script/FlatPreflight.s.sol:FlatPreflight --offline \
+  --rpc-url "$FORK_RPC" --sig 'preflight(uint256)' "$CHAIN_ID"
+```
+
+- `preflight` checks the salts, predicted addresses, runtime hashes, profile descriptors, member prefix and example address against the build. It accepts a missing shared contract only at an address with zero nonce. Conflicting code fails.
+- `verifyShared` also requires all seven shared runtimes of the local candidate, including the optional original leanSphincs pair. Run the same command with `--sig 'verifyShared(uint256)'` on a populated fork. The member address is a prediction. No member needs to exist.
+
+The [offline tests](test/FlatPreflight.t.sol) simulate empty, partial and populated deployments and reject altered pins and approval flags. Passing these checks leaves the [production release gates](../docs/production.md) in place. The supported profiles, client and relayer checks, and per-chain release evidence still need review.
 
 ## Deploy shared code on a disposable Anvil
 
