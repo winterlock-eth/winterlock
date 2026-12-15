@@ -1,5 +1,6 @@
 import FlatV.ViewHead
 import FlatV.ViewActivity
+import FlatV.ViewProfile
 
 #print axioms Blanc.Lift.FlatSafeOwner.Views.widths
 #print axioms Blanc.Lift.FlatSafeOwner.Views.encode
@@ -20,7 +21,9 @@ import FlatV.ViewActivity
 #print axioms Blanc.Lift.FlatSafeOwner.Views.encodeHead
 #print axioms Blanc.Lift.FlatSafeOwner.Views.head
 #print axioms Blanc.Lift.FlatSafeOwner.Views.active
+#print axioms Blanc.Lift.FlatSafeOwner.Views.encodeProfile
+#print axioms Blanc.Lift.FlatSafeOwner.Views.profileOf
 
 open Blanc.Lift.FlatSafeOwner.Views in
-#eval [rowSelector, planSelector, eraSelector, retiredSelector, headSelector, activeSelector] ++
+#eval [rowSelector, planSelector, eraSelector, retiredSelector, headSelector, activeSelector, profileSelector] ++
   [Right.manage, .rotate, .issue, .transaction, .message, .recover].map Right.selector
