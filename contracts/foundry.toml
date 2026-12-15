@@ -28,6 +28,9 @@ fs_permissions = [
   # Safe's contracts, built with their release settings by setup.sh (solc 0.7.6, optimizer off)
   { access = "read", path = "./lib/safe-smart-account-v1.4.1/build/forge-out" },
   { access = "read", path = "./lib/safe-smart-account-v1.5.0/build/forge-out" },
+  # Ethereum's leanSPHINCS reference verifier, built with upstream's own settings by setup.sh
+  # (vendor/lean-sphincs/evm/foundry.toml: solc 0.8.39, via-IR, EVM version cancun)
+  { access = "read", path = "./vendor/lean-sphincs/evm/out" },
 ]
 additional_compiler_profiles = [{ name = "via-ir", via_ir = true }]
 compilation_restrictions = [
