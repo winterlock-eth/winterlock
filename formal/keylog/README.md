@@ -1,212 +1,109 @@
-# The key log, in Lean
+# Key reservations in Lean
 
-A one-time (WOTS) key must sign one hash. If it signs two, anyone holding both signatures can sign a third message
-with it, and the owner contract can't tell that signature from the owner's. The contract can't prevent this, since
-it only sees signatures, not keys; the signers' key log has to. This folder models the key log's rules and the
-three ways the signers keep them (the board, the app, the Python signer), and proves what keeps a key to one hash,
-and what keeps the admin key to one operation per number. The board holds no one-time keys: it is an admin device,
-and its log holds admin operations' numbers.
-Core Lean only, no Mathlib.
+A one-time WOTS key must sign at most one digest. An exact retry is allowed.
+Once two independent copies of a key can sign, the contract cannot enforce
+this rule across copies. These Lean models cover leaf selection, release after
+reservation, storage failure and restart. They use core Lean only.
 
-## What is proved
+## Where the models apply
 
-**The rules** (`Keylog/Rules.lean`). They are written from `core/src/keylog.rs` (`pick_slot`, `record_sign`,
-`record`), and `signer/winterlock_signer/keylog.py` has the same rules under the same names. The app runs the one-time
-machine of `device/src/onetime.rs` (through core-wasm), and formal/device proves that `pickSlot` answers what that
-machine answers over the same log (`KeylogRule.pickSlot_eq`, `KeylogRule.extension`). That the record the app writes is
-`recordSign`'s is by reading.
-- `Built.oneHash`: a log built by the rules never holds two hashes for one key.
-- `Built.twoVersions`: at one nonce of one tree, it holds at most two hashes (slot 0, then slot 1, never a third).
-- `recordSign_ok`: what `recordSign` returns is in the log it returns, and was either there already with the same
-  hash or appended to a log with no record of the key. `recordSign_reused`, `record_thirdVersion` and
-  `record_again` are the refusals and the same hash signed again.
-- `Vectors.vectors_pass`: the model gives every outcome and every final log of `core/tests/vectors/keylog.json`
-  (4 scenarios, 26 steps), which the Python signer's key log wrote (`signer/tools/core_vectors.py`) and the Rust
-  core runs (`core/tests/python_vectors.rs`, `keylog_scenarios`). The app runs the core's rules through core-wasm,
-  but not this file.
-  `Keylog/Vectors.lean` is written from that file by `gen/vectors.py`.
+- The [Flat D6 browser wallet](../../app/src/lib/flat-tree.ts) runs against
+  local Anvil. Under a Web Lock it reads the tree and usage history, checks the
+  transaction and reserves a new use. The [database](../../app/src/lib/db.ts)
+  checks the previous sealed descriptor and adds the use in the same strict
+  IndexedDB transaction. The wallet reads back the history before signing.
+  The Lean browser model abstracts those storage controls. The model assumes
+  durable commits and one continuous history for each key.
+- [Android](../../android/README.md) has no signing path.
+  [Board firmware](../../hardware/board-signer/README.md) provides diagnostics
+  only. Their [Flat D6 exercises](../flat-owner/SIGNING.md) are host simulations.
+  The phone tests use substitute sealing keys and the board tests use simulated
+  flash. Neither qualifies a physical device.
 
-**Requests that overlap, writes that fail, crashes** (`Keylog/Run.lean`). This part is about any names and values:
-a one-time key and the hash it signs, or an admin operation's number and its digest (`formal/owner` assumes the
-admin key signs one operation per number; the board's `record_admin_op` keeps that). A request checks the log,
-appends its record durably, then lets its signature go. Between those steps other requests can run, a write can
-fail, and the power can go. A failed write may still leave records in storage: the record it was writing, whole,
-if it was the `fsync` that failed after the write, or a torn record that reads back as anything. A restart reads
-storage again, and a torn write may have left records there too. Storage is never rolled back. `Safe` means no name
-goes out with two values. Each of these is enough:
-- `safe_of_readBack`: the signer reads storage back after its write and signs only if storage holds this value for
-  the name;
-- `safe_of_storage_ifAbsent`: it checks storage, and storage refuses a second record for a name;
-- `safe_of_exclusive`: it takes one request at a time, and checks storage, or checks memory but stops at a failed
-  write;
-- `safe_of_refuses`: it checks memory, takes one request at a time or has its memory refuse a second record, and
-  signs nothing once it finds a log holding two records of one name.
+The proofs concern transitions in the models. The TypeScript, Rust, Kotlin,
+WASM and device implementations require separate tests. Cryptographic key
+separation, deterministic retries and correct digest construction are assumed
+when interpreting a modeled name and value as a WOTS key and a typed approval.
 
-And these go wrong:
-- `unsafe_overlapping`: requests that overlap, with no lock, no store refusal and no read-back, can both find a key
-  free and both sign;
-- `unsafe_memory_firstWins`: a signer that checks memory, goes on after a failed write and takes the first of two
-  records when it opens a log can sign two values for one name. A write fails but leaves its record behind. Memory
-  doesn't hold that record, so the next request appends and signs another value for the name. After a restart the
-  failed write's record is the first one, and its value is signed too.
+## Leaf selection
 
-Applied to the signers, as their code reads (this mapping is from reading the code, not proved). The Python signer's
-command line and `connect` session left the repository in December 2026 with the earlier owners; the two Python rows
-are about their code at the tag [pre-cleanup-2026-12](https://github.com/winterlock-eth/winterlock/tree/pre-cleanup-2026-12/signer).
-`keylog.py` stays, as the reference the vector tools use.
+[Rules](Keylog/Rules.lean) names a key by chain, Safe, tree root and index.
+Each nonce has two leaves, selected by the field `slot`. The tree's start
+nonce and height determine which indices are in range.
 
-| signer | what it does | result |
-|---|---|---|
-| the board (`board`), for admin numbers | one request at a time; checks memory; `record_admin_op` refuses a number in memory; a log with a number recorded twice leaves it `Damaged`, and it signs nothing | `board_safe` |
-| the app (`app`) | a Web Lock; checks IndexedDB every time; `add` refuses a second use of a key; reads the uses back before the core signs | `app_safe`, and safe without any one of the three |
-| a Python command (`pythonCommand`) | a file lock; checks the records it read at start; refuses a log with a key recorded twice; a failed write ends the command | `pythonCommand_safe` |
-| `connect`'s session (`pythonSession`) | as a command, but `serve` answers a failed request and goes on; after a failed write its key log records nothing more until it is opened again | `pythonSession_safe` |
+- `Built.oneHash` and `Built.twoVersions` bound a log built by the rules to
+  one hash per key and two hashes per nonce in a tree. The browser further
+  reserves the second leaf for a cancellation. The two-hash bound alone
+  permits two payments.
+- `recordSign_ok` shows that a successful request either finds an exact
+  match or appends a previously unused key. `recordSign_reused`,
+  `record_thirdVersion` and `record_again` cover conflicts and retries.
+- [Device.KeylogRule](../device/Device/KeylogRule.lean) compares `pickSlot`
+  with the Lean one-time machine. Its `extension` theorem assumes a valid
+  capacity and a successful replay of the tree's records into a fresh tree.
+  It also checks that writes target free indices and that signatures use
+  recorded digests.
+- [Vectors.vectors_pass](Keylog/Vectors.lean) checks every outcome and final
+  log in the four [shared scenarios](../../core/tests/vectors/keylog.json)
+  used by the Python reference and Rust core. The 26 steps exercise examples
+  of the rules.
 
-**Fixed on 2026-12-09.** Before, `connect`'s session went on recording after a failed write, and the Python key log
-took a key's first record when it opened a log (`pythonSessionBefore`). `pythonSessionBefore_unsafe` is a run of the
-model, and it matched the code: an `fsync` that fails after its line reached the file leaves the record out of the
-session's memory, the session signs another hash with that key, and after a restart the first record wins, so the
-failed hash is signed too. Each of the two changes alone makes it safe (`pythonSessionBefore_refuses_safe`,
-`pythonSessionBefore_failStops_safe`); the signer now has both.
+## Overlapping requests and interrupted writes
 
-**The board's flash log** (`Keylog/Flash.lean`). The run model takes a completed write as durable: a restart reads
-everything written, plus whatever failed writes left (`log ++ junk`). On the board the log is an append-only area of
-NOR flash (`hardware/board-signer/logic/src/store/log.rs`) read back by a scan at each start. The model has the scan
-word by word, as `Log::scan` does it (two blank words end the log; an invalid header is skipped a word at a time; a
-valid one with a bad checksum is skipped by its length), for any checksum function. An append that completes leaves
-its record exactly (`Log::append` reads it all back); one that fails, or a power cut during one, may leave anything at
-or after the append position, and nothing before it changes.
-- `restart_finds`: a board that writes nothing after a failed append until the next start finds, at every start,
-  what its last start found, then every record appended since, in order, then whatever the failed write left: the
-  run model's restart. The proof follows the scan through what was found before: a record written at the append
-  position can't turn the header before it valid, since a valid header's second word carries the complement of the
-  mark where a record's first word carries the mark.
-- `goes_on_loses`: a board that goes on after a failed append can lose a record it completed: the flash ignores a
-  header's write, the next record goes after it and reads back, and the next start's scan ends the log at the blank
-  header. The board did go on before 2026-12-09; now `Log::append` stops the log after any failure but `Full` (which
-  writes nothing) until the next start, and the power-cut tests fail a write with the power on to check it.
+[Run](Keylog/Run.lean) separates checking, appending and releasing an answer.
+Requests can overlap, fail or stop before release. A failed write may leave
+arbitrary new records on disk that are absent from memory. Restarts reload
+storage. Completed writes persist and existing records never change.
+`Safe` requires all released values for a name to agree.
 
-**The phone's log file** (`Keylog/Phone.lean`). The phone is an admin device that runs the admin device's rules
-(`device/src/admin.rs`; `formal/device` proves what they keep, `Device.safe`). It keeps their records in one file,
-`signed.log` (`android/rust/src/lib.rs`: `log_text`, `read_log`, `replay`; the app's `SignedLog.write`): a line per
-signed answer (which the rules read as an operation, an adoption and an operation, or new words and a move to them),
-per switch to a move's new words, and per abandon of a move. It never appends: each write makes the whole new text,
-every line it read and then the new one, in `signed.log.new`, syncs it, renames it over `signed.log` and syncs the
-folder; then it reads the log again and shows the answer only if the rules say sign on what it read. `signed.log.new`
-is deleted at every start and when a write fails, and never read. The text is a line each, then an end line with the
-number of lines and a hash of them. A line ends with a check, a hash of the rest of the line, and reads only if it is
-exactly the line of the record it gives. Any line that doesn't read, an end line
-that doesn't match, or a text that doesn't end with a newline means damaged: the phone signs nothing. Before its
-first signature the phone writes the empty log and then a marker; a missing file is the empty log only without the
-marker. The model takes the rename as atomic and a sync that returned as durable, and lets a cut leave
-anything in the temporary file. It has the format's properties as assumptions (`Format`): a line reads only as its
-record; no line holds a newline; every check has one length and is the last field, so no line is a strict prefix of
-another; a record's line can't start an end line, which holds the count. A small format (`ex`) shows they hold
-together.
-- `File.reads`: the log always reads, and what it reads holds every record whose answer was shown, and only records
-  of the first log or ones a write wrote whole.
-- `File.exact`: a file reads only if it is exactly the text the phone writes for what it reads.
-- `File.truncated`: a log cut short anywhere, to nothing too, reads as damaged.
-- `File.removed`: a log with one record's line taken out reads as damaged.
-- `File.flip`: a log with one changed byte reads as damaged, or two different line bodies have the same check
-  (in the app, a keccak-256 collision).
-- `File.marked_has_log`, `File.deleted`: without a fault the marker is there only with a log, so a missing log never
-  reads as damaged; a log deleted once the marker is there reads as damaged. Deleting both reads as the empty log.
-  The phone writes the empty log and the marker when it starts and again before each write, if the marker isn't
-  there (`SignedLog.prepare`).
-- `File.damaged_stays`: a log that reads as damaged stays so: no write starts from it.
+- `app_safe` models exclusive access, insertion only for a free name and
+  readback. The three `app_safe_without_*` theorems each remove one control
+  while retaining the other two. They concern only the one-value property.
+- `memoryLog_safe` and `memoryLog_safe_overlapping` model a memory log that
+  refuses duplicate names on insertion and reopening. The Python command
+  and session models preserve examples of stopping after failed writes and
+  rejecting duplicates on reopen. `unsafe_memory_firstWins` shows why a
+  session that continues after a failed write and accepts the first of two
+  records can release two hashes.
+- [Reservation](Keylog/Reservation.lean) proves `reservation_safe` for an
+  atomic insert that refuses a name already in storage. `released_subset_one`
+  extends uniqueness to any subset of a safe run's outputs. In
+  `splitStore_unsafe` two overlapping checks both see the name free before
+  either unconditional write.
+- `independentStores_unsafe` applies to every modeled policy, including
+  `app`. Two stores can each have a safe run from empty and release different
+  digests for the same key. Copying a profile or restoring an earlier valid
+  history defeats the shared-history assumption.
 
-**Admin operation numbers** (`Keylog/Admin.lean`). `formal/owner` assumes the admin key signs at most one operation
-per number. Here a name is an owner and an operation's number (each owner counts its own), and a value the operation.
-There are two roles. The asker keeps the owner's list of operations: the app's `ops` store (`putOp` in
-`app/src/lib/db.ts`, one record per owner and number), used by `PairDevice` in `app/src/screens/setup.tsx`, by
-`app/src/screens/slots.tsx` and by `app/src/screens/admin-move.tsx`. A screen keeps its request unanswered, shows
-it, and keeps the answer with a second `putOp`. It plans the first number past the furthest chain's counter that
-has no answered operation in the list (`furthest` in `app/src/lib/admin-chain.ts`), so an unanswered request may be
-replaced by another under its number. A hand-in sends an answer only once a `putOp` has marked its record carried;
-a carried record never changes, and an answered record no hand-in carried loses its answer when the owner state it
-was planned on is gone. The run here is the carried records: the `putOp` that marks a record carried is a check and
-an append in one transaction, and what the hand-ins carry is `out`. The admin device signs: the board checks its
-own log (`Store::record_admin`, by the rules of `device/`, formal/device); the admin key in the browser (`adminSign` in `app/src/core/ops.ts`) keeps
-nothing, and what it signs leaves the browser only in a hand-in of a carried record; the phone (`android/`) checks
-its own log file by the same rules (`verdict`, `log_records`), and what it signs leaves on its screen. An update a device signs as the new key
-(issues #12 and #13) is the owner's operation under the update's number, like any other: the board records it after
-an ADOPT record and serves that owner only from then on (the rules in `device/src/admin.rs`), and so does the phone,
-whose line for it reads as an adoption and the operation. The move screen (`app/src/screens/admin-move.tsx`, #14) asks the device for its
-half first, and has the browser's admin key sign the update it keeps: `kept_one` covers the browser key's half.
-- `board_admin`: the board signs at most one operation per number, whatever it is asked, as the new key too.
-- `carried_one`: the `ops` store marks at most one operation per owner and number carried, and its hand-ins carry
-  only those, with any number of tabs at once, failed writes and restarts.
-- `kept_one`: so of a device whose signatures leave only in hand-ins of records one such store marked carried, at
-  most one operation per number leaves. That is the admin key in the browser, whose seed is in that browser's
-  storage. The board and the phone check their own logs by the admin device's rules (`board_admin` here;
-  `Device.safe` in formal/device for the rules themselves), so each signs at most one operation per number while it
-  keeps its log.
-- `opsBefore_unsafe`: the store before 2026-12-09 let two tabs both find a number free and both keep their own
-  operation under it.
-- `two_unsafe`: two lists, each kept safely but not shared, keep one number with two operations.
+## Recovery models
 
-**Fixed on 2026-12-09.** `putOp` read the number in one transaction and wrote it with `put` in another, with no lock
-(`opsBefore`), so two tabs pairing at once could each keep and show their own operation under one number.
-`app/test/admin-ops.test.ts` let 24 overlapping writes through against that code, eight operations under each of three
-numbers. `putOp` now reads and writes in one readwrite transaction, refuses another operation under a number it holds,
-and keeps an answer already there; `PairDevice` no longer takes another tab's operation for its own. Later the same
-day (issue #27, main ff46c91) the store was keyed by owner and number, so that going back during pairing keeps the
-same operation. On 2026-12-10 the planning changed to the first open number, so that an unanswered request below
-later ones no longer leaves a gap, and `putOp` may replace an unanswered record; what it keeps answered is as before.
-On 2026-12-11 an answered record that no hand-in carried may lose its answer once the owner state it was planned on
-is gone, so the run became the carried records (`carried_one`, which was `answered_one`).
+[Phone](Keylog/Phone.lean) models a single writer replacing a complete
+line-based log by atomic rename. `File.reads` preserves released records
+through interruptions. `File.marked_has_log`, `File.deleted` and
+`File.damaged_stays` cover the marker and refusal after damage. A missing
+log with no marker counts as empty. `File.exact`, `File.truncated` and
+`File.removed` cover canonical encoding, truncation and a removed record
+with the original end line. `File.flip` rejects a single changed byte or
+exhibits a collision in the record check. These results depend on the
+`Format` assumptions. They establish no Android encryption, Keystore or
+rollback guarantee.
 
-## What is not proved
+[Flash](Keylog/Flash.lean) models a NOR flash scan and append algorithm.
+A completed write leaves the exact record. A failed write can change
+anything from the append position onward. If writes stop until a new scan,
+`Flash.restart_finds` recovers the previous records and completed appends
+in order, possibly followed by debris. `Flash.goes_on_loses` constructs a
+blank header that hides a later successful append if writing continues.
+Erasure and whole-image rollback are outside this model.
 
-- **The mapping.** The table above says how each signer behaves, `Flash.lean` how `log.rs` scans and appends, and
-  `Phone.lean` how the phone writes and reads its file and that its format has the properties of `Format`. That is
-  from reading the code, not proved.
-- **The erase, and faults behind the append position.** `Flash.lean` has no erase: `Log::wipe`, and `Store::open` on
-  a partition whose first sector is blank (it finishes an erase cut short, #19, or formats an empty partition), are
-  left to the power-cut tests. And it lets a failed write
-  change words at or after the append position only; a fault that changes words written before (a bit that flips in
-  an old record) is outside it.
-- **One log per key.** A tree's keys are used through one log. A copied log, a backup restored over a newer log, or
-  the same tree used from two devices is outside the model. The signers' defence is elsewhere: a tree's secrets come
-  from a random salt kept only in its log, so a signer that lost its log can't remake the tree. And the app's
-  stale-log check (`app/src/lib/stale.ts`) looks, before each one-time signature, for signatures of the tree that its
-  log doesn't record, and signs nothing more if it finds one. Its rule since 2026-12-10 (#47,
-  `app/src/lib/queues.ts`): the app gives a signature out only once the relayer's queue has recorded it, and the
-  relayer answers a write once it is on disk and drops nothing it recorded (`relayer/src/queue.ts`). So the check
-  reads the relayer's queue, Safe's Transaction Service when it answers, and the chain: the queue holds every pending
-  signature of a tree made under the rule, and a scan of the Safe's logs finds every execution. A key of an executed
-  nonce isn't used again, since the owner ties each one-time key to one nonce and the app signs no nonce below the
-  Safe's. A tree made before the rule still needs Safe's service, and the check refuses when the relayer's queue
-  doesn't answer. It can't see a copy that signs after the check passed, an execution that reverted and never reached
-  the relayer (it leaves no log), or signatures passed outside the queues. None of this is in the model.
-- **A key's name is its secret.** The log names a key by chain, Safe, tree root and index. That two names are two
-  secrets, and that a signature is a function of the key and the hash (so the same hash signed again shows nothing
-  new), are properties of the key derivation and WOTS, not of this model.
-- **One list of admin operations per admin key.** `two_unsafe` happens with the app as it is. The same 12 words in
-  two browsers (setup's admin key in the browser, "I have words"), or one phone asked by two browsers: if both pair
-  before any chain has applied the first pairing, each browser's list is empty and every chain's counter is 0, so
-  both ask for number 1, and the admin key signs two different operations under it. A local run of the app's setup
-  screens on 2026-12-09 showed it. On one chain only the first applied counts and the other browser can't use its
-  slot there; on two chains, slot 1 can hold different keys. Since issue #28 (main a1b450a) a browser reads the
-  relayer's list of the owner's operations before it picks a number and hands in each answer at once, and the relayer
-  refuses a second operation under a number it holds: two browsers that pair one after the other no longer clash
-  (`app/e2e/admin-ops.spec.ts`). Two that ask at nearly the same moment still both get a signature under one number;
-  the second is refused by the relayer and pairs again under the next. Only the board and the phone, which keep
-  their own logs, are outside this, as long as they keep them: a phone whose app data is cleared (its way out of a
-  damaged log) forgets what it signed, and could sign another operation under a number it signed before.
-- **Rollback.** Storage only grows: nothing removes a record except erasing the board or deleting the app's data,
-  which also removes the salts the keys come from. The phone's log is the exception: it holds no secrets, so
-  clearing its data (log and marker), or an older whole `signed.log` put back, leaves the words able to sign; the
-  older file reads as written.
-- **The phone's storage.** That a rename is atomic and that a sync that returned is durable, on a phone's file system
-  and flash, is assumed, not tested.
+## Reproduce
 
-## Check it
-
-```
+```sh
 cd formal/keylog
-lake build                      # about 10 s, under 200 MB
-lake env lean test/axioms.lean  # each main theorem: propext and Quot.sound at most
-python3 gen/vectors.py          # rewrites Keylog/Vectors.lean from core/tests/vectors/keylog.json
+python3 gen/vectors.py
+git diff --exit-code -- Keylog/Vectors.lean
+lake build
+lake env lean test/axioms.lean
 ```
+
+The listed theorems depend on at most `propext` and `Quot.sound`.
