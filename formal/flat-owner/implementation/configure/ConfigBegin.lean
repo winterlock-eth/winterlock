@@ -16,7 +16,7 @@ theorem beginConfig (fork : CoveredFork s.benvStat.fork) (init : b.getStor = ini
     (run : SFunc.Run prog s (St b (args s ++ tag :: S) M G) t_04d3_c84 (.returned d)) :
     Manager s initial (Nat.toB256 (cdw s 4)) ∧ words s initial (mapSlot (targetId s) 6) % 256 = 0 ∧
       cdw s 36 < 2^160 ∧ cdw s 100 < 2^160 ∧ cdw s 196 ≤ 1 ∧
-      ∃ u m gas, u.getStor = initial.getStor ∧ Space m 90000 ∧
+      ∃ u m gas, u.getStor = initial.getStor ∧ u.logs = b.logs ∧ Space m 90000 ∧
         SFunc.RunCut prog s [] (St u (Nat.toB256 (targetId s) :: (args s ++ tag :: S)) m gas)
           t_053f_c84 (.done (.returned d)) := by
   have p := run.cut
@@ -33,11 +33,12 @@ theorem beginConfig (fork : CoveredFork s.benvStat.fork) (init : b.getStor = ini
   ow at p
   obtain ⟨_,_,a,p⟩ := call (k := 135) (by decide) rfl p
   obtain ⟨_,_,rfl,room⟩ := Config.hash (u := 98400) fork room profile a
-  obtain ⟨live,u,m,g,st,left,p⟩ := gate (id := targetId s) fork (room.weaken (by decide)) p
+  obtain ⟨live,u,m,g,st,logs,left,p⟩ := gate (id := targetId s) fork (room.weaken (by decide)) p
   have store : words s after = words s initial :=
     funext (sto_of_stor (congrFun (same.trans init)) s.currentTarget)
   rw [store] at live
   exact ⟨manager.transport init.symm,live,profile.adapterBound,profile.dependencyBound,bit,
-    u,m,g,st.trans (same.trans init),left,p⟩
+    u,m,g,st.trans (same.trans init),
+    logs.trans (silentCall (k := 89) (by decide) rfl check),left,p⟩
 
 end Blanc.Lift.FlatSafeOwner.Config

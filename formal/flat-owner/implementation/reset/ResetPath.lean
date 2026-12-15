@@ -25,21 +25,23 @@ theorem path (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
     (run : Exec 0 s b (.ok d)) :
     Authorized s b ∧ ∃ u i gas f t tail after, u.getStor = b.getStor ∧ after.getStor = d.getStor ∧
+      u.logs = b.logs ∧ d.logs = after.logs ∧
       Room u.memory f 110000 ∧ IssuerAt s b u.memory i f ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 i :: (args s ++ t :: tail)) u.memory gas)
         t_0bfe_c93 (.done (.returned after)) := by
-  obtain ⟨base,_,_,t,tail,after,init,final,hs,space,body⟩ := Reset.dispatch image fresh sel run
-  obtain ⟨power,a,i,_,_,same,loaded,p⟩ := issuer fork hs space body
-  obtain ⟨advance,era,mat,reuse,diff,u,_,_,st,key,p⟩ := guard fork loaded p
+  obtain ⟨base,_,_,t,tail,after,init,final,start,done,hs,space,body⟩ := Reset.dispatch image fresh sel run
+  obtain ⟨power,a,i,_,_,same,l1,loaded,p⟩ := issuer fork hs space body
+  obtain ⟨advance,era,mat,reuse,diff,u,_,_,st,l2,key,p⟩ := guard fork loaded p
   have before : a.getStor = b.getStor := same.trans init
   have eq : sto a s.currentTarget = words s b := funext (sto_of_stor (congrFun before) s.currentTarget)
   rw [eq] at advance reuse
   unfold lookup at diff
   rw [eq] at diff
   have initialKey := Loaded.transport (s := s) (i := i) key before.symm
-  obtain ⟨release,v,_,_,sv,free,issuer,p⟩ := Reset.release fork (st.trans before) hs initialKey p
-  obtain ⟨consent,_,hr,w,g,f,sw,left,source,p⟩ := accept fork sv hs free issuer p
-  refine ⟨⟨hs,?_,advance,era,hr,mat,reuse,diff,release,consent⟩,w,i,g,f,t,tail,after,sw,final,left,source,p⟩
+  obtain ⟨release,v,_,_,sv,l3,free,issuer,p⟩ := Reset.release fork (st.trans before) hs initialKey p
+  obtain ⟨consent,_,hr,w,g,f,sw,l4,left,source,p⟩ := accept fork sv hs free issuer p
+  have logs := l4.trans (l3.trans (l2.trans (l1.trans start)))
+  refine ⟨⟨hs,?_,advance,era,hr,mat,reuse,diff,release,consent⟩,w,i,g,f,t,tail,after,sw,final,logs,done,left,source,p⟩
   rcases power with recover|manage
   · left
     unfold lookup at recover ⊢

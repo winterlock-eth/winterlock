@@ -27,16 +27,28 @@ structure Checks (s : Sevm) (b d : Devm) : Prop where
   proof : Signed s b (cdw s 4) (cdw s 36) (proofPtr s) (proofLen s)
   survivor : Manager s d (Nat.toB256 (cdw s 100))
 
+theorem retire_logged (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = retireSelector)
+    (run : Exec 0 s b (.ok d)) : Retired s b d ∧ Checks s b d ∧
+      d.logs = b.logs ++ [groupRetiredLog s (cdw s 36) (epochOf s b (slotOf s b) + 1)] := by
+  obtain ⟨b',_,_,_,_,raw,left,right,start,done,h1,h2,h3,room,main⟩ := dispatch image fresh fork sel run
+  obtain ⟨sep,issuer,proof,u,_,same,quiet,space,p⟩ := beforeWrites ⟨128,room⟩ fork h2 h1 main
+  obtain ⟨e,survivor,events⟩ := commitHead h3 space fork p
+  have prior := same.trans left
+  rw [sto_of_stor (congrFun prior), Nat.mod_eq_of_lt h2] at e
+  have update : Effect s b d (slotOf s b) := e.transport prior right.symm
+  refine ⟨⟨h1,h2,h3,sep,update⟩,
+    ⟨issuer.transport left.symm,proof.transport left.symm,survivor.transport right⟩,?_⟩
+  rw [← update.nextEpoch,done,events,quiet,start,sto_of_stor (congrFun prior),Nat.mod_eq_of_lt h2]
+  unfold epochOf
+  rw [sto_of_stor (congrFun right)]
+  rfl
+
 theorem retire_checked (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = retireSelector)
     (run : Exec 0 s b (.ok d)) : Retired s b d ∧ Checks s b d := by
-  obtain ⟨b',_,_,_,_,raw,left,right,h1,h2,h3,room,main⟩ := dispatch image fresh fork sel run
-  obtain ⟨sep,issuer,proof,u,_,same,space,p⟩ := beforeWrites ⟨128,room⟩ fork h2 h1 main
-  obtain ⟨e,survivor⟩ := commitHead h3 space fork p
-  have prior := same.trans left
-  rw [sto_of_stor (congrFun prior), Nat.mod_eq_of_lt h2] at e
-  exact ⟨⟨h1,h2,h3,sep,e.transport prior right.symm⟩,
-    issuer.transport left.symm,proof.transport left.symm,survivor.transport right⟩
+  obtain ⟨effect,checks,_⟩ := retire_logged image fresh fork sel run
+  exact ⟨effect,checks⟩
 
 theorem retire_effect (image : s.code = code) (fresh : Exec.FreshEntry s b)
     (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = retireSelector)
@@ -57,10 +69,14 @@ theorem member_retire {raw : Devm} {g : Nat}
     (clean : raw.error = none) (size : raw.output.length < 2 ^ 256)
     (budget : afterCost (inputMem s) raw.output true ≤ (parent s b g).gasLeft + raw.gasLeft) :
     ∃ post, Runs 0 s b (.ok post) ∧ post.output = raw.output ∧ post.error = none ∧
-      Retired s b post ∧ Checks (initSevm (child body s b g)) b post := by
-  obtain ⟨_,post,exec,output,state,err⟩ :=
-    member_run image target fork depth fresh bound gasWord gas paid run clean size budget
-  obtain ⟨effect,checks⟩ := retire_checked (s := initSevm (child body s b g)) (b := initDevm (child body s b g)) rfl ⟨rfl,rfl⟩ fork sel run.some
+      Retired s b post ∧ Checks (initSevm (child body s b g)) b post ∧
+      post.logs = b.logs ++ [groupRetiredLog s (cdw s 36) (epochOf s b (slotOf s b) + 1)] := by
+  obtain ⟨post,exec,output,state,err,logs⟩ := forward (body := body) (ok := true) (raw := raw)
+    image target fork depth fresh bound gasWord gas paid run (fun _ => clean) size budget
+  change post.logs = b.logs ++ raw.logs at logs
+  change post.state = raw.state at state
+  have initial : (initDevm (child body s b g)).logs = [] := initDevm_logs fork.rules_stateGas_none
+  obtain ⟨effect,checks,events⟩ := retire_logged (s := initSevm (child body s b g)) (b := initDevm (child body s b g)) rfl ⟨rfl,rfl⟩ fork sel run.some
   have same : raw.getStor = post.getStor := by
     funext a
     show (raw.state.get a).stor = (post.state.get a).stor
@@ -69,10 +85,13 @@ theorem member_retire {raw : Devm} {g : Nat}
     by
       rcases effect.writes with ⟨h1,h2,h3,h4,h5,h6⟩
       exact ⟨h1,h2,h3,h4,h5,h6⟩⟩
-  exact ⟨post,exec,output,err,⟨e.signer,e.group,e.survivor,e.separate,e.writes.transport rfl same⟩,
-    checks.issuer.transport rfl,checks.proof.transport rfl,checks.survivor.transport same.symm⟩
+  refine ⟨post,exec,output,err,⟨e.signer,e.group,e.survivor,e.separate,e.writes.transport rfl same⟩,
+    ⟨checks.issuer.transport rfl,checks.proof.transport rfl,checks.survivor.transport same.symm⟩,?_⟩
+  rw [logs,events,initial,List.nil_append]
+  rfl
 
 end Blanc.Lift.FlatSafeOwner
+#print axioms Blanc.Lift.FlatSafeOwner.retire_logged
 #print axioms Blanc.Lift.FlatSafeOwner.retire_checked
 #print axioms Blanc.Lift.FlatSafeOwner.retire_effect
 #print axioms Blanc.Lift.FlatSafeOwner.member_retire

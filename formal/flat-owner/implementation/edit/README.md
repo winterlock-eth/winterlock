@@ -143,7 +143,7 @@ With local slot separation, [`edit_install_logs`](EditProof.lean) identifies tha
 
 [`edit_install_model_logs`](EditStamp.lean) uses local slot separation, the prior storage relation and the history digest codec to express both events in model terms. [`install_key_bytes`](EditWire.lean) identifies the six words with the model’s replacement key without any blank-key hash assumption. [`edit_replay_logs`](EditOpening.lean) relates these same logs to the link returned by `External.emitted`. Given the issuer row, agreement with replay at the issuer’s old name, and the plan and group digest at the new name, replay before and after the link supplies the prior and new stamp topics.
 
-[The relay](EditRelay.lean) connects the group update to [`registrationLogs`](EditRegister.lean). [The writer](EditLocate.lean) derives the stored stamp and [the event helpers](EditEvents.lean) recover both logs. Reset shares the writer and requires a separate event proof at entry.
+[The relay](EditRelay.lean) connects the group update to [`registrationLogs`](EditRegister.lean). [The writer](EditLocate.lean) derives the stored stamp and [the event helpers](EditEvents.lean) recover both logs. [Reset](../reset/README.md#events-and-journal-replay) shares the writer and binds both release and acceptance.
 
 ## Deletion logs
 
@@ -151,8 +151,16 @@ With local slot separation, [`edit_install_logs`](EditProof.lean) identifies tha
 
 [The clearing proof](EditClear.lean) recovers the 192 bytes from the same six calldata words used by the digest encoder. That exact result requires no hash assumption. The guard checks only the hash of the blank tuple. [`edit_delete_blank_logs`](EditWire.lean) uses `BlankUnique` to identify the payload with the model’s 192 zero bytes.
 
-[The helper check](EditLogFrame.lean) uses Blanc’s `LogSilentSet` for the lookup, permission, digest, verifier, enrollment, fact, group update and survivor calls, including the verifier’s static descendants. Proxy forwarding, transaction settlement, constructor events and other event paths remain separate. Connecting committed receipts to a complete journal also requires ordering and availability assumptions.
+[The helper check](EditLogFrame.lean) uses Blanc’s `LogSilentSet` for the lookup, permission, digest, verifier, enrollment, fact, group update and survivor calls, including the verifier’s static descendants.
+
+## Member logs
+
+[Journal replay across calls](../creation/README.md#replay-across-member-calls) includes creation, all edit forms, reset, configuration and group retirement.
+
+[`member_edit`](EditProof.lean) starts from a clean execution of the pinned implementation in the delegated frame and the usual [proxy forwarding premises](../../proxy/README.md). It constructs a successful proxy execution from PC zero. The emitter is the member address. All pre-existing logs remain in order. A deletion appends exactly one `Written` with stamp zero. An installation or replacement appends exactly the `Installed`, `Written` pair described above. [`Logged`](EditResult.lean) binds the two events to the same group update and final row, using the prior issuer stamp even on self-rotation. These log identities need no slot separation or collision assumption.
+
+The [proxy](../../proxy/Forward.lean) also proves that an explicit child revert leaves the incoming log list intact. A successful member call may still be rolled back by an enclosing frame. For journal replay, select committed executions on the intended finalized chain, obtain a complete set of the relevant logs and retain block, transaction and log order. The proof does not establish finality or completeness of an RPC response. Interpreting a stamp as a unique opening additionally needs the collision assumptions of the journal model.
 
 ## Remaining proof obligations
 
-Establish the initial representation and replay relation at creation. Preserve them across configuration, retirement and reset. Cover the event paths outside the implementation’s public edit call. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.
+Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.

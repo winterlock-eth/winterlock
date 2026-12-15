@@ -29,4 +29,10 @@
 
 The bridge assumes a represented reachable prior state, coverage of the signer, target and survivor lookups, and the slot codec. [The frame](ConfigFrame.lean) excludes overlaps with the fields read in each observation. Retirement needs exclusions only for its single write. If a queried scheme names the target ID it must have the same kind as the submitted descriptor. The model distinguishes reusable and one-time schemes while the contract indexes profiles by a single hash.
 
-The [environment premises](ConfigStep.lean) interpret the two observed manager profiles and the issuer’s cryptographic verifier. Only enabling needs an [interpretation of the proposed profile](ConfigSwitch.lean). The model step concerns successful calls. It does not prove availability of either manager key, future code identity, or the contents of the emitted log.
+The [environment premises](ConfigStep.lean) interpret the two observed manager profiles and the issuer’s cryptographic verifier. Only enabling needs an [interpretation of the proposed profile](ConfigSwitch.lean). The model step concerns successful calls. Availability of either manager key and future code identity remain separate obligations.
+
+## Configuration logs
+
+[`configure_logged`](ConfigProof.lean) proves that either successful branch appends exactly one [`Configured`](ConfigFinish.lean) after the manager check. The two topics are the compiled signature hash and the ID of the submitted profile. The 32-byte data word encodes true for admission and false for retirement. No registration link is emitted.
+
+[`member_logs`](ConfigMember.lean) carries this result through delegation at the member address without the model or slot-separation premises. [`member_bridge`](ConfigMember.lean) supplies the same log alongside the catalog step. The [commitment, log availability, ordering and finality conditions](../edit/README.md#member-logs) for receipt consumers still apply.

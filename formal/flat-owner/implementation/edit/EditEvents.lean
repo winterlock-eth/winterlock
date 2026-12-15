@@ -50,13 +50,13 @@ private theorem eventKey {ptr tag : B256}
   simp (disch := mem_disch) only [read_192,read_extend,read_write_word,read_write_disj,
     fieldBytes,toU8_append,List.append_assoc]
 
-private theorem logPair {x y : Log} {stack : List B256} :
+theorem logPair {x y : Log} {stack : List B256} :
     (St ((b.addLog x).addLog y) stack M G).logs = b.logs ++ [x,y] := by
   change (b.logs ++ [x]) ++ [y] = _
   rw [List.append_assoc]
   rfl
 
-private theorem opening {context authority acceptance : B256} (wf : Mem.Wf M) :
+theorem opening {context authority acceptance : B256} (wf : Mem.Wf M) :
     ((((M.write f context.toBytes).write (f+32) authority.toBytes).write (f+64)
       acceptance.toBytes).read f 96).1 =
       context.toBytes ++ (authority.toBytes ++ acceptance.toBytes) := by
@@ -65,7 +65,7 @@ private theorem opening {context authority acceptance : B256} (wf : Mem.Wf M) :
     read_write_self h (B256.length_toBytes _).symm
   simp (disch := mem_disch) only [read_96,word,read_write_disj]
 
-private theorem keepsKey {context authority acceptance : B256} (wf : Mem.Wf M)
+theorem keepsKey {context authority acceptance : B256} (wf : Mem.Wf M)
     {i fields l n} (before : i+192 ≤ f) (words : MemoryKey M i fields) :
     MemoryKey (((((((M.extend 64 32).write f context.toBytes).write (f+32) authority.toBytes).write (f+64)
       acceptance.toBytes).extend 64 32).extend l n).extend 64 32) i fields := by

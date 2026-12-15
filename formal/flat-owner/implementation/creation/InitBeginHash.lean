@@ -53,7 +53,7 @@ private theorem firstEra (fork : CoveredFork s.benvStat.fork) (room : Room M 108
     (plan : Plan M (profileHash p) pk) (stored : Staged s b p pk 10) (dis : Distinct s p pk)
     (run : SFunc.Run prog s (St b (Nat.toB256 0 :: Nat.toB256 (Edit.factHash 0 (profileHash p)) ::
       Nat.toB256 0 :: Nat.toB256 832 :: tag :: S) M G) t_0359_c13 (.returned d)) :
-    ∃ c m gas, Staged s c p pk 9 ∧ Room m 1088 99872 ∧ Plan m (profileHash p) pk ∧
+    ∃ c m gas, c.logs = b.logs ∧ Staged s c p pk 9 ∧ Room m 1088 99872 ∧ Plan m (profileHash p) pk ∧
       SFunc.RunCut prog s [] (St c (Nat.toB256 1 :: Nat.toB256 0 :: Nat.toB256 (Edit.factHash 0 (profileHash p)) ::
         Nat.toB256 0 :: Nat.toB256 832 :: tag :: S) m gas)
           (tailAt 26 t_0359_c13) (.done (.returned d)) := by
@@ -68,8 +68,9 @@ private theorem firstEra (fork : CoveredFork s.benvStat.fork) (room : Room M 108
   rw [era,zero] at q
   onorm at q
   simp only [lowBit,List.set] at q
-  refine ⟨_,(M.read 832 32).2,_,stored.add (n := 9) (j := 0) (x := 1) rfl ?_,⟨by mem_disch,fp,by decide,by decide⟩,
+  refine ⟨_,(M.read 832 32).2,_,?_,stored.add (n := 9) (j := 0) (x := 1) rfl ?_,⟨by mem_disch,fp,by decide,by decide⟩,
     plan.kept (free := 1088) (by decide) (fun _ _ _ => rfl),q⟩
+  · rw [afterSstore_logs,afterSload_logs]
   intro i
   rw [sto_afterSstore,sto_afterSload]
   rfl
@@ -78,12 +79,12 @@ theorem beginHash (fork : CoveredFork s.benvStat.fork) (room : Room M 1088 99872
     (plan : Plan M (profileHash p) pk) (stored : Staged s b p pk 10) (dis : Distinct s p pk)
     (run : SFunc.Run prog s (St b (Nat.toB256 0 :: Nat.toB256 (Edit.factHash 0 (profileHash p)) ::
       Nat.toB256 0 :: Nat.toB256 832 :: tag :: S) M G) t_0359_c13 (.returned d)) :
-    ∃ c m gas, Staged s c p pk 8 ∧ Room m 1248 99712 ∧ Plan m (profileHash p) pk ∧
+    ∃ c m gas, c.logs = b.logs ∧ Staged s c p pk 8 ∧ Room m 1248 99712 ∧ Plan m (profileHash p) pk ∧
       SFunc.RunCut prog s [] (St c (Nat.toB256 1 :: Nat.toB256 32 :: Nat.toB256 64 ::
         Nat.toB256 1248 :: Nat.toB256 0 :: Nat.toB256 (Edit.factHash 0 (profileHash p)) ::
         Nat.toB256 0 :: Nat.toB256 832 :: tag :: S) m gas)
           (tailAt 96 t_0359_c13) (.done (.returned d)) := by
-  obtain ⟨c,m,_,st,⟨wf,fp,_,_⟩,atM,q⟩ := firstEra fork room plan stored dis run
+  obtain ⟨c,m,_,logs,st,⟨wf,fp,_,_⟩,atM,q⟩ := firstEra fork room plan stored dis run
   have ⟨_,row,profile,material⟩ := atM
   unfold mword at row profile material
   have hS := fork.shanghaiOnwards
@@ -104,8 +105,9 @@ theorem beginHash (fork : CoveredFork s.benvStat.fork) (room : Room M 1088 99872
       ~~~Nat.toB256 31) = Nat.toB256 128 by decide +kernel] at q
   simp (disch := mem_disch) only [List.set,read_extend,read_write_word,read_write_disj,toB256_toU8_be,
     toNat_toB256',Nat.reduceMod,Nat.reducePow,read128,Nat.reduceAdd,← toU8_append,kec_toU8,← List.append_assoc] at q
-  refine ⟨_,_,_,st.add (n := 8) (j := 1) (x := planWord (firstPlan (profileHash p) pk)) rfl ?_,
+  refine ⟨_,_,_,?_,st.add (n := 8) (j := 1) (x := planWord (firstPlan (profileHash p) pk)) rfl ?_,
     ⟨by mem_disch,?_,by decide,by decide⟩,atM.kept (free := 1088) (by decide) ?_,q⟩
+  · rw [afterSstore_logs,logs]
   · intro j
     rw [sto_afterSstore,Nat.mod_eq_of_lt (Hk_lt _)]
     simp only [planWord,firstPlan,rowId,Nat.zero_mul,Nat.zero_add]

@@ -1,4 +1,4 @@
-import FlatV.EditCalls
+import FlatV.Dispatch
 import FlatV.LogSilent
 
 namespace Blanc.Lift.FlatSafeOwner.Edit
@@ -6,13 +6,13 @@ open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 set_option maxHeartbeats 3000000
 
-/-- Transitive callees of both row lookups, permission, digest, verifier,
-enrollment, grant and acceptance facts, group update and final manager
-check. The update writes storage. -/
+/-- The non-emitting calls shared by edit, configuration, group retirement
+and reset. The group and profile writers may change storage. -/
 def silentEntries : List Nat :=
-  [74,120,59,91,97,89,99,122,4,6,7,8,17,18,19,20,21,22,23,26,27,28,29,30,31,
-    32,33,34,35,36,37,38,39,40,41,52,54,71,95,101,102,103,105,106,107,115,117,
-    132,133,139,140,141,142,144,150,151,155]
+  [4,5,6,7,8,12,17,18,19,20,21,22,23,26,27,28,29,30,31,32,33,34,35,36,37,38,
+   39,40,41,52,54,59,63,68,70,71,74,88,89,91,92,94,95,97,99,101,102,103,105,
+   106,107,114,115,117,119,120,122,123,131,132,133,134,135,138,139,140,141,142,
+   144,148,150,151,155]
 
 private theorem closed : LogSilentSet prog silentEntries = true := by decide +kernel
 

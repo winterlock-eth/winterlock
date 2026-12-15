@@ -17,11 +17,19 @@ def rootStamp (s : Sevm) (w v : Nat → Nat) (prior auth extra : Nat) :=
   bindHash prior (contextHash (domainWord s (v 1)) dest (installHash dest (rootFields s) w)
     (epochAt dest w) (countAt dest w)) auth extra
 
-def Installed (s : Sevm) (d : Devm) (w : Nat → Nat) (prior auth extra : Nat) :=
+def registration (s : Sevm) (stamp prior ctx auth extra : Nat) :=
+  [installedLog s (Nat.toB256 stamp) (Nat.toB256 prior) (Nat.toB256 ctx)
+    (Nat.toB256 auth) (Nat.toB256 extra),
+   writtenLog s (Nat.toB256 (cdw s 68)) (Nat.toB256 stamp) (toU8 (fieldBytes (rootFields s)))]
+
+def Installed (s : Sevm) (d : Devm) (w : Nat → Nat) (prior auth extra : Nat) (before : List Log) :=
   let dest := cdw s 68
   ∃ c, HeadUpdate dest (rootFields s) w (words s c) ∧ rootStamp s w (words s c) prior auth extra ≠ 0 ∧
     WrittenFields s c d (mapSlot dest 3) (rootFields s) (rootStamp s w (words s c) prior auth extra)
-      (epochAt dest w)
+      (epochAt dest w) ∧
+    d.logs = before ++ registration s (rootStamp s w (words s c) prior auth extra) prior
+      (contextHash (domainWord s (words s c 1)) dest (installHash dest (rootFields s) w)
+        (epochAt dest w) (countAt dest w)) auth extra
 
 /-- The ordinary edit and reset paths share the same group update,
 registration, row writer and packed storage checks. -/
@@ -31,7 +39,7 @@ theorem install (fork : CoveredFork s.benvStat.fork) (size : cdw s 68 < 2^128)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 ptr :: Nat.toB256 (cdw s 68) ::
       Nat.toB256 6666 :: Nat.toB256 extra :: Nat.toB256 auth :: Nat.toB256 prior ::
       plan :: tag :: S) M G) t_1a02_c149 (.done (.returned d))) :
-    Installed s d (words s b) prior auth extra ∧ Space d.memory managerSpace := by
+    Installed s d (words s b) prior auth extra b.logs ∧ Space d.memory managerSpace := by
   have key : MemoryKey M ptr (rootFields s) :=
     ⟨root.key.id,root.key.material,root.scope,root.start,root.key.height,root.rights⟩
   have fits : Widths (rootFields s) := by
@@ -52,10 +60,11 @@ theorem install (fork : CoveredFork s.benvStat.fork) (size : cdw s 68 < 2^128)
   ow at p
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
-  obtain ⟨c,_,_,_,_,adv,space,keep,epoch,nz,writer⟩ :=
-    relayFields fork room size lo outside key fits a
-  obtain ⟨written,left⟩ := installFields fork space lo (by omega) size (key.transport keep lo outside)
-    fits bounds (Hk_lt _) (by omega) (by omega) epoch (Nat.mod_lt _ (by decide)) writer
-  exact ⟨⟨c,adv,nz,written.transport rfl⟩,left⟩
+  obtain ⟨c,m,_,adv,logs,rem,keep,head,writer⟩ := relayPrefix fork room size lo outside key fits a
+  obtain ⟨nz,written,left,events⟩ := registrationLogs fork rem size (by omega) (by omega) head
+    (by unfold epochAt; omega) (by rw [← adv.count]; omega) lo (by omega)
+    (key.transport keep lo outside) fits bounds writer
+  rw [logs] at events
+  exact ⟨⟨c,adv,nz,written.transport rfl,events⟩,left⟩
 
 end Blanc.Lift.FlatSafeOwner.Reset

@@ -31,7 +31,7 @@ theorem beginHash (fork : CoveredFork s.benvStat.fork)
     (he : cdw s 36 < 2^64) (hr : cdw s 68 < 2^128)
     (run : SFunc.Run prog s (St b (Nat.toB256 extra :: Nat.toB256 auth :: Nat.toB256 prior ::
       Nat.toB256 f :: tag :: S) M G) t_1834_c137 (.returned d)) :
-    ∃ c m gas, sto c s.currentTarget = beginBase s (sto b s.currentTarget) ∧
+    ∃ c m gas, sto c s.currentTarget = beginBase s (sto b s.currentTarget) ∧ c.logs = b.logs ∧
       Room m (free+160) 50000 ∧ PlanAt s m f ∧
       SFunc.RunCut prog s [] (St c (Nat.toB256 1 :: Nat.toB256 32 :: Nat.toB256 64 ::
         Nat.toB256 (free+160) :: Nat.toB256 extra :: Nat.toB256 auth :: Nat.toB256 prior ::
@@ -65,7 +65,7 @@ theorem beginHash (fork : CoveredFork s.benvStat.fork)
   simp (disch := mem_disch) only [List.set,size,Nat.add_comm 160 free,Nat.add_comm 32 free,
     read_extend,read_write_word,read_write_disj,toB256_toU8_be,toNat_toB256',Nat.reduceMod,
     Nat.reducePow,read128,Nat.add_assoc,Nat.reduceAdd,← toU8_append,kec_toU8,← List.append_assoc] at p
-  refine ⟨_,_,_,?_,⟨by mem_disch,?_,by omega,by omega⟩,plan.kept outside ?_,p⟩
+  refine ⟨_,_,_,?_,by simp only [afterSstore_logs,afterSload_logs],⟨by mem_disch,?_,by omega,by omega⟩,plan.kept outside ?_,p⟩
   · funext j
     simp only [beginBase,sto_afterSstore,sto_afterSload,planHash,Nat.mod_eq_of_lt (Hk_lt _),
       Nat.mod_eq_of_lt (put_lt (sto_lt ..) he (by decide : 0+64 ≤ 256))]

@@ -208,7 +208,7 @@ theorem profile (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M)
     (run : SFunc.RunCut cert.prog s [] (St b [Nat.toB256 pk,Nat.toB256 384,
       FlatProxy.implementation] M G) t_002e_c0 (.done (.halted d))) :
     p.oneTime = false ∧ pk ≠ 0 ∧ ProfileMatches b p ∧
-    ∃ c m gas, c.state = b.state ∧ Mem.Wf m ∧ mword m 64 = Nat.toB256 832 ∧
+    ∃ c m gas, c.state = b.state ∧ c.logs = b.logs ∧ Mem.Wf m ∧ mword m 64 = Nat.toB256 832 ∧
       Config.ProfileAt m 384 p ∧
       SFunc.RunCut cert.prog s [] (St c [Nat.toB256 (profileHash p),Nat.toB256 0,Nat.toB256 pk,
         Nat.toB256 384,Nat.toB256 pk,Nat.toB256 384,FlatProxy.implementation] m gas)
@@ -228,6 +228,7 @@ theorem profile (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M)
     exact (show Nat.toB256 1 ≠ 0 by decide) h |>.elim
   ow at run
   obtain ⟨_,_,a,q⟩ := Member.call (k := 8) (by decide) rfl run
+  have logs := Member.silent (k:=8) (by decide) rfl a
   obtain ⟨c,m,_,_,eq,same,wf',data,ok⟩ := checkProfile fork (run := a)
     (by mem_disch) (transport fields (by simp only [Mem.read,Mem.extend]))
   cases eq
@@ -238,6 +239,6 @@ theorem profile (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M)
   simp only [Mem.read,Mem.extend] at data
   obtain ⟨_,_,wf'',fp',fields',q⟩ := encodeProfile wf' ((keep data 64).trans fp)
     (transport fields data) q
-  exact ⟨reuse,nz,ok (eqCheck_eq_zero flag),c,_,_,same,wf'',fp',fields',q⟩
+  exact ⟨reuse,nz,ok (eqCheck_eq_zero flag),c,_,_,same,logs,wf'',fp',fields',q⟩
 
 end Blanc.Lift.Init.Member

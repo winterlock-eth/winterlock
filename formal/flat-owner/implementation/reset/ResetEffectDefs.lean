@@ -11,6 +11,12 @@ def newStamp (s : Sevm) (b : Devm) :=
   bindHash (lookup s b 4).stamp (contextHash (domainWord s (planHash s)) (cdw s 68)
     (historyHead (heir s).group (newGroup s)) 0 1) (releaseFact s b) (acceptFact s)
 
+/-- The opening uses the issuer stamp from before the era change. -/
+def resetEvents (s : Sevm) (prior stamp authority : Nat) :=
+  let ctx := contextHash (domainWord s (planHash s)) (cdw s 68)
+    (historyHead (heir s).group (newGroup s)) 0 1
+  beginEvents s (cdw s 36) (planHash s) ++ registration s stamp prior ctx authority (acceptFact s)
+
 structure Untouched (s : Sevm) (j : Nat) : Prop where
   era : j % 2^256 ≠ 0
   plan : j % 2^256 ≠ 1
@@ -29,5 +35,6 @@ structure Effect (s : Sevm) (b d : Devm) : Prop where
   key : ∃ u, words s u 0 % 2^64 = cdw s 36 ∧
     WrittenFields s u d (mapSlot (cdw s 68) 3) (rootFields s) (newStamp s b) 0
   stamp : newStamp s b ≠ 0
+  logs : d.logs = b.logs ++ resetEvents s (lookup s b 4).stamp (newStamp s b) (releaseFact s b)
 
 end Blanc.Lift.FlatSafeOwner.Reset

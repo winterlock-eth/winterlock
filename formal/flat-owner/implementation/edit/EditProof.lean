@@ -272,7 +272,8 @@ open FlatProxy
 open OwnerEvm.Proxy (Runs)
 
 /-- Specialize to a clean delegated run of the pinned implementation.
-Both the permission lookup and the final row use the member's storage. -/
+Both the permission lookup and the final row use the member's storage.
+All events are emitted at the member and follow its existing logs. -/
 theorem member_edit {raw : Devm} {g : Nat}
     (image : s.code = FlatProxy.runtime) (target : b.state.getCode implementation.toAdr = code)
     (fork : CoveredFork s.benvStat.fork) (depth : s.depth ≠ 0)
@@ -287,12 +288,16 @@ theorem member_edit {raw : Devm} {g : Nat}
       Allowed s b ∧ Survivor (initSevm (child body s b g)) post ∧
       (if keyWord s 68 0 = 0 then
         Accepted (initSevm (child body s b g)) (initDevm (child body s b g)) (issuerKey s b) 0 260 ∧
-        Removed s b post ∧ cdw s 324 ≠ cdw s 36
+        Removed s b post ∧ cdw s 324 ≠ cdw s 36 ∧ post.logs = b.logs ++ [deletedLog s]
       else
         Authorizations (initSevm (child body s b g)) (initDevm (child body s b g)) ∧ Applied s b post ∧
+        Logged s b post b.logs ∧
         (Flat.Storage.credential (chainOf s) (row s post (mapSlot (cdw s 36) 3))).valid = true) := by
-  obtain ⟨_,post,exec,output,state,err⟩ :=
-    member_run image target fork depth fresh bound gasWord gas paid run clean size budget
+  obtain ⟨post,exec,output,state,err,logs⟩ := FlatProxy.forward (body:=body) (ok:=true) (raw:=raw)
+    image target fork depth fresh bound gasWord gas paid run (fun _ => clean) size budget
+  change post.logs = b.logs ++ raw.logs at logs
+  change post.state = raw.state at state
+  have initial : (initDevm (child body s b g)).logs = [] := initDevm_logs fork.rules_stateGas_none
   have allowed := edit_permission (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
     rfl ⟨rfl,rfl⟩ fork sel run.some
   have same : post.getStor = raw.getStor := by
@@ -311,22 +316,35 @@ theorem member_edit {raw : Devm} {g : Nat}
     obtain ⟨⟨occ,proof,fits,hash,c,head,clear⟩,_,diff,_⟩ :=
       edit_delete (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
         rfl ⟨rfl,rfl⟩ fork sel nz run.some
-    refine ⟨grant.2,Removed.transport (d := raw) ?_ same,diff⟩
-    exact ⟨occ,proof,⟨fits.account,fits.first,fits.depth,fits.mask⟩,hash,c,
-      ⟨head.digest,head.epoch,head.count,head.other⟩,
-      ⟨clear.blank,clear.other,clear.optionsPadding,clear.tagPadding⟩⟩
+    have removed := edit_delete_logs (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
+      rfl ⟨rfl,rfl⟩ fork sel nz run.some
+    refine ⟨grant.2,Removed.transport (d := raw) ?_ same,diff,?_⟩
+    · exact ⟨occ,proof,⟨fits.account,fits.first,fits.depth,fits.mask⟩,hash,c,
+        ⟨head.digest,head.epoch,head.count,head.other⟩,
+        ⟨clear.blank,clear.other,clear.optionsPadding,clear.tagPadding⟩⟩
+    rw [logs,removed,initial,List.nil_append]
+    rfl
   have auth := edit_proofs (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
     rfl ⟨rfl,rfl⟩ fork sel nz run.some
   obtain ⟨installed,valid,_⟩ := edit_credential (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
     rfl ⟨rfl,rfl⟩ fork sel nz run.some
   obtain ⟨_,_,_,_,_,applied⟩ := edit_path (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
     rfl ⟨rfl,rfl⟩ fork sel nz run.some
-  refine ⟨auth,?_,?_⟩
-  · obtain ⟨grantFact,extra,c,head,nzStamp,written⟩ := applied
-    apply Applied.transport (d := raw) _ same
-    exact ⟨grantFact,extra,c,⟨head.digest,head.epoch,head.count,head.other⟩,nzStamp,
+  obtain ⟨grantFact,extra,_⟩ := applied
+  obtain ⟨c,head,nzStamp,written,events⟩ :=
+    edit_install_trace (s := initSevm (child body s b g)) (b := initDevm (child body s b g))
+      rfl ⟨rfl,rfl⟩ fork sel nz run.some
+  let w := sto b s.currentTarget
+  have advanced : Advanced s w (sto c s.currentTarget) :=
+    ⟨head.digest,head.epoch,head.count,head.other⟩
+  have write : Written s c post (mapSlot (cdw s 36) 3) 68
+      (registration s w (sto c s.currentTarget 1)) (oldEpoch s w) :=
+    WrittenFields.transport (d:=raw)
       ⟨⟨installed.id,installed.material,installed.account,installed.first,installed.depth,installed.mask⟩,
-       written.stamp,written.era,written.epoch,written.other⟩⟩
+        written.stamp,written.era,written.epoch,written.other⟩ same
+  refine ⟨auth,⟨grantFact,extra,c,advanced,nzStamp,write⟩,⟨c,advanced,nzStamp,write,?_⟩,?_⟩
+  · rw [logs,events,initial,List.nil_append]
+    rfl
   · have eq : row s post (mapSlot (cdw s 36) 3) = row s raw (mapSlot (cdw s 36) 3) := by
       funext i
       exact sto_of_stor (congrFun same) _ _

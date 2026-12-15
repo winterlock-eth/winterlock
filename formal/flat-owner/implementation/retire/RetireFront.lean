@@ -18,7 +18,7 @@ theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
     (fresh : Exec.FreshEntry s b) (_fork : CoveredFork s.benvStat.fork)
     (sel : cdw s 0 / 2^224 = retireSelector) (run : Exec 0 s b (.ok d)) :
     ∃ b' g M t rest raw,
-      b'.getStor = b.getStor ∧ d.getStor = raw.getStor ∧
+      b'.getStor = b.getStor ∧ d.getStor = raw.getStor ∧ b'.logs = b.logs ∧ d.logs = raw.logs ∧
       cdw s 4 < 2^128 ∧ cdw s 36 < 2^64 ∧ cdw s 100 < 2^128 ∧
       Room M 128 entrySpace ∧ SFunc.Run prog s (St b' (Nat.toB256 (cdw s 100) :: proofLen s :: proofPtr s :: Nat.toB256 (cdw s 36) ::
         Nat.toB256 (cdw s 4) :: t :: rest) M g) t_109a_c57 (.returned raw) := by
@@ -59,7 +59,7 @@ theorem dispatch {s : Sevm} {b d : Devm} (image : s.code = code)
   obtain ⟨_,p⟩ := ric_dest p
   have r := ric_stop p
   cases r
-  refine ⟨_,g,_,_,_,raw,rfl,rfl,h1,h2,h3,?_,main⟩
+  refine ⟨_,g,_,_,_,raw,rfl,rfl,rfl,rfl,h1,h2,h3,?_,main⟩
   refine ⟨by mem_disch,?_,by decide,by decide⟩
   mem_simp
 

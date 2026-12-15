@@ -25,7 +25,7 @@ theorem authorize (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initi
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 id :: (args s ++ tag :: S)) M G)
       t_053f_c84 (.done (.returned d))) :
     Approved s initial (issuerKey s initial) (configHash s (words s initial) id) 260 ∧
-      ∃ u gas, u.getStor = initial.getStor ∧ Space u.memory 50000 ∧
+      ∃ u gas, u.getStor = initial.getStor ∧ u.logs = b.logs ∧ Space u.memory 50000 ∧
         SFunc.RunCut prog s [] (St u (Nat.toB256 id :: (args s ++ tag :: S)) u.memory gas)
           t_055f_c84 (.done (.returned d)) := by
   obtain ⟨f,room⟩ := space
@@ -58,6 +58,9 @@ theorem authorize (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initi
   rw [show sto b s.currentTarget = sto initial s.currentTarget from
     funext (sto_of_stor (congrFun init) s.currentTarget)] at frame
   have key := issuerFrame (m := v.memory) (s := s) (initial := initial) frame preserved
-  exact approved (digest := configHash s (words s initial) id) (n := 50000) (field := 260) fork (st.trans same) key (free.weaken (by decide)) p
+  obtain ⟨yes,w,gas,kept,logs,room,p⟩ := approved (digest := configHash s (words s initial) id) (n := 50000) (field := 260) fork (st.trans same) key (free.weaken (by decide)) p
+  have logRow := silentCall (k := 74) (by decide) rfl row
+  have logStmt := silentCall (k := 63) (by decide) rfl stmt
+  exact ⟨yes,w,gas,kept,logs.trans (logStmt.trans logRow),room,p⟩
 
 end Blanc.Lift.FlatSafeOwner.Config

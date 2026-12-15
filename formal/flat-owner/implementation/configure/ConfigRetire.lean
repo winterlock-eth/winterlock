@@ -27,7 +27,7 @@ theorem retire (fork : CoveredFork s.benvStat.fork) (sur : cdw s 292 < 2^128)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 id :: (args s ++ tag :: S)) M G)
       t_0641_c84 (.done (.returned d))) :
     sto d s.currentTarget = wrRetire id (sto b s.currentTarget) ∧
-      Manager s d (Nat.toB256 (cdw s 292)) := by
+      Manager s d (Nat.toB256 (cdw s 292)) ∧ d.logs = b.logs ++ [configuredLog s id] := by
   have hS := fork.shanghaiOnwards
   obtain ⟨f,wf,fp,lo,hi⟩ := space
   ow at p
@@ -35,9 +35,10 @@ theorem retire (fork : CoveredFork s.benvStat.fork) (sur : cdw s 292 < 2^128)
   walk 8 at p
   onorm at p
   simp only [scratch] at p
-  obtain ⟨same,mgr⟩ := finish (id := id) fork sur (p := p)
+  obtain ⟨same,mgr,events⟩ := finish (id := id) fork sur (p := p)
     ⟨f,by mem_disch,by mem_simp; exact fp,lo,by omega⟩
-  refine ⟨?_,mgr⟩
+  simp only [afterSstore_logs,afterSload_logs] at events
+  refine ⟨?_,mgr,events⟩
   funext j
   rw [sto_of_stor (congrFun same)]
   rw [← toB256_toNat (Nat.toB256 1 ||| _),B256.toNat_or,toNat_toB256',toNat_toB256',

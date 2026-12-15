@@ -28,7 +28,7 @@ theorem deposit (msg : Msg) (raw : Devm)
     (err : raw.error = none) (output : raw.output = FlatProxy.runtime.toList) (enough : 9000 ≤ raw.gasLeft) :
     ∃ post, processCreateMessage msg = .ok post ∧ post.error = none ∧
       post.getCode msg.currentTarget = FlatProxy.runtime ∧ post.getStor = raw.getStor ∧
-      post.gasLeft = raw.gasLeft - 9000 := by
+      post.gasLeft = raw.gasLeft - 9000 ∧ post.logs = raw.logs := by
   have hexec : exec (initEvm (processCreateMessage.msg msg)) = .ok raw :=
     (exec_iff_exec_eq _ _ _ _).mp run
   have z : (processCreateMessage.msg msg).value = 0 := zero
@@ -63,7 +63,11 @@ theorem deposit (msg : Msg) (raw : Devm)
       rfl
     rw [away a hit]
     rfl
-  rw [gas,len]
-  rfl
+  refine ⟨?_,?_⟩
+  · rw [gas,len]
+    rfl
+  · unfold touched
+    rw [Devm.recordTouch_of_not_touchedSweep fork.shanghaiOnwards.rules_touchedSweep]
+    rfl
 
 end Blanc.Lift.FlatSafeOwner.Init
