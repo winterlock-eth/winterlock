@@ -7,7 +7,7 @@
 From the repository root, use the toolchains in the proof workflow. The first command builds the shared EVM helpers and both verifier proofs. Rebuild when their sources or pins change. The flat proof imports the [callee execution theorem](../../owner-evm/OwnerEvm/Callee.lean), [Safe hashes](../../owner-evm/OwnerEvm/SafeHash.lean) and [word encoding](../../owner-evm/OwnerEvm/WordEncoding.lean) directly. These helpers require no owner model, runtime certificate or joint proof.
 
 ```sh
-./check-proofs.py proofs bytes
+SHARE_LAKE_PACKAGES=1 ./check-proofs.py proofs bytes
 python3 formal/flat-owner/check-storage.py
 python3 formal/flat-owner/check-proxy.py --implementation
 ```
