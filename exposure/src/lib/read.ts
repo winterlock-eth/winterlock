@@ -6,7 +6,6 @@
 
 import { type Address, type Hex, type PublicClient, createPublicClient, custom, getAddress, isAddressEqual, keccak256, parseAbi, sliceHex } from 'viem'
 import type { Token } from './chains'
-import { ADMIN_WORDS, adminFactsOf, isAdminOwner } from './admin'
 import { publishedKey } from './devkeys'
 import { PASSKEY_FACTORIES, PASSKEY_SHARED_SIGNER, PROXY_CODE_HASHES, SENTINEL, SLOTS, officialSingleton } from './known'
 import { changesFor, classify, rotationOf, verdictOf } from './model'
@@ -285,16 +284,6 @@ async function readBalances(ctx: Context, address: Address): Promise<Balances | 
   }
 }
 
-/** An AdminOwner's admin key and filled slots, read from its storage at the context's block (it has
- * no view functions). */
-async function readAdmin(ctx: Context, owner: Address): Promise<OwnerFacts> {
-  const { client, blockNumber } = ctx
-  const words = await Promise.all(ADMIN_WORDS.map((slot) => settled(client.getStorageAt({ address: owner, slot, blockNumber }))))
-  const failed = words.find((w) => !w.ok)
-  if (failed && !failed.ok) return { kind: 'unread', error: short(failed.error) }
-  return adminFactsOf(words.map((w) => ((w.ok ? w.value : undefined) ?? '0x0') as Hex))
-}
-
 async function readOwner(ctx: Context, safe: Address, owner: Address, depth: number, path: readonly Address[], limits: Limit[]): Promise<OwnerFacts> {
   const { client, blockNumber } = ctx
   const [code, nonce] = await Promise.all([
@@ -310,7 +299,6 @@ async function readOwner(ctx: Context, safe: Address, owner: Address, depth: num
   if (c === '0x') return { kind: 'key', nonce: nonce.value, ...flag }
   // EIP-7702: 0xef0100 followed by the delegate's address
   if (c.length === 2 + 23 * 2 && c.startsWith('0xef0100')) return { kind: 'delegated-key', nonce: nonce.value, delegate: getAddress(`0x${c.slice(8)}`), ...flag }
-  if (isAdminOwner(c)) return readAdmin(ctx, owner)
   const standard = standardOwnerOf(c)
   if (standard) {
     const vc = await settled(client.getCode({ address: standard.verifier, blockNumber }))
