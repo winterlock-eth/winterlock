@@ -4,10 +4,11 @@
 // offchain reverts with OffchainLookup and the batch of one lookup that viem makes in the browser
 // (its local batch gateway); the gateway gets the resolver's resolve(name, data); the answer comes
 // back through the RPC to the resolver's callback, which returns it (a real resolver checks the
-// gateway's signature first) or, where the gateway failed, reverts with ResolverError.
+// gateway's signature first) or, where the gateway failed, reverts with ResolverError. And the .eth
+// registrar's nameExpires (lib/ens.ts, ETH_REGISTRAR), for the table's second-level .eth names.
 
-import { type Address, type Hex, decodeAbiParameters, decodeFunctionData, decodeFunctionResult, encodeAbiParameters, encodeErrorResult, encodeFunctionData, getAddress, keccak256, parseAbi, slice, toBytes, toFunctionSelector, toHex } from 'viem'
-import { packetToBytes } from 'viem/ens'
+import { type Address, type Hex, decodeAbiParameters, decodeFunctionData, decodeFunctionResult, encodeAbiParameters, encodeErrorResult, encodeFunctionData, encodeFunctionResult, getAddress, keccak256, parseAbi, slice, toBytes, toFunctionSelector, toHex } from 'viem'
+import { labelhash, packetToBytes } from 'viem/ens'
 import { ENS_RESOLVER } from '../src/lib/ens'
 import { type Endpoint, RpcError, json, revert } from './chain-stand-in'
 
@@ -26,7 +27,15 @@ export interface EnsEntry {
   slow?: boolean
   /** Ethereum's RPC fails the lookup, as a node over its limit does */
   rpcFails?: boolean
+  /** a second-level .eth name's expiry in seconds (the registrar's nameExpires): NOT_EXPIRING where
+   * none is given; a label not in the table has 0, never registered */
+  expires?: number
+  /** Ethereum's RPC fails the registrar's read */
+  expiryFails?: boolean
 }
+
+/** The expiry of the table's .eth names where none is given: 1 January 2100. */
+export const NOT_EXPIRING = 4_102_444_800
 
 /** The gateway of the stand-in's names kept offchain, where an entry names none. */
 export const ENS_GATEWAY = 'https://gateway.example/{sender}/{data}.json'
@@ -46,6 +55,7 @@ const UR_ABI = parseAbi([
 const BATCH = parseAbi(['function query((address sender, string[] urls, bytes data)[] queries) view returns (bool[] failures, bytes[] responses)'])
 export const EXTENDED_ABI = parseAbi(['function resolve(bytes name, bytes data) view returns (bytes)'])
 const CALLBACK = toFunctionSelector('function resolveCallback(bytes response, bytes extraData)')
+const REGISTRAR_ABI = parseAbi(['function nameExpires(uint256 id) view returns (uint256)'])
 
 /** The coin type an addr() call asks, in decimal: '60' for addr(node). */
 export const coinOf = (data: Hex): string => {
@@ -65,12 +75,15 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
  * The stand-in over `names`: `call`, the Universal Resolver's answer to an eth_call's data (a
- * revert throws, as the chain stand-in's contracts do); `gateway`, the Endpoint of its names'
- * gateways. `asked` lists each record asked, as "name coin"; `fetched` each gateway request.
+ * revert throws, as the chain stand-in's contracts do); `registrar`, the .eth registrar's;
+ * `gateway`, the Endpoint of its names' gateways. `asked` lists each record asked, as "name coin";
+ * `expiries` each expiry read, by its name; `fetched` each gateway request.
  */
 export function ensStandIn(names: Record<string, EnsEntry>) {
   const byDns = new Map(Object.entries(names).map(([n, e]) => [toHex(packetToBytes(n)), { name: n, ...e }]))
   const asked: string[] = []
+  const expiries: string[] = []
+  const byLabel = new Map(Object.entries(names).flatMap(([n, e]) => (/^[^.]+\.eth$/.test(n) ? [[BigInt(labelhash(n.slice(0, -4))), { name: n, ...e }] as const] : [])))
   const fetched: { url: string; init?: RequestInit }[] = []
   const urlsOf = (e: EnsEntry) => e.urls ?? [ENS_GATEWAY]
   const templates = [...new Set([...byDns.values()].filter((e) => e.offchain).flatMap(urlsOf))]
@@ -106,6 +119,15 @@ export function ensStandIn(names: Record<string, EnsEntry>) {
     return encodeAbiParameters([{ type: 'bytes' }, { type: 'address' }], [addrAnswer(e, inner), ONCHAIN_RESOLVER])
   }
 
+  async function registrar(data: Hex): Promise<Hex> {
+    const { args } = decodeFunctionData({ abi: REGISTRAR_ABI, data })
+    const e = byLabel.get(args[0])
+    expiries.push(e?.name ?? '?')
+    if (e?.expiryFails) throw new RpcError(-32005, 'limit exceeded')
+    const expires = e ? (e.expires ?? NOT_EXPIRING) : 0
+    return encodeFunctionResult({ abi: REGISTRAR_ABI, functionName: 'nameExpires', result: BigInt(expires) })
+  }
+
   const gateway: Endpoint = {
     handles: (url) => templates.some((t) => pattern(t).test(url)),
     handle: async (url, init) => {
@@ -118,5 +140,5 @@ export function ensStandIn(names: Record<string, EnsEntry>) {
       return json({ data: addrAnswer(e, args[1]) })
     },
   }
-  return { call, gateway, asked, fetched }
+  return { call, registrar, gateway, asked, expiries, fetched }
 }

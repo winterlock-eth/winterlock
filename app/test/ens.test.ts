@@ -4,15 +4,19 @@
 // default EVM address, then on an L2 the Ethereum address of an ordinary account only, a contract
 // refused; the flag for a default address that is a contract on Ethereum with no code on the
 // network; each failure; a name kept offchain, at its gateway or refused while gateways are off; and
-// one lookup per name and network. The RPC is ENS's stand-in (ens-stand-in.ts) behind a custom
-// transport, an offchain name's lookup going through viem's local batch gateway to a stubbed fetch.
+// one lookup per name and network; a second-level .eth name whose registration has expired
+// refused, its expiry read alongside the first record. The RPC is ENS's stand-in (ens-stand-in.ts)
+// behind a custom transport, an offchain name's lookup going through viem's local batch gateway to
+// a stubbed fetch.
 
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { type Address, type Hex, createPublicClient, custom, decodeFunctionData, getAddress, keccak256, toBytes, toHex } from 'viem'
 import { packetToBytes } from 'viem/ens'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type Ctx, NETWORKS_STAND_IN } from '../src/lib/chain'
+import { type Ctx, NETWORKS_STAND_IN, monotonicClient } from '../src/lib/chain'
 import { CHAINS } from '../src/lib/chains'
-import { DEFAULT_COIN, ENS_RESOLVER, NAME_CHAINS, addressOfName, coinTypeOf, ensAddress, forgetTypedNames, nameChainOf, namesOn } from '../src/lib/ens'
+import { DEFAULT_COIN, ENS_RESOLVER, ETH_REGISTRAR, NAME_CHAINS, addressOfName, coinTypeOf, ensAddress, forgetTypedNames, nameChainOf, namesOn } from '../src/lib/ens'
 import { ENS_GATEWAYS_ID, serviceOn } from '../src/lib/services'
 import { type EnsEntry, EXTENDED_ABI, OFFCHAIN_RESOLVER, coinOf, ensStandIn } from './ens-stand-in'
 import { freshDb } from './helpers'
@@ -30,7 +34,8 @@ const DELEGATED = `0xef0100${'11'.repeat(20)}` as Hex
 /**
  * ENS on Ethereum over `names`, the code at each address on Ethereum (1) and on the networks in
  * `code`, and the gateway, a stubbed fetch. `asked` lists each record asked, as "name coin";
- * `codeAsked` each code read, as "chain address"; `fetched` each gateway request.
+ * `expiries` each expiry read from the .eth registrar, by its name; `codeAsked` each code read, as
+ * "chain address"; `fetched` each gateway request.
  */
 function fakeEns(names: Record<string, EnsEntry>, code: Record<number, Record<Address, Hex>> = {}) {
   const ens = ensStandIn(names)
@@ -46,6 +51,7 @@ function fakeEns(names: Record<string, EnsEntry>, code: Record<number, Record<Ad
     expect(chain).toBe(1)
     expect(method).toBe('eth_call')
     if (state.down) throw new Error('fetch failed')
+    if (getAddress(params[0].to) === ETH_REGISTRAR) return ens.registrar(params[0].data)
     expect(getAddress(params[0].to)).toBe(ENS_RESOLVER[1])
     return ens.call(params[0].data)
   }
@@ -56,7 +62,7 @@ function fakeEns(names: Record<string, EnsEntry>, code: Record<number, Record<Ad
   const client = (chain: number) => createPublicClient({ transport: custom({ request: rpc(chain) }, { retryCount: 0 }) }) as Ctx['client']
   const ctxs = { eth: async () => ({ rpcUrl: 'https://eth.example', client: client(1) }), on: async () => ({ client: client(ARB) }) }
   const look = (typed: string, chain = ARB, gateways = true) => addressOfName({ ...ctxs, on: async () => ({ client: client(chain) }) }, typed, chain, { gateways })
-  return { asked: ens.asked, fetched: ens.fetched, codeAsked, state, ctxs, look }
+  return { asked: ens.asked, expiries: ens.expiries, fetched: ens.fetched, codeAsked, state, ctxs, look }
 }
 
 beforeEach(() => forgetTypedNames())
@@ -260,5 +266,101 @@ describe('a name typed into Send', () => {
     expect(await ens.look('alice.eth')).toMatchObject({ ok: false, why: 'no-answer' })
     ens.state.down = false
     expect(await ens.look('alice.eth')).toMatchObject({ ok: true, address: ALICE })
+  })
+})
+
+// A second-level .eth name's expiry (#260), the .eth registrar's nameExpires on Ethereum: its
+// records keep answering after it expires, until someone registers it again.
+describe('an expired .eth name typed into Send', () => {
+  const DAY = 86_400
+  const now = () => Math.floor(Date.now() / 1000)
+
+  it('is refused once its expiry has passed, its 90 days’ grace period included, whatever its records say', async () => {
+    const ens = fakeEns({
+      'grace.eth': { records: { [ARB_COIN]: ALICE }, expires: now() - DAY },
+      'gone.eth': { records: { '60': BOB, [DEFAULT]: BOB }, expires: 1_600_000_000 },
+      'bare.eth': { expires: now() - DAY },
+      'held.eth': { records: { [DEFAULT]: CAROL }, expires: now() + DAY },
+    })
+    expect(await ens.look('grace.eth')).toEqual({ ok: false, name: 'grace.eth', why: 'expired' })
+    expect(await ens.look('Gone.eth', 1)).toEqual({ ok: false, name: 'gone.eth', why: 'expired' })
+    // no address set either: the expiry is what it says
+    expect(await ens.look('bare.eth', OP)).toEqual({ ok: false, name: 'bare.eth', why: 'expired' })
+    // a day before its expiry it resolves as any name
+    expect(await ens.look('held.eth')).toEqual({ ok: true, name: 'held.eth', address: CAROL, from: 'default', noCode: false })
+    // one expiry read per lookup, by the name's label; an expired name stops at its first record
+    expect(ens.expiries).toEqual(['grace.eth', 'gone.eth', 'bare.eth', 'held.eth'])
+    expect(ens.asked.filter((a) => !a.startsWith('held'))).toEqual([`grace.eth ${ARB_COIN}`, 'gone.eth 60', `bare.eth ${OP_COIN}`])
+    // a failure: asked again next time
+    await ens.look('grace.eth')
+    expect(ens.expiries.filter((n) => n === 'grace.eth')).toHaveLength(2)
+  })
+
+  it('no such name says so first: a label the registrar never registered has no expiry (0) and no resolver', async () => {
+    const ens = fakeEns({})
+    expect(await ens.look('nobody.eth')).toEqual({ ok: false, name: 'nobody.eth', why: 'no-name' })
+    expect(ens.expiries).toEqual(['?'])
+  })
+
+  it('leaves a subname, and a name under another TLD, unchecked: no expiry is read', async () => {
+    const ens = fakeEns({
+      'grace.eth': { expires: now() - DAY },
+      'pay.grace.eth': { records: { [ARB_COIN]: ALICE } },
+      'alice.xyz': { records: { [ARB_COIN]: BOB } },
+      'jesse.base.eth': { offchain: true, records: { [DEFAULT]: CAROL } },
+    })
+    expect(await ens.look('pay.grace.eth')).toMatchObject({ ok: true, address: ALICE })
+    expect(await ens.look('alice.xyz')).toMatchObject({ ok: true, address: BOB })
+    expect(await ens.look('jesse.base.eth')).toMatchObject({ ok: true, address: CAROL, via: 'gateway.example' })
+    expect(ens.expiries).toEqual([])
+  })
+
+  it('an expiry that can’t be read is Ethereum’s node not answering, never a pass; asked again next time', async () => {
+    const ens = fakeEns({ 'alice.eth': { records: { [ARB_COIN]: ALICE }, expiryFails: true } })
+    expect(await ens.look('alice.eth')).toEqual({ ok: false, name: 'alice.eth', why: 'no-answer', chain: 1 })
+    expect(await ens.look('alice.eth', 1)).toEqual({ ok: false, name: 'alice.eth', why: 'no-answer', chain: 1 })
+    expect(ens.expiries).toEqual(['alice.eth', 'alice.eth'])
+  })
+
+  it('is read alongside the first record: over the app’s client the two calls share one read of the head, three requests where a subname takes two', async () => {
+    const ens = ensStandIn({ 'alice.eth': { records: { '60': ALICE } }, 'pay.alice.eth': { records: { '60': BOB } } })
+    const seen: string[] = []
+    let open = 0
+    let most = 0
+    const server = createServer((req, res) => {
+      let body = ''
+      req.on('data', (c) => (body += c))
+      req.on('end', async () => {
+        const { id, method, params } = JSON.parse(body)
+        const reply = (r: object) => res.end(JSON.stringify({ jsonrpc: '2.0', id, ...r }))
+        if (method === 'eth_blockNumber') {
+          seen.push(method)
+          return reply({ result: '0x10' })
+        }
+        const registrar = getAddress(params[0].to) === ETH_REGISTRAR
+        seen.push(`${method} ${registrar ? 'registrar' : 'resolver'}`)
+        most = Math.max(most, ++open)
+        // each call answers after a while, so calls made together are open at once
+        await new Promise((ok) => setTimeout(ok, 30))
+        open--
+        reply({ result: await (registrar ? ens.registrar : ens.call)(params[0].data) })
+      })
+    })
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    try {
+      const eth = { rpcUrl: url, client: monotonicClient(url) }
+      const on = async () => ({ client: eth.client })
+      expect(await addressOfName({ eth: async () => eth, on }, 'alice.eth', 1)).toMatchObject({ ok: true, address: ALICE })
+      expect(seen[0]).toBe('eth_blockNumber')
+      expect(seen.slice(1).sort()).toEqual(['eth_call registrar', 'eth_call resolver'])
+      expect(most).toBe(2)
+      seen.length = 0
+      most = 0
+      expect(await addressOfName({ eth: async () => eth, on }, 'pay.alice.eth', 1)).toMatchObject({ ok: true, address: BOB })
+      expect(seen).toEqual(['eth_blockNumber', 'eth_call resolver'])
+    } finally {
+      server.close()
+    }
   })
 })

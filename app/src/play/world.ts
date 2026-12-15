@@ -32,7 +32,7 @@ import { PRICED } from '../lib/prices'
 import { STAND_IN_LOGOS } from '../lib/token-logos'
 import { addSafe } from '../lib/admin-join'
 import { ETH_LOG_SIMULATE, WETH as WETHS } from '../lib/balance-changes'
-import { ENS_RESOLVER } from '../lib/ens'
+import { ENS_RESOLVER, ETH_REGISTRAR } from '../lib/ens'
 import { putBookEntry } from '../lib/recipients'
 import { ownerChangeData } from '../lib/owner-calls'
 import { chainById } from '../lib/chains'
@@ -96,7 +96,8 @@ const OTHER_COINS = [DEFAULT_COIN, String(0x80000000 + 42161), String(0x80000000
  * for Ethereum and one for every network; bob.eth, Ethereum's only, a key's account; team.eth, the
  * team Safe's, a contract; carol.cb.id, kept offchain, Ethereum's only, its gateway refusing the
  * others as Coinbase's does; down.cb.id, whose gateway fails; empty.eth, no address; slow.eth,
- * whose lookup never answers; busy.eth, whose lookup the node refuses. */
+ * whose lookup never answers; busy.eth, whose lookup the node refuses; old.eth, which expired in
+ * November 2023, its records still Dave's (#260). */
 const FORWARD: Record<string, EnsEntry> = {
   'dave.eth': { records: { '60': DAVE, [DEFAULT_COIN]: DAVE } },
   'bob.eth': { records: { '60': BOB } },
@@ -106,6 +107,7 @@ const FORWARD: Record<string, EnsEntry> = {
   'empty.eth': {},
   'slow.eth': { slow: true },
   'busy.eth': { rpcFails: true },
+  'old.eth': { records: { '60': DAVE, [DEFAULT_COIN]: DAVE }, expires: 1_700_000_000 },
 }
 /** ENS's forward lookups and the gateway, answered from FORWARD. */
 export const ENS_NAMES = ensStandIn(FORWARD)
@@ -339,6 +341,7 @@ export function standIns() {
   chain.setContract(USDT, token('USDT', 'Tether USD', 6, held.usdt))
   chain.setContract(FROST, token('FROST', 'Frost', 18, held.frost))
   chain.setContract(ENS_RESOLVER[CHAIN], ens)
+  chain.setContract(ETH_REGISTRAR, ENS_NAMES.registrar)
   chain.intercept(simulateV1)
   chain.addAdminOwner({
     address: OWNER,

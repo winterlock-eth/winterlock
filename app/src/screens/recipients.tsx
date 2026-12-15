@@ -262,6 +262,10 @@ export const NAME_TEXTS = {
   contractHere: (name: string, chain: string) => `${name}’s Ethereum address is a contract on ${chain}, not an ordinary account. Ask for their ${chain} address.`,
   offchain: (name: string) => `${name} is kept offchain, and ENS gateways are switched off in Settings.`,
   gateway: (name: string) => `${name}’s gateway didn’t answer. Try again.`,
+  /** a .eth name whose registration has expired, its old records still answering (#260): one line
+   * under the field at 320 px, 233 px of the field's 288 at the error's size, where "This name has
+   * expired. Ask for a current address." (319 px) took two */
+  expired: 'Expired name. Ask for their address.',
   noAnswer: (chain: string) => `${chain}’s node didn’t answer. Try again.`,
 }
 
@@ -316,6 +320,8 @@ export function nameFailure(got: Extract<TypedName, { ok: false }>, typed: strin
       return NAME_TEXTS.offchain(name)
     case 'gateway':
       return NAME_TEXTS.gateway(name)
+    case 'expired':
+      return NAME_TEXTS.expired
     case 'no-answer':
       return NAME_TEXTS.noAnswer(chainById(got.chain ?? 1).name)
   }

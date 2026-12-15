@@ -103,6 +103,9 @@ export function forgetNames() {
 // address; its answer goes back through the RPC to the resolver, which checks it. The outside
 // service ENS_GATEWAYS_ID (services.ts) switches this off: such a name then fails as 'offchain' and
 // no gateway is asked.
+// A second-level .eth name (label.eth) is refused once its registration has expired (#260): its
+// records keep answering until someone registers it again. Its expiry is read from the .eth
+// registrar alongside the first record (lapsed).
 
 /** The networks Send takes a typed name on: each main network, none of the test networks. A
  * network's own address is asked by its chain ID (coinTypeOf), so a new main network is one entry
@@ -125,9 +128,9 @@ export type NameSource = 'network' | 'default' | 'ethereum'
 /** Why a typed name gives no address: it isn't a name (ENSIP-15 refuses it); no such name; no
  * address for the network; only an Ethereum address, which is a contract (`chain`: on Ethereum, 1,
  * or on the network sent on); kept offchain while gateways are off; its gateway didn't answer (or
- * answered what its resolver refused); an RPC didn't answer (`chain`: Ethereum's for the lookup,
- * the network's for its code). */
-export type NameFailure = 'invalid' | 'no-name' | 'no-address' | 'contract' | 'offchain' | 'gateway' | 'no-answer'
+ * answered what its resolver refused); a second-level .eth name whose registration has expired; an
+ * RPC didn't answer (`chain`: Ethereum's for the lookup or the expiry, the network's for its code). */
+export type NameFailure = 'invalid' | 'no-name' | 'no-address' | 'contract' | 'offchain' | 'gateway' | 'expired' | 'no-answer'
 
 export type TypedName =
   | {
@@ -173,6 +176,12 @@ const RESOLVE = parseAbi([
 ])
 
 const HTTP_ERROR = parseAbi(['error HttpError(uint16 status, string message)'])
+
+/** The .eth registrar on Ethereum (ENS's BaseRegistrarImplementation, the owner of the eth node in
+ * ENS's registry), whose nameExpires(uint256(labelhash)) is a second-level .eth name's expiry. */
+export const ETH_REGISTRAR: Address = '0x57f1887a8BF19b14fC0dF6Fd9B2acc9Af147eA85'
+
+const EXPIRES = parseAbi(['function nameExpires(uint256 id) view returns (uint256)'])
 
 /** viem's local batch gateway: the Universal Resolver's batch of offchain lookups is made in this
  * browser, each lookup at the gateway its resolver names. */
@@ -242,7 +251,9 @@ async function normalized(typed: string): Promise<string | null> {
 const isContract = (code: Hex | undefined) => hasCode(code) && !isDelegation(code)
 
 async function lookUpName(eth: NameCtx, on: () => Promise<Pick<Ctx, 'client'>>, name: string, chainId: number, ways: NameWays): Promise<TypedName> {
-  const { namehash, packetToBytes } = await import('viem/ens')
+  const { labelhash, namehash, packetToBytes } = await import('viem/ens')
+  // read alongside the first record, so the two share the client's read of the head
+  const lapse = lapsed(eth.client, name, labelhash)
   const gateway: Gateway = { asked: false }
   // the member's Ethereum client, which follows a gateway only where `ways` says so
   const client = createPublicClient({
@@ -268,6 +279,11 @@ async function lookUpName(eth: NameCtx, on: () => Promise<Pick<Ctx, 'client'>>, 
     gateway.asked = false
     gateway.host = undefined
     const got = await addrRecord(client, dns, node, coin, gateway)
+    // no such name says all there is; else an expired name, or one whose expiry wasn't read, ends here
+    if (got === null || typeof got !== 'object' || got.why !== 'no-name') {
+      const late = await lapse
+      if (late) return { ok: false, name, ...late }
+    }
     if (got === null) continue
     if (typeof got === 'object') return { ok: false, name, ...got }
     const found = { ok: true as const, name, address: got, from, noCode: false, ...(gateway.host ? { via: gateway.host } : {}) }
@@ -283,6 +299,25 @@ async function lookUpName(eth: NameCtx, on: () => Promise<Pick<Ctx, 'client'>>, 
     return { ...found, noCode: !hasCode(here) }
   }
   return { ok: false, name, why: 'no-address' }
+}
+
+/**
+ * For a second-level .eth name (label.eth), whether its registration has expired (#260): 'expired'
+ * once the registrar's nameExpires has passed, by this device's clock; 'no-answer' where it wasn't
+ * read, never a pass; null for a name still registered, and for any other name: a subname, or a
+ * name under another TLD, isn't checked. A name in its 90 days' grace period counts as expired: its
+ * records still answer, but its owner hasn't renewed it. An expiry of 0, a label the registrar never
+ * registered, has passed too; such a name has no resolver, and its lookup says "no such name" first.
+ */
+async function lapsed(client: Pick<Ctx['client'], 'readContract'>, name: string, labelhash: (label: string) => Hex): Promise<Failed | null> {
+  const labels = name.split('.')
+  if (labels.length !== 2 || labels[1] !== 'eth') return null
+  try {
+    const expires = await client.readContract({ address: ETH_REGISTRAR, abi: EXPIRES, functionName: 'nameExpires', args: [BigInt(labelhash(labels[0]))] })
+    return expires * 1000n <= BigInt(Date.now()) ? { why: 'expired' } : null
+  } catch {
+    return { why: 'no-answer', chain: 1 }
+  }
 }
 
 /** The name's address for `coin`: null where it isn't set (or its resolver keeps no such record). */

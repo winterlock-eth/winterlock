@@ -87,6 +87,8 @@ describe('a name typed into Send’s “To”', () => {
     expect(nameFailure(fail('contract', 'team.eth', ARB), 'team.eth', ARB)).toBe('team.eth’s Ethereum address is a contract on Arbitrum One, not an ordinary account. Ask for their Arbitrum One address.')
     expect(nameFailure(fail('offchain', 'carol.cb.id'), 'carol.cb.id', 1)).toBe('carol.cb.id is kept offchain, and ENS gateways are switched off in Settings.')
     expect(nameFailure(fail('gateway', 'down.cb.id'), 'down.cb.id', 1)).toBe('down.cb.id’s gateway didn’t answer. Try again.')
+    // a .eth name whose registration has expired (#260): one line under the field at 320 px
+    expect(nameFailure(fail('expired', 'old.eth'), 'old.eth', ARB)).toBe('Expired name. Ask for their address.')
     expect(nameFailure(fail('no-answer', 'busy.eth', 1), 'busy.eth', ARB)).toBe('Ethereum’s node didn’t answer. Try again.')
     expect(nameFailure(fail('no-answer', 'busy.eth', ARB), 'busy.eth', ARB)).toBe('Arbitrum One’s node didn’t answer. Try again.')
   })
@@ -130,6 +132,7 @@ describe('play states: a name typed into “To”', () => {
     ['send-name-no-address', 'empty.eth', 10, { ok: false, why: 'no-address' }, 'empty.eth has no address for OP Mainnet.'],
     ['send-name-offchain', 'carol.cb.id', 1, { ok: false, why: 'offchain' }, 'carol.cb.id is kept offchain, and ENS gateways are switched off in Settings.'],
     ['send-name-gateway-down', 'down.cb.id', 1, { ok: false, why: 'gateway' }, 'down.cb.id’s gateway didn’t answer. Try again.'],
+    ['send-name-expired', 'old.eth', 1, { ok: false, why: 'expired' }, 'Expired name. Ask for their address.'],
     ['send-name-no-answer', 'busy.eth', 42161, { ok: false, why: 'no-answer', chain: 1 }, 'Ethereum’s node didn’t answer. Try again.'],
   ]
 
