@@ -357,14 +357,16 @@ export function standIns() {
 
 /** A stand-in of OP Mainnet (10) or Arbitrum One (42161), read straight through its own ctx
  * (lib/account-networks.ts, NETWORKS_STAND_IN): its USDC and WETH (lib/prices.ts, PRICED) as
- * contracts, their balances in `usdc` and `weth`. */
+ * contracts, their balances in `usdc` and `weth`; Safe's Transaction Service there (`service`), at
+ * the network's own address, for Activity (#195), empty until a state lists something there. */
 function l2(chainId: 10 | 42161) {
   const chain = new ChainStandIn({ chainId })
   const usdc = balances()
   const weth = balances()
   chain.setContract(L2_TOKENS[chainId].usdc, token('USDC', 'USD Coin', 6, usdc))
   chain.setContract(L2_TOKENS[chainId].weth, token('WETH', 'Wrapped Ether', 18, weth))
-  return { chain, usdc, weth }
+  const service = new QueueStandIn({ kind: 'service', base: chainById(chainId).service!, chain })
+  return { chain, usdc, weth, service }
 }
 
 /** OP Mainnet's and Arbitrum One's USDC and WETH, the tokens they price (lib/prices.ts). */
@@ -394,7 +396,7 @@ export function network(w: World) {
       throw new TypeError(`The play page reaches nothing on the network: ${url}`)
     },
   }
-  stubNetwork(here, w.chain, w.relayer, w.service, w.prices, ENS_NAMES.gateway, refused)
+  stubNetwork(here, w.chain, w.relayer, w.service, w.op.service, w.arb.service, w.prices, ENS_NAMES.gateway, refused)
 }
 
 // --- seeds: what a state writes into this browser's storage ---
@@ -611,6 +613,21 @@ export async function walletHistory(db: IDBDatabase, w: World, now = Date.now())
   w.service.receive(WALLET, { from: BOB, value: parseUnits('200', 6), token: USDC, hash: fixed('200 USDC from Bob'), at: when(2, 9, 50) })
   w.service.receive(WALLET, { from: CAROL, value: parseEther('0.2'), hash: fixed('0.2 ETH from Carol'), at: when(1, 20, 12) })
   await noteTokens(db, CHAIN, WALLET, [FROST])
+}
+
+/** What came into the Winterlock Wallet on a build of mainnets' other two networks, as their
+ * stand-ins of Safe's service list it, for Activity across networks (#195): on OP Mainnet 0.12 ETH
+ * from Carol five days ago and 0.8 WETH from an exchange this morning; on Arbitrum One 0.25 ETH from
+ * Carol yesterday and 1,000 USDC from an exchange this morning, so the three networks' days
+ * interleave with the wallet's week on Ethereum (walletHistory). */
+export function networksHistory(w: World, now = Date.now()) {
+  const when = (back: number, h: number, m: number) => new Date(dayAt(now)(back, h, m)).toISOString()
+  w.op.service.token(L2_TOKENS[10].weth, 'WETH', 18)
+  w.arb.service.token(L2_TOKENS[42161].usdc, 'USDC', 6)
+  w.op.service.receive(WALLET, { from: CAROL, value: parseEther('0.12'), hash: fixed('0.12 ETH from Carol on OP Mainnet'), at: when(5, 11, 2) })
+  w.op.service.receive(WALLET, { from: EXCHANGE, value: parseEther('0.8'), token: L2_TOKENS[10].weth, hash: fixed('0.8 WETH from an exchange on OP Mainnet'), at: when(0, 8, 15) })
+  w.arb.service.receive(WALLET, { from: CAROL, value: parseEther('0.25'), hash: fixed('0.25 ETH from Carol on Arbitrum One'), at: when(1, 14, 30) })
+  w.arb.service.receive(WALLET, { from: EXCHANGE, value: parseUnits('1000', 6), token: L2_TOKENS[42161].usdc, hash: fixed('1,000 USDC from an exchange on Arbitrum One'), at: when(0, 10, 5) })
 }
 
 /** A swap through the sample site from the Winterlock Wallet two hours ago, at nonce 1: 0.05 ETH
