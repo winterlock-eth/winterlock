@@ -56,7 +56,6 @@ const TEXTS = {
   createsOnFirst:
     'The relayer creates your wallet, sets up your Winterlock signer on it and enrols the signing keys, in one transaction at its own cost. That first transfer pays it back. It needs at least 0.001 ETH for that.',
   /** data-testid="phone-prepared": the phone approved the wallet's first keys when it was paired */
-  phonePrepared: 'Your phone approved the payment keys for this wallet. Use it again to sign your transfer.',
   /** data-testid="not-owner": how a signer of the Safe adds the member's Winterlock signer */
   addHow: (safeApp: boolean) =>
     `One of its current signers adds your Winterlock signer’s address: in their Winterlock extension, under the Safe’s Signers and threshold${safeApp ? ', or in Safe’s app under Settings, Setup, choosing the threshold the team agrees on' : ''}. The signers sign and execute that change as usual.`,
@@ -488,11 +487,6 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
       {aview?.toCreate && (
         <Panel title={TEXTS.toCreate} tone={aview.problem ? 'danger' : 'plain'} testid="to-create">
-          {aview.phonePrepared && !aview.problem && (
-            <p class="okline" data-testid="phone-prepared">
-              {TEXTS.phonePrepared}
-            </p>
-          )}
           {aview.problem ? (
             <p class="error" data-testid="chain-problem">
               {aview.problem}

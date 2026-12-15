@@ -3,7 +3,7 @@
 
 import { IDBFactory } from 'fake-indexeddb'
 import { readFileSync } from 'node:fs'
-import { bytesToHex, hexToBytes, parseEther, toHex } from 'viem'
+import { parseEther, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { joinState, joinedSafes } from '../src/lib/admin-join'
 import { readActivity } from '../src/lib/activity'
@@ -16,12 +16,10 @@ import { chainOffer } from '../src/lib/relayer'
 import { ERC20_ABI } from '../src/lib/safe'
 import { currentSafe } from '../src/lib/current'
 import { answer, asks, reject } from '../src/lib/dapp-ext'
-import { getAdminDevice, openDb, setting } from '../src/lib/db'
+import { getAdminDevice, openDb } from '../src/lib/db'
 import { collect, queue } from '../src/lib/flows'
 import { checkSafeSigners } from '../src/lib/safe-check'
-import { wordCheck } from '../src/lib/word-check'
 import { sortedHosts } from '../src/lib/warnlist-bundled'
-import { standInOps } from '../src/play/core'
 import { PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
 import { type Asset, balanceChangeOf, changeText, emptyRows, quotesFor, ridgeOf, totalOf } from '../src/lib/prices'
@@ -45,9 +43,6 @@ describe('play states', () => {
 
   it('home: the team Safe signs here, with its two transfers waiting', async () => {
     const { env, dev } = await seeded('home')
-    // the app's check that the owner follows from its first admin key (app.tsx)
-    const owner = await env.core.call<Uint8Array>('adminOwnerAddress', { verifier: hexToBytes(dev.firstAdmin.verifier), key: hexToBytes(dev.firstAdmin.key) })
-    expect(bytesToHex(owner).toLowerCase()).toBe(dev.owner.toLowerCase())
     const v = await adminSafeView(env, dev, CHAIN, SAFE)
     expect({ owner: v.isOwner, problem: v.problem, tree: !!v.tree, nonce: v.state.nonce }).toEqual({ owner: true, problem: null, tree: true, nonce: 3 })
     const q = await queue(env, dev, CHAIN, SAFE, v.state.nonce)
@@ -93,28 +88,6 @@ describe('play states', () => {
     }
   })
 
-  it('words: the member session’s 12 words, and their check', async () => {
-    const ops = standInOps('member')
-    const words = ops.newAdminPhrase({}, () => {}) as string[]
-    expect(words).toHaveLength(12)
-    expect(ops.checkWord({ position: 3, answer: words[2] }, () => {})).toBe(true)
-    expect(ops.checkWord({ position: 3, answer: words[3] }, () => {})).toBe(false)
-  })
-
-  it('words and words-check: a setup from the welcome’s first choice, its words checked from four each', async () => {
-    for (const id of ['words', 'words-check']) {
-      const { db } = await seeded(id)
-      expect(STATES.find((s) => s.id === id)!.route).toBe('/setup/key')
-      expect(await setting(db, 'adminSetup')).toEqual({ adminDevice: 'browser', intent: 'create' })
-    }
-    const ops = standInOps('member')
-    const words = ops.newAdminPhrase({}, () => {}) as string[]
-    for (const q of wordCheck(words)) {
-      expect(ops.checkWord({ position: q.position, answer: q.answer }, () => {})).toBe(true)
-      for (const c of q.choices.filter((c) => c !== q.answer)) expect(ops.checkWord({ position: q.position, answer: c }, () => {})).toBe(false)
-    }
-  })
-
   it('sign: the team Safe’s transfer has one of its two signatures, not this browser’s', async () => {
     const { env, dev } = await seeded('sign')
     expect(STATES.find((s) => s.id === 'sign')!.route).toBe(`/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`)
@@ -136,15 +109,6 @@ describe('play states', () => {
     reject(asks()[0])
     // the next nonce after the transfers waiting at 3 and 4
     expect((await quoteCall(env, CHAIN, SAFE, call)).tx.nonce).toBe(5n)
-  })
-
-  it('companion-wallet and companion-enroll: both keys on the phone, the wallet’s payment keys approved at pairing or not yet', async () => {
-    for (const [id, prepared] of [['companion-wallet', true], ['companion-enroll', false]] as const) {
-      const { env, dev } = await seeded(id)
-      expect({ tx: dev.txDevice, seed: dev.seed, keptLeaves: dev.keptLeaves }).toEqual({ tx: 'phone', seed: undefined, keptLeaves: undefined })
-      const v = await adminSafeView(env, dev, CHAIN, WALLET)
-      expect({ toCreate: v.toCreate, phonePrepared: v.phonePrepared }).toEqual({ toCreate: true, phonePrepared: prepared })
-    }
   })
 
   it('activity: the team Safe’s history at Safe’s service, newest first: 0.5 ETH in, a site’s call that failed, 200 USDC out, your signer added', async () => {

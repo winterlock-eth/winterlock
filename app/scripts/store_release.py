@@ -1,4 +1,4 @@
-"""Prepare the standard Sepolia store uploads and reproduce them from the AMO source ZIP."""
+"""Reproduce disabled extension packages from the reviewer source ZIP."""
 import argparse
 import hashlib
 import json
@@ -11,12 +11,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
-FLAGS = {
-    "RELAYER_URL": "https://relayer.offbearin.gs",
-    "VITE_WALLETCONNECT_PROJECT_ID": "",
-    "VIRTUAL_BOARD": "0",
-    "COMPANION_PHONE": "0",
-}
+FLAGS = {}
 TOOLS = {"node": "v24.14.0", "npm": "11.9.0", "rustc": "rustc 1.98.1", "wasm-bindgen": "wasm-bindgen 0.2.130"}
 
 
@@ -48,12 +43,15 @@ def validate(path, version, commit, firefox):
         files = archive.namelist()
         check(len(files) == len(set(files)) and not any(f.endswith(".map") for f in files),
               f"Duplicate files or source maps in {path.name}")
-        check({"index.html", "background.js", "inpage.js", "content.js"}.issubset(files),
+        check({"index.html", "background.js"}.issubset(files),
               f"Missing extension files in {path.name}")
-        check(json.loads(archive.read("networks.json")) == {"ids": [11155111], "mainnets": [], "testnets": []},
-              "Expected only Sepolia")
+        check(not {"inpage.js", "content.js"}.intersection(files)
+              and not any("worker" in f.lower() or f.endswith(".wasm") for f in files),
+              "Disabled package includes a provider or signer")
+        check(json.loads(archive.read("networks.json")) == {"ids": [], "mainnets": [], "testnets": []},
+              "Expected a disabled package with no networks")
         m = json.loads(archive.read("manifest.json"))
-        check(m["version"] == version and m["manifest_version"] == 3 and "key" not in m,
+        check(m["version"] == version and m["manifest_version"] == 3 and "key" not in m and "content_scripts" not in m,
               f"Wrong manifest in {path.name}")
         if firefox:
             check(m["browser_specific_settings"]["gecko"]["id"] == "winterlock@citizentech.de"
@@ -122,7 +120,7 @@ def prepare(out, expected):
             for name in names:
                 check(digest(packages / name) == digest(rebuilt / name), f"Source rebuild differs for {name}")
         record = {"version": version, "commit": commit, "tools": tools, "environment": FLAGS,
-                  "networks": ["Sepolia"], "warningListDate": warnlist["date"],
+                  "networks": [], "warningListDate": warnlist["date"],
                   "chrome": names[1], "firefox": names[2], "firefoxSource": source.name, "local": names[0]}
         (packages / "build.json").write_text(json.dumps(record, indent=2) + "\n")
         sums = "".join(f"{digest(p)}  {p.name}\n" for p in sorted(packages.iterdir()))

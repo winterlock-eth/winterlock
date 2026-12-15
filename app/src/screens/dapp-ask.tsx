@@ -469,7 +469,7 @@ function MessageAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
     if (w.check?.refused) return
     const sig = await act.run(async (step) => {
       await begin(a)
-      return adminSignMessage(app.env, dev, site.chain, site.safe, w.hash, `${a.origin} ${w.method}`, step, { site: a.origin, view: w.view })
+      return adminSignMessage(app.env, dev, site.chain, site.safe, w.hash, `${a.origin} ${w.method}`, step)
     })
     if (sig) {
       // the panel says it was signed (#79)

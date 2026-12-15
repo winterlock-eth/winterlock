@@ -1,12 +1,8 @@
 // Test-only adapter for the historical Safe and key fixtures. These methods
 // are deliberately absent from the browser worker's dispatch tables.
 import { type Op, build, u64 } from '../src/core/ops'
-import { derivation, type Derivation, DIRECT, EVM } from '../src/lib/derivation'
+import { derivation, type Derivation } from '../src/lib/derivation'
 import type * as Wasm from '../src/wasm/core.js'
-
-function zero(b: Uint8Array | undefined) {
-  b?.fill(0)
-}
 
 export function fixtureOps(w: typeof Wasm): Record<string, Op> {
   const deviceKey = (seed: Uint8Array, kept: Uint8Array, key: Uint8Array, path?: Derivation) =>
@@ -50,15 +46,6 @@ export function fixtureOps(w: typeof Wasm): Record<string, Op> {
       const k = deviceKey(a.seed, a.keptLeaves, a.publicKey, a.derivation)
       try { return k.admin_sign_message(BigInt(a.chain), a.owner, a.safe, a.slot, a.setting, a.message, a.records) } finally { k.free() }
     },
-    adminOwnerAddress(a: { verifier: Uint8Array; key: Uint8Array }) {
-      return w.admin_owner_address(a.verifier, a.key)
-    },
-    adminCreateData(a: { verifier: Uint8Array; key: Uint8Array }) {
-      return w.admin_create_owner_data(a.verifier, a.key)
-    },
-    adminCheckCode(a: { owner: Uint8Array; slot: number; key: Uint8Array }) {
-      return w.admin_check_code(a.owner, a.slot, a.key)
-    },
     /** AdminOwner's code and the leanSphincs-f key verifier. */
     adminContracts() {
       const b = w.admin_contracts()
@@ -83,88 +70,6 @@ export function fixtureOps(w: typeof Wasm): Record<string, Op> {
       if (!r) return null
       const v = new DataView(r.buffer, r.byteOffset)
       return { root: r.slice(0, 24), setting: v.getUint32(24), start: u64(r, 28), height: v.getUint32(36) }
-    },
-  }
-}
-
-/** A member session: the phrase's seed and the member key live only here, in a worker the app
- * terminates after use. The seed never leaves; the words leave once, to be shown. */
-export function memberOps(w: typeof Wasm): Record<string, Op> {
-  let seed: Uint8Array | undefined
-  let words: string | undefined
-  // an admin key of 12 words (16-byte seed), for the admin key kept in this browser
-  let admin: Wasm.AdminKey | undefined
-  let path: Derivation = DIRECT
-  const adminKey = () => {
-    if (!seed || seed.length !== 16) throw new Error('no 12-word phrase in this session')
-    admin ??= w.AdminKey.from_seed_versioned(seed, path)
-    return admin
-  }
-
-  function clear() {
-    zero(seed)
-    seed = undefined
-    words = undefined
-    admin?.free()
-    admin = undefined
-  }
-
-  return {
-    checkWord(a: { position: number; answer: string }) {
-      if (!words) throw new Error('no phrase in this session')
-      return w.phrase_matches(words, a.position, a.answer)
-    },
-    // --- the admin key in this browser: 12 words, AdminOwner's admin key ---
-
-    newAdminPhrase(a: { derivation?: Derivation }) {
-      clear()
-      path = derivation(a.derivation)
-      seed = crypto.getRandomValues(new Uint8Array(16))
-      words = w.phrase_12_of_seed(seed)
-      return words.split(' ')
-    },
-    fromAdminPhrase(a: { text: string; derivation?: Derivation }) {
-      clear()
-      path = derivation(a.derivation)
-      seed = w.phrase_12_to_seed(a.text)
-      words = undefined
-      return true
-    },
-    fromAdminSeed(a: { seed: Uint8Array; derivation?: Derivation }) {
-      clear()
-      path = derivation(a.derivation)
-      if (a.seed.length !== 16) throw new Error('an admin seed is 16 bytes')
-      seed = a.seed.slice()
-      words = undefined
-      return true
-    },
-    /** The setup payload (CBOR): the admin key and the owner, as the phone's and the board's. */
-    adminInfo() {
-      return adminKey().info()
-    },
-    // Recovery only. Keep the entropy here while comparing both public identities.
-    adminCandidates() {
-      if (!seed || seed.length !== 16) throw new Error('no 12-word phrase in this session')
-      const other = path === DIRECT ? EVM : DIRECT
-      const alternate = w.AdminKey.from_seed_versioned(seed, other)
-      try {
-        return [{ derivation: path, info: adminKey().info() }, { derivation: other, info: alternate.info() }]
-      } finally {
-        alternate.free()
-      }
-    },
-    /** An admin request (CBOR) signed: the answer (CBOR), as the phone's and the board's. */
-    adminSign(a: { request: Uint8Array }) {
-      return adminKey().sign(a.request)
-    },
-    /** The 16-byte seed, to keep in this browser: only for the admin key that lives here. */
-    adminSeed() {
-      adminKey()
-      return seed!.slice()
-    },
-    forget() {
-      clear()
-      return true
     },
   }
 }

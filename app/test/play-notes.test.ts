@@ -15,16 +15,16 @@ afterEach(() => vi.useRealTimers())
 describe('play bar: following the frame', () => {
   it('(a) the current state stays on its own route, which many states share', () => {
     expect(withRoute('/').length).toBeGreaterThan(10)
-    for (const state of ['home', 'site-connect', 'wallet', 'first-open']) expect(follow({ state, screen: null }, '/')).toEqual({ state, screen: null })
+    for (const state of ['home', 'site-connect', 'wallet']) expect(follow({ state, screen: null }, '/')).toEqual({ state, screen: null })
     // back from a screen to the state's route: the state again, not the Home screen
     expect(follow({ state: 'home', screen: `${safe}/send` }, '/')).toEqual({ state: 'home', screen: null })
     expect(follow({ state: 'send', screen: null }, `${safe}/send`)).toEqual({ state: 'send', screen: null })
   })
 
   it('(b) the one state with the route, before the SCREENS entry with it', () => {
-    expect(withRoute('/owner')).toEqual(['slots'])
-    expect(SCREENS.some(([, r]) => r === '/owner')).toBe(true)
-    expect(follow({ state: 'home', screen: null }, '/owner')).toEqual({ state: 'slots', screen: null })
+    expect(withRoute(`${safe}/owners`)).toEqual(['owners'])
+    expect(SCREENS.some(([, r]) => r === `${safe}/owners`)).toBe(true)
+    expect(follow({ state: 'home', screen: null }, `${safe}/owners`)).toEqual({ state: 'owners', screen: null })
     expect(follow({ state: 'home', screen: '/settings' }, `${safe}/waiting`)).toEqual({ state: 'waiting', screen: null })
     // an address in other letters is the same route
     expect(follow({ state: 'home', screen: null }, `${safe}/waiting`.toLowerCase())).toEqual({ state: 'waiting', screen: null })
@@ -51,7 +51,7 @@ describe('play bar: following the frame', () => {
   })
 
   it('a screen picked from the list stays, where its route is also a state’s', () => {
-    expect(follow({ state: 'home', screen: '/owner' }, '/owner')).toEqual({ state: 'home', screen: '/owner' })
+    expect(follow({ state: 'home', screen: `${safe}/owners` }, `${safe}/owners`)).toEqual({ state: 'home', screen: `${safe}/owners` })
   })
 })
 

@@ -11,9 +11,6 @@ import type { Core } from '../lib/keylog'
 
 type Op = (args: any, progress: (done: number, total: number) => void) => unknown
 
-/** The 12 words the play page's member session makes. */
-export const WORDS = ['winter', 'frost', 'ridge', 'cabin', 'harbor', 'valley', 'orbit', 'snow', 'north', 'timber', 'canyon', 'river']
-
 // The legacy play fixture uses the pairing verifier. Its proxy is an
 // unclassified contract to the exposure check.
 export const OWNER_CODE: Address = '0xE84aFA7209adE375D34b3BC64c03158Cf3e71eA8'
@@ -68,10 +65,7 @@ const device: Record<string, Op> = {
     return { publicKey: toBytes(keccak256(seed)), keptLeaves: new Uint8Array(32) }
   },
   safeTxHash: (a: { chain: number; safe: Uint8Array; tx: Uint8Array }) => safeTxHash(a.chain, a.safe, a.tx),
-  adminOwnerAddress: (a: { verifier: Uint8Array; key: Uint8Array }) => hexToBytes(ownerOf(bytesToHex(a.verifier), bytesToHex(a.key))),
   adminContracts: () => ({ code: hexToBytes(OWNER_CODE), verifierF: hexToBytes(VERIFIER_F) }),
-  // the five words the admin device shows beside a pairing's request: fixed here
-  adminCheckCode: () => 'winter frost ridge cabin harbor',
   // word 0: the admin key's verifier, then the counter in the low 3 bytes; word 1: the key
   adminState: (a: { word0: Uint8Array; word1: Uint8Array }) =>
     isZero(a.word0) && isZero(a.word1) ? null : { verifier: a.word0.slice(0, 20), key: a.word1.slice(), counter: num(a.word0.slice(29)) },
@@ -83,25 +77,8 @@ const device: Record<string, Op> = {
   adminTreeStorageKey: (a: { safe: Uint8Array; slot: number }) => hexToBytes(concat(['0x80', padHex('0x', { size: 10 }), bytesToHex(a.safe), padHex(`0x${a.slot.toString(16)}`, { size: 1 })])),
 }
 
-function member(): Record<string, Op> {
-  let words: string[] | null = null
-  return {
-    newAdminPhrase: () => (words = [...WORDS]),
-    checkWord: (a: { position: number; answer: string }) => !!words && words[a.position - 1] === a.answer.trim().toLowerCase(),
-    fromAdminPhrase: () => true,
-    fromAdminSeed: () => true,
-    adminSeed: () => new Uint8Array(16).fill(7),
-    forget: () => {
-      words = null
-      return true
-    },
-  }
-}
-
-/** The operations of one worker of `kind`; an operation not here throws. */
-export function standInOps(kind: 'device' | 'member'): Record<string, Op> {
-  const ops = kind === 'member' ? member() : device
-  return new Proxy(ops, {
+function standInOps() {
+  return new Proxy(device, {
     get: (o, op: string) =>
       o[op] ??
       (() => {
@@ -112,6 +89,6 @@ export function standInOps(kind: 'device' | 'member'): Record<string, Op> {
 
 /** The device operations, called directly (the sample data's chain uses them). */
 export function standInCore(): Core {
-  const ops = standInOps('device')
+  const ops = standInOps()
   return { call: async (op, args, progress) => ops[op](args, progress ?? (() => {})) as any }
 }

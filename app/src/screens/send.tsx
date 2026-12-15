@@ -464,14 +464,6 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
             </p>
           )}
           {!result && quoted?.left !== undefined && <KeysNotice nonce={Number(quoted.tx.nonce)} left={quoted.left} />}
-          {/* with the offline phone: how it is signed, before the pinned button */}
-          {!result && admin.txDevice === 'phone' && (
-            <p class="t-muted t-small" data-testid="review-how">
-              {av?.phonePrepared && !quoted
-                ? 'Your phone approved the payment keys. After you review the fee, use the phone to sign this transfer.'
-                : 'Scan the request with the offline phone. This browser verifies the phone’s signature before submitting the transaction.'}
-            </p>
-          )}
           <ErrorLine error={act.error} />
           {result ? null : act.busy ? (
             <ScreenFoot testid="send-foot">

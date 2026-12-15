@@ -4,13 +4,12 @@
 // reaches. To add one, add an entry: world.ts has the sample data and the seeds.
 
 import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'viem'
-import { putSetting } from '../lib/db'
 import { lock } from '../lib/vault'
 import { siteAsks } from './chrome'
 import { addSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, OWNER, PAYEE, PHONE_KEY, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, companion, history, holds, paired, password, pricedAsMainnet, safes, settings, site, waiting, walletCreated, walletHistory } from './world'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, PAYEE, SAFE, SITE, USDC, WAITING_HASH, WALLET, type World, book, history, holds, paired, password, pricedAsMainnet, safes, settings, site, waiting, walletCreated, walletHistory } from './world'
 
 export interface State {
   id: string
@@ -184,50 +183,6 @@ async function pricedWeek(db: IDBDatabase, w: World) {
   holds(w, WALLET, { eth: parseEther('0.42'), usdc: 320_000000n, frost: parseEther('1500') })
 }
 
-/** A setup under way from the welcome's "Create a new wallet": the words are made at once. */
-async function newWords(db: IDBDatabase) {
-  await password(db)
-  await putSetting(db, 'adminSetup', { adminDevice: 'browser', intent: 'create' })
-}
-
-/** One of the welcome's More options chosen: the phone holds the admin key. */
-async function withPhone(db: IDBDatabase) {
-  await password(db)
-  await putSetting(db, 'adminSetup', { adminDevice: 'phone' })
-}
-
-/** More options' companion choice (testnet builds): both keys on the offline phone. */
-async function companionSetup(db: IDBDatabase) {
-  await password(db)
-  await putSetting(db, 'adminSetup', { adminDevice: 'phone', companion: true })
-}
-
-/** The same, the phone's setup code read for an owner with nothing set yet: the pairing comes
- * next, with the wallet's payments in the same approval. */
-async function companionRead(db: IDBDatabase, w: World) {
-  await password(db)
-  await settings(db, w)
-  await putSetting(db, 'adminSetup', { adminDevice: 'phone', companion: true, firstAdmin: COMPANION_ADMIN, owner: COMPANION_OWNER, device: { publicKey: PHONE_KEY } })
-}
-
-/** A new offline phone's recovery code read for the sample owner, whose slots 1 and 2 hold keys:
- * the lost phone's slot to choose. */
-async function companionRecover(db: IDBDatabase, w: World) {
-  await password(db)
-  await settings(db, w)
-  await putSetting(db, 'adminSetup', { adminDevice: 'phone', companion: true, recoverPhone: true, firstAdmin: FIRST_ADMIN, owner: OWNER, device: { publicKey: PHONE_KEY } })
-}
-
-/** Both keys on the offline phone, the Winterlock Wallet chosen; `prepared`: its first keys
- * approved at pairing. */
-const companionHome = (prepared: boolean) => async (db: IDBDatabase, w: World) => {
-  await password(db)
-  await settings(db, w)
-  await companion(db, prepared)
-  await safes(db, WALLET)
-  await book(db)
-}
-
 /** A site asks once the home shows (the panel listens for sites by then); its answer is logged. */
 const ask = (origin: string, method: string, params: unknown[] = []) => async () => {
   await shown('[data-testid="safe"]')
@@ -238,35 +193,7 @@ const ask = (origin: string, method: string, params: unknown[] = []) => async ()
 }
 
 export const STATES: State[] = [
-  { id: 'first-open', label: 'Welcome: three choices, nothing set up', route: '/' },
-  { id: 'welcome-more', label: 'Welcome: More options open in place, the admin key’s three places and the phone alone (test)', route: '/', then: () => click('[data-testid="go-setup"]') },
   { id: 'settings-first', label: 'Settings before setup, the welcome’s Settings link: the extension’s version last', route: '/settings' },
-  { id: 'intro-wallet', label: 'I have a wallet: the intro before the password, funds into the Winterlock Wallet', route: '/setup/start/wallet' },
-  { id: 'intro-safe', label: 'I have a Safe: the intro before the password, your signer joins the Safe', route: '/setup/start/safe' },
-  { id: 'password', label: 'Setup, step 1: choose a password', route: '/setup/start/create' },
-  { id: 'words', label: 'The 12 words, to write down', route: '/setup/key', seed: newWords },
-  { id: 'words-check', label: 'The backup check: each word from four', route: '/setup/key', seed: newWords, then: () => click('[data-testid="admin-words-written"]') },
-  { id: 'more-options', label: 'More options: a phone, the board, both keys on the phone (testnet), this browser', route: '/setup', seed: password },
-  { id: 'read-key', label: 'Setup with the phone: read its setup code', route: '/setup/key', seed: withPhone },
-  { id: 'companion-key', label: 'Companion only: read the offline phone’s setup code', route: '/setup/key', seed: companionSetup },
-  { id: 'companion-pair', label: 'Companion only: pair your phone and enable payments in one approval', route: '/setup/pair', seed: companionRead },
-  {
-    id: 'companion-pair-only',
-    label: 'Companion only: pair the phone alone (team Safe or older phone)',
-    route: '/setup/pair',
-    seed: companionRead,
-    then: () => click('[data-testid="companion-pair-separate"]'),
-  },
-  { id: 'companion-recover', label: 'Companion only: a lost phone replaced, its slot to choose', route: '/setup/pair', seed: companionRecover },
-  { id: 'companion-wallet', label: 'Companion only: the wallet’s payments approved at pairing, not created yet', route: '/', seed: companionHome(true) },
-  {
-    id: 'companion-enroll',
-    label: 'Companion only: the offline phone’s request over the screen',
-    route: `/join/${WALLET}/${CHAIN}`,
-    seed: companionHome(false),
-    then: () => click('[data-testid="join-ask"]'),
-  },
-  { id: 'slots', label: 'Your signer and its three slots', route: '/owner', seed: home },
   { id: 'home', label: 'Home: a team Safe, ETH, USDC and WETH, 2 waiting', route: '/', seed: home },
   { id: 'home-named', label: 'Home: the team Safe named “Family savings Safe for the house”, “Safe: ” and its name cut in the bar', route: '/', seed: namedSafe },
   { id: 'waiting', label: 'Waiting: the team Safe’s two transfers to sign', route: `/safe/${CHAIN}/${SAFE}/waiting`, seed: home },
@@ -303,7 +230,6 @@ export const STATES: State[] = [
     },
   },
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
-  { id: 'join-first', label: 'I have a Safe: the setup’s last step, join it', route: '/join/first', seed: home },
   { id: 'safe-check', label: 'The Safe check: the team Safe named to join it, 2 of 3, not protected yet', route: `/join/${SAFE}/${CHAIN}`, seed: beforeJoin },
   { id: 'safe-check-unknown', label: 'The check cannot classify one of three required signers', route: `/join/${ALL_SIGN_SAFE}/${CHAIN}`, seed: beforeJoin },
   { id: 'join-wallet', label: 'Keys for your wallet: this browser joins the Winterlock Wallet', route: `/join/${WALLET}/${CHAIN}`, seed: wallet },
@@ -402,8 +328,6 @@ const safe = `/safe/${CHAIN}/${SAFE}`
 /** The app's routes (app.tsx), with the sample data's Safe and transfer. */
 export const SCREENS: [string, string][] = [
   ['Home', '/'],
-  ['Your signer and keys', '/owner'],
-  ['Slot 2: take its key out', '/slot/2'],
   ['Team Safe', safe],
   ['Waiting for signatures', `${safe}/waiting`],
   ['The waiting transfer', `${safe}/tx/${WAITING_HASH}`],
@@ -417,8 +341,6 @@ export const SCREENS: [string, string][] = [
   ['Winterlock Wallet', `/safe/${CHAIN}/${WALLET}`],
   ['Join a Safe', '/join'],
   ['Requests from sites', '/dapp'],
-  ['Move the admin key', '/admin-key/move'],
   ['Settings', '/settings'],
-  ['Setup: more options', '/setup'],
   ['Install (iOS)', '/install'],
 ]

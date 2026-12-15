@@ -64,7 +64,6 @@ export default defineConfig(async ({ command, mode }) => {
     // the optimize cache beside this file, not in node_modules: worktrees sharing node_modules shared one, and one dev server's rebuild gave another "504 Outdated Optimize Dep"
     cacheDir: fileURLToPath(new URL('.vite-cache', import.meta.url)),
     plugins: [preact(), csp(networks)],
-    // the virtual board: the dev server and the tests only, unless VIRTUAL_BOARD=1 (src/board/dev.d.ts).
     // The relayer a build uses until the member names another in Settings: RELAYER_URL at build
     // time (src/lib/relayer.ts), so that no address is written into the repo
     define: {
@@ -75,8 +74,6 @@ export default defineConfig(async ({ command, mode }) => {
         'import.meta.env.VITE_FLAT_GUARDIAN_MODE': JSON.stringify(env.VITE_FLAT_GUARDIAN_MODE ?? ''),
       }),
       __LOCAL_SAFE_PINS__: JSON.stringify(pins),
-      __COMPANION_PHONE__: JSON.stringify(!process.env.MAINNETS_ON && (command === 'serve' || mode === 'test' || process.env.COMPANION_PHONE === '1')),
-      __VIRTUAL_BOARD__: JSON.stringify(command === 'serve' || mode === 'test' || process.env.VIRTUAL_BOARD === '1'),
       __DEFAULT_RELAYER__: JSON.stringify(relayerOrigin(process.env.RELAYER_URL)),
       // more chains on for a local build or a test run: CHAINS_ON=421614,11155420 (src/lib/chains.ts)
       __CHAINS_ON__: JSON.stringify(networks.testnets),

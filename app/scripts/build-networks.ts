@@ -19,9 +19,8 @@ export async function buildNetworks(env: NodeJS.ProcessEnv, command: string, mod
   const testnets = selected(env.CHAINS_ON, false)
   const mainnets = selected(env.MAINNETS_ON, true)
   if (mainnets.length) {
-    if (env.COMPANION_PHONE === '1') throw new Error('The experimental phone companion is testnet only')
     if (testnets.length) throw new Error('Do not mix MAINNETS_ON with CHAINS_ON')
-    if (command !== 'build' || mode !== 'production' || env.VIRTUAL_BOARD === '1') throw new Error('MAINNETS_ON requires a production build without a virtual board')
+    if (command !== 'build' || mode !== 'production') throw new Error('MAINNETS_ON requires a production build')
     if (!env.RELAYER_URL || new URL(env.RELAYER_URL).protocol !== 'https:') throw new Error('MAINNETS_ON requires an HTTPS RELAYER_URL')
     throw new Error('Public deployment is disabled for this candidate.')
   }
