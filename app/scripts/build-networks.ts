@@ -7,7 +7,7 @@ function selected(value: string | undefined, mainnet: boolean): number[] {
   const ids = value.split(',').map((x) => {
     const id = Number(x)
     if (!/^\s*\d+\s*$/.test(x) || !CHAINS.some((c) => c.id === id && !!c.mainnet === mainnet)) {
-      throw new Error(mainnet ? 'MAINNETS_ON accepts only 1, 10 and 42161' : 'CHAINS_ON accepts only known testnet IDs')
+      throw new Error(mainnet ? 'MAINNETS_ON accepts only 1, 42161 and 8453' : 'CHAINS_ON accepts only known testnet IDs')
     }
     return id
   })

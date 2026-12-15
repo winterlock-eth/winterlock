@@ -31,8 +31,8 @@ export const CHAINS: ChainConfig[] = [
     shortName: 'sep',
   },
   {
-    // Safe's config service lists neither L2 test network (both answer 404, 2026-12-11), so there
-    // is no Transaction Service and no Safe's app on them
+    // Safe's config service doesn't list Arbitrum Sepolia (it answers 404, 2026-12-11 and
+    // 2026-12-15), so there is no Transaction Service and no Safe's app on it
     id: 421614,
     name: 'Arbitrum Sepolia',
     enabled: false,
@@ -46,15 +46,18 @@ export const CHAINS: ChainConfig[] = [
     l2: true,
   },
   {
-    id: 11155420,
-    name: 'OP Sepolia',
+    // Safe's config service lists Base Sepolia, with its Transaction Service and Safe's app
+    // (safe-config.safe.global, 2026-12-15)
+    id: 84532,
+    name: 'Base Sepolia',
     enabled: false,
-    // the official endpoint: archive state, logs from block 1
-    defaultRpc: 'https://sepolia.optimism.io',
-    service: null,
-    safeApp: null,
-    explorer: 'https://sepolia-optimism.etherscan.io',
-    shortName: 'opsep',
+    // the official endpoint (docs.base.org): archive state, eth_getLogs over at most 201 blocks
+    // (find-safes.ts)
+    defaultRpc: 'https://sepolia.base.org',
+    service: 'https://api.safe.global/tx-service/basesep/api',
+    safeApp: 'https://app.safe.global',
+    explorer: 'https://sepolia.basescan.org',
+    shortName: 'basesep',
     l2: true,
   },
   {
@@ -69,18 +72,6 @@ export const CHAINS: ChainConfig[] = [
     shortName: 'eth',
   },
   {
-    id: 10,
-    name: 'OP Mainnet',
-    mainnet: true,
-    enabled: false,
-    defaultRpc: 'https://mainnet.optimism.io',
-    service: 'https://api.safe.global/tx-service/oeth/api',
-    safeApp: 'https://app.safe.global',
-    explorer: 'https://optimistic.etherscan.io',
-    shortName: 'oeth',
-    l2: true,
-  },
-  {
     id: 42161,
     mainnet: true,
     name: 'Arbitrum One',
@@ -90,6 +81,19 @@ export const CHAINS: ChainConfig[] = [
     safeApp: 'https://app.safe.global',
     explorer: 'https://arbiscan.io',
     shortName: 'arb1',
+    l2: true,
+  },
+  {
+    id: 8453,
+    mainnet: true,
+    name: 'Base',
+    enabled: false,
+    // the official endpoint (docs.base.org)
+    defaultRpc: 'https://mainnet.base.org',
+    service: 'https://api.safe.global/tx-service/base/api',
+    safeApp: 'https://app.safe.global',
+    explorer: 'https://basescan.org',
+    shortName: 'base',
     l2: true,
   },
 ]
@@ -109,9 +113,9 @@ export function chainById(id: number): ChainConfig {
 
 /** A network's mark (design/components.css, "Network marks"): Ethereum's is ETH's diamond, every
  * other network's a letter on a disc of the palette; a test network takes its mainnet's. */
-export type NetMark = 'ethereum' | 'sepolia' | 'op' | 'arbitrum'
+export type NetMark = 'ethereum' | 'sepolia' | 'arbitrum' | 'base'
 
-const MARKS: Record<number, NetMark> = { 1: 'ethereum', 11155111: 'sepolia', 10: 'op', 11155420: 'op', 42161: 'arbitrum', 421614: 'arbitrum' }
+const MARKS: Record<number, NetMark> = { 1: 'ethereum', 11155111: 'sepolia', 42161: 'arbitrum', 421614: 'arbitrum', 8453: 'base', 84532: 'base' }
 
 /** The mark of the network `chain`, or null for one the design system has none for. */
 export const netMarkOf = (chain: number): NetMark | null => MARKS[chain] ?? null

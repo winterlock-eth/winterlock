@@ -31,8 +31,8 @@ vi.mock('preact/hooks', async (orig) => ({
 const SEPOLIA = [{ name: 'Sepolia' }]
 const MAINNETS = [
   { name: 'Ethereum', mainnet: true },
-  { name: 'OP Mainnet', mainnet: true },
   { name: 'Arbitrum One', mainnet: true },
+  { name: 'Base', mainnet: true },
 ]
 const CHROME_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 /** The networks this test run's build serves, as the line names them. */
@@ -96,11 +96,11 @@ describe('the build’s line', () => {
 
   it('a testnet build: the version and build identifier, then “testnet build” and its networks', () => {
     expect(buildLine({ version: '0.4.0 (1a2b3c4d5e6f)', networks: SEPOLIA })).toBe(LINE)
-    expect(buildLine({ version: '0.4.0 (1a2b3c4d5e6f)', networks: [...SEPOLIA, { name: 'OP Sepolia' }] })).toBe('Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build (Sepolia, OP Sepolia)')
+    expect(buildLine({ version: '0.4.0 (1a2b3c4d5e6f)', networks: [...SEPOLIA, { name: 'Base Sepolia' }] })).toBe('Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build (Sepolia, Base Sepolia)')
   })
 
   it('a mainnet build: “mainnet build” and its networks', () => {
-    expect(buildLine({ version: '0.5.0 (0f1e2d3c4b5a)', networks: MAINNETS })).toBe('Winterlock 0.5.0 (0f1e2d3c4b5a), mainnet build (Ethereum, OP Mainnet, Arbitrum One)')
+    expect(buildLine({ version: '0.5.0 (0f1e2d3c4b5a)', networks: MAINNETS })).toBe('Winterlock 0.5.0 (0f1e2d3c4b5a), mainnet build (Ethereum, Arbitrum One, Base)')
   })
 
   it('in short, for the welcome: the version without its build identifier, then the kind of build', () => {

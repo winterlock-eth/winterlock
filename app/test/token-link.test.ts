@@ -27,8 +27,9 @@ const SEPOLIA = 11155111
 const CHAINS = [
   { id: SEPOLIA, base: 'https://sepolia.etherscan.io' },
   { id: 1, base: 'https://etherscan.io' },
-  { id: 10, base: 'https://optimistic.etherscan.io' },
   { id: 42161, base: 'https://arbiscan.io' },
+  { id: 8453, base: 'https://basescan.org' },
+  { id: 84532, base: 'https://sepolia.basescan.org' },
 ]
 const WETH = getAddress('0xfff9976782d46cc05630d1f6ebab18b2324d6b14')
 const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
@@ -69,7 +70,7 @@ function expectLink(a: Node, base: string, token: string, full = false) {
 }
 
 describe('the link to a token’s contract', () => {
-  it('opens the address on the explorer of the chain it is on: Sepolia, Ethereum, OP Mainnet and Arbitrum One', () => {
+  it('opens the address on the explorer of the chain it is on: Sepolia, Ethereum, Arbitrum One, Base and Base Sepolia', () => {
     for (const c of CHAINS) {
       const token = randAddress()
       expect(chainById(c.id).explorer).toBe(c.base)

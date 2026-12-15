@@ -76,7 +76,7 @@ export default defineConfig(async ({ command, mode }) => {
       }),
       __LOCAL_SAFE_PINS__: JSON.stringify(pins),
       __DEFAULT_RELAYER__: JSON.stringify(relayerOrigin(process.env.RELAYER_URL)),
-      // more chains on for a local build or a test run: CHAINS_ON=421614,11155420 (src/lib/chains.ts)
+      // more chains on for a local build or a test run: CHAINS_ON=421614,84532 (src/lib/chains.ts)
       __CHAINS_ON__: JSON.stringify(networks.testnets),
       __MAINNETS_ON__: JSON.stringify(networks.mainnets),
       __PRODUCTION_NETWORKS__: JSON.stringify(networks.mainnets.length > 0),

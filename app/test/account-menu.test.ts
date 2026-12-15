@@ -29,7 +29,7 @@ const team = (n: number, from = 0): JoinedSafe[] => Array.from({ length: n }, (_
 
 describe('the account on two lines', () => {
   it('on each network: the name, then the network’s mark and the short address, the network said for a screen reader and in the tip', () => {
-    const marks: Record<number, string> = { 11155111: 'sepolia', 421614: 'arbitrum', 11155420: 'op', 1: 'ethereum', 10: 'op', 42161: 'arbitrum' }
+    const marks: Record<number, string> = { 11155111: 'sepolia', 421614: 'arbitrum', 84532: 'base', 1: 'ethereum', 42161: 'arbitrum', 8453: 'base' }
     for (const c of CHAINS) {
       const l = accountLines({ chain: c.id, safe: wallet }, owner)
       expect(l).toEqual({ name: 'Winterlock Wallet', mark: marks[c.id], said: `${c.name} · `, tip: c.name })

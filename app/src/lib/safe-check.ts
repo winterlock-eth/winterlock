@@ -140,7 +140,7 @@ export interface SafeSigners {
 
 /** Why there is no answer:
  * - unsupported-network: the network isn't on in this build, or the check doesn't know Safe's
- *   official contracts there (Arbitrum Sepolia, OP Sepolia);
+ *   official contracts there (Arbitrum Sepolia, Base Sepolia);
  * - rpc: the RPC endpoint didn't answer or refused, for `reason` (rpc-errors.ts);
  * - wrong-chain: the endpoint is for another chain;
  * - no-contract: nothing at the address on this network;

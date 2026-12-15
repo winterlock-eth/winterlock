@@ -28,16 +28,20 @@ export const SEARCH: Record<number, SearchLimits> = {
   11155111: SEARCH_DEFAULT,
   // Initial mainnet ranges. The search halves these on an RPC range refusal.
   1: SEARCH_DEFAULT,
-  10: { span: 10_000n, requests: 40 },
   // about 0.31 seconds a block (measured over a million blocks): 50,000 blocks are about 4.3 hours.
   // The official endpoint takes any range with an address and 30,000 blocks without one (AddedOwner's
   // search), so it starts there: 80 × 30,000 blocks are about 8.6 days
   421614: { span: 30_000n, requests: 80 },
-  // 2-second blocks; the official endpoint takes 10,000 blocks a request with or without an address:
-  // 40 × 10,000 blocks are about 9.3 days
-  11155420: { span: 10_000n, requests: 40 },
   // about 0.25 seconds a block (4 a second): as Arbitrum Sepolia, 80 × 30,000 blocks are about 6.9 days
   42161: { span: 30_000n, requests: 80 },
+  // about 0.2 seconds a block (measured over a million blocks, 2026-12-15); the official endpoint
+  // takes at most 201 blocks a request, with or without an address, and answered 80 requests in a
+  // row: 80 × 200 blocks are about 53 minutes. Safe's Transaction Service serves Base Sepolia, so
+  // Find your Safes asks it there as well
+  84532: { span: 200n, requests: 80 },
+  // not measured on Base itself: it starts at the limit of Base Sepolia's official endpoint, which
+  // is below MIN_SPAN, so a refusal stops the search instead of halving
+  8453: { span: 200n, requests: 80 },
 }
 export const searchLimits = (chainId: number): SearchLimits => SEARCH[chainId] ?? SEARCH_DEFAULT
 /** At most this many pages of an owner's list of Safes. */

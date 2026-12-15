@@ -1,6 +1,7 @@
 // The L2 test networks in the app (#64): their chain entries, off until the relayer serves them; on a
-// chain without Safe's Transaction Service the queues are the relayer's alone, the flows don't ask
-// Safe's service, and Find your Safes asks it only where it runs; the chain search's limits per
+// chain without Safe's Transaction Service (Arbitrum Sepolia) the queues are the relayer's alone, the
+// flows don't ask Safe's service, and Find your Safes asks it only where it runs (Sepolia, Base
+// Sepolia); the chain search's limits per
 // chain; and the texts as decided on 2026-12-11. A site that asks for an L2: site-chains.test.ts.
 // The RPC and the relayer are stand-ins behind fetch. No network.
 
@@ -19,7 +20,7 @@ import { freshDb, randAddress } from './helpers'
 
 const SEP = 11155111
 const ARB = 421614
-const OP = 11155420
+const BASE = 84532
 
 /** Switches chains on for one test, as CHAINS_ON does for a build. */
 function switchOn(...ids: number[]) {
@@ -34,7 +35,7 @@ afterEach(() => {
 })
 
 describe('the chain entries', () => {
-  it('has Arbitrum Sepolia and OP Sepolia, off, with their official endpoints and explorers, and neither Safe’s service nor its app', () => {
+  it('has Arbitrum Sepolia and Base Sepolia, off, with their official endpoints and explorers; Safe’s service and its app on Base Sepolia only', () => {
     expect(chainById(ARB)).toEqual({
       id: ARB,
       name: 'Arbitrum Sepolia',
@@ -46,24 +47,37 @@ describe('the chain entries', () => {
       shortName: 'arb-sep',
       l2: true,
     })
-    expect(chainById(OP)).toEqual({
-      id: OP,
-      name: 'OP Sepolia',
+    expect(chainById(BASE)).toEqual({
+      id: BASE,
+      name: 'Base Sepolia',
       enabled: false,
-      defaultRpc: 'https://sepolia.optimism.io',
-      service: null,
-      safeApp: null,
-      explorer: 'https://sepolia-optimism.etherscan.io',
-      shortName: 'opsep',
+      defaultRpc: 'https://sepolia.base.org',
+      service: 'https://api.safe.global/tx-service/basesep/api',
+      safeApp: 'https://app.safe.global',
+      explorer: 'https://sepolia.basescan.org',
+      shortName: 'basesep',
       l2: true,
     })
+    expect(chainById(8453)).toEqual({
+      id: 8453,
+      name: 'Base',
+      mainnet: true,
+      enabled: false,
+      defaultRpc: 'https://mainnet.base.org',
+      service: 'https://api.safe.global/tx-service/base/api',
+      safeApp: 'https://app.safe.global',
+      explorer: 'https://basescan.org',
+      shortName: 'base',
+      l2: true,
+    })
+    expect(CHAINS.map((c) => c.id)).toEqual([SEP, ARB, BASE, 1, 42161, 8453])
     expect(chainById(SEP).l2).toBeUndefined()
   })
 
   it('uses Sepolia alone unless a chain is switched on (CHAINS_ON for a build)', () => {
     expect(enabledChains().map((c) => c.id)).toEqual([SEP])
-    switchOn(OP, ARB)
-    expect(enabledChains().map((c) => c.id)).toEqual([SEP, ARB, OP])
+    switchOn(BASE, ARB)
+    expect(enabledChains().map((c) => c.id)).toEqual([SEP, ARB, BASE])
     expect(chainOn(chainById(ARB))).toBe(true)
   })
 
@@ -78,8 +92,8 @@ describe('the texts', () => {
   })
 
   it('the short line and the long text, for the wallet and for a Safe', () => {
-    expect(l2Short('OP Sepolia', 'wallet')).toBe('OP Sepolia is an L2: your wallet there is only as safe as that L2.')
-    expect(l2Short('OP Sepolia', 'safe')).toBe('OP Sepolia is an L2: a Safe there is only as safe as that L2.')
+    expect(l2Short('Base Sepolia', 'wallet')).toBe('Base Sepolia is an L2: your wallet there is only as safe as that L2.')
+    expect(l2Short('Base Sepolia', 'safe')).toBe('Base Sepolia is an L2: a Safe there is only as safe as that L2.')
     expect(l2Long('Arbitrum Sepolia', 'wallet')).toBe(
       'Arbitrum Sepolia is an L2. Winterlock protects who signs for your wallet. It doesn’t protect the L2 itself: whoever holds the L2’s upgrade keys or its bridge’s keys can change its rules or take the funds in its bridge, whatever keys your Winterlock signer uses.',
     )
@@ -103,50 +117,52 @@ describe('chains without Safe’s service: the relayer’s queue alone', () => {
     return { url, fetched }
   }
 
-  it('takes no Safe’s service on an L2 test network, even while Safe’s service is switched on; Sepolia keeps both', async () => {
-    const r = relayerOn([SEP, ARB, OP])
-    for (const chain of [ARB, OP]) {
-      const q = await queuesAt(r.url, chain, true)
-      expect(q.relayer?.read.base).toBe(`${r.url}/queue/${chain}/api`)
-      expect(q.service).toBeNull()
+  it('takes no Safe’s service on Arbitrum Sepolia, even while Safe’s service is switched on; Sepolia and Base Sepolia keep both', async () => {
+    const r = relayerOn([SEP, ARB, BASE])
+    const q = await queuesAt(r.url, ARB, true)
+    expect(q.relayer?.read.base).toBe(`${r.url}/queue/${ARB}/api`)
+    expect(q.service).toBeNull()
+    for (const chain of [SEP, BASE]) {
+      const both = await queuesAt(r.url, chain, true)
+      expect(both.relayer?.read.base).toBe(`${r.url}/queue/${chain}/api`)
+      expect(both.service?.read.base).toBe(chainById(chain).service)
+      expect((await queuesAt(r.url, chain, false)).service).toBeNull()
     }
-    const sep = await queuesAt(r.url, SEP, true)
-    expect(sep.relayer?.read.base).toBe(`${r.url}/queue/${SEP}/api`)
-    expect(sep.service?.read.base).toBe(chainById(SEP).service)
-    expect((await queuesAt(r.url, SEP, false)).service).toBeNull()
   })
 
   it('the flows’ queues per chain (queuesFor, as used by the Safe screen): reads go to the chain’s relayer queue, and to Safe’s service only where it runs and is on', async () => {
-    const r = relayerOn([SEP, ARB, OP])
+    const r = relayerOn([SEP, ARB, BASE])
     const { db } = await freshDb()
     await putSetting(db, 'relayer', r.url)
     const safe = randAddress()
     const empty = () => new Response(JSON.stringify({ count: 0, next: null, previous: null, results: [] }), { status: 200 })
     const terms = globalThis.fetch as unknown as (u: string) => Promise<Response>
     vi.stubGlobal('fetch', async (input: string) => (String(input) === `${r.url}/` ? terms(input) : (r.fetched.push(String(input)), empty())))
-    /** the bases the reads went to: the relayer's queue on any chain, Safe's service on Sepolia */
+    /** the bases the reads went to: the relayer's queue on any chain, Safe's service on Sepolia and
+     * Base Sepolia */
     const asked = async (chain: number) => {
       r.fetched.length = 0
       const q = await queuesFor(db, chain)
       expect(q.chainId).toBe(chain)
       expect((await atNonce(q, safe, 3)).away).toEqual([])
       expect((await pending(q, safe, 0)).value).toEqual([])
-      const bases = [SEP, ARB, OP].map((c) => `${r.url}/queue/${c}/api`).concat(chainById(SEP).service!)
+      const bases = [SEP, ARB, BASE].map((c) => `${r.url}/queue/${c}/api`).concat(chainById(SEP).service!, chainById(BASE).service!)
       const reads = r.fetched.filter((u) => u !== `${r.url}/`)
       expect(reads.every((u) => bases.some((b) => u.startsWith(`${b}/`)))).toBe(true)
       return bases.filter((b) => reads.some((u) => u.startsWith(`${b}/`)))
     }
     expect(await asked(ARB)).toEqual([`${r.url}/queue/${ARB}/api`])
-    expect(await asked(OP)).toEqual([`${r.url}/queue/${OP}/api`])
+    expect(await asked(BASE)).toEqual([`${r.url}/queue/${BASE}/api`, chainById(BASE).service])
     expect(await asked(SEP)).toEqual([`${r.url}/queue/${SEP}/api`, chainById(SEP).service])
     await setServiceOn(db, SAFE_SERVICE_ID, false)
     expect(await asked(SEP)).toEqual([`${r.url}/queue/${SEP}/api`])
+    expect(await asked(BASE)).toEqual([`${r.url}/queue/${BASE}/api`])
   })
 
   it('a proposal and a confirmation go to the relayer’s queue alone, and the note says Safe’s app doesn’t serve the chain', async () => {
     const calls: string[] = []
     const q: Queues = {
-      chainId: OP,
+      chainId: ARB,
       relayerUrl: 'https://relayer.example',
       relayer: { read: null as any, write: { propose: async () => void calls.push('propose'), confirm: async () => void calls.push('confirm') } },
       service: null,
@@ -154,8 +170,8 @@ describe('chains without Safe’s service: the relayer’s queue alone', () => {
     const steps: string[] = []
     const tx = safeTx({ to: randAddress(), nonce: 1n })
     const hash = toHex(new Uint8Array(32).fill(1))
-    expect((await postProposal(q, randAddress(), tx, hash, randAddress(), '0x01', (s) => steps.push(s))).mirror).toBe(noSafeAppLine('OP Sepolia'))
-    expect((await postConfirmation(q, randAddress(), tx, hash, randAddress(), '0x01', (s) => steps.push(s))).mirror).toBe(noSafeAppLine('OP Sepolia'))
+    expect((await postProposal(q, randAddress(), tx, hash, randAddress(), '0x01', (s) => steps.push(s))).mirror).toBe(noSafeAppLine('Arbitrum Sepolia'))
+    expect((await postConfirmation(q, randAddress(), tx, hash, randAddress(), '0x01', (s) => steps.push(s))).mirror).toBe(noSafeAppLine('Arbitrum Sepolia'))
     expect(calls).toEqual(['propose', 'confirm'])
     expect(steps.some((s) => s.includes('Safe’s Transaction Service'))).toBe(false)
     // switched off on a chain it serves: the note says that instead
@@ -165,17 +181,19 @@ describe('chains without Safe’s service: the relayer’s queue alone', () => {
   it('the flows’ Safe’s service alone refuses such a chain, and so does its owners list', () => {
     expect(() => service(ARB)).toThrow('Safe’s Transaction Service doesn’t serve Arbitrum Sepolia.')
     expect(service(SEP).base).toBe(chainById(SEP).service)
-    expect(() => serviceList(chainById(OP))).toThrow('Safe’s Transaction Service doesn’t serve OP Sepolia.')
+    expect(service(BASE).base).toBe(chainById(BASE).service)
+    expect(() => serviceList(chainById(ARB))).toThrow('Safe’s Transaction Service doesn’t serve Arbitrum Sepolia.')
+    expect(serviceList(chainById(BASE)).base).toBe(chainById(BASE).service)
   })
 
   it('Find your Safes asks Safe’s service on the chains it serves only; the owners check then can’t say that none lists the owner', async () => {
-    switchOn(ARB, OP)
-    expect(serviceChains().map((c) => c.id)).toEqual([SEP])
+    switchOn(ARB, BASE)
+    expect(serviceChains().map((c) => c.id)).toEqual([SEP, BASE])
     const { db } = await freshDb()
     const owner = randAddress()
     const relayer = `https://relayer-${++n}.test`
     await putSetting(db, 'relayer', relayer)
-    for (const c of [SEP, ARB, OP]) await putSetting(db, `rpc:${c}`, `http://rpc-${c}.test`)
+    for (const c of [SEP, ARB, BASE]) await putSetting(db, `rpc:${c}`, `http://rpc-${c}.test`)
     const fetched: string[] = []
     vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
       const url = String(input)
@@ -186,18 +204,18 @@ describe('chains without Safe’s service: the relayer’s queue alone', () => {
         return new Response(JSON.stringify({ jsonrpc: '2.0', id, ...(method === 'eth_chainId' ? { result: toHex(Number(rpc[1])) } : { error: { code: -32601, message: method } }) }), { status: 200 })
       }
       if (url === `${relayer}/`)
-        return new Response(JSON.stringify({ chains: [SEP, ARB, OP].map((chainId) => ({ chainId, name: String(chainId), currencies: {}, queue: `/queue/${chainId}/api` })), feeAccount: randAddress(), feeUsd: '0', usdDecimals: 6 }), { status: 200 })
+        return new Response(JSON.stringify({ chains: [SEP, ARB, BASE].map((chainId) => ({ chainId, name: String(chainId), currencies: {}, queue: `/queue/${chainId}/api` })), feeAccount: randAddress(), feeUsd: '0', usdDecimals: 6 }), { status: 200 })
       return new Response(JSON.stringify({ count: 0, next: null, previous: null, results: [] }), { status: 200 })
     })
     const byService = await findByService({ db }, owner, () => {})
-    expect(byService.map((r) => r.chain.id)).toEqual([SEP])
-    expect(fetched.filter((u) => u.startsWith('https://api.safe.global/'))).toEqual([`${chainById(SEP).service}/v2/owners/${owner}/safes/?limit=100`])
+    expect(byService.map((r) => r.chain.id)).toEqual([SEP, BASE])
+    expect(fetched.filter((u) => u.startsWith('https://api.safe.global/'))).toEqual([SEP, BASE].map((c) => `${chainById(c).service}/v2/owners/${owner}/safes/?limit=100`))
     expect(await ownerSafes({ db }, owner)).toEqual({
       kind: 'failed',
-      why: ['Arbitrum Sepolia: Safe’s Transaction Service doesn’t serve it, so only the relayer’s list was asked there.', 'OP Sepolia: Safe’s Transaction Service doesn’t serve it, so only the relayer’s list was asked there.'],
+      why: ['Arbitrum Sepolia: Safe’s Transaction Service doesn’t serve it, so only the relayer’s list was asked there.'],
     })
     // the relayer's list was asked on all three
-    for (const c of [SEP, ARB, OP]) expect(fetched).toContain(`${relayer}/queue/${c}/api/v2/owners/${owner}/safes/?limit=100`)
+    for (const c of [SEP, ARB, BASE]) expect(fetched).toContain(`${relayer}/queue/${c}/api/v2/owners/${owner}/safes/?limit=100`)
   })
 })
 
@@ -205,13 +223,14 @@ describe('Find your Safes: the chain search per chain', () => {
   it('starts where each default endpoint takes a range, with a request budget per chain', () => {
     expect(searchLimits(SEP)).toEqual({ span: 50_000n, requests: 40 })
     expect(searchLimits(ARB)).toEqual({ span: 30_000n, requests: 80 })
-    expect(searchLimits(OP)).toEqual({ span: 10_000n, requests: 40 })
+    expect(searchLimits(BASE)).toEqual({ span: 200n, requests: 80 })
+    expect(searchLimits(8453)).toEqual({ span: 200n, requests: 80 })
     expect(searchLimits(1)).toEqual({ span: 50_000n, requests: 40 })
     for (const c of CHAINS) expect(SEARCH[c.id]).toBeDefined()
   })
 
   it.each([
-    [OP, 10_000n, false, 'any search'],
+    [BASE, 201n, false, 'any search'],
     [ARB, 30_000n, true, 'a search without an address'],
   ])('on chain %i: no refused request on an endpoint that takes %i blocks for %s', async (chain, max, addressFree, _what) => {
     switchOn(chain)
