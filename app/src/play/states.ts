@@ -496,6 +496,13 @@ const sendLooksSeed = (slider: string) => async (db: IDBDatabase, w: World) => {
   await putSetting(db, SLIDER_LOOK_KEY, slider)
 }
 
+/** Send's form with slider G's four lines compared (lib/send-looks.ts, 'lines'), the week's wallet
+ * holding 12,345.67 USDC in place of its 320, so the balance shows in short ("12.34K"). */
+async function linesBigUsdc(db: IDBDatabase, w: World) {
+  await sendLooksSeed('lines')(db, w)
+  holds(w, WALLET, { usdc: 12_345_670000n })
+}
+
 /** The week's wallet with the team Safe joined beside it, named "Treasury": an account of the
  * person's own for Send's address book. */
 async function weekWithTreasury(db: IDBDatabase, w: World) {
@@ -796,6 +803,12 @@ export const STATES: State[] = [
   },
   { id: 'send-sliders-half', label: 'Send’s share slider G beside the quieter three, one under the other at 75 % of 320 USDC: D, E and F, then G, no stops’ words, the slider on the left half under the amount, “≈ $239.98” and the $ switch on the right half (Max: “an option without the percentage selections”)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed('quiet-half'), then: amountOf('240') },
   { id: 'send-half', label: 'Send’s share slider G alone, 0.21 ETH typed: the slider on the left half under the amount, “≈ $” and the $ switch on the right half, nothing under the field; “Balance: 0.42 ETH” under the row', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendLooksSeed('half'), then: amountOf('0.21') },
+  { id: 'send-line-g1', label: 'Slider G’s line, G1 (Q119): 0.21 ETH typed; “Balance: 0.42 ETH” over the line, a button that sets Max; on the line the slider, 64 px, at its start, “≈ $675.02” right after it, under the amount, and the $ switch at its end', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendLooksSeed('half-over'), then: amountOf('0.21') },
+  { id: 'send-line-g2', label: 'Slider G’s line, G2 (Q119): 0.21 ETH typed; the slider, “≈ $675.02” and the $ switch on the line, “Balance: 0.42 ETH” under it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendLooksSeed('half-under'), then: amountOf('0.21') },
+  { id: 'send-line-g3', label: 'Slider G’s line, G3 (Q119), all on one line: 0.21 ETH typed; the slider, “≈ $675.02”, the $ switch and the balance after it, “0.42 ETH”, “Balance: 0.42 ETH” in its tip; 249 px of 288 at 320 px (&w=320)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendLooksSeed('half-line'), then: amountOf('0.21') },
+  { id: 'send-line-b', label: 'Slider G’s line, B (Q120): 0.21 ETH typed; one line of the $ switch at its start, “≈ $675.02” right after it and “Balance: 0.42 ETH” at its end, over A’s track and its stops, the row less 72 px', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendLooksSeed('track-line'), then: amountOf('0.21') },
+  { id: 'send-lines', label: 'Slider G’s four lines one under the other at 75 % of 320 USDC: G1, the balance over the line; G2, under it; G3, on it after the switch; B, the switch first over A’s track', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed('lines'), then: amountOf('240') },
+  { id: 'send-lines-zero', label: 'The four lines with nothing typed and 12,345.67 USDC held: “≈ $0.00” and the $ switch always there, so nothing jumps; the balance in four digits, “Balance: 12.34K USDC” (G3: “12.34K USDC”), every digit in its tip', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: linesBigUsdc },
   { id: 'send-sliders-quiet', label: 'Send’s share slider, the quieter three one under the other at 75 % of 320 USDC: D, a hairline with a thin slanted needle; E, four hairline quarters; F, the stops’ words over a hairline', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed('quiet'), then: amountOf('240') },
   {
     id: 'send-balance-max',
@@ -808,7 +821,7 @@ export const STATES: State[] = [
     },
   },
   { id: 'send-book-hint', label: 'Send with an address in “To” that neither your accounts nor the address book know (Dave’s): “Add to address book” under it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave('hint') },
-  { id: 'send-book-naming', label: 'The hint tapped: a name field over Dave’s address, where the name will stand, “Dave” typed, and Save; the picture’s outline in line with the name field’s top and the fields’ edge above', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave('naming') },
+  { id: 'send-book-naming', label: 'The hint tapped: a name field over Dave’s address, where the name will stand, “Dave” typed, Save, and the cross that cancels it (Escape too): the hint back, nothing added; the picture’s outline in line with the name field’s top and the fields’ edge above', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave('naming') },
   { id: 'send-book-saved', label: 'Saved: “Dave” over the address in “To”, now in the address book', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave('saved') },
   { id: 'send-book-pictures', label: 'Send’s address book, B: no button; under “To” a row of pictures, your accounts (Treasury) then the address book (Bob, Carol), each over its name; a tap fills “To”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('pictures') },
   { id: 'send-book-fold', label: 'Send’s address book, C: “Address book” under “To” as a fold, open, the book in place with no edge', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('fold'), then: () => click('[data-testid="book-button"]') },

@@ -1,9 +1,11 @@
 // The amount on Send's form (screens/send.tsx; design/components.css, 4 and 50): the share slider's
-// stops and the amount each sets, Max (the slider's last stop and the balance's button), the amount
-// in dollars and back, and the amount field's one size. Pure: the screen keeps the amount as typed
+// stops and the amount each sets, Max (the slider's last stop and the balance's button), the
+// balance in short on the slider's lines, the amount in dollars and back, and the amount field's
+// one size. Pure: the screen keeps the amount as typed
 // in the token's units, and in dollars where the person switched to them.
 
-import { SIGNIFICANT, exactUnits, roundUnits } from './amounts'
+import { SIGNIFICANT, exactUnits, roundUnits, rowUnits } from './amounts'
+import { usdText } from './prices'
 import { parseUnits } from './safe'
 
 /** The share slider's stops, in % of the balance: the last is Max, all of it. */
@@ -84,6 +86,32 @@ export const MAX = STOPS[STOPS.length - 1]
 export function shareFill(balance: bigint, share: number, decimals: number, price: number | null): { amount: string; usd: string; max: boolean } {
   const amount = amountAt(balance, share, decimals)
   return { amount, usd: price !== null && amount ? (usdFor(amount, decimals, price) ?? '') : '', max: share >= MAX && balance > 0n }
+}
+
+/** The most significant digits the balance shows on the share slider's lines. */
+export const BALANCE_DIGITS = 4
+const THOUSANDS = ['', 'K', 'M', 'B', 'T']
+
+/** The balance on the share slider's lines (lib/send-looks.ts, LINE_LOOKS; Max, 15 Dec: "only show
+ * max 4 digits and use k or m for short"), rounded down, as a balance is: at most BALANCE_DIGITS
+ * significant digits, from a thousand counted in K, M, B or T, as wallets and Activity's compact
+ * figures write them ("1.234K", "12.34K", "1.234M"; past 999T, T with every digit); below a
+ * thousand at most six decimals, and below 0.000001 "< 0.000001", as a row writes it (rowUnits).
+ * The line keeps the exact balance in its title and its name. */
+export function balanceUnits(v: bigint, decimals: number): string {
+  const row = rowUnits(v, decimals)
+  if (row.startsWith('<')) return row
+  const whole = v.toString().length - decimals
+  const g = Math.min(Math.max(Math.floor((whole - 1) / 3), 0), THOUSANDS.length - 1)
+  const r = roundUnits(v, decimals + 3 * g, 'down', BALANCE_DIGITS)
+  // past six decimals, the row's own figure, already short
+  return g === 0 && r.includes('.') && r.length - r.indexOf('.') - 1 > 6 ? row : `${r}${THOUSANDS[g]}`
+}
+
+/** The balance in dollars on the share slider's lines, after its sign: to the cent below $1,000
+ * ("239.98"), as every dollar value; from $1,000 as balanceUnits writes it ("1.35K", "12.34K"). */
+export function balanceUsd(usd: number): string {
+  return usd < 1000 ? usdText(usd) : balanceUnits(BigInt(Math.floor(usd * 100)), 2)
 }
 
 /** The amount field's classes (design/components.css, 4): the figure at one size, --text-amount,

@@ -372,6 +372,8 @@ export const BOOK_TEXTS = {
   name: 'Name in your address book',
   namePlaceholder: 'Name',
   save: 'Save',
+  /** the naming step's close button, its name and tip: the address isn't added */
+  cancel: 'Don’t add to address book',
   saveAnyway: 'Hold to save it anyway',
   added: (name: string) => `Added to your address book as “${name}”.`,
 }
@@ -549,13 +551,58 @@ export function BookPicks(props: { chain: number; from: Address; onPick: (a: Add
   )
 }
 
+/** The naming step of "Add to address book" (ToRecipient; design/components.css, 50): the name field
+ * (`fieldRef`) with `name`, Save beside it unless a look-alike stands (`alike`), and a close button
+ * at the row's end (Max, 15 Dec: "a close option when adding a user and typing the name. so I
+ * cancel the creation of a new address entry"). Enter saves (`onSave`), never submitting Send's
+ * form; the close button and Escape cancel (`onCancel`). */
+export function BookNaming(props: { name: string; onName: (name: string) => void; onSave: () => void; onCancel: () => void; alike: boolean; disabled?: boolean; fieldRef?: Ref<HTMLInputElement> }) {
+  return (
+    <div class="to-recipient__naming">
+      <input
+        ref={props.fieldRef}
+        class="input"
+        data-testid="to-book-name"
+        aria-label={BOOK_TEXTS.name}
+        autocomplete="off"
+        maxLength={NAME_MAX}
+        placeholder={BOOK_TEXTS.namePlaceholder}
+        value={props.name}
+        disabled={props.disabled}
+        onInput={(e) => props.onName((e.target as HTMLInputElement).value)}
+        onKeyDown={(e) => {
+          // inside Send's form: Enter saves the name, never submits the form
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            if (!props.alike) props.onSave()
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            props.onCancel()
+          }
+        }}
+      />
+      {!props.alike && (
+        <button type="button" class="btn btn--secondary" data-testid="to-book-save" disabled={props.disabled || !bookName(props.name)} onClick={props.onSave}>
+          {BOOK_TEXTS.save}
+        </button>
+      )}
+      <button type="button" class="menu-button" data-testid="to-book-cancel" aria-label={BOOK_TEXTS.cancel} title={BOOK_TEXTS.cancel} disabled={props.disabled} onClick={props.onCancel}>
+        <svg class="menu-button__icon" aria-hidden="true" focusable="false">
+          <use href={icon('nav-close')} />
+        </svg>
+      </button>
+    </div>
+  )
+}
+
 /** The address "To" holds, under the field (design/components.css, 50): its picture beside it in
  * blocks, as RecipientAddress, and over it the name the person's own records give it, one of their
  * accounts' or the address book's (lib/recipients.ts, recipientName). Where neither knows it, a
  * small hint under it, "Add to address book", opens in place a name field over the address, where
  * the name will stand, and Save beside it: saved (lib/recipients.ts, saveToBook), the name stands
  * over the address. An address that looks like one already known is saved only after its warning
- * and a hold, as in Settings. Enter in the name field saves, Escape leaves it. `hash`: the person's
+ * and a hold, as in Settings. Enter in the name field saves; its close button and Escape drop the
+ * name and leave the step, the hint back under the address with focus on it (BookNaming). `hash`: the person's
  * own Winterlock Wallet, whose picture takes the badge. `ens`: the ENS name typed into "To" that gave
  * the address (nameShown): its name stands over the address, where it came from under it, and the
  * ENS name is offered when the hint is tapped. `onKnown`: told the name the person's records give
@@ -569,6 +616,9 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
   const [error, setError] = useState<string | null>(null)
   const [said, setSaid] = useState('')
   const field = useRef<HTMLInputElement>(null)
+  // the hint, which takes focus back where the naming step is cancelled
+  const hint = useRef<HTMLButtonElement>(null)
+  const cancelled = useRef(false)
   // another address in "To": its own step, none open
   useEffect(() => {
     setNaming(false)
@@ -578,6 +628,8 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
   }, [props.address])
   useEffect(() => {
     if (naming) field.current?.focus()
+    else if (cancelled.current) hint.current?.focus()
+    cancelled.current = false
   }, [naming])
   const a = getAddress(props.address)
   const shown = known ? recipientName(a, known.own, known.book) : undefined
@@ -600,45 +652,33 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
     }
   }
 
+  /** The naming step left with nothing added: the name typed, a look-alike's warning and an error go. */
+  function cancel() {
+    cancelled.current = true
+    setNaming(false)
+    setName('')
+    setAlike(null)
+    setError(null)
+  }
+
   return (
     <div class="to-recipient" data-testid="to-recipient" data-known={shown === undefined ? 'reading' : shown ? shown.kind : 'none'}>
       <div class="addr-pic-row">
         <AddrPic address={a} size={32} hash={props.hash} />
         <div class="to-recipient__main">
           {naming ? (
-            <div class="to-recipient__naming">
-              <input
-                ref={field}
-                class="input"
-                data-testid="to-book-name"
-                aria-label={BOOK_TEXTS.name}
-                autocomplete="off"
-                maxLength={NAME_MAX}
-                placeholder={BOOK_TEXTS.namePlaceholder}
-                value={name}
-                disabled={props.disabled}
-                onInput={(e) => {
-                  setName((e.target as HTMLInputElement).value)
-                  setAlike(null)
-                }}
-                onKeyDown={(e) => {
-                  // inside Send's form: Enter saves the name, never submits the form
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    if (!alike) void save(false)
-                  } else if (e.key === 'Escape') {
-                    e.preventDefault()
-                    setNaming(false)
-                    setAlike(null)
-                  }
-                }}
-              />
-              {!alike && (
-                <button type="button" class="btn btn--secondary" data-testid="to-book-save" disabled={props.disabled || !bookName(name)} onClick={() => save(false)}>
-                  {BOOK_TEXTS.save}
-                </button>
-              )}
-            </div>
+            <BookNaming
+              name={name}
+              onName={(n) => {
+                setName(n)
+                setAlike(null)
+              }}
+              onSave={() => void save(false)}
+              onCancel={cancel}
+              alike={!!alike}
+              disabled={props.disabled}
+              fieldRef={field}
+            />
           ) : props.ens ? (
             <p class="to-recipient__name" data-testid="to-name" data-kind={props.ens.kind}>
               {props.ens.name}
@@ -664,6 +704,7 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
           )}
           {shown === null && !naming && (
             <button
+              ref={hint}
               type="button"
               class="to-hint"
               data-testid="to-book-hint"

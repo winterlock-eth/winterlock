@@ -8,6 +8,7 @@
 // network, with its logo. SentResult, where a 1-of-1 Safe's transaction stands once handed to the
 // relayer, is used by other screens too.
 
+import type { ComponentChildren } from 'preact'
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { short } from '../lib/chain'
@@ -45,9 +46,9 @@ import { decode, exactUnits, fromService } from '../lib/safe'
 import { rowUnits } from '../lib/amounts'
 import { type Quotes, coinOf, oneOf, quotesFor, usdOf, usdText } from '../lib/prices'
 import { tokenLogo } from '../lib/token-logos'
-import { AMOUNT_FIELD, MAX, STOPS, shareFill, shareOf, snapShare, tokensFor, usdFor } from '../lib/send-amount'
+import { AMOUNT_FIELD, MAX, STOPS, balanceUnits, balanceUsd, shareFill, shareOf, snapShare, tokensFor, usdFor } from '../lib/send-amount'
 import { type FeeCoin, quoteAll } from '../lib/send-max'
-import { FIRST_LOOKS, type SendLooks, type SliderLook, sendLooks } from '../lib/send-looks'
+import { FIRST_LOOKS, type SendLooks, type SliderLook, isLine, sendLooks } from '../lib/send-looks'
 import { sendList, sendPick, txPage } from '../lib/send-routes'
 import { knownLabel, readToken, routeNetwork, routeToken } from './token'
 
@@ -94,7 +95,22 @@ const TEXTS = {
 }
 
 /** The looks' names where the play page shows them together (lib/send-looks.ts). */
-const LOOK_NAMES: Record<SliderLook, string> = { track: 'A · Track', bands: 'B · Bands', chars: 'C · Characters', hairline: 'D · Hairline', segments: 'E · Segments', underline: 'F · Underline', half: 'G · Half' }
+const LOOK_NAMES: Record<SliderLook, string> = {
+  track: 'A · Track',
+  bands: 'B · Bands',
+  chars: 'C · Characters',
+  hairline: 'D · Hairline',
+  segments: 'E · Segments',
+  underline: 'F · Underline',
+  half: 'G · Half',
+  'half-over': 'G1 · Balance over',
+  'half-under': 'G2 · Balance under',
+  'half-line': 'G3 · One line',
+  'track-line': 'B · Switch first, balance at the end',
+}
+
+/** The slider a look draws: G's on G's lines, A's track on B's (lib/send-looks.ts, LINE_LOOKS). */
+const drawnLook = (l: SliderLook): SliderLook => (l === 'track-line' ? 'track' : isLine(l) ? 'half' : l)
 
 // Use the very same decimals to interpret the input and to show what will be signed (#137).
 // The review and the receipt never consult the form's changing token label.
@@ -389,12 +405,57 @@ export function ShareSlider(props: { look: SliderLook; share: number; onShare: (
 
 /** The balance under the share slider (design/components.css, 50), "Balance: 320 USDC" (`label`), as
  * a button that sets the amount to Max (`onMax`), as the slider's last stop does. Its words keep
- * `id`, so the amount field and the slider are described by them; its name says what it does. */
-export function BalanceMax(props: { label: string; id: string; onMax: () => void; disabled?: boolean }) {
+ * `id`, so the amount field and the slider are described by them; its name says what it does.
+ * `exact`: the balance in full where `label` shortens it (on the slider's lines, "Balance: 1.234K
+ * USDC"), in its title, its name and the words with `id`, so a screen reader hears every digit. */
+export function BalanceMax(props: { label: string; id: string; onMax: () => void; disabled?: boolean; exact?: string }) {
+  const exact = props.exact ?? props.label
   return (
-    <button type="button" class="send-share__max" data-testid="balance-max" aria-label={`${props.label}, ${TEXTS.balanceMax}`} disabled={props.disabled} onClick={props.onMax}>
-      <span id={props.id}>{props.label}</span>
+    <button type="button" class="send-share__max" data-testid="balance-max" aria-label={`${exact}, ${TEXTS.balanceMax}`} title={props.exact} disabled={props.disabled} onClick={props.onMax}>
+      {exact === props.label ? (
+        <span id={props.id}>{props.label}</span>
+      ) : (
+        <>
+          <span aria-hidden="true">{props.label}</span>
+          <span id={props.id} class="sr-only">
+            {exact}
+          </span>
+        </>
+      )}
     </button>
+  )
+}
+
+/** One of slider G's lines (lib/send-looks.ts, LINE_LOOKS; design/components.css, 50; Max, 15 Dec,
+ * Q119 and Q120). G1 to G3: the slider shorter and at the line's start, the amount in the other
+ * unit (`other`) right after it, close to the amount it converts, and the switch (`unitSwitch`) at
+ * the line's end; the balance (`balance`) over the line (G1, 'half-over'), under it (G2,
+ * 'half-under'), or on it after the switch (G3, 'half-line'). B ('track-line'): a line of the switch
+ * first, the amount in the other unit after it and the balance at its end, over A's track, a bit
+ * shorter (`slider`). Where the token has a price, the amount in the other unit and the switch
+ * always stand, so nothing moves as an amount comes and goes. */
+export function ShareLine(props: { look: SliderLook; slider: ComponentChildren; other: ComponentChildren; unitSwitch: ComponentChildren; balance: ComponentChildren }) {
+  const { look, slider, other, unitSwitch, balance } = props
+  return (
+    <div class={`send-line send-line--${look}`} data-testid="send-line" data-look={look}>
+      {look === 'half-over' && balance}
+      {look === 'track-line' ? (
+        <div class="send-line__row">
+          {unitSwitch}
+          {other}
+          {balance}
+        </div>
+      ) : (
+        <div class="send-line__row">
+          {slider}
+          {other}
+          {unitSwitch}
+          {look === 'half-line' && balance}
+        </div>
+      )}
+      {look === 'half-under' && balance}
+      {look === 'track-line' && slider}
+    </div>
   )
 }
 
@@ -572,17 +633,43 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
     const v = usdFor(amount, decimals, price)
     return v === null ? null : `≈ $${usdText(Number(v))}`
   })()
-  const held = balance !== null && decimals !== undefined && label ? (dollars ? `$${usdText(usdOf(props.chain, { token, symbol: label.symbol, decimals, balance }, quotes!) ?? 0)}` : `${rowUnits(balance, decimals)} ${unit}`) : null
+  // the balance's value in dollars, while the field shows dollars
+  const heldUsd = balance !== null && decimals !== undefined && label && dollars ? (usdOf(props.chain, { token, symbol: label.symbol, decimals, balance }, quotes!) ?? 0) : null
+  const held = balance !== null && decimals !== undefined && label ? (heldUsd !== null ? `$${usdText(heldUsd)}` : `${rowUnits(balance, decimals)} ${unit}`) : null
   const figure = dollars ? usd : amount
   // G, the slider on the left half with the other unit and the switch on the right (send-looks.ts)
   const half = looks.sliders.includes('half')
-  const unitSwitch = price !== null && (
-    <button type="button" class="menu-button unit-switch" aria-pressed={dollars} aria-label={TEXTS.inUsd} title={TEXTS.inUsd} data-testid="unit-switch" disabled={reviewing} onClick={switchUnits}>
-      <svg class="menu-button__icon" aria-hidden="true" focusable="false">
-        <use href={icon('amount-units')} />
-      </svg>
-    </button>
-  )
+  // G's lines and B, each with its own amount in the other unit, switch and balance (ShareLine)
+  const lines = looks.sliders.some(isLine)
+  const unitSwitch = () =>
+    price !== null && (
+      <button type="button" class="menu-button unit-switch" aria-pressed={dollars} aria-label={TEXTS.inUsd} title={TEXTS.inUsd} data-testid="unit-switch" disabled={reviewing} onClick={switchUnits}>
+        <svg class="menu-button__icon" aria-hidden="true" focusable="false">
+          <use href={icon('amount-units')} />
+        </svg>
+      </button>
+    )
+  // on a line, the amount in the other unit always stands where the token has a price: "≈ $0.00",
+  // or "0 ETH", while none is typed
+  const lineOther = () =>
+    price !== null && (
+      <span class="send-share__other-amount" data-testid="amount-other">
+        {other ?? (dollars ? `0 ${unit}` : `≈ $${usdText(0)}`)}
+      </span>
+    )
+  /** The balance on line `l`, the `i`-th compared, in short (lib/send-amount.ts, balanceUnits): on
+   * G3's one line its figure and unit alone, "0.42 ETH", so the line keeps to 288 px; exactly, with
+   * "Balance: ", in its title and for a screen reader. */
+  const lineBalance = (l: SliderLook, i: number) => {
+    if (!held || balance === null || decimals === undefined) return null
+    const short = heldUsd !== null ? `$${balanceUsd(heldUsd)}` : `${balanceUnits(balance, decimals)} ${unit}`
+    const exact = heldUsd !== null ? `$${usdText(heldUsd)}` : `${exactUnits(balance, decimals)} ${unit}`
+    return (
+      <p class="send-share__balance" data-testid="send-balance" data-value={balance.toString()}>
+        <BalanceMax label={l === 'half-line' ? short : `${TEXTS.balance}${short}`} exact={`${TEXTS.balance}${exact}`} id={i === 0 ? balanceId : `${balanceId}-${i}`} disabled={reviewing || balance === 0n} onMax={() => slide(MAX)} />
+      </p>
+    )
+  }
   // the address book's box and layer, opened by the button beside "To" and upward from its row
   const upBook = looks.book === 'box' || looks.book === 'layer'
 
@@ -746,7 +833,8 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
           {/* the amount first, the token's logo beside its label (D, decided), in the amount field at
               one size (lib/send-amount.ts, AMOUNT_FIELD), its unit beside it; under it the other
               unit, the share slider and the balance, which sets Max, with the switch to dollars; in
-              G the other unit and the switch stand on the slider's right */}
+              G the other unit and the switch stand on the slider's right; on G's lines and B each
+              line holds its own (ShareLine) */}
           <div class="field send-amount">
             <div class="send-amount__label">
               <span class="send-amount__logo" data-testid="send-logo">
@@ -780,29 +868,31 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
                 </span>
               )}
             </div>
-            {other && !half && (
+            {other && !half && !lines && (
               <p class="field__hint" data-testid="amount-other">
                 {other}
               </p>
             )}
-            <div class="send-share">
+            <div class={lines ? 'send-share send-share--lines' : 'send-share'}>
               <div class="send-share__sliders">
-                {looks.sliders.map((l) => {
-                  const slider = <ShareSlider look={l} share={share} onShare={slide} disabled={reviewing || balance === null} describedBy={held ? balanceId : undefined} />
+                {looks.sliders.map((l, i) => {
+                  const slider = <ShareSlider look={drawnLook(l)} share={share} onShare={slide} disabled={reviewing || balance === null} describedBy={held ? balanceId : undefined} />
                   return (
                     <div key={l}>
                       {looks.sliders.length > 1 && <p class="send-share__name">{LOOK_NAMES[l]}</p>}
-                      {l === 'half' ? (
+                      {isLine(l) ? (
+                        <ShareLine look={l} slider={slider} other={lineOther()} unitSwitch={unitSwitch()} balance={lineBalance(l, i)} />
+                      ) : l === 'half' ? (
                         <div class="send-share__half">
                           {slider}
-                          {(other || unitSwitch) && (
+                          {(other || price !== null) && (
                             <div class="send-share__other">
                               {other && (
                                 <span class="send-share__other-amount" data-testid="amount-other">
                                   {other}
                                 </span>
                               )}
-                              {unitSwitch}
+                              {unitSwitch()}
                             </div>
                           )}
                         </div>
@@ -813,8 +903,8 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
                   )
                 })}
               </div>
-              {!half && unitSwitch}
-              {held && (
+              {!half && !lines && unitSwitch()}
+              {held && !lines && (
                 <p class="send-share__balance" data-testid="send-balance" data-value={balance!.toString()}>
                   <BalanceMax label={`${TEXTS.balance}${held}`} id={balanceId} disabled={reviewing || balance === 0n} onMax={() => slide(MAX)} />
                 </p>
