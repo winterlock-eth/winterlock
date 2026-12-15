@@ -4,7 +4,7 @@
 
 ## Run locally
 
-From the repository root, use the toolchains in the proof workflow. The first command builds the owner, joint call, WOTS and leanSphincs-f proof dependencies. Skip it on subsequent runs with the same pins.
+From the repository root, use the toolchains in the proof workflow. The first command builds the shared EVM helpers and both verifier proofs. Rebuild when their sources or pins change. The flat proof imports the [callee execution theorem](../../owner-evm/OwnerEvm/Callee.lean), [Safe hashes](../../owner-evm/OwnerEvm/SafeHash.lean) and [word encoding](../../owner-evm/OwnerEvm/WordEncoding.lean) directly. These helpers require no owner model, runtime certificate or joint proof.
 
 ```sh
 ./check-proofs.py proofs bytes

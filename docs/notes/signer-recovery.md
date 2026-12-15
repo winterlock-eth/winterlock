@@ -1,5 +1,7 @@
 # Signer recovery, the seed at rest and moving devices (2026-11-05)
 
+> Historical record. For the current contracts, assumptions and rehearsal, use the [release guide](../README.md).
+
 The minimal signer (`signer/`; decisions.md, Measurements, "minimal signer") listed these gaps before real use:
 - a recovery phrase with a backup check
 - a passphrase on the seed

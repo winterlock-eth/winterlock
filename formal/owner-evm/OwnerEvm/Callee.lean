@@ -1,4 +1,5 @@
-import OwnerEvm
+import Blanc.ExecutionFrameEntry
+import Blanc.Lift.StaticCall
 
 /-!
 # A call's answer, as a run of the callee's code
@@ -12,7 +13,7 @@ is the converse of `OwnerEvm.staticcall_child`.
 Nothing here mentions a contract.
 -/
 
-namespace Joint
+namespace OwnerEvm
 
 open Jaune Blanc Blanc.Lift
 
@@ -85,4 +86,4 @@ theorem StaticAnswered.run {sevm : Sevm} {b : Devm} {t : Adr} {input out : Bytes
   obtain ⟨msg, code, data, stat, _, _, _, run⟩ := StaticAnswered.runWithState h hplain hpre
   exact ⟨msg, code, data, stat, run⟩
 
-end Joint
+end OwnerEvm

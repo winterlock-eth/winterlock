@@ -125,8 +125,7 @@ The offline phone does not contact GitHub.
 ### Storage and failure handling
 
 Flat D6 remains disabled in all APKs. The [offline signer tests](../formal/flat-owner/SIGNING.md#offline-signer-tests)
-exercise this store with a host helper and disposable sealing keys. The following behavior
-describes the existing testnet companion.
+exercise this store with a host helper and disposable sealing keys. The [encrypted store](signer/src/main/java/eth/winterlock/admin/CompanionStore.kt) can run independently of pairing and the native bindings. The [transfer review](rust/src/companion_transfer.rs) takes the Safe, owner and chain. Host tests use it with the same immutable transaction that the [offline D6 signer](../core/README.md#offline-d6-review) reserves. The following behavior describes the existing testnet companion.
 
 The phone generates an independent random transaction seed and a fresh salt per tree.
 New encrypted state uses version 2 (EVM). Existing version 1 state keeps direct derivation

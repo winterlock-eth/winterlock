@@ -100,7 +100,7 @@ that verifies for the wrong Safe, chain, nonce or message".)
   slot's setting) by the leanSphincs-f specification, or the address named as the Safe answered `signedMessages`
   for the hash with a word that is not zero.
   `Joint.sound` derives `Sound`'s two verifier clauses from `WotsEvm.returns` and `LsfEvm.returns` (with
-  `Joint.StaticAnswered.run`: a call's answer is a run of the callee's code); an approval is what the address named
+  `OwnerEvm.StaticAnswered.run`: a call's answer is a run of the callee's code); an approval is what the address named
   as the Safe answers to `signedMessages` (`Joint.env`). For a transaction, `tx_valid` takes as a premise that the
   owner's state is one the model reaches from a first admin key (`Owner.enrolledBySlot_reachable` and `Owner.tx_counts_enrolled` in
   `formal/owner` do the rest). Under the same premise, `Joint.keys_valid` follows the slot's key back to the first

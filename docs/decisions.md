@@ -1,5 +1,7 @@
 # Winterlock design decisions
 
+> Historical record. For the current contracts, assumptions and rehearsal, use the [release guide](README.md).
+
 Decisions are numbered and dated. Open questions are listed at the end. When one is settled, it moves up as a decision.
 
 ## Goal

@@ -27,7 +27,7 @@ Each tool also writes a `commit` field: the last commit that changed its sources
 
 ## Who else reads this directory
 
-- `core/tests/common/mod.rs` and `core/tests/admin_owner.rs` read `winterlock_signer/contracts.json`; so do `exposure/test/admin.test.ts` and `app/e2e/local_chain.py`.
+- `core/tests/common/mod.rs` and `core/tests/admin_owner.rs` read `winterlock_signer/contracts.json`; so does `app/e2e/local_chain.py`.
 - `app/test/multisend-check.test.ts` reads `tests/vectors/safe_libs_canonical.json`; `app/src/lib/safe.ts` cites `winterlock_signer/safe_libs.json`.
 - `app/e2e/local_chain.py` imports `owner`, `abi`, `ethtx`, `keccak` and `rpc`; the board's QEMU tools (`hardware/board-signer/tools/qemu_flows.py`, `qemu_update.py`) import `phrase` and `abi` and run with this virtualenv; `formal/wots/test/gen_cases.py` imports `keccak` and `wots`.
 
