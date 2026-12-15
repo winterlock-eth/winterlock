@@ -109,3 +109,11 @@ pub(crate) fn transfer(tx: &SafeTx, at: &Account) -> Result<TransferReview, &'st
 #[cfg(test)]
 #[path = "companion_transfer_tests.rs"]
 mod transfer_tests;
+
+/// Host qualification only. Do not expose a signing path to an APK.
+#[cfg(not(target_os = "android"))]
+pub fn flat_review(request: &winterlock_core::flat_offline::Review<'_>) -> Result<TransferReview, &'static str> {
+    let mut shown = transfer(request.transaction(), &request.account())?;
+    shown.second = request.second();
+    Ok(shown)
+}

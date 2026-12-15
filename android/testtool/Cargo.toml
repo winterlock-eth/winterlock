@@ -2,7 +2,8 @@
 name         = "winterlock-admin-tool"
 version      = "0.1.0"
 edition      = "2024"
-rust-version = "1.88"
+# File::try_lock in the host payment rehearsal.
+rust-version = "1.89"
 description  = "The computer's side of the admin app, for testing it: requests out as QR codes, the phone's animated answers in, their signatures checked. A web page (www/) over this crate's wasm."
 license      = "MIT"
 publish      = false
