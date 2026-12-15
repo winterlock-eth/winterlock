@@ -30,7 +30,9 @@ function log(path) {
   }
 }
 
-async function check({ client, account, manifest, deployer, factory, singleton, fallbackHandler }, dir, offline) {
+// The local Android lab supplies only the manager public key. Keep fixture
+// keys out of deployment and payment construction so it installs no host signer.
+export async function deployD6Safe({ client, account, manifest, deployer, factory, singleton, fallbackHandler }, managerKey) {
   const chain = BigInt(await client.getChainId())
   const payer = { account, chain: null }
   async function mine(pending) {
@@ -38,13 +40,7 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
     assert.equal(receipt.status, 'success')
     return receipt
   }
-  const path = 'erc8499:95080db7ff9030871dd8de2291bcab4810577681:slip44:60'
-  const manager = core.FlatManagerKey.from_seed_versioned(new Uint8Array(16).fill(0x55), path)
-  const deviceSeed = new Uint8Array(32).fill(0x44)
-  const builder = core.KeyBuilder.device(deviceSeed)
-  builder.step(builder.total())
-  const device = builder.finish()
-  const initCode = concatHex([manifest.member.initCodePrefix, toHex(manager.public_key())])
+  const initCode = concatHex([manifest.member.initCodePrefix, managerKey])
   const owner = getContractAddress({ opcode: 'CREATE2', from: deployer, salt: manifest.member.salt, bytecode: initCode })
   const creation = await mine(client.sendTransaction({ ...payer, to: deployer, data: concatHex([manifest.member.salt, initCode]) }))
   assert.equal(keccak256(await client.getCode({ address: owner })), manifest.member.runtimeKeccak256)
@@ -65,6 +61,32 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
   const write = (functionName, ...args) => mine(client.writeContract({ ...payer, ...member, functionName, args }))
   const context = async row => bytes('uint64,address,bytes32,uint128,bytes32',
     [chain, owner, await read('planHash'), row, (await read('rowAt', row)).stamp])
+  const recipient = '0x0000000000000000000000000000000000000777'
+  function payment(value, nonce, to = recipient) {
+    const args = [to, value, '0x', 0, 0n, 0n, 0n, zeroAddress, zeroAddress]
+    const tx = hexToBytes(encodePacked(
+      ['address', 'uint256', 'uint8', 'uint256', 'uint256', 'uint256', 'address', 'address', 'uint256', 'bytes'],
+      [to, value, 0, 0n, 0n, 0n, zeroAddress, zeroAddress, nonce, '0x']))
+    const execution = envelope => {
+      const signature = concatHex([padHex(owner, { size: 32 }), toHex(65, { size: 32 }), '0x00',
+        toHex(envelope.length, { size: 32 }), toHex(envelope)])
+      return { ...payer, address: safe, abi: safeAbi, functionName: 'execTransaction', args: [...args, signature] }
+    }
+    return { args, tx, execution }
+  }
+  return { chain, owner, safe, creation, member, payer, read, write, context, mine, safeRead, recipient, payment }
+}
+
+async function check(local, dir, offline) {
+  const { client, manifest } = local
+  const path = 'erc8499:95080db7ff9030871dd8de2291bcab4810577681:slip44:60'
+  const manager = core.FlatManagerKey.from_seed_versioned(new Uint8Array(16).fill(0x55), path)
+  const deviceSeed = new Uint8Array(32).fill(0x44)
+  const builder = core.KeyBuilder.device(deviceSeed)
+  builder.step(builder.total())
+  const device = builder.finish()
+  const { chain, owner, safe, creation, member, payer, read, write, context, mine, safeRead, recipient, payment: buildPayment } =
+    await deployD6Safe(local, toHex(manager.public_key()))
   const managerLog = log(join(dir, 'manager'))
   const deviceLog = log(join(dir, 'device'))
   const sign = async (key, records, ctx, op, body, expected) => {
@@ -147,20 +169,11 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
   altered[96] ^= 1
   assert.equal(await preview(toHex(altered)), false)
   const live = await context(target)
-  const recipient = '0x0000000000000000000000000000000000000777'
   const uses = log(join(dir, 'leaves'))
   function payment(value, nonce = start, to = recipient) {
-    const args = [to, value, '0x', 0, 0n, 0n, 0n, zeroAddress, zeroAddress]
-    const tx = hexToBytes(encodePacked(
-      ['address', 'uint256', 'uint8', 'uint256', 'uint256', 'uint256', 'address', 'address', 'uint256', 'bytes'],
-      [to, value, 0, 0n, 0n, 0n, zeroAddress, zeroAddress, nonce, '0x']))
+    const { args, tx, execution } = buildPayment(value, nonce, to)
     const use = () => core.flat_tree_use(live, safeBytes, start, cache, tx, uses.read())
     const sign = () => core.flat_sign_tree(deviceSeed, issuerCtx, live, safeBytes, start, salt, cache, tx, uses.read(), path)
-    const execution = envelope => {
-      const signature = concatHex([padHex(owner, { size: 32 }), toHex(65, { size: 32 }), '0x00',
-        toHex(envelope.length, { size: 32 }), toHex(envelope)])
-      return { ...payer, address: safe, abi: safeAbi, functionName: 'execTransaction', args: [...args, signature] }
-    }
     const reserve = async which => {
       const pending = use()
       assert.equal(pending[0], 0)

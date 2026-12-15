@@ -1,0 +1,11 @@
+<resources>
+    <string name="audio_replay">Replay audio</string>
+    <string name="audio_stopped">Stopped. Replay this same reply if the desktop needs more packets.</string>
+    <string name="audio_stop">Stop audio</string>
+    <string name="audio_starting">Starting audio…</string>
+    <string name="audio_finished">Finished. Replay if the desktop needs more packets.</string>
+    <string name="audio_failed">Couldn’t play audio. Check the media output or use the QR code.</string>
+    <string name="audio_progress">Playing packet %1$d of %2$d • Keep the phone still.</string>
+    <string name="scan_pairing">Scan the local pairing request.</string>
+    <string name="scan_payment">Scan the local payment or cancellation request.</string>
+</resources>

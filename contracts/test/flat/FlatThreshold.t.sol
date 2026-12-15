@@ -2,13 +2,15 @@
 pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
+import {Enum} from "safe-v1.5.0/libraries/Enum.sol";
 import {ISafe} from "safe-v1.5.0/interfaces/ISafe.sol";
 import {IGuardManager} from "safe-v1.5.0/interfaces/IGuardManager.sol";
 import {SafeHarness, SafeTx, OwnerSignature} from "../utils/SafeHarness.sol";
 import {TestProfile} from "./FlatOwner.t.sol";
 import {Profile, Profiles} from "../../src/flat/Profiles.sol";
 import {FlatOwner} from "../../src/flat/FlatOwner.sol";
-import {FlatSafeOwner} from "../../src/flat/FlatSafeOwner.sol";
+import {FlatSafeOwner, SafeEnvelope} from "../../src/flat/FlatSafeOwner.sol";
+import {FlatMember} from "../../src/flat/FlatMember.sol";
 import {Registration, Role} from "../../src/flat/Registration.sol";
 import {FlatTransactionGuard} from "../../src/flat/FlatTransactionGuard.sol";
 
@@ -60,6 +62,10 @@ abstract contract FlatThresholdTest is Test {
         q = Profile(adapter, adapter.codehash, address(0), 0, "Q", false);
         a = new FlatSafeOwner(p, "admin");
         b = new FlatSafeOwner(p, "admin");
+        join();
+    }
+
+    function join() private {
         address[] memory members = new address[](2);
         members[0] = address(a);
         members[1] = address(b);
@@ -144,6 +150,140 @@ abstract contract FlatThresholdTest is Test {
         assertEq(safe.nonce(), 1);
         assertTrue(safe.exec(t, valid));
         assertEq(address(777).balance, 1);
+    }
+
+    function expectSignature(SafeTx memory t, OwnerSignature memory part) private {
+        bytes memory input;
+        if (keccak256(bytes(version())) == keccak256("v1.4.1")) {
+            bytes32 body = keccak256(bytes.concat(SafeEnvelope.TX_TYPE, SafeHarness.words(t)));
+            bytes memory data = bytes.concat(hex"1901", safe.domainSeparator(), body);
+            assertEq(keccak256(data), safe.hash(t));
+            input = abi.encodeWithSignature("isValidSignature(bytes,bytes)", data, part.data);
+        } else {
+            input = abi.encodeWithSignature("isValidSignature(bytes32,bytes)", safe.hash(t), part.data);
+        }
+        vm.expectCall(part.owner, input);
+    }
+
+    function test_counted_envelopes_and_bundle_reach_the_expected_calls() public {
+        SafeTx memory t = SafeHarness.transfer(address(777), 1, 1);
+        OwnerSignature memory first = sign(a, 1, t);
+        OwnerSignature memory second = sign(b, 1, t);
+        bytes memory signatures = SafeHarness.pack(first, second);
+        expectSignature(t, first);
+        expectSignature(t, second);
+        vm.expectCall(
+            address(guard),
+            abi.encodeCall(
+                FlatTransactionGuard.checkTransaction,
+                (
+                    t.to,
+                    t.value,
+                    t.data,
+                    Enum.Operation(t.operation),
+                    t.safeTxGas,
+                    t.baseGas,
+                    t.gasPrice,
+                    t.gasToken,
+                    payable(t.refundReceiver),
+                    signatures,
+                    address(this)
+                )
+            )
+        );
+        assertTrue(safe.exec(t, signatures));
+        assertEq(safe.nonce(), 2);
+    }
+
+    function test_safe_offsets_can_skip_a_byte_but_guard_requires_contiguous_envelopes() public {
+        SafeTx memory t = SafeHarness.transfer(address(777), 1, 1);
+        bytes memory valid = bundle(t, 1, 1);
+        // Keep both signatures intact. Move both length words and envelopes one byte to the right.
+        bytes memory gap = bytes.concat(valid, hex"00");
+        for (uint256 i = valid.length; i > 130; --i) {
+            gap[i] = valid[i - 1];
+        }
+        gap[130] = 0xff;
+        assembly ("memory-safe") {
+            // Skip the bytes length word and each header's 32-byte owner field.
+            mstore(add(gap, 64), add(mload(add(gap, 64)), 1))
+            mstore(add(gap, 129), add(mload(add(gap, 129)), 1))
+        }
+        vm.expectRevert(FlatTransactionGuard.PolicyDenied.selector);
+        safe.exec(t, gap);
+        assertEq(safe.nonce(), 1);
+        assertEq(address(777).balance, 0);
+        assertTrue(safe.exec(t, valid));
+    }
+
+    function test_pinned_member_pair_reaches_both_delegated_votes() public {
+        address implementation = address(a);
+        a = FlatSafeOwner(address(new FlatMember(implementation, p, "admin")));
+        b = FlatSafeOwner(address(new FlatMember(implementation, p, "admin")));
+        assertEq(address(a).codehash, address(b).codehash);
+        join();
+        assertEq(guard.ownerRuntime(), address(a).codehash);
+        SafeTx memory t = SafeHarness.transfer(address(777), 1, 1);
+        assertTrue(safe.exec(t, bundle(t, 1, 1)));
+        assertEq(address(777).balance, 1);
+    }
+
+    function test_other_runtime_rejected_after_two_valid_owner_calls() public {
+        bytes32[] memory allowed = new bytes32[](1);
+        allowed[0] = Registration.fact(Role.Transaction, p.id());
+        address member = address(new FlatMember(address(a), p, "admin"));
+        FlatTransactionGuard other = new FlatTransactionGuard(address(safe), member.codehash, 0, allowed);
+        SafeTx memory change =
+            SafeHarness.call(address(safe), abi.encodeCall(IGuardManager.setGuard, (address(other))), 1);
+        assertTrue(safe.exec(change, bundle(change, 1, 1)));
+        SafeTx memory t = SafeHarness.transfer(address(777), 1, 2);
+        bytes memory valid = bundle(t, 1, 1);
+        vm.expectRevert(FlatTransactionGuard.PolicyDenied.selector);
+        safe.exec(t, valid);
+        assertEq(safe.nonce(), 2);
+        assertEq(address(777).balance, 0);
+    }
+
+    // Isolate the hook using the nonce already advanced by the installation transaction.
+    function probe(bytes memory signatures) private {
+        vm.prank(address(safe));
+        guard.checkTransaction(
+            address(0), 0, "", Enum.Operation.Call, 0, 0, 0, address(0), payable(address(0)), signatures, address(0)
+        );
+    }
+
+    function test_hook_rejects_ecdsa_modes_and_noncanonical_owner() public {
+        bytes memory signatures = bundle(SafeHarness.transfer(address(777), 1, 0), 1, 1);
+        probe(signatures);
+        signatures[64] = bytes1(uint8(27));
+        vm.expectRevert(FlatTransactionGuard.PolicyDenied.selector);
+        probe(signatures);
+        signatures[64] = bytes1(uint8(31));
+        vm.expectRevert(FlatTransactionGuard.PolicyDenied.selector);
+        probe(signatures);
+        signatures[64] = 0;
+        signatures[0] = 0xff;
+        // Solidity's address decoder rejects nonzero high bits.
+        vm.expectRevert();
+        probe(signatures);
+    }
+
+    function test_retired_row_fails_hook_and_new_safe_attempt() public {
+        uint128 row = 1 << 64;
+        grant(a, row, p.id());
+        bytes memory prior = bundle(SafeHarness.transfer(address(777), 1, 0), row, 1);
+        probe(prior);
+        SafeTx memory t = SafeHarness.transfer(address(777), 1, 1);
+        bytes memory next = bundle(t, row, 1);
+        vm.expectRevert(FlatTransactionGuard.PolicyDenied.selector);
+        probe(next);
+        a.retireGroup(0, 1, proof("admin", a.retireDigest(0, 1)), 0);
+        assertEq(a.rowAt(row).stamp, bytes32(0));
+        vm.expectRevert(FlatTransactionGuard.PolicyDenied.selector);
+        probe(prior);
+        vm.expectRevert(FlatOwner.Forbidden.selector);
+        safe.exec(t, next);
+        assertEq(safe.nonce(), 1);
     }
 
     function test_unsupported_approved_hash_vote_rejected() public {

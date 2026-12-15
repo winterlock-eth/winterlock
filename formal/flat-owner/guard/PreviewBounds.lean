@@ -5,7 +5,7 @@ namespace Blanc.Lift.FlatTransactionGuard
 open Jaune Blanc Blanc.Lift OwnerEvm FlatSafeOwner
 set_option autoImplicit false
 set_option maxHeartbeats 2200000
-variable {s : Sevm} {b d : Devm} {M : Mem} {G n : Nat} {tag : B256} {S : List B256}
+variable {s : Sevm} {cfg : Input} {b d : Devm} {M : Mem} {G n : Nat} {tag : B256} {S : List B256}
 
 private theorem modulo (small : n < 2^64)
     (run : SFunc.Run prog s (St b (Nat.toB256 n :: Nat.toB256 96 :: tag :: S) M G)
@@ -38,12 +38,12 @@ private theorem product
   exact ⟨_,rfl⟩
 
 private theorem test {flag : B256} (ok : Good d)
-    (p : SFunc.RunCut prog s [] (St b (flag :: Nat.toB256 0 :: (args s ++ tag :: S)) M G)
+    (p : SFunc.RunCut prog s [] (St b (flag :: Nat.toB256 0 :: (inputs cfg ++ tag :: S)) M G)
       t_0452_c4 (.done (.returned d))) :
     flag = 0 ∧ ∃ g, SFunc.RunCut prog s []
-      (St b (Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 0 :: (args s ++ tag :: S)) M g)
+      (St b (Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 0 :: (inputs cfg ++ tag :: S)) M g)
       t_0461_c4 (.done (.returned d)) := by
-  simp only [args,List.cons_append,List.nil_append] at p ⊢
+  simp only [inputs,List.cons_append,List.nil_append] at p ⊢
   ow at p
   obr p with pass
   · ow at p
@@ -57,35 +57,35 @@ private theorem test {flag : B256} (ok : Good d)
   exact ⟨eqCheck_ne_zero pass,_,p⟩
 
 private theorem early {flag : B256} (ok : Good d) (bad : flag ≠ 0)
-    (p : SFunc.RunCut prog s [] (St b (flag :: Nat.toB256 0 :: (args s ++ tag :: S)) M G)
+    (p : SFunc.RunCut prog s [] (St b (flag :: Nat.toB256 0 :: (inputs cfg ++ tag :: S)) M G)
       t_041e_c3 (.done (.returned d))) : False := by
   ow at p
   obrto p with h
   · exact bad h
-  exact bad (test ok p).1
+  exact bad (test (cfg:=cfg) ok p).1
 
-theorem bounds (ok : Good d) (small : cdw s 100 < 2^64)
-    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 0 :: (args s ++ tag :: S)) M G)
+theorem bounds (ok : Good d) (small : cfg.size < 2^64)
+    (p : SFunc.RunCut prog s [] (St b (Nat.toB256 0 :: (inputs cfg ++ tag :: S)) M G)
       t_03d9_c19 (.done (.returned d))) :
-    0 < cdw s 100 ∧ cdw s 100 % 96 = 0 ∧ cdw s 100 ≤ 24576 ∧
+    0 < cfg.size ∧ cfg.size % 96 = 0 ∧ cfg.size ≤ 24576 ∧
     ∃ g, SFunc.RunCut prog s []
-      (St b (Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 0 :: (args s ++ tag :: S)) M g)
+      (St b (Nat.toB256 0 :: Nat.toB256 0 :: Nat.toB256 0 :: (inputs cfg ++ tag :: S)) M g)
       t_0461_c4 (.done (.returned d)) := by
-  simp only [args,List.cons_append,List.nil_append] at p
+  simp only [inputs,List.cons_append,List.nil_append] at p
   ow at p
   obr p with cap
   · exact (by decide : Nat.toB256 0 - Nat.toB256 256 ≠ 0) cap |>.elim
   ow at p
   obrto p with empty
   swap
-  · exact (early ok empty p).elim
+  · exact (early (cfg:=cfg) ok empty p).elim
   ow at p
   obtain ⟨_,_,a,p⟩ := enter (k:=43) (by decide) rfl p
   obtain ⟨_,rfl⟩ := modulo small a
   ow at p
   obrto p with partialFlag
   swap
-  · exact (partialFlag (test ok p).1).elim
+  · exact (partialFlag (test (cfg:=cfg) ok p).1).elim
   ow at p
   obtain ⟨_,_,a,p⟩ := enter (k:=29) (by decide) rfl p
   obtain ⟨_,rfl⟩ := product a

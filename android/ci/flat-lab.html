@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Winterlock · Offline phone lab</title>
+<style>
+  :root { font: 16px/1.45 system-ui, sans-serif; color: #172f30; background: #f3f5ef }
+  * { box-sizing: border-box }
+  [hidden] { display: none !important }
+  body { margin: auto; max-width: 1080px; padding: 18px 24px }
+  header, #steps { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+  header { padding-bottom: 14px; border-bottom: 1px solid #bdcbc3 }
+  header strong { font-size: 19px; letter-spacing: -.5px }
+  small, summary, dt { color: #48635e }
+  #steps { margin: 20px 0 8px; align-items: stretch }
+  #steps > span { flex: 1; background: #d7dfd8; height: 5px }
+  #steps .past { background: #689c87 }
+  #steps .active { background: #16624c }
+  #phase { font-weight: 650; color: #21634f; font-size: 14px }
+  h1 { font-size: clamp(24px, 3.2vw, 35px); margin: 6px 0; line-height: 1.15; letter-spacing: -.7px }
+  p { margin: 8px 0 }
+  main { display: flex; gap: 28px; align-items: flex-start; margin: 18px 0 }
+  section { min-width: 0; flex: 1 }
+  figure { margin: 0; width: min(45%, 465px); padding: 6px; background: white; border-radius: 12px }
+  img { width: 100%; display: block; aspect-ratio: 1 }
+  figcaption { font-size: 14px; text-align: center; padding-bottom: 10px }
+  dl { margin: 16px 0 }
+  dt { font-size: 13px; font-weight: 600 }
+  dd { margin: 0 0 9px; font: 15px/1.35 ui-monospace, monospace; overflow-wrap: anywhere }
+  #warning { padding: 10px 14px; background: #ffefd5; border-radius: 8px; color: #693e0c }
+  #receive { background: white; border-radius: 12px; padding: 18px; margin-top: 16px }
+  button { font: inherit; font-weight: 600; cursor: pointer; border: 0; padding: 11px 20px; border-radius: 8px; color: white; background: #165741 }
+  button:hover { background: #0e4433 }
+  button:disabled { opacity: .6; cursor: default }
+  #stop { background: #863119 }
+  progress { display: block; margin-top: 12px; width: 100%; accent-color: #16624c }
+  #status { font-weight: 600 }
+  #error { color: #9c2a15 }
+  summary { cursor: pointer; margin-top: 14px }
+  textarea { display: block; width: 100%; padding: 8px; margin: 12px 0; resize: vertical }
+  @media(max-width: 760px) {
+    body { padding: 12px }
+    main { flex-direction: column; gap: 12px }
+    figure { width: min(100%, 440px); align-self: center }
+    section { width: 100% }
+  }
+</style>
+<header><strong>Winterlock · Offline phone lab</strong><small>Local Anvil · Chain 31337</small></header>
+<div id="steps" aria-hidden="true"></div>
+<div id="phase">Connecting…</div>
+<main>
+  <figure hidden id="scan">
+    <img id="qr" alt="Request for Winterlock Signer">
+    <figcaption>Scan this code in Winterlock Signer.</figcaption>
+  </figure>
+  <section>
+    <h1 id="title"></h1>
+    <p id="guide"></p>
+    <p id="warning" hidden>Keep this tab open. Reloading or closing it loses access to this payment key. The browser can sign without the phone.</p>
+    <dl id="fields"></dl>
+    <button id="create-tree" hidden>Create the browser payment key</button>
+    <button id="approve" hidden></button>
+    <p role="status" id="working"></p>
+    <div id="receive" hidden>
+      <button id="listen">Listen for audio</button>
+      <button id="stop" hidden>Stop listening</button>
+      <progress id="meter" hidden></progress>
+      <p role="status" id="status"></p>
+      <small>Keep the speaker about 15 cm from the microphone at quarter volume. Anyone nearby can record the reply. Stop playback when the step changes.</small>
+      <details id="manual">
+        <summary>Enter the public reply as hex</summary>
+        <textarea id="hex" rows="3" maxlength="18642" autocomplete="off" spellcheck="false" aria-label="Public reply in hex"></textarea>
+        <button id="submit">Check reply</button>
+      </details>
+    </div>
+    <p role="alert" id="error"></p>
+  </section>
+</main>
+<footer><small>Disposable local test only. Use a fresh test key. Never enter private keys or recovery words. This page processes audio locally.</small></footer>
+<script type="module" src="ui.js"></script>
+</html>

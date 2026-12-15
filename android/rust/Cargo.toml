@@ -19,6 +19,7 @@ path              = "src/bin/uniffi-bindgen.rs"
 required-features = ["bindgen"]
 
 [features]
+flat-prototype = []
 bindgen = ["uniffi/cli"]
 
 [dependencies]

@@ -1,5 +1,5 @@
-//! Offline input and QR helpers for the Android diagnostics. No credential,
-//! authorization, pairing, state migration or signing operations are exported.
+//! Offline input and QR helpers for Android diagnostics. Only the opt-in local
+//! laboratory build includes the separate, chain-31337 signing prototype.
 
 use std::{
     fmt,
@@ -13,8 +13,17 @@ uniffi::setup_scaffolding!();
 pub mod companion_message;
 pub mod companion_transfer;
 pub use companion_transfer::TransferReview;
-#[cfg(not(target_os = "android"))]
+#[cfg(any(not(target_os = "android"), feature = "flat-prototype"))]
 pub use companion_transfer::flat_review;
+
+#[cfg(feature = "flat-prototype")]
+mod flat_prototype;
+#[cfg(feature = "flat-prototype")]
+pub use flat_prototype::*;
+#[cfg(feature = "flat-prototype")]
+mod flat_manager;
+#[cfg(feature = "flat-prototype")]
+pub use flat_manager::*;
 
 /// Bytes of the payload in each part of an animated QR code: with the part's header and
 /// bytewords' two letters a byte, about 470 characters, a QR code of version 13 to 15.

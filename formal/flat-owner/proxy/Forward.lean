@@ -158,15 +158,23 @@ def access (b : Devm) := accessCost implementation.toAdr b.accessedAddresses
 
 def stipend (b : Devm) (g : Nat) := except64th (g - access b)
 
-/-- The suspended proxy after warming the code address and paying for DELEGATECALL. -/
-def parent (s : Sevm) (b : Devm) (g : Nat) :=
+/-- The GAS instruction pushes only the low 256 bits. StaticAnswered
+abstracts over the grant, so inversion must also cover larger balances. -/
+def grant (b : Devm) (g : Nat) := min g.toB256.toNat (stipend b g)
+
+def parentAt (s : Sevm) (b : Devm) (g amount : Nat) :=
   callSpawnParent (addAccessedAddress (St b [0] (inputMem s) g) implementation.toAdr)
-    (stipend b g + access b) 0 s.data.length 0 0
+    (amount + access b) 0 s.data.length 0 0
+
+def childAt (body : Body) (s : Sevm) (b : Devm) (g amount : Nat) :=
+  callMsg s (parentAt s b g amount) amount s.value s.caller s.currentTarget
+    implementation.toAdr false false s.data body.val false
+
+/-- The suspended proxy after warming the code address and paying for DELEGATECALL. -/
+def parent (s : Sevm) (b : Devm) (g : Nat) := parentAt s b g (stipend b g)
 
 /-- Child entry, with all calldata and the selected 14,407-byte implementation. -/
-def child (body : Body) (s : Sevm) (b : Devm) (g : Nat) :=
-  callMsg s (parent s b g) (stipend b g) s.value s.caller s.currentTarget
-    implementation.toAdr false false s.data body.val false
+def child (body : Body) (s : Sevm) (b : Devm) (g : Nat) := childAt body s b g (stipend b g)
 
 theorem child_context (body : Body) (s : Sevm) (b : Devm) (g : Nat) :
     let c := child body s b g
@@ -184,10 +192,13 @@ private theorem extended (s : Sevm) :
     · exact Mem.write_end_le_size _ 0 h
   · exact Nat.zero_le _
 
-theorem parent_mem (s : Sevm) (b : Devm) (g : Nat) :
-    (parent s b g).memory = inputMem s := by
+theorem parentAt_mem (s : Sevm) (b : Devm) (g amount : Nat) :
+    (parentAt s b g amount).memory = inputMem s := by
   change Mem.extends (inputMem s) [(0, s.data.length),(0, 0)] = _
   rw [Mem.extends, extended]
+
+theorem parent_mem (s : Sevm) (b : Devm) (g : Nat) :
+    (parent s b g).memory = inputMem s := parentAt_mem ..
 
 private theorem plain {body : Body} : getDelegatedCodeAddress body.val = none := by
   have n : ¬ isValidDelegation body.val := fun h =>
@@ -196,22 +207,21 @@ private theorem plain {body : Body} : getDelegatedCodeAddress body.val = none :=
   rw [ite_eq_right n]
 
 /-- At pc 31 the real bytecode creates this frame with this continuation. -/
-theorem spawn {body : Body} (image : s.code = runtime)
+theorem spawnAt {body : Body} (image : s.code = runtime)
     (target : b.state.getCode implementation.toAdr = body.val)
     (fork : CoveredFork s.benvStat.fork) (depth : s.depth ≠ 0)
-    (bound : s.data.length < 2 ^ 256) (gasWord : g < 2 ^ 256) (paid : access b ≤ g) :
+    (bound : s.data.length < 2 ^ 256) (paid : access b ≤ g) :
     Evm.step ⟨31, s, callPre s b g⟩ =
-      .spawn (Frame.ofCall (child body s b g)) (.call (parent s b g) 0 0) 32 := by
+      .spawn (Frame.ofCall (childAt body s b g (grant b g))) (.call (parentAt s b g (grant b g)) 0 0) 32 := by
   let d := callPre s b g
   let d0 := addAccessedAddress (St b [0] (inputMem s) g) implementation.toAdr
   let n := s.data.length.toB256
   have size : n.toNat = s.data.length := wordSize bound
-  have limit : stipend b g ≤ g - access b := Nat.sub_le _ _
+  have limit : grant b g ≤ g - access b := (Nat.min_le_right _ _).trans (show stipend b g ≤ _ from Nat.sub_le _ _)
   have split : calculateMsgCallGas 0 g.toB256.toNat g 0 (access b) =
-      ⟨stipend b g + access b, stipend b g⟩ := by
+      ⟨grant b g + access b, grant b g⟩ := by
     unfold calculateMsgCallGas
-    rw [wordSize gasWord, ite_eq_right_iff.mpr (fun h => absurd h (by omega)), Nat.sub_zero,
-      Nat.min_eq_right (by change stipend b g ≤ g; omega)]
+    rw [ite_eq_right_iff.mpr (fun h => absurd h (by omega)), Nat.sub_zero]
     rfl
   have ext : (St b [0] (inputMem s) g).extCost [(0, n.toNat),(0, 0)] = 0 := by
     unfold Devm.extCost
@@ -223,17 +233,30 @@ theorem spawn {body : Body} (image : s.code = runtime)
   have step := Xinst.step_delegatecall_spawn (sevm := s) (devm := d)
     (gw := g.toB256) (cw := implementation) (iiw := 0) (isw := n) (oiw := 0) (osw := 0) (s := [0])
     (fork.callEra false) rfl ext resolved (by rfl : access b + 0 = access b)
-    split (by change stipend b g + access b + 0 ≤ g; omega) depth
-  have data : ((parent s b g).memory.read 0 s.data.length).1 = s.data :=
+    split (by change grant b g + access b + 0 ≤ g; omega) depth
+  have data : ((parentAt s b g (grant b g)).memory.read 0 s.data.length).1 = s.data :=
     readWrite .empty s.data
-  have msg : delegatecallSpawnMsg s (parent s b g) (stipend b g)
-      implementation.toAdr 0 s.data.length body.val false = child body s b g := by
-    exact congrArg (fun x => callMsg s (parent s b g) (stipend b g) s.value s.caller
+  have msg : delegatecallSpawnMsg s (parentAt s b g (grant b g)) (grant b g)
+      implementation.toAdr 0 s.data.length body.val false = childAt body s b g (grant b g) := by
+    exact congrArg (fun x => callMsg s (parentAt s b g (grant b g)) (grant b g) s.value s.caller
       s.currentTarget implementation.toAdr false false x body.val false) data
   rw [size] at step
   have site : Ninst.At s.code 31 (.exec .delegatecall) := by rw [image]; rfl
   rw [Evm.step_next site, ← msg]
   exact congrArg (XStep.toStep 32) step
+
+theorem spawn {body : Body} (image : s.code = runtime)
+    (target : b.state.getCode implementation.toAdr = body.val)
+    (fork : CoveredFork s.benvStat.fork) (depth : s.depth ≠ 0)
+    (bound : s.data.length < 2 ^ 256) (gasWord : g < 2 ^ 256) (paid : access b ≤ g) :
+    Evm.step ⟨31, s, callPre s b g⟩ =
+      .spawn (Frame.ofCall (child body s b g)) (.call (parent s b g) 0 0) 32 := by
+  have eq : grant b g = stipend b g := by
+    have le : stipend b g ≤ g := (show stipend b g ≤ g - access b from Nat.sub_le _ _).trans (Nat.sub_le _ _)
+    rw [grant,wordSize gasWord,Nat.min_eq_right le]
+  have step := spawnAt image target fork depth bound paid
+  rw [eq] at step
+  exact step
 
 /-- The selected forks settle a clean child or roll back a revert before resuming.
 The proxy requests a zero-length direct output window and keeps the full return buffer. -/
@@ -268,7 +291,7 @@ private theorem resume (p raw : Devm) (c : Msg) (ok : Bool)
     rw [settlement, Resume.run_call_ok (by rw [clean rfl]; rfl) room, stack]
     rfl
 
-private theorem not_precompile (fork : CoveredFork s.benvStat.fork) :
+theorem not_precompile (fork : CoveredFork s.benvStat.fork) :
     s.benvStat.rules.isPrecomp implementation.toAdr = false := by
   apply propext
   have n : ¬ s.benvStat.rules.isPrecomp implementation.toAdr := by

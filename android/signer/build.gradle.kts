@@ -5,6 +5,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val flatPrototype = providers.gradleProperty("flatPrototype").orNull == "true"
+if (flatPrototype) {
+    require(listOf("companionPhone", "testerPreview", "upgradeBaseline").none {
+        providers.gradleProperty(it).orNull == "true"
+    }) { "Flat Lab requires a separate debug installation" }
+    layout.buildDirectory.set(layout.projectDirectory.dir("build/flat-lab"))
+}
+
 android {
     namespace = "eth.winterlock.admin"
     compileSdk = 35
@@ -14,25 +22,29 @@ android {
     buildFeatures { buildConfig = true }
 
     defaultConfig {
-        // Preserve the existing package and version lines. All variants are diagnostic.
+        // Keep existing diagnostic installs separate from the disposable Flat Lab.
         val companion = providers.gradleProperty("companionPhone").orNull == "true"
         // A separate installation for invited testers, outside both release signing histories.
         val preview = providers.gradleProperty("testerPreview").orNull == "true"
         require(!preview || companion) { "A tester preview requires -PcompanionPhone=true" }
+        manifestPlaceholders["signerActivity"] = if (flatPrototype) "eth.winterlock.admin.FlatActivity" else "eth.winterlock.admin.MainActivity"
         applicationId = when {
+            flatPrototype -> "eth.winterlock.admin.flatlab"
             preview -> "eth.winterlock.admin.testnet.preview"
             companion -> "eth.winterlock.admin.testnet"
             else -> "eth.winterlock.admin"
         }
         resValue("string", "app_name", when {
+            flatPrototype -> "Winterlock Signer (Flat Lab)"
             preview -> "Winterlock Signer (Preview)"
             companion -> "Winterlock Signer (Testnet)"
             else -> "Winterlock Signer"
         })
         minSdk = 23
         targetSdk = 35
-        versionCode = if (companion) 6 else 4
+        versionCode = if (flatPrototype) 5 else if (companion) 6 else 4
         versionName = when {
+            flatPrototype -> "0.2.0-flat-lab"
             preview -> "0.4.0-preview.1"
             companion -> "0.4.0-testnet.1"
             else -> "0.4.0"
@@ -55,8 +67,13 @@ android {
     kotlinOptions { jvmTarget = "17" }
 
     // The Rust side and its Kotlin bindings, built by ../build-rust.sh (task buildRust)
-    sourceSets["main"].jniLibs.srcDir("build/rust/jniLibs")
-    sourceSets["main"].java.srcDir("build/rust/kotlin")
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("rust/jniLibs"))
+    sourceSets["main"].java.srcDir(layout.buildDirectory.dir("rust/kotlin"))
+    if (flatPrototype) {
+        sourceSets["main"].java.srcDir("src/flat/java")
+        sourceSets["main"].res.srcDir("src/flat/res")
+        sourceSets["test"].java.srcDir("src/flatTest/java")
+    }
 
     sourceSets["androidTest"].assets.srcDir("../rust/fixtures")
 
@@ -89,6 +106,9 @@ val buildRust by tasks.registering(Exec::class) {
     description = "Builds the Rust side for the phone's ABIs and its Kotlin bindings (android/build-rust.sh)."
     workingDir = rootDir
     commandLine("./build-rust.sh")
+    if (flatPrototype) args("--flat-prototype")
+    inputs.property("flatPrototype", flatPrototype)
+    if (flatPrototype) inputs.file("../../contracts/flat-owner.json")
     environment("ANDROID_HOME", android.sdkDirectory.path)
     inputs.files(
         fileTree("../rust") { exclude("target") },
@@ -126,6 +146,7 @@ abstract class CheckPermissions : DefaultTask() {
 }
 
 androidComponents {
+    if (flatPrototype) beforeVariants { it.enable = it.buildType == "debug" }
     // Exercise package replacement in CI without ever lowering a release version.
     if (providers.gradleProperty("upgradeBaseline").orNull == "true") {
         onVariants(selector().withBuildType("debug")) { variant ->
@@ -149,8 +170,7 @@ androidComponents {
 
 dependencyLocking { lockAllConfigurations() }
 
-// Host-only fixture for the companion's storage tests. No D6 operation is
-// exported through the app's bindings and the helper never enters an APK.
+// Host-only fixture for the companion's storage tests. The helper never enters an APK.
 val buildFlatD6Fixture by tasks.registering(Exec::class) {
     workingDir = rootDir.parentFile
     commandLine("cargo", "build", "--locked", "--release", "-p", "winterlock-admin-tool", "--example", "flat_d6")
