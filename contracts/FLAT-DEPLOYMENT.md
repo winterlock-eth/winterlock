@@ -105,6 +105,8 @@ Rehearse the deployment on a local fork first. Start `anvil --fork-url "$RPC" --
 
 Sepolia runs Glamsterdam, where contract creation costs much more than on Prague. EIP-7825 caps each transaction at 16,777,216 gas. Anvil's fork does not enforce that cap, so a passing fork rehearsal does not show that each transaction fits. Check each transaction's estimate against the live chain before sending.
 
+On 2026-12-15 all seven contracts went to Arbitrum Sepolia and Base Sepolia. Their runtime hashes were read back through a second node, and `verifyShared` passes on both. Sepolia has only the two verifiers. There, `eth_estimateGas` for FlatSafeOwner's creation returns 25,174,445 gas with the other shared contracts lent as state overrides, so it cannot fit in one transaction. Hoodi measures the same. The same contract needs 3,711,454 gas on Ethereum mainnet's current rules.
+
 ## Predict a member
 
 1. Obtain the initial manager's 32-byte leanSPHINCS-f material, the 16-byte public root followed by the 16-byte public seed. A nonzero value is mandatory. The constructor cannot establish possession. Never use the example key for a real account.

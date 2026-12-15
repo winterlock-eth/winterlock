@@ -10,7 +10,8 @@
         "LeanSphincsFVerifier": {
           "address": "0x065259C4799A415065184B1e4d622517859A2adf",
           "txHash": "",
-          "block": ""
+          "block": "",
+          "note": "deployed before this record, for earlier work; the runtime hash matches the manifest"
         },
         "LeanSphincsAsm": {
           "address": "0x94171e94b542C453012263770De59c395dF99B3c",
@@ -20,7 +21,8 @@
         "WotsVerifierD6": {
           "address": "0xE26788f72565bFf28a5Cc7a34a82585203E8e6d2",
           "txHash": "",
-          "block": ""
+          "block": "",
+          "note": "deployed before this record, for earlier work; the runtime hash matches the manifest"
         },
         "LeanSphincsProfile": {
           "address": "0x3C00d05906454bC75bf8bfB6FEA6cfc77321EBd7",
@@ -42,7 +44,9 @@
           "txHash": "",
           "block": ""
         }
-      }
+      },
+      "status": "blocked",
+      "note": "FlatSafeOwner's creation needs 25,174,445 gas under Sepolia's Glamsterdam rules (eth_estimateGas on 2026-12-15, the other shared contracts lent as state overrides), above the 16,777,216 gas per-transaction cap of EIP-7825. Only the two verifiers are on Sepolia. Hoodi measures the same."
     },
     "421614": {
       "chainId": 421614,
@@ -52,39 +56,43 @@
         "LeanSphincsFVerifier": {
           "address": "0x065259C4799A415065184B1e4d622517859A2adf",
           "txHash": "",
-          "block": ""
+          "block": "",
+          "note": "deployed before this record, for earlier work; the runtime hash matches the manifest"
         },
         "LeanSphincsAsm": {
           "address": "0x94171e94b542C453012263770De59c395dF99B3c",
-          "txHash": "",
-          "block": ""
+          "txHash": "0xd908632d3b6c14248da2f64433905442b8f2f2368dead2ac7345bc727b6c09b7",
+          "block": 337989243
         },
         "WotsVerifierD6": {
           "address": "0xE26788f72565bFf28a5Cc7a34a82585203E8e6d2",
           "txHash": "",
-          "block": ""
+          "block": "",
+          "note": "deployed before this record, for earlier work; the runtime hash matches the manifest"
         },
         "LeanSphincsProfile": {
           "address": "0x3C00d05906454bC75bf8bfB6FEA6cfc77321EBd7",
-          "txHash": "",
-          "block": ""
+          "txHash": "0x5ec8e073188589522f0490328dca6d1e0f372a41e2171ce6465dedf4dcf8d918",
+          "block": 337989251
         },
         "LeanSphincsOriginalProfile": {
           "address": "0xd604Cde5cEBc04013e14aD5049ae4B55137Ca14a",
-          "txHash": "",
-          "block": ""
+          "txHash": "0x9d623ed37166ee0e6f228a8a5cbfc194cca8f2beacb8671de143ff09950a9a91",
+          "block": 337989259
         },
         "D6Profile": {
           "address": "0x4EdBaE0EE33a2Aab814937d8715C73830B1D1fDD",
-          "txHash": "",
-          "block": ""
+          "txHash": "0xeb5e68c2266ca800b48fcdbcf979c16e68ab4faf33cbd682aabce7481ecb80fb",
+          "block": 337989263
         },
         "FlatSafeOwner": {
           "address": "0xC6393a0DE4E17f77093C0C8f45762589235a6F64",
-          "txHash": "",
-          "block": ""
+          "txHash": "0xc85cfc8fe54029856132df739353aca7912350f0b9e1c1d4422521a3b79e35d7",
+          "block": 337989269
         }
-      }
+      },
+      "status": "deployed",
+      "note": "All seven runtime hashes checked against the manifest through a second node after the receipts."
     },
     "84532": {
       "chainId": 84532,
@@ -93,40 +101,42 @@
       "contracts": {
         "LeanSphincsFVerifier": {
           "address": "0x065259C4799A415065184B1e4d622517859A2adf",
-          "txHash": "",
-          "block": ""
+          "txHash": "0xa1e3a6194ecfb2388993083c7a43c2c992fb1121ce7b27929f2f0d3b9bcb3dd0",
+          "block": 72227521
         },
         "LeanSphincsAsm": {
           "address": "0x94171e94b542C453012263770De59c395dF99B3c",
-          "txHash": "",
-          "block": ""
+          "txHash": "0x2c057ccd413ce035068cc58fdd4b26a4be9bb0e6fd0e7b176766087ff8710a13",
+          "block": 72227528
         },
         "WotsVerifierD6": {
           "address": "0xE26788f72565bFf28a5Cc7a34a82585203E8e6d2",
-          "txHash": "",
-          "block": ""
+          "txHash": "0x63a7d78064a8df54016f46d9e2f43f1843bbb908105ab040d9f598ca37dbeb70",
+          "block": 72227536
         },
         "LeanSphincsProfile": {
           "address": "0x3C00d05906454bC75bf8bfB6FEA6cfc77321EBd7",
-          "txHash": "",
-          "block": ""
+          "txHash": "0x1b798d9b384818c174c795820a726f14b8aea3069ac438b8f5b780aed4c4eee5",
+          "block": 72227545
         },
         "LeanSphincsOriginalProfile": {
           "address": "0xd604Cde5cEBc04013e14aD5049ae4B55137Ca14a",
-          "txHash": "",
-          "block": ""
+          "txHash": "0xf0cb89d355056837fee37508ccdbb00a289e3964edf7b09fb2925312915e3807",
+          "block": 72227552
         },
         "D6Profile": {
           "address": "0x4EdBaE0EE33a2Aab814937d8715C73830B1D1fDD",
-          "txHash": "",
-          "block": ""
+          "txHash": "0x622f4c31bc32792c5deedcdf59fd87218b23674c57c1f1e324a53976de2fda6d",
+          "block": 72227559
         },
         "FlatSafeOwner": {
           "address": "0xC6393a0DE4E17f77093C0C8f45762589235a6F64",
-          "txHash": "",
-          "block": ""
+          "txHash": "0xf528a1b75ddb10e77bfd9ede006cdf0ce6dcda70dae1ca39200902c3d5d104c9",
+          "block": 72227566
         }
-      }
+      },
+      "status": "deployed",
+      "note": "All seven runtime hashes checked against the manifest through a second node after the receipts."
     }
   }
 }

@@ -1,6 +1,6 @@
 # Production release checklist
 
-**Mainnet deployment is pending.** The [manifest](../contracts/flat-owner.json) does not authorize deployment or verification on any public chain. The candidate is deployed on Sepolia, Arbitrum Sepolia and Base Sepolia for staging, by the owner's decision of 2026-12-15 ([record](../contracts/flat-testnets.json)). Mainnet stays blocked. Use the [deployment guide](../contracts/FLAT-DEPLOYMENT.md) to reproduce the artifacts and collect evidence for each target below.
+**Mainnet deployment is pending.** The [manifest](../contracts/flat-owner.json) does not authorize deployment or verification on any public chain. The candidate is deployed on Arbitrum Sepolia and Base Sepolia for staging, by the owner's decision of 2026-12-15 ([record](../contracts/flat-testnets.json)). Sepolia has only the two verifiers: under its Glamsterdam rules, creating FlatSafeOwner needs about 25.2 million gas, above the 16,777,216 gas cap per transaction. Mainnet stays blocked. Use the [deployment guide](../contracts/FLAT-DEPLOYMENT.md) to reproduce the artifacts and collect evidence for each target below.
 
 **Independent security review.** Winterlock has not had an independent audit. Disclose that in the release notes, in the extension and before anyone funds a Safe or adds an owner. Link to the [verification record](flat-release-evidence.md) and its explicit assumptions. Track the release decision in [#168](https://github.com/winterlock-eth/winterlock/issues/168).
 
