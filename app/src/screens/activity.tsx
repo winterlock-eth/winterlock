@@ -10,13 +10,14 @@
 // the top where nothing of it is read, under the days where a later page didn't come, with "Try
 // again". Home's Activity round action leads here.
 //
-// A row, the ledger: on the left what moved, the token's logo (lib/token-logos.ts) or its letter
-// disc, a swap's two tokens trading places, else the other party's picture, and on its bottom-right
-// corner the network's logo; on the first line the kind's icon and the words ("Received", "Sent",
-// "Swapped", "Contract call") and at its end what moved, each amount on one line, never broken
-// (fitAmounts); on the second the other party by name where the member's own records or ENS name it
-// (lib/activity.ts, partyName), over its short address, and when. To sign stands in a subtle amber
-// tint with the count badge after its heading.
+// A row, the ledger, on one grid, every piece in the same slot on every row (Row): on the left what
+// moved, the token's logo (lib/token-logos.ts) or its letter disc, a swap's two tokens trading
+// places, else the other party's picture, and on its bottom-right corner the network's logo; the
+// first line the kind's icon and the words ("Received", "Sent", "Swapped", "Contract call"), at its
+// end the amount, on one line, never broken (fitAmounts); the second the other party's picture, its
+// name where the member's own records or ENS name it (lib/activity.ts, partyName), else its short
+// address, a swap's "for" and what came in in its place, and at its end when. To sign stands in a
+// subtle amber tint with the count badge after its heading.
 //
 // At the end of the list's first heading's line (To sign's or Waiting's where one shows, else the
 // first day's; a line of its own where no heading shows), a quiet icon button opens the filter's
@@ -44,6 +45,7 @@ import {
   type OnNet,
   type PartyName,
   type PendingEntry,
+  type RowEnd,
   type TokenChoice,
   activityNetworks,
   byDay,
@@ -56,6 +58,7 @@ import {
   partyName,
   readHistories,
   readPendingOn,
+  rowEnd,
   shows,
   tokenChoices,
   withNetwork,
@@ -64,6 +67,7 @@ import {
 import { exactUnits, rowUnits } from '../lib/amounts'
 import { ctxFor } from '../lib/chain'
 import { ENS_RESOLVER } from '../lib/ens'
+import { type Quotes, pricedTokens, quotesFor, usdOf, usdText } from '../lib/prices'
 import { addressBook } from '../lib/recipients'
 import { txPage } from '../lib/send-routes'
 import { SAFE_SERVICE_ID } from '../lib/services'
@@ -121,10 +125,14 @@ export const TEXTS = {
   failed: 'Failed',
   /** a transaction of the Safe's own that swapped one token for another */
   swapped: 'Swapped',
-  /** between a swap's two amounts, for a screen reader, where the eye sees an arrow */
+  /** before what a swap brought in, under what left */
   swapFor: 'for',
-  /** a waiting transaction's signatures that count */
+  /** a waiting transaction's signatures that count: at the end of its second line, and whole for a
+   * screen reader and on hover */
   signed: (n: number, of: number) => `${n} of ${of} signed`,
+  signedShort: (n: number, of: number) => `${n} of ${of}`,
+  /** after a row's amount, where more moved in the transaction than its one amount */
+  moved: (n: number) => `+${n}`,
   /** a waiting entry whose fields don't hash to the hash it is listed under */
   broken: 'Broken or forged',
   /** what a screen reader hears before an amount, where the row's title doesn't say it */
@@ -167,26 +175,29 @@ export type Room = readonly [number, number]
 /**
  * Characters of DM Mono an amount keeps to one line in Chrome's 320 px side panel, at the row's
  * size and a step smaller (design/components.css, 39), in each place:
- *   - `short` and `long`, beside the title, after its icon (1em, 16 px) and 4 px: after
- *     "Received", "Sent", "Send" or "Swapped" (67 px at the title's size), and after "Contract
- *     call" (94 px) or another title of a row with an amount, 12 px before the amount;
- *   - `line`, a line of its own: an amount under the first.
- * The words have 228 px beside the 32 px art. The amounts are 14 px (8.4 px a character) and 13 px
- * a step smaller (7.8; the small size, the smallest text step).
+ *   - `short` and `long`, at the end of the first line, beside the title: after "Received",
+ *     "Sent", "Send" or "Swapped" (67 px at the title's size), and after "Contract call" (94 px)
+ *     or another title of a row with an amount, 12 px before the amount;
+ *   - `for`, a swap's what came in on the second line, after "for " (19 px at the small size),
+ *     12 px before the time, "08:28 PM" (56 px) at its widest: at the small size alone.
+ * The words have 228 px beside the 32 px art, and each line's words 196 after the grid's first
+ * column, the party's picture's 24 px, and its 8 px gap. The amounts are 14 px (8.4 px a
+ * character) and 13 px a step smaller (7.8; the small size, the smallest text step).
  */
-export const ROOM: { short: Room; long: Room; line: Room } = { short: [15, 16], long: [12, 13], line: [27, 29] }
+export const ROOM: { short: Room; long: Room; for: Room } = { short: [13, 15], long: [10, 11], for: [13, 13] }
 
 /** An amount as a row may show it. */
 export interface Shown {
   a: ActivityAmount
   out: boolean
-  /** the sign shows: what moved, not a swap's two, whose arrow says the way */
+  /** the sign shows: every amount at the first line's end, not a swap's what came in, whose "for"
+   * says the way */
   signed: boolean
 }
 
-/** An amount's sign as its row shows it: "+" for what came in, "−" for what left, none on a swap's
- * line; before "< 0.000001", a no-break space, so the sign keeps its place at the amount's start,
- * apart from the "<", and never parts from it: "+ < 0.000001 ETH". */
+/** An amount's sign as its row shows it: "+" for what came in, "−" for what left, none after a
+ * swap's "for"; before "< 0.000001", a no-break space, so the sign keeps its place at the amount's
+ * start, apart from the "<", and never parts from it: "+ < 0.000001 ETH". */
 function signOf(figure: string, out: boolean, signed: boolean): string {
   return signed ? `${out ? '−' : '+'}${figure.startsWith('<') ? ' ' : ''}` : ''
 }
@@ -210,11 +221,11 @@ export interface Fit {
 
 /** The posters' rule, in a row (design/components.css, 4 and 39): amounts that keep to one line in
  * `room` at the row's size stay so; past that, a step smaller; past that, a step smaller in compact
- * notation ("1.23B SHIB"). `amounts` stand one to a line, the longest deciding; in a `swap` the
- * arrow before what came in, its last, counts as 3 characters. A symbol too long even then is cut
- * with "…" (CSS), whole in the amount's title and for a screen reader. */
-export function fitAmounts(amounts: Shown[], room: Room, swap = false): Fit {
-  const n = Math.max(0, ...amounts.map((s, i) => [...amountText(s)].length + (swap && i === amounts.length - 1 ? 3 : 0)))
+ * notation ("1.23B SHIB"). The longest of `amounts` decides; `extra` characters stand beside it (3
+ * for the count of what else moved, "+2", with its gap). A symbol too long even then is cut with
+ * "…" (CSS), whole in the amount's title and for a screen reader. */
+export function fitAmounts(amounts: Shown[], room: Room, extra = 0): Fit {
+  const n = Math.max(0, ...amounts.map((s) => [...amountText(s)].length)) + extra
   return n <= room[0] ? { step: false, compact: false } : { step: true, compact: n > room[1] }
 }
 
@@ -262,6 +273,9 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
   const [pending, setPending] = useState<NetPending[] | null>(null)
   const [filter, setFilter] = useState<ActivityFilter>(props.filter ?? NO_FILTER)
   const [mark, setMark] = useState<FilterMark>('dot')
+  // what the end of a row's second line holds, and for the dollar value, today's prices
+  const [end, setEnd] = useState<RowEnd>('time')
+  const [quotes, setQuotes] = useState<Quotes | null>(null)
   // set by a choice in the filter's menu, so the button takes focus back wherever it stands next
   const refocus = useRef(false)
 
@@ -291,6 +305,14 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
         setNets(on)
         readPages(on, [])
         readQueues(on, on)
+        // the dollar value, where this browser's setting asks for it: the prices one priced network
+        // reads, the same coins for every network (lib/prices.ts)
+        const priced = on.find((c) => pricedTokens(c).length)
+        rowEnd(app.env.db).then((e) => {
+          if (!live) return
+          setEnd(e)
+          if (e === 'value' && priced !== undefined) quotesFor(app.env.db, priced).then((q) => live && setQuotes(q), () => {})
+        }, () => {})
       })
     return () => {
       live = false
@@ -314,7 +336,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
     { id: 'to-sign' as const, rows: shown.toSign },
     { id: 'waiting' as const, rows: shown.waiting },
   ].filter((g) => g.rows.length)
-  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && nameOf(r.party, chain)} />
+  const row = (r: RowModel, chain: number) => <Row r={r} chain={chain} you={you} name={r.party && nameOf(r.party, chain)} end={end} usd={end === 'value' && quotes ? valueOf(r, chain, quotes) : null} />
 
   // what didn't come: the service off (every network), networks it doesn't run on, networks whose
   // first page or a later one didn't come, networks whose queues didn't answer
@@ -858,17 +880,29 @@ export function waitingRow(p: OnNet<PendingEntry>, safe: Address, home: number):
   }
 }
 
-/** One row (design/components.css, 39). On the left what moved (Art), every mark one size, the
- * logo of the network it happened on (`chain`) at its bottom-right corner, the network's name after
- * the title for a screen reader; the kind's icon before the title, on its line, where the art doesn't
- * hold it. The first line: the
- * title and at its end what moved, the amount fitted (fitAmounts), or a swap's what left; on a
- * failed call "Failed" in its place, as nothing moved. The second: the other party (Party), its
- * picture with the badge where it is the member's own Winterlock signer `you` or their own
- * Winterlock Wallet, then when, or the signatures; a swap names no party, so when alone, and at the
- * line's end the arrow and what came in, under what left. So every row has its time in one place,
- * the second line's words. What else moved follows, one amount to a line. */
-export function Row(props: { r: RowModel; chain: number; you?: Address; name?: PartyName | null }) {
+/** Today's dollar value of the amount at a row's first line's end (a swap's what left), where its
+ * token on `chain` has a price in `q`; null where it has none, or nothing moved. */
+export function valueOf(r: RowModel, chain: number, q: Quotes): number | null {
+  const a = r.swap ? r.swap.out : r.ok ? (r.amounts[0]?.a ?? null) : null
+  return a && usdOf(chain, { token: a.token, symbol: a.symbol, decimals: a.decimals, balance: a.value }, q)
+}
+
+/** One row on the row's grid (design/components.css, 39): every piece in the same slot on every
+ * row, so the eye finds each in one place down the list.
+ *   - The art (Art): what moved, one size, the logo of the network it happened on (`chain`) at its
+ *     bottom-right corner; the party's picture only where nothing moved.
+ *   - The first line: the kind's icon in the grid's first column, the title, and at the line's end
+ *     the amount (fitAmounts), every amount by one rule: what came in after a plus in the text
+ *     colour, what left after a minus muted, a swap's what left too; "Failed" in its place on a
+ *     failed transaction; "+2" after it where more moved.
+ *   - The second line: the party's picture in the first column, under the kind's icon, where the
+ *     art doesn't hold it, the badge where it is the member's own Winterlock signer `you` or their
+ *     own Winterlock Wallet; then its name (`name`), or its short address where it has none, never
+ *     both; a swap's "for" and what came in in their place; and at the line's end when, or the
+ *     signatures. With `end` 'value', the line's end holds today's dollar value of the first line's
+ *     amount (`usd`), and when moves after the party.
+ * Never a third line: each line's words are cut before they wrap. */
+export function Row(props: { r: RowModel; chain: number; you?: Address; name?: PartyName | null; end?: RowEnd; usd?: number | null }) {
   const { r } = props
   const party = r.swap ? null : r.party
   const hash = !!props.you && !!party && (isAddressEqual(party, props.you) || isSoloSafe(party, props.you))
@@ -876,80 +910,61 @@ export function Row(props: { r: RowModel; chain: number; you?: Address; name?: P
   // the art holds the party's picture where nothing moved, the kind's icon where it holds nothing else
   const picInArt = !!party && !token
   const bare = !r.swap && !token && !party
-  const art = <Art chain={props.chain} swap={r.swap} token={token} party={picInArt ? party : null} hash={hash} icon={bare ? iconOf(r.kind, false) : null} />
-  const title = <Title text={r.title} icon={bare ? null : iconOf(r.kind, !!r.swap)} />
-  const when = 'at' in r.when ? <When at={r.when.at} /> : <span data-testid="activity-signed" data-n={r.when.signed}>{TEXTS.signed(r.when.signed, r.when.of)}</span>
-  const failed = !r.ok && (
-    <span class="state-mark state-mark--danger" data-testid="activity-failed">
-      <Glyph id="state-no" />
-      {TEXTS.failed}
-    </span>
-  )
-  // what moved, as amounts: none on a swap, whose two stand as a swap, nor on a failed call
-  const amounts = r.ok && !r.swap ? r.amounts : []
-  const rest = amounts.slice(1)
-  const titled = r.kind === 'sent' || r.kind === 'received'
-  // a swap's two one size, what left beside "Swapped" deciding, the arrow before what came in
-  const swapFit = r.swap && fitAmounts(swapShown(r.swap), ROOM.short, true)
-  const lead =
-    r.swap && swapFit ? (
-      <SwapPart swap={r.swap} fit={swapFit} part="out" />
-    ) : amounts.length ? (
-      <Amount s={amounts[0]} fit={fitAmounts(amounts.slice(0, 1), r.short ? ROOM.short : ROOM.long)} titled={titled} />
-    ) : null
-  const more = !!rest.length && (
-    <span class="activity-row__more">
-      {rest.map((s) => (
-        <Amount key={`${s.out} ${s.a.token ?? 'ETH'}`} s={s} fit={fitAmounts(rest, ROOM.line)} />
-      ))}
-    </span>
-  )
-  // the second line's words: the party and when, or when alone
-  const meta = (
-    <span class="activity-row__flow activity-row__meta">
-      {(party && (
-        <Party
-          party={party}
-          name={props.name}
-          hash={hash}
-          pic={!picInArt}
-          after={
-            <>
-              <span aria-hidden="true"> · </span>
-              {when}
-            </>
-          }
-        />
-      )) ||
-        when}
-    </span>
-  )
+  const when = 'at' in r.when ? <When at={r.when.at} /> : <Signed n={r.when.signed} of={r.when.of} />
+  const valued = props.end === 'value'
+  const usd = valued && props.usd != null ? props.usd : null
   const attrs = {
     class: 'activity-row',
     'data-kind': r.kind,
     'data-swap': r.swap ? 'true' : undefined,
     'data-ok': r.ok ? undefined : 'false',
     'data-hash': r.hash,
+    'data-end': valued ? 'value' : undefined,
     'data-testid': 'activity-row',
   }
   const inner = (
     <>
-      {art}
+      <Art chain={props.chain} swap={r.swap} token={token} party={picInArt ? party : null} hash={hash} icon={bare ? iconOf(r.kind, false) : null} />
       <span class="activity-row__main">
-        <span class="activity-row__line">
-          {title}
-          <span class="sr-only">{TEXTS.rowOn(shownName(props.chain))}</span>
-          {failed || lead}
+        <span class="activity-row__kind" data-slot="kind">
+          {!bare && (
+            <svg class="activity-row__icon" aria-hidden="true" focusable="false">
+              <use href={icon(iconOf(r.kind, !!r.swap))} />
+            </svg>
+          )}
         </span>
-        {r.swap && swapFit ? (
-          <span class="activity-row__line">
-            {meta}
-            <SwapPart swap={r.swap} fit={swapFit} part="in" />
+        <span class="activity-row__line">
+          <span class="activity-row__title" data-slot="title">
+            {r.title}
           </span>
-        ) : (
-          meta
-        )}
-        {more}
+          <span class="sr-only">{TEXTS.rowOn(shownName(props.chain))}</span>
+          <span class="activity-row__amount" data-slot="amount">
+            <Lead r={r} />
+          </span>
+        </span>
+        <span class="activity-row__pic" data-slot="pic">
+          {party && !picInArt && <AddrPic address={party} hash={hash} />}
+        </span>
+        <span class="activity-row__line activity-row__meta">
+          <span class="activity-row__party" data-slot="party">
+            {r.swap ? <SwapIn swap={r.swap} /> : party && <Party party={party} name={props.name} hash={hash} />}
+            {valued && (
+              <>
+                {(r.swap || party) && <span aria-hidden="true">·</span>}
+                {when}
+              </>
+            )}
+          </span>
+          <span class="activity-row__end" data-slot="end">
+            {!valued
+              ? when
+              : usd !== null && (
+                  <span data-testid="activity-value" data-usd={usd.toFixed(2)}>
+                    ${usdText(usd)}
+                  </span>
+                )}
+          </span>
+        </span>
       </span>
     </>
   )
@@ -962,22 +977,43 @@ export function Row(props: { r: RowModel; chain: number; you?: Address; name?: P
   )
 }
 
-/** A swap's two amounts, as a row shows them: no sign, the arrow says which way. */
-const swapShown = (s: ActivitySwap): Shown[] => [
-  { a: s.out, out: true, signed: false },
-  { a: s.in, out: false, signed: false },
-]
-
-/** The title's words, the kind's icon before them (`icon`, none where the art holds it). */
-function Title(props: { text: string; icon: string | null }) {
+/** What a row's first line holds at its end: on a failed transaction "Failed", as nothing moved; on
+ * a swap what left, after its minus as any amount that left; else its first amount, and where more
+ * moved, how many more ("+2"), each of them for a screen reader and on hover. */
+function Lead(props: { r: RowModel }) {
+  const { r } = props
+  if (!r.ok)
+    return (
+      <span class="state-mark state-mark--danger" data-testid="activity-failed">
+        <Glyph id="state-no" />
+        {TEXTS.failed}
+      </span>
+    )
+  const first: Shown | null = r.swap ? { a: r.swap.out, out: true, signed: true } : (r.amounts[0] ?? null)
+  if (!first) return null
+  const rest = r.swap ? [] : r.amounts.slice(1)
+  const fit = fitAmounts([first], r.short || r.swap ? ROOM.short : ROOM.long, rest.length ? 3 : 0)
+  const titled = !!r.swap || r.kind === 'sent' || r.kind === 'received'
   return (
-    <span class="activity-row__title">
-      {props.icon && (
-        <svg class="activity-row__icon" aria-hidden="true" focusable="false">
-          <use href={icon(props.icon)} />
-        </svg>
+    <>
+      <Amount s={first} fit={fit} titled={titled} />
+      {!!rest.length && (
+        <span class="activity-row__count" data-testid="activity-count" data-n={rest.length} title={rest.map((s) => amountText(s)).join(', ')}>
+          <span aria-hidden="true">{TEXTS.moved(rest.length)}</span>
+          <span class="sr-only">, {rest.map((s) => `${s.out ? TEXTS.way.out : TEXTS.way.in} ${exactOf(s.a)}`).join(', ')}</span>
+        </span>
       )}
-      {props.text}
+    </>
+  )
+}
+
+/** A swap's what came in, where a row names its party: "for 0.0278 WETH", at the second line's
+ * size, in the text colour as all that comes in, no sign; in compact notation past its room. */
+export function SwapIn(props: { swap: ActivitySwap }) {
+  const got: Shown = { a: props.swap.in, out: false, signed: false }
+  return (
+    <span class="activity-row__who" data-testid="activity-for">
+      {TEXTS.swapFor} <Amount s={got} fit={{ step: true, compact: fitAmounts([got], ROOM.for).compact }} titled />
     </span>
   )
 }
@@ -988,35 +1024,32 @@ function When(props: { at: number }) {
   return <time dateTime={d.toISOString()}>{d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
 }
 
-/** The other party: its 24 px picture (`pic`; the art may hold it instead) beside its name, which
- * stands over its short address, or beside its short address; `after` (" · 09:41") after the name,
- * or after the short address where it has none. */
-function Party(props: { party: Address; name?: PartyName | null; hash: boolean; pic: boolean; after?: ComponentChildren }) {
-  const n = props.name
-  const cue = props.hash && <span class="sr-only">, {HASH_WORDS}</span>
+/** A waiting transaction's signatures that count: "1 of 2", whole for a screen reader and on hover. */
+function Signed(props: { n: number; of: number }) {
   return (
-    <span class="activity-row__party">
-      {props.pic && <AddrPic address={props.party} hash={props.hash} />}
+    <span data-testid="activity-signed" data-n={props.n} title={TEXTS.signed(props.n, props.of)}>
+      <span aria-hidden="true">{TEXTS.signedShort(props.n, props.of)}</span>
+      <span class="sr-only">{TEXTS.signed(props.n, props.of)}</span>
+    </span>
+  )
+}
+
+/** The other party's words: its name (one of the member's accounts, their address book's, or its
+ * ENS name), where it comes from and its address on hover; else its short address. The cue's words
+ * for a screen reader after them where the picture carries the badge (`hash`). */
+function Party(props: { party: Address; name?: PartyName | null; hash: boolean }) {
+  const n = props.name
+  const from = n && (n.from === 'book' ? TEXTS.bookName(n.name) : n.from === 'ens' ? TEXTS.ensName(n.name) : n.name)
+  return (
+    <span class="activity-row__who" data-testid="activity-party" data-address={props.party}>
       {n ? (
-        <span class="named" data-testid="activity-party" data-address={props.party}>
-          <span>
-            <span class="named__name" data-testid="activity-name" data-from={n.from} title={n.from === 'book' ? TEXTS.bookName(n.name) : n.from === 'ens' ? TEXTS.ensName(n.name) : undefined}>
-              {n.name}
-            </span>
-            {props.after}
-          </span>
-          <span class="named__addr">
-            <ShortAddr value={props.party} />
-            {cue}
-          </span>
+        <span class="named__name" data-testid="activity-name" data-from={n.from} title={`${from}\n${props.party}`}>
+          {n.name}
         </span>
       ) : (
-        <span data-testid="activity-party" data-address={props.party}>
-          <ShortAddr value={props.party} />
-          {cue}
-          {props.after}
-        </span>
+        <ShortAddr value={props.party} />
       )}
+      {props.hash && <span class="sr-only">, {HASH_WORDS}</span>}
     </span>
   )
 }
@@ -1064,8 +1097,8 @@ function Art(props: { chain: number; swap: ActivitySwap | null; token: ActivityA
 /** An amount on one line, as its row fits it (fitAmounts): what came in in the text colour after a
  * plus, what left muted after a minus; its symbol cut with "…" only where nothing else fits. The
  * eye's text is hidden from a screen reader, which hears the exact amount, after "received" or
- * "sent" unless the row's title says it (`titled`) or it is a swap's; the exact amount and the
- * token behind its symbol in its title. */
+ * "sent" unless the row's title says it (`titled`) or it has no sign (a swap's "for" says it);
+ * the exact amount and the token behind its symbol in its title. */
 export function Amount(props: { s: Shown; fit: Fit; titled?: boolean }) {
   const { a, out, signed } = props.s
   const f = figureOf(props.s, props.fit.compact)
@@ -1095,27 +1128,3 @@ export function Amount(props: { s: Shown; fit: Fit; titled?: boolean }) {
   )
 }
 
-/** A swap where a row's amount goes, its two fitted as one (fitAmounts), no signs: what left at the
- * end of the title's line (`part` 'out'), and under it, at the end of the second line, the arrow
- * and what came in ('in'): "41.86 USDC" over "→ 0.0278 WETH". A screen reader hears both on the
- * title's line, "41.86 USDC for 0.0278 WETH", exactly; the second line's part is for the eye. */
-export function SwapPart(props: { swap: ActivitySwap; fit: Fit; part: 'out' | 'in' }) {
-  const [out, got] = swapShown(props.swap)
-  const cls = props.fit.step ? 'activity-swap activity-swap--step' : 'activity-swap'
-  return props.part === 'out' ? (
-    <span class={cls} data-testid="activity-swap" data-part="out">
-      <Amount s={out} fit={props.fit} />
-      <span class="sr-only">
-        {' '}
-        {TEXTS.swapFor} {exactOf(got.a)}
-      </span>
-    </span>
-  ) : (
-    <span class={cls} aria-hidden="true" data-testid="activity-swap" data-part="in">
-      <svg class="activity-swap__arrow" aria-hidden="true" focusable="false">
-        <use href={icon('nav-arrow')} />
-      </svg>
-      <Amount s={got} fit={props.fit} />
-    </span>
-  )
-}

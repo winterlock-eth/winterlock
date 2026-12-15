@@ -1,12 +1,13 @@
 // Activity's rows against the design copy's rules (design/components.css, 39): the markup carries
 // only classes the CSS names, every class section 39 styles a row with turns up in a row, every
-// <svg> in a row has its size from a rule, the kind's icon stands on the title's line at its size,
-// every mark in the art is one size, what moved stands at the end of the title's line, a swap's
-// what left there and what came in under it, and every row kind has its time in one place, the
-// second line's words; a swap's two tokens from bottom left to top right, clear of the network's
-// logo. To sign's tint and its count badge, and the filter at the end of the first heading's line
-// with its three marks, against the same rules. Nothing here lays anything out: the rows are called
-// as functions and their trees walked, and the CSS is read as text, rule by rule.
+// <svg> in a row has its size from a rule, every mark in the art is one size; the row's grid: every
+// kind of row fills the same six slots in the same order (the kind's icon, the title, the amount;
+// the party's picture, the party, the time), each holding what the section's table says, never a
+// third line; the second look, the dollar value at the second line's end; a swap's two tokens from
+// bottom left to top right, clear of the network's logo. To sign's tint and its count badge, and the
+// filter at the end of the first heading's line with its three marks, against the same rules.
+// Nothing here lays anything out: the rows are called as functions and their trees walked, and the
+// CSS is read as text, rule by rule; the layout itself was measured in Chrome at 320 and 360 px.
 
 import { readFileSync } from 'node:fs'
 import { type Address, getAddress, keccak256, parseEther, parseUnits, toBytes } from 'viem'
@@ -31,11 +32,13 @@ const past = (e: Partial<ActivityEntry> & Pick<ActivityEntry, 'kind'>): Activity
 const waiting = (p: Partial<PendingEntry> & Pick<PendingEntry, 'kind'>): PendingEntry => ({ id: '0x02', amount: null, party: null, signed: 1, of: 2, broken: false, ...p })
 
 /** A row of every kind: in and out with their logos, a letter disc, a name, a
- * party alone, your own signer, a failed call, a swap of two coins and one from ETH's disc, what
- * else moved, a long amount, a row with nothing moved and no party, and what waits. */
+ * party alone, your own signer, a call that moved ETH, a failed call, a swap of two coins and one
+ * from ETH's disc, what else moved, a long amount, a row with nothing moved and no party, and what
+ * waits. */
 const ROWS: { name: string; r: RowModel; named?: boolean }[] = [
   { name: 'received from a name', r: pastRow(past({ kind: 'received', amount: usdc('1234.56'), party: CAROL })), named: true },
   { name: 'sent, a short address', r: pastRow(past({ kind: 'sent', amount: ETH('0.08'), party: CAROL })) },
+  { name: 'a call that moved ETH', r: pastRow(past({ kind: 'call', amount: ETH('0.03'), party: DAPP })) },
   { name: 'a letter disc', r: pastRow(past({ kind: 'received', amount: frost('1500'), party: DAPP })) },
   { name: 'a long amount', r: pastRow(past({ kind: 'received', amount: frost('1234567890'), party: DAPP })) },
   { name: 'a call that moved nothing', r: pastRow(past({ kind: 'call', party: DAPP })) },
@@ -74,6 +77,8 @@ const rowOf = (r: RowModel, named = false) => expand(Row({ r, chain: CHAIN, you:
 const all = (el: El): El[] => [el, ...el.kids.flatMap((k) => (typeof k === 'string' ? [] : all(k)))]
 const text = (el: El | string): string => (typeof el === 'string' ? el : el.kids.map(text).join(''))
 const find = (el: El, cls: string) => all(el).find((e) => e.cls.includes(cls))
+/** What the eye reads: the text but a screen reader's own words. */
+const seen = (el: El | string): string => (typeof el === 'string' ? el : el.cls.includes('sr-only') ? '' : el.kids.map(seen).join(''))
 
 // The design copy, its comments out, as rules: each selector with its declarations; base.css
 // beside it for what every page has (.sr-only).
@@ -112,11 +117,14 @@ describe('Activity’s rows against the design copy', () => {
     expect(rowClasses.filter((c) => !seen.has(c))).toEqual([])
     const screen = readFileSync(new URL('../src/screens/activity.tsx', import.meta.url), 'utf8')
     expect([...SECTION_NAMED].filter((c) => /^activity__/.test(c) && !screen.includes(c))).toEqual([])
-    // A is decided: no class of another look, nor its pieces, in the section or the screen
-    for (const gone of ['activity--pair', 'activity--headline', 'activity--strip', 'activity--people', 'activity-art--pair', 'activity-art__party', 'activity-amount__logo', 'activity-row__line--lead']) {
+    // A is decided: no class of another look, nor its pieces, in the section or the screen; nor
+    // the pieces the grid replaced: the swap's arrow under what left, the lines' flow, what else
+    // moved one to a line
+    for (const gone of ['activity--pair', 'activity--headline', 'activity--strip', 'activity--people', 'activity-art--pair', 'activity-art__party', 'activity-amount__logo', 'activity-row__line--lead', 'activity-swap__arrow', 'activity-swap--step', 'activity-row__flow', 'activity-row__more']) {
       expect(SECTION_NAMED.has(gone), gone).toBe(false)
       expect(screen.includes(gone), gone).toBe(false)
     }
+    expect(SECTION_NAMED.has('activity-swap')).toBe(false)
   })
 
   it('every <svg> in a row takes its width and height from a rule: its own class, or an ancestor’s with “svg”', () => {
@@ -133,87 +141,147 @@ describe('Activity’s rows against the design copy', () => {
         const [w, h] = sizeOf(svg)
         expect([!!w, !!h], `${name}: <svg class="${svg.cls.join(' ')}">`).toEqual([true, true])
       }
-    // the swap's arrow and the kind's icon at the size of their words, never the browser's 300 × 150
-    expect([rule('.activity-swap__arrow').width, rule('.activity-swap__arrow').height]).toEqual(['1em', '1em'])
+    // the kind's icon at the size of the title's words, never the browser's 300 × 150
     expect([rule('.activity-row__icon').width, rule('.activity-row__icon').height]).toEqual(['1em', '1em'])
+    expect(rule('.activity-row__kind')['font-size']).toBe(rule('.activity-row__title')['font-size'])
   })
 
-  it('the kind’s icon stands on the title’s line, just before its words, at their size, with a gap; the time apart from the title', () => {
-    for (const { name, r, named } of ROWS) {
-      const row = rowOf(r, named)
-      const title = find(row, 'activity-row__title')!
-      const [first, ...rest] = title.kids
-      if (name === 'nothing moved and no party') {
-        // the art holds the icon, the title none
-        expect(typeof first, name).toBe('string')
-        continue
-      }
-      expect((first as El).cls, name).toEqual(['activity-row__icon'])
-      expect(rest.map(text).join(''), name).toBe(r.title)
-      // the time is never in the title's element
-      expect(all(title).some((e) => e.tag === 'time'), name).toBe(false)
-    }
-    const t = rule('.activity-row__title')
-    // a glyph 4 px from its own words (design/README.md, "Spacing")
-    expect([t.display, t['align-items'], t.gap]).toEqual(['inline-flex', 'center', 'var(--space-1)'])
-    expect(rule('.activity-row__line').gap).toBe('var(--space-3)')
-    expect(rule('.activity-row__line').display).toBe('flex')
-  })
-
-  it('what moved at the end of the title’s line: the amount, or a swap’s what left, with the arrow and what came in at the end of the second line', () => {
+  it('every kind of row fills the same six slots, in the same order: the kind’s icon, the title and the amount on the first line; the party’s picture, the party and the time on the second', () => {
+    const SLOTS = ['kind', 'title', 'amount', 'pic', 'party', 'end']
     for (const { name, r, named } of ROWS) {
       const row = rowOf(r, named)
       const main = find(row, 'activity-row__main')!
-      const [first, second] = main.kids as El[]
-      expect(first.cls, name).toEqual(['activity-row__line'])
-      // the network's name after the title, for a screen reader (out of the line's flow: .sr-only)
-      expect((first.kids[1] as El).cls, name).toEqual(['sr-only'])
-      if (r.swap) {
-        // the title, then what left, alone; under it when, then the arrow and what came in
-        expect(first.kids.map((k) => (k as El).cls[0]), name).toEqual(['activity-row__title', 'sr-only', 'activity-swap'])
-        const out = first.kids[2] as El
-        expect(out.props['data-part'], name).toBe('out')
-        expect(out.kids.filter((k) => typeof k !== 'string').map((k) => (k as El).cls[0]), name).toEqual(['activity-amount', 'sr-only'])
-        expect(second.cls, name).toEqual(['activity-row__line'])
-        const got = second.kids[1] as El
-        expect([got.props['data-part'], got.props['aria-hidden']], name).toEqual(['in', 'true'])
-        expect(got.kids.map((k) => (k as El).cls[0]), name).toEqual(['activity-swap__arrow', 'activity-amount'])
-        // no sign on either: the arrow says the way
-        expect(all(row).filter((e) => e.cls.includes('activity-amount__figure')).map((e) => text(e)[0]), name).not.toContain('+')
-        continue
-      }
-      const amount = find(row, 'activity-amount')
-      if (!amount) continue
-      // the first amount on the title's line, its last piece; what else moved under, at the row's end
-      expect(first.kids[first.kids.length - 1], name).toBe(amount)
-      expect(all(first).some((e) => e.cls.includes('activity-row__title')), name).toBe(true)
+      // every slot on every row, once, in reading order, empty where the row has nothing for it
+      expect(all(main).flatMap((e) => (e.props['data-slot'] ? [e.props['data-slot']] : [])), name).toEqual(SLOTS)
+      // the grid's four children: the kind's icon, the first line, the party's picture, the second line
+      const kids = main.kids as El[]
+      expect(kids.map((k) => k.cls.join(' ')), name).toEqual(['activity-row__kind', 'activity-row__line', 'activity-row__pic', 'activity-row__line activity-row__meta'])
+      // each line its words' slot first and its figure's last; the network's name for a screen reader between
+      expect(kids[1].kids.map((k) => (k as El).cls[0]), name).toEqual(['activity-row__title', 'sr-only', 'activity-row__amount'])
+      expect(kids[3].kids.map((k) => (k as El).cls[0]), name).toEqual(['activity-row__party', 'activity-row__end'])
+      // never a third line: nothing else in the words
+      expect(kids.length, name).toBe(4)
     }
-    const s = rule('.activity-swap')
-    expect([s.display, s['white-space'], s['align-items']]).toEqual(['inline-flex', 'nowrap', 'center'])
-    expect(rule('.activity-amount')['white-space']).toBe('nowrap')
-    // a line's two ends: its words, then what moved
-    expect(rule('.activity-row__line')['justify-content']).toBe('space-between')
-    expect(rule('.activity-row__more')['align-items']).toBe('flex-end')
   })
 
-  it('every row kind has its time in one place: the second line’s words, after the party where there is one, never on the title’s line', () => {
+  it('what each kind puts in each slot, as the section’s table says', () => {
+    const slots = (r: RowModel, named = false) => {
+      const main = find(rowOf(r, named), 'activity-row__main')!
+      const at = (s: string) => all(main).find((e) => e.props['data-slot'] === s)!
+      const icon = all(at('kind')).find((e) => e.tag === 'svg')
+      return {
+        kind: icon ? String((icon.kids[0] as El).props.href).split('#')[1] : '',
+        title: text(at('title')),
+        amount: seen(at('amount')).replace(/\u00a0/g, ' '),
+        pic: all(at('pic')).some((e) => e.cls.includes('addr-pic')),
+        party: at('party'),
+        end: at('end'),
+      }
+    }
+    const eye = (el: El) =>
+      all(el)
+        .filter((e) => e.tag === 'time' || e.props['data-testid'] === 'activity-signed' || e.props['data-testid'] === 'activity-name' || e.cls.includes('addr-short'))
+        .map((e) => e.tag)
+    const byName = Object.fromEntries(ROWS.map((x) => [x.name, x]))
+    const of = (n: string) => slots(byName[n].r, byName[n].named)
+    // received: the token's logo, the receive icon, "Received", the amount in, the party's picture, its name alone, the time
+    const received = of('received from a name')
+    expect([received.kind, received.title, received.amount.startsWith('+'), received.pic]).toEqual(['action-receive', 'Received', true, true])
+    expect(eye(received.party)).toEqual(['span'])
+    expect(all(received.party).some((e) => e.cls.includes('addr-short'))).toBe(false)
+    expect(eye(received.end)).toEqual(['time'])
+    // sent: the amount out, a short address alone where nothing names the party
+    const sent = of('sent, a short address')
+    expect([sent.kind, sent.title, sent.amount.startsWith('−'), sent.pic]).toEqual(['action-send', 'Sent', true, true])
+    expect(eye(sent.party)).toEqual(['code'])
+    expect(eye(sent.end)).toEqual(['time'])
+    // a swap: what left after its minus where the amount stands; "for" and what came in where the party stands, no picture
+    const swap = of('a swap of two coins')
+    expect([swap.kind, swap.title, swap.amount, swap.pic]).toEqual(['activity-swap', 'Swapped', '−41.86 USDC', false])
+    const forIn = all(swap.party).find((e) => e.props['data-testid'] === 'activity-for')!
+    expect(seen(forIn).replace(/\u00a0/g, ' ')).toBe('for 0.0278 WETH')
+    expect(eye(swap.end)).toEqual(['time'])
+    // a contract call: its amount, the party's picture and short address
+    const call = of('a call that moved ETH')
+    expect([call.kind, call.title, call.amount, call.pic]).toEqual(['activity-call', 'Contract call', '−0.03 ETH', true])
+    expect(eye(call.party)).toEqual(['code'])
+    // a call that moved nothing: no amount, the party's picture in the art, its line's picture slot empty
+    const none = of('a call that moved nothing')
+    expect([none.kind, none.amount, none.pic]).toEqual(['activity-call', '', false])
+    expect(eye(none.party)).toEqual(['code'])
+    // a failed call: "Failed" where the amount stands
+    const failed = of('a failed call')
+    expect([failed.title, failed.amount, failed.pic]).toEqual(['Contract call', 'Failed', true])
+    // a signer change: no amount, the signer's picture in the art, its short address on the second line
+    const signer = of('your signer added')
+    expect([signer.kind, signer.title, signer.amount, signer.pic]).toEqual(['activity-signers', 'Signer added', '', false])
+    expect(eye(signer.party)).toEqual(['code'])
+    expect(eye(signer.end)).toEqual(['time'])
+    // what waits: its signatures where the time stands, "1 of 2", whole for a screen reader
+    const waits = of('waiting to send')
+    expect([waits.title, waits.amount, waits.pic]).toEqual(['Send', '−0.25 ETH', true])
+    const signed = all(waits.end).find((e) => e.props['data-testid'] === 'activity-signed')!
+    expect([signed.props.title, text(signed.kids[0] as El), text(signed.kids[1] as El)]).toEqual(['1 of 2 signed', '1 of 2', '1 of 2 signed'])
+    // what else moved: the first amount, then how many more
+    const more = of('what else moved')
+    expect(more.amount).toBe('−0.02 ETH+2')
+    const count = all(find(rowOf(byName['what else moved'].r), 'activity-row__amount')!).find((e) => e.props['data-testid'] === 'activity-count')!
+    expect([count.props.title, text(count)]).toEqual(['+5 USDC, −3 FROST', '+2, received 5 USDC, sent 3 FROST'])
+    // a row with nothing moved and no party: the art holds the kind's icon, the kind's slot is empty
+    const bare = of('nothing moved and no party')
+    expect([bare.kind, bare.title, bare.amount, bare.pic, seen(bare.party)]).toEqual(['', 'Settings changed', '', false, ''])
+    // the time, or the signatures, only ever in the end slot, once a row
     for (const { name, r, named } of ROWS) {
       const row = rowOf(r, named)
-      const main = find(row, 'activity-row__main')!
-      const [first, second] = main.kids as El[]
       const isWhen = (e: El) => e.tag === 'time' || e.props['data-testid'] === 'activity-signed'
-      // never on the title's line
-      expect(all(first).some(isWhen), name).toBe(false)
-      // on the second line, in its words: the line itself, or its first part where an amount shares it (a swap)
-      const words = second.cls.includes('activity-row__flow') ? second : (second.kids[0] as El)
-      expect([words.cls, all(words).filter(isWhen).length], name).toEqual([['activity-row__flow', 'activity-row__meta'], 1])
-      // only once on the row
       expect(all(row).filter(isWhen).length, name).toBe(1)
-      // after the party, where there is one: its last words
-      const party = find(words, 'activity-row__party')
-      if (party) expect(all(party).some(isWhen), name).toBe(true)
-      else expect(words.kids.filter((k) => typeof k !== 'string').length, name).toBe(1)
+      expect(all(slots(r, named).end).filter(isWhen).length, name).toBe(1)
     }
+  })
+
+  it('the grid in the design copy: a 24 px first column 8 px before the words, the second line the picture’s height, each line’s words at its start and its figure at its end, the words cut before they wrap', () => {
+    const main = rule('.activity-row__main')
+    expect([main.display, main['grid-template-columns'], main['grid-template-rows'], main['column-gap'], main['align-items']]).toEqual(['grid', 'var(--picture) minmax(0, 1fr)', 'auto minmax(var(--picture), auto)', 'var(--space-2)', 'center'])
+    // the kind's icon over the party's picture, both centred in the first column
+    expect([rule('.activity-row__kind')['grid-row'], rule('.activity-row__pic')['grid-row']]).toEqual(['1', '2'])
+    const first = RULES.find((r) => r.sel === '.activity-row__kind' && r.decls['grid-column'])!.decls
+    expect([first['grid-column'], first['place-items']]).toEqual(['1', 'center'])
+    // the party's picture the column's width, 24 px
+    expect(rule('.addr-pic')['--addr-pic']).toBe('var(--picture)')
+    const line = rule('.activity-row__line')
+    expect([line.display, line['grid-column'], line['justify-content'], line.gap]).toEqual(['flex', '2', 'space-between', 'var(--space-3)'])
+    // the words cut with "…" before they wrap, the time never
+    expect([rule('.activity-row__party')['min-width'], rule('.activity-row__party')['white-space']]).toEqual(['0', 'nowrap'])
+    const who = rule('.activity-row__who')
+    expect([who['min-width'], who.overflow, who['text-overflow']]).toEqual(['0', 'hidden', 'ellipsis'])
+    expect([rule('.activity-row__end').flex, rule('.activity-row__end')['white-space']]).toEqual(['none', 'nowrap'])
+    expect(rule('.activity-row__party > :not(.activity-row__who)').flex).toBe('none')
+    expect(rule('.activity-row__title').flex).toBe('none')
+    // the count of what else moved 4 px after the amount, muted
+    expect(rule('.activity-row__amount').gap).toBe('var(--space-1)')
+    expect(rule('.activity-row__count').color).toBe('var(--text-muted)')
+    // one colour rule: in the text colour, out muted; a swap's what came in at the second line's size
+    expect(rule('.activity-amount').color).toBe('var(--text-main)')
+    expect(rule('.activity-amount--out').color).toBe('var(--text-muted)')
+    expect(rule('.activity-row__who > .activity-amount').display).toBe('inline')
+  })
+
+  it('the second look, the dollar value at the second line’s end: the value there where the token has a price, the time after the party and a dot; empty where it has none', () => {
+    const valued = (r: RowModel, usd: number | null, named = false) => find(expand(Row({ r, chain: CHAIN, you: YOU, name: named ? { name: 'Carol', from: 'book' } : null, end: 'value', usd }), null)[0] as El, 'activity-row__main')!
+    const at = (main: El, s: string) => all(main).find((e) => e.props['data-slot'] === s)!
+    const received = ROWS[0]
+    const main = valued(received.r, 1234.44, true)
+    expect(text(at(main, 'end'))).toBe('$1,234.44')
+    expect(all(at(main, 'end')).find((e) => e.props['data-testid'] === 'activity-value')!.props['data-usd']).toBe('1234.44')
+    const party = at(main, 'party')
+    expect(party.kids.map((k) => (typeof k === 'string' ? k : (k as El).tag))).toEqual(['span', 'span', 'time'])
+    expect(text(party.kids[1] as El)).toBe('·')
+    // no price: the end empty, the time still after the party
+    const call = valued(ROWS.find((x) => x.name === 'a call that moved nothing')!.r, null)
+    expect(text(at(call, 'end'))).toBe('')
+    expect(all(at(call, 'party')).some((e) => e.tag === 'time')).toBe(true)
+    // the same six slots
+    expect(all(main).flatMap((e) => (e.props['data-slot'] ? [e.props['data-slot']] : []))).toEqual(['kind', 'title', 'amount', 'pic', 'party', 'end'])
   })
 
   it('every mark in the art one size, the large picture’s, 32 px: a coin, ETH’s disc, a letter disc and the party’s picture; a swap’s two smaller, one size, in the same square', () => {

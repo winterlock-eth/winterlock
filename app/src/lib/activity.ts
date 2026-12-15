@@ -480,6 +480,18 @@ export async function filterMark(db: IDBDatabase): Promise<FilterMark> {
   return (FILTER_MARKS as readonly string[]).includes(m ?? '') ? (m as FilterMark) : FILTER_MARKS[0]
 }
 
+/** What the end of a row's second line holds, compared on the play page (design/components.css,
+ * 39): the time, or today's dollar value of the row's amount, the time then after the party. */
+export const ROW_ENDS = ['time', 'value'] as const
+export type RowEnd = (typeof ROW_ENDS)[number]
+export const ROW_END_KEY = 'activity:rowEnd'
+
+/** The end this browser's setting chooses, the time where none is set. */
+export async function rowEnd(db: IDBDatabase): Promise<RowEnd> {
+  const m = await setting<string>(db, ROW_END_KEY).catch(() => undefined)
+  return (ROW_ENDS as readonly string[]).includes(m ?? '') ? (m as RowEnd) : ROW_ENDS[0]
+}
+
 /** The suffixes of compact notation, a thousand times each. */
 const COMPACT = ['', 'K', 'M', 'B', 'T']
 
