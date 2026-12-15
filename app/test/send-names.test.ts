@@ -9,7 +9,7 @@ import { type Address, getAddress, keccak256, toBytes } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openDb } from '../src/lib/db'
 import { NAMES_STAND_IN, type TypedName, ensAddress, forgetTypedNames, nameChainOf, namesOn } from '../src/lib/ens'
-import { addressBook, bookName } from '../src/lib/recipients'
+import { addressBook, bookName, recipientName } from '../src/lib/recipients'
 import { STATES } from '../src/play/states'
 import { BOB, CAROL, CHAIN, DAVE, ENS_NAMES, WALLET, network, standIns } from '../src/play/world'
 import { NAME_TEXTS, type NamedTo, nameFailure, nameShown } from '../src/screens/recipients'
@@ -46,13 +46,23 @@ describe('a name typed into Send’s “To”', () => {
 
   it('stands over the address with where it came from: the network’s own, every network’s, or Ethereum’s; a gateway named; the warning of #201', () => {
     const base = { ok: true as const, name: 'dave.eth', address: SOMEONE, noCode: false }
-    expect(nameShown({ ...base, from: 'network' }, 1)).toEqual({ name: 'dave.eth', from: 'network', line: 'ENS: its address for Ethereum.' })
+    expect(nameShown({ ...base, from: 'network' }, 1)).toEqual({ name: 'dave.eth', kind: 'ens', ens: 'dave.eth', from: 'network', line: 'ENS: its address for Ethereum.' })
     expect(nameShown({ ...base, from: 'network' }, ARB).line).toBe('ENS: its address for Arbitrum One.')
     expect(nameShown({ ...base, from: 'default' }, ARB).line).toBe('ENS: its address for every network.')
     expect(nameShown({ ...base, name: 'carol.cb.id', from: 'network', via: 'api.coinbase.com' }, 1).line).toBe('ENS, through api.coinbase.com: its address for Ethereum.')
     expect(nameShown({ ...base, name: 'alice.eth', from: 'ethereum' }, ARB).line).toBe('alice.eth’s Ethereum address: it has none set for Arbitrum One.')
     expect(nameShown({ ...base, from: 'default', noCode: true }, 10).warn).toBe('That address is a contract on Ethereum but has no code on OP Mainnet. Check that they can receive here.')
     expect(nameShown({ ...base, from: 'default' }, 10).warn).toBeUndefined()
+  })
+
+  it('follows Activity’s rule: where your accounts or the address book name the address, that name stands over it and the ENS name leads the line under it', () => {
+    const base = { ok: true as const, name: 'alice.eth', address: SOMEONE, noCode: false }
+    expect(nameShown({ ...base, from: 'network' }, ARB, { kind: 'book', name: 'Alice' })).toEqual({ name: 'Alice', kind: 'book', ens: 'alice.eth', from: 'network', line: 'alice.eth · ENS: its address for Arbitrum One.' })
+    expect(nameShown({ ...base, from: 'default', via: 'api.coinbase.com' }, ARB, { kind: 'own', name: 'Treasury' })).toMatchObject({ name: 'Treasury', kind: 'own', line: 'alice.eth · ENS, through api.coinbase.com: its address for every network.' })
+    // the Ethereum address's line names the ENS name already
+    expect(nameShown({ ...base, from: 'ethereum' }, ARB, { kind: 'book', name: 'Alice' })).toMatchObject({ name: 'Alice', line: 'alice.eth’s Ethereum address: it has none set for Arbitrum One.' })
+    // an address book entry without a name: the ENS name over the address
+    expect(nameShown({ ...base, from: 'network' }, ARB, { kind: 'book', name: '' })).toMatchObject({ name: 'alice.eth', kind: 'ens', line: 'ENS: its address for Arbitrum One.' })
   })
 
   it('says each failure in one short line, naming the network', () => {
@@ -90,11 +100,12 @@ describe('play states: a name typed into “To”', () => {
   }
 
   /** The state, the name it types, the network it stands in for, and what Send shows under "To". */
-  const CASES: [string, string, number, Partial<TypedName>, string][] = [
+  const CASES: [string, string, number, Partial<TypedName>, string, string?][] = [
     ['send-name-ethereum', 'dave.eth', 1, { ok: true, address: DAVE, from: 'network' }, 'ENS: its address for Ethereum.'],
     ['send-name-default', 'dave.eth', 42161, { ok: true, address: DAVE, from: 'default', noCode: false }, 'ENS: its address for every network.'],
-    ['send-name-fallback', 'bob.eth', 42161, { ok: true, address: BOB, from: 'ethereum' }, 'bob.eth’s Ethereum address: it has none set for Arbitrum One.'],
-    ['send-name-gateway', 'carol.cb.id', 1, { ok: true, address: CAROL, from: 'network', via: 'api.coinbase.com' }, 'ENS, through api.coinbase.com: its address for Ethereum.'],
+    ['send-name-fallback', 'bob.eth', 42161, { ok: true, address: BOB, from: 'ethereum' }, 'bob.eth’s Ethereum address: it has none set for Arbitrum One.', 'Bob'],
+    ['send-name-known', 'bob.eth', 1, { ok: true, address: BOB, from: 'network' }, 'bob.eth · ENS: its address for Ethereum.', 'Bob'],
+    ['send-name-gateway', 'carol.cb.id', 1, { ok: true, address: CAROL, from: 'network', via: 'api.coinbase.com' }, 'carol.cb.id · ENS, through api.coinbase.com: its address for Ethereum.', 'Carol'],
     ['send-name-contract', 'team.eth', 42161, { ok: false, why: 'contract', chain: 1 }, 'This name points to a contract on Ethereum, which may not be the same on Arbitrum One. Ask for their Arbitrum One address.'],
     ['send-name-invalid', 'bad name.eth', 42161, { ok: false, why: 'invalid' }, 'That isn’t an address or an ENS name.'],
     ['send-name-none', 'nobody.eth', 42161, { ok: false, why: 'no-name' }, 'There’s no ENS name nobody.eth.'],
@@ -104,13 +115,16 @@ describe('play states: a name typed into “To”', () => {
     ['send-name-no-answer', 'busy.eth', 42161, { ok: false, why: 'no-answer', chain: 1 }, 'Ethereum’s node didn’t answer. Try again.'],
   ]
 
-  for (const [id, typed, as, want, line] of CASES)
+  for (const [id, typed, as, want, line, over] of CASES)
     it(`${id}: ${typed} on ${as === 1 ? 'Ethereum' : as === 10 ? 'OP Mainnet' : 'Arbitrum One'}, “${line}”`, async () => {
       const { db } = await seeded(id)
       expect([namesOn(CHAIN), nameChainOf(CHAIN)]).toEqual([true, as])
       const got = await ensAddress(db, typed, CHAIN)
       expect(got).toMatchObject(want)
-      expect(got.ok ? nameShown(got, as).line : nameFailure(got, typed, as)).toBe(line)
+      // the address book's name over the address where it has one (Bob's), as Send shows it
+      const known = got.ok ? recipientName(got.address, [], await addressBook(db)) : null
+      expect(got.ok ? nameShown(got, as, known).line : nameFailure(got, typed, as)).toBe(line)
+      if (got.ok) expect(nameShown(got, as, known).name).toBe(over ?? got.name)
       // the gateway asked only for a name kept offchain, and only while it is on
       if (id === 'send-name-offchain') expect(ENS_NAMES.fetched.filter((f) => f.url.includes('carol'))).toEqual([])
     })

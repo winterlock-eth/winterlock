@@ -237,6 +237,8 @@ export const NAME_TEXTS = {
   network: (chain: string, via?: string) => `ENS${via ? `, through ${via}` : ''}: its address for ${chain}.`,
   default: (via?: string) => `ENS${via ? `, through ${via}` : ''}: its address for every network.`,
   ethereum: (name: string, chain: string) => `${name}’s Ethereum address: it has none set for ${chain}.`,
+  /** where the person's own records name the address, which stands over it: the ENS name first */
+  withName: (name: string, line: string) => `${name} · ${line}`,
   /** the default address, a contract on Ethereum with no code on the network sent on (#201) */
   noCode: (chain: string) => `That address is a contract on Ethereum but has no code on ${chain}. Check that they can receive here.`,
   /** the failures, one line each */
@@ -258,19 +260,29 @@ export interface NamedTo {
   got: TypedName | null
 }
 
-/** What the screens show of a name that gave an address: the name over the address, where the
- * address came from, and the warning of #201 where it applies. */
+/** What the screens show of a name that gave an address: the name over the address (`name`, of
+ * `kind`), the ENS name (`ens`), where the address came from (`line`), and the warning of #201
+ * where it applies. */
 export interface NameShown {
   name: string
+  kind: 'ens' | 'own' | 'book'
+  ens: string
   from: NameSource
   line: string
   warn?: string
 }
 
-export function nameShown(got: Extract<TypedName, { ok: true }>, chain: number): NameShown {
+/** A name that gave an address, as the screens show it. Names follow Activity's rule (lib/activity.ts,
+ * partyName): where the person's own accounts or the address book name the address (`known`,
+ * lib/recipients.ts, recipientName), that name stands over it and the ENS name leads the line
+ * under it, so their own label is never hidden; else the ENS name stands over it. */
+export function nameShown(got: Extract<TypedName, { ok: true }>, chain: number, known?: { kind: 'own' | 'book'; name: string } | null): NameShown {
   const on = chainById(chain).name
-  const line = got.from === 'network' ? NAME_TEXTS.network(on, got.via) : got.from === 'default' ? NAME_TEXTS.default(got.via) : NAME_TEXTS.ethereum(got.name, on)
-  return { name: got.name, from: got.from, line, ...(got.noCode ? { warn: NAME_TEXTS.noCode(on) } : {}) }
+  const source = got.from === 'network' ? NAME_TEXTS.network(on, got.via) : got.from === 'default' ? NAME_TEXTS.default(got.via) : NAME_TEXTS.ethereum(got.name, on)
+  // the Ethereum address's line names the ENS name already
+  const line = known?.name && got.from !== 'ethereum' ? NAME_TEXTS.withName(got.name, source) : source
+  const over = known?.name ? { name: known.name, kind: known.kind } : { name: got.name, kind: 'ens' as const }
+  return { ...over, ens: got.name, from: got.from, line, ...(got.noCode ? { warn: NAME_TEXTS.noCode(on) } : {}) }
 }
 
 /** A failed lookup's line. */
@@ -471,9 +483,10 @@ export function BookPicks(props: { chain: number; from: Address; onPick: (a: Add
  * over the address. An address that looks like one already known is saved only after its warning
  * and a hold, as in Settings. Enter in the name field saves, Escape leaves it. `hash`: the person's
  * own Winterlock Wallet, whose picture takes the badge. `ens`: the ENS name typed into "To" that gave
- * the address, which stands over it in place of the records' name, with where the address came
- * from under it and the name offered when the hint is tapped. */
-export function ToRecipient(props: { address: Address; chain: number; from: Address; testid?: string; hash?: boolean; disabled?: boolean; ens?: NameShown }) {
+ * the address (nameShown): its name stands over the address, where it came from under it, and the
+ * ENS name is offered when the hint is tapped. `onKnown`: told the name the person's records give
+ * the address, for nameShown. */
+export function ToRecipient(props: { address: Address; chain: number; from: Address; testid?: string; hash?: boolean; disabled?: boolean; ens?: NameShown; onKnown?: (k: { address: Address; kind: 'own' | 'book'; name: string } | null) => void }) {
   const app = useApp()
   const known = useKnown(props.chain, props.from)
   const [naming, setNaming] = useState(false)
@@ -494,6 +507,9 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
   }, [naming])
   const a = getAddress(props.address)
   const shown = known ? recipientName(a, known.own, known.book) : undefined
+  useEffect(() => {
+    if (shown !== undefined) props.onKnown?.(shown && { address: a, ...shown })
+  }, [a, shown?.kind, shown?.name])
 
   async function save(anyway: boolean) {
     if (!bookName(name)) return
@@ -550,7 +566,7 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
               )}
             </div>
           ) : props.ens ? (
-            <p class="to-recipient__name" data-testid="to-name" data-kind="ens">
+            <p class="to-recipient__name" data-testid="to-name" data-kind={props.ens.kind}>
               {props.ens.name}
             </p>
           ) : (
@@ -580,7 +596,7 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
               disabled={props.disabled}
               onClick={() => {
                 // a typed ENS name is the name offered
-                setName(bookName(props.ens?.name ?? ''))
+                setName(bookName(props.ens?.ens ?? ''))
                 setNaming(true)
               }}
             >

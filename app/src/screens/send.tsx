@@ -372,6 +372,8 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
   const [named, setNamed] = useState<NamedTo | null>(null)
   // the name over the address on the review, as it stood when Review was pressed
   const [reviewName, setReviewName] = useState<NameShown | null>(null)
+  // the name the person's own records give the address "To" holds (ToRecipient)
+  const [recordName, setRecordName] = useState<{ address: Address; kind: 'own' | 'book'; name: string } | null>(null)
   // the amount in the token's units, as typed or as the slider set it
   const [amount, setAmount] = useState(props.fill?.amount ?? '')
   // the amount in dollars, while the field shows dollars (`inUsd`)
@@ -472,7 +474,7 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
     }
   })()
   // the name over it, where it came from one
-  const toName = toAddress && named?.got?.ok ? nameShown(named.got, nameChain) : undefined
+  const toName = toAddress && named?.got?.ok ? nameShown(named.got, nameChain, recordName?.address === toAddress ? recordName : null) : undefined
 
   // the amount's unit, beside the figure: ETH, or the token's symbol once it is read
   const unit = token === null ? 'ETH' : label ? tokenUnit(label.symbol) : ''
@@ -759,7 +761,7 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
             {looks.book === 'pictures' && !toAddress && !named && <BookPicks chain={props.chain} from={props.safe} disabled={reviewing} onPick={setTo} />}
             {named && <NameState named={named} />}
           </div>
-          {toAddress && <ToRecipient address={toAddress} chain={props.chain} from={props.safe} testid="to-address" hash={isSoloSafe(toAddress, getAddress(admin.owner))} disabled={reviewing} ens={toName} />}
+          {toAddress && <ToRecipient address={toAddress} chain={props.chain} from={props.safe} testid="to-address" hash={isSoloSafe(toAddress, getAddress(admin.owner))} disabled={reviewing} ens={toName} onKnown={setRecordName} />}
           <NonceChoice chain={props.chain} safe={props.safe} value={chosen} onChange={setChosen} />
           {props.fill && (
             <p class="t-small t-muted" data-testid="send-prefilled">
@@ -802,12 +804,12 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
             <p class="tx-summary__poster">
               Send <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} /> to
             </p>
-            {/* a name typed into "To" over the address it gave, never in its place */}
+            {/* the name over the address a typed name gave (nameShown), never in its place */}
             <div class="addr-pic-row">
               <AddrPic address={review.to} size={32} hash={toWallet} />
               {reviewName ? (
                 <div class="to-recipient__main">
-                  <p class="to-recipient__name" data-testid="review-name">
+                  <p class="to-recipient__name" data-testid="review-name" data-kind={reviewName.kind}>
                     {reviewName.name}
                   </p>
                   <AddrBlocks value={review.to} />
@@ -838,7 +840,7 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
           </div>
           {/* a listing's warning first, then the recipient checks */}
           {!result && <ListWarning hits={listed} onAllowed={(h) => setListed((l) => l.filter((x) => x !== h))} />}
-          {!result && <RecipientNotes check={checks} away={checksAway} what={review.token ? 'tokens' : 'ETH'} ethTaken={!fails} wallet={wallet} listed={listed.length > 0} pending={pendingTo} name={reviewName?.name} />}
+          {!result && <RecipientNotes check={checks} away={checksAway} what={review.token ? 'tokens' : 'ETH'} ethTaken={!fails} wallet={wallet} listed={listed.length > 0} pending={pendingTo} name={reviewName?.ens} />}
           {quoted && (
             <p data-testid="relayer-cost" data-nonce={String(quoted.tx.nonce)} data-debt={!quoted.debt ? 'none' : wallet && created ? 'create' : 'setup'}>
               <Term tip={`${wallet ? 'It' : 'The Safe'} pays the relayer at most ${quoted.most} for sending it${quoted.debt ? `, ${wallet && created ? TEXTS.createIncluded : TEXTS.setupIncluded(wallet)}` : ''}.`}>Fee</Term>: at most{' '}
