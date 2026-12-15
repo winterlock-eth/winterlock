@@ -13,8 +13,9 @@
 // poisoning sends them; a row that doesn't parse, or isn't this Safe's, is left out.
 //
 // A token the service gives no symbol or decimals for is asked for them at the chain's RPC, as Home
-// asks (balance-changes.ts, tokenLabels: the labels this browser keeps, the rest in one call), once
-// a session for each token, however many rows name it.
+// asks (balance-changes.ts, tokenLabels: the labels this browser keeps, the rest read, the tokens the
+// app knows in one call and each other token in a call of its own), once a session for each token,
+// however many rows name it.
 // The name over the other party (partyName) is the member's own: one of their accounts, their
 // address book, or the address's ENS name, read and checked in lib/ens.ts.
 
@@ -168,8 +169,9 @@ const detailsOf = (chain: number, token: Address, info: any): Details | null => 
 const asked = new Map<string, Promise<Details | null>>()
 
 /** The details of `tokens` read from the chain (tokenLabels, which keeps a symbol only if it is
- * plain text; those not asked yet in one call), once a session for each token: a token that doesn't
- * answer is asked again next time. */
+ * plain text; those not asked yet read together, the tokens the app knows in one call and each other
+ * token in a call of its own), once a session for each token: a token that doesn't answer is asked
+ * again next time. */
 function tokenDetails(db: IDBDatabase, ctx: Ctx, tokens: Address[]): Promise<(Details | null)[]> {
   const keyOf = (token: Address) => `${ctx.chain.id} ${ctx.rpcUrl} ${token.toLowerCase()}`
   const fresh = tokens.filter((t) => !asked.has(keyOf(t)))

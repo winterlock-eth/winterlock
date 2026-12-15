@@ -304,9 +304,10 @@ export function infoOf(chain: number, token: Address, raw: RawLabel): { symbol: 
 
 /** Each of `tokens`' symbol and decimals (infoOf), in their order, read as Home reads its labels
  * (lib/held-tokens.ts, labelsWith): a token the chain prices not at all, another from the label this
- * browser keeps (`db`), the rest in one call, and kept; null for one that gave no decimals. `supply`:
- * the tokens whose totalSupply() is read too, in the same call, where they answer one, for an
- * allowance unlimited in practice (#89, lib/approvals.ts unlimitedBy): only the screens that weigh
+ * browser keeps (`db`), the rest read (readSafely: the tokens the app knows in one call, each other
+ * token in a call of its own), and kept; null for one that gave no decimals. `supply`: the tokens
+ * whose totalSupply() is read too, in the same call as the token's label, where they answer one, for
+ * an allowance unlimited in practice (#89, lib/approvals.ts unlimitedBy): only the screens that weigh
  * an allowance ask it. */
 export async function tokenInfos(ctx: Ctx, tokens: Address[], o: { db?: IDBDatabase | null; supply?: Address[] } = {}): Promise<({ symbol: string; decimals: number; supply?: bigint } | null)[]> {
   const asked = o.supply ?? []

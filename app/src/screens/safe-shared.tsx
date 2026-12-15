@@ -83,8 +83,9 @@ export const TEXTS = {
   ens: 'Its ENS name, chosen by whoever controls the address. The address is what counts.',
 }
 
-/** The symbols and decimals of the tokens a screen names, each once, in one call (tokenInfos: those
- * this browser keeps not read). `supply`: the tokens whose allowances the screen weighs (lib/safe.ts,
+/** The symbols and decimals of the tokens a screen names, each once, read together (tokenInfos:
+ * those this browser keeps not read, the tokens the app knows in one call, each other token in a call
+ * of its own). `supply`: the tokens whose allowances the screen weighs (lib/safe.ts,
  * allowedTokensOf), their totalSupply() too (#89). */
 export function useTokens(chain: number) {
   const app = useApp()

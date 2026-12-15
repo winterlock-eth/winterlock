@@ -123,7 +123,8 @@ export function useReadable(chain: number, safe: Address, tx?: SafeTx, typed?: T
       const ctx = await ctxFor(app.env.db, chain).catch(() => null)
       if (!ctx && live) setTokens(Object.fromEntries(f.tokens.map((x) => [x.toLowerCase(), null])))
       if (ctx) {
-        // their symbols and decimals as Home keeps them, those not kept in one call
+        // their symbols and decimals as Home keeps them, those not kept read (the tokens the app
+        // knows in one call, each other token in a call of its own)
         if (f.tokens.length)
           tokenInfos(ctx, f.tokens, { db: app.env.db }).then(
             (ms) => live && setTokens((y) => ({ ...y, ...Object.fromEntries(f.tokens.map((x, i) => [x.toLowerCase(), ms[i]])) })),

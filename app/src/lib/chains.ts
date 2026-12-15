@@ -4,7 +4,8 @@
 import type { Address } from 'viem'
 
 /** Multicall3 (github.com/mds1/multicall), at the same address on each network that has it: an
- * account's balances read in one call (lib/held-tokens.ts, balancesOf). */
+ * account's ETH and its balances of the tokens the app knows read in one call, each other token's
+ * reads in a call of their own (lib/held-tokens.ts, readSafely). */
 export const MULTICALL3: Address = '0xcA11bde05977b3631167028862bE2a173976CA11'
 
 export interface ChainConfig {

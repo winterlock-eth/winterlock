@@ -153,8 +153,9 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
         setOffer(o)
         // the relayer's USDC, chosen on its page, is the form's own USDC
         if (props.token && o?.usdc && props.token.toLowerCase() === o.usdc.toLowerCase()) setAsset('usdc')
-        // the ETH, the relayer's USDC and Home's list of tokens in one call, as Home reads them
-        // (lib/held-tokens.ts, sortedHoldings)
+        // the ETH, the relayer's USDC and Home's list of tokens, as Home reads them
+        // (lib/held-tokens.ts, sortedHoldings): the ETH, the USDC and the tokens the app knows in
+        // one call, each other token in a call of its own
         const h = await sortedHoldings(app.env.db, ctx, props.safe, [], o?.usdc ?? null)
         eth = h.eth ?? null
         usdc = h.usdc ?? null
