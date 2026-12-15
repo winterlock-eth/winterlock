@@ -26,9 +26,10 @@ describe('play bar: following the frame', () => {
     expect(withRoute('/owner')).toEqual(['slots'])
     expect(SCREENS.some(([, r]) => r === '/owner')).toBe(true)
     expect(follow({ state: 'home', screen: null }, '/owner')).toEqual({ state: 'slots', screen: null })
-    expect(follow({ state: 'home', screen: '/settings' }, `${safe}/waiting`)).toEqual({ state: 'waiting', screen: null })
+    expect(withRoute(`${safe}/details`)).toEqual(['details'])
+    expect(follow({ state: 'home', screen: '/settings' }, `${safe}/details`)).toEqual({ state: 'details', screen: null })
     // an address in other letters is the same route
-    expect(follow({ state: 'home', screen: null }, `${safe}/waiting`.toLowerCase())).toEqual({ state: 'waiting', screen: null })
+    expect(follow({ state: 'home', screen: null }, `${safe}/details`.toLowerCase())).toEqual({ state: 'details', screen: null })
   })
 
   it('(c) the SCREENS entry with the route, the state kept, where more states than one have it or none', () => {
