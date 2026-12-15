@@ -1,5 +1,4 @@
-// CHAINS_ON may add testnets to Sepolia. A production build uses only the mainnets verified in
-// contracts/production.json and selected by MAINNETS_ON (scripts/build-networks.ts).
+// CHAINS_ON may add testnets to Sepolia. Public release builds remain disabled.
 
 export interface ChainConfig {
   id: number

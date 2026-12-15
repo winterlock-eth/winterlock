@@ -253,7 +253,7 @@ npm run extension   # the same, as a Chromium extension in dist-extension/ (exte
 
 `CHAINS_ON=421614,11155420` switches on chains that `src/lib/chains.ts` keeps off, for a local build, the dev server or a test run: Arbitrum Sepolia and OP Sepolia stay off by default until the relayer serves them (#64). Safe's app and Transaction Service serve neither, so there the relayer's queue is the only queue. `CHAINS_ON` accepts testnets only.
 
-The [production release checklist](../docs/production.md) covers Ethereum (1), OP Mainnet (10) and Arbitrum One (42161). `MAINNETS_ON=1,10,42161` selects those networks for a production build, or list a subset. The build excludes testnets and requires an HTTPS `RELAYER_URL`, digests for both settled standards, verified deployment entries in `contracts/production.json`, and matching core addresses and proof bytes. The digests record human signoff. The build does not query deployed bytecode.
+The [production release checklist](../docs/production.md) covers Ethereum (1), OP Mainnet (10) and Arbitrum One (42161). The [flat candidate](../contracts/flat-owner.json) is local only. Builds reject any request to enable mainnets, even when supplied with edited flags or an HTTPS relayer.
 
 The testnet and mainnet ERC-7730 clear-signing registries come from the [same pinned upstream commit](https://github.com/ethereum/clear-signing-erc7730-registry/tree/39ec54235d61581ada2ce7db92a2b50703e729a4). Each build loads only the appropriate registry. Without a matching descriptor the app falls back to its other decoders or raw calldata. To refresh them together from a reviewed checkout, run these commands from `app/`.
 
@@ -263,7 +263,7 @@ node scripts/erc7730-extract.mjs "$REGISTRY_CHECKOUT" "$REGISTRY_COMMIT" 1,10,42
 npm test -- test/erc7730.test.ts
 ```
 
-`LIVE_CODE=1 npx vitest run test/live-code.test.ts` checks Safe v1.4.1 contracts on all configured chains and Winterlock contracts on testnets. Also set `LIVE_MAINNET_CODE=1` after deployment to check Winterlock contracts on all three mainnets.
+`LIVE_CODE=1 npx vitest run test/live-code.test.ts` checks Safe v1.4.1 contracts on all configured chains and the two shared verifier runtimes on testnets. The optional `LIVE_MAINNET_CODE=1` check extends the verifier comparison to the three mainnets. Neither check establishes a flat owner deployment.
 
 `dist/` is a static site. Its Content Security Policy allows scripts only from the app itself; nothing loads from another server at run time, and there is no analytics. RPC endpoints, Safe's service and the relayer are the network peers, and WalletConnect's relay (`wss://relay.walletconnect.org`) for dapps in another browser or on a phone. A build has WalletConnect only with `VITE_WALLETCONNECT_PROJECT_ID`; the ID isn't in the repository (extension/README.md, "Dapps through WalletConnect").
 
