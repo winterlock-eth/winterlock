@@ -54,6 +54,8 @@ An operation takes effect on each chain separately. On a network where the signe
 
 ## Rehearse on an isolated fork
 
+For the local flat candidate, follow the [flat deployment and migration rehearsal](../contracts/FLAT-DEPLOYMENT.md#rehearse-deployment-and-migration) on each isolated fork. The procedure below exercises the legacy AdminOwner release.
+
 From `contracts/`, select the intended chain ID from the table and a matching RPC. Record the block number with each run. The RPC supplies chain state. Forge runs the deployment calls, a second attempt and a sample signer creation entirely in its local test state. The test verifies the three runtimes, the proxy and both initial storage words. It uses no signer or release approval.
 
 ```sh
