@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { type Address, decodeFunctionData, encodeFunctionResult, getAddress, multicall3Abi, parseEther, parseUnits } from 'viem'
 import { afterEach, describe, expect, it } from 'vitest'
 import { NETWORKS_STAND_IN, type SafeOn, accountNetworks, buildNetworks, keepSafeNetworks, keptSafeNetworks, namesOf, readCtx, safeOn, safeReads, shownAs, shownName, signersDiffer } from '../src/lib/account-networks'
+import { ctxFor } from '../src/lib/chain'
 import { MULTICALL3 } from '../src/lib/chains'
 import { sortedHoldings } from '../src/lib/held-tokens'
 import { PRICED, type Quotes, rangeChangeOf, totalOf } from '../src/lib/prices'
@@ -139,12 +140,19 @@ describe('one read a network a refresh (#195)', () => {
     expect(safeOn(10, (await sortedHoldings(db, opCtx, team, [], null, safeReads(opCtx, team))).also ?? [])).toBeNull()
   })
 
-  it('the play page’s stand-in reads a network the build doesn’t use through its own ctx', async () => {
+  it('the play page’s stand-in reads a network the build doesn’t use through its own ctx, wherever the app reads it (ctxFor)', async () => {
     const { db } = await freshDb()
     const op = new ChainStandIn({ chainId: 10 })
-    NETWORKS_STAND_IN.push({ chain: 10, as: 10, ctx: async () => op.ctx() })
+    const ctx = op.ctx()
+    NETWORKS_STAND_IN.push({ chain: 10, as: 10, ctx: async () => ctx })
     expect((await readCtx(db, 10)).chain.id).toBe(10)
+    // the one way every screen reads a network: a review, a Safe's view, a token's facts
+    expect(await ctxFor(db, 10)).toBe(ctx)
     await expect(readCtx(db, 42161)).rejects.toThrow('Arbitrum One is disabled in this build.')
+    await expect(ctxFor(db, 42161)).rejects.toThrow('Arbitrum One is disabled in this build.')
+    // outside the play page: the build's networks alone
+    NETWORKS_STAND_IN.length = 0
+    await expect(ctxFor(db, 10)).rejects.toThrow('OP Mainnet is disabled in this build.')
   })
 })
 

@@ -14,6 +14,7 @@
 // gateway of a name kept offchain while that outside service is on (services.ts). See ensAddress.
 
 import { type Address, BaseError, type CcipRequestParameters, ContractFunctionRevertedError, type Hex, HttpRequestError, createPublicClient, custom, decodeErrorResult, decodeFunctionResult, encodeFunctionData, getAddress, isHex, parseAbi, toHex, zeroAddress } from 'viem'
+import { NETWORKS_STAND_IN, shownAs } from './account-networks'
 import { type Ctx, ctxFor } from './chain'
 import { chainEnabled } from './chains'
 import { printable } from './dapp'
@@ -108,18 +109,14 @@ export function forgetNames() {
  * here. */
 export const NAME_CHAINS: readonly number[] = [1, 42161, 10]
 
-/** The play page's stand-in for a build of mainnets (src/play/states.ts): Send on the build's
- * network takes a name as Send on `as` does, looked up over the build's network's own RPC, where the
- * play page's chain keeps ENS's resolver. Null outside the play page. */
-export const NAMES_STAND_IN: { as: number | null } = { as: null }
-
 /** Whether Send takes an ENS name on `chainId`: one of NAME_CHAINS, with Ethereum in the build too,
- * as Ethereum's RPC answers every lookup. */
-export const namesOn = (chainId: number): boolean => NAMES_STAND_IN.as !== null || (NAME_CHAINS.includes(chainId) && chainEnabled(chainId) && chainEnabled(1))
+ * as Ethereum's RPC answers every lookup; on the play page's stand-in of a build of mainnets
+ * (lib/chain.ts, NETWORKS_STAND_IN), a network it shows as one of NAME_CHAINS. */
+export const namesOn = (chainId: number): boolean => (NETWORKS_STAND_IN.length ? NAME_CHAINS.includes(shownAs(chainId)) : NAME_CHAINS.includes(chainId) && chainEnabled(chainId) && chainEnabled(1))
 
-/** The network a name is looked up for, sending on `chainId`: that network, or the play page's
- * stand-in. */
-export const nameChainOf = (chainId: number): number => NAMES_STAND_IN.as ?? chainId
+/** The network a name is looked up for, sending on `chainId`: that network, or the one the play
+ * page's stand-in shows it as. */
+export const nameChainOf = (chainId: number): number => shownAs(chainId)
 
 /** Where the address came from: the name's record for the network sent on, its default EVM
  * address, or (on an L2) its Ethereum address, an ordinary account's. */
@@ -196,9 +193,10 @@ const lookups = new Map<string, Promise<TypedName>>()
 export async function ensAddress(db: IDBDatabase, typed: string, chainId: number): Promise<TypedName> {
   if (!namesOn(chainId)) throw new Error(`Send takes no ENS name on chain ${chainId} in this build.`)
   const ways = { gateways: await serviceOn(db, ENS_GATEWAYS_ID) }
-  const as = NAMES_STAND_IN.as
-  if (as !== null) return addressOfName({ eth: () => ctxFor(db, chainId), on: () => ctxFor(db, chainId) }, typed, as, ways)
-  return addressOfName({ eth: () => ctxFor(db, 1), on: () => ctxFor(db, chainId) }, typed, chainId, ways)
+  // the play page's stand-in reads Ethereum on the network it shows as Ethereum, or else on the
+  // network sent on: its chain keeps ENS's resolver
+  const eth = NETWORKS_STAND_IN.length ? (NETWORKS_STAND_IN.find((n) => n.as === 1)?.chain ?? chainId) : 1
+  return addressOfName({ eth: () => ctxFor(db, eth), on: () => ctxFor(db, chainId) }, typed, nameChainOf(chainId), ways)
 }
 
 /** ensAddress, given Ethereum's client and the network's. */

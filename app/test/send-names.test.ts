@@ -8,12 +8,14 @@ import { IDBFactory } from 'fake-indexeddb'
 import { type Address, getAddress, keccak256, toBytes } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openDb } from '../src/lib/db'
-import { NAMES_STAND_IN, type TypedName, ensAddress, forgetTypedNames, nameChainOf, namesOn } from '../src/lib/ens'
+import { NETWORKS_STAND_IN, shownAs } from '../src/lib/account-networks'
+import { chainById } from '../src/lib/chains'
+import { type TypedName, ensAddress, forgetTypedNames, nameChainOf, namesOn } from '../src/lib/ens'
 import { addressBook, bookName, recipientName } from '../src/lib/recipients'
 import { STATES } from '../src/play/states'
 import { BOB, CAROL, CHAIN, DAVE, ENS_NAMES, WALLET, network, standIns } from '../src/play/world'
 import { LookupDots, NAME_TEXTS, type NamedTo, nameFailure, nameShown } from '../src/screens/recipients'
-import { looksLikeName, recipientOf } from '../src/screens/send'
+import { ReviewNetwork, SendNetwork, looksLikeName, recipientOf } from '../src/screens/send'
 
 const SOMEONE: Address = getAddress(`0x${keccak256(toBytes('send names test: someone')).slice(26)}`)
 const ARB = 42161
@@ -86,14 +88,18 @@ describe('a name typed into Send’s “To”', () => {
 })
 
 // The play page's states of a name typed into "To" (src/play/states.ts, send-name-*), in Node: each
-// seeds the week's wallet with its network standing in for a main network (lib/ens.ts,
-// NAMES_STAND_IN), and the lookup Send makes gives what the state is for, said in its line.
+// seeds the week's wallet with its network standing in for a main network (lib/chain.ts,
+// NETWORKS_STAND_IN), and the lookup Send makes gives what the state is for, said in its line.
 describe('play states: a name typed into “To”', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
-    NAMES_STAND_IN.as = null
+    NETWORKS_STAND_IN.length = 0
     forgetTypedNames()
   })
+
+  /** The words of a preact element and its children, as it renders them. */
+  const words = (n: unknown): string =>
+    typeof n === 'string' ? n : Array.isArray(n) ? n.map(words).join('') : n && typeof n === 'object' && 'props' in n ? words((n as { props: { children?: unknown } }).props.children) : ''
 
   async function seeded(id: string) {
     const w = standIns()
@@ -126,6 +132,10 @@ describe('play states: a name typed into “To”', () => {
     it(`${id}: ${typed} on ${as === 1 ? 'Ethereum' : as === 10 ? 'OP Mainnet' : 'Arbitrum One'}, “${line}”`, async () => {
       const { db } = await seeded(id)
       expect([namesOn(CHAIN), nameChainOf(CHAIN)]).toEqual([true, as])
+      // one network named everywhere: the form's "On", the review's "on" and the bar's logo name the
+      // network the name is looked up for, never the play page's own
+      expect(shownAs(CHAIN)).toBe(as)
+      expect([words(SendNetwork({ chain: CHAIN })), words(ReviewNetwork({ chain: CHAIN }))]).toEqual([`On${chainById(as).name}`, `on${chainById(as).name}`])
       const got = await ensAddress(db, typed, CHAIN)
       expect(got).toMatchObject(want)
       // the address book's name over the address where it has one (Bob's), as Send shows it

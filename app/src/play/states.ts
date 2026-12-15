@@ -29,14 +29,10 @@ import { moreTokens, treasuryWaiting } from './world'
 import { BOOK_CLOSE_KEY, BOOK_LOOK_KEY, type BookClose, type BookLook } from '../lib/send-looks'
 import { DAVE } from './world'
 // ENS names typed into Send (#258): imported apart, as Activity's
-import { NAMES_STAND_IN } from '../lib/ens'
 import { ENS_GATEWAYS_ID } from '../lib/services'
 // all networks to see, one network to act (#195): imported apart, as Activity's
 import { NETWORKS_STAND_IN, keepSafeNetworks } from '../lib/account-networks'
 import { PROPOSER, holdsOn } from './world'
-// its second half: Receive's networks, Send and a token's page on the row's network
-import { getAdminDevice } from '../lib/db'
-import { keepSend } from '../lib/send-state'
 // Activity across networks (#195): imported apart, as the lines above
 import { getAddress } from 'viem'
 import { L2_TOKENS, networksHistory } from './world'
@@ -288,24 +284,13 @@ async function pricedSpam(db: IDBDatabase, w: World) {
   await spamTokens(db, w)
 }
 
-/** A build of mainnets stood in (#195; lib/account-networks.ts, NETWORKS_STAND_IN): the play page's
- * chain read as Ethereum and priced as it is (world.ts, pricedAsMainnet), OP Mainnet and Arbitrum
- * One each read through a stand-in of its own (world.ts, standIns). A row on OP Mainnet or Arbitrum
- * One opens its token's page there, which reads the token but not the account: the build here
- * doesn't use those networks. */
+/** A build of mainnets stood in (#195; lib/chain.ts, NETWORKS_STAND_IN): the play page's chain read
+ * as Ethereum and priced as it is (world.ts, pricedAsMainnet), OP Mainnet and Arbitrum One each read
+ * through a stand-in of its own (world.ts, standIns), wherever the app reads them (ctxFor): a token's
+ * page there reads the account as on Ethereum, and Send's review acts there. */
 function asMainnets(w: World) {
   pricedAsMainnet()
   NETWORKS_STAND_IN.splice(0, NETWORKS_STAND_IN.length, { chain: CHAIN, as: 1 }, { chain: 10, as: 10, ctx: async () => w.op.chain.ctx() }, { chain: 42161, as: 42161, ctx: async () => w.arb.chain.ctx() })
-}
-
-/** Send on for `account` on the stand-ins of OP Mainnet and Arbitrum One among `chains`, as a
- * token's page there would read it (screens/token.tsx): the play page reads those networks through
- * stand-ins of their own, but can't read the Safe there as the page does (lib/chain.ts, ctxFor), so
- * it keeps the page's answer (lib/send-state.ts, keepSend): the wallet's Send is on before it
- * exists there, a team Safe's where you sign. */
-async function sendOnStandIns(db: IDBDatabase, account: Address, chains: number[]) {
-  const dev = (await getAdminDevice(db))!
-  for (const c of chains) keepSend(dev, c, account, null)
 }
 
 /** The week's wallet (pricedWeek) across a build of mainnets' three networks: 0.42 ETH, 320 USDC,
@@ -316,7 +301,6 @@ async function networksWallet(db: IDBDatabase, w: World) {
   asMainnets(w)
   holdsOn(w, 'op', WALLET, { eth: parseEther('0.12'), weth: parseEther('0.8') })
   holdsOn(w, 'arb', WALLET, { eth: parseEther('0.25'), usdc: 1_000_000000n })
-  await sendOnStandIns(db, WALLET, [10, 42161])
 }
 
 /** The same token on two networks (Q62): the week's wallet holds USDC beside its ETH, 320 on
@@ -336,7 +320,6 @@ async function networksDiffer(db: IDBDatabase, w: World) {
   asMainnets(w)
   w.arb.chain.addSafe({ address: SAFE, owners: [OWNER, PROPOSER.address], threshold: 1, balance: parseEther('0.2') })
   holdsOn(w, 'arb', SAFE, { usdc: 500_000000n })
-  await sendOnStandIns(db, SAFE, [42161])
 }
 
 /** networksDiffer, where Home read the team Safe last (lib/account-networks.ts, keepSafeNetworks):
@@ -529,14 +512,15 @@ const toDave = (step: 'hint' | 'naming' | 'saved') => async () => {
   if (step === 'saved') await click('[data-testid="to-book-save"]:not([disabled])')
 }
 
-/** Send's form on the week's wallet, its network standing in for `as` (lib/ens.ts, NAMES_STAND_IN):
- * Ethereum (1), Arbitrum One (42161) or OP Mainnet (10), as a build of mainnets sends there; with
- * the ENS gateways for offchain names switched off where `gateways` is false. */
+/** Send's form on the week's wallet, the play page's chain standing in for `as` (lib/chain.ts,
+ * NETWORKS_STAND_IN): Ethereum (1), Arbitrum One (42161) or OP Mainnet (10), as a build of mainnets
+ * sends there, so the form, its review, the bar and the name's lines name the one network; with the
+ * ENS gateways for offchain names switched off where `gateways` is false. */
 const nameSeed =
   (as: number, gateways = true) =>
   async (db: IDBDatabase, w: World) => {
     await pricedWeek(db, w)
-    NAMES_STAND_IN.as = as
+    NETWORKS_STAND_IN.splice(0, NETWORKS_STAND_IN.length, { chain: CHAIN, as })
     if (!gateways) await setServiceOn(db, ENS_GATEWAYS_ID, false)
   }
 
@@ -742,10 +726,11 @@ export const STATES: State[] = [
   { id: 'networks-signers-differ', label: 'A team Safe whose signers differ between networks (Q63): 2 of 3 on Ethereum, 1 of 2 on Arbitrum One; “Signers differ between networks” under its tokens, each network’s logo, name and signers', route: '/', seed: networksDiffer },
   { id: 'networks-token', label: 'A token’s page naming its network (Q112): your 0.05 WETH on Ethereum, the network’s logo and name in its facts', route: `/safe/${CHAIN}/${WALLET}/token/${WETH}`, seed: networksWallet },
   { id: 'networks-token-other', label: 'A token on another network than the one Home acts on (#195): your 1,000 USDC on Arbitrum One, from its row on Home; the page and its back step on your wallet’s Home on Ethereum, Send on and acting on Arbitrum One', route: `/safe/${CHAIN}/${WALLET}/token/${L2_TOKENS[42161].usdc}/42161`, seed: networksWallet },
-  { id: 'networks-token-safe', label: 'The team Safe’s 500 USDC on Arbitrum One, where its signers differ (Q63): its page on the Safe’s Home on Ethereum, back to it, never to a Home on Arbitrum One where the Safe isn’t joined', route: `/safe/${CHAIN}/${SAFE}/token/${L2_TOKENS[42161].usdc}/42161`, seed: networksDiffer },
+  { id: 'networks-token-safe', label: 'The team Safe’s 500 USDC on Arbitrum One, where its signers differ (Q63): its page on the Safe’s Home on Ethereum, back to it, never to a Home on Arbitrum One where the Safe isn’t joined; Send off there, “Signing unavailable here”, as your Winterlock signer isn’t on Arbitrum One', route: `/safe/${CHAIN}/${SAFE}/token/${L2_TOKENS[42161].usdc}/42161`, seed: networksDiffer },
   { id: 'networks-send-list', label: 'Send’s list across a build of mainnets (#195): what Home lists, each row a token on a network, its network’s logo on the token’s and its name under the symbol; Ethereum first, then OP Mainnet’s ETH and WETH, Arbitrum One’s ETH and USDC; a row opens the form on its network', route: `/safe/${CHAIN}/${WALLET}/send`, seed: networksWallet },
-  { id: 'networks-send-form', label: 'Send’s form on USDC from its Arbitrum One row: “On Arbitrum One” with its logo between the amount and “To”, the bar’s one logo Arbitrum One’s, “Balance: 1,000 USDC”; back to Send’s list on Ethereum. The play page reads Arbitrum One through a stand-in and can’t act there: its Review stops at “Arbitrum One is disabled in this build.”', route: `/safe/42161/${WALLET}/send/pick/${L2_TOKENS[42161].usdc}/home/${CHAIN}`, seed: networksWallet },
+  { id: 'networks-send-form', label: 'Send’s form on USDC from its Arbitrum One row: “On Arbitrum One” with its logo between the amount and “To”, the bar’s one logo Arbitrum One’s, “Balance: 1,000 USDC”; back to Send’s list on Ethereum; Review reads Arbitrum One through its stand-in (networks-send-review-other)', route: `/safe/42161/${WALLET}/send/pick/${L2_TOKENS[42161].usdc}/home/${CHAIN}`, seed: networksWallet },
   { id: 'networks-send-review', label: 'Send’s review naming its network (#195): 0.01 ETH to Dave “on Ethereum”, the network’s logo and name in the sentence after the address', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: networksWallet, then: reviewToDave },
+  { id: 'networks-send-review-other', label: 'Send’s review on Arbitrum One (#195): 0.01 USDC to Dave “on Arbitrum One”, read through its stand-in; your wallet isn’t on Arbitrum One yet, so the relayer creates it first, “Create it, then quote”', route: `/safe/42161/${WALLET}/send/pick/${L2_TOKENS[42161].usdc}/home/${CHAIN}`, seed: networksWallet, then: reviewToDave },
   { id: 'networks-receive', label: 'Receive across a build of mainnets (Q64): your wallet’s address works on Ethereum, OP Mainnet and Arbitrum One, each its logo and name, then “Send only on these networks.”; it can receive on one before it exists there', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: networksWallet },
   { id: 'networks-receive-safe', label: 'Receive for a team Safe (Q64): only the networks where it stands, Ethereum and Arbitrum One, never OP Mainnet, each its logo and name', route: `/safe/${CHAIN}/${SAFE}/receive`, seed: networksDifferKept },
   { id: 'token-usdc', label: 'A token’s page, priced as on mainnet: your 320 USDC, its price and its change, the price over the range in the blue hour, the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}`, seed: pricedWeek },

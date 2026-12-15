@@ -13,17 +13,14 @@
 //                                       and signers, as Home read them last
 
 import { type Address, decodeFunctionResult, encodeFunctionData, getAddress, isAddressEqual, parseAbi } from 'viem'
-import { type Ctx, ctxFor } from './chain'
+import { type Ctx, NETWORKS_STAND_IN, ctxFor } from './chain'
 import { CHAINS, enabledChains } from './chains'
 import { putSetting, setting } from './db'
 import type { Read } from './held-tokens'
 import { isSoloSafe } from './solo'
 
-/** The play page's stand-in for a build of mainnets (src/play/states.ts): the networks Home and the
- * switcher cover in place of the build's, each by the chain it is read on (`chain`), the network it
- * shows as (`as`: its name and logo) and, for one the build doesn't use, how it is read (`ctx`).
- * Empty outside the play page. */
-export const NETWORKS_STAND_IN: { chain: number; as: number; ctx?: () => Promise<Ctx> }[] = []
+/** The play page's stand-in for a build of mainnets, kept where ctxFor reads it (lib/chain.ts). */
+export { NETWORKS_STAND_IN }
 
 /** The networks the build uses, in its order (lib/chains.ts), or the play page's stand-in. */
 export const buildNetworks = (): number[] => (NETWORKS_STAND_IN.length ? NETWORKS_STAND_IN.map((n) => n.chain) : enabledChains().map((c) => c.id))
@@ -41,9 +38,9 @@ export function namesOf(chains: number[]): string {
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 }
 
-/** The way to read `chain`: the build's (lib/chain.ts, ctxFor), or the play page's stand-in's. */
+/** The way to read `chain`: lib/chain.ts's ctxFor, which gives the play page's stand-in's too. */
 export function readCtx(db: IDBDatabase, chain: number): Promise<Ctx> {
-  return NETWORKS_STAND_IN.find((n) => n.chain === chain)?.ctx?.() ?? ctxFor(db, chain)
+  return ctxFor(db, chain)
 }
 
 /** The networks `account` is on, in the build's order: the member's own wallet (`owner`'s), every

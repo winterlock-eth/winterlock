@@ -32,13 +32,7 @@ const keyOf = (dev: AdminDeviceRecord, chain: number, safe: Address) => `${dev.o
 
 /** Why Send is off for `safe` on `chain` as read in `v` (whyNoSend), kept for the session. */
 export function noteSend(dev: AdminDeviceRecord, chain: number, safe: Address, v: AdminSafeView): string | null {
-  return keepSend(dev, chain, safe, whyNoSend(v))
-}
-
-/** Keeps `why` Send is off for `safe` on `chain` (null: on) for the session, as noteSend does from a
- * read: the play page's way to say it for a network it reads through a stand-in and can't read the
- * Safe on (lib/account-networks.ts, NETWORKS_STAND_IN). */
-export function keepSend(dev: AdminDeviceRecord, chain: number, safe: Address, why: string | null): string | null {
+  const why = whyNoSend(v)
   kept.set(keyOf(dev, chain, safe), why)
   return why
 }

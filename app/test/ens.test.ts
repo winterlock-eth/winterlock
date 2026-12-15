@@ -10,9 +10,9 @@
 import { type Address, type Hex, createPublicClient, custom, decodeFunctionData, getAddress, keccak256, toBytes, toHex } from 'viem'
 import { packetToBytes } from 'viem/ens'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Ctx } from '../src/lib/chain'
+import { type Ctx, NETWORKS_STAND_IN } from '../src/lib/chain'
 import { CHAINS } from '../src/lib/chains'
-import { DEFAULT_COIN, ENS_RESOLVER, NAME_CHAINS, NAMES_STAND_IN, addressOfName, coinTypeOf, ensAddress, forgetTypedNames, nameChainOf, namesOn } from '../src/lib/ens'
+import { DEFAULT_COIN, ENS_RESOLVER, NAME_CHAINS, addressOfName, coinTypeOf, ensAddress, forgetTypedNames, nameChainOf, namesOn } from '../src/lib/ens'
 import { ENS_GATEWAYS_ID, serviceOn } from '../src/lib/services'
 import { type EnsEntry, EXTENDED_ABI, OFFCHAIN_RESOLVER, coinOf, ensStandIn } from './ens-stand-in'
 import { freshDb } from './helpers'
@@ -62,7 +62,7 @@ function fakeEns(names: Record<string, EnsEntry>, code: Record<number, Record<Ad
 beforeEach(() => forgetTypedNames())
 afterEach(() => {
   vi.unstubAllGlobals()
-  NAMES_STAND_IN.as = null
+  NETWORKS_STAND_IN.length = 0
 })
 
 describe('a name typed into Send', () => {
@@ -75,9 +75,12 @@ describe('a name typed into Send', () => {
     const { db } = await freshDb()
     await expect(ensAddress(db, 'alice.eth', 11155111)).rejects.toThrow(/no ENS name on chain 11155111/)
     expect(await serviceOn(db, ENS_GATEWAYS_ID)).toBe(true)
-    // the play page's stand-in: Send on this build's network takes names as on Arbitrum One
-    NAMES_STAND_IN.as = ARB
+    // the play page's stand-in: Send on this build's network shown as Arbitrum One takes names as on
+    // Arbitrum One, and on a network shown as a test network none
+    NETWORKS_STAND_IN.push({ chain: 11155111, as: ARB })
     expect([namesOn(11155111), nameChainOf(11155111)]).toEqual([true, ARB])
+    NETWORKS_STAND_IN.splice(0, 1, { chain: 11155111, as: 11155111 })
+    expect([namesOn(11155111), nameChainOf(11155111)]).toEqual([false, 11155111])
   })
 
   it('is normalized first: the normalized form is what the lookup asks and the screen shows; a name that won’t normalize is refused before anything is asked', async () => {

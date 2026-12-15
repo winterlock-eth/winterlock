@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { menuParts } from '../src/lib/account-menu'
 import { NETWORKS_STAND_IN, accountNetworks, buildNetworks, keptSafeNetworks, namesOf, networksOf, readCtx, safeOn, safeReads, shownAs, shownName, signersDiffer } from '../src/lib/account-networks'
 import { joinedSafes } from '../src/lib/admin-join'
-import { adminSafeView } from '../src/lib/admin-flows'
+import { adminSafeView, transferCall } from '../src/lib/admin-flows'
 import { MULTICALL3 } from '../src/lib/chains'
 import { currentSafe } from '../src/lib/current'
 import { getAdminDevice, openDb } from '../src/lib/db'
@@ -20,12 +20,15 @@ import { sortedHoldings } from '../src/lib/held-tokens'
 import { countedAssets } from '../src/lib/hidden-tokens'
 import { quotesFor, totalOf } from '../src/lib/prices'
 import { chainOffer } from '../src/lib/relayer'
-import { keptSend } from '../src/lib/send-state'
+import { SEND_OFF, keptSend, noteSend } from '../src/lib/send-state'
+import { ctxFor, safeCallFails } from '../src/lib/chain'
+import { tokenInfo } from '../src/lib/flows'
+import { checkRecipient } from '../src/lib/recipients'
 import { page } from '../src/app'
-import { listRows } from '../src/screens/send'
+import { listRows, reviewTransfer } from '../src/screens/send'
 import { TokenScreen, readToken } from '../src/screens/token'
 import { STATES } from '../src/play/states'
-import { ALL_SIGN_SAFE, CHAIN, L2_TOKENS, OWNER, PROPOSER, SAFE, WALLET, WETH, network, standIns } from '../src/play/world'
+import { ALL_SIGN_SAFE, CHAIN, DAVE, L2_TOKENS, OWNER, PROPOSER, SAFE, WALLET, WETH, network, standIns } from '../src/play/world'
 import type { ChainStandIn } from './chain-stand-in'
 
 afterEach(() => {
@@ -72,6 +75,7 @@ describe('#195 on the play page', () => {
       ['networks-send-list', `/safe/${CHAIN}/${WALLET}/send`],
       ['networks-send-form', `/safe/42161/${WALLET}/send/pick/${L2_TOKENS[42161].usdc}/home/${CHAIN}`],
       ['networks-send-review', `/safe/${CHAIN}/${WALLET}/send/pick/native`],
+      ['networks-send-review-other', `/safe/42161/${WALLET}/send/pick/${L2_TOKENS[42161].usdc}/home/${CHAIN}`],
       ['networks-receive', `/safe/${CHAIN}/${WALLET}/receive`],
       ['networks-receive-safe', `/safe/${CHAIN}/${SAFE}/receive`],
     ])
@@ -189,9 +193,41 @@ describe('#195 on the play page', () => {
       expect(at.type, id).toBe(TokenScreen)
       expect(at.props, id).toMatchObject({ chain: CHAIN, safe, token: L2_TOKENS[42161].usdc, on: 42161 })
       expect((await readToken(db, await readCtx(db, 42161), safe, L2_TOKENS[42161].usdc, { symbol: 'USDC', decimals: 6 })).balance, id).toBe(held)
-      // the play page can't read the Safe there as the page does: it keeps the page's answer, Send on
-      expect(keptSend(dev, 42161, safe), id).toBeNull()
+      // nothing kept before the page: it reads the Safe on Arbitrum One through its stand-in, as on
+      // the build's own networks
+      expect(keptSend(dev, 42161, safe), id).toBeUndefined()
     }
+  })
+
+  it('a token’s page on Arbitrum One reads Send’s state there itself: your wallet’s on before it exists there; the team Safe’s off, your signer not on Arbitrum One', async () => {
+    for (const [id, safe, why] of [
+      ['networks-token-other', WALLET, null],
+      ['networks-token-safe', SAFE, SEND_OFF.unavailable],
+    ] as const) {
+      NETWORKS_STAND_IN.length = 0
+      const { env, dev } = await seeded(id)
+      const v = await adminSafeView(env, dev, 42161, safe)
+      expect([v.toCreate ?? false, v.problem], id).toEqual(safe === WALLET ? [true, null] : [false, 'Your Winterlock signer isn’t on Arbitrum One yet: join a Safe there first.'])
+      expect(noteSend(dev, 42161, safe, v), id).toBe(why)
+      expect(keptSend(dev, 42161, safe), id).toBe(why)
+    }
+  })
+
+  it('networks-send-review-other: Review on Arbitrum One reads it through its stand-in, as every read of the review does, never “disabled in this build”; your wallet created there first', async () => {
+    const { w, db, env, dev } = await seeded('networks-send-review-other')
+    expect(state('networks-send-review-other').then).toBeTypeOf('function')
+    expect(page(state('networks-send-review-other').route, dev) as unknown).toMatchObject({ props: { chain: 42161, safe: WALLET, token: L2_TOKENS[42161].usdc, home: CHAIN } })
+    // the review's reads, in its order (screens/send.tsx, next): the network, the token, the call, the Safe
+    const ctx = await ctxFor(db, 42161)
+    expect(ctx.chain.id).toBe(42161)
+    const r = reviewTransfer(DAVE, '0.01', L2_TOKENS[42161].usdc, await tokenInfo(ctx, L2_TOKENS[42161].usdc, { db }))
+    expect([r.token, r.amount]).toEqual([L2_TOKENS[42161].usdc, 10_000n])
+    expect(await checkRecipient(env, ctx, { chain: 42161, safe: WALLET, owner: OWNER, to: DAVE, token: r.token })).toMatchObject({ to: DAVE, contract: false })
+    expect(await safeCallFails(ctx, WALLET, transferCall(r))).toBeNull()
+    expect(await adminSafeView(env, dev, 42161, WALLET)).toMatchObject({ toCreate: true, problem: null, isOwner: true })
+    // read on Arbitrum One's stand-in, never on the play page's chain
+    expect(w.arb.chain.methods()).toContain('eth_getCode')
+    expect(shownName(42161)).toBe('Arbitrum One')
   })
 
   it('networks-send-review: the form on the play page’s chain, named Ethereum, reviewed', async () => {
