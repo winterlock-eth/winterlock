@@ -31,7 +31,7 @@ pub const SLOTS: usize = 2;
 /// Two keys per nonce. This arithmetic supports up to 64 levels. Profiles can restrict the maximum height.
 pub fn capacity(height: u32) -> Result<u64, Error> {
     if height == 0 || height > 64 {
-        return Err(Error::Invalid("tree height is 1 to 64"));
+        return Err(Error::Invalid("tree height must be 1 to 64"));
     }
     Ok(1 << (height - 1))
 }

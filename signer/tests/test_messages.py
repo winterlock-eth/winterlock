@@ -1,16 +1,16 @@
 """Messages for dapps (messages.py, eip712.py, safelibs.py): typed-data and personal-message hashes against ethers,
-D14's decision rules (which requests go off-chain, on-chain, or are refused), the message files members exchange, and
-the pinned Safe libraries a delegatecall may target."""
+request classification, Safe message files, ERC-1271 checks and pinned Safe libraries."""
 import copy
 import json
 import os
 import unittest
+from unittest.mock import Mock
 
 from winterlock_signer import messages, safelibs
-from winterlock_signer.abi import b2h, checksum
+from winterlock_signer.abi import b2h, calldata, checksum
 from winterlock_signer.eip712 import TypedData, encode_atomic, personal_hash
 from winterlock_signer.keccak import keccak256
-from winterlock_signer.safe import pack
+from winterlock_signer.safe import contract_signature, pack
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -244,6 +244,27 @@ class Files(unittest.TestCase):
         self.assertEqual(blob[12:32], bytes.fromhex("11" * 20))  # increasing owner order
         with self.assertRaises(ValueError):
             messages.combine(sigs[:1], 2)
+
+    def test_contract_signature_digests(self):
+        # The owner sees the SafeMessage digest. The Safe itself sees the original app hash.
+        rpc = Mock()
+        rpc.eth_call.return_value = bytes.fromhex("1626ba7e") + bytes(28)
+        app_hash = keccak256(b"test message")
+        digest = messages.safe_message_hash(CHAIN, SAFE, app_hash)
+        data = b"contract-specific bytes"
+        sig = contract_signature(OWNER, data)
+        doc = {"safeMessageHash": b2h(digest), "signatures": [
+            {"signature": b2h(sig)}, {"signature": b2h(contract_signature(SAFE, data))}, {"signature": "0x00"}]}
+        self.assertEqual(messages.valid_signatures(rpc, doc, [OWNER]), [(checksum(OWNER), data, True)])
+        method = "isValidSignature(bytes32,bytes)"
+        rpc.eth_call.assert_called_once_with(checksum(OWNER), calldata(method, ["bytes32", "bytes"], [digest, data]))
+        self.assertTrue(messages.safe_accepts(rpc, SAFE, app_hash, sig))
+        rpc.eth_call.assert_called_with(SAFE, calldata(method, ["bytes32", "bytes"], [app_hash, sig]))
+        rpc.eth_call.return_value = bytes(32)
+        self.assertFalse(messages.safe_accepts(rpc, SAFE, app_hash, sig))
+        self.assertEqual(messages.valid_signatures(rpc, doc, [OWNER]), [])
+        rpc.eth_call.side_effect = RuntimeError("reverted")
+        self.assertFalse(messages.safe_accepts(rpc, SAFE, app_hash, sig))
 
     def test_safe_message_hash(self):
         """Safe's CompatibilityFallbackHandler.getMessageHashForSafe(safe, abi.encode(h)), recomputed: the SafeMessage

@@ -1,7 +1,7 @@
-"""Safe's libraries that a Safe transaction delegatecalls: SignMessageLib (approve a message on-chain) and
-MultiSendCallOnly (a batch of calls). A delegatecall runs the library's code as the Safe itself, so the signer only
-builds one to code it recognises: Safe v1.4.1's release build, pinned in safe_libs.json (tools/pin_safe_libs.py),
-compared without the trailing CBOR metadata. The canonical deployments match it; so does a local build.
+"""Check SignMessageLib and MultiSendCallOnly against the pinned Safe v1.4.1 release.
+
+The tests compare local and canonical builds with and without CBOR metadata.
+See safe_libs.json and tools/pin_safe_libs.py.
 """
 
 import json
@@ -40,10 +40,9 @@ def check(rpc, name: str, address: str = None) -> str:
     address = checksum(address or default_address(name))
     code = rpc.code(address)
     if not code:
-        raise UnknownLibrary(f"no {name} at {address} on this chain (deploy Safe v1.4.1's, or name it with its option)")
+        raise UnknownLibrary(f"no {name} at {address} on this chain")
     pin = PINNED[name]
     if "0x" + keccak256(code).hex() != pin["codeHash"] and \
             "0x" + keccak256(strip_metadata(code)).hex() != pin["codeWithoutMetadataHash"]:
-        raise UnknownLibrary(f"the code at {address} isn't Safe's {name} ({PINNED['release']}): the signer won't "
-                             "delegatecall it")
+        raise UnknownLibrary(f"the code at {address} isn't Safe's {name} ({PINNED['release']})")
     return address

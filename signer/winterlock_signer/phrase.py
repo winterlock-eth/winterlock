@@ -1,17 +1,8 @@
-"""The recovery phrase: 24 BIP-39 English words that encode the signer's 32-byte seed itself.
+"""Encode and decode 32 bytes of entropy as 24 English BIP-39 words.
 
-Derivation: the phrase's BIP-39 *entropy* is the seed (`Mnemonic.to_entropy`), 256 bits plus BIP-39's 8-bit SHA-256
-checksum. It is not BIP-39's PBKDF2 "seed" (`to_seed`), and there is no BIP-39 passphrase. Why:
-  - The signer's only secret is 32 bytes (member.py). 24 words carry exactly those bits, so the phrase and the seed are
-    two spellings of one value: a restore decodes, it doesn't derive.
-  - Signers set up with a hex seed (before phrases) have a phrase too, with the same owner address and stateless key.
-  - No BIP-39 passphrase: it would be a second secret to back up, and a typo in it gives another valid identity
-    rather than an error. The passphrase on the seed file (seedfile.py) protects the copy on the device instead.
-  - The phrase is for this signer only. Deriving from the entropy has precedents (Cardano's Icarus scheme,
-    substrate-bip39); a wallet that imports these words derives unrelated keys through PBKDF2 and BIP-32, but must
-    never be given them, since whoever holds the words holds the seed.
-Encoding and checksum come from `mnemonic`, the reference implementation that BIP-39 cites; the tests check it
-against BIP-39's published vectors.
+Here to_seed returns the entropy after checking the checksum. For BIP-39's
+PBKDF2 output see hbkd.bip39_seed. The passphrase used to encrypt a seed file
+is independent of both. A phrase cannot restore one-time key usage records.
 """
 
 import re
@@ -64,7 +55,7 @@ def parse(text: str) -> list:
 
 
 def to_seed(text: str) -> bytes:
-    """The seed a phrase encodes. Also accepts a legacy seed backup: 64 hex digits."""
+    """The seed a phrase encodes. Also accepts 64 hex digits."""
     raw = text.strip()
     if re.fullmatch(r"(0x)?[0-9a-fA-F]{64}", raw):
         return bytes.fromhex(raw[-64:])

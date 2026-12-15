@@ -1,8 +1,4 @@
-"""EIP-1559 transactions from the gas-paying account (secp256k1, RFC 6979, RLP), in plain Python.
-
-The gas account only pays for `enroll`, owner deployment and `execTransaction`; it holds no Safe funds and is not a
-Safe owner. Its key comes from an environment variable and is never printed or written.
-"""
+"""Local test transactions using EIP-1559, secp256k1, RFC 6979 and RLP."""
 
 import hashlib
 import hmac

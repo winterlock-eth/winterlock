@@ -37,7 +37,7 @@ pub const PARAMS: u64 = N as u64 | (LOG_W as u64) << 8 | HASH_KECCAK << 16 | (TA
 pub const MAX_TRIES: u32 = 1_000_000;
 /// The tallest tree whose leaves this crate makes (the Python signer's limit too).
 pub const MAX_REAL_HEIGHT: u32 = 20;
-/// The tallest tree a certificate may name.
+/// Maximum supported authentication path height.
 pub const MAX_HEIGHT: u32 = 40;
 
 /// A 24-byte value.

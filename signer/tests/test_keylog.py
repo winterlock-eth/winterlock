@@ -1,4 +1,4 @@
-"""The key log and the member's safety rails, without a chain."""
+"""Reference key log and D6 index, retry and durability rules without a chain."""
 import json
 import os
 import stat
@@ -6,15 +6,40 @@ import tempfile
 import unittest
 from unittest import mock
 
-from winterlock_signer import owner, wots
-from winterlock_signer.abi import h2b, read_file
-from winterlock_signer.keylog import KeyLog, LogCorrupt, Refused, _chk, encode
-from winterlock_signer.member import Member
+from winterlock_signer import erc8499, wots
+from winterlock_signer.abi import b2h, read_file
+from winterlock_signer.keylog import KeyLog, LogCorrupt, Refused, _chk, capacity, encode, head, key_index
+from winterlock_signer.keccak import keccak256
 from winterlock_signer.safe import SafeTx
 
 CHAIN = 31337
 SAFE = "0x5B81D3ce1Ca48be48F154D8AD060Cf9f883E86B2"
 TO = "0x000000000000000000000000000000000000dEaD"
+
+
+class Index(unittest.TestCase):
+    def test_two_leaves_per_nonce(self):
+        self.assertEqual(capacity(10), 512)
+        self.assertEqual(key_index(9, 5, 1, 4), 9)
+        for height in (1, 10, 40, 64):
+            start = 5
+            last = start + capacity(height) - 1
+            self.assertEqual(key_index(start, start, 0, height), 0)
+            self.assertEqual(key_index(last, start, 1, height), (1 << height) - 1)
+            for outside in (start - 1, last + 1):
+                with self.assertRaises(ValueError):
+                    key_index(outside, start, 0, height)
+
+    def test_reject_invalid_values(self):
+        for bad in (0, 65, True, 2.5):
+            with self.assertRaises(ValueError):
+                capacity(bad)
+        for bad in (-1, 2, 0.5):
+            with self.assertRaises(ValueError):
+                key_index(0, 0, bad, 2)
+        for bad in (-1, 1 << 64, 0.5):
+            with self.assertRaises(ValueError):
+                key_index(bad, bad, 0, 1)
 
 
 class KeyLogBasics(unittest.TestCase):
@@ -44,6 +69,24 @@ class KeyLogBasics(unittest.TestCase):
             log.record_sign(CHAIN, SAFE, self.tree, 6, 0, "0x" + "22" * 32)
         self.assertEqual(len(log.signs()), 1)
         log.close()
+
+    def test_hex_spelling_cannot_free_a_used_leaf(self):
+        log = KeyLog(self.path)
+        self.addCleanup(log.close)
+        digest = "0x" + "ef" * 32
+        first = log.record_sign(CHAIN, SAFE, self.tree, 6, 0, digest)
+        alternate = dict(self.tree, root=self.tree["root"][2:].upper())
+        self.assertEqual(log.pick_slot(CHAIN, SAFE.lower(), alternate, 6, digest.upper()), (0, True))
+        with self.assertRaises(Refused):
+            log.record_sign(CHAIN, SAFE[2:], alternate, 6, 0, "0x" + "23" * 32)
+        # Reopening must detect the same duplicate even if both checksums are intact.
+        log.close()
+        duplicate = dict(first, root=alternate["root"])
+        duplicate["chk"] = _chk(duplicate)
+        with open(self.path, "ab") as f:
+            f.write(encode(duplicate) + b"\n")
+        with self.assertRaises(LogCorrupt):
+            KeyLog(self.path)
 
     def test_slots(self):
         log = KeyLog(self.path)
@@ -94,7 +137,7 @@ class KeyLogBasics(unittest.TestCase):
             with self.assertRaises(Refused):
                 log.record_sign(CHAIN, SAFE, self.tree, 6, slot, h)
         with self.assertRaises(Refused):
-            log.append({"t": "backup"})
+            log.append(self.tree)
         log.close()
         # opened again, it has the line: h1 keeps key 2, h2 gets the nonce's other key
         log = KeyLog(self.path)
@@ -102,7 +145,11 @@ class KeyLogBasics(unittest.TestCase):
         self.assertEqual(log.pick_slot(CHAIN, SAFE, self.tree, 6, h2), (1, False))
         log.record_sign(CHAIN, SAFE, self.tree, 6, 1, h2)
         log.close()
-        self.assertEqual(len(KeyLog(self.path, lock=False).signs()), 2)
+        reader = KeyLog(self.path, lock=False)
+        self.addCleanup(reader.close)
+        self.assertEqual(len(reader.signs()), 2)
+        with self.assertRaises(Refused):
+            reader.record_sign(CHAIN, SAFE, self.tree, 7, 0, h1)
 
     def test_torn_tail_is_cut(self):
         log = KeyLog(self.path)
@@ -115,7 +162,9 @@ class KeyLogBasics(unittest.TestCase):
         self.assertTrue(log.warnings)
         log.record_sign(CHAIN, SAFE, self.tree, 7, 0, "0x" + "22" * 32)
         log.close()
-        self.assertEqual(len(KeyLog(self.path).records), 2)
+        log = KeyLog(self.path)
+        self.addCleanup(log.close)
+        self.assertEqual(len(log.records), 2)
 
     def test_corruption_refuses(self):
         log = KeyLog(self.path)
@@ -135,81 +184,51 @@ class KeyLogBasics(unittest.TestCase):
         a.close()
         KeyLog(self.path).close()
 
+    def test_safe_tx_retry_and_replacement_after_restart(self):
+        secret = keccak256(b"test tree")
+        tree = wots.Tree.create(123, secret, 4)
+        rec = dict(self.tree, root=b2h(tree.root))
+        nonce = rec["start"] + 2
+        digest = SafeTx(to=TO, value=1, nonce=nonce).hash(CHAIN, SAFE)
+        log = KeyLog(self.path)
+        self.addCleanup(log.close)
+        self.assertEqual(log.pick_slot(CHAIN, SAFE, rec, nonce, b2h(digest)), (0, False))
+        use = log.record_sign(CHAIN, SAFE, rec, nonce, 0, b2h(digest))
+        self.assertEqual(use["key"], 4)
+        committed = head(log.records)
+        log.close()
 
-class MemberRails(unittest.TestCase):
-    """A member's signer, offline: identity, fresh trees, signing through the log, restore"""
+        # A crash after the append cannot free this leaf for a different transaction.
+        log = KeyLog(self.path)
+        self.addCleanup(log.close)
+        self.assertEqual(head(log.records), committed)
+        self.assertEqual(log.pick_slot(CHAIN, SAFE, rec, nonce, b2h(digest)), (0, True))
+        retry = log.record_sign(CHAIN, SAFE, rec, nonce, 0, b2h(digest))
+        self.assertEqual(retry, use)
+        self.assertEqual(len(log.signs()), 1)
+        index = retry["key"]
+        signature = wots.sign(tree.seed, secret, index, digest, wots.Prf.SIGNER)
+        self.assertEqual(wots.verify_root(tree.seed, index, digest, signature, tree.path(index)), tree.root)
 
-    @classmethod
-    def setUpClass(cls):
-        cls.dir = tempfile.TemporaryDirectory()
-        cls.home = os.path.join(cls.dir.name, "m")
-        Member.init(cls.home).close()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.dir.cleanup()
-
-    def test_files_are_private(self):
-        self.assertEqual(stat.S_IMODE(os.stat(self.home).st_mode), 0o700)
-        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.home, "seed")).st_mode), 0o600)
-
-    def test_identity_is_deterministic_and_init_refuses_twice(self):
-        m = Member(self.home)
-        key, own = m.key, m.owner
-        seed = h2b(read_file(os.path.join(self.home, "seed")).strip())
-        m.close()
-        self.assertEqual(own, owner.owner_address(key))
+        replacement = b2h(SafeTx(to=SAFE, nonce=nonce).hash(CHAIN, SAFE))
         with self.assertRaises(Refused):
-            Member.init(self.home)
-        other = os.path.join(self.dir.name, "restored")
-        r = Member.init(other, restore_seed=seed)
-        self.assertEqual((r.key, r.owner), (key, own))
-        self.assertEqual(r.log.identity()["t"], "restore")
-        self.assertEqual(r.log.all_trees(), [])
-        r.close()
+            log.record_sign(CHAIN, SAFE, rec, nonce, 0, replacement)
+        self.assertEqual(log.pick_slot(CHAIN, SAFE, rec, nonce, replacement), (1, False))
+        self.assertEqual(log.record_sign(CHAIN, SAFE, rec, nonce, 1, replacement)["key"], 5)
+        self.assertNotEqual(head(log.records), committed)
+        third = b2h(SafeTx(to=TO, value=2, nonce=nonce).hash(CHAIN, SAFE))
+        with self.assertRaises(Refused):
+            log.pick_slot(CHAIN, SAFE, rec, nonce, third)
+        self.assertEqual(len(log.signs()), 2)
 
-    def test_sign_through_the_log(self):
-        m = Member(self.home)
-        safe = "0x00000000000000000000000000000000000000A1"
-        rec = m.new_tree(CHAIN, safe, 0, 4)
-        tree = m.tree(rec)
-        t1 = SafeTx(to=TO, value=1, nonce=2)
-        data, slot, k, h = m.sign_safe_tx(CHAIN, safe, rec, t1)
-        self.assertEqual((slot, k), (0, 4))
-        s = owner.parse_tx_signature_data(data)
-        self.assertEqual(s[1], 0)  # the member key's home is device 0
-        self.assertEqual(wots.verify_root(tree.seed, k, h, s[4], s[5]), tree.root)
-        # the same transaction again: the same signature, no new record
-        n = len(m.log.records)
-        self.assertEqual(m.sign_safe_tx(CHAIN, safe, rec, t1)[0], data)
-        self.assertEqual(len(m.log.records), n)
-        # a replacement takes slot 1; a third version is refused; a forced slot can't reuse a key
-        t2 = SafeTx(to=safe, nonce=2)
-        self.assertEqual(m.sign_safe_tx(CHAIN, safe, rec, t2)[1], 1)
-        with self.assertRaises(Refused):
-            m.sign_safe_tx(CHAIN, safe, rec, SafeTx(to=TO, value=2, nonce=2))
-        with self.assertRaises(Refused):
-            m.sign_safe_tx(CHAIN, safe, rec, SafeTx(to=TO, value=2, nonce=2), slot=0)
-        # a new tree must start later; the log survives a reload
-        with self.assertRaises(Refused):
-            m.new_tree(CHAIN, safe, 0, 4)
-        m.close()
-        m = Member(self.home)
-        self.assertEqual(len(m.log.signs(CHAIN, safe)), 2)
-        m.close()
-
-    def test_trees_are_fresh(self):
-        """Two trees for the same Safe and start (two restores of one seed) never share keys"""
-        a = Member(self.home)
-        safe = "0x00000000000000000000000000000000000000B2"
-        ra = a.new_tree(CHAIN, safe, 3, 3)
-        seed = h2b(read_file(os.path.join(self.home, "seed")).strip())
-        a.close()
-        b = Member.init(os.path.join(self.dir.name, "again"), restore_seed=seed)
-        rb = b.new_tree(CHAIN, safe, 3, 3)
-        self.assertNotEqual(ra["root"], rb["root"])
-        self.assertNotEqual(ra["salt"], rb["salt"])
-        b.close()
+    def test_distinct_instances_have_independent_roots(self):
+        device = erc8499.device_root(keccak256(b"test device"))
+        context = keccak256(b"test placement")
+        # Fixed test inputs stand in for independent random instance salts.
+        secrets = [erc8499.tree_secret_seed(device, context, bytes([i]) * 32, 2) for i in (1, 2)]
+        self.assertNotEqual(secrets[0], secrets[1])
+        a, b = [wots.Tree.create(123, secret, 2) for secret in secrets]
+        self.assertNotEqual(a.root, b.root)
 
 
 if __name__ == "__main__":

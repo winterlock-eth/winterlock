@@ -11,7 +11,6 @@
    "member_key": "0x33bfb92488d90e38456b3df6f145082e0058f427e4b6a0516c3e324e6cc5e5d9",
    "member_key_seed": "0xeec0996b811c40a48fea0a279d0cec8f539040b3f9dce283bcb6bd950bb73d36",
    "member_leaves_hash": "0x81fa333246abe9fb603a8f7da02d2bc1c39eb4a851f6561179af5c282715736b",
-   "owner": "0x0df1e5F790B38B867AB69754C1a2fbd8980f1ec8",
    "phrase_root": "0x31a48aa502c800ed2e98d6ea19e8121861876ac755601b53f3772c4c910cc292e8f1650268f6df3f7b7f030536b6b4e55a13b0d673b24e7e6a8fdecb9c5854ed",
    "seed": "0x0000000000000000000000000000000000000000000000000000000000000000"
   },
@@ -24,7 +23,6 @@
    "member_key": "0x3086d31200326d9469c441c7494fb738cba3174752c8489f00ab7bae32f0ee9b",
    "member_key_seed": "0xda16e211a65ac1aac64e15455972ca37b439803923be7ba05d4d5e3a9bfcc474",
    "member_leaves_hash": "0xf40513d7f7b7b7c17f35abb816af9b53d073db371fdf97c3a5d709efade0403c",
-   "owner": "0x1158d9513fE063b7e443866c502Ad237ae82f2d9",
    "phrase_root": "0x12b7c9ecf4fd44d8d1a797079b7acce2b0e326c644bf55d0529db0fef916adfecdf801529fb87847f49117938825f34b082d594117d3949fa7eff59600773759",
    "seed": "0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
   },
@@ -37,7 +35,6 @@
    "member_key": "0x6cea6976dfcc10b521a68024081a7a4cc2d55869abc84aca6be386a18e8199b4",
    "member_key_seed": "0xb9f40090439ad1cc56f51bc801f2eeb23791a54d90a812959eacdc140789ba3a",
    "member_leaves_hash": "0x15039748c2d7e07e1c20766ec3ae439e6fc9618633942d5dbedc57151cf0ac17",
-   "owner": "0x52f85156d635e7bDb80023608Fc72C2BdfFdE108",
    "phrase_root": "0xa87e9a534bdefc714139a4c74d8a977d53ca4c767cae53493825bb343ebd5bd59b422f756398de7eb9747a7b5a03b14bf6e1b9cbfc6d313f456096c4ae567ea5",
    "seed": "0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
   },
@@ -50,84 +47,48 @@
    "member_key": "0x42d96a97d5796e6ecfc082c3ac81007011f4a079b5881770a946f7263e0736ca",
    "member_key_seed": "0x3774eabf36d0f08219fd622dfdbf71bce1821d3d7ddeb0afd8f1a6752bb47560",
    "member_leaves_hash": "0xc8b43bf87c94d19d443b34eb509a718a3bcd7ac66d627b4a57b42e650d58a323",
-   "owner": "0xF3347df6A1510A975452570F725fDBB0A3639Ba2",
    "phrase_root": "0xe701bfb6b6c90850312e8e01cd8f5b7cf98f2bdb0da1b35590c5b1cea698fe4826ec44f22f2a2eee73cb394eb192d0c0b8c28eda8984e62f02a4c0e3824d740f",
    "seed": "0xc58808780460990c5a5f2989894a58f0ee31d84bad3a5302d5720eb607675c19"
   }
  ],
- "small_tree": {
-  "chain": 11155111,
-  "device": 1,
-  "device_random": "0xc58808780460990c5a5f2989894a58f0ee31d84bad3a5302d5720eb607675c19",
-  "gen": 1,
-  "height": 4,
-  "owner": "0xF3347df6A1510A975452570F725fDBB0A3639Ba2",
-  "safe": "0xF166373eEdB9378c7F6a29d7eA569e4D3A76544c",
-  "salt": "0x2663c31938246ba468083aa4f8b0d961bb969328ab5c7f4f5ba9faf0e9b2f155",
-  "sk_seed": "0xcca036ea342924e8af25cf2d0f5e8dcfcce072d729abfb692214e5e6c8caefe3",
-  "start": 0,
-  "tree_root": "0x55a2d55cb1916494cd94346206bc9316767db12e99e80495"
- },
  "tree_secrets": [
   {
-   "chain": 421614,
-   "context": "0xb8dbb12371d6de2a1b352c111ba278f6880708423760c10687805b819d9c2694",
-   "device": 0,
+   "context": "0x52482f0f2ca97a0cb67952b03ef1a344bf6fee7942ea2c5fd5b3de2a9887240f",
    "device_random": "0xef78e72f4b716c10adc451b5df1852c1117cbaf56e17c53f30637ddd1e5faeb2",
-   "gen": 0,
    "height": 1,
    "key_type": "winterlock.eth/wots-d6-keccak/tree-h1",
-   "owner": "0xcAEdE9f01B1d48f679EA4DfD7Ef5a7D0d7931d23",
    "root": "0xa33d4ca5f98547f209a9d1132b25a690386340c57304e7b9ab528b3557517d382872af2735fbe3babc7deac1ae76d3eb20feb42fcf3607744bd5b0d2ba2c32f0",
-   "safe": "0x6E261F128Bd65751320421c2270537754385C816",
    "salt": "0x085c9a71c9b8b418fb5120aab7029c7e6e1e0798e99d81b0c6c7b139711628fe",
-   "sk_seed": "0x686a5a0c1706af4d6ffd11b75bbc954e471d81199f6d6be51b9c5792466a4e1d",
-   "start": 0
+   "sk_seed": "0x21596ecdfc07f7f55829fb45780f1ba775a67d50dc1487e7ab5f97e46751b26f",
+   "tree_root": "0xa0eebed6e9d01f3237376da44d37af6f81128b2428bb1b1b",
+   "tree_seed": "0x580fcdc666e2ecdf98abce1d5fabd271"
   },
   {
-   "chain": 421615,
-   "context": "0x414d4df514067b11e63f6469aae935939882fc3e29799c8988c5df7ffdf91a08",
-   "device": 1,
+   "context": "0xe381598451fc674b03d9809c29895d3a7fbb128c8d8f6c0882831bd0131fb1e4",
    "device_random": "0xcd2611c18f158dda5760ae0188bd179239ea64fc41d4f8d5784b2bfa7c492386",
-   "gen": 1,
    "height": 10,
    "key_type": "winterlock.eth/wots-d6-keccak/tree-h10",
-   "owner": "0x16deb4Bbe507FE15ddc2722612f3e38da8160db1",
    "root": "0x4751c4abb9a659a6946d55954b4d90e3110678a786d2da954301e19c7c3e09534a4ffaa61679cba831cd1d258d3bf15d6f9a1b24e21aa09519335172fb9076c9",
-   "safe": "0x5aca63DB992493441E1D3F14dA28a967A91Cc931",
    "salt": "0x228399432561dda3990e01da138adc54b71597818e6f9240eb78c8cd5d5f6193",
-   "sk_seed": "0x6c88933e3e10333437856cb480b6d3cc392ac2519fb1f3ca4974b3dd7aa18d04",
-   "start": 7
+   "sk_seed": "0x58a02eaeb3586ab5479ff2b695668bcfae4bb45abe1142d8a9ed08af7af42126"
   },
   {
-   "chain": 421616,
-   "context": "0x17c72620876bd2d5e162fd7282e1604d7633beed67b11d248caf7d2f97ca72a9",
-   "device": 3,
+   "context": "0xf601d5989a12ccb7124a93bef033d9c32e88a22ba8e4cc8d0a90ec06d0af930d",
    "device_random": "0x1a86decf7a7d76e17e1b500a48bcfb55d7c8f67982282f1e14e585d8dc287065",
-   "gen": 65535,
    "height": 40,
    "key_type": "winterlock.eth/wots-d6-keccak/tree-h40",
-   "owner": "0x3C85F2E5bd6d4AdA510d01642Ca35F15F6349Ec3",
    "root": "0x2d0804c862228bc84dfa42d9a3a80663e14de7d9374d46db0d54f77b0e92ad917d6ce6263553fe048d9a914b1633b0b6c8ec8b60acec46650be470c97aea3b81",
-   "safe": "0x8983bA21b2990b59754dfbA07ABd24b07Ee0CB88",
    "salt": "0x65bbae012f4ee2fcc2683c9a66a997851f8bab0d8c29ca2426780253d5c80b1c",
-   "sk_seed": "0x940026091a707b7cf1ee864bf1300ad6d9d98b1a213e56275b01a5f086ef42df",
-   "start": 1099511627775
+   "sk_seed": "0x020a659a3f760af6a51ff6eb69448c4f10c4fcd36c17d2ecd363547802148b14"
   },
   {
-   "chain": 421617,
-   "context": "0x35e35b83aaeab879f6ea83125e3d7b1191de785149a655f4f24527b685466fae",
-   "device": 2,
+   "context": "0x186f96376d9e3dc87e70589f771b98fcaa118d26a3e286c23a8ec2fd1ce434f5",
    "device_random": "0x90353dfcec62373ae6fa9f3e88a3ad76b36387b2ec735acf764bdcc419322f36",
-   "gen": 2,
    "height": 20,
    "key_type": "winterlock.eth/wots-d6-keccak/tree-h20",
-   "owner": "0xfA221A22Fb919e6163ae58C585697AcEe488c27A",
    "root": "0x906836da62ab6bdc59ade962f1ee1065f7bc5667dc0561954a46e1e2d18e90f485ea3a425bde47a7568395fb62baa2e5a3545fe88b71015fc24f0839996ee92e",
-   "safe": "0x1218AEa6cB5345668a174A83090A56700F7C2A42",
    "salt": "0x206ca3cf6dc40377c46b1698662a266a7a4c4005c69c6df40aa45ff4888e6355",
-   "sk_seed": "0x7a52693709860cc073f99221eb1ef15c4e050a7607087a262c9947749771df2e",
-   "start": 12345
+   "sk_seed": "0x49cbc5c23043e011c1b45ba73282918050ca733d5e7928dc3bb9f3f22ea7284d"
   }
  ]
 }

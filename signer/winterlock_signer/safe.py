@@ -51,7 +51,7 @@ class SafeTx:
                 raise ValueError("SafeTx field out of range")
 
     def words(self) -> list:
-        """The ten SafeTx words after the type hash (WinterlockOwner's transaction signature carries them)"""
+        """The ten SafeTx words after the EIP-712 type hash"""
         return [word(self.to), word(self.value), keccak256(self.data), word(self.operation), word(self.safe_tx_gas),
                 word(self.base_gas), word(self.gas_price), word(self.gas_token), word(self.refund_receiver),
                 word(self.nonce)]
@@ -148,9 +148,6 @@ KNOWN = {
     "setFallbackHandler(address)": ("Safe: SET THE FALLBACK HANDLER", ["address"], ["handler"]),
     "multiSend(bytes)": ("MultiSend batch", ["bytes"], ["transactions"]),
     "signMessage(bytes)": ("SignMessageLib: approve a message on-chain", ["bytes"], ["message"]),
-    "enroll(address,bytes32,uint8,uint64,bytes)": ("Winterlock: enrol an operation tree",
-                                                   ["address", "bytes32", "uint256", "uint256", "bytes"],
-                                                   ["safe", "root", "height", "start", "certificate"]),
 }
 _BY_SELECTOR = {abi.selector(sig): (sig, *v) for sig, v in KNOWN.items()}
 # a Safe calling itself with these needs every member's attention: they change who controls the funds

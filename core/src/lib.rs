@@ -7,12 +7,12 @@
 //! salts, phrase entropy) is a parameter, and storage is the platform's ([`keylog::KeyLogStore`]).
 //!
 //! - [`keccak`]: keccak256, with a choice of Keccak-f backend
-//! - [`phrase`]: 24 BIP-39 words for the 32-byte seed, and the pairing check code
+//! - [`phrase`]: 12 or 24 BIP-39 words for 16 or 32 bytes of entropy
 //! - [`leansphincs`]: the stateless key (leanSphincs-keccak, pruned at kept-subtree height b)
 //! - [`leansphincs_f`]: a second stateless key type (leanSphincs-f-keccak: smaller signatures and
 //!   less signing work), checked against its upstream Rust signer instead of the Python signer
 //! - [`wots`]: one-time keys of parameter set D6 and their trees
-//! - [`derive`]: the member key, device keys and tree secret seeds from a seed
+//! - [`derive`]: stateless keys, tree secret seeds and gas keys under ERC-8499
 //! - [`hbkd`]: hash-based key derivation from BIP-39 (draft ERC-8499)
 //!   (feature `hbkd`, on by default)
 //! - [`stateless`]: the two stateless key types behind one interface

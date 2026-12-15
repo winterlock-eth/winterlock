@@ -1,0 +1,102 @@
+{
+ "indices": [
+  {
+   "height": 1,
+   "index": 0,
+   "nonce": 0,
+   "slot": 0,
+   "start": 0
+  },
+  {
+   "height": 1,
+   "index": 1,
+   "nonce": 0,
+   "slot": 1,
+   "start": 0
+  },
+  {
+   "error": "nonce 1 is outside the tree (nonces 0 to 0)",
+   "height": 1,
+   "nonce": 1,
+   "slot": 0,
+   "start": 0
+  },
+  {
+   "height": 6,
+   "index": 1,
+   "nonce": 5,
+   "slot": 1,
+   "start": 5
+  },
+  {
+   "height": 6,
+   "index": 63,
+   "nonce": 36,
+   "slot": 1,
+   "start": 5
+  },
+  {
+   "error": "nonce 37 is outside the tree (nonces 5 to 36)",
+   "height": 6,
+   "nonce": 37,
+   "slot": 0,
+   "start": 5
+  },
+  {
+   "error": "nonce 4 is outside the tree (nonces 5 to 36)",
+   "height": 6,
+   "nonce": 4,
+   "slot": 0,
+   "start": 5
+  },
+  {
+   "height": 10,
+   "index": 1023,
+   "nonce": 611,
+   "slot": 1,
+   "start": 100
+  },
+  {
+   "error": "nonce 612 is outside the tree (nonces 100 to 611)",
+   "height": 10,
+   "nonce": 612,
+   "slot": 0,
+   "start": 100
+  },
+  {
+   "height": 40,
+   "index": 1099511627775,
+   "nonce": 1649267441662,
+   "slot": 1,
+   "start": 1099511627775
+  },
+  {
+   "error": "slot must be 0 or 1",
+   "height": 6,
+   "nonce": 7,
+   "slot": 2,
+   "start": 7
+  },
+  {
+   "height": 64,
+   "index": 18446744073709551615,
+   "nonce": 18446744073709551615,
+   "slot": 1,
+   "start": 9223372036854775808
+  },
+  {
+   "error": "tree height must be 1 to 64",
+   "height": 0,
+   "nonce": 0,
+   "slot": 0,
+   "start": 0
+  },
+  {
+   "error": "tree height must be 1 to 64",
+   "height": 65,
+   "nonce": 0,
+   "slot": 0,
+   "start": 0
+  }
+ ]
+}

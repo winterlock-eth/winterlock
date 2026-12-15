@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
-"""Known answers from the Python signer for the Rust core (core/), which must match them byte for byte.
+"""Known answers from Python for the Rust core, generated from fixed public inputs.
 
-Writes JSON to core/tests/vectors/: phrase.json (the word list and parser cases, check codes), keys.json (member,
-device and gas keys, tree secret seeds), leansphincs.json (signatures), wots.json (trees, signatures, paths),
-owner.json (v2 digests, key indices, layouts, addresses), safe.json (SafeTx and SafeMessage hashes, amounts),
-keylog.json (sign requests and what the key log answers), board.json, the compact subset the ESP32 firmware
-embeds, hbkd.json (ERC-8499, hash-based key derivation from BIP-39) and erc8499.json (Winterlock's keys under ERC-8499,
-which the signer app uses since 2026-11-14: roots, member, device and gas keys, tree secret seeds). Every input
-is a fixed public test value: no randomness, so the files only change when the signer does.
+Write phrase parsing, leanSphincs, WOTS, Safe hashes, key indices, key log scenarios,
+the board subset, HBKD and ERC-8499 derivations to core/tests/vectors/ or OUT_DIR.
+The WOTS trees use explicit public and secret test seeds. Each ERC-8499 tree uses
+an explicit context and salt so it can be checked without a deployment.
 
 usage: signer/.venv/bin/python signer/tools/core_vectors.py [OUT_DIR]
 """
@@ -20,11 +17,11 @@ import tempfile
 import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from winterlock_signer import abi, eip712, erc8499, hbkd, leansphincs, member, messages, owner, phrase, safe, wots  # noqa: E402
+from winterlock_signer import abi, eip712, erc8499, hbkd, leansphincs, messages, phrase, safe, wots  # noqa: E402
 from winterlock_signer.abi import b2h, checksum, h2b  # noqa: E402
 from winterlock_signer.ethtx import Account  # noqa: E402
 from winterlock_signer.keccak import keccak256  # noqa: E402
-from winterlock_signer.keylog import KeyLog, Refused  # noqa: E402
+from winterlock_signer.keylog import KeyLog, Refused, key_index  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "core", "tests", "vectors")
@@ -43,7 +40,6 @@ SEEDS = [bytes(32), bytes([0xFF] * 32), bytes(range(32)), k("winterlock core vec
 SEED = SEEDS[3]  # the seed most vectors (and the board) use
 CHAIN = 421614  # Arbitrum Sepolia
 SAFE = addr("winterlock core vectors safe")
-SALT = k("winterlock core vectors salt")
 
 
 def write(name, data):
@@ -121,56 +117,8 @@ def phrase_vectors():
     word_cases = [{"token": t, "word": phrase.word(t)} for t in tokens]
     match_cases = [{"position": p, "answer": a, "matches": phrase.matches(ws, p, a)}
                    for p, a in [(1, ws[0]), (1, ws[0][:4].upper()), (2, ws[0]), (24, ws[23]), (24, ""), (13, ws[12])]]
-    codes = []
-    for i, s in enumerate(SEEDS[:3]):
-        key = k(f"device key {i}")
-        o = addr(f"owner {i}")
-        for d in (0, 1, 3):
-            codes.append({"owner": o, "device": d, "key": b2h(key), "code": member.check_code(o, d, key)})
     return {"words": words, "spaces": spaces, "digits": digits, "round_trips": round_trips, "parses": parses,
-            "errors": errors, "word_cases": word_cases, "match_cases": match_cases, "check_codes": codes}
-
-
-# --- keys ---
-
-GAS_KEY_LABEL = b"winterlock.app.gas.v1"  # the signer app's gas account (docs/notes/signer-app.md)
-
-
-def gas_key(seed: bytes) -> dict:
-    """The app's gas account for a phrase's seed: keccak256(abi.encode("winterlock.app.gas.v1", seed)), with the
-    signer's own helpers, and its address"""
-    key = member._abi_label(GAS_KEY_LABEL, seed)
-    acct = Account(b2h(key))  # refuses 0 and keys >= n
-    return {"gas_key": b2h(key), "gas_address": acct.address}
-
-
-def key_vectors():
-    out = []
-    for s in SEEDS[:4]:
-        mk = member.stateless_key(s)
-        dk = member.stateless_key(s, member.DEVICE_KEY_LABEL)
-        out.append({
-            "seed": b2h(s),
-            "member_key_seed": b2h(member._abi_label(member.MEMBER_KEY_LABEL, s)),
-            "member_key": b2h(mk.public_key), "member_p": b2h(mk.p), "member_s": mk.s,
-            "member_leaves_hash": b2h(keccak256(mk.kept_leaves_bytes())),
-            "member_leaves_first": [b2h(x) for x in mk.levels[0][:3]],
-            "owner": owner.owner_address(mk.public_key),
-            "device_key_seed": b2h(member._abi_label(member.DEVICE_KEY_LABEL, s)),
-            "device_key": b2h(dk.public_key),
-            **gas_key(s),
-        })
-    trees = []
-    for i, (dev, gen, start) in enumerate([(0, 0, 0), (1, 1, 7), (3, 65535, (1 << 40) - 1), (2, 2, 12345)]):
-        o = addr(f"owner {i}")
-        sf = addr(f"safe {i}")
-        salt = k(f"salt {i}")
-        rec = {"chain": CHAIN + i, "owner": o, "safe": sf, "device": dev, "gen": gen, "start": start, "salt": b2h(salt)}
-        m = member.Member.__new__(member.Member)
-        m._seed_value = SEED
-        trees.append({**rec, "seed": b2h(SEED), "sk_seed": b2h(m._tree_sk_seed(rec)),
-                      "tree_seed": b2h(owner.tree_seed(rec["chain"], o, sf, dev, gen, start).to_bytes(16, "big"))})
-    return {"keys": out, "tree_secrets": trees}
+            "errors": errors, "word_cases": word_cases, "match_cases": match_cases}
 
 
 # --- leanSphincs ---
@@ -182,7 +130,7 @@ def grind_tries(key, m):
 
 
 def leansphincs_vectors():
-    key = member.stateless_key(SEED)
+    key = leansphincs.Key(SEED, workers=1)
     cands = [k(f"winterlock core vectors message {i}") for i in range(64)]
     tries = [grind_tries(key, m) for m in cands]
     order = sorted(range(len(cands)), key=lambda i: tries[i])
@@ -195,29 +143,18 @@ def leansphincs_vectors():
         sigs.append({"message": b2h(m), "sig": b2h(sig), "grind_tries": tries[i],
                      "counter": int.from_bytes(sig[4240:4244], "little"),
                      "fors_indices": leansphincs.fors_indices(key.p, m, sig[:16])})
-    small = leansphincs.Key(k("winterlock core vectors b6"), 6)
+    small = leansphincs.Key(k("winterlock core vectors b6"), 6, workers=1)
     m6 = k("winterlock core vectors b6 message")
     sig6 = small.sign(m6)
-    return {"key_seed": b2h(member._abi_label(member.MEMBER_KEY_LABEL, SEED)), "b": key.b,
+    return {"key_seed": b2h(key.seed), "b": key.b, "p": b2h(key.p), "s": key.s,
+            "leaves_hash": b2h(keccak256(key.kept_leaves_bytes())),
+            "leaves_first": [b2h(x) for x in key.levels[0][:3]],
             "public_key": b2h(key.public_key), "signatures": sigs,
             "b6": {"key_seed": b2h(small.seed), "public_key": b2h(small.public_key), "message": b2h(m6),
                    "sig": b2h(sig6)}}
 
 
 # --- WOTS ---
-
-def tree_place(i=0):
-    o = owner.owner_address(member.stateless_key(SEED).public_key)
-    return {"chain": CHAIN, "owner": o, "safe": SAFE, "device": 0, "gen": 0, "start": 100 + i, "salt": b2h(SALT)}
-
-
-def tree_material(rec, height):
-    m = member.Member.__new__(member.Member)
-    m._seed_value = SEED
-    sk = m._tree_sk_seed(rec)
-    seed = owner.tree_seed(rec["chain"], rec["owner"], rec["safe"], rec["device"], rec["gen"], rec["start"])
-    return seed, sk, wots.Tree.create(seed, sk, height, workers=1)
-
 
 def tx(nonce, i=0):
     return safe.SafeTx(to=addr(f"recipient {i}"), value=10 ** 15 * (i + 1), nonce=nonce)
@@ -226,8 +163,10 @@ def tx(nonce, i=0):
 def wots_vectors():
     out = {"params": wots.PARAMS, "trees": []}
     for height in (6, 10):
-        rec = tree_place(height)
-        seed, sk, tree = tree_material(rec, height)
+        rec = {"chain": CHAIN, "safe": SAFE, "start": 100 + height}
+        seed = int.from_bytes(k(f"core vectors WOTS public seed h{height}")[:16], "big")
+        sk = k(f"core vectors WOTS secret seed h{height}")
+        tree = wots.Tree.create(seed, sk, height, workers=1)
         t = {"place": rec, "height": height, "tree_seed": b2h(seed.to_bytes(16, "big")), "sk_seed": b2h(sk),
              "root": b2h(tree.root), "leaves_hash": b2h(keccak256(b"".join(x[:24] for x in tree.levels[0]))),
              "leaves_first": [b2h(x[:24]) for x in tree.levels[0][:4]], "cache_hash": b2h(keccak256(tree.to_bytes())),
@@ -237,14 +176,13 @@ def wots_vectors():
         for j, (nonce, slot) in enumerate(nonces):
             st = tx(nonce, j)
             h = st.hash(rec["chain"], rec["safe"])
-            ki = owner.key_index(nonce, start, slot, height)
+            ki = key_index(nonce, start, slot, height)
             _, _, tries = wots.encode(seed, sk, ki, h, wots.Prf.SIGNER)
             sig = wots.sign(seed, sk, ki, h, wots.Prf.SIGNER)
             path = tree.path(ki)
             assert wots.verify_root(seed, ki, h, sig, path) == tree.root
             t["signatures"].append({"nonce": nonce, "slot": slot, "key_index": ki, "tx": safetx_json(st),
-                                    "hash": b2h(h), "sig": b2h(sig), "path": b2h(path), "tries": tries,
-                                    "data": b2h(owner.tx_signature_data(slot, 0, rec["safe"], st.words(), sig, path))})
+                                    "hash": b2h(h), "sig": b2h(sig), "path": b2h(path), "tries": tries})
         out["trees"].append(t)
     # single leaves and a partial test tree (k < height, fixed upper siblings, the test PRF)
     seed, sk = 0x0123456789ABCDEF0123456789ABCDEF, k("unit test tree")
@@ -297,94 +235,33 @@ def safe_vectors():
                 for m in (b"", b"hello", b"Sign in to example.org\nNonce: 42", bytes(1000))]
     amounts = [{"wei": str(v), "fmt": safe.fmt_eth(v)}
                for v in (0, 1, 999, 1000, 10 ** 17, 10 ** 18, 123456789012345678901, (1 << 256) - 1)]
-    checksums = [checksum(k(f"address {i}")[12:]) for i in range(8)] + [owner.PROXY, SAFE]
+    checksums = [checksum(k(f"address {i}")[12:]) for i in range(8)] + [SAFE]
     return {"cases": cases, "safe_messages": msgs, "personal": personal, "amounts": amounts, "checksums": checksums,
             "typehashes": {"domain": b2h(safe.DOMAIN_TYPEHASH), "safe_tx": b2h(safe.SAFE_TX_TYPEHASH),
                            "safe_message": b2h(messages.SAFE_MSG_TYPEHASH)}}
 
 
-# --- owner v2 ---
+# --- one-time key indices ---
 
-def owner_vectors():
-    o = owner.owner_address(member.stateless_key(SEED).public_key)
-    key = member.stateless_key(SEED).public_key
-    dkey = member.device_key_of(SEED)
-    digests = []
-    for dev in range(4):
-        for gen in (0, 1, 65535):
-            digests.append({"chain": CHAIN, "owner": o, "safe": SAFE, "device": dev, "generation": gen, "key": b2h(dkey),
-                            "root": b2h(k("root")[:24]), "height": 10, "start": 12345,
-                            "smh": b2h(k("safe message hash")),
-                            "device_digest": b2h(owner.device_digest(CHAIN, o, dev, gen, dkey)),
-                            "revocation_digest": b2h(owner.revocation_digest(CHAIN, o, dev, gen)),
-                            "certificate_digest": b2h(owner.certificate_digest(CHAIN, o, SAFE, dev, gen, k("root")[:24],
-                                                                               10, 12345)),
-                            "message_digest": b2h(owner.message_digest(CHAIN, o, SAFE, dev, gen, k("safe message hash"))),
-                            "tree_seed": b2h(owner.tree_seed(CHAIN, o, SAFE, dev, gen, 12345).to_bytes(16, "big"))})
-    for chain, start, height in ((1, 0, 1), (42161, (1 << 40) - 1, 40), (11155111, 6, 6)):
-        digests.append({"chain": chain, "owner": o, "safe": SAFE, "device": 2, "generation": 2, "key": b2h(dkey),
-                        "root": b2h(bytes(range(24))), "height": height, "start": start, "smh": b2h(bytes(32)),
-                        "device_digest": b2h(owner.device_digest(chain, o, 2, 2, dkey)),
-                        "revocation_digest": b2h(owner.revocation_digest(chain, o, 2, 2)),
-                        "certificate_digest": b2h(owner.certificate_digest(chain, o, SAFE, 2, 2, bytes(range(24)), height,
-                                                                           start)),
-                        "message_digest": b2h(owner.message_digest(chain, o, SAFE, 2, 2, bytes(32))),
-                        "tree_seed": b2h(owner.tree_seed(chain, o, SAFE, 2, 2, start).to_bytes(16, "big"))})
+def index_vectors():
     indices = []
-    for nonce, start, slot, height in [(0, 0, 0, 1), (0, 0, 1, 1), (1, 0, 0, 1), (5, 5, 1, 6), (36, 5, 1, 6),
-                                       (37, 5, 0, 6), (4, 5, 0, 6), (611, 100, 1, 10), (612, 100, 0, 10),
-                                       ((1 << 40) - 1 + (1 << 39) - 1, (1 << 40) - 1, 1, 40), (7, 7, 2, 6)]:
+    # Nonce window boundaries, the last leaf of a D6 tree, and full-width index arithmetic.
+    cases = [
+        (0, 0, 0, 1), (0, 0, 1, 1), (1, 0, 0, 1),
+        (5, 5, 1, 6), (36, 5, 1, 6), (37, 5, 0, 6), (4, 5, 0, 6),
+        (611, 100, 1, 10), (612, 100, 0, 10),
+        ((1 << 40) - 1 + (1 << 39) - 1, (1 << 40) - 1, 1, 40),
+        (7, 7, 2, 6), ((1 << 64) - 1, 1 << 63, 1, 64),
+        (0, 0, 0, 0), (0, 0, 0, 65),
+    ]
+    for nonce, start, slot, height in cases:
+        case = {"nonce": nonce, "start": start, "slot": slot, "height": height}
         try:
-            indices.append({"nonce": nonce, "start": start, "slot": slot, "height": height,
-                            "index": owner.key_index(nonce, start, slot, height)})
+            case["index"] = key_index(nonce, start, slot, height)
         except ValueError as e:
-            indices.append({"nonce": nonce, "start": start, "slot": slot, "height": height, "error": str(e)})
-    addresses = []
-    for s in SEEDS[:4]:
-        mk = member.stateless_key(s).public_key
-        addresses.append({"key": b2h(mk), "owner": owner.owner_address(mk),
-                          "init_code": b2h(owner.proxy_init_code(owner.implementation_address(), mk)),
-                          "runtime": b2h(owner.proxy_runtime(owner.implementation_address(), mk))})
-    addresses.append({"key": b2h(k("any key")), "owner": owner.owner_address(k("any key")),
-                      "init_code": b2h(owner.proxy_init_code(owner.implementation_address(), k("any key"))),
-                      "runtime": b2h(owner.proxy_runtime(owner.implementation_address(), k("any key")))})
-    # the three layouts, with real signatures
-    rec = tree_place(6)
-    seed, sk, tree = tree_material(rec, 6)
-    st = safe.SafeTx(to=addr("recipient 0"), value=12345, data=b"\xca\xfe", nonce=rec["start"] + 3)
-    h = st.hash(CHAIN, SAFE)
-    ki = owner.key_index(st.nonce, rec["start"], 1, 6)
-    sig = wots.sign(seed, sk, ki, h, wots.Prf.SIGNER)
-    tx_data = owner.tx_signature_data(1, 2, SAFE, st.words(), sig, tree.path(ki))
-    app_hash = k("an app's hash")
-    mkey = member.stateless_key(SEED)
-    smh = messages.safe_message_hash(CHAIN, SAFE, app_hash)
-    md = owner.message_digest(CHAIN, o, SAFE, 0, 0, smh)
-    msig = mkey.sign(md)
-    msg_data = owner.message_signature_data(0, SAFE, messages.message_hash(app_hash), msig)
-    appr = owner.approved_signature_data(SAFE, messages.message_hash(app_hash))
-    parsed = owner.parse_tx_signature_data(tx_data)
-    layouts = {"tx": {"tree": rec, "tx": safetx_json(st), "slot": 1, "device": 2, "key_index": ki, "hash": b2h(h),
-                      "data": b2h(tx_data), "root": b2h(tree.root),
-                      "parsed": {"slot": parsed[0], "device": parsed[1], "safe": parsed[2],
-                                 "words": [b2h(w) for w in parsed[3]], "sig": b2h(parsed[4]), "path": b2h(parsed[5])}},
-               "message": {"app_hash": b2h(app_hash), "safe_message_hash": b2h(smh), "digest": b2h(md),
-                           "owner": o, "device": 0, "generation": 0, "data": b2h(msg_data)},
-               "approved": {"msg_hash": b2h(messages.message_hash(app_hash)), "data": b2h(appr)},
-               "not_tx": [b2h(tx_data[:-1]), b2h(bytes([2]) + tx_data[1:]), b2h(tx_data[:1] + bytes([4]) + tx_data[2:]),
-                          b2h(tx_data[:owner.TX_HEADER + wots.SIG_BYTES - 1])]}
-    pinned = {"proxy": owner.PROXY, "verifier": owner.verifier_address(), "wots_verifier": owner.wots_verifier_address(),
-              "implementation": owner.implementation_address(), "factory": owner.factory_address(),
-              "commit": owner.PINNED_COMMIT, "params": wots.PARAMS}
-    domains = {n: b2h(getattr(owner, n)) for n in ("DEVICE_DOMAIN", "REVOCATION_DOMAIN", "CERTIFICATE_DOMAIN",
-                                                   "MESSAGE_DOMAIN", "TREE_SEED_DOMAIN", "VERIFIER_SALT",
-                                                   "WOTS_VERIFIER_SALT", "IMPLEMENTATION_SALT", "FACTORY_SALT")}
-    member_code = owner.proxy_runtime(owner.implementation_address(), key)
-    member_of = [{"address": o, "code": b2h(member_code), "key": b2h(owner.member_key_of(o, member_code))},
-                 {"address": addr("elsewhere"), "code": b2h(member_code), "key": None},
-                 {"address": o, "code": b2h(member_code[:-1]), "key": None}]
-    return {"digests": digests, "key_indices": indices, "addresses": addresses, "layouts": layouts, "pinned": pinned,
-            "domains": domains, "member_key_of": member_of}
+            case["error"] = str(e)
+        indices.append(case)
+    return {"indices": indices}
 
 
 # --- key log ---
@@ -626,83 +503,65 @@ def erc8499_vectors():
     keys = []
     for s in SEEDS[:4]:
         root = erc8499.phrase_root(s)
-        mk = erc8499.stateless_key(root)
+        mk = leansphincs.Key(erc8499.stateless_key_seed(root), workers=1)
         gk = erc8499.gas_key(root)
         droot = erc8499.device_root(s)  # the same 32 bytes as a device's random input
+        dk = leansphincs.Key(erc8499.stateless_key_seed(droot), workers=1)
         keys.append({
             "seed": b2h(s), "phrase_root": b2h(root),
-            "member_key_seed": b2h(erc8499.stateless_key_seed(root)), "member_key": b2h(mk.public_key),
-            "member_leaves_hash": b2h(keccak256(mk.kept_leaves_bytes())), "owner": owner.owner_address(mk.public_key),
+            "member_key_seed": b2h(mk.seed), "member_key": b2h(mk.public_key),
+            "member_leaves_hash": b2h(keccak256(mk.kept_leaves_bytes())),
             "gas_key": b2h(gk), "gas_address": Account(b2h(gk)).address,
-            "device_root": b2h(droot), "device_key_seed": b2h(erc8499.stateless_key_seed(droot)),
-            "device_key": b2h(erc8499.stateless_key(droot).public_key),
+            "device_root": b2h(droot), "device_key_seed": b2h(dk.seed),
+            "device_key": b2h(dk.public_key),
         })
     trees = []
-    for i, (dev, gen, start, height) in enumerate([(0, 0, 0, 1), (1, 1, 7, 10), (3, 65535, (1 << 40) - 1, 40),
-                                                     (2, 2, 12345, 20)]):
-        rec = {"chain": CHAIN + i, "owner": addr(f"owner {i}"), "safe": addr(f"safe {i}"), "device": dev, "gen": gen,
-               "start": start, "salt": b2h(k(f"salt {i}"))}
+    for i, height in enumerate((1, 10, 40, 20)):
         random_input = k(f"winterlock core vectors device random {i}")
         root = erc8499.device_root(random_input)
-        trees.append({**rec, "height": height, "device_random": b2h(random_input), "root": b2h(root),
-                      "key_type": erc8499.tree_key_type(height),
-                      "context": b2h(erc8499.tree_context(rec["chain"], rec["owner"], rec["safe"], dev, gen, start)),
-                      "sk_seed": b2h(erc8499.tree_secret_seed(root, rec, height))})
-    # one small tree end to end: the app's TreeBuilder from the device's random input to the tree's root
-    rec = {"chain": 11155111, "owner": keys[3]["owner"], "safe": SAFE, "device": 1, "gen": 1, "start": 0,
-           "salt": b2h(SALT)}
-    root = erc8499.device_root(SEED)
-    sk = erc8499.tree_secret_seed(root, rec, 4)
-    seed = owner.tree_seed(rec["chain"], rec["owner"], rec["safe"], 1, 1, 0)
-    small = {**rec, "height": 4, "device_random": b2h(SEED), "sk_seed": b2h(sk),
-             "tree_root": b2h(wots.Tree.create(seed, sk, 4, workers=1).root)}
-    return {"key_type": erc8499.KEY_TYPE, "gas_label": erc8499.GAS_LABEL, "keys": keys, "tree_secrets": trees,
-            "small_tree": small}
+        context = k(f"core vectors WOTS context {i}")
+        salt = k(f"salt {i}")
+        sk = erc8499.tree_secret_seed(root, context, salt, height)
+        case = {"height": height, "device_random": b2h(random_input), "root": b2h(root),
+                "key_type": erc8499.tree_key_type(height), "context": b2h(context), "salt": b2h(salt),
+                "sk_seed": b2h(sk)}
+        if height == 1:  # small enough to also check the tree end to end
+            seed = k("core vectors ERC-8499 WOTS public seed")[:16]
+            tree = wots.Tree.create(int.from_bytes(seed, "big"), sk, height, workers=1)
+            case.update(tree_seed=b2h(seed), tree_root=b2h(tree.root))
+        trees.append(case)
+    return {"key_type": erc8499.KEY_TYPE, "gas_label": erc8499.GAS_LABEL, "keys": keys, "tree_secrets": trees}
 
 
 # --- the board's subset ---
 
-def board_vectors(ph, keys, ls, wv, sv, ov, kl):
+def board_vectors(ls, wv, sv, kl):
     words = phrase.to_phrase(SEED)
-    k0 = keys["keys"][3]
-    assert k0["seed"] == b2h(SEED)
-    h6 = wv["trees"][0]
-    h10 = wv["trees"][1]
-    d = ov["digests"][4]  # device 1, generation 1
-    code = ph["check_codes"][1]
+    assert ls["key_seed"] == b2h(SEED)
+    fields = ("place", "tree_seed", "sk_seed", "root", "signatures")
     return {
         "phrase": " ".join(f"{i + 1}. {w.upper()}" for i, w in enumerate(words)), "seed": b2h(SEED),
-        "member_key_seed": k0["member_key_seed"], "member_key": k0["member_key"], "owner": k0["owner"],
-        "device_key": k0["device_key"],
+        "public_key": ls["public_key"],
         "stateless": [{"message": s["message"], "sig": s["sig"], "grind_tries": s["grind_tries"]}
                       for s in ls["signatures"]],
-        "h6": {"place": h6["place"], "tree_seed": h6["tree_seed"], "sk_seed": h6["sk_seed"], "root": h6["root"],
-               "signatures": h6["signatures"]},
-        "h10": {"place": h10["place"], "tree_seed": h10["tree_seed"], "sk_seed": h10["sk_seed"], "root": h10["root"],
-                "signatures": h10["signatures"]},
+        **{f"h{tree['height']}": {field: tree[field] for field in fields} for tree in wv["trees"]},
         "safetx": [sv["cases"][15], sv["cases"][19]],  # a delegatecall with data; every field nonzero
-        "device_digest": {k_: d[k_] for k_ in ("chain", "owner", "device", "generation", "key", "device_digest")},
-        "check_code": code,
         "keylog": {"trees": kl["trees"], "scenario": kl["scenarios"][0]},
     }
 
 
 def main():
-    ph = phrase_vectors()
-    write("phrase.json", ph)
-    keys = key_vectors()
-    write("keys.json", keys)
+    write("phrase.json", phrase_vectors())
     ls = leansphincs_vectors()
     write("leansphincs.json", ls)
     wv = wots_vectors()
     write("wots.json", wv)
     sv = safe_vectors()
     write("safe.json", sv)
-    ov = owner_vectors()
-    write("owner.json", ov)
+    write("indices.json", index_vectors())
     kl = keylog_vectors()
     write("keylog.json", kl)
-    write("board.json", board_vectors(ph, keys, ls, wv, sv, ov, kl))
+    write("board.json", board_vectors(ls, wv, sv, kl))
     write("hbkd.json", hbkd_vectors())
     write("erc8499.json", erc8499_vectors())
     print(f"Python {sys.version.split()[0]}, Unicode {unicodedata.unidata_version}")

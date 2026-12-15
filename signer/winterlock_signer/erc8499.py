@@ -1,29 +1,12 @@
-"""Winterlock's keys under ERC-8499 (Hash-Based Key Derivation from BIP-39, hbkd.py), as the signer app derives them
-since 2026-11-14. The Rust core does the same (core/src/derive.rs, module erc8499); this is its reference.
+"""Python reference for Winterlock's direct ERC-8499 test vectors.
 
-    phrase root   R = HKDF-Extract("HBKD/v1", BIP-39 seed of the phrase's 24 words, no passphrase)
-    device root   R = HKDF-Extract("HBKD/v1", 32 random bytes): a random root; the device has no phrase
-
-    member key    stateless, phrase root, key type KEY_TYPE, L = 32, account 0
-    device key    stateless, device root, key type KEY_TYPE, L = 32, account 0
-    tree secret   stateful, the root of the device that holds the tree, key type tree_key_type(height), L = 32,
-                  account 0; context = owner.tree_place_digest(chain, owner, safe, device, generation, start),
-                  instance = the tree's salt (32 random bytes made with the tree and kept with it)
-    gas key       application secret, phrase root, label GAS_LABEL, L = 32, account 0; refused unless 1 <= key < n
-
-The key types are Winterlock's, so they start with its name and `/`, as the ERC requires of a key type it doesn't define
-itself (since 2026-11-27; before, they had no such prefix and gave other keys). KEY_TYPE names leanSPHINCS over
-Keccak-256 at the parameters of leansphincs.py, with the top tree pruned to keep a subtree of height 10 (STATELESS_B);
-its 32-byte seed is leansphincs.Key's seed. Its signature limit is about 210,000 signatures, leanSphincs' proved budget
-for the Light tier (decisions.md, D12); the member key only certifies, so it stays far below. A tree's key type names
-Winterlock's WOTS parameter set D6 (wots.py) and the tree's height, both of which change its root; the place goes into
-the context. Its signature limit is one signature per one-time key, which the key log keeps. One phrase is one member,
-so every value uses account 0.
-
-The command-line signer (member.py) keeps the earlier derivation, from the phrase's entropy under Keccak labels, for the
-homes it already has. Keys of the two derivations are unrelated: the same words give another member key and owner.
+A 24-word BIP-39 phrase (no passphrase) and a device's 32 random bytes take
+different paths to HBKD roots. The caller chooses the derivation version and
+supplies the 32-byte placement context and fresh instance salt for each D6 tree.
+The application labels and key types below use account 0. No address or signing
+policy is implied by a derived key. Never restore a one-time tree from a phrase.
 """
-from . import hbkd, leansphincs, owner
+from . import hbkd, leansphincs, wots
 
 KEY_TYPE = "winterlock.eth/leanSPHINCS-keccak/b10"
 TREE_KEY_TYPE = "winterlock.eth/wots-d6-keccak/tree-h"  # + the height in decimal
@@ -60,27 +43,14 @@ def stateless_key(root: bytes) -> leansphincs.Key:
     return leansphincs.Key(stateless_key_seed(root), STATELESS_B)
 
 
-def identity_of(seed: bytes):
-    """(member key, owner address) of a recovery phrase's seed"""
-    key = stateless_key(phrase_root(seed)).public_key
-    return key, owner.owner_address(key)
-
-
 def tree_key_type(height: int) -> str:
-    if not isinstance(height, int) or not 1 <= height <= owner.MAX_HEIGHT:
-        raise ValueError(f"a tree is 1 to {owner.MAX_HEIGHT} high")
+    if type(height) is not int or not 1 <= height <= wots.MAX_HEIGHT:
+        raise ValueError(f"a tree is 1 to {wots.MAX_HEIGHT} high")
     return f"{TREE_KEY_TYPE}{height}"
 
 
-def tree_context(chain: int, owner_addr: str, safe: str, device: int, generation: int, start: int) -> bytes:
-    return owner.tree_place_digest(chain, owner_addr, safe, device, generation, start)
-
-
-def tree_secret_seed(root: bytes, rec: dict, height: int) -> bytes:
-    """The secret seed (wots.Prf's skSeed) of a tree: `rec` has chain, owner, safe, device, gen, start and salt, as
-    the key log keeps them"""
-    context = tree_context(rec["chain"], rec["owner"], rec["safe"], rec["device"], rec["gen"], rec["start"])
-    salt = bytes.fromhex(rec["salt"][2:] if rec["salt"].startswith("0x") else rec["salt"])
+def tree_secret_seed(root: bytes, context: bytes, salt: bytes, height: int) -> bytes:
+    """Derive a D6 test tree's secret seed from its context and instance salt."""
     return hbkd.stateful_seed(root, tree_key_type(height), SEED_LEN, context, salt, ACCOUNT)
 
 

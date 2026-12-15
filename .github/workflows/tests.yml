@@ -165,8 +165,7 @@ jobs:
           cargo test --features test-hooks
 
   app:
-    # some of the app's tests start a local chain with Safe v1.4.1's release build through the Python reference
-    # (app/e2e/local_chain.py, signer/.venv)
+    # The app exercises the compiled contracts on local Anvil.
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
@@ -213,10 +212,6 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: The Python reference, for the local chain
-        run: |
-          python -m venv signer/.venv
-          signer/.venv/bin/pip install -r signer/requirements.txt
       - name: Test Android storage and offline qualification tools
         run: cargo test --locked --release -p winterlock-admin -p winterlock-admin-tool --all-targets
       - name: Build the flat owner and verifier profiles

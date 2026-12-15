@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup: submodules (forge-std, OpenZeppelin's contracts, and Safe's two releases; the kernel submodule
-# left in December 2026 with the earlier owners, whose factories used the solady it brought).
+# Set up forge-std, OpenZeppelin and Safe's two releases.
 # Safe's contracts (v1.4.1 and v1.5.0) are built with their release settings: solc 0.7.6, optimizer off
 # (CHANGELOG.md of each release), into each submodule's build/ directory, which Safe's .gitignore covers.
 set -euo pipefail

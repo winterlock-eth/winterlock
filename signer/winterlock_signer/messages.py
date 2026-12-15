@@ -1,28 +1,9 @@
-"""Messages an app asks the Safe to sign (personal_sign, eth_signTypedData_v4), and D14's two ways to answer them.
+"""Reference checks for Safe message requests and EIP-191 or EIP-712 hashes.
 
-  off-chain  for messages apps check off-chain (sign-in with Ethereum, typed data a server verifies). Each member's
-             stateless key signs the Safe's SafeMessage for the app's hash; k of these owner signatures, combined,
-             are the Safe's EIP-1271 signature (11,668 bytes for 2 of 3), checked through the Safe's fallback handler.
-             Nothing goes on-chain; the members exchange signatures peer to peer (a message file) or through a
-             collection endpoint (collect.py).
-  on-chain   for messages apps check on-chain (permits, Permit2, orders a contract settles). The team approves the
-             message in an ordinary WOTS-signed Safe transaction that delegatecalls SignMessageLib.signMessage; after
-             it executes, the Safe accepts an empty signature (0x) for that message, and k approved signatures (owner
-             v2's kind 0x03, 150 bytes each), which apps that verify with viem accept too (approved_answer).
-  refused    what the signer can't decode, or what could be an attack: a bare 32-byte hash, binary data, hidden
-             characters, a sign-in for another account, chain or site, the Safe's own typed data (SafeTx,
-             SafeMessage, SafeOp), a validator's enable data (Kernel's Enable), permits that only accept ECDSA.
-
-The app's hash is computed here from what the app sent (EIP-191 or EIP-712), never taken from it. Every member who
-signs decides again from the original request.
-
-SafeMessage (Safe's CompatibilityFallbackHandler, v1.3.0 to v1.5.0), for an app's isValidSignature(bytes32 h, sig):
-  message = abi.encode(h); msgHash = keccak256(message)
-  safeMessageHash = keccak256(0x1901 ‖ Safe's domain separator ‖ keccak256(abi.encode(SAFE_MSG_TYPEHASH, msgHash)))
-Owner signature data (WinterlockOwner v2):
-  message   [0x02][device: 1][safe: 20][msgHash: 32][stateless signature of
-            messageDigest(chain, owner, safe, device, generation, safeMessageHash): 5,684]
-  approved  [0x03][safe: 20][msgHash: 32], valid once Safe.signedMessages(safeMessageHash) != 0; no key signs it
+The off-chain and on-chain classifications describe how an app might verify
+a message. The checks perform no signing. SafeMessage hashes are recomputed
+from the request in the Safe's own EIP-712 domain, with abi.encode(app_hash)
+as the message passed through the CompatibilityFallbackHandler.
 """
 
 import re
@@ -31,14 +12,14 @@ import unicodedata
 import urllib.parse
 from dataclasses import dataclass, field
 
-from . import abi, owner
+from . import abi
 from .abi import b2h, checksum, h2b, word
 from .eip712 import TypedData, personal_hash
 from .keccak import keccak256
 from .safe import eip712, pack, parse_signature
 
 SAFE_MSG_TYPEHASH = keccak256(b"SafeMessage(bytes message)")
-KIND_MESSAGE = 2
+ERC1271_MAGIC = abi.selector("isValidSignature(bytes32,bytes)")
 PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3"
 MAX_UINT160 = (1 << 160) - 1
 MAX_UINT256 = (1 << 256) - 1
@@ -93,18 +74,6 @@ def message_hash(app_hash: bytes) -> bytes:
 
 def safe_message_hash(chain_id: int, safe: str, app_hash: bytes) -> bytes:
     return eip712(chain_id, safe, keccak256(SAFE_MSG_TYPEHASH + message_hash(app_hash)))
-
-
-def signature_data(member, chain_id: int, safe: str, app_hash: bytes, generation: int = 0) -> bytes:
-    """This home's owner signature data for the SafeMessage of `app_hash`, signed with its stateless key (the member
-    key, or a device key at `generation`: the device's current one on the chain). The signature is recorded in the key
-    log (it counts against the key's budget) before it is made."""
-    smh = safe_message_hash(chain_id, safe, app_hash)
-    digest = owner.message_digest(chain_id, member.owner, safe, member.device_no, generation, smh)
-    member.log.append({"t": "msg", "chain": chain_id, "safe": safe, "hash": b2h(smh), "device": member.device_no,
-                       "gen": generation})
-    sig = member.stateless_sign(digest)
-    return owner.message_signature_data(member.device_no, safe, message_hash(app_hash), sig)
 
 
 # --- deciding ---
@@ -247,8 +216,7 @@ def _decide_personal(params, safe, chain_id, dapp_url, now) -> Decision:
     siwe = parse_siwe(text)
     if not siwe:
         return Decision(m, "text message", OFFCHAIN, h, lines, [],
-                        "a text message, which apps check off-chain: the members' stateless signatures, gathered "
-                        "from the other members")
+                        "a text message, typically checked off-chain")
     warnings = []
     if not _same(siwe["address"], safe):
         return _refuse(m, "sign-in with Ethereum", f"the sign-in is for {siwe['address']}, not this Safe", lines)
@@ -277,8 +245,7 @@ def _decide_personal(params, safe, chain_id, dapp_url, now) -> Decision:
     if siwe.get("URI") and not _related(_host(siwe["URI"]), domain_host):
         warnings.append(f"the URI {siwe['URI']} is not on {siwe['domain']}")
     return Decision(m, f"sign-in with Ethereum to {siwe['domain']}", OFFCHAIN, h, lines, warnings,
-                    "a sign-in, which the app checks off-chain: the members' stateless signatures, gathered from the "
-                    "other members")
+                    "a sign-in, typically checked off-chain")
 
 
 def _decide_typed(method, params, safe, chain_id, owners, now) -> Decision:
@@ -345,8 +312,7 @@ def _decide_typed(method, params, safe, chain_id, owners, now) -> Decision:
                         f"it names a verifying contract ({vc}), which checks it on-chain: a Safe transaction approves "
                         "it through SignMessageLib; then the Safe accepts an empty signature")
     return Decision(method, kind, OFFCHAIN, h, lines, warnings,
-                    "it names no verifying contract, so a server checks it off-chain: the members' stateless "
-                    "signatures, gathered from the other members")
+                    "it names no verifying contract and may be checked off-chain")
 
 
 def _domain_line(td):
@@ -429,7 +395,7 @@ def valid_signatures(rpc, doc: dict, owners) -> list:
             continue
         if not is_contract or o.lower() not in [x.lower() for x in owners]:
             continue
-        if owner.is_valid_signature(rpc, o, smh, data):
+        if _accepts(rpc, o, smh, data):
             out.append((o, data, True))
     return out
 
@@ -443,50 +409,22 @@ def combine(sigs: list, threshold: int) -> bytes:
 
 def safe_accepts(rpc, safe: str, app_hash: bytes, signature: bytes) -> bool:
     """The Safe's own answer, as an app checks it: isValidSignature(bytes32, bytes) through its fallback handler"""
+    return _accepts(rpc, safe, app_hash, signature)
+
+
+def _accepts(rpc, contract: str, digest: bytes, signature: bytes) -> bool:
     try:
-        ret = rpc.eth_call(safe, abi.calldata("isValidSignature(bytes32,bytes)", ["bytes32", "bytes"],
-                                              [app_hash, signature]))
+        ret = rpc.eth_call(contract, abi.calldata("isValidSignature(bytes32,bytes)", ["bytes32", "bytes"],
+                                                  [digest, signature]))
     except Exception:  # a revert counts as a refusal
         return False
-    return ret[:4] == owner.MAGIC
+    return ret[:4] == ERC1271_MAGIC
 
 
 def approved_onchain(rpc, safe: str, chain_id: int, app_hash: bytes) -> bool:
     """Whether the Safe has approved the message on-chain (SignMessageLib set signedMessages)"""
     smh = safe_message_hash(chain_id, safe, app_hash)
     return abi.dec_uint(rpc.eth_call(safe, abi.calldata("signedMessages(bytes32)", ["bytes32"], [smh]))) != 0
-
-
-def approved_owners(rpc, owners) -> list:
-    """The Safe's owners that are v2 Winterlock owners of the pinned implementation (their code, checked), in
-    increasing address order"""
-    return [o for o in sorted(owners, key=lambda o: int(o, 16)) if owner.is_v2_owner(rpc, o)]
-
-
-def approved_signatures(safe: str, app_hash: bytes, owners) -> bytes:
-    """The Safe's signature for an approved message from the approved kind of each of `owners`: in Safe's encoding,
-    sorted by owner, each a contract signature (r = owner, s = offset, v = 0) whose data is
-    [0x03][safe][keccak256(message)], 150 bytes per owner"""
-    data = owner.approved_signature_data(safe, message_hash(app_hash))
-    return pack([(o, data, True) for o in owners])
-
-
-def approved_answer(rpc, safe: str, chain_id: int, app_hash: bytes, threshold: int, owners):
-    """(signature, note) for a message the Safe has approved on-chain: `threshold` approved signatures, checked with
-    the Safe's isValidSignature, which apps that verify with viem accept; or b"" (0x) with the reason, if fewer than
-    `threshold` owners are v2 Winterlock owners (ECDSA owners and v1 owners have no approved kind) or the Safe refuses
-    them"""
-    v2 = approved_owners(rpc, owners)
-    if len(v2) < threshold:
-        return b"", (f"only {len(v2)} of the Safe's {len(owners)} owners are v2 Winterlock owners, fewer than its "
-                     f"threshold of {threshold}: no approved signatures, so the app gets 0x, which apps that verify "
-                     "with viem refuse (contracts such as Permit2 accept it)")
-    blob = approved_signatures(safe, app_hash, v2[:threshold])
-    if not safe_accepts(rpc, safe, app_hash, blob):
-        return b"", ("the Safe's isValidSignature refuses the approved signatures: the app gets 0x instead, which apps "
-                     "that verify with viem refuse")
-    return blob, (f"{threshold} approved signatures of v2 owners ({len(blob):,} bytes), which the Safe's "
-                  "isValidSignature accepts (eth_call)")
 
 
 def sign_message_calldata(app_hash: bytes) -> bytes:

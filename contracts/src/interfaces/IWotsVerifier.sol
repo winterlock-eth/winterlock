@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-/// @notice A shared verifier of WOTS signatures under a Merkle tree of one-time keys: WotsVerifier as a contract
-///         (src/SharedWotsVerifier.sol), for adapters that can't afford its code in their own (WinterlockOwner v2).
+/// @notice A profile calls this interface to recompute a WOTS public root
+///         from the signed message, one-time key index and authentication path.
 /// @dev    Reverts on input it can't verify: an invalid parameter set, a key index of more than 64 bits, a signature
 ///         shorter than the parameter set's or a path that isn't whole hashes. Callers treat a revert as invalid.
 interface IWotsVerifier {

@@ -5,12 +5,9 @@ import stat
 import tempfile
 import time
 import unittest
-from unittest import mock
 
-from winterlock_signer import phrase, seedfile
+from winterlock_signer import erc8499, phrase, seedfile
 from winterlock_signer.abi import read_file
-from winterlock_signer.keylog import Refused
-from winterlock_signer.member import Member, identity_of
 
 # BIP-39's published vectors for 256-bit entropy (trezor/python-mnemonic vectors.json, English)
 VECTORS = [
@@ -32,12 +29,13 @@ class Phrase(unittest.TestCase):
             self.assertEqual(phrase.to_phrase(bytes.fromhex(entropy)), words.split())
             self.assertEqual(phrase.to_seed(words), bytes.fromhex(entropy))
 
-    def test_round_trip_and_the_same_signer(self):
+    def test_round_trip_and_the_same_stateless_seed(self):
         seed = os.urandom(32)
         words = phrase.to_phrase(seed)
         self.assertEqual(len(words), 24)
         self.assertEqual(phrase.to_seed(" ".join(words)), seed)
-        self.assertEqual(identity_of(phrase.to_seed(" ".join(words))), identity_of(seed))
+        decoded = erc8499.phrase_root(phrase.to_seed(" ".join(words)))
+        self.assertEqual(erc8499.stateless_key_seed(decoded), erc8499.stateless_key_seed(erc8499.phrase_root(seed)))
 
     def test_forgiving_input(self):
         seed = bytes.fromhex(VECTORS[4][0])
@@ -45,7 +43,7 @@ class Phrase(unittest.TestCase):
         numbered = "\n".join(f"{i}. {w.upper()}," for i, w in enumerate(words, 1))
         self.assertEqual(phrase.to_seed(numbered), seed)
         self.assertEqual(phrase.to_seed(" ".join(w[:4] for w in words)), seed)  # four-letter abbreviations
-        self.assertEqual(phrase.to_seed("0x" + seed.hex()), seed)  # a legacy hex seed backup
+        self.assertEqual(phrase.to_seed("0x" + seed.hex()), seed)
         self.assertEqual(phrase.to_seed(seed.hex().upper()), seed)
 
     def test_mistakes_are_named(self):
@@ -145,69 +143,19 @@ class SeedFile(unittest.TestCase):
         self.assertIn("n=2^18, r=8, p=1", seedfile.describe(self.path))
         self.assertGreater(time.time() - t0, 0.05)  # memory-hard work, not a fast hash
 
-
-class MemberUnlock(unittest.TestCase):
-    """A member with an encrypted seed: read-only commands need no passphrase; signing unlocks once"""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.dir = tempfile.TemporaryDirectory()
-        cls.home = os.path.join(cls.dir.name, "m")
-        m = Member.init(cls.home, passphrase="first passphrase", scrypt_n=1 << 10)
-        cls.owner = m.owner
-        m.close()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.dir.cleanup()
-
-    def test_read_only_needs_no_passphrase(self):
-        with mock.patch("winterlock_signer.member.ask_passphrase", lambda p: self.fail("asked for a passphrase")):
-            m = Member(self.home, lock=False)
-            self.assertEqual(m.owner, self.owner)
-            m.close()
-
-    def test_unlock(self):
-        m = Member(self.home, passphrase="first passphrase")
-        m.stateless_sign(b"\x01" * 32)
-        m.close()
-        with mock.patch.dict(os.environ, {"WINTERLOCK_PASSPHRASE": "first passphrase"}):
-            m = Member(self.home)
-            m.stateless_sign(b"\x02" * 32)
-            m.close()
-        asked = []
-        with mock.patch("winterlock_signer.member.ask_passphrase", lambda p: asked.append(p) or "wrong passphrase"):
-            m = Member(self.home)
-            with self.assertRaisesRegex(Refused, "wrong passphrase"):
-                m.seed()
-            m.close()
-        self.assertEqual(len(asked), 3)  # three tries at a prompt
-        with mock.patch.dict(os.environ, {"WINTERLOCK_PASSPHRASE": "wrong passphrase"}):
-            m = Member(self.home)
-            with self.assertRaisesRegex(Refused, "wrong passphrase"):
-                m.seed()
-            m.close()
-        with mock.patch("winterlock_signer.member.ask_passphrase", None):
-            m = Member(self.home)
-            with self.assertRaisesRegex(Refused, "WINTERLOCK_PASSPHRASE"):
-                m.seed()
-            m.close()
-
     def test_change_passphrase(self):
-        home = os.path.join(self.dir.name, "change")
-        m = Member.init(home, passphrase="old passphrase", scrypt_n=1 << 10)
-        seed = m.seed()
-        m.set_passphrase("new passphrase", scrypt_n=1 << 10)
-        m.close()
-        self.assertEqual(seedfile.read(os.path.join(home, "seed"), lambda: "new passphrase"), seed)
+        seedfile.write(self.path, self.seed, "old passphrase", n=self.N)
+        original = seedfile.read(self.path, lambda: "old passphrase")
+        seedfile.write(self.path, original, "new passphrase", n=self.N, replace=True)
+        self.assertEqual(seedfile.read(self.path, lambda: "new passphrase"), self.seed)
         with self.assertRaises(seedfile.WrongPassphrase):
-            seedfile.read(os.path.join(home, "seed"), lambda: "old passphrase")
-        # a plain (legacy) seed file gets encrypted the same way
-        plain = os.path.join(self.dir.name, "plain")
-        m = Member.init(plain)
-        m.set_passphrase("now encrypted", scrypt_n=1 << 10)
-        m.close()
-        self.assertEqual(seedfile.kind(os.path.join(plain, "seed")), "encrypted")
+            seedfile.read(self.path, lambda: "old passphrase")
+
+    def test_encrypt_plaintext(self):
+        seedfile.write(self.path, self.seed)
+        seedfile.write(self.path, seedfile.read(self.path, None), "now encrypted", n=self.N, replace=True)
+        self.assertEqual(seedfile.kind(self.path), "encrypted")
+        self.assertEqual(seedfile.read(self.path, lambda: "now encrypted"), self.seed)
 
 
 if __name__ == "__main__":

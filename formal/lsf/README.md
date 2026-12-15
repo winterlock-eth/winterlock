@@ -1,13 +1,12 @@
 # leanSphincs-f in Lean
 
-A specification of leanSphincs-f signature verification, the scheme of the combined owner's main key and device keys
-in the app and on the board, written for a proof about a verifier's bytecode.
+This specification defines signature verification for leanSphincs-f. The [flat owner](../flat-owner/FREEZE.md) supports this scheme for reusable credentials. See the [adapter proof](../flat-owner/implementation/adapters/README.md) for the call to the pinned verifier.
 
 | | Status |
 |---|---|
 | Specification (`LeanSphincsF/Spec.lean`) | written; core Lean only; keccak256 left abstract |
 | Specification against the Rust core | agrees on every case tried (below) |
-| Verifier for the proof (`contracts/src/LeanSphincsFVerifier.sol`) | prototype, not deployed; agrees with the Rust core and with the deployed adapter + `LeanSphincsFAsm` on every case tried |
+| Verifier for the proof (`contracts/src/LeanSphincsFVerifier.sol`) | local candidate, agrees with the Rust core and the comparison implementation on every case tried |
 | Proof about the verifier's bytecode | proved (`../lsf-evm`): every successful call is one this specification accepts (`LsfEvm.returns`), and every call it accepts, with no value and 96,703 gas or more, succeeds and uses exactly 96,703 (`LsfEvm.succeeds`) |
 
 The specification is our statement of what verification computes; that it is the scheme rests on reading it against

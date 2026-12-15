@@ -1,23 +1,23 @@
 # winterlock-core
 
-The Python signer's cryptography and key rules in Rust, `no_std` with `alloc`, for the browser (WebAssembly), the ESP32 board and native tests. Python (`signer/winterlock_signer`) stays the reference: the tests read vectors that it writes and match them byte for byte. Design: `docs/notes/signer-app.md`, "The core".
+Winterlock's Rust cryptography and signing rules use `no_std` with `alloc`. Native and WebAssembly tests compare the results with [Python reference vectors](../signer/README.md). For the deployable formats and local integration checks, see [Flat owner signing](#flat-owner-signing).
 
 ## What's in
 
-| Module | What | Python |
+| Module | What | Reference |
 |---|---|---|
 | `keccak` | keccak256: a small sponge over Keccak-f[1600] from `tiny-keccak` (default) or RustCrypto (`sha3` feature: the `keccak` crate that `sha3` is built on). With both features, `set_backend` picks one at run time. `count` counts permutations. | `keccak.py` |
-| `phrase` | 24 BIP-39 words ↔ the 32-byte seed (entropy, SHA-256 checksum), the forgiving parser and its named errors, the pairing check code | `phrase.py`, `member.check_code` |
+| `phrase` | 24 BIP-39 words ↔ the 32-byte seed (entropy, SHA-256 checksum), the forgiving parser and its named errors | `phrase.py` |
 | `leansphincs` | pruned keys (b = 10 for members and devices), leaves over any range, a key from leaves, sign, verify; a signature in parts (randomizer candidates and FORS trees over any split, then `finish`) for a board's two cores | `leansphincs.py` |
 | `leansphincs_f` | leanSphincs-f, the second stateless key type (decisions D16): 4,660-byte signatures, about 37K permutations per signature. Pruned keys (b = 13), stored as one level of the kept subtree (1,024 nodes of level 3, 16 KiB); kept nodes over any range, a key from them, sign, verify, a signature in parts. The browser uses the WebAssembly bindings. | none: `lsfk`, the Rust signer of SPHINCs-, is the reference |
 | `wots` | D6: leaves over any range, trees and paths, the cache format, `verify_root`, signing only from a key log record | `wots.py` |
-| `derive` | the member key, device keys, tree secret seeds, the gas key: under ERC-8499 (`derive::erc8499`, the signer app's since 2026-11-14; feature `hbkd`), and the command-line signer's earlier derivation | `erc8499.py`, `member.py` |
+| `derive` | ERC-8499 keys, application secrets and tree secrets for an explicit signing context | `erc8499.py` |
 | `hbkd` | ERC-8499 (Hash-Based Key Derivation from BIP-39): BIP-39's seed, the root, stateless and stateful seeds, application secrets, SLH-DSA seeds (feature `hbkd`, on by default) | `hbkd.py` |
 | [`flat_offline`](src/flat_offline.rs) | Offline D6 review, typed reservation and release after readback | [Phone and board storage tests](../formal/flat-owner/SIGNING.md#offline-signer-tests) |
 | [`flat_owner`](src/flat_owner.rs) | Management and Safe approval signatures for the flat owner, D6 derivation and reservation | [v1 Solidity format](../formal/flat-owner/SOLIDITY.md#wire-format-v1) and independent viem vectors in [tests](tests/flat_owner.rs) |
-| `stateless` | the two stateless key types behind one interface, and a signature checked before it is released | `owner.stateless_sign` |
+| `stateless` | the two stateless key types behind one interface, and a signature checked before it is released | `leansphincs.py` and upstream signing vectors |
 | `safe` | SafeTx (fields in, 320-byte words, EIP-712 hash), SafeMessage, EIP-191 | `safe.py`, `messages.py`, `eip712.personal_hash` |
-| `keylog` | key indices, the one-time key rules over a storage trait, and `MemoryLog`, a model of it | `keylog.py` (`pick_slot`, `record_sign`), `owner.key_index` |
+| `keylog` | key indices, the one-time key rules over a storage trait, and `MemoryLog`, a model of it | `keylog.py` |
 | `u256`, `hex`, `abi` | amounts shown exactly, EIP-55 addresses, words, the labelled PRF, CREATE2 | `abi.py`, `safe.fmt_eth` |
 
 Nothing inside is random, reads a clock or does I/O: seeds, tree salts and phrase entropy are parameters.
@@ -64,7 +64,7 @@ cargo test          # native only
 
 `check.sh` runs the tests natively with each keccak backend, in WebAssembly under Node (`wasm32-unknown-unknown` and wasm-bindgen-cli 0.2.130 for `wasm-bindgen-test-runner`), and builds the crate for `xtensa-esp32-none-elf` (espup's toolchain, `cargo +esp`).
 
-The vectors in `tests/vectors/` come from `signer/tools/core_vectors.py` (run it with the signer's virtualenv). The tests also check the upstream leanSphincs-keccak known answers (`contracts/test/fixtures/leansphincs-keccak-kat.json`) and derive the leanSphincs-f key verifier's address from its pinned creation code in `signer/winterlock_signer/contracts.json`.
+[The Python tools](../signer/README.md) generate the shared reference vectors. The core also checks the upstream leanSphincs-keccak known answers in `contracts/test/fixtures/leansphincs-keccak-kat.json`. The [version checks](tests/erc8499_versions.rs) use the [flat manifest](../contracts/flat-owner.json) to reconstruct a member address.
 
 `tests/vectors/leansphincs_f.json` comes from `signer/tools/lsfk_vectors.py`, which runs `lsfk` (SPHINCs- at `61b63f1`; the script says how to build it) and takes the ERC-8499 seeds from the Python signer. `tests/lsfk_vectors.rs` matches it byte for byte, and the upstream leanSphincs-f known answers (`contracts/test/fixtures/leansphincs-f-keccak-kat.json`).
 
@@ -75,5 +75,5 @@ The vectors in `tests/vectors/` come from `signer/tools/core_vectors.py` (run it
 ## Differences from Python
 
 - **Fewer permutations, same outputs.** A WOTS randomizer and the leanSphincs WOTS+C counter absorb their constant first blocks once per signature, not once per try: 2 permutations per WOTS try instead of 3, 1 per WOTS+C try instead of 6.
-- **Tree heights.** A tree with real leaves above height 20 is refused (the Python signer refuses those too, in `member.new_tree`, but `wots.Tree` allows 40).
+- **Tree heights.** The Rust builder refuses trees with real leaves above height 20. The Python WOTS reference permits heights up to 40.
 - **Chain ids** are u64.

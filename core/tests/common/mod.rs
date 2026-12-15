@@ -7,11 +7,10 @@ use winterlock_core::safe::{Operation, SafeTx};
 use winterlock_core::{U256, hex};
 
 pub const PHRASE: &str = include_str!("../vectors/phrase.json");
-pub const KEYS: &str = include_str!("../vectors/keys.json");
+pub const INDICES: &str = include_str!("../vectors/indices.json");
 pub const LEANSPHINCS: &str = include_str!("../vectors/leansphincs.json");
 pub const WOTS: &str = include_str!("../vectors/wots.json");
 pub const SAFE: &str = include_str!("../vectors/safe.json");
-pub const OWNER: &str = include_str!("../vectors/owner.json");
 pub const KEYLOG: &str = include_str!("../vectors/keylog.json");
 pub const BOARD: &str = include_str!("../vectors/board.json");
 /// ERC-8499, hash-based key derivation from BIP-39 (the hbkd feature).
@@ -24,8 +23,6 @@ pub const KAT: &str = include_str!("../../../contracts/test/fixtures/leansphincs
 pub const LEANSPHINCS_F: &str = include_str!("../vectors/leansphincs_f.json");
 /// The upstream leanSphincs-f-keccak known answers (SPHINCs- at 61b63f1, copied unchanged).
 pub const KAT_F: &str = include_str!("../../../contracts/test/fixtures/leansphincs-f-keccak-kat.json");
-/// The pinned v2 creation code, as the Python signer reads it.
-pub const CONTRACTS: &str = include_str!("../../../signer/winterlock_signer/contracts.json");
 
 pub fn load(s: &str) -> Value {
     serde_json::from_str(s).expect("vector JSON")

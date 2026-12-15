@@ -1,4 +1,4 @@
-"""leanSphincs over keccak256: the member's stateless key (decisions D11, D12).
+"""Reference leanSphincs over keccak256.
 
 Parameters: n = 16, one XMSS layer of height 26, FORS with k = 24 trees of height a = 10 (no tree roots: the two
 level-9 tops of each tree), WOTS+C with 64 chains of w = 4 (2-bit digits) and target sum 120; 5,684-byte signatures.
@@ -103,7 +103,7 @@ class Key:
 
     @property
     def public_key(self) -> bytes:
-        """root ‖ P (32 bytes): WinterlockOwner's KEY"""
+        """Public key, root ‖ P (32 bytes)"""
         return self.root + self.p
 
     def kept_leaves_bytes(self) -> bytes:
