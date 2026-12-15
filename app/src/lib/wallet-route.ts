@@ -19,7 +19,7 @@ export function walletRoute(path: string, env: Partial<ImportMetaEnv>, ordinary:
   if (ordinary) {
     if (path === '/setup/start/phone' && !env.VITE_FLAT_RELAYER) return 'ordinary'
     return ['/', '/settings', '/install', '/setup/start/create'].includes(path) ||
-      /^\/safe\/31337\/0x[\da-fA-F]{40}\/(send|receive)$/.test(path) ? 'ordinary' : null
+      /^\/safe\/31337\/0x[\da-fA-F]{40}\/(send|receive|activity|token\/(native|0x[\da-fA-F]{40}))$/.test(path) ? 'ordinary' : null
   }
   if (env.VITE_FLAT_SECOND_RPC) return path === '/flat/chains' && loopback(env.VITE_FLAT_SECOND_RPC) ? 'chains' : null
   return ['/', '/flat', '/install'].includes(path) ? 'fixture' : null

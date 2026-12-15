@@ -35,6 +35,18 @@ it('requires explicit, separate entry points for the wallet and guardian', () =>
   expect(walletRoute('/flat/guardian', { DEV: true, VITE_FLAT_GUARDIAN_MODE: '1' }, false)).toBe('guardian')
 })
 
+it('opens the local Safe’s token pages and Activity in the wallet, and no other Safe screen', () => {
+  const safe = `/safe/31337/0x${'aB'.repeat(20)}`
+  for (const tail of ['send', 'receive', 'activity', 'token/native', `token/0x${'cD'.repeat(20)}`]) {
+    expect(walletRoute(`${safe}/${tail}`, local, true)).toBe('ordinary')
+    expect(walletRoute(`${safe}/${tail}`, local, false)).toBeNull()
+    expect(walletRoute(`${safe}/${tail}`, { ...local, DEV: false }, true)).toBeNull()
+  }
+  for (const tail of ['', 'token', 'token/', 'token/0x12', 'token/eth', 'token/native/x', 'activity/', 'tx/0x00', 'owners', 'waiting', 'details', 'sites', 'batch'])
+    expect(walletRoute(`${safe}/${tail}`, local, true)).toBeNull()
+  expect(walletRoute(`/safe/11155111/0x${'ab'.repeat(20)}/activity`, local, true)).toBeNull()
+})
+
 it('keeps the production device and manager worker tables disjoint and flat-only', () => {
   expect(Object.keys(deviceOps(wasm)).sort()).toEqual([
     'forgetKeys', 'newDeviceKey', 'safeTxHash', 'statelessStep',

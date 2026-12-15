@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect } from '@playwright/test'
-import { hashMessage, hashTypedData, keccak256, parseAbi, toHex, zeroHash } from 'viem'
+import { hashMessage, hashTypedData, keccak256, parseAbi, parseEther, toHex, zeroHash } from 'viem'
 import { Raw } from '../e2e/ext.ts'
 import { startFlatLocal } from './flat-local.mjs'
 import { exerciseWalletTransfer } from './flat-transfer.mjs'
@@ -181,6 +181,21 @@ try {
   assert.deepEqual(await request('eth_accounts'), [])
   if (ordinary) {
     await exerciseWalletTransfer({ panel, el, client, safe, account })
+    // Read only: Activity lists the payment and the ETH that funded it, and ETH's page its balance.
+    const wei = id => panel.eval(`${el(id)}.dataset.value`)
+    assert.equal(await wei('balance-figure'), String(parseEther('0.9')))
+    await panel.click('activity-action')
+    await panel.until(el('activity-list') + ' !== null', 'activity')
+    assert.deepEqual(await panel.eval(`[...document.querySelectorAll('[data-testid="activity-row"]')]
+      .map(r => r.dataset.kind + ' ' + r.querySelector('[data-testid="activity-amount"] [data-value]').dataset.value)`),
+    [`sent ${parseEther('0.1')}`, `received ${parseEther('1')}`])
+    await panel.eval("location.hash = '#/'")
+    await panel.until(el('token-row') + ' !== null', 'tokens')
+    await panel.click('token-row')
+    await panel.until(el('token-amount') + ' !== null', 'ETH page')
+    assert.equal(await wei('token-amount'), String(parseEther('0.9')))
+    await panel.eval("location.hash = '#/'")
+    await panel.until(el('safe') + ' !== null', 'home after the token page')
     const guard = keccak256(toHex('guard_manager.guard.address'))
     await client.request({ method: 'anvil_setStorageAt', params: [safe, guard, toHex(1, { size: 32 })] })
     await panel.click('go-receive')
