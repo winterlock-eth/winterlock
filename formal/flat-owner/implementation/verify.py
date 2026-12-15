@@ -756,7 +756,8 @@ def verify_dispatch(output, selectors, check_axioms):
 
 def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material, d6, *, after_check=None):
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
-    subprocess.run([lake, "build", "Flat.External.Update", "Flat.Agile.Lifetime", "Flat.Safe.Model"],
+    subprocess.run([lake, "build", "Flat.External.Update", "Flat.Agile.Lifetime", "Flat.Safe.Model",
+                    "Flat.Reconcile.Bounded"],
                    cwd=FLAT, check=True)
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"], cwd=OWNER, text=True).strip()
     with tempfile.TemporaryDirectory() as tmp:
