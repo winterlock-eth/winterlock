@@ -1,0 +1,53 @@
+{
+  "status": "experimental",
+  "note": "Experimental profile for a FlatOwner member: LeanSphincs160Profile with Ethereum's leanSPHINCS reference verifier, 20-byte parameter set. Both contracts are tested, not proved, and upstream is under audit. This file lists salts, predicted addresses and code hashes. It approves no deployment on any chain. The profile is not part of the candidate in flat-owner.json.",
+  "upstream": {
+    "repository": "https://github.com/ethereum/lean-sphincs",
+    "commit": "27c690a43fef4df2077002ab50bbbd0fd5c79f49"
+  },
+  "deployer": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+  "deployerRuntimeKeccak256": "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989",
+  "contracts": {
+    "LeanSphincs": {
+      "address": "0xc66bc395F5a5c7Eb1273791b1A7d4B4a0924A9f0",
+      "salt": "0xab707ed71dc4f5d747b1a7501420744c197982e9e65c416db6cdc0d022d57ba0",
+      "runtimeKeccak256": "0x5fa3df472a4ef0f93e961f7171c66cd6d125d10c54b6ab915d5fff524642cb40",
+      "saltLabel": "Winterlock.leansphincs-160-verifier.v1",
+      "creationCodeKeccak256": "0xf866db6f45c2e689bb02e6d6b110081a9ff04a5a794d0db72daf5bdc9f4eeba5",
+      "source": "vendor/lean-sphincs/evm/src/LeanSphincs.sol",
+      "artifact": "vendor/lean-sphincs/evm/out/LeanSphincs.sol/LeanSphincs.json",
+      "compiler": {
+        "version": "0.8.39+commit.ce47f2c8",
+        "optimizerRuns": 1000000,
+        "viaIR": true,
+        "evmVersion": "cancun",
+        "bytecodeHash": "ipfs"
+      }
+    },
+    "LeanSphincs160Profile": {
+      "address": "0x3F15d8B989536941F7F955e107bFA9E9aACAe376",
+      "salt": "0xc172089124ce301dc411d87f3274d645a9a287ad650af491a416eee3a6d4e4a3",
+      "runtimeKeccak256": "0x538cb7e4aa48f48cb373203ebcae69c795afd1abf04e216f642280bba532462e",
+      "saltLabel": "Winterlock.flat.lean-sphincs-160.v1",
+      "creationCodeKeccak256": "0x09f9e97875385de06b2e29abfaaf80edd33fa18e63a1b5c7e6b5799f237039b5",
+      "source": "src/flat/LeanSphincs160Profile.sol",
+      "artifact": "out/LeanSphincs160Profile.sol/LeanSphincs160Profile.json",
+      "compiler": {
+        "version": "0.8.28+commit.7893614a",
+        "optimizerRuns": 1000000,
+        "viaIR": false,
+        "evmVersion": "prague",
+        "bytecodeHash": "none"
+      }
+    }
+  },
+  "profile": {
+    "id": "0x972fdc0ed1cf9563fbcd6de52b611f255ac45b2f60a535f4e50906fcc3bc13bf",
+    "adapter": "0x3F15d8B989536941F7F955e107bFA9E9aACAe376",
+    "runtime": "0x538cb7e4aa48f48cb373203ebcae69c795afd1abf04e216f642280bba532462e",
+    "dependency": "0xc66bc395F5a5c7Eb1273791b1A7d4B4a0924A9f0",
+    "dependencyRuntime": "0x5fa3df472a4ef0f93e961f7171c66cd6d125d10c54b6ab915d5fff524642cb40",
+    "parameters": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "oneTime": false
+  }
+}

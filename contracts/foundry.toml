@@ -33,6 +33,8 @@ fs_permissions = [
   # Ethereum's leanSPHINCS reference verifier, built with upstream's own settings by setup.sh
   # (vendor/lean-sphincs/evm/foundry.toml: solc 0.8.39, via-IR, EVM version cancun)
   { access = "read", path = "./vendor/lean-sphincs/evm/out" },
+  # The listing of the experimental leanSPHINCS 20-byte profile. It is not part of the candidate.
+  { access = "read", path = "./flat-leansphincs-160.json" },
 ]
 additional_compiler_profiles = [{ name = "via-ir", via_ir = true }]
 compilation_restrictions = [
