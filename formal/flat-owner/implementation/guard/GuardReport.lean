@@ -1,0 +1,34 @@
+import FlatV.GuardTests
+
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.word_length
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.encode_length
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.decode_iff
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.scan_iff
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.current_iff
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.history_iff
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.bounded
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.journal_shape
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.shapes
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.digest_eq
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.count
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.binding
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.oldest
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.agrees_all
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.exact_count
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.authenticated
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.current_reference
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.history_reference
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.complete
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.tx_revert
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.tx_denied
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.current_extra
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.malformed
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.partial_link
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.maximum
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.over
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.authority_denied
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.acceptance_denied
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.absent
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.bind_revert
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.mismatch
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.reordered
