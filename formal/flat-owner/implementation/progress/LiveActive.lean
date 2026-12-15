@@ -12,7 +12,7 @@ variable {s : Sevm} {b : Devm} {M : Mem} {f n id G : Nat} {tag : B256}
 check if both code checks match. The cost includes cold storage reads,
 account accesses and expansion through the six-word profile. -/
 theorem active {δ : Nat} (fork : CoveredFork s.benvStat.fork) (space : Room M f (192+n))
-    (lo : 96 ≤ M.size) (near : f ≤ M.size+32) (high : f+192 ≤ 65536)
+    (lo : 96 ≤ M.size) (near : f ≤ M.size+32) (high : f+192 ≤ 81920)
     (aligned : M.size % 32 = 0) (fits : M.size < 2^256) (fa : (f+δ)%32=0) (small : δ<32)
     (gate : Gate s b id) (matchCode : ProfileMatches b (evmProfile s b id))
     (adapter : (b.getCode (Nat.toB256 (evmProfile s b id).adapter).toAdr).size < 2^256)

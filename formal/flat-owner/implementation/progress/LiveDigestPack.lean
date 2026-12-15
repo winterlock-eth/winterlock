@@ -9,7 +9,7 @@ set_option maxHeartbeats 1800000
 variable {s : Sevm} {b : Devm} {M : Mem} {G f δ op : Nat}
   {dom z body stamp tag : B256} {S : List B256}
 
-private theorem role (valid : op < 7) (stack : S.length ≤ 60) :
+theorem role (valid : op < 7) (stack : S.length ≤ 60) :
     SFunc.RunExact prog s (St b (Nat.toB256 op :: tag :: S) M (G+34)) t_3568_c151
       (.returned (St b S M G)) := by
   owalk 5

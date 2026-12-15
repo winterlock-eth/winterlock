@@ -44,12 +44,12 @@ private theorem calldataEncoding (room : Room M f (224+n))
   rw [show f+32+192 = 224+f by omega]
   exact ⟨_,_,rfl,r,by rw [last,kec_toU8]⟩
 
-private def Blank (m : Mem) (i : Nat) :=
+def Blank (m : Mem) (i : Nat) :=
   mword m i = Nat.toB256 0 ∧ mword m (i+32) = Nat.toB256 0 ∧
   mword m (i+64) = Nat.toB256 0 ∧ mword m (i+96) = Nat.toB256 0 ∧
   mword m (i+128) = Nat.toB256 0 ∧ mword m (i+160) = Nat.toB256 0
 
-private theorem blankEncoding {j : Nat} (room : Room M f (224+n))
+theorem blankEncoding {j : Nat} (room : Room M f (224+n))
     (outside : j+192 ≤ f) (zero : Blank M j)
     (run : SFunc.Run prog s (St b (Nat.toB256 (32+f) :: Nat.toB256 j :: tag :: S) M G)
       t_3235_c121 (.returned d)) :

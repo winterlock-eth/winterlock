@@ -39,7 +39,7 @@ private theorem store {i v : B256} {j : Nat} {f : SFunc} (offset : i.toNat = j)
     (gas : 300 ≤ G)
     (k : ∀ g, G ≤ g+300 → g ≤ G → Reaches prog s (St b S (M.write j v.toBytes) g) f P) :
     Reaches prog s (St b (i :: v :: S) M G) (.next (.reg .mstore) f) P := by
-  have hc := write_cost aligned endWord near
+  have hc := write_cost aligned (by omega) near
   refine Reaches.pay _ (hc.trans gas) fun g eq => ?_
   exact Reaches.back (fun _ h => rx_mstoreN offset rfl rfl rfl h) (k g (by omega) (by omega))
 

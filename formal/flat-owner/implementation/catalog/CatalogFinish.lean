@@ -28,7 +28,7 @@ private theorem event (write : s.isStatic = false) (room : Room M f 0)
   fwalk 5
   fby rx_mloadN (v := Nat.toB256 f) (i' := 64) rfl rfl al (by omega) room.free (by wroom)
   fwalk 5
-  refine Reaches.write hp al high (by omega) (by omega) fun _ _ => ?_
+  refine Reaches.write hp al (by omega) (by omega) (by omega) fun _ _ => ?_
   fpay 1500
   fwalk 3
   fby rx_jump (fs := prog) (j := 90) (g := t_06b5_c90) rfl

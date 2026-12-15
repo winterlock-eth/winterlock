@@ -18,12 +18,13 @@ def hashBuffer (F : SFunc) : SFunc :=
 
 /-- Finalize the length and free pointer, then hash the payload. This
 instruction sequence occurs for both the statement and its domain. -/
-theorem hash_buffer (size : M.size = f+32+n+δ) (wf : Mem.Wf M)
-    (low : 128 ≤ f) (hi : f+32+n ≤ 65536) (al : M.size%32=0)
+theorem hash_value (size : M.size = f+32+n+δ) (wf : Mem.Wf M)
+    (low : 128 ≤ f) (hi : f+32+n ≤ 100000) (al : M.size%32=0)
     (fp : mword M 64 = Nat.toB256 f) (stack : S.length ≤ 48)
     (gas : 81+6*ceilDiv n 32 ≤ G)
     (tail : ∀ (m : Mem) (word : B256) (g : Nat), m.size = M.size → Mem.Wf m →
       mword m 64 = Nat.toB256 (f+32+n) → G ≤ g+(81+6*ceilDiv n 32) →
+      word = Nat.toB256 (kec (M.read (f+32) n).1) → Keeps M m f →
       Reaches prog s (St b (word :: S) m g) F P) :
     Reaches prog s (St b (Nat.toB256 (f+32+n) :: S) M G) (hashBuffer F) P := by
   let m1 := M.write f (Nat.toB256 n).toBytes
@@ -53,6 +54,23 @@ theorem hash_buffer (size : M.size = f+32+n+δ) (wf : Mem.Wf M)
   fwalk 3
   fby rx_keccakN (i' := f+32) (sz' := n) (c := 30+6*ceilDiv n 32)
     (by onorm;omega) (by onorm) sz2 al (by omega) rfl rfl (by wroom)
-  exact tail m2 _ _ sz2 (by unfold m2 m1; mem_disch) free (by omega)
+  refine tail m2 _ _ sz2 (by unfold m2 m1; mem_disch) free (by omega) ?_ ?_
+  · unfold m2 m1
+    rw [keccak_eq]
+    mem_simp
+  · intro j l h
+    unfold m2 m1 mword
+    mem_simp
+
+theorem hash_buffer (size : M.size = f+32+n+δ) (wf : Mem.Wf M)
+    (low : 128 ≤ f) (hi : f+32+n ≤ 65536) (al : M.size%32=0)
+    (fp : mword M 64 = Nat.toB256 f) (stack : S.length ≤ 48)
+    (gas : 81+6*ceilDiv n 32 ≤ G)
+    (tail : ∀ (m : Mem) (word : B256) (g : Nat), m.size = M.size → Mem.Wf m →
+      mword m 64 = Nat.toB256 (f+32+n) → G ≤ g+(81+6*ceilDiv n 32) →
+      Reaches prog s (St b (word :: S) m g) F P) :
+    Reaches prog s (St b (Nat.toB256 (f+32+n) :: S) M G) (hashBuffer F) P := by
+  exact hash_value size wf low (by omega) al fp stack gas
+    fun m word g s w p c _ _ => tail m word g s w p c
 
 end Blanc.Lift.FlatSafeOwner.Live

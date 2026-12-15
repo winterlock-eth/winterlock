@@ -9,7 +9,7 @@ variable {s : Sevm} {b : Devm} {M : Mem} {G pad n f z : Nat}
 
 theorem row_prefix (fork : CoveredFork s.benvStat.fork)
     (room : Room M f (320+n)) (hz : z < 2^128)
-    (lo : 96 ≤ M.size) (near : f ≤ M.size+32) (high : f+640 ≤ 65536)
+    (lo : 96 ≤ M.size) (near : f ≤ M.size+32) (high : f+640 ≤ 81920)
     (aligned : M.size%32=0) (align : (f+pad)%32=0) (small : pad < 32) (len : S.length ≤ 40) (gas : 5000 ≤ G)
     (rest : ∀ (m : Mem) g, G ≤ g+5000 → m.size = max M.size (f+320+pad) → Room m (f+320) n →
       Reaches prog s (St b (Nat.toB256 (mapSlot z 3) :: Nat.toB256 64 :: Nat.toB256 32 ::

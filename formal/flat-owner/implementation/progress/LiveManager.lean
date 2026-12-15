@@ -12,7 +12,7 @@ variable {δ : Nat} {s : Sevm} {b : Devm} {z f n G : Nat} {M : Mem}
 /-- A live row with the management bit and a present, admitted profile
 passes the same check both before and after the operation. -/
 theorem manager (fork : CoveredFork s.benvStat.fork) (room : Room M f (1152+n))
-    (size : 96 ≤ M.size) (near : f ≤ M.size+32) (high : f+1152 ≤ 65536)
+    (size : 96 ≤ M.size) (near : f ≤ M.size+32) (high : f+1152 ≤ 81920)
     (al : M.size%32=0) (fits : M.size < 2^256) (af : (f+δ)%32=0) (small : δ<32)
     (mgr : CanManage s b z) (stack : S.length ≤ 36) (gas : 75000 ≤ G) :
     ∃ c m g, G ≤ g+75000 ∧ c.state = b.state ∧ m.size = max M.size (f+832+δ) ∧

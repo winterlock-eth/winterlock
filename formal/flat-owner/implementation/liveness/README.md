@@ -1,6 +1,6 @@
 # Forward execution
 
-The [refinement theorem](../refinement/README.md) starts with a successful execution. A liveness theorem starts with input conditions and gas, constructs an execution, and establishes success. The following results cover dispatch, one complete getter, group retirement, both Safe signature methods and the full member constructor.
+The [refinement theorem](../refinement/README.md) starts with a successful execution. A liveness theorem starts with input conditions and gas, constructs an execution, and establishes success. The results cover dispatch, all four mutations, both Safe signature methods, one getter and the member constructor.
 
 ## Runtime
 
@@ -8,7 +8,18 @@ The [refinement theorem](../refinement/README.md) starts with a successful execu
 
 [Live.plan_succeeds](LivePlan.lean) supplies the body proof for `planHash()`. With the above conditions and at least 2,385 gas at implementation entry, an execution exists and every execution gives the same successful result. The budget allows a cold storage read. Proxy overhead and transaction costs are separate. This result establishes success and determinism only.
 
-[LiveCode](LiveCode.lean) handles EXTCODEHASH on warm and cold accounts, including the warm access after a code size check. [Live.retire_succeeds](../progress/README.md) constructs a successful group retirement with 3,410,000 gas at implementation entry under explicit input, storage and verifier conditions. [Profile changes](../catalog/README.md) succeed with 3,700,000 gas under the corresponding conditions for enabling or retiring a profile. [Vote.succeeds](../votes/README.md) constructs both types of successful signature response with 4,000,000 gas at implementation entry. The remaining forward proofs cover `edit` and `reset`.
+[LiveCode](LiveCode.lean) handles EXTCODEHASH on warm and cold accounts, including the warm access after a code size check. The following sufficient bounds cover the implementation frame, including its child calls. The proxy and transaction need their own gas.
+
+| Call | Gas | Forward result |
+| --- | ---: | --- |
+| `planHash()` | 2,385 | [Success and determinism](LivePlan.lean) |
+| `retireGroup` | 3,410,000 | [Group writes and manager checks](../progress/README.md) |
+| `configure` | 3,700,000 | [Enable or retire a profile](../catalog/README.md) |
+| Either `isValidSignature` | 4,000,000 | [Correct magic word and unchanged storage](../votes/README.md) |
+| `edit` | 7,500,000 | [Delete, install a reusable credential or install a tree](../actions/README.md#editing-a-row) |
+| `reset` | 7,500,000 | [Cooperative replacement of the book](../actions/README.md#resetting-the-book) |
+
+These proofs construct success and prove determinism under method-specific input, storage, code and callee conditions. They cover all four mutations and both signature selectors. The other 17 views have dispatch and storage-preservation proofs. The 18 view results do not specify the returned data. The bounds above do not establish a minimum gas cost or characterize every accepted calldata encoding.
 
 ## Creation
 

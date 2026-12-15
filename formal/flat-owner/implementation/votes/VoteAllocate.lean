@@ -12,7 +12,7 @@ private theorem slot {x y : B256} {F : SFunc} {P : Outcome → Prop} {j : Nat}
     (k : ∀ g, G ≤ g+300 → (M.write j y.toBytes).size%32=0 → f ≤ (M.write j y.toBytes).size →
       Reaches prog s (St b S (M.write j y.toBytes) g) F P) :
     Reaches prog s (St b (x :: y :: S) M G) (.next (.reg .mstore) F) P :=
-  Reaches.write offset aligned endWord (by omega) gas
+  Reaches.write offset aligned (by omega) (by omega) gas
     (fun g h => k g h (write_aligned aligned j y) (lo.trans (write_ge aligned j y)))
 
 private theorem lastSlot {a b1 c d t x lane : B256} {start : Nat}

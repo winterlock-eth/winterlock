@@ -48,7 +48,7 @@ theorem commitEvent {k a l ptr group z t : B256}
   fwalk 1
   fby rx_mloadN (i' := 64) rfl rfl al (by omega) fp (by wroom)
   fwalk 5
-  refine Reaches.write hp al high (by omega) (by omega) fun _ _ => ?_
+  refine Reaches.write hp al (by omega) (by omega) (by omega) fun _ _ => ?_
   fpay 1500
   fwalk 9
   fby rx_mloadN (i' := 64) (v := Nat.toB256 p) rfl rfl (write_aligned al _ _)

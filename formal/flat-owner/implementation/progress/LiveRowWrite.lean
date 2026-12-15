@@ -11,7 +11,7 @@ variable {s : Sevm} {b : Devm} {M : Mem} {G n j u pad : Nat} {S : List B256}
 
 /-- Keep the exact maximum after a bounded write, including a partial final word. -/
 theorem row_store (sz : M.size = n) (offset : i.toNat = j) (aligned : n % 32 = 0)
-    (position : (j + pad) % 32 = 0) (small : pad < 32) (endWord : j+32 ≤ 65536) (near : j+32 ≤ n+672)
+    (position : (j + pad) % 32 = 0) (small : pad < 32) (endWord : j+32 ≤ 81920) (near : j+32 ≤ n+672)
     (result : max n (j+32+pad) = u) (gas : 300 ≤ G)
     (k : ∀ g, G ≤ g+300 → (M.write j v.toBytes).size = u →
       Reaches prog s (St b S (M.write j v.toBytes) g) f P) :

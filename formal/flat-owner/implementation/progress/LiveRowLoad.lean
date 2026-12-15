@@ -1,3 +1,4 @@
+import FlatV.RetireCalls
 import FlatV.LiveRowEpoch
 import FlatV.LiveRowWrite
 
@@ -8,15 +9,20 @@ set_option maxHeartbeats 4400000
 variable {s : Sevm} {b : Devm} {M : Mem} {G pad start n f z k : Nat}
     {tag : B256} {S : List B256}
 
-theorem row_load (fork : CoveredFork s.benvStat.fork)
-    (room : Room M f (320+n)) (hz : z < 2^128)
-    (era : sto b s.currentTarget 0 % 2^64 = (rowData (sto b s.currentTarget) k).era)
-    (epoch : rowHead (sto b s.currentTarget) z = (rowData (sto b s.currentTarget) k).epoch)
-    (near : f ≤ M.size) (high : f+320 ≤ 65536) (aligned : M.size%32=0) (align : (f+pad)%32=0) (small : pad < 32)
-    (len : S.length ≤ 40) (gas : 25000 ≤ G) (spent : start ≤ G+5000) :
+theorem row_until_test {P : Outcome → Prop} (fork : CoveredFork s.benvStat.fork)
+    (room : Room M f (320+n))
+    (near : f ≤ M.size) (high : f+320 ≤ 81920) (aligned : M.size%32=0) (align : (f+pad)%32=0) (small : pad < 32)
+    (len : S.length ≤ 40) (gas : 25000 ≤ G) (spent : start ≤ G+5000)
+    (tail : ∀ (u : Devm) (m : Mem) (g : Nat) (dst flag : B256), u.state = b.state →
+      m.size = max M.size (f+320+pad) → Room m (f+320) 0 →
+      mword m (f+96) = Nat.toB256 (rowData (sto b s.currentTarget) k).epoch →
+      5100 ≤ g → start ≤ g+24900 →
+      (sto b s.currentTarget 0 % 2^64 = (rowData (sto b s.currentTarget) k).era → flag = 0) →
+      Reaches prog s (St u (dst :: flag :: flag :: Nat.toB256 f :: Nat.toB256 z :: tag :: S) m g)
+        (.branchTo t_099a_c74 7) P) :
     Reaches prog s (St b (Nat.toB256 k :: Nat.toB256 64 :: Nat.toB256 32 ::
         Nat.toB256 3 :: Nat.toB256 0 :: Nat.toB256 z :: tag :: S) M G)
-      rowTail (RowOut b start (max M.size (f+320+pad)) f S) := by
+      rowTail P := by
   obtain ⟨wf,fp,low,hi⟩ := room
   have shift := fork.rules_shifts
   have sz : M.size = M.size := rfl
@@ -166,14 +172,34 @@ theorem row_load (fork : CoveredFork s.benvStat.fork)
   simp only [mask64,mask8] at a10 ⊢
   onorm at a10 ⊢
   simp only [m8,m64,Nat.add_comm 4 k] at a10 ⊢
-  fby rx_btz (by simp only [rowData,Nat.reducePow] at era; rw [era]; onorm)
-  refine row_compare (e := (rowData (sto b s.currentTarget) k).epoch)
-    fork a10 (by omega) low (by omega) high (by mem_disch) ?_ hz ?_ ?_ len (by omega) (by omega)
+  refine tail _ _ _ _ _ ?_ a10 ?_ ?_ (by omega) (by omega) ?_
+  · simp only [row_state]
+  · refine ⟨by mem_disch,?_,by omega,by omega⟩
+    mem_simp
   · unfold mword
     mem_simp
     rfl
-  · unfold rowHead; simp only [sto_afterSload]
-    exact epoch
-  simp only [row_state]
+  · intro era
+    simp only [rowData,Nat.reducePow] at era
+    rw [era]
+    onorm
+
+theorem row_load (fork : CoveredFork s.benvStat.fork)
+    (room : Room M f (320+n)) (hz : z < 2^128)
+    (era : sto b s.currentTarget 0 % 2^64 = (rowData (sto b s.currentTarget) k).era)
+    (epoch : rowHead (sto b s.currentTarget) z = (rowData (sto b s.currentTarget) k).epoch)
+    (near : f ≤ M.size) (high : f+320 ≤ 81920) (aligned : M.size%32=0) (align : (f+pad)%32=0) (small : pad < 32)
+    (len : S.length ≤ 40) (gas : 25000 ≤ G) (spent : start ≤ G+5000) :
+    Reaches prog s (St b (Nat.toB256 k :: Nat.toB256 64 :: Nat.toB256 32 ::
+        Nat.toB256 3 :: Nat.toB256 0 :: Nat.toB256 z :: tag :: S) M G)
+      rowTail (RowOut b start (max M.size (f+320+pad)) f S) := by
+  refine row_until_test (pad := pad) (start := start) fork room near high aligned align small len gas spent ?_
+  intro u m g dst flag st sz sp ep left cost passed
+  have low := room.low
+  fpay 80
+  fby rx_btz (passed era)
+  refine row_compare fork sz (by omega) low (by omega) high sp.wf ep hz ?_ sp.free st len (by omega) (by omega)
+  have eq := funext (sto_of_stor (congrFun (fromState st)) s.currentTarget)
+  rw [eq]; exact epoch
 
 end Blanc.Lift.FlatSafeOwner.Live

@@ -8,7 +8,7 @@ variable {s : Sevm} {b : Devm} {M : Mem} {f n id G : Nat} {tag y : B256}
 
 private theorem writeProfile {i v : B256} {pc : SFunc} {j : Nat}
     (offset : i.toNat = j) (aligned : M.size % 32 = 0)
-    (near : f ≤ M.size+32) (high : f+192 ≤ 65536) (atField : j+32 ≤ f+192)
+    (near : f ≤ M.size+32) (high : f+192 ≤ 81920) (atField : j+32 ≤ f+192)
     (gas : 300 ≤ G)
     (k : ∀ g, G ≤ g+300 → (M.write j v.toBytes).size % 32 = 0 →
       f ≤ (M.write j v.toBytes).size+32 →
@@ -22,7 +22,7 @@ local macro "storeProfile " j:term "," a:term "," z:term "," hi:term : tactic =>
     (by omega) fun _ _ => ?_)
 
 theorem activeFetch (fork : CoveredFork s.benvStat.fork)
-    (near : f ≤ M.size+32) (high : f+192 ≤ 65536)
+    (near : f ≤ M.size+32) (high : f+192 ≤ 81920)
     (aligned : M.size % 32 = 0) (room : S.length ≤ 40) (gas : 16000 ≤ G)
     (tail : ∀ (u : Devm) g, u.state = b.state → G ≤ g+16000 →
       Reaches prog s (St u (Nat.toB256 f :: y :: Nat.toB256 id :: tag :: S)

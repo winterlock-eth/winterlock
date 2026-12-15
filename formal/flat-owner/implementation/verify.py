@@ -235,6 +235,76 @@ CATALOG_RESULTS = [
     "Change.preserved", "fresh", "guard", "storeProfile", "enableWrite", "retire", "finish",
     "unchanged", "applyChange", "body", "succeeds",
 ]
+ACTIONS = (
+    "RecoverCopyMemory", "RecoverEntry", "UpdateFactFinish", "UpdateOpeningBlank",
+    "UpdateWriteContext", "UpdateWriteKey", "UpdateZero", "RecoverCopy", "RecoverEntryAssign",
+    "UpdateCopyRest", "UpdateEntry", "UpdateFactPack", "UpdateWriteBind", "UpdateWriteEvents",
+    "UpdateWriteFields", "RecoverEntryRoot", "UpdateCopy", "UpdateFact",
+    "UpdateOpeningLookup", "UpdateWriteLink", "UpdateWriteLocate", "UpdateAdvanceMemory",
+    "UpdateOpeningArg", "UpdateWrite", "UpdateWriteRegister", "RecoverEntryEncode",
+    "RecoverEntryInit", "RecoverEntrySeal", "RecoverFinishPost", "UpdateAdvanceEncode",
+    "UpdateAdvanceFinish", "UpdateEnd", "UpdateOpeningRotate", "UpdateWriteDomain",
+    "RecoverEntryPlan", "UpdateAdvanceTail", "UpdateEntryKey", "UpdateOpeningIssue",
+    "UpdateValidOneTime", "UpdateValidReusable", "RecoverEntryStore", "UpdateAdvanceRead",
+    "UpdateEncoding", "UpdateEntryEncode", "UpdateOpeningAllowed", "UpdateValid",
+    "RecoverEntryIssuer", "RecoverEntryStart", "UpdateAdvance", "UpdateClearEvent",
+    "UpdateCompare", "UpdateEntryPlan", "UpdateOpening", "UpdateValidDispatch",
+    "RecoverEntryDigest", "UpdateDeleteGuard", "UpdateEntryStore", "UpdateWriteInstall",
+    "RecoverEntryRelease", "UpdateEntryStart", "UpdateWriteManager", "RecoverEntryCarry",
+    "RecoverEntryDistinct", "RecoverEntryRow", "RecoverFinishReady", "UpdateClearSlots",
+    "UpdateEntryDigest", "RecoverEntryApproval", "RecoverEntryGuard", "RecoverFinishHash",
+    "RecoverFinishInstall", "RecoverFinishLogs", "UpdateDelete", "UpdateEntryGrant",
+    "UpdatePossession", "RecoverEntryAccept", "RecoverEntryOpening", "RecoverFinishAdmit",
+    "RecoverFinishBase", "UpdatePlace", "UpdateRemove", "RecoverFinishBegin",
+    "RecoverSuccessInputs", "UpdateEnroll", "RecoverFinish", "UpdateAction", "RecoverSuccess",
+    "UpdateSuccess", "ActionReport",
+)
+ACTIONS_RESULTS = [
+    "Edit.blankEncoding", "Live.compare_until_return", "Live.row_until_test", "Live.role",
+    "Live.hash_value", "Live.SliceFits.cap", "Live.readAt", "Live.Recover.decode",
+    "Live.Recover.entry", "Live.Update.factFinish", "Live.Update.chooseTarget",
+    "Live.Update.encodeContext", "Live.Update.packKey", "Live.Update.eventKey",
+    "Live.Update.zeroKey", "Live.Recover.copy", "Live.Recover.assign", "Live.Update.arg8",
+    "Live.Update.copyRest", "Live.Update.decode", "Live.Update.entry", "Live.Update.factPack",
+    "Live.Update.bind", "Live.Update.events", "Live.Update.fields", "Live.Update.tags",
+    "Live.Recover.rootInstall", "Live.Recover.root", "Live.Update.copy", "Live.Update.endArg",
+    "Live.Update.fact", "Live.Update.targetLookup", "Live.Update.link", "Live.Update.locate",
+    "Live.Update.headStore", "Live.Update.uint8", "Live.Update.uint160", "Live.Update.write",
+    "Live.Update.register", "Live.Recover.encode", "Live.initHeadRun", "Live.sealGrant",
+    "Live.Recover.finishPost", "Live.Update.encodeHeadForAdvance",
+    "Live.Update.advanceFinish", "Live.Update.finish", "Live.Update.rotate",
+    "Live.Update.domain", "Live.Recover.planCall", "Live.Update.advanceTail",
+    "Live.Update.encodeAt", "Live.Update.encodeKey", "Live.Update.issue",
+    "Live.Update.oneTime", "Live.Update.reusable", "Live.Recover.fill",
+    "Live.Update.advanceRead", "Live.Update.encodeCandidate", "Live.Update.encode",
+    "Live.Update.allowed", "Live.Update.valid", "Live.freshSame", "Live.approveIssuer",
+    "Live.Recover.head", "Live.Update.advance", "Live.Update.clearEvent",
+    "Live.Update.compareCandidate", "Live.Update.keyBody", "Live.Update.opening",
+    "Live.Update.checkHeight", "Live.Update.candidate", "Live.Recover.digest",
+    "Live.Update.deleteGuard", "Live.Update.fill", "Live.Update.install",
+    "Live.Recover.release", "Live.Update.head", "Live.Update.SafeOther.preserved",
+    "Live.Update.targetManager", "Live.Update.otherManagerCleared",
+    "Live.Update.otherManager", "Live.Preserves.trans", "Live.Approval.preserved",
+    "Live.Recover.differentKey", "Live.Recover.issuer", "Live.Recover.Ready.preserved",
+    "Live.Recover.Ready.afterBegin", "Live.Update.clearSlots", "Live.Update.digest",
+    "Live.Recover.approval", "Live.Recover.guard", "Live.Recover.finishHash",
+    "Live.Recover.finishInstall", "Live.Recover.finishLogs", "Live.Update.clear",
+    "Live.Update.grant", "Live.Update.possession", "Live.Recover.accept",
+    "Live.Recover.opening", "Live.Recover.finishAdmit", "Live.Recover.finishBase",
+    "Live.Update.place", "Live.Update.remove", "Live.Recover.finishBegin",
+    "Live.Update.stamp_pre", "Live.Recover.approvals", "Live.Update.enroll",
+    "Live.Recover.finish", "Live.Update.action", "Live.Recover.body", "Live.Recover.succeeds",
+    "Live.Update.body", "Live.Update.succeeds",
+]
+REFERENCE = (
+    "ReferenceKey", "ReferenceManager", "ReferenceCall", "ReferenceMember", "ReferenceReport",
+)
+REFERENCE_RESULTS = [
+    "Reference.Reusable.sound", "Config.ReferenceContext.context",
+    "Reset.ReferenceContext.context", "Edit.ReferenceContext.context",
+    "All.ReferenceRetire.context", "Sign.ReferenceContext.context", "Reference.sound",
+    "Reference.refines", "Reference.member_refines",
+]
 TAGS = (
     "TagState", "TagInit", "TagConfig", "TagEdit", "TagReset", "TagRetire", "TagCoverage",
     "TagAdvance", "TagFuture", "TagRuntime", "RegistryState", "RegistryConfig", "RegistryEdit",
@@ -322,7 +392,8 @@ def generate(runtime, adapter, work, d6):
                             ("creation", CREATION), ("d6", D6), ("history", TRACE),
                             ("liveness", LIVE), ("construction", BUILD),
                             ("progress", PROGRESS), ("votes", VOTES),
-                            ("catalog", CATALOG), ("generations", TAGS)):
+                            ("catalog", CATALOG), ("generations", TAGS),
+                            ("actions", ACTIONS), ("reference", REFERENCE)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -387,6 +458,10 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(CATALOG_RESULTS)} configuration execution results.")
     verify_tags("".join(compile_module(name) for name in TAGS), check_axioms)
     print(f"Checked {len(TAG_RESULTS)} generation and storage results.")
+    verify_actions("".join(compile_module(name) for name in ACTIONS), check_axioms)
+    print(f"Checked {len(ACTIONS_RESULTS)} edit and reset execution results.")
+    verify_reference("".join(compile_module(name) for name in REFERENCE), check_axioms)
+    print(f"Checked {len(REFERENCE_RESULTS)} reference verifier results.")
     compile_module("Fixture")
     if (work / "creation.bin").read_bytes() != fixture:
         raise SystemExit("The certified creation image differs from the deployment fixture.")
@@ -486,6 +561,18 @@ def verify_catalog(output, check_axioms):
     extra = check_axioms(output, NAMESPACE + ".Live.Catalog", CATALOG_RESULTS)
     if extra:
         raise SystemExit(f"Unexpected configuration execution output: {extra[:3]}")
+
+
+def verify_actions(output, check_axioms):
+    extra = check_axioms(output, NAMESPACE, ACTIONS_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected edit and reset execution output: {extra[:3]}")
+
+
+def verify_reference(output, check_axioms):
+    extra = check_axioms(output, NAMESPACE, REFERENCE_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected reference verifier output: {extra[:3]}")
 
 
 def verify_tags(output, check_axioms):

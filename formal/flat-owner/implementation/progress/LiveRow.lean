@@ -13,7 +13,7 @@ theorem row_lookup (fork : CoveredFork s.benvStat.fork)
     (room : Room M f (320+(320+(320+n)))) (hz : z < 2^128)
     (era : sto b s.currentTarget 0 % 2^64 = (rowData (sto b s.currentTarget) (mapSlot z 3)).era)
     (epoch : rowHead (sto b s.currentTarget) z = (rowData (sto b s.currentTarget) (mapSlot z 3)).epoch)
-    (lo : 96 ≤ M.size) (near : f ≤ M.size+32) (high : f+640 ≤ 65536)
+    (lo : 96 ≤ M.size) (near : f ≤ M.size+32) (high : f+640 ≤ 81920)
     (aligned : M.size%32=0) (align : (f+pad)%32=0) (small : pad < 32) (len : S.length ≤ 40) (gas : 30000 ≤ G) :
     ∃ c m g, G ≤ g+30000 ∧ c.state = b.state ∧ m.size = max M.size (f+640+pad) ∧
       RowFrame m (f+320) n (rowData (sto b s.currentTarget) (mapSlot z 3)) ∧ Keeps M m f ∧

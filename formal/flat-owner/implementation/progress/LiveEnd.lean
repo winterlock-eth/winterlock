@@ -16,7 +16,7 @@ theorem survivor {slot : Nat} (fork : CoveredFork s.benvStat.fork)
     (mgr : CanManage s b a) (sep : Untouched s b a slot) : CheckAfter s b M f n a slot := by
   intro c N g tag T effect code _ sz space stack gas
   obtain ⟨u,m,h,cost,_,sm,mem,_,run⟩ :=
-    manager (G := g) (tag := tag) (S := T) fork space (by omega) (by omega) high
+    manager (G := g) (tag := tag) (S := T) fork space (by omega) (by omega) (by omega)
       (by omega) (by omega) af small (mgr.survives sep effect code) (by omega) gas
   rw [sz] at sm
   exact ⟨u,m,h,cost,by omega,by omega,mem.wf,mem.free,run⟩

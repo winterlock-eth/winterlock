@@ -17,7 +17,7 @@ theorem write_aligned (aligned : M.size % 32 = 0) (j : Nat) (v : B256) :
   rw [Mem.size_write_of_size rfl aligned (B256.length_toBytes v)]
   exact memExtSize_32 aligned _ _
 
-private theorem growth {x y : Nat} (high : x ≤ 2048) (near : x ≤ y+21) :
+private theorem growth {x y : Nat} (high : x ≤ 2560) (near : x ≤ y+21) :
     3 + (3*x + x^2/512 - (3*y + y^2/512)) ≤ 300 := by
   by_cases le : x ≤ y
   · have h := Nat.mul_le_mul le le
@@ -28,7 +28,7 @@ private theorem growth {x y : Nat} (high : x ≤ 2048) (near : x ≤ y+21) :
   omega
 
 theorem write_cost {n j : Nat} (aligned : n % 32 = 0)
-    (endWord : j+32 ≤ 65536) (near : j+32 ≤ n+672) :
+    (endWord : j+32 ≤ 81920) (near : j+32 ≤ n+672) :
     3 + (calculateMemoryGasCost (memExtSize n j 32) - calculateMemoryGasCost n) ≤ 300 := by
   by_cases inside : j+32 ≤ n
   · rw [memExtSize_of_le aligned inside,Nat.sub_self]; decide
@@ -39,10 +39,10 @@ theorem write_cost {n j : Nat} (aligned : n % 32 = 0)
     simp only [Nat.max_def]
     split_ifs <;> omega
 
-/-- A word access adding at most 21 words in the first 64 KiB. Includes
+/-- A word access adding at most 21 words in the first 80 KiB. Includes
 the quadratic memory expansion charge even for a non-aligned offset. -/
 theorem Reaches.write {i v : B256} {j : Nat} (offset : i.toNat = j)
-    (aligned : M.size % 32 = 0) (endWord : j+32 ≤ 65536) (near : j+32 ≤ M.size+672)
+    (aligned : M.size % 32 = 0) (endWord : j+32 ≤ 81920) (near : j+32 ≤ M.size+672)
     (gas : 300 ≤ G)
     (k : ∀ g, G ≤ g+300 → Reaches fs s (St b S (M.write j v.toBytes) g) f P) :
     Reaches fs s (St b (i :: v :: S) M G) (.next (.reg .mstore) f) P := by
