@@ -8465,7 +8465,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
    by the page, --net-mark (16 px) in a line and --picture (24 px) in a choice of networks (48);
    never recoloured, redrawn or inlined (README.md, "Network logos"). Wherever a network shows:
    the switcher's second line (27, stacked where there are several, 49), the account menu's rows,
-   a token row's badge and its name under the symbol (49), a token's page (47), the site bar (48).
+   a token row's badge, its name in its tip (49), a token's page (47), the site bar (48).
    A test network's mark (.net-mark), as a test network has no logo: its first letter on a disc of
    one of the strata, Sepolia an S on dusk, OP Sepolia an O on the duotone's middle
    (--scene-duo-mid), Arbitrum Sepolia an A on sky; a build never mixes test networks and
@@ -8999,9 +8999,19 @@ a.activity-row:is(:focus-visible, .is-focus) {
    ridge is the token's price over the range (the 24 hourly points, then now; the 7 or 30 daily
    points, then now), its highest point at 33 % of the band and its lowest on the band's foot,
    where the glow is dusk, so no night ground stands under it (Home keeps 24 %); a price that
-   hardly moves, a stablecoin's, lies on the foot under the whole glow, where Home centres it.
-   Flat where its history wasn't read: the glow down to the foot, no line and no dot. Decoration
-   (aria-hidden), as the price line says it in words. The blue hour it replaces (14 Dec, sky
+   hardly moves, a stablecoin's, stands up from the foot under the glow, where Home centres it.
+   Its scale (15 Dec, Max: "on the stable coin -> maybe show a more sensetive line to cover like
+   0.01% drops"): a price that moves 2 % or more over the range spans the band from its foot to
+   33 %, as before; one that moves less spans its own range rounded up to a whole step of 0.01 %
+   of the price, never less than ten steps (0.1 %), so the scale moves in steps and never goes
+   finer than the band can show: its 32 px from 33 % to the foot over ten steps is 3.2 px a step,
+   more than the line's 2 px, so a stablecoin's 0.01 % drop reads as a step, and a 0.001 % wobble
+   stays a third of a pixel, flat. Home's horizon keeps its 2 % floor (30). The scale said
+   honestly: the band an image (role="img") named, and titled for its tip, by the price's lowest
+   and highest over the range, with as many decimals as tell them apart, "Range $0.9997 to
+   $1.0001", "Range $2,900.00 to $3,214.37", "Steady at $1.00" where it didn't move; its sky, line
+   and dot stay decoration (aria-hidden). Flat where its history wasn't read: the glow down to the
+   foot, no line, no dot and no words. The blue hour it replaces (14 Dec, sky
    alone, its ridge from 33 to 76 %) drew a stablecoin's flat price as one blue stripe across the
    screen, cut at its middle over the night: a flag. No time under it: "Price as of 14:05, from
    DefiLlama" is gone (Max, Q121 and Q124: "remove the "price as of ..."").
@@ -9053,7 +9063,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
      <p class="poster__figure">320 <span class="poster__unit">USDC</span></p>
      <p class="poster__sub">$319.97</p>
      <div class="poster__sub">$0.9999 per USDC<span aria-hidden="true"> · </span><span>+0.00%</span><span aria-hidden="true"> · </span><button type="button" class="range-cycle">24h<span class="sr-only">, change over 24 hours; show 7 days</span></button><span class="sr-only" aria-live="polite"></span></div>
-     <div class="horizon horizon--token stratum--bleed">… as Home's (30), the ridge from 33 % to the foot …</div>
+     <div class="horizon horizon--token stratum--bleed" role="img" aria-label="Range $0.9997 to $1.0001" title="Range $0.9997 to $1.0001">… as Home's (30), the ridge up from the foot, in steps of 0.01 % …</div>
    </section>
    <div class="wallet-actions wallet-actions--poster">… Send, Receive …</div>
    <dl class="kv token-facts">
@@ -9619,7 +9629,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 /* =============================================================================================
    49. All networks to see, one network to act (extension, 14 Dec; decided 15 Dec, Max's Q61, Q62,
-   Q63 and Q112; issue #195 of the public repository). Home adds up the networks the build uses
+   Q63, Q112 and Q121; issue #195 of the public repository). Home adds up the networks the build uses
    (Ethereum, OP Mainnet and Arbitrum One in the mainnet build; Sepolia and the test L2s turned on
    in the testnet build; never both, and Base hidden until the wallet serves it); a Safe is still
    acted on one network at a time, as each network holds a contract of its own with its own
@@ -9635,27 +9645,22 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    (.sr-only, "Ethereum, OP Mainnet and Arbitrum One · "). The account menu is a row an address
    (Q63), its networks' logos on its second line; the wallet one row; renaming or hiding a Safe
    names or hides it on each network the person has it on.
-   A token row's network (.token-row__art, .token-row__net, .token-row__head): each row is one
-   token on one network, so its page and Send from it need no second choice; the same token on two
-   networks is two rows, never one (Q62). The logo stands in a box of --logo-size (as
-   .token-head__mark, 47), the network's logo on its edge as a badge, its centre on the coin's rim
-   at 45° to the bottom right, ringed in the ground (the badge of an address picture stands the
-   same way, 40); and the network's name in words under the symbol (.list-row__meta, 11): "USDC"
-   over "Arbitrum One" (Q61), so no logo has to be learned. The price's change over 24 hours keeps
-   its place in the row (Max: "we also need that space for the 24hrs changes"): beside the symbol,
-   on its line (.token-row__head, a flex row, --space-2 between them), wrapping under the symbol
-   only where the line can't hold both (a long amount beside them at 320 px). The two lines, 45 px,
-   stand within the 48 px logo, so the row keeps its 64 px. The rows go network by network, the
-   one Home acts on first, in the order each network lists them (30); another network's ETH only
-   where the account holds some.
-   B, the badge alone (15 Dec, Max's Q121: "give me a version where the Network is not written
-   out there. as the icon on the token is already giving enough info"; open, the name under the
-   symbol above, A, the default until Max picks; the setting home:rowNetwork, "badge"): Home's
-   rows keep the network's logo on the token's and drop the name under the symbol; the symbol
-   stands over its change (.list-row__meta), as a row on one network did before #195, beside the
-   amount over its value, so the two columns' lines pair, and the row keeps its 64 px. The name
-   is said for a screen reader after the symbol (.sr-only: "USDC", "Arbitrum One", "+0.00%") and
-   stays in the badge's tip. Send's list keeps A (50).
+   A token row's network (.token-row__art, .token-row__net): each row is one token on one
+   network, so its page and Send from it need no second choice; the same token on two networks is
+   two rows, never one (Q62). The logo stands in a box of --logo-size (as .token-head__mark, 47),
+   the network's logo on its edge as a badge, its centre on the coin's rim at 45° to the bottom
+   right, ringed in the ground (the badge of an address picture stands the same way, 40). The
+   badge alone names the network (decided 15 Dec, Max's Q121: "give me a version where the Network
+   is not written out there. as the icon on the token is already giving enough info", then "yes,
+   all look good to me"): no name under the symbol; the symbol stands over its price's change over
+   24 hours (.list-row__meta, 11), as a row on one network did before #195, beside the amount over
+   its value, so the two columns' lines pair, and the row keeps its 64 px. The name is said for a
+   screen reader after the symbol (.sr-only: "USDC", "Arbitrum One", "+0.00%") and stays in the
+   badge's tip. The name under the symbol ("USDC" over "Arbitrum One", Q61, the change beside the
+   symbol on a line of its own, .token-row__head) is gone, with the setting home:rowNetwork that
+   compared the two. Home's rows and Send's list (50) are one component and look alike. The rows
+   go network by network, the one Home acts on first, in the order each network lists them (30);
+   another network's ETH only where the account holds some.
    A Safe whose signers differ between networks (Q63): its Home says so under the tokens, a
    pending note (.panel.note.note--pending, 5): "Signers differ between networks", that each
    network has its own signers and threshold and a change made on one isn't made on the others,
@@ -9681,15 +9686,14 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    (.tx-summary__network): a line of the lead summary on dusk (35), after the recipient: "on", the
    network's logo and its name in the display face at --text-h3, so the band reads "Send 250 USDC
    to 0x… on Arbitrum One"; the logo takes the field's edge on dusk as its ring. Send's list holds
-   every network's rows, as Home's, each with its network's badge and name.
-   Contrast on night (#141929): the network's name under the symbol --ink-muted-night, 6.2:1;
+   every network's rows, as Home's, each with its network's badge.
+   Contrast on night (#141929): the change under the symbol --ink-muted-night, 6.2:1;
    Receive's names --ink-on-dark, 15.3:1; the logos and marks as in 43, their ring the night
    (decoration). On dusk (#E8B6C2): "on" --ink, 8.7:1; the name --ink-headline-dusk, 5.5:1; the
    logo's ring --rule-field-dusk, 3.4:1.
    <span class="net-marks" aria-hidden="true" title="Ethereum, OP Mainnet and Arbitrum One"><img class="net-logo" src="network-logos/1.svg" alt="" width="16" height="16" title="Ethereum"><img class="net-logo" src="network-logos/10.svg" alt="" width="16" height="16" title="OP Mainnet"><img class="net-logo" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One"></span><span class="sr-only">Ethereum, OP Mainnet and Arbitrum One · </span><code class="addr-short">…</code>
    <a class="list-row list-row--link token-row" href="…"><span class="token-row__art"><img class="token-row__logo" src="token-logos/42161-0xaf88….svg" alt=""><img class="net-logo token-row__net" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One" aria-hidden="true"></span>
-     <span class="list-row__main"><span class="token-row__head"><span class="list-row__title">USDC</span><span class="list-row__meta">+0.00%</span></span><span class="list-row__meta">Arbitrum One</span></span>…</a>
-   B: <span class="list-row__main"><span class="list-row__title">USDC</span><span class="sr-only">Arbitrum One</span><span class="list-row__meta">+0.00%</span></span>
+     <span class="list-row__main"><span class="list-row__title">USDC</span><span class="sr-only">Arbitrum One</span><span class="list-row__meta">+0.00%</span></span>…</a>
    <section class="panel note note--pending"><h2 class="panel__title">Signers differ between networks</h2><p>…</p>
      <dl class="kv"><div class="kv__row"><dt><span class="net-line"><img class="net-logo" …>Ethereum</span></dt><dd>2 of 3 signers</dd></div>…</dl></section>
    <div class="note note--pending receive__network"><ul class="receive__networks" role="list"><li><img class="net-logo" …>Ethereum</li>…</ul>
@@ -9729,16 +9733,6 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   inset-inline-end: calc(var(--logo-size) * 0.1464 - var(--net-mark) / 2);
   inset-block-end: calc(var(--logo-size) * 0.1464 - var(--net-mark) / 2);
   box-shadow: 0 0 0 var(--rule-w) var(--surface);
-}
-
-/* The symbol and its price's change over 24 hours on one line, 8 px apart; the change wraps under
-   the symbol only where the line can't hold both. */
-.token-row__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--space-2);
-  min-width: 0;
 }
 
 .receive__networks {
