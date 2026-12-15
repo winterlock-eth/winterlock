@@ -3,25 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Get the Winterlock extension</title>
-  <meta name="description" content="Install the Winterlock Ethereum wallet in your browser. Create a Safe, manage signing devices and send your first payment.">
-  <meta property="og:title" content="Winterlock for your browser">
-  <meta property="og:description" content="Install the Winterlock Ethereum wallet in your browser. Create a Safe, manage signing devices and send your first payment.">
+  <title>Browser extension status · Winterlock</title>
+  <meta name="description" content="No browser extension is available for live signing. The opt-in Chromium exercise uses a disposable local Anvil chain.">
+  <meta property="og:title" content="Browser extension status · Winterlock">
+  <meta property="og:description" content="No browser extension is available for live signing. The opt-in Chromium exercise uses a disposable local Anvil chain.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../design/tokens.css">
   <link rel="stylesheet" href="../design/base.css">
   <link rel="stylesheet" href="../design/components.css">
-  <style>
-    /* Page-local components not yet in design/components.css. Tokens only. */
-    .columns > * {
-      min-width: 0;
-    }
-
-    .rule-top {
-      padding-top: var(--space-7);
-      border-top: var(--rule-w) solid var(--rule);
-    }
-  </style>
 </head>
 <body>
   <header class="site-header">
@@ -48,7 +37,7 @@
           <a href="../docs/">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
+          <a class="btn btn--primary" href="../wallet/">Local wallet</a>
         </div>
       </div>
     </div>
@@ -58,106 +47,33 @@
     <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="page-title">
       <div class="wrap stack">
         <p class="t-label">Browser extension</p>
-        <h1 id="page-title">Winterlock in your browser</h1>
-        <p class="t-lead">Create your wallet, connect to sites and approve payments in Chrome’s side panel or Firefox’s sidebar.</p>
-        <a class="more-link" href="../hardware-wallet/#experiments">Compare offline signing options →</a>
+        <h1 id="page-title">Local testing only</h1>
+        <p class="t-lead">The ordinary extension shows a notice that signing is unavailable. It ships without signing workers, a site provider or public network settings.</p>
+        <p id="h-get">There is no approved store release or download for this candidate. Earlier listings describe different software.</p>
+        <div class="cluster">
+          <a class="btn btn--primary" href="../wallet/#h-ways">Explore the local wallet</a>
+          <a class="btn btn--secondary" href="privacy/">Browser privacy</a>
+        </div>
       </div>
     </section>
 
-    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-get">
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-need">
       <div class="wrap stack stack--lg">
-        <div class="stack">
-          <h2 id="h-get">Choose your desktop browser</h2>
-          <div class="cluster">
-            <a class="btn btn--primary" data-store="chrome" href="#chrome">Get it for Chrome</a>
-            <a class="btn btn--secondary" data-store="firefox" href="#firefox">Get it for Firefox</a>
+        <h2 id="h-need">What developers can test</h2>
+        <div class="columns">
+          <div class="stack">
+            <h3 id="chrome">Chromium side panel</h3>
+            <p id="h-install">A separate temporary build connects to a local Anvil chain. Use a fresh browser profile, disposable keys and test ETH. Never use an existing wallet profile or restore one-time trees.</p>
+            <a class="more-link" href="https://github.com/winterlock-eth/winterlock/blob/main/app/extension/README.md#local-wallet-exercise">Read the exercise instructions →</a>
           </div>
-        </div>
-
-        <div class="stack rule-top">
-          <h2 id="chrome">Chrome</h2>
-          <!-- chrome-listing -->
-          <h3 id="h-install">Load a Chrome ZIP manually</h3>
-          <div class="cluster">
-            <button type="button" class="btn btn--primary" disabled data-release-download>Download Winterlock</button>
+          <div class="stack">
+            <h3 id="firefox">Firefox sidebar</h3>
+            <p id="h-inside">The Firefox package also has signing disabled. The local side panel exercise targets Chromium.</p>
+            <p id="h-check">There is no signing connection to an <a href="../signer/">Android phone</a> or <a href="../board/">ESP32 board</a>.</p>
           </div>
-          <p class="prose t-small t-muted">Verify the ZIP against the SHA-256 checksum in the release before unpacking it.</p>
-          <!-- release-details -->
-          <div class="columns">
-            <ol class="step-list" role="list">
-              <li>Unpack the ZIP and keep the extension folder where Chrome can load it.</li>
-              <li>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>, top right.</li>
-              <li>Click <b>Load unpacked</b> and choose the folder.</li>
-              <li>Compare the extension ID and version with the release details.</li>
-              <li>Pin Winterlock in the toolbar. Its button opens the app in the side panel.</li>
-            </ol>
-            <div class="stack stack--sm">
-              <h3>Updating an existing setup</h3>
-              <ul class="ruled-list">
-                <li><b>For compatible updates,</b> replace the folder's files with the new version's, then click the reload arrow on Winterlock's card in <code>chrome://extensions</code>.</li>
-                <li><b>Keep the extension installed.</b> Removing it deletes this browser’s keys and signing history.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        <div class="stack rule-top">
-          <h2 id="firefox">Firefox</h2>
-          <p class="prose" data-firefox-status>The Firefox listing is pending. The ZIP above is for Chrome.</p>
-          <p class="prose">Pin Winterlock to the toolbar. Its button opens the sidebar. When a site asks to connect, open the sidebar to review the request.</p>
-          <details class="disclosure">
-            <summary class="disclosure__summary">Try a temporary Firefox build</summary>
-            <div class="disclosure__body">
-              <p>For testing only, use a separate profile with a disposable wallet. Firefox removes temporary add-ons when it restarts.</p>
-              <ol class="step-list" role="list">
-                <li>Use the <code>-firefox.zip</code> package if supplied with your build. Verify its own checksum, then unpack it.</li>
-                <li>Open <code>about:debugging</code> and choose <b>This Firefox</b>.</li>
-                <li>Click <b>Load Temporary Add-on</b> and select <code>manifest.json</code> in the unpacked folder.</li>
-              </ol>
-            </div>
-          </details>
         </div>
       </div>
     </section>
-
-    <section class="stratum stratum--snow" aria-labelledby="h-need">
-      <div class="wrap columns">
-        <div class="stack">
-          <h2 id="h-need">What you need</h2>
-          <ul class="ruled-list">
-            <li><b>A desktop browser.</b> Use Chrome or Firefox on desktop. USB board pairing requires Chrome.</li>
-            <li><b>An admin key.</b> Choose where to keep it. Your admin key decides which devices can sign.</li>
-            <li><b>A Safe.</b> Create a personal wallet or join an existing Safe.</li>
-          </ul>
-        </div>
-        <div class="stack">
-          <h2 id="h-inside">Your first payment</h2>
-          <ol class="step-list">
-            <li>Choose <b>Create a new wallet</b>, set a password, write down the 12 words in order and complete the backup check. Keep the key version and full signer address with the words.</li>
-            <li>Choose <b>Continue</b>, then <b>Receive</b> to find your wallet’s address. Check the network before funding it.</li>
-            <li>Choose Send. Check the recipient, network, amount and fee, then sign the payment.</li>
-          </ol>
-          <h3>How the extension connects</h3>
-          <p class="prose">This Manifest V3 extension runs in a side panel or sidebar. A page script offers the wallet to sites. Scripts load locally. See <a href="privacy/">privacy</a> for network requests, WalletConnect and data retention.</p>
-        </div>
-      </div>
-    </section>
-
-    <section class="stratum stratum--sky stratum--grain" aria-labelledby="h-check">
-      <div class="wrap stack">
-        <h2 id="h-check">Check it yourself</h2>
-        <div class="stack stack--sm">
-          <h3>Verify your download</h3>
-          <p>In the folder where you saved the ZIP, run the command for your system with the downloaded filename. Compare the entire result with the release checksum.</p>
-          <pre class="code"><code># macOS
-shasum -a 256 winterlock-extension-*.zip
-
-# Linux
-sha256sum winterlock-extension-*.zip</code></pre>
-        </div>
-      </div>
-    </section>
-
   </main>
 
   <div class="page-end stratum--dusk" data-v="V-17"></div>
@@ -173,12 +89,12 @@ sha256sum winterlock-extension-*.zip</code></pre>
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+          <p class="t-small t-muted">Hash-based wallet research for Safe</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
-          <a href="../board/">Board firmware</a>
+          <a href="../board/">Board diagnostics</a>
           <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>

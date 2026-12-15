@@ -79,6 +79,6 @@ update. A fresh install alone cannot establish update support.
 | Certified recent Android device in a second region | Pending | Pending | Check both setup histories |
 | Older supported certified phone, where available | Pending | Pending | Record OS and installer limitations |
 
-Before advertising support, update [the download guide](site/index.html) with the
+Before advertising support, update [the Android status page](site/index.html) with the
 specific combinations tested and any limitations. Keep unsupported combinations
 explicit. Record ADB emulator results only in the upgrade report.

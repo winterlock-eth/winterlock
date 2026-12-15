@@ -18,16 +18,21 @@ describe('outside services', () => {
       if (!s.switchable) expect(s.instead, s.id).toBeTruthy()
       else expect(s.whenOff && s.getsOff, s.id).toBeTruthy()
     }
-    // the privacy page's order (extension/privacy/), the sites last
+    // The service settings catalog also supports offline tests of optional integrations.
     expect(SERVICES.map((s) => s.id)).toEqual(['rpc', 'relayer', 'safe-service', 'walletconnect', 'selector-names', 'prices'])
   })
 
-  it('the privacy page lists the same services in the same order, then the sites', () => {
+  it('the privacy page describes the disabled package and the local exercise separately', () => {
     const page = readFileSync(new URL('../../extension/privacy/index.html', import.meta.url), 'utf8')
     const leaves = page.slice(page.indexOf('id="h-leaves"'), page.indexOf('id="h-not"'))
     const names = [...leaves.matchAll(/<li><b>([^<]*)<\/b>/g)].map((m) => m[1].replace(/'/g, '’').replace(/\.$/, ''))
-    expect(names).toEqual(['An Ethereum node (RPC)', 'The relayer', 'Safe’s Transaction Service', 'WalletConnect’s relay', '4byte.directory', 'DefiLlama’s price API', 'The sites you connect'])
-    // the same names in Settings, the RPC's and the sites' without their articles
+    expect(names).toEqual(['Local node', 'Optional local relayer', 'Connected test pages'])
+    expect(page).toContain('It does not open wallet storage or connect sites to a wallet.')
+    expect(leaves).toContain('http://127.0.0.1')
+    expect(page).toContain('The local exercise has no public network signing mode.')
+  })
+
+  it('keeps the names of the optional service settings and connected sites consistent', () => {
     expect([...SERVICES, CONNECTED_SITES].map((s) => s.name)).toEqual(['Ethereum node (RPC)', 'The relayer', 'Safe’s Transaction Service', 'WalletConnect’s relay', '4byte.directory', 'DefiLlama’s price API', 'Sites you connect'])
   })
 

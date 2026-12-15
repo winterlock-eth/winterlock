@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>How it works: a wallet that signs with hash functions · Winterlock</title>
-  <meta name="description" content="How Winterlock uses hash-based keys to sign Safe transactions. Explore device slots, signature verification, fees and the Lean proofs.">
+  <meta name="description" content="How Winterlock uses hash-based keys to sign Safe transactions. Explore key permissions, signature verification, proof sizes and the Lean proofs.">
   <meta property="og:title" content="How Winterlock works">
-  <meta property="og:description" content="How Winterlock uses hash-based keys to sign Safe transactions. Explore device slots, signature verification, fees and the Lean proofs.">
+  <meta property="og:description" content="How Winterlock uses hash-based keys to sign Safe transactions. Explore key permissions, signature verification, proof sizes and the Lean proofs.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../design/tokens.css">
   <link rel="stylesheet" href="../design/base.css">
@@ -127,15 +127,15 @@
       color: var(--state-danger);
     }
 
-    /* Slot rows inside Actor 2 */
-    .flow-slots {
+    /* Credential rows inside Actor 2 */
+    .flow-records {
       list-style: none;
       margin: 0;
       padding: 0;
       border-top: var(--rule-w) solid var(--rule-snow);
     }
 
-    .flow-slot {
+    .flow-record {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -146,7 +146,7 @@
       line-height: var(--leading-small);
     }
 
-    .flow-slot__name {
+    .flow-record__name {
       font-weight: var(--weight-semibold);
       color: var(--ink);
     }
@@ -241,7 +241,7 @@
       .flow__controls,
       .flow-link,
       .flow-actor__status,
-      .flow-slot__state {
+      .flow-record__state {
         display: none;
       }
 
@@ -277,7 +277,7 @@
           <a href="../docs/" aria-current="page">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
+          <a class="btn btn--primary" href="../wallet/">Local wallet</a>
         </div>
       </div>
     </div>
@@ -296,7 +296,7 @@
             <li><a href="../proof/">The proof</a></li>
             <li><a href="../docs/glossary/">Glossary</a></li>
           </ul>
-          <p class="docs__group">Set up</p>
+          <p class="docs__group">Device status</p>
           <ul class="docs__list">
             <li><a href="../extension/">The extension</a></li>
             <li><a href="../hardware-wallet/">Hardware wallet</a></li>
@@ -311,7 +311,7 @@
       <div class="wrap stack">
         <p class="t-label">How it works</p>
         <h1 id="h-title" class="t-display">A wallet that signs with hash functions</h1>
-        <p class="t-lead">Follow a signature from your browser to your Safe, or see <a href="#agility">what you can change while keeping your address</a>.</p>
+        <p class="t-lead">Follow a local Anvil payment from the test browser to a Safe. This unaudited candidate has no approved public deployment.</p>
       </div>
     </section>
 
@@ -333,9 +333,9 @@
             <p class="prose">It reuses that key forever, so if <span class="term"><button type="button" class="term__label" aria-describedby="term-elliptic-curve">elliptic curves</button><span class="term__tip" role="tooltip" id="term-elliptic-curve">Ordinary Ethereum accounts use ECDSA. A published signature reveals the public key.</span></span> broke, anyone could derive its private key.</p>
           </div>
           <div class="stack stack--sm">
-            <h3>A Winterlock Wallet</h3>
-            <p><span class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>A fresh one-time key for each transaction</span></p>
-            <p class="prose">Each transaction uses one <span class="term"><button type="button" class="term__label" aria-describedby="term-one-time-key">WOTS</button><span class="term__tip" role="tooltip" id="term-one-time-key">A key for signing one hash. Winterlock uses a fresh key for each transaction version.</span></span> key over keccak and retires it, never revealing keys to come.</p>
+            <h3>A Winterlock D6 tree</h3>
+            <p class="t-label">One key per payment digest</p>
+            <p>The optional <span class="term"><button type="button" class="term__label" aria-describedby="term-wots">WOTS</button><span class="term__tip" role="tooltip" id="term-wots">Each one-time key can sign only one digest safely.</span></span> tree uses fresh keys for different approvals. The browser records each use before signing. An exact retry uses the same key.</p>
           </div>
         </div>
       </div>
@@ -346,20 +346,20 @@
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm">
           <h2 id="h-owners">Which address is mine?</h2>
-          <p class="t-lead">Your Safe address is where you receive funds. Your Winterlock signer has its own address. It’s a contract (<span class="term"><button type="button" class="term__label" aria-describedby="term-erc-1271">ERC-1271</button><span class="term__tip" role="tooltip" id="term-erc-1271">A standard for contracts to check signatures using <code>isValidSignature</code>.</span></span>) that checks your signatures. Each Safe that lists it counts your approval once, even if you have three devices.</p>
+          <p class="t-lead">Your Safe address is where you receive funds. Your Winterlock signer has its own address. It’s a contract (<span class="term"><button type="button" class="term__label" aria-describedby="term-erc-1271">ERC-1271</button><span class="term__tip" role="tooltip" id="term-erc-1271">A standard for contracts to check signatures using <code>isValidSignature</code>.</span></span>) that checks your signatures. Each Safe that lists it counts your approval once, regardless of how many devices you authorize.</p>
         </div>
         <ol class="step-list">
           <li>
             <h3>A new wallet</h3>
-            <p>The extension creates a Safe with you as its only signer.</p>
+            <p>The opt-in local wallet creates a disposable Safe with one contract signer.</p>
           </li>
           <li>
             <h3>Joining an existing Safe</h3>
-            <p>The Safe’s current signers approve adding your Winterlock signer or replacing your old address. The usual approval threshold applies. The Safe keeps its address and balances.</p>
+            <p>In principle, an existing Safe can replace a signer by its usual threshold while keeping its address and balances. The test wallet has no import or migration path.</p>
           </li>
           <li>
             <h3>Changing devices later</h3>
-            <p>You approve the new device with your admin key. The other signers don’t need to vote. You can keep using Safe’s <span class="term"><button type="button" class="term__label" aria-describedby="term-transaction-service">Transaction Service</button><span class="term__tip" role="tooltip" id="term-transaction-service">Safe’s service for sharing pending transactions and confirmations.</span></span> and app.</p>
+            <p>A manager can replace a credential inside the signer. No change to the Safe’s list of owners is needed.</p>
           </li>
         </ol>
       </div>
@@ -370,89 +370,89 @@
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm">
           <h2 id="h-signers">Inside your wallet</h2>
-          <p class="t-lead">The admin key controls three device slots. The browser extension signs transfers.</p>
+          <p class="t-lead">In this local exercise, a manager grants a device and a one-time tree separate permissions. Follow one payment, then see what happens when the manager retires their group.</p>
         </div>
 
         <div id="signer-flow" class="flow tabs tabs--steps" data-tabs data-step="1">
           <div class="flow__head">
             <p id="signer-flow-title" class="t-label">Four steps</p>
             <div class="tabs__list" role="tablist" aria-labelledby="signer-flow-title">
-              <button type="button" class="btn btn--quiet tabs__tab" role="tab" id="step-tab-1" aria-selected="true" aria-controls="step-panel-1" tabindex="0">Fill a slot</button>
-              <button type="button" class="btn btn--quiet tabs__tab" role="tab" id="step-tab-2" aria-selected="false" aria-controls="step-panel-2" tabindex="-1">Certify a tree</button>
-              <button type="button" class="btn btn--quiet tabs__tab" role="tab" id="step-tab-3" aria-selected="false" aria-controls="step-panel-3" tabindex="-1">Sign a Safe tx</button>
-              <button type="button" class="btn btn--quiet tabs__tab" role="tab" id="step-tab-4" aria-selected="false" aria-controls="step-panel-4" tabindex="-1">Revoke a device</button>
+              <button type="button" class="btn btn--quiet tabs__tab" role="tab" id="step-tab-1" aria-selected="true" aria-controls="step-panel-1" tabindex="0">Grant access</button>
+              <button type="button" class="btn btn--quiet tabs__tab" role="tab" id="step-tab-2" aria-selected="false" aria-controls="step-panel-2" tabindex="-1">Enroll a tree</button>
+              <button type="button" class="btn btn--quiet tabs__tab" role="tab" id="step-tab-3" aria-selected="false" aria-controls="step-panel-3" tabindex="-1">Sign a payment</button>
+              <button type="button" class="btn btn--quiet tabs__tab" role="tab" id="step-tab-4" aria-selected="false" aria-controls="step-panel-4" tabindex="-1">Retire a group</button>
             </div>
           </div>
 
           <div class="flow-actors">
-            <div class="flow-actor" data-actor="admin" data-active="true" data-tone="active">
+            <div class="flow-actor" data-actor="manager" data-active="true" data-tone="active">
               <div class="flow-actor__head">
-                <p class="flow-actor__title">Admin key</p>
-                <p class="flow-actor__sub">12 words · leanSphincs-f</p>
+                <p class="flow-actor__title">Manager key</p>
+                <p class="flow-actor__sub">Reusable · leanSphincs-f</p>
               </div>
-              <p class="flow-actor__role">Manages keys on an offline Android phone, USB board or browser.</p>
-              <p class="flow-actor__status" data-actor-status="admin">Active: signs setSlot</p>
+              <p class="flow-actor__role">Controls credentials and verifier profiles.</p>
+              <p class="flow-actor__status" data-actor-status="manager">Authorizes the device</p>
             </div>
 
-            <span class="flow-link" data-link="admin-slots" data-state="active" aria-hidden="true">&#8594;</span>
+            <span class="flow-link" data-link="manager-records" data-state="active" aria-hidden="true">&#8594;</span>
 
-            <div class="flow-actor" data-actor="slots" data-active="true" data-tone="active">
+            <div class="flow-actor" data-actor="records" data-active="true" data-tone="active">
               <div class="flow-actor__head">
-                <p class="flow-actor__title">3 device slots</p>
-                <p class="flow-actor__sub"><code>AdminOwner</code> contract</p>
+                <p class="flow-actor__title">Signer contract</p>
+                <p class="flow-actor__sub"><code>FlatMember</code> · Example rows</p>
               </div>
-              <ul class="flow-slots">
-                <li class="flow-slot" data-slot="1" data-slot-state="filled">
-                  <span class="flow-slot__name">Slot 1</span>
-                  <span class="flow-slot__state state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Filled</span>
+              <ul class="flow-records">
+                <li class="flow-record" data-record="1" data-record-state="active">
+                  <span class="flow-record__name">Manager</span>
+                  <span class="flow-record__state state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Active</span>
                 </li>
-                <li class="flow-slot" data-slot="2" data-slot-state="empty">
-                  <span class="flow-slot__name">Slot 2</span>
-                  <span class="flow-slot__state state-mark t-muted">Empty</span>
+                <li class="flow-record" data-record="2" data-record-state="active">
+                  <span class="flow-record__name">Device</span>
+                  <span class="flow-record__state state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Active</span>
                 </li>
-                <li class="flow-slot" data-slot="3" data-slot-state="empty">
-                  <span class="flow-slot__name">Slot 3</span>
-                  <span class="flow-slot__state state-mark t-muted">Empty</span>
+                <li class="flow-record" data-record="3" data-record-state="empty">
+                  <span class="flow-record__name">Tree</span>
+                  <span class="flow-record__state state-mark t-muted">Empty</span>
                 </li>
               </ul>
-              <p class="flow-actor__status" data-actor-status="slots">Slot 1 filled with device key</p>
+              <p class="flow-actor__status" data-actor-status="records">Device active for this Safe</p>
             </div>
 
-            <span class="flow-link" data-link="slots-browser" data-state="muted" aria-hidden="true">&#8592;</span>
+            <span class="flow-link" data-link="records-browser" data-state="muted" aria-hidden="true">&#8592;</span>
 
             <div class="flow-actor" data-actor="browser" data-active="false" data-tone="idle">
               <div class="flow-actor__head">
-                <p class="flow-actor__title">Browser extension</p>
-                <p class="flow-actor__sub">Device key + 1,024 one-time keys</p>
+                <p class="flow-actor__title">Test browser</p>
+                <p class="flow-actor__sub">Disposable profile</p>
               </div>
-              <p class="flow-actor__role">Signs payments with one-time keys.</p>
+              <p class="flow-actor__role">Holds the local keys and records one-time approvals.</p>
               <p class="flow-actor__status" data-actor-status="browser">Provides device key</p>
             </div>
           </div>
 
           <div class="flow__panels">
             <div class="flow__panel tabs__panel" role="tabpanel" id="step-panel-1" aria-labelledby="step-tab-1" tabindex="0">
-              <h3 class="flow__panel-title">Fill a slot</h3>
-              <p class="flow__panel-body">The browser creates a device key from a random seed. Your admin key signs <code>setSlot</code> to place it into Slot 1 on <span class="term"><button type="button" class="term__label" aria-describedby="term-adminowner"><code>AdminOwner</code></button><span class="term__tip" role="tooltip" id="term-adminowner">Winterlock’s Safe signer contract. The admin key manages three device slots.</span></span>.</p>
-              <p class="flow__panel-meta">Signed by: Admin key (leanSphincs-f, 4,660 B)</p>
+              <h3 class="flow__panel-title">Grant access</h3>
+              <p class="flow__panel-body">The manager grants a reusable device key permission to approve payments and messages for one Safe. The manager and the device use separate keys in the same test browser.</p>
+              <p class="flow__panel-meta">Manager approval · leanSphincs-f</p>
             </div>
 
             <div class="flow__panel tabs__panel" role="tabpanel" id="step-panel-2" aria-labelledby="step-tab-2" tabindex="0" hidden>
-              <h3 class="flow__panel-title">Certify a tree</h3>
-              <p class="flow__panel-body">The browser builds a tree of 1,024 one-time keys—two for each of the Safe’s next 512 nonces—and its device key certifies that tree under Slot 1.</p>
-              <p class="flow__panel-meta">Signed by: Browser device key (leanSphincs-f, 4,660 B) · No admin approval needed</p>
+              <h3 class="flow__panel-title">Enroll a tree</h3>
+              <p class="flow__panel-body">The browser creates four one-time keys for two consecutive Safe nonces. The manager registers the D6 tree for transactions only, in the same group as the device.</p>
+              <p class="flow__panel-meta">Manager approval · One Safe and two nonces</p>
             </div>
 
             <div class="flow__panel tabs__panel" role="tabpanel" id="step-panel-3" aria-labelledby="step-tab-3" tabindex="0" hidden>
               <h3 class="flow__panel-title">Sign a Safe transaction</h3>
-              <p class="flow__panel-body">The browser records the one-time key before releasing the signature. Safe asks the signer to verify it.</p>
-              <p class="flow__panel-meta">Signed by: One-time key (WOTS, 1,832 B) · Relayer pays gas; Safe refunds in USDC or ETH</p>
+              <p class="flow__panel-body">For a covered nonce, the browser reserves the payment digest and reads it back before signing. The Safe asks its contract signer to verify the approval. Messages still use the reusable device key.</p>
+              <p class="flow__panel-meta">Payment approval · One-time WOTS key</p>
             </div>
 
             <div class="flow__panel tabs__panel" role="tabpanel" id="step-panel-4" aria-labelledby="step-tab-4" tabindex="0" hidden>
-              <h3 class="flow__panel-title">Revoke a device</h3>
-              <p class="flow__panel-body">The admin key signs <code>setSlot</code> to clear the lost device’s slot. Revocation takes effect on each chain when it applies the change.</p>
-              <p class="flow__panel-meta">Signed by the admin key · Check every affected slot</p>
+              <h3 class="flow__panel-title">Retire a group</h3>
+              <p class="flow__panel-body">The manager retires the device group on this chain. The old device and tree stop counting once the change takes effect. A replacement needs a fresh grant.</p>
+              <p class="flow__panel-meta">Manager approval · The Safe and signer retain their addresses</p>
             </div>
           </div>
 
@@ -467,12 +467,12 @@
         <details class="disclosure">
           <summary class="disclosure__summary">What if a transfer stalls or a device goes missing?</summary>
           <div class="disclosure__body prose">
-            <p><b>Pending transfer.</b> The Safe’s nonce identifies its next transaction. Your device has two one-time keys for that nonce. The extension saves the last one for cancellation by default. The original payment can still go through until the cancellation executes.</p>
-            <p><b>Lost browser.</b> Your 12 words recover the corresponding admin key. They can’t recreate the browser’s device key or its signing history. Check every slot and network where the lost key was active. If the browser also held the admin key, removing its device key alone leaves control of pairing at risk.</p>
-            <p><b>Lost admin device.</b> Keep the backup private. Never operate two admin devices from the same words. Each device could sign a different change with the same operation number.</p>
+            <p><b>Pending transfer.</b> The Safe’s nonce identifies its next transaction. The browser reserves the second leaf at each covered nonce for cancellation. The original payment can still execute until a competing transaction consumes the nonce.</p>
+            <p><b>Lost history.</b> Never copy or restore a one-time signing tree. Even a failed simulation may have disclosed a signature. Retire the affected group on every chain and issue fresh keys.</p>
+            <p><b>Lost browser.</b> Losing the whole test profile also loses the manager. This development wallet has no recovery phrase or import option.</p>
           </div>
         </details>
-        <p><a href="../hardware-wallet/#experiments">Compare offline devices</a> or see <a href="../wallet/#h-transfer">how the Safe repays gas</a>.</p>
+        <p><a href="../hardware-wallet/#experiments">Compare device tests</a> or see <a href="../wallet/#h-transfer">how local transfers work</a>.</p>
       </div>
     </section>
 
@@ -481,33 +481,33 @@
         <div class="stack stack--sm">
           <p class="t-label">Cryptographic agility</p>
           <h2 id="h-agility">What can I change without changing my address?</h2>
-          <p class="t-lead">Suppose you sign for your own wallet and a family Safe. Both know you by the same Winterlock signer address. You decide which keys can act for it.</p>
+          <p class="t-lead">A Safe identifies a contract signer by address. The contract stores which credentials are active and how to check them.</p>
         </div>
         <div class="columns">
           <div class="stack stack--sm">
             <h3>Change your keys</h3>
-            <p>A new laptop makes fresh keys. You approve the device with your admin key, then set up payment keys for each Safe on each network. You remain a signer in both Safes. You never need to copy a private key between laptops.</p>
-            <p>You can also replace the admin key itself. The current and new admin keys both sign the change. Moving it offline keeps your paired devices in place.</p>
-            <p><a href="../wallet/#h-inside">How to retire the old laptop</a></p>
+            <p>A manager can authorize a replacement with fresh keys. The Safe’s owner address stays the same.</p>
+            <p>The contract also supports manager rotation. The current manager authorizes the change and its successor accepts. A manager recorded on the chain is useful only while someone still controls its key.</p>
+            <p><a href="../wallet/#h-inside">How to retire a device group</a></p>
           </div>
           <div class="stack stack--sm">
             <h3>Change how a key is checked</h3>
-            <p>Suppose a new signing standard arrives. Your signer can accept a laptop key that uses the new parameters while your other devices keep using the old ones. Neither Safe needs to vote on the change.</p>
-            <p>Each device key has a <a href="../docs/glossary/#verifier">verifier</a>, the code that checks its signatures. Your admin key approves the device key and its verifier together. The admin key has its own verifier, which can change too.</p>
+            <p>A signing scheme needs a compatible <a href="../docs/glossary/#verifier">verifier</a> on each chain. A manager can admit its profile before rotating credentials.</p>
+            <p>After the change, the manager can retire the old profile. That decision is permanent. Check that the successor works first.</p>
             <p><a href="../proof/#h-plain">What the proofs cover today</a></p>
           </div>
         </div>
         <details class="disclosure">
           <summary class="disclosure__summary">When does the old device stop working?</summary>
           <div class="disclosure__body prose">
-            <p>Pairing a new device leaves the old one active. Remove the old key from every slot it occupies and check the result on each network. Once a slot changes, the signer rejects pending approvals tied to its old setting across all your Safes on that network. Removing a key cannot reverse past payments.</p>
+            <p>Adding a key alone leaves other active registrations in place. Check each group and network separately. A retirement only takes effect on the chain where it was executed.</p>
           </div>
         </details>
         <details class="disclosure">
           <summary class="disclosure__summary">What does it take to support new signing parameters?</summary>
           <div class="disclosure__body prose">
-            <p>The extension uses leanSphincs-f for admin and device keys. To use different signing parameters, the device needs software that can sign with them and a compatible verifier on each network. The signer contract already supports this change for each key independently.</p>
-            <p>Your device key certifies a batch of payment keys. The signer checks individual payments separately using WOTS. Our goal is to bring the same flexibility to that step while keeping your signer address. <a href="../freeze-or-fork/#fork">What an Ethereum upgrade could add</a>.</p>
+            <p>A device needs software that can produce the new signatures. The signer needs a reviewed verifier and compatible parameters. The local contract tests exercise a switch between two reusable profiles.</p>
+            <p><a href="../freeze-or-fork/#fork">What an Ethereum upgrade could add</a></p>
           </div>
         </details>
       </div>
@@ -522,26 +522,10 @@
         </div>
         <div class="stack stack--sm">
           <div class="visual how-sizes" data-v="B-V-23"></div>
-          <p class="prose">At height 10, a Winterlock transaction signature is 1,832 B, versus 65 B for ECDSA, 4,660 B for admin and device keys (<span class="term"><button type="button" class="term__label" aria-describedby="term-leansphincs-f">leanSphincs-f</button><span class="term__tip" role="tooltip" id="term-leansphincs-f">Winterlock’s scheme for admin and device keys. Its 4,660-byte signatures differ from leanSPHINCS.</span></span>), and 5,646 B for Ethereum Foundation’s <span class="term"><button type="button" class="term__label" aria-describedby="term-leansphincs">leanSPHINCS</button><span class="term__tip" role="tooltip" id="term-leansphincs">A hash-based scheme from the Ethereum Foundation. One key can sign many times.</span></span>.</p>
+          <p class="prose">For a height-two tree, the D6 verifier takes a 1,288-byte proof. The reusable leanSphincs-f verifier takes 4,660 bytes. The chart compares those proof lengths with a 65-byte ECDSA signature. It excludes the surrounding Safe transaction and signature encoding.</p>
         </div>
-        <div class="columns">
-          <div class="note note--protected">
-            <p class="note__title">About 71,000 gas</p>
-            <p>to check one Winterlock signer’s transaction signature.</p>
-          </div>
-          <div class="note">
-            <p class="note__title">About 6,000 gas</p>
-            <p>to check an ECDSA signer’s signature.</p>
-          </div>
-        </div>
-        <p class="t-small t-muted">At the extension’s tree height of 10, measured in <a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/integration/SafeRefundGas.t.sol">the contracts’ tests</a>.</p>
-        <details class="disclosure">
-          <summary class="disclosure__summary">Sources, and Safe’s services</summary>
-          <div class="disclosure__body prose">
-            <p><a href="https://github.com/ethereum/lean-sphincs">Foundation signature size</a> as of 10 December 2026.</p>
-            <p>The proposed Safe queue limit is 2,048 bytes per entry. A 1,929-byte transaction confirmation fits. A 4,885-byte message signature exceeds it. <a href="https://github.com/winterlock-eth/winterlock/issues/55">Queue details</a></p>
-          </div>
-        </details>
+        <p>Each additional tree level adds 24 bytes to the D6 proof. The gas needed for an actual payment depends on the verifier, transaction data and account configuration.</p>
+        <a class="more-link" href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/src/flat/Profiles.sol">Check the verifier input lengths →</a>
       </div>
     </section>
 
@@ -549,7 +533,7 @@
     <section id="status" class="stratum stratum--snow" aria-labelledby="h-status">
       <div class="wrap stack stack--lg">
         <h2 id="h-status">Verify the signing core</h2>
-        <p>Lean checks all eight parts, from the rules for each one-time key to the proxy at your signer’s address.</p>
+        <p>Lean checks the modeled rules for one-time keys and selected properties of the contract bytecode. The proofs rely on assumptions about storage, verification and execution.</p>
         <div class="cluster">
           <a class="btn btn--secondary" href="../proof/">See the proofs</a>
           <a class="btn btn--quiet" href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md">Read the claims on GitHub</a>
@@ -572,12 +556,12 @@
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+          <p class="t-small t-muted">Hash-based wallet research for Safe</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
-          <a href="../board/">Board firmware</a>
+          <a href="../board/">Board diagnostics</a>
           <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>

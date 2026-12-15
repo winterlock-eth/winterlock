@@ -54,7 +54,7 @@ def used : List (Nat × D) → Nat → Option D
   | [], _ => none
   | (j, d) :: l, i => if j = i then some d else used l i
 
-/-- A tree of `nonces` nonces from `start`, as AdminOwner takes one: 1 to 2^39 nonces (1 to 40 levels), a first nonce
+/-- A tree of `nonces` nonces from `start` with 1 to 2^39 nonces (1 to 40 levels), a first nonce
 below 2^32. -/
 def Tree.new (start nonces : Nat) : Option (Tree D) :=
   if nonces = 0 ∨ nonces > 2 ^ 39 ∨ start ≥ 2 ^ 32 then none else some ⟨start, nonces, []⟩

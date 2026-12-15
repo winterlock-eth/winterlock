@@ -3624,7 +3624,7 @@ select.input:focus {
 }
 
 /* The link variant (12 Dec): a few more choices folded under a link that opens in place, as the
-   welcome's "More options" over its three admin-key choices. No rules: the summary reads as a
+   welcome's "More options" over its additional choices. No rules: the summary reads as a
    link in the label size, semibold, as a link on its own line does (24), and one underline runs
    under its words and the disclosure's chevron after them together, the chevron drawn by
    .disclosure__link in place of the summary's. Closed it points down; open, it turns to point up
@@ -5996,7 +5996,7 @@ select.input:focus {
 
 /* =============================================================================================
    34. Step bar (extension, 12 Dec): where a flow of three or more screens stands (setting up this
-   browser, moving the admin key, a team's signing), in place of the route (29). Slim, in the
+   browser, replacing a key, a team's signing), in place of the route (29). Slim, in the
    screen's foot (28): its last line, at the bottom left, under the buttons (Max, 12 Dec; it was a
    band at the top of the body, with the step's title). A small slanted band a step, drawn as the
    signer bands (6) are, at the slant, under the edge mask, then the count beside them ("2 of 4").
