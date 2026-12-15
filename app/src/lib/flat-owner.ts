@@ -9,7 +9,7 @@ import {
 import { hasVerifiedQuorum } from './signing-quorum'
 import manifest from '../../../contracts/flat-owner.json'
 import { assertWalletProfile, browserWallet } from './browser-profile'
-import { get, remove, writeStrict } from './db'
+import { get, remove, setting, writeStrict } from './db'
 import { EVM, type Derivation, derivation } from './derivation'
 import { FLAT_DEPLOYER, flatWallet } from './flat-address'
 import {
@@ -19,9 +19,11 @@ import {
 import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
-import { consumedNonce, type FlatOutcome } from './flat-receipt'
+import { historyFloor, logBlocks } from './flat-chain-params'
+import { consumedNonce, type FlatOutcome, finalBlock } from './flat-receipt'
 import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, recordStatelessThen } from './keylog'
+import { LongReadError, readChainLogs } from './log-range'
 import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
 import { MODULES_ABI, SENTINEL, SLOTS } from './safe-settings'
@@ -77,6 +79,10 @@ interface Keys extends Device {
   managerDerivation?: Derivation
   managerSeed: Hex
   chain: number
+  /** A final block of the chain when these keys were made (finalBlock), so before the owner and
+   * the Safe they derive could exist: where reads of their history start. Missing in profiles made
+   * before it was recorded: the chain's deployment block stands in (walletFloor). */
+  since?: string
   pending?: { device: Device; registration: Hex; head: Hex; expected: Hex; invalidate?: Hex }
 }
 
@@ -171,6 +177,19 @@ export async function stored(db: IDBDatabase) {
   const keys = await savedKeys(db)
   if (!keys) throw new Error('Create a flat wallet first.')
   return keys
+}
+
+/** The first block where this wallet's owner or Safe can appear (flat-chain-params.ts, historyFloor). */
+function walletFloor(k: Pick<Keys, 'chain' | 'since'>) {
+  return historyFloor(k.chain, k.since === undefined ? undefined : BigInt(k.since))
+}
+
+/** Where reads of the wallet's history on `chain` start: the block it recorded before its contracts
+ * existed, or the chain's deployment block. */
+export async function flatHistoryStart(db: IDBDatabase, chain: number) {
+  const k = await stored(db)
+  if (k.chain !== chain) throw new Error('This test profile belongs to a different local chain.')
+  return walletFloor(k)
 }
 
 function deviceKey(k: Keys) {
@@ -268,17 +287,51 @@ async function registrationState(local: Local, k: Keys, cosigner?: Address) {
   return { blockNumber, state, ctx }
 }
 
+const CONFIGURED = 'flat-configured.v1:'
+const CONFIGURED_ABI = parseAbi(['event Configured(bytes32 indexed id, bool enabled)'])
+/** The most eth_getLogs requests one read spends catching up an owner's configuration history. */
+const CONFIGURED_REQUESTS = 100
+type Configuration = { id: Hex; enabled: boolean }
+
+/** The owner's Configured events from the wallet's first block to `blockNumber`, in order. The part
+ * that is final is kept, sealed, so that a later read starts where this one ended. A long gap is
+ * caught up over several reads, and refused until then. */
+export async function flatConfigurations(db: IDBDatabase, local: Pick<Local, 'chain' | 'client'>, k: Pick<Keys, 'chain' | 'since'>,
+  owner: Address, blockNumber: bigint): Promise<Configuration[]> {
+  const { client, chain } = local
+  const key = CONFIGURED + chain + ':' + owner
+  let kept = await setting<{ to: string; hash: Hex; events: Configuration[] }>(db, key)
+  // Another chain under the same id (a restarted Anvil) or a deep reorganization: read it all again.
+  if (kept && (await client.getBlock({ blockNumber: BigInt(kept.to) }).catch(() => undefined))?.hash !== kept.hash) kept = undefined
+  const floor = walletFloor(k)
+  const start = kept ? BigInt(kept.to) + 1n : floor
+  const head = await finalBlock(client, chain)
+  const final = head < blockNumber ? head : blockNumber
+  const read = async (fromBlock: bigint, toBlock: bigint) => (await readChainLogs(chain, range => client.getContractEvents({
+    address: owner, abi: CONFIGURED_ABI, eventName: 'Configured', strict: true, ...range,
+  }), { fromBlock, toBlock, floor, maxRequests: CONFIGURED_REQUESTS })).map(e => ({ id: e.args.id, enabled: e.args.enabled }))
+  let events = kept?.events ?? []
+  if (start <= final) {
+    const step = BigInt(CONFIGURED_REQUESTS) * logBlocks(chain)
+    const to = start + step - 1n < final ? start + step - 1n : final
+    events = [...events, ...await read(start, to)]
+    const { hash } = await client.getBlock({ blockNumber: to })
+    await writeStrict(db, 'settings', [{ key, value: { to: String(to), hash, events } }])
+    if (to < final) throw new LongReadError(`The owner's configuration history is read up to block ${to} of ${final}.`)
+  }
+  return [...events, ...await read(start > final ? start : final + 1n, blockNumber)]
+}
+
 export async function readFlat(env: Env, local: Local, cosigner?: Address) {
-  const { state, blockNumber } = await signingState(local, await stored(env.db), cosigner)
+  const k = await stored(env.db)
+  const { state, blockNumber } = await signingState(local, k, cosigner)
   // Only the local browser profile pins the entire Safe setup. Checking this
   // device alone would miss other signing algorithms admitted by the manager.
   if (browserWallet && !cosigner) {
-    const events = await local.client.getContractEvents({
-      address: state.owner, fromBlock: 0n, toBlock: blockNumber, strict: true,
-      abi: parseAbi(['event Configured(bytes32 indexed id, bool enabled)']), eventName: 'Configured',
-    }).catch(() => [])
+    // Unreadable history leaves the Safe unverified, as an extra configuration does.
+    const events = await flatConfigurations(env.db, local, k, state.owner, blockNumber).catch(() => [])
     // Conservative for this profile: any additional configuration needs a new check.
-    if (events.length === 1 && events[0].args.enabled && events[0].args.id === profile) {
+    if (events.length === 1 && events[0].enabled && events[0].id === profile) {
       // readSafe and readMember checked the one-owner Safe, threshold, modules
       // and pinned leanSPHINCS implementation at this block.
       state.verifiedQuorum = hasVerifiedQuorum({
@@ -308,13 +361,16 @@ async function newDevice(core: Core): Promise<Device> {
   return { deviceDerivation: EVM, publicKey: bytesToHex(device.publicKey), seed: bytesToHex(seed), keptLeaves: bytesToHex(device.keptLeaves) }
 }
 
-async function createKeys({ db, core }: Env, manager: Core, chain: number, step: typeof stepNone, review = false) {
+async function createKeys({ db, core }: Env, manager: Core, local: Local, step: typeof stepNone, review = false) {
   step('Creating and encrypting the manager and device keys')
+  const { chain } = local
+  // Read before the keys exist: no contract of theirs can be in a block at or under it.
+  const since = String(await finalBlock(local.client, chain))
   const managerSeed = crypto.getRandomValues(new Uint8Array(16))
   const material = await manager.call<Uint8Array>('openFlatManager', { seed: managerSeed, derivation: EVM })
   const value: Keys = {
     ...(review ? { enrolling: true as const } : {}),
-    manager: bytesToHex(material), managerDerivation: EVM, managerSeed: bytesToHex(managerSeed), chain, ...await newDevice(core),
+    manager: bytesToHex(material), managerDerivation: EVM, managerSeed: bytesToHex(managerSeed), chain, since, ...await newDevice(core),
   }
   await writeStrict(db, 'settings', [{ key: SETTING, value }], 'add')
   return stored(db)
@@ -330,7 +386,7 @@ export async function prepareEnrollment(env: Env, manager: Core, local: Local, s
     assertUnlocked(env.db)
     if (!keyOf(env.db)) throw new Error('Unlock the wallet first.')
     await requireNoPayment(env.db)
-    const keys = await savedKeys(env.db) ?? await createKeys(env, manager, local.chain, step, true)
+    const keys = await savedKeys(env.db) ?? await createKeys(env, manager, local, step, true)
     if (!keys.enrolling || keys.chain !== local.chain || keys.pending || keys.tree)
       throw new Error('This profile cannot start a new enrollment.')
     const { owner, safe } = await addresses(local, keys.manager)
@@ -365,7 +421,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   } else if (keys?.enrolling) throw new Error('Confirm the wallet setup first.')
   if (!keys) {
     if (reviewed) throw new Error('Open your local wallet first.')
-    keys = await createKeys(env, manager, chain, step)
+    keys = await createKeys(env, manager, local, step)
   } else {
     if (keys.chain !== chain) throw new Error('This test profile belongs to a different local chain.')
     await manager.call('openFlatManager', {

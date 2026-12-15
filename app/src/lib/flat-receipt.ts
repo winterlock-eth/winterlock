@@ -1,9 +1,25 @@
 // Local SafeL2 1.4.1. Historical state narrows an arbitrarily old payment to
 // one block. The nonce alone never tells us which call won, or if it paid.
 import { type Address, type Hex, getAddress, parseEventLogs } from 'viem'
+import { flatChainParams } from './flat-chain-params'
 import type { Local } from './flat-owner'
 import type { FlatToken } from './flat-tokens'
 import { SAFE_ABI, splitExec } from './safe'
+
+type Client = Local['client']
+
+/** The highest block that counts as final on `chain` now: the block of the chain's finality tag
+ * where the RPC answers it, else the head less the chain's confirmations. */
+export async function finalBlock(client: Pick<Client, 'getBlock' | 'getBlockNumber'>, chain: number): Promise<bigint> {
+  const { finality, confirmations } = flatChainParams(chain)
+  if (finality) {
+    // An RPC that refuses the tag gets the depth rule, which the table sets at least as far back.
+    const tagged = await client.getBlock({ blockTag: finality }).catch(() => undefined)
+    if (typeof tagged?.number === 'bigint') return tagged.number
+  }
+  const head = await client.getBlockNumber()
+  return head > confirmations ? head - confirmations : 0n
+}
 
 export async function consumedNonce(local: Local, safe: Address, nonce: bigint, start: bigint, latest: bigint) {
   const { client } = local
