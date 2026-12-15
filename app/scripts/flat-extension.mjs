@@ -9,12 +9,13 @@ import { chromium, expect } from '@playwright/test'
 import { hashMessage, hashTypedData, keccak256, parseAbi, toHex, zeroHash } from 'viem'
 import { Raw } from '../e2e/ext.ts'
 import { startFlatLocal } from './flat-local.mjs'
+import { exerciseWalletTransfer } from './flat-transfer.mjs'
 
 const ordinary = process.argv.includes('--wallet')
 const dir = mkdtempSync(join(tmpdir(), 'flat-ext-'))
 const profile = join(dir, 'profile')
 const out = join(dir, 'package')
-const { proc, url, client } = await startFlatLocal()
+const { proc, url, client, account } = await startFlatLocal()
 let browser, panel
 try {
   execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', out, '--emptyOutDir', ...(ordinary ? ['--mode', 'development'] : [])], {
@@ -174,6 +175,7 @@ try {
   await visit()
   assert.deepEqual(await request('eth_accounts'), [])
   if (ordinary) {
+    await exerciseWalletTransfer({ panel, el, client, safe, account })
     const guard = keccak256(toHex('guard_manager.guard.address'))
     await client.request({ method: 'anvil_setStorageAt', params: [safe, guard, toHex(1, { size: 32 })] })
     await panel.click('go-receive')

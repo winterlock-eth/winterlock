@@ -6,8 +6,9 @@ import { flatManagerSession } from '../core/flat-manager-client'
 import { assertWalletProfile } from '../lib/browser-profile'
 import {
   type Enrollment, type FlatAccount, confirmEnrollment, connectFlat,
-  prepareEnrollment, readFlat, requireNoPayment, stored,
+  lastFlatOutcome, prepareEnrollment, readFlat, readPendingFlat, stored,
 } from '../lib/flat-owner'
+import type { FlatOutcome } from '../lib/flat-receipt'
 import { mayHoldKeys } from '../lib/platform'
 import { Addr, ErrorLine, HoldButton, Progress, RoundAction, Screen, go, useAction } from '../ui'
 import { FlatSites } from './flat-sites'
@@ -16,8 +17,9 @@ import { LockSettings } from './lock'
 import { Install, Welcome } from './onboarding'
 import { ReceiveAddress } from './receive-address'
 import { Horizon, PosterFigure } from './wallet-balance'
+import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
 
-type View = 'welcome' | { review: Enrollment } | { wallet: FlatAccount; chain: number }
+type View = 'welcome' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome }
 
 export default function BrowserWallet({ path }: { path: string }) {
   const { env } = useApp()
@@ -47,10 +49,13 @@ export default function BrowserWallet({ path }: { path: string }) {
         }
         return
       }
-      await requireNoPayment(env.db)
       if (keys?.tree?.held || keys?.tree?.installing) throw new Error('Resolve the pending one-time key operation first.')
       const wallet = await readFlat(env, local)
-      if (active) setView({ wallet, chain: local.chain })
+      const pending = await readPendingFlat(env, local)
+      if (pending && (pending.safe !== wallet.safe || pending.cosigner || pending.original || pending.value <= 0n))
+        throw new Error('Resolve the pending operation in its original wallet.')
+      const outcome = pending ? undefined : await lastFlatOutcome(env.db, local.chain, wallet.safe)
+      if (active) setView({ wallet, chain: local.chain, pending, outcome })
     })
     return () => { active = false }
   }, [env, path, refresh])
@@ -64,9 +69,16 @@ export default function BrowserWallet({ path }: { path: string }) {
   )
   if (view === 'welcome') return <Welcome createOnly />
   if (view && 'wallet' in view) {
-    const { wallet, chain } = view
+    const { wallet, chain, pending, outcome } = view
+    function reopen() {
+      if (path !== '/') return go('/')
+      setView(undefined)
+      setRefresh(refresh + 1)
+    }
     const network = `Local Anvil · chain ${chain}`
     const receive = `/safe/${chain}/${wallet.safe}/receive`
+    const send = `/safe/${chain}/${wallet.safe}/send`
+    if (pending || path === send) return <WalletSend {...view} reopen={reopen} />
     if (path === receive) return (
       <Screen title="Receive" back="/" testid="receive">
         <ReceiveAddress safe={wallet.safe} name="Your Winterlock Wallet" network={network} />
@@ -80,12 +92,14 @@ export default function BrowserWallet({ path }: { path: string }) {
         </section>
         <Horizon points={null} />
         <div class="wallet-actions wallet-actions--poster">
+          <RoundAction icon="send" label="Send" primary href={`#${send}`} testid="new-transfer" />
           <RoundAction icon="receive" label="Receive" href={`#${receive}`} testid="go-receive" />
         </div>
         <FlatSites key={wallet.registration} wallet={wallet} />
+        {outcome && <TransferResult result={outcome} />}
         <Addr value={wallet.safe} label="Safe" testid="wallet-safe" full />
         <p class="t-small">No backup. Deleting your browser data loses this wallet.</p>
-        <button class="btn btn--secondary" type="button" onClick={() => { setView(undefined); setRefresh(refresh + 1) }}>Refresh balance</button>
+        <button class="btn btn--secondary" type="button" onClick={reopen}>Refresh balance</button>
       </Screen>
     )
   }

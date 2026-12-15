@@ -11,6 +11,7 @@ import { assertWalletProfile, browserWallet } from './browser-profile'
 import { get, remove, writeStrict } from './db'
 import { EVM, type Derivation, derivation } from './derivation'
 import { FLAT_DEPLOYER, flatWallet } from './flat-address'
+import { checkTransferTarget } from './flat-transfer'
 import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
@@ -579,6 +580,10 @@ function outcomeKey(chain: number, safe: Address, hash: Hex, registration: Hex) 
 async function archive(db: IDBDatabase, saved: PendingPayment, result: Pick<FlatOutcome, 'status' | 'transaction' | 'winner' | 'refund'>) {
   const { safe, chain, hash, safeTx } = saved
   const summary: FlatOutcome = { ...result, safe, hash: saved.original?.hash ?? hash, nonce: safeTx.nonce }
+  if (result.status === 'paid') {
+    const { to, value } = (saved.original ?? saved).safeTx
+    summary.payment = { to, value }
+  }
   // Recording first leaves a safe retry if the browser dies before deletion.
   // Never drop a signed payment on the strength of a relay response alone.
   await writeStrict(db, 'settings', [
@@ -615,15 +620,15 @@ export async function readPendingFlat(env: Env, local: Local) {
   const saved = await pendingPayment(env.db, local)
   if (!saved) return
   const tx = fromService(saved.safeTx)
-  return { safe: saved.safe, cosigner: saved.cosigner, to: tx.to, value: tx.value, nonce: tx.nonce, hash: saved.hash, total: mostPaid(tx),
+  return { safe: saved.safe, cosigner: saved.cosigner, receiver: tx.refundReceiver, to: tx.to, value: tx.value, nonce: tx.nonce, hash: saved.hash, total: mostPaid(tx),
     original: saved.original && { hash: saved.original.hash, to: saved.original.safeTx.to, value: BigInt(saved.original.safeTx.value) } }
 }
 
 /** Enrollment, replacement, payment and recovery share this profile's lock.
  * A second tab cannot replace an outstanding signature or its registration. */
-export async function flatPayment(env: Env, local: Local, intent: SafeTx, step = stepNone, quote?: FlatQuote, tree?: FlatTree, registration?: Hex) {
+export async function flatPayment(env: Env, local: Local, intent: SafeTx, step = stepNone, quote?: FlatQuote, tree?: FlatTree, reviewed?: Hex | FlatAccount) {
   return navigator.locks.request(SETTING, { mode: 'exclusive' }, async () => {
-    const { state, approval, blockNumber } = await approvePayment(env, local, intent, step, quote, tree, { reviewed: registration })
+    const { state, approval, blockNumber } = await approvePayment(env, local, intent, step, quote, tree, { reviewed })
     return sendApproval(env, local, state, approval, blockNumber, step)
   })
 }
@@ -705,7 +710,7 @@ export function sendFlatRequest(env: Env, local: Local, request: FlatRequest, st
 }
 
 async function approvePayment(env: Env, local: Local, intent: SafeTx, step: typeof stepNone, quote?: FlatQuote, tree?: FlatTree,
-  options: { original?: PendingPayment; reviewed?: Hex; request?: FlatRequest } = {}) {
+  options: { original?: PendingPayment; reviewed?: Hex | FlatAccount; request?: FlatRequest } = {}) {
   const { original, reviewed, request } = options
   const co = request?.approval
   if (!original) await requireNoPayment(env.db)
@@ -713,7 +718,11 @@ async function approvePayment(env: Env, local: Local, intent: SafeTx, step: type
   const k = await stored(env.db)
   const { state, ctx, blockNumber } = await signingState(local, k, co?.owner)
   const { owner, safe, nonce, balance, registration } = state
-  if (reviewed && reviewed !== registration) throw new Error('Review the current signing key.')
+  if (typeof reviewed === 'object') {
+    requireReviewedAccount(reviewed, state)
+    if (reviewed.nonce !== nonce || k.tree?.installing || k.tree?.held) throw new Error('Review the current nonce and signing key.')
+    await checkTransferTarget(env.db, local, state, intent.to, quote?.receiver)
+  } else if (reviewed && reviewed !== registration) throw new Error('Review the current signing key.')
   if (nonce !== intent.nonce) throw new Error('The Safe nonce changed. Review the payment again.')
   const to = getAddress(intent.to)
   const cancel = (tree || original) && to === safe && intent.value === 0n
@@ -898,6 +907,7 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
         throw new Error('The saved tree changed. The payment remains pending.')
       await validateTree(local, k, state.tree, tx.nonce)
     }
+    if (browserWallet) await checkTransferTarget(env.db, local, state, tx.to, tx.refundReceiver)
     step('Simulating the saved transaction')
     await simulatePayment(local, safe, data)
     assertUnlocked(env.db)
