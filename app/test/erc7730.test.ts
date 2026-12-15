@@ -30,8 +30,8 @@ describe('the bundled registry', () => {
     expect(reg.commit).toMatch(/^[0-9a-f]{40}$/)
     expect(reg.license).toBe('CC0-1.0')
     // a chain switched on in chains.ts needs scripts/erc7730-extract.mjs run again, unless it is one
-    // of these: Sepolia, Arbitrum Sepolia and OP Sepolia (the script's default chains)
-    expect(reg.chains).toEqual([SEPOLIA, 421614, 11155420])
+    // of these: Sepolia, Arbitrum Sepolia and Base Sepolia (the script's default chains)
+    expect(reg.chains).toEqual([SEPOLIA, 421614, 84532])
     for (const c of enabledChains()) expect(reg.chains).toContain(c.id)
     for (const k of [...Object.keys(reg.calldata), ...Object.keys(reg.eip712)]) expect(reg.chains).toContain(Number(k.split(':')[0]))
     for (const i of [...Object.values(reg.calldata), ...Object.values(reg.eip712).flat()]) expect(reg.descriptors[i]).toBeDefined()
@@ -44,7 +44,7 @@ describe('the bundled registry', () => {
     const reg: Registry = live ? JSON.parse(readFileSync(new URL('../src/data/erc7730-mainnets.json', import.meta.url), 'utf8')) : await registry()
     if (live) {
       const { source, commit, license } = await registry()
-      expect(reg).toMatchObject({ source, commit, license, chains: [1, 10, 42161] })
+      expect(reg).toMatchObject({ source, commit, license, chains: [1, 42161, 8453] })
       for (const id of reg.chains) expect(registryName(reg, id, PERMIT2)).toBe('Permit2')
       for (const k of [...Object.keys(reg.calldata), ...Object.keys(reg.eip712)]) expect(reg.chains).toContain(Number(k.split(':')[0]))
       for (const i of Object.values(reg.eip712).flat()) expect(reg.descriptors[i]).toBeDefined()

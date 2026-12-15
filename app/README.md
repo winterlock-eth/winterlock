@@ -151,6 +151,6 @@ The testnet and mainnet ERC-7730 clear-signing registries come from the [same pi
 
 ```sh
 node scripts/erc7730-extract.mjs "$REGISTRY_CHECKOUT" "$REGISTRY_COMMIT"
-node scripts/erc7730-extract.mjs "$REGISTRY_CHECKOUT" "$REGISTRY_COMMIT" 1,10,42161
+node scripts/erc7730-extract.mjs "$REGISTRY_CHECKOUT" "$REGISTRY_COMMIT" 1,42161,8453
 npm test -- test/erc7730.test.ts
 ```

@@ -34,9 +34,9 @@ import { getAddress, parseAbiItem, toFunctionSelector, toFunctionSignature } fro
 const here = dirname(fileURLToPath(import.meta.url))
 const OUT = join(here, '..', 'src', 'data')
 const SOURCE = 'https://github.com/ethereum/clear-signing-erc7730-registry'
-/** Sepolia and the L2 test networks in src/lib/chains.ts: Arbitrum Sepolia and OP Sepolia are off
+/** Sepolia and the L2 test networks in src/lib/chains.ts: Arbitrum Sepolia and Base Sepolia are off
  * until the relayer serves them, and bundled already, so that switching them on needs no new run. */
-const CHAINS = [11155111, 421614, 11155420]
+const CHAINS = [11155111, 421614, 84532]
 
 const [root, commit, chainArg] = process.argv.slice(2)
 if (!root || !commit || !/^[0-9a-f]{40}$/.test(commit)) throw new Error('usage: node scripts/erc7730-extract.mjs <registry checkout> <commit, 40 hex digits> [chain ids]')
@@ -236,8 +236,9 @@ const write = (name, data) => {
   return { name, bytes: Buffer.byteLength(text), sha256: createHash('sha256').update(text).digest('hex') }
 }
 if (!existsSync(OUT)) throw new Error(`${OUT} is missing`)
-const mainnets = chains.some((id) => [1, 10, 42161].includes(id))
-if (mainnets && !chains.every((id) => [1, 10, 42161].includes(id))) throw new Error('Extract testnets and production networks separately.')
+const MAINNETS = [1, 42161, 8453]
+const mainnets = chains.some((id) => MAINNETS.includes(id))
+if (mainnets && !chains.every((id) => MAINNETS.includes(id))) throw new Error('Extract testnets and production networks separately.')
 const a = write(mainnets ? 'erc7730-mainnets.json' : 'erc7730.json', { ...source, chains, calldata, eip712, descriptors })
 const b = write('selectors.json', { ...source, selectors: sorted })
 console.log(
