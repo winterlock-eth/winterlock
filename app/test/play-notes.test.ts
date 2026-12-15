@@ -16,30 +16,30 @@ afterEach(() => vi.useRealTimers())
 describe('play bar: following the frame', () => {
   it('(a) the current state stays on its own route, which many states share', () => {
     expect(withRoute('/').length).toBeGreaterThan(10)
-    for (const state of ['home', 'site-connect', 'wallet', 'first-open']) expect(follow({ state, screen: null }, '/')).toEqual({ state, screen: null })
+    for (const state of ['home', 'site-connect', 'wallet']) expect(follow({ state, screen: null }, '/')).toEqual({ state, screen: null })
     // back from a screen to the state's route: the state again, not the Home screen
-    expect(follow({ state: 'home', screen: `${safe}/send` }, '/')).toEqual({ state: 'home', screen: null })
-    expect(follow({ state: 'send', screen: null }, `${safe}/send`)).toEqual({ state: 'send', screen: null })
+    expect(follow({ state: 'home', screen: '/settings' }, '/')).toEqual({ state: 'home', screen: null })
+    expect(follow({ state: 'settings', screen: null }, '/settings')).toEqual({ state: 'settings', screen: null })
   })
 
   it('(b) the one state with the route, before the SCREENS entry with it', () => {
-    expect(withRoute('/owner')).toEqual(['slots'])
-    expect(SCREENS.some(([, r]) => r === '/owner')).toBe(true)
-    expect(follow({ state: 'home', screen: null }, '/owner')).toEqual({ state: 'slots', screen: null })
+    expect(withRoute(`${safe}/owners`)).toEqual(['owners'])
+    expect(SCREENS.some(([, r]) => r === `${safe}/owners`)).toBe(true)
+    expect(follow({ state: 'home', screen: null }, `${safe}/owners`)).toEqual({ state: 'owners', screen: null })
     expect(follow({ state: 'home', screen: '/settings' }, `${safe}/waiting`)).toEqual({ state: 'waiting', screen: null })
     // an address in other letters is the same route
     expect(follow({ state: 'home', screen: null }, `${safe}/waiting`.toLowerCase())).toEqual({ state: 'waiting', screen: null })
   })
 
   it('(c) the SCREENS entry with the route, the state kept, where more states than one have it or none', () => {
-    expect(withRoute(`${safe}/send`)).toEqual(['send', 'send-review'])
-    const send = follow({ state: 'home', screen: null }, `${safe}/send`)
-    expect(send).toEqual({ state: 'home', screen: `${safe}/send` })
-    expect([noteKey(send), noteLabel(send)]).toEqual([`screen:${safe}/send`, 'New transfer'])
+    expect(withRoute('/settings')).toEqual(['settings-first', 'settings'])
+    const settings = follow({ state: 'home', screen: null }, '/settings')
+    expect(settings).toEqual({ state: 'home', screen: '/settings' })
+    expect([noteKey(settings), noteLabel(settings)]).toEqual(['screen:/settings', 'Settings'])
     expect(follow({ state: 'site-connect', screen: null }, '/dapp')).toEqual({ state: 'site-connect', screen: '/dapp' })
     // from a state on another route to /: the Home screen, as / is many states'
-    const home = follow({ state: 'send', screen: null }, '/')
-    expect([home, noteLabel(home)]).toEqual([{ state: 'send', screen: '/' }, 'Home'])
+    const home = follow({ state: 'settings', screen: null }, '/')
+    expect([home, noteLabel(home)]).toEqual([{ state: 'settings', screen: '/' }, 'Home'])
   })
 
   it('(d) a route the list doesn’t have: the state kept, the notes on the route', () => {
@@ -52,7 +52,7 @@ describe('play bar: following the frame', () => {
   })
 
   it('a screen picked from the list stays, where its route is also a state’s', () => {
-    expect(follow({ state: 'home', screen: '/owner' }, '/owner')).toEqual({ state: 'home', screen: '/owner' })
+    expect(follow({ state: 'home', screen: `${safe}/owners` }, `${safe}/owners`)).toEqual({ state: 'home', screen: `${safe}/owners` })
   })
 })
 

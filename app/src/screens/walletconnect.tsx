@@ -1,3 +1,4 @@
+import { useSafeNames } from './switcher'
 // Dapps through WalletConnect, on the home (lib/walletconnect.ts): the dapp's QR code or link, the
 // dapps connected, and what the app did by itself. Their requests wait in the same queue as a
 // site's (screens/dapp-ask.tsx).
@@ -10,8 +11,6 @@ import { isSoloSafe } from '../lib/solo'
 import { theSafe } from '../lib/wallet-view'
 import { NOT_A_LINK, PROJECT_ID, isWcLink, useWc, wcModule } from '../lib/wc-state'
 import { ErrorLine, Panel } from '../ui'
-import { CodeReader } from './reader'
-import { useSafeNames } from './switcher'
 import { ListedNote } from './warning-lists'
 
 const short = (a: string) => `${a.slice(0, 10)}…${a.slice(-8)}`
@@ -21,12 +20,12 @@ export function WalletConnectPanel() {
   const wc = useWc()
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
+  const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
   const names = useSafeNames()
   if (!PROJECT_ID) return null
 
   function onText(text: string): boolean {
-    if (!isWcLink(text)) throw new Error(NOT_A_LINK)
+    if (!isWcLink(text)) { setError(NOT_A_LINK); return false }
     setError(null)
     setAdding(false)
     wcModule()
@@ -73,10 +72,16 @@ export function WalletConnectPanel() {
         (adding ? (
           <>
             <p class="t-small">
-              In the dapp, choose WalletConnect in its list of wallets. Then show its QR code to this computer’s camera, or copy its link and paste it here. Its requests reach this browser while
+              In the dapp, choose WalletConnect in its list of wallets. Copy its link and paste it here. Its requests reach this browser while
               Winterlock is open in it. A dapp’s name and address are what it says of itself: nothing checks them.
             </p>
-            <CodeReader what="the dapp’s QR code" onText={onText} testid="wc-reader" paste={{ label: 'Paste the dapp’s link', placeholder: 'wc:…', open: true }} />
+            <form onSubmit={event => {
+              event.preventDefault()
+              onText(String(new FormData(event.currentTarget).get('uri') ?? '').trim())
+            }}>
+              <label>Paste the dapp’s link<input class="input" name="uri" placeholder="wc:…" autoComplete="off" /></label>
+              <button type="submit" class="btn btn--primary">Connect</button>
+            </form>
             <div class="actions">
               <button type="button" class="btn btn--secondary" onClick={() => setAdding(false)}>
                 Cancel

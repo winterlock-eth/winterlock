@@ -24,7 +24,7 @@ count       = []
 hbkd        = ["dep:hmac"]
 
 [dependencies]
-# The admin device's rules as a state machine (formal/device proves things about it).
+# One-time tree and stateless signature rules checked in formal/device.
 winterlock-device = { path = "../device" }
 tiny-keccak = { version = "2.0.2", features = ["keccak"], optional = true }
 keccak      = { version = "0.2.2", optional = true }

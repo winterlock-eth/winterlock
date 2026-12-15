@@ -1,5 +1,4 @@
-// The password that unlocks this browser's keys, the lock, and the move of plain records to sealed
-// ones (lib/sealed.ts says which fields are secret).
+// Password protection for local keys. Never adopt plaintext signing material.
 //
 // The crypto. One random main key (AES-GCM-256) seals the secrets. The password wraps it:
 // PBKDF2-SHA-256 over the password (NFC) with a random 16-byte salt and ITERATIONS rounds gives 32
@@ -34,18 +33,10 @@
 // Not protected: anything that runs in this browser while it is unlocked (malware, a page of this
 // extension that is compromised) can use the keys. The password protects a copy of the profile's
 // files, and the keys of a browser someone uses while it is locked.
-//
-// The move (`migrate`), run when the password is set and on every unlock: records that hold a secret
-// in the clear (from before the password) get it sealed in three steps, each checking that the record
-// is still as it was read: (1) the sealed copy is written next to the clear one; (2) each copy is read
-// back and opened, and compared with the clear one; (3) in one transaction, the clear ones go. A stop
-// anywhere leaves every record readable: before (3) both are there and the clear one is used; (3) is
-// one transaction. The key log and the admin operations aren't touched.
-
 import { bytesToHex } from 'viem'
-import { all, get, putSetting, setting, wipe, writeStrict } from './db'
+import { get, putSetting, setting, wipe, writeStrict } from './db'
 import { ext } from './extension'
-import { LockedError, SEALED_SETTINGS, type Sealed, clearKey, dropKey, fromHex, isLocked, keyOf, open, placeOf, plainSecrets, seal, setKey } from './sealed'
+import { clearKey, dropKey, fromHex, isLocked, keyOf, plainSecrets, setKey } from './sealed'
 
 type Hex = `0x${string}`
 
@@ -271,8 +262,6 @@ async function useMain(db: IDBDatabase, main: Uint8Array<ArrayBuffer>, rec: Vaul
 
 const watching = new WeakSet<IDBDatabase>()
 
-/** At the start: the key kept in this browser session, if the auto-lock hasn't passed; the move of
- * plain records if any are left. Then the view. */
 export async function resumeVault(db: IDBDatabase): Promise<VaultView> {
   const rec = await vaultRecord(db)
   await loadAutoLock(db)
@@ -301,7 +290,6 @@ export async function resumeVault(db: IDBDatabase): Promise<VaultView> {
       if (kept) await unkeep(db)
     }
   }
-  if (keyOf(db)) await migrate(db).catch(() => {})
   watchSession(db)
   return refresh(db)
 }
@@ -333,7 +321,7 @@ function watchSession(db: IDBDatabase) {
 
 // --- setting, unlocking, locking ---
 
-/** Sets the first password: a new main key, wrapped under it; then the move of plain records. */
+/** Sets the first password: a new main key, wrapped under it. */
 export async function createVault(db: IDBDatabase, password: string, iterations = ITERATIONS): Promise<void> {
   checkNewPassword(password)
   const main = rand(32)
@@ -348,14 +336,10 @@ export async function createVault(db: IDBDatabase, password: string, iterations 
   } finally {
     main.fill(0)
   }
-  try {
-    await migrate(db)
-  } finally {
-    await refresh(db)
-  }
+  await refresh(db)
 }
 
-/** Unlocks with the password (WrongPassword if it isn't); then the move of plain records. */
+/** Unlocks with the password (WrongPassword if it isn't). */
 export async function unlock(db: IDBDatabase, password: string): Promise<void> {
   const rec = await vaultRecord(db)
   if (!rec) throw new Error('No password is set in this browser.')
@@ -365,11 +349,7 @@ export async function unlock(db: IDBDatabase, password: string): Promise<void> {
   } finally {
     main.fill(0)
   }
-  try {
-    await migrate(db)
-  } finally {
-    await refresh(db)
-  }
+  await refresh(db)
 }
 
 /** Locks: the main key is dropped here and from the browser session. `reason`: the member's lock
@@ -419,7 +399,7 @@ function swapRecord(db: IDBDatabase, was: VaultRecord, now: VaultRecord): Promis
 }
 
 /** Forgotten password: deletes the keys and what goes with them, the password's record included; the
- * key log and the admin operations stay (db.ts, KEPT_STORES). */
+ * key log stays (db.ts, KEPT_STORES). */
 export async function deleteEverything(db: IDBDatabase): Promise<void> {
   await wipe(db)
   clearKey(db)
@@ -477,120 +457,8 @@ export function dueToLock(db: IDBDatabase, now = Date.now()): boolean {
   return !!keyOf(db) && overdue(db, lastActive.get(db) ?? now, now)
 }
 
-// --- the move of plain records ---
 
-interface Found {
-  store: string
-  rec: any
-}
-
-/** Every record that holds a secret in the clear. */
-async function plainRecords(db: IDBDatabase): Promise<Found[]> {
-  const out: Found[] = []
-  const d = await get(db, 'device', 'this')
-  if (plainSecrets('device', d)) out.push({ store: 'device', rec: d })
-  for (const t of await all(db, 'trees')) if (plainSecrets('trees', t)) out.push({ store: 'trees', rec: t })
-  for (const k of SEALED_SETTINGS) {
-    const s = await get(db, 'settings', k)
-    if (plainSecrets('settings', s)) out.push({ store: 'settings', rec: s })
-  }
-  return out
-}
-
-export async function hasPlainSecrets(db: IDBDatabase): Promise<boolean> {
-  return (await plainRecords(db)).length > 0
-}
-
-/** JSON with sorted keys: two reads of an unchanged record give the same. */
-function canon(x: unknown): string {
-  if (Array.isArray(x)) return `[${x.map(canon).join(',')}]`
-  if (x && typeof x === 'object') {
-    return `{${Object.keys(x)
-      .filter((k) => (x as any)[k] !== undefined)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${canon((x as any)[k])}`)
-      .join(',')}}`
-  }
-  return JSON.stringify(x)
-}
-
-const keyIn = (f: Found) => (f.store === 'settings' ? f.rec.key : f.rec.id)
-
-/** One strict transaction over the stores of `found`: `body` reads each record there and decides. */
-function inOne(db: IDBDatabase, found: Found[], body: (f: Found, now: any, put: (r: unknown) => void) => void, during?: (t: IDBTransaction) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const stores = [...new Set(found.map((f) => f.store))]
-    const t = db.transaction(stores, 'readwrite', { durability: 'strict' })
-    for (const f of found) {
-      const s = t.objectStore(f.store)
-      const g = s.get(keyIn(f))
-      g.onsuccess = () => body(f, g.result, (r) => s.put(r))
-    }
-    t.oncomplete = () => resolve()
-    t.onerror = () => reject(t.error)
-    t.onabort = () => reject(t.error ?? new Error('the move to sealed records stopped'))
-    during?.(t)
-  })
-}
-
-/** Points where a test stops the move, as a crash or a closed browser would. */
-export interface MoveHooks {
-  /** inside step 1's or step 3's transaction, once its writes are asked for (abort it to stop there) */
-  during?: (step: 1 | 3, t: IDBTransaction) => void
-  /** after step 1 or 2 (throw to stop there) */
-  after?: (step: 1 | 2) => void | Promise<void>
-}
-
-/** Seals every secret still in the clear (the three steps above). Returns how many records were
- * moved; a record whose sealed copy didn't read back keeps its clear one, and the move says so. */
-export async function migrate(db: IDBDatabase, hooks: MoveHooks = {}): Promise<number> {
-  const key = keyOf(db)
-  if (!key) throw new LockedError()
-  const found = await plainRecords(db)
-  if (!found.length) return 0
-  // 1. each sealed copy next to its clear secrets, where the record is still as read
-  const sealedOf = new Map<Found, Sealed>()
-  for (const f of found) sealedOf.set(f, await seal(key, placeOf(f.store, f.rec), plainSecrets(f.store, f.rec)))
-  const was = new Map(found.map((f) => [f, canon(f.rec)]))
-  await inOne(
-    db,
-    found,
-    (f, now, put) => {
-      if (canon(now) === was.get(f)) put({ ...f.rec, sealed: sealedOf.get(f) })
-    },
-    (t) => hooks.during?.(1, t),
-  )
-  await hooks.after?.(1)
-  // 2. read back: the copy there opens to the secrets there
-  const checked: { f: Found; rec: any }[] = []
-  const failed: string[] = []
-  for (const f of found) {
-    const now = f.store === 'settings' ? await get<any>(db, 'settings', f.rec.key) : await get<any>(db, f.store, f.rec.id)
-    const plain = plainSecrets(f.store, now)
-    if (!now?.sealed || !plain || canon(now.sealed) !== canon(sealedOf.get(f))) continue // changed meanwhile: the next unlock looks again
-    try {
-      if (canon(await open(key, placeOf(f.store, now), now.sealed)) === canon(plain)) checked.push({ f, rec: now })
-      else failed.push(placeOf(f.store, now))
-    } catch {
-      failed.push(placeOf(f.store, now))
-    }
-  }
-  await hooks.after?.(2)
-  // 3. the clear secrets go, in one transaction, from records still as checked
-  if (checked.length) {
-    const checkedWas = new Map(checked.map((c) => [c.f, canon(c.rec)]))
-    await inOne(
-      db,
-      checked.map((c) => c.f),
-      (f, now, put) => {
-        if (canon(now) !== checkedWas.get(f)) return
-        const out = { ...now }
-        for (const k of Object.keys(plainSecrets(f.store, now) ?? {})) delete out[k]
-        put(out)
-      },
-      (t) => hooks.during?.(3, t),
-    )
-  }
-  if (failed.length) throw new Error(`These records’ encrypted copies didn’t read back, so their keys stay unencrypted for now: ${failed.join(', ')}.`)
-  return checked.length
+async function hasPlainSecrets(db: IDBDatabase): Promise<boolean> {
+  const keys = await get(db, 'settings', 'flat-owner.v1')
+  return !!plainSecrets('settings', keys)
 }

@@ -153,7 +153,7 @@ export function useReadable(chain: number, safe: Address, tx?: SafeTx, typed?: T
     if (!found || !reg) return null
     return {
       found,
-      ctx: { safe, wallet: !!app.adminDevice && isSoloSafe(safe, getAddress(app.adminDevice.owner)), tokens, names, reg, chain },
+      ctx: { safe, wallet: !!app.safeAccount && isSoloSafe(safe, getAddress(app.safeAccount.owner)), tokens, names, reg, chain },
       looked,
       names: callNames(found.parts, looked),
       byKey: new Map(found.parts.map((p) => [callKey(p.to, p.value, p.data), p])),

@@ -1,10 +1,10 @@
 // What the switcher shows (screens/switcher.tsx), kept apart from the screen so it is tested: the
 // screens it stands on, the account's two lines, the parts of its menu (the member's wallet, then
 // the Safes used last and the others under "Show all"), a Safe's own menu, and its name and whether
-// it is hidden, kept in the list of the member's Safes (lib/admin-join.ts).
+// it is hidden, kept in the list of the member's Safes (lib/safe-list.ts).
 
 import { type Address, isAddressEqual } from 'viem'
-import { type JoinedSafe, updateSafe } from './admin-join'
+import { type JoinedSafe, updateSafe } from './safe-list'
 import { type NetMark, chainById, netMarkOf } from './chains'
 import type { Chosen } from './current'
 import { bookName } from './recipients'
@@ -42,12 +42,8 @@ export const TEXTS = {
 /** How many Safes the switcher lists before "Show all". */
 export const RECENT = 3
 
-/** Whether the switcher stands under the screen bar at `hash` (location.hash): not on a site's
- * request (#/dapp), which decides for one account, nor on the join screens (#/join and every route
- * under it), where the member adds a Safe rather than chooses one, nor on a token's page
- * (#/safe/<chain>/<address>/token/...), a detail of the account its home has chosen
- * (design/components.css, 27). */
-export const switcherShown = (hash: string) => hash !== '#/dapp' && hash !== '#/join' && !hash.startsWith('#/join/') && !/^#\/safe\/[^/]+\/[^/]+\/token\//.test(hash)
+/** Keep a site's request, read-only Safe checks and token details on one account. */
+export const switcherShown = (hash: string) => hash !== '#/dapp' && !/^#\/safe\/[^/]+\/[^/]+\/(check$|token\/)/.test(hash)
 
 /** The parts of the switcher's menu: the member's wallet, a row for each network it is on; the Safes
  * used last, the one chosen first; and under "Show all" the other Safes, the hidden ones last. */

@@ -1,11 +1,7 @@
 // A Safe's two queues of proposals and confirmations (#47): the relayer's (relayer/src/queue.ts),
 // in the shapes of Safe's Transaction Service, and Safe's service itself.
 //
-// The rule (docs/decisions.md, "2026-12-10: the relayer first"): this browser gives a one-time
-// signature out only once the relayer's queue has recorded it. Safe's service then gets a copy, best
-// effort, for co-owners who use Safe's app. So the relayer's list holds every signature this
-// browser's key trees gave out, and the stale-log check (stale.ts) can rely on it and the chain
-// when Safe's service doesn't answer.
+// Record a proposal with the relayer first. Copy it to Safe’s service when enabled.
 //
 // Safe's service can be switched off (Settings, services.ts): the queues are then the relayer's
 // alone, and nothing is read from or copied to Safe's service. So on a chain it doesn't serve
@@ -189,7 +185,7 @@ export function merge(lists: { source: Source; txs: ServiceTx[] }[]): ServiceTx[
       have.executionDate ??= t.executionDate
       have.proposer ??= t.proposer
       have.submissionDate = earliest(have.submissionDate, t.submissionDate)
-      // Safe's service's index of an execution's signatures (stale.ts reads them)
+      // Safe's service's index of an execution's signatures
       const indexed = (t as { signatures?: Hex | null }).signatures
       if (indexed && !(have as { signatures?: Hex | null }).signatures) (have as { signatures?: Hex | null }).signatures = indexed
     }

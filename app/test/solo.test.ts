@@ -1,7 +1,6 @@
 // The member's own Safe (lib/solo.ts): Safe's proxy creation code as pinned, and the address of a
 // fixed owner's Safe, pinned too (a change would leave funds sent to the old address behind). The
-// relayer's tests check it against the relayer's own computation (relayer/test/solo.test.ts), and
-// the fork tests against Safe's factory itself (e2e/admin-solo.spec.ts).
+// Relayer tests compare this prediction with the relayer’s own computation.
 
 import { getAddress, keccak256 } from 'viem'
 import { describe, expect, it } from 'vitest'

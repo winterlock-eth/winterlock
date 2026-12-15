@@ -259,8 +259,7 @@ export class QueueStandIn implements Endpoint {
     if (!s) return this.refuse(404, `${safe} is not a Safe on ${chainById(this.chainId).name}`)
     if (!s.owners.some((o) => isAddressEqual(o, c.owner))) return this.refuse(422, `${c.owner} is not a signer of the Safe`)
     if (c.kind === 'contract') {
-      const o = chain.ownerNow(c.owner)
-      if (!o || !(await chain.accepts(o, hash, c.data))) return this.refuse(422, 'the signature doesn’t count')
+      if (!(await chain.accepts(c.owner, hash, c.data))) return this.refuse(422, 'the signature doesn’t count')
     }
     if (c.kind === 'approved' && !s.approved.includes(`${lower(c.owner)}:${lower(hash)}`)) return this.refuse(422, 'the signature doesn’t count')
     return c
@@ -431,7 +430,7 @@ export interface RelayerOptions {
 let relayers = 0
 
 /** The relayer: GET / (its terms), POST /quote, POST /transactions and GET /transactions/{id},
- * GET /admin-operations/{owner} (none), and its queue under /queue/{chain}/api. */
+ * and its queue under /queue/{chain}/api. */
 export class RelayerStandIn implements Endpoint {
   /** new for each stand-in: relayer.ts keeps a relayer's terms for ten minutes by its URL */
   readonly url = `https://relayer-${++relayers}.relayer-stand-in.test`
@@ -532,8 +531,6 @@ export class RelayerStandIn implements Endpoint {
       const h = this.handIns.find((x) => lower(this.view(x).id) === lower(m![1]))
       return h ? json(this.view(h)) : json({ error: 'no such transaction' }, 404)
     }
-    m = path.match(/^\/admin-operations\/(0x[0-9a-fA-F]{40})$/)
-    if (m) return json({ owner: getAddress(m[1]), operations: [] })
     return json({ error: `the stand-in doesn’t answer ${path}` }, 404)
   }
 }

@@ -199,7 +199,7 @@ function Stopped(props: { stop: Stop; chain: string; again: () => void }) {
  * read once, and the ENS names of the parties neither names, each address read once (partyEnsNames). */
 function usePartyNames(chain: number, entries: ActivityEntry[]): (party: Address) => PartyName | null {
   const app = useApp()
-  const owner = app.adminDevice?.owner
+  const owner = app.safeAccount?.owner
   const safes = useJoinedSafes()
   const [book, setBook] = useState<Map<string, string> | null>(null)
   const [ens, setEns] = useState<Map<string, string | null>>(new Map())

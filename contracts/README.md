@@ -1,0 +1,20 @@
+# Winterlock contracts
+
+**Start with the [local rehearsal](FLAT-DEPLOYMENT.md#reproduce-the-candidate).**
+Use disposable keys. The candidate is unaudited. No public chain, including Sepolia,
+is approved for deployment.
+
+| Task | Starting point |
+| --- | --- |
+| Reproduce the candidate | [Build and compare](FLAT-DEPLOYMENT.md#reproduce-the-candidate) against the [single manifest](flat-owner.json) |
+| Check deployment, retries, profile changes and retirement | [Run the offline matrix](FLAT-DEPLOYMENT.md#rehearse-deployment-and-migration) |
+| Inspect an isolated fork | [Read-only preflight](FLAT-DEPLOYMENT.md#check-the-candidate-on-an-isolated-fork) |
+| Review the evidence and open decisions | [Verification record](../docs/flat-release-evidence.md), [release checklist](../docs/production.md) and [#168](https://github.com/winterlock-eth/winterlock/issues/168) |
+
+A Safe lists a [FlatMember](src/flat/FlatMember.sol) as its owner.
+The member holds the credential table and delegates to [FlatSafeOwner](src/flat/FlatSafeOwner.sol).
+[Profiles](src/flat/Profiles.sol) bind credentials to verifier code.
+The [local deployment script](script/DeployFlatOwner.s.sol) assembles the shared contracts.
+
+The vendored single-key account and its [Safe integration test](test/integration/SafeStandardOwner.t.sol)
+are a separate interoperability example. They are outside the flat deployment.

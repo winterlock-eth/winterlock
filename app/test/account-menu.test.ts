@@ -10,10 +10,10 @@ import { getAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/play/catalog'
 import { RECENT, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../src/lib/account-menu'
-import { type JoinedSafe, addSafe, joinedSafes, updateSafe } from '../src/lib/admin-join'
+import { type JoinedSafe, addSafe, joinedSafes, updateSafe } from '../src/lib/safe-list'
 import { CHAINS } from '../src/lib/chains'
 import { chooseSafe } from '../src/lib/current'
-import type { AdminDeviceRecord } from '../src/lib/db'
+import type { SafeAccount } from '../src/lib/db'
 import { soloSafe } from '../src/lib/solo'
 import { ConnectedSites } from '../src/screens/dapp-ask'
 import { SafeScreen } from '../src/screens/safe-home'
@@ -240,14 +240,13 @@ describe('the menus', () => {
     expect(words({ wallet: false, member: false, safeApp: true })).toEqual(['This Safe', ['Details', 'Connected sites', 'Open in Safe’s app']])
   })
 
-  it('on the wallet’s home, “This wallet”: Your Winterlock signer and keys, then Connected sites, no link to Safe’s app', () => {
+  it('on the wallet’s home, “This wallet”: Details, then Connected sites, no link to Safe’s app', () => {
     for (const safeApp of [true, false])
-      for (const member of [true, false]) expect(homeSection({ wallet: true, member, safeApp })).toEqual({ label: 'This wallet', actions: ['signer', 'sites'] })
-    expect(BAR_TEXTS.signer).toBe('Your Winterlock signer and keys')
+      for (const member of [true, false]) expect(homeSection({ wallet: true, member, safeApp })).toEqual({ label: 'This wallet', actions: ['details', 'sites'] })
   })
 
   it('Connected sites opens a screen of its own at /safe/<chain>/<safe>/sites, with what Home’s fold held; Home has no fold', () => {
-    const dev = {} as AdminDeviceRecord
+    const dev = {} as SafeAccount
     const safe = randAddress()
     const sites = page(`/safe/${SEPOLIA}/${safe}/sites`, dev) as VNode<{ chain: number; safe: string }>
     expect(sites.props).toMatchObject({ chain: SEPOLIA, safe })

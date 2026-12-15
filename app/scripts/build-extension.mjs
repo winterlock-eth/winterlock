@@ -19,7 +19,6 @@ if (ids.length) {
   delete manifest.key
   for (const script of manifest.content_scripts) script.matches = ['http://127.0.0.1/*']
 } else {
-  manifest.description = 'Wallet access is unavailable in this build. Public networks are disabled.'
   delete manifest.content_scripts
 }
 // which commit the package was built from, on the extensions page (chrome://extensions): its first

@@ -1,7 +1,7 @@
 // Send and the signed receipt share an exact amount and its unit (#137).
 import { decodeFunctionData, getAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { transferCall } from '../src/lib/admin-flows'
+import { transferCall } from '../src/lib/safe-quote'
 import { ERC20_ABI, exactUnits } from '../src/lib/safe'
 import { hintFor, reviewTransfer } from '../src/screens/send'
 

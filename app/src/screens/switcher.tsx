@@ -3,20 +3,18 @@
 // mark and its short address, and opens a menu of the member's wallet and Safes
 // (lib/account-menu.ts): the wallet, a row for each
 // network it is on; the Safes used last, the others under "Show all"; each Safe with its own menu
-// (rename it, copy its address, see it on the explorer, hide it from the list); then joining one and
-// the owner's screen. Settings, the lock and feedback are the screen bar's menu (ui.tsx). The
+// (rename it, copy its address, see it on the explorer, hide it from the list). Settings, the lock and feedback are the screen bar's menu (ui.tsx). The
 // member's own Winterlock Wallet is named before it is in the list, by its address, which is known
 // before the relayer creates it with its first transaction (#99): choosing it puts it in the list and
 // opens its screen, as the home's "Make my Winterlock Wallet" does. Not while a site's request is
-// open (#/dapp): it decides for one Safe. Nor on the join screens (#/join...): the member adds a Safe
-// there rather than chooses one. Nor on a token's page: a detail of the account its home has chosen
+// open (#/dapp): it decides for one Safe. Nor during a read-only Safe check. Nor on a token's page: a detail of the account its home has chosen
 // (lib/account-menu.ts, switcherShown).
 
 import type { ComponentChildren } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
-import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/admin-join'
+import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/safe-list'
 import { type Lines, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown } from '../lib/account-menu'
 import { ctxFor } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
@@ -85,7 +83,7 @@ export function useSafeNames(): (chain: number, safe: string) => string | undefi
 export function SafeSwitch() {
   const app = useApp()
   const inBar = useContext(InBar)
-  const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
+  const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
   const [list, setList] = useState<JoinedSafe[] | null>(null)
   const [chosen, setChosen] = useState<Chosen | null>(null)
   const [open, setOpen] = useState(false)
@@ -133,7 +131,7 @@ export function SafeSwitch() {
       if (!owner) return
       // whether the member's own wallets are created: those in the list, or the one not in it yet
       const mine = l.filter((s) => isSoloSafe(s.safe, owner))
-      const wallets = mine.length ? mine : app.earlierOwner ? [] : [{ chain: enabledChains()[0].id, safe: soloSafe(owner) }]
+      const wallets = mine.length ? mine : [{ chain: enabledChains()[0].id, safe: soloSafe(owner) }]
       for (const w of wallets) {
         const k = madeKey(w)
         if (seenMade.has(k)) {
@@ -181,7 +179,7 @@ export function SafeSwitch() {
   const own = (s: { safe: Address }) => isSoloSafe(s.safe, owner)
   /** the member's own wallet while it isn't in the list: its address is known before it is created
    * (lib/solo.ts), and the home offers to make it on this chain */
-  const wallet = !list.some(own) && !app.earlierOwner ? { chain: enabledChains()[0].id, safe: soloSafe(owner) } : null
+  const wallet = !list.some(own) ? { chain: enabledChains()[0].id, safe: soloSafe(owner) } : null
   /** The member's own Safe, as the home's "Make my Winterlock Wallet" makes it: its screen next. */
   async function makeOwn(e: Event) {
     e.preventDefault()
@@ -396,23 +394,6 @@ export function SafeSwitch() {
                 )}
               </>
             )}
-            <ul class="list">
-              <li>
-                <a class="list-row list-row--link" href="#/join" data-testid="menu-join" onClick={() => setOpen(false)}>
-                  <span class="list-row__title">Join a team’s Safe</span>
-                  <Chevron />
-                </a>
-              </li>
-            </ul>
-            <hr class="switcher__rule" />
-            <ul class="list">
-              <li>
-                <a class="list-row list-row--link" href="#/owner" data-testid="menu-owner" onClick={() => setOpen(false)}>
-                  <span class="list-row__title">Your Winterlock signer and keys</span>
-                  <Chevron />
-                </a>
-              </li>
-            </ul>
           </div>
           <span class="sr-only" aria-live="polite">
             {copied ? TEXTS.copied : ''}

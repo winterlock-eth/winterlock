@@ -1,22 +1,4 @@
-// The play page's sample data: one owner whose admin key is on a phone, this browser's key in slot 1
-// and another browser's in slot 2, a team Safe (2 of 3) holding ETH, USDC and WETH with two transfers
-// waiting (ETH to bob.eth, USDC to carol.eth), and the member's own Winterlock Wallet, funded, not
-// created yet. Bob and Carol have ENS names and are in the address book; Dave has an ENS name
-// only. The team Safe's other two owners are ordinary keys: the proposer has sent transactions, the
-// third owner none, and Safe's service holds no signature of either (what lib/safe-check.ts reads);
-// `history` gives the team Safe a past there for Activity, `walletSwap` the Winterlock Wallet a
-// swap through the sample site. A second team Safe has the same three owners, all of whom must
-// sign (3 of 3), so the check finds it protected; it has no past at Safe's service. Five more Safes
-// don't list the member's signer, for the join's not-listed panel: of ordinary keys (2 of 2, 2 of
-// 3), with a teammate's Winterlock signer (2 of 3 not protected, 3 of 3 protected), and one not of
-// Safe's official contracts (NOT_LISTED). The chain, the
-// relayer and Safe's service are the unit tests' stand-ins (#62), in this page's memory, with USDC,
-// WETH, a USDT, a token no price list names (FROST) and ENS's resolver as contracts on the chain;
-// DefiLlama's price API answers from fixed prices as it would on mainnet (MAINNET_PRICES), though
-// the app asks it only in the states that price the chain as Ethereum is (pricedAsMainnet); every
-// other address on the network is refused. Everything is fixed, so each visit to a state looks the
-// same.
-
+// Public Safe sample data for the design catalog.
 import { type Address, type Hex, concat, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, isAddressEqual, keccak256, padHex, parseAbi, parseEther, parseUnits, size, slice, toBytes, toEventSelector, toFunctionSelector, toHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { FakeChain } from '../../../exposure/test/fake'
@@ -25,19 +7,19 @@ import { type PriceData, PriceStandIn } from '../../test/price-stand-in'
 import { QueueStandIn, RelayerStandIn, listing } from '../../test/queue-stand-in'
 import { noteTokens } from '../lib/held-tokens'
 import { PRICED } from '../lib/prices'
+import { addSafe } from '../lib/safe-list'
 import { STAND_IN_LOGOS } from '../lib/token-logos'
-import { addSafe } from '../lib/admin-join'
 import { ETH_LOG_SIMULATE, WETH as WETHS } from '../lib/balance-changes'
 import { ENS_RESOLVER } from '../lib/ens'
 import { putBookEntry } from '../lib/recipients'
 import { ownerChangeData } from '../lib/owner-calls'
 import { chainById } from '../lib/chains'
 import { chooseSafe } from '../lib/current'
-import { ADMIN_KEYS, type AdminDeviceRecord, type KeyRef, putOp, putSetting, putTree, treeId, writeStrict } from '../lib/db'
+import { putSetting } from '../lib/db'
 import { type SafeTx, safeTx, toService } from '../lib/safe'
 import { SAFE_141, soloSafe } from '../lib/solo'
 import { createVault } from '../lib/vault'
-import { VERIFIER_F, ownerOf, standInCore } from './core'
+import { standInCore } from './core'
 
 /** The password of the play page's browser. */
 export const PASSWORD = 'play password'
@@ -46,12 +28,8 @@ export const CHAIN = 11155111
 const fixed = (label: string): Hex => keccak256(toBytes(`winterlock play: ${label}`))
 const address = (label: string): Address => getAddress(slice(fixed(label), 12))
 
-export const FIRST_ADMIN: KeyRef = { verifier: VERIFIER_F, key: fixed('admin key') }
-export const OWNER = ownerOf(FIRST_ADMIN.verifier, FIRST_ADMIN.key)
-/** This browser's key (slot 1) and another browser's (slot 2). */
-const KEY = fixed('this browser’s key')
-const OTHER_KEY = fixed('another browser’s key')
 /** The Safe's other two owners: ordinary accounts. The first proposed the waiting transfer. */
+export const OWNER = address('owner')
 export const PROPOSER = privateKeyToAccount(fixed('proposer'))
 /** The transactions the proposer has sent: its transaction count on the chain. */
 export const PROPOSER_SENT = 4
@@ -59,15 +37,11 @@ export const THIRD_OWNER = address('third owner')
 export const SAFE = address('team safe')
 /** A second team Safe requires all three owners, including the unclassified contract. */
 export const ALL_SIGN_SAFE = address('second team safe')
-/** A teammate's Winterlock signer, hash-based keys only, and an ordinary key with no transaction. */
-const TEAMMATE_ADMIN: KeyRef = { verifier: VERIFIER_F, key: fixed('teammate admin key') }
-export const TEAMMATE = ownerOf(TEAMMATE_ADMIN.verifier, TEAMMATE_ADMIN.key)
+/** Public sample addresses for the Safe checks. */
+export const TEAMMATE = address('teammate')
 const SECOND_SIGNER = address('second verified signer')
 export const FOURTH_OWNER = address('fourth owner')
-/** Safes that don't list the member's signer: the proposer's and the third owner's, 2 of 2; with the
- * fourth owner's, 2 of 3; the teammate's with the third and fourth owners', 2 of 3; the teammate's
- * with the proposer's and the third owner's, 3 of 3; and the proposer's and the third owner's, 2 of
- * 2, its singleton not Safe's. */
+/** Read-only checks for Safes without the sample account. */
 export const NOT_LISTED = {
   keys: address('keys safe'),
   threeKeys: address('three keys safe'),
@@ -97,7 +71,6 @@ export const EXCHANGE = address('an exchange')
 export const SITE = 'https://app.example.org'
 /** The contract the sample site's call went to, in the team Safe's history. */
 export const SITE_CONTRACT = address('a site’s contract')
-const ROOT = fixed('key tree root')
 
 const ERC20 = parseAbi([
   'function balanceOf(address owner) view returns (uint256)',
@@ -267,7 +240,8 @@ export function standIns() {
   // a test network has no prices until a state prices it (pricedAsMainnet)
   delete PRICED[CHAIN]
   const core = standInCore()
-  const chain = new ChainStandIn({ core })
+  const chain = new ChainStandIn()
+  chain.setCode(OWNER, '0x60806040') // An unclassified contract in the sample.
   const relayer = new RelayerStandIn({ chain, currencies: { ETH: null, USDC } })
   const service = new QueueStandIn({ kind: 'service', base: chainById(CHAIN).service!, chain })
   chain.addSafe({ address: SAFE, owners: [OWNER, PROPOSER.address, THIRD_OWNER], threshold: 2, nonce: 3, balance: parseEther('1.42') })
@@ -290,8 +264,8 @@ export function standIns() {
   // Check real standard owner and verifier bytecode, even in the preview.
   const fixture = new FakeChain()
   const verifier = address('teammate verifier')
-  fixture.standard(TEAMMATE, { key: TEAMMATE_ADMIN.key, verifier })
-  fixture.standard(SECOND_SIGNER, { key: fixed('second signer key'), verifier })
+  fixture.standard(TEAMMATE, { key: fixed('teammate public material'), verifier })
+  fixture.standard(SECOND_SIGNER, { key: fixed('second public material'), verifier })
   for (const at of [TEAMMATE, SECOND_SIGNER, verifier]) chain.setCode(at, fixture.get(at).code!)
   chain.intercept((method, params) => (method === 'eth_getTransactionCount' && isAddressEqual(params[0], PROPOSER.address) ? toHex(PROPOSER_SENT) : undefined))
   chain.setBalance(WALLET, parseEther('0.3'))
@@ -307,13 +281,6 @@ export function standIns() {
   chain.setContract(FROST, token('FROST', 'Frost', 18, held.frost))
   chain.setContract(ENS_RESOLVER[CHAIN], ens)
   chain.intercept(simulateV1)
-  chain.addAdminOwner({
-    address: OWNER,
-    admin: FIRST_ADMIN,
-    counter: 2,
-    slots: { 1: { verifier: VERIFIER_F, key: KEY, setting: 1 }, 2: { verifier: VERIFIER_F, key: OTHER_KEY, setting: 2 } },
-    trees: [{ safe: SAFE, slot: 1, root: ROOT, setting: 1, start: 0, height: 10 }],
-  })
   const prices = new PriceStandIn(MAINNET_PRICES)
   return { core, chain, relayer, service, prices, held }
 }
@@ -347,68 +314,10 @@ export async function settings(db: IDBDatabase, w: World) {
 }
 
 const word = (n: number | Hex) => padHex(typeof n === 'number' ? `0x${n.toString(16)}` : n, { size: 32 })
-/** setSlot's call as the owner takes it (admin-chain.ts, opOfCall). */
-const setSlotCall = (slot: number, key: Hex) => concat(['0x8acdb3b6', word(slot), word(0), word(0), word(VERIFIER_F), key, word(0)])
 
-/** This browser paired: its key in slot 1 by operation 1, another browser's in slot 2 by operation
- * 2, both signed on the phone; its key tree for the team Safe, unless `tree` is false (the team
- * Safe not joined from this browser yet). */
-export async function paired(db: IDBDatabase, tree = true) {
-  const at = Date.now()
-  const dev: AdminDeviceRecord = {
-    id: 'this',
-    kind: 'admin',
-    keys: ADMIN_KEYS,
-    owner: OWNER,
-    firstAdmin: FIRST_ADMIN,
-    adminDevice: 'phone',
-    txDevice: 'browser',
-    seed: fixed('device seed'),
-    publicKey: KEY,
-    keptLeaves: fixed('kept leaves'),
-    slot: 1,
-    setting: 1,
-    createdAt: at,
-  }
-  await writeStrict(db, 'device', [dev])
-  for (const [number, key] of [KEY, OTHER_KEY].entries())
-    await putOp(db, { owner: OWNER, number: number + 1, op: { kind: 'set', slot: number + 1, was: null, key: { verifier: VERIFIER_F, key } }, request: '', signer: FIRST_ADMIN, call: setSlotCall(number + 1, key), at })
-  if (!tree) return
-  await putTree(db, { id: treeId(CHAIN, SAFE, ROOT), chain: CHAIN, safe: SAFE, owner: OWNER, device: 1, generation: 1, start: 0, height: 10, salt: fixed('tree salt'), root: ROOT, cache: '0x', createdAt: at, relayerFirst: true })
-}
+export const sampleAccount = (db: IDBDatabase) => putSetting(db, 'safeAccount', { owner: OWNER })
 
-/** Both keys on the offline phone (a testnet companion): the same owner and slot, this browser
- * holding no key; `prepared`: the phone approved the Winterlock Wallet's first keys when it was
- * paired. */
-export async function companion(db: IDBDatabase, prepared = true) {
-  const at = Date.now()
-  const dev: AdminDeviceRecord = {
-    id: 'this',
-    kind: 'admin',
-    keys: ADMIN_KEYS,
-    owner: OWNER,
-    firstAdmin: FIRST_ADMIN,
-    adminDevice: 'phone',
-    txDevice: 'phone',
-    publicKey: KEY,
-    slot: 1,
-    setting: 1,
-    createdAt: at,
-  }
-  await writeStrict(db, 'device', [dev])
-  await putOp(db, { owner: OWNER, number: 1, op: { kind: 'set', slot: 1, was: null, key: { verifier: VERIFIER_F, key: KEY } }, request: '', signer: FIRST_ADMIN, call: setSlotCall(1, KEY), at })
-  if (!prepared) return
-  const root = fixed('phone tree root')
-  await putTree(db, { id: treeId(CHAIN, WALLET, root), chain: CHAIN, safe: WALLET, owner: OWNER, device: 1, generation: 1, start: 0, height: 10, root, phoneEnroll: fixed('phone enrollment'), createdAt: at, relayerFirst: true })
-}
-
-/** A companion setup under way from More options: both keys on the offline phone, its setup code
- * read for an owner with nothing set yet, so the pairing also prepares the wallet's payments. */
-export const COMPANION_ADMIN: KeyRef = { verifier: VERIFIER_F, key: fixed('companion admin key') }
-export const COMPANION_OWNER = ownerOf(COMPANION_ADMIN.verifier, COMPANION_ADMIN.key)
-export const PHONE_KEY = fixed('the phone’s transaction key')
-
-/** The team Safe and the Winterlock Wallet in the member's list; `first` shows at the start. */
+/** Start with `first` selected in the member’s list. */
 export async function safes(db: IDBDatabase, first: Address = SAFE) {
   await addSafe(db, CHAIN, SAFE)
   await addSafe(db, CHAIN, WALLET, true)
@@ -424,9 +333,7 @@ export async function waiting(w: World) {
   }
 }
 
-/** The Safe check of `safe` with no answer: its read of the Safe's singleton (slot 0 of its storage),
- * which the join's own reads don't make, never answered (`stall`), so the check reads on, or
- * refused, so it fails. */
+/** Leave the singleton read pending or refuse it to preview the two failure states. */
 export function checkStalls(w: World, safe: Address, how: 'stall' | 'refuse') {
   const singleton = (p: any[]) => isAddressEqual(p[0], safe) && hexToBigInt(p[1]) === 0n
   if (how === 'refuse') w.chain.fail('eth_getStorageAt', 'the stand-in refuses this', singleton)
@@ -482,14 +389,9 @@ export function holds(w: World, who: Address, h: { eth?: bigint; usdc?: bigint; 
   for (const k of ['usdc', 'weth', 'usdt', 'frost'] as const) if (h[k] !== undefined) w.held[k].set(who.toLowerCase(), h[k]!)
 }
 
-/** The Winterlock Wallet created a week ago, its first transfer sent: on the chain at nonce 1, with
- * this browser's key tree for it, here and in the owner. */
-export async function walletCreated(db: IDBDatabase, w: World) {
-  const root = fixed('wallet tree root')
+export async function walletCreated(_db: IDBDatabase, w: World) {
   w.chain.addSafe({ address: WALLET, owners: [OWNER], threshold: 1, nonce: 1 })
   w.chain.setStorage(WALLET, 0n, SAFE_141.singletonL2)
-  w.chain.owner(OWNER).trees.push({ safe: WALLET, slot: 1, root, setting: 1, start: 0, height: 10 })
-  await putTree(db, { id: treeId(CHAIN, WALLET, root), chain: CHAIN, safe: WALLET, owner: OWNER, device: 1, generation: 1, start: 0, height: 10, salt: fixed('wallet tree salt'), root, cache: '0x', createdAt: Date.now(), relayerFirst: true })
 }
 
 /** The Winterlock Wallet's week at Safe's service, for Activity: 0.3 ETH, 120 USDC and 0.05 WETH

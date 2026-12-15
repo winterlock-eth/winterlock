@@ -5,7 +5,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useApp } from '../app'
-import { chainsInUse } from '../lib/admin-join'
+import { chainsInUse } from '../lib/safe-list'
 import { type RunsAhead, runsAhead } from '../lib/balance-changes'
 import { ctxFor, forgetContexts, monotonicClient, rpcUrlFor, short } from '../lib/chain'
 import { CHAINS, type ChainConfig, chainOn, enabledChains, safeUrl } from '../lib/chains'
@@ -14,7 +14,6 @@ import { persisted } from '../lib/platform'
 import { queueHosts } from '../lib/queues'
 import { DEFAULT_RELAYER, putRelayerUrl, relayerUrl } from '../lib/relayer'
 import { CONNECTED_SITES, type OutsideService, PRIVACY_PAGE, SAFE_SERVICE_ID, SERVICES, serviceOn, setServiceOn } from '../lib/services'
-import { holdsTreeBeforeRule } from '../lib/stale'
 import { ErrorLine, Panel, Progress, Screen, Switch, Term, useAction } from '../ui'
 import { LockSettings } from './lock'
 import { BrowserStorage } from './browser-storage'
@@ -319,7 +318,7 @@ function RelayerSetting(props: { safeService: boolean | undefined }) {
   return (
     <Panel title="Relayer" testid="relayer-panel">
       <p class="t-small">
-        <Term tip="It sets up your Winterlock signer on a chain and sends transactions; the Safe pays it back. It also keeps your admin operations, which a browser reads before it pairs.">What it does</Term>:{' '}
+        <Term tip="It sends transactions and the Safe reimburses it.">What it does</Term>:{' '}
         <code data-testid="relayer-url">{url}</code>{' '}
         {!editing && (
           <button type="button" class="btn btn--quiet" data-testid="relayer-edit" onClick={() => (setDraft(url), setEditing(true))}>
@@ -375,7 +374,6 @@ function OutsideServices(props: { at?: string; ready: boolean; onFlip?: (id: str
   const [error, setError] = useState<string | null>(null)
   // the relayer this browser uses, read again when a fold opens (Relayer, above, can change it)
   const [relayer, setRelayer] = useState<string | null>(null)
-  const [beforeRule, setBeforeRule] = useState(false)
   const readRelayer = () => relayerUrl(app.env.db).then(setRelayer, () => {})
   useEffect(() => {
     ;(async () => {
@@ -384,7 +382,6 @@ function OutsideServices(props: { at?: string; ready: boolean; onFlip?: (id: str
       setOn(o)
     })()
     readRelayer()
-    holdsTreeBeforeRule(app.env.db).then(setBeforeRule, () => {})
   }, [])
   const otherRelayer = relayer !== null && origin(relayer) !== origin(DEFAULT_RELAYER)
   const loaded = Object.keys(on).length > 0
@@ -407,7 +404,7 @@ function OutsideServices(props: { at?: string; ready: boolean; onFlip?: (id: str
       setError(short(e))
     }
   }
-  const whenOff = (s: OutsideService) => (beforeRule && s.whenOffBeforeRule ? `${s.whenOff} ${s.whenOffBeforeRule}` : s.whenOff)
+  const whenOff = (s: OutsideService) => s.whenOff
   const entry = (s: OutsideService) => {
     const isOn = on[s.id] ?? s.defaultOn
     return (
@@ -494,7 +491,7 @@ function OutsideServices(props: { at?: string; ready: boolean; onFlip?: (id: str
         <summary class="disclosure__summary">What else gets requests</summary>
         <div class="disclosure__body">
           <p class="t-small" data-testid="services-besides">
-            Besides them, your board or phone gets requests over USB or QR codes, not over the internet, and links to GitHub, a block explorer or Safe’s app open only when you click them.
+            Links to GitHub, a block explorer or Safe’s app open only when you click them.
           </p>
         </div>
       </details>

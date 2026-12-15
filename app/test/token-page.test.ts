@@ -10,9 +10,8 @@ import type { VNode } from 'preact'
 import { type Address, getAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/play/catalog'
-import type { AdminDeviceRecord } from '../src/lib/db'
+import type { SafeAccount } from '../src/lib/db'
 import { DAYS, HOURS, PRICED, type Quotes, type Range, oneOf, rangeRidgeOf, ridgeShape } from '../src/lib/prices'
-import { Send } from '../src/screens/send'
 import { TEXTS, TokenScreen, TokenView, knownLabel, priceWhen, routeToken } from '../src/screens/token'
 import { Screen } from '../src/ui'
 
@@ -67,7 +66,7 @@ function view(p: { unavailable?: string; chain?: number; token: Address | null; 
 }
 
 describe('the route', () => {
-  const dev = {} as AdminDeviceRecord
+  const dev = {} as SafeAccount
   it('/safe/<chain>/<safe>/token/<address or native> opens the token’s page, back to the Safe’s home', () => {
     const at = page(`/safe/1/${SAFE}/token/${USDC_1}`, dev) as VNode<Record<string, unknown>>
     expect(at.type).toBe(TokenScreen)
@@ -80,14 +79,11 @@ describe('the route', () => {
     expect(screen.props).toMatchObject({ title: 'USDC', back: `/safe/1/${SAFE}`, testid: 'token' })
   })
 
-  it('Send from the page starts on the token: /send/token/<address or native>', () => {
-    const usdc = page(`/safe/1/${SAFE}/send/token/${USDC_1.toLowerCase()}`, dev) as VNode<Record<string, unknown>>
-    expect(usdc.type).toBe(Send)
-    expect(usdc.props).toMatchObject({ chain: 1, safe: SAFE, token: USDC_1, nonce: undefined, replaces: undefined })
-    expect((page(`/safe/1/${SAFE}/send/token/native`, dev) as VNode<Record<string, unknown>>).props.token).toBeNull()
-    // a plain Send, and one at a nonce, as before
-    expect((page(`/safe/1/${SAFE}/send`, dev) as VNode<Record<string, unknown>>).props.token).toBeUndefined()
-    expect((page(`/safe/1/${SAFE}/send/5`, dev) as VNode<Record<string, unknown>>).props).toMatchObject({ nonce: 5, token: undefined })
+  it('keeps token send routes in preview mode', () => {
+    for (const route of ['send', 'send/5', 'send/token/native', 'send/token/' + USDC_1]) {
+      const preview = page(`/safe/1/${SAFE}/${route}`, dev) as VNode<{ title: string }>
+      expect(preview.props.title).toBe('Transfer preview')
+    }
   })
 })
 

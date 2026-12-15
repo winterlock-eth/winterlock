@@ -2,7 +2,8 @@
 // answer. The app sends no transactions itself: the relayer does (lib/relayer.ts).
 // No log scans: free RPC tiers limit them (10 blocks on Alchemy's, 2.5 s on Arbitrum).
 
-import { type Address, type PublicClient, bytesToHex, createPublicClient, custom, getAddress, http, parseAbi, toHex } from 'viem'
+import manifest from '../../../contracts/flat-owner.json'
+import { type Address, type PublicClient, createPublicClient, custom, getAddress, http, keccak256, parseAbi, toHex } from 'viem'
 import { type ChainConfig, chainById, chainOn, safeUrl } from './chains'
 import { type Hex, setting } from './db'
 import type { Core } from './keylog'
@@ -126,25 +127,11 @@ export function short(e: unknown): string {
   return stripUrls(String(m).split('\n')[0]).slice(0, 1000)
 }
 
-/** Whether `address` holds a Winterlock owner contract: an AdminOwner, by its code. The earlier
- * setup's combined owners aren't recognized any more; they are only on Sepolia. */
-export async function isOwnerContract(ctx: Ctx, core: Core, address: Address): Promise<boolean> {
+/** Refuse payments to the candidate member runtime. This bytecode match
+ * alone does not establish a verified deployment or registration. */
+export async function isOwnerContract(ctx: Ctx, _core: Core, address: Address): Promise<boolean> {
   const code = await ctx.client.getCode({ address })
-  if (!code || code === '0x') return false
-  const { code: ownerCode } = await core.call<{ code: Uint8Array }>('adminContracts')
-  return code.toLowerCase() === adminOwnerProxy(bytesToHex(ownerCode))
-}
-
-/** The address of AdminOwner's code (the core's OWNER_CODE), which each owner is a proxy to. */
-export async function ownerCodeOf(core: Core): Promise<Address> {
-  const { code } = await core.call<{ code: Uint8Array }>('adminContracts')
-  return getAddress(bytesToHex(code))
-}
-
-/** An AdminOwner's code on chain: the 45-byte ERC-1167 proxy to AdminOwner's code at `ownerCode`
- * (core admin.rs, owner_init_code), the same for every owner on every chain. */
-export function adminOwnerProxy(ownerCode: Hex): Hex {
-  return `0x363d3d373d3d3d363d73${ownerCode.slice(2)}5af43d82803e903d91602b57fd5bf3`.toLowerCase() as Hex
+  return !!code && code !== '0x' && keccak256(code) === manifest.member.runtimeKeccak256
 }
 
 /** Why the Safe's own call (not its execTransaction) fails at the latest block, if it does: a

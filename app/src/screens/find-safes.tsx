@@ -8,27 +8,22 @@
 // not asked yet. The answers stay while the panel is open (in memory only), until a way is asked
 // again: its button says "again" once it has answered, since a kept answer may be minutes old. A
 // found Safe is offered only once the chain shows it lists the owner, under the warning
-// that anyone can add the owner to a Safe. "Add" puts it in this browser's list (addSafe) where
-// this browser's keys are enrolled for it already; otherwise it opens the join flow for it, on its
-// chain (screens/admin-join.tsx), which asks for a signature only on the member's click there. An
-// endpoint's refusal is shown as a known reason (lib/rpc-errors.ts), never in its own words; the
-// chain search is said once for both its searches, in time where the endpoint gives it, and in
-// words with something to do where it doesn't.
+// that anyone can add the owner to a Safe. Adding it to the list stores only its address.
 
 import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, isAddressEqual } from 'viem'
 import { useApp } from '../app'
-import { type JoinedSafe, addSafe, joinedSafes } from '../lib/admin-join'
+import { type JoinedSafe, addSafe, joinedSafes } from '../lib/safe-list'
 import { rpcUrlFor } from '../lib/chain'
 import { fmtBalance } from '../lib/safe'
 import { type ChainConfig, enabledChains, safeUrl } from '../lib/chains'
-import { type ChainResult, type Found, type How, type Searched, addChoice, findByRelayer, findByService, findOnChain, joinPath, serviceChains } from '../lib/find-safes'
+import { type ChainResult, type Found, type How, type Searched, findByRelayer, findByService, findOnChain, serviceChains } from '../lib/find-safes'
 import { type BookEntry, addressBook } from '../lib/recipients'
 import { relayerUrl } from '../lib/relayer'
-import { type RpcReason, plainErrors } from '../lib/rpc-errors'
+import { type RpcReason } from '../lib/rpc-errors'
 import { SAFE_SERVICE_ID, serviceOn } from '../lib/services'
-import { AddrPic, ErrorLine, Panel, Progress, ShortAddr, Term, go, useAction } from '../ui'
+import { AddrPic, ErrorLine, Panel, Progress, ShortAddr, Term, useAction } from '../ui'
 
 type Way = 'relayer' | 'service' | 'chain'
 const WAYS: Way[] = ['relayer', 'service', 'chain']
@@ -60,8 +55,7 @@ const TEXTS = {
   more: 'What it gets and finds',
   relayerMore: 'The Safes it knows with your Winterlock signer: those it set up your Winterlock signer in, or queued or sent a transaction for. Each one is then checked on the chain through your RPC endpoint.',
   serviceMore: 'The Safes it knows with your Winterlock signer, whichever app made them. Each one is then checked on the chain through your RPC endpoint.',
-  chainMore:
-    'The Safes your Winterlock signer joined from any device, and the Safes that added your Winterlock signer. It looks back only as far as your endpoint keeps records: on a public endpoint, that can be only the last hours. It misses a Safe that had your Winterlock signer from the start, and a Safe of the older version 1.3.0, unless your Winterlock signer joined it.',
+  chainMore: 'Searches for AddedOwner events, then checks current membership on the chain.',
   /** the label before a way's answer beyond its Safes (find-note): its none, its trouble, the
    * time the chain search covered. The answer follows with its first word in lower case. */
   answerFrom: { relayer: 'Answer from the relayer', service: 'Answer from Safe’s service', chain: 'Answer from the chain' } satisfies Record<Way, string>,
@@ -73,12 +67,7 @@ const TEXTS = {
   chainNoneWhole: 'No Safe found. No Safe on this chain ever added your Winterlock signer.',
   /** after every answer, before the links to the ways not asked yet (other-ways) */
   otherWays: (count: number) => (count === 2 ? 'The other two ways may know more.' : 'Another way may know more.'),
-  /** the chain search, said once for its two searches (searched): `period` is whole, last or
-   * recent */
   searched: (period: string) => `Searched ${period}.`,
-  searchedEach: (joined: string, added: string) => `Searched ${joined} for Safes your Winterlock signer joined, and ${added} for Safes that added your Winterlock signer.`,
-  searchedJoinedOnly: (period: string) => `Searched ${period} for Safes your Winterlock signer joined, but not for Safes that added your Winterlock signer.`,
-  searchedAddedOnly: (period: string) => `Searched ${period} for Safes that added your Winterlock signer, but not for Safes your Winterlock signer joined.`,
   notSearched: 'Your RPC endpoint ran no search.',
   /** a time searched: all of it, a time from the blocks' own times, or neither known */
   whole: 'the whole chain',
@@ -95,12 +84,11 @@ const TEXTS = {
     other: 'Your RPC endpoint refused to search further back.',
   } satisfies Record<Stop, string>,
   /** what the member can do about it, each once, with its link (search-pointer-{kind}): another
-   * endpoint (Settings → Networks), or the address of a Safe not found (the join flow) */
+   * endpoint (Settings → Networks) */
   pointer: {
     endpoint: ['Another RPC endpoint may search further back: set one in ', 'Settings → Networks', '.'],
     rate: ['Try again in a minute, or set another RPC endpoint in ', 'Settings → Networks', '.'],
     check: ['Check your RPC endpoint in ', 'Settings → Networks', '.'],
-    address: ['If you know the address of a Safe that isn’t found here, enter it under ', 'Join a team’s Safe', '.'],
   } satisfies Record<string, Linked>,
   /** a found Safe (found-safe) */
   anyoneAdds: 'Anyone can add your Winterlock signer to a Safe of theirs without asking you. Add only a Safe you know.',
@@ -108,7 +96,7 @@ const TEXTS = {
   foundBy: (sources: string) => `Found by ${sources}.`,
   source: { relayer: 'the relayer', service: 'Safe’s service', chain: 'the chain' } satisfies Record<Way, string>,
   /** what the chain's events say, after "the chain" */
-  onChain: { enrolled: 'your Winterlock signer joined it', added: 'it added your Winterlock signer', own: 'your own wallet' } as Partial<Record<How, string>>,
+  onChain: { added: 'it added your Winterlock signer', own: 'your own wallet' } as Partial<Record<How, string>>,
   /** found-owners: followed by "you", address-book names and short addresses (ShortAddr), each
    * kept on one line, and a full stop */
   signers: (threshold: number, count: number) => (count === 1 ? 'Needs its one signer to sign:' : `Needs ${threshold} of its ${count} signers to sign:`),
@@ -149,13 +137,6 @@ const periodOf = (s?: Searched): string | null => (!s || s.refused ? null : s.co
 /** Why a search stopped before block 0; undefined where it reached it. */
 const stopOf = (s?: Searched): Stop | undefined => (!s || s.complete ? undefined : s.capped ? 'capped' : s.stopped && s.stopped in TEXTS.stopped ? (s.stopped as RpcReason) : 'other')
 
-/** The chain search in one sentence: once for both searches where they covered the same. */
-function searchedSentence(joined?: Searched, added?: Searched): string {
-  const [j, a] = [periodOf(joined), periodOf(added)]
-  if (j === a) return j ? TEXTS.searched(j) : TEXTS.notSearched
-  if (j && a) return TEXTS.searchedEach(j, a)
-  return j ? TEXTS.searchedJoinedOnly(j) : TEXTS.searchedAddedOnly(a!)
-}
 
 /** What the member can do where a search stopped for `stop`. */
 const POINTER: Record<Stop, keyof typeof TEXTS.pointer | null> = {
@@ -176,7 +157,7 @@ interface Answer {
 }
 
 /** The answers and the way pressed last, by owner: kept while the panel is open (in memory only),
- * so they are still there after the join flow or another screen. */
+ * so they are still there after visiting another screen. */
 const kept = new Map<string, { answers: Answer[]; pressed: Way | null }>()
 
 /** A Safe in the one list: every way and event that found it, and its latest check. */
@@ -208,7 +189,7 @@ function combine(answers: Answer[]): Row[] {
 }
 
 export function FindSafes(props: { owner: Address; onAdded: () => void }) {
-  const { env, adminDevice } = useApp()
+  const { env } = useApp()
   const chains = enabledChains()
   const names = chains.map((c) => c.name).join(', ')
   // Safe's service only where it runs (not on the L2 test networks)
@@ -249,10 +230,6 @@ export function FindSafes(props: { owner: Address; onAdded: () => void }) {
   }
 
   async function addOne(chain: number, f: Found) {
-    // the owner's screen shows this panel only to a browser under an AdminOwner
-    const choice = await act.run(() => plainErrors(() => addChoice(env, adminDevice!, chain, f.safe)))
-    if (!choice) return
-    if (choice === 'join') return go(joinPath(chain, f.safe))
     await addSafe(env.db, chain, f.safe, f.solo)
     setAdded((l) => [...l, `${chain}:${f.safe.toLowerCase()}`])
     props.onAdded()
@@ -469,7 +446,7 @@ function FoundSafe(props: { row: Row; have: boolean; busy: boolean; nameOf: (o: 
 function WayNote(props: { way: Way; r: ChainResult }) {
   const { way, r } = props
   const none = !r.error && r.found.length === 0
-  const search = way === 'chain' && !r.error && (r.enrolled || r.added)
+  const search = way === 'chain' && !r.error && r.added
   if (!r.error && !none && !search) return null
   const noneText = way === 'relayer' ? TEXTS.relayerNone(r.chain.name) : way === 'service' ? TEXTS.serviceNone(r.chain.name) : r.added?.complete ? TEXTS.chainNoneWhole : TEXTS.chainNone
   return (
@@ -480,45 +457,35 @@ function WayNote(props: { way: Way; r: ChainResult }) {
         {search && (
           <>
             {none ? ' ' : ''}
-            <SearchLine joined={r.enrolled} added={r.added} lower={!none} />
+            <SearchLine added={r.added} lower={!none} />
           </>
         )}
       </p>
-      {search && <SearchPointers joined={r.enrolled} added={r.added} />}
+      {search && <SearchPointers added={r.added} />}
     </div>
   )
 }
 
-/** The time the chain search covered, once for both its searches, and why it stopped there.
- * data-{enrolled,added}-*: each search's first block, whether it reached block 0, the seconds it
- * covered, whether the endpoint took none of it, and why it stopped. */
-function SearchLine(props: { joined?: Searched; added?: Searched; lower: boolean }) {
-  const { joined, added } = props
-  const stops = [...new Set([stopOf(joined), stopOf(added)].filter((s): s is Stop => !!s))]
-  const sentence = searchedSentence(joined, added)
-  const data: Record<string, string | undefined> = {}
-  for (const [name, s] of [
-    ['enrolled', joined],
-    ['added', added],
-  ] as const) {
-    if (!s) continue
-    data[`data-${name}-from`] = s.from.toString()
-    data[`data-${name}-complete`] = String(s.complete)
-    data[`data-${name}-seconds`] = s.seconds?.toString()
-    data[`data-${name}-refused`] = s.refused ? 'true' : undefined
-    data[`data-${name}-reason`] = stopOf(s)
-  }
+
+/** The block range covered by the AddedOwner search and why it stopped. */
+function SearchLine(props: { added?: Searched; lower: boolean }) {
+  const { added } = props
+  if (!added) return null
+  const stop = stopOf(added)
+  const period = periodOf(added)
+  const sentence = period ? TEXTS.searched(period) : TEXTS.notSearched
   return (
-    <span data-testid="searched" {...data}>
+    <span data-testid="searched" data-added-from={String(added.from)} data-added-complete={String(added.complete)}
+      data-added-seconds={added.seconds} data-added-refused={added.refused ? 'true' : undefined} data-added-reason={stop}>
       {props.lower ? lowerFirst(sentence) : sentence}
-      {stops.map((s) => ` ${TEXTS.stopped[s]}`).join('')}
+      {stop && ` ${TEXTS.stopped[stop]}`}
     </span>
   )
 }
 
 /** What the member can do where the chain search stopped short: each once, with its link. */
-function SearchPointers(props: { joined?: Searched; added?: Searched }) {
-  const stops = [props.joined, props.added].map(stopOf).filter((s): s is Stop => !!s)
+function SearchPointers(props: { added?: Searched }) {
+  const stops = [props.added].map(stopOf).filter((s): s is Stop => !!s)
   if (!stops.length) return null
   const kinds = [...new Set(stops.map((s) => POINTER[s]).filter((k) => k !== null))]
   const lines: ComponentChildren[] = kinds.map((k) => (
@@ -526,10 +493,5 @@ function SearchPointers(props: { joined?: Searched; added?: Searched }) {
       <WithLink text={TEXTS.pointer[k]} href="#/settings/networks" testid="search-settings" />
     </p>
   ))
-  lines.push(
-    <p key="address" class="t-small t-muted" data-testid="search-pointer-address">
-      <WithLink text={TEXTS.pointer.address} href="#/join" testid="search-join" />
-    </p>,
-  )
   return <>{lines}</>
 }

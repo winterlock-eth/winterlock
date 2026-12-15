@@ -93,7 +93,6 @@ pub fn tree_secret_seed(seed: &[u8; 32], at: &TreePlace, salt: &[u8; 32]) -> [u8
 /// Where a tree belongs, as WinterlockOwner v2 hashes it: keccak256(abi.encode(TREE_SEED_DOMAIN,
 /// chain, owner, safe, device, generation, start)). Its first 16 bytes are the tree's public seed
 /// ([`tree_public_seed`]); ERC-8499's trees take all 32 as their context ([`erc8499::tree_context`]).
-/// AdminOwner's trees have their own place and digest ([`crate::admin_owner::tree_place_digest`]).
 pub fn tree_place_digest(at: &TreePlace) -> [u8; 32] {
     keccak256_parts(&[
         &TREE_SEED_DOMAIN,
@@ -133,19 +132,19 @@ pub fn gas_key(seed: &[u8; 32]) -> Result<[u8; 32], Error> {
 }
 
 /// Winterlock's keys under ERC-8499 (`hbkd`). Use [`Derivation`] with the stored identifier
-/// of the admin or device. The free root functions retain the legacy direct path.
+/// of the manager or device. The free root functions retain the legacy direct path.
 ///
 /// ```text
 ///   phrase root   R = HKDF-Extract("HBKD/v1", BIP-39 seed of 12 or 24 words, no passphrase)
 ///   device root   R = HKDF-Extract("HBKD/v1", 32 random bytes): a random root; a device has no phrase
 ///   key input     K = sub-root of R under "slip44:60" for every EVM chain, or R for legacy keys
 ///
-///   admin key     stateless, 12-word phrase K, key type KEY_TYPE_F, L = 32, account 0
+///   manager key   stateless, 12-word phrase K, key type KEY_TYPE_F, L = 32, account 0
 ///   member key    stateless, 24-word phrase K, key type KEY_TYPE, L = 32, account 0
 ///   device key    stateless, device K, key type KEY_TYPE_F (older owners: KEY_TYPE), L = 32, account 0
 ///   tree secret   stateful, the K of the device that holds the tree, key type
 ///                 tree_key_type(height), L = 32, account 0; context = the digest of the tree's
-///                 place (tree_place_digest; AdminOwner's own for its trees), instance = the tree's
+///                 place, instance = the tree's
 ///                 salt (32 random bytes made with the tree)
 ///   gas key       application secret, 24-word phrase K, label GAS_LABEL, L = 32, account 0
 /// ```
@@ -186,7 +185,7 @@ pub mod erc8499 {
     pub const GAS_LABEL: &str = "winterlock.eth/gas";
     /// The one account a phrase's member uses.
     pub const ACCOUNT: u32 = 0;
-    /// The highest tree, as an owner allows it ([`crate::admin_owner::MAX_HEIGHT`]).
+    /// Largest height for an ERC-8499 tree in this implementation.
     pub const MAX_TREE_HEIGHT: u32 = 40;
 
     /// A root: 64 bytes.
@@ -259,8 +258,7 @@ pub mod erc8499 {
     }
 
     /// The root of a 12-word phrase from its 16-byte seed: PBKDF2 over its 12 words, no passphrase,
-    /// then HKDF-Extract. The admin key of the owner's admin-key design is this root's
-    /// [`stateless_f_key`].
+    /// then HKDF-Extract. The manager uses the recorded derivation identifier.
     pub fn phrase_root_12(seed: &[u8; 16]) -> Result<Root, Error> {
         hbkd::winterlock_root_12(seed, "")
     }
@@ -331,8 +329,7 @@ pub mod erc8499 {
         tree_secret_seed_in(root, &tree_context(at), height, salt)
     }
 
-    /// The same for a tree whose context is given: an AdminOwner's tree takes its place's digest
-    /// under that owner's domain ([`crate::admin_owner::tree_place_digest`]).
+    /// Derive the secret with the authenticated context supplied by the profile.
     pub fn tree_secret_seed_in(root: &Root, context: &[u8; 32], height: u32, salt: &[u8; 32]) -> Result<[u8; 32], Error> {
         let mut kt = [0u8; TREE_KEY_TYPE_MAX];
         let key_type = tree_key_type(height, &mut kt)?;
@@ -404,7 +401,7 @@ pub mod erc8499 {
             for h in 1..=40 {
                 assert!(hbkd::is_key_type(tree_key_type(h, &mut b).unwrap()));
             }
-            assert_eq!(MAX_TREE_HEIGHT, crate::admin_owner::MAX_HEIGHT);
+            assert_eq!(1u64 << (MAX_TREE_HEIGHT - 1), winterlock_device::onetime::MAX_NONCES);
         }
 
         #[test]

@@ -418,8 +418,7 @@ fn safe_tx_hashes() {
 
 // --- key indices ---
 
-/// Which one-time key a nonce and slot use (owner.json's key_indices, from owner.py): the key log's
-/// rule for AdminOwner's trees as for the earlier owners'.
+/// The two one-time keys per nonce follow the reference key index vectors.
 #[test]
 fn key_indices() {
     let v = load(OWNER);

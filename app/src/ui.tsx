@@ -202,15 +202,14 @@ export const BAR_TEXTS = {
   details: 'Details',
   sites: 'Connected sites',
   safeApp: 'Open in Safe’s app',
-  signer: 'Your Winterlock signer and keys',
 }
 
 /** The account's section of the bar's menu on its home, its label and its actions in order: a team
  * Safe's, "This Safe", Signers and threshold where the member's Winterlock signer is one of its
  * signers, Details, Connected sites, and Safe's app where `safeApp` (a network it serves, the Safe
- * created); the member's own wallet's, "This wallet", their signer and keys, then Connected sites. */
-export function homeSection(p: { wallet: boolean; member: boolean; safeApp: boolean }): { label: string; actions: ('owners' | 'details' | 'sites' | 'safe-app' | 'signer')[] } {
-  if (p.wallet) return { label: BAR_TEXTS.thisWallet, actions: ['signer', 'sites'] }
+ * created); the member's own wallet's, "This wallet", Details, then Connected sites. */
+export function homeSection(p: { wallet: boolean; member: boolean; safeApp: boolean }): { label: string; actions: ('owners' | 'details' | 'sites' | 'safe-app')[] } {
+  if (p.wallet) return { label: BAR_TEXTS.thisWallet, actions: ['details', 'sites'] }
   return { label: BAR_TEXTS.thisSafe, actions: [...(p.member ? (['owners'] as const) : []), 'details', 'sites', ...(p.safeApp ? (['safe-app'] as const) : [])] }
 }
 

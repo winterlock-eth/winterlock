@@ -3,7 +3,7 @@ name         = "winterlock-board-wasm"
 version      = "0.5.1"
 edition      = "2024"
 rust-version = "1.88"
-description  = "The virtual board: winterlock-board (the board signer's logic) in WebAssembly for the signer app, with its flash in memory and its randomness from crypto.getRandomValues. Thin wrappers, no logic of their own."
+description  = "Virtual diagnostic board with a simulated NOR flash and a browser host."
 license      = "MIT"
 publish      = false
 

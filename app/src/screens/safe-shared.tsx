@@ -26,7 +26,7 @@ export { PosterAmount } from './transfer-fields'
 import { callKey, undescribed } from '../lib/readable'
 import { isSoloSafe } from '../lib/solo'
 import { CallReading, type Reads } from './readable'
-import { OwnerAddress } from './setup'
+import { OwnerAddress } from './owner-address'
 import { SelfCall } from './safe-undo'
 
 /** How a batch's calls are made, after their count. */
@@ -180,7 +180,7 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
   const app = useApp()
   const d = props.d
   // the member's own Safe is "your wallet" (#76)
-  const wallet = props.wallet ?? (!!app.adminDevice && isSoloSafe(props.safe, getAddress(app.adminDevice.owner)))
+  const wallet = props.wallet ?? (!!app.safeAccount && isSoloSafe(props.safe, getAddress(app.safeAccount.owner)))
   const cls = summaryClass(props.lead)
   if (d.kind === 'cancel') return <p>Cancel: an empty transaction that only uses up this nonce.</p>
   if (d.kind === 'eth')
@@ -349,10 +349,9 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
 
 /** Who signs a proposed change, and who submits it after signing. */
 export function SigningNote(props: { solo: boolean }) {
-  const phone = useApp().adminDevice?.txDevice === 'phone'
   return (
     <p class="t-muted t-small">
-      {phone ? 'Your phone' : 'This browser'} signs with a one-time key.{' '}
+      This browser signs with a one-time key.{' '}
       {props.solo
         ? 'The app hands the transaction to the relayer, which sends it at once. The Safe needs no other signature.'
         : 'The app posts the proposal to Safe’s Transaction Service. Nothing changes until enough signers confirm it and it is handed to the relayer.'}

@@ -1,6 +1,16 @@
-# Submitting a tested extension
+# Checking a disabled extension candidate
 
-Run **Extension store release** from **main**. Use **prepare** for builds without store access.
+**All submission operations are blocked.** The [workflow](../../../.github/workflows/extension-release.yml) rejects `submit-*` before building. The submission tool separately rejects candidates without enabled networks. Never use a disabled package to update an installed wallet.
+
+## Prepare and inspect
+
+1. Start **Extension store release** on **main**, choose **prepare** and enter the version in `app/extension/manifest.json`. This operation uses the reviewed relayer fixture for loopback tests and needs no publisher access.
+2. Verify the recorded commit, synchronized versions and tool versions in `build.json`. The job builds three ZIPs, repeats the build from the matching source archive and compares the SHA-256 digests. Both store packages must have identical payloads outside their manifests.
+3. Review the [Chromium](README.md) and [Firefox](FIREFOX.md) checks. The workflow loads the exact ZIPs into disposable profiles and verifies that wallet access stays closed. If the digest, release refusal or browser tests fail, discard the candidate and investigate.
+4. For a local package check, run `python3 app/scripts/store_release.py /path/to/new-directory --version 0.4.0` from a clean checkout with the pinned tools. Choose a directory that does not exist. With the app dependencies and test browsers installed, run `app/scripts/test-store.sh /path/to/new-directory`.
+
+The **check-chrome**, **check-firefox** and **check-both** operations read store status. They skip the build and require the protected environment. They do not upload packages.
+
 The publisher job runs on a separate GitHub-hosted runner with the protected
 [extension-stores environment](https://github.com/winterlock-eth/winterlock/settings/environments/30738331651/edit).
 Require a reviewer, allow only the main branch and keep administrator bypass disabled.
@@ -41,33 +51,9 @@ Treat run logs and candidate downloads as public. Keep API secrets out of the re
    The workflow compares the [public Winterlock listing](https://addons.mozilla.org/en-US/firefox/addon/winterlock/)
    (AMO ID `3161425`) with the developer record for `winterlock@citizentech.de`. It stops if the
    listing is hidden, the IDs differ or the latest listed version differs from the public one.
-3. Treat approval of any **public Firefox** operation as permission to publish to users.
-   Mozilla can distribute a listed update after approval without a second publisher action.
-   To rehearse without submitting, use **prepare** or **check-firefox**. The workflow never
-   changes visibility or creates an unlisted version. See [Mozilla's submission API](https://mozilla.github.io/addons-server/topics/api/addons.html).
 
-## Each release
+## Before revisiting publication
 
-Choose the operation and enter the committed version. Check operations ignore the version and
-skip the build. They still require approval to use the environment.
+A future release needs a reviewed deployment, a new review of the workflow and submission tool, and fresh listing material for the actual package. Confirm the intended store item, privacy disclosures, distribution and version before authorizing any write.
 
-| Operation | Result after approval |
-| --- | --- |
-| `check-chrome`, `check-firefox`, `check-both` | Read the existing item status. No uploads. |
-| `submit-chrome` | Upload to the existing item and request **staged** review. Release later in the dashboard. |
-| `submit-public-firefox` | Submit a **public update** with source and reviewer instructions, then add release notes. |
-| `submit-chrome-and-public-firefox` | Check both destinations, then request staged Chrome review and a **public Firefox update**. |
-
-Inspect the summary and approve only the intended operation. The job downloads the exact artifact
-from the successful test job and checks the commit, version and digests before transmitting bytes.
-No scheduled submission, automatic listing changes or automatic Chrome final publication occur.
-
-Do not edit Chrome drafts or submit through another client during a run. Google publishes the
-current draft, and calling publish on a staged revision can release it. The job refuses an existing
-submission and checks again immediately before requesting staged review. Review the dashboard
-before the final click. Firefox can distribute the update once Mozilla approves it.
-
-The two stores cannot commit together. On any failure or timeout, inspect both dashboards before
-retrying. Never repeat a successful submission. If Chrome is pending or staged, use
-`submit-public-firefox` alone at the same commit when appropriate. If the Firefox notes step failed,
-edit the already created version manually. For a changed package, increment the version and rebuild.
+Chrome staged review and public Firefox publication have different effects. A Firefox update may reach users after Mozilla approves it. Chrome can release a staged draft when publication is requested again. After any previous submission error or timeout, inspect both dashboards before taking further action. The two stores have independent state.

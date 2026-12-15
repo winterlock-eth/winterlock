@@ -148,11 +148,10 @@ describe('a build', () => {
   })
 })
 
-/** A WebAssembly asset as vite bundles it: the admin module from its source, the workers' (core, board) without one. */
+/** Vite preserves a source path for direct imports and a hashed file name for worker assets. */
 const wasmAsset = (name: string, hash: string, source?: string) => ({ type: 'asset', fileName: `assets/${name}-${hash}.wasm`, originalFileNames: source ? [source] : [] })
 const CORE = wasmAsset('core_bg', 'BPMrWT7t')
-const ADMIN = wasmAsset('admin_bg', 'BWZPArUZ', 'src/wasm/admin_bg.wasm')
-const BOARD = wasmAsset('board_bg', 'B6AXi2Em')
+const DIRECT = wasmAsset('direct', 'BWZPArUZ', 'src/wasm/core_bg.wasm')
 
 describe('the Rust crates in the WebAssembly', () => {
   const list = readList()
@@ -170,28 +169,28 @@ describe('the Rust crates in the WebAssembly', () => {
     for (const [key, c] of Object.entries(list.crates)) expect(Object.values(c.files).join('').length, key).toBeGreaterThan(500)
     const texts = (key: string) => Object.values(list.crates[key].files).join('\n')
     expect(texts('subtle@2.6.1')).toContain('Redistribution and use in source and binary forms')
-    expect(texts('foldhash@0.2.0')).toContain("This software is provided 'as-is'")
-    expect(texts('minicbor@2.3.1')).toContain('Blue Oak Model License')
-    expect(texts('rqrr@0.11.0')).toContain('ISC License')
     expect(texts('tiny-keccak@2.0.2')).toContain('CC0 1.0 Universal')
     expect(texts('unicode-ident@1.0.27')).toContain('UNICODE LICENSE V3')
     // the crates that ship no licence file take their notices, each naming where its text is from
     for (const [key, notice] of Object.entries(RUST_NOTICES)) expect(list.crates[key]?.files, key).toEqual({ [notice]: read(notice) })
-    expect(texts('bitcoin_hashes@1.2.0')).toContain('CC0 1.0 Universal')
-    expect(texts('embedded-storage@0.3.2')).toContain('Copyright (c) 2020 Mathias Koch')
   })
 
   it('a crate’s licence files, a folder of them by its files; its notice where it has none; neither fails', () => {
     const dir = mkdtempSync(join(tmpdir(), 'rust-crate-'))
     expect(() => licenceFiles('no-licence@1.0.0', dir, 'core_bg.wasm')).toThrow('no-licence@1.0.0 is compiled into core_bg.wasm without its licence')
-    // a notice is for one version: another version of a crate with a notice fails too
-    expect(() => licenceFiles('embedded-storage@9.9.9', dir, 'board_bg.wasm')).toThrow('embedded-storage@9.9.9 is compiled into board_bg.wasm without its licence')
-    expect(licenceFiles('embedded-storage@0.3.2', dir, 'board_bg.wasm')).toEqual({ 'app/third-party/embedded-storage-0.3.2.txt': read('app/third-party/embedded-storage-0.3.2.txt') })
+    // Exercise the fallback with a test-only notice. Each real core crate ships its own files.
+    RUST_NOTICES['fixture@1.0.0'] = 'LICENSE'
+    try {
+      expect(() => licenceFiles('fixture@9.9.9', dir, 'core_bg.wasm')).toThrow('fixture@9.9.9 is compiled into core_bg.wasm without its licence')
+      expect(licenceFiles('fixture@1.0.0', dir, 'core_bg.wasm')).toEqual({ LICENSE: read('LICENSE') })
+    } finally {
+      delete RUST_NOTICES['fixture@1.0.0']
+    }
     mkdirSync(join(dir, 'LICENSES'))
     writeFileSync(join(dir, 'LICENSES', 'MIT.txt'), 'MIT')
     writeFileSync(join(dir, 'UNLICENSE'), 'Unlicense')
     writeFileSync(join(dir, 'README.md'), 'not a licence')
-    expect(licenceFiles('embedded-storage@0.3.2', dir, 'board_bg.wasm')).toEqual({ 'LICENSES/MIT.txt': 'MIT', UNLICENSE: 'Unlicense' })
+    expect(licenceFiles('fixture@1.0.0', dir, 'core_bg.wasm')).toEqual({ 'LICENSES/MIT.txt': 'MIT', UNLICENSE: 'Unlicense' })
   })
 
   it('names a crate a module compiles in that the list hasn’t, one it no longer does, and a licence that changed', () => {
@@ -201,23 +200,15 @@ describe('the Rust crates in the WebAssembly', () => {
   })
 
   it('a build lists the crates of each module it bundles with their licences, and the index names each module’s crates', () => {
-    const b = build([], [], [CORE, ADMIN])
+    const b = build([], [], [CORE, DIRECT])
     const md = b.text('third-party/rust-crates.md')
     const index = b.text('third-party/README.txt')
-    const shipped = new Set([...list.modules['core_bg.wasm'], ...list.modules['admin_bg.wasm']])
+    const shipped = list.modules['core_bg.wasm']
     expect(md.match(/^## \S+ \S+ \(.*\)$/gm)).toEqual([...shipped].sort(byName).map((k) => `## ${k.replace('@', ' ')} (${list.crates[k].license})`))
     expect(md).toContain(list.crates['subtle@2.6.1'].files.LICENSE.trim())
-    expect(md).toContain(read('app/third-party/rust-bitcoin.txt').trim())
-    // the board's crates stay out when its module isn't bundled
-    expect(md).not.toContain('## embedded-graphics')
     expect(index).toContain('assets/core_bg-BPMrWT7t.wasm (app/src/wasm/core_bg.wasm, built from core-wasm/): its Rust crates, each with its licence in third-party/rust-crates.md\n  block-buffer 0.10.4 (MIT OR Apache-2.0)\n')
-    expect(index).toContain('assets/admin_bg-BWZPArUZ.wasm (app/src/wasm/admin_bg.wasm, built from android/testtool/): its Rust crates')
-    expect(index).toContain('  minicbor 2.3.1 (BlueOak-1.0.0)\n')
-    expect(index).not.toContain('board_bg')
-    // a build with the virtual board carries its crates too
-    const vb = build([], [], [CORE, ADMIN, BOARD])
-    expect(vb.text('third-party/rust-crates.md')).toContain('## embedded-graphics-core 0.4.1 (MIT OR Apache-2.0)')
-    expect(vb.text('third-party/README.txt')).toContain('assets/board_bg-B6AXi2Em.wasm (app/src/wasm/board_bg.wasm, built from hardware/board-signer/wasm/): its Rust crates')
+    expect(index).toContain('assets/direct-BWZPArUZ.wasm (app/src/wasm/core_bg.wasm, built from core-wasm/): its Rust crates')
+    expect(index).toContain('  subtle 2.6.1 (BSD-3-Clause)\n')
     // no WebAssembly, no list
     expect(build([]).files).not.toContain('third-party/rust-crates.md')
   })

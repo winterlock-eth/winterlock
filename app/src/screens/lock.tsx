@@ -26,7 +26,7 @@ import {
   watchVault,
 } from '../lib/vault'
 import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, Term, TurningMark, go, useAction } from '../ui'
-import { passwordBack, passwordFirst } from './intro'
+import { passwordFirst } from './intro'
 import { Feedback } from '../feedback'
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -107,7 +107,7 @@ export function VaultGate(props: { path: string; children: ComponentChildren }) 
   if (v.status === 'none' && passwordFirst(props.path))
     return (
       <Bare>
-        <CreatePassword path={props.path} />
+        <CreatePassword />
       </Bare>
     )
   if (shown !== v.status)
@@ -147,7 +147,7 @@ function AutoLock() {
   return null
 }
 
-export function CreatePassword(props: { path?: string }) {
+export function CreatePassword() {
   const db = useWallet().env.db
   const [a, setA] = useState('')
   const [b, setB] = useState('')
@@ -171,7 +171,7 @@ export function CreatePassword(props: { path?: string }) {
     })
   }
   return (
-    <Screen title="Choose a password" back={passwordBack(props.path)} testid="vault-create">
+    <Screen title="Choose a password" back="/" testid="vault-create">
       <div class="spaced">
         <p data-testid="password-lead">{TEXTS.createLead}</p>
       </div>

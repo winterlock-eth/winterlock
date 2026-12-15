@@ -3,23 +3,24 @@
 // path in main.tsx, and no wallet or worker credentials.
 import { useEffect, useState } from 'preact/hooks'
 import { AppContext, useApp } from '../app'
-import { type AdminDeviceRecord, getAdminDevice } from '../lib/db'
+import { type SafeAccount, getSafeAccount } from '../lib/db'
 import { type Chosen, currentSafe } from '../lib/current'
-import { joinedSafes } from '../lib/admin-join'
-import { BAR_TEXTS, Screen, ScreenDb } from '../ui'
-import { AdminJoin } from '../screens/admin-join'
-import { AdminHome } from '../screens/admin'
-import { ReadAdminKey } from '../screens/setup'
-import { Welcome } from '../screens/onboarding'
+import { startDapps } from '../lib/dapp-ext'
+import { joinedSafes } from '../lib/safe-list'
+import { BAR_TEXTS, HeaderAlerts, HeaderExtra, Screen, ScreenDb } from '../ui'
 import { ActivityScreen } from '../screens/activity'
 import { BatchScreen } from '../screens/batch'
-import { ConnectedSites, DappAskScreen } from '../screens/dapp-ask'
+import { AskBar, ConnectedSites, DappAskScreen } from '../screens/dapp-ask'
+import { RefusedBar } from '../screens/dapp-refused'
+import { VaultGate } from '../screens/lock'
+import { Welcome } from '../screens/onboarding'
 import { OwnersScreen } from '../screens/owners'
 import { Receive } from '../screens/receive'
+import { InspectSafe } from '../screens/safe-ask'
 import { SafeScreen } from '../screens/safe-home'
-import { TokenScreen, routeToken } from '../screens/token'
-import { Send } from '../screens/send'
 import { Settings } from '../screens/settings'
+import { SafeSwitch } from '../screens/switcher'
+import { TokenScreen } from '../screens/token'
 import { TxScreen } from '../screens/transaction'
 import { WalletConnectPanel } from '../screens/walletconnect'
 import { WalletContext } from '../wallet-context'
@@ -27,37 +28,49 @@ import { standInCore } from './core'
 
 export function Catalog({ db }: { db: IDBDatabase }) {
   const [env] = useState(() => ({ db, core: standInCore() }))
-  const [device, setDevice] = useState<AdminDeviceRecord | null>()
+  const [device, setDevice] = useState<SafeAccount | null>()
   const [path, setPath] = useState(location.hash.slice(1))
-  const reload = async () => setDevice((await getAdminDevice(db)) ?? null)
+  const reload = async () => setDevice((await getSafeAccount(db)) ?? null)
   useEffect(() => {
     void reload()
     const navigate = () => setPath(location.hash.slice(1))
     addEventListener('hashchange', navigate)
     return () => removeEventListener('hashchange', navigate)
   }, [])
+  useEffect(() => {
+    if (!device) return
+    const listening = startDapps(env, () => device)
+    return () => {
+      void listening.then((stop) => stop())
+    }
+  }, [device, env])
   if (device === undefined) return null
   return (
-    <AppContext.Provider value={{ env, adminDevice: device, reload }}>
+    <AppContext.Provider value={{ env, safeAccount: device, reload }}>
       <WalletContext.Provider value={{ env }}>
         <ScreenDb.Provider value={db}>
-          {page(path, device)}
+          {device ? (
+            <VaultGate path={path}>
+              <HeaderExtra.Provider value={<SafeSwitch />}>
+                <HeaderAlerts.Provider value={<><AskBar /><RefusedBar /></>}>{page(path, device)}</HeaderAlerts.Provider>
+              </HeaderExtra.Provider>
+            </VaultGate>
+          ) : page(path, device)}
         </ScreenDb.Provider>
       </WalletContext.Provider>
     </AppContext.Provider>
   )
 }
 
-export function page(path: string, device: AdminDeviceRecord | null) {
+export function page(path: string, device: SafeAccount | null) {
   const p = path.split('/').filter(Boolean)
+  if (!device && !p.length) return <Welcome fixture />
+  if (p[0] === 'flat') return <Screen title="Local wallet"><p>Open the local app to create a wallet.</p></Screen>
   if (p[0] === 'settings') return <Settings at={p[1]} />
-  if (!device && !p.length) return <Welcome />
-  if (!device && path === '/setup/key') return <ReadAdminKey />
-  if (device && path === '/owner') return <AdminHome back="/" />
-  if (device && p[0] === 'join') return p[1] === 'first'
-    ? <AdminJoin key="first" first />
-    : <AdminJoin key={path} safe={p[1]} chain={p[2]} />
   if (device && p[0] === 'dapp') return <DappAskScreen />
+  if (device && p[0] === 'safe' && p[1] && p[2] && p[3] === 'check') {
+    return <InspectSafe key={path} safe={p[2]} chain={p[1]} owner={device.owner} />
+  }
   if (device && p[0] === 'safe' && p[1] && p[2]) return safePage(p)
   if (device && !p.length) return <Home />
   return <Screen title="Design preview"><p>This screen has been retired.</p></Screen>
@@ -102,18 +115,8 @@ function safePage(p: string[]) {
   const safe = p[2] as `0x${string}`
   // keyed, so going from one transaction or Safe to another starts the screen afresh
   if (p[3] === 'tx' && p[4]) return <TxScreen key={`${chain}/${safe}/${p[4]}`} chain={chain} safe={safe} hash={p[4] as `0x${string}`} />
-  if (p[3] === 'send')
-    return (
-      <Send
-        key={`${chain}/${safe}/send/${p[4] ?? ''}/${p[5] ?? ''}`}
-        chain={chain}
-        safe={safe}
-        token={p[4] === 'token' && p[5] ? routeToken(p[5]) : undefined}
-        nonce={/^\d+$/.test(p[4] ?? '') ? Number(p[4]) : undefined}
-        replaces={/^0x[0-9a-fA-F]{64}$/.test(p[5] ?? '') ? (p[5] as `0x${string}`) : undefined}
-      />
-    )
   if (p[3] === 'token' && p[4]) return <TokenScreen key={`${chain}/${safe}/token/${p[4]}`} chain={chain} safe={safe} token={p[4]} />
+  if (p[3] === 'send') return <Screen title="Transfer preview"><p>Use the local wallet to review a transfer.</p></Screen>
   if (p[3] === 'owners') return <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} />
   if (p[3] === 'batch') return <BatchScreen key={`${chain}/${safe}/batch`} chain={chain} safe={safe} />
   if (p[3] === 'activity') return <ActivityScreen key={`${chain}/${safe}/activity`} chain={chain} safe={safe} />

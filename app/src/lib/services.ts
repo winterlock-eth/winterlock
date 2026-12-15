@@ -5,7 +5,7 @@
 import { enabledChains } from './chains'
 import { putSetting, setting } from './db'
 
-/** The extension's privacy page, as the store listings name it (extension/store/README.md). */
+/** The extension’s privacy page. */
 export const PRIVACY_PAGE = 'https://winterlock.eth.limo/extension/privacy/'
 
 export interface OutsideService {
@@ -29,9 +29,6 @@ export interface OutsideService {
   chosenAt?: { at: 'networks' | 'relayer'; label: string }
   /** what stops working while it is off: starts lower-case, after "While it is off:" */
   whenOff?: string
-  /** Safe's service: what being off means for a key tree made before the relayer-first rule, said
-   * after `whenOff` only while this browser holds one (holdsTreeBeforeRule, stale.ts) */
-  whenOffBeforeRule?: string
   /** the relayer: what the default relayer keeps, and for how long, under its own heading after
    * `more`; Settings says at the top of the fold when the member has named another relayer */
   defaultKeeps?: string[]
@@ -76,10 +73,10 @@ export const SERVICES: OutsideService[] = [
   {
     id: 'relayer',
     name: 'The relayer',
-    gets: 'Gets each transaction and admin operation as you sign it, with its signatures; most of its queue can be read by anyone.',
+    gets: 'Gets each transaction as you sign it, with its signatures; most of its queue can be read by anyone.',
     more: [
-      'It sets your Winterlock signer up in your Safes, quotes its fee, and sends your Safes’ transactions to the chain.',
-      'For that it gets your Safes’ and your Winterlock signer’s addresses, your Winterlock signer’s admin operations, and the transactions you approve with their signatures, and keeps them in its queue, so that co-signers can confirm, no one-time key signs twice, and a browser of yours can read your admin operations before it pairs.',
+      'It quotes its fee, and sends your Safes’ transactions to the chain.',
+      'For that it gets your Safes’ and your Winterlock signer’s addresses, and the transactions you approve with their signatures, and keeps them in its queue, so that co-signers can confirm.',
       'The app also asks it for your Safes’ pending transactions when it reads their queues.',
       'When you click “Ask the relayer” under Find your Safes, it gets your Winterlock signer’s address and answers with the Safes it knows for it.',
     ],
@@ -110,10 +107,6 @@ export const SERVICES: OutsideService[] = [
     switchable: true,
     defaultOn: true,
     whenOff: 'co-signers who use Safe’s app don’t see your proposals and confirmations, and you don’t see theirs. A check of a Safe’s signers doesn’t look there for their signatures, and Activity doesn’t show a Safe’s past transactions.',
-    // a key tree without relayerFirst (stale.ts), made before the relayer-first rule of 2026-12-10,
-    // which extension 0.2.2 was the first to ship
-    whenOffBeforeRule:
-      'If this browser joined a Safe before 10 December 2026 (Winterlock 0.2.1 or older), it signs nothing for that Safe while the service is off, because some of its signatures from then may be only at Safe’s service.',
   },
   {
     id: 'walletconnect',

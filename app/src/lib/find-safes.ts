@@ -1,50 +1,9 @@
-// Find your Safes (the owner's screen): the Safes that list this member's owner, for a browser set
-// up from the same words, or after a move. Nothing runs until the member clicks, and each way says
-// beforehand who gets the owner's address. Three ways, each per enabled chain:
-//
-//   (r) The relayer named in Settings: the same list under its queue's base on the chain
-//       ({relayer}/queue/{chainId}/api, as queues.ts builds it), in Safe's service's format. It
-//       knows only the Winterlock owners of the Safes it has served (setups, queue writes,
-//       hand-ins). It can't be switched off (services.ts), and it learns the owner's address only
-//       on that click. A relayer without the list answers 404, which the result says.
-//   (a) Safe's Transaction Service: GET /v2/owners/{owner}/safes/ (its paginated list; v1's is
-//       deprecated). It learns the owner's address, so it is asked only on that click, and never
-//       while it is switched off (services.ts). Only on the chains it serves: not on the L2 test
-//       networks (chains.ts), where the relayer's list is the only list.
-//   (b) The chain, over the member's RPC endpoint:
-//       - the owner contract's Enrolled(safe, slot, ...) events: the Safes it has enrolled a key
-//         tree for, from any browser or device. A search by the owner's address, which public
-//         endpoints take;
-//       - Safe v1.4.1's AddedOwner(address indexed owner), from any contract: the Safes that added
-//         the owner, joined or not. A search across all contracts, which some public endpoints
-//         refuse (Sepolia's publicnode.com did on 2026-12-11: "Please specify an address"); the
-//         result then says so;
-//       - the member's own Safe (solo.ts), whose address follows from the owner, if it has code.
-//       Each search goes back from the latest block in ranges the endpoint takes, the chain's
-//       starting span at first (SEARCH: what its default endpoint takes), halved down to 500 while
-//       it refuses one, with at most the chain's number of requests. The result says which blocks
-//       it searched, the time between their first and last (one getBlock each), and why it
-//       stopped: the endpoint's refusal as a known reason (rpc-errors.ts), never its own words.
-//       (Sepolia's publicnode.com keeps about 10,000 blocks of history: there the search reaches
-//       about a day and a half back.)
-//       What it can't find: a Safe created with the owner among its first owners (SafeSetup
-//       doesn't index them) or a v1.3.0 Safe (its AddedOwner doesn't index the owner), unless the
-//       owner enrolled keys there.
-//
-// Whichever way, an address is offered only if it has code and its getOwners lists the owner at the
-// latest block. That read also gives what the screen shows of each Safe found: its owners,
-// threshold and ETH balance, from the chain (never from a list), after the member's click. "Add"
-// (addChoice) then either puts it in this browser's list of Safes (admin-join.ts's addSafe), where
-// this browser's keys are enrolled for it already, or opens the join flow for it
-// (screens/admin-join.tsx), which enrols them.
-
+// Discover Safe candidates from services and AddedOwner events, then check on-chain membership.
 import { type Address, getAddress, isAddress, isAddressEqual, keccak256, pad, toBytes, toHex } from 'viem'
-import { adminTree } from './admin-flows'
-import { joinedSafes } from './admin-join'
+import { joinedSafes } from './safe-list'
 import { type Ctx, ctxFor, safeState } from './chain'
 import { type ChainConfig, enabledChains } from './chains'
-import { type AdminDeviceRecord, type Hex, treesFor } from './db'
-import type { Env } from './flows'
+import { type Hex } from './db'
 import { queuesAt } from './queues'
 import { relayerUrl } from './relayer'
 import { type RpcReason, chainTrouble, reverted, rpcReason } from './rpc-errors'
@@ -52,7 +11,6 @@ import { SAFE_SERVICE, ServiceError } from './service'
 import { SAFE_SERVICE_ID, needService } from './services'
 import { isSoloSafe, soloSafe } from './solo'
 
-export const ENROLLED = keccak256(toBytes('Enrolled(address,uint256,uint256,bytes32,uint256,uint256)'))
 export const ADDED_OWNER = keccak256(toBytes('AddedOwner(address)'))
 
 /** Blocks per eth_getLogs at first, halved down to MIN_SPAN while the endpoint refuses a range,
@@ -86,13 +44,12 @@ export const searchLimits = (chainId: number): SearchLimits => SEARCH[chainId] ?
 const MAX_PAGES = 20
 
 /** How an address was found. */
-export type How = 'relayer' | 'service' | 'enrolled' | 'added' | 'own'
+export type How = 'relayer' | 'service' | 'added' | 'own'
 
 /** How an address was found, as the result says it. */
 export const HOW: Record<How, string> = {
   relayer: 'listed by the relayer',
   service: 'listed by Safe’s service',
-  enrolled: 'your Winterlock signer has keys enrolled there',
   added: 'it added your Winterlock signer',
   own: 'your Winterlock Wallet',
 }
@@ -139,7 +96,6 @@ export interface ChainResult {
   /** why this chain gave no answer */
   error?: string
   /** way (b): the two searches */
-  enrolled?: Searched
   added?: Searched
 }
 
@@ -350,38 +306,21 @@ export async function findOnChain(env: { db: IDBDatabase }, owner: Address, step
       const ctx = await ctxFor(env.db, chain.id)
       const head = await ctx.client.getBlockNumber({ cacheTime: 0 })
       const m = new Map<string, How[]>()
-      step(`Searching ${chain.name} for the Safes your Winterlock signer enrolled keys for`)
-      const enrolled = await searchBack(ctx, { address: owner, topics: [ENROLLED] }, head)
-      for (const l of enrolled.logs) if (l.topics[1] && isAddressEqual(l.address, owner)) add(m, getAddress(`0x${l.topics[1].slice(26)}`), 'enrolled')
       step(`Searching ${chain.name} for the Safes that added your Winterlock signer`)
       const added = await searchBack(ctx, { topics: [ADDED_OWNER, pad(owner, { size: 32 }).toLowerCase() as Hex] }, head)
       for (const l of added.logs) if (l.topics[0]?.toLowerCase() === ADDED_OWNER && l.topics[1]?.toLowerCase() === pad(owner, { size: 32 }).toLowerCase()) add(m, getAddress(l.address), 'added')
       const own = soloSafe(owner)
       const code = await ctx.client.getCode({ address: own })
       if (code && code !== '0x') add(m, own, 'own')
-      await timeCovered(ctx, head, [enrolled.searched, added.searched])
+      await timeCovered(ctx, head, [added.searched])
       step(`Checking each one on ${chain.name}`)
-      out.push({ chain, found: await checked(ctx, env.db, owner, m), enrolled: enrolled.searched, added: added.searched })
+      out.push({ chain, found: await checked(ctx, env.db, owner, m), added: added.searched })
     } catch (e) {
       out.push({ chain, found: [], error: chainTrouble(e) })
     }
   }
   return out
 }
-
-/** What "Add" does with a found Safe: 'add' where this browser's keys are enrolled for it already
- * (the owner holds this browser's key tree for the Safe, under its slot and setting: admin-flows.ts's
- * adminTree), which puts it in the list as before; 'join' otherwise, which opens the join flow for
- * it. Without a key tree of its own for the Safe this browser has nothing enrolled there, and the
- * chain isn't read. */
-export async function addChoice(env: Env, dev: AdminDeviceRecord, chain: number, safe: Address): Promise<'add' | 'join'> {
-  const mine = (await treesFor(env.db, chain, safe)).some((t) => t.device === dev.slot && t.generation === dev.setting && isAddressEqual(t.owner, dev.owner))
-  if (!mine) return 'join'
-  return (await adminTree(env, dev, await ctxFor(env.db, chain), getAddress(safe))) ? 'add' : 'join'
-}
-
-/** The join flow for a Safe on a chain (app.tsx: #/join/{safe}/{chain}). */
-export const joinPath = (chain: number, safe: Address) => `/join/${getAddress(safe)}/${chain}`
 
 /** The Safes that list `owner` now, as far as the lists by owner know: for the advice after a
  * device refused to relearn because it had signed for the owner its own words make

@@ -53,7 +53,7 @@ pub struct SimFlash {
     /// Cut the power during this operation (counted from 0).
     pub cut_at: Option<u64>,
     pub off: bool,
-    /// Make this operation (a write) store one bit wrong and carry on, as a failing chip might.
+    /// Silently leave a bit wrong on write or skip a sector on erase.
     pub corrupt_at: Option<u64>,
     /// Make this operation (a write) fail this way, with the power on.
     pub fail_at: Option<(u64, WriteFault)>,
@@ -178,7 +178,9 @@ impl NorFlash for SimFlash {
                 self.off = true;
                 return Err(SimError::Off);
             }
-            self.mem[s..s + SECTOR].fill(0xFF);
+            if self.corrupt_at != Some(self.ops - 1) {
+                self.mem[s..s + SECTOR].fill(0xFF);
+            }
             s += SECTOR;
         }
         Ok(())

@@ -1,5 +1,10 @@
 # The first wired board (2026-11-15)
 
+> Historical run on a different firmware revision. The current diagnostic
+> tree has no supported signing or installation path. Do not use this record
+> as an update procedure.
+
+
 The bring-up image, the push-button signer and the app with a board, on the first wired board. Everything in this report was built from `board-app` at `ccebaac`. Serial logs are next to this file.
 
 **Result:** the hardware works: display, both buttons, serial both ways. The signer starts blank, sets up through the app and enrols a key tree on Sepolia. The board signed both versions of one nonce with that nonce's two keys, and the Safe executed the second on the board's signature alone. Five things came up:

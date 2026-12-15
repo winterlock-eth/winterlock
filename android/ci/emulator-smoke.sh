@@ -103,7 +103,7 @@ while true; do
 done
 # Verify ownership before installing anything, including after a potential port race.
 device emu avd name | tr -d '\r' | grep -Fx "$name" >/dev/null
-# Keep the disposable display awake during slow installs and signing checks.
+# Keep the disposable display awake during slow installs and Keystore checks.
 # Once the PIN is set, a screen timeout would lock the test activity behind it.
 device shell settings put system screen_off_timeout 1800000
 device shell input keyevent KEYCODE_WAKEUP
@@ -193,13 +193,13 @@ smoke() {
             if device exec-out uiautomator dump /dev/tty >"$work/ui" &&
                grep -Fq "package=\"$pkg\"" "$work/ui" &&
                grep -Fq "text=\"$title\"" "$work/ui" &&
-               grep -Fq 'text="Make new words"' "$work/ui"; then
+               grep -Fq 'text="Signing disabled"' "$work/ui"; then
                 echo "$title home screen verified on cold start $run"
                 break
             fi
             if (( attempt == 10 )); then
                 echo "$title home screen unavailable" >&2
-                # Include only the foreground package name. UI text can contain words.
+                # Include only the foreground package name.
                 grep -Eo 'package="[A-Za-z0-9._]+"' "$work/ui" | sort -u >&2 || true
                 exit 1
             fi

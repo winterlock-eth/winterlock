@@ -2,25 +2,16 @@
 // itself (but a cancel, and from the queue a change of owners or a setting put back, which
 // safe-undo.test.ts covers), a delegatecall to anything but
 // MultiSendCallOnly v1.4.1 with its code checked and its calls under the same rule, and a gas refund
-// that isn't none or the configured relayer's. For a dapp's request (dapp.ts) and for confirming a
-// transaction from the queue (admin-flows.ts, adminConfirm), which refuses before any key is used.
-
 import { type Address, type Hex, encodeFunctionData, parseAbi, zeroAddress } from 'viem'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { adminConfirm } from '../src/lib/admin-flows'
+import { describe, expect, it, vi } from 'vitest'
 import type { Ctx } from '../src/lib/chain'
-import { CHAINS } from '../src/lib/chains'
 import { CODE, RpcFail, plan } from '../src/lib/dapp'
-import { type AdminDeviceRecord, all, putSetting } from '../src/lib/db'
-import type { Env } from '../src/lib/flows'
 import { Refused } from '../src/lib/keylog'
 import { ownerChangeData } from '../src/lib/owner-calls'
 import type { RelayerTerms } from '../src/lib/relayer'
 import { ERC20_ABI, MULTISEND, type SafeTx, batchTx, cancelTx, safeTx } from '../src/lib/safe'
 import { SELF_RULE, SIGNED_SELF_CALLS, refundTerms, refuseTakeover, selfCallRefusal, selfCallWords, splitRule, takeoverRefusal } from '../src/lib/takeover'
-import { ChainStandIn, MULTISEND_CODE, stubNetwork } from './chain-stand-in'
-import { directCore, freshDb } from './helpers'
-import { QueueStandIn, RelayerStandIn, listing } from './queue-stand-in'
+import { ChainStandIn, MULTISEND_CODE } from './chain-stand-in'
 
 const SAFE = '0x7e3ad4Cd7d0f546c22aA19635066cfA859fD12c1' as Address
 const OWNER = '0x4896d2dA92365388A0f9FA553c23dD50361d986a' as Address
@@ -188,59 +179,6 @@ describe('a dapp’s request', () => {
     fails(() => plan('eth_sendTransaction', [{ to: SAFE, data: '0xdeadbeef' }], undefined, ctx), /function 0xdeadbeef/)
     fails(() => plan('wallet_sendCalls', [{ calls: [{ to: OTHER, value: '0x1' }, { to: SAFE, data: setHandler }] }], undefined, ctx), /^call 2 calls the Safe itself \(setFallbackHandler\)/)
     expect(plan('eth_sendTransaction', [{ to: SAFE }], undefined, ctx)).toEqual({ kind: 'tx', method: 'eth_sendTransaction', calls: [{ to: SAFE, value: 0n, data: '0x' }] })
-  })
-})
-
-describe('confirming a transaction from the queue', () => {
-  afterEach(() => vi.unstubAllGlobals())
-
-  /** A browser whose relayer's queue holds `t`, on a chain with no Safe on it: a flow that gets past
-   * the takeover checks stops where it reads the Safe (adminPrepare). */
-  async function withQueued(t: SafeTx) {
-    const { db } = await freshDb()
-    const chain = new ChainStandIn()
-    const relayer = new RelayerStandIn({ chain, feeAccount: FEE })
-    const hash = `0x${'ab'.repeat(32)}` as Hex
-    relayer.queue.put(listing(SAFE, t, hash))
-    stubNetwork(chain, relayer, new QueueStandIn({ kind: 'service', base: CHAINS[0].service!, chain }))
-    await putSetting(db, 'relayer', relayer.url)
-    await putSetting(db, `rpc:${chain.id}`, chain.rpcUrl)
-    const env = { db, core: directCore() } as Env
-    const dev = { owner: OWNER, slot: 1 } as unknown as AdminDeviceRecord
-    return { env, dev, hash, db, chain }
-  }
-
-  it('refuses a call that enables a module, before any key is used', async () => {
-    const { env, dev, hash, db, chain } = await withQueued(tx({ to: SAFE, data: enableModule }))
-    await expect(adminConfirm(env, dev, 11155111, SAFE, hash, () => {})).rejects.toThrow(/^Winterlock doesn’t sign this\. It calls the Safe itself \(enableModule\)/)
-    expect(await all(db, 'uses')).toEqual([])
-    expect(chain.methods()).not.toContain('eth_blockNumber')
-  })
-
-  it('refuses a refund to anyone but the relayer’s fee account', async () => {
-    const { env, dev, hash, db } = await withQueued(tx({ gasPrice: 1_000n, baseGas: 50_000n, refundReceiver: STRANGER }))
-    await expect(adminConfirm(env, dev, 11155111, SAFE, hash, () => {})).rejects.toThrow(/Its gas refund pays 0x5555555555555555555555555555555555555555, in ETH/)
-    expect(await all(db, 'uses')).toEqual([])
-  })
-
-  it('refuses a guard that isn’t zero, before any key is used', async () => {
-    const { env, dev, hash, db } = await withQueued(tx({ to: SAFE, data: setGuard }))
-    await expect(adminConfirm(env, dev, 11155111, SAFE, hash, () => {})).rejects.toThrow(/^Winterlock doesn’t sign this\. It calls the Safe itself \(setGuard to 0x5555/)
-    expect(await all(db, 'uses')).toEqual([])
-  })
-
-  it('lets a cancel, a change of signers and a module’s removal through to the usual checks', async () => {
-    const disableModule = encodeFunctionData({ abi: parseAbi(['function disableModule(address prevModule, address module)']), functionName: 'disableModule', args: ['0x0000000000000000000000000000000000000001', STRANGER] })
-    for (const t of [cancelTx(SAFE, 3n), tx({ to: SAFE, data: addOwner }), tx({ to: SAFE, data: disableModule }), tx({ gasPrice: 7n, refundReceiver: FEE })]) {
-      const { env, dev, hash, chain } = await withQueued(t)
-      const e = await adminConfirm(env, dev, 11155111, SAFE, hash, () => {}).then(
-        () => null,
-        (x) => x as Error,
-      )
-      // it gets as far as reading the Safe (adminPrepare), which isn't on this chain
-      expect(e?.message).toMatch(/^There is no Safe at /)
-      expect(chain.methods()).toContain('eth_blockNumber')
-    }
   })
 })
 

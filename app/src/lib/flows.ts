@@ -1,6 +1,4 @@
-// The Safe flows every owner shares: Safe's Transaction Service, a Safe's queue, the checks before a
-// key signs, and the signatures that count. The AdminOwner's own flows (admin-flows.ts) build on
-// these; screens report progress through `step`.
+// Shared Safe queue, payment and signature checks.
 
 import { type Address, getAddress, hexToBytes, isAddress, keccak256, toHex } from 'viem'
 import { chainById } from './chains'
@@ -26,7 +24,6 @@ export interface Env {
 
 export type Step = (label: string, progress?: { done: number; total: number }) => void
 
-export const TREE_HEIGHT = 10
 const hex = (b: Uint8Array) => toHex(b)
 
 /** Safe's Transaction Service on a chain, alone: the flows read both queues (queues.ts). Throws on
@@ -151,14 +148,7 @@ export function payees(d: Decoded): { to: Address; what: 'eth' | 'token' }[] {
   }
 }
 
-/**
- * Refuses a transaction that sends ETH or tokens to a Winterlock owner contract, the member's own
- * or another member's (a Safe's owners are often both). AdminOwner has no receive function and its
- * fallback isn't payable, so ETH sent to it reverts the Safe's whole transaction, which then can
- * never execute; and it can't move tokens, which would stay there for good. The first wired board signed 0.01 ETH
- * to its own owner contract (2026-11-15): a valid signature on a transaction that could never run,
- * and one of the nonce's two keys spent on it.
- */
+/** Do not spend a signature on a transfer to the member contract. */
 export async function refusePaymentToOwner(env: Env, ctx: Ctx, safe: Address, tx: SafeTx, own: Address): Promise<void> {
   for (const p of payees(decode(tx, safe).decoded)) {
     const mine = p.to.toLowerCase() === own.toLowerCase()
@@ -181,11 +171,6 @@ export async function nextNonce(env: Env, chainId: number, safe: Address, safeNo
   return nextFree(safeNonce, items, also)
 }
 
-/** What a reject did: the cancel's SafeTx hash, and whether it was proposed here or confirmed. */
-export interface Rejected extends Proposed {
-  confirmed: boolean
-}
-
 /** Only count verified approvals at the requested nonce. Token refunds must
  * pass the same relayer terms check as the confirmation flow. */
 export async function queuedCancellations(env: Env, chainId: number, safe: Address, nonce: number, signable?: (tx: SafeTx) => Promise<boolean>, dev: { owner: Hex } | null = null) {
@@ -205,16 +190,6 @@ export interface Transfer {
   to: Address
   amount: bigint
   token?: Address
-}
-
-export interface Proposed {
-  hash: Hex
-  nonce: number
-  slot: number
-  /** what the kept check found, if the service didn't keep this signature as is */
-  note?: string
-  /** the gas refund signed into it, or why there is none (refund.ts) */
-  refund?: string
 }
 
 /**

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check what the proofs rest on, and print PASS or FAIL for each check.
 
-  proofs    Each Lean project under formal/ builds, and each main theorem in its test/axioms.lean depends on Lean's
+  proofs    Each project listed in PROJECTS builds. Run the flat owner checks separately as described in README.md.
+            Each main theorem in a listed project’s test/axioms.lean depends on Lean's
             standard axioms only (propext, Classical.choice, Quot.sound): no sorryAx, nothing else. A
             translation of Rust code (formal/device) was made from the sources as they are: their SHA-256 is the one
             its extract.sh recorded. The signing-log search in formal/system replays bounded

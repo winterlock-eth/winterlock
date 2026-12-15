@@ -37,7 +37,7 @@ def check():
             (shutil.copytree if source.is_dir() else shutil.copy2)(source, target / name)
         specs = target.parent / "device/Device"
         specs.mkdir(parents=True)
-        for name in ("OneTime.lean", "Spec.lean"):
+        for name in ("OneTime.lean", "Stateless.lean"):
             shutil.copy2(ROOT.parent / "device/Device" / name, specs / name)
         subprocess.run([lake, "build"], cwd=target, check=True)
         vectors = subprocess.check_output(

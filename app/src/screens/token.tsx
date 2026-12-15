@@ -7,7 +7,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress } from 'viem'
 import { useApp } from '../app'
-import { adminSafeView, sendUnavailable } from '../lib/admin-flows'
 import { dayOf } from '../lib/activity'
 import { tokenLabel } from '../lib/balance-changes'
 import { ctxFor, short } from '../lib/chain'
@@ -68,18 +67,8 @@ export const routeToken = (t: string): Address | null | undefined => (t === 'nat
 export function TokenScreen(props: { chain: number; safe: Address; token: string }) {
   const app = useApp()
   const token = routeToken(props.token)
-  const [unavailable, setUnavailable] = useState<string | null>(sendUnavailable(null))
-  useEffect(() => {
-    let live = true
-    setUnavailable(sendUnavailable(null))
-    if (app.adminDevice) {
-      adminSafeView(app.env, app.adminDevice, props.chain, props.safe).then(
-        view => live && setUnavailable(sendUnavailable(view)),
-        () => live && setUnavailable('Signing unavailable here'),
-      )
-    } else setUnavailable('Signing unavailable here')
-    return () => { live = false }
-  }, [app.env, app.adminDevice, props.chain, props.safe])
+  // The token route is a read-only preview. Payments use the local flat wallet.
+  const unavailable = 'Signing unavailable here'
   const [label, setLabel] = useState(token === undefined ? null : knownLabel(props.chain, token))
   const [balance, setBalance] = useState<bigint | null>(null)
   // the prices: undefined while they are read, null where the token has none here

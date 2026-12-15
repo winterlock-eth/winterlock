@@ -21,13 +21,17 @@ open Keylog
 #print axioms safe_of_exclusive
 #print axioms unsafe_overlapping
 #print axioms unsafe_memory_firstWins
-#print axioms board_safe
+#print axioms memoryLog_safe
+#print axioms memoryLog_safe_overlapping
 #print axioms pythonCommand_safe
 #print axioms pythonSession_safe
 #print axioms pythonSessionBefore_unsafe
 #print axioms pythonSessionBefore_refuses_safe
 #print axioms pythonSessionBefore_failStops_safe
 #print axioms app_safe
+#print axioms app_safe_without_lock
+#print axioms app_safe_without_unique_key
+#print axioms app_safe_without_readBack
 
 -- the board's flash log
 #print axioms Flash.restart_finds
@@ -35,14 +39,14 @@ open Keylog
 #print axioms Flash.Part.Path.det
 #print axioms Flash.Part.Path.append
 
--- admin operation numbers
-#print axioms board_admin
-#print axioms carried_one
-#print axioms kept_one
-#print axioms opsBefore_unsafe
-#print axioms two_unsafe
+-- local reservations and independent stores
+#print axioms reservation_safe
+#print axioms released_subset_one
+#print axioms splitStore_unsafe
+#print axioms release_one
+#print axioms independentStores_unsafe
 
--- the phone's admin log
+-- whole-file recovery and corruption
 #print axioms File.reads
 #print axioms File.marked_has_log
 #print axioms File.deleted

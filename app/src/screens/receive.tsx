@@ -8,12 +8,11 @@ import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { Screen, go } from '../ui'
 import { ReceiveAddress } from './receive-address'
-import { setupSteps } from './setup'
 
 export function Receive(props: { chain: number; safe: Address; move?: boolean }) {
   const app = useApp()
   const c = chainById(props.chain)
-  const dev = app.adminDevice
+  const dev = app.safeAccount
   const wallet = !!dev && isSoloSafe(props.safe, getAddress(dev.owner))
   const name = wallet ? 'Your Winterlock Wallet' : 'Safe'
   const home = `/safe/${props.chain}/${props.safe}`
@@ -23,7 +22,6 @@ export function Receive(props: { chain: number; safe: Address; move?: boolean })
       title={move ? 'Move your funds in' : 'Receive'}
       back={home}
       testid="receive"
-      steps={move ? setupSteps('last', { intent: 'wallet', newWords: dev?.adminDevice === 'browser' && !dev.wordsMovedIn, companion: dev?.txDevice === 'phone' }) : null}
     >
       {/* the step in one short line, why the address works already in a fold */}
       {move && (

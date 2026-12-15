@@ -4,21 +4,24 @@
 import { toHex } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { type StatelessRecord, all, signaturesOf, writeStrict } from '../src/lib/db'
-import { Refused, budgetLockName, deviceBudget, encodeDigests, recordStatelessThen } from '../src/lib/keylog'
-import { deviceWithTree, freshDb, hexBytes, rand } from './helpers'
+import { budgetLockName, encodeDigests, recordStatelessThen } from '../src/lib/keylog'
+import { directCore, freshDb, rand } from './helpers'
 
 const BUDGET = 20_000
 
 async function setup() {
   const { db } = await freshDb()
-  const { core, device, tree } = await deviceWithTree(db)
-  const key = { seed: hexBytes(device.seed), keptLeaves: hexBytes(device.keptLeaves), publicKey: hexBytes(device.publicKey) }
-  const at = (message: Uint8Array) => ({ chain: tree.chain, owner: hexBytes(device.owner), safe: hexBytes(tree.safe), slot: device.slot, setting: device.setting, message })
-  const digestOf = (message: Uint8Array) => core.call<Uint8Array>('adminMessageDigest', at(message))
-  const sign = (message: Uint8Array) => async (records: Uint8Array) => core.call<Uint8Array>('adminSignMessage', { ...key, ...at(message), records })
-  const signMessage = async (message: Uint8Array) =>
-    recordStatelessThen(db, core, device, await digestOf(message), { kind: 'message', chain: tree.chain, detail: 'test' }, sign(message))
-  return { db, core, device, key, at, digestOf, sign, signMessage }
+  const core = directCore()
+  const device = { kind: 'flat', signer: 'device', publicKey: toHex(rand(32)) } as const
+  const digestOf = (message: Uint8Array) => message
+  const sign = (message: Uint8Array) => async (records: Uint8Array) => {
+    expect(toHex(records.slice(-32))).toEqual(toHex(message))
+    expect(records).toEqual(encodeDigests(await signaturesOf(db, device.publicKey)))
+    return message
+  }
+  const signMessage = (message: Uint8Array) =>
+    recordStatelessThen(db, core, device, message, { kind: 'message', chain: 1, detail: 'test' }, sign(message))
+  return { db, core, device, digestOf, sign, signMessage }
 }
 
 /** `n` records of other digests for the device's key, as an earlier session would have left them. */
@@ -40,7 +43,7 @@ describe('a device key’s budget', () => {
     expect(recs.map((r) => [r.kind, r.signer, r.digest])).toEqual([['message', 'device', toHex(await digestOf(m))]])
   })
 
-  it('the same digest right after: the same signature, nothing recorded again', async () => {
+  it('the same digest right after: the same digest, nothing recorded again', async () => {
     const { db, device, signMessage } = await setup()
     const m = rand(32)
     const a = await signMessage(m)
@@ -51,32 +54,6 @@ describe('a device key’s budget', () => {
     await signMessage(rand(32))
     await signMessage(m)
     expect(await signaturesOf(db, device.publicKey)).toHaveLength(3)
-  })
-
-  it('the core signs nothing whose digest isn’t the last recorded', async () => {
-    const { digestOf, sign } = await setup()
-    const m = rand(32)
-    await expect(sign(m)(new Uint8Array())).rejects.toThrow(/record it first/)
-    const other = rand(32)
-    await expect(sign(m)(other)).rejects.toThrow(/record it first/)
-    // recorded, but not last: a repeat is only the digest just recorded
-    const d = await digestOf(m)
-    await expect(sign(m)(encodeDigests([{ digest: toHex(d) }, { digest: toHex(other) }] as StatelessRecord[]))).rejects.toThrow(/record it first/)
-    expect((await sign(m)(encodeDigests([{ digest: toHex(other) }, { digest: toHex(d) }] as StatelessRecord[]))).length).toBeGreaterThan(0)
-  })
-
-  it('the enrolment counts against the same budget', async () => {
-    const { db } = await freshDb()
-    const { core, device, tree } = await deviceWithTree(db)
-    const at = { chain: tree.chain, owner: hexBytes(device.owner), safe: hexBytes(tree.safe), slot: device.slot, setting: device.setting, root: hexBytes(tree.root), height: tree.height, start: tree.start }
-    const key = { seed: hexBytes(device.seed), keptLeaves: hexBytes(device.keptLeaves), publicKey: hexBytes(device.publicKey) }
-    const digest = await core.call<Uint8Array>('adminEnrollDigest', at)
-    await expect(core.call('adminEnrollCall', { ...key, ...at, records: new Uint8Array() })).rejects.toThrow(/record it first/)
-    const call = await recordStatelessThen(db, core, device, digest, { kind: 'tree-cert', chain: tree.chain, detail: 'test' }, (records) =>
-      core.call<Uint8Array>('adminEnrollCall', { ...key, ...at, records }),
-    )
-    expect(call.length).toBeGreaterThan(0)
-    expect((await signaturesOf(db, device.publicKey)).map((r) => [r.kind, r.digest])).toEqual([['tree-cert', toHex(digest)]])
   })
 
   it('a record whose digest isn’t 32 bytes is damage: nothing signs', async () => {
@@ -114,27 +91,12 @@ describe('a device key’s budget', () => {
     expect(await all(db, 'stateless')).toHaveLength(5)
   })
 
-  it('at the budget: refused before anything is recorded, pointing to a new device key', async () => {
-    const { db, device, signMessage, digestOf, sign } = await setup()
-    expect(await deviceBudget(db, { ...device, txDevice: 'phone' })).toBeNull()
-    await writeStrict(db, 'stateless', filler(device.publicKey, BUDGET - 201))
-    expect(await deviceBudget(db, device)).toEqual({ left: 201, low: false })
-    const last200 = filler(device.publicKey, 200)
-    await writeStrict(db, 'stateless', last200.slice(0, 1))
-    expect(await deviceBudget(db, device)).toEqual({ left: 200, low: true })
-    await writeStrict(db, 'stateless', last200.slice(1))
-    const last = rand(32)
-    await signMessage(last) // the 20,000th
-    expect(await deviceBudget(db, device)).toEqual({ left: 0, low: true })
-    const m = rand(32)
-    await expect(signMessage(m)).rejects.toThrow(Refused)
-    await expect(signMessage(m)).rejects.toThrow(/20,000 signatures it is rated for.*take this browser’s key out of slot 2/)
+  it('refuses another digest before recording or signing at the budget', async () => {
+    const { db, core, device } = await setup()
+    const sign = vi.fn()
+    await writeStrict(db, 'stateless', filler(device.publicKey, BUDGET))
+    await expect(recordStatelessThen(db, core, device, rand(32), { kind: 'message', chain: 1, detail: 'test' }, sign)).rejects.toThrow(/limit/)
+    expect(sign).not.toHaveBeenCalled()
     expect(await signaturesOf(db, device.publicKey)).toHaveLength(BUDGET)
-    // the last one's repeat is still the same signature: it isn't a new one
-    expect((await signMessage(last)).length).toBeGreaterThan(0)
-    // a record past the budget (not written by these rules): nothing signs from it
-    const recs = await signaturesOf(db, device.publicKey)
-    const over = encodeDigests([...recs, { digest: toHex(await digestOf(m)) } as StatelessRecord])
-    await expect(sign(m)(over)).rejects.toThrow(/damaged/)
-  }, 120_000)
+  })
 })

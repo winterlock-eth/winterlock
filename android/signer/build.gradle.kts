@@ -14,12 +14,11 @@ android {
     buildFeatures { buildConfig = true }
 
     defaultConfig {
-        // Explicit opt-in for the offline testnet signer. Default APK stays admin-only.
+        // Preserve the existing package and version lines. All variants are diagnostic.
         val companion = providers.gradleProperty("companionPhone").orNull == "true"
         // A separate installation for invited testers, outside both release signing histories.
         val preview = providers.gradleProperty("testerPreview").orNull == "true"
         require(!preview || companion) { "A tester preview requires -PcompanionPhone=true" }
-        buildConfigField("boolean", "COMPANION_PHONE", companion.toString())
         applicationId = when {
             preview -> "eth.winterlock.admin.testnet.preview"
             companion -> "eth.winterlock.admin.testnet"

@@ -45,6 +45,11 @@ for t in "${targets[@]}"; do
   mkdir -p "$out/jniLibs/$abi"
   cp "$root/target/$target/$profile/libwinterlock_admin.so" "$out/jniLibs/$abi/"
   "$tools/llvm-strip" --strip-unneeded "$out/jniLibs/$abi/libwinterlock_admin.so"
+  # Compare the callable UniFFI surface on the exact library packaged for each ABI.
+  # A new JNI entry point also requires review. Host fixtures stay outside this bridge.
+  "$tools/llvm-nm" -D --defined-only "$out/jniLibs/$abi/libwinterlock_admin.so" |
+    awk '$NF ~ /^(uniffi_.*_fn_|JNI_OnLoad|Java_)/ {print $NF}' |
+    LC_ALL=C sort | diff -u "$here/rust/diagnostic-exports.txt" -
 done
 
 # The library for this computer, for the JVM unit tests of the bindings (signer/src/test)

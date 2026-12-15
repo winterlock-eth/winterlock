@@ -4,6 +4,8 @@
 
 Use a separate, fresh browser profile for each exercise. Wallet startup rejects a profile containing keys from a different setup before it opens the vault. There is no import, migration, phone or hardware signing path. The signing workers accept only the device and manager operations covered by [the boot tests](test/flat-boot.test.ts).
 
+The separate design catalog (`npm run play`) uses synthetic Safe accounts and a local RPC fixture. Safe checks, queue details, owner lists and call previews there are read-only. The ordinary local wallet below exercises the actual signing workers.
+
 ## Flat owner on local Anvil
 
 The [flat v1 candidate](../formal/flat-owner/FREEZE.md) runs with fresh test keys on a local development chain. It creates a signer and a single-owner Safe. The manager grants a reusable device key permission to sign payments and messages for that Safe only. The existing vault encrypts both keys and the app records each signature digest before signing. These local keys have no recovery phrase.
@@ -48,7 +50,7 @@ Choose **Sign without sending** to keep a signed payment encrypted in this brows
 
 Choose **Replace device key** to retire the whole group, including its tree, and install a new scoped device in one transaction. Reopen after an interruption. If only retirement landed, the encrypted replacement record lets the wallet finish the exact intended grant. Both addresses stay the same. Old messages and unexecuted tree approvals stop verifying when retirement lands. Use **Enroll D6 tree** again for fresh keys. The development wallet needs the local manager to survive device loss. Losing the whole profile also loses that manager.
 
-The helper starts a disposable node on 127.0.0.1 port 8545. An unlocked Anvil account pays for gas. The locally built Safe v1.4.1 factory can have different compiler metadata and CREATE2 addresses from public releases. The browser checks the pinned flat runtimes and trusts the local Safe deployment. The default release packages exclude this route. The flat wallet accepts only local Anvil networks. Ordinary wallet screens still use AdminOwner.
+The helper starts a disposable node on 127.0.0.1 port 8545. An unlocked Anvil account pays for gas. The locally built Safe v1.4.1 factory can have different compiler metadata and CREATE2 addresses from public releases. The browser checks the pinned flat runtimes and trusts the local Safe deployment. The default release packages exclude this route. The flat wallet accepts only local Anvil networks.
 
 For sponsored setup, use a compatible local service on disposable Anvil chain 31337. Set `VITE_FLAT_RELAYER=http://127.0.0.1:PORT` and `VITE_FLAT_RPC` to the corresponding node when starting Vite. In an empty development profile choose **Create a new wallet**. After a reload, unlock and choose **Open local wallet**. The browser only needs read access to the node. A separate sponsor creates the identity and Safe, installs the scoped device and funds the first grant with 1 test ETH. Replacement keeps both addresses and receives no further funding. The test sponsor charges no setup fee.
 

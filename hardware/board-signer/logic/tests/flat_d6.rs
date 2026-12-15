@@ -1,4 +1,4 @@
-//! Offline D6 qualification, isolated from the firmware's admin partition.
+//! Offline D6 qualification, isolated from the diagnostic firmware.
 //! Exercise the real append/read-back code with simulated power loss. A
 //! separate write-once witness for each append catches a missing log tail.
 //! A rollback of both sectors is outside this test's durable-store contract.
@@ -46,7 +46,7 @@ fn read(log: &mut Log<impl NorFlash>) -> Result<Vec<u8>> {
             }
         })
         .map_err(|_| "read failed")?;
-    // The admin log can skip records torn by a cut. Here even one skipped
+    // The generic log can skip records torn by a cut. Here even one skipped
     // record makes this disposable tree unusable, including on restart.
     if scan.skipped != 0 || damaged || bytes.is_empty() || log.end() >= SECTOR {
         return Err("unavailable history");

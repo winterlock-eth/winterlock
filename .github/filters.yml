@@ -21,13 +21,11 @@ rust:
   - 'Cargo.toml'
   - 'Cargo.lock'
   - 'core/**'
+  - 'contracts/flat-owner.json'
   - 'device/**'
   - 'hardware/board-signer/logic/**'
-# the app's WebAssembly (core-wasm, the board's bindings, the admin tool) and what its tests read: the
-# crates' vectors, the Python reference (the local chain, vectors, contracts.json), Safe's release
-# build (contracts/setup.sh), the exposure check's vectors and the proved owner's bytes; the browser
-# specs also run the phone's stand-in (android/testtool's example, on android/rust); and the exposure
-# check's library, which the app imports (app/src/lib/safe-check.ts)
+# The browser builds core-wasm and reads the board framing vectors.
+# Exercise the Android host tools and local Safe fixtures in the same job.
 app:
   - *ci
   - 'app/**'
@@ -59,18 +57,17 @@ app:
   - '.gitmodules'
   - 'exposure/src/lib/**'
   - 'exposure/test/vectors/**'
-  - 'formal/owner-evm/AdminOwner.runtime.hex'
   - 'formal/lsf/LeanSphincsFVerifier.runtime.hex'
   - 'formal/wots/test/WotsVerifierD6.runtime.hex'
 exposure:
   - *ci
   - 'exposure/**'
   - 'fonts/**'
-  - 'core/src/admin.rs'
   - 'core/tests/vectors/**'
   - 'signer/winterlock_signer/contracts.json'
 signer:
   - *ci
   - 'signer/**'
+  - 'contracts/flat-owner.json'
   - 'core/tests/vectors/erc8499_versions.json'
   - 'contracts/test/fixtures/**'

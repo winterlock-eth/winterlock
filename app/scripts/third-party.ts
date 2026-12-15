@@ -11,7 +11,7 @@
 //                         WebAssembly module's Rust crates
 // A font or a logo without a licence here, an npm package with neither a licence file nor a notice
 // here, or a WebAssembly module or a crate not in rust-crates.json, fails the build. The workers
-// (src/core/, src/board/) bundle no npm package.
+// under src/core/ bundle no npm package.
 import { readFileSync, readdirSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'

@@ -2,14 +2,14 @@
 // (hardware/board-signer/tools/frame_vectors.py writes them from board_client.py).
 
 import { readFileSync } from 'node:fs'
-import { getAddress, toHex } from 'viem'
+import { hexToBytes, toHex } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { abandonPayload, adminSignPayload, finishPayload, newWordsPayload, parseError, parseIdentity, parseSized, parseStatus, setupPayload } from '../src/board/client'
+import { BoardClient, parseStatus } from '../src/board/client'
+import type { TransportEvents } from '../src/board/transport'
 import { Deframer, crc16, crc32, encode } from '../src/board/frame'
-import { hexBytes } from './helpers'
 
 const v = JSON.parse(readFileSync(new URL('../../hardware/board-signer/logic/tests/vectors/frames.json', import.meta.url), 'utf8'))
-const b = (h: string) => hexBytes(`0x${h}`)
+const b = (h: string) => hexToBytes(`0x${h}`)
 const h = (x: Uint8Array) => toHex(x).slice(2)
 
 describe('board frames (the Python client’s vectors)', () => {
@@ -34,69 +34,42 @@ describe('board frames (the Python client’s vectors)', () => {
     expect(() => encode(1, 1, new Uint8Array(16 * 1024 + 1))).toThrow(/too long/)
   })
 
-  it('builds the request payloads the Python client builds', () => {
-    const made: Record<string, (a: any) => Uint8Array> = {
-      setup: (a) => setupPayload(b(a.appRandom)),
-      recover: () => Uint8Array.of(1),
-      adminInfo: () => new Uint8Array(),
-      adminSign: (a) => adminSignPayload(b(a.cbor)),
-      adminNewKey: (a) => adminSignPayload(b(a.cbor)),
-    }
-    expect(v.requests.map((r: any) => r.name).sort()).toEqual(Object.keys(made).sort())
-    for (const r of v.requests) {
-      const payload = made[r.name](r.args)
-      expect(h(payload), r.name).toBe(r.payload)
-      expect(h(encode(r.type, r.id, payload)), r.name).toBe(r.frame)
-    }
+  it('reads only diagnostic status, never an older signer record', () => {
+    const status = b('00047465737401')
+    expect(parseStatus(status)).toEqual({ protocol: 0, version: 'test', storage: 'occupied', testHooks: false })
+    expect(parseStatus(b('00047465737400')).storage).toBe('blank')
+    expect(parseStatus(b('00047465737402')).storage).toBe('failed')
+    for (const bad of [b('06047465737401'), b('00047465737403'), status.slice(0, -1), Uint8Array.from([...status, 0])])
+      expect(() => parseStatus(bad)).toThrow()
   })
 
-  it('parses the answers as the Python client does', () => {
-    const a = v.answers
-    const s = parseStatus(b(a.status.payload))
-    const ps = a.status.parsed
-    expect({ ...s, key: s.key?.slice(2), owner: s.owner?.slice(2).toLowerCase() }).toEqual({
-      protocol: ps.protocol,
-      version: ps.version,
-      state: ps.state === 'ready' ? 'unlocked' : ps.state,
-      busy: ps.busy,
-      testHooks: ps.test_hooks,
-      recovered: ps.recovered,
-      admin: ps.admin,
-      key: ps.key,
-      owner: ps.owner,
-      storageUsed: ps.storage_used,
-      storageSize: ps.storage_size,
-      statelessSignatures: ps.stateless_signatures,
-      adopted: ps.adopted ? { owner: getAddress(`0x${ps.adopted_owner}`), number: ps.adopted_number } : null,
-      moving: ps.moving ? { number: ps.moving_number, key: `0x${ps.moving_key}`, reset: ps.moving_reset } : null,
+  it('retries STATUS after boot without sending setup or signing payloads', async () => {
+    let events: TransportEvents
+    const writes: number[] = []
+    const client = new BoardClient({
+      kind: 'serial', label: 'diagnostic fixture',
+      async open(receiver) { events = receiver },
+      async close() {},
+      async write(bytes) {
+        const d = new Deframer()
+        d.push(bytes)
+        const { type, id, payload } = d.next()!
+        writes.push(type)
+        expect(payload).toHaveLength(0)
+        if (writes.length === 1) events.data(encode(0xa0, 0, b('00047465737400')))
+        else if (type === 1) events.data(encode(0x81, id, b('00047465737401')))
+        else events.data(encode(0x88, id))
+      },
     })
-    expect(s.adopted).not.toBeNull()
-    const id = parseIdentity(b(a.identity.payload))
-    expect([id.key.slice(2), id.owner.slice(2).toLowerCase(), id.recovered]).toEqual([a.identity.parsed.key, a.identity.parsed.owner, a.identity.parsed.recovered])
-    expect(parseError(b(a.error.payload))).toEqual({ code: a.error.code, text: a.error.text })
-    for (const k of ['adminInfo', 'adminSigned']) expect(h(parseSized(b(a[k].payload))), k).toBe(a[k].cbor)
-    expect(() => parseSized(Uint8Array.of(0, 3, 1, 2))).toThrow()
-  })
-
-  it('the move to new words (level 6): its requests and STATUS as the Python client has them', () => {
-    const m = v.move
-    const made: Record<string, (a: any) => Uint8Array> = {
-      adminNewWords: (a) => newWordsPayload(b(a.cbor), b(a.appRandom)),
-      adminFinish: (a) => finishPayload(a.number, `0x${a.key}`),
-      adminAbandon: (a) => abandonPayload(a.number),
-    }
-    expect(m.requests.map((r: any) => r.name).sort()).toEqual(Object.keys(made).sort())
-    for (const r of m.requests) {
-      const payload = made[r.name](r.args)
-      expect(h(payload), r.name).toBe(r.payload)
-      expect(h(encode(r.type, r.id, payload)), r.name).toBe(r.frame)
-    }
-    const s = parseStatus(b(m.status.payload))
-    const ps = m.status.parsed
-    expect([s.protocol, s.moving]).toEqual([6, { number: ps.moving_number, key: `0x${ps.moving_key}`, reset: ps.moving_reset }])
-    expect(s.adopted).toEqual({ owner: getAddress(`0x${ps.adopted_owner}`), number: ps.adopted_number })
-    // zeros and the flag clear: nothing pending
-    expect(parseStatus(b(m.statusNone.payload)).moving).toBeNull()
+    const boots: string[] = []
+    client.onBooted(status => boots.push(status.storage))
+    await client.connect()
+    expect((await client.status()).storage).toBe('occupied')
+    await client.cancel()
+    await client.close()
+    expect(boots).toEqual(['blank'])
+    expect(writes).toEqual([1, 1, 8])
+    await expect(client.status()).rejects.toThrow('no board connected')
   })
 
   it('finds the frames in a noisy stream, in pieces, as the Python reader does', () => {

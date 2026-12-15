@@ -1,46 +1,67 @@
-# Winterlock Signer for Android
+# Winterlock Android diagnostics
 
-**Host tests only for FlatSafeOwner.** No Android package supports the new signer yet. The APKs built here are diagnostics for the previous protocol. Do not enroll them, distribute them or enter real recovery words. The previous operating instructions remain in [Git history](https://github.com/winterlock-eth/winterlock/blob/baef8bb60588d6ad4a8f32b7ae4c279abc89adb7/android/README.md).
+**Signing is disabled in every package.** Do not install these builds over a
+working wallet, distribute them, or enter recovery words. The existing package
+identities and versions are retained for offline build and replacement tests.
+Clearing app data or uninstalling an older signer can destroy keys.
 
-## Testnet companion
+[MainActivity](signer/src/main/java/eth/winterlock/admin/MainActivity.kt)
+shows the package name label, a warning, the build version and a fixed public
+QR sample from Rust. It never opens existing logs, sealed files or Keystore
+aliases. There is no enrollment, import, recovery, migration or signing flow.
+The activity never requests camera access. The existing camera permission
+limit and network and backup exclusions remain in place.
 
-Use the [offline phone exercise](../docs/companion.md) with a fresh local Safe. The [candidate checks](RELEASE.md#candidate-checks) run the Rust review in separate processes across a payment, retry and cancellation. The harness supplies chain state and confirmation. No APK, camera or external relayer is involved.
+## Reusable code
 
-### Storage and failure handling
+- The [Rust bridge](rust/src/lib.rs) keeps the 12-word phrase and SeedQR
+  codecs, word lookup and multipart QR transport. The build compares the
+  generated native functions of each ABI with the
+  [diagnostic export list](rust/diagnostic-exports.txt).
+- The [QR self-test](testtool/www/index.html) draws and reads a fixed sample
+  entirely in the browser. The tool exposes only QR rendering and scanning.
+  Run `android/testtool/build.sh` and serve `android/testtool/www` locally.
+- The [review code](rust/src/companion_transfer.rs) derives transfer details
+  from an immutable Safe transaction. Token, raw-call, refund and message
+  review tests exercise parsing in isolation. They do not enable approvals.
+- [CompanionStore](signer/src/main/java/eth/winterlock/admin/CompanionStore.kt)
+  and its Android Keystore adapter remain available for storage tests. The
+  store locks updates, syncs the replacement file and directory, authenticates
+  and compares the plaintext, retires old sealing aliases and reopens the
+  committed bytes before delivering them to the caller. A file-only rollback
+  then fails. A compromised OS or rollback of the whole device and Keystore
+  is outside this guarantee. Secure hardware depends on the device.
 
-The [JVM tests](signer/src/test/java/eth/winterlock/admin/FlatD6StoreTest.kt) exercise the encrypted file transaction with substitute sealing keys. They cover different failures than the [Anvil exercise](ci/flat-phone.mjs). Both use disposable test material.
+## Flat D6 qualification
 
-In the existing companion store, Android Keystore seals the seed, salts, certificate budget and one-time use history together with
-AES-GCM in `noBackupFilesDir`. The app locks updates, syncs the replacement file and directory,
-authenticates its contents, retires the previous sealing key and reads the reservation back
-before signing. A stale review cannot overwrite newer state. Rolling back just the ciphertext
-after a successful signature fails because its sealing key has been deleted. This depends on
-Android storage and Keystore semantics. Secure hardware is device-dependent. A compromised OS or a complete rollback including Keystore can invalidate these guarantees.
+All signing exercises use disposable host fixtures. No signing command enters
+the Android bridge. The [JVM tests](signer/src/test/java/eth/winterlock/admin/FlatD6StoreTest.kt)
+run the [fixed D6 fixture](testtool/examples/flat_d6.rs) against real file
+transactions, AES-GCM and process locks with substitute sealing keys. They
+cover deletion, replacement, stale requests, interruptions, exact retries and
+competition between processes. [Upgrade tests](UPGRADES.md) separately exercise
+the platform Keystore on a disposable emulator.
 
-### Recover access after a lost phone
+The [Anvil exercise](ci/flat-phone.mjs) launches the
+[host phone process](testtool/examples/flat_phone.rs) with a fresh independent
+tree. It uses [shared review](../core/src/flat_offline.rs) for a direct ETH
+payment and cancellation without a refund. The harness supplies chain state
+and confirmation. It does not qualify APK signing, camera transport or Android
+storage. See [offline signer assumptions](../formal/flat-owner/SIGNING.md#offline-signer-tests).
 
-Retire the affected group on every chain using an independently available manager with the required rights. Verify the retirement on each chain. Generate new device credentials and a fresh tree. Never restore a one-time signing key or its log from backup. The phone does not implement this recovery flow.
+## Local checks
 
-## Layout
-
-- The [shared review](../core/src/flat_offline.rs) checks the live registration, account, nonce and request fields.
-- The [phone review](rust/src/companion_transfer.rs) derives the displayed transfer from the same immutable transaction.
-- The [host process](testtool/examples/flat_phone.rs) signs only the direct ETH transfer and cancellation format without a refund.
-- The [storage tests](../formal/flat-owner/SIGNING.md#offline-signer-tests) document the remaining assumptions.
-
-## Build
-
-You need JDK 17, the Android SDK (platform 35, build-tools 35.0.0), the NDK (27), and Rust with
-the targets `aarch64-linux-android`, `armv7-linux-androideabi` and `x86_64-linux-android`.
+Use JDK 17, Android SDK 35, build-tools 35.0.0, NDK 27.3.13750724 and Rust
+targets `aarch64-linux-android`, `armv7-linux-androideabi` and
+`x86_64-linux-android`. Set `JAVA_HOME` and `ANDROID_HOME` as described in the
+[build notes](RELEASE.md). From the repository root, run
 
 ```sh
+cargo test --locked --release -p winterlock-admin -p winterlock-admin-tool --all-targets
 cd android
-echo "sdk.dir=$HOME/Android/Sdk" > local.properties
-./gradlew assembleDebug          # signer/build/outputs/apk/debug/signer-debug.apk
-./gradlew testDebugUnitTest      # the bindings on this computer's JVM
-./gradlew lintDebug
-cd ..
-cargo test -p winterlock-core -p winterlock-admin
+./gradlew --dependency-verification strict :signer:testDebugUnitTest :signer:compileDebugAndroidTestKotlin :signer:lintDebug
 ```
 
-Keep diagnostics separate from releases. See the [offline release procedure](RELEASE.md) for reproducibility checks. Uninstalling the app erases its signing history and can destroy the transaction key.
+These checks do not install anything. The full
+[candidate checks](RELEASE.md#candidate-checks) also cover reproducibility,
+package metadata and the separate disposable emulator and host-chain jobs.

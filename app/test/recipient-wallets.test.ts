@@ -6,7 +6,7 @@
 
 import { type Address, HttpRequestError, getAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { addSafe } from '../src/lib/admin-join'
+import { addSafe } from '../src/lib/safe-list'
 import type { Ctx } from '../src/lib/chain'
 import { chainById } from '../src/lib/chains'
 import { Refused } from '../src/lib/keylog'

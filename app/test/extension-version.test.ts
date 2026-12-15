@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from '../src/play/catalog'
 import { buildEnv, buildLine, buildShort, feedbackDetails, versionLabel } from '../src/feedback'
 import { enabledChains } from '../src/lib/chains'
-import type { AdminDeviceRecord } from '../src/lib/db'
+import type { SafeAccount } from '../src/lib/db'
 import { installPanel } from '../src/play/chrome'
 import { BrowserStorage } from '../src/screens/browser-storage'
 import { Welcome } from '../src/screens/onboarding'
@@ -259,7 +259,7 @@ describe('the version line', () => {
 describe('Settings', () => {
   it('is reached before setup, from the welcome’s Settings link, and after it', () => {
     expect((page('/settings', null) as VNode).type).toBe(settings.Settings)
-    expect((page('/settings', {} as AdminDeviceRecord) as VNode).type).toBe(settings.Settings)
+    expect((page('/settings', {} as SafeAccount) as VNode).type).toBe(settings.Settings)
     expect(read('../src/screens/onboarding.tsx')).toContain('<a href="#/settings">Settings</a>')
   })
 

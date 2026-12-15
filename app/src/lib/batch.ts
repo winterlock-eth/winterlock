@@ -4,7 +4,7 @@
 // (screens/batch.tsx): one SafeTx, one nonce, one of the nonce's one-time keys, one refund to the
 // relayer. One call is an ordinary call; more are a delegatecall to Safe's MultiSendCallOnly v1.4.1
 // (safe.ts, batchTx), whose code is checked against the pinned hashes before signing
-// (admin-flows.ts, checkMultiSend). Nothing is added to a batch but the sites' calls: no fee, no
+// (flows.ts, checkMultiSend). Nothing is added to a batch but the sites' calls: no fee, no
 // other call, no other delegatecall.
 //
 // The open batch is kept in the settings store under `batch:<chain>:<safe>`, so it outlives the
@@ -39,7 +39,7 @@
 // is about 64 KiB of hex in its request.
 
 import { type Address, getAddress, isAddress, isAddressEqual, size, toHex } from 'viem'
-import { type Quoted, adminQuote, quoteCall, relayed } from './admin-flows'
+import { type Quoted, quoteSafe, quoteCall, relayed } from './safe-quote'
 import { ctxFor } from './chain'
 import { CODE, type Execution, type ExecutionSource, type RawReceipt, RpcFail, callsStatus, findExecution, plan, printable, txFor } from './dapp'
 import type { Site } from './dapp-ext'
@@ -284,7 +284,7 @@ export async function quoteBatch(env: Env, chain: number, safe: Address, calls: 
   if (calls.length === 1) return quoteCall(env, chain, safe, calls[0])
   const ctx = await ctxFor(env.db, chain)
   const safeNonce = Number(await ctx.client.readContract({ address: safe, abi: SAFE_ABI, functionName: 'nonce' }))
-  return adminQuote(env, chain, safe, batchCall(calls), await nextNonce(env, chain, safe, safeNonce))
+  return quoteSafe(env, chain, safe, batchCall(calls), await nextNonce(env, chain, safe, safeNonce))
 }
 
 // --- EIP-5792 ---

@@ -7,8 +7,13 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 
 /** Only this app's testnet aliases. Android controls whether a key uses secure hardware. */
-internal class AndroidSealingKeys : SealingKeys {
-    private val prefix = "winterlock.testnet.v1."
+internal class AndroidSealingKeys private constructor(private val prefix: String) : SealingKeys {
+    constructor() : this("winterlock.testnet.v1.")
+
+    companion object {
+        // Tests must never discover, retire or reuse aliases for wallet data.
+        fun upgradeFixture() = AndroidSealingKeys("winterlock.upgrade.fixture.")
+    }
     private val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
     override fun aliases(): Set<String> = store.aliases().asSequence()

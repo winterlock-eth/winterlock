@@ -1,19 +1,6 @@
-//! The virtual board: `winterlock-board`, the board signer's logic, in WebAssembly for the signer
-//! app (`app/`), so the app's flows run end to end without hardware. The same crate runs on the
-//! ESP32 (`../firmware`); here its platform is the browser:
-//!
-//! - **the link:** bytes in through [`VirtualBoard::receive`], frames out through the host's
-//!   `send`, exactly as over USB (PROTOCOL.md)
-//! - **the buttons:** [`VirtualBoard::button`], 1 left, 2 right, 3 both held
-//! - **the screen:** the 128x64 frame (one bit a pixel, row-major) and its text, through the host's
-//!   `show`, and on request
-//! - **the flash:** the 3 MB partition in memory; the host persists the sectors a call changed
-//!   ([`VirtualBoard::take_dirty`]) before it passes on what the board sent, so a signature never
-//!   leaves before its key log record is stored
-//! - **randomness:** `crypto.getRandomValues`
-//! - **the second core:** none; both halves of a job run one after the other
-//!
-//! Its keys live in the browser that runs it: it is a development board, not a signer.
+//! Virtual diagnostic board. The browser supplies a simulated partition, buttons,
+//! display and framed link. The host can inspect all its bytes. Use synthetic
+//! test data only. This board cannot sign or unlock credentials.
 
 #![forbid(unsafe_code)]
 // as in the logic crate: `%` reads as the alignment rule it is

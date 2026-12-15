@@ -1,56 +1,29 @@
+import { theSafe } from '../lib/wallet-view'
+import { useSafeNames } from './switcher'
 // A Safe's batch of dapp calls (lib/batch.ts): "Add to batch" on a site's request
 // (screens/dapp-ask.tsx), a site's wallet_sendCalls, the bar that says a batch waits, and the
 // batch's screen, where the member removes calls and signs them as one transaction. Also the bar
 // for sites quieted after the member rejected their requests (lib/quiet.ts).
 
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
-import { type AdminSafeView, type Quoted, type Sent, adminProposeTx, adminSafeView, adminSendTx, createSolo, handInDirect } from '../lib/admin-flows'
-import {
-  type BatchItem,
-  MAX_BATCH_CALLS,
-  type OpenBatch,
-  addToBatch,
-  answerItems,
-  batchCall,
-  callsOf,
-  closeSigned,
-  discardBatch,
-  failItems,
-  noRoom,
-  openBatch,
-  openBatches,
-  otherSites,
-  quoteBatch,
-  removeFromBatch,
-  siteName,
-  waiting,
-  watchBatches,
-} from '../lib/batch'
+import { type OpenBatch, addToBatch, batchCall, callsOf, noRoom, openBatch, openBatches, otherSites, watchBatches } from '../lib/batch'
 import { ctxFor, safeState } from '../lib/chain'
 import { chainById } from '../lib/chains'
-import { CODE, RpcFail } from '../lib/dapp'
 import { type Ask, type Site, asks, begin, lastAnswer, noteAnswer, reject, setAside, watchAsks } from '../lib/dapp-ext'
-import type { AdminDeviceRecord, Hex } from '../lib/db'
-import { refusePaymentToOwner } from '../lib/flows'
+import type { SafeAccount } from '../lib/db'
 import { QUIET, allowAgain, quietSites, watchQuiet } from '../lib/quiet'
 import { chainRefusals, dismissChainRefusal, watchChainRefusals } from '../lib/site-chains'
 import { type Call, decode, safeTx, tokensOf } from '../lib/safe'
 import { suppliesIn } from '../lib/approvals'
 import type { Tokens } from './approvals'
 import { isSoloSafe } from '../lib/solo'
-import { theSafe } from '../lib/wallet-view'
-import { Amount, Chevron, ErrorLine, Explorer, HoldButton, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, summaryClass, useAction } from '../ui'
-import { useKeyHolder } from './replace-cancel'
-import { BalanceChanges, signLabel } from './balance-changes'
-import { type EstimateState, withoutEstimate } from '../lib/balance-changes'
-import { LastKeyGate } from './last-key'
-import { BatchHow, DecodeWarnings, Describe, TEXTS as SHARED, TxDetails, useChainOffer, useTokens } from './safe-shared'
+import { Amount, Chevron, ErrorLine, HoldButton, Panel, Screen, ScreenFoot, ShortAddr, Term, summaryClass, useAction } from '../ui'
+import { BalanceChanges } from './balance-changes'
+import { BatchHow, DecodeWarnings, Describe, TEXTS as SHARED, useTokens } from './safe-shared'
 import { ReadableBlock, type Reads, useReadable } from './readable'
-import { relayedLine } from './send'
-import { useSafeNames } from './switcher'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -146,12 +119,6 @@ export const TEXTS = {
   goesUnless: (one: boolean) => (one ? ': its call goes with the batch unless you remove it.' : ': its calls go with the batch unless you remove them.'),
   /** the batch empty (data-testid="batch-empty") */
   empty: 'Nothing is in the batch: “Add to batch” on a site’s request puts its transaction here.',
-  /** how the batch is sent, in a tip: by the relayer at once (one signature), or proposed.
-   * `holder`: "This browser" or, on the companion's path, "Your phone" (#109), which is offline:
-   * this browser does the network's part either way */
-  sentSolo: (holder: string) => `${holder} signs it with a single one-time key; this browser hands it to the relayer, which sends it at once; then each waiting site gets its answer.`,
-  sentTeam: (holder: string) =>
-    `${holder} signs it with a single one-time key; this browser proposes it at Safe’s Transaction Service; then each waiting site gets its answer. Nothing moves until enough signers confirm it.`,
   /** a request of several calls (data-testid="batch-together") */
   together: (n: number) => `${n} calls asked for together.`,
   /** a request's small button (data-testid="batch-remove") */
@@ -162,13 +129,9 @@ export const TEXTS = {
    * (screens/dapp-ask.tsx): the same words for the same move (#90) */
   toWallet: 'Go to your wallet',
   toSafe: 'Go to the Safe',
-  /** data-testid="batch-cost" with a debt */
-  creating: 'creating your wallet and setting up your Winterlock signer on it',
-  /** data-testid="create-first" */
-  notYet: (chain: string) => `Your wallet isn’t on ${chain} yet. First the relayer creates it and sets up your Winterlock signer on it, at its own cost. Then it quotes this batch`,
   /** a proposal's line (data-testid="batch-done", and the site's answer in screens/dapp-ask.tsx) */
-  proposed: (nonce: number, slot: number, note?: string) =>
-    `Proposed at nonce ${nonce} and signed with your ${slot === 0 ? 'first' : 'second'} one-time key for it. ${note ?? 'The other signers confirm it in Safe’s app or this app.'}`,
+  proposed: (nonce: number, note?: string) =>
+    `Proposed at nonce ${nonce}. ${note ?? 'The other signers confirm it in Safe’s app or this app.'}`,
 }
 
 /** "Add to batch" on a site's request, as it stands for the batch of the request's Safe: the screen
@@ -187,7 +150,7 @@ export function useAddToBatch(a: Ask, calls: Call[]) {
   }, [tick])
   if (!b || !calls.length) return null
   // the member's own wallet is "your wallet" (#76)
-  const it = app.adminDevice && isSoloSafe(site.safe, getAddress(app.adminDevice.owner)) ? TEXTS.wallet : 'this Safe'
+  const it = app.safeAccount && isSoloSafe(site.safe, getAddress(app.safeAccount.owner)) ? TEXTS.wallet : 'this Safe'
 
   async function add() {
     await act.run(async () => {
@@ -275,7 +238,7 @@ export function BatchButton(props: { s: AddState | null; primary?: boolean }) {
 
 /** A site's wallet_sendCalls: its calls, with their descriptions and what they would move, which go
  * in the Safe's batch together (#78). */
-export function CallsAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
+export function CallsAsk(props: { a: Ask; dev: SafeAccount }) {
   const app = useApp()
   const { a, dev } = props
   const site = a.site as Site
@@ -376,7 +339,7 @@ export function BatchBar() {
     const t = setTimeout(() => setQ((x) => x + 1), Math.max(1000, quiet[0].until - Date.now() + 500))
     return () => clearTimeout(t)
   }, [q, quiet.length])
-  const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
+  const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
   const here = location.hash.toLowerCase()
   // a request's screen says what its batch holds, and an answer's screen opens it (#79)
   const asking = here === '#/dapp' && (asks().length > 0 || !!lastAnswer())
@@ -416,353 +379,27 @@ export function BatchBar() {
   )
 }
 
-/** What signing gave: the items it took, and the relayer's send (1-of-1) or the proposal. */
-interface Out {
-  items: BatchItem[]
-  hash: Hex
-  nonce: number
-  sent?: Sent
-  proposed?: { slot: number; note?: string }
-}
-
-/** The relayer has sent a 1-of-1 Safe's transaction: the sites get its hash. */
-function answerIfSent(items: BatchItem[], s: Sent) {
-  if (s.relay?.txHash && (s.relay.status === 'included' || s.relay.status === 'sent')) answerItems(items, s.relay.txHash, s.hash)
-}
-
-/** The Safe's batch: its calls, each with the site that asked; removed one site's request at a
- * time; signed once, through the relayer's quote. */
+/** Read-only list of queued calls. */
 export function BatchScreen(props: { chain: number; safe: Address }) {
   const app = useApp()
-  const dev = app.adminDevice!
   const chain = props.chain
-  const offer = useChainOffer(chain)
   const safe = getAddress(props.safe)
-  const owner = getAddress(dev.owner)
-  const wallet = isSoloSafe(safe, owner)
-  const name = useSafeNames()(chain, safe)
   const tick = useBatchTick()
   const [b, setB] = useState<OpenBatch | null>(null)
-  const [av, setAv] = useState<AdminSafeView | null>(null)
-  // the quote, for the items it was asked for
-  const [quoted, setQuoted] = useState<{ ids: string; q: Quoted } | null>(null)
-  // where the estimate of its balance changes stands: the button says when there is none
-  const [estimated, setEstimated] = useState<EstimateState>('running')
-  const [created, setCreated] = useState(false)
-  const [out, setOut] = useState<Out | null>(null)
-  // while signing, calls another screen adds meanwhile wait for the next quote
-  const signing = useRef(false)
-  const act = useAction()
   const calls = b ? callsOf(b.items) : []
   const tokens = useCallTokens(chain, safe, calls)
-  const ids = b ? b.items.map((i) => i.id).join(',') : null
   // what the descriptions say of the calls, each with its call (#78)
   const reads = useReadable(chain, safe, calls.length ? safeTx({ ...batchCall(calls), nonce: 0n }) : undefined)
-  // who holds the key that signs it: this browser, or the offline phone (#109)
-  const { holder } = useKeyHolder()
 
   useEffect(() => {
     openBatch(app.env.db, chain, safe).then(setB)
   }, [tick])
-  // asked again for the calls as they are now
-  useEffect(() => {
-    if (signing.current) return
-    if (b && b.items.length && !out) prepare(b)
-    else setQuoted(null)
-  }, [ids])
-
-  async function prepare(now: OpenBatch) {
-    setQuoted(null)
-    const these = now.items.map((i) => i.id).join(',')
-    await act.run(async (step) => {
-      step('Reading the Safe')
-      const v = await adminSafeView(app.env, dev, chain, safe)
-      setAv(v)
-      if (!v.isOwner) throw new Error(`Your Winterlock signer isn’t a signer of ${safe}.`)
-      if (v.problem) throw new Error(v.problem)
-      const ctx = await ctxFor(app.env.db, chain)
-      const c = batchCall(callsOf(now.items))
-      await refusePaymentToOwner(app.env, ctx, safe, safeTx({ ...c, nonce: 0n }), owner)
-      if (v.toCreate) return
-      step('Asking the relayer for its quote')
-      setQuoted({ ids: these, q: await quoteBatch(app.env, chain, safe, callsOf(now.items)) })
-    })
-  }
-
-  async function create() {
-    const these = b!.items.map((i) => i.id).join(',')
-    const q = await act.run(async (step, signal) => {
-      await createSolo(app.env, dev, chain, safe, step, signal)
-      step('Asking the relayer for its quote')
-      return quoteBatch(app.env, chain, safe, callsOf(b!.items))
-    })
-    if (q) {
-      setCreated(true)
-      setAv(await adminSafeView(app.env, dev, chain, safe))
-      setQuoted({ ids: these, q })
-    }
-  }
-
-  /** The items the quote is for, as the batch holds them now; refused if the batch changed. */
-  async function quotedItems(): Promise<BatchItem[]> {
-    const now = await openBatch(app.env.db, chain, safe)
-    if (!quoted || now.items.map((i) => i.id).join(',') !== quoted.ids) throw new Error('The batch changed after the quote: ask for a new one.')
-    return now.items
-  }
-
-  async function signSend() {
-    signing.current = true
-    const r = await act.run(async (step, signal) => {
-      const items = await quotedItems()
-      const sent = await adminSendTx(app.env, dev, chain, safe, quoted!.q.tx, step, signal)
-      // signed: these calls are never signed again
-      await closeSigned(app.env.db, chain, safe, items, { hash: sent.hash, nonce: sent.nonce, direct: true })
-      answerIfSent(items, sent)
-      return { items, hash: sent.hash, nonce: sent.nonce, sent }
-    })
-    signing.current = false
-    if (r) setOut(r)
-  }
-
-  async function propose() {
-    signing.current = true
-    const r = await act.run(async (step) => {
-      const items = await quotedItems()
-      const p = await adminProposeTx(app.env, dev, chain, safe, quoted!.q.tx, step)
-      await closeSigned(app.env.db, chain, safe, items, { hash: p.hash, nonce: p.nonce, direct: false })
-      answerItems(items, p.hash, p.hash)
-      return { items, hash: p.hash, nonce: p.nonce, proposed: { slot: p.slot, note: p.note } }
-    })
-    signing.current = false
-    if (r) setOut(r)
-  }
-
-  async function handInAgain() {
-    const v = await act.run((step, signal) => handInDirect(app.env, out!.hash, step, signal))
-    if (v) {
-      const sent = { ...out!.sent!, relay: v, handInError: undefined }
-      answerIfSent(out!.items, sent)
-      setOut({ ...out!, sent })
-    }
-  }
-
-  const back = `/safe/${chain}/${safe}`
-  const explorer = chainById(chain).explorer
-  const title = `Batch for ${wallet ? TEXTS.wallet : theSafe(name)}`
-
-  if (out) {
-    const s = out.sent
-    const problem = s
-      ? s.handInError
-        ? `The relayer didn’t take it: ${s.handInError}`
-        : s.relay?.status === 'refused'
-          ? `The relayer refused it: ${s.relay.reason ?? 'no reason given'}.`
-          : !s.relay?.txHash
-            ? 'The relayer hasn’t sent it yet.'
-            : null
-      : null
-    const stillWaiting = out.items.filter((i) => waiting(i.id)).length
-    return (
-      <Screen title={title} back={back} testid="batch">
-        <Panel>
-          <ErrorLine error={act.error} />
-          {problem ? (
-            <p class="error" data-testid="hand-in-problem">
-              {problem} It is signed with your one-time key for nonce {out.nonce}, and this browser keeps it: hand it in again, it isn’t signed again.
-            </p>
-          ) : s ? (
-            // the same words as a site's transaction sent from its request (screens/dapp-ask.tsx, #79)
-            <p class={s.relay?.callSuccess === false ? 'error' : 'okline'} data-testid="batch-done" data-hash={out.hash} data-tx={s.relay?.txHash ?? ''} data-status={s.relay?.status}>
-              {relayedLine(s.relay, wallet)} {s.relay?.txHash && <Explorer base={explorer} tx={s.relay.txHash} />}
-            </p>
-          ) : (
-            <p class="okline" data-testid="batch-done" data-hash={out.hash}>
-              {TEXTS.proposed(out.nonce, out.proposed!.slot, out.proposed!.note)}
-            </p>
-          )}
-          {!problem && <p class="t-muted t-small">Each site that was still waiting got its answer.</p>}
-          {act.busy ? (
-            <Progress step={act.step} started={act.started} />
-          ) : (
-            <div class="actions row">
-              {problem && (
-                <button class="btn btn--primary" type="button" data-testid="hand-in-again" onClick={handInAgain}>
-                  Hand it in again
-                </button>
-              )}
-              {problem && stillWaiting > 0 && (
-                <button type="button" class="btn btn--secondary" data-testid="batch-give-up" onClick={() => failItems(out.items, new RpcFail(CODE.failed, problem))}>
-                  Tell the {stillWaiting === 1 ? 'site' : 'sites'} it failed
-                </button>
-              )}
-              <button type="button" class="btn btn--secondary" data-testid="batch-leave" onClick={() => go(back)}>
-                {wallet ? TEXTS.toWallet : TEXTS.toSafe}
-              </button>
-            </div>
-          )}
-        </Panel>
-      </Screen>
-    )
-  }
-
-  if (!b)
-    return (
-      <Screen title={title} back={back} testid="batch">
-        <p class="t-muted">Reading the batch…</p>
-      </Screen>
-    )
-  if (!b.items.length)
-    return (
-      <Screen title={title} back={back} testid="batch">
-        <p class="t-muted" data-testid="batch-empty">
-          {TEXTS.empty}
-        </p>
-      </Screen>
-    )
-
-  const solo = av?.state.threshold === 1
-  // the requests by site, in the order the sites first come; each call keeps its place in the batch
-  const bySite = new Map<string, { item: BatchItem; first: number }[]>()
-  let n = 0
-  for (const item of b.items) {
-    bySite.set(item.origin, [...(bySite.get(item.origin) ?? []), { item, first: n + 1 }])
-    n += item.calls.length
-  }
+  const name = useSafeNames()(chain, safe)
   return (
-    <Screen title={title} back={back} testid="batch">
-      <Panel>
-        <p class="t-small" data-testid="batch-account">
-          <ShortAddr value={safe} /> on {chainById(chain).name}
-        </p>
-        {/* what is signed leads, on the dusk band: how many calls, in the display face, and how
-            they go (design/components.css, 35) */}
-        <div class={summaryClass(true)}>
-          <p data-testid="batch-summary" data-count={calls.length}>
-            <strong class="tx-summary__amount">
-              <Term tip={TEXTS.most(MAX_BATCH_CALLS)}>{TEXTS.count(calls.length)}</Term>
-            </strong>
-            , {calls.length === 1 ? TEXTS.oneOrdinary(wallet ? TEXTS.wallet : 'the Safe') : SHARED.inOrder}
-          </p>
-          {calls.length > 1 && <BatchHow wallet={wallet} />}
-        </div>
-        <button
-          type="button"
-          class="btn btn--quiet t-small"
-          data-testid="batch-discard"
-          disabled={act.busy}
-          onClick={async () => {
-            await discardBatch(app.env.db, chain, safe)
-            go(back)
-          }}
-        >
-          {TEXTS.discard}
-        </button>
-        {bySite.size > 1 && (
-          <p class="error t-small" data-testid="batch-sites-warning">
-            {TEXTS.sites(bySite.size)} <Term tip={TEXTS.sitesTip}>{TEXTS.sitesSee}</Term>.
-          </p>
-        )}
-      </Panel>
-      {[...bySite.entries()].map(([origin, list]) => (
-        <Panel key={origin} testid="batch-site">
-          {/* who asked, as on a request's screen: its letter on a disc beside its name
-              (design/components.css, 38) */}
-          <div class="origin-row" data-origin={origin}>
-            <span class="origin-row__disc" aria-hidden="true">
-              {initial(siteName(list[0].item))}
-            </span>
-            <div class="origin-row__who">
-              <p>
-                From <strong class="origin-row__host" data-testid="batch-site-name">{siteName(list[0].item)}</strong>
-              </p>
-            </div>
-          </div>
-          {list.map(({ item: i, first }) => (
-            <div key={i.id} class="batch-item" data-testid="batch-item" data-origin={i.origin}>
-              <ol class="calls">
-                {callsOf([i]).map((c, j) => (
-                  <li key={j} value={first + j} data-testid="batch-call">
-                    <CallView call={c} safe={safe} tokens={tokens} reads={reads} />
-                  </li>
-                ))}
-              </ol>
-              {i.method === 'wallet_sendCalls' && i.calls.length > 1 && (
-                <p class="t-muted t-small" data-testid="batch-together">
-                  {TEXTS.together(i.calls.length)}
-                </p>
-              )}
-              {!waiting(i.id) && (
-                <p class="t-muted t-small" data-testid="batch-not-waiting">
-                  <Term tip={TEXTS.notWaitingTip}>{TEXTS.notWaiting(i.via ? 'dapp' : 'site')}</Term>
-                  {TEXTS.goesUnless(i.calls.length === 1)}
-                </p>
-              )}
-              <button type="button" class="btn btn--quiet t-small" data-testid="batch-remove" disabled={act.busy} onClick={() => removeFromBatch(app.env.db, chain, safe, i.id)}>
-                {TEXTS.remove}
-              </button>
-            </div>
-          ))}
-        </Panel>
-      ))}
-      <ReadableBlock reads={reads} />
-      {(quoted || av?.toCreate) && (
-        <Panel>
-          {quoted && <BalanceChanges chain={chain} safe={safe} tx={quoted.q.tx} relayer wallet={wallet} onState={setEstimated} />}
-          {av?.toCreate && !quoted && (
-            <p data-testid="create-first">
-              <Term tip={`${TEXTS.notYet(chainById(chain).name)}${offer?.freeSetups ? '' : ', which pays that back'}, and you sign.`}>Your wallet isn’t on {chainById(chain).name} yet</Term>: the relayer creates
-              it first.
-            </p>
-          )}
-          {quoted && (
-            <p class="t-muted t-small">
-              <Term tip={(solo ? TEXTS.sentSolo : TEXTS.sentTeam)(holder)}>How it’s sent</Term>
-            </p>
-          )}
-          {quoted && <TxDetails nonce={quoted.q.tx.nonce} />}
-        </Panel>
-      )}
-      {/* the cost and the button stay in view at the foot while the calls scroll, and sit in their
-          place at the end (#90) */}
-      <ScreenFoot testid="batch-foot">
-        {quoted && (
-          <p data-testid="batch-cost" data-nonce={String(quoted.q.tx.nonce)}>
-            <Term
-              tip={`${wallet ? 'It' : 'The Safe'} pays the relayer at most ${quoted.q.most} for sending it${
-                quoted.q.debt ? `, including ${quoted.q.debt} for ${wallet && created ? TEXTS.creating : `setting up your Winterlock signer on ${wallet ? 'it' : 'this Safe'}`}` : ''
-              }.`}
-            >
-              Fee
-            </Term>
-            : at most <strong {...quoted.q.mostAttrs}>{quoted.q.most}</strong>
-            {quoted.q.debt ? (wallet && created ? ', with your wallet’s creation' : ', with the first set-up') : ''}
-          </p>
-        )}
-        <ErrorLine error={act.error} />
-        {act.busy ? (
-          <Progress step={act.step} started={act.started} />
-        ) : av?.toCreate && !quoted ? (
-          <button class="btn btn--primary" type="button" data-testid="create-safe" disabled={!!av.problem} onClick={create}>
-            Create it, then quote
-          </button>
-        ) : quoted && quoted.ids === ids ? (
-          <LastKeyGate chain={chain} safe={safe} nonce={Number(quoted.q.tx.nonce)} hash={quoted.q.quote.safeTxHash} label={solo ? 'Hold to sign and send' : 'Hold to sign and propose'} onDone={solo ? signSend : propose}>
-            {solo ? (
-              <button class="btn btn--primary" type="button" data-testid="batch-sign-send" data-estimate={withoutEstimate(estimated) ? 'none' : undefined} onClick={signSend}>
-                {signLabel('Sign and send', estimated)}
-              </button>
-            ) : (
-              <button class="btn btn--primary" type="button" data-testid="batch-sign-propose" data-estimate={withoutEstimate(estimated) ? 'none' : undefined} onClick={propose}>
-                {signLabel('Sign and propose', estimated)}
-              </button>
-            )}
-          </LastKeyGate>
-        ) : (
-          <button type="button" class="btn btn--secondary" data-testid="batch-quote" onClick={() => prepare(b)}>
-            Ask for a quote again
-          </button>
-        )}
-      </ScreenFoot>
+    <Screen title={`Batch for ${theSafe(name)}`} back={`/safe/${chain}/${safe}`}>
+      <p class="t-small">Batch preview</p>
+      {calls.map((call, i) => <CallView key={i} call={call} safe={safe} tokens={tokens} reads={reads} />)}
+      {!calls.length && <p>{TEXTS.empty}</p>}
     </Screen>
   )
 }

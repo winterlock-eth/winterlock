@@ -9,7 +9,7 @@
 import { type Address, getAddress, toHex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cancelSignable } from '../src/lib/admin-flows'
+import { cancelSignable } from '../src/lib/safe-quote'
 import type { Ctx } from '../src/lib/chain'
 import { CHAINS } from '../src/lib/chains'
 import type { RelayerTerms } from '../src/lib/relayer'

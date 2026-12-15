@@ -1,13 +1,12 @@
 //! One tree of one-time (WOTS) keys: which key signs a Safe transaction, as one state machine.
 //!
 //! A tree covers [`Tree::nonces`] nonces from [`Tree::start`], two keys each: a transaction at
-//! nonce n is signed by key 2·(n - start) or the one after it (AdminOwner's index, `which`). A
-//! one-time key must sign one digest: anyone holding two of its signatures can sign a third
-//! message with it, and the owner contract can't tell that signature from the device's.
+//! nonce n uses index 2·(n - start) or the one after it. Two different digests signed by
+//! one key expose more of its hash chains and can enable forgery.
 //!
 //! **A request** is a nonce and the digest to sign at it (the SafeTx hash). The caller computes
 //! the digest from the transaction it shows; the machine compares digests and nothing else. The
-//! caller runs it as it runs [`crate::admin`]:
+//! caller must follow this loop.
 //!
 //! ```text
 //!   loop:
@@ -37,9 +36,9 @@ use alloc::vec::Vec;
 /// A digest a one-time key signs (the SafeTx hash).
 pub type Digest = [u8; 32];
 
-/// The most nonces a tree covers: 2^39, a tree of 40 levels (AdminOwner's limit).
+/// The most nonces a tree covers: 2^39, a tree of 40 levels.
 pub const MAX_NONCES: u64 = 1 << 39;
-/// A tree's first nonce is below 2^32 (AdminOwner's limit).
+/// A tree's first nonce is below 2^32.
 pub const START_LIMIT: u64 = 1 << 32;
 
 /// What the device knows about one tree, all of it from the tree's records ([`read`]).
@@ -89,7 +88,7 @@ pub enum Damage {
 }
 
 impl Tree {
-    /// A tree of `nonces` nonces from `start`, nothing signed; None when AdminOwner takes no such
+    /// A tree of `nonces` nonces from `start`, nothing signed; None for an unsupported
     /// tree (no nonces, more than [`MAX_NONCES`], or a first nonce from [`START_LIMIT`] on).
     pub fn new(start: u64, nonces: u64) -> Option<Tree> {
         if nonces == 0 || nonces > MAX_NONCES || start >= START_LIMIT {

@@ -1,5 +1,5 @@
 // A Safe renamed in the switcher, by its name on every screen that names it (#145): Home's title and
-// the address label under Details, the owner's list of Safes, a site's prompts ("Sign as …", "From
+// the address label under Details, a site's prompts ("Sign as …", "From
 // …", the Safes it may connect to), the batch's screen, Connected sites, and a rename reaching a
 // screen already open. Nothing here
 // renders preact: the hooks below keep each component's state between its calls, and run only the
@@ -10,11 +10,10 @@
 import { type Address, getAddress } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renameSafe } from '../src/lib/account-menu'
-import { addSafe } from '../src/lib/admin-join'
+import { addSafe } from '../src/lib/safe-list'
 import { type Ask, type Site, asks, enqueue } from '../src/lib/dapp-ext'
-import { type AdminDeviceRecord, type Hex, putSetting } from '../src/lib/db'
+import { type SafeAccount, type Hex, putSetting } from '../src/lib/db'
 import { soloSafe } from '../src/lib/solo'
-import { AdminHome } from '../src/screens/admin'
 import { BatchScreen, CallsAsk } from '../src/screens/batch'
 import { ConnectedSites, DappAskScreen } from '../src/screens/dapp-ask'
 import { SafeScreen } from '../src/screens/safe-home'
@@ -91,7 +90,7 @@ afterEach(() => {
 
 const SEPOLIA = 11155111
 const owner = randAddress()
-const dev = { owner, slot: 0, setting: 1, adminDevice: 'browser', txDevice: 'browser' } as unknown as AdminDeviceRecord
+const dev: SafeAccount = { owner }
 
 /** A browser whose list holds a team Safe named `name` (none: not named). */
 async function browser(name?: string) {
@@ -99,7 +98,7 @@ async function browser(name?: string) {
   const safe = randAddress()
   await addSafe(db, SEPOLIA, safe)
   if (name) await renameSafe(db, SEPOLIA, safe, name)
-  hooks.app = { env: { db }, adminDevice: dev }
+  hooks.app = { env: { db }, safeAccount: dev }
   return { db, safe }
 }
 
@@ -150,23 +149,6 @@ describe('Home and Details', () => {
     // its name taken away: its own back
     await renameSafe(db, SEPOLIA, safe, '')
     expect((await draw(SafeScreen, { chain: SEPOLIA, safe })).props.title).toBe(`Safe ${short(safe)}`)
-  })
-})
-
-describe('the owner’s screen', () => {
-  it('lists the Safe by its name, as the switcher’s rows do, its network and short address under it; a rename shows at once', async () => {
-    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')))
-    anew(true)
-    const { db, safe } = await browser('Treasury')
-    const titles = async () => {
-      const screen = await draw(AdminHome, { back: '/' })
-      return find(screen, (n) => n.props['data-testid'] === 'joined-safe').map((row) => text(find(row, (n) => n.props.class === 'list-row__title')[0]))
-    }
-    expect(await titles()).toEqual(['Treasury'])
-    await renameSafe(db, SEPOLIA, safe, 'Ops fund')
-    expect(await titles()).toEqual(['Ops fund'])
-    await renameSafe(db, SEPOLIA, safe, '')
-    expect(await titles()).toEqual(['Safe'])
   })
 })
 
@@ -242,7 +224,7 @@ describe('a site’s prompts', () => {
   })
 
   it('Connected sites: a site sees the Safe by its name, its short address after it', async () => {
-    vi.stubGlobal('location', { protocol: 'chrome-extension:', host: 'abcdefghijklmnop', hash: '#/owner' })
+    vi.stubGlobal('location', { protocol: 'chrome-extension:', host: 'abcdefghijklmnop', hash: '#/' })
     vi.stubGlobal('chrome', { runtime: {} })
     anew(true)
     const { db, safe } = await browser('Treasury')
