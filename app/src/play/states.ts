@@ -640,7 +640,7 @@ export const STATES: State[] = [
   { id: 'token-dust', label: 'A token’s page: the team Safe’s 0.000000000001 ETH, on a test network, the poster “< 0.00001 ETH”, the exact amount in its title', route: `/safe/${CHAIN}/${SAFE}/token/native`, seed: safeDust },
   {
     id: 'token-huge',
-    label: 'A token’s page: 1,234,567,890 SHIB in from outside, a token without a price; at 320 px its figure still breaks (an open point, #199)',
+    label: 'A token’s page: 1,234,567,890 SHIB in from outside, a token without a price; at 320 px (&w=320) the figure on one line at the longer size, 24 px, its unit at 24 too; the exact amount in its title',
     route: `/safe/${CHAIN}/${WALLET}/token/${SHIB}`,
     seed: pricedShib,
   },
