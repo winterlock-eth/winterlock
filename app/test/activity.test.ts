@@ -2,14 +2,15 @@
 // stand-in (queue-stand-in.ts): what each kind of entry becomes, the pages, the switch in Settings,
 // the service failing or asking to wait, and what is left out; what else moved in the Safe's own
 // transactions; a token's details from the chain where the service gives none, read once a
-// session; and the name over the other party. On the screen (screens/activity.tsx), the sign before
-// an amount and what a screen reader hears in its place, and the amounts under the words where a
-// piece of them is too wide to stand beside them (#182).
+// session; and the name over the other party; a swap read from the transfers alone; what waits in
+// the queues, To sign and Waiting. On the screen (screens/activity.tsx), the sign before an amount
+// and what a screen reader hears, and the amounts kept to one line: at the row's size, a step
+// smaller, then in compact notation.
 
 import { readFileSync } from 'node:fs'
 import { type Address, type Hex, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, keccak256, multicall3Abi, parseAbi, parseEther, parseUnits, toBytes, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type ActivityEntry, byDay, dayOf, forgetTokenDetails, partyEnsNames, partyName, readActivity } from '../src/lib/activity'
+import { ACTIVITY_LOOKS, ACTIVITY_LOOK_KEY, type ActivityEntry, activityLook, byDay, compactUnits, dayOf, forgetTokenDetails, partyEnsNames, partyName, pendingEntries, pendingGroups, readActivity, swapOf } from '../src/lib/activity'
 import type { Ctx } from '../src/lib/chain'
 import { MULTICALL3, chainById } from '../src/lib/chains'
 import { putSetting } from '../src/lib/db'
@@ -18,7 +19,7 @@ import { ownerChangeData } from '../src/lib/owner-calls'
 import { batchTx, cancelTx, safeTx } from '../src/lib/safe'
 import { PRICED } from '../src/lib/prices'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
-import { Moved, SIDE_CHARS, amountText, amountsClass } from '../src/screens/activity'
+import { Amount, type Fit, ROOM, type Shown, SwapLine, amountText, fitAmounts, pastRow, titleOf, waitingRow } from '../src/screens/activity'
 import { type CallHandler, ChainStandIn, json, revert, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
 import { QueueStandIn, listing } from './queue-stand-in'
@@ -396,170 +397,252 @@ function said(n: unknown, ear: boolean): string {
   return said(props.children, ear)
 }
 
-describe('an amount on a row', () => {
-  const ETH = { decimals: 18, symbol: 'ETH', token: null }
-  const amount = (props: Parameters<typeof Moved>[0]) => [said(Moved(props), false), said(Moved(props), true)]
+/** The first element's props whose class names `cls`, its function components called. */
+function find(n: unknown, cls: string): Record<string, unknown> | undefined {
+  if (Array.isArray(n)) return n.map((c) => find(c, cls)).find(Boolean)
+  if (!n || typeof n !== 'object' || !('type' in n)) return undefined
+  const { type, props } = n as { type: unknown; props: Record<string, unknown> }
+  if (typeof type === 'function') return find((type as (p: unknown) => unknown)(props), cls)
+  if (String(props.class ?? '').split(' ').includes(cls)) return props
+  return find(props.children, cls)
+}
 
-  it('in after a plus, out after a minus, read as “received” and “sent”; a failed one without either', () => {
-    // a swap: the ETH it paid over the USDC that came back
-    expect(amount({ a: { ...ETH, value: parseEther('0.05') }, out: true, ok: true })).toEqual(['−0.05 ETH', 'sent 0.05 ETH'])
-    expect(amount({ a: { value: parseUnits('160.12', 6), decimals: 6, symbol: 'USDC', token: USDC }, out: false, ok: true })).toEqual(['+160.12 USDC', 'received 160.12 USDC'])
-    // a row whose title says it already, “Received” or “Sent”: the sign alone
-    expect(amount({ a: { ...ETH, value: parseEther('0.2') }, out: false, ok: true, titled: true })).toEqual(['+0.2 ETH', '0.2 ETH'])
-    expect(amount({ a: { ...ETH, value: parseEther('0.2') }, out: true, ok: true, titled: true })).toEqual(['−0.2 ETH', '0.2 ETH'])
-    // a failed transaction: nothing moved
-    expect(amount({ a: { ...ETH, value: parseEther('0.02') }, out: true, ok: false })).toEqual(['0.02 ETH', '0.02 ETH'])
+const NB = ' '
+const ETH = { decimals: 18, symbol: 'ETH', token: null }
+const eth = (v: string) => ({ ...ETH, value: parseEther(v) })
+const usdc = (v: string) => ({ value: parseUnits(v, 6), decimals: 6, symbol: 'USDC', token: USDC })
+const AT_SIZE: Fit = { step: false, compact: false }
+
+describe('a swap, from the transfers Safe’s service lists alone', () => {
+  const WETH = addr('weth')
+  const known = (_token: Address, info: any) => (info ? { decimals: info.decimals, symbol: info.symbol } : null)
+  const t = (from: Address, to: Address, value: bigint, token?: Address) =>
+    token ? { type: 'ERC20_TRANSFER', from, to, value: value.toString(), tokenAddress: token, tokenInfo: { symbol: token === USDC ? 'USDC' : 'WETH', decimals: token === USDC ? 6 : 18 } } : { type: 'ETHER_TRANSFER', from, to, value: value.toString() }
+
+  it('one token out and one other in: the swap, each its net; a refund nets against what was paid', () => {
+    const s = swapOf([t(SAFE, DAPP, parseUnits('41.86', 6), USDC), t(DAPP, SAFE, parseEther('0.0278'), WETH)], SAFE, known)
+    expect(s).toEqual({ out: { value: parseUnits('41.86', 6), decimals: 6, symbol: 'USDC', token: USDC }, in: { value: parseEther('0.0278'), decimals: 18, symbol: 'WETH', token: WETH } })
+    const refunded = swapOf([t(SAFE, DAPP, parseEther('0.1')), t(DAPP, SAFE, parseUnits('250', 6), USDC), t(DAPP, SAFE, parseEther('0.01'))], SAFE, known)
+    expect([refunded?.out.value, refunded?.out.symbol, refunded?.in.symbol]).toEqual([parseEther('0.09'), 'ETH', 'USDC'])
   })
 
-  /** The title on hover: the first an element of the amount carries. */
-  function hover(n: unknown): string | undefined {
-    if (Array.isArray(n)) return n.map(hover).find((t) => t !== undefined)
-    if (!n || typeof n !== 'object' || !('type' in n)) return undefined
-    const { type, props } = n as { type: unknown; props: Record<string, unknown> }
-    if (typeof type === 'function') return hover((type as (p: unknown) => unknown)(props))
-    return typeof props.title === 'string' ? props.title : hover(props.children)
-  }
+  it('never guessed: not a swap where only one way moved, a third token moved, an NFT moved, a transfer can’t be read or a token’s details aren’t known', () => {
+    // a payment out alone, and a token in alone
+    expect(swapOf([t(SAFE, BOB, parseEther('1'))], SAFE, known)).toBeNull()
+    expect(swapOf([t(BOB, SAFE, parseUnits('5', 6), USDC)], SAFE, known)).toBeNull()
+    // two tokens out for one in, one out for two in
+    expect(swapOf([t(SAFE, DAPP, 1n), t(SAFE, DAPP, 2n, USDC), t(DAPP, SAFE, 3n, WETH)], SAFE, known)).toBeNull()
+    expect(swapOf([t(SAFE, DAPP, 1n), t(DAPP, SAFE, 2n, USDC), t(DAPP, SAFE, 3n, WETH)], SAFE, known)).toBeNull()
+    // an NFT bought with ETH
+    expect(swapOf([t(SAFE, DAPP, 1n), { type: 'ERC721_TRANSFER', from: DAPP, to: SAFE, tokenId: '7', tokenAddress: WETH }], SAFE, known)).toBeNull()
+    // a transfer it can't read
+    expect(swapOf([t(SAFE, DAPP, 1n), { type: 'ERC20_TRANSFER', from: DAPP, to: SAFE, value: 'lots', tokenAddress: USDC }], SAFE, known)).toBeNull()
+    expect(swapOf([t(SAFE, DAPP, 1n), { type: 'ERC20_TRANSFER', from: 'nobody', to: SAFE, value: '2', tokenAddress: USDC }], SAFE, known)).toBeNull()
+    // a token whose details aren't known
+    expect(swapOf([t(SAFE, DAPP, 1n), { type: 'ERC20_TRANSFER', from: DAPP, to: SAFE, value: '2', tokenAddress: USDC }], SAFE, known)).toBeNull()
+    // what nets to nothing, and transfers between others, don't count
+    expect(swapOf([t(SAFE, DAPP, 5n, USDC), t(DAPP, SAFE, 5n, USDC), t(BOB, CAROL, 9n)], SAFE, known)).toBeNull()
+    expect(swapOf([t(SAFE, DAPP, 5n, USDC), t(DAPP, SAFE, 5n, USDC), t(BOB, CAROL, 9n), t(SAFE, DAPP, 1n), t(DAPP, SAFE, 2n, WETH)], SAFE, known)?.out.symbol).toBe('ETH')
+    expect(swapOf(undefined, SAFE, known)).toBeNull()
+  })
 
-  it('as a row writes it, in and out (#202): at most six decimals, what left rounded up, below 0.000001 "< 0.000001" after the sign and a space, and the exact amount then read in its place', () => {
-    const NB = '\u00a0'
-    const usdc = (v: string) => ({ value: parseUnits(v, 6), decimals: 6, symbol: 'USDC', token: USDC })
-    for (const [a, way, shown, heard, title] of [
-      // 1 wei: it was "+0.000000000000000001 ETH" in and "−less than 0.000001 ETH" out
-      [{ ...ETH, value: 1n }, 'in', `+${NB}<${NB}0.000001 ETH`, 'received 0.000000000000000001 ETH', '0.000000000000000001 ETH'],
-      [{ ...ETH, value: 1n }, 'out', `−${NB}<${NB}0.000001 ETH`, 'sent 0.000000000000000001 ETH', '0.000000000000000001 ETH'],
-      // 0.0000005 ETH: it was "+0.0000005 ETH" in and "−less than 0.000001 ETH" out
-      [{ ...ETH, value: parseEther('0.0000005') }, 'in', `+${NB}<${NB}0.000001 ETH`, 'received 0.0000005 ETH', '0.0000005 ETH'],
-      [{ ...ETH, value: parseEther('0.0000005') }, 'out', `−${NB}<${NB}0.000001 ETH`, 'sent 0.0000005 ETH', '0.0000005 ETH'],
-      // as before: six decimals, down in and up out
-      [{ ...ETH, value: parseEther('0.123456789') }, 'in', '+0.123456 ETH', 'received 0.123456 ETH', '0.123456789 ETH'],
-      [{ ...ETH, value: parseEther('0.123456789') }, 'out', '−0.123457 ETH', 'sent 0.123457 ETH', '0.123456789 ETH'],
-      [usdc('1234.56'), 'in', '+1,234.56 USDC', 'received 1,234.56 USDC', `1,234.56 USDC, the token at ${USDC}`],
-      [usdc('1234.56'), 'out', '−1,234.56 USDC', 'sent 1,234.56 USDC', `1,234.56 USDC, the token at ${USDC}`],
-      // past six decimals: 0.0000012345 ETH was "+0.0000012345" and "−0.0000012345"
-      [{ ...ETH, value: parseEther('0.0000012345') }, 'in', '+0.000001 ETH', 'received 0.000001 ETH', '0.0000012345 ETH'],
-      [{ ...ETH, value: parseEther('0.0000012345') }, 'out', '−0.000002 ETH', 'sent 0.000002 ETH', '0.0000012345 ETH'],
-    ] as const) {
-      const out = way === 'out'
-      expect(amount({ a, out, ok: true }), `${a.value} ${way}`).toEqual([shown, heard])
-      expect(amountText(a, out, true)).toBe(shown)
-      expect(hover(Moved({ a, out, ok: true }))).toBe(title)
-      // a row titled "Received" or "Sent": the amount alone
-      expect(said(Moved({ a, out, ok: true, titled: true }), true)).toBe(heard.replace(/^(received|sent) /, ''))
-    }
-    // the exact amount 0.000001 shows as it is, one wei over it out as 0.000002
-    expect(amountText({ ...ETH, value: 10n ** 12n }, true, true)).toBe('−0.000001 ETH')
-    expect(amountText({ ...ETH, value: 10n ** 12n + 1n }, true, true)).toBe('−0.000002 ETH')
-    expect(amountText({ ...ETH, value: 10n ** 12n - 1n }, false, true)).toBe(`+${NB}<${NB}0.000001 ETH`)
-    // a failed transaction's dust: no sign, nothing moved
-    expect(amount({ a: { ...ETH, value: 1n }, out: true, ok: false })).toEqual([`<${NB}0.000001 ETH`, '0.000000000000000001 ETH'])
+  it('read with the activity: a swap where the service lists one, none on a failed call, a payment or a batch', async () => {
+    const { db } = await freshDb()
+    const { s } = service()
+    const WETH2 = addr('weth')
+    s.token(USDC, 'USDC', 6)
+    s.token(WETH2, 'WETH', 18)
+    executed(s, 0, { to: DAPP, value: parseEther('0.05'), data: '0x12345678' }, at(1))
+    s.moves(label('safe tx 0'), { from: SAFE, to: DAPP, value: parseEther('0.05') }, { from: DAPP, to: SAFE, value: parseUnits('160.12', 6), token: USDC })
+    executed(s, 1, { to: DAPP, data: '0x12345678' }, at(2))
+    s.moves(label('safe tx 1'), { from: SAFE, to: DAPP, value: parseUnits('41.86', 6), token: USDC }, { from: DAPP, to: SAFE, value: parseEther('0.0278'), token: WETH2 })
+    executed(s, 2, batchTx([{ to: BOB, value: 1n, data: '0x' }, { to: CAROL, value: 2n, data: '0x' }], 2n), at(3))
+    s.moves(label('safe tx 2'), { from: SAFE, to: BOB, value: 1n }, { from: SAFE, to: CAROL, value: 2n })
+    executed(s, 3, { to: DAPP, data: '0x12345678' }, at(4), false)
+    s.moves(label('safe tx 3'), { from: SAFE, to: DAPP, value: 1n, token: USDC }, { from: DAPP, to: SAFE, value: 2n, token: WETH2 })
+    const p = await readActivity(db, CHAIN, SAFE)
+    if (p.status !== 'ok') throw new Error(p.status)
+    expect(p.entries.map((e) => e.swap && `${e.swap.out.value} ${e.swap.out.symbol} → ${e.swap.in.value} ${e.swap.in.symbol}`)).toEqual([
+      undefined,
+      undefined,
+      `41860000 USDC → ${parseEther('0.0278')} WETH`,
+      `${parseEther('0.05')} ETH → 160120000 USDC`,
+    ])
+    expect(p.entries.map((e) => titleOf(e))).toEqual(['Contract call', 'Batch of 2', 'Swapped', 'Swapped'])
   })
 })
 
-describe('the amounts under the words where a piece of them doesn’t fit beside them (#182)', () => {
-  const ETH = { decimals: 18, symbol: 'ETH', token: null }
-  const usdc = (v: string) => ({ value: parseUnits(v, 6), decimals: 6, symbol: 'USDC', token: USDC })
-  const eth = (v: string) => ({ ...ETH, value: parseEther(v) })
-  const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
-  const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
-  const rule = (selector: string) => {
-    const at = css.indexOf(`\n${selector} {`)
-    expect(at, selector).toBeGreaterThan(-1)
-    return css.slice(at, css.indexOf('}', at))
-  }
-  /** A length token in px, through the var() it names. */
-  const px = (name: string): number => {
-    const v = tokens.match(new RegExp(`\\n\\s*${name}: ([^;]+);`))![1].trim()
-    const ref = v.match(/^var\((--[a-z0-9-]+)\)$/)
-    if (ref) return px(ref[1])
-    return v.endsWith('rem') ? parseFloat(v) * 16 : parseFloat(v)
-  }
+describe('compact notation, past a row’s two sizes', () => {
+  it('three significant digits, K, M, B or T past a thousand, rounded as the row rounds: down what came in, up what left', () => {
+    expect(compactUnits(parseEther('1234567890'), 18)).toBe('1.23B')
+    expect(compactUnits(parseEther('1234567890'), 18, 'up')).toBe('1.24B')
+    expect(compactUnits(parseUnits('1234.56', 6), 6)).toBe('1.23K')
+    expect(compactUnits(parseUnits('123456', 6), 6)).toBe('123K')
+    expect(compactUnits(parseUnits('12345678', 6), 6)).toBe('12.3M')
+    expect(compactUnits(parseUnits('160.12', 6), 6)).toBe('160')
+    expect(compactUnits(parseUnits('160.12', 6), 6, 'up')).toBe('161')
+    expect(compactUnits(parseEther('0.123456789'), 18)).toBe('0.123')
+    expect(compactUnits(parseEther('0.0278'), 18)).toBe('0.0278')
+    expect(compactUnits(parseEther('1234567890123456'), 18)).toBe('1,234T')
+    // rounded up to a thousand of its unit: the next unit's
+    expect(compactUnits(parseUnits('999999', 6), 6, 'up')).toBe('1M')
+    expect(compactUnits(parseUnits('999.9', 6), 6, 'up')).toBe('1K')
+    // the row's own figure where three digits would need more than six decimals, and below 0.000001
+    expect(compactUnits(parseEther('0.0000012345'), 18)).toBe('0.000001')
+    expect(compactUnits(1n, 18)).toBe(`<${NB}0.000001`)
+  })
+})
 
-  it('the longest piece, the sign counted: 7 characters beside the words, 8 to 12 under them in the 320 px side panel, 13 at any width', () => {
-    const cls = (a: Parameters<typeof amountText>[0], out = false, ok = true) => amountsClass([amountText(a, out, ok)])
-    expect(amountText(eth('1.2345'), false, true)).toBe('+1.2345 ETH')
-    expect(cls(eth('1.2345'))).toBe('')
-    expect(cls(usdc('160.12'))).toBe('')
-    expect(amountText(eth('1.23456'), false, true)).toBe('+1.23456 ETH')
-    expect(cls(eth('1.23456'))).toBe('activity-row--long')
-    expect(cls(usdc('1234.56'))).toBe('activity-row--long')
-    expect(cls(usdc('123456'))).toBe('activity-row--long')
-    expect(cls(eth('0.123456'))).toBe('activity-row--long')
-    // at most six decimals as a row writes them (#202): "+0.000012", 9
-    expect(amountText(eth('0.000012345'), false, true)).toBe('+0.000012 ETH')
-    expect(cls(eth('0.000012345'))).toBe('activity-row--long')
-    expect(amountText(usdc('123456789'), false, true)).toBe('+123,456,789 USDC')
-    expect(cls(usdc('123456789'))).toBe('activity-row--long')
-    expect(amountText(usdc('1234567890'), false, true)).toBe('+1,234,567,890 USDC')
-    expect(cls(usdc('1234567890'))).toBe('activity-row--longer')
-    expect(cls(usdc('1234567890'), true, false)).toBe('activity-row--longer')
-    // the sign counts: received or sent, "+0.12345" is 8; failed, nothing moved and no sign, 7
-    expect(cls(eth('0.12345'))).toBe('activity-row--long')
-    expect(cls(eth('0.12345'), true)).toBe('activity-row--long')
-    expect(amountText(eth('0.12345'), true, false)).toBe('0.12345 ETH')
-    expect(cls(eth('0.12345'), true, false)).toBe('')
+describe('an amount on a row: one line, the same look at any size', () => {
+  const amount = (s: Shown, fit = AT_SIZE, titled = false) => [said(Amount({ s, fit, titled }), false), said(Amount({ s, fit, titled }), true)]
+
+  it('in after a plus, out muted after a minus; a screen reader hears the exact amount after “received” or “sent”, unless the title says it', () => {
+    expect(amount({ a: eth('0.05'), out: true, signed: true })).toEqual([`−0.05${NB}ETH`, 'sent 0.05 ETH'])
+    expect(amount({ a: usdc('160.12'), out: false, signed: true })).toEqual([`+160.12${NB}USDC`, 'received 160.12 USDC'])
+    expect(amount({ a: eth('0.2'), out: false, signed: true }, AT_SIZE, true)).toEqual([`+0.2${NB}ETH`, '0.2 ETH'])
+    // rounded as a row writes it, heard exactly
+    expect(amount({ a: eth('0.123456789'), out: true, signed: true })).toEqual([`−0.123457${NB}ETH`, 'sent 0.123456789 ETH'])
+    expect(amount({ a: { ...ETH, value: 1n }, out: false, signed: true })).toEqual([`+${NB}<${NB}0.000001${NB}ETH`, 'received 0.000000000000000001 ETH'])
+    // compact, heard exactly
+    expect(amount({ a: { value: parseEther('1234567890'), decimals: 18, symbol: 'SHIB', token: USDC }, out: false, signed: true }, { step: true, compact: true })).toEqual([`+1.23B${NB}SHIB`, 'received 1234567890 SHIB'.replace('1234567890', '1,234,567,890')])
+    const props = find(Amount({ s: { a: usdc('1234.56'), out: false, signed: true }, fit: { step: true, compact: true } }), 'activity-amount')!
+    expect([props.class, props.title, props['data-compact']]).toEqual(['activity-amount activity-amount--step', `1,234.56 USDC, the token at ${USDC}`, 'true'])
+    expect(find(Amount({ s: { a: eth('0.05'), out: true, signed: true }, fit: AT_SIZE }), 'activity-amount')!.class).toBe('activity-amount activity-amount--out')
   })
 
-  it('a piece is what keeps to one line: the sign, "<" and the figure are one, a symbol counts as one', () => {
-    const NB = '\u00a0'
-    // "+ < 0.000001", 12: under the words in the 320 px side panel, beside them from 20.5rem; 1 wei
-    // in was "+0.000000000000000001", 21, under them at any width (#202)
-    for (const out of [false, true]) {
-      expect(amountText({ ...ETH, value: 1n }, out, true)).toBe(`${out ? '−' : '+'}${NB}<${NB}0.000001 ETH`)
-      expect(amountsClass([amountText({ ...ETH, value: 1n }, out, true)])).toBe('activity-row--long')
-      expect(amountsClass([amountText({ ...ETH, value: parseEther('0.0000005') }, out, true)])).toBe('activity-row--long')
+  it('a swap on one line, no signs: what left, the arrow, what came in; heard as “… for …”', () => {
+    const swap = { out: usdc('41.86'), in: { value: parseEther('0.0278'), decimals: 18, symbol: 'WETH', token: addr('weth') } }
+    const fit = fitAmounts([{ a: swap.out, out: true, signed: false }, { a: swap.in, out: false, signed: false }], ROOM.ledger.line, true)
+    expect(fit).toEqual(AT_SIZE)
+    expect(said(SwapLine({ swap, fit }), false)).toBe(`41.86${NB}USDC0.0278${NB}WETH`)
+    expect(said(SwapLine({ swap, fit }), true)).toBe('41.86 USDC for 0.0278 WETH')
+    // in the headline, 16 px: 24 characters, a step smaller
+    expect(fitAmounts([{ a: swap.out, out: true, signed: false }, { a: swap.in, out: false, signed: false }], ROOM.headline.line, true)).toEqual({ step: true, compact: false })
+    expect(find(SwapLine({ swap, fit: { step: true, compact: false } }), 'activity-swap')!.class).toBe('activity-swap activity-swap--step')
+  })
+
+  it('at the row’s size where it fits its room, a step smaller past that, then a step smaller in compact notation', () => {
+    const s = (a: Shown['a'], out = false): Shown => ({ a, out, signed: true })
+    const shib = (v: string): Shown => ({ a: { value: parseEther(v), decimals: 18, symbol: 'SHIB', token: USDC }, out: false, signed: true })
+    // the ledger beside "Received": 14 characters, then 17
+    expect(amountText(s(eth('0.5')))).toBe('+0.5 ETH')
+    expect(fitAmounts([s(eth('0.5'))], ROOM.ledger.short)).toEqual(AT_SIZE)
+    expect(fitAmounts([s(usdc('1234.56'))], ROOM.ledger.short)).toEqual(AT_SIZE)
+    expect(amountText(s(usdc('1234567.89')))).toBe('+1,234,567 USDC')
+    expect(fitAmounts([s(usdc('1234567.89'))], ROOM.ledger.short)).toEqual({ step: true, compact: false })
+    expect(amountText(shib('1234567890'))).toBe('+1,234,567,890 SHIB')
+    expect(fitAmounts([shib('1234567890')], ROOM.ledger.short)).toEqual({ step: true, compact: true })
+    expect(amountText(shib('1234567890'), true)).toBe('+1.23B SHIB')
+    // beside "Contract call": 11, then 13
+    expect(fitAmounts([s(eth('0.02'), true)], ROOM.ledger.long)).toEqual(AT_SIZE)
+    expect(fitAmounts([s(usdc('160.12'))], ROOM.ledger.long)).toEqual({ step: true, compact: false })
+    expect(fitAmounts([s(usdc('1234.56'))], ROOM.ledger.long)).toEqual({ step: true, compact: true })
+    // the headline's line: 23, then 26
+    expect(fitAmounts([shib('1234567890')], ROOM.headline.line)).toEqual(AT_SIZE)
+    // the sign and "<" count: "+ < 0.000001 ETH" is 16
+    expect(amountText(s({ ...ETH, value: 1n }))).toBe(`+${NB}<${NB}0.000001 ETH`)
+    expect(fitAmounts([s({ ...ETH, value: 1n })], ROOM.ledger.short)).toEqual({ step: true, compact: false })
+    // amounts one to a line: the longest decides
+    expect(fitAmounts([s(eth('0.05'), true), s(usdc('1234.56'))], ROOM.ledger.line)).toEqual(AT_SIZE)
+    expect(fitAmounts([], ROOM.ledger.line)).toEqual(AT_SIZE)
+  })
+
+  it('every look holds its rooms in Chrome’s 320 px side panel, measured with the design copy’s tokens', () => {
+    const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
+    const px = (name: string): number => {
+      const v = tokens.match(new RegExp(`\\n\\s*${name}: ([^;]+);`))![1].trim()
+      const ref = v.match(/^var\((--[a-z0-9-]+)\)$/)
+      if (ref) return px(ref[1])
+      return v.endsWith('rem') ? parseFloat(v) * 16 : parseFloat(v)
     }
-    // failed, "< 0.000001", 10
-    expect(amountsClass([amountText({ ...ETH, value: 1n }, true, false)])).toBe('activity-row--long')
-    expect(amountsClass(['+5 aEthWETH'])).toBe('activity-row--long')
-    expect(amountsClass(['+5 USDC'])).toBe('')
-    // the row's longest amount decides: a swap's USDC back
-    expect(amountsClass([amountText(eth('0.05'), true, true), amountText(usdc('1234.56'), false, true)])).toBe('activity-row--long')
-    expect(amountsClass([])).toBe('')
-  })
-
-  it('the text measured is the text the row shows', () => {
-    for (const [a, out, ok] of [
-      [eth('0.05'), true, true],
-      [usdc('160.12'), false, true],
-      [usdc('1234.56'), false, true],
-      [eth('0.0000123456'), true, false],
-      [{ ...ETH, value: 1n }, true, true],
-      [{ ...ETH, value: 1n }, false, true],
-      [{ ...ETH, value: 1n }, true, false],
-      [eth('0.0000005'), false, true],
-      [eth('0.123456789'), true, true],
-      [eth('0.123456789'), false, true],
-      [usdc('1234.56'), true, true],
-    ] as const)
-      expect(said(Moved({ a, out, ok, titled: true }), false)).toBe(amountText(a, out, ok))
-  })
-
-  it('the column beside the words holds 7 characters at 320 px and 12 from 20.5rem; under the words, 26 at 320 px', () => {
-    // DM Mono's every character is 600 of its 1000 units, at the amount's size
-    const ch = 0.6 * px('--text-mono')
-    // the words' least width: the 24 px picture, its 8 px and a short address at the small size
-    const words = px('--picture') + px('--space-2') + 15 * 0.6 * px('--text-small')
-    // the panel less the screen's sides, the row's padding, the mark and the gaps between the columns
-    const row = (panel: number, gaps: number) => panel - 2 * px('--screen-side') - 2 * px('--space-2') - px('--space-8') - gaps * px('--space-3')
-    const beside = (panel: number) => row(panel, 2) - words
-    expect([beside(320), beside(360)]).toEqual([63, 103])
-    expect(Math.floor(beside(320) / ch)).toBe(SIDE_CHARS.narrow)
-    expect(Math.floor(beside(360) / ch)).toBe(SIDE_CHARS.wide)
-    // .activity, the container, is 20.5rem in a 360 px panel and narrower in the 320 px one
-    expect(360 - 2 * px('--screen-side')).toBe(20.5 * 16)
-    expect(row(320, 1)).toBe(224)
-    expect(Math.floor(row(320, 1) / ch)).toBe(26)
-  })
-
-  it('the design copy sets them under the words: --long under 20.5rem, --longer at any width, the mark beside both lines', () => {
-    expect(rule('.activity-row')).toContain('grid-template-areas: "mark main side";')
-    for (const [part, area] of [['mark', 'mark'], ['main', 'main'], ['side', 'side']]) expect(rule(`.activity-row__${part}`)).toContain(`grid-area: ${area};`)
-    const narrow = css.match(/\n@container \(width < 20\.5rem\) \{\n {2}\.activity-row--long \{([^}]*)\}\n\}/)
-    expect(narrow).not.toBeNull()
-    for (const body of [narrow![1], rule('.activity-row--longer')]) {
-      expect(body).toContain('grid-template-columns: auto minmax(min-content, 1fr);')
-      expect(body).toContain('grid-template-areas: "mark main" "mark side";')
-      expect(body).toContain('row-gap: var(--space-1);')
+    // DM Mono's every character is 600 of its 1000 units
+    const ch = (size: string) => 0.6 * px(size)
+    // the words: the panel less the screen's sides, the row's padding, the art and its gap
+    const words = (art: number) => 320 - 2 * px('--screen-side') - 2 * px('--space-2') - art - px('--space-3')
+    const ledger = words(px('--space-8'))
+    const pair = words(px('--space-8') + px('--space-2'))
+    expect([ledger, pair]).toEqual([224, 216])
+    // beside the title: its icon and gap, the title (Atkinson Hyperlegible Next semibold at 16 px,
+    // measured shaped: "Received" 67.0 px, "Contract call" 93.9) and the gap before the amount
+    const beside = (w: number, title: number) => w - px('--space-4') - px('--space-1') - title - px('--space-3')
+    const fits = (room: number, size: string) => Math.floor(room / ch(size))
+    for (const [look, w] of [['ledger', ledger], ['pair', pair]] as const) {
+      expect(ROOM[look].short, look).toEqual([fits(beside(w, 67.0), '--text-mono'), fits(beside(w, 67.0), '--text-mono-long')])
+      expect(ROOM[look].long, look).toEqual([fits(beside(w, 93.9), '--text-mono'), fits(beside(w, 93.9), '--text-mono-long')])
+      expect(ROOM[look].line, look).toEqual([fits(w, '--text-mono'), fits(w, '--text-mono-long')])
     }
+    expect(ROOM.headline.line).toEqual([fits(ledger, '--text-body'), fits(ledger, '--text-mono')])
+    // a swap's arrow, 1em and a gap at each side, is under 3 characters at every size
+    for (const size of ['--text-body', '--text-mono', '--text-mono-long']) expect(px(size) + 2 * px('--space-1')).toBeLessThanOrEqual(3 * ch(size))
+  })
+
+  it('the design copy keeps the amount to one line and no longer moves it under the words', () => {
+    const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
+    const rule = (selector: string) => {
+      const at = css.indexOf(`\n${selector} {`)
+      expect(at, selector).toBeGreaterThan(-1)
+      return css.slice(at, css.indexOf('}', at))
+    }
+    expect(rule('.activity-amount')).toContain('white-space: nowrap;')
+    expect(rule('.activity-amount--step')).toContain('font-size: var(--text-mono-long);')
+    expect(rule('.activity-amount__figure')).toContain('flex: none;')
+    expect(rule('.activity-amount__unit')).toContain('text-overflow: ellipsis;')
+    expect(css).not.toContain('.activity-row--long')
+    // the swap's two tokens stand still with reduced motion
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.activity-art__token \{\s*animation: none;/)
+  })
+})
+
+describe('the list’s groups: To sign, Waiting, History', () => {
+  const item = (n: number, mine: boolean, confirmations: number, hashOk = true) => ({ n, mine, confirmations, hashOk })
+
+  it('To sign: what this browser’s signer hasn’t signed and still needs a signature; Waiting, the rest, in the queue’s order', () => {
+    const items = [item(3, false, 1), item(4, true, 1), item(5, false, 2), item(6, false, 0, false), item(7, false, 0)]
+    const g = pendingGroups(items, 2, true)
+    expect([g.toSign.map((i) => i.n), g.waiting.map((i) => i.n)]).toEqual([
+      [3, 7],
+      [4, 5, 6],
+    ])
+    // a browser whose signer isn't one of the Safe's: nothing to sign
+    expect(pendingGroups(items, 2, false).toSign).toEqual([])
+    expect(pendingGroups([], 2, true)).toEqual({ toSign: [], waiting: [] })
+  })
+
+  it('a waiting entry’s row: what it will do, its amount muted after a minus, its signatures, its screen here', async () => {
+    const { db } = await freshDb()
+    const net = stubNetwork(new ChainStandIn())
+    void net
+    const tx = safeTx({ to: BOB, value: parseEther('0.25'), nonce: 3n })
+    const broken = { hash: label('broken') as Hex, hashOk: false, service: { safeTxHash: label('listed') }, tx, decoding: { decoded: { kind: 'eth', to: BOB, value: 1n } as any }, confirmations: 0, mine: false }
+    const rows = await pendingEntries(db, CHAIN, [{ hash: label('a') as Hex, hashOk: true, service: { safeTxHash: label('a') }, tx, decoding: { decoded: { kind: 'eth', to: BOB, value: parseEther('0.25') } as any }, confirmations: 1, mine: false }, broken], 2)
+    expect(rows.map((r) => [r.id, r.kind, r.party, r.amount && `${r.amount.value} ${r.amount.symbol}`, r.signed, r.of, r.broken])).toEqual([
+      [label('a'), 'sent', BOB, `${parseEther('0.25')} ETH`, 1, 2, false],
+      [label('listed'), 'other', null, null, 0, 2, true],
+    ])
+    const home = `/safe/${CHAIN}/${SAFE}`
+    const r = waitingRow(rows[0], home)
+    expect([r.title, r.href, r.external, r.amounts.map((s) => amountText(s)), r.when]).toEqual(['Send', `#${home}/tx/${label('a')}`, false, ['−0.25 ETH'], { signed: 1, of: 2 }])
+    expect(waitingRow(rows[1], home).title).toBe('Broken or forged')
+    expect(titleOf({ kind: 'signers', change: 'add' }, true)).toBe('Add signer')
+    expect(titleOf({ kind: 'signers', change: 'swap' }, true)).toBe('Replace signer')
+    expect(titleOf({ kind: 'signers', change: 'swap' })).toBe('Signer replaced')
+  })
+
+  it('a past entry’s row opens the explorer in a new tab; a failed one shows what it would have moved nowhere', () => {
+    const e: ActivityEntry = { id: 'x', kind: 'call', amount: eth('0.02'), moved: [{ ...usdc('5'), way: 'in' }], party: DAPP, at: 0, hash: label('h'), explorer: 'https://sepolia.etherscan.io/tx/0x', ok: true }
+    const r = pastRow(e)
+    expect([r.title, r.external, r.short, r.amounts.map((s) => amountText(s))]).toEqual(['Contract call', true, false, ['−0.02 ETH', '+5 USDC']])
+    expect(pastRow({ ...e, kind: 'received' }).short).toBe(true)
+  })
+
+  it('the look: the setting activity:look, the ledger where none is set', async () => {
+    const { db } = await freshDb()
+    expect(await activityLook(db)).toBe('ledger')
+    for (const look of ACTIVITY_LOOKS) {
+      await putSetting(db, ACTIVITY_LOOK_KEY, look)
+      expect(await activityLook(db)).toBe(look)
+    }
+    await putSetting(db, ACTIVITY_LOOK_KEY, 'another')
+    expect(await activityLook(db)).toBe('ledger')
   })
 })

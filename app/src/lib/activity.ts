@@ -18,12 +18,21 @@
 // however many rows name it.
 // The name over the other party (partyName) is the member's own: one of their accounts, their
 // address book, or the address's ENS name, read and checked in lib/ens.ts.
+//
+// A swap (swapOf) is read from the service's list of the transaction's transfers alone, never from
+// its call: where one token, ETH or an ERC-20, left the Safe and one other came in, and nothing else
+// moved (no NFT, no third token). What waits in the queues (pendingGroups, pendingEntries) is the
+// queue's read (lib/flows.ts, queue), each entry decoded and checked there.
+//
+// The rows' look is one of three while they are compared on the play page (activityLook): the
+// setting activity:look, 'ledger', 'pair' or 'headline' (design/components.css, 39).
 
 import { type Address, getAddress, isAddress, isAddressEqual, isHex, size } from 'viem'
+import { roundUnits, rowUnits } from './amounts'
 import { tokenLabels } from './balance-changes'
 import { type Ctx, ctxFor } from './chain'
 import { type ChainConfig, chainById } from './chains'
-import type { Hex } from './db'
+import { type Hex, setting } from './db'
 import { ensName } from './ens'
 import type { OwnerChange } from './owner-calls'
 import { symbolOf } from './prices'
@@ -51,6 +60,12 @@ export interface ActivityMove extends ActivityAmount {
   way: 'in' | 'out'
 }
 
+/** A swap: in one transaction of the Safe's own, one token left it and one other came in (swapOf). */
+export interface ActivitySwap {
+  out: ActivityAmount
+  in: ActivityAmount
+}
+
 export interface ActivityEntry {
   /** unique in the list: the SafeTx hash, a module transaction's or a transfer's id at the service */
   id: string
@@ -65,6 +80,8 @@ export interface ActivityEntry {
   /** in a transaction of the Safe's own, what else moved in and out of the Safe (the tokens a swap
    * got back): each token's net, the payments out first; none where its call failed */
   moved?: ActivityMove[]
+  /** in a transaction of the Safe's own that succeeded, the swap its transfers show (swapOf) */
+  swap?: ActivitySwap
   /** who sent it, who got it, the contract called, the signer added, removed or put in */
   party: Address | null
   /** when it was executed, in milliseconds since 1970 */
@@ -154,7 +171,7 @@ const units = (v: unknown): bigint | null => (typeof v === 'string' && /^\d+$/.t
 type Details = Pick<ActivityAmount, 'decimals' | 'symbol'>
 /** A token's details from the service's record of it (`info`, its tokenInfo), else from the chain;
  * null where neither gives them. */
-type Known = (token: Address, info: unknown) => Details | null
+export type Known = (token: Address, info: unknown) => Details | null
 
 /** A token's details as the screens take them: a whole number of decimals, else none; the symbol
  * as every screen shows it (prices.ts, symbolOf), else "tokens", as the home says it. */
@@ -238,7 +255,44 @@ function ownEntry(r: any, safe: Address, c: ChainConfig, known: Known): Activity
   const base = { id, at, hash, explorer: explorerOf(c, hash), ok }
   const did = whatItDid(decode(tx, safe).decoded, tx.to, tx.value, r.transfers, known)
   const moved = ok ? movedIn(r.transfers, safe, did.amount && did.party ? { ...did.amount, to: did.party } : null, known) : []
-  return { ...base, ...did, ...(moved.length ? { moved } : {}) }
+  const swap = ok ? swapOf(r.transfers, safe, known) : null
+  return { ...base, ...did, ...(moved.length ? { moved } : {}), ...(swap ? { swap } : {}) }
+}
+
+/** The swap a transaction of the Safe's own made, from the service's list of its transfers alone:
+ * each token's net in and out of the Safe (ETH and ERC-20s; a refund nets against what was paid),
+ * a swap where exactly one token's net went out and exactly one other's came in. None where the
+ * list holds an NFT's transfer or one it can't read, where a third token moved, or where a token's
+ * details aren't known: the row then shows what moved as amounts. */
+export function swapOf(transfers: unknown, safe: Address, known: Known): ActivitySwap | null {
+  if (!Array.isArray(transfers)) return null
+  const net = new Map<string, { token: Address | null; value: bigint; info: unknown }>()
+  for (const t of transfers as any[]) {
+    const from = address(t?.from)
+    const to = address(t?.to)
+    if (!from || !to) return null
+    const inbound = isAddressEqual(to, safe)
+    if (inbound === isAddressEqual(from, safe)) continue
+    if (t.type !== 'ETHER_TRANSFER' && t.type !== 'ERC20_TRANSFER') return null
+    const value = units(t.value)
+    const token = t.type === 'ERC20_TRANSFER' ? address(t.tokenAddress) : null
+    if (value === null || (t.type === 'ERC20_TRANSFER' && !token)) return null
+    const key = token?.toLowerCase() ?? 'eth'
+    const n = net.get(key) ?? { token, value: 0n, info: t.tokenInfo }
+    n.value += inbound ? value : -value
+    net.set(key, n)
+  }
+  const moved = [...net.values()].filter((n) => n.value !== 0n)
+  const outs = moved.filter((n) => n.value < 0n)
+  const ins = moved.filter((n) => n.value > 0n)
+  if (outs.length !== 1 || ins.length !== 1) return null
+  const amount = (n: { token: Address | null; value: bigint; info: unknown }): ActivityAmount | null => {
+    const d = n.token ? known(n.token, n.info) : { decimals: 18, symbol: 'ETH' }
+    return d && { ...d, token: n.token, value: n.value < 0n ? -n.value : n.value }
+  }
+  const out = amount(outs[0])
+  const got = amount(ins[0])
+  return out && got ? { out, in: got } : null
 }
 
 /** An own transaction's kind, other party and amount, from its decoding. An ERC-20 transfer's
@@ -399,4 +453,93 @@ export function byDay(entries: ActivityEntry[], now = Date.now()): { key: string
     else out.push({ ...d, entries: [e] })
   }
   return out
+}
+
+/** The looks of Activity's rows compared on the play page (design/components.css, 39): A, the
+ * ledger, the amount on the title's line and the other party's picture beside its name; B, the
+ * pair, the party's picture on the token's logo; C, the headline, the amount over the words. */
+export const ACTIVITY_LOOKS = ['ledger', 'pair', 'headline'] as const
+export type ActivityLook = (typeof ACTIVITY_LOOKS)[number]
+export const ACTIVITY_LOOK_KEY = 'activity:look'
+
+/** The look this browser's setting chooses, the ledger where none is set. */
+export async function activityLook(db: IDBDatabase): Promise<ActivityLook> {
+  const l = await setting<string>(db, ACTIVITY_LOOK_KEY).catch(() => undefined)
+  return (ACTIVITY_LOOKS as readonly string[]).includes(l ?? '') ? (l as ActivityLook) : ACTIVITY_LOOKS[0]
+}
+
+/** The suffixes of compact notation, a thousand times each. */
+const COMPACT = ['', 'K', 'M', 'B', 'T']
+
+/** `v` in units of `decimals` in compact notation, for a row's amount past its room: three
+ * significant digits, a whole part of a thousand or more counted in K, M, B or T ("1.23B"; past
+ * 999T, T with every digit), rounded as `how` says, at most six decimals as rowUnits writes them,
+ * and below 0.000001 "< 0.000001" as it does. */
+export function compactUnits(v: bigint, decimals: number, how: 'down' | 'up' = 'down'): string {
+  const a = v < 0n ? -v : v
+  const row = rowUnits(a, decimals, how)
+  if (row.startsWith('<')) return row
+  // the digits of the whole part, 0 or less below 1
+  const digits = a.toString().length - decimals
+  if (digits <= 3) {
+    const r = roundUnits(a, decimals, how, 3)
+    if (r === '1,000') return '1K'
+    // past six decimals, the row's own figure (rowUnits), already short
+    return r.includes('.') && r.length - r.indexOf('.') - 1 > 6 ? row : r
+  }
+  let g = Math.min(Math.floor((digits - 1) / 3), COMPACT.length - 1)
+  let r = roundUnits(a, decimals + 3 * g, how, 3)
+  // rounded up to a thousand of its unit, "1,000K": the next unit's "1M"
+  if (g < COMPACT.length - 1 && /^1,000(\.|$)/.test(r)) r = roundUnits(a, decimals + 3 * ++g, how, 3)
+  return `${r}${COMPACT[g]}`
+}
+
+/** An entry that waits in the queues, as Activity lists it (lib/flows.ts, QueueItem): its listed
+ * hash, what its fields do and the signatures that count. */
+export interface Waiting {
+  hash: Hex
+  hashOk: boolean
+  service: { safeTxHash: string }
+  tx: { to: Address; value: bigint }
+  decoding: { decoded: Decoded }
+  /** the signers whose signature counts */
+  confirmations: number
+  /** this browser's signer's is among them */
+  mine: boolean
+}
+
+/** A transaction that waits for signatures, as a row of To sign or Waiting shows it. */
+export interface PendingEntry extends Pick<ActivityEntry, 'kind' | 'change' | 'calls' | 'amount' | 'party'> {
+  /** the hash it is listed under, which its screen opens */
+  id: string
+  /** the signatures that count, of the threshold */
+  signed: number
+  of: number
+  /** its fields don't hash to the hash it is listed under: nothing here shows what it does */
+  broken: boolean
+}
+
+/** What waits in the queues, in two groups: To sign, the entries that wait for this browser's
+ * signer (`signer`: it is one of the Safe's), whose fields hash, that it hasn't signed and that
+ * still need a signature; Waiting, the others, on the other signers or to be sent. Each in the
+ * order given (the queue's, by nonce). */
+export function pendingGroups<T extends Pick<Waiting, 'hashOk' | 'mine' | 'confirmations'>>(items: readonly T[], threshold: number, signer: boolean): { toSign: T[]; waiting: T[] } {
+  const toSign = items.filter((i) => signer && i.hashOk && !i.mine && i.confirmations < threshold)
+  return { toSign, waiting: items.filter((i) => !toSign.includes(i)) }
+}
+
+/** The rows of entries that wait (pendingGroups), each as its decoding says (whatItDid), an
+ * ERC-20's symbol and decimals as the chain gives them (tokenLabels, once a session for each
+ * token); an entry whose fields don't hash shows none of it. */
+export async function pendingEntries(db: IDBDatabase, chainId: number, items: readonly Waiting[], threshold: number): Promise<PendingEntry[]> {
+  const tokens = items.flatMap((i) => (i.hashOk && i.decoding.decoded.kind === 'erc20' ? [i.decoding.decoded.token] : []))
+  const chain = tokens.length ? await chainDetails(db, chainId, tokens) : new Map<string, Details | null>()
+  const known: Known = (token) => detailsOf(chainId, token, null) ?? chain.get(token.toLowerCase()) ?? null
+  return items.map((i) => ({
+    id: (i.hashOk ? i.hash : i.service.safeTxHash).toLowerCase(),
+    ...(i.hashOk ? whatItDid(i.decoding.decoded, i.tx.to, i.tx.value, undefined, known) : { kind: 'other' as const, amount: null, party: null }),
+    signed: i.confirmations,
+    of: threshold,
+    broken: !i.hashOk,
+  }))
 }
