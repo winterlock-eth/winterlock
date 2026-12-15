@@ -1,14 +1,13 @@
 // Exercise a disposable development build with the installed extension, a
 // real side panel and a local page. Nothing is written to the release package.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chromium, expect } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { hashMessage, hashTypedData, keccak256, parseAbi, parseEther, toHex, zeroHash } from 'viem'
-import { Raw } from '../e2e/ext.ts'
 import { startFlatLocal } from './flat-local.mjs'
+import { buildLocalExtension, el, openSidePanel } from './flat-panel.mjs'
 import { exerciseWalletTransfer } from './flat-transfer.mjs'
 
 const ordinary = process.argv.includes('--wallet')
@@ -18,43 +17,16 @@ const out = join(dir, 'package')
 const { proc, url, client, account } = await startFlatLocal()
 let browser, panel
 try {
-  execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', out, '--emptyOutDir', '--mode', 'development'], {
-    env: { ...process.env, NODE_ENV: 'development', VITE_FLAT_WALLET: ordinary ? '1' : '', VITE_FLAT_RPC: url, VITE_FLAT_RELAYER: '', MAINNETS_ON: '', CHAINS_ON: '' },
-  })
-  execFileSync(process.execPath, ['scripts/build-extension.mjs', out])
+  buildLocalExtension(out, { wallet: ordinary, rpc: url })
   if (ordinary) {
     const manifest = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'))
     assert.equal(manifest.key, undefined)
     for (const script of manifest.content_scripts) assert.deepEqual(script.matches, ['http://127.0.0.1/*'])
     assert.deepEqual(JSON.parse(readFileSync(join(out, 'networks.json'), 'utf8')).ids, [31337])
   }
-  browser = await chromium.launchPersistentContext(profile, {
-    channel: 'chromium', headless: true, viewport: null,
-    args: [`--disable-extensions-except=${out}`, `--load-extension=${out}`, '--remote-debugging-port=0'],
-  })
-  const worker = browser.serviceWorkers()[0] ?? await browser.waitForEvent('serviceworker')
-  const extension = new URL('index.html', worker.url()).href
-  const page = browser.pages()[0] ?? await browser.newPage()
-  await page.goto(extension)
-  const target = (await (await browser.newCDPSession(page)).send('Target.getTargetInfo')).targetInfo.targetId
-  await page.evaluate(async () => {
-    const { id } = await chrome.windows.getCurrent()
-    const open = document.createElement('button')
-    open.id = 'open-panel'
-    open.textContent = 'Open'
-    open.onclick = () => chrome.sidePanel.open({ windowId: id })
-    document.body.prepend(open)
-  })
-  await page.click('#open-panel')
-  const port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]
-  let ws
-  await expect.poll(async () => {
-    const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()
-    ws = pages.find(p => p.type === 'page' && p.id !== target && p.url.startsWith(extension))?.webSocketDebuggerUrl
-    return ws
-  }, { timeout: 15_000 }).toBeTruthy()
-  panel = await Raw.open(ws)
-  const el = id => `document.querySelector('[data-testid="${id}"]')`
+  const { page, ...opened } = await openSidePanel(profile, out)
+  browser = opened.browser
+  panel = opened.panel
   // The target may exist before the panel has mounted its router.
   // Enter through the visible control in both profiles.
   await panel.click('welcome-create')
