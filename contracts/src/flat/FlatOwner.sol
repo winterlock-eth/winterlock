@@ -48,6 +48,12 @@ abstract contract FlatOwner {
         bytes32 material;
     }
 
+    /// A management signature and the last second at which it may land.
+    struct Signed {
+        uint64 deadline;
+        bytes proof;
+    }
+
     struct Vote {
         uint128 row;
         address account;
@@ -96,11 +102,12 @@ abstract contract FlatOwner {
     error InvalidKey();
     error InvalidProof();
     error NoManager();
+    error Expired();
 
     constructor(Profile memory first, bytes32 material) {
         if (first.oneTime || !first.present() || material == 0) revert InvalidKey();
         bytes32 id = first.id();
-        profiles[id] = first;
+        _keep(id, first);
         _begin(Plan(1, 0, id, material), 0, 0, Registration.fact(Role.Bootstrap, id), 0);
     }
 
@@ -114,11 +121,29 @@ abstract contract FlatOwner {
     }
 
     function active(bytes32 id) public view returns (bool) {
-        return admitted[id] == era && !retired[id] && profiles[id].present();
+        return admitted[id] == era && !retired[id] && _profile(id).present();
     }
 
     function profileOf(bytes32 id) external view returns (Profile memory) {
-        return profiles[id];
+        return _profile(id);
+    }
+
+    /// The leanSPHINCS-f profile comes from code. The table never holds it.
+    function _profile(bytes32 id) private view returns (Profile memory) {
+        return id == Profiles.LEAN_SPHINCS_F ? Profiles.leanSphincsF() : profiles[id];
+    }
+
+    function _oneTime(bytes32 id) private view returns (bool) {
+        return id != Profiles.LEAN_SPHINCS_F && profiles[id].oneTime;
+    }
+
+    function _keep(bytes32 id, Profile memory p) private {
+        if (id != Profiles.LEAN_SPHINCS_F) profiles[id] = p;
+    }
+
+    /// Every management statement names the last second at which it may land.
+    function _current(uint64 deadline) private view {
+        if (block.timestamp > deadline) revert Expired();
     }
 
     function _manager(uint128 row) private view {
@@ -128,7 +153,7 @@ abstract contract FlatOwner {
 
     function _verify(Key memory k, bytes32 digest, uint64 index, bytes calldata proof) private view {
         if (admitted[k.profile] != era || retired[k.profile]) revert Inactive();
-        if (!profiles[k.profile].check(k.material, digest, index, k.height, proof)) revert InvalidProof();
+        if (!_profile(k.profile).check(k.material, digest, index, k.height, proof)) revert InvalidProof();
     }
 
     function _domain() private view returns (bytes32) {
@@ -139,21 +164,22 @@ abstract contract FlatOwner {
         return keccak256(abi.encode(_domain(), op, signer, rowAt(signer).stamp, body));
     }
 
-    function configureDigest(uint128 signer, bytes32 id, bool enable) public view returns (bytes32) {
-        return _statement(Op.Configure, signer, keccak256(abi.encode(id, enable)));
+    function configureDigest(uint128 signer, bytes32 id, bool enable, uint64 deadline) public view returns (bytes32) {
+        return _statement(Op.Configure, signer, keccak256(abi.encode(id, enable, deadline)));
     }
 
     /// Retirement works even when the adapter is unavailable or never admitted.
-    function configure(uint128 signer, Profile calldata p, bool enable, bytes calldata proof, uint128 survivor)
+    function configure(uint128 signer, Profile calldata p, bool enable, Signed calldata signed, uint128 survivor)
         external
     {
         _manager(signer);
+        _current(signed.deadline);
         bytes32 id = p.id();
         if (retired[id]) revert Inactive();
-        _verify(rowAt(signer).key, configureDigest(signer, id, enable), 0, proof);
+        _verify(rowAt(signer).key, configureDigest(signer, id, enable, signed.deadline), 0, signed.proof);
         if (enable) {
             if (admitted[id] == era || !p.present()) revert Inactive();
-            profiles[id] = p;
+            _keep(id, p);
             admitted[id] = era;
         } else {
             retired[id] = true;
@@ -162,13 +188,15 @@ abstract contract FlatOwner {
         emit Configured(id, enable);
     }
 
-    function editDigest(uint128 signer, uint128 target, Key calldata next, bool possession)
+    function editDigest(uint128 signer, uint128 target, Key calldata next, bool possession, uint64 deadline)
         public
         view
         returns (bytes32)
     {
         return _statement(
-            possession ? Op.Possess : Op.Edit, signer, keccak256(abi.encode(target, head(uint64(target >> 64)), next))
+            possession ? Op.Possess : Op.Edit,
+            signer,
+            keccak256(abi.encode(target, head(uint64(target >> 64)), next, deadline))
         );
     }
 
@@ -188,7 +216,7 @@ abstract contract FlatOwner {
     function _valid(Key calldata k) private view {
         // Ordinary masks occupy 1..31. RECOVER alone is the only other valid mask.
         if (!active(k.profile) || k.material == 0 || k.rights == 0 || k.rights > RECOVER) revert InvalidKey();
-        if (profiles[k.profile].oneTime) {
+        if (_oneTime(k.profile)) {
             if (k.height == 0 || k.height > 64 || k.rights != TX || k.scope == address(0)) revert InvalidKey();
         } else if (k.height != 0 || k.start != 0 || (k.rights & (MANAGE | RECOVER) != 0 && k.scope != address(0))) {
             revert InvalidKey();
@@ -197,18 +225,20 @@ abstract contract FlatOwner {
 
     /// An all-zero key removes the target. An edit always binds the current
     /// target head. The unsigned survivor is only a final-state lookup hint.
+    /// The possession proof signs the same deadline as the grant.
     function edit(
         uint128 signer,
         uint128 target,
         Key calldata next,
-        bytes calldata proof,
+        Signed calldata grant,
         bytes calldata possession,
         uint128 survivor
     ) external {
+        _current(grant.deadline);
         Row memory issuer = rowAt(signer);
         bool empty = rowAt(target).stamp == 0;
         _allowed(signer, target, issuer.key, next, empty);
-        _verify(issuer.key, editDigest(signer, target, next, false), 0, proof);
+        _verify(issuer.key, editDigest(signer, target, next, false, grant.deadline), 0, grant.proof);
         if (next.profile == 0) {
             Key memory blank;
             if (empty || keccak256(abi.encode(next)) != keccak256(abi.encode(blank)) || possession.length != 0) {
@@ -222,7 +252,7 @@ abstract contract FlatOwner {
             _valid(next);
             bytes32 extra = 0;
             if (next.height == 0) {
-                _verify(next, editDigest(signer, target, next, true), 0, possession);
+                _verify(next, editDigest(signer, target, next, true, grant.deadline), 0, possession);
                 extra = Registration.fact(Role.Possession, next.profile);
             } else if (possession.length != 0) {
                 revert InvalidProof();
@@ -239,14 +269,15 @@ abstract contract FlatOwner {
         _manager(survivor);
     }
 
-    function retireDigest(uint128 signer, uint64 group) public view returns (bytes32) {
-        return _statement(Op.RetireGroup, signer, keccak256(abi.encode(group, groups[era][group].epoch)));
+    function retireDigest(uint128 signer, uint64 group, uint64 deadline) public view returns (bytes32) {
+        return _statement(Op.RetireGroup, signer, keccak256(abi.encode(group, groups[era][group].epoch, deadline)));
     }
 
-    function retireGroup(uint128 signer, uint64 group, bytes calldata proof, uint128 survivor) external {
+    function retireGroup(uint128 signer, uint64 group, Signed calldata signed, uint128 survivor) external {
         _manager(signer);
+        _current(signed.deadline);
         if (signer >> 64 == group) revert Forbidden();
-        _verify(rowAt(signer).key, retireDigest(signer, group), 0, proof);
+        _verify(rowAt(signer).key, retireDigest(signer, group, signed.deadline), 0, signed.proof);
         Head storage h = groups[era][group];
         h.epoch++;
         h.digest = 0;
@@ -255,14 +286,23 @@ abstract contract FlatOwner {
         emit GroupRetired(group, h.epoch);
     }
 
-    function resetDigest(uint128 signer, Plan calldata next, bool accepting) public view returns (bytes32) {
-        return
-            _statement(
-                accepting ? Op.Accept : Op.Release, signer, keccak256(abi.encode(head(uint64(signer >> 64)), next))
-            );
+    function resetDigest(uint128 signer, Plan calldata next, bool accepting, uint64 deadline)
+        public
+        view
+        returns (bytes32)
+    {
+        return _statement(
+            accepting ? Op.Accept : Op.Release,
+            signer,
+            keccak256(abi.encode(head(uint64(signer >> 64)), next, deadline))
+        );
     }
 
-    function reset(uint128 signer, Plan calldata next, bytes calldata release, bytes calldata acceptance) external {
+    /// The release and the acceptance each carry their own deadline: a release
+    /// signed in advance can stay valid while the successor's consent expires soon.
+    function reset(uint128 signer, Plan calldata next, Signed calldata release, Signed calldata acceptance) external {
+        _current(release.deadline);
+        _current(acceptance.deadline);
         Row memory issuer = rowAt(signer);
         if (issuer.key.rights != RECOVER) _manager(signer);
         // A shared plan can reconcile different chains, but a single reset cannot
@@ -271,11 +311,11 @@ abstract contract FlatOwner {
             if (next.era <= era || next.era - era > (1 << 32)) revert InvalidKey();
         }
         if (
-            next.material == 0 || profiles[next.profile].oneTime
+            next.material == 0 || _oneTime(next.profile)
                 || (issuer.key.profile == next.profile && issuer.key.material == next.material)
         ) revert InvalidKey();
-        _verify(issuer.key, resetDigest(signer, next, false), 0, release);
-        _verify(_root(next), resetDigest(signer, next, true), 0, acceptance);
+        _verify(issuer.key, resetDigest(signer, next, false, release.deadline), 0, release.proof);
+        _verify(_root(next), resetDigest(signer, next, true, acceptance.deadline), 0, acceptance.proof);
         _begin(
             next,
             historyRoot[signer],
@@ -318,8 +358,8 @@ abstract contract FlatOwner {
         bytes32 context = keccak256(abi.encode(_domain(), target, h));
         bytes32 stamp = Registration.bind(prior, Link(context, authority, acceptance));
         rows[target] = Row(k, stamp, era, h.epoch);
-        historyRoot[target] = Registration.date(oldRoot, stamp, block.number);
-        emit Installed(stamp, prior, context, authority, acceptance, block.number);
+        historyRoot[target] = Registration.date(oldRoot, stamp, block.timestamp);
+        emit Installed(stamp, prior, context, authority, acceptance, block.timestamp);
         emit Written(target, stamp, k);
     }
 

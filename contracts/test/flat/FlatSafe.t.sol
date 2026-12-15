@@ -23,6 +23,7 @@ import {FlatMember} from "../../src/flat/FlatMember.sol";
 import {FlatSafeOwner} from "../../src/flat/FlatSafeOwner.sol";
 import {Registration, Role, Link} from "../../src/flat/Registration.sol";
 import {FlatTransactionGuard} from "../../src/flat/FlatTransactionGuard.sol";
+import {DEADLINE, signed} from "./Signed.sol";
 
 /// Shared Safe setup and migration assertions for direct and CREATE2 members.
 abstract contract FlatMigrationFixture is Test {
@@ -52,7 +53,7 @@ abstract contract FlatMigrationFixture is Test {
                 assertEq(entry.topics[2], prior);
                 assertEq(entry.topics[1], owner.rowAt(row).stamp);
                 (Link memory step, uint256 installedAt) = abi.decode(entry.data, (Link, uint256));
-                assertEq(installedAt, block.number);
+                assertEq(installedAt, block.timestamp);
                 assertEq(Registration.bind(prior, step), entry.topics[1]);
                 capturedRoot = Registration.date(capturedRoot, entry.topics[1], installedAt);
                 assertEq(owner.historyRoot(row), capturedRoot);
@@ -69,14 +70,16 @@ abstract contract FlatMigrationFixture is Test {
         members[0] = address(owner);
         safe = SafeHarness.createSafe(SafeHarness.deployRelease(version()), members, 1, 1);
         vm.deal(address(safe), 1 ether);
-        owner.configure(0, d6, true, StatelessSignerF.sign(manager, owner.configureDigest(0, d6.id(), true)), 0);
+        owner.configure(
+            0, d6, true, signed(StatelessSignerF.sign(manager, owner.configureDigest(0, d6.id(), true, DEADLINE))), 0
+        );
         StatelessKey memory device = key("device");
         FlatOwner.Key memory next =
             FlatOwner.Key(reusable.id(), StatelessSigner.publicKey(device), address(safe), 0, 0, 30);
-        bytes memory grant = StatelessSignerF.sign(manager, owner.editDigest(0, DEVICE, next, false));
-        bytes memory accept = StatelessSignerF.sign(device, owner.editDigest(0, DEVICE, next, true));
+        bytes memory grant = StatelessSignerF.sign(manager, owner.editDigest(0, DEVICE, next, false, DEADLINE));
+        bytes memory accept = StatelessSignerF.sign(device, owner.editDigest(0, DEVICE, next, true, DEADLINE));
         vm.recordLogs();
-        owner.edit(0, DEVICE, next, grant, accept, 0);
+        owner.edit(0, DEVICE, next, signed(grant), accept, 0);
         console.log("device install gas", vm.lastCallGas().gasTotalUsed);
         capture(owner.rowAt(0).stamp, DEVICE);
     }
@@ -116,7 +119,13 @@ abstract contract FlatMigrationFixture is Test {
     {
         bytes32 initialStamp = owner.rowAt(0).stamp;
         successor = StatelessSigner.keygen(keccak256("flat.original.successor"), 8);
-        owner.configure(0, next, true, StatelessSignerF.sign(manager, owner.configureDigest(0, next.id(), true)), 0);
+        owner.configure(
+            0,
+            next,
+            true,
+            signed(StatelessSignerF.sign(manager, owner.configureDigest(0, next.id(), true, DEADLINE))),
+            0
+        );
         assertEq(owner.rowAt(0).stamp, initialStamp);
         assertTrue(owner.active(reusable.id()));
         assertTrue(owner.active(next.id()));
@@ -126,8 +135,8 @@ abstract contract FlatMigrationFixture is Test {
             0,
             0,
             incoming,
-            StatelessSignerF.sign(manager, owner.editDigest(0, 0, incoming, false)),
-            StatelessSigner.sign(successor, owner.editDigest(0, 0, incoming, true)),
+            signed(StatelessSignerF.sign(manager, owner.editDigest(0, 0, incoming, false, DEADLINE))),
+            StatelessSigner.sign(successor, owner.editDigest(0, 0, incoming, true, DEADLINE)),
             0
         );
         assertTrue(owner.active(reusable.id()));
@@ -136,13 +145,17 @@ abstract contract FlatMigrationFixture is Test {
         bytes32 rotated = owner.rowAt(0).stamp;
         assertNotEq(rotated, initialStamp);
         owner.configure(
-            0, reusable, false, StatelessSigner.sign(successor, owner.configureDigest(0, reusable.id(), false)), 0
+            0,
+            reusable,
+            false,
+            signed(StatelessSigner.sign(successor, owner.configureDigest(0, reusable.id(), false, DEADLINE))),
+            0
         );
         assertFalse(owner.active(reusable.id()));
         assertTrue(owner.retired(reusable.id()));
-        bytes memory retry = StatelessSigner.sign(successor, owner.configureDigest(0, reusable.id(), true));
+        bytes memory retry = StatelessSigner.sign(successor, owner.configureDigest(0, reusable.id(), true, DEADLINE));
         vm.expectRevert(FlatOwner.Inactive.selector);
-        owner.configure(0, reusable, true, retry, 0);
+        owner.configure(0, reusable, true, signed(retry), 0);
         assertEq(owner.rowAt(0).stamp, rotated);
         assertTrue(owner.active(next.id()));
         assertEq(owner.rowAt(0).key.profile, next.id());
@@ -157,8 +170,8 @@ abstract contract FlatMigrationFixture is Test {
             0,
             DEVICE,
             incoming,
-            StatelessSigner.sign(successor, owner.editDigest(0, DEVICE, incoming, false)),
-            StatelessSigner.sign(device, owner.editDigest(0, DEVICE, incoming, true)),
+            signed(StatelessSigner.sign(successor, owner.editDigest(0, DEVICE, incoming, false, DEADLINE))),
+            StatelessSigner.sign(device, owner.editDigest(0, DEVICE, incoming, true, DEADLINE)),
             0
         );
         FlatOwner.Vote memory v = FlatOwner.Vote(DEVICE, address(safe), safe.hash(t), false, t.nonce, 0);
@@ -183,7 +196,12 @@ abstract contract FlatSafeTest is FlatMigrationFixture {
     }
 
     function setUp() public {
-        reusable = descriptor(address(new LeanSphincsProfile()), address(new LeanSphincsFVerifier()), false);
+        // The built-in profile at its deterministic addresses, so these signatures take the code path
+        // that production members use. FlatOwner.t.sol covers profiles kept in storage.
+        reusable = Profiles.leanSphincsF();
+        vm.etch(reusable.adapter, address(new LeanSphincsProfile()).code);
+        vm.etch(reusable.dependency, address(new LeanSphincsFVerifier()).code);
+        assertTrue(reusable.present());
         d6 = descriptor(address(new D6Profile()), address(new WotsVerifierD6()), true);
         StatelessKey memory manager = key("manager");
         vm.recordLogs();
@@ -209,9 +227,9 @@ abstract contract FlatSafeTest is FlatMigrationFixture {
         tree = WotsTree.create(WotsParams(24, 431, 4, 0), instance, keccak256(abi.encode("test.D6", instance)), 2, 2);
         bytes32 material = D6Profile(d6.adapter).keyOf(tree.root, tree.seed);
         FlatOwner.Key memory next = FlatOwner.Key(d6.id(), material, address(safe), 1, 2, 8);
-        bytes memory grant = StatelessSignerF.sign(key("device"), owner.editDigest(DEVICE, TREE, next, false));
+        bytes memory grant = StatelessSignerF.sign(key("device"), owner.editDigest(DEVICE, TREE, next, false, DEADLINE));
         vm.recordLogs();
-        owner.edit(DEVICE, TREE, next, grant, "", 0);
+        owner.edit(DEVICE, TREE, next, signed(grant), "", 0);
         console.log("tree install gas", vm.lastCallGas().gasTotalUsed);
         capture(owner.rowAt(DEVICE).stamp, TREE);
     }
@@ -228,7 +246,13 @@ abstract contract FlatSafeTest is FlatMigrationFixture {
         checker = new FrameFixture(reusable.dependency);
         Profile memory next = descriptor(address(checker), reusable.dependency, false);
         StatelessKey memory manager = key("manager");
-        owner.configure(0, next, true, StatelessSignerF.sign(manager, owner.configureDigest(0, next.id(), true)), 0);
+        owner.configure(
+            0,
+            next,
+            true,
+            signed(StatelessSignerF.sign(manager, owner.configureDigest(0, next.id(), true, DEADLINE))),
+            0
+        );
         FlatOwner.Key memory incoming = owner.rowAt(DEVICE).key;
         incoming.profile = next.id();
         StatelessKey memory device = key("device");
@@ -236,8 +260,8 @@ abstract contract FlatSafeTest is FlatMigrationFixture {
             DEVICE,
             DEVICE,
             incoming,
-            StatelessSignerF.sign(device, owner.editDigest(DEVICE, DEVICE, incoming, false)),
-            StatelessSignerF.sign(device, owner.editDigest(DEVICE, DEVICE, incoming, true)),
+            signed(StatelessSignerF.sign(device, owner.editDigest(DEVICE, DEVICE, incoming, false, DEADLINE))),
+            StatelessSignerF.sign(device, owner.editDigest(DEVICE, DEVICE, incoming, true, DEADLINE)),
             0
         );
         assertEq(owner.rowAt(DEVICE).key.material, StatelessSigner.publicKey(device));
@@ -334,8 +358,8 @@ abstract contract FlatSafeTest is FlatMigrationFixture {
             0,
             DEVICE,
             next,
-            StatelessSignerF.sign(manager, successor.editDigest(0, DEVICE, next, false)),
-            StatelessSignerF.sign(key("device"), successor.editDigest(0, DEVICE, next, true)),
+            signed(StatelessSignerF.sign(manager, successor.editDigest(0, DEVICE, next, false, DEADLINE))),
+            StatelessSignerF.sign(key("device"), successor.editDigest(0, DEVICE, next, true, DEADLINE)),
             0
         );
         // The incumbent's D6 tree starts at nonce 1.

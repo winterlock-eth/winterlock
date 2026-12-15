@@ -15,7 +15,7 @@ contract FlatTransactionGuard is BaseTransactionGuard {
     bytes32 public immutable ownerRuntime;
     uint256 public immutable maxLinks;
     mapping(bytes32 => bool) public allowed;
-    /// Exclusive installation height per historical role/profile fact. Zero means no time limit.
+    /// Exclusive installation time (block timestamp) per historical role/profile fact. Zero means no time limit.
     mapping(bytes32 => uint256) public cutoff;
     error PolicyDenied();
 
@@ -37,9 +37,9 @@ contract FlatTransactionGuard is BaseTransactionGuard {
     }
 
     /// A cutoff restricts permission. It never grants permission or changes today's transaction check.
-    function setCutoff(bytes32 fact, uint256 exclusiveHeight) external {
+    function setCutoff(bytes32 fact, uint256 exclusiveTime) external {
         if (msg.sender != safe) revert PolicyDenied();
-        cutoff[fact] = exclusiveHeight;
+        cutoff[fact] = exclusiveTime;
     }
 
     function _permitted(bytes32 fact, uint256 installedAt) private view returns (bool) {
@@ -48,7 +48,7 @@ contract FlatTransactionGuard is BaseTransactionGuard {
     }
 
     /// Wallet preview only. Supply the live row's profile and historyRoot from the same snapshot.
-    /// Each oldest-first link is the four data words from Installed, including the installation block.
+    /// Each oldest-first link is the four data words from Installed, including the installation time.
     function preview(bytes32 profile, bytes32 root, bytes calldata evidence) public view returns (bool) {
         if (!allowed[Registration.fact(Role.Transaction, profile)]) return false;
         if (maxLinks == 0) return evidence.length == 0;

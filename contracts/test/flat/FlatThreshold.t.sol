@@ -13,6 +13,7 @@ import {FlatSafeOwner, SafeEnvelope} from "../../src/flat/FlatSafeOwner.sol";
 import {FlatMember} from "../../src/flat/FlatMember.sol";
 import {Registration, Role} from "../../src/flat/Registration.sol";
 import {FlatTransactionGuard} from "../../src/flat/FlatTransactionGuard.sol";
+import {DEADLINE, signed} from "./Signed.sol";
 
 /// Two real Safe members. A deterministic test profile isolates the parser
 /// and per-vote policy conditions from the cost of generating signatures.
@@ -38,8 +39,8 @@ abstract contract FlatThresholdTest is Test {
             0,
             row,
             k,
-            proof(owner.rowAt(0).key.material, owner.editDigest(0, row, k, false)),
-            proof("member", owner.editDigest(0, row, k, true)),
+            signed(proof(owner.rowAt(0).key.material, owner.editDigest(0, row, k, false, DEADLINE))),
+            proof("member", owner.editDigest(0, row, k, true, DEADLINE)),
             0
         );
     }
@@ -73,7 +74,7 @@ abstract contract FlatThresholdTest is Test {
         vm.deal(address(safe), 1 ether);
         for (uint256 i = 0; i < members.length; ++i) {
             FlatSafeOwner owner = FlatSafeOwner(members[i]);
-            owner.configure(0, q, true, proof("admin", owner.configureDigest(0, q.id(), true)), 0);
+            owner.configure(0, q, true, signed(proof("admin", owner.configureDigest(0, q.id(), true, DEADLINE))), 0);
             grant(owner, 1, p.id());
             grant(owner, 2, q.id());
         }
@@ -92,8 +93,8 @@ abstract contract FlatThresholdTest is Test {
             0,
             row,
             k,
-            proof("admin", a.editDigest(0, row, k, false)),
-            proof(k.material, a.editDigest(0, row, k, true)),
+            signed(proof("admin", a.editDigest(0, row, k, false, DEADLINE))),
+            proof(k.material, a.editDigest(0, row, k, true, DEADLINE)),
             0
         );
         SafeTx memory t = SafeHarness.transfer(address(777), 1, 1);
@@ -123,8 +124,8 @@ abstract contract FlatThresholdTest is Test {
         a.reset(
             row,
             next,
-            proof(k.material, a.resetDigest(row, next, false)),
-            proof(next.material, a.resetDigest(row, next, true))
+            signed(proof(k.material, a.resetDigest(row, next, false, DEADLINE))),
+            signed(proof(next.material, a.resetDigest(row, next, true, DEADLINE)))
         );
         assertTrue(safe.isOwner(address(a)));
         assertEq(safe.getThreshold(), 2);
@@ -277,7 +278,7 @@ abstract contract FlatThresholdTest is Test {
         bytes memory next = bundle(t, row, 1);
         vm.expectRevert(FlatTransactionGuard.PolicyDenied.selector);
         probe(next);
-        a.retireGroup(0, 1, proof("admin", a.retireDigest(0, 1)), 0);
+        a.retireGroup(0, 1, signed(proof("admin", a.retireDigest(0, 1, DEADLINE))), 0);
         assertEq(a.rowAt(row).stamp, bytes32(0));
         vm.expectRevert(FlatTransactionGuard.PolicyDenied.selector);
         probe(prior);

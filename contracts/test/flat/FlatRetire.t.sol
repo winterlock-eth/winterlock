@@ -7,6 +7,7 @@ import {FlatOwner} from "../../src/flat/FlatOwner.sol";
 import {FlatSafeOwner} from "../../src/flat/FlatSafeOwner.sol";
 import {FlatMember} from "../../src/flat/FlatMember.sol";
 import {IFlatVerifier, Profile, Profiles} from "../../src/flat/Profiles.sol";
+import {DEADLINE, signed} from "./Signed.sol";
 
 /// Exercise the proved runtime pair with a symbolic profile. These tests
 /// check storage and rollback, without assuming real cryptographic proofs.
@@ -33,8 +34,8 @@ contract FlatRetireTest is Test {
 
     function install(uint128 row) private {
         FlatOwner.Key memory k = FlatOwner.Key(profile.id(), "device", address(123), 0, 0, 8);
-        bytes memory grant = sig("manager", member.editDigest(0, row, k, false));
-        member.edit(0, row, k, grant, sig("device", member.editDigest(0, row, k, true)), 0);
+        bytes memory grant = sig("manager", member.editDigest(0, row, k, false, DEADLINE));
+        member.edit(0, row, k, signed(grant), sig("device", member.editDigest(0, row, k, true, DEADLINE)), 0);
     }
 
     function headSlot(uint64 group) private pure returns (bytes32) {
@@ -66,7 +67,9 @@ contract FlatRetireTest is Test {
 
         bytes32 tags = seedRow(signer, expected);
         assertEq(abi.encode(member.rowAt(signer)), abi.encode(expected));
-        assertEq(member.retireDigest(signer, target), rawDigest(signer, target, targetEpoch, plan, expected.stamp));
+        assertEq(
+            member.retireDigest(signer, target, DEADLINE), rawDigest(signer, target, targetEpoch, plan, expected.stamp)
+        );
 
         FlatOwner.Row memory empty;
         bytes32 cleared = rawDigest(signer, target, targetEpoch, plan, 0);
@@ -74,10 +77,10 @@ contract FlatRetireTest is Test {
         // Change only the era, then only the epoch. The key and stamp remain in storage.
         vm.store(account, tags, original ^ bytes32(uint256(1)));
         assertEq(abi.encode(member.rowAt(signer)), abi.encode(empty));
-        assertEq(member.retireDigest(signer, target), cleared);
+        assertEq(member.retireDigest(signer, target, DEADLINE), cleared);
         vm.store(account, tags, original ^ bytes32(uint256(1) << 64));
         assertEq(abi.encode(member.rowAt(signer)), abi.encode(empty));
-        assertEq(member.retireDigest(signer, target), cleared);
+        assertEq(member.retireDigest(signer, target, DEADLINE), cleared);
     }
 
     function seedRow(uint128 signer, FlatOwner.Row memory r) private returns (bytes32 tags) {
@@ -97,15 +100,17 @@ contract FlatRetireTest is Test {
 
     function test_editDecodesBothProofOffsets() public {
         FlatOwner.Key memory next = FlatOwner.Key(profile.id(), "device", address(123), 0, 0, 8);
-        bytes memory grant = sig("manager", member.editDigest(0, 1, next, false));
-        bytes memory possession = sig(next.material, member.editDigest(0, 1, next, true));
-        // Put possession first, with gaps before both slices and extra bytes after them.
+        bytes memory grant = sig("manager", member.editDigest(0, 1, next, false, DEADLINE));
+        bytes memory possession = sig(next.material, member.editDigest(0, 1, next, true, DEADLINE));
+        // Put possession first, with gaps before both slices and extra bytes after them. The grant
+        // is a (deadline, proof) tuple whose proof also starts after a gap inside the tuple.
         bytes memory data = bytes.concat(
             FlatOwner.edit.selector,
             abi.encode(uint128(0), uint128(1), next, uint256(480), uint256(384), uint128(0)),
             abi.encode(bytes32("gap"), possession.length),
             possession,
-            abi.encode(bytes32("gap"), grant.length),
+            abi.encode(bytes32("gap")),
+            abi.encode(uint256(DEADLINE), uint256(96), bytes32("gap"), grant.length),
             grant,
             bytes32("tail")
         );
@@ -120,7 +125,7 @@ contract FlatRetireTest is Test {
         vm.assume(target != 0 && scope != address(0) && material != 0);
         Profile memory tree = profile;
         tree.oneTime = true;
-        member.configure(0, tree, true, sig("manager", member.configureDigest(0, tree.id(), true)), 0);
+        member.configure(0, tree, true, signed(sig("manager", member.configureDigest(0, tree.id(), true, DEADLINE))), 0);
         install(target);
         bytes32 slot = keccak256(abi.encode(target, uint256(3)));
         bytes32 options = following(following(slot));
@@ -146,10 +151,10 @@ contract FlatRetireTest is Test {
         bytes32 stamp = expectedStamp(issuer, target, h, k);
         FlatOwner.Row memory expected = FlatOwner.Row(k, stamp, member.era(), h.epoch);
 
-        bytes memory grant = sig(issuer.key.material, member.editDigest(0, target, k, false));
+        bytes memory grant = sig(issuer.key.material, member.editDigest(0, target, k, false, DEADLINE));
         bytes memory possession;
-        if (k.height == 0) possession = sig(k.material, member.editDigest(0, target, k, true));
-        member.edit(0, target, k, grant, possession, 0);
+        if (k.height == 0) possession = sig(k.material, member.editDigest(0, target, k, true, DEADLINE));
+        member.edit(0, target, k, signed(grant), possession, 0);
         assertEq(abi.encode(member.head(group)), abi.encode(h));
         assertEq(abi.encode(member.rowAt(target)), abi.encode(expected));
         assertNotEq(stamp, 0);
@@ -187,10 +192,10 @@ contract FlatRetireTest is Test {
         FlatOwner.Key memory k = FlatOwner.Key(profile.id(), "device", address(123), 0, 0, 8);
         checkedEdit(target, k);
         bytes memory before = abi.encode(member.rowAt(target), member.head(1));
-        bytes memory grant = sig("manager", member.editDigest(0, target, k, false));
-        bytes memory possession = sig(k.material, member.editDigest(0, target, k, true));
+        bytes memory grant = sig("manager", member.editDigest(0, target, k, false, DEADLINE));
+        bytes memory possession = sig(k.material, member.editDigest(0, target, k, true, DEADLINE));
         vm.expectRevert(stdError.arithmeticError);
-        member.edit(0, target, k, grant, possession, 0);
+        member.edit(0, target, k, signed(grant), possession, 0);
         assertEq(abi.encode(member.rowAt(target), member.head(1)), before);
     }
 
@@ -213,20 +218,20 @@ contract FlatRetireTest is Test {
         bytes32 domain = keccak256(
             abi.encodePacked(keccak256("Winterlock.flat.v1"), block.chainid, uint256(uint160(address(member))), plan)
         );
-        bytes32 body = keccak256(abi.encodePacked(uint256(group), uint256(epoch)));
+        bytes32 body = keccak256(abi.encodePacked(uint256(group), uint256(epoch), uint256(DEADLINE)));
         return keccak256(abi.encodePacked(domain, uint256(3), uint256(signer), stamp, body));
     }
 
     function installManager(uint128 signer) private {
         FlatOwner.Key memory k = FlatOwner.Key(profile.id(), "other", address(0), 0, 0, 1);
-        bytes memory grant = sig("manager", member.editDigest(0, signer, k, false));
-        bytes memory possession = sig("other", member.editDigest(0, signer, k, true));
-        member.edit(0, signer, k, grant, possession, signer);
+        bytes memory grant = sig("manager", member.editDigest(0, signer, k, false, DEADLINE));
+        bytes memory possession = sig("other", member.editDigest(0, signer, k, true, DEADLINE));
+        member.edit(0, signer, k, signed(grant), possession, signer);
     }
 
     function test_deleteClearsRowFieldsAndPreservesSiblingAndPadding() public {
         uint128 target = (uint128(7) << 64) | 9;
-        member.retireGroup(0, 7, sig("manager", member.retireDigest(0, 7)), 0);
+        member.retireGroup(0, 7, signed(sig("manager", member.retireDigest(0, 7, DEADLINE))), 0);
         install(target);
         install(target + 1);
         assertNotEq(member.rowAt(target + 1).stamp, 0);
@@ -235,8 +240,8 @@ contract FlatRetireTest is Test {
 
         FlatOwner.Row memory blank;
         FlatOwner.Head memory expected = nextHead(target, blank.key);
-        bytes memory grant = sig("manager", member.editDigest(0, target, blank.key, false));
-        member.edit(0, target, blank.key, grant, "", 0);
+        bytes memory grant = sig("manager", member.editDigest(0, target, blank.key, false, DEADLINE));
+        member.edit(0, target, blank.key, signed(grant), "", 0);
         assertEq(abi.encode(member.head(7)), abi.encode(expected));
         assertEq(abi.encode(member.rowAt(target + 1)), sibling);
         assertEq(abi.encode(member.rowAt(target)), abi.encode(blank));
@@ -256,16 +261,16 @@ contract FlatRetireTest is Test {
         // Row 1 first becomes a manager in the edit naming it as survivor.
         installManager(1);
         FlatOwner.Key memory blank;
-        bytes memory grant = sig("other", member.editDigest(1, 0, blank, false));
+        bytes memory grant = sig("other", member.editDigest(1, 0, blank, false, DEADLINE));
         bytes memory before = abi.encode(member.head(0), member.rowAt(0), member.rowAt(1));
         vm.expectRevert(FlatOwner.NoManager.selector);
-        member.edit(1, 0, blank, grant, "", 0);
+        member.edit(1, 0, blank, signed(grant), "", 0);
         assertEq(abi.encode(member.head(0), member.rowAt(0), member.rowAt(1)), before);
 
         // Only the unsigned survivor hint changes on retry.
-        member.edit(1, 0, blank, grant, "", 1);
+        member.edit(1, 0, blank, signed(grant), "", 1);
         assertEq(member.rowAt(0).stamp, 0);
-        member.retireGroup(1, 7, sig("other", member.retireDigest(1, 7)), 1);
+        member.retireGroup(1, 7, signed(sig("other", member.retireDigest(1, 7, DEADLINE))), 1);
         assertEq(member.head(7).epoch, 1);
     }
 
@@ -273,14 +278,14 @@ contract FlatRetireTest is Test {
         uint128 target = 1 << 64;
         installManager(target);
         FlatOwner.Key memory device = FlatOwner.Key(profile.id(), "device", address(123), 0, 0, 8);
-        bytes memory grant = sig("manager", member.editDigest(0, target, device, false));
-        bytes memory possession = sig("device", member.editDigest(0, target, device, true));
+        bytes memory grant = sig("manager", member.editDigest(0, target, device, false, DEADLINE));
+        bytes memory possession = sig("device", member.editDigest(0, target, device, true, DEADLINE));
         bytes memory before = abi.encode(member.head(1), member.rowAt(target));
         vm.expectRevert(FlatOwner.NoManager.selector);
-        member.edit(0, target, device, grant, possession, target);
+        member.edit(0, target, device, signed(grant), possession, target);
         assertEq(abi.encode(member.head(1), member.rowAt(target)), before);
 
-        member.edit(0, target, device, grant, possession, 0);
+        member.edit(0, target, device, signed(grant), possession, 0);
         assertEq(abi.encode(member.rowAt(target).key), abi.encode(device));
     }
 
@@ -297,8 +302,8 @@ contract FlatRetireTest is Test {
         bytes32 current = vm.load(address(member), slot);
         assertNotEq(stamp, current);
         vm.expectRevert(FlatOwner.InvalidProof.selector);
-        member.retireGroup(signer, group, prior, 0);
-        member.retireGroup(signer, group, sig("other", rawDigest(signer, group, 0, plan, current)), 0);
+        member.retireGroup(signer, group, signed(prior), 0);
+        member.retireGroup(signer, group, signed(sig("other", rawDigest(signer, group, 0, plan, current))), 0);
         assertEq(member.head(group).epoch, 1);
     }
 
@@ -324,10 +329,10 @@ contract FlatRetireTest is Test {
     }
 
     function retireAndCheckWrites(uint64 group, bytes32 slot, bytes32 packed) private {
-        bytes memory proof = sig("manager", member.retireDigest(0, group));
+        bytes memory proof = sig("manager", member.retireDigest(0, group, DEADLINE));
 
         vm.record();
-        member.retireGroup(0, group, proof, 0);
+        member.retireGroup(0, group, signed(proof), 0);
         (, bytes32[] memory touched) = vm.accesses(address(member));
         assertEq(touched.length, 3);
         assertEq(touched[0], packed);
@@ -340,10 +345,10 @@ contract FlatRetireTest is Test {
     function test_retireAtEpochLimit() public {
         bytes32 slot = following(headSlot(1));
         vm.store(address(member), slot, bytes32(uint256(type(uint64).max - 1)));
-        member.retireGroup(0, 1, sig("manager", member.retireDigest(0, 1)), 0);
-        bytes memory again = sig("manager", member.retireDigest(0, 1));
+        member.retireGroup(0, 1, signed(sig("manager", member.retireDigest(0, 1, DEADLINE))), 0);
+        bytes memory again = sig("manager", member.retireDigest(0, 1, DEADLINE));
         vm.expectRevert(stdError.arithmeticError);
-        member.retireGroup(0, 1, again, 0);
+        member.retireGroup(0, 1, signed(again), 0);
         assertEq(vm.load(address(member), slot), bytes32(uint256(type(uint64).max)));
     }
 
@@ -354,32 +359,32 @@ contract FlatRetireTest is Test {
         bytes32 slot = headSlot(1);
         bytes32 digest = vm.load(address(member), slot);
         bytes32 counters = vm.load(address(member), following(slot));
-        bytes memory proof = sig("manager", member.retireDigest(0, 1));
+        bytes memory proof = sig("manager", member.retireDigest(0, 1, DEADLINE));
         vm.expectRevert(FlatOwner.NoManager.selector);
-        member.retireGroup(0, 1, proof, row);
+        member.retireGroup(0, 1, signed(proof), row);
         assertEq(vm.load(address(member), slot), digest);
         assertEq(vm.load(address(member), following(slot)), counters);
         assertEq(member.rowAt(row).stamp, stamp);
-        member.retireGroup(0, 1, proof, 0);
+        member.retireGroup(0, 1, signed(proof), 0);
         assertEq(member.rowAt(row).stamp, 0);
     }
 
     function test_liveManagerInRetiredGroupCannotSurvive() public {
         uint128 other = 1 << 64;
         installManager(other);
-        bytes memory proof = sig("manager", member.retireDigest(0, 1));
+        bytes memory proof = sig("manager", member.retireDigest(0, 1, DEADLINE));
         vm.expectRevert(FlatOwner.NoManager.selector);
-        member.retireGroup(0, 1, proof, other);
+        member.retireGroup(0, 1, signed(proof), other);
         assertEq(member.head(1).epoch, 0);
         // Same group, valid manager, valid proof. The issuer cannot retire its own group.
-        bytes memory self = sig("other", member.retireDigest(other, 1));
+        bytes memory self = sig("other", member.retireDigest(other, 1, DEADLINE));
         vm.expectRevert(FlatOwner.Forbidden.selector);
-        member.retireGroup(other, 1, self, 0);
+        member.retireGroup(other, 1, signed(self), 0);
         // A nonzero issuer works with a different target and survivor.
-        member.retireGroup(other, 2, sig("other", expectedDigest(other, 2)), 0);
-        member.retireGroup(0, 1, proof, 0);
+        member.retireGroup(other, 2, signed(sig("other", expectedDigest(other, 2))), 0);
+        member.retireGroup(0, 1, signed(proof), 0);
         vm.expectRevert(FlatOwner.NoManager.selector);
-        member.retireGroup(other, 2, self, 0);
+        member.retireGroup(other, 2, signed(self), 0);
     }
 
     function test_transactionRightAloneFailsBothChecks() public {
@@ -387,17 +392,17 @@ contract FlatRetireTest is Test {
         install(device);
         bytes memory proof = sig("device", expectedDigest(device, 2));
         vm.expectRevert(FlatOwner.NoManager.selector);
-        member.retireGroup(device, 2, proof, 0);
+        member.retireGroup(device, 2, signed(proof), 0);
         proof = sig("manager", expectedDigest(0, 2));
         vm.expectRevert(FlatOwner.NoManager.selector);
-        member.retireGroup(0, 2, proof, device);
+        member.retireGroup(0, 2, signed(proof), device);
         assertEq(member.head(2).epoch, 0);
     }
 
     function expectedDigest(uint128 signer, uint64 group) private view returns (bytes32) {
         bytes32 domain =
             keccak256(abi.encode(keccak256("Winterlock.flat.v1"), block.chainid, address(member), member.planHash()));
-        bytes32 body = keccak256(abi.encode(group, member.head(group).epoch));
+        bytes32 body = keccak256(abi.encode(group, member.head(group).epoch, DEADLINE));
         return keccak256(abi.encode(domain, uint8(3), signer, member.rowAt(signer).stamp, body));
     }
 
@@ -406,13 +411,13 @@ contract FlatRetireTest is Test {
         uint256 chain = block.chainid;
         vm.chainId(chain + 1);
         vm.expectRevert(FlatOwner.InvalidProof.selector);
-        member.retireGroup(0, 1, proof, 0);
+        member.retireGroup(0, 1, signed(proof), 0);
         vm.chainId(chain);
         vm.expectRevert(FlatOwner.InvalidProof.selector);
-        member.retireGroup(0, 2, proof, 0);
-        member.retireGroup(0, 1, proof, 0);
+        member.retireGroup(0, 2, signed(proof), 0);
+        member.retireGroup(0, 1, signed(proof), 0);
         vm.expectRevert(FlatOwner.InvalidProof.selector);
-        member.retireGroup(0, 1, proof, 0);
+        member.retireGroup(0, 1, signed(proof), 0);
         assertEq(member.head(1).epoch, 1);
     }
 
@@ -424,16 +429,16 @@ contract FlatRetireTest is Test {
         bytes32 original = vm.load(address(member), admitted);
         vm.store(address(member), admitted, bytes32(0));
         vm.expectRevert(FlatOwner.NoManager.selector);
-        member.retireGroup(0, 9, proof, 0);
+        member.retireGroup(0, 9, signed(proof), 0);
         vm.store(address(member), admitted, original);
         vm.store(address(member), retired, bytes32(uint256(1)));
         vm.expectRevert(FlatOwner.NoManager.selector);
-        member.retireGroup(0, 9, proof, 0);
+        member.retireGroup(0, 9, signed(proof), 0);
         vm.store(address(member), retired, bytes32(0));
         assertTrue(member.active(profile.id()));
         vm.etch(profile.adapter, hex"00");
         vm.expectRevert(FlatOwner.NoManager.selector);
-        member.retireGroup(0, 9, proof, 0);
+        member.retireGroup(0, 9, signed(proof), 0);
         assertEq(member.head(9).epoch, 0);
     }
 
@@ -469,7 +474,8 @@ contract FlatRetireTest is Test {
         // A gap and trailing bytes make an accidental fixed-offset copy observable.
         bytes memory data = abi.encodePacked(
             FlatOwner.retireGroup.selector,
-            abi.encode(uint128(0), uint64(9), uint256(160), uint128(0), bytes32("gap"), proof.length),
+            abi.encode(uint128(0), uint64(9), uint256(160), uint128(0), bytes32("gap")),
+            abi.encode(uint256(DEADLINE), uint256(96), bytes32("gap"), proof.length),
             proof,
             bytes32("tail")
         );
@@ -483,18 +489,18 @@ contract FlatRetireTest is Test {
         Profile memory next = Profile(
             address(probe), address(probe).codehash, implementation, implementation.codehash, "second profile", false
         );
-        member.configure(0, next, true, sig("manager", member.configureDigest(0, next.id(), true)), 0);
+        member.configure(0, next, true, signed(sig("manager", member.configureDigest(0, next.id(), true, DEADLINE))), 0);
         FlatOwner.Key memory k = FlatOwner.Key(next.id(), "second manager", address(0), 0, 0, 1);
-        bytes memory grant = sig("manager", member.editDigest(0, signer, k, false));
+        bytes memory grant = sig("manager", member.editDigest(0, signer, k, false, DEADLINE));
         bytes memory possession = hex"010203";
-        bytes32 digest = member.editDigest(0, signer, k, true);
+        bytes32 digest = member.editDigest(0, signer, k, true, DEADLINE);
         probe.expect(
             abi.encodeCall(
                 IFlatVerifier.verify, (implementation, next.parameters, k.material, digest, 0, 0, possession)
             ),
             abi.encode(true)
         );
-        member.edit(0, signer, k, grant, possession, 0);
+        member.edit(0, signer, k, signed(grant), possession, 0);
     }
 
     // Build the two statements without calling editDigest. The issuer, old
@@ -505,14 +511,14 @@ contract FlatRetireTest is Test {
         RetireProbe issuer = installProbeManager(signer);
         RetireProbe device = new RetireProbe();
         Profile memory next = Profile(address(device), address(device).codehash, address(0), 0, "device params", false);
-        member.configure(0, next, true, sig("manager", member.configureDigest(0, next.id(), true)), 0);
-        member.retireGroup(0, 9, sig("manager", expectedDigest(0, 9)), 0);
+        member.configure(0, next, true, signed(sig("manager", member.configureDigest(0, next.id(), true, DEADLINE))), 0);
+        member.retireGroup(0, 9, signed(sig("manager", expectedDigest(0, 9))), 0);
         install(target);
         install(target + 1);
         FlatOwner.Key memory k = FlatOwner.Key(next.id(), "new device", address(123), 0, 0, 8);
         bytes32 domain =
             keccak256(abi.encode(keccak256("Winterlock.flat.v1"), block.chainid, address(member), member.planHash()));
-        bytes32 body = keccak256(abi.encode(target, member.head(9), k));
+        bytes32 body = keccak256(abi.encode(target, member.head(9), k, DEADLINE));
         bytes32 stamp = member.rowAt(signer).stamp;
         bytes memory grant = hex"010203";
         bytes memory possession = bytes.concat(bytes32("different"), hex"ff");
@@ -530,10 +536,10 @@ contract FlatRetireTest is Test {
             abi.encode(true)
         );
         vm.expectRevert(FlatOwner.InvalidProof.selector);
-        member.edit(signer, target, k, grant, grant, 0);
+        member.edit(signer, target, k, signed(grant), grant, 0);
         vm.expectRevert(FlatOwner.InvalidProof.selector);
-        member.edit(signer, target, k, possession, possession, 0);
-        member.edit(signer, target, k, grant, possession, 0);
+        member.edit(signer, target, k, signed(possession), possession, 0);
+        member.edit(signer, target, k, signed(grant), possession, 0);
         assertEq(abi.encode(member.rowAt(target).key), abi.encode(k));
     }
 
@@ -563,7 +569,7 @@ contract FlatRetireTest is Test {
             );
             probe.expect(input, abi.encode(true));
             vm.expectCall(address(probe), input);
-            member.retireGroup(signer, 9, proof, 0);
+            member.retireGroup(signer, 9, signed(proof), 0);
             assertEq(member.head(9).epoch, i + 1);
         }
     }
@@ -577,11 +583,11 @@ contract FlatRetireTest is Test {
         for (uint256 i; i < bad.length; i++) {
             probe.expect(expected, bad[i]);
             vm.expectRevert(FlatOwner.InvalidProof.selector);
-            member.retireGroup(0, 9, proof, 0);
+            member.retireGroup(0, 9, signed(proof), 0);
             assertEq(member.head(9).epoch, 0);
         }
         probe.expect(expected, abi.encode(true));
-        member.retireGroup(0, 9, proof, 0);
+        member.retireGroup(0, 9, signed(proof), 0);
     }
 
     function test_proofSizeLimit() public {
@@ -589,10 +595,10 @@ contract FlatRetireTest is Test {
         bytes memory proof = new bytes(32769);
         probe.expect(expectedInput(proof), abi.encode(true));
         vm.expectRevert(FlatOwner.InvalidProof.selector);
-        member.retireGroup(0, 9, proof, 0);
+        member.retireGroup(0, 9, signed(proof), 0);
         proof = new bytes(32768);
         probe.expect(expectedInput(proof), abi.encode(true));
-        member.retireGroup(0, 9, proof, 0);
+        member.retireGroup(0, 9, signed(proof), 0);
     }
 }
 

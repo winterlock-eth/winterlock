@@ -31,9 +31,10 @@ library Registration {
     }
 
     /// The original stamp stays predictable before inclusion. Only this
-    /// second commitment depends on when the EVM installed each ancestor.
+    /// second commitment depends on when the EVM installed each ancestor:
+    /// installedAt is the installing block's timestamp, comparable across chains.
     function date(bytes32 priorRoot, bytes32 stamp, uint256 installedAt) internal pure returns (bytes32 result) {
-        result = keccak256(abi.encode(keccak256("Winterlock.history.v2"), priorRoot, stamp, installedAt));
+        result = keccak256(abi.encode(keccak256("Winterlock.history.v3"), priorRoot, stamp, installedAt));
         require(result != 0);
     }
 }

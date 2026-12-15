@@ -8,6 +8,7 @@ import {FlatOwnerDeployment as Deployment} from "../script/DeployFlatOwner.s.sol
 import {FlatPreflight} from "../script/FlatPreflight.s.sol";
 import {FlatOwner} from "../src/flat/FlatOwner.sol";
 import {Profiles, Profile} from "../src/flat/Profiles.sol";
+import {DEADLINE, signed} from "./flat/Signed.sol";
 
 /// Forge's disposable state only. Use public fixture keys and locally built Safe releases.
 abstract contract FlatRehearsalTest is FlatMigrationFixture {
@@ -104,7 +105,7 @@ abstract contract FlatRehearsalTest is FlatMigrationFixture {
         uint64 group = uint64(DEVICE >> 64);
         bytes32 stamp = owner.rowAt(0).stamp;
         assertNotEq(owner.rowAt(DEVICE).stamp, 0);
-        owner.retireGroup(0, group, StatelessSigner.sign(successor, owner.retireDigest(0, group)), 0);
+        owner.retireGroup(0, group, signed(StatelessSigner.sign(successor, owner.retireDigest(0, group, DEADLINE))), 0);
         assertEq(owner.rowAt(DEVICE).stamp, 0);
         assertEq(owner.head(group).epoch, 1);
         assertEq(owner.rowAt(0).stamp, stamp);

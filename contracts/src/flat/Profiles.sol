@@ -28,6 +28,22 @@ struct Profile {
 }
 
 library Profiles {
+    /// The leanSPHINCS-f profile at its deterministic addresses (contracts/flat-owner.json).
+    /// Owners serve it from code, so a member never stores it. FlatBuiltin.t.sol checks
+    /// every word against the build and LEAN_SPHINCS_F against id().
+    bytes32 internal constant LEAN_SPHINCS_F = 0x42db16e8a5ead64e15f7b2101cef65931abc4c8a63e39b9cfd393a7e00c792c1;
+
+    function leanSphincsF() internal pure returns (Profile memory) {
+        return Profile(
+            0x3C00d05906454bC75bf8bfB6FEA6cfc77321EBd7,
+            0x13a90ba229534ee8f85e493bddb1b2eb9b9e71021afa92308689ee7951920731,
+            0x065259C4799A415065184B1e4d622517859A2adf,
+            0x60a94c675161265d45f3343d1dc0f9eae885633695bbbb2d7c27efc2a26a8579,
+            0,
+            false
+        );
+    }
+
     function id(Profile memory p) internal pure returns (bytes32) {
         return keccak256(abi.encode(keccak256("Winterlock.profile.v1"), p));
     }

@@ -74,14 +74,20 @@ impl Context {
         keccak256_parts(&[&self.domain(), &word_u64(op.into()), &row_word(self.row), &self.stamp, body])
     }
 
-    /// The body is the full static ABI tuple in the v1 specification.
-    /// The signer checks its shape and hashes it here. Safe votes have a
-    /// separate entry point that recomputes the Safe digest from fields.
+    /// The body is the full static ABI tuple in the v1 specification. Its
+    /// last word is the deadline: the last block timestamp at which the
+    /// statement may land. The signer checks its shape and hashes it here.
+    /// Safe votes have a separate entry point that recomputes the Safe
+    /// digest from fields.
     pub fn operation_digest(&self, op: u8, body: &[u8]) -> Result<Word, Error> {
         let (words, tail) = body.as_chunks::<32>();
+        let Some((deadline, words)) = words.split_last() else {
+            return Err(Error::Invalid("flat owner: invalid operation or body"));
+        };
         if !tail.is_empty() {
             return Err(Error::Invalid("flat owner: incomplete operation word"));
         }
+        narrow::<8>(deadline)?;
         match (op, words) {
             (0, [_, enable]) if *enable == word_u64(0) || *enable == word_u64(1) => (),
             (1 | 2, [target, _, epoch, writes, profile, material, scope, start, height, rights]) => {
