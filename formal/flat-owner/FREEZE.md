@@ -1,6 +1,6 @@
 # Flat owner v1 permission freeze
 
-**Decision, 14 December 2026.** Freeze the authority model below for implementation and verification. FlatMember is the replacement target. The [local wallet](../../app/README.md#flat-owner-on-local-anvil) uses it today. The release wallet and deployment scripts still target [AdminOwner](../../contracts/src/safe/AdminOwner.sol). This freeze gives client and proof authors a common reference. It grants no deployment approval and makes no claim of equivalence between the Lean model and the EVM.
+**Decision, 14 December 2026.** Freeze the authority model below for implementation and verification. FlatMember is the replacement target. The [local wallet](../../app/README.md#flat-owner-on-local-anvil) uses it today. Use the [local deployment guide](../../contracts/FLAT-DEPLOYMENT.md) for this candidate. This freeze gives client and proof authors a common reference. It grants no deployment approval and makes no claim of equivalence between the Lean model and the EVM.
 
 ## What a credential may do
 
