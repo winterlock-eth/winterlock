@@ -2654,6 +2654,25 @@ select.input:focus {
   overflow-wrap: anywhere;
 }
 
+/* An address over what it is, one item (15 Dec; Max on Signers and threshold: "reduce the gap from
+   the address and the 'your winterlock signer' or 'an ordinary account' underneath. it looks a bit
+   off"): a signer's row, its short address (31) first in the row's words and what it is under it,
+   as Signers and threshold and a transaction's signatures list them. The two lines stand on the
+   tight leading with no gap between them, the leading the space between the lines of one item: the
+   address's baseline 15.8 px over the line under it, where the small leading and --space-1 put
+   23.2 px, and 7.1 px of ground between the address and the capitals under it, where there were
+   14.5; the two lines 32.4 px tall, centred on the 24 px picture and on Remove at the row's end
+   (40, a list row led by a picture).
+   <li class="list-row"><span class="addr-pic" aria-hidden="true">…</span><span class="list-row__main"><code class="addr-short">…</code><span class="list-row__meta">your Winterlock signer</span></span><span class="list-row__side"><button class="btn btn--secondary" type="button">Remove</button></span></li> */
+.list-row__main:has(> .addr-short:first-child) {
+  gap: 0;
+  line-height: var(--leading-tight);
+}
+
+.list-row__main:has(> .addr-short:first-child) > .list-row__meta {
+  line-height: var(--leading-tight);
+}
+
 .list-row__side {
   display: flex;
   flex-wrap: wrap;
@@ -5331,15 +5350,26 @@ select.input:focus {
    (.poster__sign), is half its size and raised a quarter of it, so its top meets the digits' tops;
    a unit that follows it, "ETH" (.poster__unit), is half its size on the baseline, muted. The
    decimals, or a dollar figure's cents, are muted (.poster__decimals) where the whole part carries
-   the amount; under 1 the decimals are the amount, so "0.3" stays whole in the heading ink. Past
-   six characters ("1,234.5", "0.123456") the figure takes --text-poster-long, 48 px
-   (.poster__figure--long), so it stays on one line in the 320 px side panel; a longer one lets its
-   unit go under it. While the balance is read, .poster__loading holds the figure's line.
-   When the long size applies (13 Dec): count the amount as it is written, its digits, group
-   commas and point, not the unit after it: "12.345" is six, the poster size; "1,234.5" is seven,
-   the long size. The rule is the same for every poster figure with a unit after it, the balance
-   here and a single transfer's amount on a signing screen (35), so a page decides it in one place
-   (the extension: one helper both screens call).
+   the amount; under 1 the decimals are the amount, so "0.3" stays whole in the heading ink. The
+   figure keeps one line, never wrapped (below). While the balance is read, .poster__loading holds
+   the figure's line.
+   When the long size applies (15 Dec; Max's answer to Q65 and his note on Q68): Home's balance and
+   a token's page step down twice as Send's amount does (4), by the same 24 px: --text-poster, 72
+   px, --text-poster-long, 48 px (.poster__figure--long), --text-poster-longer, 24 px
+   (.poster__figure--longer, its unit kept at the long size's half, 24 px, so it never falls under
+   the small size). The step is the largest whose line fits the 288 px Chrome's 320 px side panel
+   leaves, reckoned from the fonts' advances, never from a count of characters (the app's
+   poster-figure.ts): the figure's digits, commas and point, "<", the space before the unit and the
+   unit's letters at half the figure's size, or the "$" before it. So "0.42 ETH" (217 px) and "320
+   USDC" (232) keep the poster size; "1,500 FROST" (299 at 72) and "12,345,678 DAI" (286 at 48)
+   take the long one; "1,234,567,890 SHIB" (366 at 48, 214 at 24) the longer one. Past the longer
+   size's room an amount of a billion or more is written in compact notation, three significant
+   digits and B or T ("1.23B BABYDOGECOIN", "$1.23B"), still at 24 px, so a larger amount never
+   takes a larger size; a token's symbol too long for what is left is cut, "…" in its place. The
+   exact amount is in the figure's title and is what a screen reader reads wherever the figure
+   isn't it (rounded, "< 0.00001", compact or cut). At 360 px the same steps leave room to spare.
+   A single transfer's amount on a signing screen (35) keeps the count of 13 Dec: the amount as it
+   is written, its digits, group commas and point, not the unit after it; past six, the long size.
    The horizon (.horizon), edge to edge under the poster (.stratum--bleed, 1): a thin band of
    --horizon, the one gradient, cut by a ridge, the balance's value over the range (below): 24
    hours, a point an hour, or 7 or 30 days, a point a day.
@@ -5473,6 +5503,23 @@ select.input:focus {
 
 .poster__figure--long {
   font-size: var(--text-poster-long);
+}
+
+/* Past the long size's room, the longer size, its unit at the long size's half (above, "When the
+   long size applies"). After the poster's own size, which it overrides at the same weight. */
+.poster__figure--longer {
+  font-size: var(--text-poster-longer);
+}
+
+.poster__figure--longer > .poster__unit {
+  font-size: calc(var(--text-poster-long) / 2);
+}
+
+/* On Home and a token's page the figure keeps one line: the step, compact notation or a cut symbol
+   make it fit, so nothing may break it. */
+.poster > .poster__figure {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
 .poster__decimals {
@@ -8628,9 +8675,9 @@ a.activity-row:is(:focus-visible, .is-focus) {
    The head (.token-head on a .poster, named "Your USDC" for a screen reader): the token's mark in
    a 48 px box (.token-head__mark, --logo-size --space-9: the token row's logo, its disc or its
    letter disc, as on Home's rows, 30), --space-2 over the amount held as the poster figure (30:
-   --text-poster, --text-poster-long past six characters, the decimals muted, the unit half its
-   size); under it its value in dollars (.poster__sub) where the token has a price; then the
-   price line (.poster__sub): the price of one, "$3,214.37 per ETH", the token's
+   72, 48 or 24 px as its line fits, then compact notation from a billion, the decimals muted, the
+   unit half its size, on one line); under it its value in dollars (.poster__sub) where the token
+   has a price; then the price line (.poster__sub): the price of one, "$3,214.37 per ETH", the token's
    own change over the range and the range, the range's control (46), as on Home: "$3,214.37
    per ETH · ▲ +1.24% · 24h". The range is the one Home keeps, so the two stay in step. A
    stablecoin's change shows as +0.00%, as on Home's rows.
@@ -8646,8 +8693,17 @@ a.activity-row:is(:focus-visible, .is-focus) {
    The facts (.kv, 11, .token-facts): Network, the network's mark (43) and its name; Contract, the
    whole address in DM Mono as the link to it on the network's explorer, the new tab's mark after
    it (44), wrapping where it must; for the network's own coin, "None: ETH is the network's own
-   coin". Then, where the network keeps an account's activity, "See in Activity", a link on its
-   own line (24, .more-link) to the account's Activity (39), which lists every token.
+   coin".
+   The foot (.token-foot; 15 Dec, Max's Q66): two quiet buttons side by side, neither primary,
+   --space-2 apart (README.md, "Spacing"), centred as the round actions are: Activity, to the
+   account's Activity (39), which lists every token, where the network keeps it, its icon
+   activity-call as on Home's round action; and for a token, not the network's own coin, "Hide this
+   token" with token-hide, an eye struck through, or "Show this token" with token-show, the eye,
+   where Home lists it under a fold (.token-foot__actions). Each icon before its words
+   (.btn__icon). At 320 px the two are 107 and 164 px wide, "Show this token" the wider, 279 px
+   with the gap, on one line in 288. Over them, where Home lists the token under a fold, one muted
+   line says where: "Hidden from Home and your balance." or "Under "Other tokens" on Home, as it
+   looks like spam.", centred too.
    A token without a price (any token on a test network, or one outside the fixed list on a
    main network): the head with its amount alone and one muted line under it, "No price here, so
    it isn't in your balance in dollars." ("Test tokens have no price." on a test network); no
@@ -8672,7 +8728,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
      <div class="kv__row"><dt>Network</dt><dd><span class="net-mark net-mark--ethereum" aria-hidden="true"><img src="token-logos/1-native.svg" alt=""></span>Ethereum</dd></div>
      <div class="kv__row"><dt>Contract</dt><dd><a href="https://etherscan.io/address/0xA0b8…" target="_blank" rel="noreferrer noopener" aria-label="0xA0b8… on the explorer (opens in a new tab)"><code>0xA0b8…</code><svg class="menu__external" aria-hidden="true" focusable="false"><use href="icons.svg#nav-external"/></svg></a></dd></div>
    </dl>
-   <a class="more-link" href="#/safe/1/0x…/activity">See in Activity</a>
+   <div class="token-foot">
+     <div class="token-foot__actions">
+       <a class="btn btn--quiet" href="#/safe/1/0x…/activity"><svg class="btn__icon" aria-hidden="true" focusable="false"><use href="icons.svg#activity-call"/></svg>Activity</a>
+       <button class="btn btn--quiet" type="button"><svg class="btn__icon" aria-hidden="true" focusable="false"><use href="icons.svg#token-hide"/></svg>Hide this token</button>
+     </div>
+   </div>
    ============================================================================================= */
 
 .token-head {
@@ -8728,6 +8789,21 @@ a.activity-row:is(:focus-visible, .is-focus) {
   gap: var(--space-1);
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.token-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.token-foot__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
 }
 
 /* =============================================================================================
@@ -9650,7 +9726,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 .to-field {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
 }
 
