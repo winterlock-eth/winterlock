@@ -9,8 +9,8 @@ use wasm_bindgen_test::wasm_bindgen_test as test;
 use winterlock_core::keccak::{self, keccak256};
 use winterlock_core::keylog::{self, MemoryLog, TreeRef};
 use winterlock_core::safe::SafeTx;
-use winterlock_core::admin_owner;
-use winterlock_core::{U256, leansphincs, phrase, safe, wots};
+use winterlock_core::flat_owner::{Context, Vote};
+use winterlock_core::{U256, leansphincs, phrase, wots};
 
 fn k(label: &str, i: u32) -> [u8; 32] {
     keccak::keccak256_parts(&[label.as_bytes(), &i.to_be_bytes()])
@@ -65,19 +65,21 @@ fn wots_every_key_of_a_small_tree() {
     let tree = wots::Tree::create(&seed, &sk, 4, &wots::Prf::SIGNER).unwrap();
     let tr = TreeRef { chain: 42161, safe: [7; 20], root: tree.root, start: 1000, height: 4 };
     let mut log = MemoryLog::default();
+    let ctx = Context { chain: tr.chain, owner: [1; 20], plan: [2; 32], row: 3, stamp: [4; 32] };
     for nonce in 1000..1008u64 {
         for slot in 0..2u8 {
             let tx = SafeTx { to: [9; 20], value: U256::from_u64(nonce * 10 + slot as u64), nonce: U256::from_u64(nonce), ..Default::default() };
-            let h = tx.hash(tr.chain, &tr.safe);
+            let h = ctx.vote_digest(&tr.safe, &Vote::Transaction(&tx), slot).unwrap();
             let rec = keylog::record(&mut log, &tr, nonce, &h).unwrap();
             assert_eq!(rec.key_use().slot, slot);
-            let data = admin_owner::sign_transaction(&rec, &tree, &sk, 3, &tx).unwrap();
-            let p = admin_owner::parse_tx_signature(&data).unwrap();
-            assert_eq!((p.which, p.slot, p.path.len()), (slot, 3, 4 * wots::N));
+            let data = ctx.sign_tree(&tr.safe, &tx, &tree, &sk, &rec).unwrap();
+            assert_eq!(data[63], slot);
+            assert_eq!(&data[64..384], tx.encode());
+            let (sig, path) = data[416 + 64..].split_at(wots::SIG_BYTES);
+            assert_eq!(path.len(), 4 * wots::N);
             let ki = keylog::key_index(nonce, tr.start, slot, 4).unwrap();
             assert_eq!(ki, rec.key_use().key_index);
-            let hw = safe::hash_of_words(tr.chain, &p.safe, &p.words);
-            assert_eq!(wots::verify_root(&seed, ki, &hw, p.wots_sig, p.path), Some(tree.root));
+            assert_eq!(wots::verify_root(&seed, ki, &h, sig, path), Some(tree.root));
         }
         // a third version at the nonce is refused, and the log is unchanged
         let n = log.uses.len();

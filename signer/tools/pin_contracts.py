@@ -3,7 +3,7 @@
 build in contracts/out (`forge build` in contracts/): the stateless verifier (LeanSphincsAsm) and the shared WOTS
 verifier (SharedWotsVerifier), which owner.py predicts WinterlockOwner v2's addresses with; the leanSphincs-f verifier
 (LeanSphincsFAsm) and the standard owner (SphincsOwnerAccount); StatelessVerifierAdapter (in front of LeanSphincsFAsm),
-a key verifier from earlier releases; and AdminOwner's verifiers, the leanSphincs-f key verifier
+a key verifier from earlier releases; and the flat profiles’ underlying verifiers, the leanSphincs-f key verifier
 LeanSphincsFVerifier and the D6 WOTS verifier WotsVerifierD6, which the core and the app's local chain read.
 
 The earlier owners' contracts (WinterlockOwner, WinterlockOwnerFactory, CombinedOwner, CombinedOwnerFactory) left the

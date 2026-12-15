@@ -53,25 +53,26 @@
     "fingerprint": "35d10f26",
     "winterlock": {
       "1": {
-        "context": "0x3f241774e8af798a9dc2c9e9a6736e840fca2b80c71df603eecfaa9569c19708",
-        "tree": "0x88104919491e97681f3ce5973b285fe33635dd87f1ad03a4c8533db1419de2e0"
+        "context": "0xb5439973a6382127706ee64d2e563fca04a8b1f319afeafe6deceea7942e0793",
+        "public": "0x9f1101607992d1c3b8bece3b9ef44201",
+        "tree": "0x2d0b3b50a0d94036f50883ae5ee1a8263fd531920822aea23c5718add41375db"
       },
       "10": {
-        "context": "0x8b39eb85815bd5a8ea7af2ba9fd0d290d702ab66b00209556675b414957a4050",
-        "tree": "0xdd728d19535b8bc3e237db16f76cc5c912dc34af0ae7e99d210d16dc6d4950f6"
+        "context": "0xf5ac0e4e4bc50ca0167f1f614f9d40e50fee83c787c037a7a2f57c9d0fdb066c",
+        "public": "0x91677f0fbdc07c16e4ea7ef75d35d072",
+        "tree": "0x8974ba589ee1a7ec353cc38d884392d0a93e8bb26fca7cc8f8e0c1b2f324ea31"
       },
       "42161": {
-        "context": "0x5e92408ef285685d4c3893ca900f4d11e84c1aff57bb8fdb5415269d1f98ec4f",
-        "tree": "0x855382969784fd8f23cc068d2eb9b07525b2118ff1f147a1418a90786f37acd0"
+        "context": "0xca4dc108ffcf5f5525889c687172479abb3f0965c12748d5f9978328c5912a53",
+        "public": "0x04ed8a77e5f1025ec9bc6ed2569bc27d",
+        "tree": "0x1f7a10dcbc57ad918aa263c6019a7cff0224887ad37868e8445f4ebe8fac7e5d"
       },
       "gas": "0xef81fab940a1ebd508ddc36f8060bf40f90e3ed341e4fa70e0ac6dd1546ba8b3",
       "member_b10_seed": "0xeec0996b811c40a48fea0a279d0cec8f539040b3f9dce283bcb6bd950bb73d36",
       "device_b10_seed": "0x45ab9540b47915408fccc9b9f7f43ee134fa3832640b46317c95572fdeecd6d9",
       "device": "0xfa5f6ccd98b250dbb576d134b0d06def40a2e2529128d8fa01e3b7fba84f8a25",
-      "implementation_only": "0xded200bbc57722dd480305510b7c990aed823a25",
       "key": "0x252523a048f3eb56a99ed9bd419eb6bb3728efb3ee562e000ff384a60d10f119",
-      "owner": "0xbbffcbbc0164edec8cc55717bf13bff83b5438a5",
-      "verifier_only": "0xbbb7eb22d9784a90540a515f407ec70dd7fe5ab5"
+      "owner": "0x4eb6ad8eb19c2a1f91e78cdf7946b1e8ad5dcc9a"
     }
   },
   "subroot": {
@@ -136,25 +137,26 @@
     "fingerprint": "bfa2d783",
     "winterlock": {
       "1": {
-        "context": "0x2d729398c2e92521afa1323ea241033c9cd43b44c1c5a2dc049a7121f5d56ba6",
-        "tree": "0x4590f175d6607735cd74d4a19c47f044fdc2b75f959964cd0e726f050813fdaa"
+        "context": "0x7db6a94f9676aaca103e2da9b579f0f148b341e1a09d96fc80f2b472ced08144",
+        "public": "0xf5f67e14c85548924f2520fa795773a9",
+        "tree": "0x21a0021c67460cf25b46da2b3bb719ea4bec8c6de0f3aa88d680a7fe7370ca30"
       },
       "10": {
-        "context": "0x122ec2ce39a4867b38ab5c7c50b5e4255004d9c2eba877d715a4a5b6a088af05",
-        "tree": "0x5e71ee69efbab38452ced8dabf3287bec8790c984ec4658fb45aed31847d0d04"
+        "context": "0xd9d7ffdfd7771b151a5d6ba7a781bf93b45ca6751bce17fd83b11567ffac47ef",
+        "public": "0xb875a81bd665d8e92daf64010bed9a7c",
+        "tree": "0xcda576b0adf0b674a221727551bf6cbc21d4b0eaff634832603d56d535d3e96c"
       },
       "42161": {
-        "context": "0xa5eff0a05f48910734247e1252d057e4a62323da6bd40ba0ad9e1332a2d9d8e6",
-        "tree": "0xfea19dd42aa0219055fc38c3826d79da9bab06bb7c425e021c5c8c663ca541c5"
+        "context": "0x3f820acb1a3191b63e7a76433dc69867a81653eb46760b9f2f084fa7d8eef734",
+        "public": "0x9efdff91a9442a8d681e368261a61be6",
+        "tree": "0x43b9a7bac71e0d2d24970eff570f5488aa2183d31c1140b95b289c07e50c2ae7"
       },
       "gas": "0x319d737fc361800e2c66fe2335c2a3c34a5e837aec7c73b171443938958e1f36",
       "member_b10_seed": "0x6c99fbe4f84af0a5b89c331965bad1246cf7ffa58e62e655547ab13322a9e3c6",
       "device_b10_seed": "0x300b3e0b4bc4c497da3bf9b9f688d5853f1cc532e6c61255235544dda440f5eb",
       "device": "0xa7f56953afc6ec1a4fe0686edd3e97b962f92dc41eb2feedf39128ff3a17049c",
-      "implementation_only": "0xc9ecbf322526810adc15741efebee3b379fc733b",
       "key": "0xe565a484c4ec5553cda38e94213afb464fcc283b21ccd723bc2cf1831d713b7e",
-      "owner": "0x08a3608fc925f5ade09b9d81acb56037418cd495",
-      "verifier_only": "0x085940cceb41f903cadb517a64f378097911e553"
+      "owner": "0xfe3c2c5c1e33064763667d59b16214f6b0c40aa2"
     }
   }
 }

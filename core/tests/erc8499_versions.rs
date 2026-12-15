@@ -6,8 +6,7 @@ mod common;
 use common::{arr, bytes, load, str_};
 use sha2::{Digest, Sha256};
 use winterlock_core::abi::create2;
-use winterlock_core::admin::{self, KeyRef};
-use winterlock_core::admin_owner::{TreePlace, tree_place_digest};
+use winterlock_core::flat_owner::{Context, tree_seeds};
 use winterlock_core::derive::erc8499::{self as d, Derivation, EVM_LABEL};
 use winterlock_core::hbkd::SubRoot;
 use winterlock_core::{hbkd, hex, keccak::keccak256};
@@ -145,43 +144,29 @@ fn same_evm_identity_separate_tree_contexts_and_creation_inputs() {
     let mut variants = Vec::new();
     for (version, name) in PATHS {
         let w = &v[name]["winterlock"];
-        let key = admin::admin_key_versioned(&[0; 16], version).unwrap();
-        let k = KeyRef::f(key.public_key());
-        assert_eq!(k.key, arr(&w["key"]));
-        let owner = admin::owner_address(&k).unwrap();
+        let key = version.phrase_key_12(&[0; 16]).unwrap().public_key();
+        assert_eq!(key, arr(&w["key"]));
+        let manifest = load(include_str!("../../contracts/flat-owner.json"));
+        let deployer = arr(&manifest["deployer"]);
+        let salt = arr(&manifest["member"]["salt"]);
+        let prefix = bytes(&manifest["member"]["initCodePrefix"]);
+        let init = [prefix.as_slice(), &key].concat();
+        let owner = create2(&deployer, &salt, &keccak256(&init));
         assert_eq!(owner, arr(&w["owner"]));
-        if version == Derivation::Direct {
-            assert_eq!(admin::admin_key(&[0; 16]).unwrap().public_key(), k.key);
-        }
-        let predict = |first, code| {
-            create2(
-                &admin::DEPLOYER,
-                &admin::OWNER_SALT,
-                &keccak256(&admin::owner_init_code(&first, &code)),
-            )
-        };
-        let verifier_only = predict(KeyRef { verifier: [0x33; 20], ..k }, admin::OWNER_CODE);
-        let implementation_only = predict(k, [0x44; 20]);
-        assert_eq!(verifier_only, arr(&w["verifier_only"]));
-        assert_eq!(implementation_only, arr(&w["implementation_only"]));
-        variants.extend([owner, verifier_only, implementation_only]);
+        let other_salt = create2(&deployer, &[0x33; 32], &keccak256(&init));
+        let other_factory = create2(&[0x44; 20], &salt, &keccak256(&init));
+        variants.extend([owner, other_salt, other_factory]);
 
         let device = version.device_root(&[7; 32]).unwrap();
         assert_eq!(d::stateless_f_key(&device).unwrap().public_key(), arr(&w["device"]));
         let mut contexts = Vec::new();
         for chain in [1, 10, 42161] {
-            let at = TreePlace {
-                chain,
-                owner,
-                safe: [0x22; 20],
-                slot: 1,
-                setting: 1,
-                start: 0,
-            };
-            let ctx = tree_place_digest(&at);
-            let tree = d::tree_secret_seed_in(&device, &ctx, 10, &[0xa5; 32]).unwrap();
+            let issuer = Context { chain, owner, plan: [0x11; 32], row: 1, stamp: [0x55; 32] };
+            let (public, tree) = tree_seeds(&device, &issuer, 2, &[0x22; 20], 0, 10, &[0xa5; 32]).unwrap();
             let expected = &w[chain.to_string()];
-            assert_eq!(ctx, arr(&expected["context"]));
+            let ctx = arr(&expected["context"]);
+            assert_eq!(tree, d::tree_secret_seed_in(&device, &ctx, 10, &[0xa5; 32]).unwrap());
+            assert_eq!(public, arr(&expected["public"]));
             assert_eq!(tree, arr(&expected["tree"]));
             assert!(!contexts.contains(&ctx));
             contexts.push(ctx);

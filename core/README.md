@@ -13,10 +13,8 @@ The Python signer's cryptography and key rules in Rust, `no_std` with `alloc`, f
 | `wots` | D6: leaves over any range, trees and paths, the cache format, `verify_root`, signing only from a key log record | `wots.py` |
 | `derive` | the member key, device keys, tree secret seeds, the gas key: under ERC-8499 (`derive::erc8499`, the signer app's since 2026-11-14; feature `hbkd`), and the command-line signer's earlier derivation | `erc8499.py`, `member.py` |
 | `hbkd` | ERC-8499 (Hash-Based Key Derivation from BIP-39): BIP-39's seed, the root, stateless and stateful seeds, application secrets, SLH-DSA seeds (feature `hbkd`, on by default) | `hbkd.py` |
-| `admin` | AdminOwner's admin key: from 12 words, the digests it signs (slot settings, updates), the owner's address, the CBOR payloads between an online device and the offline admin device, and the admin device's signing | none: AdminOwner.sol's header and its proof's definitions are the reference |
 | [`flat_offline`](src/flat_offline.rs) | Offline D6 review, typed reservation and release after readback | [Phone and board storage tests](../formal/flat-owner/SIGNING.md#offline-signer-tests) |
 | [`flat_owner`](src/flat_owner.rs) | Management and Safe approval signatures for the flat owner, D6 derivation and reservation | [v1 Solidity format](../formal/flat-owner/SOLIDITY.md#wire-format-v1) and independent viem vectors in [tests](tests/flat_owner.rs) |
-| `admin_owner` | AdminOwner's device side: a slot key's tree place and seed, the tree and message digests, the transaction and message signatures and their parsers, the owner's calls (`setSlot`, `update`, `enroll`), its storage words | none: as `admin`; `tests/vectors/admin_owner.json` holds the proof's values |
 | `stateless` | the two stateless key types behind one interface, and a signature checked before it is released | `owner.stateless_sign` |
 | `safe` | SafeTx (fields in, 320-byte words, EIP-712 hash), SafeMessage, EIP-191 | `safe.py`, `messages.py`, `eip712.personal_hash` |
 | `keylog` | key indices, the one-time key rules over a storage trait, and `MemoryLog`, a model of it | `keylog.py` (`pick_slot`, `record_sign`), `owner.key_index` |
@@ -31,7 +29,7 @@ Nothing inside is random, reads a clock or does I/O: seeds, tree salts and phras
 The platform implements `keylog::KeyLogStore`: look up the hash that one-time key `k` of a tree (chain, Safe, root) signed, and append a use.
 
 - `append_use` returns `Ok` only once the use is **durable**: written and flushed (an fsync, a committed IndexedDB transaction, a flash write read back).
-- `keylog::record` (or `pick_slot`, then `record_sign`) checks the rules and appends. It returns a `Recorded`, and only a `Recorded` signs a one-time key (`wots::sign_recorded`, `admin_owner::sign_transaction`). So the record exists before the signature does; a crash can lose a signature, never its record.
+- `keylog::record` (or `pick_slot`, then `record_sign`) checks the rules and appends. It returns a `Recorded`, and only a `Recorded` signs a one-time key (`wots::sign_recorded`, `flat_owner::Context::sign_tree`). So the record exists before the signature does; a crash can lose a signature, never its record.
 - The rules: a key signs one hash only; the same hash again returns the slot that signed it, without appending. Slot 0 first, slot 1 for a second, different hash at the nonce, then refused (`ThirdVersion`). A key that signed another hash is refused (`KeyReused`). A failing store refuses (`Store`).
 - Stateless signatures have no one-time key. They count against the key's budget, so a platform records them before signing too, as the Python signer does.
 

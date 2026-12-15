@@ -2,7 +2,7 @@
 
 This directory holds the Python reference for Winterlock's formats and the tools that write the shared test vectors from it. The Rust core (`core/`), the board's logic, the app's tests and the formal models check against these vectors. Every input is a fixed public test value, so a vector file changes only when its source does.
 
-Until December 2026 this was also a signer: a command-line wallet for the earlier owners, owner v2 (`WinterlockOwner`) and the combined owner, with device keys, moves between machines, a WalletConnect bridge and live Sepolia runs. That signer left the repository with those owners (tag [`pre-cleanup-2026-12`](https://github.com/winterlock-eth/winterlock/tree/pre-cleanup-2026-12/signer), whose README is the guide to it). The browser extension, the board and the phone app work with AdminOwner (see the [README](../README.md)).
+This directory does not deploy the current contracts. Follow the [repository guide](../README.md) to reproduce the FlatOwner candidate. Historical Python owner examples are retained for independent cryptographic test vectors only.
 
 ```sh
 python3 -m venv signer/.venv && signer/.venv/bin/pip install -r signer/requirements.txt
@@ -27,7 +27,7 @@ Each tool also writes a `commit` field: the last commit that changed its sources
 
 ## Who else reads this directory
 
-- `core/tests/common/mod.rs` and `core/tests/admin_owner.rs` read `winterlock_signer/contracts.json`; so does `app/e2e/local_chain.py`.
+- `core/tests/common/mod.rs` reads `winterlock_signer/contracts.json`; so does `app/e2e/local_chain.py`.
 - `app/test/multisend-check.test.ts` reads `tests/vectors/safe_libs_canonical.json`; `app/src/lib/safe.ts` cites `winterlock_signer/safe_libs.json`.
 - `app/e2e/local_chain.py` imports `owner`, `abi`, `ethtx`, `keccak` and `rpc`; the board's QEMU tools (`hardware/board-signer/tools/qemu_flows.py`, `qemu_update.py`) import `phrase` and `abi` and run with this virtualenv; `formal/wots/test/gen_cases.py` imports `keccak` and `wots`.
 
