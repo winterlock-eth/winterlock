@@ -27,6 +27,20 @@ The arguments are the pinned implementation address, six profile words and a key
 
 A creation frame may still be rolled back by its caller. Selecting committed creations, obtaining complete logs, keeping their chain order and deciding finality are separate obligations for a receipt consumer.
 
+## Replay across member calls
+
+[`Journal.initial`](InitJournal.lean) starts a replay invariant with the constructor’s genesis link, storage representation and code used to encode stamps. [`Journal.advance`](InitJournalStep.lean) proves each successful mutation updates those same facts. [`Journal.member_advance`](InitJournalMember.lean) proves that the member forwards the entire corresponding batch and has the resulting storage. `Invariant.frame` carries the invariant to the next call on the same chain and member, given continuity of the represented storage words.
+
+The selected history supplies the plan hash at each new era and the group prefix digest at each new registration name. The proof derives the previous issuer stamp from the old journal and computes the newly installed stamp by replaying the extended journal. No new stamp or post-state representation is an input. An edit that installs or replaces a credential adds one link. Reset adds one release and acceptance link. Deletion, configuration and group retirement leave the journal unchanged. The invariant tracks replay at every live name, including rows outside a retired group.
+
+The [method-specific requirements](../refinement/README.md) still apply to successful execution. A receipt consumer has five separate obligations.
+
+* **Commitment** — select frames whose changes survived enclosing calls and transaction settlement.
+* **Availability** — obtain every relevant log for the member, including deployment. The proofs cannot certify that an RPC query returned them all.
+* **Ordering** — preserve block, transaction and log order, including each event’s position within a call.
+* **Finality** — select the intended chain and handle reorganization according to its finality rules.
+* **Hash assumptions** — replay equality follows by computation. Identifying a unique opening requires excluding the [journal model’s collision cases](../../Flat/External/Stamp.lean). Model-level deletion of a blank key uses the [separate blank-key premise](../edit/README.md#deletion-logs).
+
 ## Reproducing the check
 
 Run `python3 formal/flat-owner/check-proxy.py --implementation` with the [proof dependencies](../README.md#run-locally). The checker compares the fresh Forge creation object against the selected deployment prefix and the implementation bytes. It compares all 17,696 bytes of the example, including the ABI words, with the creation image exported from Lean.

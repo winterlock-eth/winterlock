@@ -135,7 +135,8 @@ CREATION = (
     "InitRow", "InitDomain", "InitHeadEncoding", "InitAdvanceRead", "InitAdvanceWrite",
     "InitAdvance", "InitRegister", "InitRelay", "InitBeginHash", "InitBeginRoot", "InitBegin",
     "InitHead", "InitComplete", "InitApply", "InitEnd", "InitProof", "InitOpening", "InitMember",
-    "InitSettlement", "InitResult", "InstallClean", "InstallSettlement", "InitReport",
+    "InitSettlement", "InitResult", "InstallClean", "InstallSettlement",
+    "InitJournal", "InitJournalStep", "InitJournalMember", "InitReport",
 )
 CREATION_RESULTS = [
     "Init.Member.suffix_checked", "Init.Member.lifted", "Init.Member.member_init",
@@ -152,6 +153,9 @@ CREATION_RESULTS = [
     "FlatSafeOwner.Init.bootstrap_reads", "FlatSafeOwner.Init.bootstrap",
     "FlatSafeOwner.Init.registered", "FlatSafeOwner.Init.interprets",
     "Init.Member.raw_clean", "Init.Member.installs", "Init.Member.creation_iff",
+    "FlatSafeOwner.Journal.initial", "FlatSafeOwner.Journal.Invariant.frame",
+    "FlatSafeOwner.Journal.retire_linked", "FlatSafeOwner.Journal.advance",
+    "FlatSafeOwner.Journal.member_advance",
 ]
 TRACE = (
     "TraceOrigin", "TraceKeys", "TraceVote", "TraceAll", "TraceReceipt", "TraceManage", "TraceAdvance",
@@ -497,7 +501,7 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     compile_module("Fixture")
     if (work / "creation.bin").read_bytes() != fixture:
         raise SystemExit("The certified creation image differs from the deployment fixture.")
-    print(f"Checked {len(CREATION_RESULTS)} creation results and {len(fixture)} fixture bytes.")
+    print(f"Checked {len(CREATION_RESULTS)} creation and journal results and {len(fixture)} fixture bytes.")
     print(f"Checked {len(EDIT_RESULTS)} edit, {len(SIGNATURE_RESULTS)} signature, "
           f"{len(CONFIGURE_RESULTS)} configuration and {len(RESET_RESULTS)} reset results. "
           f"Checked {len(RESULTS)} FlatSafeOwner lift results and {len(selectors)} selectors. All {len(runtime)} bytes match. "

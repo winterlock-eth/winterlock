@@ -155,10 +155,12 @@ With local slot separation, [`edit_install_logs`](EditProof.lean) identifies tha
 
 ## Member logs
 
+[Journal replay across calls](../creation/README.md#replay-across-member-calls) includes creation, all edit forms, reset, configuration and group retirement.
+
 [`member_edit`](EditProof.lean) starts from a clean execution of the pinned implementation in the delegated frame and the usual [proxy forwarding premises](../../proxy/README.md). It constructs a successful proxy execution from PC zero. The emitter is the member address. All pre-existing logs remain in order. A deletion appends exactly one `Written` with stamp zero. An installation or replacement appends exactly the `Installed`, `Written` pair described above. [`Logged`](EditResult.lean) binds the two events to the same group update and final row, using the prior issuer stamp even on self-rotation. These log identities need no slot separation or collision assumption.
 
 The [proxy](../../proxy/Forward.lean) also proves that an explicit child revert leaves the incoming log list intact. A successful member call may still be rolled back by an enclosing frame. For journal replay, select committed executions on the intended finalized chain, obtain a complete set of the relevant logs and retain block, transaction and log order. The proof does not establish finality or completeness of an RPC response. Interpreting a stamp as a unique opening additionally needs the collision assumptions of the journal model.
 
 ## Remaining proof obligations
 
-Carry the [bootstrap replay result](../creation/README.md#bootstrap-events) and the [reset replay result](../reset/README.md#events-and-journal-replay) across configuration and group retirement. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.
+Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.

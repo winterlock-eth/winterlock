@@ -1,4 +1,5 @@
 import FlatV.InstallSettlement
+import FlatV.InitJournalMember
 
 #print axioms Blanc.Lift.Init.Member.suffix_checked
 #print axioms Blanc.Lift.Init.Member.lifted
@@ -41,3 +42,8 @@ import FlatV.InstallSettlement
 #print axioms Blanc.Lift.Init.Member.raw_clean
 #print axioms Blanc.Lift.Init.Member.installs
 #print axioms Blanc.Lift.Init.Member.creation_iff
+#print axioms Blanc.Lift.FlatSafeOwner.Journal.initial
+#print axioms Blanc.Lift.FlatSafeOwner.Journal.Invariant.frame
+#print axioms Blanc.Lift.FlatSafeOwner.Journal.retire_linked
+#print axioms Blanc.Lift.FlatSafeOwner.Journal.advance
+#print axioms Blanc.Lift.FlatSafeOwner.Journal.member_advance
