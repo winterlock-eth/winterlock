@@ -221,6 +221,7 @@
   --text-small: 0.8125rem;
   --leading-small: 1.45;
   --text-mono: var(--text-label);
+  --text-mono-long: 0.75rem; /* 12 px (15 Dec): a row's amount a step smaller in Activity (components.css, 39), past its room at --text-mono, before compact notation, so it keeps to one line, as the posters step down (4, 30) */
   --leading-tight: 1.2;
   --measure: 62ch;
   --tip-max: 34ch; /* the widest a term's tip grows */
@@ -325,6 +326,7 @@
   --loop: 6s; /* the shortest loop anything may run */
   --duration-stack: 700ms; /* a screen of the shot stack coming forward, the others going back */
   --duration-trend: 1360ms; /* the wallet home's balance line drawing in: as long as the figure's count, four beats of 0.34 s */
+  --duration-swap: 6800ms; /* a swap's two token logos in Activity (components.css, 39) trading places and back, twenty beats of 0.34 s: four to cross, six still, each way; never with reduced motion */
 }
 
 /* ---- Contexts. A stratum sets the inks, rules, field edge and focus ring that sit on it;

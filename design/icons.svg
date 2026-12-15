@@ -38,16 +38,19 @@
     <path d="M12 4v12M5.5 11l6.5 6.5 6.5-6.5" fill="none" stroke="currentColor" stroke-width="3"/>
   </symbol>
 
-  <!-- Activity (extension): the direction mark of a row in an account's past transactions (components.css, 39),
-       beside its title. In and out are the two actions' arrows (action-receive, action-send); a change of the
-       signers or the threshold, a signer's head and shoulders; a call, a batch or anything else, a pair of angle
-       brackets, as code is marked. -->
+  <!-- Activity (extension): the kind of a row in an account's transactions (components.css, 39), before its
+       title. In and out are the two actions' arrows (action-receive, action-send); a swap, two arrows passing, one
+       on over one back (15 Dec); a change of the signers or the threshold, a signer's head and shoulders; a call, a
+       batch or anything else, a pair of angle brackets, as code is marked. -->
   <symbol id="activity-signers" viewBox="0 0 24 24">
     <circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/>
     <path d="M5 20v-1.5a4.5 4.5 0 0 1 4.5-4.5h5a4.5 4.5 0 0 1 4.5 4.5V20" fill="none" stroke="currentColor" stroke-width="2"/>
   </symbol>
   <symbol id="activity-call" viewBox="0 0 24 24">
     <path d="M9 6.5 3.5 12 9 17.5M15 6.5l5.5 5.5-5.5 5.5" fill="none" stroke="currentColor" stroke-width="3"/>
+  </symbol>
+  <symbol id="activity-swap" viewBox="0 0 24 24">
+    <path d="M3 8h16M15 4l4 4-4 4M21 16H5M9 12l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2"/>
   </symbol>
 
   <!-- Menus (extension): the control that opens a menu (components.css, 44), named in words for a screen reader and
