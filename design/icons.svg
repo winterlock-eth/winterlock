@@ -74,4 +74,10 @@
   <symbol id="nav-arrow" viewBox="0 0 24 24">
     <path d="M5 12h13M13 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2"/>
   </symbol>
+
+  <!-- The site bar (extension, components.css, 48): Disconnect, an icon button named "Disconnect" and the site for a
+       screen reader and in its tip. A link broken in two, its two halves apart, a spark above and below the break. -->
+  <symbol id="site-disconnect" viewBox="0 0 24 24">
+    <path d="M10 7H3v10h7M14 7h7v10h-7M7 12h3M14 12h3M12 2v3M12 19v3" fill="none" stroke="currentColor" stroke-width="2"/>
+  </symbol>
 </svg>

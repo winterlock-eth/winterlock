@@ -262,6 +262,8 @@
   --picture-cue-size: var(--space-3); /* 12 px: the badge's disc of the ground, centred on a 24 or 32 px picture's bottom-right corner; the # in it is the disc less two --picture-cue-gap, times 32 / 36.2: 8 px, the smallest that still reads as a # at 1x */
   --picture-cue-gap: var(--rule-w); /* 1.5 px: the ground between the badge's # and the picture's bands */
   --net-mark: var(--picture-sm); /* 16 px: a network's mark before the short address, in the screen bar and the switcher (components.css, 43): a mark in a line of text, as a small address picture is */
+  --site-icon: var(--picture-sm); /* 16 px: the site's icon in the site bar (components.css, 48), beside its host, as small as a mark in a line of text */
+  --site-connected: var(--stratum-dusk); /* the site bar's mark after a connected site's host (components.css, 48): dusk, the alpenglow, 9.9:1 on night; not green, which reads as safe, nor amber, the toolbar badge's "waiting for you" */
   --bands-h: 52px;
   --bands-h-small: 20px;
   --slab-max: 26rem;
