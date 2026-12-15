@@ -1,9 +1,11 @@
 package eth.winterlock.admin
 
 import eth.winterlock.admin.core.AdminException
+import eth.winterlock.admin.core.CompanionPairReview
 import eth.winterlock.admin.core.LogKind
 import eth.winterlock.admin.core.Logged
 import eth.winterlock.admin.core.RequestKind
+import eth.winterlock.admin.core.Signed
 import eth.winterlock.admin.core.logNew
 import eth.winterlock.admin.core.logText
 import eth.winterlock.admin.core.loggedRequest
@@ -103,3 +105,14 @@ internal fun loggedWhat(rec: Logged): String {
         RequestKind.AS_NEW_KEY -> "these words' key becomes the admin key$reset"
     }
 }
+
+/** Keep the lock across both writes. An interruption can leave an admin answer on its
+ * own. Rescanning that pairing reuses the saved answer and completes the certificate. */
+internal fun CompanionStore.approvePair(review: CompanionPairReview, log: SignedLog): Signed = approve(
+    { current ->
+        val records = review.pairingRecords(log.read(), current)
+        if (records.isNotEmpty()) log.write(records)
+        review.reserve(log.read(), current)
+    },
+    { committed -> review.signReserved(log.read(), committed) },
+)
