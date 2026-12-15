@@ -52,9 +52,10 @@ theorem remove {issuer a b1 c : B256} (fork : CoveredFork s.benvStat.fork)
     (p : SFunc.RunCut prog s [] (St b ((Nat.toB256 (lookup s initial 36).stamp =? 0) ::
       issuer :: Nat.toB256 (cdw s 324) :: sliceLen s 292 :: a :: b1 :: c :: Nat.toB256 68 ::
       Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0d38_c61 (.done (.returned d))) :
-    Removed s initial d ∧ Manager s d (Nat.toB256 (cdw s 324)) := by
+    Removed s initial d ∧ Manager s d (Nat.toB256 (cdw s 324)) ∧
+      d.logs = b.logs ++ [deletedLog s] := by
   obtain ⟨_,room⟩ := space
-  obtain ⟨empty,proof,hash,base,_,_,same,⟨ptr,room⟩,p⟩ :=
+  obtain ⟨empty,proof,hash,base,_,_,same,guardLogs,⟨ptr,room⟩,p⟩ :=
     delete_guard (n := 192+(576+managerSpace)) fork room p
   have occupied : (lookup s initial 36).stamp ≠ 0 := by
     intro h
@@ -69,11 +70,13 @@ theorem remove {issuer a b1 c : B256} (fork : CoveredFork s.benvStat.fork)
   obtain ⟨_,after,a2,p⟩ := call (k := 97) (by decide) rfl p
   obtain ⟨left,_,stack,adv,_⟩ := advance (n := managerSpace) fork free ht room.low le_rfl fields size a2
   rw [St.self stack rfl] at p
-  obtain ⟨post,_,_,_,cleared,space,p⟩ := clear fork ht left p
-  obtain ⟨final,manager⟩ := finishManager fork hsur space p
+  obtain ⟨post,_,_,_,cleared,logs,space,p⟩ := clear fork ht left p
+  obtain ⟨final,finalLogs,manager⟩ := finishManager fork hsur space p
   have eq : sto base s.currentTarget = sto initial s.currentTarget :=
     funext (sto_of_stor (congrFun (same.trans init)) s.currentTarget)
   rw [eq] at adv
-  exact ⟨⟨occupied,proof,size,hash,after,adv,cleared.transport final⟩,manager⟩
+  have headLogs := silentCall (k := 97) (by decide) rfl a2
+  refine ⟨⟨occupied,proof,size,hash,after,adv,cleared.transport final⟩,manager,?_⟩
+  rw [finalLogs,logs,headLogs,guardLogs]
 
 end Blanc.Lift.FlatSafeOwner.Edit

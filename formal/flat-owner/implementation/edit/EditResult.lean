@@ -24,4 +24,23 @@ def Applied (s : Sevm) (b d : Devm) : Prop :=
     registration s w (sto c s.currentTarget 1) ≠ 0 ∧
     Written s c d (mapSlot (cdw s 36) 3) 68 (registration s w (sto c s.currentTarget 1)) (oldEpoch s w)
 
+/-- The issuer is read from the pre-edit storage, even if it is also
+the target. The plan word is loaded after advancing the group head. -/
+def installLogs (s : Sevm) (w : Nat → Nat) (plan : Nat) : List Log :=
+  let issuer := lookupData w (cdw s 4)
+  let ctx := contextHash (domainWord s plan) (cdw s 36) (writeHash s w) (oldEpoch s w) (newCount s w)
+  let stamp := Nat.toB256 (registration s w plan)
+  [installedLog s stamp (Nat.toB256 issuer.stamp) (Nat.toB256 ctx)
+    (Nat.toB256 (factHash 1 issuer.id)) (Nat.toB256 (acceptance s)),
+   writtenLog s (Nat.toB256 (cdw s 36)) stamp (toU8 (editKeyBytes s))]
+
+/-- Tie the exact logs to the same intermediate state and final row.
+No slot separation is assumed here. -/
+def Logged (s : Sevm) (b d : Devm) (incoming : List Log) : Prop :=
+  let w := sto b s.currentTarget
+  ∃ c, let plan := sto c s.currentTarget 1
+    Advanced s w (sto c s.currentTarget) ∧ registration s w plan ≠ 0 ∧
+    Written s c d (mapSlot (cdw s 36) 3) 68 (registration s w plan) (oldEpoch s w) ∧
+    d.logs = incoming ++ installLogs s w plan
+
 end Blanc.Lift.FlatSafeOwner.Edit

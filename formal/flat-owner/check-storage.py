@@ -9,8 +9,9 @@ import shutil
 import subprocess
 import tempfile
 
+from forge_inputs import stage_deployment
+
 ROOT = Path(__file__).resolve().parent
-CONTRACTS = ROOT.parents[1] / "contracts"
 LEAN = ROOT / "storage" / "Layout.lean"
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 
@@ -73,13 +74,7 @@ def proof(work):
 def compile_layouts(work):
     # Avoid unrelated Safe dependencies in the proof checkout.
     forge = shutil.which("forge") or Path.home() / ".foundry/bin/forge"
-    for name in ("foundry.toml", "flat-owner.json"):
-        shutil.copyfile(CONTRACTS / name, work / name)
-    (work / "script").mkdir()
-    for name in ("Create2Deployment.sol", "DeployAdminOwner.s.sol", "DeployFlatOwner.s.sol"):
-        shutil.copyfile(CONTRACTS / "script" / name, work / "script" / name)
-    shutil.copyfile(ROOT / "storage/Bootstrap.s.sol", work / "script/Bootstrap.s.sol")
-    shutil.copytree(CONTRACTS / "src", work / "src", ignore=shutil.ignore_patterns("FlatTransactionGuard.sol"))
+    stage_deployment(work, ROOT / "storage/Bootstrap.s.sol")
     subprocess.run([forge, "build", "--offline", "--extra-output", "storageLayout", "--quiet"],
                    cwd=work, check=True)
     layouts = {name: json.loads((work / "out" / f"{name}.sol" / f"{name}.json").read_text())["storageLayout"]

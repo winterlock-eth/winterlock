@@ -1,5 +1,5 @@
 import FlatV.ProfileMemory
-import OwnerEvm.Call
+import OwnerEvm.ReturnWord
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false

@@ -1,4 +1,4 @@
-import Joint.Callee
+import OwnerEvm.Callee
 import WotsEvm.Main
 import OwnerEvm.Norm
 
@@ -54,7 +54,7 @@ theorem verifier_decoded (seedBound : seed < 2^128) (indexBound : index < 2^64)
   change s.data.drop (160+36) = _ at tail
   rw [tail,List.take_left]
 
-/-- As in Joint.World, the specification value itself fits a word. This
+/-- The specification value itself fits a word. This
 rules out ambiguity from truncation when the adapter compares the root. -/
 private theorem result_bound (s : Sevm) : WotsEvm.resultOf s < 2^256 := by
   have fits (xs : List Nat) : WotsEvm.p6.trunc (WotsEvm.p6.hash WotsEvm.Hk xs) < 2^256 :=
@@ -87,7 +87,7 @@ theorem verifier_of_answer (code : pre.getCode dep = WotsVerifierD6.code)
     rw [code]
     unfold getDelegatedCodeAddress
     rw [ite_eq_right (fun valid => size valid.1)]
-  obtain ⟨msg,image,data,_,post,⟨run⟩,returned⟩ := Joint.StaticAnswered.run answer plain ordinary
+  obtain ⟨msg,image,data,_,post,⟨run⟩,returned⟩ := OwnerEvm.StaticAnswered.run answer plain ordinary
   obtain ⟨param,sd,idx,md,sig,short,_⟩ :=
     verifier_decoded (s := initSevm msg) seedBound indexBound digestBound bound data
   have issued := WotsEvm.checked (sevm := initSevm msg) (image.trans code) ⟨rfl,rfl⟩ short run

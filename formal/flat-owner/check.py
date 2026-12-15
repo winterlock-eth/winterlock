@@ -35,12 +35,10 @@ def check():
         for name in ("Flat", "Flat.lean", "lakefile.lean", "lake-manifest.json", "lean-toolchain", "test"):
             source = ROOT / name
             (shutil.copytree if source.is_dir() else shutil.copy2)(source, target / name)
-        for library, files in (("device/Device", ("OneTime.lean", "Spec.lean")),
-                               ("owner/Owner", ("Model.lean", "Props.lean"))):
-            specs = target.parent / library
-            specs.mkdir(parents=True)
-            for name in files:
-                shutil.copy2(ROOT.parent / library / name, specs / name)
+        specs = target.parent / "device/Device"
+        specs.mkdir(parents=True)
+        for name in ("OneTime.lean", "Spec.lean"):
+            shutil.copy2(ROOT.parent / "device/Device" / name, specs / name)
         subprocess.run([lake, "build"], cwd=target, check=True)
         vectors = subprocess.check_output(
             [lake, "env", "lean", "--run", "test/permissions.lean"], cwd=target, text=True

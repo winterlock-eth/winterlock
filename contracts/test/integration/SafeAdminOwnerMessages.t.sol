@@ -10,7 +10,7 @@ import {SignMessageLib as SignMessageLibV141} from "safe-v1.4.1/libraries/SignMe
 import {SignMessageLib as SignMessageLibV150} from "safe-v1.5.0/libraries/SignMessageLib.sol";
 
 import {IAdminOwner} from "../../src/safe/IAdminOwner.sol";
-import {AdminOwnerDeployment} from "../../script/DeployAdminOwner.s.sol";
+import {VerifierDeployment as Verifiers} from "../../script/VerifierDeployment.sol";
 import {WotsKey} from "../utils/WotsSigner.sol";
 import {StatelessKey, StatelessSigner} from "../utils/StatelessSigner.sol";
 import {StatelessSignerF} from "../utils/StatelessSignerF.sol";
@@ -162,7 +162,7 @@ abstract contract SafeAdminOwnerMessagesTest is AdminOwnerBase {
     function setUp() public {
         rel = SafeHarness.deployRelease(_version());
         _deployShared();
-        verifier = AdminOwnerDeployment.deployKeyVerifierF();
+        verifier = Verifiers.deployKeyVerifierF();
         signMessageLib = _deploySignMessageLib();
         app = new AppCheck();
         bytes memory code = vm.parseJsonBytes(vm.readFile("test/fixtures/permit2.json"), ".code");
