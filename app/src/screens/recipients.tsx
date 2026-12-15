@@ -235,12 +235,15 @@ export const NAME_TEXTS = {
   /** Review pressed before the lookup answered */
   stillReading: (typed: string) => `Still looking up ${typed}: try again in a moment.`,
   /** under the address: where it came from; for a name kept offchain, the gateway that gave it, in
-   * place of which network's address it is, so the line keeps one line beside the picture at 320 px
-   * (213.6 px of 242.5 with "carol.cb.id · " before it; Max, 15 Dec: "make the info a one line") */
+   * place of which network's address it is, its Ethereum address too, so the line keeps one line
+   * beside the picture at 320 px (214 px of 242.5 with "carol.cb.id · " before it; Max, 15 Dec:
+   * "make the info a one line"; #267) */
   network: (chain: string) => `ENS: its address for ${chain}.`,
   default: 'ENS: its address for every network.',
   through: (host: string) => `ENS via ${host}`,
-  ethereum: (name: string, chain: string) => `${name}’s Ethereum address: it has none set for ${chain}.`,
+  /** on an L2, the Ethereum address, an ordinary account's, the ENS name first: "bob.eth ·
+   * Ethereum’s, not Arbitrum One’s", 232 px of 242.5 (#267) */
+  ethereum: (name: string, chain: string) => `${name} · Ethereum’s, not ${chain}’s`,
   /** where the person's own records name the address, which stands over it: the ENS name first */
   withName: (name: string, line: string) => `${name} · ${line}`,
   /** the default address, a contract on Ethereum with no code on the network sent on (#201) */
@@ -282,9 +285,9 @@ export interface NameShown {
  * under it, so their own label is never hidden; else the ENS name stands over it. */
 export function nameShown(got: Extract<TypedName, { ok: true }>, chain: number, known?: { kind: 'own' | 'book'; name: string } | null): NameShown {
   const on = chainById(chain).name
-  const source = got.from === 'ethereum' ? NAME_TEXTS.ethereum(got.name, on) : got.via ? NAME_TEXTS.through(got.via) : got.from === 'network' ? NAME_TEXTS.network(on) : NAME_TEXTS.default
+  const source = got.via ? NAME_TEXTS.through(got.via) : got.from === 'ethereum' ? NAME_TEXTS.ethereum(got.name, on) : got.from === 'network' ? NAME_TEXTS.network(on) : NAME_TEXTS.default
   // the Ethereum address's line names the ENS name already
-  const line = known?.name && got.from !== 'ethereum' ? NAME_TEXTS.withName(got.name, source) : source
+  const line = known?.name && (got.via || got.from !== 'ethereum') ? NAME_TEXTS.withName(got.name, source) : source
   const over = known?.name ? { name: known.name, kind: known.kind } : { name: got.name, kind: 'ens' as const }
   return { ...over, ens: got.name, from: got.from, line, ...(got.noCode ? { warn: NAME_TEXTS.noCode(on) } : {}) }
 }

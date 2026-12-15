@@ -53,7 +53,10 @@ describe('a name typed into Send’s “To”', () => {
     // (Max, 15 Dec: "cb.id -> make the info a one line under it")
     expect(nameShown({ ...base, name: 'carol.cb.id', from: 'network', via: 'api.coinbase.com' }, 1).line).toBe('ENS via api.coinbase.com')
     expect(nameShown({ ...base, name: 'carol.cb.id', from: 'default', via: 'api.coinbase.com' }, ARB).line).toBe('ENS via api.coinbase.com')
-    expect(nameShown({ ...base, name: 'alice.eth', from: 'ethereum' }, ARB).line).toBe('alice.eth’s Ethereum address: it has none set for Arbitrum One.')
+    // on an L2 its Ethereum address, the ENS name first (#267); kept offchain, its gateway in its place
+    expect(nameShown({ ...base, name: 'alice.eth', from: 'ethereum' }, ARB).line).toBe('alice.eth · Ethereum’s, not Arbitrum One’s')
+    expect(nameShown({ ...base, name: 'alice.eth', from: 'ethereum' }, 10).line).toBe('alice.eth · Ethereum’s, not OP Mainnet’s')
+    expect(nameShown({ ...base, name: 'carol.cb.id', from: 'ethereum', via: 'api.coinbase.com' }, ARB).line).toBe('ENS via api.coinbase.com')
     expect(nameShown({ ...base, from: 'default', noCode: true }, 10).warn).toBe('That address is a contract on Ethereum but has no code on OP Mainnet. Check that they can receive here.')
     expect(nameShown({ ...base, from: 'default' }, 10).warn).toBeUndefined()
   })
@@ -62,8 +65,9 @@ describe('a name typed into Send’s “To”', () => {
     const base = { ok: true as const, name: 'alice.eth', address: SOMEONE, noCode: false }
     expect(nameShown({ ...base, from: 'network' }, ARB, { kind: 'book', name: 'Alice' })).toEqual({ name: 'Alice', kind: 'book', ens: 'alice.eth', from: 'network', line: 'alice.eth · ENS: its address for Arbitrum One.' })
     expect(nameShown({ ...base, from: 'default', via: 'api.coinbase.com' }, ARB, { kind: 'own', name: 'Treasury' })).toMatchObject({ name: 'Treasury', kind: 'own', line: 'alice.eth · ENS via api.coinbase.com' })
-    // the Ethereum address's line names the ENS name already
-    expect(nameShown({ ...base, from: 'ethereum' }, ARB, { kind: 'book', name: 'Alice' })).toMatchObject({ name: 'Alice', line: 'alice.eth’s Ethereum address: it has none set for Arbitrum One.' })
+    // the Ethereum address's line names the ENS name already; a gateway's takes it first, as every line
+    expect(nameShown({ ...base, from: 'ethereum' }, ARB, { kind: 'book', name: 'Alice' })).toMatchObject({ name: 'Alice', line: 'alice.eth · Ethereum’s, not Arbitrum One’s' })
+    expect(nameShown({ ...base, name: 'carol.cb.id', from: 'ethereum', via: 'api.coinbase.com' }, ARB, { kind: 'book', name: 'Carol' })).toMatchObject({ name: 'Carol', line: 'carol.cb.id · ENS via api.coinbase.com' })
     // an address book entry without a name: the ENS name over the address
     expect(nameShown({ ...base, from: 'network' }, ARB, { kind: 'book', name: '' })).toMatchObject({ name: 'alice.eth', kind: 'ens', line: 'ENS: its address for Arbitrum One.' })
   })
@@ -106,7 +110,7 @@ describe('play states: a name typed into “To”', () => {
   const CASES: [string, string, number, Partial<TypedName>, string, string?][] = [
     ['send-name-ethereum', 'dave.eth', 1, { ok: true, address: DAVE, from: 'network' }, 'ENS: its address for Ethereum.'],
     ['send-name-default', 'dave.eth', 42161, { ok: true, address: DAVE, from: 'default', noCode: false }, 'ENS: its address for every network.'],
-    ['send-name-fallback', 'bob.eth', 42161, { ok: true, address: BOB, from: 'ethereum' }, 'bob.eth’s Ethereum address: it has none set for Arbitrum One.', 'Bob'],
+    ['send-name-fallback', 'bob.eth', 42161, { ok: true, address: BOB, from: 'ethereum' }, 'bob.eth · Ethereum’s, not Arbitrum One’s', 'Bob'],
     ['send-name-known', 'bob.eth', 1, { ok: true, address: BOB, from: 'network' }, 'bob.eth · ENS: its address for Ethereum.', 'Bob'],
     ['send-name-gateway', 'carol.cb.id', 1, { ok: true, address: CAROL, from: 'network', via: 'api.coinbase.com' }, 'carol.cb.id · ENS via api.coinbase.com', 'Carol'],
     ['send-name-contract', 'team.eth', 42161, { ok: false, why: 'contract', chain: 1 }, 'This name points to a contract on Ethereum, which may not be the same on Arbitrum One. Ask for their Arbitrum One address.'],
