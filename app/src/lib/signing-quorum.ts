@@ -16,5 +16,3 @@ export function hasVerifiedQuorum({ threshold, signers, modules, verdict }: {
   const verified = signers.filter(s => s.quantumSafe === true && (s.kind === 'hash-based' || s.kind === 'lattice')).length
   return verified >= threshold && signers.length - verified < threshold
 }
-
-export const QUORUM_WORDS = 'Verified hash-based or lattice signers can meet the threshold. Other signers alone cannot.'
