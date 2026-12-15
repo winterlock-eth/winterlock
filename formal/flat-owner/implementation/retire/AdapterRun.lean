@@ -1,5 +1,5 @@
 import FlatV.AdapterForward
-import Joint.Callee
+import OwnerEvm.Callee
 
 namespace Blanc.Lift.FlatSafeOwner
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy
@@ -37,7 +37,7 @@ theorem forwards_of_run {s : Sevm} {b : Devm} {image : ByteArray}
       StaticAnswered child pre (Nat.toB256 p.dependency).toAdr
         (toU8 (be 32 key) ++ toU8 (be 32 digest) ++ sig) out := by
   obtain ⟨msg,imageEq,data,stat,state,value,static,post,⟨run⟩,output⟩ :=
-    Joint.StaticAnswered.runWithState answer (by rw [code]; exact plain) ordinary
+    OwnerEvm.StaticAnswered.runWithState answer (by rw [code]; exact plain) ordinary
   obtain ⟨out,yes⟩ :=
     forward msg post p key digest sig bound (by rw [stat]; exact fork) (imageEq.trans code) value static data run output
   rw [data,adapter_dependency,adapter_packed _ _ _ bound] at yes

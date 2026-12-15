@@ -8,6 +8,13 @@ open Jaune Blanc Blanc.Lift
 set_option maxRecDepth 8192
 set_option maxHeartbeats 850000
 
+def implementation : B256 := 0xE84aFA7209adE375D34b3BC64c03158Cf3e71eA8
+
+def runtime : ByteArray :=
+  ⟨([0x36, 0x3d, 0x3d, 0x37, 0x3d, 0x3d, 0x3d, 0x36, 0x3d, 0x73] ++
+    implementation.toAdr.toBytes ++
+    [0x5a, 0xf4, 0x3d, 0x82, 0x80, 0x3e, 0x90, 0x3d, 0x91, 0x60, 0x2b, 0x57, 0xfd, 0x5b, 0xf3]).toArray⟩
+
 variable {s : Sevm} {b : Devm} {pc g : Nat} {r : Execution} {st : List B256} {m : Mem}
 
 private theorem dataSize (site : Ninst.At s.code pc (.reg .calldatasize))

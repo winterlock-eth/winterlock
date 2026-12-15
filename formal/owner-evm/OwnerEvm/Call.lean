@@ -1,5 +1,5 @@
 import OwnerEvm.Lift
-import OwnerEvm.Walk
+import OwnerEvm.ReturnWord
 import OwnerEvm.Model
 import Blanc.ExecutionFrameEntry
 
@@ -13,45 +13,6 @@ The checks after a verifier call (the call succeeded, it returned 32 bytes, the 
 namespace OwnerEvm
 
 open Jaune Blanc Blanc.Lift
-
-/-- A tested equality that held. -/
-theorem eqCheck_ne_zero {x y : B256} (h : (x =? y) ≠ 0) : x = y := by
-  by_contra hne
-  apply h
-  show B256.eqCheck x y = 0
-  unfold B256.eqCheck
-  rw [if_neg hne]
-
-/-- A tested equality that failed. -/
-theorem eqCheck_eq_zero {x y : B256} (h : (x =? y) = 0) : x ≠ y := by
-  intro e
-  have : B256.eqCheck x y = 0 := h
-  unfold B256.eqCheck at this
-  rw [if_pos e] at this
-  exact absurd this (by decide)
-
-/-- Two tested equalities, joined by AND, that both held. -/
-theorem eqCheck_and_ne_zero {x y u v : B256} (h : ((x =? y) &&& (u =? v)) ≠ 0) : x = y ∧ u = v := by
-  have h' : (B256.eqCheck x y &&& B256.eqCheck u v) ≠ 0 := h
-  unfold B256.eqCheck at h'
-  by_cases h1 : x = y <;> by_cases h2 : u = v
-  · exact ⟨h1, h2⟩
-  · rw [if_pos h1, if_neg h2] at h'
-    exact absurd (by decide) h'
-  · rw [if_neg h1, if_pos h2] at h'
-    exact absurd (by decide) h'
-  · rw [if_neg h1, if_neg h2] at h'
-    exact absurd (by decide) h'
-
-/-- The length of the returned bytes, from the RETURNDATASIZE check. -/
-theorem out_length {out : Bytes} {n : Nat} (hlen : out.length < 2 ^ 256) (hn : n < 2 ^ 256)
-    (h : Nat.toB256 out.length = Nat.toB256 n) : out.length = n :=
-  toB256_eq_of_lt hlen hn h
-
-/-- Returned bytes of 32 that read as the word `v`. -/
-theorem word_out {out : Bytes} {v : Nat} (hlen : out.length = 32) (h : Bytes.toB256 out = Nat.toB256 v) :
-    out = toU8 (be 32 v) := by
-  rw [← toBytes_toB256, ← h, Bytes.toBytes_toB256_of_length hlen]
 
 /-- The admin key's verifier answered 1 to the digest of an operation, in the form the walks leave it. -/
 theorem Sound.verify_admin {w : Owner.World} {e : Owner.Env} {sevm : Sevm} {pre b : Devm} (sound : Sound w e sevm pre)
