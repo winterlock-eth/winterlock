@@ -82,10 +82,6 @@ describe.skipIf(!LIVE)('live, Sepolia: rotation', () => {
 })
 
 describe.skipIf(!LIVE)('live, Sepolia: the earlier owners, which the check no longer knows', () => {
-  // WinterlockOwner (v1 to v3) and the combined owner were on test networks only and left the
-  // repository in December 2026 (tag pre-cleanup-2026-12); the check knows only AdminOwner, so it
-  // reads them as contracts it doesn't recognise. The full-contract owners before them (commit
-  // fdf67c8, 7,114 bytes each) were never recognised.
   for (const [what, address, earlier] of [
     ['2 of 2 owners v3', '0xA5dA2Ab05Cb7EE8D3FBbB486Dee542dcCb5197E6', 2],
     ['the landing page’s Safe, 2 owners v1', '0x68f64486FC720D1dB14507bC7Fa64896bE6Bef07', 2],
@@ -143,30 +139,6 @@ describe.skipIf(!LIVE)('live, Sepolia: the standard owner', () => {
     ])
     expect(r.owners[1].facts).toMatchObject({ build: 'winterlock', verifierKind: { name: 'LeanSphincsFAsm' } })
     expect(r.verdict.kind).toBe('protected')
-  })
-
-  // made on AdminOwner's first version, which the check no longer names: a Safe on the second version replaces it
-  it.skip("0x6FB6...36F1: 1 of 1, an AdminOwner made the extension's way, a transaction through the relayer (2026-12-09): protected", async () => {
-    const r = await check('sep', '0x6FB63f45566e8154Ae94a0b442474f01109A36F1')
-    log(summary(r))
-    expect(r.owners.map((o) => [o.address, o.facts.kind, o.class])).toEqual([['0x4896d2dA92365388A0f9FA553c23dD50361d986a', 'admin', 'hash-based']])
-    expect(r.owners[0].facts).toMatchObject({
-      kind: 'admin',
-      code: '0xE84aFA7209adE375D34b3BC64c03158Cf3e71eA8',
-      wotsVerifier: 'WotsVerifierD6',
-      admin: { verifier: '0x065259C4799A415065184B1e4d622517859A2adf', verifierKind: { name: 'LeanSphincsFVerifier' } },
-      slots: [{ slot: 1, verifier: '0x065259C4799A415065184B1e4d622517859A2adf', verifierKind: { name: 'LeanSphincsFVerifier' }, setting: 1 }],
-    })
-    expect(r.verdict.kind).toBe('protected')
-  })
-
-  // made on AdminOwner's first version, which the check no longer names: a Safe on the second version replaces it
-  it.skip("0xA79F...43b0: 2 of 3, the same AdminOwner and two ECDSA keys (2026-12-09): the keys reach the threshold alone", async () => {
-    const r = await check('sep', '0xA79F7C582ec86F5B2D02BeE44E9Cd8c764d743b0')
-    log(summary(r))
-    expect(r.owners.find((o) => o.address === '0x4896d2dA92365388A0f9FA553c23dD50361d986a')).toMatchObject({ class: 'hash-based', facts: { kind: 'admin' } })
-    expect(r.owners.map((o) => o.facts.kind).sort()).toEqual(['admin', 'key', 'key'])
-    expect(r.verdict.kind).not.toBe('protected')
   })
 })
 
