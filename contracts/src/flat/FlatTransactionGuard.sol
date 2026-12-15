@@ -39,6 +39,8 @@ contract FlatTransactionGuard is BaseTransactionGuard {
     }
 
     /// A cutoff restricts permission. It never grants permission or changes today's transaction check.
+    /// The limit is compared with block timestamps. An Arbitrum block may carry a time up to 24 hours
+    /// early, so there a grant made after the intended date can pass unless the limit is that much earlier.
     function setCutoff(bytes32 fact, uint256 exclusiveTime) external {
         if (msg.sender != safe) revert PolicyDenied();
         cutoff[fact] = exclusiveTime;

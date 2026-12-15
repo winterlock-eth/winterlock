@@ -274,7 +274,10 @@ abstract contract FlatOwner {
         if (Profiles.builtin(id) == 0) profiles[id] = p;
     }
 
-    /// Every management statement names the last second at which it may land.
+    /// Every management statement names the last second at which it may land, by
+    /// block timestamp. An Arbitrum block may carry a time up to 24 hours early, and
+    /// a transaction forced in through its delayed inbox keeps the time it entered,
+    /// so there a statement can land up to about a day after its deadline.
     function _current(uint64 deadline) private view {
         if (block.timestamp > deadline) revert Expired();
     }
