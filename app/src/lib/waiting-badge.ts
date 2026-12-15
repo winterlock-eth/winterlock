@@ -47,14 +47,20 @@ export interface WatchList {
 }
 
 /** A read of an account's queues, as the background takes it: the Safe's nonce, signers and
- * threshold on the chain, and what the queues list from that nonce on. */
+ * threshold on the chain, and what the queues list from that nonce on, with the fields the
+ * background hashes to check each one's SafeTx hash (background.js, safeTxHashOf). */
 export interface QueueRead {
   chain: number
   safe: string
   nonce: number
   owners: string[]
   threshold?: number
-  rows: { safeTxHash: string; nonce: string | number; isExecuted: boolean; confirmations: { owner: string }[]; confirmationsRequired?: number }[]
+  rows: (Pick<ServiceTx, 'to' | 'value' | 'data' | 'operation' | 'safeTxGas' | 'baseGas' | 'gasPrice' | 'gasToken' | 'refundReceiver' | 'nonce'> & {
+    safeTxHash: string
+    isExecuted: boolean
+    confirmations: { owner: string }[]
+    confirmationsRequired?: number
+  })[]
   hidden?: string[]
 }
 
@@ -135,8 +141,17 @@ export function noteRead(db: IDBDatabase, chain: number, safe: string, nonce: bi
     owners: [...owners],
     ...(threshold !== undefined && { threshold }),
     rows: rows.map((r) => ({
-      safeTxHash: r.safeTxHash,
+      to: r.to,
+      value: r.value,
+      data: r.data,
+      operation: r.operation,
+      safeTxGas: r.safeTxGas,
+      baseGas: r.baseGas,
+      gasPrice: r.gasPrice,
+      gasToken: r.gasToken,
+      refundReceiver: r.refundReceiver,
       nonce: r.nonce,
+      safeTxHash: r.safeTxHash,
       isExecuted: r.isExecuted,
       confirmations: (r.confirmations ?? []).map((x) => ({ owner: x.owner })),
       ...(r.confirmationsRequired !== undefined && { confirmationsRequired: r.confirmationsRequired }),

@@ -67,14 +67,16 @@ api.runtime.onMessage.addListener((m, sender, reply) => {
 // nonce it knows, 100 nonces on. 5 minutes: a proposal shows within minutes, a co-signer's wait is
 // minutes to hours, and the requests stay a few an hour per account (two per account a check).
 //
-// What waits: a transaction from the Safe's nonce on (raised past any transaction a queue lists as
-// executed, so one that lost its nonce to another drops out), not executed, not hidden here, with no
-// confirmation listed for this browser's signer, and still short of the Safe's threshold: fewer of
-// its signers' confirmations listed than it needs. As Activity's To sign (src/lib/activity.ts,
-// pendingGroups), so a fully signed one waiting to be sent counts for no one. The threshold and the
-// signers are those of the panel's last read of the account, kept with what waits; before one, the
-// threshold a queue lists with the transaction (confirmationsRequired). Home lists the same entries,
-// its "waiting" count also those already signed here or fully signed.
+// What waits: a transaction whose listed fields hash to its SafeTx hash, computed here as the panel
+// computes it (safeTxHashOf), from the Safe's nonce on (raised past any such transaction a queue
+// lists as executed, so one that lost its nonce to another drops out), not executed, not hidden
+// here, with no confirmation listed for this browser's signer, and still short of the Safe's
+// threshold: fewer of its signers' confirmations listed than it needs. As Activity's To sign
+// (src/lib/activity.ts, pendingGroups), so a forged or broken listing counts for no one, nor a fully
+// signed one waiting to be sent. The confirmations count as listed, unchecked (waitingIn). The
+// threshold and the signers are those of the panel's last read of the account, kept with what
+// waits; before one, the threshold a queue lists with the transaction (confirmationsRequired). Home
+// lists the same entries, its "waiting" count also those already signed here or fully signed.
 //
 // Kept, 'winterlock-waited:<database>', per account: what waits (the SafeTx hashes), the nonce and
 // when it was read. A check skips an account read in the last 4 minutes, by the panel or here; the
@@ -192,11 +194,135 @@ const saveSeen = (db, f) =>
     return () => watch
   })
 
+// --- a listing's SafeTx hash, computed here as the panel computes it ---
+
+// Keccak-256: Keccak-f[1600], its 64-bit lanes as BigInts
+const M64 = (1n << 64n) - 1n
+const rotl = (v, n) => ((v << BigInt(n)) | (v >> BigInt(64 - n))) & M64
+// the rounds' constants, rho's rotations along pi's path, and that path (FIPS 202, 3.2)
+const RC = []
+const ROT = []
+const PI = []
+for (let t = 0, R = 1, x = 1, y = 0; t < 24; t++) {
+  ;[x, y] = [y, (2 * x + 3 * y) % 5]
+  PI.push(x + 5 * y)
+  ROT.push((((t + 1) * (t + 2)) / 2) % 64)
+  let rc = 0n
+  for (let j = 0; j < 7; j++) {
+    R = ((R << 1) ^ ((R >> 7) * 0x71)) % 256
+    if (R & 2) rc ^= 1n << BigInt((1 << j) - 1)
+  }
+  RC.push(rc)
+}
+function keccakF(s) {
+  const c = new Array(5)
+  for (let round = 0; round < 24; round++) {
+    for (let x = 0; x < 5; x++) c[x] = s[x] ^ s[x + 5] ^ s[x + 10] ^ s[x + 15] ^ s[x + 20]
+    for (let x = 0; x < 5; x++) {
+      const d = c[(x + 4) % 5] ^ rotl(c[(x + 1) % 5], 1)
+      for (let y = 0; y < 25; y += 5) s[x + y] ^= d
+    }
+    let cur = s[1]
+    for (let t = 0; t < 24; t++) {
+      const was = s[PI[t]]
+      s[PI[t]] = rotl(cur, ROT[t])
+      cur = was
+    }
+    for (let y = 0; y < 25; y += 5) {
+      for (let x = 0; x < 5; x++) c[x] = s[y + x]
+      for (let x = 0; x < 5; x++) s[y + x] ^= ~c[(x + 1) % 5] & c[(x + 2) % 5]
+    }
+    s[0] ^= RC[round]
+  }
+}
+/** Keccak-256 of `bytes`: rate 136 bytes, Keccak's padding (0x01 … 0x80). */
+function keccak(bytes) {
+  const RATE = 136
+  const p = new Uint8Array((Math.floor(bytes.length / RATE) + 1) * RATE)
+  p.set(bytes)
+  p[bytes.length] ^= 0x01
+  p[p.length - 1] ^= 0x80
+  const s = new Array(25).fill(0n)
+  for (let at = 0; at < p.length; at += RATE) {
+    for (let i = 0; i < RATE / 8; i++) {
+      let lane = 0n
+      for (let b = 7; b >= 0; b--) lane = (lane << 8n) | BigInt(p[at + 8 * i + b])
+      s[i] ^= lane
+    }
+    keccakF(s)
+  }
+  return Uint8Array.from({ length: 32 }, (_, i) => Number((s[i >> 3] >> BigInt(8 * (i & 7))) & 0xffn))
+}
+
+const concat = (parts) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
+  parts.reduce((at, p) => (out.set(p, at), at + p.length), 0)
+  return out
+}
+/** The hex digits after a string's first two characters as bytes, a leading 0 where they're odd in
+ * number (as viem's hexToBytes, which the panel's encoding uses); throws on anything else. */
+function bytesOf(hex) {
+  if (typeof hex !== 'string') throw new Error('not hex')
+  let h = hex.slice(2)
+  if (h.length % 2) h = `0${h}`
+  if (!/^[0-9a-f]*$/i.test(h)) throw new Error('not hex')
+  return Uint8Array.from({ length: h.length / 2 }, (_, i) => parseInt(h.slice(2 * i, 2 * i + 2), 16))
+}
+/** An unsigned integer of at most 256 bits, as BigInt() reads it, in one word; throws otherwise. */
+function uint(v) {
+  const n = BigInt(v)
+  if (n < 0n || n >= 1n << 256n) throw new Error('out of range')
+  return bytesOf(`0x${n.toString(16).padStart(64, '0')}`)
+}
+/** An address (0x and 40 hex digits in either case, as viem's getAddress takes it) in one word;
+ * throws otherwise. */
+function address(a) {
+  if (!/^0x[0-9a-f]{40}$/i.test(a)) throw new Error('not an address')
+  return concat([new Uint8Array(12), bytesOf(a)])
+}
+const utf8 = (s) => new TextEncoder().encode(s)
+const DOMAIN_TYPE = keccak(utf8('EIP712Domain(uint256 chainId,address verifyingContract)'))
+const SAFE_TX_TYPE = keccak(utf8('SafeTx(address to,uint256 value,bytes data,uint8 operation,uint256 safeTxGas,uint256 baseGas,uint256 gasPrice,address gasToken,address refundReceiver,uint256 nonce)'))
+const ZERO = `0x${'0'.repeat(40)}`
+const hexOf = (b) => `0x${Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')}`
+
+/** A Safe's EIP-712 domain separator: its chain id and address. */
+const domainOf = (chain, safe) => keccak(concat([DOMAIN_TYPE, uint(chain), address(safe)]))
+
+/** A queue's listing's SafeTx hash from its fields, in lower-case hex, under the Safe's `domain`
+ * (domainOf): the panel's hash (src/lib/flows.ts, safeTxHash: the core's, core/src/safe.rs), whose
+ * domain is the same for every Safe version the app takes (v1.3.0 on), with the fields read as
+ * src/lib/safe.ts's fromService reads them. Null where they don't make a SafeTx, which the panel
+ * doesn't list at all. */
+function safeTxHashOf(domain, r) {
+  try {
+    const op = Number(r.operation ?? 0)
+    if (op !== 0 && op !== 1) return null
+    const fields = [address(r.to), uint(r.value ?? 0), keccak(bytesOf(r.data ?? '0x')), uint(op), uint(r.safeTxGas ?? 0), uint(r.baseGas ?? 0), uint(r.gasPrice ?? 0), address(r.gasToken ?? ZERO), address(r.refundReceiver ?? ZERO), uint(r.nonce)]
+    return hexOf(keccak(concat([Uint8Array.of(0x19, 0x01), domain, keccak(concat([SAFE_TX_TYPE, ...fields]))])))
+  } catch {
+    return null
+  }
+}
+
 /** What waits for `owner` in an account's queues' rows (each queue's list in `lists`), merged by
- * SafeTx hash: { nonce, waiting: [{ hash, row }] }, in nonce order. `safe`: the account's signers
- * and threshold as the panel last read them, where it has; only their confirmations count toward
- * the threshold. */
-function waitingIn(lists, nonce, owner, hidden, safe = {}) {
+ * SafeTx hash: { nonce, waiting: [{ hash, row }] }, in nonce order. `at`: the account's chain and
+ * address. A transaction is kept only where one of its listings' fields hashes to its SafeTx hash
+ * (safeTxHashOf), and that listing is its row: the others, forged or broken, are dropped, as
+ * Activity's To sign leaves them out, and don't move the nonce either (src/lib/queues.ts,
+ * mergeChecked, keeps the fields that hash the same way). Its confirmations are its listings'
+ * union, as listed, unchecked: checking them needs the chain (a contract signer's
+ * isValidSignature, as Winterlock's signers are; a hash approved on the Safe), which this script
+ * doesn't read. `safe`: the
+ * account's signers and threshold as the panel last read them, where it has; only their
+ * confirmations count toward the threshold. */
+function waitingIn(at, lists, nonce, owner, hidden, safe = {}) {
+  let domain
+  try {
+    domain = domainOf(at.chain, at.safe)
+  } catch {
+    return { nonce, waiting: [] }
+  }
   const byHash = new Map()
   for (const rows of lists)
     for (const r of rows) {
@@ -204,12 +330,16 @@ function waitingIn(lists, nonce, owner, hidden, safe = {}) {
       if (!h) continue
       const signers = (r.confirmations ?? []).map((c) => lower(c?.owner))
       const had = byHash.get(h)
-      if (!had) byHash.set(h, { row: r, executed: !!r.isExecuted, signers: new Set(signers) })
+      // a listing whose fields hash to it: the row kept (the first one there is)
+      const ok = !had?.ok && safeTxHashOf(domain, r) === h
+      if (!had) byHash.set(h, { row: r, ok, executed: !!r.isExecuted, signers: new Set(signers) })
       else {
+        if (ok) Object.assign(had, { row: r, ok })
         had.executed ||= !!r.isExecuted
         for (const o of signers) had.signers.add(o)
       }
     }
+  for (const [h, t] of byHash) if (!t.ok) byHash.delete(h)
   let n = nonce
   for (const t of byHash.values()) if (t.executed && Number(t.row.nonce) >= n) n = Number(t.row.nonce) + 1
   const owners = Array.isArray(safe.owners) ? new Set(safe.owners.map(lower)) : null
@@ -288,7 +418,7 @@ async function check() {
         }
       })
       if (!lists.length) continue
-      const r = waitingIn(lists, was.nonce, watch.owner, new Set((s.hidden ?? []).map(lower)), was)
+      const r = waitingIn(s, lists, was.nonce, watch.owner, new Set((s.hidden ?? []).map(lower)), was)
       const before = new Set(was.waiting)
       for (const w of r.waiting) if (!before.has(w.hash)) fresh.push({ s, w })
       results[id] = { nonce: r.nonce, waiting: r.waiting.map((w) => w.hash), at: now, ...signersOf(was) }
@@ -320,7 +450,7 @@ async function applyRead(db, read) {
   await saveSeen(db, (watch) => {
     // nothing waits for a signer that isn't one of the Safe's
     const quiet = !!read.quiet || !(read.owners ?? []).some((o) => lower(o) === lower(watch.owner))
-    const r = quiet ? { nonce: read.nonce, waiting: [] } : waitingIn([read.rows ?? []], read.nonce, watch.owner, new Set((read.hidden ?? []).map(lower)), read)
+    const r = quiet ? { nonce: read.nonce, waiting: [] } : waitingIn(read, [read.rows ?? []], read.nonce, watch.owner, new Set((read.hidden ?? []).map(lower)), read)
     return { [id]: { nonce: r.nonce, waiting: r.waiting.map((w) => w.hash), at: Date.now(), ...signersOf(read), ...(quiet ? { quiet: true } : {}) } }
   })
 }
@@ -366,8 +496,8 @@ function eth(wei) {
 // the Safe's own calls on itself (Safe v1.4.1), by selector
 const SAFE_CALLS = { '0x0d582f13': 'Add a signer', '0xf8dc5dd9': 'Remove a signer', '0xe318b52b': 'Replace a signer', '0x694e80c3': 'Change the threshold' }
 
-/** What a listed transaction does, in a few words: the queue's fields, unchecked (the panel checks
- * them against the hash before it shows or signs anything). */
+/** What a listed transaction does, in a few words, from the queue's fields that hash to its SafeTx
+ * hash (waitingIn); the panel decodes them again before it shows or signs anything. */
 function what(row, safe) {
   try {
     const data = lower(row.data ?? '0x')

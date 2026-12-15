@@ -5,19 +5,20 @@
 // database; the panel's words while a check waits on a queue. No network.
 
 import { IDBFactory } from 'fake-indexeddb'
-import { type Address, getAddress } from 'viem'
+import { type Address, getAddress, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { updateSafe } from '../src/lib/admin-join'
 import { CHAINS } from '../src/lib/chains'
 import { openDb, putSetting, writeStrict } from '../src/lib/db'
-import { queue } from '../src/lib/flows'
+import { queue, safeTxHash } from '../src/lib/flows'
 import { hideEntry } from '../src/lib/queue-hidden'
+import { fromService, safeTx, toService } from '../src/lib/safe'
 import type { ServiceTx } from '../src/lib/service'
 import { SAFE_SERVICE_ID, SERVICES, setServiceOn } from '../src/lib/services'
 import { deleteEverything } from '../src/lib/vault'
 import { WAITING_EVERY, askNotifications, forgetWatch, noteRead, notifyOn, setNotify, syncWatch, waitingForYou, waitingKey, watchList } from '../src/lib/waiting-badge'
-import { ChainStandIn, stubNetwork } from './chain-stand-in'
+import { ChainStandIn, safeTxHashOf, stubNetwork } from './chain-stand-in'
 import { backgroundKept as kept, directCore, freshDb } from './helpers'
 import { QueueStandIn, RelayerStandIn } from './queue-stand-in'
 
@@ -33,22 +34,25 @@ const EXT = 'chrome-extension://winterlock/'
 const MIN = 60_000
 
 let n = 0
-/** A queue's row at `nonce` for `safe`, with confirmations by `signers`. */
-function row(safe: Address, nonce: number, more: { signers?: Address[]; executed?: boolean; hash?: string; value?: bigint; data?: string; to?: Address } = {}): ServiceTx {
-  const hash = more.hash ?? `0x${(++n).toString(16).padStart(64, '0')}`
-  return {
+/** A queue's row at `nonce` for `safe`, with confirmations by `signers`, listed under the SafeTx
+ * hash of its fields (each row's safeTxGas its own, so no two rows hash alike). */
+function row(safe: Address, nonce: number, more: { signers?: Address[]; executed?: boolean; value?: bigint; data?: string; to?: Address } = {}): ServiceTx {
+  const fields = {
     safe,
     to: more.to ?? TO,
     value: String(more.value ?? 10n ** 16n),
     data: (more.data ?? null) as ServiceTx['data'],
     operation: 0,
-    safeTxGas: '0',
+    safeTxGas: String(++n),
     baseGas: '0',
     gasPrice: '0',
-    gasToken: '0x0000000000000000000000000000000000000000',
-    refundReceiver: '0x0000000000000000000000000000000000000000',
+    gasToken: '0x0000000000000000000000000000000000000000' as Address,
+    refundReceiver: '0x0000000000000000000000000000000000000000' as Address,
     nonce: String(nonce),
-    safeTxHash: hash as ServiceTx['safeTxHash'],
+  }
+  return {
+    ...fields,
+    safeTxHash: safeTxHashOf(CHAIN, safe, fromService(fields)),
     isExecuted: !!more.executed,
     confirmations: (more.signers ?? []).map((owner) => ({ owner, signature: '0x' as const })),
   }
@@ -288,6 +292,63 @@ describe('background.js: the count on the toolbar icon', () => {
     // a read without the threshold: the one the queue lists with the transaction
     await say(f, { type: 'winterlock:waiting', db: 'winterlock', read: read(SAFE_B, 0, [{ ...row(SAFE_B, 0, { signers: [CO] }), confirmationsRequired: 1 }, { ...row(SAFE_B, 1, { signers: [CO] }), confirmationsRequired: 2 }], [ME, CO]) })
     expect(f.badge.text).toBe('2')
+  })
+
+  it('counts only a transaction whose listed fields hash to its SafeTx hash, as Activity’s To sign: a forged or broken one isn’t counted and doesn’t move the nonce; a real one is (#263)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    at(T0)
+    const f = await boot()
+    const { relayer, service } = queues()
+    f.session.data['winterlock-vault:winterlock'] = 'the key'
+    const real = row(SAFE_A, 4, { signers: [CO] })
+    // listed under the hash of other fields: another recipient than the one it was proposed with
+    const forged = { ...row(SAFE_A, 5, { signers: [CO] }), to: getAddress('0x00000000000000000000000000000000000000ba') }
+    // fields that make no SafeTx
+    const broken = { ...row(SAFE_A, 6), operation: 2 }
+    // an execution listed with fields that don't hash: what waits before it stays
+    const executed = { ...row(SAFE_A, 9, { executed: true }), value: '1' }
+    await hand(f, 'winterlock', { on: true, notify: true, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury')] })
+    const A = `${CHAIN}:${SAFE_A.toLowerCase()}`
+    // the panel's read
+    await say(f, { type: 'winterlock:waiting', db: 'winterlock', read: read(SAFE_A, 4, [real, forged, broken, executed]) })
+    expect(f.badge.text).toBe('1')
+    expect((await kept())['winterlock-waited:winterlock'][A]).toMatchObject({ nonce: 4, waiting: [real.safeTxHash.toLowerCase()] })
+    // the check 5 minutes on, the queues listing the same; and a new one that the relayer's queue
+    // lists with other fields than Safe's service under its hash: counted once, told by the fields
+    // that hash
+    const both = row(SAFE_A, 7, { signers: [CO] })
+    relayer.put(real, forged, broken, executed, { ...both, value: '1' })
+    service.put(both)
+    at(T0 + 5 * MIN)
+    await tick(f)
+    expect(f.badge.text).toBe('2')
+    expect((await kept())['winterlock-waited:winterlock'][A]).toMatchObject({ nonce: 4, waiting: [real.safeTxHash, both.safeTxHash].map((h) => h.toLowerCase()) })
+    expect(f.notes.map((x) => x.message)).toEqual(['Send 0.01 ETH to 0x000000…0000B0. Open Winterlock to review it.'])
+  })
+
+  it('hashes a listing as the panel does (the core’s SafeTx hash), whatever its fields: under another Safe’s or network’s hash it isn’t counted (#263)', async () => {
+    const core = directCore()
+    const f = await boot()
+    queues()
+    const bytes = (len: number) => toHex(new Uint8Array(len).map((_, i) => i * 7 + len))
+    const txs = [
+      safeTx({ to: TO, nonce: 0n }),
+      safeTx({ to: TO, nonce: 1n, value: 2n ** 256n - 1n, data: '0x01' }),
+      // data on each side of Keccak's 136-byte block
+      ...[31, 32, 135, 136, 137, 300].map((len, i) => safeTx({ to: TO, nonce: BigInt(2 + i), data: bytes(len), operation: 1 })),
+      safeTx({ to: SAFE_A, nonce: 1_000_000n, safeTxGas: 123_456n, baseGas: 7_890n, gasPrice: 10n ** 9n, gasToken: getAddress('0x000000000000000000000000000000000000dead'), refundReceiver: CO }),
+    ]
+    const listed = (tx: (typeof txs)[number], hash: string) => ({ ...toService(tx), safe: SAFE_A, safeTxHash: hash, isExecuted: false, confirmations: [] })
+    const rows = []
+    for (const tx of txs) {
+      rows.push(listed(tx, await safeTxHash(core, CHAIN, SAFE_A, tx)))
+      rows.push(listed(tx, await safeTxHash(core, CHAIN, SAFE_B, tx)))
+      rows.push(listed(tx, await safeTxHash(core, 1, SAFE_A, tx)))
+    }
+    await hand(f, 'winterlock', { on: true, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury')] })
+    await say(f, { type: 'winterlock:waiting', db: 'winterlock', read: read(SAFE_A, 0, rows as ServiceTx[]) })
+    expect((await kept())['winterlock-waited:winterlock'][`${CHAIN}:${SAFE_A.toLowerCase()}`].waiting).toEqual(rows.filter((_, i) => i % 3 === 0).map((r) => r.safeTxHash.toLowerCase()))
+    expect(f.badge.text).toBe(String(txs.length))
   })
 
   it('no account, or Safe’s service off: no alarm, no requests, an empty badge', async () => {
