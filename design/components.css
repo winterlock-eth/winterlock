@@ -7021,10 +7021,10 @@ select.input:focus {
    (67 px at the title's size) leaves 125 px, "Contract call" (94 px) 98; a line of its own (a
    swap's, its arrow and gaps counted as 3 characters, or an amount under the first) the words'
    whole width. In characters, at the size and a step smaller:
-     A, the ledger (.activity--ledger), 14 and 12 px (--text-mono, --text-mono-long; 8.4 and 7.2
-       px a character): beside "Received" 14 and 17, beside "Contract call" 11 and 13, a line 26
-       and 31;
-     B, the pair (.activity--pair), the same sizes: 13 and 16, 10 and 12, 25 and 30;
+     A, the ledger (.activity--ledger), 14 and 13 px (--text-mono, --text-mono-long, the small
+       size; 8.4 and 7.8 px a character): beside "Received" 14 and 16, beside "Contract call" 11
+       and 12, a line 26 and 28;
+     B, the pair (.activity--pair), the same sizes: 13 and 15, 10 and 11, 25 and 27;
      C, the headline (.activity--headline), 16 and 14 px (--text-body, --text-mono; 9.6 and 8.4
        px): a line, 23 and 26.
    Three looks while they are compared (15 Dec, an open decision; the extension's setting

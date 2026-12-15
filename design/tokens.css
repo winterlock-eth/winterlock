@@ -221,7 +221,7 @@
   --text-small: 0.8125rem;
   --leading-small: 1.45;
   --text-mono: var(--text-label);
-  --text-mono-long: 0.75rem; /* 12 px (15 Dec): a row's amount a step smaller in Activity (components.css, 39), past its room at --text-mono, before compact notation, so it keeps to one line, as the posters step down (4, 30) */
+  --text-mono-long: var(--text-small); /* 13 px (15 Dec): a row's amount a step smaller in Activity (components.css, 39), past its room at --text-mono, before compact notation, so it keeps to one line, as the posters step down (4, 30); the small size, as --text-small stays the system's smallest text step */
   --leading-tight: 1.2;
   --measure: 62ch;
   --tip-max: 34ch; /* the widest a term's tip grows */
