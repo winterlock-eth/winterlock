@@ -41,6 +41,7 @@ import { type Call, decode, safeTx, tokensOf } from '../lib/safe'
 import { suppliesIn } from '../lib/approvals'
 import type { Tokens } from './approvals'
 import { isSoloSafe } from '../lib/solo'
+import { theSafe } from '../lib/wallet-view'
 import { Amount, Chevron, ErrorLine, Explorer, HoldButton, Panel, Progress, Screen, ScreenFoot, ShortAddr, Term, go, summaryClass, useAction } from '../ui'
 import { useKeyHolder } from './replace-cancel'
 import { BalanceChanges, signLabel } from './balance-changes'
@@ -49,6 +50,7 @@ import { LastKeyGate } from './last-key'
 import { BatchHow, DecodeWarnings, Describe, TEXTS as SHARED, TxDetails, useChainOffer, useTokens } from './safe-shared'
 import { ReadableBlock, type Reads, useReadable } from './readable'
 import { relayedLine } from './send'
+import { useSafeNames } from './switcher'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
@@ -280,6 +282,7 @@ export function CallsAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
   const calls = callsOfAsk(a)
   const tokens = useCallTokens(site.chain, site.safe, calls)
   const wallet = isSoloSafe(site.safe, getAddress(dev.owner))
+  const name = useSafeNames()(site.chain, site.safe)
   const batch = batchCall(calls)
   const reads = useReadable(site.chain, site.safe, safeTx({ ...batch, nonce: 0n }))
   const adding = useAddToBatch(a, calls)
@@ -298,7 +301,7 @@ export function CallsAsk(props: { a: Ask; dev: AdminDeviceRecord }) {
     }
   }, [])
   return (
-    <Panel title={`From ${wallet ? TEXTS.wallet : 'the Safe'}`}>
+    <Panel title={`From ${wallet ? TEXTS.wallet : theSafe(name)}`}>
       <p class="t-small" data-testid="dapp-account">
         <ShortAddr value={site.safe} /> on {chainById(site.chain).name}
       </p>
@@ -358,6 +361,7 @@ export function BatchBar() {
   const tick = useBatchTick()
   const [q, setQ] = useState(0)
   const [list, setList] = useState<OpenBatch[]>([])
+  const names = useSafeNames()
   useEffect(() => watchQuiet(() => setQ((x) => x + 1)), [])
   useEffect(() => watchAsks(() => setQ((x) => x + 1)), [])
   useEffect(() => watchChainRefusals(() => setQ((x) => x + 1)), [])
@@ -385,7 +389,7 @@ export function BatchBar() {
         return (
           <a key={`${b.chain}:${b.safe}`} class="screen-bar__alert" href={`#${batchPath(b.chain, b.safe)}`} data-testid="batch-bar" data-count={n}>
             <span>
-              Batch for {owner && isSoloSafe(b.safe, owner) ? TEXTS.wallet : <>the Safe <ShortAddr value={b.safe} /></>}: {plural(n, 'call')}, not signed yet
+              Batch for {owner && isSoloSafe(b.safe, owner) ? TEXTS.wallet : <>{theSafe(names(b.chain, b.safe))} <ShortAddr value={b.safe} /></>}: {plural(n, 'call')}, not signed yet
             </span>
             <Chevron class="screen-bar__icon" />
           </a>
@@ -436,6 +440,7 @@ export function BatchScreen(props: { chain: number; safe: Address }) {
   const safe = getAddress(props.safe)
   const owner = getAddress(dev.owner)
   const wallet = isSoloSafe(safe, owner)
+  const name = useSafeNames()(chain, safe)
   const tick = useBatchTick()
   const [b, setB] = useState<OpenBatch | null>(null)
   const [av, setAv] = useState<AdminSafeView | null>(null)
@@ -543,7 +548,7 @@ export function BatchScreen(props: { chain: number; safe: Address }) {
 
   const back = `/safe/${chain}/${safe}`
   const explorer = chainById(chain).explorer
-  const title = `Batch for ${wallet ? TEXTS.wallet : 'the Safe'}`
+  const title = `Batch for ${wallet ? TEXTS.wallet : theSafe(name)}`
 
   if (out) {
     const s = out.sent

@@ -39,7 +39,7 @@
           <a href="../docs/">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
+          <a class="btn btn--primary" href="../wallet/">Local wallet</a>
         </div>
       </div>
     </div>
@@ -53,7 +53,7 @@
             <p class="t-label">Security</p>
             <h1 id="h-title" class="t-display">Who can sign?</h1>
             <p class="t-lead">Safe sets the approval threshold. Each Winterlock owner checks which credentials can approve a transaction or sign a message for that account.</p>
-            <p class="prose">FlatSafeOwner is an unaudited local candidate. Use fresh test keys on Anvil. No public network has been approved.</p>
+            <p class="prose">FlatSafeOwner is an unaudited local candidate. Use fresh test keys in the opt-in local Anvil build. No public network is approved. Android and board signing are disabled.</p>
           </div>
           <div class="sec-machine">
             <div class="sec-gears" data-v="proof-gears" aria-hidden="true"></div>
@@ -87,9 +87,9 @@
         <div class="columns">
           <div class="stack">
             <h2 id="h-system">What if a payment stops halfway?</h2>
-            <p>A browser can lose the response after the relayer has already sent your payment. The Safe nonce might still look unchanged. That tells you nothing about who has seen the signature.</p>
+            <p>A browser can lose the response after a sender has already submitted the payment. The Safe nonce might still look unchanged. That tells you nothing about who has seen the signature.</p>
             <p>The device has to reserve its one-time key for the exact request before releasing a signature. Keep the signed transaction until the chain shows what happened.</p>
-            <p>Check for a receipt first. If you need to resend, use the same signed bytes. Never restore an old one-time tree.</p>
+            <p>Check for a receipt first. If you need to resend, use the same signed bytes. Never copy or restore a one-time tree.</p>
           </div>
           <figure class="sec-path stack stack--sm" aria-labelledby="path-title">
             <figcaption class="t-label" id="path-title">A payment loses its response</figcaption>
@@ -158,7 +158,7 @@
     <section id="future" class="stratum stratum--snow" aria-labelledby="h-future">
       <div class="wrap stack">
         <p class="t-label">Where we’re headed</p>
-        <h2 id="h-future">Could I safely retire this phone?</h2>
+        <h2 id="h-future">Could I safely retire this device?</h2>
         <p class="t-lead">We want your wallet to answer that question before you remove a device. It could show which devices would still let you pay, how you could recover access and what you’d lose if you went ahead.</p>
         <p class="prose">Our goal is to prove that the change you see on screen is the one that takes effect on chain, and that you retain a way to sign.</p>
         <details id="agility" class="disclosure">
@@ -332,12 +332,12 @@ python3 formal/flat-owner/check-proxy.py --implementation</code></pre>
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+          <p class="t-small t-muted">Hash-based wallet research for Safe</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
-          <a href="../board/">Board firmware</a>
+          <a href="../board/">Board diagnostics</a>
           <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>

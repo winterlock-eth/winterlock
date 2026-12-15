@@ -48,13 +48,13 @@ The browser and Android enforce a cancellation shape. They cannot force all owne
 agree on refund fields or keep a backup device available. The connection from these
 applications to the model is tested. The Lean proof reuses `Device.OneTime.decide`,
 `read` and `write_then_sign`, and connects them to `SysModel.Tx.pick`. It imports the
-existing search model without changing its scenarios or recorded search results.
+[transaction model](../system/README.md).
 
 ## Could the slot key break a deadlock?
 
-The current [owner contract](../../contracts/src/safe/AdminOwner.sol) only accepts
-one-time signatures for Safe transactions. A SafeMessage signature cannot approve a
-SafeTx. The `Hypothetical` namespace explores a future cancellation-only verifier
+The baseline model permits only one-time signatures for Safe transactions.
+It does not count SafeMessage signatures toward a SafeTx. These are assumptions
+of this scenario, independent of [FlatOwner](../../contracts/src/flat/FlatOwner.sol). The `Hypothetical` namespace explores a future cancellation-only verifier
 with a separate signing domain under the active device key. The chain, Safe, owner,
 slot and setting are fixed in the example. No change to a verifier is proved or shipped here.
 

@@ -85,17 +85,19 @@ export function reviewTransfer(to: Address, amount: string, token: Address | nul
 }
 
 /** A new transfer; at `nonce`, an open one, it replaces what is pending there, and `replaces`, the
- * SafeTx hash of a transfer there, fills the form in (#70). */
-export function Send(props: { chain: number; safe: Address; nonce?: number; replaces?: Hex }) {
+ * SafeTx hash of a transfer there, fills the form in (#70). `token`: the asset a token's page
+ * chose (screens/token.tsx), null for ETH: the form starts on it. */
+export function Send(props: { chain: number; safe: Address; nonce?: number; replaces?: Hex; token?: Address | null }) {
   const app = useApp()
   const admin = app.adminDevice!
   // a quote at a nonce the member chose (lib/replace.ts) carries this browser's keys left there
   const [quoted, setQuoted] = useState<(Quoted & Partial<QuotedAt>) | null>(null)
   const [chosen, setChosen] = useState<number | null>(props.nonce ?? null)
-  const [asset, setAsset] = useState<'eth' | 'usdc' | 'token'>('eth')
-  // the member's own choice of asset, which the default (lib/wallet-view.ts) doesn't overwrite
-  const chosenAsset = useRef(false)
-  const [token, setToken] = useState('')
+  const [asset, setAsset] = useState<'eth' | 'usdc' | 'token'>(props.token ? 'token' : 'eth')
+  // the member's own choice of asset, which the default (lib/wallet-view.ts) doesn't overwrite; a
+  // token's page chose one already
+  const chosenAsset = useRef(props.token !== undefined)
+  const [token, setToken] = useState<string>(props.token ?? '')
   const [offer, setOffer] = useState<ChainOffer | null>(null)
   const [usdcBalance, setUsdcBalance] = useState<bigint | null>(null)
   // the other tokens the Safe is known to hold (lib/held-tokens.ts)
@@ -145,6 +147,8 @@ export function Send(props: { chain: number; safe: Address; nonce?: number; repl
         setBalance(eth)
         const o = await chainOffer(app.env.db, props.chain)
         setOffer(o)
+        // the relayer's USDC, chosen on its page, is the form's own USDC
+        if (props.token && o.usdc && props.token.toLowerCase() === o.usdc.toLowerCase()) setAsset('usdc')
         if (o.usdc) setUsdcBalance((usdc = await ctx.client.readContract({ address: o.usdc, abi: ERC20_ABI, functionName: 'balanceOf', args: [props.safe] })))
         knownHoldings(app.env.db, ctx, props.safe, [o.usdc]).then(setHeld, () => {})
       } catch {

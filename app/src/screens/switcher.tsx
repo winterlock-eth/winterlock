@@ -8,14 +8,16 @@
 // member's own Winterlock Wallet is named before it is in the list, by its address, which is known
 // before the relayer creates it with its first transaction (#99): choosing it puts it in the list and
 // opens its screen, as the home's "Make my Winterlock Wallet" does. Not while a site's request is
-// open (#/dapp): it decides for one Safe.
+// open (#/dapp): it decides for one Safe. Nor on the join screens (#/join...): the member adds a Safe
+// there rather than chooses one. Nor on a token's page: a detail of the account its home has chosen
+// (lib/account-menu.ts, switcherShown).
 
 import type { ComponentChildren } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
-import { type JoinedSafe, addOwnSafe, joinedSafes } from '../lib/admin-join'
-import { type Lines, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../lib/account-menu'
+import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/admin-join'
+import { type Lines, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown } from '../lib/account-menu'
 import { ctxFor } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
@@ -53,6 +55,31 @@ export function Who(props: { lines: Lines; address: Address; title: string; addr
       </span>
     </>
   )
+}
+
+/** The member's list of Safes, kept current: a rename shows at once on the screens already open
+ * (#145). null until it is read. */
+export function useJoinedSafes(): JoinedSafe[] | null {
+  const app = useApp()
+  const [list, setList] = useState<JoinedSafe[] | null>(null)
+  useEffect(() => {
+    let live = true
+    const read = () => joinedSafes(app.env.db).then((l) => live && setList(l), () => {})
+    void read()
+    const stop = watchSafes(read)
+    return () => {
+      live = false
+      stop()
+    }
+  }, [])
+  return list
+}
+
+/** The names the member gave their Safes here (Rename), kept current (useJoinedSafes). Gives a
+ * Safe's name by chain and address, or undefined: none given, or the list not read yet. */
+export function useSafeNames(): (chain: number, safe: string) => string | undefined {
+  const list = useJoinedSafes()
+  return (chain, safe) => list?.find((s) => s.chain === chain && s.safe.toLowerCase() === safe.toLowerCase())?.name
 }
 
 export function SafeSwitch() {
@@ -150,7 +177,7 @@ export function SafeSwitch() {
     setFocusTo(null)
   }, [focusTo, list])
 
-  if (!owner || list === null || hash === '#/dapp') return inBar ? <Mark /> : null
+  if (!owner || list === null || !switcherShown(hash)) return inBar ? <Mark /> : null
   const own = (s: { safe: Address }) => isSoloSafe(s.safe, owner)
   /** the member's own wallet while it isn't in the list: its address is known before it is created
    * (lib/solo.ts), and the home offers to make it on this chain */

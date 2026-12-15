@@ -52,7 +52,7 @@ test('feedback warns before leaving the extension and sends no wallet or screen 
     await page.getByRole('menuitem', { name: 'Feedback' }).click()
     // the form with its version field filled in from the folded details, and nothing else
     const details = await warning.getByTestId('feedback-details').textContent()
-    expect(details).toMatch(/^Winterlock \d+\.\d+\.\d+ \([^)]+\), testnet build \(.+\); .+ on .+$/)
+    expect(details).toMatch(/^Winterlock \d+\.\d+\.\d+ \([^)]+\), local build \(Local Anvil\); .+ on .+$/)
     expect(details).not.toMatch(/never-share|index\.html|#\/|0x/)
     const url = `${form}&version=${encodeURIComponent(details!)}`
     const opened = ctx.waitForEvent('page', { timeout: 15_000 })

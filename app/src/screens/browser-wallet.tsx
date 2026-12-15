@@ -30,6 +30,7 @@ export default function BrowserWallet({ path }: { path: string }) {
   useEffect(() => {
     if (path === '/install' || path === '/settings') return
     let active = true
+    setView(undefined)
     void act.run(async step => {
       await assertWalletProfile(env.db)
       const exists = await hasLocalWallet(env.db)
@@ -83,7 +84,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     if (pending || path === send) return <WalletSend {...view} reopen={reopen} />
     if (path === receive) return (
       <Screen title="Receive" back="/" testid="receive">
-        <ReceiveAddress safe={wallet.safe} name="Your Winterlock Wallet" network={network} />
+        <ReceiveAddress safe={wallet.safe} name="Your Winterlock Wallet" network={network} verifiedQuorum={wallet.verifiedQuorum} />
       </Screen>
     )
     return (
@@ -99,7 +100,7 @@ export default function BrowserWallet({ path }: { path: string }) {
         </div>
         <FlatSites key={wallet.registration} wallet={wallet} />
         {outcome && <TransferResult result={outcome} />}
-        <Addr value={wallet.safe} label="Safe" testid="wallet-safe" full />
+        <Addr value={wallet.safe} picture verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" full />
         <p class="t-small">No backup. Deleting your browser data loses this wallet.</p>
         <button class="btn btn--secondary" type="button" onClick={reopen}>Refresh balance</button>
       </Screen>
@@ -112,8 +113,9 @@ export default function BrowserWallet({ path }: { path: string }) {
       const local = await connectFlat()
       const manager = flatManagerSession()
       try {
-        const wallet = await confirmEnrollment(env, manager, local, review, step)
-        if (path === '/') setView({ wallet, chain: local.chain })
+        await confirmEnrollment(env, manager, local, review, step)
+        // Reopen through the same Safe checks after a resumed enrollment.
+        if (path === '/') setRefresh(n => n + 1)
         else go('/')
       } finally {
         manager.end()

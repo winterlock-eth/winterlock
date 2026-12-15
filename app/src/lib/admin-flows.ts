@@ -116,6 +116,15 @@ export interface AdminSafeView {
   balance: bigint
 }
 
+export function sendUnavailable(view: AdminSafeView | null): string | null {
+  if (!view) return 'Checking signing access…'
+  if (view.problem) return view.problem
+  if (view.toCreate) return null
+  if (!view.isOwner) return 'This Safe doesn’t list your signer.'
+  if (!view.tree) return 'No one-time keys here yet'
+  return view.left > 0 ? null : 'Payment keys exhausted'
+}
+
 /** Where this browser stands with a Safe, read at one block. */
 export async function adminSafeView(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address): Promise<AdminSafeView> {
   const ctx = await ctxFor(env.db, chainId)

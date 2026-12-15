@@ -1,7 +1,8 @@
 // DefiLlama's price API (lib/prices.ts), as coins.llama.fi answers it (13 Dec 2026), from fixed
 // data: for the unit tests and the play page (src/play/world.ts). Each coin asked that `usd` names
-// is answered; `days` gives a coin's price on each day of a history from its first, a missing value
-// leaving that day out of the answer, as the service does for a day it has no price for.
+// is answered; `days` gives a coin's price on each day of a history from its first (period 1d), and
+// `hours` on each hour (period 1h), a missing value leaving that point out of the answer, as the
+// service does for a point it has no price for.
 
 import { type Coin, PRICE_API } from '../src/lib/prices'
 import { type Endpoint, json } from './chain-stand-in'
@@ -10,6 +11,7 @@ export interface PriceData {
   usd: Partial<Record<Coin, number>>
   pct?: Partial<Record<Coin, number>>
   days?: Partial<Record<Coin, (number | undefined)[]>>
+  hours?: Partial<Record<Coin, (number | undefined)[]>>
 }
 
 export class PriceStandIn implements Endpoint {
@@ -37,8 +39,10 @@ export class PriceStandIn implements Endpoint {
       } else if (kind === 'chart') {
         const start = Number(u.searchParams.get('start'))
         const span = Number(u.searchParams.get('span'))
-        const days = this.data.days?.[c] ?? []
-        const prices = Array.from({ length: span }, (_, i) => ({ timestamp: start + i * 86_400, price: days[i] })).filter((p) => p.price !== undefined)
+        const hourly = u.searchParams.get('period') === '1h'
+        const step = hourly ? 3_600 : 86_400
+        const points = (hourly ? this.data.hours : this.data.days)?.[c] ?? []
+        const prices = Array.from({ length: span }, (_, i) => ({ timestamp: start + i * step, price: points[i] })).filter((p) => p.price !== undefined)
         out[c] = { symbol, confidence: 0.99, prices }
       } else return json({ message: 'not found' }, 404)
     }

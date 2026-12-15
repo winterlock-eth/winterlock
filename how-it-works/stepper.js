@@ -17,40 +17,39 @@
   var liveRegion = document.getElementById('signer-flow-status');
 
   var actors = {
-    admin: root.querySelector('[data-actor="admin"]'),
-    slots: root.querySelector('[data-actor="slots"]'),
+    manager: root.querySelector('[data-actor="manager"]'),
+    records: root.querySelector('[data-actor="records"]'),
     browser: root.querySelector('[data-actor="browser"]')
   };
 
   var actorStatuses = {
-    admin: root.querySelector('[data-actor-status="admin"]'),
-    slots: root.querySelector('[data-actor-status="slots"]'),
+    manager: root.querySelector('[data-actor-status="manager"]'),
+    records: root.querySelector('[data-actor-status="records"]'),
     browser: root.querySelector('[data-actor-status="browser"]')
   };
 
   var links = {
-    adminSlots: root.querySelector('[data-link="admin-slots"]'),
-    slotsBrowser: root.querySelector('[data-link="slots-browser"]')
+    managerRecords: root.querySelector('[data-link="manager-records"]'),
+    recordsBrowser: root.querySelector('[data-link="records-browser"]')
   };
 
-  var slotEls = {
-    1: root.querySelector('[data-slot="1"]'),
-    2: root.querySelector('[data-slot="2"]'),
-    3: root.querySelector('[data-slot="3"]')
+  var recordEls = {
+    1: root.querySelector('[data-record="1"]'),
+    2: root.querySelector('[data-record="2"]'),
+    3: root.querySelector('[data-record="3"]')
   };
 
-  // A slot's state is a state mark: its glyph from icons.svg and its word. Filled and active are
-  // yes, cleared is no (danger); an empty slot shows its word alone, muted.
+  // A record's state is a state mark: its glyph from icons.svg and its word. Active is
+  // yes, cleared is no (danger); an empty record shows its word alone, muted.
   var SPRITE = '../design/icons.svg';
-  var SLOT_MARKS = {
-    filled: ['state-mark--protected', 'state-yes'],
+  var RECORD_MARKS = {
     active: ['state-mark--protected', 'state-yes'],
     cleared: ['state-mark--danger', 'state-no']
   };
 
-  function showSlotState(el, state, text) {
-    var mark = SLOT_MARKS[state];
-    el.className = 'flow-slot__state state-mark ' + (mark ? mark[0] : 't-muted');
+  function showRecordState(el, state, text) {
+    var mark = RECORD_MARKS[state];
+    el.className = 'flow-record__state state-mark ' + (mark ? mark[0] : 't-muted');
     el.textContent = '';
     if (mark) {
       var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -65,78 +64,60 @@
     el.appendChild(document.createTextNode(text));
   }
 
+  var active = { state: 'active', text: 'Active' };
+  var retired = { state: 'cleared', text: 'Retired' };
   var STEPS = {
     1: {
-      label: 'Fill a slot',
       actors: {
-        admin: { active: true, tone: 'active', status: 'Active: signs setSlot' },
-        slots: { active: true, tone: 'active', status: 'Slot 1 filled with device key' },
+        manager: { active: true, tone: 'active', status: 'Authorizes the device' },
+        records: { active: true, tone: 'active', status: 'Device active for this Safe' },
         browser: { active: false, tone: 'idle', status: 'Provides device key' }
       },
       links: {
-        adminSlots: { state: 'active', glyph: '\u2192' },
-        slotsBrowser: { state: 'muted', glyph: '\u2190' }
+        managerRecords: { state: 'active', glyph: '→' },
+        recordsBrowser: { state: 'muted', glyph: '←' }
       },
-      slots: {
-        1: { state: 'filled', text: 'Filled' },
-        2: { state: 'empty', text: 'Empty' },
-        3: { state: 'empty', text: 'Empty' }
-      },
-      announce: 'Step 1 of 4: Fill a slot. Admin key signs setSlot; Slot 1 filled with device key.'
+      records: { 1: active, 2: active, 3: { state: 'empty', text: 'Empty' } },
+      announce: 'Step 1 of 4. The manager grants the device access to this Safe.'
     },
     2: {
-      label: 'Certify a tree',
       actors: {
-        admin: { active: false, tone: 'idle', status: 'Idle' },
-        slots: { active: true, tone: 'active', status: 'Slot 1 active' },
-        browser: { active: true, tone: 'active', status: 'Active: device key certifies 1,024-key tree' }
+        manager: { active: true, tone: 'active', status: 'Authorizes the tree' },
+        records: { active: true, tone: 'active', status: 'D6 tree active for two nonces' },
+        browser: { active: true, tone: 'active', status: 'Creates four one-time keys' }
       },
       links: {
-        adminSlots: { state: 'idle', glyph: '\u2014' },
-        slotsBrowser: { state: 'active', glyph: '\u2190' }
+        managerRecords: { state: 'active', glyph: '→' },
+        recordsBrowser: { state: 'active', glyph: '←' }
       },
-      slots: {
-        1: { state: 'active', text: 'Active' },
-        2: { state: 'empty', text: 'Empty' },
-        3: { state: 'empty', text: 'Empty' }
-      },
-      announce: 'Step 2 of 4: Certify a tree. The browser device key certifies a 1,024-key tree under Slot 1.'
+      records: { 1: active, 2: active, 3: active },
+      announce: 'Step 2 of 4. The manager enrolls a tree for two Safe nonces.'
     },
     3: {
-      label: 'Sign a Safe tx',
       actors: {
-        admin: { active: false, tone: 'idle', status: 'Idle \u2014 never signs Safe txs' },
-        slots: { active: true, tone: 'active', status: 'Slot 1 verifies WOTS key' },
-        browser: { active: true, tone: 'active', status: 'Active: signs tx with 1 fresh one-time key, 1,832 B' }
+        manager: { active: false, tone: 'idle', status: 'Idle' },
+        records: { active: true, tone: 'active', status: 'Checks the D6 approval' },
+        browser: { active: true, tone: 'active', status: 'Reserves a leaf and signs' }
       },
       links: {
-        adminSlots: { state: 'idle', glyph: '\u2014' },
-        slotsBrowser: { state: 'active', glyph: '\u2190' }
+        managerRecords: { state: 'idle', glyph: '—' },
+        recordsBrowser: { state: 'active', glyph: '←' }
       },
-      slots: {
-        1: { state: 'active', text: 'Verifies' },
-        2: { state: 'empty', text: 'Empty' },
-        3: { state: 'empty', text: 'Empty' }
-      },
-      announce: 'Step 3 of 4: Sign a Safe transaction. Browser signs with one fresh one-time key, 1,832 bytes; Slot 1 verifies it.'
+      records: { 1: active, 2: active, 3: { state: 'active', text: 'Verifies' } },
+      announce: 'Step 3 of 4. The browser signs with a one-time key and the contract checks the approval.'
     },
     4: {
-      label: 'Revoke a device',
       actors: {
-        admin: { active: true, tone: 'active', status: 'Active: signs setSlot to empty Slot 1' },
-        slots: { active: true, tone: 'danger', status: 'Slot 1 cleared on this chain' },
-        browser: { active: false, tone: 'danger', status: 'Slot revoked on this chain' }
+        manager: { active: true, tone: 'active', status: 'Retires the group' },
+        records: { active: true, tone: 'danger', status: 'Device and tree retired' },
+        browser: { active: false, tone: 'danger', status: 'Needs fresh credentials' }
       },
       links: {
-        adminSlots: { state: 'active', glyph: '\u2192' },
-        slotsBrowser: { state: 'revoked', glyph: '\u00d7' }
+        managerRecords: { state: 'active', glyph: '→' },
+        recordsBrowser: { state: 'revoked', glyph: '×' }
       },
-      slots: {
-        1: { state: 'cleared', text: 'Cleared' },
-        2: { state: 'empty', text: 'Empty' },
-        3: { state: 'empty', text: 'Empty' }
-      },
-      announce: 'Step 4 of 4: Revoke a device. Admin key signs setSlot to empty Slot 1; trees for that slot stop counting when the chain applies the change.'
+      records: { 1: active, 2: retired, 3: retired },
+      announce: 'Step 4 of 4. The manager retires the device and tree on this chain.'
     }
   };
 
@@ -151,7 +132,7 @@
     currentStep = n;
     root.setAttribute('data-step', String(n));
 
-    var actorKeys = ['admin', 'slots', 'browser'];
+    var actorKeys = ['manager', 'records', 'browser'];
     for (var a = 0; a < actorKeys.length; a++) {
       var key = actorKeys[a];
       var card = actors[key];
@@ -166,23 +147,23 @@
       }
     }
 
-    if (links.adminSlots) {
-      links.adminSlots.setAttribute('data-state', state.links.adminSlots.state);
-      links.adminSlots.textContent = state.links.adminSlots.glyph;
+    if (links.managerRecords) {
+      links.managerRecords.setAttribute('data-state', state.links.managerRecords.state);
+      links.managerRecords.textContent = state.links.managerRecords.glyph;
     }
-    if (links.slotsBrowser) {
-      links.slotsBrowser.setAttribute('data-state', state.links.slotsBrowser.state);
-      links.slotsBrowser.textContent = state.links.slotsBrowser.glyph;
+    if (links.recordsBrowser) {
+      links.recordsBrowser.setAttribute('data-state', state.links.recordsBrowser.state);
+      links.recordsBrowser.textContent = state.links.recordsBrowser.glyph;
     }
 
     for (var s = 1; s <= 3; s++) {
-      var slotEl = slotEls[s];
-      var slotInfo = state.slots[s];
-      if (!slotEl || !slotInfo) continue;
-      slotEl.setAttribute('data-slot-state', slotInfo.state);
-      var stateText = slotEl.querySelector('.flow-slot__state');
+      var recordEl = recordEls[s];
+      var recordInfo = state.records[s];
+      if (!recordEl || !recordInfo) continue;
+      recordEl.setAttribute('data-record-state', recordInfo.state);
+      var stateText = recordEl.querySelector('.flow-record__state');
       if (stateText) {
-        showSlotState(stateText, slotInfo.state, slotInfo.text);
+        showRecordState(stateText, recordInfo.state, recordInfo.text);
       }
     }
 

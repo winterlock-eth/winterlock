@@ -5,7 +5,7 @@
 #                              repository's), without its README.md and its reference page index.html
 #   check/                     the exposure check (exposure/), built
 #   wallet/                    the wallet overview page
-#   hardware-wallet/           preorder announcements and offline signing options
+#   hardware-wallet/           hardware status and storage tests
 #   security/                  the security overview page
 #   docs/                      docs overview and glossary (copied from docs-site/)
 #   how-it-works/              how Winterlock works, step by step
@@ -13,18 +13,11 @@
 #   freeze/                    the freeze, a scenario page
 #   freeze-or-fork/            freeze or fork: both scenarios and where they end, for users
 #   proof/                     proofs: which parts of the core are proved in Lean
-#   board/                     the board's firmware: the page, esptool-js, and the images that
-#                              board/release.json names, checked against their SHA-256
-#   signer/                    offline Android instructions and approved APKs (Python 3.11+)
-#   extension/                 the browser extension's page and its privacy page; its zip stays on the GitHub release
-#                              (eth.limo serves no .zip), checked there against release.json
+#   board/, signer/           diagnostic status only
+#   extension/                 browser status and local exercise privacy
 # Usage: ./build-site.sh [out-dir]   (default: site-dist, which must not exist yet)
-# For local copy review only, run ./build-site.sh --launch-preview <out-dir>.
-# This omits the extension release and leaves the download button disabled.
-# Needs Node and npm. The result is the folder to pin to IPFS; nothing else in the repository
-# belongs in it. The board's images come from BOARD_IMAGES (default: build-release.sh's output
-# folder) or else from the GitHub release. The extension's zip is checked on its GitHub release, so
-# the site doesn't build until that release has it.
+# For launch copy at /wallet/ with no indexing, use ./build-site.sh --launch-preview <out-dir>.
+# Requires Node, npm and Python 3.11+. Neither mode publishes signing software.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 preview=false
@@ -39,13 +32,19 @@ if [ -e "$out" ]; then
   exit 1
 fi
 (cd "$here/exposure" && npm ci --silent && npm run build --silent)
-(cd "$here/board" && npm ci --silent)
 mkdir -p "$out"
 cp "$here/index.html" "$out/"
 cp -r "$here/fonts" "$out/fonts"
 cp -r "$here/design" "$out/design"
 rm -f "$out/design/README.md"
-if [ -d "$here/wallet" ]; then cp -r "$here/wallet" "$out/wallet"; fi
+mkdir -p "$out/wallet"
+cp "$here/wallet/"{wallet.css,wallet.js} "$out/wallet/"
+if $preview; then
+  cp "$here/wallet/launch.html" "$out/wallet/index.html"
+  cp "$here/wallet/"{cta.js,launch-features.js} "$out/wallet/"
+else
+  cp "$here/wallet/index.html" "$out/wallet/"
+fi
 cp -r "$here/hardware-wallet" "$out/hardware-wallet"
 if [ -d "$here/security" ]; then cp -r "$here/security" "$out/security"; fi
 cp -r "$here/docs-site" "$out/docs"
@@ -55,26 +54,13 @@ cp -r "$here/freeze" "$out/freeze"
 cp -r "$here/freeze-or-fork" "$out/freeze-or-fork"
 cp -r "$here/proof" "$out/proof"
 cp -r "$here/exposure/dist" "$out/check"
-mkdir -p "$out/board"
-cp "$here/board/index.html" "$here/board/flash.js" "$here/board/release.json" "$out/board/"
-cp "$here/board/node_modules/esptool-js/bundle.js" "$out/board/esptool.js"
-cp "$here/board/node_modules/esptool-js/LICENSE" "$out/board/esptool-js-LICENSE.txt"
-node "$here/board/images.mjs" "$here/board/release.json" \
-  "${BOARD_IMAGES:-$here/hardware/board-signer/firmware/target/release-image}" "$out/board"
-mkdir -p "$out/extension"
+mkdir -p "$out/board" "$out/extension/privacy"
+cp "$here/board/index.html" "$out/board/"
 cp "$here/extension/index.html" "$out/extension/"
-mkdir -p "$out/extension/privacy"
-signer_args=()
-if [[ "${preview:-false}" == true ]]; then signer_args+=(--preview); fi
-if [[ -n "${SIGNER_BUNDLES:-}" ]]; then signer_args+=(--bundles "$SIGNER_BUNDLES"); fi
-python3 "$here/android/release/signer_site.py" "$out" "${signer_args[@]}"
 cp "$here/extension/privacy/index.html" "$out/extension/privacy/"
+python3 "$here/android/release/signer_site.py" "$out"
 if $preview; then
   printf 'User-agent: *\nDisallow: /\n' > "$out/robots.txt"
-  echo "Local launch preview only. No extension download."
-else
-  node "$here/extension/zip.mjs" "$here/extension/release.json" "$out/extension/index.html" --render
-  node "$here/extension/stores.mjs" "$here/extension/release.json" "$out"
-  cp "$here/extension/release.json" "$out/extension/"
+  echo "Local preview only."
 fi
 echo "site in $out: $(find "$out" -type f | wc -l) files, $(du -sh "$out" | cut -f1)"

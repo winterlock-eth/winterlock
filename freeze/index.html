@@ -452,7 +452,7 @@
           <a href="../docs/" aria-current="page">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
+          <a class="btn btn--primary" href="../wallet/">Local wallet</a>
         </div>
       </div>
     </div>
@@ -471,7 +471,7 @@
             <li><a href="../proof/">The proof</a></li>
             <li><a href="../docs/glossary/">Glossary</a></li>
           </ul>
-          <p class="docs__group">Set up</p>
+          <p class="docs__group">Device status</p>
           <ul class="docs__list">
             <li><a href="../extension/">The extension</a></li>
             <li><a href="../hardware-wallet/">Hardware wallet</a></li>
@@ -592,7 +592,7 @@
             </div>
             <div class="cell"><span class="at">Step 01 · It starts quietly</span><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Can be taken</span><span class="say">Once enough signers’ keys to meet the threshold can be computed.</span></div>
             <div class="cell"><span class="at">Step 02 · The chain keeps running</span><span class="state-mark state-mark--chip state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg>Can be taken</span><span class="say">Until the freeze.</span></div>
-            <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Locked · tested</span><span class="say">It checks its signers with ecRecover, so no signer’s signature counts any more.</span></div>
+            <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Locked</span><span class="say">It checks its signers with ecRecover, so no signer’s signature counts any more.</span></div>
             <div class="cell"><span class="at">Step 04 · The queue</span><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg>Back after proofs</span><span class="say">Enough signers must recover their addresses and approve on chain.</span></div>
             <button class="toggle" type="button" aria-expanded="false" data-more="What happens, step by step" data-less="Show less">What happens, step by step</button>
           </div>
@@ -612,11 +612,11 @@
           <div class="row">
             <div class="lane">
               <h3 class="lane__title"><span>Safe or smart account with hash-based signers only</span></h3>
-              <p>Winterlock signers verify approvals using hash functions.</p>
+              <p>Assume approvals use only hash-based checks in contract code.</p>
             </div>
             <div class="cell"><span class="at">Step 01 · It starts quietly</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Nothing to compute</span><span class="say">Elliptic-curve keys give nothing to sign with.</span></div>
             <div class="cell"><span class="at">Step 02 · The chain keeps running</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Nothing to compute</span><span class="say">The same.</span></div>
-            <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Signatures verified</span><span class="say">The current relayer would stop. A compatible sender must pay gas.</span></div>
+            <div class="cell"><span class="at">Step 03 · The freeze</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Contract checks</span><span class="say">An ECDSA sender would be blocked. A compatible sender must pay gas.</span></div>
             <div class="cell"><span class="at">Step 04 · The queue</span><span class="state-mark state-mark--chip state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>No seed proof</span><span class="say">The signers remain usable for approvals.</span></div>
             <button class="toggle" type="button" aria-expanded="false" data-more="What happens, step by step" data-less="Show less">What happens, step by step</button>
           </div>
@@ -645,9 +645,9 @@
             <ol class="sources-list">
               <li><a href="https://eips.ethereum.org/EIPS/eip-8425">Draft EIP-8425</a> covers retirement, seed proof eligibility, delegations and P-256.</li>
               <li>In these examples an EIP-7702 delegation can leave other ways to spend in place. Recovery depends on the original seed, key derivation path and account code. Read the draft’s eligibility rules before drawing conclusions about an individual address.</li>
-              <li>We tested <a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/integration/SafeAdminOwner.t.sol">Safe 1.4.1 and 1.5.0</a> with <code>ecRecover</code> disabled. The simulation used a sender that a real freeze would reject. See <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md#what-nothing-covers-yet">remaining gaps</a>.</li>
+              <li>The <a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/flat/FlatSafe.t.sol">local Safe tests</a> exercise the candidate’s contract approvals. They cannot establish delivery under a future freeze. See <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md#what-nothing-covers-yet">remaining gaps</a>.</li>
               <li>For examples of passkeys in contract code see <a href="https://github.com/coinbase/smart-wallet/blob/main/src/MultiOwnable.sol">Coinbase Smart Wallet</a> and <a href="https://github.com/safe-global/safe-modules/blob/main/modules/passkey/contracts/SafeWebAuthnSignerFactory.sol">Safe’s passkey signer</a>.</li>
-              <li>The Safe recovery test starts with control of the recovered signer addresses. It exercises approval from those addresses. It does not implement the proposed seed-proof system.</li>
+              <li>The Safe recovery scenario assumes enough owners regain control of their addresses and can submit approvals. Winterlock does not provide a seed-proof recovery service.</li>
             </ol>
           </div>
         </details>
@@ -669,12 +669,12 @@
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+          <p class="t-small t-muted">Hash-based wallet research for Safe</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
-          <a href="../board/">Board firmware</a>
+          <a href="../board/">Board diagnostics</a>
           <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>

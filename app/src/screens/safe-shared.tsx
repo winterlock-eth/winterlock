@@ -4,7 +4,7 @@
 
 import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
-import { type Address, getAddress, isAddressEqual } from 'viem'
+import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { type ChainOffer, chainOffer } from '../lib/relayer'
 import { ctxFor } from '../lib/chain'
@@ -19,7 +19,8 @@ import { ApprovalLine, type Tokens } from './approvals'
 import { exactUnits } from '../lib/safe'
 import type { Held } from '../lib/held-tokens'
 import { type Quotes, changeText, dayChangeOf, emptyRows, feeUsdText, nativeUsdFor, usdOf, usdText } from '../lib/prices'
-import { AddrBlocks, AddrPic, Amount, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, summaryClass } from '../ui'
+import { tokenLogo } from '../lib/token-logos'
+import { AddrBlocks, AddrPic, Amount, Panel, PicAddr, ShortAddr, Term, summaryClass } from '../ui'
 import { PosterAmount } from './transfer-fields'
 export { PosterAmount } from './transfer-fields'
 import { callKey, undescribed } from '../lib/readable'
@@ -70,7 +71,7 @@ export const TEXTS = {
   nonce: 'Nonce',
   batchHow: (it: string) => `One transaction of ${it}: a delegatecall to Safe’s MultiSendCallOnly contract, which can only make calls.`,
   /** a token's title in what a Safe holds (data-testid="held-token") */
-  heldTitle: (exact: string, symbol: string, token: string) => `${exact} ${symbol}: the token at ${token}, by its own symbol`,
+  heldTitle: (exact: string, symbol: string, token: string) => `${exact} ${symbol}, the token at ${token}`,
   /** the tip of a recipient's ENS name */
   ens: 'Its ENS name, chosen by whoever controls the address. The address is what counts.',
 }
@@ -260,15 +261,11 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
     )
   if (d.kind === 'owners') {
     const ch = d.change
-    // a signer it adds, removes or swaps, its picture beside it; the member's own Winterlock signer
-    // with the cue, which the app knows from the start
     const signer = (a: Address, testid: string) => {
-      const own = !!app.adminDevice && isAddressEqual(a, getAddress(app.adminDevice.owner))
       return (
         <div class="addr-pic-row">
-          <AddrPic address={a} hash={own} />
+          <AddrPic address={a} />
           <OwnerAddress address={a} testid={testid} />
-          {own && <span class="sr-only">{HASH_WORDS}</span>}
         </div>
       )
     }
@@ -518,37 +515,42 @@ export function FeeUsd(props: { chain: number; wei: bigint }) {
   )
 }
 
+/** A token's page on `safe`'s home (screens/token.tsx): `token` its contract, null for the chain's ETH. */
+export const tokenPage = (chain: number, safe: Address, token: Address | null) => `/safe/${chain}/${safe}/token/${token ?? 'native'}`
+
 /** What a Safe holds, a row for each asset as a wallet lists them (design/components.css, "Wallet
  * home"): ETH, the relayer's USDC where it holds some, then the other tokens it is known to hold,
- * each token with its contract's address cut short under its symbol, as a token's symbol is its
- * own to choose. A wallet that holds nothing lists the tokens lib/prices.ts's emptyRows names at 0,
+ * each with its logo where its chain has a file for it (lib/token-logos.ts), each row one link to
+ * the token's page (tokenPage; components.css, 47), where its contract and its network are. A
+ * wallet that holds nothing lists the tokens lib/prices.ts's emptyRows names at 0,
  * so its home isn't empty, once its tokens have been `read`. With `quotes` (lib/prices.ts), a token with a price shows its value in
  * dollars under its amount and its price's change over 24 hours under its symbol; one without
  * shows its amount alone. The rows stand on the night with no rules between them (.token-list). */
-export function TokenList(props: { chain: number; eth: bigint; usdc: bigint | null; usdcToken: Address | null; held: Held[]; read: boolean; quotes?: Quotes | null }) {
+export function TokenList(props: { chain: number; safe: Address; eth: bigint; usdc: bigint | null; usdcToken: Address | null; held: Held[]; read: boolean; quotes?: Quotes | null }) {
   const q = props.quotes ?? null
   const empty = props.read && props.eth === 0n && !props.usdc && !props.held.length
   // what a row shows of the token's price: its value now and its change
   const priced = (token: Address | null, symbol: string, decimals: number, balance: bigint) =>
     q ? { usd: usdOf(props.chain, { token, symbol, decimals, balance }, q), change: dayChangeOf(props.chain, token, q) } : {}
+  const page = (token: Address | null) => `#${tokenPage(props.chain, props.safe, token)}`
   return (
     <ul class="list token-list" aria-label="Tokens" data-testid="safe-balance" data-wei={props.eth.toString()} data-usdc={props.usdc?.toString()}>
-      <TokenRow symbol="ETH" {...priced(null, 'ETH', 18, props.eth)}>
+      <TokenRow symbol="ETH" logo={tokenLogo(props.chain, null)} href={page(null)} {...priced(null, 'ETH', 18, props.eth)}>
         <Amount value={props.eth} decimals={18} unit="ETH" round="down" testid="held-eth" />
       </TokenRow>
       {!!props.usdc && props.usdcToken && (
-        <TokenRow symbol="USDC" meta={<ShortAddr value={props.usdcToken} />} {...priced(props.usdcToken, 'USDC', 6, props.usdc)}>
+        <TokenRow symbol="USDC" logo={tokenLogo(props.chain, props.usdcToken)} href={page(props.usdcToken)} {...priced(props.usdcToken, 'USDC', 6, props.usdc)}>
           <Amount value={props.usdc} decimals={6} unit="USDC" round="down" testid="held-usdc" />
         </TokenRow>
       )}
       {props.held.map((h) => (
-        <TokenRow key={h.token} symbol={h.symbol} meta={<ShortAddr value={h.token} />} testid="held-token" token={h.token} {...priced(h.token, h.symbol, h.decimals, h.balance)}>
+        <TokenRow key={h.token} symbol={h.symbol} logo={tokenLogo(props.chain, h.token)} href={page(h.token)} testid="held-token" token={h.token} {...priced(h.token, h.symbol, h.decimals, h.balance)}>
           <Amount value={h.balance} decimals={h.decimals} unit={h.symbol} round="down" title={TEXTS.heldTitle(exactUnits(h.balance, h.decimals), h.symbol, h.token)} />
         </TokenRow>
       ))}
       {empty &&
         emptyRows(props.chain, props.usdcToken).map((t) => (
-          <TokenRow key={t.token} symbol={t.symbol} meta={<ShortAddr value={t.token} />} testid="token-zero" token={t.token} {...priced(t.token, t.symbol, t.decimals, 0n)}>
+          <TokenRow key={t.token} symbol={t.symbol} logo={tokenLogo(props.chain, t.token)} href={page(t.token)} testid="token-zero" token={t.token} {...priced(t.token, t.symbol, t.decimals, 0n)}>
             <Amount value={0n} decimals={t.decimals} unit={t.symbol} round="down" />
           </TokenRow>
         ))}
@@ -556,28 +558,41 @@ export function TokenList(props: { chain: number; eth: bigint; usdc: bigint | nu
   )
 }
 
-/** A token's row: its letter on a ruled disc, so that Send stays the home's one bright thing, its
- * symbol, its amount. `meta`: where a token's symbol comes from, its contract's address, in the
- * symbol's tip; ETH has none. `usd`: its value in dollars, under its amount; `change`: its price's
- * change over 24 hours, under its symbol; each left out where it has none. */
-function TokenRow(props: { symbol: string; meta?: ComponentChildren; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null }) {
+/** A token's mark: its logo (lib/token-logos.ts; one with no coin of its own on a disc), or else
+ * its letter on a ruled disc, so that Send stays the home's one bright thing. In a token row, and
+ * on the token's page. */
+export function TokenMark(props: { symbol: string; logo: { src: string; disc: boolean } | null }) {
+  return props.logo ? (
+    <img class={props.logo.disc ? 'token-row__logo token-row__logo--disc' : 'token-row__logo'} src={props.logo.src} width={props.logo.disc ? 48 : 64} height={props.logo.disc ? 48 : 64} alt="" />
+  ) : (
+    <span class="token-row__mark" aria-hidden="true">
+      {[...props.symbol][0] ?? '?'}
+    </span>
+  )
+}
+
+/** A token's row: its mark (TokenMark), its symbol, its amount, the whole row one link to the token's
+ * page (`href`), with no tip (Max, 14 Dec: the contract is on the page). `usd`: its value in
+ * dollars, under its amount; `change`: its price's change over 24 hours, under its symbol; each
+ * left out where it has none. */
+function TokenRow(props: { symbol: string; logo: { src: string; disc: boolean } | null; href: string; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null }) {
   return (
-    <li class="list-row token-row" data-testid={props.testid} data-token={props.token}>
-      <span class="token-row__mark" aria-hidden="true">
-        {[...props.symbol][0] ?? '?'}
-      </span>
-      <span class="list-row__main">
-        <span class="list-row__title">{props.meta ? <Term tip={<>The token at {props.meta}, by its own symbol.</>}>{props.symbol}</Term> : props.symbol}</span>
-        {props.change != null && <Change pct={props.change} class="list-row__meta" testid="token-change" />}
-      </span>
-      <span class="token-row__side">
-        <span class="token-row__amount">{props.children}</span>
-        {props.usd != null && (
-          <span class="token-row__value" data-testid="token-value" data-usd={props.usd.toFixed(2)}>
-            ${usdText(props.usd)}
-          </span>
-        )}
-      </span>
+    <li data-testid={props.testid} data-token={props.token}>
+      <a class="list-row list-row--link token-row" href={props.href} data-testid="token-row">
+        <TokenMark symbol={props.symbol} logo={props.logo} />
+        <span class="list-row__main">
+          <span class="list-row__title">{props.symbol}</span>
+          {props.change != null && <Change pct={props.change} class="list-row__meta" testid="token-change" />}
+        </span>
+        <span class="token-row__side">
+          <span class="token-row__amount">{props.children}</span>
+          {props.usd != null && (
+            <span class="token-row__value" data-testid="token-value" data-usd={props.usd.toFixed(2)}>
+              ${usdText(props.usd)}
+            </span>
+          )}
+        </span>
+      </a>
     </li>
   )
 }

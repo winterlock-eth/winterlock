@@ -74,13 +74,16 @@ export type Intent = 'create' | 'wallet' | 'safe'
 
 const isIntent = (x: unknown): x is Intent => x === 'create' || x === 'wallet' || x === 'safe'
 
-/** The sentences of the setup again after a forgotten password's delete (`again`), in one place. */
-const TEXTS = {
+/** The sentences of the setup again after a forgotten password's delete (`again`), and of new words
+ * made where an earlier set wasn't kept, in one place. */
+export const TEXTS = {
   wordsAgainSubmit: 'Set this browser up again',
   ownerSame: 'This is the Winterlock signer this browser had before you reset it.',
   ownerDiffers: (before: string) => `This isn’t the Winterlock signer this browser had before you reset it (${shortAddress(before)}).`,
   /** after ownerDiffers, for 12 words entered here */
   ownerDiffersWords: 'Check that these are the right 12 words.',
+  /** over 12 new words made after a set shown earlier on this setup, which nothing kept (#118) */
+  wordsNew: 'These are new words. The 12 words shown before weren’t kept and are no longer valid. If you wrote them down, cross them out.',
 }
 
 /** The deleted record's slot and owner, from the route (screens/lock.tsx, KeysDeleted), when it had them. */
@@ -112,6 +115,10 @@ interface PendingSetup {
   signer?: KeyRef
   /** the slot whose key this browser's replaces, picked when every slot held a key (#39) */
   replaces?: { slot: number; setting: number; previous?: Hex }
+  /** 12 new words were shown in this browser on this setup: nothing of them, only that they were.
+   * Their words live in a member session alone until their seed is in `adminSeed`, so a reload or
+   * a closed panel loses them, and words made after them say the earlier set is no longer valid (#118). */
+  wordsShown?: boolean
 }
 
 async function pending(db: IDBDatabase): Promise<PendingSetup | undefined> {
@@ -123,14 +130,23 @@ async function pending(db: IDBDatabase): Promise<PendingSetup | undefined> {
 
 /** The pending setup, written again from an earlier screen. This browser's key stays, once made:
  * pairing again is then the same operation under the same number, which the admin device may
- * already have signed (#27). */
-async function restartPending(db: IDBDatabase, fresh: PendingSetup): Promise<void> {
+ * already have signed (#27). So does the note that 12 new words were shown (#118), until the
+ * setup ends. */
+export async function restartPending(db: IDBDatabase, fresh: PendingSetup): Promise<void> {
   const prior = await pending(db)
   // Never reuse browser keys in an offline slot, or silently turn a companion into a hot wallet.
   const device = !prior?.companion && !fresh.companion ? prior?.device : undefined
   // Switching devices or restarting a pending setup still recovers the same signer.
   const recoveryOwner = prior?.recoveryOwner ?? fresh.recoveryOwner
-  await putSetting(db, PENDING, { ...fresh, recoveryOwner, ...(device ? { device } : {}) } satisfies PendingSetup)
+  await putSetting(db, PENDING, { ...fresh, recoveryOwner, ...(device ? { device } : {}), ...(prior?.wordsShown ? { wordsShown: true } : {}) } satisfies PendingSetup)
+}
+
+/** Notes in the pending setup that 12 new words are shown, and nothing of the words; true when a set
+ * was shown before on this setup, which the new set replaces (#118). */
+export async function noteWordsShown(db: IDBDatabase): Promise<boolean> {
+  const p = await pending(db)
+  if (!p?.wordsShown) await putSetting(db, PENDING, { ...(p ?? { adminDevice: 'browser' }), wordsShown: true } satisfies PendingSetup)
+  return !!p?.wordsShown
 }
 
 /** Where a setup stands: the password, the admin key (12 words made here, or read), their check
@@ -477,7 +493,7 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
           <ErrorLine error={error} />
         </>
       )}
-      {!read && device === 'browser' && <BrowserKey knownOwner={known?.owner} intent={intent} onRead={setRead} onStage={setStage} enter={props.words} again={!!again} />}
+      {!read && device === 'browser' && <BrowserKey knownOwner={known?.owner} intent={intent} onRead={setRead} onStage={setStage} noteShown={() => noteWordsShown(env.db)} enter={props.words} again={!!again} />}
       {!read && device === 'phone' ? (
         <>
           {companion ? (
@@ -573,10 +589,13 @@ export function ReadAdminKey(props: { words?: boolean; again?: Again } = {}) {
  * member session (a worker of their own), which ends when this screen does; the check's choices are
  * made from the copy shown. The words belong in one place (one browser profile, one phone or one
  * board): the same words in two places can sign two operations under one number, so moving them
- * here asks the member to say they are nowhere else; the extension can't check that. */
-function BrowserKey(props: { knownOwner?: string; intent?: Intent; onRead(r: { firstAdmin: KeyRef; owner: Hex; adminSeed: Hex; adminDerivation: Derivation; wordsMovedIn?: boolean }): void; onStage?(stage: WordsStage): void; enter?: boolean; again?: boolean }) {
-  const [stage, setStage] = useState<WordsStage>(props.enter ? 'enter' : 'choose')
+ * here asks the member to say they are nowhere else; the extension can't check that. `noteShown`:
+ * notes in the setup under way that new words are shown, true when a set was shown before (#118). */
+export function BrowserKey(props: { knownOwner?: string; intent?: Intent; onRead(r: { firstAdmin: KeyRef; owner: Hex; adminSeed: Hex; adminDerivation: Derivation; wordsMovedIn?: boolean }): void; onStage?(stage: WordsStage): void; noteShown(): Promise<boolean>; enter?: boolean; again?: boolean }) {
+  const [stage, setStageOnly] = useState<WordsStage>(props.enter ? 'enter' : 'choose')
   const [words, setWords] = useState<string[]>([])
+  /** these words replace a set shown before on this setup, which a reload or a closed panel lost */
+  const [replaced, setReplaced] = useState(false)
   const [questions, setQuestions] = useState<WordQuestion[]>([])
   /** the check, a word at a time: the question at hand, and a pick being checked */
   const [at, setAt] = useState(0)
@@ -590,6 +609,11 @@ function BrowserKey(props: { knownOwner?: string; intent?: Intent; onRead(r: { f
   const [wrong, setWrong] = useState<string | null>(null)
   const session = useRef<MemberSession | null>(null)
   const act = useAction()
+  /** A new stage leaves the error of the one before behind: a failed make isn't the form's (#119). */
+  function setStage(s: WordsStage) {
+    act.setError(null)
+    setStageOnly(s)
+  }
   /** the 12 words being made, from the first render on with a choice from the welcome: the choice
    * of making or moving them stays hidden meanwhile, so a tap on it can't be overtaken by the words */
   const [making, setMaking] = useState(!!props.intent)
@@ -614,9 +638,14 @@ function BrowserKey(props: { knownOwner?: string; intent?: Intent; onRead(r: { f
     setMaking(true)
     try {
       await persist()
-      const ws = await act.run(() => fresh().call<string[]>('newAdminPhrase', { derivation: EVM }))
-      if (ws) {
-        setWords(ws)
+      const made = await act.run(async () => {
+        const ws = await fresh().call<string[]>('newAdminPhrase', { derivation: EVM })
+        // noted before they show, so that a set made after a reload says these are no longer valid
+        return { ws, replaced: await props.noteShown() }
+      })
+      if (made) {
+        setWords(made.ws)
+        setReplaced(made.replaced)
         setStage('show')
       }
     } finally {
@@ -738,6 +767,11 @@ function BrowserKey(props: { knownOwner?: string; intent?: Intent; onRead(r: { f
   if (stage === 'show')
     return (
       <>
+        {replaced && (
+          <Panel tone="warn" testid="admin-words-new">
+            <p>{TEXTS.wordsNew}</p>
+          </Panel>
+        )}
         <div class="word-grid" data-testid="admin-words-card">
           <ol class="word-grid__list" data-testid="admin-words" data-value={words.join(' ')}>
             {words.map((w, i) => (

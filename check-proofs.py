@@ -4,10 +4,8 @@
   proofs    Each Lean project under formal/ builds, and each main theorem in its test/axioms.lean depends on Lean's
             standard axioms only (propext, Classical.choice, Quot.sound): no sorryAx, nothing else. A
             translation of Rust code (formal/device) was made from the sources as they are: their SHA-256 is the one
-            its extract.sh recorded. The system model (formal/system) is a search, not a proof: its theorems are
-            checked as the others', one small search is run, and its RESULTS.md must have been made from the model's
-            Lean files and those they import, as they are (results.py --check: one SHA-256); the whole table takes
-            about an hour and is not rerun here.
+            its extract.sh recorded. The signing-log search in formal/system replays bounded
+            scenarios and checks both the positive results and known counterexamples.
   bytes     For each standalone verifier: its hex file has the SHA-256 that its scripts/lift.sh pins, its certificate
             (the bytes Lean checks) holds exactly those bytes, and the contract's source compiles to them with the
             repository's settings (contracts/foundry.toml). Run formal/flat-owner/check-proxy.py --implementation
@@ -56,7 +54,6 @@ CHAINS = [
 
 # The Lean projects, in build order, and the checks each runs with `lake env lean` besides its axioms.
 PROJECTS = [
-    ("owner", []),
     ("keylog", []),
     ("lsf", []),
     ("wots", []),
@@ -68,7 +65,7 @@ PROJECTS = [
     ("recovery", []),
 ]
 # Projects with a search: the executable, one small search whose every check must hold, and a check of the results.
-SEARCHES = {"system": ("search", ["move-board", "10"], ["python3", "results.py", "--check"])}
+SEARCHES = {"system": ("search", ["ot-plain", "7"], ["python3", "results.py", "--check"])}
 # Projects whose Lean code is translated from Rust: the file where their extract.sh records the sources' SHA-256.
 TRANSLATED = {"device": "Device/SOURCES.sha256"}
 # Projects that share the first one's packages folder: each pins the same revisions of the first one's packages, and

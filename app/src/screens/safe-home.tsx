@@ -11,18 +11,18 @@ import { DeviceBudget, PaymentKeys, useDeviceBudget } from './key-renewal'
 import { chooseSafe } from '../lib/current'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
-import { type AdminSafeView, createSolo, adminSafeView, paysRelayer } from '../lib/admin-flows'
+import { type AdminSafeView, sendUnavailable, createSolo, adminSafeView, paysRelayer } from '../lib/admin-flows'
 import { ctxFor } from '../lib/chain'
-import { type Held, heldTokens, knownHoldings, noteTokens } from '../lib/held-tokens'
-import { type Asset, type Quotes, balanceChangeOf, pricedTokens, quotesFor, ridgeOf, ridgeShape, totalOf, usdText } from '../lib/prices'
+import { type Held, knownHoldings, noteTokens } from '../lib/held-tokens'
+import { type Asset, type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
 import { Change, TokenList } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
 import { ERC20_ABI, fmtBalance, tokensOf } from '../lib/safe'
-import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, HashCue, type MenuAction, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, posterFigureClass, useAction } from '../ui'
-import { Horizon, PosterFigure } from './wallet-balance'
+import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, type MenuAction, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, posterFigureClass, useAction } from '../ui'
+import { amountAttrs, roundUnits } from '../lib/amounts'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
 import { type ListedCounts, countingAt, splitCancelApprovals, hideable, listedCounts, listedHash, splitHidden } from '../lib/queue-view'
@@ -31,6 +31,12 @@ import { Describe, FieldsDiffer, NotAtService, QueuesAway, useChainOffer, useSaf
 import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { L2Long, L2Short, NoSafeApp } from './l2'
 import { useKeyHolder } from './replace-cancel'
+import { useSafeNames } from './switcher'
+
+/** Each range's words, on the range's button and after the change (#178). */
+const RANGE_WORDS: Record<Range, string> = { '24h': '24h', '1w': '1W', '1m': '1M' }
+/** The span each range covers, in words, as the range's name and its live region say it. */
+const RANGE_SPAN: Record<Range, string> = { '24h': '24 hours', '1w': '7 days', '1m': '30 days' }
 
 /** The sentences this file adds or changes (#69, #70, #75, #88), in one place for the wording read. */
 const TEXTS = {
@@ -38,14 +44,15 @@ const TEXTS = {
   addressLabel: (name: string, chain: string, wallet: boolean) => `${wallet ? `Your ${name}` : name} on ${chain}`,
   /** the line under the balance on a test network (data-testid="no-price") */
   testnet: 'Test tokens have no price.',
-  /** the line under the balance in dollars: the balance's change, then how long it is over */
-  changeAfter: ' · 24h',
-  /** its tip; `ridge`: the ridge under it draws the balance's 30 days */
-  changeTip: (ridge: boolean) =>
-    `The change of your tokens’ value in dollars over 24 hours, at today’s amounts.${ridge ? ' The ridge under the balance draws their value over the last 30 days: today’s tokens at each day’s price, not what this wallet held then.' : ''}`,
-  /** the tip of the balance in dollars where it leaves tokens out (data-left) */
-  leftOut: (symbols: string[]) =>
-    `The total of your tokens with a price. It leaves out ${symbols.length === 1 ? symbols[0] : `${symbols.slice(0, -1).join(', ')} and ${symbols.at(-1)}`}: ${symbols.length === 1 ? 'it has' : 'they have'} no price here.`,
+  /** the line under the balance in dollars: the balance's change, then the range it is over (#178),
+   * until the range can be chosen there. No tip on it or on the figure (Max, 14 Dec). */
+  changeAfter: (r: Range) => ` · ${RANGE_WORDS[r]}`,
+  /** the range on the change's line (design/components.css, 46): what a screen reader hears after
+   * the button's words, the span it shows and what a click does ("1M, change over 30 days; show 24
+   * hours") */
+  rangeCycle: (r: Range) => `, change over ${RANGE_SPAN[r]}; show ${RANGE_SPAN[nextRange(r)]}`,
+  /** the range's live region once it has stepped on: the range and its change, where there is one */
+  rangeNow: (r: Range, change: number | null) => `Change over ${RANGE_SPAN[r]}${change !== null ? `: ${changeText(change).text}` : ''}`,
   /** the panel of the member's own Safe before it is created (data-testid="to-create"), its title,
    * its one line, and the tip of the line: what it receives now, then how it is created */
   toCreate: 'Ready to receive',
@@ -107,6 +114,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   useEffect(() => {
     chooseSafe(app.env.db, props.chain, props.safe).catch(() => {})
   }, [])
+  // the name the member gave it in the switcher, in its title and address label (#145)
+  const name = useSafeNames()(props.chain, props.safe)
   const [aview, setAview] = useState<AdminSafeView | null>(null)
   const [items, setItems] = useState<QueueItem[] | null>(null)
   // #88: the entries this browser hides (lib/queue-hidden.ts), and whether they are shown for now
@@ -158,6 +167,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [heldRead, setHeldRead] = useState(false)
   // the prices (lib/prices.ts): undefined while they are read, null where there are none
   const [quotes, setQuotes] = useState<Quotes | null | undefined>(pricedTokens(props.chain).length ? undefined : null)
+  // the range the change and the ridge are over (#178), kept per browser: undefined while it is read
+  const [range, setRange] = useState<Range | undefined>(undefined)
   const create = useAction()
   // its modules, guard and fallback handler, read again with the rest
   const settings = useSafeSettings(props.chain, props.safe, k)
@@ -185,10 +196,9 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     ;(async () => {
       try {
         const ctx = await ctxFor(app.env.db, props.chain)
+        // the known tokens include those the chain prices (lib/held-tokens.ts, knownTokensIn)
         const h = await knownHoldings(app.env.db, ctx, props.safe, [offer?.usdc])
-        // and the tokens the chain prices (lib/prices.ts), where it holds some
-        const more = await heldTokens(ctx, props.safe, pricedTokens(props.chain).flatMap((t) => (t.token ? [t.token] : [])), [offer?.usdc, ...h.map((x) => x.token)])
-        if (live) setHeld([...h, ...more])
+        if (live) setHeld(h)
       } catch {
         /* not shown */
       }
@@ -198,6 +208,23 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       live = false
     }
   }, [offer, k])
+
+  useEffect(() => {
+    let live = true
+    rangeSetting(app.env.db).then(
+      (r) => live && setRange(r),
+      () => live && setRange(RANGES[0]),
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+
+  /** Shows the change and the ridge over `r`, and keeps it for this browser. */
+  function chooseRange(r: Range) {
+    setRange(r)
+    putRange(app.env.db, r).catch(() => {})
+  }
 
   useEffect(() => {
     let live = true
@@ -257,7 +284,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
 
   const state = aview?.state
   const isOwner = aview?.isOwner
-  const canSign = (!!aview?.tree && aview.left > 0) || (!!aview?.toCreate && !aview.problem)
+  const canSign = sendUnavailable(aview) === null
   // the member's own 1-of-1 Safe (lib/solo.ts) is their Winterlock Wallet
   const wallet = isSoloSafe(props.safe, getAddress(admin.owner))
   // its short layout (lib/wallet-view.ts): an L2's long text goes under Details. While the Safe is
@@ -284,8 +311,11 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       ]
     : []
   const total = quotes ? totalOf(props.chain, assets, quotes) : null
-  const change = quotes && total && total.usd > 0 ? balanceChangeOf(props.chain, assets, quotes) : null
-  const ridge = quotes ? ridgeShape(ridgeOf(props.chain, assets, quotes)) : null
+  const change = quotes && range && total && total.usd > 0 ? rangeChangeOf(props.chain, assets, quotes, range) : null
+  const ridge = quotes && range ? ridgeShape(rangeRidgeOf(props.chain, assets, quotes, range)) : null
+  // the range on the change's line, with the balance in dollars: once the prices and the tokens held
+  // are read, where they are worth something
+  const ranged = !!aview && !!quotes && heldRead && !!range && !!total && total.usd > 0
   // a test network: its tokens have no price
   const noPrice = !c.mainnet && !pricedTokens(props.chain).length
   // #88: the entries this browser hides, while the app still judges them broken or forged; the list
@@ -302,7 +332,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const detailsId = plain ? 'wallet-details' : 'safe-details'
   const details = (
     <>
-      <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe), c.name, wallet)} value={props.safe} testid="safe-address" full />
+      <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe, name), c.name, wallet)} value={props.safe} testid="safe-address" full />
       {stateLine}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} part="default" />}
       {plain && <L2Long chain={c} whose="wallet" />}
@@ -373,12 +403,12 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
                         <span class="list-row__meta" data-testid="queue-proposer" data-address={it.service.proposer}>
                           By{' '}
                           {it.service.proposer.toLowerCase() === admin.owner.toLowerCase() ? (
-                            // the member's own Winterlock signer: its picture, and the # after it
-                            <>
-                              <AddrPic address={admin.owner} size={16} />
+                            // the member's own Winterlock signer: its picture at 24 px
+                            // (design/components.css, 40)
+                            <span class="addr-pic-inline">
+                              <AddrPic address={admin.owner} />
                               you
-                              <HashCue />
-                            </>
+                            </span>
                           ) : (
                             <PicAddr value={it.service.proposer} />
                           )}
@@ -426,13 +456,13 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // tokens, then only what waits and what needs doing; its rows in the bar's menu, its address,
   // threshold and modules on its Details screen
   return (
-    <Screen title={safeName(wallet, props.safe)} testid="safe" switcher menu={menu}>
+    <Screen title={safeName(wallet, props.safe, name)} testid="safe" switcher menu={menu}>
       <section class="poster" aria-label="Balance">
         {aview && quotes !== undefined && (!quotes || heldRead) ? (
           total ? (
             <DollarFigure usd={total.usd} left={total.left} />
           ) : (
-            <PosterFigure wei={aview.balance} />
+            <PosterFigure value={aview.balance} decimals={18} unit="ETH" testid="balance-figure" />
           )
         ) : (
           !loadError && <p class="poster__loading">Reading…</p>
@@ -442,23 +472,18 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
             {TEXTS.testnet}
           </p>
         ) : (
-          change !== null && (
-            <p class="poster__sub">
-              <Term tip={TEXTS.changeTip(!!ridge)}>
-                <Change pct={change} testid="balance-change" after={TEXTS.changeAfter} />
-              </Term>
-            </p>
-          )
+          range &&
+          (change !== null || ranged) && <ChangeLine change={change} range={range} choose={ranged ? chooseRange : undefined} />
         )}
       </section>
-      <Horizon points={ridge} />
+      <Horizon points={ridge} range={range} />
       <div class="wallet-actions wallet-actions--poster">
         <RoundAction icon="send" label="Send" primary={!createFirst} disabled={!canSign} onClick={() => go(`${here}/send`)} testid="new-transfer" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
         {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
       </div>
       {loadError && <p class="error">{loadError}</p>}
-      {aview && <TokenList chain={props.chain} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held} read={heldRead} quotes={quotes} />}
+      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held} read={heldRead} quotes={quotes} />}
       {showWaiting(pending, relayerAway) && (
         <ul class="list">
           <li>
@@ -524,7 +549,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           <p>
             Your Winterlock signer isn’t <Term tip={TEXTS.addHow(!!c.safeApp)}>a signer of this Safe</Term> yet. Send its address to one of its signers.
           </p>
-          <Addr value={admin.owner} full />
+          <Addr value={admin.owner} full picture />
           {c.safeApp && (
             <a class="more-link" href={`${c.safeApp}/settings/setup?safe=${c.shortName}:${props.safe}`} target="_blank" rel="noreferrer noopener">
               Its Settings, Setup in Safe’s app
@@ -588,9 +613,30 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   )
 }
 
+/** An amount on the poster: rounded down, the decimals muted where the whole part carries the amount
+ * (under 1 they are the amount, so they keep the figure's ink), then the unit; exact in its title.
+ * Home's balance in ETH, and the amount held on a token's page. */
+export function PosterFigure(props: { value: bigint; decimals: number; unit: string; testid: string }) {
+  const amount = roundUnits(props.value, props.decimals, 'down')
+  const [whole, decimals] = amount.split('.')
+  return (
+    <p class={posterFigureClass(amount)} data-testid={props.testid} {...amountAttrs(props.value, props.decimals, props.unit)}>
+      {decimals && whole !== '0' ? (
+        <>
+          {whole}
+          <span class="poster__decimals">.{decimals}</span>
+        </>
+      ) : (
+        amount
+      )}{' '}
+      <span class="poster__unit">{props.unit}</span>
+    </p>
+  )
+}
+
 /** The balance in dollars on the poster (lib/prices.ts): the total of the tokens with a price, its
- * sign before it at half its size, the cents muted where the dollars carry the amount; where it
- * leaves tokens out, they are named in its tip. */
+ * sign before it at half its size, the cents muted where the dollars carry the amount. No tip (Max,
+ * 14 Dec): the tokens it leaves out are in data-left, and each says it has no price on its page. */
 function DollarFigure(props: { usd: number; left: string[] }) {
   const text = usdText(props.usd)
   const [whole, cents] = text.split('.')
@@ -609,8 +655,92 @@ function DollarFigure(props: { usd: number; left: string[] }) {
   )
   return (
     <p class={posterFigureClass(text)} data-testid="balance-figure" data-usd={props.usd.toFixed(2)} data-left={props.left.join(' ') || undefined}>
-      {props.left.length ? <Term tip={TEXTS.leftOut(props.left)}>{figure}</Term> : figure}
+      {figure}
     </p>
+  )
+}
+
+/** The horizon under the poster (design/components.css, 30): the alpenglow cut by the ridge, the
+ * balance over the range (lib/prices.ts, ridgeShape: x in % of the line's box, y in % of the
+ * band), the sky clipped to it and the ridge drawn as a line ending in a dot; flat, where the
+ * gradient reaches dusk, with no line and no dot, where there are no `points`. The line draws in
+ * again when the `range` changes. `token`: a token's price on its page, in the blue hour (47). */
+export function Horizon(props: { points: { x: number; y: number }[] | null; range?: Range; token?: boolean }) {
+  const pts = props.points
+  const r = props.range
+  const cls = props.token ? 'horizon horizon--token stratum--bleed' : 'horizon stratum--bleed'
+  if (!pts)
+    return (
+      <div class={cls} data-testid="horizon" data-ridge="flat" data-range={r}>
+        <div class="horizon__sky" aria-hidden="true" />
+      </div>
+    )
+  const end = pts[pts.length - 1]
+  const at = (x: number) => (x === 0 ? '0' : `calc((100% - var(--space-6)) * ${Number((x / 100).toFixed(4))})`)
+  const sky = ['0 0', '100% 0', `100% ${end.y}%`, `calc(100% - var(--space-6)) ${end.y}%`, ...pts.slice(0, -1).reverse().map((p) => `${at(p.x)} ${p.y}%`)].join(', ')
+  return (
+    <div class={cls} data-testid="horizon" data-ridge="drawn" data-points={pts.length} data-range={r}>
+      <div class="horizon__sky" aria-hidden="true" style={{ clipPath: `polygon(${sky})` }} />
+      <div class="horizon__line" aria-hidden="true" key={r}>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
+          <polyline class="horizon__ridge" points={pts.map((p) => `${p.x},${p.y}`).join(' ')} />
+        </svg>
+        <svg class="horizon__end" viewBox="0 0 12 12" style={{ top: `${end.y}%` }} focusable="false">
+          <circle class="horizon__ring" cx="6" cy="6" r="6" />
+          <circle class="horizon__dot" cx="6" cy="6" r="4" />
+        </svg>
+      </div>
+    </div>
+  )
+}
+
+/** The line under the balance in dollars (design/components.css, 30 and 46): the balance's change
+ * over `range`, no tip, and with `choose` the range to choose there, in the change's words,
+ * underlined, a button that steps to the next (RangeCycle); without `choose`, the range's words
+ * after the change. `change` null: the range alone. */
+export function ChangeLine(props: { change: number | null; range: Range; choose?: (r: Range) => void }) {
+  const { change, range, choose } = props
+  const figure = change !== null && <Change pct={change} testid="balance-change" after={choose ? undefined : TEXTS.changeAfter(range)} />
+  if (!choose)
+    return (
+      <p class="poster__sub" data-range={range}>
+        {figure}
+      </p>
+    )
+  return (
+    <div class="poster__sub" data-range={range}>
+      {figure}
+      {figure && <span aria-hidden="true"> · </span>}
+      <RangeCycle value={range} change={change} choose={choose} />
+    </div>
+  )
+}
+
+/** The range in the change's words that steps on (design/components.css, 46): its words
+ * underlined, a button whose name says the span it shows and what a click does; each click, Enter
+ * or Space chooses the next range (lib/prices.ts, nextRange), and once it has, a polite live
+ * region says the range and its `change`. Home's change line and a token's price line (47). */
+export function RangeCycle(props: { value: Range; change: number | null; choose: (r: Range) => void }) {
+  const [stepped, setStepped] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        class="range-cycle"
+        data-testid="range-cycle"
+        data-range={props.value}
+        onClick={() => {
+          setStepped(true)
+          props.choose(nextRange(props.value))
+        }}
+      >
+        {RANGE_WORDS[props.value]}
+        <span class="sr-only">{TEXTS.rangeCycle(props.value)}</span>
+      </button>
+      <span class="sr-only" aria-live="polite" data-testid="range-now">
+        {stepped ? TEXTS.rangeNow(props.value, props.change) : ''}
+      </span>
+    </>
   )
 }
 

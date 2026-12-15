@@ -15,8 +15,7 @@
 // Edges are level or upright only: the slant is kept for light and progress. The colours are
 // var()s of the tokens, so a picture holds no colour of its own. The same hash always gives the
 // same picture. A picture tells addresses apart; it is never a check of one.
-// The cue's drawing is here too: the # mark in one colour, for the badge on a picture's corner and
-// for the # after an address, at the text's cap height.
+// The cue's drawing is here too: the # mark in one colour, for the badge on a picture's corner.
 
 /** The picture's palette, light to dark (tokens.css). Amber, violet and red are left out: they mean
  * signed, pending and danger, and a picture stands beside a signer's state. */
@@ -84,10 +83,8 @@ export function pictureSvg(hash, size) {
 
 /** The cue: the # mark of the screen bar in one colour, its two paths joined (`path`, on the
  * mark's 32-unit box). `badge`: the viewBox for the badge, centred on the circle through the mark's
- * far corners, (14.86, 16.7), radius 18.1; `text`: the viewBox of the mark's own extent, 30 by 28
- * units, for the # after an address at the text's cap height. */
+ * far corners, (14.86, 16.7), radius 18.1. */
 export const CUE = {
   path: 'M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98ZM17.33 13.8H21.53L20.07 18.2H15.87Z',
   badge: '-3.24 -1.4 36.2 36.2',
-  text: '1 2 30 28',
 };

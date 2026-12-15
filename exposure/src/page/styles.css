@@ -1151,8 +1151,11 @@ body.showing .lookup .settings {
   gap: var(--space-8);
 }
 
+/* The section is as wide as the page's other bands; each half keeps to the reading measure, which
+   binds only when the halves stand one under the other. */
 .how-two > div {
   min-width: 0;
+  max-width: var(--measure);
   border-top: var(--rule-w-strong) solid var(--rule);
   padding-top: var(--space-4);
   display: flex;
@@ -1168,14 +1171,17 @@ body.showing .lookup .settings {
   overflow: hidden;
 }
 
+/* Each level's name beside its text while the text keeps 16rem, else the text goes under the name
+   at the box's full width: decided by the box's own width, in one column or two. */
 .how-levels > div {
-  display: grid;
-  grid-template-columns: 10.5rem minmax(0, 1fr);
-  gap: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
   padding: var(--space-3) var(--space-4);
 }
 
 .how-levels dt {
+  flex: 0 0 10.5rem;
   font-size: var(--text-label);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-label);
@@ -1183,6 +1189,8 @@ body.showing .lookup .settings {
 }
 
 .how-levels dd {
+  flex: 1 1 16rem;
+  min-width: 0;
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-label);
@@ -1717,10 +1725,5 @@ footer:not(.site-footer) a {
 
   .things > div {
     grid-template-rows: auto;
-  }
-
-  .how-levels > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
   }
 }

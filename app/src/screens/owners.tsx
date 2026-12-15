@@ -41,14 +41,20 @@ export function OwnerChangeFacts(props: { view: OwnerChangeView }) {
             After it, <strong>{v.after.threshold}</strong> of {v.after.owners.length} signer{v.after.owners.length === 1 ? '' : 's'} must sign each transaction:
           </p>
           <ul class="list t-small">
-            {v.after.owners.map((o) => (
-              <li key={o} class="list-row" data-testid="after-owner" data-kind={v.kinds.get(o.toLowerCase())}>
-                <code>{o}</code>
-                <span>
-                  {kindText[v.kinds.get(o.toLowerCase()) ?? 'no-code']} {isNew(o) && <span class="state-mark state-mark--chip state-mark--pending">new</span>}
-                </span>
-              </li>
-            ))}
+            {v.after.owners.map((o) => {
+              const kind = v.kinds.get(o.toLowerCase())
+              return (
+                <li key={o} class="list-row" data-testid="after-owner" data-kind={kind}>
+                  <AddrPic address={o} />
+                  <span class="list-row__main">
+                    <code>{o}</code>
+                    <span>
+                      {kindText[kind ?? 'no-code']} {isNew(o) && <span class="state-mark state-mark--chip state-mark--pending">new</span>}
+                    </span>
+                  </span>
+                </li>
+              )
+            })}
           </ul>
         </>
       )}
@@ -232,7 +238,8 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
 
   const n = st?.owners.length ?? 0
   // Wait for verified signer evidence before showing the hash-based mark.
-  const hashed = (o: Address) => checked?.signers.some((s) => isAddressEqual(s.address, o) && signsHashBased(s)) ?? false
+  const hashed = (o: Address) => checked?.chain === props.chain && checked.safe === props.safe &&
+    checked.signers.some((s) => isAddressEqual(s.address, o) && signsHashBased(s))
   const options = (from: number, to: number) => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i)
   return (
     <Screen title="Signers and threshold" back={`/safe/${props.chain}/${props.safe}`} testid="owners">
@@ -260,7 +267,7 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
           safe={props.safe}
           you={me}
           act={canSign ? checkActions(open) : undefined}
-          onRead={setChecked}
+          onState={s => setChecked(s.kind === 'read' ? s.result : null)}
         />
       )}
       {st && kinds && !av?.toCreate && !review && (
@@ -269,21 +276,22 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
             {st.owners.map((o, i) => (
               <li key={o} class="list-row" data-testid={`owner-${i}`} data-kind={kinds.get(o.toLowerCase())}>
                 <AddrPic address={o} hash={hashed(o)} />
+                {/* the picture, the address over what it is, and Remove at the row's end, each centred
+                    on the row (components.css, a list row led by a picture) */}
                 <span class="list-row__main">
                   <ShortAddr value={o} />
                   {hashed(o) && <span class="sr-only">, {HASH_WORDS}</span>}
-                  <span>
+                  <span class="list-row__meta">
                     {kinds.get(o.toLowerCase()) === 'no-code' ? <Term tip={kindText['no-code']}>an ordinary account</Term> : kindText[kinds.get(o.toLowerCase()) ?? 'no-code']}
-                    {canSign && n > 1 && !form && (
-                      <>
-                        {' '}
-                        <button type="button" class="btn btn--secondary" data-testid={`remove-owner-${i}`} onClick={() => open({ kind: 'remove', owner: o })}>
-                          Remove
-                        </button>
-                      </>
-                    )}
                   </span>
                 </span>
+                {canSign && n > 1 && !form && (
+                  <span class="list-row__side">
+                    <button type="button" class="btn btn--secondary" data-testid={`remove-owner-${i}`} onClick={() => open({ kind: 'remove', owner: o })}>
+                      Remove
+                    </button>
+                  </span>
+                )}
               </li>
             ))}
           </ul>
