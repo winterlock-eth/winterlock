@@ -39,10 +39,11 @@ def out' : core.result.Result Unit onetime.Damage → onetime.Tree → Except Da
   | .Ok (), t => .ok (tree' t)
   | .Err e, _ => .error (damage' e)
 
-theorem used_eq_signed (l : List (Nat × Dig)) (i : Nat) : used l i = signed l i := by
-  induction l with
-  | nil => rfl
-  | cons p ps ih => obtain ⟨a, b⟩ := p; simp [used, signed, ih]
+theorem used_drop (l : List (U64 × Dig)) (j : Nat) (hj : j < l.length) (n : U64) :
+    used (ops' (l.drop j)) n.val = if l[j].1 = n then some l[j].2 else used (ops' (l.drop (j + 1))) n.val := by
+  rw [List.drop_eq_getElem_cons hj]
+  simp only [ops', List.map_cons, used]
+  simp [UScalar.eq_equiv]
 
 theorem used_loop_spec (uses : Slice (U64 × Dig)) (n : U64) (i : Usize) (hi : i.val ≤ uses.length) :
     onetime.used_loop uses n i ⦃ r => r = used (ops' (uses.val.drop i.val)) n.val ⦄ := by
@@ -53,11 +54,11 @@ theorem used_loop_spec (uses : Slice (U64 × Dig)) (n : U64) (i : Usize) (hi : i
     unfold onetime.used_loop.body
     step*
     · have hj : j.val < uses.length := by scalar_tac
-      rw [h2, used_eq_signed, signed_drop _ _ hj, ← i2_post]
+      rw [h2, used_drop _ _ hj, ← i2_post]
       simp [*]
     · have hj : j.val < uses.length := by scalar_tac
       refine ⟨by scalar_tac, ?_, by scalar_tac⟩
-      rw [h2, used_eq_signed, used_eq_signed, signed_drop _ _ hj, ← i2_post, i3_post]
+      rw [h2, used_drop _ _ hj, ← i2_post, i3_post]
       simp [*]
     · rw [h2, List.drop_eq_nil_of_le (by scalar_tac)]
       rfl

@@ -8,9 +8,7 @@ the signature are separate steps: other requests can run between them, a write c
 the process end at any point. This file runs requests as such steps and asks which signers can let one name go out
 with two values.
 
-A name is a one-time key and its value the hash it signs; or a name is an admin operation's number and its value
-the operation's digest (the board's `record_admin_op`; `formal/owner` assumes the admin key signs one operation per
-number). The file is about any names and values.
+Names and values are arbitrary. A one-time key is a name, and its typed approval digest is a value.
 
 The state: the log as stored (`log`), what the running signer holds of it in memory (`mem`), the requests in flight,
 and every signature that has left (`out`). A request:
@@ -488,15 +486,13 @@ theorem unsafe_memory_firstWins :
   have := h (0, 2) (by decide) (0, 1) (by decide) rfl
   simp at this
 
-/-! ## The signers -/
+/-! ## Storage policies -/
 
-/-- The board, an admin device: one request at a time; it checks what it read at start and has appended since (its
-admin numbers), and `record_admin_op` refuses a number in memory; a log with a number recorded twice leaves it
-`Damaged`, and it signs nothing. -/
-def board : Signer := ⟨.ifAbsent, .afterAppend, true, .memory, .refuses, false⟩
+/-- A memory log that refuses duplicate names on append and when reopening storage. -/
+def memoryLog : Signer := ⟨.ifAbsent, .afterAppend, true, .memory, .refuses, false⟩
 
-/-- The app: a Web Lock per device; IndexedDB, read every time; an `add` that refuses a second use of a key; the uses
-read back before the core signs (`app/src/lib/keylog.ts`). -/
+/-- Browser model with a lock, a fresh storage read, a unique reservation and readback
+before release. See `app/src/lib/flat-tree.ts` for the separate Flat D6 implementation. -/
 def app : Signer := ⟨.ifAbsent, .readBack, true, .storage, .firstWins, false⟩
 
 /-- The Python signer as a command: a lock on the log file for the life of the process, the records read once
@@ -514,7 +510,7 @@ def pythonSession : Signer := ⟨.plain, .afterAppend, true, .memory, .refuses, 
 record. -/
 def pythonSessionBefore : Signer := ⟨.plain, .afterAppend, true, .memory, .firstWins, false⟩
 
-theorem board_safe {s0 s : St K V} (h0 : Start board s0) (hr : Reach board s0 s) : Safe s :=
+theorem memoryLog_safe {s0 s : St K V} (h0 : Start memoryLog s0) (hr : Reach memoryLog s0 s) : Safe s :=
   safe_of_refuses rfl rfl (Or.inl rfl) h0 hr
 theorem app_safe {s0 s : St K V} (h0 : Start app s0) (hr : Reach app s0 s) : Safe s :=
   safe_of_readBack rfl h0 hr
@@ -537,7 +533,7 @@ theorem pythonSessionBefore_failStops_safe {s0 s : St K V}
     (hr : Reach { pythonSessionBefore with failStops := true } s0 s) : Safe s :=
   safe_of_exclusive rfl (Or.inr rfl) h0 hr
 
-/-- The app stays safe if any one of its defences is missing. -/
+/-- The model stays safe if any one of its three defences is missing. -/
 theorem app_safe_without_lock {s0 s : St K V} (h0 : Start { app with exclusive := false } s0)
     (hr : Reach { app with exclusive := false } s0 s) : Safe s := safe_of_readBack rfl h0 hr
 theorem app_safe_without_readBack {s0 s : St K V} (h0 : Start { app with release := .afterAppend } s0)
@@ -545,8 +541,8 @@ theorem app_safe_without_readBack {s0 s : St K V} (h0 : Start { app with release
 theorem app_safe_without_unique_key {s0 s : St K V} (h0 : Start { app with append := .plain } s0)
     (hr : Reach { app with append := .plain } s0 s) : Safe s := safe_of_readBack rfl h0 hr
 
-/-- The board stays safe if its loop ever took two requests at once. -/
-theorem board_safe_overlapping {s0 s : St K V} (h0 : Start { board with exclusive := false } s0)
-    (hr : Reach { board with exclusive := false } s0 s) : Safe s := safe_of_refuses rfl rfl (Or.inr rfl) h0 hr
+/-- Refusing duplicates in memory also covers overlapping requests. -/
+theorem memoryLog_safe_overlapping {s0 s : St K V} (h0 : Start { memoryLog with exclusive := false } s0)
+    (hr : Reach { memoryLog with exclusive := false } s0 s) : Safe s := safe_of_refuses rfl rfl (Or.inr rfl) h0 hr
 
 end Keylog

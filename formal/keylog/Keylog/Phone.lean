@@ -1,43 +1,25 @@
 import Keylog.Run
 
 /-!
-# The phone's admin log file
+# Whole-file storage and interrupted replacements
 
-The phone is an admin device. It runs the admin device's rules, the state machine of `device/src/admin.rs`
-(`formal/device`, whose `safe` is about them): it replays its log through the rules' `read`, asks their `decide`, and
-writes what they name before it shows an answer (`android/rust/src/lib.rs`: `replay`, `verdict`, `log_records`,
-`recorded`). That it does so is read and tested, not proved. This file is about the log's storage: a file of lines, one
-per line kind, then an end line with the count and a hash of the lines. The line kinds: an answer the phone signed
-(signer key, owner, number, digest, request, answer), a switch to the new words of a move (the new key, owner, number,
-digest), and an abandon of a move (the key, owner, number, digest); each ends with its check, a hash of the rest.
+The model writes a temporary file with the old records followed by new records and
+atomically renames it over the log. A cut before rename may leave any temporary
+contents. A cut after rename may leave a committed answer that was never shown.
+A marker records that a log has existed. The reader ignores the temporary file.
 
-For each request, on its one worker thread, the phone reads the log (damaged: it signs nothing), signs in memory if
-the rules say sign, writes the whole new log (every line it read, then the new one) to a temporary file, which it
-syncs, renames over the log, and then syncs the folder, reads the log again, and shows the answer only if the rules
-say sign on what it read. The temporary file is deleted at every start and when a write fails, and never read: a
-signature exists outside the app's memory only in the log.
-
-The file (`File`): the log is bytes. A write builds the whole new text from what it read, a cut may leave anything in
-the temporary file, and the rename is atomic. A start reads the log only, and anything but a text the phone writes
-reads as damaged.
-- `File.reads`: the log always reads; what it reads holds every line whose answer was shown, and only lines of the
-  first log or ones a write wrote whole.
-- `File.exact`: a file reads only if it is exactly the text of what it reads.
-- `File.truncated`, `File.removed`: a log cut short anywhere, or with one line taken out, reads as damaged.
-- `File.flip`: one changed byte in a log reads as damaged, or two different line bodies have the same check.
-- `File.marked_has_log`, `File.deleted`: the phone writes a marker once the log exists (the empty log first). So
-  without a fault a missing log never reads as damaged, and a log deleted once the marker is there does.
-- `File.damaged_stays`: a log that reads as damaged stays so; no write starts from it.
+`File.reads` tracks both released records and records that may have committed before a cut.
+`File.marked_has_log`, `File.deleted` and `File.damaged_stays` cover the marker and damage.
+`File.exact`, `File.truncated`, `File.removed` and `File.flip` cover the abstract record format.
+The Android encrypted store has its own format and tests. No Android signing path is enabled.
 -/
 
 namespace Keylog
 
 namespace File
 
-/-- The line format. Bytes are `Nat`s. A line is its body, then its check: in the app the body is "signer owner number
-digest request answer" for a signed answer, "switch key owner number digest" or "abandon key owner number digest", and
-the check is " 0x" and the keccak-256 of the body in hex. The end line is "end", the count and the keccak-256 of the
-lines (`endl`). -/
+/-- Each line contains a record body and its fixed-length check. The distinct end line
+encodes the record count and can also depend on all preceding lines. Bytes are `Nat`s. -/
 structure Format (R : Type) where
   body : R → List Nat
   check : List Nat → List Nat
@@ -51,10 +33,9 @@ structure Format (R : Type) where
   nl_endl : ∀ b n, nl ∉ endl b n
   /-- Every check has the same length. -/
   check_len : ∀ b b', (check b).length = (check b').length
-  /-- No line is a strict prefix of another: each kind of line has a fixed number of fields and its own first field
-  ("0x…", "switch", "abandon"), and the check is the last one. -/
+  /-- No record line is a strict prefix of another. -/
   prefix_free : ∀ a b t, body a ++ check (body a) ++ t = body b ++ check (body b) → t = []
-  /-- A line starts "0x", "switch" or "abandon", the end line "end". -/
+  /-- No end line starts with a record line. -/
   endl_not_line : ∀ r t b n, body r ++ check (body r) ++ t ≠ endl b n
   /-- The end line holds the count. -/
   endl_count : ∀ b n b' n', endl b n = endl b' n' → n = n'
@@ -67,7 +48,7 @@ def enc (r : R) : List Nat := F.body r ++ F.check (F.body r)
 /-- The record lines of a log. -/
 def lines (rs : List R) : List Nat := rs.flatMap fun r => enc F r ++ [F.nl]
 
-/-- The text the phone writes. -/
+/-- A complete file. -/
 def text (rs : List R) : List Nat := lines F rs ++ (F.endl (lines F rs) rs.length ++ [F.nl])
 
 /-- Reading record lines, with the line read so far: every line must read. -/
@@ -86,8 +67,7 @@ def split (t : List Nat) : Option (List Nat × List Nat) :=
 def read (t : List Nat) : Option (List R) :=
   (split F t).bind fun be => (go F [] be.1).bind fun L => if be.2 = F.endl be.1 L.length then some L else none
 
-/-- Reading the log, with the marker: a missing file is the empty log (never written, or the app's data cleared)
-unless the marker is there, which the phone writes once a log exists. -/
+/-- A missing log counts as empty only when the marker is absent. -/
 def readLog : Option (List Nat) → Bool → Option (List R)
   | some t, _ => read F t
   | none, m => if m then none else some []
@@ -365,7 +345,7 @@ theorem marked_has_log {s0 s : St R} (h0 : s0.mark = true → s0.log ≠ none) (
 /-- A log deleted once the marker is there reads as damaged. -/
 theorem deleted : readLog F none true = none := rfl
 
-/-- A log that reads as damaged stays as it is: no write starts from it, so the phone signs nothing more. -/
+/-- A log that reads as damaged stays as it is: no write starts from it. -/
 theorem damaged_stays {s s' : St R} (h : readLog F s.log s.mark = none) (hr : Reach F s s') :
     readLog F s'.log s'.mark = none := by
   induction hr with
@@ -687,8 +667,8 @@ def ex : Format Nat where
 example : read ex (text ex [4, 7]) = some [4, 7] := by decide
 /-- one changed byte in the second record's check -/
 example : read ex ((text ex [4, 7]).set 6 6) = none := by decide
-/-- one changed byte in the second record's body: here every check is the same, so it reads as another record; the
-app's check, a hash of the body, is what stops this (`flip`) -/
+/-- one changed byte in the second record's body: here every check is the same, so it reads as another record; this
+is the check collision allowed by `flip`. -/
 example : read ex ((text ex [4, 7]).set 5 11) = some [4, 8] := by decide
 /-- the second record's line taken out -/
 example : read ex ((text ex [4, 7]).take 4 ++ (text ex [4, 7]).drop 8) = none := by decide

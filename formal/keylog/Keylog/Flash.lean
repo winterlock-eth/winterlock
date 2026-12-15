@@ -1,10 +1,10 @@
 /-!
-# The board's flash log
+# NOR flash scan and recovery
 
-`Run.lean` takes a completed append as durable: a restart finds every record whose write completed, and a failed
-write can only add records (`log ++ junk`). On the board the log is an append-only area of NOR flash
-(`hardware/board-signer/logic/src/store/log.rs`), and the board reads it back at each start by a scan. This file
-models that scan and the board's appends, and asks when the scan at a restart finds what the board wrote.
+`Run.lean` assumes that completed appends survive a restart and that a failed write
+can only add records (`log ++ junk`). This model examines that assumption for the scan
+and append algorithm of `hardware/board-signer/logic/src/store/log.rs`. The board runs
+diagnostics only. Host tests use simulated flash for Flat D6 trials.
 
 The flash, in 4-byte words (`Word`), addressed by word. A record:
 ```text
@@ -34,7 +34,7 @@ a restart.
   header.
 
 Lengths are counted in words here; `Log` counts the payload in bytes and pads it to a word, which changes no step of
-the scan. Erasing the log (`Log::wipe`, `Store::open` on a partition whose first sector is blank) is not modelled.
+the scan. Erasure and rollback are outside this model.
 -/
 
 namespace Keylog.Flash

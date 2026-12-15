@@ -1,19 +1,9 @@
 import Device.Code
-import Device.Run
 import Device.CodeTx
 import Device.KeylogRule
-import Device.AdminChains
-import Device.TxCounts
 
 /-! The main theorems and what they rest on: Lean's standard axioms only. -/
 
-#print axioms Device.decide_spec
-#print axioms Device.read_spec
-#print axioms Device.new_spec
-#print axioms Device.safe
-#print axioms Device.pending_fresh
-#print axioms Device.write_reads
-#print axioms Device.writes_end
 #print axioms Device.OneTime.decide_spec
 #print axioms Device.OneTime.read_spec
 #print axioms Device.OneTime.new_spec
@@ -33,11 +23,3 @@ import Device.TxCounts
 #print axioms Device.KeylogRule.write_free
 #print axioms Device.KeylogRule.sign_holds
 #print axioms Device.KeylogRule.extension
-#print axioms Owner.run_ops
-#print axioms Device.AdminChains.agree_prefix
-#print axioms Device.AdminChains.agree
-#print axioms Device.AdminChains.devices_onePer
-#print axioms Device.AdminChains.devices_agree
-#print axioms Device.TxCounts.counted_signed
-#print axioms Device.TxCounts.one_per_key
-#print axioms Device.TxCounts.two_per_nonce

@@ -1,5 +1,5 @@
 import Device.OneTime
-import Device.Spec
+import Device.Stateless
 
 /-! Restore experiments with the existing specifications. Each signing
 decision uses the same write/read/recheck path. The split into two separate
@@ -34,29 +34,28 @@ theorem copied_leaf :
     nextIndex (pay snapshot 123) 456 = some 1 ∧
     nextIndex (pay snapshot 123) 123 = some 0 := by decide
 
-abbrev Admin := Device.St Nat Nat Nat
+/-- Even a manager restricted to one distinct digest can exceed that
+budget if two copies sign independently. The limit of one is an example,
+not a constraint imposed by the contract or a wallet default. -/
+def backup : Device.Stateless.Budget Nat := ⟨1, 0, none⟩
 
-def backup : Admin := Device.St.new 100 99
-
-def authorize (a : Admin) (digest : Nat) : Option Admin :=
-  let request : Device.Ask Nat Nat Nat := .op 99 1 digest
-  match Device.decide a request with
-  | .write r =>
-    match Device.read a r with
+def authorize (b : Device.Stateless.Budget Nat) (digest : Nat) :
+    Option (Device.Stateless.Budget Nat) :=
+  match Device.Stateless.decide b digest with
+  | .write d =>
+    match Device.Stateless.read b d with
     | .error _ => none
     | .ok next =>
-      match Device.decide next request with
+      match Device.Stateless.decide next digest with
       | .sign => some next
       | _ => none
-  | .sign => some a
-  | _ => none
+  | .sign => some b
+  | .spent => none
 
-/-- Different edit digests at number 1. The single log prevents the second
-decision, while an independent copy of the pre-edit log permits it. -/
 theorem copied_manager :
     (authorize backup 101).isSome = true ∧
     (authorize backup 102).isSome = true ∧
-    ((authorize backup 101).bind fun a => authorize a 102).isNone = true ∧
-    ((authorize backup 101).bind fun a => authorize a 101).isSome = true := by decide
+    ((authorize backup 101).bind fun b => authorize b 102).isNone = true ∧
+    ((authorize backup 101).bind fun b => authorize b 101).isSome = true := by decide
 
 end Flat.Restore
