@@ -6,7 +6,7 @@
 // number.
 
 import { type Address, isAddressEqual } from 'viem'
-import { namesOf } from './account-networks'
+import { buildNetworks, namesOf } from './account-networks'
 import { type JoinedSafe, updateSafe } from './admin-join'
 import { chainById } from './chains'
 import type { Chosen } from './current'
@@ -161,3 +161,11 @@ export const waitsIn = (counts: ReadonlyMap<string, number>, s: { chain: number;
 export function waitsAmong(counts: ReadonlyMap<string, number>, accounts: readonly JoinedSafe[], chosen: Chosen | null = null): number {
   return accounts.filter((s) => !s.hidden && !same(s, chosen)).reduce((n, s) => n + waitsIn(counts, s), 0)
 }
+
+/** What waits for the signer's signature in the account `safe` on the build's networks but `chain`,
+ * as the background counted it from their queues: Home's Activity badge adds it to what Home's own
+ * read of `chain`'s queue found (screens/safe-home.tsx, #195). */
+export const waitsOnOthers = (counts: ReadonlyMap<string, number>, chain: number, safe: string) =>
+  buildNetworks()
+    .filter((c) => c !== chain)
+    .reduce((n, c) => n + waitsIn(counts, { chain: c, safe }), 0)

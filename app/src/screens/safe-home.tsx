@@ -35,7 +35,8 @@ import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { SEND_OFF, noteSend, whyNoSend } from '../lib/send-state'
 import { L2Long, L2Short, NoSafeApp } from './l2'
 import { useKeyHolder } from './replace-cancel'
-import { WaitMark, useSafeNames } from './switcher'
+import { WaitMark, useSafeNames, useWaitsForYou } from './switcher'
+import { waitsOnOthers } from '../lib/account-menu'
 import { activityShown, pendingGroups } from '../lib/activity'
 
 /** Each range's words, on the range's button and after the change (#178). */
@@ -140,6 +141,9 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [loadError, setLoadError] = useState<string | null>(null)
   const [k, setK] = useState(0)
   const budget = useDeviceBudget(k)
+  // what waits for the signer in each account, as the background last counted it (lib/waiting-
+  // badge.ts, waitingForYou): no request to a queue, read again with the rest
+  const waits = useWaitsForYou(k)
   const pendingId = useId()
   useEffect(() => {
     hiddenHashes(app.env.db, props.chain, props.safe)
@@ -366,8 +370,9 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const listed = items && split ? (showHidden ? items : split.shown) : null
   const pending = split?.shown.length ?? 0
   // what waits for this browser's signer, as Activity's To sign lists it (lib/activity.ts): the count
-  // badge on Activity
-  const toSign = state ? pendingGroups(split?.shown ?? [], state.threshold, !!isOwner).toSign.length : 0
+  // badge on Activity, on every network the account is on (#195): this one's from Home's own read of
+  // its queue, the others' as the background last counted them from theirs (waitsOnOthers)
+  const toSign = (state ? pendingGroups(split?.shown ?? [], state.threshold, !!isOwner).toSign.length : 0) + waitsOnOthers(waits, props.chain, props.safe)
   // the key tree shows on the home only while it runs low, or there is none
   const treeLow = !!aview && !aview.toCreate && !!aview.isOwner && !aview.problem && (!aview.tree || keysLow(aview.left, aview.capacity))
   // the key tree's line (#69, #70)

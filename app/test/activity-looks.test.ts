@@ -51,7 +51,7 @@ describe('Activity’s play states', () => {
       [4, 1, false],
     ])
     expect(g.waiting.map((i) => [Number(i.tx.nonce), i.confirmations, i.mine])).toEqual([[5, 1, true]])
-    const call = waitingRow({ id: g.waiting[0].hash, kind: 'call', amount: { value: parseEther('0.03'), decimals: 18, symbol: 'ETH', token: null }, party: SITE_CONTRACT, signed: 1, of: 2, broken: false }, `/safe/${CHAIN}/${SAFE}`)
+    const call = waitingRow({ id: g.waiting[0].hash, kind: 'call', amount: { value: parseEther('0.03'), decimals: 18, symbol: 'ETH', token: null }, party: SITE_CONTRACT, signed: 1, of: 2, broken: false, chain: CHAIN }, SAFE, CHAIN)
     expect([call.title, call.when]).toEqual(['Contract call', { signed: 1, of: 2 }])
     // History: received, sent, the signer added, the failed call
     const p = await readActivity(db, CHAIN, SAFE)

@@ -63,6 +63,7 @@ import { exactUnits, rowUnits } from '../lib/amounts'
 import { ctxFor } from '../lib/chain'
 import { ENS_RESOLVER } from '../lib/ens'
 import { addressBook } from '../lib/recipients'
+import { txPage } from '../lib/send-routes'
 import { SAFE_SERVICE_ID } from '../lib/services'
 import { isSoloSafe, soloSafe } from '../lib/solo'
 import { tokenLogo } from '../lib/token-logos'
@@ -417,7 +418,7 @@ export function ActivityScreen(props: { chain: number; safe: Address; filter?: A
         {groups.map((g) => (
           <PendingGroup key={g.id} id={g.id} n={g.rows.length} box={box}>
             {g.rows.map((p) => (
-              <li key={`${p.chain}:${p.id}`}>{row(waitingRow(p, `/safe/${p.chain}/${props.safe}`), p.chain)}</li>
+              <li key={`${p.chain}:${p.id}`}>{row(waitingRow(p, props.safe, props.chain), p.chain)}</li>
             ))}
           </PendingGroup>
         ))}
@@ -821,9 +822,10 @@ export function pastRow(e: ActivityEntry): RowModel {
   }
 }
 
-/** A waiting entry's row, opening its screen here (`home`: the Safe's), as Home's waiting rows do;
- * what it would send muted after a minus. */
-export function waitingRow(p: PendingEntry, home: string): RowModel {
+/** A waiting entry's row, opening its screen on its network, as Home's waiting rows do, with `home`
+ * after it where that is another: the network the account's Home acts on, so its way back leads to
+ * that Home (lib/send-routes.ts, txPage; #195); what it would send muted after a minus. */
+export function waitingRow(p: OnNet<PendingEntry>, safe: Address, home: number): RowModel {
   return {
     key: p.id,
     kind: p.kind,
@@ -833,7 +835,7 @@ export function waitingRow(p: PendingEntry, home: string): RowModel {
     party: p.party,
     ok: true,
     when: { signed: p.signed, of: p.of },
-    href: `#${home}/tx/${p.id}`,
+    href: `#${txPage(p.chain, safe, p.id, home)}`,
     external: false,
     short: p.kind === 'sent',
   }

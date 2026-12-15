@@ -648,10 +648,9 @@ describe('the list’s groups: To sign, Waiting, History', () => {
       [label('a'), 'sent', BOB, `${parseEther('0.25')} ETH`, 1, 2, false],
       [label('listed'), 'other', null, null, 0, 2, true],
     ])
-    const home = `/safe/${CHAIN}/${SAFE}`
-    const r = waitingRow(rows[0], home)
-    expect([r.title, r.href, r.external, r.amounts.map((s) => amountText(s)), r.when]).toEqual(['Send', `#${home}/tx/${label('a')}`, false, ['−0.25 ETH'], { signed: 1, of: 2 }])
-    expect(waitingRow(rows[1], home).title).toBe('Broken or forged')
+    const r = waitingRow({ ...rows[0], chain: CHAIN }, SAFE, CHAIN)
+    expect([r.title, r.href, r.external, r.amounts.map((s) => amountText(s)), r.when]).toEqual(['Send', `#/safe/${CHAIN}/${SAFE}/tx/${label('a')}`, false, ['−0.25 ETH'], { signed: 1, of: 2 }])
+    expect(waitingRow({ ...rows[1], chain: CHAIN }, SAFE, CHAIN).title).toBe('Broken or forged')
     expect(titleOf({ kind: 'signers', change: 'add' }, true)).toBe('Add signer')
     expect(titleOf({ kind: 'signers', change: 'swap' }, true)).toBe('Replace signer')
     expect(titleOf({ kind: 'signers', change: 'swap' })).toBe('Signer replaced')

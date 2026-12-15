@@ -45,8 +45,8 @@ const ROWS: { name: string; r: RowModel; named?: boolean }[] = [
   { name: 'a swap past its room', r: pastRow(past({ kind: 'call', party: DAPP, swap: { out: weth('0.5'), in: usdc('1234.56') } })) },
   { name: 'what else moved', r: pastRow(past({ kind: 'call', amount: ETH('0.02'), moved: [{ ...usdc('5'), way: 'in' }, { ...frost('3'), way: 'out' }], party: DAPP })) },
   { name: 'nothing moved and no party', r: pastRow(past({ kind: 'other', change: 'settings' })) },
-  { name: 'waiting to send', r: waitingRow(waiting({ kind: 'sent', amount: ETH('0.25'), party: CAROL }), `/safe/${CHAIN}/${CAROL}`), named: true },
-  { name: 'waiting, a call', r: waitingRow(waiting({ kind: 'call', party: DAPP }), `/safe/${CHAIN}/${CAROL}`) },
+  { name: 'waiting to send', r: waitingRow({ ...waiting({ kind: 'sent', amount: ETH('0.25'), party: CAROL }), chain: CHAIN }, CAROL, CHAIN), named: true },
+  { name: 'waiting, a call', r: waitingRow({ ...waiting({ kind: 'call', party: DAPP }), chain: CHAIN }, CAROL, CHAIN) },
 ]
 
 /** An element of a row, its function components called. */

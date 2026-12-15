@@ -34,6 +34,7 @@ import { removesGuard } from '../lib/safe-undo'
 import { Describe, ExactAmount, FeeUsd, FieldsDiffer, NotAtService, QueuesAway, posterOf, useSafeService, useTokens } from './safe-shared'
 import { SentResult, relayedLine } from './send'
 import { shortAddress } from '../lib/wallet-view'
+import { txPage } from '../lib/send-routes'
 
 /** A sentence's subject in the middle of a sentence: "this browser", "your phone". */
 const low = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
@@ -218,15 +219,16 @@ function useOwn(chain: number, safe: Address, hashes: string[], self: SafeTx | n
 }
 
 /** Links to transactions of the Safe, by what they are where it is known (`labels`), else by their
- * SafeTx hashes, short; "and" before the last. */
-function HashLinks(props: { chain: number; safe: Address; hashes: string[]; labels?: Record<string, string> }) {
+ * SafeTx hashes, short; "and" before the last. `home`: the network the account's Home acts on, where
+ * it is another, so their way back leads to that Home (lib/send-routes.ts, txPage; #195). */
+export function HashLinks(props: { chain: number; safe: Address; hashes: string[]; labels?: Record<string, string>; home?: number }) {
   const n = props.hashes.length
   return (
     <>
       {props.hashes.map((h, i) => (
         <Fragment key={h}>
           {i > 0 && (i === n - 1 ? ' and ' : ', ')}
-          <a href={`#/safe/${props.chain}/${props.safe}/tx/${h}`} data-testid="signed-at-link" data-hash={h} data-named={props.labels?.[h] ? 'yes' : undefined} title={h}>
+          <a href={`#${txPage(props.chain, props.safe, h, props.home)}`} data-testid="signed-at-link" data-hash={h} data-named={props.labels?.[h] ? 'yes' : undefined} title={h}>
             {props.labels?.[h] ?? TEXTS.own.unknown(`${h.slice(0, 10)}…`)}
           </a>
         </Fragment>
@@ -449,7 +451,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
                 {validThere.length > 0 && (
                   <p class="t-small" data-testid="valid-pending" data-n={validThere.length} data-hash={validThere[0]}>
                     {TEXTS.validPending(validThere.length, Number(t.nonce))}
-                    <a href={validThere.length === 1 ? `#/safe/${props.chain}/${props.safe}/tx/${validThere[0]}` : `#/safe/${props.chain}/${props.safe}`}>{TEXTS.validPendingLink(validThere.length)}</a>.
+                    <a href={validThere.length === 1 ? `#${txPage(props.chain, props.safe, validThere[0], props.home)}` : `#/safe/${props.chain}/${props.safe}`}>{TEXTS.validPendingLink(validThere.length)}</a>.
                   </p>
                 )}
               </>
@@ -608,7 +610,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
             <Panel title={TEXTS.competesTitle} tone="warn" testid="competes">
               <p data-testid="competes-line" data-hashes={signedOther.join(' ')}>
                 {TEXTS.competes(holder)}
-                <HashLinks chain={props.chain} safe={props.safe} hashes={signedOther} labels={ownLabels} />
+                <HashLinks chain={props.chain} safe={props.safe} hashes={signedOther} labels={ownLabels} home={props.home} />
                 {TEXTS.competesNext(signedOther.length, Number(t.nonce), its)}
               </p>
             </Panel>
@@ -635,7 +637,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
               {col && Number(t.nonce) >= col.nonce && !resent && keysAt?.left === 0 && !signedThis && signedOther.length > 0 && (
                 <p class="t-small" data-testid="signed-at-nonce" data-hashes={signedOther.join(' ')}>
                   {TEXTS.signedAt(holder)}
-                  <HashLinks chain={props.chain} safe={props.safe} hashes={signedOther} labels={ownLabels} />
+                  <HashLinks chain={props.chain} safe={props.safe} hashes={signedOther} labels={ownLabels} home={props.home} />
                   {TEXTS.signedAtNext(Number(t.nonce))}
                 </p>
               )}
@@ -664,7 +666,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
               {!act.busy && ownDone && (
                 <p class={ownDone.kind === 'other' ? 't-muted t-small' : 'okline'} data-testid="own-done" data-hash={ownDone.hash} data-kind={ownDone.kind}>
                   {TEXTS.ownDone.lead(ownDone.kind)}
-                  <HashLinks chain={props.chain} safe={props.safe} hashes={[ownDone.hash]} labels={ownLabels} />
+                  <HashLinks chain={props.chain} safe={props.safe} hashes={[ownDone.hash]} labels={ownLabels} home={props.home} />
                   {TEXTS.ownDone.tail(ownDone.kind, Number(t.nonce))}
                 </p>
               )}
@@ -709,7 +711,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
                   )}
                   {rejecting.options.length > 1 && rejecting.options.map(o => (
                     <p class="t-small" key={o.hash}>
-                      <a href={`#/safe/${props.chain}/${props.safe}/tx/${o.hash}`} style={{ overflowWrap: 'anywhere' }}>{o.hash}</a>
+                      <a href={`#${txPage(props.chain, props.safe, o.hash, props.home)}`} style={{ overflowWrap: 'anywhere' }}>{o.hash}</a>
                       {' · '}{cancelFee(o.tx)} maximum refund · {o.confirmations} of {col?.threshold} signatures{o.mine && ' including yours'}
                     </p>
                   ))}
@@ -721,7 +723,7 @@ export function TxScreen(props: { chain: number; safe: Address; hash: Hex; home?
                   {rejected.note ??
                     `${rejected.confirmed ? 'Confirmed the cancel' : 'Proposed a cancel'} at nonce ${rejected.nonce}, signed with your ${rejected.slot === 0 ? 'first' : 'second and last'} one-time key for it.`}
                   {rejected.refund ? ` ${rejected.refund}` : ''}{' '}
-                  <a href={`#/safe/${props.chain}/${props.safe}/tx/${rejected.hash}`} data-testid="see-cancel">
+                  <a href={`#${txPage(props.chain, props.safe, rejected.hash, props.home)}`} data-testid="see-cancel">
                     See the cancel
                   </a>
                 </p>
