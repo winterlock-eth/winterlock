@@ -6,7 +6,7 @@ import {Profiles} from "./Profiles.sol";
 
 // keccak256 of FlatSafeOwner's runtime, so a member's creation code need not
 // carry that runtime. FlatBuiltin.t.sol checks it against the build.
-bytes32 constant FLAT_SAFE_OWNER_RUNTIME = 0xe1db361f07118e426a5ce9606157d6a21a393f1602f7b793f45967a9f48dbb3e;
+bytes32 constant FLAT_SAFE_OWNER_RUNTIME = 0x6fbf0cb4c65c43ead38d4bd2e969f5fbe238718d254bdbc339ea9037eb817a57;
 
 /// The deployment form. The constructor stores the creation time, emits the
 /// bootstrap evidence at the member's address and returns an ERC-1167 proxy

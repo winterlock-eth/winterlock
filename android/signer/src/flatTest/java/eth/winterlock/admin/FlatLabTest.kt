@@ -62,9 +62,9 @@ class FlatLabTest {
     private fun word(hex: String) = hex.padStart(64, '0')
     private fun pairRequest(material: String = "cc".repeat(32), safe: String = "bb".repeat(20), cold: Boolean = false) =
         "WLF2:P:${if (cold) "C" else "H"}:$public:" +
-            word("7a69") + word("61d708ffef634413d3cbf7f05a3dc9d5f2d5fe82") +
+            word("7a69") + word("ce4a2657bd2ab441a8cf3fa27c6bd53ad3455d0c") +
             "39f51c9c3ca10a2cc3e4918c9ecfba08809d084cbb0f55edfaa630c997354666" + word("") +
-            "cf3b5ec7ef7f0393fa6e4b6a8de6ff5635490a6db85fcef09976c11e16f51530:$safe:$material"
+            "40306ed3dc978582a0b0fb336cf69ef32d7e95bc45928a60ed0523f051c1c79c:$safe:$material"
     private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
     private fun ByteArray.deadline() = ByteBuffer.wrap(this, 9320, 8).long.toULong()
 

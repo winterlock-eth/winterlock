@@ -92,7 +92,8 @@ localTest('checks issuer, Safe, active D6 row and live nonce before committing a
     read.mockRestore()
     core.mockRestore()
   }
-  await local.client.transport.request({ method: 'anvil_setCode', params: [manifest.profiles.d6.adapter, '0x00'] })
+  // D6 is built in: the owner calls its verifier directly and never needs the adapter.
+  await local.client.transport.request({ method: 'anvil_setCode', params: [manifest.profiles.d6.dependency, '0x00'] })
   await expect(hold(tree)).rejects.toThrow('no longer active')
   await flatMessage(env, local, toHex(1, { size: 32 }))
   expect(await uses()).toHaveLength(0)

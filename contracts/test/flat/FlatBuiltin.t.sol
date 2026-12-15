@@ -146,24 +146,36 @@ contract FlatBuiltinTest is Test {
         assertFalse(owner.active(Profiles.LEAN_SPHINCS_F));
     }
 
-    function test_member_creation_requires_the_builtin_code_and_a_key() public {
+    /// An external call, so that each expected revert ends only this creation.
+    /// After a revert expected of a plain `new`, Forge ends the whole test.
+    function create(address implementation, bytes32 material) external returns (FlatSafeOwner) {
+        return FlatSafeOwner(address(new FlatMember(implementation, material)));
+    }
+
+    function test_member_creation_requires_the_builtin_verifier_and_a_key() public {
         Profile memory b = placeBuiltin();
         address implementation = address(new FlatSafeOwner());
         vm.expectRevert(FlatOwner.InvalidKey.selector);
-        new FlatMember(implementation, 0);
-        vm.etch(b.adapter, hex"00");
+        this.create(implementation, 0);
+        bytes memory verifier = b.dependency.code;
+        vm.etch(b.dependency, hex"00");
         vm.expectRevert(FlatOwner.InvalidKey.selector);
-        new FlatMember(implementation, "manager");
+        this.create(implementation, "manager");
+        // Owners never call a built-in adapter, so a member does not need it.
+        vm.etch(b.dependency, verifier);
+        vm.etch(b.adapter, "");
+        assertTrue(this.create(implementation, "manager").active(Profiles.LEAN_SPHINCS_F));
     }
 
     function test_member_refuses_another_implementation() public {
         Profile memory b = placeBuiltin();
         vm.expectRevert(FlatOwner.InvalidKey.selector);
-        new FlatMember(b.adapter, "manager");
+        this.create(b.adapter, "manager");
         // A direct owner's runtime is not the implementation's either.
         address direct = address(new DirectOwner(b, "manager"));
         vm.expectRevert(FlatOwner.InvalidKey.selector);
-        new FlatMember(direct, "manager");
+        this.create(direct, "manager");
+        assertEq(address(this.create(address(new FlatSafeOwner()), "manager")).code.length, 77);
     }
 
     function test_member_creation_code_is_small() public pure {

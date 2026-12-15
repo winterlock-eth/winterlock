@@ -143,7 +143,7 @@ abstract contract FlatOwner {
     /// for the genesis state that reads will compute.
     function _announce(Profile memory first, bytes32 material) internal {
         bytes32 id = first.id();
-        if (id != _genesisProfile() || first.oneTime || !first.present() || material == 0) revert InvalidKey();
+        if (id != _genesisProfile() || first.oneTime || !_present(id, first) || material == 0) revert InvalidKey();
         _keep(id, first);
         _created = uint64(block.timestamp);
         Plan memory plan = Plan(1, 0, id, material);
@@ -162,7 +162,7 @@ abstract contract FlatOwner {
         returns (bytes32 hash, Head memory h, bytes32 context, bytes32 stamp)
     {
         Plan memory plan = Plan(1, 0, _genesisProfile(), material);
-        hash = keccak256(abi.encode(plan));
+        hash = _genesisPlan(material);
         h = Head(
             keccak256(
                 abi.encode(keccak256("Winterlock.write.v1"), bytes32(0), uint64(0), uint64(0), uint128(0), _root(plan))
@@ -184,9 +184,13 @@ abstract contract FlatOwner {
         if (e == 0) e = 1;
     }
 
-    function planHash() public view returns (bytes32 hash) {
+    function planHash() public view returns (bytes32) {
         if (_era != 0) return _planHash;
-        (hash,,,) = _genesis(_genesisMaterial());
+        return _genesisPlan(_genesisMaterial());
+    }
+
+    function _genesisPlan(bytes32 material) private view returns (bytes32) {
+        return keccak256(abi.encode(Plan(1, 0, _genesisProfile(), material)));
     }
 
     function head(uint64 group) public view returns (Head memory) {
@@ -252,7 +256,14 @@ abstract contract FlatOwner {
     }
 
     function active(bytes32 id) public view returns (bool) {
-        return _admitted(id) && !status[id].retired && _profile(id).present();
+        return _admitted(id) && !status[id].retired && _present(id, _profile(id));
+    }
+
+    /// A built-in profile needs only its pinned verifier, which the owner calls
+    /// directly. Any other profile needs its adapter and its dependency. Every
+    /// caller passes the descriptor whose ID is `id`.
+    function _present(bytes32 id, Profile memory p) private view returns (bool) {
+        return Profiles.builtin(id) != 0 ? p.dependency.codehash == p.dependencyRuntime : p.present();
     }
 
     function profileOf(bytes32 id) external view returns (Profile memory) {
@@ -288,8 +299,13 @@ abstract contract FlatOwner {
     }
 
     function _verify(Key memory k, bytes32 digest, uint64 index, bytes calldata proof) private view {
-        if (!_admitted(k.profile) || status[k.profile].retired) revert Inactive();
-        if (!_profile(k.profile).check(k.material, digest, index, k.height, proof)) revert InvalidProof();
+        bytes32 id = k.profile;
+        if (!_admitted(id) || status[id].retired) revert Inactive();
+        uint8 code = Profiles.builtin(id);
+        bool valid = code != 0
+            ? Profiles.checkBuiltin(code, k.material, digest, index, k.height, proof)
+            : profiles[id].check(k.material, digest, index, k.height, proof);
+        if (!valid) revert InvalidProof();
     }
 
     function _domain() private view returns (bytes32) {
@@ -301,7 +317,12 @@ abstract contract FlatOwner {
     }
 
     function _statement(Op op, uint128 signer, bytes32 body) private view returns (bytes32) {
-        return keccak256(abi.encode(_domain(), op, signer, rowAt(signer).stamp, body));
+        return _statementOf(op, signer, rowAt(signer).stamp, body);
+    }
+
+    /// For a caller that has already read the signer's row.
+    function _statementOf(Op op, uint128 signer, bytes32 stamp, bytes32 body) private view returns (bytes32) {
+        return keccak256(abi.encode(_domain(), op, signer, stamp, body));
     }
 
     function configureDigest(uint128 signer, bytes32 id, bool enable, uint64 deadline) public view returns (bytes32) {
@@ -318,7 +339,7 @@ abstract contract FlatOwner {
         if (status[id].retired) revert Inactive();
         _verify(rowAt(signer).key, configureDigest(signer, id, enable, signed.deadline), 0, signed.proof);
         if (enable) {
-            if (_admitted(id) || !p.present()) revert Inactive();
+            if (_admitted(id) || !_present(id, p)) revert Inactive();
             _keep(id, p);
             status[id].admitted = era();
         } else {
@@ -528,7 +549,7 @@ abstract contract FlatOwner {
         } else if (v.which != 0) {
             revert Forbidden();
         }
-        _verify(k, approvalDigest(v), index, proof);
+        _verify(k, _statementOf(Op.Approve, v.row, r.stamp, keccak256(abi.encode(v))), index, proof);
         return (k.profile, r.stamp);
     }
 }

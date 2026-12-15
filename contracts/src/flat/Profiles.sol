@@ -87,6 +87,56 @@ library Profiles {
         return code == 1 ? leanSphincsF() : code == 2 ? leanSphincsOriginal() : d6();
     }
 
+    /// The key a D6 tree commits to, as D6Profile.keyOf computes it.
+    function d6Key(bytes32 root, uint128 seed) internal pure returns (bytes32) {
+        return keccak256(abi.encode(keccak256("Winterlock.D6.key.v1"), root, seed));
+    }
+
+    /// A built-in profile's check, done in place: the same tests as its adapter
+    /// below, then one call straight to the pinned verifier. The adapter is neither
+    /// called nor needed. FlatBuiltinCheck.t.sol compares the two.
+    function checkBuiltin(uint8 code, bytes32 key, bytes32 digest, uint64 index, uint8 height, bytes calldata proof)
+        internal
+        view
+        returns (bool)
+    {
+        Profile memory p = builtinProfile(code);
+        if (p.dependency.codehash != p.dependencyRuntime) return false;
+        if (code == 1) {
+            if (index != 0 || height != 0 || proof.length != 4660) return false;
+            return _ask(p.dependency, bytes.concat(key, digest, proof), bytes32(uint256(1)), true);
+        }
+        if (code == 2) {
+            if (index != 0 || height != 0 || proof.length != 5684) return false;
+            bytes memory request =
+                abi.encodeCall(IStatelessVerifier.verify, (key << 128, bytes32(bytes16(key)), digest, proof));
+            return _ask(p.dependency, request, bytes32(uint256(1)), false);
+        }
+        if (height == 0 || height > 64 || uint256(index) >> height != 0 || proof.length != 1240 + 24 * uint256(height))
+        {
+            return false;
+        }
+        bytes32 root = bytes32(proof[:32]);
+        uint256 seed = uint256(bytes32(proof[32:64]));
+        if (seed >> 128 != 0 || root == 0 || root != bytes32(bytes24(root)) || d6Key(root, uint128(seed)) != key) {
+            return false;
+        }
+        bytes memory data =
+            abi.encodeCall(IWotsVerifier.computeRoot, (0x1af00000418, uint128(seed), index, digest, proof[64:]));
+        return _ask(p.dependency, data, root, false);
+    }
+
+    /// One call with at most 3 million gas, copying at most one word back. The
+    /// leanSPHINCS-f adapter accepts exactly one word; Solidity's decoder, used
+    /// by the other two, accepts more.
+    function _ask(address verifier, bytes memory data, bytes32 expected, bool exact) private view returns (bool valid) {
+        assembly ("memory-safe") {
+            let ok := staticcall(3000000, verifier, add(data, 32), mload(data), 0, 32)
+            let size := returndatasize()
+            valid := and(and(ok, eq(mload(0), expected)), or(eq(size, 32), and(iszero(exact), gt(size, 32))))
+        }
+    }
+
     function id(Profile memory p) internal pure returns (bytes32) {
         return keccak256(abi.encode(keccak256("Winterlock.profile.v1"), p));
     }
