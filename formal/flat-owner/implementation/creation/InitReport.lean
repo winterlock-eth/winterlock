@@ -29,6 +29,7 @@ import FlatV.InstallSettlement
 #print axioms Blanc.Lift.Init.Member.install
 #print axioms Blanc.Lift.Init.Member.genesis_replay
 #print axioms Blanc.Lift.Init.Member.Installed.replay_logs
+#print axioms Blanc.Lift.Init.Member.Installed.journal
 #print axioms Blanc.Lift.Init.Member.deployed
 #print axioms Blanc.Lift.FlatSafeOwner.Init.empty_storage
 #print axioms Blanc.Lift.FlatSafeOwner.Init.deposit

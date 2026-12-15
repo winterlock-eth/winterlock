@@ -11,7 +11,7 @@ theorem accept (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial.
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 i :: (args s ++ tag :: S)) b.memory G)
       t_0b6c_c11 (.done (.returned d))) :
     Consented s initial ∧ cdw s 36 < 2^64 ∧ cdw s 68 < 2^128 ∧
-    ∃ u gas g, u.getStor = initial.getStor ∧ Room u.memory g 110000 ∧ IssuerAt s initial u.memory i g ∧
+    ∃ u gas g, u.getStor = initial.getStor ∧ u.logs = b.logs ∧ Room u.memory g 110000 ∧ IssuerAt s initial u.memory i g ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 i :: (args s ++ tag :: S)) u.memory gas)
         t_0bfe_c93 (.done (.returned d)) := by
   unfold args at p
@@ -22,11 +22,11 @@ theorem accept (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial.
   have src := (issuer.move keep (Nat.le_add_right f 128)).move kept (Nat.le_add_right (f+128) 384)
   ow at p
   onorm at p
-  obtain ⟨_,_,_,st,left,old,frame,p⟩ := prepare (role := 1) (n := 110000) fork init hs (by decide)
+  obtain ⟨_,_,_,st,logs,left,old,frame,p⟩ := prepare (role := 1) (n := 110000) fork init hs (by decide)
     ⟨wf,fp,lo,by unfold budget abiSpace; omega⟩ src rootKey.key (by omega) p
   ow at p
   onorm at p
-  obtain ⟨yes,rest⟩ := verify (role := 1) (field := 196) fork st left old frame p
-  exact ⟨yes,he,hr,rest⟩
+  obtain ⟨yes,u,gas,g,same,endLogs,rest⟩ := verify (role := 1) (field := 196) fork st left old frame p
+  exact ⟨yes,he,hr,u,gas,g,same,endLogs.trans logs,rest⟩
 
 end Blanc.Lift.FlatSafeOwner.Reset

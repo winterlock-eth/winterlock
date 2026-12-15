@@ -18,7 +18,7 @@ theorem release (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 i :: (args s ++ tag :: S)) M G)
       t_0b53_c11 (.done (.returned d))) :
     Released s initial ∧
-    ∃ u gas g, u.getStor = initial.getStor ∧ Room u.memory g 150000 ∧ IssuerAt s initial u.memory i g ∧
+    ∃ u gas g, u.getStor = initial.getStor ∧ u.logs = b.logs ∧ Room u.memory g 150000 ∧ IssuerAt s initial u.memory i g ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 i :: (args s ++ tag :: S)) u.memory gas)
         t_0b6c_c11 (.done (.returned d)) := by
   obtain ⟨f,⟨wf,fp,lo,hi⟩,issuer,key⟩ := loaded
@@ -32,10 +32,11 @@ theorem release (fork : CoveredFork s.benvStat.fork) (init : b.getStor = initial
   have left : Room (M.read i 32).2 f (budget 150000) :=
     ⟨by mem_disch,fp,lo,by unfold budget abiSpace; omega⟩
   have kept : Keeps M (M.read i 32).2 f := fun _ _ _ => rfl
-  obtain ⟨_,_,_,st,space,src,frame,p⟩ := prepare (role := 0) (n := 150000) fork init hs (by decide)
+  obtain ⟨_,_,_,st,logs,space,src,frame,p⟩ := prepare (role := 0) (n := 150000) fork init hs (by decide)
     left (issuer.move kept le_rfl) (key.transport kept bound) bound p
   ow at p
   onorm at p
-  exact verify (role := 0) (field := 164) fork st space src frame p
+  obtain ⟨yes,u,gas,g,same,endLogs,rest⟩ := verify (role := 0) (field := 164) fork st space src frame p
+  exact ⟨yes,u,gas,g,same,endLogs.trans logs,rest⟩
 
 end Blanc.Lift.FlatSafeOwner.Reset

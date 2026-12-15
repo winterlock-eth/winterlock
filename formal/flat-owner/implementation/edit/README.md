@@ -143,7 +143,7 @@ With local slot separation, [`edit_install_logs`](EditProof.lean) identifies tha
 
 [`edit_install_model_logs`](EditStamp.lean) uses local slot separation, the prior storage relation and the history digest codec to express both events in model terms. [`install_key_bytes`](EditWire.lean) identifies the six words with the model’s replacement key without any blank-key hash assumption. [`edit_replay_logs`](EditOpening.lean) relates these same logs to the link returned by `External.emitted`. Given the issuer row, agreement with replay at the issuer’s old name, and the plan and group digest at the new name, replay before and after the link supplies the prior and new stamp topics.
 
-[The relay](EditRelay.lean) connects the group update to [`registrationLogs`](EditRegister.lean). [The writer](EditLocate.lean) derives the stored stamp and [the event helpers](EditEvents.lean) recover both logs. Reset shares the writer and requires a separate event proof at entry.
+[The relay](EditRelay.lean) connects the group update to [`registrationLogs`](EditRegister.lean). [The writer](EditLocate.lean) derives the stored stamp and [the event helpers](EditEvents.lean) recover both logs. [Reset](../reset/README.md#events-and-journal-replay) shares the writer and binds both release and acceptance.
 
 ## Deletion logs
 
@@ -161,4 +161,4 @@ The [proxy](../../proxy/Forward.lean) also proves that an explicit child revert 
 
 ## Remaining proof obligations
 
-Extend the [bootstrap replay result](../creation/README.md#bootstrap-events) across configuration, retirement and reset. Cover the event path for reset. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.
+Carry the [bootstrap replay result](../creation/README.md#bootstrap-events) and the [reset replay result](../reset/README.md#events-and-journal-replay) across configuration and group retirement. Discharge the profile and verifier assumptions for the remaining approved deployments. Success of every valid call and off-chain one-time key custody are outside the edit theorem.

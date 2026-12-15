@@ -16,6 +16,19 @@ A successful `reset` needs a release by a current manager or recovery credential
 
 [ResetBridge](ResetBridge.lean) and [ResetMember](ResetMember.lean) connect the two approvals to an Agile step and the represented successor, including execution through the member. [ResetSigner](ResetSigner.lean) uses model reachability to rule out a WOTS payment key as the releasing credential. The checks for both approvals use the pre-reset catalog.
 
+## Events and journal replay
+
+[`reset`](ResetProof.lean) tracks the incoming logs through both signatures, the reset and registration, and the final manager check. The raw result uses the actual era and plan read after the admission write and the plan read after the group update, even if slots alias. With local slot separation and an empty successor head, [`effect`](ResetEffect.lean) identifies those values with the submitted plan and first group update. [`member_logs`](ResetMember.lean) transports the result through proxy forwarding. Each event comes from the member address, and the frame appends exactly this list.
+
+| Event in order | Topics after the signature | Data |
+| --- | --- | --- |
+| `Reset` | Successor era, new plan hash | Empty |
+| `Configured` | Successor profile ID | ABI true |
+| `Installed` | Successor stamp, issuer stamp at entry | 96 bytes encoding the new context, release fact and acceptance fact |
+| `Written` | Successor row, successor stamp | Six 32-byte words encoding profile ID, commitment, three zeros and rights 3 |
+
+The predecessor comes from the old issuer even if reset reuses the same row number. [`reset_replay_logs`](ResetOpening.lean) uses replay at the issuer's old name, the new plan and the new head to identify both stamps. [`reset_journal`](ResetOpening.lean) extends the selected history by one release and acceptance link. The only live name after reset is the new manager. Equality with replay does not require uniqueness of hash openings. The [commitment, log availability, ordering, finality and collision conditions](../edit/README.md#member-logs) remain separate.
+
 ## Premises
 
 * The old storage represents the requested rows and schemes of a reachable model state. Mapping slots and group heads use the specified encodings. The read set covers the signer and both profiles.

@@ -1,6 +1,7 @@
 import FlatV.AllInvariant
 import FlatV.InitProof
 import FlatV.InitOpening
+import FlatV.EditJournal
 
 namespace Blanc.Lift.Init.Member
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage Flat.Policy FlatSafeOwner
@@ -40,6 +41,27 @@ theorem Installed.replay_logs (h : Installed msg post p pk reads)
   dsimp only
   rw [genesis_replay plan head]
   exact ⟨h.logs,h.root⟩
+
+/-- The selected journal starts in agreement with every live row. -/
+theorem Installed.journal (h : Installed msg post p pk reads)
+    {plans : Nat → Nat} {heads : Stamp.Heads}
+    (plan : plans 1 = FlatSafeOwner.Init.planWord (firstPlan (profileHash p) pk))
+    (head : (heads (bootstrapLink (frame msg) p pk).child).val = FlatSafeOwner.Init.digest p pk) :
+    let first := firstPlan (profileHash p) pk
+    let j := [bootstrapLink (frame msg) p pk]
+    External.History (domain (frame msg)) first (Agile.initial first) j ∧
+      Edit.Linked (frame msg) (codec (frame msg) p pk) (Agile.initial first) plans heads j := by
+  refine ⟨.start,?_⟩
+  intro r a g live
+  rw [initial_row] at live
+  split at live
+  · rename_i same
+    obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Option.some.inj live)
+    obtain ⟨group,id⟩ := same
+    refine ⟨h.root,?_⟩
+    simp only [Edit.refAt,External.name,group,id]
+    exact genesis_replay plan head
+  contradiction
 
 theorem install (image : msg.code = creation (args p pk)) (bounds : Bounds p pk)
     (create : msg.codeAddress = none) (fork : CoveredFork msg.benv.stat.fork)

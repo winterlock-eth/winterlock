@@ -107,7 +107,7 @@ RESET = (
     "ResetDigestHead", "ResetDigest", "ResetVerify", "ResetCopy", "ResetRoot", "ResetRelease",
     "ResetAccept", "ResetPath", "ResetModel", "ResetSigner", "ResetStep", "ResetGrant",
     "ResetBeginHash", "ResetFacts", "ResetInstall", "ResetBegin", "ResetProof", "ResetEffectDefs",
-    "ResetEffect", "ResetRepresentation", "ResetBridge", "ResetMember", "ResetLsf", "ResetReport",
+    "ResetEffect", "ResetRepresentation", "ResetBridge", "ResetOpening", "ResetMember", "ResetLsf", "ResetReport",
 )
 RESET_RESULTS = [
     "Reset.dispatch", "Reset.issuer", "Reset.guard", "Reset.digestEncoding", "Reset.digest",
@@ -115,7 +115,8 @@ RESET_RESULTS = [
     "Reset.beginPlan", "Reset.install", "Reset.reset", "Reset.final_manager", "Reset.reset_lsf",
     "Reset.effect", "Reset.nextCodec_plan", "Reset.next_row", "Reset.heir_live",
     "Reset.preserve_reset", "Reset.signer", "Reset.checked", "Reset.manager_of_acceptance",
-    "Reset.step", "Reset.grant", "Reset.reset_bridge", "Reset.member_bridge",
+    "Reset.step", "Reset.grant", "Reset.reset_bridge", "Reset.reset_emitted",
+    "Reset.reset_replay_logs", "Reset.reset_journal", "Reset.member_logs", "Reset.member_bridge",
 ]
 REFINEMENT = (
     "AllCases", "AllRetire", "AllHeight", "AllResult", "AllMain", "AllMember",
@@ -146,7 +147,7 @@ CREATION_RESULTS = [
     "Init.Member.firstManager", "Init.Member.firstBook", "Init.Member.proxy_return",
     "Init.Member.path", "Init.Member.constructor_run", "Init.Member.constructor_frame",
     "Init.Member.install", "Init.Member.genesis_replay", "Init.Member.Installed.replay_logs",
-    "Init.Member.deployed", "FlatSafeOwner.Init.empty_storage",
+    "Init.Member.Installed.journal", "Init.Member.deployed", "FlatSafeOwner.Init.empty_storage",
     "FlatSafeOwner.Init.deposit", "FlatSafeOwner.Init.settlement",
     "FlatSafeOwner.Init.bootstrap_reads", "FlatSafeOwner.Init.bootstrap",
     "FlatSafeOwner.Init.registered", "FlatSafeOwner.Init.interprets",

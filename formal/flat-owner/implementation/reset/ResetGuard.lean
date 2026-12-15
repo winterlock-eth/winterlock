@@ -106,7 +106,7 @@ theorem guard (fork : CoveredFork s.benvStat.fork)
     sto b s.currentTarget 0 % 2^64 < cdw s 36 ∧ cdw s 36 < 2^64 ∧ cdw s 132 ≠ 0 ∧
     sto b s.currentTarget (mapSlot (cdw s 100) 4 + 5) % 256 = 0 ∧
     ((lookup s b 4).id ≠ cdw s 100 ∨ (lookup s b 4).material ≠ cdw s 132) ∧
-    ∃ u m gas, u.getStor = b.getStor ∧
+    ∃ u m gas, u.getStor = b.getStor ∧ u.logs = b.logs ∧
       (∃ free, Room m free 190000 ∧ IssuerAt s b m i free ∧ KeyFrame m (i+128) (issuerKey s b)) ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 i :: (args s ++ tag :: S)) m gas)
         t_0b53_c11 (.done (.returned d)) := by
@@ -148,7 +148,7 @@ theorem guard (fork : CoveredFork s.benvStat.fork)
     refine ⟨by mem_disch,?_,room.low,room.high⟩
     mem_simp
     exact room.free) start key' p
-  refine ⟨diff,_,m,gas,?_,⟨free,frame⟩,p⟩
+  refine ⟨diff,_,m,gas,?_,by simp only [afterSload_logs],⟨free,frame⟩,p⟩
   funext addr
   simp only [afterSload_getStor]
 

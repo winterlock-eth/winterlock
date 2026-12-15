@@ -23,7 +23,7 @@ The arguments are the pinned implementation address, six profile words and a key
 | `Installed` | Manager stamp, zero predecessor | 96 bytes encoding the initial context, bootstrap authority and zero acceptance |
 | `Written` | Row zero, manager stamp | Six 32-byte words encoding profile ID, key commitment, three zeros and rights 3 |
 
-[Installed.replay_logs](InitMember.lean) identifies both stamp topics with the nonzero value from [replaying the genesis link](InitOpening.lean). It requires the initial plan hash at era 1 and the group digest at the first write of row zero. Exact event equality needs no assumption of hash uniqueness. Interpreting an opening as unique requires the journal model’s collision assumptions.
+[Installed.replay_logs](InitMember.lean) identifies both stamp topics with the nonzero value from [replaying the genesis link](InitOpening.lean). It requires the initial plan hash at era 1 and the group digest at the first write of row zero. [Installed.journal](InitMember.lean) establishes the reference history and agreement of all live stamps with replay at creation. Exact event equality needs no assumption of hash uniqueness. Interpreting an opening as unique requires the journal model’s collision assumptions.
 
 A creation frame may still be rolled back by its caller. Selecting committed creations, obtaining complete logs, keeping their chain order and deciding finality are separate obligations for a receipt consumer.
 
