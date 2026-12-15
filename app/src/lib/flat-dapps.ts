@@ -117,7 +117,14 @@ async function reviewSiteTx(env: Env, local: Local, wallet: FlatAccount, call: S
   return { review, tx, ignored: call.ignored }
 }
 
-export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: (ask?: FlatAsk) => void, settled: () => void = () => {}): DappListener {
+/** The site bar's view of the connections: which page is connected in a tab, and its own
+ * Disconnect. */
+export interface FlatListener extends DappListener {
+  connected(tab: number, origin: string): boolean
+  disconnect(tab: number, origin: string): void
+}
+
+export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: (ask?: FlatAsk) => void, settled: () => void = () => {}, changed: () => void = () => {}): FlatListener {
   if (![31337, 31338].includes(local.chain) || wallet.cosigner) throw new Error('Expected a local single-owner Safe.')
   const connections = new Map<number, string>()
   let next = 0
@@ -224,13 +231,19 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
             })
             if (pending !== current) return
             assertUnlocked(env.db)
-            if (!message) connections.set(tab, origin)
+            if (!message) {
+              connections.set(tab, origin)
+              changed()
+            }
             pending = undefined
             show()
             resolve(result)
             if (!message) broadcast()
           } catch (e) {
-            if (pending === current && connections.delete(tab)) broadcast()
+            if (pending === current && connections.delete(tab)) {
+              changed()
+              broadcast()
+            }
             current.cancel(closed())
             throw e
           }
@@ -239,7 +252,19 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
     })
   }
 
+  function drop(tab: number) {
+    if (connections.delete(tab)) changed()
+    // A transaction the member approved finishes, and the panel shows its outcome.
+    if (pending?.tab === tab && !pending.finishes) pending.cancel(closed())
+  }
+
   return {
+    connected: (tab, origin) => connections.get(tab) === origin,
+    disconnect(tab, origin) {
+      if (connections.get(tab) !== origin) return
+      drop(tab)
+      broadcast()
+    },
     async answer(origin, tab, method, params) {
       if (stopped) throw closed()
       assertUnlocked(env.db)
@@ -262,11 +287,7 @@ export function flatDapps(env: Env, local: Local, wallet: FlatAccount, display: 
       // The page may hear parameter errors, never details of a stored key or RPC failure.
       return e instanceof RpcFail ? { code: e.code, message: e.message, ...e.data !== undefined ? { data: e.data } : {} } : { code: 4900, message: closed().message }
     },
-    dropTab(tab) {
-      connections.delete(tab)
-      // A transaction the member approved finishes, and the panel shows its outcome.
-      if (pending?.tab === tab && !pending.finishes) pending.cancel(closed())
-    },
+    dropTab: drop,
     close() {
       stopped = true
       connections.clear()

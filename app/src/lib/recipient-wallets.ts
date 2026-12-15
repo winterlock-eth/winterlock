@@ -28,7 +28,7 @@
 //   - a token's contract: a contract none of the above fits is asked whether it answers as an
 //     ERC-20 token (decimals() and balanceOf(the Safe)): the member may have put the token's address
 //     where the recipient's goes. If the Safe holds some of it, or the app knows the token (the
-//     relayer's USDC, or a token the chain prices, pinned in PRICED), the screens say so and suggest choosing the token under "What" (tokenAt);
+//     relayer's USDC, or a token the chain prices, pinned in PRICED), the screens say so and suggest choosing the token in Send's list (tokenAt);
 //     ETH refused by it comes with a button that switches the form to the token (TokenRefused).
 //     A token's symbol is its contract's own word, and anyone can send the Safe a token: only a
 //     token the app knows by its address is named as "the {symbol} token"; any other is "a token
@@ -68,12 +68,12 @@ export const TEXTS = {
    * the app knows, or one the Safe holds */
   chooseToken: (t: TokenAt) =>
     t.appKnows
-      ? `To send ${t.symbol ?? 'that token'}, choose it under “What” (if it isn’t there, choose “An ERC-20 token” and give this address), and put the recipient’s address under “To”.`
-      : 'To send that token, choose “An ERC-20 token” under “What” and give this address, and put the recipient’s address under “To”.',
+      ? `To send ${t.symbol ?? 'that token'}, choose it in Send’s list (if it isn’t there, choose “Another token” and give this address), and put the recipient’s address under “To”.`
+      : 'To send that token, choose “Another token” in Send’s list and give this address, and put the recipient’s address under “To”.',
   /** ETH refused by a token's contract, before the review */
   ethToToken: (t: TokenAt) => `That address is the contract of ${tokenName(t)}, not a wallet, and it doesn’t take ETH.`,
   /** after it, for a token to suggest: the button (sendInstead) that switches the form to it */
-  tokenInstead: 'The button below puts that token under “What”. The amount stays as typed, now in that token: check it. Then put the recipient’s address under “To”.',
+  tokenInstead: 'The button below switches the form to that token. The amount stays as typed, now in that token: check it. Then put the recipient’s address under “To”.',
   /** the button: the token by its symbol only if the app knows its address */
   sendInstead: (t: TokenAt) => (t.appKnows && t.symbol ? `Send ${t.symbol} instead` : 'Send that token instead'),
   /** ETH refused by another contract, before the review */

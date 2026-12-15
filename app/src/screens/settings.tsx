@@ -1,5 +1,5 @@
-// Settings: the RPC per chain, the relayer, the outside services this browser talks to, and this
-// browser's storage. The extension's version and build are at the foot of the screen bar's menu
+// Settings: the RPC per chain, the relayer, the outside services this browser talks to, the
+// extension's count of what waits and its notifications, and this browser's storage. The extension's version and build are at the foot of the screen bar's menu
 // and on the welcome (ui.tsx, VersionButton).
 
 import type { ComponentChildren } from 'preact'
@@ -10,10 +10,12 @@ import { type RunsAhead, runsAhead } from '../lib/balance-changes'
 import { ctxFor, forgetContexts, monotonicClient, rpcUrlFor, short } from '../lib/chain'
 import { CHAINS, type ChainConfig, chainOn, enabledChains, safeUrl } from '../lib/chains'
 import { putSetting } from '../lib/db'
+import { inExtension } from '../lib/extension'
 import { persisted } from '../lib/platform'
 import { queueHosts } from '../lib/queues'
 import { DEFAULT_RELAYER, putRelayerUrl, relayerUrl } from '../lib/relayer'
 import { CONNECTED_SITES, type OutsideService, PRIVACY_PAGE, SAFE_SERVICE_ID, SERVICES, serviceOn, setServiceOn } from '../lib/services'
+import { WAITING_EVERY, askNotifications, notifyOn, setNotify, syncWatch } from '../lib/waiting-badge'
 import { ErrorLine, Panel, Progress, Screen, Switch, Term, useAction } from '../ui'
 import { LockSettings } from './lock'
 import { BrowserStorage } from './browser-storage'
@@ -54,6 +56,17 @@ export const TEXTS = {
   /** under the chains (data-testid="rpc-runs-means") */
   runsMeans:
     'Running a transaction ahead of time lets the app show the balance changes it would make before you sign it. Without it, the app can only check that its call doesn’t fail. An endpoint that answers eth_simulateV1 or debug_traceCall can.',
+  /** Notifications, while Safe's service is on (data-testid="waiting-badge", #172) */
+  waitingBadge: (minutes: number) =>
+    `Winterlock’s toolbar icon counts the transactions that wait for your signature in your accounts. For it, this browser reads their queues every ${minutes} minutes, also while Winterlock is closed.`,
+  /** while it is off (data-testid="waiting-off") */
+  waitingOff: 'Safe’s Transaction Service is switched off, so the toolbar icon counts nothing and no notification comes.',
+  /** the switch (data-testid="waiting-notify") */
+  notify: 'Tell me when a transaction waits for me',
+  /** under it (data-testid="waiting-notify-means") */
+  notifyMeans: 'Your browser asks you to allow notifications. Each new transaction gets one, with its account’s name; what it does shows only while Winterlock is unlocked.',
+  /** the browser didn't allow them (data-testid="waiting-refused") */
+  notifyRefused: 'Your browser didn’t allow notifications, so the switch stays off.',
 }
 
 /** Whether a chain's endpoint can run a transaction ahead of time, as Networks says it (runsAhead). */
@@ -245,7 +258,17 @@ export function Settings(props: { at?: string }) {
         <Progress step={act.step} />
       </Panel>
       <RelayerSetting safeService={safeOn} />
-      <OutsideServices at={props.at} ready={Object.keys(urls).length > 0} onFlip={(id, on) => id === SAFE_SERVICE_ID && setSafeOn(on)} />
+      <OutsideServices
+        at={props.at}
+        ready={Object.keys(urls).length > 0}
+        onFlip={(id, on) => {
+          if (id !== SAFE_SERVICE_ID) return
+          setSafeOn(on)
+          // the background reads the queues only while it is on
+          syncWatch(app.env.db).catch(() => {})
+        }}
+      />
+      {inExtension() && <WaitingSetting safeOn={safeOn} />}
       <LockSettings />
       <AddressBookSetting />
       <WarningListsSetting />
@@ -309,6 +332,8 @@ function RelayerSetting(props: { safeService: boolean | undefined }) {
   async function save(v: string | null) {
     try {
       await putRelayerUrl(app.env.db, v)
+      // the background reads the new relayer's queues
+      syncWatch(app.env.db).catch(() => {})
       setError(null)
       setEditing(false)
     } catch (e) {
@@ -362,6 +387,77 @@ function reveal(at: string) {
   void el.offsetWidth
   el.setAttribute('data-shown', '')
   setTimeout(() => el.removeAttribute('data-shown'), 2000)
+}
+
+/** The count on the extension's toolbar icon and the notifications (lib/waiting-badge.ts, #172),
+ * both read from the queues while Safe's service is on (`safeOn`). The switch asks the browser for
+ * the notifications permission in its click, and gives it back when turned off. */
+function WaitingSetting(props: { safeOn: boolean | undefined }) {
+  const app = useApp()
+  const [on, setOn] = useState<boolean | null>(null)
+  const [refused, setRefused] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    notifyOn(app.env.db).then(setOn, () => setOn(false))
+  }, [])
+  useEffect(() => {
+    if (!saved) return
+    const t = setTimeout(() => setSaved(false), 2500)
+    return () => clearTimeout(t)
+  }, [saved, on])
+  function flip(value: boolean) {
+    // the browser asks only inside the click: the request goes first, before anything is awaited
+    const allowed = value ? askNotifications() : Promise.resolve(false)
+    allowed
+      .then(async (ok) => {
+        const now = value && ok
+        await setNotify(app.env.db, now)
+        setOn(now)
+        setRefused(value && !ok)
+        setSaved(value === now)
+        setError(null)
+      })
+      .catch((e) => setError(short(e)))
+  }
+  const off = props.safeOn === false
+  return (
+    <Panel title="Notifications" testid="waiting-panel">
+      {off ? (
+        <p class="t-small" data-testid="waiting-off">
+          {TEXTS.waitingOff}{' '}
+          <button type="button" class="btn btn--quiet" data-testid="waiting-to-service" onClick={() => reveal(SAFE_SERVICE_ID)}>
+            Switch it on
+          </button>
+        </p>
+      ) : (
+        <p class="t-small" data-testid="waiting-badge">
+          {TEXTS.waitingBadge(WAITING_EVERY)}
+        </p>
+      )}
+      {!off && on !== null && (
+        <>
+          <div class="switch-row">
+            <Switch testid="waiting-notify" checked={on} onChange={flip}>
+              {TEXTS.notify}
+            </Switch>
+            <span class="saved t-small" role="status" data-testid="waiting-saved">
+              {saved ? 'Saved' : ''}
+            </span>
+          </div>
+          <p class="t-small t-muted" data-testid="waiting-notify-means">
+            {TEXTS.notifyMeans}
+          </p>
+        </>
+      )}
+      {refused && (
+        <p class="t-small" data-testid="waiting-refused">
+          {TEXTS.notifyRefused}
+        </p>
+      )}
+      <ErrorLine error={error} />
+    </Panel>
+  )
 }
 
 /** Every service outside this browser that the app talks to (lib/services.ts), in the privacy

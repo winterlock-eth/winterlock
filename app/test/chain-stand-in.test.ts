@@ -1,23 +1,25 @@
 // Read the Safe RPC and queue fixtures through the app’s actual clients.
 
-import { type Address, type Hex, getAddress } from 'viem'
+import { type Address, type Hex, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, multicall3Abi, parseAbi, parseEther, toHex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ctxFor, safeState } from '../src/lib/chain'
 import { putSetting } from '../src/lib/db'
 import { safeTxHash } from '../src/lib/flows'
+import { MULTICALL3 } from '../src/lib/chains'
 import { readSafeSettings } from '../src/lib/safe-settings'
 import { SAFE_ABI, cancelTx, safeTx, toService } from '../src/lib/safe'
 import { scanSince } from '../src/lib/scan'
 import { Service, ServiceError } from '../src/lib/service'
 import { factoryProblem } from '../src/lib/solo'
-import { ChainStandIn, safeTxHashOf, stubNetwork } from './chain-stand-in'
+import { ChainStandIn, revert, safeTxHashOf, stubNetwork } from './chain-stand-in'
 import { directCore, freshDb, randAddress } from './helpers'
 import { QueueStandIn, RELAYER_LIMITS } from './queue-stand-in'
 
 afterEach(() => vi.unstubAllGlobals())
 
 const core = directCore()
+const ERC20 = parseAbi(['function symbol() view returns (string)', 'function balanceOf(address owner) view returns (uint256)'])
 
 describe('the chain stand-in', () => {
   it('a Safe through the app’s own client (ctxFor, by fetch): its state, its settings, the hash it computes, the factory', async () => {
@@ -54,6 +56,62 @@ describe('the chain stand-in', () => {
     await expect(safeState(ctx, later.address, 50n)).rejects.toThrow(/There is no Safe at/)
     const b = await ctx.client.getBlock({ blockNumber: 51n })
     expect(b.timestamp - (await ctx.client.getBlock({ blockNumber: 50n })).timestamp).toBe(12n)
+  })
+
+  it('Multicall3: aggregate3’s calls at the block asked, one that fails and may not reverting the whole', async () => {
+    const chain = new ChainStandIn({ head: 50n })
+    const s = chain.addSafe({ owners: [randAddress()], balance: parseEther('1') })
+    const ctx = chain.ctx()
+    chain.mine()
+    chain.setBalance(s.address, parseEther('2'))
+    const eth = { target: MULTICALL3, allowFailure: false, callData: encodeFunctionData({ abi: multicall3Abi, functionName: 'getEthBalance', args: [s.address] }) }
+    const bad = (allowFailure: boolean) => ({ target: s.address, allowFailure, callData: '0xdeadbeef' as Hex })
+    const aggregate3 = (calls: (typeof eth)[], blockNumber?: bigint) => ctx.client.readContract({ address: MULTICALL3, abi: multicall3Abi, functionName: 'aggregate3', args: [calls], blockNumber })
+    expect(await aggregate3([eth, bad(true)], 50n)).toEqual([
+      { success: true, returnData: toHex(parseEther('1'), { size: 32 }) },
+      { success: false, returnData: '0x' },
+    ])
+    expect((await aggregate3([eth]))[0].returnData).toBe(toHex(parseEther('2'), { size: 32 }))
+    await expect(aggregate3([eth, bad(false)])).rejects.toThrow(/revert/)
+    // none where the canonical contracts aren't put
+    await expect(new ChainStandIn({ canonical: false }).ctx().client.readContract({ address: MULTICALL3, abi: multicall3Abi, functionName: 'aggregate3', args: [[eth]] })).rejects.toThrow(/returned no data/)
+  })
+
+  it('aggregate3’s calls carry state from one to the next, as the EVM does: a later call reads what an earlier one moved; nothing outlives the eth_call (#195)', async () => {
+    const chain = new ChainStandIn({ head: 50n })
+    const [usdc, hostile, safe, other] = [randAddress(), randAddress(), randAddress(), randAddress()]
+    chain.addToken(usdc, { symbol: 'USDC', decimals: 6, balances: { [safe]: 5n, [hostile]: 1_000_000n } })
+    // a token whose balanceOf moves all the USDC it holds to whom it is asked about, then says 0;
+    // its symbol() moves some and reverts: a call that reverts changes nothing
+    chain.setContract(hostile, (data, _from, _chain, frame = chain.frame()) => {
+      if (data === encodeFunctionData({ abi: ERC20, functionName: 'symbol' })) {
+        frame.move(usdc, hostile, other, 1n)
+        throw revert()
+      }
+      const who = decodeFunctionData({ abi: ERC20, data }).args![0] as Address
+      frame.move(usdc, hostile, who, frame.balanceOf(usdc, hostile))
+      return encodeFunctionResult({ abi: ERC20, functionName: 'balanceOf', result: 0n })
+    })
+    const ctx = chain.ctx()
+    const call = (target: Address, data: Hex) => ({ target, allowFailure: true, callData: data })
+    const balance = (who: Address) => encodeFunctionData({ abi: ERC20, functionName: 'balanceOf', args: [who] })
+    const symbol = encodeFunctionData({ abi: ERC20, functionName: 'symbol' })
+    const aggregate3 = (calls: ReturnType<typeof call>[]) => ctx.client.readContract({ address: MULTICALL3, abi: multicall3Abi, functionName: 'aggregate3', args: [calls] })
+    const amounts = (r: readonly { success: boolean; returnData: Hex }[]) => r.map((x) => (x.success ? BigInt(x.returnData) : null))
+    // the USDC read before the hostile token: 5; after it, in the same call: 1,000,005
+    expect(amounts(await aggregate3([call(usdc, balance(safe)), call(hostile, symbol), call(hostile, balance(safe)), call(usdc, balance(safe)), call(usdc, balance(other))]))).toEqual([5n, null, 0n, 1_000_005n, 0n])
+    // the supply stays what it was: the USDC moved, none made
+    const supply = encodeFunctionData({ abi: parseAbi(['function totalSupply() view returns (uint256)']), functionName: 'totalSupply' })
+    expect(amounts(await aggregate3([call(hostile, balance(safe)), call(usdc, supply)]))).toEqual([0n, 1_000_005n])
+    // a call of its own after it, and a read of the token alone: as the block has it
+    expect(amounts(await aggregate3([call(usdc, balance(safe))]))).toEqual([5n])
+    expect(await ctx.client.readContract({ address: usdc, abi: ERC20, functionName: 'balanceOf', args: [safe] })).toBe(5n)
+    // per block, as the rest of the state
+    chain.mine()
+    chain.setTokenBalance(usdc, safe, 7n)
+    expect(await ctx.client.readContract({ address: usdc, abi: ERC20, functionName: 'balanceOf', args: [safe], blockNumber: 50n })).toBe(5n)
+    expect(await ctx.client.readContract({ address: usdc, abi: ERC20, functionName: 'balanceOf', args: [safe] })).toBe(7n)
+    expect(await ctx.client.readContract({ address: usdc, abi: ERC20, functionName: 'symbol' })).toBe('USDC')
   })
 
   it('an execution: the nonce used in a new block, ExecutionSuccess logged, its input with the signatures, as the app’s scan reads them', async () => {

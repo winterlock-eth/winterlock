@@ -39,6 +39,9 @@ export const SAFE_SERVICE_ID = 'safe-service'
 export const SELECTOR_SERVICE_ID = 'selector-names'
 /** DefiLlama's price API, for Home's values in dollars (lib/prices.ts) */
 export const PRICE_SERVICE_ID = 'prices'
+/** The gateways of ENS names kept offchain (EIP-3668), for a name typed into Send (lib/ens.ts,
+ * ensAddress). The names shown for addresses never ask one. */
+export const ENS_GATEWAYS_ID = 'ens-gateways'
 
 const host = (u: string) => {
   try {
@@ -56,6 +59,9 @@ export const SERVICES: OutsideService[] = [
     more: [
       'The app reads your Winterlock signer and your Safes through it: addresses, balances, nonces, events, the tokens they hold, and what a site you connect asks to read.',
       'On a chain with ENS, the app looks up through it, and through it only, the names of the addresses a transaction or message shows, so the node learns those addresses before you sign, also when you then don’t.',
+      // lib/ens.ts, ensAddress: Ethereum's ENS for each main network (NAME_CHAINS), the code check for
+      // an address not set for the network sent on
+      'When you type an ENS name into Send’s “To” on a main network, the app looks up its address through Ethereum’s node, whichever network you send on, so that node learns the name and the network. Where the name has no address set for your network, the app takes its address for every network, or else its Ethereum address, and asks Ethereum’s node and your network’s whether that address holds a contract.',
       'Before you sign or confirm a transaction, the app has the node run it on the chain’s current state, to list the balance changes it would make, so the node sees that transaction before you sign it, also when you then don’t.',
       // the Networks test (settings.tsx, runsAhead): the chains in use only, others when asked; the
       // public default, where the member chose another endpoint, only when asked too
@@ -149,6 +155,20 @@ export const SERVICES: OutsideService[] = [
     switchable: true,
     defaultOn: true,
     whenOff: 'Home shows your tokens’ amounts without their values in dollars, and the ridge under the balance stays flat.',
+  },
+  {
+    id: ENS_GATEWAYS_ID,
+    name: 'ENS gateways for offchain names',
+    gets: 'When you type an ENS name kept offchain into Send’s “To”, such as one ending in cb.id or base.eth, the gateway its resolver names gets the name and the network you send on, and sees your IP address.',
+    getsOff: 'Off: an ENS name kept offchain isn’t looked up, and no gateway is asked.',
+    more: [
+      'A name kept offchain (EIP-3668) is looked up through a gateway that its resolver on Ethereum names, often its issuer’s: for names ending in cb.id or base.eth, Coinbase’s, at api.coinbase.com.',
+      'The app asks the gateway itself, over https and without cookies, once for each address of the name it needs: the one for your network, then the one for every network, then its Ethereum address.',
+      'Ethereum’s node then gets the gateway’s answer, which the name’s resolver checks. Only the names you type are looked up there: the names the app shows for addresses never ask a gateway.',
+    ],
+    switchable: true,
+    defaultOn: true,
+    whenOff: 'Send doesn’t take an ENS name kept offchain, such as one ending in cb.id or base.eth: type its address instead.',
   },
 ]
 

@@ -25,6 +25,13 @@ export async function rpcUrlFor(db: IDBDatabase, chainId: number): Promise<strin
   return (await setting<string>(db, `rpc:${chainId}`)) || chainById(chainId).defaultRpc
 }
 
+/** The play page's stand-in for a build of mainnets (src/play/states.ts): the networks the screens
+ * cover in place of the build's, each by the chain it is read on (`chain`), the network it shows as
+ * (`as`: its name and logo, lib/account-networks.ts, shownAs) and, for one the build doesn't use,
+ * how it is read (`ctx`), which ctxFor gives in place of the build's RPC. Empty outside the play
+ * page. */
+export const NETWORKS_STAND_IN: { chain: number; as: number; ctx?: () => Promise<Ctx> }[] = []
+
 const contexts = new Map<string, Ctx>()
 
 /** The reads whose block a client pins, and where their block parameter sits (the two runs of a
@@ -93,8 +100,11 @@ export function monotonicClient(rpcUrl: string, retryMs = 1_000, tries = 8): Pub
   }) as PublicClient
 }
 
-/** A client for the chain at the member's RPC, checked to be that chain. */
+/** A client for the chain at the member's RPC, checked to be that chain; on the play page, a
+ * network its stand-in reads its own way (NETWORKS_STAND_IN). */
 export async function ctxFor(db: IDBDatabase, chainId: number): Promise<Ctx> {
+  const standIn = NETWORKS_STAND_IN.find((n) => n.chain === chainId)?.ctx
+  if (standIn) return standIn()
   const chain = chainById(chainId)
   if (!chainOn(chain)) throw new Error(`${chain.name} is disabled in this build.`)
   const rpcUrl = await rpcUrlFor(db, chainId)

@@ -1,6 +1,7 @@
 // Shared Safe queue, payment and signature checks.
 
 import { type Address, getAddress, hexToBytes, isAddress, keccak256, toHex } from 'viem'
+import { readCtx } from './account-networks'
 import { chainById } from './chains'
 import { type Ctx, ctxFor, isOwnerContract, isValidSignature, safeState } from './chain'
 import { type CheckedConfirmation, checkConfirmations } from './confirmations'
@@ -9,11 +10,13 @@ import { type Core, Refused } from './keylog'
 import { type Away, type FieldsHash, isQueueCancel, pending, queuesFor, transaction } from './queues'
 import { cancelToConfirm, nextFree } from './queue-trust'
 import { type SignatureView, signatureView } from './queue-view'
-import { type Decoded, ERC20_ABI, MULTISEND, type SafeTx, cancelTx, decode, encodeForCore, fromService, parseSignature, stripMetadata } from './safe'
+import { type Decoded, MULTISEND, type SafeTx, cancelTx, decode, encodeForCore, fromService, parseSignature, stripMetadata } from './safe'
 import { SAFE_SERVICE, Service, type ServiceTx, type Source } from './service'
-import { tokenSupply } from './balance-changes'
+import { supplyRead } from './balance-changes'
+import { type RawLabel, labelsWith } from './held-tokens'
 import { symbolOf } from './prices'
 import type { Profile } from './profiles'
+import { noteRead } from './waiting-badge'
 
 export interface Env {
   db: IDBDatabase
@@ -87,7 +90,8 @@ export function listingHash(core: Core, chainId: number, safe: Address): FieldsH
  * makes one `mine` (null: no one's). */
 export async function queue(env: Env, dev: { owner: Hex } | null, chainId: number, safe: Address, fromNonce: number): Promise<Queued> {
   const { value: items, away } = await pending(await queuesFor(env.db, chainId), safe, fromNonce, listingHash(env.core, chainId, safe))
-  const ctx = await ctxFor(env.db, chainId)
+  // the play page's stand-in of a build of mainnets reads its networks its own way (readCtx)
+  const ctx = await readCtx(env.db, chainId)
   const block = await ctx.client.getBlockNumber({ cacheTime: 0 })
   const st = await safeState(ctx, safe, block)
   const out = await Promise.all(
@@ -117,7 +121,10 @@ export async function queue(env: Env, dev: { owner: Hex } | null, chainId: numbe
       }
     }),
   )
-  return { items: out.filter((x): x is QueueItem => !!x), away }
+  const listed = out.filter((x): x is QueueItem => !!x)
+  // the toolbar icon's count (lib/waiting-badge.ts), from a read that covers the Safe's nonce on
+  if (fromNonce <= st.nonce) noteRead(env.db, chainId, safe, st.nonce, st.owners, listed.map((i) => i.service), st.threshold)
+  return { items: listed, away }
 }
 
 /** A batch delegatecalls MultiSendCallOnly: its code on this chain must be Safe v1.4.1's
@@ -262,16 +269,38 @@ export function isOwnerOf(owners: readonly string[], owner: string): boolean {
   return owners.some((o) => o.toLowerCase() === owner.toLowerCase())
 }
 
-/** A token's symbol and decimals, for showing amounts: the symbol its contract answers, kept even
- * beyond ASCII, except that a token the chain prices, whose address is pinned in PRICED, takes
- * PRICED's symbol where its own isn't plain text (lib/prices.ts, symbolOf; Arbitrum One's USDT
- * answers "USD₮0", #154); its totalSupply() where it answers one, for an allowance unlimited in
- * practice (#89, lib/approvals.ts unlimitedBy). Throws where the token doesn't answer decimals(). */
-export async function tokenInfo(ctx: Ctx, token: Address): Promise<{ symbol: string; decimals: number; supply?: bigint }> {
-  const [own, decimals, supply] = await Promise.all([
-    ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }).catch(() => 'tokens'),
-    ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }),
-    tokenSupply(ctx, token),
-  ])
-  return { symbol: symbolOf(ctx.chain.id, token, own) ?? own, decimals: Number(decimals), ...(supply !== undefined ? { supply } : {}) }
+/** A token's symbol and decimals, for showing amounts, from its label as its contract gave it
+ * (lib/held-tokens.ts, RawLabel): the symbol its contract answers, kept even beyond ASCII, or
+ * "tokens" where it answers none, except that a token the chain prices, whose address is pinned in
+ * PRICED, takes PRICED's symbol, its contract not asked (lib/prices.ts, symbolOf; Arbitrum One's USDT
+ * answers "USD₮0", #154). Null where it gave no decimals: no amount to show. */
+export function infoOf(chain: number, token: Address, raw: RawLabel): { symbol: string; decimals: number } | null {
+  if (raw.decimals === undefined) return null
+  return { symbol: symbolOf(chain, token, raw.symbol) ?? raw.symbol ?? 'tokens', decimals: raw.decimals }
+}
+
+/** Each of `tokens`' symbol and decimals (infoOf), in their order, read as Home reads its labels
+ * (lib/held-tokens.ts, labelsWith): a token the chain prices not at all, another from the label this
+ * browser keeps (`db`), the rest read (readSafely: the tokens the app knows in one call, each other
+ * token in a call of its own), and kept; null for one that gave no decimals. `supply`: the tokens
+ * whose totalSupply() is read too, in the same call as the token's label, where they answer one, for
+ * an allowance unlimited in practice (#89, lib/approvals.ts unlimitedBy): only the screens that weigh
+ * an allowance ask it. */
+export async function tokenInfos(ctx: Ctx, tokens: Address[], o: { db?: IDBDatabase | null; supply?: Address[] } = {}): Promise<({ symbol: string; decimals: number; supply?: bigint } | null)[]> {
+  const asked = o.supply ?? []
+  const { labels, also } = await labelsWith(o.db ?? null, ctx, tokens, asked.map((t) => supplyRead(ctx, t)))
+  const supplies = new Map(asked.map((t, i) => [t.toLowerCase(), also[i]]))
+  return tokens.map((t, i) => {
+    const info = infoOf(ctx.chain.id, t, labels[i])
+    const supply = supplies.get(t.toLowerCase())
+    return info && { ...info, ...(supply !== undefined ? { supply } : {}) }
+  })
+}
+
+/** One token's symbol and decimals (tokenInfos), with its totalSupply() where `supply`. Throws where
+ * the token doesn't answer decimals(). */
+export async function tokenInfo(ctx: Ctx, token: Address, o: { db?: IDBDatabase | null; supply?: boolean } = {}): Promise<{ symbol: string; decimals: number; supply?: bigint }> {
+  const [info] = await tokenInfos(ctx, [token], { db: o.db, supply: o.supply ? [token] : [] })
+  if (!info) throw new Error('The token’s contract didn’t answer its decimals.')
+  return info
 }

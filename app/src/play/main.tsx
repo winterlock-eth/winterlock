@@ -2,12 +2,13 @@
 // and a bar to pick a named state (states.ts) or jump to a screen, or to step through the open
 // decisions' views (decisions.ts). The frame is this page again with ?state=: it empties this
 // origin's storage, seeds the state, and opens the real app as the extension's side panel, on
-// stand-ins for the chain, the relayer and Safe's service.
+// stand-ins for the chain, the relayer and Safe's service. Under the bar's build line, the count on
+// the toolbar icon, as the frame's background script draws it (chrome.ts).
 
 import { type ComponentChildren, render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { openDb } from '../lib/db'
-import { type PlayBuild, installPanel } from './chrome'
+import { type PlayBuild, TOOLBAR, installPanel } from './chrome'
 import { type Decisions, type Link, type Spot, MIN_WIDTH, decisionKey, parseDecisions, parseLink, spots, step, viewLabel } from './decisions'
 import { type Notes, type Where, byState, follow, noteKey, noteLabel, notesMd, screenKey, screenOf } from './notes'
 import { SCREENS, STATES } from './states'
@@ -217,7 +218,17 @@ function Bar(props: { decisions: Decisions; link: Link }) {
   const panelRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [noted, setNoted] = useState<Notes>({})
+  // the toolbar icon as the frame's background script last drew it (chrome.ts, TOOLBAR): its count
+  // and its title; null until it draws
+  const [icon, setIcon] = useState<{ text: string; title: string } | null>(null)
   useEffect(() => listRef.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest' }), [at, mode, chosen])
+  useEffect(() => {
+    const drawn = (e: MessageEvent) => {
+      if (e.origin === location.origin && e.source === frameRef.current?.contentWindow && e.data?.type === TOOLBAR) setIcon({ text: String(e.data.text ?? ''), title: String(e.data.title ?? '') })
+    }
+    addEventListener('message', drawn)
+    return () => removeEventListener('message', drawn)
+  }, [])
   useEffect(() => size(asked?.views[0]?.width ?? props.link.width), [])
   /** Sets the frame's width; dragging the panel's corner sets it too. */
   function size(width: number | null | undefined) {
@@ -225,6 +236,7 @@ function Bar(props: { decisions: Decisions; link: Link }) {
   }
   function load(id: string) {
     setSeed((s) => ({ id, n: s.n + 1 }))
+    setIcon(null)
     setAt({ state: id, screen: null })
   }
   function pick(id: string) {
@@ -305,6 +317,12 @@ function Bar(props: { decisions: Decisions; link: Link }) {
           )}{' '}
           No hot reload: reload this page after a change.
         </p>
+        {icon && (
+          <p class="build">
+            The toolbar icon: {icon.text ? <strong>{icon.text}</strong> : 'no count'}
+            {icon.title && `, “${icon.title}”`}
+          </p>
+        )}
         <div class="list" ref={listRef}>
           {mode === 'decisions' ? (
             <>

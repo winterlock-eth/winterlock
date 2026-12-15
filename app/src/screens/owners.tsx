@@ -32,7 +32,8 @@ export function OwnerChangeFacts(props: { view: OwnerChangeView }) {
               return (
                 <li key={o} class="list-row" data-testid="after-owner" data-kind={kind}>
                   <AddrPic address={o} />
-                  <span class="list-row__main">
+                  {/* the address over what it is, one item (design/components.css, 11) */}
+                  <span class="list-row__main list-row__main--tight">
                     <code>{o}</code>
                     <span>
                       {kindText[kind ?? 'no-code']} {isNew(o) && <span class="state-mark state-mark--chip state-mark--pending">new</span>}

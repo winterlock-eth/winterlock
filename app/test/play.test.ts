@@ -4,7 +4,7 @@ import { safeView } from '../src/lib/safe-view'
 
 import { IDBFactory } from 'fake-indexeddb'
 import { readFileSync } from 'node:fs'
-import { parseEther, toHex } from 'viem'
+import { formatUnits, getAddress, parseEther, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { joinedSafes } from '../src/lib/safe-list'
 import { addressBook } from '../src/lib/recipients'
@@ -22,10 +22,31 @@ import { getSafeAccount, openDb } from '../src/lib/db'
 import { collect, queue } from '../src/lib/flows'
 import { checkSafeSigners } from '../src/lib/safe-check'
 import { sortedHosts } from '../src/lib/warnlist-bundled'
-import { PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
+import { installPanel } from '../src/play/chrome'
+import { LONG_SITE, MAINNETS, PAY_BOB_AND_CAROL, STATES } from '../src/play/states'
+// the site bar's states (#181): imported apart, to keep the lines above as they were
+import { REAL_ICONS, UNISWAP, activeTabAt } from '../src/play/chrome'
+import { sites } from '../src/lib/dapp-ext'
+import { activeIcon, activeSite, startSiteHere } from '../src/lib/site-here'
+import { connectNetworks } from '../src/lib/site-chains'
+import { barAccount } from '../src/screens/site-bar'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, DAVE, EXCHANGE, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
-import { type Asset, HOURS, balanceChangeOf, changeText, coinOf, emptyRows, hourRidgeOf, oneOf, priceTimeOf, pricedTokens, quotesFor, rangeRidgeOf, ridgeOf, totalOf } from '../src/lib/prices'
+import { type Asset, HOURS, balanceChangeOf, changeText, coinOf, emptyRows, hourRidgeOf, oneOf, pricedTokens, quotesFor, rangeRidgeOf, ridgeOf, totalOf } from '../src/lib/prices'
 import { checkWords } from '../src/screens/safe-check'
+// the hidden tokens' and the notifications' states (#171, #172): imported apart, as the site bar's
+import { browserAllows, toolbar } from '../src/play/chrome'
+import { SHIB, SPAM } from '../src/play/world'
+// the team Safe's history at a given hour: imported apart, as the site bar's
+import { history } from '../src/play/world'
+import { posterUnits } from '../src/lib/amounts'
+import { knownTokens, readLabel, sortedHoldings } from '../src/lib/held-tokens'
+import { countedAssets, placeOf, spamSigns } from '../src/lib/hidden-tokens'
+import { SAFE_SERVICE_ID, serviceOn } from '../src/lib/services'
+import { askNotifications, notifyOn, setNotify } from '../src/lib/waiting-badge'
+// a site's own request in the bar's steps (#261): imported apart, as the site bar's
+import { ASKED_NETWORK } from '../src/play/states'
+import { barChoices } from '../src/screens/site-bar'
+import { backgroundKept } from './helpers'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -140,6 +161,18 @@ describe('play states', () => {
       { name: 'Bob', from: 'book' },
       null,
     ])
+  })
+
+  it('activity early in the day: today’s two entries, set a minute ago before 09:41, keep their order', async () => {
+    for (const [h, m] of [[0, 5], [8, 19], [9, 40]]) {
+      const { w, db } = await seeded('home')
+      const now = new Date()
+      now.setHours(h, m, 0, 0)
+      history(w, now.getTime())
+      const p = await readActivity(db, CHAIN, SAFE)
+      if (p.status !== 'ok') throw new Error(p.status)
+      expect(p.entries.slice(0, 3).map((e) => e.party)).toEqual([CAROL, WALLET, SITE_CONTRACT])
+    }
   })
 
   it('activity-swap: a swap through the site from the Winterlock Wallet, the ETH it paid and the USDC that came back', async () => {
@@ -277,16 +310,15 @@ describe('play states', () => {
     expect(await ctx.client.getBalance({ address: WALLET })).toBe(parseEther('0.42'))
     expect(await ctx.client.readContract({ address: FROST, abi: ERC20_ABI, functionName: 'balanceOf', args: [WALLET] })).toBe(parseEther('1500'))
     const q = (await quotesFor(db, CHAIN))!
-    // USDC and ETH priced, with the service's time; FROST not
+    // USDC and ETH priced; FROST not
     expect([coinOf(CHAIN, USDC), coinOf(CHAIN, null), coinOf(CHAIN, FROST)]).toEqual(['coingecko:usd-coin', 'coingecko:ethereum', null])
-    expect(priceTimeOf(CHAIN, USDC, q)).not.toBeNull()
     expect(rangeRidgeOf(CHAIN, [oneOf(null)], q, '24h')).toHaveLength(HOURS + 1)
     expect(rangeRidgeOf(CHAIN, [oneOf(USDC)], q, '1m')).toHaveLength(31)
     expect(w.prices.asked).toHaveLength(4)
   })
 
-  it('home-usdt and token-usdt: USDT paid in from outside, never seen here, with its value on Home and its own token page (#143)', async () => {
-    for (const id of ['home-usdt', 'token-usdt']) {
+  it('home-usdt: USDT paid in from outside, never seen here, with its value on Home (#143)', async () => {
+    for (const id of ['home-usdt']) {
       const { db } = await seeded(id)
       const ctx = await ctxFor(db, CHAIN)
       expect(await seenTokens(db, CHAIN, WALLET)).not.toContain(USDT)
@@ -310,7 +342,243 @@ describe('play states', () => {
     const p = await readActivity(db, CHAIN, WALLET)
     if (p.status !== 'ok') throw new Error(p.status)
     expect([p.entries[0].kind, p.entries[0].party, p.entries[0].amount && `${p.entries[0].amount.value} ${p.entries[0].amount.symbol}`]).toEqual(['received', EXCHANGE, '250000000 USDT'])
-    expect(STATES.find((s) => s.id === 'token-usdt')!.route).toBe(`/safe/${CHAIN}/${WALLET}/token/${USDT}`)
+  })
+
+  it('site-bar-*: the week’s wallet on Home and Treasury beside it, Uniswap (or the long host) in the active tab of the stand-in’s window with the favicon it serves, connected to the wallet, to Treasury or not at all, a build of mainnets’ networks; the connect steps and Details opened by taps (#181)', async () => {
+    type Want = [string, string | null, string | null, boolean, number]
+    const want: Record<string, Want> = {
+      'site-bar-connected': [UNISWAP, WALLET, 'Winterlock Wallet', false, 0],
+      'site-bar-details': [UNISWAP, WALLET, 'Winterlock Wallet', false, 1],
+      'site-bar-details-choose': [UNISWAP, WALLET, 'Winterlock Wallet', false, 2],
+      'site-bar-other': [UNISWAP, SAFE, 'Safe: Treasury', false, 1],
+      'site-bar-connect': [UNISWAP, null, null, false, 0],
+      'site-bar-connect-wallet': [UNISWAP, null, null, false, 1],
+      'site-bar-connect-network': [UNISWAP, null, null, true, 2],
+      'site-bar-connect-gets': [UNISWAP, null, null, true, 3],
+      'site-bar-connect-safe': [UNISWAP, null, null, false, 3],
+      'site-bar-long': [LONG_SITE, WALLET, 'Winterlock Wallet', false, 0],
+      'site-bar-long-full': [LONG_SITE, WALLET, 'Winterlock Wallet', false, 1],
+    }
+    expect(STATES.filter((s) => s.id.startsWith('site-bar')).map((s) => s.id)).toEqual(Object.keys(want))
+    for (const [id, [origin, safe, name, mainnets, taps]] of Object.entries(want)) {
+      // on Home, which many states share, so the play page's list stays on the state (notes.ts, follow)
+      const state = STATES.find((s) => s.id === id)!
+      expect(state.route, id).toBe('/')
+      expect(!!state.then, id).toBe(taps > 0)
+      const { db, dev } = await seeded(id)
+      // a build of mainnets' networks in place of Sepolia, Base not among them (Q112)
+      expect(connectNetworks(), id).toEqual(mainnets ? MAINNETS : [CHAIN])
+      // Treasury beside the wallet, so the wallet step has two to choose from
+      expect((await joinedSafes(db)).find((s) => s.safe.toLowerCase() === SAFE.toLowerCase())?.name, id).toBe('Treasury')
+      const list = await sites(db)
+      expect(list.map((s) => [s.origin, s.chain, s.safe]), id).toEqual(safe ? [[origin, CHAIN, safe]] : [])
+      // Home shows the wallet; the site's account is it, or Treasury beside it
+      const chosen = await currentSafe(db, await joinedSafes(db))
+      expect(chosen, id).toEqual({ chain: CHAIN, safe: WALLET })
+      if (safe) {
+        const named = (await joinedSafes(db)).find((s) => s.safe.toLowerCase() === safe.toLowerCase())?.name
+        const bar = barAccount(list[0], getAddress(dev.owner), named)
+        expect([bar.name, bar.network], id).toEqual([name, 'Sepolia'])
+      }
+      // the stand-in's active tab says where it is when the panel asks (src/play/chrome.ts): the long
+      // host's favicon a data: URL, as Firefox gives one; Uniswap's tab none, as Chrome's, so the
+      // panel asks the favicon cache, which the stand-in answers with the favicon Uniswap serves
+      for (const g of ['chrome', 'browser', '__WINTERLOCK_PLAY_PANEL__']) vi.stubGlobal(g, undefined)
+      vi.stubGlobal('location', { protocol: 'chrome-extension:', hash: '#/', href: 'http://localhost:5191/?state=x' })
+      installPanel(null)
+      const stop = await startSiteHere()
+      await vi.waitFor(() => expect(activeSite(), id).toBe(origin))
+      if (origin === UNISWAP) expect(activeIcon(), id).toBe('https://cdn.app.uniswap.org/favicon.png')
+      else expect(activeIcon(), id).toMatch(/^data:image\/svg\+xml,/)
+      stop()
+      vi.unstubAllGlobals()
+    }
+    // Uniswap's favicon is the one its page names, loaded from its CDN at run time: no copy of it in
+    // the repository
+    expect(REAL_ICONS).toEqual({ [UNISWAP]: 'https://cdn.app.uniswap.org/favicon.png' })
+    // the long host takes more than two lines of the bar's room at 320 and 360 px, so the bar cuts it
+    expect(new URL(LONG_SITE).host.length).toBeGreaterThan(50)
+    // a state that stands no site in a tab: the stand-in's window has none
+    activeTabAt(null)
+    for (const g of ['chrome', 'browser', '__WINTERLOCK_PLAY_PANEL__']) vi.stubGlobal(g, undefined)
+    vi.stubGlobal('location', { protocol: 'chrome-extension:', hash: '#/' })
+    installPanel(null)
+    const stop = await startSiteHere()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(activeSite()).toBeNull()
+    stop()
+  })
+
+  it('site-ask-*: a site’s own request to connect in the bar’s steps, from the stand-in’s active tab, nothing connected; each step by taps; Arbitrum Sepolia asked for, which Treasury isn’t on (#261)', async () => {
+    const want: Record<string, [string, number[]]> = {
+      'site-ask-wallet': [UNISWAP, [CHAIN]],
+      'site-ask-network': [UNISWAP, MAINNETS],
+      'site-ask-gets': [UNISWAP, MAINNETS],
+      'site-ask-other-network': [UNISWAP, [CHAIN, ASKED_NETWORK]],
+      'site-ask-long': [LONG_SITE, [CHAIN]],
+    }
+    expect(STATES.filter((s) => s.id.startsWith('site-ask')).map((s) => s.id)).toEqual(Object.keys(want))
+    for (const [id, [origin, networks]] of Object.entries(want)) {
+      const state = STATES.find((s) => s.id === id)!
+      expect([state.route, !!state.then], id).toEqual(['/', true])
+      const { db, dev } = await seeded(id)
+      expect(connectNetworks(), id).toEqual(networks)
+      expect(await sites(db), id).toEqual([])
+      const choices = barChoices(await joinedSafes(db), getAddress(dev.owner), connectNetworks())
+      // the wallet on each network offered; Treasury on Sepolia alone, so not where only mainnets are
+      expect(choices.map((c) => [c.safe, c.chains]), id).toEqual([[WALLET, networks], ...(networks.includes(CHAIN) ? [[getAddress(SAFE), [CHAIN]]] : [])])
+      for (const g of ['chrome', 'browser', '__WINTERLOCK_PLAY_PANEL__']) vi.stubGlobal(g, undefined)
+      vi.stubGlobal('location', { protocol: 'chrome-extension:', hash: '#/', href: 'http://localhost:5191/?state=x' })
+      installPanel(null)
+      const stop = await startSiteHere()
+      await vi.waitFor(() => expect(activeSite(), id).toBe(origin))
+      stop()
+      vi.unstubAllGlobals()
+    }
+    activeTabAt(null)
+  })
+
+  /** The week's total in dollars: 0.42 ETH, 320 USDC and 0.05 WETH (FROST has no price). */
+  const WEEK_USD = 0.42 * 3214.37 + 320 * 0.9999 + 0.05 * 3213.91
+
+  it('home-spam and token-spam: three tokens sent unasked that look like spam, under “Other tokens” and out of the balance; FROST stays in the list (#171)', async () => {
+    expect(STATES.find((s) => s.id === 'home-spam')!.route).toBe('/')
+    const route = `/safe/${CHAIN}/${WALLET}/token/${SPAM.visit}`
+    expect(STATES.find((s) => s.id === 'token-spam')!.route).toBe(route)
+    // its own route, so the play page's list follows the frame to it
+    expect(STATES.filter((s) => s.route === route)).toHaveLength(1)
+    for (const id of ['home-spam', 'token-spam']) {
+      const { db } = await seeded(id)
+      const ctx = await ctxFor(db, CHAIN)
+      // Home's tokens beside ETH and the relayer's USDC (safe-home.tsx), by where it lists them
+      const s = await sortedHoldings(db, ctx, WALLET, [USDC])
+      expect(s.main.map((h) => [h.token, h.symbol]), id).toEqual([
+        [FROST, 'FROST'],
+        [WETH, 'WETH'],
+      ])
+      expect(s.other.map((h) => [h.token, h.symbol, h.decimals, h.balance, h.own, spamSigns(CHAIN, h)]), id).toEqual([
+        [SPAM.visit, 'tokens', 18, parseEther('8888'), 'Visit claim-xyz.com', ['symbol', 'link']],
+        [SPAM.usdt, 'tokens', 6, 5000_000000n, 'USD\u0422', ['symbol']],
+        [SPAM.airdrop, 'AIRDROP', 0, 1000n, undefined, ['decimals']],
+      ])
+      expect(s.hidden, id).toEqual([])
+      // the balance in dollars counts the list's tokens only: the week's
+      const q = (await quotesFor(db, CHAIN))!
+      expect(totalOf(CHAIN, countedAssets(parseEther('0.42'), 320_000000n, USDC, s.main, s.choice), q).usd, id).toBeCloseTo(WEEK_USD, 6)
+      // the token's page: titled "tokens", as its symbol isn't shown; under "Other tokens" on Home
+      const label = await readLabel(ctx, SPAM.visit)
+      expect(label, id).toEqual({ symbol: undefined, decimals: 18, own: 'Visit claim-xyz.com' })
+      const page = { token: SPAM.visit, symbol: 'tokens', decimals: 18, balance: parseEther('8888'), own: label.own }
+      expect(placeOf(CHAIN, page, await knownTokens(CHAIN), s.choice), id).toBe('other')
+      // Activity lists the three transfers in, after the week's seven
+      const p = await readActivity(db, CHAIN, WALLET)
+      if (p.status !== 'ok') throw new Error(p.status)
+      expect(p.entries, id).toHaveLength(10)
+      expect(p.entries.slice(0, 3).map((e) => e.kind), id).toEqual(['received', 'received', 'received'])
+    }
+  })
+
+  it('home-hidden and token-hidden: the USDT from outside hidden on its page, under “Hidden tokens” and out of the balance (#171)', async () => {
+    expect(STATES.find((s) => s.id === 'home-hidden')!.route).toBe('/')
+    const route = `/safe/${CHAIN}/${WALLET}/token/${USDT}`
+    expect(STATES.find((s) => s.id === 'token-hidden')!.route).toBe(route)
+    expect(STATES.filter((s) => s.route === route)).toHaveLength(1)
+    for (const id of ['home-hidden', 'token-hidden']) {
+      const { db } = await seeded(id)
+      const ctx = await ctxFor(db, CHAIN)
+      const s = await sortedHoldings(db, ctx, WALLET, [USDC])
+      expect(s.choice, id).toEqual({ hidden: [USDT], shown: [] })
+      expect(s.main.map((h) => h.symbol), id).toEqual(['FROST', 'WETH'])
+      expect(s.hidden.map((h) => [h.token, h.symbol, h.balance]), id).toEqual([[USDT, 'USDT', 250_000000n]])
+      expect(s.other, id).toEqual([])
+      // the balance without the 250 USDT: the week's
+      const q = (await quotesFor(db, CHAIN))!
+      expect(totalOf(CHAIN, countedAssets(parseEther('0.42'), 320_000000n, USDC, s.main, s.choice), q).usd, id).toBeCloseTo(WEEK_USD, 6)
+      // the token's page: hidden, so "Show this token"
+      expect(placeOf(CHAIN, s.hidden[0], await knownTokens(CHAIN), s.choice), id).toBe('hidden')
+    }
+  })
+
+  it('settings-notify and settings-notify-off: Settings’ notifications, which the stand-in browser allows in the first only; the toolbar icon counts what waits, by the extension’s own background script (#172)', async () => {
+    for (const id of ['settings-notify', 'settings-notify-off']) expect(STATES.find((s) => s.id === id)!.route).toBe('/settings')
+    /** The play page's stand-in `chrome` (src/play/chrome.ts), with the background script, in a page of the extension's. */
+    const onPlay = (id: string) => {
+      for (const g of ['chrome', 'browser', '__WINTERLOCK_PLAY_PANEL__']) vi.stubGlobal(g, undefined)
+      vi.stubGlobal('location', { protocol: 'chrome-extension:', host: '127.0.0.1:5191', href: `http://127.0.0.1:5191/?state=${id}`, hash: '#/settings' })
+      installPanel(null)
+    }
+    onPlay('settings-notify')
+    const { db, env, dev } = await seeded('settings-notify')
+    expect([await serviceOn(db, SAFE_SERVICE_ID), await notifyOn(db)]).toEqual([true, false])
+    // the switch turned on (screens/settings.tsx, WaitingSetting): the browser allows it, the background is told
+    expect(await askNotifications()).toBe(true)
+    await setNotify(db, true)
+    expect(await notifyOn(db)).toBe(true)
+    await vi.waitFor(async () => expect((await backgroundKept())[`winterlock-waiting:${db.name}`]).toMatchObject({ on: true, notify: true, owner: OWNER.toLowerCase() }))
+    // drawn once the background has counted, which the panel doesn't wait for
+    await vi.waitFor(() => expect(toolbar).toEqual({ text: '', title: 'Open Winterlock' }))
+    // Home's read of the team Safe's queue: its two transfers wait for this browser's signer
+    await queue(env, dev, CHAIN, SAFE, (await safeView(env, dev, CHAIN, SAFE)).state.nonce)
+    await vi.waitFor(() => expect(toolbar).toEqual({ text: '2', title: 'Open Winterlock: 2 transactions wait for your signature' }))
+    // turned off: the permission given back
+    await setNotify(db, false)
+    expect(await notifyOn(db)).toBe(false)
+    // Safe's service off, and the browser refuses as it does in every state but the first
+    onPlay('settings-notify-off')
+    const off = await seeded('settings-notify-off')
+    expect(await serviceOn(off.db, SAFE_SERVICE_ID)).toBe(false)
+    expect(await askNotifications()).toBe(false)
+    browserAllows(true)
+    expect(await askNotifications()).toBe(true)
+  })
+
+  it('home-eth-dust, token-dust and token-huge: amounts at the poster’s ends, dust as “< 0.00001” and a whole part of ten digits (#199)', async () => {
+    expect(STATES.find((s) => s.id === 'home-eth-dust')!.route).toBe('/')
+    for (const [id, route] of [
+      ['token-dust', `/safe/${CHAIN}/${SAFE}/token/native`],
+      ['token-huge', `/safe/${CHAIN}/${WALLET}/token/${SHIB}`],
+    ]) {
+      expect(STATES.find((s) => s.id === id)!.route).toBe(route)
+      // its own route, so the play page's list follows the frame to it
+      expect(STATES.filter((s) => s.route === route)).toHaveLength(1)
+    }
+    {
+      // Home in ETH: a test network, no prices; the wallet created, holding 1 wei
+      const { db, env, dev } = await seeded('home-eth-dust')
+      const v = await safeView(env, dev, CHAIN, WALLET)
+      expect({ toCreate: v.toCreate, balance: v.balance }).toEqual({ toCreate: undefined, balance: 1n })
+      expect(await quotesFor(db, CHAIN)).toBeNull()
+      expect(posterUnits(v.balance, 18)).toBe('<\u00a00.00001')
+    }
+    {
+      const { db } = await seeded('token-dust')
+      const balance = await (await ctxFor(db, CHAIN)).client.getBalance({ address: SAFE })
+      expect(formatUnits(balance, 18)).toBe('0.000000000001')
+      expect(await quotesFor(db, CHAIN)).toBeNull()
+      expect(posterUnits(balance, 18)).toBe('<\u00a00.00001')
+    }
+    {
+      const { db } = await seeded('token-huge')
+      const ctx = await ctxFor(db, CHAIN)
+      expect(await readLabel(ctx, SHIB)).toEqual({ symbol: 'SHIB', decimals: 18 })
+      const balance = await ctx.client.readContract({ address: SHIB, abi: ERC20_ABI, functionName: 'balanceOf', args: [WALLET] })
+      expect(posterUnits(balance, 18)).toBe('1,234,567,890')
+      // a plain symbol and 18 decimals: Home lists it among its tokens, not under a fold
+      expect((await knownHoldings(db, ctx, WALLET, [USDC])).map((h) => h.symbol)).toEqual(['SHIB', 'FROST', 'WETH'])
+    }
+  })
+
+  it('activity-long: the wallet’s week with long amounts in, 1,234.56 USDC from Carol and 1,234,567,890 SHIB from an exchange (#199)', async () => {
+    expect(STATES.find((s) => s.id === 'activity-long')!.route).toBe(`/safe/${CHAIN}/${WALLET}/activity`)
+    const { db } = await seeded('activity-long')
+    const p = await readActivity(db, CHAIN, WALLET)
+    if (p.status !== 'ok') throw new Error(p.status)
+    expect(p.entries.slice(0, 2).map((e) => [e.kind, e.party, e.amount ? `${e.amount.value} ${e.amount.symbol}` : null])).toEqual([
+      ['received', CAROL, '1234560000 USDC'],
+      ['received', EXCHANGE, `${parseEther('1234567890')} SHIB`],
+    ])
+    // after the week's seven
+    expect(p.entries).toHaveLength(9)
   })
 
   it('phishing: the bundled list names the site', () => {

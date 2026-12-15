@@ -19,7 +19,7 @@ import { mayHoldKeys } from '../lib/platform'
 import { Addr, ErrorLine, HoldButton, Progress, Screen, ScreenFoot, go, useAction } from '../ui'
 import { ExtensionVersion } from './extension-version'
 import { FlatActivity, FlatHome, FlatToken } from './flat-home'
-import { FlatSiteAsk, useFlatSites } from './flat-sites'
+import { FlatSiteAsk, FlatSiteBar, useFlatSites } from './flat-sites'
 import { hasLocalWallet } from './intro'
 import { LockSettings } from './lock'
 import { Install, Welcome } from './onboarding'
@@ -188,10 +188,11 @@ export default function BrowserWallet({ path }: { path: string }) {
         <ReceiveAddress safe={wallet.safe} name="Your Winterlock Wallet" network={network} verifiedQuorum={wallet.verifiedQuorum} />
       </Screen>
     )
-    if (path === `${home}/activity`) return <FlatActivity wallet={wallet} />
+    if (path === `${home}/activity`) return <FlatActivity wallet={wallet} chain={chain} />
     if (path.startsWith(`${home}/token/`)) return <FlatToken wallet={wallet} chain={chain} token={path.slice(`${home}/token/`.length)} network={network} />
     return (
       <Screen title="Winterlock Wallet" testid="safe">
+        <FlatSiteBar connection={sites.connection} />
         <FlatHome wallet={wallet} chain={chain} network={network}>
           {asks}
         </FlatHome>

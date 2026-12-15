@@ -4,6 +4,10 @@
 // the chain and "no accounts" itself, and for anything else asks the extension to open the panel,
 // waits until the panel says it is there, and asks again. The site is the browser's word for this
 // frame's origin: the panel reads it from the message's sender, not from here.
+// For the panel's site bar (src/lib/site-here.ts) it also says "here" when the panel asks: a
+// message that carries nothing, as the panel takes the site from its sender. It says it by itself
+// only when the browser shows its page again without loading it (below), so a page that loads or
+// a tab switch wakes no part of the extension while no panel is open.
 ;(() => {
   // Firefox's `browser` answers with promises; Chromium's `chrome` does too in Manifest V3
   const api = globalThis.browser?.runtime ? globalThis.browser : chrome
@@ -12,6 +16,8 @@
   const OPEN = 'winterlock:open-panel'
   const TO_CONTENT = 'winterlock:to-content'
   const TO_PAGE = 'winterlock:to-page'
+  const HERE = 'winterlock:here'
+  const WHERE = 'winterlock:where'
   const CLOSED = { code: 4900, message: 'Winterlock isn’t open: open it with Winterlock’s button in the toolbar, then try again.' }
   let chainId = '__WINTERLOCK_CHAIN__'
   let wake = []
@@ -64,8 +70,29 @@
     post({ id, ...(await handle(method, params)) })
   })
 
+  // the panel's site bar: this page says it is here when the panel asks (as it opens, for a tab
+  // activated it hasn't heard from, and for a page once it has loaded). A page back from the
+  // browser's back-forward cache, or a prerendered one now shown, may load nothing the panel hears
+  // of, so it says so itself; only on the browser's own event, never on one a page dispatches
+  const here = () => {
+    try {
+      Promise.resolve(api.runtime.sendMessage({ type: HERE })).catch(() => {})
+    } catch {
+      /* the extension reloaded: this script is left over */
+    }
+  }
+  const shownAgain = (ev) => {
+    if (ev.isTrusted && (ev.persisted || ev.type === 'prerenderingchange')) here()
+  }
+  window.addEventListener('pageshow', shownAgain)
+  document.addEventListener('prerenderingchange', shownAgain)
+
   // the panel opened, or a site, account or chain changed: the provider learns what it is now
   api.runtime.onMessage.addListener((m) => {
+    if (m?.type === WHERE) {
+      here()
+      return
+    }
     if (m?.type !== CHANGED) return
     for (const f of wake.splice(0)) f()
     ;(async () => {

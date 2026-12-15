@@ -208,8 +208,9 @@ describe('in Chrome’s 320 px side panel (#139, #147)', () => {
   // DM Mono's every character is 600 of its 1000 units; an address in blocks is "0x" and 4
   // characters, then four blocks of 4, a line, the blocks --space-2 apart (components.css, 31)
   const blocks = (size: number) => (6 + 4 * 4) * 0.6 * size + 4 * px('--space-2')
-  // the band edge to edge gives back the body's --space-3 at each side and takes it as its padding
-  const row = (panel: number) => panel - 2 * px('--space-3')
+  // the band edge to edge gives back the screen's side space at each side and takes it as its
+  // padding (--screen-side, 16 px since 14 Dec; stratum--bleed and stratum--panel, components.css, 1)
+  const row = (panel: number) => panel - 2 * px('--screen-side')
 
   it('a named account’s short address stays whole on its line, at the label size', () => {
     expect(rule('.addr-pic-named__addr')).toContain('white-space: nowrap;')
@@ -244,20 +245,27 @@ describe('in Chrome’s 320 px side panel (#139, #147)', () => {
     expect(both).toBeGreaterThan(words(320))
   })
 
-  it('Activity’s other party: its 24 px picture centred beside its words, 8 px before them, its narrowest piece 149 px', () => {
-    expect(rule('.activity-row__party')).toContain('align-items: center;')
-    expect(rule('.activity-row__party')).toContain('gap: var(--space-2);')
-    // the picture, its gap and the short address at the small size: the words' least width
-    const least = px('--picture') + px('--space-2') + 15 * 0.6 * px('--text-small')
-    expect(least).toBe(149)
-    // at 320 px a row's words and amounts share 212 px: the amounts keep at least 63
-    expect(212 - least).toBe(63)
+  it('Activity’s other party: its 24 px picture in the row’s first column, centred, 8 px before its words; its short address whole beside the time', () => {
+    // the row's grid (39): the first column the picture's, 8 px before the words
+    expect(rule('.activity-row__main')).toContain('grid-template-columns: var(--picture) minmax(0, 1fr);')
+    expect(rule('.activity-row__main')).toContain('column-gap: var(--space-2);')
+    expect(rule('.activity-row__kind,\n.activity-row__pic')).toContain('place-items: center;')
+    // at 320 px a line's words have 196 px: the words less the picture and its gap
+    const line = 228 - px('--picture') - px('--space-2')
+    expect(line).toBe(196)
+    // the short address at the small size and the gap before the time leave the time at least 67 px
+    const address = 15 * 0.6 * px('--text-small')
+    expect(line - address - px('--space-3')).toBe(67)
   })
 
   it('a signing screen’s recipient in blocks takes the body’s size beside its 32 px picture where the lead size doesn’t fit', () => {
     const beside = px('--picture-lg') + px('--space-3')
     const lead = blocks(px('--text-lead')) + beside
     const body = blocks(px('--text-body')) + beside
+    // the row: the panel less the screen's side space at each side, 288 px at 320, 328 at 360
+    expect(rule('.stratum--panel')).toContain('padding: var(--space-4) var(--screen-side);')
+    expect(rule('.stratum--bleed')).toContain('margin-inline: calc(-1 * var(--screen-side));')
+    expect([row(320), row(360)]).toEqual([288, 328])
     const below = css.match(/@container \(width < ([\d.]+)rem\) \{\s*\.tx-summary--lead \.addr-pic-row \.addr-blocks[^{]*\{\s*font-size: var\(--text-body\);/)
     expect(below).not.toBeNull()
     const at = parseFloat(below![1]) * 16

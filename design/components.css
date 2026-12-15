@@ -43,17 +43,27 @@
     37. The Safe check: the threshold as numerals, each signer a slanted band, the verdict and the
         way forward (extension)
     38. Who asks: the origin row of a site's or a dapp's request (extension)
-    39. Activity: past transactions by day, each row a direction mark, the other party, the time
-        and the amount (extension)
+    39. Activity: one list, what waits to be signed and the past by day, each row on one grid:
+        what moved, its kind and title, the amount, the other party and when, each in its slot
+        (extension)
     40. Address pictures: a picture beside an address, drawn from it, and the cue of a signer that
         signs with hash-based keys (extension)
     41. The intro pictures (V-43): what a setup does, before its password (extension)
-    42. Receive: the network first, the code on the alpenglow strata (extension)
-    43. Network marks: a small mark per network, before an account's short address (extension)
+    42. Receive: the networks first, the code on the alpenglow strata (extension)
+    43. Networks: a mainnet's logo, a test network's mark, in a line of text (extension)
     44. Menus: a short list of actions from a button, the screen bar's and a row's (extension)
     45. The version line: the build's version, to copy (extension)
     46. The range: the span Home's change and ridge cover, 24h, 1W or 1M, on the change's line
         (extension)
+    47. A token's page: what the account holds of one token, its price over the range in the
+        alpenglow's duotone, its network and its contract (extension)
+    48. The site bar: the site in the active tab, whether it is connected, Details and Disconnect or
+        Connect (extension)
+    49. All networks to see, one to act: the networks' logos stacked, a token row's network, a
+        Safe whose signers differ between networks (extension)
+    50. Send: the list first, the amount's share slider, dollars and the address book (extension)
+    51. What waits: Home's block of pending transactions, and the count badge, the mark of what
+        waits for the person's own signature (extension)
 
    One format per use case: design/README.md says which component serves which use, and what never
    to use for it. State marks (5) take their glyphs from icons.svg. */
@@ -187,7 +197,14 @@
 }
 
 /* Notes and callouts: a ruled bar at the start, no box. --protected for what hash-based signers
-   make true; --pending for waiting or cautions; --danger for failures and security warnings. */
+   make true; --pending for waiting or cautions; --danger for failures and security warnings. The
+   bar is a mark, at least 3:1 on its stratum: the stratum's --bar-amber, --bar-violet or
+   --bar-danger (tokens.css, Contexts; 14 Dec, winterlock#158), the state's own colour where it
+   reaches that, else the nearest of its inks that does: amber on snow and dusk is
+   --state-amber-text, violet on dusk --state-violet-text and on sky and conifer
+   --state-violet-text-dark, danger on sky and conifer --state-danger-text-dark and on night
+   --state-danger-night (13 Dec). A note on a stratum inside another takes the inner one's, but
+   for a danger note inside night, which keeps night's red (the rule below). */
 .note {
   display: flex;
   flex-direction: column;
@@ -198,15 +215,15 @@
 }
 
 .note--protected {
-  border-inline-start-color: var(--state-amber);
+  border-inline-start-color: var(--bar-amber);
 }
 
 .note--pending {
-  border-inline-start-color: var(--state-violet);
+  border-inline-start-color: var(--bar-violet);
 }
 
 .note--danger {
-  border-inline-start-color: var(--state-danger);
+  border-inline-start-color: var(--bar-danger);
 }
 
 /* On night (13 Dec) the danger bar is the night's red: --state-danger is 2.6:1 there. */
@@ -236,7 +253,8 @@
    <span class="term"><button type="button" class="term__label" aria-describedby="term-ID">Label</button><span class="term__tip" role="tooltip" id="term-ID">Text</span></span>
    A tip with links: no role="tooltip" (a tooltip holds text only), and the links on one line at
    its end, in .term__links. The tip stays open while focus is inside it, so Tab goes from the
-   label to its links; hidden, its links can't be reached. Keep it no longer than a text tip.
+   label to its links; hidden, its links can't be reached. Escape on a link closes the tip and
+   puts focus back on the label (kit.js). Keep it no longer than a text tip.
    <span class="term__tip" id="term-ID">Text <span class="term__links"><a href="…">One</a> · <a href="…">Two</a></span></span>
    In a table the label is a header's words or a cell's answer: a word, a figure (.table-figure)
    or a state chip, whose classes the button takes, so the dotted underline runs under its word:
@@ -1163,7 +1181,10 @@
 }
 
 /* A browser's logo before the label, in the label's colour, on a button that gets the extension
-   for that browser (12 Dec): one path from browser-logos/, never alone, aria-hidden.
+   for that browser (12 Dec): one path from browser-logos/, never alone, aria-hidden. Also a sprite
+   icon before a button's words (a token's page's Activity and Hide, 47). At 20 px, a third larger
+   than the button's 15 px words, it is a picture beside them, not a glyph in their line, so it
+   keeps the button's --space-2 from them (README.md, "Spacing": the exception for a button's icon).
    <a class="btn btn--primary" href="…"><svg class="btn__icon" viewBox="0 0 24 24" aria-hidden="true"
    focusable="false"><use href="../design/browser-logos/chrome.svg#chrome"/></svg>Get it for Chrome</a> */
 .btn__icon {
@@ -1552,14 +1573,13 @@ select.input:focus {
 /* The amount field (13 Dec, A · Night summit): the amount a person types, Send's, as the poster
    figure, in a field with no box: one underline under the figure and its unit, the field's edge
    (--rule-field on night, 4.7:1), the focus ring's colour while it is in focus and the danger
-   text's while it is invalid; the focus ring itself as every field's. The figure at --text-poster,
-   72 px, past six characters --text-poster-long, 48 px, decided as for every poster figure (30,
-   "When the long size applies"): the row carries .poster__figure, and .poster__figure--long past
-   six, and the input takes its type. The unit after it at half its size, muted (.poster__unit),
-   beside the digits where the browser sizes a field to what it holds (field-sizing), else at the
-   row's end; aria-hidden, as the label names it for a screen reader. Its label, hint and error as
-   any field's (.field). About 80 px tall at the poster size, where a boxed .input with the figure
-   in it is 94.
+   text's while it is invalid; the focus ring itself as every field's. The figure in the poster's
+   face (the row carries .poster__figure, and the input takes its type) at one size, --text-amount,
+   34 px, whatever is typed or the share slider sets (below, one size). The unit after it at half
+   its size, muted (.poster__unit), beside the digits where the browser sizes a field to what it
+   holds (field-sizing), else at the row's end; aria-hidden, as the label names it for a screen
+   reader. Its label, hint and error as any field's (.field). About 41 px tall, where a boxed
+   .input with the figure in it is 54.
    <div class="field">
      <label class="field__label" for="amount">Amount<span class="sr-only"> in ETH</span></label>
      <div class="amount-field poster__figure">
@@ -1607,6 +1627,40 @@ select.input:focus {
 .amount-field__input::placeholder {
   color: var(--text-muted);
   opacity: 1;
+}
+
+/* One size (15 Dec; Max's third notes on Send: "the slider makes the number jump. so we would need a
+   fixed font size of the amount I assume. I'm ok with using a middle ground between the smallest
+   size and the middle size of the font we currently have"): the figure at --text-amount, 34 px, the
+   display size of a narrow window, between the 24 and 48 px it stepped through, so a share the
+   slider sets, longer or shorter, never changes its size. Set on the field's own compound,
+   .amount-field.poster__figure, which beats the poster's own size (.poster__figure, 30), later in
+   this file at one class. The figure and its unit keep one line: the unit never breaks (flex: none,
+   nowrap), and a figure longer than the row scrolls inside the input, the unit in view at the
+   row's end. Measured with the fonts in the 288 px of Chrome's 320 px side panel (2 px kept for
+   the caret), Bricolage Grotesque Bold's tabular digit 19.9 px: "1,234.56 USDC" is 187 px and
+   "0.4199999999 ETH" 267; longer, as Max of a balance in full ("0.419999999999999999 ETH", 426),
+   it scrolls. In dollars the "$" leads the figure, half its size and raised a quarter of it as on
+   every poster (.poster__sign). The token's logo stands beside the field's label (50, D).
+   <div class="amount-field poster__figure">
+     <input class="amount-field__input" …>
+     <span class="poster__unit" aria-hidden="true">ETH</span>
+   </div> */
+.amount-field.poster__figure {
+  font-size: var(--text-amount);
+}
+
+.amount-field > .poster__unit {
+  flex: none;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.amount-field > .poster__sign {
+  flex: none;
+  position: relative;
+  bottom: 0.5em;
+  vertical-align: baseline;
 }
 
 /* =============================================================================================
@@ -2575,6 +2629,34 @@ select.input:focus {
   overflow-wrap: anywhere;
 }
 
+/* Two lines of one item (15 Dec; Max on Signers and threshold, Q58: "reduce the gap from the address
+   and the 'your winterlock signer' or 'an ordinary account' underneath. it looks a bit off"; on
+   Q104: "when I turn 'gap: var(--space-1);' off it looks good to me. but I'm not sure what else
+   might be affected by it"): .list-row__main--tight, on a row whose words are an address over what
+   it is, the address its name: a Safe's signers (Signers and threshold), the signers after a
+   change, a transaction's signatures. Its lines stand on the tight leading with no gap, the leading
+   the space between the lines of one item: the short address's baseline 15.8 px over the line
+   under it, where the small leading and --space-1 put 23.2 px, and 7.1 px of ground between the
+   address and the capitals under it, where there were 14.5; the two lines 32.4 px tall, centred on
+   the 24 px picture and on Remove at the row's end (40, a list row led by a picture).
+   A modifier, not the main's own rule (README.md, "Spacing"), read on every .list-row__main the
+   extension renders: with no gap, a queue's entry (its nonce, what it does, its signatures) would
+   run three facts together, its signature bands, 20 px in a line of 18.9, 3 px under the words
+   over them; and Home's waiting row would set the line under its chip, where a queue doesn't
+   answer, 3 px under the chip's edge (51). A name over its address (the switcher's menu, the
+   address book, a Safe joined) and a token's symbol over its change or its network keep the gap:
+   the name's size and weight bind the two already, and a token row's amount and value beside them
+   stand --space-1 apart too, so the two columns' lines pair.
+   <li class="list-row"><span class="addr-pic" aria-hidden="true">…</span><span class="list-row__main list-row__main--tight"><code class="addr-short">…</code><span class="list-row__meta">your Winterlock signer</span></span><span class="list-row__side"><button class="btn btn--secondary" type="button">Remove</button></span></li> */
+.list-row__main--tight {
+  gap: 0;
+  line-height: var(--leading-tight);
+}
+
+.list-row__main--tight > .list-row__meta {
+  line-height: var(--leading-tight);
+}
+
 .list-row__side {
   display: flex;
   flex-wrap: wrap;
@@ -2588,6 +2670,34 @@ select.input:focus {
   width: var(--space-4);
   height: var(--space-4);
   color: var(--text-muted);
+}
+
+/* One line where it fits (README.md, "Spacing", 15 Dec): a row's chevron, or its side (a state, an
+   action and its chevron), stays beside its words at every width, the words wrapping first. Under
+   28rem the row was one column, so the side took a line of its own under the words and a chevron
+   alone a 16 px line, parted from the row it opens. */
+.list-row:has(> :is(.list-row__side, .list-row__chevron)) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.list-row > .list-row__side {
+  justify-content: flex-end;
+}
+
+/* A rule only between two things (README.md, "Spacing", 15 Dec): on night, the extension's ground,
+   a list's and a key-value list's rules stand between their rows only, none over the first row and
+   none under the last; the screen's gaps part a list from what stands above and below it. A list
+   under a heading drew a rule under the heading, so a part's heading stood between the part's rule
+   and the list's, and a list of one row stood boxed between two rules. */
+.stratum--night :is(.list, .kv) {
+  border-top: 0;
+}
+
+.stratum--night .list > li:last-child > :is(.list-row, .list__state),
+.stratum--night .list > :is(.list-row, .list__state):last-child,
+.stratum--night .kv > .kv__row:last-child {
+  border-bottom: 0;
 }
 
 .list__state {
@@ -4063,6 +4173,18 @@ select.input:focus {
    44 px target, in the label size, semibold. An arrow after its words is aria-hidden; the gap
    stands for the space a flex item drops.
    <a class="more-link" href="…">…<span aria-hidden="true"> →</span></a>
+   The arrow (14 Dec, winterlock#189): none of the three faces has "→" (U+2192), so a browser drew
+   it from another font, its weight, size and height different on each system. CSS draws it in its
+   place from icons.svg's nav-arrow (a stroke of 2 on the 24 px grid, square-cut ends, a mitred
+   tip), as the disclosure's chevron is drawn (18): the span's "→" stays in the markup, for a page
+   without the stylesheet, and isn't drawn. Its box is --space-3 by --space-4, the arrow centred
+   across it, 9.6 px long, its head 7.6 px tall, near the body face's x-height at the label size
+   (6.9 px); the stroke 1.33 px, near the face's semibold minus (1.49 px). It sits 1.2 px under
+   the box's middle, so its shaft is on the minus, where a face's own arrow stands: in a line of
+   --leading-label the minus is 0.09 em under the line's middle. It takes the link's colour, so it
+   meets the text's contrast: --ink on snow 13.5:1, on dusk 8.7:1; --ink-on-dark on sky 6.5:1, on
+   conifer 10.8:1, on night 15.4:1; on hover --heading-color, 6.5:1 on snow, 5.5:1 on dusk. In
+   forced colours it keeps the link's colour. A link with no arrow has no span.
    ============================================================================================= */
 
 .more-link {
@@ -4073,6 +4195,16 @@ select.input:focus {
   font-size: var(--text-label);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-label);
+}
+
+.more-link > span[aria-hidden="true"]:last-child {
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-4);
+  font-size: 0;
+  background: currentColor;
+  clip-path: polygon(9.96% 53.36%, 68.77% 53.36%, 50.48% 39.64%, 58.33% 33.75%, 90.04% 57.53%, 58.33% 81.3%, 50.48% 75.41%, 68.77% 61.69%, 9.96% 61.69%);
+  forced-color-adjust: none;
 }
 
 /* =============================================================================================
@@ -4256,10 +4388,11 @@ select.input:focus {
    toggle names the account on two lines (13 Dec; there were three where the network, a note and
    the address shared the second): its name with the row chevron right after it
    (.switcher__line), the chevron turned down while the menu is open (aria-expanded); under it the
-   network's mark (43) and the short address (31), on one line that never wraps (.switcher__meta).
-   The network's name is said for a screen reader (.sr-only) and in the mark's tip, not shown; no
-   note joins it (13 Dec): the person's wallet reads the same before its first transfer out
-   creates it, as it can receive already. The toggle's two lines stand a step up the type scale
+   networks' logos (43; stacked, .net-marks, 49: every network the account is on, on its home; the
+   one a screen acts on, elsewhere) and the short address (31), on one line that never wraps
+   (.switcher__meta). The networks' names are said for a screen reader (.sr-only) and in the
+   logos' tip, not shown; no note joins them (13 Dec): the person's wallet reads the same before
+   its first transfer out creates it, as it can receive already. The toggle's two lines stand a step up the type scale
    (13 Dec; they were --text-body and --text-mono): the name at --text-lead in the display face,
    the short address at --text-ui, line 2's words at --text-label, so the bar grows from about 56
    to 60 px; the menu's rows keep their sizes. On the toggle a team Safe reads "Safe: " and the
@@ -4276,8 +4409,9 @@ select.input:focus {
    The menu lies over the screen, as wide as the bar, its rows, label, "Show all" and Rename the
    screen's side space in from its edges, as the bar's row (--screen-side, 16 px, 14 Dec; 20 px
    from 28rem). Its rows scroll (.switcher__rows), in this
-   order (13 Dec): the person's wallet, a row for each network it is on (one Winterlock Wallet per
-   signer, at the same address on each); a rule (.switcher__rule); "Safes" (.switcher__label) and
+   order (13 Dec): the person's wallet, one row (15 Dec, Max's Q63: a row an address, its networks'
+   logos stacked on its second line, 49; one Winterlock Wallet per signer, at the same address on
+   every network); a rule (.switcher__rule); "Safes" (.switcher__label) and
    the three Safes used last, the one at hand first; "Show all" (.switcher__all), a disclosure's
    button (aria-expanded; its chevron points down, up while open) over the others, the hidden
    ones last, each marked "Hidden" (.switcher__tag); "Join a team's Safe"; a rule; the person's
@@ -4297,7 +4431,7 @@ select.input:focus {
    Contrast on night (#141929): the rows' words and the account's name --ink-on-dark, 15.3:1; the
    label, the tag and the meta lines --ink-muted-night, 6.2:1; the menu's edge --rule-field, 4.7:1;
    the rules --rule-night, 1.5:1 (decoration); the focus ring --state-violet-text-dark, 12.0:1;
-   the network marks, 43.
+   the network logos and marks, 43.
    <div class="switcher">
      <button class="switcher__toggle" type="button" aria-expanded="false">
        <span class="addr-pic switcher__picture" aria-hidden="true"><svg class="addr-pic__svg" …>…</svg><span class="addr-pic__cue">…</span></span>
@@ -4386,6 +4520,13 @@ select.input:focus {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* A gap between every two items (README.md, "Spacing", 15 Dec): the chevron 4 px after its words,
+   a state, a tag or the count badge 8 px after the words or the chevron before it, where all stood
+   4 px apart. */
+:is(.switcher__line, .switcher__all) > :is(.state-mark, .switcher__tag, .count-badge) {
+  margin-inline-start: var(--space-1);
 }
 
 .switcher__name {
@@ -5195,15 +5336,27 @@ select.input:focus {
    (.poster__sign), is half its size and raised a quarter of it, so its top meets the digits' tops;
    a unit that follows it, "ETH" (.poster__unit), is half its size on the baseline, muted. The
    decimals, or a dollar figure's cents, are muted (.poster__decimals) where the whole part carries
-   the amount; under 1 the decimals are the amount, so "0.3" stays whole in the heading ink. Past
-   six characters ("1,234.5", "0.123456") the figure takes --text-poster-long, 48 px
-   (.poster__figure--long), so it stays on one line in the 320 px side panel; a longer one lets its
-   unit go under it. While the balance is read, .poster__loading holds the figure's line.
-   When the long size applies (13 Dec): count the amount as it is written, its digits, group
-   commas and point, not the unit after it: "12.345" is six, the poster size; "1,234.5" is seven,
-   the long size. The rule is the same for every poster figure with a unit after it, the balance
-   here and a single transfer's amount on a signing screen (35), so a page decides it in one place
-   (the extension: one helper both screens call).
+   the amount; under 1 the decimals are the amount, so "0.3" stays whole in the heading ink. The
+   figure keeps one line, never wrapped (below). While the balance is read, .poster__loading holds
+   the figure's line.
+   When the long size applies (15 Dec; Max's answer to Q65 and his note on Q68): Home's balance and
+   a token's page step down twice, by the same 24 px each time: --text-poster, 72
+   px, --text-poster-long, 48 px (.poster__figure--long), --text-poster-longer, 24 px
+   (.poster__figure--longer, its unit kept at the long size's half, 24 px, so it never falls under
+   the small size). The step is the largest whose line fits the 288 px Chrome's 320 px side panel
+   leaves, reckoned from the fonts' advances, never from a count of characters (the app's
+   poster-figure.ts): the figure's digits, commas and point, "<", the space before the unit and the
+   unit's letters at half the figure's size, or the "$" before it. So "0.42 ETH" (217 px) and "320
+   USDC" (232) keep the poster size; "1,500 FROST" (299 at 72) and "12,345,678 DAI" (286 at 48)
+   take the long one; "1,234,567,890 SHIB" (366 at 48, 214 at 24) the longer one. Past the longer
+   size's room an amount of a billion or more is written in compact notation, three significant
+   digits and B or T ("1.23B BABYDOGECOIN", "$1.23B"), still at 24 px, so a larger amount never
+   takes a larger size; a token's symbol too long for what is left is cut, "…" in its place. The
+   exact amount is in the figure's title and is what a screen reader reads wherever the figure
+   isn't it (rounded, "< 0.00001", compact or cut). At 360 px the same steps leave room to spare.
+   A single transfer's amount on a signing screen (35) takes the same rule, rounded up as what
+   leaves is (15 Dec), where it kept the count of 13 Dec, past six characters the long size, and
+   "1,234,567,890 USDC" broke at 48 px.
    The horizon (.horizon), edge to edge under the poster (.stratum--bleed, 1): a thin band of
    --horizon, the one gradient, cut by a ridge, the balance's value over the range (below): 24
    hours, a point an hour, or 7 or 30 days, a point a day.
@@ -5337,6 +5490,24 @@ select.input:focus {
 
 .poster__figure--long {
   font-size: var(--text-poster-long);
+}
+
+/* Past the long size's room, the longer size, its unit at the long size's half (above, "When the
+   long size applies"). After the poster's own size, which it overrides at the same weight. */
+.poster__figure--longer {
+  font-size: var(--text-poster-longer);
+}
+
+.poster__figure--longer > .poster__unit {
+  font-size: calc(var(--text-poster-long) / 2);
+}
+
+/* On Home, a token's page and a signing screen's poster line (35) the figure keeps one line: the
+   step, compact notation or a cut symbol make it fit, so nothing may break it. */
+.poster > .poster__figure,
+.tx-summary__poster > .poster__figure {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
 .poster__decimals {
@@ -5494,7 +5665,7 @@ select.input:focus {
 /* A logo with no coin of its own (ETH's diamond; USDT's mark and DAI's D, 14 Dec), on a disc of
    --logo-disc-night in the letter disc's place, --logo-size across as the coins beside it are:
    the drawing inset a twelfth on each side, so the diamond is five eighths of the disc's height,
-   30 of 48 px, as on the network mark (43), and USDT's and DAI's are 30 px across. 13 Dec: inset
+   30 of 48 px, and USDT's and DAI's are 30 px across. 13 Dec: inset
    a sixth, 24 px, it read too small once the coins stood at their size. */
 .token-row__logo--disc {
   width: var(--logo-size);
@@ -6110,12 +6281,27 @@ select.input:focus {
    token it can name (ETH, a token whose symbol and decimals it read), the amount is the poster
    figure (30) on the dusk band, and its line (.tx-summary__poster) puts "Send", the figure and
    "to" each on a line of its own, from the start. The figure is a <strong class="poster__figure">
-   at --text-poster, 72 px, or past six characters --text-poster-long, 48 px (30, "When the long
-   size applies"); its unit after it at half its size, muted (.poster__unit). It is rounded up,
+   at --text-poster, 72 px, --text-poster-long, 48 px, or --text-poster-longer, 24 px, the largest
+   whose line fits 288 px at 320, then compact notation from a billion, never a second line (30,
+   "When the long size applies", 15 Dec); its unit after it at half its size, muted
+   (.poster__unit), 24 px at the longer size. It is rounded up,
    as what leaves is, and every digit keeps the figure's ink: no muted decimals, which a balance
    has. Anything else the line says (a token's contract under its amount) is a line of its own
    too. A call, an approval, a batch or an amount of a token it can't name keeps
    .tx-summary__amount.
+   Dust and long amounts (14 Dec, issue #202 of the public repository): the figure, on Send's
+   review, a transaction's screen and a site's request, takes the posters' rule, as Home's
+   balance and a token's page (30): six significant digits (the whole part keeps every digit), at
+   most six decimals, rounded up, and a nonzero amount below 0.00001 "< 0.00001", a no-break space
+   after the "<". 1 wei and 0.000000123 ETH read "< 0.00001 ETH", 0.123456789 ETH "0.123457 ETH",
+   1,234.567891 USDC "1,234.57 USDC", each on one line at 320 and 360 px; a typed amount too, which
+   Send's review showed whole. Where the figure isn't the exact amount, a screen reader reads the
+   exact one in its place (.sr-only), and the review's Details list it, under the nonce: "Exact
+   amount", every digit in DM Mono (<code>), its unit after it, so it is one tap away. Home's token
+   rows (30) keep a line's floor in the poster's form, rounded down, at most six decimals: dust
+   reads "< 0.000001 ETH", the exact amount in the row's title and for a screen reader; Activity's
+   amounts take the same rule (39). Lines in sentences, a fee among them, keep "less than
+   0.000001", so a fee on a cheap network keeps its figure.
    Contrast on dusk (#E8B6C2), the band's own inks: the figure --ink-headline-dusk, 5.5:1; its
    unit --ink-muted-dusk, 6.2:1; "Send" and "to" --ink, 8.7:1. The band on night, 9.9:1, is
    decoration.
@@ -6123,7 +6309,8 @@ select.input:focus {
      <p class="tx-summary__poster">Send <strong class="poster__figure">0.05 <span class="poster__unit">ETH</span></strong> to</p>
      <p class="addr-blocks">…</p>
    </div>
-   Past six characters: <strong class="poster__figure poster__figure--long">1,234.5 <span class="poster__unit">USDC</span></strong>
+   Past 288 px at 72: <strong class="poster__figure poster__figure--long">1,234.5 <span class="poster__unit">USDC</span></strong>
+   Past it at 48: <strong class="poster__figure poster__figure--longer">1,234,567,890 <span class="poster__unit">USDC</span></strong>
    The fee (13 Dec): a review's "Fee: at most 0.00022 ETH", its tip saying who is paid, and under
    it, where the network's own coin has a price (the same prices as Home's), its value in dollars
    on a line of its own, small and muted (.fee-usd), rounded up to the cent, as the fee is at most
@@ -6755,6 +6942,12 @@ select.input:focus {
   border-bottom: 0;
 }
 
+/* On night a list draws no rule over its first row (11); the Safe's row keeps its own, which parts
+   the Safe with its check from what stands above them (14 Dec). */
+.stratum--night .list.safe-check__safe {
+  border-top: var(--rule-w) solid var(--rule);
+}
+
 /* On joining: "Check another Safe" after the screen's call to action, muted and centred, as Lock's
    "Forgot your password?" (36). */
 .safe-check__another > .disclosure__summary {
@@ -6843,115 +7036,363 @@ select.input:focus {
 }
 
 /* =============================================================================================
-   39. Activity (extension, 13 Dec, A · Night summit): an account's past transactions, newest
-   first, on a screen of their own that Home's Activity round action opens. The rows stand
-   straight on the ground, grouped by day, as the token rows do on Home (30): no rules between
-   them, and no line under a day's heading.
-   A day (.activity__day): its heading, an <h2> (.activity__date: "Today", "Yesterday", "Fri 11
-   Dec", with the year when it isn't this year's) in the display face at the label size, muted;
-   then its rows (.activity__rows, a <ul>).
-   A row (.activity-row): the whole row is one link to the transaction on the chain's explorer, in
-   a new tab (target="_blank" rel="noreferrer noopener"); a <div> where the chain names no
-   explorer. So a row holds no term (a term's label is a button); the token behind a symbol is in
-   the amount's title. Three parts:
-     the direction mark (.activity-row__mark, decoration, aria-hidden): a ruled disc, the size of
-       a token's letter disc in a list, its icon from icons.svg in the text colour:
-       action-receive in, action-send out, activity-signers a change of the signers or the
-       threshold, activity-call a call, a batch or anything else. data-kind on the row names it
-       (received, sent, signers, call, batch, other) and picks the icon only: the mark has no
-       colour of its own, so nothing on the list is bright;
-     the words (.activity-row__main): what happened (.activity-row__title: "Received", "Sent",
-       "Signer added", "Contract call", "Batch of 2", "Rejection") over the other party and the
-       time (.activity-row__meta, a <time>), with no label: no "From", "To" or "Amount" on each
-       row, as the mark and the title say which way. The other party (14 Dec, issues #138 and
-       #139 of the public repository; the picture led the title's line before), .activity-row__party:
-       its address picture (40) at 24 px, 8 px before its words and centred beside them, with the
-       badge where it is the person's own Winterlock signer or Winterlock Wallet (14 Dec: 16 px
-       before, with the # after the address; every party's picture is 24 px, so they stay one
-       size down the list); then its short address (.addr-short, 31), " · " and the time, which
-       wraps under the address where the row is narrow. Where the person's own records or ENS
-       name it (one of their accounts, by the name the switcher gives it; else their address
-       book's name; else its ENS name, read and checked as everywhere), the name (.named__name,
-       31) and " · " and the time on the first line, the short address under the name
-       (.named__addr), so the name stands over its address, never in its place, the picture
-       centred beside the two; where the name comes from is in its title ("Bob, from your address
-       book", "dave.eth: its ENS name, chosen by whoever controls the address"), as a row holds no
-       term. A party with a name keeps its height (its two lines are 39.2 px, the picture 24); one
-       without is 24 px where its line was 20.3, so its row is 3.7 px taller;
-     on the right (.activity-row__side), the amount where there is one, in DM Mono
-       (.activity-row__amount): received in the text colour after a plus; sent muted after a
-       minus, U+2212 (.activity-row__amount--out). The sign is hidden from a screen reader
-       (aria-hidden), which hears "received" or "sent" before the amount instead (.sr-only), except
-       on a row whose title says it already ("Received", "Sent") (14 Dec). In a transaction of the account's own, what else
-       moved in and out of it there follows, one amount under another (14 Dec, #138): the tokens
-       a swap got back, as Safe's Transaction Service lists the transaction's transfers, each
-       token once, its net, the payments out first, each as above; so a swap reads "Contract
-       call", "−0.05 ETH" over "+160.12 USDC", and a received transfer "+0.2 ETH". A failed
-       transaction says so in danger words under
-       it, never by colour alone: the state mark (5), #state-no and "Failed" (data-ok="false"
-       on the row); its amount muted without a sign, as nothing moved
-       (.activity-row__amount--failed), and nothing else is listed.
-   The words never take less than their widest piece that keeps to one line, the picture with
-   the short address (149 px: DM Mono's 0.6 em a character at the small size, 15 characters, 117
-   px, and the picture's 24 px and its 8; 137 with the 16 px picture, 151 with the # after the
-   address); the amounts take what is left and wrap, a symbol under its figure, a figure itself
-   only where it alone is wider (overflow-wrap: anywhere), so no row is wider than the panel: at
-   Chrome's 320 px side panel a row's words and amounts share 212 px (the body's and the row's
-   padding, the 36 px mark and two gaps out), the amounts at least 63 px, a figure of seven
-   characters ("+160.12", 59 px) on its line; at 360 px, 252 px and 103 px, twelve characters
-   (14 Dec, the 24 px picture; 61 and 101 with the 16 px picture and the #; with the screen's 12 px
-   sides they had 220 and 69, 260 and 109).
+   39. Activity (extension, 13 Dec, A · Night summit; one list since 15 Dec, Max's answers 76 and
+   83; every mark one size and the kind's icon on the title's line, Max's notes of 15 Dec on the
+   rows in the browser; A, the ledger, decided, a swap laid out as every row and To sign in a
+   subtle amber box, his notes of 15 Dec on the looks; the box the tint, a swap's tokens from
+   bottom left to top right and the filter at the end of the first heading's line, his later notes
+   of 15 Dec; every row on one grid, his note of 15 Dec on History at 320 px): an account's
+   transactions in one list on a
+   screen of their own that Home's Activity round action opens. The rows stand straight on the ground, as the token rows do on Home (30): no rules
+   between them, and no line under a heading.
+   Three groups, each under a heading (.activity__group, .activity__heading, an <h2>), the list's
+   breakers: "To sign", what waits for this person's signer (a signer of the Safe who hasn't signed,
+   and a signature still needed); "Waiting", what waits on the other signers or to be sent; then
+   "History", the past, by day. A group with nothing in it doesn't show, so most often History alone
+   shows, its heading then for a screen reader only (.sr-only), as the screen's title says it. A
+   group's heading is the days' look in the text colour; under History each day's heading, an <h3>
+   (.activity__date: "Today", "Yesterday", "Fri 11 Dec", with the year when it isn't this year's),
+   in the display face at the label size, muted, over its rows (.activity__rows, a <ul>), the days
+   in .activity__days.
+   To sign, what waits for the person's own signature, stands out (15 Dec, Max: "the to sign
+   section would need a subtle highlight -> like showing next to "To sign" the notification badge
+   and wrapping the entire section in a subtle amber box from left to right to the waiting"): the
+   count badge (51) after its heading's words, 8 px after them on its line, and the whole group in
+   a box edge to edge (.activity__group--to-sign). The box gives back the screen's side space
+   (--activity-side: --screen-side, 16 px, or --screen-side-wide from 28rem, as .stratum--bleed
+   does, 1) and takes it again inside, so its heading and rows stand where they stand without it,
+   each keeping its own spacing, with 12 px over the heading and under the last row; it ends where
+   Waiting starts, the list's 24 px after it. The box is a tint (15 Dec, Max: "I like 1 with the
+   box and the tint"): --tint-amber, the toolbar badge's amber, --state-amber, at 6 % on the
+   ground, moving none of the rows. The line on its left and the hairline round it, compared with
+   it, are gone, with the setting activity:signLook.
+   A row (.activity-row): the whole row one link: in To sign and Waiting to the transaction's own
+   screen in the extension, as Home's waiting rows open it; in History to the transaction on the
+   chain's explorer, in a new tab (target="_blank" rel="noreferrer noopener"), a <div> where the
+   chain names no explorer. So a row holds no term (a term's label is a button).
+   The row's anatomy: one grid, every piece in the same slot on every row (15 Dec, Max, on History
+   at 320 px: "the goal is to have it look alligned with information always at the same position,
+   like time, amount, header, account address, name etc. currently it looks very noisy and the eye
+   can't really get a 'structure'"). Where the time stood on the second line's left on a swap, after
+   the name on a receive and after the address on a call, a name stood over its address on a third
+   line, the party's picture was the art on one row and inline on the next, and a swap's first
+   amount was muted with no sign to say why, now:
+
+       art    kind  title ......................... amount
+       32 px  pic   party ......................... end
+
+     the art (.activity-art, decoration, aria-hidden), on the left, centred on the two lines: what
+       moved, every mark in it one size, the large picture's, 32 px (--picture-lg; 15 Dec, Max:
+       "the token icons look off and not on one size"): the token's logo or its letter disc, the
+       way a token row shows it (30: .token-row__logo, its coin --logo-size across, ETH's disc,
+       .token-row__mark, the ruled letter disc); a swap's two tokens (.activity-art--swap), smaller
+       and both one size, 20 px (--space-5), diagonal in the same 32 px square from bottom left to
+       top right, the one that left at the bottom left, the one that came in at the top right and in
+       front, so the network's logo on the bottom-right corner covers neither (15 Dec, Max: "make
+       the swap tokens from bottom left to top right. as now the network icon is covering half the
+       coin"; each coin's edge meets the logo's, their centres 18.1 px apart, their radii 10 and 8),
+       trading places slowly and back (--duration-swap, 6.8 s: each crossing 1.36 s, then 2.04 s
+       still), never with reduced motion, where they stand still; only where nothing moved, the
+       other party's picture (.activity-art--party, which holds the picture at the art's size
+       whatever its own; 40); where there is no party either, a ruled disc with the kind's icon
+       (.activity-art--none). On the art's bottom-right corner, the network's logo
+       (.activity-art__net, below);
+     the words (.activity-row__main), a grid of two columns and two lines: the first column the
+       party's picture's width, 24 px (--picture), 8 px (--space-2) before the second; the second
+       line at least as tall as the picture, so every row is one height, 62.4 px (its 8 px padding,
+       the title's 22.4 px line, the picture's 24), with a picture or without. Each line of the
+       second column (.activity-row__line) has its words at its start and its figure at its end, 12
+       px at least between them (--space-3). Six slots, each an element on every row, empty where
+       the row has nothing for it (data-slot names each):
+         kind    (.activity-row__kind; line 1, column 1): the kind's icon from icons.svg
+                 (.activity-row__icon), 1em at the title's size, in the text colour, never a colour
+                 of its own, centred in the column, so it stands over the party's picture:
+                 action-receive, action-send, activity-swap, activity-signers, activity-call; empty
+                 where the art holds it (nothing moved and no party);
+         title   (.activity-row__title; line 1, its start): what happened, the body size, semibold,
+                 the text colour: "Received", "Sent" ("Send" while it waits), "Swapped", "Signer
+                 added", "Signer removed", "Signer replaced", "Threshold changed" ("Add signer" …
+                 while it waits), "Contract call", "Batch of 2", "Rejection", "Settings changed",
+                 "Transaction"; no label on a row: no "From", "To" or "Amount";
+         amount  (.activity-row__amount; line 1, its end): one amount, by the one rule below; on a
+                 failed transaction "Failed" in its place; empty where nothing moved;
+         pic     (.activity-row__pic; line 2, column 1): the other party's picture, 24 px, under
+                 the kind's icon, the badge where it is the person's own Winterlock signer or
+                 Winterlock Wallet (40), which reaches 6 px into the 8 before the words; empty where
+                 the art holds it (nothing moved), and on a swap;
+         party   (.activity-row__party; line 2, its start): who, on one line: its name where the
+                 person's own records or ENS name it (one of their accounts, by the name the
+                 switcher gives it; else their address book's name; else its ENS name, read and
+                 checked as everywhere; .named__name, 31), else its short address (.addr-short, 31),
+                 never both: the name's tip says where it comes from and gives the address ("Bob,
+                 from your address book", "dave.eth: its ENS name, chosen by whoever controls the
+                 address"); a swap names no party, so "for" and what came in stand there
+                 (below). Its words (.activity-row__who) are cut with "…" before they would wrap;
+         end     (.activity-row__end; line 2, its end): when, always there: the time of the day (a
+                 <time>) in History, under its day's heading; the signatures in To sign and Waiting,
+                 "1 of 2", "1 of 2 signed" for a screen reader and in its tip (with "signed" an
+                 unnamed party's short address, 117 px, and the 12 px gap left the words 5.5 px
+                 short of 196 at 320 px, and the line wrapped).
+     So the title's words and the party's start at one x on every row, 32 px into the words; the
+     amount and when end at one x; the kind's icon and the party's picture stand in one column; the
+     art in another. Never a third line: a line's words are cut before they would wrap, its figure
+     never. Measured in Chrome at 320 and 360 px: every row 62.4 px, both lines' words from one x,
+     both figures to one x, nothing cut on History, To sign and Waiting.
+   What each kind puts in each slot (time as History shows it; in To sign and Waiting "1 of 2"):
+       row            art           kind     title           amount        pic    party             end
+       received       token's logo  receive  Received        +0.5 ETH      party  Carol             09:41
+       sent           token's logo  send     Sent            −0.08 ETH     party  Bob               18:30
+       swap           the pair      swap     Swapped         −41.86 USDC   –      for 0.0278 WETH   21:19
+       contract call  token's logo  call     Contract call   −0.03 ETH     party  0x68e42b…3200bf   18:49
+       call, nothing  party's pic   call     Contract call   –             –      0x68e42b…3200bf   18:49
+       failed call    token's logo  call     Contract call   × Failed      party  0x68e42b…3200bf   17:49
+       signer change  party's pic   signers  Signer added    –             –      0xa8Aadb…C728f7   10:02
+       nothing, none  ruled disc    –        Settings changed –            –      –                 09:00
+   The amount (.activity-amount), in DM Mono, by one rule on every row: what came in in the text
+   colour after a plus; what left muted after a minus, U+2212 (.activity-amount--out): a sent
+   amount, a call's, and a swap's what left. The figure takes the token rows' rule (30; 14 Dec,
+   #202): at most six decimals, what came in rounded down and what left up, below 0.000001 "<
+   0.000001" after the sign and a no-break space. The eye's text is aria-hidden; a screen reader
+   hears the exact amount (.sr-only), after "received" or "sent" where the title doesn't say it,
+   and the title holds it too, with the token behind its symbol. A failed transaction says so where
+   its amount would be, never by colour alone: the state mark (5), #state-no and "Failed"
+   (data-ok="false" on the row), and no amount, as nothing moved.
+   A swap (15 Dec, Max, on the same screenshot: its first amount muted while the others were bright):
+   what left at the first line's end after its minus, as every amount that left; what came in in
+   the party's slot, as a swap names no party: "for" and the amount, the amount in the text colour
+   as all that comes in, no sign, "for" says the way, at the second line's size (.activity-amount
+   --step, 13 px); in compact notation past its room. "Swapped −41.86 USDC" over "for 0.0278 WETH
+   21:19" reads as a sentence, and every slot holds what it holds on every row. A screen reader
+   hears "Swapped on Ethereum, 41.86 USDC for 0.0278 WETH, 21:19". The arrow under what left, which
+   stood at the second line's end where the time stands, is gone.
+   A swap, from Safe's Transaction Service alone: in one transaction of the account's own that
+   succeeded, its list of transfers nets each token in and out of the account, ETH and ERC-20s, and
+   exactly one token's net left and exactly one other's came in, nothing else moved (no NFT, no
+   third token). Never guessed from a call: otherwise the row shows what moved as amounts.
+   What else moved, in a transaction of the account's own that isn't a swap: after the row's
+   amount, how many more, "+2" (.activity-row__count, the small size, muted, 4 px after it), each
+   of them for a screen reader and in its tip ("+5 USDC, −3 FROST"), the explorer listing them; a
+   line of its own for them is gone, as every row keeps to two lines.
+   One line, the same look at any size (15 Dec, Max: "make it look the same, no matter the size of
+   the number"; the posters' rule, 4): an amount never breaks and never moves under the words.
+   The app counts its characters, the sign, the figure, a space and the symbol, against the room it
+   has in Chrome's 320 px side panel (the same at every width, so a row looks the same), at the
+   row's size, then a step smaller (.activity-amount--step), then a step smaller in compact
+   notation, three significant digits with K, M, B or T past a thousand ("+1.23B SHIB",
+   data-compact="true"). A symbol too long even then is cut with "…" (.activity-amount__unit), the
+   figure never. The rooms, at 320 px: a row's words have 228 px (the screen's 16 px sides, the
+   row's 8 px padding, the 32 px art and its 12 px gap out), each line's words 196 (the first
+   column's 24 px and its 8 out); beside the title, 12 px before the amount, "Received", "Sent" or
+   "Swapped" (67 px at the title's size, measured with the fonts' kerning) leave 117 px, "Contract
+   call" (94 px) 90; on the second line, a swap's what came in after "for " (19 px) and 12 px
+   before the time at its widest ("08:28 PM", 56 px) 109. The count after an amount counts as 3
+   characters. In characters, at 14 and 13 px (--text-mono, --text-mono-long, the small size; 8.4
+   and 7.8 px a character): beside "Received" 13 and 15, beside "Contract call" 10 and 11, after
+   "for" 13 at 13 px.
+   One look, A, the ledger (15 Dec, Max: "I like A the most"; B, the pair, C, the headline, D, the
+   strip and E, the people, are gone, with the setting activity:look), on the grid above.
+   The second line's end, one of two while they are compared (15 Dec, Q109: today's dollar value,
+   Max: "yes if it fits"; the setting activity:rowEnd, the time where none is set):
+     1, when (the default): as above;
+     2, the value (data-end="value"): today's value in dollars of the first line's amount, a swap's
+       what left ("$1,234.56", as Home writes it), where its token has a price, empty where it has
+       none or nothing moved; when moves into the party's slot, after its words and a dot, 4 px
+       apart, never cut. Seen in Chrome: at 360 px every row of History, To sign and Waiting fits;
+       at 320 px it doesn't: an unnamed party's short address (117 px), the dot and "08:28 PM" (56
+       px) leave no room for a value in 196, nor do "Winterlock Wallet" or a swap's "for 0.0278
+       WETH" (105 px) with the time, so their words are cut ("0x68e42b…32…", "Winterloc…", "for
+       0.0278 W…"); short names fit ("Carol · 08:12 PM", "$1,234.44"). So 1 stays the default.
    Under the days, "Show more" for the next page, a secondary button (3) in the column's centre
    (.activity__more), loading as B-1 does (aria-busy) while the page is read.
-   The screen's other states, each in place of the days: while it reads, the signer bands loading
+   History's other states, each in place of its days: while it reads, the signer bands loading
    (6, V-36) with their words (.activity__reading, role="status"); nothing yet, one line in the
    display face (.activity__empty, "Nothing yet"); where the list can't be read here (its service
    switched off, a network the service doesn't run on), one line (.activity__note) and, where the
    person can change it, a link on its own line to the place (.more-link, 24), together in
    .activity__state; a failure, one plain sentence in the danger text (.activity__error, role=
    "alert") with a secondary "Try again", in .activity__state too. A failure on a later page shows
-   under the days, which stay.
-   Contrast on night (#141929): a row's title, the other party's name, a received amount, the
-   short address's ends, the "Nothing yet" line, the note and its link, and "Show more" with its
-   ring --ink-on-dark, 15.3:1; the time, the day's heading, a sent or a failed amount and the address's middle
-   --ink-muted-night, 6.2:1; the mark's icon --ink-on-dark on its disc
-   (--tint-surface, #1D2232), 13.9:1, the disc's rule --rule-night, 1.5:1 (decoration); "Failed"
-   and the error --state-danger-text-dark, 11.5:1; on a hovered row (--tint-hover over night,
-   #262A39) the title 12.5:1, the muted words 5.1:1, "Failed" 9.4:1; the focus ring
-   --state-violet-text-dark, 12.0:1.
+   under the days, which stay. To sign and Waiting don't wait for History: each shows once read.
+   Across the account's networks (#195, its second half; Max's notes of 15 Dec, Q80: "activity -
+   give filter options with a little on brand drop down menu -> which network, which tokens filtered
+   out. also give a small indicator of in the activity list of the network this transaction
+   happened"): one list over every network the account is on (49: the wallet on each the build
+   uses, a team Safe on those it stands on). To sign and Waiting gather each network's queue, each
+   row opening its transaction's screen on its own network; History merges each network's pages
+   newest first, the same moment in the build's order, one request a network to Safe's Transaction
+   Service for the first page and at most one for each "Show more", which reads only the networks
+   the list waits on: a network's entry shows only once every other network with more to read has
+   reached its moment, so nothing older stands above something newer still unread. The network a
+   row happened on is its logo, or a test network's mark (43), 16 px on the art's bottom-right
+   corner (.activity-art__net), its centre on the 32 px coin's rim at 45° as a token row's badge
+   (49), ringed in the ground, clear of a swap's two tokens (above); the art stays decoration, and
+   the network's name follows the title for a screen reader ("Received on Arbitrum One", .sr-only).
+   The filter (.activity__filter), where there is a choice (more than one network, or more than one
+   token), stands at the end of the list's first heading's line (15 Dec, Max: "put the filter on
+   the same line as "today" and on the very right. make it more subtle"): To sign's or Waiting's
+   where one shows, else the first day's, most often "Today", in one line with it (.activity__head:
+   the heading's words, then the filter at the line's end, 12 px at least between them); where no
+   heading shows (while History is read, a filtered list with nothing in it, a list that can't be
+   read here), on a line of its own at the list's top, at its end. A quiet icon button
+   (.activity-filter): the funnel (activity-filter, icons.svg) at 16 px in the muted text, in a
+   24 px box with no edge, drawn into the heading's line so the line keeps its 20 px; its target a
+   target tall and wide, reaching into the first row's 8 px padding, never its words; hovered or
+   open, the hover tint and the text colour. Its icon's end stands on the rows' amounts' end (a
+   row's 8 px padding, less the box's 4). A menu button (aria-haspopup="menu"), named for a screen
+   reader and in its tip by what the list shows: "Filter: every network and token", "Filter:
+   Arbitrum One, USDC". The list never names the filter on a line of its own (Max: "we don't need
+   to show what is currently filtered on the top, that might get too long or noisy"): filtered,
+   the button shows that it is on by a mark, one of three while they are compared (15 Dec, an open
+   decision, Max: "just indicate when a filter is active with an "active" filter indicator - like
+   a dot on it or a inverted colour make some options please"; the extension's setting
+   activity:filterMark, the dot where none is set):
+     1, a dot (.activity-filter--dot): the icon in the text colour, and a dot of it on the icon's
+       top-right corner, 8 px with its ring in the ground (--rule-w), so 5 px of colour;
+     2, inverted (.activity-filter--invert): the box in the text colour, the icon in the ground's;
+     3, a count (.activity-filter--count): the icon in the text colour and, 4 px after it, how many
+       of the menu's two groups filter (.activity-filter__count: "1" for a network, or for a token
+       where the account is on one network; "2" for a token on its network where it is on
+       several), the small size, semibold; the box widens to the left for it.
+   The menu hangs from the button, under it, its end edge on the button's, as the bar's menu does
+   (44, .menu--wide, .menu--scroll), a menu of choices (role="menuitemradio", .menu__item--choice), each
+   choice's logo at 24 px, a choice's size: under "Network", All networks and each network the
+   account is on, where it is on more than one; under a rule, "Token", All tokens and each token the
+   rows read moved, a token on a network (Q62: as Home's rows), on the network chosen, network by
+   network, ETH first, then by symbol, the network's name muted after the symbol (.menu__meta)
+   where the menu lists several networks' tokens; the one chosen semibold with the check (state-yes,
+   .menu__check) at the item's end. Choosing a token chooses its network; choosing another network,
+   or every network, lets a token on another go. Filtered, the menu's first item is "Clear the
+   filter" (.activity-filter__clear, role="menuitem"), the cross (nav-close) 4 px before its words,
+   then a rule: one tap back to everything. A choice or the clear closes the menu, focus back on
+   the button.
+   A filtered list says so by the button's mark; with nothing in what is read, one line (.activity__note,
+   "Nothing here with this filter."), "Show more" under it where there is more to read. The count
+   after To sign counts the rows the filter shows.
+   A network whose page or queue didn't answer says so on its own line, never left out without a
+   word (.activity__on, the network's logo 8 px before its sentence, centred on its first line):
+   where nothing of its History is read, at the list's top, "Base: Safe’s
+   Transaction Service didn’t answer.", where its queues didn't answer, "Base: What waits to
+   be signed couldn’t be read.", both in .activity__state with one "Try again" that asks those
+   networks again; where a later page didn't come, under the days, as a single network's does;
+   where Safe runs no Transaction Service on some of the networks, one note with their logos stacked
+   (.net-marks), "Safe’s Transaction Service doesn’t run on Arbitrum Sepolia, so the
+   list leaves out what happened there."; on one network alone, the sentences without its name.
+   Contrast on night (#141929): a row's title and icon, a group's heading, the other party's name,
+   a received amount, a swap's amount in, the short address's ends, the "Nothing yet" line, the
+   note and its link, and "Show more" with its ring --ink-on-dark, 15.3:1; the time, "1 of 2", a
+   swap's "for", the count of what else moved, the value, a day's heading, an amount that left and
+   the address's middle --ink-muted-night, 6.2:1; a letter disc's letter 13.9:1 on --tint-surface, its rule and the
+   ruled disc's --rule-night, 1.5:1 (decoration); a logo's colours are its brand's (30), each
+   swapped logo ringed in the ground (--surface) where they overlap, the party's picture in its
+   ring in the field's edge (40), --rule-field 4.7:1; "Failed" and
+   the error --state-danger-text-dark, 11.5:1; on a hovered row (--tint-hover over night, #262A39)
+   the title 12.5:1, the muted words 5.1:1, "Failed" 9.4:1; the focus ring
+   --state-violet-text-dark, 12.0:1. In To sign's tint (--tint-amber over night, #21212A) the title
+   14.0:1, the muted words 5.7:1, the badge's amber 7.5:1; on a hovered row in it (#32323A) 11.2:1
+   and 4.5:1.
+   The filter's icon --ink-muted-night, 6.2:1 (5.7:1 in To sign's tint); hovered or open
+   --ink-on-dark on the hover tint, 12.5:1; filtered, the icon, the dot and the count
+   --ink-on-dark, 15.3:1 (14.0:1 in the tint), inverted the night on --ink-on-dark, 15.3:1;
+   "Clear the filter" as the menu's actions; a choice's network name in the menu
+   --ink-muted-night, 6.2:1 (5.1:1 on the tint); a network's line as the note and the error are; a
+   row's network logo decoration, ringed in the ground.
    <section class="activity" aria-label="Activity">
-     <section class="activity__day" aria-labelledby="day-1">
-       <h2 class="activity__date" id="day-1">Today</h2>
+     <section class="activity__group activity__group--to-sign" aria-labelledby="g-sign">
+       <div class="activity__head"><h2 class="activity__heading" id="g-sign">To sign<span class="count-badge" aria-hidden="true" title="1 to sign">1</span><span class="sr-only">, 1 to sign</span></h2>
+         …the filter, where To sign is the first heading…</div>
        <ul class="activity__rows">
-         <li><a class="activity-row" data-kind="received" href="https://sepolia.etherscan.io/tx/0x…" target="_blank" rel="noreferrer noopener">
-           <span class="activity-row__mark" aria-hidden="true"><svg class="activity-row__icon" focusable="false"><use href="icons.svg#action-receive"/></svg></span>
-           <span class="activity-row__main"><span class="activity-row__title">Received</span>
-             <span class="activity-row__meta activity-row__party"><span class="addr-pic" aria-hidden="true">…</span><span><code class="addr-short" title="0x…">…</code> · <time datetime="2026-12-13T09:41:00Z">09:41</time></span></span></span>
-           <span class="activity-row__side"><span class="activity-row__amount"><span aria-hidden="true">+</span>0.5 ETH</span></span></a></li>
-         <li><a class="activity-row" data-kind="sent" …>…
-           <span class="activity-row__main"><span class="activity-row__title">Sent</span>
-             <span class="activity-row__meta activity-row__party"><span class="addr-pic" aria-hidden="true">…</span>
-               <span class="named"><span><span class="named__name" title="Bob, from your address book">Bob</span> · <time datetime="…">11:20</time></span>
-                 <span class="named__addr"><code class="addr-short" title="0x…">…</code></span></span></span></span>
-           <span class="activity-row__side"><span class="activity-row__amount activity-row__amount--out"><span aria-hidden="true">−</span>200 USDC</span></span></a></li>
-         <li><a class="activity-row" data-kind="call" …>… <span class="activity-row__title">Contract call</span> …
-           <span class="activity-row__side"><span class="activity-row__amount activity-row__amount--out"><span class="sr-only">sent </span><span aria-hidden="true">−</span>0.05 ETH</span>
-             <span class="activity-row__amount"><span class="sr-only">received </span><span aria-hidden="true">+</span>160.12 USDC</span></span></a></li>
-         <li><a class="activity-row" data-kind="call" data-ok="false" …>…
-           <span class="activity-row__side"><span class="state-mark state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="icons.svg#state-no"/></svg>Failed</span></span></a></li>
+         <li><a class="activity-row" data-kind="sent" href="#/safe/1/0x…/tx/0x…">
+           <span class="activity-art" aria-hidden="true"><img class="token-row__logo token-row__logo--disc" src="token-logos/1-native.svg" alt=""></span>
+           <span class="activity-row__main">
+             <span class="activity-row__kind" data-slot="kind"><svg class="activity-row__icon" aria-hidden="true" focusable="false"><use href="icons.svg#action-send"/></svg></span>
+             <span class="activity-row__line"><span class="activity-row__title" data-slot="title">Send</span>
+               <span class="activity-row__amount" data-slot="amount"><span class="activity-amount activity-amount--out" title="0.25 ETH"><span class="sr-only">0.25 ETH</span><span class="activity-amount__figure" aria-hidden="true">−0.25</span><span class="activity-amount__unit" aria-hidden="true">ETH</span></span></span></span>
+             <span class="activity-row__pic" data-slot="pic"><span class="addr-pic" aria-hidden="true">…</span></span>
+             <span class="activity-row__line activity-row__meta"><span class="activity-row__party" data-slot="party"><span class="activity-row__who"><span class="named__name" title="Bob, from your address book&#10;0x…">Bob</span></span></span>
+               <span class="activity-row__end" data-slot="end"><span title="1 of 2 signed"><span aria-hidden="true">1 of 2</span><span class="sr-only">1 of 2 signed</span></span></span></span>
+           </span></a></li>
        </ul>
      </section>
-     <div class="activity__more"><button class="btn btn--secondary" type="button">Show more</button></div>
+     <section class="activity__group" aria-labelledby="g-history">
+       <h2 class="activity__heading" id="g-history">History</h2>   (class="sr-only" where it stands alone)
+       <div class="activity__days">
+         <section class="activity__day" aria-labelledby="day-1">
+           <h3 class="activity__date" id="day-1">Today</h3>
+           <ul class="activity__rows">
+             <li><a class="activity-row" data-kind="call" data-swap="true" href="https://etherscan.io/tx/0x…" target="_blank" rel="noreferrer noopener">
+               <span class="activity-art activity-art--swap" aria-hidden="true"><span class="activity-art__token activity-art__token--out">…USDC's logo, bottom left…</span><span class="activity-art__token activity-art__token--in">…WETH's logo, top right…</span><img class="net-logo activity-art__net" …></span>
+               <span class="activity-row__main">
+                 <span class="activity-row__kind" data-slot="kind"><svg class="activity-row__icon" …><use href="icons.svg#activity-swap"/></svg></span>
+                 <span class="activity-row__line"><span class="activity-row__title" data-slot="title">Swapped</span><span class="activity-row__amount" data-slot="amount"><span class="activity-amount activity-amount--out" …>…−41.86 USDC…</span></span></span>
+                 <span class="activity-row__pic" data-slot="pic"></span>
+                 <span class="activity-row__line activity-row__meta"><span class="activity-row__party" data-slot="party"><span class="activity-row__who">for <span class="activity-amount activity-amount--step" …>…0.0278 WETH…</span></span></span><span class="activity-row__end" data-slot="end"><time datetime="…">11:21</time></span></span>
+               </span></a></li>
+   What else moved, after a call's amount, and the value at the second line's end (2, compared):
+     <span class="activity-row__amount" data-slot="amount"><span class="activity-amount activity-amount--out" …>…−0.02 ETH…</span><span class="activity-row__count" title="+5 USDC, −3 FROST"><span aria-hidden="true">+2</span><span class="sr-only">, received 5 USDC, sent 3 FROST</span></span></span>
+     <span class="activity-row__party" data-slot="party"><span class="activity-row__who">…Carol…</span><span aria-hidden="true">·</span><time datetime="…">20:49</time></span><span class="activity-row__end" data-slot="end">$1,234.44</span>
+           </ul>
+         </section>
+         <div class="activity__more"><button class="btn btn--secondary" type="button">Show more</button></div>
+       </div>
+     </section>
    </section>
-   The other states:
+   History's other states:
      <p class="activity__reading" role="status"><span class="bands bands--small bands--loading" aria-hidden="true">…</span><span>Reading your activity…</span></p>
      <p class="activity__empty">Nothing yet</p>
      <div class="activity__state"><p class="activity__note">…</p><a class="more-link" href="…">…<span aria-hidden="true"> →</span></a></div>
      <div class="activity__state"><p class="activity__error" role="alert">…</p><button class="btn btn--secondary" type="button">Try again</button></div>
+   Across networks: the filter on the first day's line, a row's network, a network that didn't answer:
+     <div class="activity__head"><h3 class="activity__date" id="day-1">Today</h3>
+       <span class="menu-anchor activity__filter">
+       <button class="activity-filter activity-filter--dot" type="button" aria-haspopup="menu" aria-expanded="true" aria-label="Filter: Arbitrum One, USDC" title="Filter: Arbitrum One, USDC">
+         <svg class="activity-filter__icon" aria-hidden="true" focusable="false"><use href="icons.svg#activity-filter"/></svg></button>
+         (the count: …</svg><span class="activity-filter__count" aria-hidden="true">2</span></button>)
+       <div class="menu menu--wide menu--scroll"><ul class="menu__list" role="menu" aria-label="Filter">
+         <li role="none"><button class="menu__item activity-filter__clear" role="menuitem" tabindex="-1" type="button"><svg class="activity-filter__clear-icon" aria-hidden="true" focusable="false"><use href="icons.svg#nav-close"/></svg>Clear the filter</button></li>
+         <li role="separator" class="menu__rule"></li>
+         <li role="none"><ul class="menu__group" role="group" aria-label="Network"><li role="presentation" class="menu__label" aria-hidden="true">Network</li>
+           <li role="none"><button class="menu__item menu__item--choice" role="menuitemradio" aria-checked="false" tabindex="-1" type="button"><span>All networks</span></button></li>
+           <li role="none"><button class="menu__item menu__item--choice" role="menuitemradio" aria-checked="true" tabindex="-1" type="button"><img class="net-logo" … width="24" height="24"><span>Arbitrum One</span><svg class="menu__check" aria-hidden="true" focusable="false"><use href="icons.svg#state-yes"/></svg></button></li>…</ul></li>
+         <li role="separator" class="menu__rule"></li>
+         <li role="none"><ul class="menu__group" role="group" aria-label="Token">…<button class="menu__item menu__item--choice" role="menuitemradio" aria-checked="false" …><span class="activity-filter__token" aria-hidden="true">…</span><span>USDC</span><span class="menu__meta">Arbitrum One</span></button>…</ul></li>
+       </ul></div></span></div>
+     <span class="activity-art" aria-hidden="true"><img class="token-row__logo" …><img class="net-logo activity-art__net" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One" aria-hidden="true"></span>
+     … <span class="activity-row__title">…Received</span><span class="sr-only"> on Arbitrum One</span> …
+     <div class="activity__state"><p class="activity__error activity__on" role="alert"><img class="net-logo" src="network-logos/8453.svg" …><span>Base: Safe’s Transaction Service didn’t answer.</span></p>
+       <button class="btn btn--secondary" type="button">Try again</button></div>
    ============================================================================================= */
 
 .activity {
+  --activity-art: var(--picture-lg);
+  --activity-side: var(--screen-side);
   container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+@container (min-width: 28rem) {
+  .activity {
+    --activity-side: var(--screen-side-wide);
+  }
+}
+
+.activity__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* To sign's box, edge to edge: the screen's side given back and taken again inside, so its heading
+   and rows keep their place and their own spacing; 12 px over the heading and under the last row.
+   A tint, the badge's amber thinned, drawn without moving them. */
+.activity__group--to-sign {
+  margin-inline: calc(-1 * var(--activity-side));
+  padding-block: var(--space-3);
+  padding-inline: var(--activity-side);
+  background: var(--tint-amber);
+}
+
+.activity__days {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -6963,6 +7404,7 @@ select.input:focus {
   gap: var(--space-1);
 }
 
+.activity__heading,
 .activity__date {
   margin: 0;
   padding-inline: var(--space-2);
@@ -6974,6 +7416,23 @@ select.input:focus {
   color: var(--text-muted);
 }
 
+/* A heading's line with the filter at its end: the list's first heading (To sign's, Waiting's or the
+   first day's), or the filter's own line where no heading shows. 12 px at least between them. */
+.activity__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* A group's heading in the text colour, over the days' muted ones; To sign's count badge 8 px
+   after its words, on their line (51). */
+.activity__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-main);
+}
+
 .activity__rows {
   display: flex;
   flex-direction: column;
@@ -6982,11 +7441,9 @@ select.input:focus {
   list-style: none;
 }
 
-/* The words' column at least their widest piece that keeps to one line (min-content), the
-   amounts' column what is left, up to their width. */
 .activity-row {
   display: grid;
-  grid-template-columns: auto minmax(min-content, 1fr) auto;
+  grid-template-columns: var(--activity-art) minmax(0, 1fr);
   align-items: center;
   gap: var(--space-3);
   min-height: var(--target);
@@ -7006,36 +7463,169 @@ a.activity-row:is(:focus-visible, .is-focus) {
   outline-offset: calc(-1 * var(--focus-w));
 }
 
-.activity-row__mark {
+/* The art: what moved, every mark in it one size, the large picture's (40), 32 px: a logo's coin,
+   ETH's disc and the letter disc at --logo-size (30), the party's picture at --addr-pic. */
+.activity-art {
+  --logo-size: var(--picture-lg);
+  position: relative;
   display: grid;
   place-items: center;
-  width: var(--space-8);
-  height: var(--space-8);
+  width: var(--picture-lg);
+  height: var(--picture-lg);
+}
+
+/* The party's picture in the art, where nothing moved: the art's size whatever its own. */
+.activity-art--party > .addr-pic {
+  --addr-pic: var(--picture-lg);
+}
+
+/* Where nothing moved and there is no party: a ruled disc with the kind's icon. */
+.activity-art--none {
   border: var(--rule-w) solid var(--rule);
   border-radius: var(--radius-round);
   background: var(--tint-surface);
   color: var(--text-main);
 }
 
-.activity-row__icon {
+.activity-art__icon {
   display: block;
   width: var(--space-5);
   height: var(--space-5);
 }
 
+/* The network it happened on (#195; Max, 15 Dec: "give a small indicator in the activity list of
+   the network this transaction happened"): its logo, or a test network's mark (43), 16 px on the
+   art's bottom-right corner, its centre on a 32 px coin's rim at 45° as a token row's badge (49),
+   ringed in the ground; over a swap's token that came in. */
+.activity-art__net {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: calc(var(--picture-lg) * 0.1464 - var(--net-mark) / 2);
+  inset-block-end: calc(var(--picture-lg) * 0.1464 - var(--net-mark) / 2);
+  box-shadow: 0 0 0 var(--rule-w) var(--surface);
+}
+
+/* A swap's two tokens, smaller and both one size, 20 px, diagonal in the art's 32 px square from
+   bottom left to top right, clear of the network's logo on the bottom-right corner: what left at
+   the bottom left, what came in at the top right and in front, 12 px apart, each ringed in the
+   ground where they overlap. They trade places and back over --duration-swap (four beats of 0.34 s
+   each way, six still), never with reduced motion. */
+.activity-art--swap > .activity-art__token {
+  --logo-size: var(--space-5);
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: var(--radius-round);
+  box-shadow: 0 0 0 var(--rule-w) var(--surface);
+}
+
+.activity-art__token--out {
+  bottom: 0;
+  left: 0;
+  animation: activity-swap-out var(--duration-swap) var(--ease) infinite;
+}
+
+.activity-art__token--in {
+  z-index: 1;
+  top: 0;
+  right: 0;
+  animation: activity-swap-in var(--duration-swap) var(--ease) infinite;
+}
+
+@keyframes activity-swap-out {
+  0%, 30% { transform: none; }
+  50%, 80% { transform: translate(calc(var(--picture-lg) - var(--space-5)), calc(var(--space-5) - var(--picture-lg))); }
+  100% { transform: none; }
+}
+
+@keyframes activity-swap-in {
+  0%, 30% { transform: none; }
+  50%, 80% { transform: translate(calc(var(--space-5) - var(--picture-lg)), calc(var(--picture-lg) - var(--space-5))); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .activity-art__token {
+    animation: none;
+  }
+}
+
+/* The words, on the row's grid (15 Dec, Max: "the goal is to have it look alligned with information
+   always at the same position"): two columns, the first the party's picture's 24 px, 8 px before
+   the second; two lines, the second at least the picture's height, so every row is one height.
+   The kind's icon over the party's picture in the first column, centred in it, so both lines'
+   words start at one x; each line's words at its start and its figure at its end. */
 .activity-row__main {
+  display: grid;
+  grid-template-columns: var(--picture) minmax(0, 1fr);
+  grid-template-rows: auto minmax(var(--picture), auto);
+  align-items: center;
+  column-gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The first column: the kind's icon on the first line, at the title's size and colour, and the
+   party's picture on the second, each centred in it. */
+.activity-row__kind,
+.activity-row__pic {
+  display: grid;
+  grid-column: 1;
+  place-items: center;
+}
+
+.activity-row__kind {
+  grid-row: 1;
+  font-size: var(--text-body);
+  color: var(--text-main);
+}
+
+.activity-row__pic {
+  grid-row: 2;
+}
+
+.activity-row__icon {
+  display: block;
+  width: 1em;
+  height: 1em;
+}
+
+/* A line of the second column: its words at its start, its figure at its end, 12 px at least
+   between them. */
+.activity-row__line {
   display: flex;
-  flex-direction: column;
+  grid-column: 2;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
   min-width: 0;
 }
 
 .activity-row__title {
+  flex: none;
   font-size: var(--text-body);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-label);
   color: var(--text-main);
 }
 
+/* The first line's end: the amount, and 4 px after it how many more moved. */
+.activity-row__amount {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.activity-row__count {
+  flex: none;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+/* The second line: the small size, muted. */
 .activity-row__meta {
   font-size: var(--text-small);
   line-height: var(--leading-small);
@@ -7046,40 +7636,73 @@ a.activity-row:is(:focus-visible, .is-focus) {
   font-size: var(--text-small);
 }
 
-/* The other party: its 24 px picture centred beside its words, 8 px before them, the badge
-   reaching 6 px into those 8 (14 Dec; the 16 px picture stood level with the name's line); the
-   words its short address and the time, or a name over the short address (31, .named). */
+/* Its start: who, on one line, its words cut with "…" before they would wrap; with the value at the
+   line's end (2), when after them, 4 px on either side of a dot, never cut. */
 .activity-row__party {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.activity-row__party > :not(.addr-pic) {
-  min-width: 0;
-}
-
-.activity-row__side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
   gap: var(--space-1);
-  text-align: end;
+  min-width: 0;
+  white-space: nowrap;
 }
 
-.activity-row__amount {
+.activity-row__who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A swap's what came in, inline in the words, so it is cut with "…" as they are. */
+.activity-row__who > .activity-amount {
+  display: inline;
+}
+
+.activity-row__party > :not(.activity-row__who) {
+  flex: none;
+}
+
+/* Its end: when, or the value (2). */
+.activity-row__end {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* An amount: one line, its figure never cut, its symbol cut with "…" only past every step. */
+.activity-amount {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: var(--text-mono);
   font-weight: var(--weight-medium);
   line-height: var(--leading-label);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--text-main);
-  overflow-wrap: anywhere;
 }
 
-.activity-row__amount--out,
-.activity-row__amount--failed {
+.activity-amount--step {
+  font-size: var(--text-mono-long);
+}
+
+.activity-amount--out {
   color: var(--text-muted);
+}
+
+.activity-amount__figure {
+  flex: none;
+}
+
+/* Its symbol after a no-break space, in the unit's text, so a copy keeps the space. */
+.activity-amount__unit {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A swap's letter discs at the small size, in their 20 px. */
+.activity-art--swap .token-row__mark {
+  font-size: var(--text-small);
 }
 
 .activity__more {
@@ -7121,6 +7744,135 @@ a.activity-row:is(:focus-visible, .is-focus) {
   margin: 0;
   font-weight: var(--weight-semibold);
   color: var(--text-danger);
+}
+
+/* The filter (#195; Max, 15 Dec: "give filter options with a little on brand drop down menu ->
+   which network, which tokens", then "put the filter on the same line as "today" and on the very
+   right. make it more subtle"): a quiet icon button at the end of the list's first heading's line,
+   its icon's end on the rows' amounts' end (a row's 8 px padding, less the box's 4); its menu under
+   it, its end edge on the button's (44). */
+.activity__filter {
+  margin-inline-start: auto;
+  margin-inline-end: var(--space-1);
+}
+
+/* A 24 px box with no edge round the 16 px funnel, muted, drawn into its heading's 20 px line so the
+   line keeps its height; its target a target tall and wide. */
+.activity-filter {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: var(--space-6);
+  height: var(--space-6);
+  margin-block: calc((var(--space-5) - var(--space-6)) / 2);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.activity-filter::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--target));
+  height: max(100%, var(--target));
+  transform: translate(-50%, -50%);
+}
+
+.activity-filter:is(:hover, :active, [aria-expanded="true"], .is-hover, .is-pressed) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+.activity-filter__icon {
+  display: block;
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+/* Filtered, one of three marks while they are compared (the setting activity:filterMark). 1, a dot:
+   the icon in the text colour and a dot of it on the icon's top-right corner, 8 px with its ring in
+   the ground; 3, a count: the icon in the text colour and how many of the menu's groups filter, 4 px
+   after it. */
+.activity-filter--dot,
+.activity-filter--count {
+  color: var(--text-main);
+}
+
+.activity-filter--dot::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  width: var(--space-2);
+  height: var(--space-2);
+  border: var(--rule-w) solid var(--surface);
+  border-radius: var(--radius-round);
+  background: currentColor;
+}
+
+.activity-filter__count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 2, inverted: the box in the text colour, the icon in the ground's, hovered or open too. */
+.activity-filter.activity-filter--invert {
+  background: var(--text-main);
+  color: var(--surface);
+}
+
+/* A token's mark in the filter's menu: 24 px, a choice's (44); its letter disc's letter at the
+   small size. */
+.activity-filter__token {
+  --logo-size: var(--picture);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--logo-size);
+  height: var(--logo-size);
+}
+
+.activity-filter__token .token-row__mark {
+  font-size: var(--text-small);
+}
+
+/* "Clear the filter", the menu's first item while it filters: the cross 4 px before its words, at
+   their size. */
+.activity-filter__clear {
+  gap: var(--space-1);
+}
+
+.activity-filter__clear-icon {
+  display: block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+/* A line about one network (or several, stacked): its logo 8 px before its sentence, centred on
+   the sentence's first line, as a network's line is (43, .net-line). */
+.activity__on {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.activity__on > :is(.net-logo, .net-mark, .net-marks) {
+  margin-block-start: calc((1lh - var(--net-mark)) / 2);
 }
 
 /* =============================================================================================
@@ -7564,16 +8316,21 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 /* =============================================================================================
    42. Receive (extension, 13 Dec; Max's note: "a bit more on brand", and "the network you need to
-   send it to more into focus"): a Winterlock Wallet's or a Safe's address, to scan or to copy, and
-   the one network it is on. Three parts in one section (.receive), top to bottom:
-     the network (.receive__network, on a .note.note--pending): it leads the screen, as the one
+   send it to more into focus"; its networks since 15 Dec, Max's Q64, #195): a Winterlock Wallet's
+   or a Safe's address, to scan or to copy, and the networks it works on. Three parts in one
+   section (.receive), top to bottom:
+     the networks (.receive__network, on a .note.note--pending): they lead the screen, as the one
        thing the person must get right; a transfer on another network can be lost. The pending
-       note's violet bar, a caution, the network's name in Bricolage Grotesque at --text-h1-floor,
-       32 px (.receive__network-name), the largest words on the screen, and under it the warning,
-       "Send only on Sepolia.", at the body's size, semibold, in the stratum's violet text
-       (.receive__network-line), a caution line. The name and the line on the left, as a note is.
-       Never a muted line, a caption or a chip under the code; never the network's logo (token
-       logos stand beside a token's name only).
+       note's violet bar, a caution. On one network its logo, 24 px (--picture), and its name in
+       Bricolage Grotesque at --text-h1-floor, 32 px, on one line, 8 px apart
+       (.receive__network-name), the largest words on the screen; a test network's letter mark at
+       the same size, its letter at the small size. On several, each its logo and its name in a
+       list (.receive__networks, 49). Under them the warning, "Send only on Sepolia." or "Send only
+       on these networks.", at the body's size, semibold, in the stratum's violet text
+       (.receive__network-line), a caution line. The names and the line on the left, as a note is.
+       Never a muted line, a caption or a chip under the code; never a network's name without its
+       logo or mark. (The 13 Dec rule of no network logo on Receive is lifted: Max, Q64, "each
+       with its real logo and name".)
      the poster (.receive__poster): the code on the QR frame's white stage (13), --qr-size, or the
        small stage where the code shares a step's screen with its words and button (the last
        setup step, "Move your funds in"), standing on the alpenglow strata (.receive__strata, with
@@ -7607,7 +8364,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
    7.45, 3.72 and 1.76:1, its edge 2.02, 1.01 and 2.09:1, its shape held by the night above them.
    <section class="receive" aria-label="Your Winterlock Wallet’s address">
      <div class="note note--pending receive__network">
-       <p class="receive__network-name">Sepolia</p>
+       <p class="receive__network-name"><span class="net-mark net-mark--sepolia" aria-hidden="true" title="Sepolia"></span>Sepolia</p>
        <p class="receive__network-line">Send only on Sepolia.</p>
      </div>
      <div class="receive__poster">
@@ -7633,6 +8390,9 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 .receive__network-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-h1-floor);
@@ -7641,6 +8401,16 @@ a.activity-row:is(:focus-visible, .is-focus) {
   letter-spacing: var(--tracking-h1);
   color: var(--heading-color);
   overflow-wrap: anywhere;
+}
+
+/* One network's logo or mark beside its 32 px name, at the picture's size. */
+.receive__network-name > :is(.net-logo, .net-mark) {
+  width: var(--picture);
+  height: var(--picture);
+}
+
+.receive__network-name > .net-mark {
+  font-size: var(--text-small);
 }
 
 .receive__network-line {
@@ -7699,27 +8469,38 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 /* =============================================================================================
-   43. Network marks (extension, 13 Dec): which network an account is on, as a small disc in a
-   line of text, before the account's short address on the switcher's second line (27). One mark a
-   network, in an on-brand colour, drawn in the
-   palette, never a network's logo recoloured. Ethereum's is ETH's diamond, token-logos/1-native.svg
-   as published, on its disc of --logo-disc-night (30, "Token logos"), shrunk to the mark and inset
-   a twelfth; every other network's is its first letter on a disc of one of the strata: Sepolia an S
-   on dusk, Arbitrum an A on sky, Base a B on the duotone's middle (--scene-duo-mid). A test network
-   takes its mainnet's mark (Arbitrum Sepolia Arbitrum's, Base Sepolia Base's): a build never mixes
-   test networks and mainnets, and the name says which. The letter is drawn by CSS from the
-   class, so the markup holds the class alone and the letter is no part of the line's text. The
-   colours say nothing about a network: strata never mean a state.
-   The mark is decoration (aria-hidden); the network's name stays in words, .sr-only after the mark
-   for a screen reader and in the mark's title for its tip. Size --net-mark, 16 px; the letter
-   --text-glyph, bold, in the display face. Forced colours leave it as drawn.
+   43. Networks: logos and marks (extension, 13 Dec; logos everywhere since 15 Dec, Max's Q112):
+   which network an account, a token or a screen is on, as a 16 px disc in a line of text.
+   A mainnet's logo (.net-logo): its file in network-logos/, by chain id, as published, drawn round
+   by the page, --net-mark (16 px) in a line and --picture (24 px) in a choice of networks (48);
+   never recoloured, redrawn or inlined (README.md, "Network logos"). Wherever a network shows:
+   the switcher's second line (27, stacked where there are several, 49), the account menu's rows,
+   a token row's badge and its name under the symbol (49), a token's page (47), the site bar (48).
+   A test network's mark (.net-mark), as a test network has no logo: its first letter on a disc of
+   one of the strata, Sepolia an S on dusk, Arbitrum Sepolia an A on sky, Base Sepolia a B on the
+   duotone's middle (--scene-duo-mid); a build never mixes test networks and mainnets, and the
+   name says which. The letter is drawn by CSS from the class, so the markup
+   holds the class alone and the letter is no part of the line's text. The colours say nothing
+   about a network: strata never mean a state. The mainnets' letter discs and Ethereum's diamond on
+   its disc (13 Dec) are gone: their logos stand in their place (15 Dec, Q112).
+   Both are decoration (aria-hidden): the network's name stays in words, beside it or .sr-only
+   after it for a screen reader, and in its title for its tip. Size --net-mark, 16 px; the letter
+   --text-glyph, bold, in the display face. Forced colours leave the mark as drawn.
    Contrast on night (#141929), a mark's 3:1: the S, --ink on dusk, 8.7:1; the B, --ink on
-   --scene-duo-mid, 4.1:1; the A, --ink-on-dark on sky, 6.6:1; ETH's fills on its disc 4.56 to
-   9.84:1. The discs on night are decoration: dusk 9.9, --scene-duo-mid 4.7, sky 2.35,
-   --logo-disc-night 1.47:1.
+   --scene-duo-mid, 4.1:1; the A, --ink-on-dark on sky, 6.6:1. The discs on night are decoration:
+   dusk 9.9, --scene-duo-mid 4.7, sky 2.35:1; the logos, decoration, their names beside them.
+   <img class="net-logo" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One" aria-hidden="true"><span class="sr-only">Arbitrum One · </span><code class="addr-short" …>…</code>
    <span class="net-mark net-mark--sepolia" aria-hidden="true" title="Sepolia"></span><span class="sr-only">Sepolia · </span><code class="addr-short" …>…</code>
-   <span class="net-mark net-mark--ethereum" aria-hidden="true" title="Ethereum"><img src="token-logos/1-native.svg" width="16" height="16" alt=""></span>
    ============================================================================================= */
+
+/* A network's logo, round: 16 px in a line, 24 px in a choice of networks (48). */
+.net-logo {
+  display: block;
+  flex: none;
+  width: var(--net-mark);
+  height: var(--net-mark);
+  border-radius: var(--radius-round);
+}
 
 .net-mark {
   display: inline-grid;
@@ -7737,17 +8518,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
   forced-color-adjust: none;
   user-select: none;
   -webkit-user-select: none;
-}
-
-.net-mark--ethereum {
-  padding: calc(var(--net-mark) / 12);
-  background: var(--logo-disc-night);
-}
-
-.net-mark--ethereum > img {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 
 .net-mark--sepolia {
@@ -7775,6 +8545,14 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 .net-mark--base::before {
   content: "B";
+}
+
+/* A network's logo or mark and its name, on one line, 8 px apart (49: a Safe's networks where its
+   signers differ). */
+.net-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 /* =============================================================================================
@@ -7819,6 +8597,13 @@ a.activity-row:is(:focus-visible, .is-focus) {
    (.menu--inline). On night the menu is the night with its grain inside the field's edge on every
    side, as every layer is (tokens.css, the night context). Its actions are a target tall, their
    words at the ui size; hovered or focused, the tint, as a row that opens has it (11).
+   A menu of choices (15 Dec, Activity's filter, 39): one of several, chosen from a button whose
+   name says what is chosen; its items role="menuitemradio" with aria-checked (.menu__item--choice:
+   a choice's logo at 24 px, its words and what tells it apart, muted and small, .menu__meta, 8 px
+   apart), the one chosen semibold with the check (state-yes, .menu__check) at the item's end;
+   open, focus is on the one chosen. It hangs from its button as the bar's menu does, its end edge
+   on the button's, the button at its line's end, and where it may be taller than the room under
+   the screen's bar its list scrolls, not the menu, so the grain covers it whole (.menu--scroll).
    Contrast on night (#141929): the actions and the control's icon --ink-on-dark, 15.3:1 (12.5:1 on
    the tint); a section's label and the version at the foot --ink-muted-night, 6.2:1 (the version
    5.1:1 on the tint, "Copied" --state-amber-text-dark, 12.1:1); the edge --rule-field, 4.7:1; the head's
@@ -8026,6 +8811,36 @@ a.activity-row:is(:focus-visible, .is-focus) {
   color: var(--text-muted);
 }
 
+/* Taller than the room under the screen's bar, its list scrolls, not the menu, so its grain on night
+   covers it whole (as the switcher's menu, 27). */
+.menu--scroll > .menu__list {
+  max-height: calc(100dvh - var(--screen-bar-h) * 2);
+  overflow-y: auto;
+}
+
+/* A menu of choices (role="menuitemradio", aria-checked): a choice's logo, its words and what
+   tells it apart, 8 px apart; the one chosen semibold, a check after its words at the item's end. */
+.menu__item--choice {
+  gap: var(--space-2);
+}
+
+.menu__item[aria-checked="true"] {
+  font-weight: var(--weight-semibold);
+}
+
+.menu__meta {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.menu__check {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+  margin-inline-start: auto;
+}
+
 /* =============================================================================================
    45. The version line (extension, 14 Dec; winterlock#142): the installed build, so a tester can
    tell builds apart, before setup and after it, and copy the build's line on its own. Two quiet
@@ -8177,52 +8992,90 @@ a.activity-row:is(:focus-visible, .is-focus) {
    it (27, 14 Dec): the page is a detail of the account Home has chosen.
    The head (.token-head on a .poster, named "Your USDC" for a screen reader): the token's mark in
    a 48 px box (.token-head__mark, --logo-size --space-9: the token row's logo, its disc or its
-   letter disc, as on Home's rows, 30), --space-2 over the amount held as the poster figure (30:
-   --text-poster, --text-poster-long past six characters, the decimals muted, the unit half its
-   size); under it its value in dollars (.poster__sub) where the token has a price; then the
-   price line (.poster__sub): the price of one, "$3,214.37 per ETH", the token's
-   own change over the range and the range, the range's control (46), as on Home: "$3,214.37
-   per ETH · ▲ +1.24% · 24h". The range is the one Home keeps, so the two stay in step. A
-   stablecoin's change shows as +0.00%, as on Home's rows.
-   The chart (.token-chart): the horizon (30) edge to edge in its own colour, the blue hour
-   (.horizon--token, --horizon-token, tokens.css): the same band, ridge, line and dot as Home's,
-   told apart by colour alone. The ridge is the token's price over the range (the 24 hourly
-   points, then now; the 7 or 30 daily points, then now), flat where its history wasn't read;
-   decoration (aria-hidden), as the price line says it in words. Under the band, --space-2 away,
-   when the price was set, small, muted and centred (.token-chart__time): "Price as of 14:05,
-   from DefiLlama", the service's own time for the price, the day before it where it isn't today.
+   letter disc, as on Home's rows, 30), the poster's --space-1 over the amount held as the poster
+   figure (30: 72, 48 or 24 px as its line fits, then compact notation from a billion, the
+   decimals muted, the unit half its size, on one line), so the figure's own leading leaves about
+   18 px of ground between the logo and the digits' tops at 72 px (15 Dec, Max's Q124, less
+   dead space: the box's own --space-2 under it is gone; 26 px stood there); under it its value
+   in dollars (.poster__sub) where the token has a price; then the price line (.poster__sub): the
+   price of one, "$3,214.37 per ETH", the token's own change over the range and the range, the
+   range's control (46), as on Home: "$3,214.37 per ETH · ▲ +1.24% · 24h". The range is the one
+   Home keeps, so the two stay in step. A stablecoin's change shows as +0.00%, as on Home's rows.
+   The chart, last in the head (.horizon--token; 15 Dec, Max's Q124: "remove the flag at the
+   back, looks like a flag. add the inspiration of the alpenglow"): the horizon (30) edge to edge
+   (.stratum--bleed), --space-1 under the price line, --space-9 tall where Home's is --space-10,
+   in the alpenglow of the strata's duotone (--horizon-token, tokens.css): from the night through
+   sky and dusk over sky to dusk at the band's foot. The same ridge, line and dot as Home's; the
+   ridge is the token's price over the range (the 24 hourly points, then now; the 7 or 30 daily
+   points, then now), its highest point at 33 % of the band and its lowest on the band's foot,
+   where the glow is dusk, so no night ground stands under it (Home keeps 24 %); a price that
+   hardly moves, a stablecoin's, lies on the foot under the whole glow, where Home centres it.
+   Flat where its history wasn't read: the glow down to the foot, no line and no dot. Decoration
+   (aria-hidden), as the price line says it in words. The blue hour it replaces (14 Dec, sky
+   alone, its ridge from 33 to 76 %) drew a stablecoin's flat price as one blue stripe across the
+   screen, cut at its middle over the night: a flag. No time under it: "Price as of 14:05, from
+   DefiLlama" is gone (Max, Q121 and Q124: "remove the "price as of ..."").
    The round actions (30, .wallet-actions--poster): Send, amber, with the token chosen, and
    Receive.
-   The facts (.kv, 11, .token-facts): Network, the network's mark (43) and its name; Contract, the
+   The facts (.kv, 11, .token-facts): first, where the poster's figure isn't the amount held
+   (rounded, "< 0.00001", compact or a symbol cut; 15 Dec, Max's Q65: the exact amount "in the
+   details"), "Exact amount", every digit in DM Mono (<code>) and the unit after it, one phrase
+   with its space, as a signing screen's Details list it (35); Network, the network's logo (43)
+   and its name; Contract, the
    whole address in DM Mono as the link to it on the network's explorer, the new tab's mark after
    it (44), wrapping where it must; for the network's own coin, "None: ETH is the network's own
-   coin". Then, where the network keeps an account's activity, "See in Activity", a link on its
-   own line (24, .more-link) to the account's Activity (39), which lists every token.
+   coin". Each fact one line, its label beside its value at every width (15 Dec, Q124; README.md,
+   "Spacing": one line where one fits at 320 px), where the labels stood over their values under
+   28rem: the labels a column as wide as the widest (a subgrid of the list's two columns), 16 px
+   from the values, a value's words on its label's baseline and the network's logo centred on
+   them. Measured with the fonts at 320 px: "Network" 49.6 px and "Contract" 51.0, so the values
+   have 221 px, "Arbitrum One" with its logo 119 px; the address wraps there, 23 characters a
+   line, two lines, as it took two under its label; with "Exact amount" (81.7 px) three.
+   The foot (.token-foot; 15 Dec, Max's Q66): two quiet buttons side by side, neither primary,
+   --space-2 apart (README.md, "Spacing"), centred as the round actions are: Activity, to the
+   account's Activity (39), which lists every token, where the network keeps it, its icon
+   activity-call as on Home's round action; and for a token, not the network's own coin, "Hide this
+   token" with token-hide, an eye struck through, or "Show this token" with token-show, the eye,
+   where Home lists it under a fold (.token-foot__actions). Each icon before its words
+   (.btn__icon). At 320 px the two are 107 and 164 px wide, "Show this token" the wider, 279 px
+   with the gap, on one line in 288. Over them, where Home lists the token under a fold, one muted
+   line says where: "Hidden from Home and your balance." or "Under "Other tokens" on Home, as it
+   looks like spam.", centred too.
    A token without a price (any token on a test network, or one outside the fixed list on a
-   main network): the head with its amount alone and one muted line under it, "No price here, so
-   it isn't in your balance in dollars." ("Test tokens have no price." on a test network); no
-   price line, no chart, no time; the actions and the facts as above. Spending caps (the
-   account's approvals) are not on this page: reading them needs an indexer (issue #173 of the
-   public repository).
+   main network): the head with its amount alone and one muted line under it, "No price, so not in
+   your dollar balance." (Max, 15 Dec, Q116: shorter; "Test tokens have no price." on a
+   test network); no price line and no chart; the actions and the facts as above. Spending
+   caps (the account's approvals) are not on this page: reading them needs an indexer (issue #173
+   of the public repository).
+   The whole page at 320 × 600 (15 Dec, Max's Q124: "it would be good to not scroll here"),
+   reckoned from this CSS and the fonts, no site bar (48) under the screen bar: a priced token with
+   a 72 px figure and its contract on two lines, about 585 px (the bar 53.5, the head with its
+   band 224.6, the round actions 75.6, the facts 95.1, the foot 44, the body's padding and gaps
+   92), where the band at --space-10 under a gap of its own, the time and the labels over their
+   values made about 705; ETH, its "None: …" on two lines, about 590. A team Safe's reason Send
+   is off, a token's line over the foot, "Exact amount" or the site bar each add their lines and
+   may still scroll.
    Contrast on night (#141929): the figure, the facts' values and the link --ink-on-dark, 15.3:1;
-   the unit, the decimals, the value, the price line, the time and the facts' labels
-   --ink-muted-night, 6.2:1; the band as the horizon's (30), --horizon-token's pairs in tokens.css.
+   the unit, the decimals, the value, the price line and the facts' labels --ink-muted-night,
+   6.2:1; the band as the horizon's (30), --horizon-token's pairs in tokens.css.
    <section class="poster token-head" aria-label="Your USDC">
      <span class="token-head__mark"><img class="token-row__logo" src="token-logos/1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48.svg" width="64" height="64" alt=""></span>
      <p class="poster__figure">320 <span class="poster__unit">USDC</span></p>
      <p class="poster__sub">$319.97</p>
      <div class="poster__sub">$0.9999 per USDC<span aria-hidden="true"> · </span><span>+0.00%</span><span aria-hidden="true"> · </span><button type="button" class="range-cycle">24h<span class="sr-only">, change over 24 hours; show 7 days</span></button><span class="sr-only" aria-live="polite"></span></div>
+     <div class="horizon horizon--token stratum--bleed">… as Home's (30), the ridge from 33 % to the foot …</div>
    </section>
-   <div class="token-chart">
-     <div class="horizon horizon--token stratum--bleed">… as Home's (30) …</div>
-     <p class="token-chart__time">Price as of 14:05, from DefiLlama</p>
-   </div>
    <div class="wallet-actions wallet-actions--poster">… Send, Receive …</div>
    <dl class="kv token-facts">
-     <div class="kv__row"><dt>Network</dt><dd><span class="net-mark net-mark--ethereum" aria-hidden="true"><img src="token-logos/1-native.svg" alt=""></span>Ethereum</dd></div>
+     <div class="kv__row"><dt>Network</dt><dd><img class="net-logo" src="network-logos/1.svg" alt="" width="16" height="16" title="Ethereum" aria-hidden="true">Ethereum</dd></div>
      <div class="kv__row"><dt>Contract</dt><dd><a href="https://etherscan.io/address/0xA0b8…" target="_blank" rel="noreferrer noopener" aria-label="0xA0b8… on the explorer (opens in a new tab)"><code>0xA0b8…</code><svg class="menu__external" aria-hidden="true" focusable="false"><use href="icons.svg#nav-external"/></svg></a></dd></div>
    </dl>
-   <a class="more-link" href="#/safe/1/0x…/activity">See in Activity</a>
+   <div class="token-foot">
+     <div class="token-foot__actions">
+       <a class="btn btn--quiet" href="#/safe/1/0x…/activity"><svg class="btn__icon" aria-hidden="true" focusable="false"><use href="icons.svg#activity-call"/></svg>Activity</a>
+       <button class="btn btn--quiet" type="button"><svg class="btn__icon" aria-hidden="true" focusable="false"><use href="icons.svg#token-hide"/></svg>Hide this token</button>
+     </div>
+   </div>
    ============================================================================================= */
 
 .token-head {
@@ -8235,41 +9088,47 @@ a.activity-row:is(:focus-visible, .is-focus) {
   place-items: center;
   width: var(--logo-size);
   height: var(--logo-size);
-  margin-bottom: var(--space-2);
 }
 
 .token-head .token-row__mark {
   font-size: var(--text-h3);
 }
 
-.token-chart {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+/* The band, last in the centred head: edge to edge (.stratum--bleed, 1), --space-9 tall. */
+.token-head > .horizon--token {
+  align-self: stretch;
+  height: var(--space-9);
 }
 
-/* The band leads its wrapper, but not the screen: no pull up under the bar (1). */
-.token-chart > .horizon {
-  margin-top: 0;
-}
-
+/* Its glow down to the band's foot, where the lowest price stands; flat, where Home's stops at
+   76 % (30). */
 .horizon--token .horizon__sky {
   background: var(--horizon-token);
+  clip-path: none;
 }
 
-.token-chart__time {
-  margin: 0;
-  font-size: var(--text-small);
-  line-height: var(--leading-small);
-  color: var(--text-muted);
-  text-align: center;
+/* A fact a line: the labels a column as wide as the widest, the values the other. */
+.token-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--space-4);
 }
 
+.token-facts > .kv__row {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+/* A value's words on its label's baseline, the network's logo centred on them. */
 .token-facts dd {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-2);
+}
+
+.token-facts dd > :is(.net-logo, .net-mark) {
+  align-self: center;
 }
 
 .token-facts a {
@@ -8278,4 +9137,1756 @@ a.activity-row:is(:focus-visible, .is-focus) {
   gap: var(--space-1);
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.token-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.token-foot__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+/* =============================================================================================
+   48. The site bar (extension, 14 Dec; one row since 15 Dec, its third round the same day; issue
+   #181 of the public repository): the site in the active tab of the panel's window, whether it is
+   connected, and Disconnect or Connect one tap away. MetaMask, Rabby and Rainbow show it. The panel
+   learns the active tab's site from the browser's word for each tab's sender (the app's
+   lib/site-here.ts), never from what a page says, and its icon from the browser too: Chrome's
+   favicon cache (the `favicon` permission, chrome-extension://<id>/_favicon/, read from the
+   browser's own store, never fetched from the site), Firefox's tab (favIconUrl, a data: URL).
+   Where (Max, 15 Dec: on top; the foot variant is gone): under the screen bar and the switcher's
+   row, before the screen's body, on Home before the balance; ruled below only, the screen bar's own
+   rule above it (Spacing: never a rule round one row), on night with its grain; not sticky, it
+   scrolls away with the screen. Never on Lock, the welcome, the intros, setup, a site's request
+   (#/dapp), the join screens, or a screen with a foot of its own (Send and its review, a signing
+   screen, the batch's, a flow's step bar).
+   One row (.site-bar__row), 44 px at least, the screen's side space from the panel's edges, in two
+   groups --space-3 apart (Spacing): the site (.site-bar__site), its icon, its host and the mark,
+   --space-2 apart; then its actions.
+     The site's icon (.site-icon, --site-icon, 16 px; decoration, aria-hidden; Max, 15 Dec, Q110: "I
+     prefer the tinted"): the favicon tinted on the spot in the system's duotone, sky in the shadows
+     and dusk in the lights (an SVG filter, #site-icon-duotone, which the bar carries in its markup,
+     its two colours --stratum-sky and --stratum-dusk written as numbers, as an SVG filter can't read
+     a custom property), so every site's icon sits in the night's colours; where there is no favicon,
+     or it doesn't load, a letter disc (.site-icon--letter), the first letter of the registrable
+     domain on a ruled disc, as the origin row's (38). The full-colour and grey looks compared until
+     then are gone, with the play page's setting site:iconLook. The icon never names the site alone:
+     the host always stands beside it.
+     The host (.site-bar__host), semibold at the ui size in the heading colour: never the scheme or
+     a path, the port where it has one ("localhost:5173"), an IDN in the punycode the browser gives
+     ("xn--…"), never in Unicode, so no homograph renders. Its subdomains (.site-bar__sub) and its
+     registrable domain (.site-bar__domain, eTLD+1 by the Public Suffix List), a break allowed after
+     each dot (<wbr>) and between the two. Two lines at most (Max, 15 Dec: "shorten a long host when
+     two lines are extended"): the registrable domain keeps one line where one line holds it
+     (.site-bar__domain--line, never broken, it starts the next line instead), and past two lines
+     the subdomains lose their first labels, "…" in their place ("…wallet.app.example.org." over
+     "claim-rewards.example"), as few as let the host fit; the registrable domain is never cut,
+     and where it alone takes more than two lines it keeps them all. A box can't cut a wrapped text
+     at its start, so the app measures the host with the browser's own layout in a hidden copy at
+     the room's width, as the panel's width changes and once the fonts are in (screens/site-bar.tsx,
+     measureHost). Cut, the host is a term's label (2; .site-bar__term) with no underline (Max, 15
+     Dec, Q110: "remove the underline of a long host"): a tap, a click, focus or a hover shows the
+     whole host in its tip (.site-bar__full, a break after each dot), and a screen reader hears the
+     whole host; whole, it is words and no control.
+     Connected: a mark after the host (.site-bar__mark, --site-connected, a dusk square of
+     --space-2; Max, 15 Dec, Q89: "I like it"): not green, which reads as safe while a phishing site
+     gets it too, and not amber, the toolbar badge's "waiting for you"; "Connected" for a screen
+     reader. The state is never the mark alone: a connected site has Disconnect, one that isn't has
+     Connect in words. At the row's end two icon buttons (.site-bar__tools, --space-2 apart;
+     .menu-button, each named and with a tip): Details (nav-next, turned down while the panel is
+     open; aria-expanded) and Disconnect ("Disconnect app.example.org"), one tap: the site sees no
+     account until it asks again, and a polite live region beside the bar says "app.example.org
+     disconnected". Each a 36 px box (--space-8), its tint on a hover, whose target reaches the
+     row's 44 px, as Connect's does (Max, 15 Dec, Q111: "can you make the bar a bit narrower? it
+     should have the same height as when not connected"), so the bar is 44 px tall connected or not,
+     one line of host or two; with the menu's 44 px buttons it was 52 connected. The last button's
+     icon stands at the side space. Disconnect's icon is site-disconnect, an arrow leaving a box, as
+     MetaMask's connection bar and RainbowKit draw it (Max, 15 Dec, Q111: "I like A"); the link
+     broken in two, the power sign and the plug compared until then are gone, with the play page's
+     setting site:disconnectLook.
+     Not connected: "Connect" (.site-bar__connect; Max, 15 Dec: "make the connect button way
+     smaller, it is pretty agressive atm"), a quiet chip at the row's end: the small size,
+     semibold, in the main ink inside the field's edge, the state chip's shape (5) and its
+     --space-1 --space-2 padding, no fill; its target the row's 44 px; "Cancel" while the connect
+     panel is open, tinted as a pressed control is.
+   The panel (.site-bar__panel) drops from the row over what is under it, the balance on Home, as a
+   layer on night with its grain, ruled below, under the screen bar's layers; it scrolls with the
+   bar. Escape, Cancel or a tap outside the bar closes it, and the active tab's site changing too.
+     Details: the account the site sees (.site-bar__account, 44 px): its address picture (40) at 24 px,
+     the person's own Winterlock Wallet's with the badge; its name as the switcher names it, cut with
+     "…" where it is long; " · ", the network's logo (below) or, for a test network, its mark (43)
+     and its name in words, never cut; all at the label size, muted. For a screen reader "Sees
+     Winterlock Wallet on Sepolia". The line is a button (Max, 15 Dec: "when I click expand and see
+     my wallet -> I could click it to switch it out with a different one. I don't need the switch
+     account one"): a chevron right after the network's name, --space-1 from it and on its line, and
+     a tap opens the steps below on that account, to connect the site to another; ". Choose another
+     account" for a screen reader. "Switch account" is gone, and with it the line's link to the
+     account's home (Q36): the switcher opens an account.
+     Connect (Max, 15 Dec), the steps in the panel, no new screen, each under its title
+     (.site-bar__title, focused as the step shows): the wallet, radio choices (4) of the person's
+     accounts, each its picture, name and short address (.choice--account); the network, radio
+     choices of the networks that account is on (.choice--network: the radio, the network's logo at
+     24 px and its name, one 44 px line), Ethereum, Arbitrum One and Base in a build of
+     mainnets; a network the wallet doesn't serve isn't shown (Max, 15 Dec, Q112); the network step
+     only where the account is on more than one (Q92: a Safe on one network, or the wallet in a
+     build of one, goes from the wallet to the last step); then what the site gets
+     (.site-bar__gets): the account and
+     network chosen as the account's line shows them, and "Sees this account's address and
+     balances. Asks you before anything is signed or sent." One account shows as its row, no radio.
+     Next (primary) and Back (secondary) between the steps, Connect (primary) on the last
+     (.site-bar__actions). The grant is the origin the browser gave for the tab, and the bar refuses
+     it if the tab's site changed meanwhile; the site's provider hears accountsChanged and, on
+     another network, chainChanged. A page that reads its accounts only as it loads sees it after a
+     reload.
+   A site's own request to connect (#/dapp; issue #261 of the public repository, built 15 Dec for
+     Max to see): the same steps and words, so the choice looks one way whoever starts it. On top of
+     the screen's body the site as the row shows it, its icon and its host, cut the same way
+     (.site-bar__site, measured as the bar measures it), from the browser's word for the page that
+     asked; then the steps in the screen, not in a layer, a ruled panel (.panel): the wallet, the
+     network, what the site gets and Connect, each step with Cancel (secondary) after its buttons,
+     which refuses the request, at once even while the request's other buttons wait. The network
+     step shows where the account is on more than one network and the site asked for none
+     (eth_requestAccounts); it is skipped where the site asked for a network the account is on, and
+     shows where it isn't, its words "The site asked for Arbitrum One. This account isn't on it."
+     (.site-bar__gets) over the account's networks; connected on another, the site's request for
+     its network is refused. At 320 px Connect, Back and Cancel take about 279 px of 288, their
+     words 57, 33 and 47 at the ui size, semibold, each with 40 of padding and 2 of edge, 8 apart:
+     one line.
+   A network's logo (.net-logo, 43; Max, 15 Dec: "use the respective logos"): --net-mark (16 px)
+   in a line, --picture (24 px) in the choice; decoration, the name beside it and in its tip; a
+   test network's mark (43) where it has none.
+   Measured at Chrome's 320 px side panel: the row is 288 px; connected, the actions 72 (two 36 px
+   boxes 8 apart, less the 8 px the last one's icon reaches past) and the gap to them 12, so the
+   site has 204: the icon and its gap 24, the mark and its gap 16, the host 164 a line (204 at
+   360); not connected, Connect about 68 px (49 of words at the small size, 16 of padding, 3 of
+   edge), the host 184. Measured with the fonts' advances and kerning: app.uniswap.org is 112 px,
+   one line; app.example.org.claim-rewards.example (278) takes two lines, "app.example.org." over
+   "claim-rewards.example" (160), at 164 and at 184; the longer
+   connect.wallet.app.example.org.claim-rewards.example (380) is cut to "…app.example.org." over
+   "claim-rewards.example" at 164, as "…wallet.app.example.org." (174) is longer than a line, and
+   to "…wallet.app.example.org." over it at 204.
+   Contrast on night (#141929): the host --ink-on-dark, 15.3:1; the account's line and a step's
+   words --ink-muted-night, 6.2:1; Connect's words --ink-on-dark, 15.3:1, its edge
+   --rule-field, 4.7:1; the mark, dusk, 9.9:1; an icon button's glyph --ink-on-dark, 15.3:1; the
+   letter --ink-on-dark on --tint-surface, 13.9:1; the focus ring --state-violet-text-dark, 12.0:1;
+   the rules --rule-night, 1.5:1 (decoration); the network logos, decoration, their names beside
+   them.
+   <section class="site-bar stratum--night stratum--grain" aria-label="The site in this tab" data-connected="yes">
+     <div class="site-bar__row">
+       <p class="site-bar__site">
+         <span class="site-icon" aria-hidden="true"><img src="…" alt="" width="16" height="16"></span>
+         <span class="site-bar__host"><span class="site-bar__sub">app.</span><wbr><span class="site-bar__domain site-bar__domain--line">uniswap.<wbr>org</span></span>
+         <span class="site-bar__mark" aria-hidden="true"></span><span class="sr-only">, connected</span></p>
+       <span class="site-bar__tools">
+         <button class="menu-button site-bar__expand" type="button" aria-expanded="false" aria-controls="site-bar-panel" aria-label="Details of app.uniswap.org" title="Details">
+           <svg class="menu-button__icon site-bar__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></button>
+         <button class="menu-button site-bar__disconnect" type="button" aria-label="Disconnect app.uniswap.org" title="Disconnect">
+           <svg class="menu-button__icon" aria-hidden="true" focusable="false"><use href="icons.svg#site-disconnect"/></svg></button></span>
+     </div>
+     <div class="site-bar__panel stratum--night stratum--grain" id="site-bar-panel">
+       <button class="site-bar__account" type="button">… <span class="site-bar__network">… Sepolia <svg class="site-bar__chevron" …><use href="icons.svg#nav-next"/></svg></span><span class="sr-only">. Choose another account</span></button>
+     </div>
+   </section>
+   Cut: <span class="term site-bar__term"><button type="button" class="term__label site-bar__host"><span aria-hidden="true"><span class="site-bar__sub">…app.<wbr>example.<wbr>org.</span><wbr><span class="site-bar__domain site-bar__domain--line">claim-rewards.<wbr>example</span></span><span class="sr-only">connect.wallet.app.example.org.claim-rewards.example</span></button><span class="term__tip site-bar__full" aria-hidden="true">connect.<wbr>wallet.<wbr>…</span></span>
+   Not connected: <button class="site-bar__connect" type="button" aria-expanded="false" aria-controls="site-bar-panel" aria-label="Connect app.uniswap.org">Connect</button>
+   in the actions' place, no mark. A step: <div class="site-bar__panel …"><p class="site-bar__title" tabindex="-1">Choose a network</p>
+   <fieldset class="choice-group"><label class="choice choice--network"><input type="radio" name="…"><span class="site-bar__net"><img class="net-logo" src="network-logos/1.svg" alt="" width="24" height="24">Ethereum</span></label> …</fieldset>
+   <div class="site-bar__actions">…</div></div>
+   No favicon: <span class="site-icon site-icon--letter" aria-hidden="true">U</span>
+   ============================================================================================= */
+
+.site-bar {
+  position: relative;
+  z-index: 1;
+  border-bottom: var(--rule-w) solid var(--rule);
+  background: var(--surface);
+  color: var(--text-main);
+}
+
+.site-bar__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target);
+  padding: var(--space-1) var(--screen-side);
+}
+
+/* The site's icon, square as a favicon is drawn; the letter disc round. */
+.site-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--site-icon);
+  height: var(--site-icon);
+}
+
+/* The favicon, tinted in the duotone (Q110). */
+.site-icon > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: url("#site-icon-duotone");
+}
+
+.site-icon--letter {
+  border: var(--rule-w) solid var(--rule);
+  border-radius: var(--radius-round);
+  background: var(--tint-surface);
+  color: var(--heading-color);
+  font-family: var(--font-display);
+  font-size: var(--text-glyph);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Holds the duotone's filter: drawn nowhere, but not display: none, where a browser would drop the
+   filter. */
+.site-icon__filters {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* The site: its icon, its host and the mark, one group. */
+.site-bar__site {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+}
+
+/* The host, two lines at most: the app cuts the subdomains' start past them (measureHost). */
+.site-bar__host {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--text-ui);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  color: var(--heading-color);
+  overflow-wrap: anywhere;
+}
+
+/* The registrable domain where one line holds it: never broken, it starts the next line instead. */
+.site-bar__domain--line {
+  white-space: nowrap;
+}
+
+/* Cut, the host is a term's label (2), its tip the whole host; no underline (Q110): the "…" says
+   it is cut. */
+.site-bar__term {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.site-bar__term > .site-bar__host {
+  text-align: start;
+  text-decoration: none;
+}
+
+.site-bar__full {
+  overflow-wrap: anywhere;
+}
+
+.site-bar__mark {
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  background: var(--site-connected);
+  forced-color-adjust: none;
+}
+
+/* The connected site's actions: Details and Disconnect. */
+.site-bar__tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.site-bar__expand .site-bar__chevron {
+  transition: transform var(--duration) var(--ease);
+}
+
+.site-bar__expand[aria-expanded="true"] .site-bar__chevron {
+  transform: rotate(90deg);
+}
+
+/* Each a 36 px box, its target the row's 44 px (Q111), so the bar is as tall as with Connect. */
+.site-bar__tools > .menu-button {
+  position: relative;
+  min-width: var(--space-8);
+  min-height: var(--space-8);
+}
+
+.site-bar__tools > .menu-button::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--target);
+  height: var(--target);
+  transform: translate(-50%, -50%);
+}
+
+/* The last button: its icon at the side space, its target reaching past it. */
+.site-bar__tools > .menu-button:last-child {
+  margin-inline-end: calc((var(--space-5) - var(--space-8)) / 2);
+}
+
+/* Connect: a quiet chip, the state chip's shape (5), its target the row's 44 px. */
+.site-bar__connect {
+  position: relative;
+  flex: none;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: var(--rule-w) solid var(--field-edge);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-tight);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease);
+}
+
+.site-bar__connect::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--target));
+  height: max(100%, var(--target));
+  transform: translate(-50%, -50%);
+}
+
+.site-bar__connect:is(:hover, :active, [aria-expanded="true"], .is-hover, .is-pressed) {
+  background: var(--tint-hover);
+}
+
+/* Over what is under the bar, from the row's foot to its own rule. */
+.site-bar__panel {
+  position: absolute;
+  top: 100%;
+  inset-inline: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--screen-side) var(--space-4);
+  border-bottom: var(--rule-w) solid var(--rule);
+  background: var(--surface);
+  color: var(--text-main);
+}
+
+.site-bar__title {
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--heading-color);
+}
+
+.site-bar__title:focus {
+  outline: none;
+}
+
+.site-bar__title:focus-visible {
+  outline: var(--focus-w) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.site-bar__gets {
+  margin: 0;
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+}
+
+.site-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.site-bar__account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--target);
+  margin: 0;
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+/* The name gives way first, cut with "…" as the bar cuts names; the network stays whole. */
+.site-bar__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The network, its logo or mark and its name, and in Details the chevron: one piece. */
+.site-bar__network {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+/* Details' line, a button that opens the choice of another account: its tint reaching past its
+   words as a list row's does, the words where the plain line's stand. */
+button.site-bar__account {
+  align-self: flex-start;
+  max-width: calc(100% + 2 * var(--space-2));
+  margin-inline: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  font-family: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+button.site-bar__account:is(:hover, .is-hover) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+button.site-bar__account:is(:focus-visible, .is-focus) {
+  outline-offset: calc(-1 * var(--focus-w));
+}
+
+.site-bar__account .site-bar__chevron {
+  display: block;
+  flex: none;
+  width: var(--space-3);
+  height: var(--space-3);
+  color: var(--text-muted);
+}
+
+/* The choice of a network: the radio, the logo and the name on one 44 px line. */
+.choice--network {
+  align-items: center;
+  padding-block: 0;
+}
+
+.choice--network > input {
+  margin: 0;
+}
+
+.choice--network .net-logo {
+  width: var(--picture);
+  height: var(--picture);
+}
+
+.site-bar__net {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@container (min-width: 28rem) {
+  .site-bar__row,
+  .site-bar__panel {
+    padding-inline: var(--screen-side-wide);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.site-bar__account,
+  .site-bar__connect,
+  .site-bar__expand .site-bar__chevron {
+    transition: none;
+  }
+}
+
+/* =============================================================================================
+   49. All networks to see, one network to act (extension, 14 Dec; decided 15 Dec, Max's Q61, Q62,
+   Q63 and Q112; issue #195 of the public repository). Home adds up the networks the build uses
+   (Ethereum, Arbitrum One and Base in the mainnet build; Sepolia and the test L2s turned on
+   in the testnet build; never both); a Safe is still
+   acted on one network at a time, as each network holds a contract of its own with its own
+   signers, threshold and queue. The pieces:
+   The logos of several networks (.net-marks): the networks an account's Home covers, their logos
+   or marks (43) each a third over the one before it, in the build's order, ringed in the ground
+   by --rule-w so the edges read where they overlap. On the switcher's second line (27), on an
+   account's home and the screens that don't act: the Winterlock Wallet, at one address on every
+   network, on all of them; a team Safe on those it stands on. A screen that acts on one network (a
+   Safe's signers, its queue, a transaction, Send and its review, a token's page) shows the one
+   network it acts on: the indicator on top says where the account at hand is acted on.
+   Decoration (aria-hidden), its names in its title for the tip and in words for a screen reader
+   (.sr-only, "Ethereum, Arbitrum One and Base · "). The account menu is a row an address
+   (Q63), its networks' logos on its second line; the wallet one row; renaming or hiding a Safe
+   names or hides it on each network the person has it on.
+   A token row's network (.token-row__art, .token-row__net, .token-row__head): each row is one
+   token on one network, so its page and Send from it need no second choice; the same token on two
+   networks is two rows, never one (Q62). The logo stands in a box of --logo-size (as
+   .token-head__mark, 47), the network's logo on its edge as a badge, its centre on the coin's rim
+   at 45° to the bottom right, ringed in the ground (the badge of an address picture stands the
+   same way, 40); and the network's name in words under the symbol (.list-row__meta, 11): "USDC"
+   over "Arbitrum One" (Q61), so no logo has to be learned. The price's change over 24 hours keeps
+   its place in the row (Max: "we also need that space for the 24hrs changes"): beside the symbol,
+   on its line (.token-row__head, a flex row, --space-2 between them), wrapping under the symbol
+   only where the line can't hold both (a long amount beside them at 320 px). The two lines, 45 px,
+   stand within the 48 px logo, so the row keeps its 64 px. The rows go network by network, the
+   one Home acts on first, in the order each network lists them (30); another network's ETH only
+   where the account holds some.
+   B, the badge alone (15 Dec, Max's Q121: "give me a version where the Network is not written
+   out there. as the icon on the token is already giving enough info"; open, the name under the
+   symbol above, A, the default until Max picks; the setting home:rowNetwork, "badge"): Home's
+   rows keep the network's logo on the token's and drop the name under the symbol; the symbol
+   stands over its change (.list-row__meta), as a row on one network did before #195, beside the
+   amount over its value, so the two columns' lines pair, and the row keeps its 64 px. The name
+   is said for a screen reader after the symbol (.sr-only: "USDC", "Arbitrum One", "+0.00%") and
+   stays in the badge's tip. Send's list keeps A (50).
+   A Safe whose signers differ between networks (Q63): its Home says so under the tokens, a
+   pending note (.panel.note.note--pending, 5): "Signers differ between networks", that each
+   network has its own signers and threshold and a change made on one isn't made on the others,
+   then each network's logo and name (.net-line, 43) over its threshold and signers in a key-value
+   list (.kv, 11); their detail stays on that network's own screens (Signers and threshold).
+   #195's second half (15 Dec; Max's Q64):
+   Receive's networks (.receive__networks; Q64, "show me"): where the address works on more than
+   one network, the pending note (42) lists them in place of the one 32 px name, each its logo and
+   its name in the display face at --text-h3, 8 px apart, a list that wraps as words do, a name
+   never broken, 12 px between two (--space-3, two groups on one line: README.md, "Spacing"), no
+   space between its lines but their leading; then "Send only on these networks.". Measured with
+   the fonts (Bricolage Grotesque Bold at 20 px): Ethereum 95.5 px, OP Mainnet 111.9, Arbitrum One
+   131.3, each 24 px more with its logo, so the three take two lines in the note at 320 px (Ethereum
+   and OP Mainnet, 267.4 of the note's 269 px) and at 360 px (271.4 of 309), then Arbitrum One;
+   Receive at 360 × 600 about 597 px, 15 px more than one 32 px name. The member's own Winterlock
+   Wallet lists every network the build uses: it can receive on one before its first transfer out
+   there creates it. A team Safe lists the networks it was seen standing on, never the build's
+   others; on one network it keeps the 32 px name, its logo beside it (42).
+   The network a transfer acts on: Send acts on the network of the token row picked (Home's, Send's
+   list's, a token's page's), the only step that acts there; a token's page on another network
+   than the one Home acts on keeps its way back on that Home. Send's form names it between the
+   amount and "To" (.send-network, 50); the review in its summary's sentence
+   (.tx-summary__network): a line of the lead summary on dusk (35), after the recipient: "on", the
+   network's logo and its name in the display face at --text-h3, so the band reads "Send 250 USDC
+   to 0x… on Arbitrum One"; the logo takes the field's edge on dusk as its ring. Send's list holds
+   every network's rows, as Home's, each with its network's badge and name.
+   Contrast on night (#141929): the network's name under the symbol --ink-muted-night, 6.2:1;
+   Receive's names --ink-on-dark, 15.3:1; the logos and marks as in 43, their ring the night
+   (decoration). On dusk (#E8B6C2): "on" --ink, 8.7:1; the name --ink-headline-dusk, 5.5:1; the
+   logo's ring --rule-field-dusk, 3.4:1.
+   <span class="net-marks" aria-hidden="true" title="Ethereum, Arbitrum One and Base"><img class="net-logo" src="network-logos/1.svg" alt="" width="16" height="16" title="Ethereum"><img class="net-logo" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One"><img class="net-logo" src="network-logos/8453.svg" alt="" width="16" height="16" title="Base"></span><span class="sr-only">Ethereum, Arbitrum One and Base · </span><code class="addr-short">…</code>
+   <a class="list-row list-row--link token-row" href="…"><span class="token-row__art"><img class="token-row__logo" src="token-logos/42161-0xaf88….svg" alt=""><img class="net-logo token-row__net" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One" aria-hidden="true"></span>
+     <span class="list-row__main"><span class="token-row__head"><span class="list-row__title">USDC</span><span class="list-row__meta">+0.00%</span></span><span class="list-row__meta">Arbitrum One</span></span>…</a>
+   B: <span class="list-row__main"><span class="list-row__title">USDC</span><span class="sr-only">Arbitrum One</span><span class="list-row__meta">+0.00%</span></span>
+   <section class="panel note note--pending"><h2 class="panel__title">Signers differ between networks</h2><p>…</p>
+     <dl class="kv"><div class="kv__row"><dt><span class="net-line"><img class="net-logo" …>Ethereum</span></dt><dd>2 of 3 signers</dd></div>…</dl></section>
+   <div class="note note--pending receive__network"><ul class="receive__networks" role="list"><li><img class="net-logo" …>Ethereum</li>…</ul>
+     <p class="receive__network-line">Send only on these networks.</p></div>
+   <p class="tx-summary__network">on <img class="net-logo" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One" aria-hidden="true"><strong>Arbitrum One</strong></p>
+   ============================================================================================= */
+
+.net-marks {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  vertical-align: middle;
+}
+
+.net-marks > :is(.net-logo, .net-mark) {
+  box-shadow: 0 0 0 var(--rule-w) var(--surface);
+}
+
+.net-marks > :is(.net-logo, .net-mark) + :is(.net-logo, .net-mark) {
+  margin-inline-start: calc(var(--net-mark) / -3);
+}
+
+/* The logo's box, as the token page's (47): a logo's coin overhangs it, a disc fills it. */
+.token-row__art {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--logo-size);
+  height: var(--logo-size);
+}
+
+/* The network's logo or mark, its centre on the coin's rim at 45°: (1 - 1/√2) / 2 of the box in
+   from its corner. */
+.token-row__net {
+  position: absolute;
+  inset-inline-end: calc(var(--logo-size) * 0.1464 - var(--net-mark) / 2);
+  inset-block-end: calc(var(--logo-size) * 0.1464 - var(--net-mark) / 2);
+  box-shadow: 0 0 0 var(--rule-w) var(--surface);
+}
+
+/* The symbol and its price's change over 24 hours on one line, 8 px apart; the change wraps under
+   the symbol only where the line can't hold both. */
+.token-row__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
+}
+
+.receive__networks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.receive__networks > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h3);
+  color: var(--heading-color);
+  white-space: nowrap;
+}
+
+.tx-summary__network {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.tx-summary__network > strong {
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h3);
+  color: var(--heading-color);
+}
+
+.tx-summary__network > :is(.net-logo, .net-mark) {
+  box-shadow: 0 0 0 var(--rule-w) var(--field-edge);
+}
+
+/* =============================================================================================
+   50. Send (extension, 15 Dec; Max's notes of 15 Dec on Send): what to send first, then the
+   amount, its share of the balance and the recipient.
+   The list first: Home's Send opens a list of what the account holds, as Home lists it (30: a
+   .token-list of .token-row links, the mark, the symbol, the amount), each row one link to the form
+   on that token; then "Another token", the disclosure's link variant (18), with a token's contract
+   field and Next. A token's page's Send opens the form on its token at once. The form has no
+   "What", no token contract and no other token's balance: the amount field (4), then:
+     .send-share          under the field: the share slider (or three or four, one under the
+                          other, each named, while they are compared), the balance under it
+                          ("Balance: 0.42 ETH", in the rows' rule: rowUnits), a button that sets
+                          the amount to Max (.send-share__max), and the switch to
+                          dollars (.unit-switch) beside both, where the token has a price. The amount
+                          in the other unit stands small under the field (.field__hint): "≈ $812.40",
+                          or in dollars "0.25 ETH"; in G on the slider's right (.send-share__half).
+     .unit-switch         a .menu-button (44) with amount-units, a toggle (aria-pressed), named
+                          "Amount in dollars" for a screen reader and in its tip; pressed, the field's
+                          edge inside it. The figure, the balance and the placeholder take dollars.
+     .share-slider        the share of the balance the amount takes (below).
+     .send-network        the network the form acts on, the token row's (#195, 49), a line
+                          between the amount and "To": "On" in the field label's size and weight,
+                          the network's logo (a test network's mark), and its name in the display
+                          face at --text-h3, as the review's sentence names it
+                          (.tx-summary__network), so the form reads "Amount … On Arbitrum One …
+                          To …". On every network, one or several; never a choice of networks: a
+                          token row is one token on one network.
+     .to-field            "To" and the address book's button (.menu-button with addr-book) in one
+                          row; the button opens .recipient-book over the row, upward, on the
+                          screen: the person's own accounts on the network first, then the address
+                          book's entries, each a row with its picture (40), its name and its short
+                          address; a tap fills "To" and closes it, as do its close button, Escape
+                          and a tap outside. Inside the field's edge, no rules between rows, a small
+                          muted label over each group. Four looks to compare (below).
+     .to-recipient        the address "To" holds, under it: its picture beside it in blocks, the
+                          name the person's own records give it over it, and where none does, the
+                          hint to add it to the address book; an ENS name typed into "To", its
+                          lookup's line and the address it gives (below).
+   The token's logo beside "Amount", before the field's label on its line (.send-amount__label with
+   .send-amount__logo, 20 px): D, decided (Max, 15 Dec: "I would use D"), of four compared. A, the
+   head over the amount, B, in the figure's row, and C, on the balance's line, are gone.
+   The share slider (Max: "under the amount input just give an on brand slider (give me three
+   options on the same screen)"): a share of the balance, its stops 25 %, 50 %, 75 % and Max, their
+   words under it, the share in words for a screen reader ("50 %", "Max, all of it"). A drag within
+   3 points of a stop takes it. One native range input (0 to 100), unseen, lies over the whole
+   control and takes the pointer, a drag and the keys; the look is drawn under it from --share,
+   the share in %, which the page sets with each stop's --at. The input's thumb, --share-thumb
+   wide, insets the drawn track by half of it at each end, so a share is drawn where the input
+   puts it. Its focus ring stands round the drawn track. Seven looks, to choose one:
+     --track   A, a track: the field's edge, 3 px, amber up to the share, a slanted tick at each of
+               the first three stops (amber once passed), the thumb a slanted amber band.
+     --bands   B, eight slanted bands, an eighth each, amber up to the share, the rest the field's
+               edge, as the step bar's (34) and the signer bands (6).
+     --chars   C, twenty characters in DM Mono, a twentieth each: "#" in the amber text up to the
+               share, "·" muted after it, as the pictures in characters are drawn.
+   D to F, quieter (Max, 15 Dec, on A to C: "make the slider way more subtle. this is too
+   aggressive now. give me three more options"): hairlines of --rule-w, no band, no bar, few marks.
+     --hairline   D, a hairline in the field's edge, amber up to the share, a thin slanted amber
+                  needle at the share (3 × 16 px); no ticks.
+     --segments   E, four hairline quarters, a short gap at each stop, each amber as far as the
+                  share reaches into it (.share-slider__segment, --from its start); no thumb.
+     --underline  F, the stops' words over a hairline, amber up to the share; no thumb, no marks.
+     --half       G (Max, 15 Dec: "make an option without the percentage selections and only on
+                  one half of the side under the amount on the right half you can put the amount
+                  and next to it the currency switcher token / dollar"): D's hairline and needle
+                  with no stops' words, the whole control a 44 px target, on the left half of its
+                  row (.send-share__half); on the right half the amount in the other unit, small and
+                  muted, and the switch to dollars after it at the row's end (.send-share__other),
+                  so nothing stands under the field. The right half is at least its words, never
+                  cut: "≈ $1,350.04" and the switch take 121 px of its 138. With no price the slider
+                  takes the row.
+   G's line in four versions, to compare (Max, 15 Dec, Q119: "make the slider shorter and make it
+   left alligned. put the dollar estimate closer to the dollar amount. make three versions where
+   you put the balance over the slider [...] one version where is underneath and one where it is on
+   the right of the "switcher" on one line with all other infos"; Q120: "an option B for 119").
+   Each line holds its own amount in the other unit, switch and balance (.send-line, in
+   .send-share--lines, one column). G1 to G3: G's slider, 64 px, at the line's start
+   (.send-line__row), the amount in the other unit right after it, under the amount it converts,
+   taking the room left, so the switch keeps the line's end whatever is typed:
+     --half-over    G1, the balance's line over it, at its start.
+     --half-under   G2, the balance's line under it.
+     --half-line    G3, the balance on it after the switch, its figure and unit alone ("0.42
+                    ETH"), "Balance: " in its name and title.
+     --track-line   B, a line of the switch first, the amount in the other unit right after it
+                    and the balance at its end, over A's track, the row less 72 px (beside the
+                    switch it had the row less 52).
+   On the four, the amount in the other unit stands wherever the token has a price, "≈ $0.00" (or
+   "0 ETH") while none is typed, and the switch with it, so nothing comes and goes as the share
+   leaves 0 (Max: "always show it, as it currently jumps to on and off"). The balance takes at most
+   4 significant digits, rounded down, from a thousand in K, M, B or T as wallets and Activity's
+   compact figures write them ("1.234K", "12.34K", "1.234M"), in dollars to the cent below $1,000
+   and so from it ("$1.35K"); the exact balance in its title and for a screen reader. Measured in
+   Atkinson Hyperlegible Next at 13 px, tabular figures and the font's kerning, G3's line at 320 px
+   is 248.8 px of 288 with 0.21 of 0.42 ETH typed, 259.7 with all of it, 256 with 240 of 320 USDC,
+   276.2 with all of 0.4199 ETH, 258.5 and 285.8 with none and 75 % of 12,345.67 USDC; "Balance: "
+   before the figure took 300.7 at 0.21 ETH, and without the unit 300.6 at all of 0.4199 ETH. Past
+   288 (an estimate of $10,000 or more beside a balance in K) the balance wraps to the line's start
+   under it. B's line: 228.7 px with 0.21 ETH typed, 274 with all of 12,345.67 USDC.
+   <div class="share-slider share-slider--track" style="--share: 50%">
+     <input class="share-slider__input" type="range" min="0" max="100" step="1" value="50"
+       aria-label="Share of the balance" aria-valuetext="50 %">
+     <span class="share-slider__track" aria-hidden="true">
+       <span class="share-slider__fill"></span>
+       <span class="share-slider__tick" style="--at: 25%" data-on></span> …
+       <span class="share-slider__thumb"></span>
+     </span>
+     <span class="share-slider__stops" aria-hidden="true">
+       <span class="share-slider__stop" style="--at: 25%">25%</span> …
+       <span class="share-slider__stop" style="--at: 100%">Max</span>
+     </span>
+   </div>
+   Contrast on night (#141929): amber 8.3:1, the amber text 12.1:1; the field's edge 4.7:1, so the
+   share not taken reads as a control's part (3:1); the stops' words --ink-muted-night 6.2:1, the
+   stop at hand in the text colour, semibold; the network's line, "On" and its name, --ink-on-dark
+   15.3:1, its logo decoration.
+   ============================================================================================= */
+
+.send-share {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.send-share__sliders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.send-share__name {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.send-share > .unit-switch {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.unit-switch[aria-pressed="true"] {
+  background: var(--tint-hover);
+  box-shadow: inset 0 0 0 var(--rule-w) var(--field-edge);
+  color: var(--heading-color);
+}
+
+.send-share__balance {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.send-amount__logo {
+  --logo-size: var(--space-5);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--logo-size);
+  height: var(--logo-size);
+}
+
+.send-amount__logo .token-row__mark {
+  font-size: var(--text-small);
+}
+
+/* The logo beside "Amount", on the label's line (D). */
+.send-amount__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The network the form acts on (#195): "On", the logo and the name, 8 px apart, between the amount
+   and "To". */
+.send-network {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+}
+
+.send-network > strong {
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h3);
+  color: var(--heading-color);
+}
+
+/* G: the slider on the left half, the other unit and the switch on the right, the right half at
+   least as wide as its words. */
+.send-share__half {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(max-content, 1fr);
+  align-items: center;
+  column-gap: var(--space-3);
+}
+
+.send-share__half > .share-slider:only-child {
+  grid-column: 1 / -1;
+}
+
+.send-share__other {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.send-share__other-amount {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* G's lines and B, to compare: each line its own amount in the other unit, switch and balance, so
+   the share's block is one column. */
+.send-share--lines {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.send-line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.send-line__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* G1 to G3: the slider 64 px at the line's start, so G3's line keeps to 288 px. */
+.send-line__row > .share-slider {
+  flex: none;
+  width: calc(var(--space-9) + var(--space-4));
+}
+
+/* The amount in the other unit takes the room left: the switch, and G3's balance, keep the line's
+   end whatever is typed. */
+.send-line__row > .send-share__other-amount {
+  flex: 1 1 auto;
+}
+
+.send-line__row > .send-share__balance {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* B: A's track under the line, at its start, a bit shorter: the row less 72 px. */
+.send-line--track-line > .share-slider {
+  width: calc(100% - var(--space-10));
+}
+
+.share-slider {
+  --share-thumb: var(--space-5);
+  position: relative;
+  display: grid;
+  grid-template-rows: var(--space-7) auto;
+  row-gap: var(--space-1);
+  min-width: 0;
+}
+
+.share-slider__input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+}
+
+.share-slider__input::-webkit-slider-runnable-track {
+  height: 100%;
+}
+
+.share-slider__input::-webkit-slider-thumb {
+  width: var(--share-thumb);
+  height: var(--target);
+  appearance: none;
+}
+
+.share-slider__input::-moz-range-thumb {
+  width: var(--share-thumb);
+  height: var(--target);
+  border: 0;
+}
+
+.share-slider__input:disabled {
+  cursor: not-allowed;
+}
+
+.share-slider:has(> .share-slider__input:disabled) {
+  opacity: var(--disabled-opacity);
+}
+
+.share-slider__track,
+.share-slider__stops {
+  position: relative;
+  display: block;
+  margin-inline: calc(var(--share-thumb) / 2);
+}
+
+.share-slider:has(> .share-slider__input:focus-visible) > .share-slider__track {
+  outline: var(--focus-w) solid var(--focus-ring);
+  outline-offset: var(--space-1);
+}
+
+.share-slider__stops {
+  height: calc(var(--text-small) * var(--leading-small));
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.share-slider__stop {
+  position: absolute;
+  top: 0;
+  left: var(--at);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* Max ends at the control's edge. */
+.share-slider__stop:last-child {
+  transform: translateX(calc(-100% + var(--share-thumb) / 2));
+}
+
+.share-slider__stop[data-on] {
+  font-weight: var(--weight-semibold);
+  color: var(--text-main);
+}
+
+/* A, the track. */
+.share-slider--track > .share-slider__track::before,
+.share-slider__fill {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  height: var(--rule-w-strong);
+  margin-top: calc(var(--rule-w-strong) / -2);
+}
+
+.share-slider--track > .share-slider__track::before {
+  right: 0;
+  background: var(--field-edge);
+}
+
+.share-slider__fill {
+  width: var(--share);
+  background: var(--state-amber);
+}
+
+.share-slider__tick {
+  position: absolute;
+  top: 50%;
+  left: var(--at);
+  width: var(--rule-w-strong);
+  height: var(--space-3);
+  margin: calc(var(--space-3) / -2) 0 0 calc(var(--rule-w-strong) / -2);
+  background: var(--field-edge);
+  transform: skewX(var(--slant));
+}
+
+.share-slider__tick[data-on] {
+  background: var(--state-amber);
+}
+
+.share-slider__thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--share);
+  width: var(--space-3);
+  height: var(--space-6);
+  margin: calc(var(--space-6) / -2) 0 0 calc(var(--space-3) / -2);
+  background: var(--state-amber);
+  transform: skewX(var(--slant));
+  mask-image: var(--edge-band);
+  mask-size: 100% 100%;
+}
+
+/* B, the bands. */
+.share-slider--bands > .share-slider__track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: var(--space-1);
+  padding-inline: calc(var(--space-7) * tan(var(--slant)) / -2);
+}
+
+.share-slider__band {
+  display: block;
+  background: var(--field-edge);
+  transform: skewX(var(--slant));
+  mask-image: var(--edge-band);
+  mask-size: 100% 100%;
+}
+
+.share-slider__band[data-on] {
+  background: var(--state-amber);
+}
+
+/* C, the characters. */
+.share-slider--chars > .share-slider__track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.share-slider__char[data-on] {
+  color: var(--text-amber);
+}
+
+.to-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.to-field > .input {
+  flex: 1 1 auto;
+}
+
+.recipient-book {
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--space-1);
+  border: var(--rule-w) solid var(--field-edge);
+  border-radius: var(--radius);
+}
+
+.recipient-book__label {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.recipient-book__none {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
+}
+
+.recipient-book .list {
+  border-top: 0;
+}
+
+.recipient-book .list-row {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 0;
+}
+
+/* D, E and F, the quieter sliders: hairlines of --rule-w, amber up to the share.
+   D, a hairline: the field's edge, the amber part over it, a thin slanted needle at the share. */
+.share-slider--hairline > .share-slider__track::before,
+.share-slider--half > .share-slider__track::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: var(--rule-w);
+  margin-top: calc(var(--rule-w) / -2);
+  background: var(--field-edge);
+}
+
+.share-slider--hairline .share-slider__fill,
+.share-slider--underline .share-slider__fill,
+.share-slider--half .share-slider__fill {
+  height: var(--rule-w);
+  margin-top: calc(var(--rule-w) / -2);
+}
+
+.share-slider--hairline .share-slider__thumb,
+.share-slider--half .share-slider__thumb {
+  width: var(--rule-w-strong);
+  height: var(--space-4);
+  margin: calc(var(--space-4) / -2) 0 0 calc(var(--rule-w-strong) / -2);
+}
+
+/* E, four quarters, a short gap at each stop, each amber as far as the share reaches into it. */
+.share-slider--segments > .share-slider__track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-1);
+}
+
+.share-slider__segment {
+  --taken: clamp(0%, (var(--share) - var(--from)) * 4, 100%);
+  display: block;
+  height: var(--rule-w);
+  background: linear-gradient(to right, var(--state-amber) var(--taken), var(--field-edge) var(--taken));
+}
+
+/* G, no stops' words: the hairline's row the whole 44 px target. */
+.share-slider--half {
+  grid-template-rows: var(--target);
+}
+
+/* F, the stops' words first, the hairline under them, the control's target still 44 px. */
+.share-slider--underline {
+  grid-template-rows: auto var(--space-6);
+}
+
+.share-slider--underline > .share-slider__stops {
+  grid-row: 1;
+}
+
+.share-slider--underline > .share-slider__track {
+  grid-row: 2;
+}
+
+.share-slider--underline > .share-slider__track::before {
+  content: "";
+  position: absolute;
+  top: var(--space-1);
+  right: 0;
+  left: 0;
+  height: var(--rule-w);
+  background: var(--field-edge);
+}
+
+.share-slider--underline .share-slider__fill {
+  top: var(--space-1);
+  margin-top: 0;
+}
+
+/* The balance's line, a button (Max, 15 Dec: "make the Balance of 320 USDC clickable which
+   translates into "max""): it sets the amount to Max, as the slider's last stop does. Its words
+   the line's size and muted ink, no underline (Max, 15 Dec: "don't underline the Balance but make
+   it still clickable"): on hover the text colour on the hover tint, --space-1 round its words (a
+   negative margin keeps them in place), as a menu button's; keyboard focus the focus ring; a 44 px
+   target however short the words. Its name is its words, then what it does: "Balance: 320 USDC,
+   set the amount to Max"; its words keep the id the amount field and the slider are described by.
+   <p class="send-share__balance"><button type="button" class="send-share__max"
+     aria-label="Balance: 320 USDC, set the amount to Max"><span id="…">Balance: 320 USDC</span></button></p> */
+.send-share__max {
+  position: relative;
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.send-share__max::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--target));
+  height: max(100%, var(--target));
+  transform: translate(-50%, -50%);
+}
+
+.send-share__max:not(:disabled):is(:hover, .is-hover) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+.send-share__max:disabled {
+  cursor: default;
+}
+
+/* The address "To" holds, under the field (Max, 15 Dec: "make a flow when entering an address to
+   add it to the address book - a small button hint under it and after clicking giving it a name
+   and showing the address picture"): its 32 px picture beside it in blocks (.addr-pic-row, 40),
+   and over the address the name the person's own records give it, one of their accounts' or the
+   address book's (.to-recipient__name), never in its place. The picture's ring (40) stands
+   --rule-w outside its box, so here the picture is inset by it: its outline lines up with the
+   fields' edges above it and the name field's top beside it, where it stood 1.5 px out of line
+   with both (Max, 15 Dec: "alligne the outline of the picture address with the rest on top and
+   the name input field - it is 1px off or more"). Where neither knows it, a small hint
+   under the address (.to-hint): the book's icon, then "Add to address book" in the small size and
+   the muted ink, underlined, a 44 px target. It opens in place a name field over the address,
+   where the name will stand, Save beside it, then a close button at the row's end, a .menu-button
+   with nav-close named "Don’t add to address book" (.to-recipient__naming; Max, 15 Dec: "a close
+   option when adding a user and typing the name. so I cancel the creation of a new address
+   entry"): at 320 px the field keeps 106.8 px of the 242.5 beside the picture, Save 75.7, the
+   cross 44, 8 between. Enter saves; the cross and Escape drop the name typed and leave the step,
+   the hint back under the address with focus on it; a look-alike's warning takes Save's place,
+   never the cross's. Saved, the name stands there and a polite live region says so. An address
+   that looks like one already known shows the look-alike warning and a hold to save it anyway, as
+   Settings does: once in the book, an address is no longer compared.
+   <div class="to-recipient">
+     <div class="addr-pic-row">
+       <span class="addr-pic addr-pic--lg" aria-hidden="true">…</span>
+       <div class="to-recipient__main">
+         <p class="to-recipient__name">Dave</p>
+         <p class="addr-blocks">…</p>
+       </div>
+     </div>
+   </div>
+   Naming: <div class="to-recipient__naming"><input class="input" aria-label="Name in your address
+   book" placeholder="Name"><button type="button" class="btn btn--secondary">Save</button><button
+   type="button" class="menu-button" aria-label="Don’t add to address book" title="Don’t add to
+   address book"><svg class="menu-button__icon" …><use href="icons.svg#nav-close"/></svg></button>
+   </div> in the name's place; the hint after the blocks: <button type="button" class="to-hint"><svg
+   class="to-hint__icon" …><use href="icons.svg#addr-book"/></svg><span class="to-hint__words">Add
+   to address book</span></button>.
+   An ENS name typed into "To" (#258; on the main networks, where the field's placeholder is "0x…
+   or ENS name"): looked up once typing stops, and meanwhile, under the field, the lookup's line in
+   the field's hint (.field__hint, in a polite live region): "Looking up dave.eth" and three dots
+   lit in turn (.lookup-dots, below). The address it
+   gives stands in .to-recipient as any address does, its picture beside it in blocks, and over it
+   the name by Activity's rule (39): the person's own accounts' or the address book's where they
+   name the address, else the ENS name; never in the address's place. Under the blocks, where the
+   address came from, in the field's hint, the ENS name first where another name stands over it:
+     "ENS: its address for Arbitrum One."            the address set for the network sent on
+     "ENS: its address for every network."           the default address (ENSIP-19)
+     "ENS via api.coinbase.com"                      a name kept offchain: its gateway's host in
+                                                     place of the network, so the line keeps one
+                                                     line beside the picture at 320 px (Max, 15
+                                                     Dec: "cb.id -> make the info a one line under
+                                                     it"): "carol.cb.id · ENS via api.coinbase.com"
+                                                     is 214 px of 242.5
+     "bob.eth · its address for Arbitrum One"        "Bob" over the address, the address book's:
+                                                     the ENS name says it is ENS's, so the line
+                                                     keeps one line: 215 px of 242.5, where "bob.eth
+                                                     · ENS: its address for Arbitrum One." took two
+                                                     (248 px); "bob.eth · its address for every
+                                                     network" 217 px
+     "bob.eth · Ethereum’s, not Arbitrum One’s"      on an L2, the Ethereum address, taken only
+                                                     where it is an ordinary account, the ENS name
+                                                     first: 232 px of 242.5 (#267); kept offchain,
+                                                     the gateway's line in its place, as every
+                                                     offchain name's (its Ethereum's and the host
+                                                     together are 254 px)
+   A default address that is a contract on Ethereum with no code on the network sent on warns
+   after it (.error.t-small): "That address is a contract on Ethereum but has no code on Arbitrum
+   One. Check that they can receive here." The review's summary shows the same name over the same
+   address (.to-recipient__name in .to-recipient__main beside the picture) and the source line under
+   the address in the same column, from its first character (.t-small.t-muted; Max, 15 Dec: "put
+   the "ENS: its address for every network." at the review screen under the address left alligned
+   with the address characters"). A lookup that gives no address says why in one line under the field, in
+   the field's error (.field__error), and no address stands under it:
+     "That isn’t an address or an ENS name."
+     "There’s no ENS name nobody.eth."
+     "empty.eth has no address for Base."
+     "This name points to a contract on Ethereum, which may not be the same on Arbitrum One. Ask
+     for their Arbitrum One address."                (its only address a contract, on either network)
+     "carol.cb.id is kept offchain, and ENS gateways are switched off in Settings."
+     "down.cb.id’s gateway didn’t answer. Try again."
+     "Ethereum’s node didn’t answer. Try again."
+   "Add to address book" offers the ENS name as the name.
+   <p class="field__hint">Looking up dave.eth<span class="lookup-dots"><span>.</span><span>.</span><span>.</span></span></p> under .to-field;
+   <p class="field__hint">ENS: its address for every network.</p> after the blocks;
+   <p class="field__error">There’s no ENS name nobody.eth.</p> under .to-field.
+   Contrast on night: the name --ink-on-dark 15.3:1; the hint --ink-muted-night 6.2:1, hovered
+   15.3:1. */
+.to-recipient {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.to-recipient__name {
+  margin: 0 0 var(--space-1);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+  overflow-wrap: anywhere;
+}
+
+.to-recipient > .addr-pic-row > .addr-pic {
+  margin-block-start: var(--rule-w);
+  margin-inline-start: var(--rule-w);
+}
+
+/* The lookup's three dots (Max, 15 Dec: "make a small looking up animation of the three dots -> so
+   the user see its working"): after "Looking up dave.eth", each dot lit in the violet text,
+   pending's colour, in turn, every 1.6 s, the loading button's tempo (3), linear, for as long as
+   the lookup runs; never more than once a second each. With reduced motion three still dots in
+   the line's muted ink. A named exception to the slow loops (README.md, Motion). */
+.lookup-dots > span {
+  animation: lookup-dot calc(var(--duration-light) * 4) var(--ease-light) infinite;
+}
+
+.lookup-dots > span:nth-child(2) {
+  animation-delay: calc(var(--duration-light) * 4 / 3);
+}
+
+.lookup-dots > span:nth-child(3) {
+  animation-delay: calc(var(--duration-light) * 8 / 3);
+}
+
+@keyframes lookup-dot {
+  0%, 33.4%, 100% { color: var(--text-muted); }
+  16.7% { color: var(--text-violet); }
+}
+
+.to-recipient__naming {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.to-recipient__naming > .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.to-recipient__naming > .btn {
+  flex: none;
+}
+
+.to-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--target);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  cursor: pointer;
+  transition: color var(--duration) var(--ease);
+}
+
+.to-hint__icon {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.to-hint__words {
+  text-decoration: underline;
+  text-decoration-thickness: var(--rule-w);
+  text-underline-offset: var(--underline-offset);
+}
+
+.to-hint:is(:hover, .is-hover) {
+  color: var(--text-main);
+}
+
+/* The address book's looks, to compare (Max, 15 Dec: "make a couple other brand version of the
+   address book"):
+     A, the box     the button beside "To", the book inside the field's edge, opening upward over
+                    the field's row (below).
+     B, pictures    no button: under "To", while it holds no address, a row of the same accounts
+                    and names (.recipient-picks), each its 24 px picture over its name in the small
+                    size, cut with "…", 72 px wide (.recipient-pick), the row scrolling sideways;
+                    named "Your accounts and address book" for a screen reader, each pick its name
+                    and short address.
+     C, the fold    "Address book" under "To", the disclosure's link on a button (18,
+                    .recipient-fold), opening the book in place with no edge, its rows and labels
+                    straight on the ground, level with the field (.recipient-book--fold).
+     D, the layer   the button beside "To" as A, the book a layer, as the account menu (44): night
+                    grained inside the field's edge (.recipient-book--layer), opening upward as A.
+   A and D open upward (Max, 15 Dec: "open the address book to the top not to the bottom, where I
+   have to scroll"): from the field's row (.to-field, their anchor), their foot --space-1 over it,
+   over what stands above "To", on the night (--surface); no taller than the room between the row
+   and the screen's sticky bar (the app sets max-height from it), scrolling inside past that, and
+   in view, the page scrolled where it stood further down, clear of the bar (scroll-margin-top).
+   A pick, Escape, a tap outside the field or the close button closes either. The close button,
+   three places to compare (Max, 15 Dec: "when I click a cancel is missing. like an x somewhere.
+   give me options"), each nav-close, named "Close the address book" for a screen reader and in
+   its tip:
+     corner         a .menu-button at the top right, on the first group's label's line
+                    (.recipient-book__head, .recipient-book__close).
+     toggle         none in the book: the book's own button beside "To" shows the cross while it
+                    is open, its tip "Close the address book".
+     foot           a row at the book's foot, by the field it opens from: the cross and "Close"
+                    in the label size and muted ink, under a rule that parts it from the rows
+                    (.recipient-book__foot). */
+.to-field {
+  position: relative;
+}
+
+.to-field > .recipient-book {
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  inset-inline: 0;
+  z-index: 4;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-margin-top: calc(var(--screen-bar-h) + var(--space-2));
+  background: var(--surface);
+}
+
+.recipient-book__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.recipient-book__head > .recipient-book__label {
+  min-width: 0;
+  padding-block: 0;
+}
+
+.recipient-book__close {
+  margin-inline-end: var(--space-1);
+}
+
+.recipient-book__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: var(--target);
+  margin: var(--space-1) 0 calc(-1 * var(--space-1));
+  padding: 0 var(--space-3);
+  border: 0;
+  border-top: var(--rule-w) solid var(--rule);
+  background: none;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.recipient-book__foot:is(:hover, .is-hover) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+.recipient-book__foot-icon {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.recipient-picks {
+  display: flex;
+  gap: var(--space-1);
+  padding-block: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.recipient-pick {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  width: var(--space-10);
+  min-height: var(--target);
+  padding: var(--space-2) var(--space-1);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.recipient-pick:is(:hover, .is-hover) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+.recipient-pick__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recipient-fold {
+  align-self: flex-start;
+}
+
+.recipient-book--fold {
+  padding-block: 0;
+  border: 0;
+}
+
+.recipient-book--fold .recipient-book__label,
+.recipient-book--fold .recipient-book__none,
+.recipient-book--fold .list-row {
+  padding-inline: 0;
+}
+
+.recipient-book--layer {
+  isolation: isolate;
+}
+
+.stratum--night .recipient-book--layer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: var(--grain);
+  background-size: var(--grain-size);
+  opacity: var(--grain-opacity-dark);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .send-share__max,
+  .to-hint,
+  .recipient-pick,
+  .recipient-book__foot {
+    transition: none;
+  }
+
+  .lookup-dots > span {
+    animation: none;
+  }
+}
+
+/* =============================================================================================
+   51. What waits (extension, 15 Dec): Home's block of pending transactions, and the count badge,
+   the one mark that something waits for the person's own signature (Max's notes of 15 Dec on
+   Q100 and Q101: the block on top, its heading smaller with no rules, Review and its chevron on
+   one line with air; "a notification badge on the top right on the icon like any other
+   notification type in our brand").
+   The block (.pending-block), on top: after the round actions, before the tokens, so it is on
+   screen whatever the account holds, the token list whole (B, at the foot with the list cut to
+   two rows, is gone). A heading, "Pending transactions", in the look of Activity's days (39;
+   .pending-block__head): the display face at the label size, semibold, muted, 8 px in as the
+   rows' words; no rule over or under it, as on night a list's rules stand only between its rows
+   (11) and this list has one. Under it one row, a link to the list of what waits
+   (.list-row--link, 11): the count as a pending state mark in a chip ("2 waiting", #state-part,
+   violet: what waits on anyone's signature), then, --space-3 after it, Review and the row's
+   chevron, --space-1 apart, one piece that never breaks (.pending-block__line,
+   .pending-block__review); never at the row's far end. Measured with the fonts' kerning, the chip
+   (89 px), the gap, Review (46 px) and the chevron take 167 px of the 272 the row's words have in
+   Chrome's 320 px side panel. Under them a muted line where a queue doesn't answer. It shows only
+   while something waits or a queue is away. Under it the tokens, the list's first row 8 px under
+   the row's tint, where the screen's 20 px gap stood (Max, 15 Dec, Q104: "reduce space between
+   pending section and the token list"): the row's 12 px of ground under the chip and the token
+   row's 8 over its logo part them already, so the block hangs its row's ground into the gap; the
+   chip stands 28 px over the first token's logo, where 40 stood, as far as the round actions'
+   words stand over it where nothing waits (the gap's 20 and the token row's 8).
+   The count badge (.count-badge): the toolbar icon's badge in small, the number, bold, in the
+   count's ink on its amber (the extension's background.js: --state-amber, its figures in
+   --state-amber-ink), --space-5 tall and at least as wide, "99+" past 99. Amber says "waiting for
+   you" and nothing else here; what waits on the other signers takes none. Ringed in the ground
+   (--surface), so it stands clear of an outline under it, its colours kept in forced colours.
+   One look, two places:
+     on an icon, at its upper right: on Activity's round action (30), its centre on the disc's rim
+       at 45°, as the browser sets its count on the toolbar icon;
+     after words, on their line, 8 px after them (27): on the switcher's toggle after the chevron
+       while another of the person's accounts has something (the account at hand shows its own
+       on its Home), in the switcher's menu after the name of each account that has, after
+       "Show all" and its chevron while one under it has, and after Activity's "To sign" (39). Never between words and their chevron,
+       never on an account's picture, whose corner holds the # cue (40).
+   Words: the badge is aria-hidden, with ", 2 to sign" in .sr-only words after it and "2 to sign"
+   in its title; on the toggle ", 2 to sign in your other accounts".
+   The dot and the chip, compared until 15 Dec, are gone with the setting that chose them: the dot
+   said it in colour alone, and the chip took a line of its own under the action's word.
+   Contrast on night (#141929): amber 8.3:1; the ink on amber 7.3:1.
+   <section class="pending-block" aria-labelledby="pending-head">
+     <h2 class="pending-block__head" id="pending-head">Pending transactions</h2>
+     <ul class="list"><li><a class="list-row list-row--link" href="…">
+       <span class="list-row__main"><span class="pending-block__line">
+         <span class="state-mark state-mark--pending state-mark--chip"><svg class="state-mark__glyph" …><use href="icons.svg#state-part"/></svg>2 waiting</span>
+         <span class="pending-block__review">Review<svg class="list-row__chevron" …><use href="icons.svg#nav-next"/></svg></span>
+       </span></span></a></li></ul>
+   </section>
+   <a class="wallet-action" href="…"><span class="wallet-action__disc">…</span>Activity<span
+     class="count-badge" aria-hidden="true" title="2 to sign">2</span><span
+     class="sr-only">, 2 to sign</span></a>
+   ============================================================================================= */
+
+.pending-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.pending-block__head {
+  margin: 0;
+  padding-inline: var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  letter-spacing: normal;
+  color: var(--text-muted);
+}
+
+.pending-block .list-row {
+  border-radius: var(--radius);
+}
+
+/* The tokens under the block: 8 px under its row's tint, the row's ground hung into the screen's
+   gap (Q104). */
+.pending-block + .token-list {
+  margin-block-start: calc(-1 * var(--space-3));
+}
+
+/* The count, then Review and its chevron --space-3 after it, on one line; where a row is too
+   narrow for both, Review and its chevron go under the count together. */
+.pending-block__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.pending-block__review {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.count-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--space-5);
+  height: var(--space-5);
+  padding-inline: var(--space-1);
+  border: var(--rule-w) solid var(--surface);
+  border-radius: var(--radius);
+  background: var(--state-amber);
+  color: var(--state-amber-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-small);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  forced-color-adjust: none;
+}
+
+/* On an icon: Activity's round action, the badge's centre on the disc's rim at its upper right, at
+   45° from its centre (the rim's point there is 14.64 % of the disc down from its top and 35.36 %
+   of it right of its centre). */
+.wallet-action:has(> .count-badge) {
+  position: relative;
+}
+
+.wallet-action > .count-badge {
+  position: absolute;
+  top: calc(var(--space-9) * 0.1464);
+  left: calc(50% + var(--space-9) * 0.3536);
+  transform: translate(-50%, -50%);
 }

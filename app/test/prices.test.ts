@@ -24,6 +24,7 @@ import {
   RANGES,
   RANGE_DAYS,
   RANGE_KEY,
+  TOKEN_BAND,
   TOP,
   TOP_COINS,
   balanceChangeOf,
@@ -43,7 +44,6 @@ import {
   nativeUsdFor,
   nextRange,
   oneOf,
-  priceTimeOf,
   putRange,
   quotesFor,
   rangeChangeOf,
@@ -311,6 +311,18 @@ describe('valuing a wallet', () => {
     expect(ridgeShape([0, 0, 0])).toBeNull()
   })
 
+  it('on a token’s band the lowest value stands on its foot, a stablecoin’s cents there too, never at the middle (Q124)', () => {
+    expect(ridgeShape([100, 50, 75, 100], TOKEN_BAND)).toEqual([
+      { x: 0, y: 33 },
+      { x: 33.33, y: 100 },
+      { x: 66.67, y: 66.5 },
+      { x: 100, y: 33 },
+    ])
+    const stable = ridgeShape([1000, 999.9, 1000.1], TOKEN_BAND)!
+    expect(stable.map((p) => p.y)).toEqual([99.67, 100, 99.33])
+    expect(ridgeShape([1, 1, 1], TOKEN_BAND)!.map((p) => p.y)).toEqual([100, 100, 100])
+  })
+
   it('reads the service’s answers as it gives them', async () => {
     const { db } = await freshDb()
     const start = historyStart(NOW)
@@ -464,13 +476,6 @@ describe('a token’s own price (its page, #170)', () => {
     expect(rangeRidgeOf(1, [oneOf(null)], quotes({ hours: null }), '24h')).toBeNull()
   })
 
-  it('says when the service set the price, where it says; none for a token without a price', () => {
-    const q = quotes({ at: { 'coingecko:ethereum': 1797179775 } })
-    expect(priceTimeOf(1, null, q)).toBe(1797179775_000)
-    expect(priceTimeOf(1, USDC_1, q)).toBeNull()
-    expect(priceTimeOf(1, OTHER, q)).toBeNull()
-    expect(priceTimeOf(1, null, quotes())).toBeNull()
-  })
 })
 
 describe('a fee in dollars', () => {

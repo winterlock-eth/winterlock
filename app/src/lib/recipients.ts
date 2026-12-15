@@ -29,7 +29,7 @@ import { type Address, getAddress } from 'viem'
 import { joinedSafes } from './safe-list'
 import { type Ctx, safeState } from './chain'
 import { type TokenAt, type WalletKind, hasCode, isDelegation, recogniseWallet, tokenAt } from './recipient-wallets'
-import { type LookAlike, addressBook, lookAlike, sentTo } from './recipient-book'
+import { type BookEntry, type LookAlike, addressBook, lookAlike, putBookEntry, sentTo } from './recipient-book'
 import { type Env, payees } from './flows'
 import { Refused } from './keylog'
 import { queuesFor } from './queues'
@@ -37,6 +37,34 @@ import { decode, fromService } from './safe'
 import { soloSafe } from './solo'
 
 export * from './recipient-book'
+
+/** One of the person's own accounts as Send names it: their Winterlock Wallet, a Safe they joined. */
+export interface OwnAccount {
+  address: Address
+  name: string
+}
+
+/** What Send shows over the address "To" holds (screens/recipients.tsx, ToRecipient): the name of
+ * one of the person's own accounts, else the address book's, '' for an entry without one; null
+ * where neither knows the address, and the hint to add it to the address book shows. */
+export function recipientName(to: string, own: readonly OwnAccount[], book: readonly BookEntry[]): { kind: 'own' | 'book'; name: string } | null {
+  const same = (a: string) => a.toLowerCase() === to.toLowerCase()
+  const o = own.find((x) => same(x.address))
+  if (o) return { kind: 'own', name: o.name }
+  const e = book.find((x) => same(x.address))
+  return e ? { kind: 'book', name: e.name } : null
+}
+
+/** Adds `address` to the address book under `name`, from Send's "To", unless it looks like an
+ * address the book or this browser already knows (bookLookAlikes): then nothing is added and the
+ * look-alikes come back, until `anyway`, the hold after their warning, as in Settings. */
+export async function saveToBook(db: IDBDatabase, address: string, name: string, anyway = false): Promise<{ entry: BookEntry } | { alike: (Known & LookAlike)[] }> {
+  if (!anyway) {
+    const alike = await bookLookAlikes(db, address)
+    if (alike.length) return { alike }
+  }
+  return { entry: await putBookEntry(db, address, name) }
+}
 
 /** How long the Send screen waits for the relayer's queue to list the Safe's earlier transfers. */
 export const HISTORY_WAIT_MS = 8_000

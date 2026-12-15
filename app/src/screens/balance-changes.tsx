@@ -171,7 +171,7 @@ export function BalanceChanges(props: { chain: number; safe: Address; tx: SafeTx
       try {
         const ctx = await ctxFor(app.env.db, props.chain)
         if (live) setHost(hostOf(ctx.rpcUrl))
-        const e = await estimate(ctx, props.safe, props.tx)
+        const e = await estimate(ctx, props.safe, props.tx, app.env.db)
         if (live) setEst(e)
         // the tokens it moves are tokens the Safe deals with: its screens show what it holds of them
         noteTokens(app.env.db, props.chain, props.safe, tokensMoved(e)).catch(() => {})

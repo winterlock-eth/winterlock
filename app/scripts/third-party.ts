@@ -3,6 +3,7 @@
 // extension's package (scripts/build-extension.mjs) and its zips carry them too:
 //   fonts/OFL-*.txt       the SIL Open Font License of each bundled font
 //   token-logos/NOTICE    the token logos' sources, licences and trademark note
+//   network-logos/NOTICE  the network logos' source, licence and trademark note
 //   npm-packages.md       the npm packages in the scripts, each with its licence and notice files;
 //                         for a package that has none, its notice from app/third-party/
 //   rust-crates.md        the Rust crates in the WebAssembly modules it bundles, each with its
@@ -30,11 +31,13 @@ export const LICENCES: Record<string, string> = {
   'fonts/dm-mono-400.woff2': 'fonts/OFL-dm-mono.txt',
   'fonts/dm-mono-500.woff2': 'fonts/OFL-dm-mono.txt',
   'design/token-logos/': 'design/token-logos/NOTICE',
+  'design/network-logos/': 'design/network-logos/NOTICE',
   'design/browser-logos/': 'design/browser-logos/NOTICE',
   'app/src/data/phishdestroy.txt': 'app/public/third-party/phishdestroy-destroylist.txt',
+  'app/src/data/public-suffix-list.txt': 'app/public/third-party/public-suffix-list.txt',
 }
 /** Folders of third-party files: a file bundled from one must have its licence in LICENCES. */
-export const THIRD_PARTY = ['fonts/', 'design/token-logos/', 'design/browser-logos/']
+export const THIRD_PARTY = ['fonts/', 'design/token-logos/', 'design/network-logos/', 'design/browser-logos/']
 /** npm packages, by name@version, that ship no licence file, and the notice that stands for it. */
 export const NPM_NOTICES: Record<string, string> = {
   'qrcode-generator@2.0.4': 'app/third-party/qrcode-generator-2.0.4.txt',

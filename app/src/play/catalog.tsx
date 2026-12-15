@@ -7,8 +7,9 @@ import { type SafeAccount, getSafeAccount } from '../lib/db'
 import { type Chosen, currentSafe } from '../lib/current'
 import { startDapps } from '../lib/dapp-ext'
 import { joinedSafes } from '../lib/safe-list'
-import { BAR_TEXTS, HeaderAlerts, HeaderExtra, Screen, ScreenDb } from '../ui'
-import { ActivityScreen } from '../screens/activity'
+import { startSiteHere } from '../lib/site-here'
+import { BAR_TEXTS, HeaderAlerts, HeaderExtra, Screen, ScreenDb, SiteSlot } from '../ui'
+import { ActivityScreen, activityRoute } from '../screens/activity'
 import { BatchScreen } from '../screens/batch'
 import { AskBar, ConnectedSites, DappAskScreen } from '../screens/dapp-ask'
 import { RefusedBar } from '../screens/dapp-refused'
@@ -18,9 +19,10 @@ import { OwnersScreen } from '../screens/owners'
 import { Receive } from '../screens/receive'
 import { InspectSafe } from '../screens/safe-ask'
 import { SafeScreen } from '../screens/safe-home'
+import { TokenScreen, routeNetwork } from '../screens/token'
+import { SiteBar } from '../screens/site-bar'
 import { Settings } from '../screens/settings'
 import { SafeSwitch } from '../screens/switcher'
-import { TokenScreen } from '../screens/token'
 import { TxScreen } from '../screens/transaction'
 import { WalletConnectPanel } from '../screens/walletconnect'
 import { WalletContext } from '../wallet-context'
@@ -44,6 +46,16 @@ export function Catalog({ db }: { db: IDBDatabase }) {
       void listening.then((stop) => stop())
     }
   }, [device, env])
+  // the site in the window's active tab, for the site bar (lib/site-here.ts)
+  useEffect(() => {
+    let closed = false
+    let stop: (() => void) | undefined
+    void startSiteHere().then((close) => (closed ? close() : (stop = close)), () => {})
+    return () => {
+      closed = true
+      stop?.()
+    }
+  }, [])
   if (device === undefined) return null
   return (
     <AppContext.Provider value={{ env, safeAccount: device, reload }}>
@@ -52,7 +64,9 @@ export function Catalog({ db }: { db: IDBDatabase }) {
           {device ? (
             <VaultGate path={path}>
               <HeaderExtra.Provider value={<SafeSwitch />}>
-                <HeaderAlerts.Provider value={<><AskBar /><RefusedBar /></>}>{page(path, device)}</HeaderAlerts.Provider>
+                <HeaderAlerts.Provider value={<><AskBar /><RefusedBar /></>}>
+                  <SiteSlot.Provider value={{ bar: <SiteBar /> }}>{page(path, device)}</SiteSlot.Provider>
+                </HeaderAlerts.Provider>
               </HeaderExtra.Provider>
             </VaultGate>
           ) : page(path, device)}
@@ -114,12 +128,13 @@ function safePage(p: string[]) {
   const chain = Number(p[1])
   const safe = p[2] as `0x${string}`
   // keyed, so going from one transaction or Safe to another starts the screen afresh
-  if (p[3] === 'tx' && p[4]) return <TxScreen key={`${chain}/${safe}/${p[4]}`} chain={chain} safe={safe} hash={p[4] as `0x${string}`} />
-  if (p[3] === 'token' && p[4]) return <TokenScreen key={`${chain}/${safe}/token/${p[4]}`} chain={chain} safe={safe} token={p[4]} />
+  if (p[3] === 'tx' && p[4]) return <TxScreen key={`${chain}/${safe}/${p[4]}`} chain={chain} safe={safe} hash={p[4] as `0x${string}`} home={p[5] === 'home' ? routeNetwork(p[6]) : undefined} />
+  if (p[3] === 'token' && p[4]) return <TokenScreen key={`${chain}/${safe}/token/${p.slice(4).join('/')}`} chain={chain} safe={safe} token={p[4]} on={routeNetwork(p[5])} />
   if (p[3] === 'send') return <Screen title="Transfer preview"><p>Use the local wallet to review a transfer.</p></Screen>
   if (p[3] === 'owners') return <OwnersScreen key={`${chain}/${safe}/owners`} chain={chain} safe={safe} />
   if (p[3] === 'batch') return <BatchScreen key={`${chain}/${safe}/batch`} chain={chain} safe={safe} />
-  if (p[3] === 'activity') return <ActivityScreen key={`${chain}/${safe}/activity`} chain={chain} safe={safe} />
+  // Activity, from a token's page filtered to that token on its network (screens/activity.tsx, activityRoute)
+  if (p[3] === 'activity') return <ActivityScreen key={`${chain}/${safe}/activity/${p.slice(4).join('/')}`} chain={chain} safe={safe} filter={activityRoute(p.slice(4), chain)} />
   if (p[3] === 'receive') return <Receive key={`${chain}/${safe}/receive/${p[4] ?? ''}`} chain={chain} safe={safe} move={p[4] === 'move'} />
   if (p[3] === 'waiting') return <SafeScreen key={`${chain}/${safe}/waiting`} chain={chain} safe={safe} view="waiting" />
   if (p[3] === 'details') return <SafeScreen key={`${chain}/${safe}/details`} chain={chain} safe={safe} view="details" />

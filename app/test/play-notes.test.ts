@@ -32,7 +32,7 @@ describe('play bar: following the frame', () => {
   })
 
   it('(c) the SCREENS entry with the route, the state kept, where more states than one have it or none', () => {
-    expect(withRoute('/settings')).toEqual(['settings-first', 'settings'])
+    expect(withRoute('/settings')).toEqual(['settings-first', 'settings', 'settings-notify', 'settings-notify-off'])
     const settings = follow({ state: 'home', screen: null }, '/settings')
     expect(settings).toEqual({ state: 'home', screen: '/settings' })
     expect([noteKey(settings), noteLabel(settings)]).toEqual(['screen:/settings', 'Settings'])

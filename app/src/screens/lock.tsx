@@ -25,7 +25,7 @@ import {
   vaultView,
   watchVault,
 } from '../lib/vault'
-import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, Term, TurningMark, go, useAction } from '../ui'
+import { ErrorLine, HeaderAlerts, HeaderExtra, HoldButton, Panel, Progress, Screen, SiteSlot, Term, TurningMark, go, useAction } from '../ui'
 import { passwordFirst } from './intro'
 import { Feedback } from '../feedback'
 
@@ -66,7 +66,9 @@ function useVault(db: IDBDatabase) {
 /** No Safe switcher or request bars over these screens: they show nothing of the owner. */
 const Bare = (props: { children: ComponentChildren }) => (
   <HeaderExtra.Provider value={null}>
-    <HeaderAlerts.Provider value={null}>{props.children}</HeaderAlerts.Provider>
+    <HeaderAlerts.Provider value={null}>
+      <SiteSlot.Provider value={null}>{props.children}</SiteSlot.Provider>
+    </HeaderAlerts.Provider>
   </HeaderExtra.Provider>
 )
 

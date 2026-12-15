@@ -201,7 +201,7 @@ describe('the recipient checks with a recipient that has code', () => {
     expect((await checking).token).toBeUndefined()
   })
 
-  it('a token’s contract as the recipient: named as one, by its symbol only if the app knows its address; the member is pointed to “What” for a token the wallet holds or the app knows', async () => {
+  it('a token’s contract as the recipient: named as one, by its symbol only if the app knows its address; the member is pointed to Send’s list for a token the wallet holds or the app knows', async () => {
     const [held, other, usdc, safe] = [randAddress(), randAddress(), randAddress(), randAddress()]
     const erc20 = (balance: bigint, symbol: unknown = 'TST') => ({
       code: CONTRACT,
@@ -218,7 +218,7 @@ describe('the recipient checks with a recipient that has code', () => {
     expect(c).toMatchObject({ unrecognised: true, token: { address: getAddress(held), symbol: 'TST', decimals: 6, held: 100_000_000n, appKnows: false } })
     expect(suggestToken(c.token!)).toBe(true)
     expect(`${TEXTS.tokenContract(c.token!)} ${TEXTS.chooseToken(c.token!)}`).toBe(
-      'This address is the contract of a token that calls itself TST, not a wallet. To send that token, choose “An ERC-20 token” under “What” and give this address, and put the recipient’s address under “To”.',
+      'This address is the contract of a token that calls itself TST, not a wallet. To send that token, choose “Another token” in Send’s list and give this address, and put the recipient’s address under “To”.',
     )
     // tokens to it: the same
     expect(await check(ctx, held, 'token')).toMatchObject({ unrecognised: true, token: { held: 100_000_000n, appKnows: false } })
@@ -232,7 +232,7 @@ describe('the recipient checks with a recipient that has code', () => {
     expect(u).toMatchObject({ token: { symbol: 'USDC', appKnows: true } })
     expect(suggestToken(u.token!)).toBe(true)
     expect(`${TEXTS.tokenContract(u.token!)} ${TEXTS.chooseToken(u.token!)}`).toBe(
-      'This address is the contract of the USDC token, not a wallet. To send USDC, choose it under “What” (if it isn’t there, choose “An ERC-20 token” and give this address), and put the recipient’s address under “To”.',
+      'This address is the contract of the USDC token, not a wallet. To send USDC, choose it in Send’s list (if it isn’t there, choose “Another token” and give this address), and put the recipient’s address under “To”.',
     )
     // another token that calls itself USDC: not vouched for
     const fake = await check(ctx, usdc, 'eth')
@@ -307,7 +307,7 @@ describe('ETH that the recipient doesn’t take', () => {
     expect(e).toBeInstanceOf(TokenRefused)
     expect(e.token).toBe(tst)
     expect(e.message).toBe(
-      'That address is the contract of a token that calls itself TST, not a wallet, and it doesn’t take ETH. The button below puts that token under “What”. The amount stays as typed, now in that token: check it. Then put the recipient’s address under “To”.',
+      'That address is the contract of a token that calls itself TST, not a wallet, and it doesn’t take ETH. The button below switches the form to that token. The amount stays as typed, now in that token: check it. Then put the recipient’s address under “To”.',
     )
     expect(e.message).not.toMatch(/reverted|\.\)/)
     // the button names the token by its symbol only if the app knows its address

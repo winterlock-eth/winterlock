@@ -9,11 +9,12 @@ import { FeedbackDialog, buildEnv, buildLine, buildShort, versionLabel } from '.
 import { explorerUrl } from './lib/account-menu'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
-import type { NetMark } from './lib/chains'
+import { namesOf, shownAs, shownName } from './lib/account-networks'
+import { netMarkOf } from './lib/chains'
+import { networkLogo } from './lib/site-chains'
 import { addressGroups } from './lib/recipient-book'
 import { lock, vaultView } from './lib/vault'
 import icons from '../../design/icons.svg'
-import ethLogo from '../../design/token-logos/1-native.svg'
 import { CUE, picture } from '../../design/visuals/addr-pic.js'
 
 export function go(path: string) {
@@ -27,6 +28,14 @@ export const HeaderExtra = createContext<ComponentChildren>(null)
  * waiting, and the requests refused. Never in the row, also where the switcher takes the title's
  * place. */
 export const HeaderAlerts = createContext<ComponentChildren>(null)
+
+/** What the app puts under the screen bar of each screen with no foot of its own, once the browser
+ * has an owner: the site bar (screens/site-bar.tsx). */
+export const SiteSlot = createContext<{ bar: ComponentChildren } | null>(null)
+
+/** Whether a screen shows the site bar (SiteSlot): wherever there is one, but not on a screen with
+ * a foot of its own (a ScreenFoot in its body, or its step bar). */
+export const siteBarIn = (slot: object | null, ownFoot: boolean): boolean => !!slot && !ownFoot
 
 /** Whether the switcher stands in the bar's row, where the # mark stood (Screen's `switcher`). */
 export const InBar = createContext(false)
@@ -133,18 +142,21 @@ export function ScreenFoot(props: { children: ComponentChildren; testid?: string
  * switcher under it, then the body, all on the panel's night (app.tsx); the bar and a foot, which
  * stay in view while the body scrolls under them, carry the night and its grain themselves. A flow's step bar
  * is the last line of the body's ScreenFoot, or, on a screen without one, the screen's own foot,
- * the step bar alone. `switcher`: the
+ * the step bar alone. On a screen with no foot of its own, the site bar (SiteSlot) under the
+ * screen bar, before the body. `switcher`: the
  * switcher takes the title's place in the bar, as on the home; the title is still there for screen
  * readers. `menu`: the bar's menu's first section, the account's (an account's home only). `data`:
  * data-* attributes for the screen's element, as tests read them. */
 export function Screen(props: { title: string; back?: string; children: ComponentChildren; testid?: string; switcher?: boolean; menu?: MenuSection; steps?: StepSpec | null; data?: Record<string, string> }) {
   const extra = useContext(HeaderExtra)
   const alerts = useContext(HeaderAlerts)
+  const site = useContext(SiteSlot)
   const inBar = !!props.switcher && !!extra
   const [nested, setNested] = useState<StepSpec | null>(null)
   const steps = props.steps ?? nested
   /** the ScreenFoots in the body, which then hold the step bar */
   const [feet, setFeet] = useState(0)
+  const siteIn = siteBarIn(site, feet > 0 || !!steps)
   const data = Object.fromEntries(Object.entries(props.data ?? {}).map(([k, v]) => [`data-${k}`, v]))
   return (
     <StepSlot.Provider value={setNested}>
@@ -175,6 +187,7 @@ export function Screen(props: { title: string; back?: string; children: Componen
         {alerts}
         {!inBar && extra}
       </div>
+      {siteIn && site!.bar}
       <div class="body">
         {props.children}
         {steps && feet === 0 && (
@@ -442,14 +455,34 @@ export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open
   )
 }
 
-/** A network's mark before an address (design/components.css, "Network marks"), its tip `tip`, the
- * network's name: decoration, so the words for a screen reader stand beside it. None for a network
- * without one. */
-export function NetworkMark(props: { mark: NetMark | null; tip: string }) {
-  if (!props.mark) return null
+/** A network's logo, round (design/network-logos/, lib/site-chains.ts, networkLogo), or a test
+ * network's mark, as a test network has none (design/components.css, 43): decoration, the network's
+ * name in its tip and in the words beside it or for a screen reader. 16 px in a line, `size` 24 in
+ * a choice of networks; `class`: the badge's on a token's logo (.token-row__net, 49). The network
+ * as the play page's stand-in shows it (lib/account-networks.ts, shownAs). None for a network with
+ * neither. */
+export function NetworkMark(props: { chain: number; size?: 16 | 24; class?: string }) {
+  const shown = shownAs(props.chain)
+  const name = shownName(props.chain)
+  const more = props.class ? ` ${props.class}` : ''
+  const src = networkLogo(shown)
+  const size = props.size ?? 16
+  if (src) return <img class={`net-logo${more}`} src={src} alt="" width={size} height={size} title={name} aria-hidden="true" data-testid="net-logo" data-chain={String(shown)} />
+  const mark = netMarkOf(shown)
+  if (!mark) return null
+  return <span class={`net-mark net-mark--${mark}${more}`} aria-hidden="true" title={name} data-testid="net-mark" data-mark={mark} />
+}
+
+/** The networks an account is on, in their order, each logo a third over the one before
+ * (design/components.css, 49, .net-marks): decoration, their names in its tip; the words for a
+ * screen reader stand beside it. One network stands alone (NetworkMark). */
+export function NetworkMarks(props: { chains: number[] }) {
+  if (props.chains.length < 2) return props.chains.length ? <NetworkMark chain={props.chains[0]} /> : null
   return (
-    <span class={`net-mark net-mark--${props.mark}`} aria-hidden="true" title={props.tip} data-testid="net-mark" data-mark={props.mark}>
-      {props.mark === 'ethereum' && <img src={ethLogo} width={16} height={16} alt="" />}
+    <span class="net-marks" aria-hidden="true" title={namesOf(props.chains)} data-testid="net-marks" data-chains={props.chains.map(shownAs).join(' ')}>
+      {props.chains.map((c) => (
+        <NetworkMark key={c} chain={c} />
+      ))}
     </span>
   )
 }
@@ -478,11 +511,12 @@ export function Panel(props: { title?: ComponentChildren; children: ComponentChi
 
 /** The most characters a poster figure shows at the poster size, --text-poster: its digits, group
  * commas and point, not its unit. Past them it takes the long size, --text-poster-long, so it stays
- * on one line in the 320 px side panel (design/components.css, "When the long size applies"). */
+ * on one line in the 320 px side panel (design/components.css, "When the long size applies"). The
+ * flat wallet's transfer form keeps this rule for an amount as typed (transfer-fields.tsx); the
+ * other screens fit a figure by lib/poster-figure.ts. */
 export const POSTER_CHARS = 6
 
-/** The poster figure's classes for an amount as written ("1.42", "1,234.5"): the balance on the
- * home and a single transfer's amount on a signing screen. */
+/** The poster figure's classes for an amount as written ("1.42", "1,234.5"). */
 export const posterFigureClass = (amount: string) => (amount.length > POSTER_CHARS ? 'poster__figure poster__figure--long' : 'poster__figure')
 
 /** The classes of what a transaction does and to whom (design/components.css, "A transaction's
@@ -608,8 +642,9 @@ export const ACTION_ICONS = { send: 'action-send', receive: 'action-receive', ac
 
 /** A round action of an account's home (design/components.css, "Wallet home"): its disc and icon
  * (ACTION_ICONS) over its word, on the night: the primary's disc amber, another's an outline. A link
- * with `href`, else a button. */
-export function RoundAction(props: { icon: keyof typeof ACTION_ICONS; label: string; href?: string; onClick?: () => void; primary?: boolean; disabled?: boolean; testid?: string }) {
+ * with `href`, else a button. `mark`: after the word, the count badge of what waits there for the
+ * signer (design/components.css, 51), which stands at the disc's upper right. */
+export function RoundAction(props: { icon: keyof typeof ACTION_ICONS; label: string; href?: string; onClick?: () => void; primary?: boolean; disabled?: boolean; testid?: string; mark?: ComponentChildren }) {
   const cls = props.primary ? 'wallet-action wallet-action--primary' : 'wallet-action'
   const inner = (
     <>
@@ -619,6 +654,7 @@ export function RoundAction(props: { icon: keyof typeof ACTION_ICONS; label: str
         </svg>
       </span>
       {props.label}
+      {props.mark}
     </>
   )
   return props.href && !props.disabled ? (

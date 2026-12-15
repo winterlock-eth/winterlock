@@ -35,7 +35,10 @@ export function firefoxManifest(m) {
   return {
     ...rest,
     description: rest.description.replace('side panel', 'sidebar'),
-    permissions: [...new Set([...permissions.filter((p) => p !== 'sidePanel'), 'unlimitedStorage'])],
+    // unlimitedStorage, as in Chrome: the keys are in the extension's IndexedDB, which Firefox too
+    // may evict under storage pressure unless the add-on has it (it then keeps it as persistent).
+    // No favicon: Firefox has no such permission, and gives the site bar a tab's favicon itself
+    permissions: [...new Set([...permissions.filter((p) => p !== 'sidePanel' && p !== 'favicon'), 'unlimitedStorage'])],
     sidebar_action: {
       default_panel: side_panel.default_path,
       default_title: 'Winterlock',

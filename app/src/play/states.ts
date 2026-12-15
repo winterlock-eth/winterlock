@@ -5,11 +5,32 @@
 
 import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'viem'
 import { lock } from '../lib/vault'
-import { siteAsks } from './chrome'
-import { addSafe } from '../lib/safe-list'
+import { UNISWAP, activeTabAt, browserAllows, siteAsks } from './chrome'
+import { STAND_IN_NETWORKS } from '../lib/site-chains'
+import { enqueue } from '../lib/dapp-ext'
+import { addSafe, updateSafe } from '../lib/safe-list'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
-import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, FROST, NOT_LISTED, PAYEE, SAFE, SITE, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, history, holds, password, pricedAsMainnet, safes, sampleAccount, settings, site, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
+import { hideToken } from '../lib/hidden-tokens'
+import { SAFE_SERVICE_ID, setServiceOn } from '../lib/services'
+import { putSetting } from '../lib/db'
+import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, FROST, NOT_LISTED, OWNER, PAYEE, SAFE, SHIB, SITE, SPAM, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, history, holds, longAmounts, password, pricedAsMainnet, safes, sampleAccount, settings, shibIn, site, spamTokens, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
+// Activity's filter marks (lib/activity.ts): imported apart, to keep the lines above as they were
+import { FILTER_MARK_KEY, type FilterMark, ROW_END_KEY } from '../lib/activity'
+import { waitingSigned, walletCalls } from './world'
+// what waits (design/components.css, 51): imported apart, as Activity's
+import type { Address } from 'viem'
+import { ext } from '../lib/extension'
+import { WAITING_MESSAGE, watchList } from '../lib/waiting-badge'
+import { moreTokens, treasuryWaiting } from './world'
+// all networks to see, one network to act (#195): imported apart, as Activity's
+import { NETWORKS_STAND_IN, keepSafeNetworks } from '../lib/account-networks'
+import { PROPOSER, holdsOn } from './world'
+// Activity across networks (#195): imported apart, as the lines above
+import { getAddress } from 'viem'
+import { L2_TOKENS, networksHistory } from './world'
+// Home's token rows, A or B (Max's Q121): imported apart, as the lines above
+import { ROW_LOOK_KEY } from '../lib/account-networks'
 
 export interface State {
   id: string
@@ -122,6 +143,55 @@ async function manySafes(db: IDBDatabase, w: World) {
   await hideSafe(db, CHAIN, MORE_SAFES[2], true)
 }
 
+/** What the extension's background counted for the toolbar icon (lib/waiting-badge.ts; it runs in
+ * the play page, chrome.ts), as after the panel read the relayer's queue of each of `safes`: its
+ * nonce, signers and threshold on the chain and the rows listed, each counted before the app opens. Nothing
+ * where there is no background (the tests' Node). */
+async function counted(db: IDBDatabase, w: World, safes: Address[]) {
+  if (!ext()?.runtime?.sendMessage) return
+  const watch = await watchList(db)
+  for (const safe of safes) {
+    const s = w.chain.safe(safe)
+    const rows = [...w.relayer.queue.rows.values()].filter((r) => r.safe.toLowerCase() === safe.toLowerCase())
+    await ext().runtime.sendMessage({ type: WAITING_MESSAGE, db: db.name, watch, read: { chain: CHAIN, safe, nonce: s.nonce, owners: s.owners, threshold: s.threshold, rows } })
+  }
+}
+
+/** Home with what waits on top, after the round actions: the team Safe's two transfers, and five
+ * tokens (USDT and FROST beside the sample's three), or eleven. */
+const waitingHome =
+  (many = false) =>
+  async (db: IDBDatabase, w: World) => {
+    await home(db, w)
+    await moreTokens(db, w, SAFE, many)
+  }
+
+/** The count badge of what waits for your signature: the five team Safes of manySafes, the team
+ * Safe's two transfers and Treasury's one waiting for you, as the background counted them; the
+ * team Safe on screen, or your wallet (`wallet`). The team Safe used last, then the two others, so
+ * Treasury is under "Show all". */
+const badged =
+  (wallet = false) =>
+  async (db: IDBDatabase, w: World) => {
+    await manySafes(db, w)
+    const now = Date.now()
+    for (const [i, s] of [SAFE, MORE_SAFES[0], MORE_SAFES[1], ALL_SIGN_SAFE].entries()) await updateSafe(db, CHAIN, s, { used: now - i * 1000 })
+    await treasuryWaiting(w)
+    await counted(db, w, [SAFE, ALL_SIGN_SAFE])
+    if (wallet) await chooseSafe(db, CHAIN, WALLET)
+  }
+
+/** Nothing waits: the member's Safes listed, the team Safe's queue empty, as the background counted
+ * it. */
+async function nothingWaits(db: IDBDatabase, w: World) {
+  await password(db)
+  await settings(db, w)
+  await sampleAccount(db)
+  await safes(db)
+  await book(db)
+  await counted(db, w, [SAFE])
+}
+
 /** The same, the team Safe given a long name in the account menu, so the bar cuts it. */
 async function namedSafe(db: IDBDatabase, w: World) {
   await home(db, w)
@@ -188,6 +258,240 @@ async function pricedUsdt(db: IDBDatabase, w: World) {
   usdtFromOutside(w)
 }
 
+/** The week's wallet (pricedWeek) sent three tokens unasked that look like spam (world.ts,
+ * spamTokens): FROST stays in Home's list, the three go under "Other tokens" (#171). */
+async function pricedSpam(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  await spamTokens(db, w)
+}
+
+/** A build of mainnets stood in (#195; lib/chain.ts, NETWORKS_STAND_IN): the play page's chain read
+ * as Ethereum and priced as it is (world.ts, pricedAsMainnet), Arbitrum One and Base each read
+ * through a stand-in of its own (world.ts, standIns), wherever the app reads them (ctxFor): a token's
+ * page there reads the account as on Ethereum, and Send's review acts there. */
+function asMainnets(w: World) {
+  pricedAsMainnet()
+  NETWORKS_STAND_IN.splice(0, NETWORKS_STAND_IN.length, { chain: CHAIN, as: 1 }, { chain: 42161, as: 42161, ctx: async () => w.arb.chain.ctx() }, { chain: 8453, as: 8453, ctx: async () => w.base.chain.ctx() })
+}
+
+/** The week's wallet (pricedWeek) across a build of mainnets' three networks: 0.42 ETH, 320 USDC,
+ * 0.05 WETH and 1,500 FROST on Ethereum, 0.25 ETH and 1,000 USDC on Arbitrum One, 0.12 ETH and 0.8
+ * WETH on Base. */
+async function networksWallet(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  asMainnets(w)
+  holdsOn(w, 'base', WALLET, { eth: parseEther('0.12'), weth: parseEther('0.8') })
+  holdsOn(w, 'arb', WALLET, { eth: parseEther('0.25'), usdc: 1_000_000000n })
+}
+
+/** The same token on two networks (Q62): the week's wallet holds USDC beside its ETH, 320 on
+ * Ethereum and 1,000 on Arbitrum One, and nothing else. */
+async function sameToken(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  asMainnets(w)
+  holds(w, WALLET, { weth: 0n, frost: 0n })
+  holdsOn(w, 'arb', WALLET, { usdc: 1_000_000000n })
+}
+
+/** The team Safe's Home across a build of mainnets (Q63): on Ethereum the sample's, 2 of 3; on
+ * Arbitrum One a Safe at the same address with other signers, 1 of 2 (you and the proposer),
+ * holding 0.2 ETH and 500 USDC; none on Base. */
+async function networksDiffer(db: IDBDatabase, w: World) {
+  await home(db, w)
+  asMainnets(w)
+  w.arb.chain.addSafe({ address: SAFE, owners: [OWNER, PROPOSER.address], threshold: 1, balance: parseEther('0.2') })
+  holdsOn(w, 'arb', SAFE, { usdc: 500_000000n })
+}
+
+/** networksDiffer, where Home read the team Safe last (lib/account-networks.ts, keepSafeNetworks):
+ * standing on Ethereum and Arbitrum One, not on Base; so Receive names the two. */
+async function networksDifferKept(db: IDBDatabase, w: World) {
+  await networksDiffer(db, w)
+  const t = w.chain.safe(SAFE)
+  await keepSafeNetworks(db, SAFE, [CHAIN, 42161, 8453], [{ chain: CHAIN, threshold: t.threshold, owners: t.owners }, { chain: 42161, threshold: 1, owners: [OWNER, PROPOSER.address] }])
+}
+
+/** The account menu across a build of mainnets (Q63): the switcher's five team Safes (manySafes);
+ * Treasury read standing on Ethereum and on Arbitrum One, with the same signers, as Home keeps it
+ * (lib/account-networks.ts, keepSafeNetworks); the others on Ethereum alone. */
+async function networksMenu(db: IDBDatabase, w: World) {
+  await manySafes(db, w)
+  asMainnets(w)
+  const t = w.chain.safe(ALL_SIGN_SAFE)
+  await keepSafeNetworks(db, ALL_SIGN_SAFE, [CHAIN, 42161, 8453], [CHAIN, 42161].map((chain) => ({ chain, threshold: t.threshold, owners: t.owners })))
+}
+
+/** pricedUsdt, the USDT hidden from Home on its page (lib/hidden-tokens.ts, #171). */
+async function usdtHidden(db: IDBDatabase, w: World) {
+  await pricedUsdt(db, w)
+  await hideToken(db, CHAIN, WALLET, USDT)
+}
+
+/** Home in ETH, as on a test network (no prices): the Winterlock Wallet created, holding 1 wei and
+ * nothing else, so the poster reads "< 0.00001 ETH" (#199). */
+async function ethDust(db: IDBDatabase, w: World) {
+  await walletAlone(db, w)
+  await walletCreated(db, w)
+  holds(w, WALLET, { eth: 1n, usdc: 0n, weth: 0n })
+}
+
+/** The team Safe (home) holding 0.000000000001 ETH, its ETH page's poster "< 0.00001 ETH" (#199). */
+async function safeDust(db: IDBDatabase, w: World) {
+  await home(db, w)
+  holds(w, SAFE, { eth: 10n ** 6n })
+}
+
+/** The week's wallet (pricedWeek) with 1,234,567,890 SHIB in from outside (world.ts, shibIn). */
+async function pricedShib(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  await shibIn(db, w)
+}
+
+/** The week's wallet with long amounts in Activity (world.ts, longAmounts). */
+async function pricedLong(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  await longAmounts(db, w)
+}
+
+/** Activity: the team Safe (`team`), what waits over its History: To sign, the two transfers that
+ * wait for your signature, and Waiting, a site's call you signed, 1 of 2; or the Winterlock
+ * Wallet's day and week, History alone (pricedLong): two swaps, ETH for USDC and USDC for WETH, a
+ * call that moved nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in. Priced as on
+ * mainnet, so ETH, USDC and WETH show their logos. */
+const activityList = (team: boolean) => async (db: IDBDatabase, w: World) => {
+  if (team) {
+    await home(db, w)
+    pricedAsMainnet()
+    history(w)
+    waitingSigned(w)
+  } else {
+    await pricedLong(db, w)
+    walletSwap(w)
+    walletCalls(w)
+  }
+}
+
+/** Activity as `seed` leaves it, with the second look of a row's second line (lib/activity.ts,
+ * rowEnd): today's dollar value at its end, the time after the party (Q109). */
+const withValue = (seed: (db: IDBDatabase, w: World) => Promise<void>) => async (db: IDBDatabase, w: World) => {
+  await seed(db, w)
+  await putSetting(db, ROW_END_KEY, 'value')
+}
+
+/** Activity across a build of mainnets' three networks (#195): the week's wallet (networksWallet),
+ * its week on Ethereum (walletHistory) and what came in on Arbitrum One and Base (world.ts,
+ * networksHistory); `down`: Base's Safe's Transaction Service doesn't answer; `mark`, the
+ * filter's mark while it filters, one of three for Max to choose (lib/activity.ts, filterMark), the
+ * dot where none is set. */
+const acrossNetworks =
+  (down = false, mark?: FilterMark) =>
+  async (db: IDBDatabase, w: World) => {
+    await networksWallet(db, w)
+    networksHistory(w)
+    if (down) w.base.service.down = true
+    if (mark) await putSetting(db, FILTER_MARK_KEY, mark)
+  }
+
+/** Activity's filter, once History shows: its chip opened, and each of `keys`' choices made in turn
+ * (screens/activity.tsx, filterChoices: a network's chain id, a token's "chain:contract"); none, the
+ * menu left open. */
+const filterBy =
+  (...keys: string[]) =>
+  async () => {
+    await shown('[data-testid="activity-day"]')
+    await click('[data-testid="activity-filter-button"]')
+    for (const [i, key] of keys.entries()) {
+      if (i) await click('[data-testid="activity-filter-button"]')
+      await click(`[data-testid="activity-filter-choice"][data-key="${key}"]`)
+    }
+  }
+
+/** Activity's filter set to each of `keys` in turn (filterBy), then its menu opened again: "Clear the
+ * filter" first in it. */
+const filterThenOpen =
+  (...keys: string[]) =>
+  async () => {
+    await filterBy(...keys)()
+    await click('[data-testid="activity-filter-button"]')
+  }
+
+/** Settings' Notifications (#172), scrolled into view. */
+const notifications = async () => (await shown('[data-testid="waiting-panel"]')).scrollIntoView({ block: 'center' })
+
+/** A site whose host takes more than two lines in the site bar at 320 and 360 px: the bar cuts its
+ * first labels, never its registrable domain, claim-rewards.example. */
+export const LONG_SITE = 'https://connect.wallet.app.example.org.claim-rewards.example'
+
+/** The networks a build of mainnets offers, which the site bar's states may stand in for this
+ * build's Sepolia (lib/site-chains.ts, STAND_IN_NETWORKS). */
+export const MAINNETS = [1, 42161, 8453]
+
+/** The site bar's states (#181): the week's wallet (pricedWeek) on Home, the team Safe named
+ * "Treasury" beside it, and `origin` open in this window's active tab (chrome.ts, activeTabAt):
+ * Uniswap where none is named, its favicon the one Uniswap serves, as Chrome's favicon cache would
+ * give it; another site's a data: URL, as Firefox gives one. The site connected to the wallet, to
+ * Treasury (`to`), or not at all (null); the networks of a build of mainnets offered in Connect
+ * where `mainnets`, or `networks` in place of the build's. */
+const siteBar =
+  (o: { to?: 'wallet' | 'treasury' | null; origin?: string; mainnets?: boolean; networks?: number[] } = {}) =>
+  async (db: IDBDatabase, w: World) => {
+    const origin = o.origin ?? UNISWAP
+    const to = o.to === undefined ? 'wallet' : o.to
+    await pricedWeek(db, w)
+    await addSafe(db, CHAIN, SAFE)
+    await renameSafe(db, CHAIN, SAFE, 'Treasury')
+    if (to) await site(db, origin, to === 'treasury' ? SAFE : WALLET)
+    STAND_IN_NETWORKS.splice(0, STAND_IN_NETWORKS.length, ...(o.networks ?? (o.mainnets ? MAINNETS : [])))
+    activeTabAt(origin)
+  }
+
+/** Arbitrum Sepolia, a network the team Safe Treasury isn't on, beside Sepolia, where a site's own
+ * request asks for it (siteAskOther). */
+export const ASKED_NETWORK = 421614
+
+/** A site's own request to connect (#261), in the site bar's steps, once Home shows: `origin` asks
+ * (eth_requestAccounts) from the stand-in's tab, then each tap in order once the request's buttons
+ * are live (screens/dapp-ask.tsx, AskGuard). */
+const siteAsk =
+  (origin: string, ...testids: string[]) =>
+  async () => {
+    await ask(origin, 'eth_requestAccounts')()
+    await shown('[data-testid="dapp-guard"][data-guard="off"]')
+    for (const id of testids) await click(`[data-testid="${id}"]`)
+  }
+
+/** Uniswap's own request to connect on Arbitrum Sepolia (ASKED_NETWORK), as a connected site's
+ * wallet_switchEthereumChain asks where the build serves it: Treasury, on Sepolia alone, picked,
+ * then Next, so the network step says what the site asked for. */
+async function siteAskOther() {
+  await shown('[data-testid="safe"]')
+  enqueue({ origin: UNISWAP, tabId: null }, null, { kind: 'connect', chain: ASKED_NETWORK }).then(
+    (a) => console.info('play: Uniswap got', a),
+    (e) => console.info('play: Uniswap was told', e),
+  )
+  const choice = `[data-testid="site-bar-choice"][data-value="${SAFE}"]`
+  await shown('[data-testid="dapp-guard"][data-guard="off"]')
+  await click(choice)
+  await shown(`${choice}[data-picked="yes"]`)
+  await click('[data-testid="site-bar-next"]')
+}
+
+/** The site bar's taps, in order: each waits for its control. */
+const barTaps =
+  (...testids: string[]) =>
+  async () => {
+    for (const id of testids) await click(`[data-testid="${id}"]`)
+  }
+
+/** Connect from the site bar with the team Safe Treasury, on one network: picked, then Next. */
+async function barTreasury() {
+  const choice = `[data-testid="site-bar-choice"][data-value="${SAFE}"]`
+  await click('[data-testid="site-bar-connect"]')
+  await click(choice)
+  await shown(`${choice}[data-picked="yes"]`)
+  await click('[data-testid="site-bar-next"]')
+}
+
 /** A site asks once the home shows (the panel listens for sites by then); its answer is logged. */
 const ask = (origin: string, method: string, params: unknown[] = []) => async () => {
   await shown('[data-testid="safe"]')
@@ -206,18 +510,74 @@ export const STATES: State[] = [
   { id: 'sign', label: 'Review the team Safe’s transfer of 0.25 ETH to bob.eth', route: `/safe/${CHAIN}/${SAFE}/tx/${WAITING_HASH}`, seed: home },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
+  { id: 'waiting-top', label: 'What waits, on top: the team Safe’s Home, “Pending transactions” right after the round actions, “2 waiting” with Review and its chevron beside it, then its five tokens, the first 28 px under the chip (Q104); the count badge 2 on Activity (to sign)', route: '/', seed: waitingHome() },
+  { id: 'waiting-top-many', label: 'What waits on top, a Safe of eleven tokens: the block where it was, the eleven under it', route: '/', seed: waitingHome(true) },
+  { id: 'waiting-none', label: 'Nothing waits: no block on Home, no badge on Activity, the switcher or the menu', route: '/', seed: nothingWaits },
+  { id: 'waiting-badge', label: 'The count badge: on the team Safe’s Home, 2 on Activity (to sign) and 1 on the switcher after its chevron (Treasury’s, in your other accounts)', route: '/', seed: badged() },
+  { id: 'waiting-badge-menu', label: 'The count badge in the account menu, from your wallet: 3 on the switcher (in your other accounts), 2 after the team Safe’s name, 1 after “Show all” and its chevron (Treasury’s, under it)', route: '/', seed: badged(true), then: () => click('[data-testid="safe-switch"]') },
   { id: 'bar-menu', label: 'The screen bar’s menu open on a team Safe’s home: This Safe (Signers and threshold, Details, Connected sites, Open in Safe’s app), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Connected sites), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
+  { id: 'site-bar-connected', label: 'The site bar on Uniswap (app.uniswap.org), connected to your Winterlock Wallet: Uniswap’s own favicon (cdn.app.uniswap.org/favicon.png, loaded from Uniswap, never kept here) tinted in our duotone, its host and the dusk mark, then Details and Disconnect, the exit (Q110, Q111); the bar 44 px tall, as with Connect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },
+  { id: 'site-bar-details', label: 'The site bar’s Details, over the balance: the account Uniswap sees, your Winterlock Wallet on Sepolia, a button with a chevron after the network; no Switch account', route: '/', seed: siteBar(), then: barTaps('site-bar-expand') },
+  { id: 'site-bar-details-choose', label: 'Details, the account tapped: the choice of another account for Uniswap, your Winterlock Wallet or the team Safe “Treasury”', route: '/', seed: siteBar(), then: barTaps('site-bar-expand', 'site-bar-account') },
+  { id: 'site-bar-other', label: 'Details of Uniswap connected to the team Safe “Treasury”: the same button, a tap chooses another account', route: '/', seed: siteBar({ to: 'treasury' }), then: barTaps('site-bar-expand') },
+  { id: 'site-bar-connect', label: 'Uniswap not connected: its icon, its host and Connect, a quiet chip at the row’s end (Max: “way smaller”); the bar as tall as connected, 44 px', route: '/', seed: siteBar({ to: null }) },
+  { id: 'site-bar-connect-wallet', label: 'Connect from the site bar, 1: the wallet, over the balance; your Winterlock Wallet or the team Safe “Treasury”, the one on screen chosen', route: '/', seed: siteBar({ to: null }), then: barTaps('site-bar-connect') },
+  { id: 'site-bar-connect-network', label: 'Connect, 2: the network as a build of mainnets offers it, Ethereum, Arbitrum One and Base, each with its logo (Q112)', route: '/', seed: siteBar({ to: null, mainnets: true }), then: barTaps('site-bar-connect', 'site-bar-next') },
+  { id: 'site-bar-connect-gets', label: 'Connect, 3: what Uniswap gets, your Winterlock Wallet on Ethereum with its logo: “Sees this account’s address and balances. Asks you before anything is signed or sent.”, then Connect', route: '/', seed: siteBar({ to: null, mainnets: true }), then: barTaps('site-bar-connect', 'site-bar-next', 'site-bar-next') },
+  { id: 'site-bar-connect-safe', label: 'Connect with the team Safe “Treasury”, a Safe on one network: Next goes from the wallet straight to what Uniswap gets, Sepolia shown there (Q92)', route: '/', seed: siteBar({ to: null }), then: barTreasury },
+  { id: 'site-bar-long', label: 'A long host, connect.wallet.app.example.org.claim-rewards.example, on two lines: its first labels cut, “…” in their place, its registrable domain claim-rewards.example never cut; at 320 px (#site-bar-long&w=320) “…app.example.org.” over “claim-rewards.example”, at 360 “…wallet.app.example.org.” over it; no underline (Q110)', route: '/', seed: siteBar({ origin: LONG_SITE }) },
+  { id: 'site-bar-long-full', label: 'The long host tapped: the whole host in its tip, as a hover shows it too; open it at 320 px (#site-bar-long-full&w=320)', route: '/', seed: siteBar({ origin: LONG_SITE }), then: () => click('.site-bar__term [data-testid="site-bar-host"]') },
   { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
   { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
   { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity; no tips on the balance and its change; the range in the change’s words, “24h” underlined, a click steps on to 1W, 1M, 24h', route: '/', seed: pricedWeek },
   { id: 'home-usdt', label: 'Home, priced as on mainnet: 250 USDT in from outside, never seen here, listed with its value', route: '/', seed: pricedUsdt },
-  { id: 'token-usdc', label: 'A token’s page, priced as on mainnet: your 320 USDC, its price and its change, the price over the range in the blue hour, the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}`, seed: pricedWeek },
-  { id: 'token-eth', label: 'A token’s page, priced as on mainnet: your 0.42 ETH, its price over the range in the blue hour, the network’s own coin, no contract', route: `/safe/${CHAIN}/${WALLET}/token/native`, seed: pricedWeek },
-  { id: 'token-unpriced', label: 'A token’s page: 1,500 FROST, a token without a price, so no chart; the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${FROST}`, seed: pricedWeek },
-  { id: 'token-usdt', label: 'Token details for the 250 USDT received from an exchange', route: `/safe/${CHAIN}/${WALLET}/token/${USDT}`, seed: pricedUsdt },
+  {
+    id: 'home-spam',
+    label: 'Home, priced as on mainnet: the week’s wallet sent three tokens that look like spam, “Visit claim-xyz.com”, a USDТ with a Cyrillic Т and AIRDROP with no decimals; FROST stays in the list, the three under “Other tokens (3)”, out of the balance',
+    route: '/',
+    seed: pricedSpam,
+  },
+  { id: 'home-eth-dust', label: 'Home in ETH, as on a test network: the wallet holds 1 wei, so the poster reads “< 0.00001 ETH”, the exact amount in its title', route: '/', seed: ethDust },
+  { id: 'home-hidden', label: 'Home, priced as on mainnet: the 250 USDT from outside hidden on its page, under “Hidden tokens (1)”, the balance without it', route: '/', seed: usdtHidden },
+  { id: 'networks-home', label: 'Home across a build of mainnets’ three networks (#195): your wallet on Ethereum, Arbitrum One and Base, the dollar total over all three; each row the network’s logo on the token’s and its name under the symbol, the change beside the symbol; the three logos stacked in the bar', route: '/', seed: networksWallet },
+  {
+    id: 'networks-home-badge',
+    label: 'Home across a build of mainnets, B (Max’s Q121): each token row the network’s logo on the token’s and no name under the symbol, the symbol over its change, the name said for a screen reader; networks-home is A, the default',
+    route: '/',
+    seed: async (db, w) => {
+      await networksWallet(db, w)
+      await putSetting(db, ROW_LOOK_KEY, 'badge')
+    },
+  },
+  { id: 'networks-same-token', label: 'The same token on two networks (Q62): USDC on Ethereum and USDC on Arbitrum One, two rows, each with its network’s logo and name', route: '/', seed: sameToken },
+  { id: 'networks-menu', label: 'The account menu across a build of mainnets (Q63): a row an address, your wallet one row with three logos, Treasury on Ethereum and Arbitrum One with two, the other Safes on Ethereum', route: '/', seed: networksMenu, then: () => click('[data-testid="safe-switch"]') },
+  { id: 'networks-signers-differ', label: 'A team Safe whose signers differ between networks (Q63): 2 of 3 on Ethereum, 1 of 2 on Arbitrum One; “Signers differ between networks” under its tokens, each network’s logo, name and signers', route: '/', seed: networksDiffer },
+  { id: 'networks-token', label: 'A token’s page naming its network (Q112): your 0.05 WETH on Ethereum, the network’s logo and name in its facts', route: `/safe/${CHAIN}/${WALLET}/token/${WETH}`, seed: networksWallet },
+  { id: 'networks-token-other', label: 'A token on another network than the one Home acts on (#195): your 1,000 USDC on Arbitrum One, from its row on Home; the page and its back step on your wallet’s Home on Ethereum, its facts on Arbitrum One, Send off as on every page here (“Signing unavailable here”); the stablecoin’s flat price on the band’s foot under the glow, where the blue hour’s band read as a flag (Q124)', route: `/safe/${CHAIN}/${WALLET}/token/${L2_TOKENS[42161].usdc}/42161`, seed: networksWallet },
+  { id: 'token-alpenglow', label: 'A token’s page, its band in the alpenglow’s duotone (Max’s Q124): your 0.25 ETH on Arbitrum One, its price over the range as the ridge, the lowest point on the band’s foot; no “Price as of”, each fact one line, the page whole at 320 × 600', route: `/safe/${CHAIN}/${WALLET}/token/native/42161`, seed: networksWallet },
+  { id: 'networks-token-safe', label: 'The team Safe’s 500 USDC on Arbitrum One, where its signers differ (Q63): its page on the Safe’s Home on Ethereum, back to it, never to a Home on Arbitrum One where the Safe isn’t joined; Send off, “Signing unavailable here”, as on every token page here', route: `/safe/${CHAIN}/${SAFE}/token/${L2_TOKENS[42161].usdc}/42161`, seed: networksDiffer },
+  { id: 'networks-receive', label: 'Receive across a build of mainnets (Q64): your wallet’s address works on Ethereum, Arbitrum One and Base, each its logo and name, then “Send only on these networks.”; it can receive on one before it exists there', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: networksWallet },
+  { id: 'networks-receive-safe', label: 'Receive for a team Safe (Q64): only the networks where it stands, Ethereum and Arbitrum One, never Base, each its logo and name', route: `/safe/${CHAIN}/${SAFE}/receive`, seed: networksDifferKept },
+  { id: 'token-usdc', label: 'A token’s page, priced as on mainnet: your 320 USDC, its price and its change, the price over the range on the token’s band in the alpenglow’s duotone, the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}`, seed: pricedWeek },
+  { id: 'token-eth', label: 'A token’s page, priced as on mainnet: your 0.42 ETH, its price over the range on the token’s band in the alpenglow’s duotone, the network’s own coin, no contract', route: `/safe/${CHAIN}/${WALLET}/token/native`, seed: pricedWeek },
+  { id: 'token-unpriced', label: 'A token’s page: 1,500 FROST, a token without a price: “No price, so not in your dollar balance.” (Q116), no chart; the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${FROST}`, seed: pricedWeek },
+  { id: 'token-dust', label: 'A token’s page: the team Safe’s 0.000000000001 ETH, on a test network, the poster “< 0.00001 ETH”, the exact amount in its title', route: `/safe/${CHAIN}/${SAFE}/token/native`, seed: safeDust },
+  {
+    id: 'token-huge',
+    label: 'A token’s page: 1,234,567,890 SHIB in from outside, a token without a price; at 320 px (&w=320) the figure on one line at the longer size, 24 px, its unit at 24 too; the exact amount in its title',
+    route: `/safe/${CHAIN}/${WALLET}/token/${SHIB}`,
+    seed: pricedShib,
+  },
+  { id: 'token-hidden', label: 'A token’s page: the 250 USDT, hidden: “Hidden from Home and your balance.” over “Show this token”', route: `/safe/${CHAIN}/${WALLET}/token/${USDT}`, seed: usdtHidden },
+  {
+    id: 'token-spam',
+    label: 'A token’s page: “Visit claim-xyz.com”, a symbol the app doesn’t show, so titled “tokens”; under “Other tokens” on Home as it looks like spam, and “Show this token”',
+    route: `/safe/${CHAIN}/${WALLET}/token/${SPAM.visit}`,
+    seed: pricedSpam,
+  },
   { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
   { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
   {
@@ -237,6 +597,103 @@ export const STATES: State[] = [
       await pricedWeek(db, w)
       walletSwap(w)
     },
+  },
+  {
+    id: 'activity-ledger',
+    label: 'Activity, every row on one grid: the kind’s icon, the title and the amount on its first line; the party’s picture, its name or its short address and the time, or “1 of 2”, on its second; each in the same place on every row. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc); To sign in its tint, the filter’s quiet funnel at the end of its line',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: activityList(true),
+  },
+  {
+    id: 'activity-ledger-history',
+    label: 'Activity, A, the ledger, History alone: your Winterlock Wallet’s day, two swaps (0.05 ETH for 160.12 USDC, 41.86 USDC for 0.0278 WETH), their two logos from bottom left to top right, clear of the network’s logo, each what left after its minus where every row has its amount and “for” what came in where every row has its party, the time where every row has it; the filter’s quiet funnel at the end of “Today”’s line; a call that moved nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in; at 320 px (&w=320) the SHIB’s amount in compact notation',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: activityList(false),
+  },
+  {
+    id: 'activity-value',
+    label: 'Activity on one grid, the second look to compare (Q109): today’s dollar value at the end of each row’s second line where its token has a price, the time after the party and a dot. Your Winterlock Wallet’s day as in activity-ledger-history. At 360 px every row fits; at 320 px (&w=320) a swap’s “for …” is cut',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: withValue(activityList(false)),
+  },
+  {
+    id: 'activity-value-team',
+    label: 'Activity on one grid, the second look to compare (Q109), on the team Safe: “Bob · 1 of 2” and “$803.59” in To sign, then Waiting and History. At 360 px every row fits; at 320 px (&w=320) the Waiting call’s short address and “Winterlock Wallet” are cut',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: withValue(activityList(true)),
+  },
+  {
+    id: 'activity-sign-tint',
+    label: 'Activity, To sign in its subtle amber tint, edge to edge, ending where Waiting starts (decided: the line on its left and the hairline round it are gone). The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading, the filter’s funnel at the end of its line; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc)',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: activityList(true),
+  },
+  {
+    id: 'activity-long',
+    label: 'Activity: your Winterlock Wallet’s week with long amounts in, 1,234.56 USDC from Carol an hour ago and 1,234,567,890 SHIB from an exchange two hours ago',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: pricedLong,
+  },
+  {
+    id: 'activity-networks',
+    label: 'Activity across a build of mainnets’ three networks (#195): your wallet’s week on Ethereum, 0.25 ETH and 1,000 USDC on Arbitrum One, 0.12 ETH and 0.8 WETH on Base, one list newest first, each row its network’s logo on the art’s bottom-right corner; at the end of “Today”’s line the filter’s quiet funnel; the three logos stacked in the bar',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(),
+  },
+  {
+    id: 'activity-networks-network',
+    label: 'Activity filtered by network: Arbitrum One alone, its 1,000 USDC and 0.25 ETH; the funnel at the end of “Today”’s line marked with its dot, its name and tip “Filter: Arbitrum One”; no line names the filter',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(),
+    then: filterBy('42161'),
+  },
+  {
+    id: 'activity-networks-token',
+    label: 'Activity filtered by token: USDC on Arbitrum One, its 1,000 USDC alone; the funnel at the end of “Today”’s line marked with its dot, its name and tip “Filter: Arbitrum One, USDC”',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(),
+    then: filterBy(`42161:${getAddress(L2_TOKENS[42161].usdc)}`),
+  },
+  {
+    id: 'activity-networks-menu',
+    label: 'Activity’s filter menu open, hanging from the funnel at the end of “Today”’s line, its end edge on the button’s: “Network”, All networks checked, Ethereum, Arbitrum One and Base with their logos; under a rule “Token”, All tokens checked, then each token the list moved on its network, the network’s name muted after its symbol',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(),
+    then: filterBy(),
+  },
+  {
+    id: 'activity-networks-down',
+    label: 'Activity across three networks with Base’s Safe’s Transaction Service not answering: at the top “Base: Safe’s Transaction Service didn’t answer.” with its logo and “Try again”; Ethereum’s and Arbitrum One’s rows listed',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(true),
+  },
+  {
+    id: 'activity-filter-dot',
+    label: 'Activity’s filter while it filters, mark 1, a dot: filtered to USDC on Arbitrum One, the funnel at the end of “Today”’s line in the text colour with a dot on its top-right corner',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(false, 'dot'),
+    then: filterBy(`42161:${getAddress(L2_TOKENS[42161].usdc)}`),
+  },
+  {
+    id: 'activity-filter-invert',
+    label: 'Activity’s filter while it filters, mark 2, inverted: filtered to USDC on Arbitrum One, the funnel’s box at the end of “Today”’s line in the text colour, the funnel in the ground’s',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(false, 'invert'),
+    then: filterBy(`42161:${getAddress(L2_TOKENS[42161].usdc)}`),
+  },
+  {
+    id: 'activity-filter-count',
+    label: 'Activity’s filter while it filters, mark 3, a count: filtered to USDC on Arbitrum One, the funnel at the end of “Today”’s line in the text colour and “2” after it, the network and the token',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(false, 'count'),
+    then: filterBy(`42161:${getAddress(L2_TOKENS[42161].usdc)}`),
+  },
+  {
+    id: 'activity-filter-menu',
+    label: 'Activity filtered by Arbitrum One, its filter’s menu open again: “Clear the filter” first, a rule, then the networks, Arbitrum One checked, and Arbitrum One’s tokens',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: acrossNetworks(),
+    then: filterThenOpen('42161'),
   },
   { id: 'owners', label: 'Signers and threshold: the team Safe’s three', route: `/safe/${CHAIN}/${SAFE}/owners`, seed: home },
   { id: 'safe-check', label: 'Check the team Safe’s signers, 2 of 3', route: `/safe/${CHAIN}/${SAFE}/check`, seed: sampleSigner },
@@ -300,8 +757,33 @@ export const STATES: State[] = [
     },
   },
   { id: 'settings', label: 'Settings, unlocked: networks, the relayer, outside services, this browser’s storage last; the version is in the bar’s menu', route: '/settings', seed: home },
-  { id: 'site-connect', label: 'A site asks to connect', route: '/', seed: home, then: ask(SITE, 'eth_requestAccounts') },
-  { id: 'site-connect-wallet', label: 'A site asks to connect: your wallet alone, nothing to choose', route: '/', seed: walletAlone, then: ask(SITE, 'eth_requestAccounts') },
+  {
+    id: 'settings-notify',
+    label: 'Settings, Notifications: the toolbar icon counts what waits; the browser allows notifications here, so “Tell me when a transaction waits for me” turns on and says Saved (elsewhere it refuses, as when they are blocked)',
+    route: '/settings',
+    seed: async (db, w) => {
+      await home(db, w)
+      browserAllows(true)
+    },
+    then: notifications,
+  },
+  {
+    id: 'settings-notify-off',
+    label: 'Settings, Notifications with Safe’s Transaction Service switched off: no count and no notification, “Switch it on” goes to the service',
+    route: '/settings',
+    seed: async (db, w) => {
+      await home(db, w)
+      await setServiceOn(db, SAFE_SERVICE_ID, false)
+    },
+    then: notifications,
+  },
+  { id: 'site-connect', label: 'A site asks to connect, in the site bar’s steps (#261): app.example.org’s letter disc and host on top, then the wallet: your Winterlock Wallet or the team Safe, the one chosen picked; Next and Cancel', route: '/', seed: home, then: ask(SITE, 'eth_requestAccounts') },
+  { id: 'site-connect-wallet', label: 'A site asks to connect: your wallet alone, nothing to choose, its row with no radio; Next and Cancel', route: '/', seed: walletAlone, then: ask(SITE, 'eth_requestAccounts') },
+  { id: 'site-ask-wallet', label: 'Uniswap asks to connect by itself (#261), in the site bar’s steps and words, 1: its tinted favicon and host on top, as the bar shows them; the wallet, your Winterlock Wallet or the team Safe “Treasury”, the one on Home picked; Next and Cancel, which refuses the request', route: '/', seed: siteBar({ to: null }), then: siteAsk(UNISWAP) },
+  { id: 'site-ask-network', label: 'Uniswap’s own request, 2: the network as a build of mainnets offers it, Ethereum, Arbitrum One and Base, each with its logo; Next, Back and Cancel', route: '/', seed: siteBar({ to: null, mainnets: true }), then: siteAsk(UNISWAP, 'site-bar-next') },
+  { id: 'site-ask-gets', label: 'Uniswap’s own request, 3: what Uniswap gets, your Winterlock Wallet on Ethereum: “Sees this account’s address and balances. Asks you before anything is signed or sent.”, then Connect, Back and Cancel', route: '/', seed: siteBar({ to: null, mainnets: true }), then: siteAsk(UNISWAP, 'site-bar-next', 'site-bar-next') },
+  { id: 'site-ask-other-network', label: 'Uniswap asks to connect on Arbitrum Sepolia, which the team Safe “Treasury” isn’t on (Sepolia alone): Treasury picked, the network step shows its one network and “The site asked for Arbitrum Sepolia. This account isn’t on it.”; your Winterlock Wallet, on it, would skip the step', route: '/', seed: siteBar({ to: null, networks: [CHAIN, ASKED_NETWORK] }), then: siteAskOther },
+  { id: 'site-ask-long', label: 'A long host asks to connect: connect.wallet.app.example.org.claim-rewards.example on top by the bar’s rule, two lines at most, its registrable domain claim-rewards.example never cut; with the row’s whole width, 264 px at 320, it shows whole, “connect.wallet.app.example.org.” over “claim-rewards.example”, where the bar, with Connect beside it, cuts its first labels', route: '/', seed: siteBar({ to: null, origin: LONG_SITE }), then: siteAsk(LONG_SITE) },
   { id: 'phishing', label: 'Phishing warning: a listed site', route: '/', seed: home, then: ask(LISTED, 'eth_requestAccounts') },
   {
     id: 'check',

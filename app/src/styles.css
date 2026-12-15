@@ -297,7 +297,8 @@ textarea.input {
   }
 }
 
-/* Pairs written as <dt> and <dd> with no row around them: ruled as the rows of a .kv are. */
+/* Pairs written as <dt> and <dd> with no row around them: ruled as the rows of a .kv are, on night
+   between the pairs only, none under the last (components.css, 11; README.md, "Spacing"). */
 .kv > dt {
   padding-top: var(--space-2);
 }
@@ -305,6 +306,10 @@ textarea.input {
 .kv > dd {
   padding-bottom: var(--space-2);
   border-bottom: var(--rule-w) solid var(--rule);
+}
+
+.stratum--night .kv > dd:last-child {
+  border-bottom: 0;
 }
 
 /* ---- The welcome (screens/onboarding.tsx): no screen bar, as on Lock; the turning mark centred
@@ -620,10 +625,12 @@ canvas.oled {
   outline-offset: var(--focus-offset);
 }
 
-/* A queue's entry, with its Hide or Unhide under it (screens/safe-home.tsx). */
+/* A queue's entry, with its Hide or Unhide under it, two items 8 px apart (screens/safe-home.tsx;
+   README.md, "Spacing"). */
 .list > li.entry {
   display: flex;
   flex-direction: column;
+  gap: var(--space-2);
 }
 
 .list > li.entry > .btn {
@@ -645,6 +652,11 @@ canvas.oled {
   flex-direction: column;
   gap: var(--space-1);
   padding-block: var(--space-3);
+}
+
+/* A rule only between two entries, none over the first under its network's name (README.md,
+   "Spacing"). */
+:is(.found, .answer) + :is(.found, .answer) {
   border-top: var(--rule-w) solid var(--rule);
 }
 
@@ -655,7 +667,8 @@ canvas.oled {
 }
 
 /* Its picture and short address, whole and on one line; the button beside them, or under them
-   where there is no room. */
+   where there is no room. The name over the address (#145) takes no room of its own: it wraps,
+   beside the picture, in the width the address and the button leave it. */
 .found-head {
   display: flex;
   flex-wrap: wrap;
@@ -665,8 +678,12 @@ canvas.oled {
 
 .found-head .who {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   flex-direction: column;
+}
+
+.found-head .who strong {
+  overflow-wrap: anywhere;
 }
 
 .found-head .who code {

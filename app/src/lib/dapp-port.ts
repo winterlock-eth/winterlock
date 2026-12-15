@@ -17,7 +17,7 @@ export function broadcast() {
 }
 
 /** The site of a request: the browser's own word for the sending frame's origin. */
-function siteOf(sender: { origin?: string; url?: string }): string | null {
+export function siteOf(sender: { origin?: string; url?: string }): string | null {
   let o = sender.origin
   if (!o && sender.url) {
     try {
