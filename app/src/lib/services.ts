@@ -7,7 +7,7 @@
 import { enabledChains } from './chains'
 import { putSetting, setting } from './db'
 
-/** The extension's privacy page, as the store listings name it (extension/store/README.md). */
+/** The extension’s privacy page. */
 export const PRIVACY_PAGE = 'https://winterlock.eth.limo/extension/privacy/'
 
 export interface OutsideService {

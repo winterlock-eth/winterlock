@@ -4,6 +4,7 @@ import { createHash, createHmac } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { firefoxManifest } from './manifests.mjs'
 import { candidate, run } from './submit-stores.mjs'
 
 const env = {
@@ -170,7 +171,7 @@ test('require tested digests, commit and version before using bytes', t => {
   const hash = data => createHash('sha256').update(data).digest('hex')
   const commit = 'a'.repeat(40)
   const contents = {
-    'build.json': JSON.stringify({ commit, version: files.version }),
+    'build.json': JSON.stringify({ commit, version: files.version, networks: [1] }),
     'FIREFOX.md': '**Reviewer notes**\n  > rebuild',
     'RELEASE-NOTES.md': files.notes,
     'winterlock-extension-0.4.0-store.zip': files.chrome,
@@ -189,4 +190,24 @@ test('require tested digests, commit and version before using bytes', t => {
   assert.throws(() => candidate(dir, { ...params, SUMS_SHA256: 'untrusted' }), /checksum/)
   writeFileSync(join(dir, 'winterlock-extension-0.4.0-store.zip'), 'tampered')
   assert.throws(() => candidate(dir, params), /checksum/)
+
+  // Even an internally consistent, trusted preparation must not submit
+  // a disabled package or the development exercise.
+  for (const networks of [undefined, [], [31337], [1, 31337], ['1']]) {
+    const build = JSON.stringify({ commit, version: files.version, networks })
+    const closedSums = hash(build) + '  build.json\n'
+    writeFileSync(join(dir, 'build.json'), build)
+    writeFileSync(join(dir, 'SHA256SUMS'), closedSums)
+    assert.throws(() => candidate(dir, { ...params, SUMS_SHA256: hash(closedSums) }), /disabled or local/)
+  }
+})
+
+test('the no-collection declaration is limited to the disabled Firefox package', () => {
+  const input = {
+    description: 'Wallet access is unavailable.', background: { service_worker: 'background.js' },
+    side_panel: { default_path: 'index.html' }, icons: {},
+  }
+  const gecko = firefoxManifest(input).browser_specific_settings.gecko
+  assert.deepEqual(gecko.data_collection_permissions, { required: ['none'] })
+  assert.throws(() => firefoxManifest({ ...input, content_scripts: [{}] }), /provider/)
 })

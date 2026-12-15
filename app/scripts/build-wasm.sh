@@ -17,7 +17,7 @@ fi
 # those, not absolute paths, into symbols' names and the order of the code. The other absolute paths
 # are remapped: the checkout's root (target/, where build scripts write) becomes /winterlock and
 # cargo's home (crates.io sources) /cargo. CARGO_ENCODED_RUSTFLAGS replaces any RUSTFLAGS, so the
-# build doesn't depend on those either. Both files keep their debug `name` section (function names
+# build doesn't depend on those either. The module keeps its debug `name` section (function names
 # in stack traces): it is the same in any folder too.
 root="$(cd "$here/.." && pwd -P)"
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$root=/winterlock"$'\x1f'"--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
