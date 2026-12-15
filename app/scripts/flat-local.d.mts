@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process'
-import type { Address, PublicActions, WalletClient } from 'viem'
+import type { Address, Hex, PublicActions, WalletClient } from 'viem'
 import manifest from '../../contracts/flat-owner.json'
 
 interface FlatLocal {
@@ -16,3 +16,4 @@ interface FlatLocal {
 
 export function setupFlatLocal(url: string): Promise<FlatLocal>
 export function startFlatLocal(port?: number, chainId?: number): Promise<FlatLocal & { proc: ChildProcess }>
+export function rowStampSlot(row: bigint): Hex
