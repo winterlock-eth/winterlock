@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wallet · Winterlock</title>
+  <meta name="description" content="Create a personal Safe on Ethereum or add hash-based signers to an existing Safe. Manage devices, review payments and plan your treasury migration.">
+  <meta property="og:title" content="Winterlock Wallet">
+  <meta property="og:description" content="Create a personal Safe on Ethereum or add hash-based signers to an existing Safe. Manage devices, review payments and plan your treasury migration.">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../design/tokens.css">
+  <link rel="stylesheet" href="../design/base.css">
+  <link rel="stylesheet" href="../design/components.css">
+  <link rel="stylesheet" href="wallet.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap site-header__inner">
+      <a class="brand" href="../">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+          <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+        </svg>
+        <span>Winterlock</span>
+      </a>
+      <button type="button" class="site-header__toggle" aria-expanded="false" aria-controls="site-menu" aria-label="Menu">
+        <span class="site-header__lines" aria-hidden="true">
+          <span></span>
+          <span></span>
+        </span>
+      </button>
+      <div class="site-header__menu" id="site-menu">
+        <nav class="site-nav" aria-label="Site">
+          <a href="./" aria-current="page">Wallet</a>
+          <a href="../security/">Security</a>
+          <a href="../compare/">Compare</a>
+          <a href="../check/">Check</a>
+          <a href="../docs/">Docs</a>
+        </nav>
+        <div class="site-header__actions">
+          <a class="btn btn--secondary" href="../wallet/" aria-current="page">Get the wallet</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="h-title">
+      <div class="wrap columns">
+        <div class="stack prose">
+          <p class="t-label">Wallet</p>
+          <h1 id="h-title" class="t-display">New keys. Same Safe.</h1>
+          <p class="t-lead">Open a wallet in Chrome or Firefox, or bring a hash-based signer to a Safe you already use. Give each device its own key and change devices without a vote from your co-signers.</p>
+          <!-- Preview links stay on the extension status page. One install
+               button, Chrome's without JavaScript, the other browser under "Other browsers", which
+               shares its line with the link to the Security page and opens under that line; cta.js,
+               right after, picks the button for the visitor's browser and closes "Other browsers"
+               before the rest loads. -->
+          <div class="stack stack--sm">
+            <div class="cluster" data-cta-install>
+              <a class="btn btn--primary" data-store="chrome" href="../extension/#chrome">Get it for Chrome</a>
+            </div>
+            <p class="t-small t-muted" data-cta-runs hidden>Winterlock runs in Chrome and Firefox.</p>
+            <div data-cta-mobile hidden>
+              <div class="stack stack--sm">
+                <p>Winterlock runs in Chrome and Firefox on a computer.</p>
+                <div class="cluster">
+                  <button class="btn btn--secondary" type="button" data-cta-share>Share</button>
+                  <button class="btn btn--secondary" type="button" data-cta-copy>Copy link</button>
+                  <span class="t-small t-muted" aria-live="polite"></span>
+                </div>
+              </div>
+            </div>
+            <div class="cluster">
+              <button type="button" class="disclosure__button" data-cta-install aria-expanded="true" aria-controls="cta-other"><span class="disclosure__link">Other browsers</span></button>
+              <a class="more-link" href="../security/"><strong>What Lean checks</strong><span aria-hidden="true"> →</span></a>
+            </div>
+            <div id="cta-other" data-cta-install>
+              <div class="stack stack--sm">
+                <div class="cluster">
+                  <a class="btn btn--secondary" data-store="firefox" href="../extension/#firefox">Get it for Firefox</a>
+                </div>
+                <a class="more-link" href="../extension/">All install options<span aria-hidden="true"> →</span></a>
+              </div>
+            </div>
+          </div>
+          <script src="cta.js"></script>
+        </div>
+        <figure class="shot-stack" data-shot-stack>
+      <div class="shot-stack__stage">
+        <div class="shot-stack__item" data-depth="0">
+          <div class="side-shot stratum--snow" tabindex="0" role="img" aria-label="Home, a mockup: the Winterlock Wallet on Ethereum, 0xdcFb7B…9EEca8, holds $5,392.23, up 1.02 % in 24 hours, its value over the last 30 days the ridge of a band of alpenglow; Send, Receive and Activity under it, then its tokens, each with its logo, its change over 24 hours, its amount and its value: ETH, up 1.32 %, 2.5 ETH, $3,613.99; USDC, unchanged, 1,200 USDC, $1,200.00; and WETH, up 1.30 %, 0.4 WETH, $578.24.">
+            <div class="side-shot__chrome" aria-hidden="true"><span class="side-shot__turn" data-v="V-42" data-turn-char="2.2"></span><svg class="side-shot__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/><path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/></svg>Winterlock</div>
+            <div class="side-shot__screen stratum--night stratum--grain" inert>
+              <div class="screen-bar stratum--night stratum--grain"><div class="screen-bar__row"><div class="switcher"><span class="switcher__toggle"><span class="addr-pic switcher__picture" aria-hidden="true"><svg class="addr-pic__svg" viewBox="0 0 8 8" shape-rendering="crispEdges" focusable="false"><path style="fill: var(--picture-3)" d="M0 0H8V8H0Z"/><path style="fill: var(--picture-1)" d="M0 2V2H1V1H2V2H3V2H4V2H5V1H6V1H7V2H8V8H0Z"/><path style="fill: var(--picture-5)" d="M0 5V5H1V5H2V6H3V7H4V6H5V6H6V5H7V6H8V8H0Z"/></svg></span><span class="switcher__who"><span class="switcher__line"><span class="switcher__name">Winterlock Wallet</span><svg class="switcher__chevron" aria-hidden="true" focusable="false"><use href="../design/icons.svg#nav-next"/></svg></span><span class="switcher__meta"><span class="net-mark net-mark--ethereum" aria-hidden="true"><img src="../design/token-logos/1-native.svg" width="16" height="16" alt=""></span><span><code class="addr-short"><span class="addr-short__end">0xdcFb7B</span>…<span class="addr-short__end">9EEca8</span></code></span></span></span></span></div><span class="menu-anchor"><span class="menu-button"><svg class="menu-button__icon" aria-hidden="true" focusable="false"><use href="../design/icons.svg#nav-menu"/></svg></span></span></div></div>
+              <div class="body">
+                <div class="poster">
+                  <p class="poster__figure poster__figure--long"><span class="poster__sign">$</span><span data-shot-play="count">5,392</span><span class="poster__decimals">.23</span></p>
+                  <p class="poster__sub"><span class="term"><span class="term__label"><span><svg width="0.5em" height="0.5em" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M5 1 9.5 9h-9z" fill="currentColor"/></svg>&thinsp;+1.02% · 24h</span></span></span></p>
+                </div>
+                <div class="horizon stratum--bleed" aria-hidden="true">
+                  <div class="horizon__sky" style="clip-path: polygon(0 0, 100% 0, 100% 35.6%, calc(100% - var(--space-6)) 35.6%, calc((100% - var(--space-6)) * 0.9667) 40.7%, calc((100% - var(--space-6)) * 0.9333) 48.5%, calc((100% - var(--space-6)) * 0.9) 44.2%, calc((100% - var(--space-6)) * 0.8667) 45.9%, calc((100% - var(--space-6)) * 0.8333) 45.9%, calc((100% - var(--space-6)) * 0.8) 54.7%, calc((100% - var(--space-6)) * 0.7667) 56.9%, calc((100% - var(--space-6)) * 0.7333) 57.9%, calc((100% - var(--space-6)) * 0.7) 65.5%, calc((100% - var(--space-6)) * 0.6667) 67.8%, calc((100% - var(--space-6)) * 0.6333) 65.7%, calc((100% - var(--space-6)) * 0.6) 67.4%, calc((100% - var(--space-6)) * 0.5667) 71.1%, calc((100% - var(--space-6)) * 0.5333) 76%, calc((100% - var(--space-6)) * 0.5) 73%, calc((100% - var(--space-6)) * 0.4667) 75.4%, calc((100% - var(--space-6)) * 0.4333) 70.4%, calc((100% - var(--space-6)) * 0.4) 70.8%, calc((100% - var(--space-6)) * 0.3667) 73.4%, calc((100% - var(--space-6)) * 0.3333) 68%, calc((100% - var(--space-6)) * 0.3) 64.6%, calc((100% - var(--space-6)) * 0.2667) 63.5%, calc((100% - var(--space-6)) * 0.2333) 56.4%, calc((100% - var(--space-6)) * 0.2) 50.4%, calc((100% - var(--space-6)) * 0.1667) 37.1%, calc((100% - var(--space-6)) * 0.1333) 33%, calc((100% - var(--space-6)) * 0.1) 40.3%, calc((100% - var(--space-6)) * 0.0667) 49.8%, calc((100% - var(--space-6)) * 0.0333) 54.7%, 0 54.9%)"></div>
+                  <div class="horizon__line">
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false"><polyline class="horizon__ridge" points="0,54.9 3.33,54.7 6.67,49.8 10,40.3 13.33,33 16.67,37.1 20,50.4 23.33,56.4 26.67,63.5 30,64.6 33.33,68 36.67,73.4 40,70.8 43.33,70.4 46.67,75.4 50,73 53.33,76 56.67,71.1 60,67.4 63.33,65.7 66.67,67.8 70,65.5 73.33,57.9 76.67,56.9 80,54.7 83.33,45.9 86.67,45.9 90,44.2 93.33,48.5 96.67,40.7 100,35.6"/></svg>
+                    <svg class="horizon__end" viewBox="0 0 12 12" style="top: 35.6%" focusable="false"><circle class="horizon__ring" cx="6" cy="6" r="6"/><circle class="horizon__dot" cx="6" cy="6" r="4"/></svg>
+                  </div>
+                </div>
+                <div class="wallet-actions wallet-actions--poster">
+                  <span class="wallet-action wallet-action--primary"><span class="wallet-action__disc"><svg class="wallet-action__icon" aria-hidden="true" focusable="false"><use href="../design/icons.svg#action-send"/></svg></span>Send</span>
+                  <span class="wallet-action"><span class="wallet-action__disc"><svg class="wallet-action__icon" aria-hidden="true" focusable="false"><use href="../design/icons.svg#action-receive"/></svg></span>Receive</span>
+                  <span class="wallet-action"><span class="wallet-action__disc"><svg class="wallet-action__icon" aria-hidden="true" focusable="false"><use href="../design/icons.svg#activity-call"/></svg></span>Activity</span>
+                </div>
+                <ul class="list token-list">
+                  <li class="list-row token-row"><img class="token-row__logo token-row__logo--disc" src="../design/token-logos/1-native.svg" width="48" height="48" alt=""><span class="list-row__main"><span class="list-row__title">ETH</span><span class="list-row__meta"><svg width="0.5em" height="0.5em" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M5 1 9.5 9h-9z" fill="currentColor"/></svg>&thinsp;+1.32%</span></span><span class="token-row__side"><span class="token-row__amount">2.5 ETH</span><span class="token-row__value">$3,613.99</span></span></li>
+                  <li class="list-row token-row"><img class="token-row__logo" src="../design/token-logos/1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48.svg" width="64" height="64" alt=""><span class="list-row__main"><span class="list-row__title">USDC</span><span class="list-row__meta">+0.00%</span></span><span class="token-row__side"><span class="token-row__amount">1,200 USDC</span><span class="token-row__value">$1,200.00</span></span></li>
+                  <li class="list-row token-row"><img class="token-row__logo" src="../design/token-logos/1-0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2.svg" width="64" height="64" alt=""><span class="list-row__main"><span class="list-row__title">WETH</span><span class="list-row__meta"><svg width="0.5em" height="0.5em" viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path d="M5 1 9.5 9h-9z" fill="currentColor"/></svg>&thinsp;+1.30%</span></span><span class="token-row__side"><span class="token-row__amount">0.4 WETH</span><span class="token-row__value">$578.24</span></span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="shot-stack__item" data-depth="1">
+          <div class="side-shot stratum--snow" tabindex="0" role="img" aria-label="Signers and threshold, a mockup: the team Safe 0x7b7198…2A37cC on Ethereum, checked: 2 of 3 signers must sign; you, a Winterlock signer; a key that has signed, marked to replace; and an address with no signature seen. Quantum check: not protected yet, and the way forward in amber: replace the key with a Winterlock signer, or else require the Winterlock signer, 3 of 3.">
+            <div class="side-shot__chrome" aria-hidden="true"><svg class="side-shot__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/><path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/></svg>Winterlock</div>
+            <div class="side-shot__screen stratum--night stratum--grain" inert>
+              <div class="screen-bar stratum--night stratum--grain"><div class="screen-bar__row"><span class="screen-bar__back"><svg class="screen-bar__icon" aria-hidden="true" focusable="false"><use href="../design/icons.svg#nav-back"/></svg></span><div class="screen-bar__heading"><p class="screen-bar__title">Signers and threshold</p></div><span class="menu-anchor"><span class="menu-button"><svg class="menu-button__icon" aria-hidden="true" focusable="false"><use href="../design/icons.svg#nav-menu"/></svg></span></span></div><div class="switcher"><span class="switcher__toggle"><span class="addr-pic switcher__picture" aria-hidden="true"><svg class="addr-pic__svg" viewBox="0 0 8 8" shape-rendering="crispEdges" focusable="false"><path style="fill: var(--picture-5)" d="M0 0H8V8H0Z"/><path style="fill: var(--picture-3)" d="M0 2V2H1V1H2V1H3V2H4V1H5V1H6V1H7V2H8V8H0Z"/><path style="fill: var(--picture-1)" d="M0 5V5H1V4H2V5H3V5H4V5H5V6H6V6H7V6H8V8H0Z"/></svg></span><span class="switcher__who"><span class="switcher__line"><span class="switcher__name">Safe</span><svg class="switcher__chevron" aria-hidden="true" focusable="false"><use href="../design/icons.svg#nav-next"/></svg></span><span class="switcher__meta"><span class="net-mark net-mark--ethereum" aria-hidden="true"><img src="../design/token-logos/1-native.svg" width="16" height="16" alt=""></span><span><code class="addr-short"><span class="addr-short__end">0x7b7198</span>…<span class="addr-short__end">2A37cC</span></code></span></span></span></span></div></div>
+              <div class="body body--scrolled">
+                <div class="safe-check">
+                  <p class="safe-check__threshold"><span class="safe-check__numerals">2 <span class="safe-check__of">of</span> 3</span> <span class="safe-check__needs">signers must sign</span></p>
+                  <ul class="safe-check__signers">
+                    <li class="safe-check__signer" data-state="protected"><span class="addr-pic" aria-hidden="true"><svg class="addr-pic__svg" viewBox="0 0 8 8" shape-rendering="crispEdges" focusable="false"><path style="fill: var(--picture-2)" d="M0 0H8V8H0Z"/><path style="fill: var(--picture-4)" d="M0 2V2H1V3H2V2H3V3H4V4H5V3H6V2H7V3H8V8H0Z"/><path style="fill: var(--picture-2)" d="M0 5V5H1V6H2V5H3V6H4V5H5V5H6V6H7V7H8V8H0Z"/></svg><span class="addr-pic__cue"><svg viewBox="-3.24 -1.4 36.2 36.2" focusable="false"><path d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98ZM17.33 13.8H21.53L20.07 18.2H15.87Z"/></svg></span></span><span class="safe-check__who">You</span><span class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg><span class="term"><span class="term__label">Winterlock signer</span></span></span></li>
+                    <li class="safe-check__signer" data-state="danger"><span class="addr-pic" aria-hidden="true"><svg class="addr-pic__svg" viewBox="0 0 8 8" shape-rendering="crispEdges" focusable="false"><path style="fill: var(--picture-3)" d="M0 0H8V8H0Z"/><path style="fill: var(--picture-1)" d="M0 2V2H1V3H2V2H3V2H4V3H5V4H6V4H7V4H8V8H0Z"/><path style="fill: var(--picture-5)" d="M0 5V5H1V5H2V5H3V5H4V5H5V5H6V6H7V7H8V8H0Z"/></svg></span><span class="safe-check__who"><code class="addr-short"><span class="addr-short__end">0x1EC4b0</span>…<span class="addr-short__end">E08319</span></code> <span class="safe-check__tag">To replace</span></span><span class="state-mark state-mark--danger"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-no"/></svg><span class="term"><span class="term__label">Key · has signed</span></span></span></li>
+                    <li class="safe-check__signer" data-state="pending"><span class="addr-pic" aria-hidden="true"><svg class="addr-pic__svg" viewBox="0 0 8 8" shape-rendering="crispEdges" focusable="false"><path style="fill: var(--picture-4)" d="M0 0H8V8H0Z"/><path style="fill: var(--picture-2)" d="M0 3V3H1V2H2V1H3V2H4V3H5V2H6V1H7V1H8V8H0Z"/><path style="fill: var(--picture-4)" d="M0 5V5H1V6H2V7H3V6H4V6H5V7H6V6H7V7H8V8H0Z"/></svg></span><span class="safe-check__who"><code class="addr-short"><span class="addr-short__end">0xDF7D99</span>…<span class="addr-short__end">3970FA</span></code></span><span class="state-mark state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-part"/></svg><span class="term"><span class="term__label">No signature seen</span></span></span></li>
+                  </ul>
+                  <p class="safe-check__verdict" data-verdict="not-protected"><span class="safe-check__label">Quantum check</span> <span class="term"><span class="term__label">Not protected yet</span></span></p>
+                  <div class="safe-check__way">
+                    <span class="btn btn--primary safe-check__replace">Replace with a Winterlock signer</span>
+                    <span class="btn btn--quiet safe-check__raise">Or require it: 3 of 3</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="shot-stack__item" data-depth="2">
+          <div class="side-shot stratum--snow" tabindex="0" role="img" aria-label="Send, a mockup: the Winterlock Wallet on Ethereum; check before you sign: send 0.25 ETH to an address shown whole, in blocks of four, “Bob” in your address book; the fee, at most 0.000016 ETH, $0.03; and Sign and send, pinned at the foot.">
+            <div class="side-shot__chrome" aria-hidden="true"><svg class="side-shot__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/><path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/></svg>Winterlock</div>
+            <div class="side-shot__screen stratum--night stratum--grain" inert>
+              <div class="screen-bar stratum--night stratum--grain"><div class="screen-bar__row"><span class="screen-bar__back"><svg class="screen-bar__icon" aria-hidden="true" focusable="false"><use href="../design/icons.svg#nav-back"/></svg></span><div class="screen-bar__heading"><p class="screen-bar__title">New transfer</p></div><span class="menu-anchor"><span class="menu-button"><svg class="menu-button__icon" aria-hidden="true" focusable="false"><use href="../design/icons.svg#nav-menu"/></svg></span></span></div><div class="switcher"><span class="switcher__toggle"><span class="addr-pic switcher__picture" aria-hidden="true"><svg class="addr-pic__svg" viewBox="0 0 8 8" shape-rendering="crispEdges" focusable="false"><path style="fill: var(--picture-3)" d="M0 0H8V8H0Z"/><path style="fill: var(--picture-1)" d="M0 2V2H1V1H2V2H3V2H4V2H5V1H6V1H7V2H8V8H0Z"/><path style="fill: var(--picture-5)" d="M0 5V5H1V5H2V6H3V7H4V6H5V6H6V5H7V6H8V8H0Z"/></svg></span><span class="switcher__who"><span class="switcher__line"><span class="switcher__name">Winterlock Wallet</span><svg class="switcher__chevron" aria-hidden="true" focusable="false"><use href="../design/icons.svg#nav-next"/></svg></span><span class="switcher__meta"><span class="net-mark net-mark--ethereum" aria-hidden="true"><img src="../design/token-logos/1-native.svg" width="16" height="16" alt=""></span><span><code class="addr-short"><span class="addr-short__end">0xdcFb7B</span>…<span class="addr-short__end">9EEca8</span></code></span></span></span></span></div></div>
+              <div class="body body--scrolled">
+                <div class="panel">
+                  <p class="panel__title">Check before you sign</p>
+                  <div class="tx-summary tx-summary--lead stratum stratum--dusk stratum--panel stratum--flush stratum--bleed">
+                    <p class="tx-summary__poster">Send <strong class="poster__figure">0.25 <span class="poster__unit">ETH</span></strong> to</p>
+                    <div class="addr-pic-row"><span class="addr-pic addr-pic--lg" aria-hidden="true"><svg class="addr-pic__svg" viewBox="0 0 8 8" shape-rendering="crispEdges" focusable="false"><path style="fill: var(--picture-3)" d="M0 0H8V8H0Z"/><path style="fill: var(--picture-1)" d="M0 2V2H1V3H2V2H3V2H4V3H5V4H6V4H7V4H8V8H0Z"/><path style="fill: var(--picture-5)" d="M0 5V5H1V5H2V5H3V5H4V5H5V5H6V6H7V7H8V8H0Z"/></svg></span><p class="addr-blocks" data-shot-play="light"><span class="addr-blocks__group addr-blocks__group--end"><span class="addr-blocks__prefix">0x</span>1EC4</span> <span class="addr-blocks__group addr-blocks__group--end">b09e</span> <span class="addr-blocks__group">7c6B</span> <span class="addr-blocks__group">a7bf</span> <span class="addr-blocks__group">99f4</span> <span class="addr-blocks__group">48E8</span> <span class="addr-blocks__group">CCea</span> <span class="addr-blocks__group">1314</span> <span class="addr-blocks__group addr-blocks__group--end">e9E0</span> <span class="addr-blocks__group addr-blocks__group--end">8319</span></p></div>
+                  </div>
+                  <p class="t-small">This address is “Bob” in your address book.</p>
+                  <p><span class="term"><span class="term__label">Fee</span></span>: at most <strong>0.000016 ETH</strong> <span class="fee-usd">$0.03</span></p>
+                </div>
+                <div class="screen-foot stratum--night stratum--grain">
+                  <span class="btn btn--primary">Sign and send</span>
+                  <span class="btn btn--secondary">Change</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-features">
+      <div class="wrap stack stack--lg">
+        <div class="stack stack--sm prose">
+          <h2 id="h-features">Wallet features</h2>
+        </div>
+        <ul class="columns features">
+          <li class="feature">
+<pre class="feature__pic" data-v="V-41" aria-hidden="true">
+.-----------.
+|  2  of  3 |
+'-----------'
+[<span class="g-a">#</span>]  [x]  <span class="g-m">[ ]</span>
+</pre>
+            <h3>Your Safe, checked</h3>
+            <p>See which signers can approve a transaction together and which keys you need to replace.</p>
+          </li>
+          <li class="feature">
+<pre class="feature__pic" data-v="V-41" aria-hidden="true">
+.-----.
+| <span class="g-a">###</span> |-  -=[
+| ### |
+'-----'
+</pre>
+            <h3>Your Safe’s other ways in</h3>
+            <p>Check for modules that can move funds without a vote and guards that can block a payment.</p>
+          </li>
+          <li class="feature">
+<pre class="feature__pic" data-v="V-41" aria-hidden="true">
+call ======
+call ====
+call =======
+  \   |   /
+    [<span class="g-a">###</span>]
+</pre>
+            <h3>One signature, many calls</h3>
+            <p>Line up a site’s calls in a batch, then sign them all at once.</p>
+          </li>
+          <li class="feature">
+<pre class="feature__pic" data-v="V-41" aria-hidden="true">
+9c4B 1E72 81E0
+9c4B 0d5F 81E0
+     <span class="g-a">^^^^</span>
+</pre>
+            <h3>Recipients checked</h3>
+            <p>Look-alikes of addresses you know, and contracts that can’t take what you send, get a warning.</p>
+          </li>
+          <li class="feature">
+<pre class="feature__pic" data-v="V-41" aria-hidden="true">
+0xe3ead59e
+    ||
+    \/
+<span class="g-a">####</span> == ===
+=== =====
+== ====
+</pre>
+            <h3>Calls in plain words</h3>
+            <p>See what leaves and what arrives before you sign, and the call in words where a public registry describes it.</p>
+          </li>
+          <li class="feature">
+<pre class="feature__pic" data-v="V-41" aria-hidden="true">
+asks =========
+        8&lt;
+gets <span class="g-a">====</span>
+</pre>
+            <h3>Approvals you can trim</h3>
+            <p>See what a site may spend, and lower it before you sign.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-ways">
+      <div class="wrap stack stack--lg">
+        <h2 id="h-ways">Two ways in</h2>
+        <div class="columns">
+          <div class="stack stack--sm prose">
+            <h3>A wallet of your own</h3>
+            <p>Create a Safe with your Winterlock signer as its only owner. Use the Safe’s address to receive funds. You can give a new device permission to sign without moving your balance.</p>
+          </div>
+          <div class="stack stack--sm prose">
+            <h3>Same Safe, one more signer</h3>
+            <p>Ask your co-signers to add your Winterlock address or replace your old key. Your Safe keeps its address, balances and history. Each signer still has one vote, however many devices they use.</p>
+          </div>
+        </div>
+        <div class="cluster">
+          <a class="more-link" href="../how-it-works/#owners">Both ways, in How it works<span aria-hidden="true"> →</span></a>
+          <a class="more-link" href="#treasuries">Plan a treasury migration<span aria-hidden="true"> →</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--dusk stratum--grain" aria-labelledby="devices">
+      <div class="wrap stack stack--lg">
+        <h2 id="devices">Choose where your keys live</h2>
+        <div class="columns">
+          <div class="stack stack--sm">
+            <p class="t-label">Browser extension</p>
+            <h3>Start in your browser</h3>
+            <p>Create a manager key and a separate signing key in your browser. The manager decides which devices can sign. Your signing key can approve payments for the Safe you choose.</p>
+            <a class="more-link" href="../extension/#h-need">Check the requirements<span aria-hidden="true"> →</span></a>
+          </div>
+          <div class="stack stack--sm">
+            <p class="t-label">Experimental · Android companion</p>
+            <h3>Sign offline with Android</h3>
+            <p>Prepare the payment in your browser and check it on an offline phone. Exchange the request and signature by QR code or sound. The signing key stays on the phone.</p>
+            <a class="more-link" href="../hardware-wallet/">Explore offline devices<span aria-hidden="true"> →</span></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--sky stratum--grain" aria-labelledby="h-inside">
+      <div class="wrap">
+        <div class="stack prose reveal" data-reveal>
+          <div class="stack stack--sm">
+            <h2 id="h-inside">New device. Same signer.</h2>
+            <p class="t-lead">Imagine you sign for your own Safe and a family Safe. Both know you by the same Winterlock signer address. You can change laptops without asking your family to add you again.</p>
+            <p>Your Safe decides whose approvals count. You decide which devices can sign for you. Even with three devices, you still have one vote in each Safe. <a href="../how-it-works/#agility">How your signer adapts as signing standards change</a>.</p>
+            <details class="disclosure">
+              <summary class="disclosure__summary">What changes when I replace my laptop?</summary>
+              <div class="disclosure__body">
+                <p><strong>Keep access to your manager key.</strong> You’ll use it to authorize the new laptop. Keep the old one until you’ve confirmed that the new one can sign.</p>
+                <p><strong>Make fresh keys.</strong> Create a key on the new laptop for your own Safe. Give it a separate key for the family Safe. Neither key has to travel between computers.</p>
+                <p><strong>Retire the old laptop.</strong> Revoke its permissions on each network and check that the change took effect. Until then the old laptop can still sign.</p>
+                <p>Your signer address stays the same. Both Safes keep their funds, signers and approval thresholds.</p>
+              </div>
+            </details>
+            <p class="t-small t-muted" data-reveal-hint hidden>Tap a part to see what it does.</p>
+          </div>
+          <div class="w2" data-w2 data-phase="still">
+            <div class="w2__node">
+              <h3 class="w2__head"><button type="button" class="w2__part reveal__trigger" aria-expanded="true" aria-controls="w2-say-manager">
+                <span class="w2-pic w2-pic--manager" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                <span class="w2__name">Manager key</span>
+                <span class="w2__meta">controls access</span>
+              </button></h3>
+              <p class="w2__say" id="w2-say-manager">Your manager key grants and retires access. A new device can use a different supported signature scheme under the same signer address.</p>
+            </div>
+            <div class="w2__link w2__link--manage"><span class="w2__line" aria-hidden="true"></span><span class="w2__link-text">authorizes</span></div>
+            <div class="w2__node">
+              <h3 class="w2__head"><button type="button" class="w2__part reveal__trigger" aria-expanded="true" aria-controls="w2-say-keys">
+                <span class="w2-pic w2-pic--keys" aria-hidden="true"><i class="is-full"></i><i></i><i></i></span>
+                <span class="w2__name">Registered keys</span>
+                <span class="w2__meta">permissions for each Safe</span>
+              </button></h3>
+              <p class="w2__say" id="w2-say-keys">Each key has a job. A key authorized to pay from your own Safe can’t approve a transfer from your family Safe.</p>
+            </div>
+            <div class="w2__link"><span class="w2__line" aria-hidden="true"></span><span class="w2__link-text">let this device sign</span></div>
+            <div class="w2__node">
+              <h3 class="w2__head"><button type="button" class="w2__part reveal__trigger" aria-expanded="true" aria-controls="w2-say-browser">
+                <span class="w2-pic w2-pic--browser" aria-hidden="true"><i></i></span>
+                <span class="w2__name">This browser</span>
+                <span class="w2__meta">the extension in Chrome or Firefox</span>
+              </button></h3>
+              <p class="w2__say" id="w2-say-browser">Your browser shows you the payment details. When you approve, the device signs the request for that Safe.</p>
+            </div>
+            <div class="w2__link w2__link--sign"><span class="w2__line" aria-hidden="true"><span class="w2-beam"></span></span><span class="w2__link-text">signs for</span></div>
+            <div class="w2__node">
+              <h3 class="w2__head"><button type="button" class="w2__part reveal__trigger" aria-expanded="true" aria-controls="w2-say-safe">
+                <span class="w2-pic w2-pic--safe" aria-hidden="true"><i></i><i></i></span>
+                <span class="w2__name">Your Safe</span>
+                <span class="w2__meta">holds your funds</span>
+              </button></h3>
+              <p class="w2__say" id="w2-say-safe">Your Safe address is where you receive funds. Your Winterlock signer address is how the Safe identifies you when you approve a payment. Changing devices keeps both addresses intact.</p>
+            </div>
+          </div>
+          <a class="more-link" href="../how-it-works/#signers">Inside your wallet, step by step<span aria-hidden="true"> →</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="h-transfer">
+      <div class="wrap stack stack--lg">
+        <h2 id="h-transfer">How a transfer works</h2>
+        <ol class="step-list step-list--across">
+          <li><p><strong>Review.</strong> Check the recipient, amount and maximum fee.</p></li>
+          <li><p><strong>Sign.</strong> Approve the exact transaction with a key authorized for this Safe.</p></li>
+          <li><p><strong>Send.</strong> Once enough signers approve, the transaction can go on chain. Your Safe checks the approvals before it pays.</p></li>
+        </ol>
+        <a class="more-link" href="../how-it-works/#signers">See how signing works<span aria-hidden="true"> →</span></a>
+      </div>
+    </section>
+
+    <section class="stratum stratum--sky stratum--grain" aria-labelledby="treasuries">
+      <div class="wrap stack stack--lg">
+        <p class="t-label">For Safe treasuries</p>
+        <h2 id="treasuries">What if ECDSA breaks before Hegotá?</h2>
+        <p class="t-lead">Start with your Safe’s threshold, then the modules and other ways funds can move without it.</p>
+        <ol class="step-list step-list--across">
+          <li><p><strong>Prevent theft.</strong> Could compromised ECDSA keys alone still reach the threshold?</p></li>
+          <li><p><strong>Keep approvals possible.</strong> Could the remaining hash-based signers reach it without ECDSA?</p></li>
+          <li><p><strong>Plan for delivery.</strong> Who can submit the transaction and pay gas if ordinary accounts can no longer send it?</p></li>
+        </ol>
+        <p>In a 2-of-3 Safe, replacing one ordinary key still leaves two that can act together. Replace two with verified hash-based signers and they can approve a payment together. The remaining ordinary key can’t act alone.</p>
+        <div class="cluster">
+          <a class="btn btn--primary" href="../check/">Check your Safe</a>
+          <a class="btn btn--secondary" href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Plan your migration with us</a>
+          <a class="more-link" href="../freeze-or-fork/">Explore both scenarios<span aria-hidden="true"> →</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow" aria-labelledby="agents">
+      <div class="wrap stack">
+        <p class="t-label">Roadmap · Planned</p>
+        <h2 id="agents">Set limits for AI agents</h2>
+        <p class="t-lead">We plan to let you set rules in Safe for what an agent may do, such as paying one supplier up to a monthly limit. Anything else would wait for your approval.</p>
+      </div>
+    </section>
+
+    <section class="stratum stratum--snow stratum--compact" aria-labelledby="h-status">
+      <div class="wrap stack">
+        <h2 id="h-status">Verify your signer</h2>
+        <div class="note note--protected">
+          <p class="note__title">What Lean checks</p>
+          <p>Follow an approval from the device to the signer contract. See which rules Lean proves about grants, revocation and signatures, and which steps depend on your device.</p>
+        </div>
+        <div class="cluster">
+          <a class="btn btn--secondary" href="../security/">Security</a>
+          <a class="btn btn--secondary" href="../how-it-works/">How it works, step by step</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="page-end stratum--dusk" data-v="V-17" aria-hidden="true"></div>
+
+  <footer class="stratum stratum--conifer stratum--grain site-footer">
+    <div class="wrap">
+      <div class="site-footer__grid">
+        <div class="stack stack--sm">
+          <a class="brand" href="../">
+            <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+              <path class="mark__ink" d="M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z"/>
+              <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
+            </svg>
+            <span>Winterlock</span>
+          </a>
+          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
+          <a href="../hardware-wallet/">Hardware wallet</a>
+          <a href="../board/">Board firmware</a>
+          <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
+          <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
+          <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>
+        </nav>
+        <div class="stack stack--sm" id="contact">
+          <p class="t-small">Managing a treasury or DAO? We can review your Safe and help plan your signer migration.</p>
+          <div class="cluster">
+            <a class="btn btn--secondary" href="https://cal.com/winterlock/30min" rel="noopener noreferrer">Book a 30-minute call</a>
+            <a class="btn btn--quiet" href="https://forum.safefoundation.org/t/post-quantum-owners-for-safe-hash-based-signers-winterlock/7165" rel="noopener noreferrer">Discuss on the Safe forum</a>
+          </div>
+        </div>
+      </div>
+      <div class="site-footer__base">
+        <p class="t-small t-muted">Winterlock is an independent community initiative and is not affiliated with Safe or the Safe Ecosystem Foundation. This page loads nothing from other servers: no trackers, no external fonts or scripts.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../design/visuals/kit.js"></script>
+  <script src="../design/visuals/reveal.js"></script>
+  <script src="../design/visuals/shots.js"></script>
+  <script src="../design/visuals/turn.js"></script>
+  <script src="wallet.js"></script>
+  <script src="../design/visuals/features.js"></script>
+  <script src="../design/visuals/mountain.js"></script>
+</body>
+</html>
