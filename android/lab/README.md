@@ -60,6 +60,9 @@ transport errors. The contract proofs authorize operations.
   retry pairing, use **Type my words** with the same test words created by
   this installation and rescan the same request. The phone rejects a different
   grant. Paired phone payments require no word entry.
+- Pairing approvals expire an hour after the phone's review. Until then a
+  rescan returns the same reply; after that, rescanning the same request signs
+  it again with a new deadline.
 - Browser payments use IndexedDB and Web Locks for reservations. The vault
   key is ephemeral. Closing or refreshing the tab loses access to that tree.
   Keep the original tab open even while waiting for the phone.

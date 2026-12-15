@@ -325,16 +325,22 @@ class FlatActivity : ComponentActivity() {
             return problem("The requested payment key or profile differs from this phone’s setup.")
         }
         val p = Page(this)
-        p.title(if (request.repeat) "Review pairing retry" else "Pair and enable payments")
+        val renews = request.renews
+        p.title(when {
+            request.repeat -> "Review pairing retry"
+            renews != null -> "Renew pairing"
+            else -> "Pair and enable payments"
+        })
         p.heading(profileName(cold))
         p.text("Local Anvil • Chain 31337 • Initial era 1. Configure this owner and grant the D6 payment key permission to sign for the Safe at nonces 0 and 1. Pairing sends no ETH.")
         p.note("Pairing keeps the owner in era 1. This phone cannot approve an owner reset.")
-        val expiry = d.deadline.toLong() * 1000
-        if (expiry < System.currentTimeMillis()) {
-            p.warn(getString(R.string.pairing_expired, DateUtils.formatDateTime(this, expiry,
-                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)))
+        val until = DateUtils.formatDateTime(this, d.deadline.toLong() * 1000, DateUtils.FORMAT_SHOW_TIME)
+        if (renews != null) {
+            val earlier = DateUtils.formatDateTime(this, renews.toLong() * 1000,
+                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
+            p.warn(getString(R.string.pairing_renews, earlier, until))
         } else {
-            p.text(getString(R.string.pairing_expires, DateUtils.formatDateTime(this, expiry, DateUtils.FORMAT_SHOW_TIME)))
+            p.text(getString(R.string.pairing_expires, until))
         }
         if (cold) {
             p.note("This phone holds the payment key and must approve payments and cancellations.")
@@ -353,7 +359,11 @@ class FlatActivity : ComponentActivity() {
         p.heading("REGISTRATION FINGERPRINT")
         p.mono(d.registration, 15f)
         if (request.repeat) p.warn("This pair of operations was already recorded. Approve only to return the same reply.")
-        confirm(p, if (request.repeat) "Approve pairing retry" else "Pair and enable payments") {
+        confirm(p, when {
+            request.repeat -> "Approve pairing retry"
+            renews != null -> "Sign pairing again"
+            else -> "Pair and enable payments"
+        }) {
             val seed = managerSeed ?: return@confirm problem("Enter this phone’s manager words again.")
             runTask("Recording and signing both operations", { session.pair(request, seed) }) { reply ->
                 eraseSeed()

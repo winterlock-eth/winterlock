@@ -98,9 +98,10 @@ export async function installPhoneGrant(env: Env, local: Local, a: Pairing, byte
   const grant = await verify(1, encodeAbiParameters(
     parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
     [PHONE_ROW, zeroHash, 0n, 0n, id, key.material, safe, 0n, key.height, key.rights, deadline]), bytes.slice(4660, 9320))
-  // The phone's clock may be behind the chain's, or the reply too old.
+  // The phone's clock may be behind the chain's, or the reply too old. Once its
+  // deadline has passed, the phone signs the same request again with a new one.
   const fresh = async () => {
-    if (deadline <= await blockTime(client)) throw new Error('The pairing reply has expired. Check the clock on the phone and pair again.')
+    if (deadline <= await blockTime(client)) throw new Error('The pairing reply has expired. Scan the same request with the phone again to renew it.')
   }
 
   // Deploy both contracts together only after verifying both manager statements.
