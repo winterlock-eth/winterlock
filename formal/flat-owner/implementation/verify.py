@@ -26,7 +26,7 @@ ADAPTER_NAMESPACE = "Blanc.Lift.LeanSphincsProfile"
 ADAPTER_SHA256 = "1721a744a77a98f6f2574114797c00424bcb9be51bf54dd545d6029cede5f61f"
 PARTS = 3
 RETIRE = ("RetireCalls", "RetireSlice", "RetireDecode", "RetireHash", "RowMemory", "RowLoad",
-          "RowLookup", "ProfileMemory", "RetireGate", "RetireManager", "RetireAnswer", "RetireEncode",
+          "RowLookup", "ProfileMemory", "BoolReturn", "RetireGate", "RetireManager", "RetireAnswer", "RetireEncode",
           "AbiMemory", "DigestHash", "DigestMemory", "RetireFront", "RetireCheck", "RetireLoad",
           "RetireVerify", "RetireBody", "RetirePacking", "RetireStores", "RetireWrite", "Retire",
           "RetireRows", "RetireModel", "RetireAuthority", "RetireReceipt", "RowLaw", "DigestProof",
@@ -52,7 +52,7 @@ OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mu
 EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditFields",
         "EditEvents", "EditMetadata",
         "EditKey", "EditLocate", "EditAllowed", "EditLogFrame", "EditRows", "EditRotation", "EditIssue", "EditPermission",
-        "EditDomain", "EditDigestHead", "EditDigestEncoding", "EditDigest", "EditChecks", "EditUpdate",
+        "EditDomain", "EditDigestHead", "EditDigestEncoding", "EditDigest", "EditChecks", "Registration", "EditUpdate",
         "EditHeadEncoding", "EditAdvanceRead", "EditAdvanceWrite", "EditAdvance", "EditFact", "EditEnc",
         "EditRegister", "EditRelay", "EditResult", "EditLive", "EditSurvivor", "EditTransfer",
         "EditPossession", "EditDeleteGuard", "EditClear", "EditDelete", "EditReach",
@@ -316,7 +316,9 @@ REFERENCE_RESULTS = [
 ]
 ADAPTER_LIVE = (
     "AdapterChild", "LsfRuns", "LsfDecode", "LsfJumps", "LsfReply", "LsfCall", "LsfSuccess",
-    "LsfApproval", "LsfOwner", "WotsRuns", "WotsChild", "AdapterReport",
+    "LsfApproval", "LsfOwner", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
+    "WotsKey", "WotsCommit", "WotsEncode", "WotsReply", "WotsAnswer", "WotsForward",
+    "WotsSuccess", "WotsApproval", "WotsOwner", "AdapterReport",
 )
 ADAPTER_LIVE_RESULTS = [
     "Init.Member.error_eq", "FlatSafeOwner.Live.verifier_child", "FlatSafeOwner.Live.lsf_length",
@@ -325,6 +327,13 @@ ADAPTER_LIVE_RESULTS = [
     "LeanSphincsProfile.succeeds", "FlatSafeOwner.Live.lsf_accepts", "FlatSafeOwner.Live.lsf_approval",
     "FlatSafeOwner.Live.lsf_retire_succeeds", "FlatSafeOwner.Live.lsf_vote_succeeds",
     "D6Profile.verifier_decoded", "D6Profile.verifier_runs", "D6Profile.valid_runs", "D6Profile.call",
+    "D6Profile.valid", "D6Profile.Valid.index64", "D6Profile.jumps_ok", "D6Profile.Live.dispatch",
+    "D6Profile.Live.bounds", "D6Profile.Live.slice", "D6Profile.Live.read", "D6Profile.Live.bindKey",
+    "D6Profile.Live.body_size", "D6Profile.Live.allocation", "D6Profile.Live.encode",
+    "D6Profile.Live.reply", "D6Profile.Live.finish", "D6Profile.Live.answer",
+    "D6Profile.Live.forward", "D6Profile.Live.shape", "D6Profile.Live.succeeds",
+    "FlatSafeOwner.Live.d6_accepts", "FlatSafeOwner.Live.d6_approval",
+    "FlatSafeOwner.Live.d6_vote_succeeds",
 ]
 MIGRATION = (
     "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",
