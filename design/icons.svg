@@ -52,6 +52,12 @@
   <symbol id="activity-swap" viewBox="0 0 24 24">
     <path d="M3 8h16M15 4l4 4-4 4M21 16H5M9 12l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="2"/>
   </symbol>
+  <!-- Activity's filter (extension, 15 Dec; components.css, 39): an icon button with no word beside it, at the end of
+       the list's first heading's line, named for a screen reader and in its tip by what the list shows ("Filter:
+       Arbitrum One, USDC"). A funnel. -->
+  <symbol id="activity-filter" viewBox="0 0 24 24">
+    <path d="M3 5h18l-7 8v6l-4 2v-8Z" fill="none" stroke="currentColor" stroke-width="2"/>
+  </symbol>
 
   <!-- Menus (extension): the control that opens a menu (components.css, 44), named in words for a screen reader and
        in its tip. The screen bar's menu: three bars of equal length. A row's own menu (a Safe's in the switcher):

@@ -111,7 +111,7 @@
   /* ---- Colour: tints, mixed from the tokens above ---- */
   --tint-hover: color-mix(in srgb, currentColor 8%, transparent);
   --tint-surface: color-mix(in srgb, currentColor 4%, transparent); /* payload bodies, masked cells and stage chrome */
-  --tint-amber: color-mix(in srgb, var(--state-amber) 6%, transparent); /* #21212A on night (15 Dec): Activity's To sign, its first box (components.css, 39), the toolbar badge's amber thinned until the muted words keep 4.5:1 on a hovered row in it */
+  --tint-amber: color-mix(in srgb, var(--state-amber) 6%, transparent); /* #21212A on night (15 Dec): Activity's To sign, its box (components.css, 39), the toolbar badge's amber thinned until the muted words keep 4.5:1 on a hovered row in it */
   --scrim: color-mix(in srgb, var(--ink) 42%, transparent); /* backdrop behind the mobile navigation popover */
   --light-pass: color-mix(in srgb, currentColor 10%, transparent);
   --light-pass-field: color-mix(in srgb, currentColor 10%, var(--field)); /* the same light on a white board, opaque: the crossroads' open sign over its road */
@@ -302,7 +302,7 @@
   /* ---- Geometry ---- */
   --radius: 2px;
   --radius-object: 12px; /* physical objects drawn in the UI, such as the slab's resin case */
-  --radius-round: 50%; /* round controls only: the wallet home's action discs and token marks (components.css, 30), and the address picture's badge, a disc of the ground (40) */
+  --radius-round: 50%; /* round controls only: the wallet home's action discs and token marks (components.css, 30), and the address picture's badge, a disc of the ground (40); the dot on Activity's filter while it filters, one of its three marks (39) */
   --rule-w: 1.5px;
   --rule-w-strong: 3px;
   --slant: -18.3deg; /* the one diagonal: light and progress, nothing else */

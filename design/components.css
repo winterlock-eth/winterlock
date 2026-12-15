@@ -7038,7 +7038,9 @@ select.input:focus {
    39. Activity (extension, 13 Dec, A · Night summit; one list since 15 Dec, Max's answers 76 and
    83; every mark one size and the kind's icon on the title's line, Max's notes of 15 Dec on the
    rows in the browser; A, the ledger, decided, a swap laid out as every row and To sign in a
-   subtle amber box, his notes of 15 Dec on the looks): an account's transactions in one list on a
+   subtle amber box, his notes of 15 Dec on the looks; the box the tint, a swap's tokens from
+   bottom left to top right and the filter at the end of the first heading's line, his later notes
+   of 15 Dec): an account's transactions in one list on a
    screen of their own that Home's Activity round action opens. The rows stand straight on the ground, as the token rows do on Home (30): no rules
    between them, and no line under a heading.
    Three groups, each under a heading (.activity__group, .activity__heading, an <h2>), the list's
@@ -7058,13 +7060,10 @@ select.input:focus {
    (--activity-side: --screen-side, 16 px, or --screen-side-wide from 28rem, as .stratum--bleed
    does, 1) and takes it again inside, so its heading and rows stand where they stand without it,
    each keeping its own spacing, with 12 px over the heading and under the last row; it ends where
-   Waiting starts, the list's 24 px after it. Three boxes while they are compared (15 Dec, an open
-   decision; the extension's setting activity:signLook, the tint where none is set), each in the
-   toolbar badge's amber alone, --state-amber, and none moving the rows:
-     1, a tint (.activity__group--tint): --tint-amber, the amber at 6 % on the ground;
-     2, a line on its left (.activity__group--bar): --rule-w-strong, 3 px, a note's bar (1), at the
-       panel's left edge;
-     3, a hairline round it (.activity__group--outline): --rule-w, its sides at the panel's edges.
+   Waiting starts, the list's 24 px after it. The box is a tint (15 Dec, Max: "I like 1 with the
+   box and the tint"): --tint-amber, the toolbar badge's amber, --state-amber, at 6 % on the
+   ground, moving none of the rows. The line on its left and the hairline round it, compared with
+   it, are gone, with the setting activity:signLook.
    A row (.activity-row): the whole row one link: in To sign and Waiting to the transaction's own
    screen in the extension, as Home's waiting rows open it; in History to the transaction on the
    chain's explorer, in a new tab (target="_blank" rel="noreferrer noopener"), a <div> where the
@@ -7074,8 +7073,12 @@ select.input:focus {
        size"): the token's logo or its letter disc, the way a token row shows it (30:
        .token-row__logo, its coin --logo-size across, ETH's disc, .token-row__mark, the ruled
        letter disc); a swap's two tokens (.activity-art--swap), smaller and both one size, 20 px
-       (--space-5), diagonal in the same 32 px square, the one that left at the top left, the one
-       that came in at the bottom right and in front, trading places slowly and back
+       (--space-5), diagonal in the same 32 px square from bottom left to top right, the one that
+       left at the bottom left, the one that came in at the top right and in front, so the
+       network's logo on the bottom-right corner covers neither (15 Dec, Max: "make the swap tokens
+       from bottom left to top right. as now the network icon is covering half the coin"; each
+       coin's edge meets the logo's, their centres 18.1 px apart, their radii 10 and 8), trading
+       places slowly and back
        (--duration-swap, 6.8 s: each crossing 1.36 s, then 2.04 s still), never with reduced
        motion, where they stand still; where nothing moved, the other party's picture
        (.activity-art--party, which holds the picture at the art's size whatever its own; 40);
@@ -7164,34 +7167,52 @@ select.input:focus {
    reached its moment, so nothing older stands above something newer still unread. The network a
    row happened on is its logo, or a test network's mark (43), 16 px on the art's bottom-right
    corner (.activity-art__net), its centre on the 32 px coin's rim at 45° as a token row's badge
-   (49), ringed in the ground, over a swap's token that came in; the art stays decoration, and the
-   network's name follows the title for a screen reader ("Received on Arbitrum One", .sr-only).
-   The filter (.activity__filter), first in the list where there is a choice (more than one
-   network, or more than one token): a quiet chip (.activity-filter), Connect's look (48), the
-   small size, semibold, inside the field's edge, its target a target tall, a menu button
-   (aria-haspopup="menu") with the chevron 4 px after its words, turned down while it is open
-   (.activity-filter__chevron, the switcher's, 27). Its words are what the list shows: "Filter"
-   while it shows everything; filtered, the network's logo and name and the token's mark and symbol
-   (.activity-filter__what, __part, __token at 16 px), each logo 4 px before its words, the two 8
-   px apart, and its name for a screen reader and its tip "Filter: Arbitrum One, USDC". Filtered,
-   "Clear" follows 8 px after it, a quiet button with no edge, the cross (nav-close) 4 px before its
-   word (.activity-filter__clear), one tap back to everything; at 320 px the chip and Clear keep
-   one line (Arbitrum One and USDC with Clear: 274 px of 288, measured with Atkinson Hyperlegible
-   Next's advances), Clear wrapping under the chip only where they can't. The menu hangs from the chip, its start edge on the chip's (44, .menu--start,
-   .menu--wide, .menu--scroll), a menu of choices (role="menuitemradio", .menu__item--choice), each
+   (49), ringed in the ground, clear of a swap's two tokens (above); the art stays decoration, and
+   the network's name follows the title for a screen reader ("Received on Arbitrum One", .sr-only).
+   The filter (.activity__filter), where there is a choice (more than one network, or more than one
+   token), stands at the end of the list's first heading's line (15 Dec, Max: "put the filter on
+   the same line as "today" and on the very right. make it more subtle"): To sign's or Waiting's
+   where one shows, else the first day's, most often "Today", in one line with it (.activity__head:
+   the heading's words, then the filter at the line's end, 12 px at least between them); where no
+   heading shows (while History is read, a filtered list with nothing in it, a list that can't be
+   read here), on a line of its own at the list's top, at its end. A quiet icon button
+   (.activity-filter): the funnel (activity-filter, icons.svg) at 16 px in the muted text, in a
+   24 px box with no edge, drawn into the heading's line so the line keeps its 20 px; its target a
+   target tall and wide, reaching into the first row's 8 px padding, never its words; hovered or
+   open, the hover tint and the text colour. Its icon's end stands on the rows' amounts' end (a
+   row's 8 px padding, less the box's 4). A menu button (aria-haspopup="menu"), named for a screen
+   reader and in its tip by what the list shows: "Filter: every network and token", "Filter:
+   Arbitrum One, USDC". The list never names the filter on a line of its own (Max: "we don't need
+   to show what is currently filtered on the top, that might get too long or noisy"): filtered,
+   the button shows that it is on by a mark, one of three while they are compared (15 Dec, an open
+   decision, Max: "just indicate when a filter is active with an "active" filter indicator - like
+   a dot on it or a inverted colour make some options please"; the extension's setting
+   activity:filterMark, the dot where none is set):
+     1, a dot (.activity-filter--dot): the icon in the text colour, and a dot of it on the icon's
+       top-right corner, 8 px with its ring in the ground (--rule-w), so 5 px of colour;
+     2, inverted (.activity-filter--invert): the box in the text colour, the icon in the ground's;
+     3, a count (.activity-filter--count): the icon in the text colour and, 4 px after it, how many
+       of the menu's two groups filter (.activity-filter__count: "1" for a network, or for a token
+       where the account is on one network; "2" for a token on its network where it is on
+       several), the small size, semibold; the box widens to the left for it.
+   The menu hangs from the button, under it, its end edge on the button's, as the bar's menu does
+   (44, .menu--wide, .menu--scroll), a menu of choices (role="menuitemradio", .menu__item--choice), each
    choice's logo at 24 px, a choice's size: under "Network", All networks and each network the
    account is on, where it is on more than one; under a rule, "Token", All tokens and each token the
    rows read moved, a token on a network (Q62: as Home's rows), on the network chosen, network by
    network, ETH first, then by symbol, the network's name muted after the symbol (.menu__meta)
    where the menu lists several networks' tokens; the one chosen semibold with the check (state-yes,
    .menu__check) at the item's end. Choosing a token chooses its network; choosing another network,
-   or every network, lets a token on another go. A choice closes the menu, focus back on the chip.
-   A filtered list says so in the chip; with nothing in what is read, one line (.activity__note,
+   or every network, lets a token on another go. Filtered, the menu's first item is "Clear the
+   filter" (.activity-filter__clear, role="menuitem"), the cross (nav-close) 4 px before its words,
+   then a rule: one tap back to everything. A choice or the clear closes the menu, focus back on
+   the button.
+   A filtered list says so by the button's mark; with nothing in what is read, one line (.activity__note,
    "Nothing here with this filter."), "Show more" under it where there is more to read. The count
    after To sign counts the rows the filter shows.
    A network whose page or queue didn't answer says so on its own line, never left out without a
    word (.activity__on, the network's logo 8 px before its sentence, centred on its first line):
-   where nothing of its History is read, at the list's top, under the filter, "OP Mainnet: Safe’s
+   where nothing of its History is read, at the list's top, "OP Mainnet: Safe’s
    Transaction Service didn’t answer.", where its queues didn't answer, "OP Mainnet: What waits to
    be signed couldn’t be read.", both in .activity__state with one "Try again" that asks those
    networks again; where a later page didn't come, under the days, as a single network's does;
@@ -7210,14 +7231,17 @@ select.input:focus {
    the title 12.5:1, the muted words 5.1:1, "Failed" 9.4:1; the focus ring
    --state-violet-text-dark, 12.0:1. In To sign's tint (--tint-amber over night, #21212A) the title
    14.0:1, the muted words 5.7:1, the badge's amber 7.5:1; on a hovered row in it (#32323A) 11.2:1
-   and 4.5:1; the line on its left and the hairline round it --state-amber, 8.3:1 on night.
-   The filter's chip and Clear --ink-on-dark, 15.3:1 (12.5:1 on the tint), the chip's edge
-   --rule-field, 4.7:1, its chevron --ink-muted-night, 6.2:1; a choice's network name in the menu
+   and 4.5:1.
+   The filter's icon --ink-muted-night, 6.2:1 (5.7:1 in To sign's tint); hovered or open
+   --ink-on-dark on the hover tint, 12.5:1; filtered, the icon, the dot and the count
+   --ink-on-dark, 15.3:1 (14.0:1 in the tint), inverted the night on --ink-on-dark, 15.3:1;
+   "Clear the filter" as the menu's actions; a choice's network name in the menu
    --ink-muted-night, 6.2:1 (5.1:1 on the tint); a network's line as the note and the error are; a
    row's network logo decoration, ringed in the ground.
    <section class="activity" aria-label="Activity">
-     <section class="activity__group activity__group--to-sign activity__group--tint" aria-labelledby="g-sign">
-       <h2 class="activity__heading" id="g-sign">To sign<span class="count-badge" aria-hidden="true" title="1 to sign">1</span><span class="sr-only">, 1 to sign</span></h2>
+     <section class="activity__group activity__group--to-sign" aria-labelledby="g-sign">
+       <div class="activity__head"><h2 class="activity__heading" id="g-sign">To sign<span class="count-badge" aria-hidden="true" title="1 to sign">1</span><span class="sr-only">, 1 to sign</span></h2>
+         …the filter, where To sign is the first heading…</div>
        <ul class="activity__rows">
          <li><a class="activity-row" data-kind="sent" href="#/safe/1/0x…/tx/0x…">
            <span class="activity-art" aria-hidden="true"><img class="token-row__logo token-row__logo--disc" src="token-logos/1-native.svg" alt=""></span>
@@ -7235,7 +7259,7 @@ select.input:focus {
            <h3 class="activity__date" id="day-1">Today</h3>
            <ul class="activity__rows">
              <li><a class="activity-row" data-kind="call" data-swap="true" href="https://etherscan.io/tx/0x…" target="_blank" rel="noreferrer noopener">
-               <span class="activity-art activity-art--swap" aria-hidden="true"><span class="activity-art__token activity-art__token--out">…USDC's logo…</span><span class="activity-art__token activity-art__token--in">…WETH's logo…</span></span>
+               <span class="activity-art activity-art--swap" aria-hidden="true"><span class="activity-art__token activity-art__token--out">…USDC's logo, bottom left…</span><span class="activity-art__token activity-art__token--in">…WETH's logo, top right…</span><img class="net-logo activity-art__net" …></span>
                <span class="activity-row__main">
                  <span class="activity-row__line"><span class="activity-row__title"><svg class="activity-row__icon" …><use href="icons.svg#activity-swap"/></svg>Swapped</span><span class="activity-swap"><span class="activity-amount activity-amount--out" …>…41.86 USDC…</span><span class="sr-only"> for 0.0278 WETH</span></span></span>
                  <span class="activity-row__line"><span class="activity-row__flow activity-row__meta"><time datetime="…">11:21</time></span><span class="activity-swap" aria-hidden="true"><svg class="activity-swap__arrow" aria-hidden="true" focusable="false"><use href="icons.svg#nav-arrow"/></svg><span class="activity-amount" …>…0.0278 WETH…</span></span></span>
@@ -7251,19 +7275,21 @@ select.input:focus {
      <p class="activity__empty">Nothing yet</p>
      <div class="activity__state"><p class="activity__note">…</p><a class="more-link" href="…">…<span aria-hidden="true"> →</span></a></div>
      <div class="activity__state"><p class="activity__error" role="alert">…</p><button class="btn btn--secondary" type="button">Try again</button></div>
-   Across networks: the filter, a row's network, a network that didn't answer:
-     <div class="activity__filter"><span class="menu-anchor">
-       <button class="activity-filter" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Filter: Arbitrum One, USDC" title="Filter: Arbitrum One, USDC">
-         <span class="activity-filter__what"><span class="activity-filter__part"><img class="net-logo" src="network-logos/42161.svg" alt="" width="16" height="16" aria-hidden="true">Arbitrum One</span><span class="activity-filter__part"><span class="activity-filter__token" aria-hidden="true"><img class="token-row__logo" src="token-logos/42161-0xaf88….svg" alt=""></span>USDC</span></span>
-         <svg class="activity-filter__chevron" aria-hidden="true" focusable="false"><use href="icons.svg#nav-next"/></svg></button>
-       <div class="menu menu--wide menu--start menu--scroll"><ul class="menu__list" role="menu" aria-label="Filter">
+   Across networks: the filter on the first day's line, a row's network, a network that didn't answer:
+     <div class="activity__head"><h3 class="activity__date" id="day-1">Today</h3>
+       <span class="menu-anchor activity__filter">
+       <button class="activity-filter activity-filter--dot" type="button" aria-haspopup="menu" aria-expanded="true" aria-label="Filter: Arbitrum One, USDC" title="Filter: Arbitrum One, USDC">
+         <svg class="activity-filter__icon" aria-hidden="true" focusable="false"><use href="icons.svg#activity-filter"/></svg></button>
+         (the count: …</svg><span class="activity-filter__count" aria-hidden="true">2</span></button>)
+       <div class="menu menu--wide menu--scroll"><ul class="menu__list" role="menu" aria-label="Filter">
+         <li role="none"><button class="menu__item activity-filter__clear" role="menuitem" tabindex="-1" type="button"><svg class="activity-filter__clear-icon" aria-hidden="true" focusable="false"><use href="icons.svg#nav-close"/></svg>Clear the filter</button></li>
+         <li role="separator" class="menu__rule"></li>
          <li role="none"><ul class="menu__group" role="group" aria-label="Network"><li role="presentation" class="menu__label" aria-hidden="true">Network</li>
            <li role="none"><button class="menu__item menu__item--choice" role="menuitemradio" aria-checked="false" tabindex="-1" type="button"><span>All networks</span></button></li>
            <li role="none"><button class="menu__item menu__item--choice" role="menuitemradio" aria-checked="true" tabindex="-1" type="button"><img class="net-logo" … width="24" height="24"><span>Arbitrum One</span><svg class="menu__check" aria-hidden="true" focusable="false"><use href="icons.svg#state-yes"/></svg></button></li>…</ul></li>
          <li role="separator" class="menu__rule"></li>
          <li role="none"><ul class="menu__group" role="group" aria-label="Token">…<button class="menu__item menu__item--choice" role="menuitemradio" aria-checked="false" …><span class="activity-filter__token" aria-hidden="true">…</span><span>USDC</span><span class="menu__meta">Arbitrum One</span></button>…</ul></li>
-       </ul></div></span>
-       <button class="activity-filter__clear" type="button" aria-label="Clear the filter" title="Clear the filter"><svg class="activity-filter__clear-icon" aria-hidden="true" focusable="false"><use href="icons.svg#nav-close"/></svg>Clear</button></div>
+       </ul></div></span></div>
      <span class="activity-art" aria-hidden="true"><img class="token-row__logo" …><img class="net-logo activity-art__net" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One" aria-hidden="true"></span>
      … <span class="activity-row__title">…Received</span><span class="sr-only"> on Arbitrum One</span> …
      <div class="activity__state"><p class="activity__error activity__on" role="alert"><img class="net-logo" src="network-logos/10.svg" …><span>OP Mainnet: Safe’s Transaction Service didn’t answer.</span></p>
@@ -7293,26 +7319,12 @@ select.input:focus {
 
 /* To sign's box, edge to edge: the screen's side given back and taken again inside, so its heading
    and rows keep their place and their own spacing; 12 px over the heading and under the last row.
-   Each of the three draws the box without moving them. */
+   A tint, the badge's amber thinned, drawn without moving them. */
 .activity__group--to-sign {
   margin-inline: calc(-1 * var(--activity-side));
   padding-block: var(--space-3);
   padding-inline: var(--activity-side);
-}
-
-/* 1, a tint: the badge's amber, thinned. */
-.activity__group--tint {
   background: var(--tint-amber);
-}
-
-/* 2, an amber line on its left, a note's bar, at the panel's edge. */
-.activity__group--bar {
-  box-shadow: inset var(--rule-w-strong) 0 0 var(--state-amber);
-}
-
-/* 3, an amber hairline round it, its sides at the panel's edges. */
-.activity__group--outline {
-  box-shadow: inset 0 0 0 var(--rule-w) var(--state-amber);
 }
 
 .activity__days {
@@ -7337,6 +7349,14 @@ select.input:focus {
   line-height: var(--leading-label);
   letter-spacing: normal;
   color: var(--text-muted);
+}
+
+/* A heading's line with the filter at its end: the list's first heading (To sign's, Waiting's or the
+   first day's), or the filter's own line where no heading shows. 12 px at least between them. */
+.activity__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
 }
 
 /* A group's heading in the text colour, over the days' muted ones; To sign's count badge 8 px
@@ -7420,10 +7440,11 @@ a.activity-row:is(:focus-visible, .is-focus) {
   box-shadow: 0 0 0 var(--rule-w) var(--surface);
 }
 
-/* A swap's two tokens, smaller and both one size, 20 px, diagonal in the art's 32 px square: what
-   left at the top left, what came in at the bottom right and in front, 12 px apart, each ringed in
-   the ground where they overlap. They trade places and back over --duration-swap (four beats of
-   0.34 s each way, six still), never with reduced motion. */
+/* A swap's two tokens, smaller and both one size, 20 px, diagonal in the art's 32 px square from
+   bottom left to top right, clear of the network's logo on the bottom-right corner: what left at
+   the bottom left, what came in at the top right and in front, 12 px apart, each ringed in the
+   ground where they overlap. They trade places and back over --duration-swap (four beats of 0.34 s
+   each way, six still), never with reduced motion. */
 .activity-art--swap > .activity-art__token {
   --logo-size: var(--space-5);
   position: absolute;
@@ -7436,27 +7457,27 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 .activity-art__token--out {
-  top: 0;
+  bottom: 0;
   left: 0;
   animation: activity-swap-out var(--duration-swap) var(--ease) infinite;
 }
 
 .activity-art__token--in {
   z-index: 1;
+  top: 0;
   right: 0;
-  bottom: 0;
   animation: activity-swap-in var(--duration-swap) var(--ease) infinite;
 }
 
 @keyframes activity-swap-out {
   0%, 30% { transform: none; }
-  50%, 80% { transform: translate(calc(var(--picture-lg) - var(--space-5)), calc(var(--picture-lg) - var(--space-5))); }
+  50%, 80% { transform: translate(calc(var(--picture-lg) - var(--space-5)), calc(var(--space-5) - var(--picture-lg))); }
   100% { transform: none; }
 }
 
 @keyframes activity-swap-in {
   0%, 30% { transform: none; }
-  50%, 80% { transform: translate(calc(var(--space-5) - var(--picture-lg)), calc(var(--space-5) - var(--picture-lg))); }
+  50%, 80% { transform: translate(calc(var(--space-5) - var(--picture-lg)), calc(var(--picture-lg) - var(--space-5))); }
   100% { transform: none; }
 }
 
@@ -7640,42 +7661,43 @@ a.activity-row:is(:focus-visible, .is-focus) {
   color: var(--text-danger);
 }
 
-/* The filter over the list (#195; Max, 15 Dec: "give filter options with a little on brand drop
-   down menu -> which network, which tokens"): a quiet chip, Connect's look (48), its menu under it
-   (44, .menu--start); filtered, "Clear" 8 px after it. One line at 320 px; the clear wraps under the
-   chip only where 288 px can't hold both. */
+/* The filter (#195; Max, 15 Dec: "give filter options with a little on brand drop down menu ->
+   which network, which tokens", then "put the filter on the same line as "today" and on the very
+   right. make it more subtle"): a quiet icon button at the end of the list's first heading's line,
+   its icon's end on the rows' amounts' end (a row's 8 px padding, less the box's 4); its menu under
+   it, its end edge on the button's (44). */
 .activity__filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+  margin-inline-start: auto;
+  margin-inline-end: var(--space-1);
 }
 
+/* A 24 px box with no edge round the 16 px funnel, muted, drawn into its heading's 20 px line so the
+   line keeps its height; its target a target tall and wide. */
 .activity-filter {
   position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
+  justify-content: center;
   gap: var(--space-1);
-  max-width: 100%;
-  margin: 0;
-  padding: var(--space-1) var(--space-2);
-  border: var(--rule-w) solid var(--field-edge);
+  min-width: var(--space-6);
+  height: var(--space-6);
+  margin-block: calc((var(--space-5) - var(--space-6)) / 2);
+  padding: 0 var(--space-1);
+  border: 0;
   border-radius: var(--radius);
   background: none;
-  color: var(--text-main);
+  color: var(--text-muted);
   font-family: var(--font-sans);
   font-size: var(--text-small);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-tight);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--duration) var(--ease);
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
 }
 
-/* Its target a target tall, as Connect's. */
-.activity-filter::before,
-.activity-filter__clear::before {
+.activity-filter::before {
   content: "";
   position: absolute;
   top: 50%;
@@ -7687,26 +7709,51 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 .activity-filter:is(:hover, :active, [aria-expanded="true"], .is-hover, .is-pressed) {
   background: var(--tint-hover);
+  color: var(--text-main);
 }
 
-/* What the list shows, the network and the token, 8 px apart; each logo 4 px before its words. */
-.activity-filter__what {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
+.activity-filter__icon {
+  display: block;
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
 }
 
-.activity-filter__part {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
+/* Filtered, one of three marks while they are compared (the setting activity:filterMark). 1, a dot:
+   the icon in the text colour and a dot of it on the icon's top-right corner, 8 px with its ring in
+   the ground; 3, a count: the icon in the text colour and how many of the menu's groups filter, 4 px
+   after it. */
+.activity-filter--dot,
+.activity-filter--count {
+  color: var(--text-main);
 }
 
-/* A token's mark in the filter: 16 px in the chip, the network's size (43); 24 px in the menu, a
-   choice's (44); its letter disc's letter at the glyph's size or the small size. */
+.activity-filter--dot::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
+  width: var(--space-2);
+  height: var(--space-2);
+  border: var(--rule-w) solid var(--surface);
+  border-radius: var(--radius-round);
+  background: currentColor;
+}
+
+.activity-filter__count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 2, inverted: the box in the text colour, the icon in the ground's, hovered or open too. */
+.activity-filter.activity-filter--invert {
+  background: var(--text-main);
+  color: var(--surface);
+}
+
+/* A token's mark in the filter's menu: 24 px, a choice's (44); its letter disc's letter at the
+   small size. */
 .activity-filter__token {
-  --logo-size: var(--net-mark);
+  --logo-size: var(--picture);
   display: grid;
   flex: none;
   place-items: center;
@@ -7715,55 +7762,13 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 .activity-filter__token .token-row__mark {
-  font-size: var(--text-glyph);
-}
-
-.menu__item--choice .activity-filter__token {
-  --logo-size: var(--picture);
-}
-
-.menu__item--choice .activity-filter__token .token-row__mark {
   font-size: var(--text-small);
 }
 
-/* The chevron right after the words, 4 px, the switcher's (27): on, turned down while the menu is
-   open. */
-.activity-filter__chevron {
-  display: block;
-  flex: none;
-  width: var(--space-3);
-  height: var(--space-3);
-  color: var(--text-muted);
-}
-
-.activity-filter[aria-expanded="true"] .activity-filter__chevron {
-  transform: rotate(90deg);
-}
-
-/* Clear: a quiet button with no edge, the cross 4 px before its word, at the chip's size. */
+/* "Clear the filter", the menu's first item while it filters: the cross 4 px before its words, at
+   their size. */
 .activity-filter__clear {
-  position: relative;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
   gap: var(--space-1);
-  margin: 0;
-  padding: var(--space-1) var(--space-2);
-  border: var(--rule-w) solid transparent;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--text-main);
-  font-family: var(--font-sans);
-  font-size: var(--text-small);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--duration) var(--ease);
-}
-
-.activity-filter__clear:is(:hover, :active, .is-hover, .is-pressed) {
-  background: var(--tint-hover);
 }
 
 .activity-filter__clear-icon {
@@ -8516,12 +8521,12 @@ a.activity-row:is(:focus-visible, .is-focus) {
    side, as every layer is (tokens.css, the night context). Its actions are a target tall, their
    words at the ui size; hovered or focused, the tint, as a row that opens has it (11).
    A menu of choices (15 Dec, Activity's filter, 39): one of several, chosen from a button whose
-   words say what is chosen; its items role="menuitemradio" with aria-checked (.menu__item--choice:
+   name says what is chosen; its items role="menuitemradio" with aria-checked (.menu__item--choice:
    a choice's logo at 24 px, its words and what tells it apart, muted and small, .menu__meta, 8 px
    apart), the one chosen semibold with the check (state-yes, .menu__check) at the item's end;
-   open, focus is on the one chosen. It hangs from a button at its row's start, its start edge on
-   the button's (.menu--start), and where it may be taller than the room under the screen's bar its
-   list scrolls, not the menu, so the grain covers it whole (.menu--scroll).
+   open, focus is on the one chosen. It hangs from its button as the bar's menu does, its end edge
+   on the button's, the button at its line's end, and where it may be taller than the room under
+   the screen's bar its list scrolls, not the menu, so the grain covers it whole (.menu--scroll).
    Contrast on night (#141929): the actions and the control's icon --ink-on-dark, 15.3:1 (12.5:1 on
    the tint); a section's label and the version at the foot --ink-muted-night, 6.2:1 (the version
    5.1:1 on the tint, "Copied" --state-amber-text-dark, 12.1:1); the edge --rule-field, 4.7:1; the head's
@@ -8727,13 +8732,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
   font-size: var(--text-small);
   line-height: var(--leading-small);
   color: var(--text-muted);
-}
-
-/* Hangs from a button at the start of its row, its start edge on the button's (Activity's filter,
-   39). */
-.menu--start {
-  inset-inline-start: 0;
-  inset-inline-end: auto;
 }
 
 /* Taller than the room under the screen's bar, its list scrolls, not the menu, so its grain on night
