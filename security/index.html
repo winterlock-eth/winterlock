@@ -51,9 +51,9 @@
         <div class="sec-hero">
           <div class="stack">
             <p class="t-label">Security</p>
-            <h1 id="h-title" class="t-display">Security by construction.</h1>
-            <p class="t-lead">Moving to a post-quantum wallet means trusting new software with your money. We apply the same mathematical rigor to keeping you in control as we do to keeping attackers out.</p>
-            <p class="prose">We write down the rules for signing, then prove that the code follows them. Lean checks how each step follows from the ones before it. A single gap invalidates the proof.</p>
+            <h1 id="h-title" class="t-display">Who can sign?</h1>
+            <p class="t-lead">Safe sets the approval threshold. Each Winterlock owner checks which credentials can approve a transaction or sign a message for that account.</p>
+            <p class="prose">FlatSafeOwner is an unaudited local candidate. Use fresh test keys on Anvil. No public network has been approved.</p>
           </div>
           <div class="sec-machine">
             <div class="sec-gears" data-v="proof-gears" aria-hidden="true"></div>
@@ -68,15 +68,15 @@
         <div id="proofs" class="columns sec-questions">
           <div class="stack stack--sm">
             <h2>Who can approve a payment?</h2>
-            <p>For your approval to count, Winterlock requires a signature from a key you’ve authorized. Your signature is valid only for the exact payment you signed.</p>
-            <p>The proof traces that permission through your registered device all the way back to your original admin key.</p>
+            <p>A manager grants a device permission to approve transactions for a particular account. A reusable key can also receive permission to sign messages. A one-time tree can only approve transactions with the required nonce checks.</p>
+            <p>The proof links an accepted signature to a live credential under the assumptions on the account, storage and verifier.</p>
             <a class="more-link" href="#proved">What the proof covers<span aria-hidden="true"> →</span></a>
           </div>
           <div class="stack stack--sm">
             <h2>What if I lose my laptop?</h2>
-            <p>If you’ve set up a second device to sign for this wallet, you can keep using it. Each device you pair gets its own keys.</p>
-            <p>With your admin key on a separate device, you can remove the lost laptop’s access on each network. Your wallet address stays the same.</p>
-            <a class="more-link" href="#system">How we check recovery<span aria-hidden="true"> →</span></a>
+            <p>If you still control a manager with the necessary rights, retire the lost device’s group on every affected chain. A new device needs fresh keys. The local demo stores the manager in the same browser and supplies no backup.</p>
+            <p>Losing your only manager can leave you without a way to replace a device. A copy of a one-time key can also let two devices sign different requests with the same leaf.</p>
+            <a class="more-link" href="#system">How to handle interruptions<span aria-hidden="true"> →</span></a>
           </div>
         </div>
       </div>
@@ -86,37 +86,37 @@
       <div class="wrap stack stack--lg">
         <div class="columns">
           <div class="stack">
-            <h2 id="h-system">If setup stops halfway, can you still finish?</h2>
-            <p>Your phone approves a new browser, then the laptop fails. In our model, another browser can pick up where you left off because the phone keeps a copy of the approval.</p>
-            <p>To check for dead ends, we combine the rules we proved for devices and contracts in a model of the wallet, delivery services and two blockchains. We follow the possible sequences of events, including crashes and delays.</p>
-            <p>Then we work <strong>backwards from a successful pairing</strong>. From each point where setup could stop, is there still a way to finish with what you have left?</p>
+            <h2 id="h-system">What if a payment stops halfway?</h2>
+            <p>A browser can lose the response after the relayer has already sent your payment. The Safe nonce might still look unchanged. That tells you nothing about who has seen the signature.</p>
+            <p>The device has to reserve its one-time key for the exact request before releasing a signature. Keep the signed transaction until the chain shows what happened.</p>
+            <p>Check for a receipt first. If you need to resend, use the same signed bytes. Never restore an old one-time tree.</p>
           </div>
           <figure class="sec-path stack stack--sm" aria-labelledby="path-title">
-            <figcaption class="t-label" id="path-title">Pairing with an offline phone in the model</figcaption>
-            <div class="sec-point">Your phone signs the approval</div>
+            <figcaption class="t-label" id="path-title">A payment loses its response</figcaption>
+            <div class="sec-point">Check the Safe receipt</div>
             <div class="sec-branches">
               <div class="stack stack--sm">
-                <strong>The browser responds</strong>
-                <span>It sends the approval to the network.</span>
+                <strong>Execution confirmed</strong>
+                <span>Check the event and the payment outcome.</span>
               </div>
               <div class="stack stack--sm">
-                <strong>The laptop fails</strong>
-                <span>Another browser scans the same approval from your phone.</span>
+                <strong>Still uncertain</strong>
+                <span>Keep the reservation. Retry only the saved transaction.</span>
               </div>
             </div>
             <div class="sec-point">
               <svg aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>
-              Pairing can finish
+              The key stays bound to one request
             </div>
           </figure>
         </div>
         <div>
           <details class="disclosure">
-            <summary class="disclosure__summary">How far does the recovery check go?</summary>
+            <summary class="disclosure__summary">What does the one-time signing proof assume?</summary>
             <div class="disclosure__body prose">
-              <p>We checked whether pairing could finish with one browser unavailable. With the phone and the other browser still available, the model had a way forward from all 4,695 situations the search reached.</p>
-              <p>That means a path exists in this model. It doesn’t guarantee that someone will take it or that a service will respond. The searches simplify the apps and limit the devices, chains and events they explore. They can miss failures.</p>
-              <p><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/system/README.md" rel="noopener noreferrer">Read the model and its limits</a> · <a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/system/RESULTS.md" rel="noopener noreferrer">Inspect the recorded searches</a></p>
+              <p>One device controls each tree. It records reservations before signing and never forgets or rolls back a reservation. The tree is private to one chain and account.</p>
+              <p>Two copies of the same tree can each have an internally consistent log and still sign different requests. A Safe nonce prevents a second execution at that nonce. It cannot prevent either signature from being made.</p>
+              <p><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/SIGNING.md">Read the signing and storage assumptions</a></p>
             </div>
           </details>
           <details class="disclosure">
@@ -126,7 +126,7 @@
                 <div class="stack stack--sm">
                   <h3>Two signers need one shared request.</h3>
                   <p>Ana signed a payment and Ben signed a replacement. Their Safe needs both signers. Each has one key left for this position in the queue and no other device.</p>
-                  <p>Winterlock reserves that key for cancellation by default. Even the fee refund is part of what they sign, so they need to share the exact same request before signing.</p>
+                  <p>In the two-lane design the second leaf can be reserved for cancellation. To reach the threshold, the signers still have to agree on every signed field, including the refund.</p>
                 </div>
                 <fieldset class="sec-example">
                   <legend class="t-h3">What do they sign?</legend>
@@ -148,7 +148,7 @@
                 </fieldset>
               </div>
               <p class="prose">A separate proof shows when the Safe can move forward. Enough signers must cooperate, keep working keys and complete records, and agree on one request. Their signatures must arrive and a funded transaction must be allowed and included on chain. Another payment could still go through first.</p>
-              <p><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/recovery/README.md" rel="noopener noreferrer">Read the recovery proof</a> · <a href="https://github.com/winterlock-eth/winterlock/blob/main/app/e2e/replace-cancel.spec.ts" rel="noopener noreferrer">See the related browser tests</a></p>
+              <p><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/recovery/README.md">Read the recovery model and its assumptions</a></p>
             </div>
           </details>
         </div>
@@ -164,10 +164,10 @@
         <details id="agility" class="disclosure">
           <summary class="disclosure__summary">What if signing standards change?</summary>
           <div class="disclosure__body prose">
-            <p>Your Winterlock signer can already check signatures differently for each device. If a new laptop uses updated signing rules, your other devices can keep using theirs. Every Safe still recognizes you at the same signer address.</p>
-            <p>That’s <strong>cryptographic agility</strong>. Your admin key approves both the new device key and the rules for checking its signatures. The signer also supports changing the rules for the admin key itself.</p>
-            <p>We want to extend that flexibility to the signatures on individual payments and prove you can finish a change even if it gets interrupted.</p>
-            <p><a href="../how-it-works/#agility">How signing rules can change one device at a time</a></p>
+            <p>Each credential selects a verifier profile. A manager can admit a new profile and install a successor that proves possession of its key.</p>
+            <p>Check that the successor can still manage the account before retiring the old profile. The Safe may also have an independent guard that restricts acceptable signatures.</p>
+            <p>Each chain needs its own checks and changes. Retiring a key on one chain leaves its authority elsewhere unchanged.</p>
+            <p><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/migration/README.md">Read the manager migration proof</a></p>
           </div>
         </details>
       </div>
@@ -179,8 +179,8 @@
       <div class="wrap stack">
         <h2 id="h-proved">What’s verified today</h2>
         <div class="columns">
-          <p>We use Lean to check mathematical proofs for <strong>all eight parts of Winterlock’s signing core</strong>, down to the compiled Ethereum contract code. We also prove rules for how a device keeps track of what it has signed.</p>
-          <p>The proofs assume the cryptography holds and the contract state follows the rules we modelled. The proofs don’t cover the entire wallet, its screens, the hardware or Safe’s own contracts.</p>
+          <p>Lean checks specific properties of the signing rules, verifier bytecode and owner implementation. Each of the eight topics below explains one part of that work.</p>
+          <p>These proofs assume the cryptography holds, the deployed code matches and the contract state satisfies the model. The wallet, Safe execution and real device storage still require independent checks.</p>
         </div>
         <div class="cluster">
           <a class="btn btn--primary" href="../proof/">Read the proofs</a>
@@ -227,9 +227,9 @@
                       <span class="sec-tile__name">Its rules</span>
                       <span class="sec-tile__state">proved</span>
                     </button>
-                    <button type="button" class="sec-tile reveal__trigger" id="sec-t-admin" data-part="part-admin" aria-labelledby="sec-g-owner sec-t-admin" aria-expanded="false" aria-controls="sec-panel">
+                    <button type="button" class="sec-tile reveal__trigger" id="sec-t-management" data-part="part-management" aria-labelledby="sec-g-owner sec-t-management" aria-expanded="false" aria-controls="sec-panel">
                       <span class="sec-band" data-state="proved" aria-hidden="true"></span>
-                      <span class="sec-tile__name">Admin key</span>
+                      <span class="sec-tile__name">Key changes</span>
                       <span class="sec-tile__state">proved</span>
                     </button>
                     <button type="button" class="sec-tile reveal__trigger" id="sec-t-devices" data-part="part-devices" aria-labelledby="sec-g-owner sec-t-devices" aria-expanded="false" aria-controls="sec-panel">
@@ -273,47 +273,38 @@
                 </li>
                 <li id="part-keys">
                   <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-                  <p><strong>The key verifier.</strong> Given enough gas, the contract that checks the admin and device keys’ signatures accepts one exactly when its rules in Lean do.</p>
+                  <p><strong>The reusable verifier.</strong> The leanSphincs-f contract follows the reference verification function under the input and gas conditions.</p>
                 </li>
                 <li id="part-model">
                   <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-                  <p><strong>The signer’s rules.</strong> A model in Lean, with eight properties proved, such as: only the admin key changes keys.</p>
+                  <p><strong>Credential permissions.</strong> Lean checks how rights, group retirement and reset affect live registrations.</p>
                 </li>
-                <li id="part-admin">
+                <li id="part-management">
                   <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-                  <p><strong>The signer’s code: the admin key.</strong> Every successful call that changes a device slot or the admin key is a step those rules allow.</p>
+                  <p><strong>Key changes.</strong> Successful changes on the pinned implementation require the modeled management authority under the stated storage and verifier assumptions.</p>
                 </li>
                 <li id="part-devices">
                   <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-                  <p><strong>The signer’s code: Safe’s questions.</strong> Asked whether a transaction or message is signed, the signer says yes only for what those rules count, and changes nothing.</p>
+                  <p><strong>Safe approvals.</strong> Under the account assumptions a counted vote requires a live credential for that account and digest.</p>
                 </li>
                 <li id="part-proxy">
                   <p class="state-mark state-mark--protected"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="../design/icons.svg#state-yes"/></svg>Proved</p>
-                  <p><strong>The proxy at each signer’s address.</strong> Each person’s signer is a 45-byte proxy: its creation sets the first admin key and verifier, and it hands every call to AdminOwner’s code and passes back the answer, a revert included.</p>
+                  <p><strong>Signer proxy.</strong> The proof checks the initial state and forwarding to the selected implementation using the member’s own address and storage.</p>
                 </li>
               </ol>
             </div>
           </details>
           <details class="disclosure" id="check">
-            <summary class="disclosure__summary">Run the checks and read the output</summary>
+            <summary class="disclosure__summary">Run the checks</summary>
             <div class="disclosure__body">
               <p class="prose">You’ll need Lean, Foundry, Rust and a network connection. See the <a href="https://github.com/winterlock-eth/winterlock/blob/main/check-proofs.py" rel="noopener noreferrer">setup instructions</a>.</p>
               <pre class="code"><code>git clone https://github.com/winterlock-eth/winterlock
 cd winterlock
-./check-proofs.py proofs bytes</code></pre>
-              <figure class="stack stack--sm prose">
-                <figcaption class="t-small t-muted"><a href="https://github.com/winterlock-eth/winterlock/actions/runs/49004796630" rel="noopener noreferrer">The full check on GitHub</a> at commit <code>6197409</code>, 12 December 2026, in an excerpt: 44 of its 49 lines are left out, as are GitHub’s timestamps. <a href="https://github.com/winterlock-eth/winterlock/actions/workflows/check-proofs.yml" rel="noopener noreferrer">Every run of the check</a></figcaption>
-                <div class="code code--lines" id="sec-run-out">
-                  <p class="code__line code__line--more">9 more PASS lines</p>
-                  <samp class="code__line"><span class="code__pass">PASS</span>  bytes signer proxy: AdminOwnerDeployment.initCode matches Lean: 128 bytes including the runtime</samp>
-                  <p class="code__line code__line--more">20 more PASS lines</p>
-                  <samp class="code__line"><span class="code__pass">PASS</span>  proof owner-evm: lake build: 12 s</samp>
-                  <samp class="code__line"><span class="code__pass">PASS</span>  proof owner-evm: axioms: 33 theorems, standard axioms only</samp>
-                  <p class="code__line code__line--more">15 more PASS lines</p>
-                  <samp class="code__line"></samp>
-                  <samp class="code__line code__line--result">47 passed, 0 failed, in 320 s; logs in /tmp/check-proofs-f0lm5ikr</samp>
-                </div>
-              </figure>
+./check-proofs.py proofs bytes
+python3 formal/flat-owner/check.py
+python3 formal/flat-owner/check-storage.py
+python3 formal/flat-owner/check-proxy.py --implementation</code></pre>
+              <p class="prose"><a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/flat-owner/implementation/README.md">Inspect the code, toolchains and exact assumptions</a></p>
               <p class="prose">To repeat the system searches, follow the <a href="https://github.com/winterlock-eth/winterlock/blob/main/formal/system/README.md#building-and-running" rel="noopener noreferrer">model instructions</a>.</p>
             </div>
           </details>
