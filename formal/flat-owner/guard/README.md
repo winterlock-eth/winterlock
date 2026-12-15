@@ -12,6 +12,20 @@ python3 formal/flat-owner/check-guard.py --lift
 
 With a local Safe checkout containing the pinned commit, use `--safe-root PATH` instead of initializing the submodule. The checker reads the blobs at the gitlink revision. Forge runs offline and the script never broadcasts.
 
+### Combined transaction check
+
+After building the [implementation dependencies](../implementation/README.md#run-locally), run the CI check from the repository root with the pinned Safe submodule initialized.
+
+```sh
+python3 formal/flat-owner/check-proxy.py --implementation --guard
+```
+
+This checks the implementation and both standalone guard lifts. It keeps the fresh owner modules available until each guard has separately passed its certificate, axiom, selector and byte comparisons. It then links the missing owner modules into each temporary guard build and checks the combined results. The owner and guard do not have to be lifted twice.
+
+[combined_history](CombinedHistory.lean) covers a member proxy with the 256-link policy. [combined_current](CombinedCurrent.lean) covers a direct owner with a zero cap. Both return [Outcome](Combined.lean), which includes the exact parser result, successful threshold check, distinct owner count and a [counted observation](../implementation/guard/BUNDLE.md#from-safes-signature-calls-to-counted-observations) per signature. Each observation contains the returned magic, live row and stamp, and internal evidence decision.
+
+These theorems retain the Safe dispatch and order assumptions, the matching immutable and storage snapshot, the two Safe getter answers, code hash binding, and the owner representation and verifier assumptions. The member route adds implementation, depth and relay bounds for both calls. Connecting an approved evidence suffix to the registration history still needs the separate [reference conditions](../implementation/guard/BundlePolicy.lean).
+
 ## What is pinned
 
 The [local fixture](CheckGuard.s.sol) deploys two 4,657-byte guard images. Each Safe address is a synthetic twenty-byte value. The runtime hashes identify the candidate [member and direct owner](../../../contracts/flat-owner.json).

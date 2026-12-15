@@ -694,7 +694,7 @@ def verify_dispatch(output, selectors, check_axioms):
         raise SystemExit("The proved selector list differs from the compiled interface.")
 
 
-def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material, d6):
+def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material, d6, *, after_check=None):
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
     subprocess.run([lake, "build", "Flat.External.Update", "Flat.Agile.Lifetime", "Flat.Safe.Model"],
                    cwd=FLAT, check=True)
@@ -709,3 +709,5 @@ def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material
         paths = os.pathsep.join([tmp, deps, *(str(p / ".lake/build/lib/lean") for p in projects)])
         env = dict(os.environ, LEAN_PATH=paths, ELAN_TOOLCHAIN=(OWNER / "lean-toolchain").read_text().strip())
         check_files(work, runtime, adapter, methods, env, check_axioms, init_pin + material, d6)
+        if after_check is not None:
+            after_check(work)

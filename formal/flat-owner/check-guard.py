@@ -129,7 +129,36 @@ def deployment(work, safe):
     return images, [str(int(artifact["methodIdentifiers"][m], 16)) for m in (METHOD, HOOK)]
 
 
-def lift(work, mode, image, selectors):
+def compile_lean(work, env, names):
+    lean = shutil.which("lean") or Path.home() / ".elan/bin/lean"
+    output = ""
+    for name in names:
+        args = [lean, "-j1", "-DElab.async=false", "-s32768", "-DmaxRecDepth=4096",
+                "-DmaxHeartbeats=3000000", "-o", f"FlatV/{name}.olean", f"FlatV/{name}.lean"]
+        result = subprocess.run(args, cwd=work, env=env, text=True, stdout=subprocess.PIPE)
+        require(result.returncode == 0, result.stdout or f"Lean failed for {name}")
+        output += result.stdout
+    return output
+
+
+def combined(work, mode, owner, env, check_axioms):
+    # Both builds are fresh in this process. Add only missing imports
+    # after checking the guard independently, keeping its certificate.
+    src = work / "FlatV"
+    names = ["Combined", f"Combined{mode.title()}"]
+    for module in (owner / "FlatV").glob("*.olean"):
+        target = src / module.name
+        if module.stem not in names and not target.exists():
+            target.hardlink_to(module)
+    for name in names:
+        shutil.copyfile(HERE / "guard" / f"{name}.lean", src / f"{name}.lean")
+    output = compile_lean(work, env, names)
+    extra = check_axioms(output, NAMESPACE, [f"combined_{mode}"])
+    require(not extra, f"Unexpected combined proof output: {extra[:3]}")
+    print(f"Checked {mode} hook, owner calls and counted votes together.")
+
+
+def lift(work, mode, image, selectors, owner=None):
     # Separate modules and certificates for each exact deployment.
     src = work / "FlatV"
     src.mkdir(parents=True)
@@ -167,23 +196,33 @@ def lift(work, mode, image, selectors):
         print(f"#eval {NAMESPACE}.Hook.selector", file=report)
         print(f'#eval IO.FS.writeBinFile "guard.bin" {NAMESPACE}.code', file=report)
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
-    lean = shutil.which("lean") or Path.home() / ".elan/bin/lean"
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"],
                                    cwd=verify.OWNER, text=True).strip()
     env = dict(os.environ, LEAN_PATH=os.pathsep.join([str(work), str(HERE / ".lake/build/lib/lean"), deps]),
                ELAN_TOOLCHAIN=(verify.OWNER / "lean-toolchain").read_text().strip())
-    output = ""
-    for name in [*names, "Report"]:
-        args = [lean, "-j1", "-DElab.async=false", "-s32768", "-DmaxRecDepth=4096",
-                "-DmaxHeartbeats=3000000", "-o", f"FlatV/{name}.olean", f"FlatV/{name}.lean"]
-        result = subprocess.run(args, cwd=work, env=env, text=True, stdout=subprocess.PIPE)
-        require(result.returncode == 0, result.stdout or f"Lean failed for {name}")
-        output += result.stdout
+    output = compile_lean(work, env, [*names, "Report"])
     check_axioms = runpy.run_path(str(HERE / "check-proxy.py"))["check_axioms"]
     rest = check_axioms(output, NAMESPACE, results)
     require(rest == selectors, "The proved preview or hook selector differs from Forge")
     require((work / "guard.bin").read_bytes() == image, "Lean checked a different guard image")
     print(f"Checked the {mode} guard certificate, preview and transaction hook against Forge.")
+    if owner is not None:
+        combined(work, mode, owner, env, check_axioms)
+
+
+def check(safe_root, prove, owner=None):
+    with tempfile.TemporaryDirectory(dir=owner) as tmp:
+        images, selectors = deployment(Path(tmp), safe_root)
+        if prove:
+            lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
+            subprocess.run([lake, "build", "Flat.Store.Model"], cwd=HERE, check=True)
+            subprocess.run([lake, "build", "Jaune.KeccakSpec"], cwd=verify.OWNER, check=True)
+            for mode, image in images.items():
+                lift(Path(tmp) / mode, mode, image, selectors, owner)
+
+
+def check_combined(owner):
+    check(CONTRACTS / SAFE, True, owner)
 
 
 if __name__ == "__main__":
@@ -192,11 +231,4 @@ if __name__ == "__main__":
                         help="local Safe repository containing the pinned gitlink commit")
     parser.add_argument("--lift", action="store_true", help="check both Lean proofs")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory() as tmp:
-        images, selectors = deployment(Path(tmp), args.safe_root)
-        if args.lift:
-            lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
-            subprocess.run([lake, "build", "Flat.Store.Model"], cwd=HERE, check=True)
-            subprocess.run([lake, "build", "Jaune.KeccakSpec"], cwd=verify.OWNER, check=True)
-            for mode, image in images.items():
-                lift(Path(tmp) / mode, mode, image, selectors)
+    check(args.safe_root, args.lift)

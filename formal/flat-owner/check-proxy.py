@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -100,7 +101,7 @@ def compare(manifest, size, image, actual):
             "FlatMember runtime hash or example address differs")
 
 
-def check(implementation=False):
+def check(implementation=False, guard=False):
     manifest = json.loads((CONTRACTS / "flat-owner.json").read_text())
     size, image = proof()
     actual = deployment()
@@ -130,17 +131,21 @@ def check(implementation=False):
     print(f"Checked {len(THEOREMS)} FlatProxy results. All 45 bytes match. "
           f"Target {actual['implementation']} ({size} bytes). Child behavior is conditional.")
 
-    if implementation:
+    if implementation or guard:
         from implementation.verify import verify
+        combined = runpy.run_path(str(HERE / "check-guard.py"))["check_combined"] if guard else None
         verify(bytes.fromhex(actual["implementationRuntime"][2:]), bytes.fromhex(actual["adapterRuntime"][2:]),
                actual["methods"], check_axioms, bytes.fromhex(actual["memberCreation"][2:]),
                bytes.fromhex(manifest["member"]["initCodePrefix"][2:]),
                bytes.fromhex(manifest["member"]["example"]["material"][2:]),
-               bytes.fromhex(actual["d6Runtime"][2:]))
+               bytes.fromhex(actual["d6Runtime"][2:]), after_check=combined)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--implementation", action="store_true",
                         help="also generate and kernel-check the FlatSafeOwner implementation lift")
-    check(parser.parse_args().implementation)
+    parser.add_argument("--guard", action="store_true",
+                        help="also prove both guard hooks together with the implementation")
+    args = parser.parse_args()
+    check(args.implementation, args.guard)
