@@ -7,10 +7,11 @@ import { join } from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { Raw } from '../e2e/ext.ts'
 
-/** Build into `out`. Both endpoints must be loopback; the build refuses others. */
-export function buildLocalExtension(out, { wallet, rpc, relayer = '' }) {
+/** Build into `out`. Both endpoints must be loopback; the build refuses others. `env` adds
+ * settings, such as the test networks' (flat-testnets.mjs). */
+export function buildLocalExtension(out, { wallet, rpc, relayer = '', env = {} }) {
   execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', out, '--emptyOutDir', '--mode', 'development'], {
-    env: { ...process.env, NODE_ENV: 'development', VITE_FLAT_WALLET: wallet ? '1' : '', VITE_FLAT_RPC: rpc, VITE_FLAT_RELAYER: relayer, MAINNETS_ON: '', CHAINS_ON: '' },
+    env: { ...process.env, NODE_ENV: 'development', VITE_FLAT_WALLET: wallet ? '1' : '', VITE_FLAT_RPC: rpc, VITE_FLAT_RELAYER: relayer, MAINNETS_ON: '', CHAINS_ON: '', ...env },
   })
   execFileSync(process.execPath, ['scripts/build-extension.mjs', out])
 }

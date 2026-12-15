@@ -44,6 +44,19 @@ Choose **Send** for an ETH payment to an address without code. Review the exact 
 
 Run `npm run flat:wallet` with Node 24 and Playwright Chromium for the [side panel exercise](extension/README.md#local-wallet-exercise), including message approval. It starts another disposable chain and removes its temporary extension and profile when done.
 
+### Ordinary wallet on the test networks
+
+A development build with `VITE_FLAT_NETWORKS=testnets` runs the same wallet on Base Sepolia, Arbitrum Sepolia or Sepolia instead of Anvil:
+
+```sh
+cd app
+VITE_FLAT_WALLET=1 VITE_FLAT_NETWORKS=testnets npm run dev
+```
+
+**Create a new wallet** asks for the network first, Base Sepolia preselected, with the relayer's free setups left today and its first balance. The wallet works on that network only: its owner and Safe addresses are the same on each, but a second network for the same wallet isn't supported. Home, the reviews and Receive name it. Every setup and payment goes through the relayer, https://relayer.offbearin.gs unless `VITE_FLAT_RELAYER` names another https origin or one on 127.0.0.1. The browser only reads the network, through [chains.ts](src/lib/chains.ts)'s public RPC or `VITE_FLAT_RPC_84532`, `VITE_FLAT_RPC_421614` or `VITE_FLAT_RPC_11155111` (https, or 127.0.0.1). Before any write or signature it checks the node's chain id and, in one call, the code at the manifest's seven shared contracts and deployer and at Safe's canonical v1.4.1 contracts ([flat-networks.ts](src/lib/flat-networks.ts)). A relayer refusal shows as one sentence, and a refusal with a wait holds the same request back until then without signing. Nothing is retried by itself. The relayer's fee is paid in ETH, so the Safe needs test ETH to pay. The build refuses `VITE_FLAT_RPC` and every public-network flag, and release builds refuse it.
+
+Run `RELAYER_DIR=/path/to/relayer npm run flat:testnets` with Node 24 and Playwright Chromium for the side panel on a loopback Anvil with Base Sepolia's chain id, Safe's canonical code and the shared contracts at their real addresses, and the relayer checkout's testnet mode with one free setup a day. It sets up a wallet and pays through the relayer, then a second profile meets the daily cap. `FLAT_TESTNETS_VERBOSE=1` shows the relayer's output.
+
 ### Android companion on local Anvil
 
 With a fresh profile and no relayer, **Pair Android Signer** opens the [QR and audio flow](../docs/companion.md#pair-the-local-extension). The phone holds the manager key. Choose on the phone whether it or the browser signs payments. Both choices limit payments to two Safe nonces. The browser has no reusable fallback for this profile.
@@ -58,7 +71,7 @@ Choose **Sign without sending** to keep a signed payment encrypted in this brows
 
 Choose **Replace device key** to retire the whole group, including its tree, and install a new scoped device in one transaction. Reopen after an interruption. If only retirement landed, the encrypted replacement record lets the wallet finish the exact intended grant. Both addresses stay the same. Old messages and unexecuted tree approvals stop verifying when retirement lands. Use **Enroll D6 tree** again for fresh keys. The development wallet needs the local manager to survive device loss. Losing the whole profile also loses that manager.
 
-The helper starts a disposable node on 127.0.0.1 port 8545. An unlocked Anvil account pays for gas. The locally built Safe v1.4.1 factory can have different compiler metadata and CREATE2 addresses from public releases. The browser checks the pinned flat runtimes and trusts the local Safe deployment. The default release packages exclude this route. The flat wallet accepts only local Anvil networks.
+The helper starts a disposable node on 127.0.0.1 port 8545. An unlocked Anvil account pays for gas. The locally built Safe v1.4.1 factory can have different compiler metadata and CREATE2 addresses from public releases. The browser checks the pinned flat runtimes and trusts the local Safe deployment. The default release packages exclude this route. Without `VITE_FLAT_NETWORKS=testnets` the flat wallet accepts only local Anvil networks.
 
 For sponsored setup, use a compatible local service on disposable Anvil chain 31337. Set `VITE_FLAT_RELAYER=http://127.0.0.1:PORT` and `VITE_FLAT_RPC` to the corresponding node when starting Vite. In an empty development profile choose **Create a new wallet**. After a reload, unlock and choose **Open local wallet**. The browser only needs read access to the node. A separate sponsor creates the identity and Safe, installs the scoped device and funds the first grant with 1 test ETH. Replacement keeps both addresses and receives no further funding. The test sponsor charges no setup fee.
 
