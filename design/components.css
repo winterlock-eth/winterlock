@@ -48,12 +48,16 @@
     40. Address pictures: a picture beside an address, drawn from it, and the cue of a signer that
         signs with hash-based keys (extension)
     41. The intro pictures (V-43): what a setup does, before its password (extension)
-    42. Receive: the network first, the code on the alpenglow strata (extension)
+    42. Receive: the networks first, the code on the alpenglow strata (extension)
     43. Networks: a mainnet's logo, a test network's mark, in a line of text (extension)
     44. Menus: a short list of actions from a button, the screen bar's and a row's (extension)
     45. The version line: the build's version, to copy (extension)
     46. The range: the span Home's change and ridge cover, 24h, 1W or 1M, on the change's line
         (extension)
+    47. A token's page: what the account holds of one token, its price over the range in the blue
+        hour, its network and its contract (extension)
+    48. The site bar: the site in the active tab, whether it is connected, Details and Disconnect or
+        Connect (extension)
     49. All networks to see, one to act: the networks' logos stacked, a token row's network, a
         Safe whose signers differ between networks (extension)
     50. Send: the list first, the amount's share slider, dollars and the address book (extension)
@@ -8230,16 +8234,21 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 /* =============================================================================================
    42. Receive (extension, 13 Dec; Max's note: "a bit more on brand", and "the network you need to
-   send it to more into focus"): a Winterlock Wallet's or a Safe's address, to scan or to copy, and
-   the one network it is on. Three parts in one section (.receive), top to bottom:
-     the network (.receive__network, on a .note.note--pending): it leads the screen, as the one
+   send it to more into focus"; its networks since 15 Dec, Max's Q64, #195): a Winterlock Wallet's
+   or a Safe's address, to scan or to copy, and the networks it works on. Three parts in one
+   section (.receive), top to bottom:
+     the networks (.receive__network, on a .note.note--pending): they lead the screen, as the one
        thing the person must get right; a transfer on another network can be lost. The pending
-       note's violet bar, a caution, the network's name in Bricolage Grotesque at --text-h1-floor,
-       32 px (.receive__network-name), the largest words on the screen, and under it the warning,
-       "Send only on Sepolia.", at the body's size, semibold, in the stratum's violet text
-       (.receive__network-line), a caution line. The name and the line on the left, as a note is.
-       Never a muted line, a caption or a chip under the code; never the network's logo (token
-       logos stand beside a token's name only).
+       note's violet bar, a caution. On one network its logo, 24 px (--picture), and its name in
+       Bricolage Grotesque at --text-h1-floor, 32 px, on one line, 8 px apart
+       (.receive__network-name), the largest words on the screen; a test network's letter mark at
+       the same size, its letter at the small size. On several, each its logo and its name in a
+       list (.receive__networks, 49). Under them the warning, "Send only on Sepolia." or "Send only
+       on these networks.", at the body's size, semibold, in the stratum's violet text
+       (.receive__network-line), a caution line. The names and the line on the left, as a note is.
+       Never a muted line, a caption or a chip under the code; never a network's name without its
+       logo or mark. (The 13 Dec rule of no network logo on Receive is lifted: Max, Q64, "each
+       with its real logo and name".)
      the poster (.receive__poster): the code on the QR frame's white stage (13), --qr-size, or the
        small stage where the code shares a step's screen with its words and button (the last
        setup step, "Move your funds in"), standing on the alpenglow strata (.receive__strata, with
@@ -8273,7 +8282,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
    7.45, 3.72 and 1.76:1, its edge 2.02, 1.01 and 2.09:1, its shape held by the night above them.
    <section class="receive" aria-label="Your Winterlock Wallet’s address">
      <div class="note note--pending receive__network">
-       <p class="receive__network-name">Sepolia</p>
+       <p class="receive__network-name"><span class="net-mark net-mark--sepolia" aria-hidden="true" title="Sepolia"></span>Sepolia</p>
        <p class="receive__network-line">Send only on Sepolia.</p>
      </div>
      <div class="receive__poster">
@@ -8299,6 +8308,9 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 .receive__network-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
   font-family: var(--font-display);
   font-size: var(--text-h1-floor);
@@ -8307,6 +8319,16 @@ a.activity-row:is(:focus-visible, .is-focus) {
   letter-spacing: var(--tracking-h1);
   color: var(--heading-color);
   overflow-wrap: anywhere;
+}
+
+/* One network's logo or mark beside its 32 px name, at the picture's size. */
+.receive__network-name > :is(.net-logo, .net-mark) {
+  width: var(--picture);
+  height: var(--picture);
+}
+
+.receive__network-name > .net-mark {
+  font-size: var(--text-small);
 }
 
 .receive__network-line {
@@ -9526,18 +9548,27 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    network has its own signers and threshold and a change made on one isn't made on the others,
    then each network's logo and name (.net-line, 43) over its threshold and signers in a key-value
    list (.kv, 11); their detail stays on that network's own screens (Signers and threshold).
-   To build next (#195's second half; drawn on the reference page, not in the extension yet):
-   Receive's networks (.receive__networks; Max's Q64, "show me"): where the address works on more
-   than one network, the pending note (42) lists them in place of the one 32 px name, each its logo
-   and its name in the display face at --text-h3, a list that wraps as words do, a name never
-   broken, no space between its lines but their leading (the three take two lines in the note at
-   320 and 360 px: Ethereum and OP Mainnet, then Arbitrum One; estimated at 597 px of Receive at
-   360 × 600, not yet measured with the fonts), then "Send only on these networks."; a Safe lists
-   the networks it is on, never the build's others; on one network it keeps the 32 px name. And the
-   network in a transfer's summary (.tx-summary__network): a line of the lead summary on dusk (35),
-   after the recipient: "on", the network's logo and its name in the display face at --text-h3,
-   so the band reads "Send 250 USDC to 0x… on Arbitrum One"; the logo takes the field's edge on
-   dusk as its ring.
+   #195's second half (15 Dec; Max's Q64):
+   Receive's networks (.receive__networks; Q64, "show me"): where the address works on more than
+   one network, the pending note (42) lists them in place of the one 32 px name, each its logo and
+   its name in the display face at --text-h3, 8 px apart, a list that wraps as words do, a name
+   never broken, 12 px between two (--space-3, two groups on one line: README.md, "Spacing"), no
+   space between its lines but their leading; then "Send only on these networks.". Measured with
+   the fonts (Bricolage Grotesque Bold at 20 px): Ethereum 95.5 px, OP Mainnet 111.9, Arbitrum One
+   131.3, each 24 px more with its logo, so the three take two lines in the note at 320 px (Ethereum
+   and OP Mainnet, 267.4 of the note's 269 px) and at 360 px (271.4 of 309), then Arbitrum One;
+   Receive at 360 × 600 about 597 px, 15 px more than one 32 px name. The member's own Winterlock
+   Wallet lists every network the build uses: it can receive on one before its first transfer out
+   there creates it. A team Safe lists the networks it was seen standing on, never the build's
+   others; on one network it keeps the 32 px name, its logo beside it (42).
+   The network a transfer acts on: Send acts on the network of the token row picked (Home's, Send's
+   list's, a token's page's), the only step that acts there; a token's page on another network
+   than the one Home acts on keeps its way back on that Home. Send's form names it between the
+   amount and "To" (.send-network, 50); the review in its summary's sentence
+   (.tx-summary__network): a line of the lead summary on dusk (35), after the recipient: "on", the
+   network's logo and its name in the display face at --text-h3, so the band reads "Send 250 USDC
+   to 0x… on Arbitrum One"; the logo takes the field's edge on dusk as its ring. Send's list holds
+   every network's rows, as Home's, each with its network's badge and name.
    Contrast on night (#141929): the network's name under the symbol --ink-muted-night, 6.2:1;
    Receive's names --ink-on-dark, 15.3:1; the logos and marks as in 43, their ring the night
    (decoration). On dusk (#E8B6C2): "on" --ink, 8.7:1; the name --ink-headline-dusk, 5.5:1; the
@@ -9599,7 +9630,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 .receive__networks {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--space-4);
+  gap: 0 var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -9656,6 +9687,13 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
                           "Amount in dollars" for a screen reader and in its tip; pressed, the field's
                           edge inside it. The figure, the balance and the placeholder take dollars.
      .share-slider        the share of the balance the amount takes (below).
+     .send-network        the network the form acts on, the token row's (#195, 49), a line
+                          between the amount and "To": "On" in the field label's size and weight,
+                          the network's logo (a test network's mark), and its name in the display
+                          face at --text-h3, as the review's sentence names it
+                          (.tx-summary__network), so the form reads "Amount … On Arbitrum One …
+                          To …". On every network, one or several; never a choice of networks: a
+                          token row is one token on one network.
      .to-field            "To" and the address book's button (.menu-button with addr-book) in one
                           row; the button opens .recipient-book over the row, upward, on the
                           screen: the person's own accounts on the network first, then the address
@@ -9715,7 +9753,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    </div>
    Contrast on night (#141929): amber 8.3:1, the amber text 12.1:1; the field's edge 4.7:1, so the
    share not taken reads as a control's part (3:1); the stops' words --ink-muted-night 6.2:1, the
-   stop at hand in the text colour, semibold.
+   stop at hand in the text colour, semibold; the network's line, "On" and its name, --ink-on-dark
+   15.3:1, its logo decoration.
    ============================================================================================= */
 
 .send-share {
@@ -9783,6 +9822,28 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+}
+
+/* The network the form acts on (#195): "On", the logo and the name, 8 px apart, between the amount
+   and "To". */
+.send-network {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-label);
+  color: var(--text-main);
+}
+
+.send-network > strong {
+  font-family: var(--font-display);
+  font-size: var(--text-h3);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-h3);
+  color: var(--heading-color);
 }
 
 /* G: the slider on the left half, the other unit and the switch on the right, the right half at
@@ -10198,9 +10259,12 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
                                                      it"): "carol.cb.id · ENS via api.coinbase.com"
                                                      is 214 px of 242.5
      "bob.eth · ENS: its address for Ethereum."      "Bob" over the address, the address book's
-     "bob.eth’s Ethereum address: it has none set for Arbitrum One."
-                                                     on an L2, the Ethereum address, taken only
-                                                     where it is an ordinary account
+     "bob.eth · Ethereum’s, not Arbitrum One’s"      on an L2, the Ethereum address, taken only
+                                                     where it is an ordinary account, the ENS name
+                                                     first: 232 px of 242.5 (#267); kept offchain,
+                                                     the gateway's line in its place, as every
+                                                     offchain name's (its Ethereum's and the host
+                                                     together are 254 px)
    A default address that is a contract on Ethereum with no code on the network sent on warns
    after it (.error.t-small): "That address is a contract on Ethereum but has no code on Arbitrum
    One. Check that they can receive here." The review's summary shows the same name over the same
