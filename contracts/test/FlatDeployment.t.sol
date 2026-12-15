@@ -3,8 +3,8 @@ pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 import {Create2Deployment as Create2} from "../script/Create2Deployment.sol";
-import {AdminOwnerDeployment as Verifiers} from "../script/DeployAdminOwner.s.sol";
 import {DeployFlatOwner, FlatOwnerDeployment as Deployment} from "../script/DeployFlatOwner.s.sol";
+import {FlatPreflight} from "../script/FlatPreflight.s.sol";
 import {FlatOwner} from "../src/flat/FlatOwner.sol";
 import {FlatSafeOwner} from "../src/flat/FlatSafeOwner.sol";
 import {Profile, Profiles} from "../src/flat/Profiles.sol";
@@ -17,66 +17,15 @@ contract FlatDeploymentTest is Test {
         vm.etch(Create2.DEPLOYER, Create2.DEPLOYER_CODE);
     }
 
-    function _contract(string memory json, string memory name, address expected, bytes32 salt, bytes32 runtime)
-        private
-        pure
-    {
-        string memory path = string.concat(".contracts.", name);
-        assertEq(vm.parseJsonAddress(json, string.concat(path, ".address")), expected);
-        assertEq(vm.parseJsonBytes32(json, string.concat(path, ".salt")), salt);
-        assertEq(vm.parseJsonBytes32(json, string.concat(path, ".runtimeKeccak256")), runtime);
-    }
-
-    function _profile(string memory json, string memory path, Profile memory profile) private pure {
-        assertEq(vm.parseJsonBytes32(json, string.concat(path, ".id")), profile.id());
-        assertEq(vm.parseJsonAddress(json, string.concat(path, ".adapter")), profile.adapter);
-        assertEq(vm.parseJsonBytes32(json, string.concat(path, ".runtime")), profile.runtime);
-        assertEq(vm.parseJsonAddress(json, string.concat(path, ".dependency")), profile.dependency);
-        assertEq(vm.parseJsonBytes32(json, string.concat(path, ".dependencyRuntime")), profile.dependencyRuntime);
-        assertEq(vm.parseJsonBytes32(json, string.concat(path, ".parameters")), profile.parameters);
-        assertEq(vm.parseJsonBool(json, string.concat(path, ".oneTime")), profile.oneTime);
-    }
-
-    function test_manifest_matches_compiler_and_predictions() public view {
-        string memory json = vm.readFile("flat-owner.json");
-        assertEq(vm.parseJsonAddress(json, ".deployer"), Create2.DEPLOYER);
-        assertEq(vm.parseJsonBytes32(json, ".deployerRuntimeKeccak256"), keccak256(Create2.DEPLOYER_CODE));
-        assertEq(vm.parseJsonBytes32(json, ".implementationMaterial"), Deployment.PLACEHOLDER);
-        Profile memory first = Deployment.initialProfile();
-        Profile memory original = Deployment.originalProfile();
-        Profile memory tree = Deployment.treeProfile();
-        _profile(json, ".profiles.leanSphincsF", first);
-        _profile(json, ".profiles.leanSphincsOriginal", original);
-        _profile(json, ".profiles.d6", tree);
-        _contract(json, "LeanSphincsProfile", first.adapter, Deployment.LEAN_SALT, first.runtime);
-        _contract(json, "LeanSphincsOriginalProfile", original.adapter, Deployment.ORIGINAL_SALT, original.runtime);
-        _contract(json, "D6Profile", tree.adapter, Deployment.D6_SALT, tree.runtime);
-        _contract(
-            json, "LeanSphincsFVerifier", first.dependency, Verifiers.KEY_VERIFIER_F_SALT, first.dependencyRuntime
-        );
-        _contract(
-            json, "LeanSphincsAsm", original.dependency, Deployment.ORIGINAL_VERIFIER_SALT, original.dependencyRuntime
-        );
-        _contract(json, "WotsVerifierD6", tree.dependency, Verifiers.WOTS_D6_SALT, tree.dependencyRuntime);
-        _contract(json, "FlatSafeOwner", Deployment.predictCode(), Deployment.CODE_SALT, Deployment.runtimeHash());
-        assertEq(vm.parseJsonBytes32(json, ".member.salt"), Deployment.SALT);
-        assertEq(vm.parseJsonBytes32(json, ".member.runtimeKeccak256"), keccak256(Deployment.memberRuntime()));
-        assertEq(vm.parseJsonBytes(json, ".member.initCodePrefix"), Deployment.initCodePrefix());
-        bytes32 example = vm.parseJsonBytes32(json, ".member.example.material");
-        assertEq(vm.parseJsonAddress(json, ".member.example.address"), Deployment.predict(example));
+    function test_manifest_matches_compiler_and_predictions() public {
+        vm.chainId(1);
+        new FlatPreflight().preflight(1);
     }
 
     function test_real_chains_blocked() public {
-        string memory json = vm.readFile("flat-owner.json");
-        assertEq(vm.parseJsonString(json, ".status"), "local-only");
         DeployFlatOwner script = new DeployFlatOwner();
         uint256[4] memory ids = [uint256(1), 10, 42161, 11155111];
         for (uint256 i; i < ids.length; ++i) {
-            if (i < 3) {
-                string memory path = string.concat(".chains.", vm.toString(ids[i]));
-                assertFalse(vm.parseJsonBool(json, string.concat(path, ".deploy")));
-                assertFalse(vm.parseJsonBool(json, string.concat(path, ".verified")));
-            }
             vm.chainId(ids[i]);
             vm.expectRevert("local rehearsal only");
             script.run();
