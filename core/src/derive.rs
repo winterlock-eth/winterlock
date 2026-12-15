@@ -231,9 +231,19 @@ pub mod erc8499 {
             self.key_root(phrase_root(seed)?)
         }
 
-        /// Input to the 12-word admin key derivation.
+        /// Input to the 12-word key derivation.
         pub fn phrase_root_12(self, seed: &[u8; 16]) -> Result<Root, Error> {
             self.key_root(phrase_root_12(seed)?)
+        }
+
+        /// A 12-word seed's leanSphincs-f key under its recorded derivation.
+        /// This fixes key identity independently of the owner's signing protocol.
+        pub fn phrase_key_12(self, seed: &[u8; 16]) -> Result<leansphincs_f::Key, Error> {
+            let mut root = self.phrase_root_12(seed)?;
+            let key = stateless_f_key(&root);
+            root.fill(0);
+            core::hint::black_box(&mut root);
+            key
         }
 
         /// Shared input to this device's stateless key and all of its tree secret seeds.

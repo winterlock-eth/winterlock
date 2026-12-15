@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { type Hex, createTestClient, getAddress, http } from 'viem'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
-import { memberOps } from '../src/core/ops'
+import { flatManagerOps } from '../src/core/ops'
 import { type StatelessRecord, all, putSetting, setting } from '../src/lib/db'
 import { type Action, type Report, reconcile } from '../src/lib/flat-chains'
 import { openGuardian, signGuardian } from '../src/lib/flat-guardian'
@@ -17,7 +17,7 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('resumes verifier 
   onTestFinished(() => { b.proc.kill() })
   const env = { ...await freshDb(), core: directCore() }
   const guardian = { ...await freshDb(), core: directCore() }
-  const session = memberOps(wasm)
+  const session = flatManagerOps(wasm)
   const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
   onTestFinished(async () => {
     vi.restoreAllMocks()

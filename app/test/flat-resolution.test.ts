@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { type Hex, parseEther, zeroHash } from 'viem'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
-import { memberOps } from '../src/core/ops'
+import { flatManagerOps } from '../src/core/ops'
 import { type UseRecord, all, get, setting } from '../src/lib/db'
 import { enrollFlatTree } from '../src/lib/flat-d6'
 import {
@@ -20,7 +20,7 @@ async function fixture() {
   onTestFinished(() => { proc.kill() })
   const { db } = await freshDb()
   const env = { db, core: directCore() }
-  const session = memberOps(wasm)
+  const session = flatManagerOps(wasm)
   const manager: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
   onTestFinished(async () => {
     await manager.call('forget')

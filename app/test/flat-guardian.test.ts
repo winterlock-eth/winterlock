@@ -1,10 +1,10 @@
 import { type Hex, concatHex, hexToBytes, keccak256, padHex, stringToHex, toHex, zeroAddress, zeroHash } from 'viem'
 import { expect, it } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
+import { flatMember } from '../src/lib/flat-address'
 import { type StatelessRecord, all, get, writeStrict } from '../src/lib/db'
 import { EMPTY_HEAD, flatRotation } from '../src/lib/flat-bootstrap'
 import { openGuardian, reviewGuardian, signGuardian } from '../src/lib/flat-guardian'
-import { flatMember } from '../src/lib/flat-owner'
 import { lock, unlock } from '../src/lib/vault'
 import { directCore, freshDb, rand, TEST_PASSWORD, wasm } from './helpers'
 
