@@ -21,8 +21,8 @@
 // (chrome-extension://<id>/_favicon/, with the "favicon" permission, read from the browser's own
 // store). Where there is neither, the bar draws a letter disc.
 //
-// How the bar draws the icon while its looks are compared (Q74) is a setting only the play page
-// sets (site:iconLook, iconLook below).
+// How the bar draws the icon while its looks are compared (Q74), and which icon its Disconnect takes,
+// are settings only the play page sets (site:iconLook and site:disconnectLook, below).
 
 import { setting } from './db'
 import { siteOf } from './dapp-ext'
@@ -216,4 +216,21 @@ export const ICON_LOOK_KEY = 'site:iconLook'
 export async function iconLook(db: IDBDatabase): Promise<IconLook> {
   const v = await setting<unknown>(db, ICON_LOOK_KEY)
   return LOOKS.includes(v as IconLook) ? (v as IconLook) : 'colour'
+}
+
+/** The site bar's Disconnect icon while three are compared (Max, 15 Dec): the link broken in two
+ * (site-disconnect), the exit (an arrow leaving a box, as MetaMask's connection bar and RainbowKit
+ * draw it), power (as Uniswap's app and extension draw it) or a plug pulled from its socket. */
+export type DisconnectLook = 'link' | 'exit' | 'power' | 'plug'
+
+const DISCONNECT_LOOKS: readonly DisconnectLook[] = ['link', 'exit', 'power', 'plug']
+
+/** The setting that chooses it, while they are compared: nothing in the app sets it; the play page
+ * seeds it. */
+export const DISCONNECT_LOOK_KEY = 'site:disconnectLook'
+
+/** Which Disconnect icon this browser draws: as the setting says, else the link broken in two. */
+export async function disconnectLook(db: IDBDatabase): Promise<DisconnectLook> {
+  const v = await setting<unknown>(db, DISCONNECT_LOOK_KEY)
+  return DISCONNECT_LOOKS.includes(v as DisconnectLook) ? (v as DisconnectLook) : 'link'
 }

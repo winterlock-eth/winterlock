@@ -1,11 +1,13 @@
-// The site bar (screens/site-bar.tsx, #181), one row since 15 Dec: what it says of the site in the
-// active tab (the host as the browser gives it, its subdomains cut at their start and its registrable
-// domain never, the icon in four looks), connected (the mark, Details, Disconnect) or not (Connect);
-// Details (the account the site sees, a link where it isn't the one on screen, Q36; Switch account);
-// the connect steps (the wallet, the network, what the site gets); the screens it stands on. And the
-// trust it carries: the origin comes from the browser only, Connect grants exactly that origin and
-// tells its page, Disconnect revokes it, and the bar never shows a name the page gives. Its look in
-// the design system's copy (design/components.css, 48).
+// The site bar (screens/site-bar.tsx, #181), one row since 15 Dec, its third round the same day: what
+// it says of the site in the active tab (the host as the browser gives it, on two lines at most, its
+// first labels cut past them and its registrable domain never, whole in a tip where it is cut; the
+// icon in four looks), connected (the mark, Details, Disconnect in four icons) or not (a small
+// Connect); Details (the account the site sees, a tap on it opening the choice of another); the
+// connect steps (the wallet, the network with its logo, skipped for an account on one network, what
+// the site gets); the screens it stands on. And the trust it carries: the origin comes from the
+// browser only, Connect grants exactly that origin and tells its page, Disconnect revokes it, and the
+// bar never shows a name the page gives. Its look in the design system's copy (design/components.css,
+// 48).
 
 import { readFileSync } from 'node:fs'
 import { type Address, getAddress } from 'viem'
@@ -18,7 +20,8 @@ import type { Env } from '../src/lib/flows'
 import { HERE, activeSite, startSiteHere } from '../src/lib/site-here'
 import { suffixesOf } from '../src/lib/site-name'
 import { soloSafe } from '../src/lib/solo'
-import { type BarActions, type BarSite, type Flow, type Open, SiteBarView, TEXTS, accountOnScreen, barAccount, barChoices, barSite, chainFor, connectFromBar, hostOf, siteBarShown } from '../src/screens/site-bar'
+import { type BarActions, type BarSite, DISCONNECT_ICONS, type Flow, type HostFit, type Open, SiteBarView, TEXTS, accountOnScreen, barAccount, barChoices, barSite, chainFor, connectFromBar, hostOf, siteBarShown, stepAfter, stepBefore } from '../src/screens/site-bar'
+import { connectNetworks, networkLogo, STAND_IN_NETWORKS } from '../src/lib/site-chains'
 import { siteBarIn } from '../src/ui'
 import { freshDb, randAddress } from './helpers'
 
@@ -83,27 +86,16 @@ describe('what the bar says of the site', () => {
 
   it('the account as the switcher names it, the network by its mark and name; the member’s own wallet takes the badge', () => {
     const team = randAddress()
-    expect(barAccount(site(wallet), owner, undefined, { chain: SEPOLIA, safe: wallet })).toEqual({
+    expect(barAccount(site(wallet), owner, undefined)).toEqual({
       chain: SEPOLIA,
       safe: getAddress(wallet),
       name: 'Winterlock Wallet',
       network: 'Sepolia',
       mark: 'sepolia',
       own: true,
-      other: false,
     })
-    expect(barAccount(site(team), owner, 'Treasury', null)).toMatchObject({ name: 'Safe: Treasury', own: false })
-    expect(barAccount(site(team), owner, undefined, null).name).toBe('Safe')
-  })
-
-  it('another account than the one on screen: the line opens that account (Q36); the same in other letters is the same', () => {
-    const team = randAddress()
-    expect(barAccount(site(team), owner, undefined, { chain: SEPOLIA, safe: wallet }).other).toBe(true)
-    expect(barAccount(site(team), owner, undefined, { chain: SEPOLIA, safe: getAddress(team.toLowerCase()) }).other).toBe(false)
-    // the same address on another network is another account
-    expect(barAccount(site(team), owner, undefined, { chain: 1, safe: team }).other).toBe(true)
-    // none chosen: the site's account isn't on screen
-    expect(barAccount(site(team), owner, undefined, null).other).toBe(true)
+    expect(barAccount(site(team), owner, 'Treasury')).toMatchObject({ name: 'Safe: Treasury', own: false })
+    expect(barAccount(site(team), owner, undefined).name).toBe('Safe')
   })
 
   it('the account on screen: the one a Safe’s screens are for, else the one chosen', () => {
@@ -132,11 +124,11 @@ describe('where it stands', () => {
 })
 
 describe('the bar', () => {
-  const connected = (s: Partial<ReturnType<typeof barAccount>> = {}, origin = SITE): BarSite => barSite(origin, { ...barAccount(site(wallet, origin), owner, undefined, { chain: SEPOLIA, safe: wallet }), ...s }, LIST)
-  const view = (s: BarSite, o: { open?: Open; flow?: Flow | null; icon?: string | null; look?: 'colour' | 'grey' | 'tint' | 'letter'; on?: Partial<BarActions> } = {}) =>
-    expand(SiteBarView({ site: s, look: o.look ?? 'colour', icon: o.icon === undefined ? 'data:image/png;base64,AAAA' : o.icon, open: o.open ?? null, flow: o.flow ?? null, owner, onScreen: { chain: SEPOLIA, safe: wallet }, on: { ...noop, ...o.on } })) as Node
+  const connected = (s: Partial<ReturnType<typeof barAccount>> = {}, origin = SITE): BarSite => barSite(origin, { ...barAccount(site(wallet, origin), owner, undefined), ...s }, LIST)
+  const view = (s: BarSite, o: { open?: Open; flow?: Flow | null; icon?: string | null; look?: 'colour' | 'grey' | 'tint' | 'letter'; on?: Partial<BarActions>; fit?: HostFit; off?: keyof typeof DISCONNECT_ICONS } = {}) =>
+    expand(SiteBarView({ site: s, look: o.look ?? 'colour', icon: o.icon === undefined ? 'data:image/png;base64,AAAA' : o.icon, open: o.open ?? null, flow: o.flow ?? null, owner, on: { ...noop, ...o.on }, fit: o.fit, off: o.off })) as Node
 
-  it('connected, one row: the icon, the host in its two parts with the whole origin in its title, the mark, Details and Disconnect; nothing open', () => {
+  it('connected, one row in two groups: the site (its icon, its host in its two parts, the mark), then Details and Disconnect; nothing open', () => {
     const tree = view(connected())
     expect(tree.type).toBe('section')
     expect(tree.props.class).toBe('site-bar stratum--night stratum--grain')
@@ -144,12 +136,18 @@ describe('the bar', () => {
     const [row] = find(tree, 'site-bar__row')
     expect(shown(row)).toBe('app.uniswap.org')
     expect(text(row)).toBe('app.uniswap.org, connected')
+    expect(kids(row).map((k) => (k as Node).props.class)).toEqual(['site-bar__site', 'site-bar__tools'])
+    const [group] = find(row, 'site-bar__site')
+    expect(kids(group).map((k) => (k as Node).props.class)).toEqual(['site-icon site-icon--colour', 'site-bar__host', 'site-bar__mark', 'sr-only'])
+    // whole, the host is words and no control, with no tip
     const [host] = byTestid(tree, 'site-bar-host')
-    expect([host.props.title, text(host)]).toEqual([SITE, 'app.uniswap.org'])
-    // the subdomains a left-to-right isolate in the box that cuts them at their start
-    const [sub] = find(host, 'site-bar__sub')
-    expect([(kids(sub)[0] as Node).type, (kids(sub)[0] as Node).props.dir, text(sub)]).toEqual(['bdi', 'ltr', 'app.'])
-    expect(text(find(host, 'site-bar__domain')[0])).toBe('uniswap.org')
+    expect([host.type, host.props.title, text(host)]).toEqual(['span', undefined, 'app.uniswap.org'])
+    expect(find(tree, 'term')).toHaveLength(0)
+    // a break allowed after each dot, and between the subdomains and the registrable domain
+    expect(byType(host, 'wbr')).toHaveLength(2)
+    expect(text(find(host, 'site-bar__sub')[0])).toBe('app.')
+    const [domain] = find(host, 'site-bar__domain')
+    expect([domain.props.class, text(domain)]).toEqual(['site-bar__domain site-bar__domain--line', 'uniswap.org'])
     expect(byTestid(tree, 'site-bar-mark')).toHaveLength(1)
     const [more] = byTestid(tree, 'site-bar-expand')
     expect([more.type, more.props.class, more.props['aria-expanded'], more.props['aria-label'], more.props.title]).toEqual(['button', 'menu-button site-bar__expand', 'false', 'Details of app.uniswap.org', 'Details'])
@@ -160,15 +158,44 @@ describe('the bar', () => {
     expect(byTestid(tree, 'site-bar-panel')).toHaveLength(0)
   })
 
-  it('a host with no subdomain shows whole; a long one keeps its registrable domain apart from the subdomains the CSS cuts', () => {
-    const plain = view(connected({}, 'https://uniswap.org'))
-    expect(find(plain, 'site-bar__sub')).toHaveLength(0)
-    const long = view(connected({}, 'https://app.example.org.claim-rewards.example'))
-    expect(text(find(long, 'site-bar__sub')[0])).toBe('app.example.org.')
-    expect(text(find(long, 'site-bar__domain')[0])).toBe('claim-rewards.example')
+  it('Disconnect in four icons while they are compared: the link broken in two, the exit, power, a plug', () => {
+    expect(DISCONNECT_ICONS).toEqual({ link: 'site-disconnect', exit: 'site-disconnect-exit', power: 'site-disconnect-power', plug: 'site-disconnect-plug' })
+    const sprite = readFileSync(new URL('../../design/icons.svg', import.meta.url), 'utf8')
+    for (const [look, id] of Object.entries(DISCONNECT_ICONS)) {
+      const [off] = byTestid(view(connected(), { off: look as keyof typeof DISCONNECT_ICONS }), 'site-bar-disconnect')
+      expect([off.props['data-look'], byType(off, 'use')[0].props.href.split('#')[1]], look).toEqual([look, id])
+      expect(sprite, id).toContain(`<symbol id="${id}" viewBox="0 0 24 24">`)
+    }
   })
 
-  it('Details, one tap: the account the site sees, its picture with the badge, its name and the network; Switch account', () => {
+  it('a long host on two lines at most: its first labels cut, "…" in their place, the registrable domain never; cut, a term whose tip and words for a screen reader are the whole host', () => {
+    const plain = view(connected({}, 'https://uniswap.org'))
+    expect(find(plain, 'site-bar__sub')).toHaveLength(0)
+    const origin = 'https://connect.wallet.app.example.org.claim-rewards.example'
+    const whole = view(connected({}, origin))
+    expect(text(find(whole, 'site-bar__sub')[0])).toBe('connect.wallet.app.example.org.')
+    expect(text(find(whole, 'site-bar__domain')[0])).toBe('claim-rewards.example')
+    // cut by the first two labels, the registrable domain on one line
+    const cut = view(connected({}, origin), { fit: { cut: 'connect.'.length, line: true } })
+    const [host] = byTestid(cut, 'site-bar-host')
+    expect([host.type, host.props.class, host.props['data-cut']]).toEqual(['button', 'term__label site-bar__host', '8'])
+    expect(shown(host)).toBe('…wallet.app.example.org.claim-rewards.example')
+    expect(text(find(host, 'site-bar__sub')[0])).toBe('…wallet.app.example.org.')
+    expect(find(host, 'site-bar__domain')[0].props.class).toBe('site-bar__domain site-bar__domain--line')
+    // a screen reader hears the whole host, never the cut one
+    expect(find(host, 'sr-only').map(text)).toEqual(['connect.wallet.app.example.org.claim-rewards.example'])
+    expect(kids(host)[0]).toMatchObject({ type: 'span', props: { 'aria-hidden': 'true' } })
+    const [term] = find(cut, 'term')
+    expect(term.props.class).toBe('term site-bar__term')
+    const [tip] = byTestid(term, 'site-bar-full')
+    expect([tip.props.class, tip.props['aria-hidden'], text(tip)]).toEqual(['term__tip site-bar__full', 'true', 'connect.wallet.app.example.org.claim-rewards.example'])
+    // the registrable domain longer than a line: it may break, and never loses a character
+    const long = view(connected({}, origin), { fit: { cut: 'connect.wallet.app.'.length, line: false } })
+    expect(find(long, 'site-bar__domain')[0].props.class).toBe('site-bar__domain')
+    expect(shown(byTestid(long, 'site-bar-host')[0])).toBe('…example.org.claim-rewards.example')
+  })
+
+  it('Details, one tap: the account the site sees, its picture with the badge, its name and the network; a tap on it chooses another account, with no Switch account', () => {
     const toggle = vi.fn()
     const switchAccount = vi.fn()
     const tree = view(connected(), { open: 'details', on: { toggle, switchAccount } })
@@ -179,26 +206,34 @@ describe('the bar', () => {
     const [panel] = byTestid(tree, 'site-bar-panel')
     expect([panel.props.id, byTestid(tree, 'site-bar-expand')[0].props['aria-controls']]).toEqual(['site-bar-panel', 'site-bar-panel'])
     const [account] = byTestid(panel, 'site-bar-account')
-    expect([account.type, account.props['data-other']]).toEqual(['p', 'no'])
+    expect([account.type, account.props.type, account.props.class]).toEqual(['button', 'button', 'site-bar__account'])
     expect(shown(account)).toBe('Winterlock Wallet·Sepolia')
-    expect(text(account)).toBe('Sees Winterlock Wallet· on Sepolia, signs with hash-based keys')
+    expect(text(account)).toBe('Sees Winterlock Wallet· on Sepolia, signs with hash-based keys. Choose another account')
     expect(byTestid(account, 'addr-pic').map((p) => p.props['data-size'])).toEqual([24])
     expect(byTestid(account, 'addr-cue')).toHaveLength(1)
     expect(byTestid(account, 'net-mark').map((m) => [m.props['data-mark'], m.props.title])).toEqual([['sepolia', 'Sepolia']])
-    const [sw] = byTestid(panel, 'site-bar-switch')
-    expect(text(sw)).toBe('Switch account')
-    sw.props.onClick()
+    // the chevron right after the network's name, in the same piece
+    const [network] = byTestid(account, 'site-bar-network')
+    expect(find(network, 'site-bar__chevron')).toHaveLength(1)
+    expect((kids(network).at(-1) as Node).props.class).toBe('site-bar__chevron')
+    account.props.onClick()
     expect(switchAccount).toHaveBeenCalledTimes(1)
+    expect(text(panel)).not.toContain('Switch account')
+    expect(byTestid(panel, 'site-bar-switch')).toHaveLength(0)
+    expect(byType(panel, 'a')).toHaveLength(0)
   })
 
-  it('Details of a team Safe’s site: no badge; another account’s line is a link to its home, with a chevron', () => {
+  it('Details of a team Safe’s site: no badge, the same button; on a mainnet, the network’s logo', () => {
     const team = getAddress(randAddress())
-    const tree = view(connected({ safe: team, name: 'Safe: Treasury', own: false, other: true }), { open: 'details' })
+    const tree = view(connected({ safe: team, name: 'Safe: Treasury', own: false }), { open: 'details' })
     const [account] = byTestid(tree, 'site-bar-account')
-    expect([account.type, account.props.href, account.props['data-other']]).toEqual(['a', `#/safe/${SEPOLIA}/${team}`, 'yes'])
+    expect(account.type).toBe('button')
     expect(byTestid(account, 'addr-cue')).toHaveLength(0)
-    expect(find(account, 'site-bar__chevron')).toHaveLength(1)
-    expect(text(account)).toBe('Sees Safe: Treasury· on Sepolia. Switch to it')
+    expect(text(account)).toBe('Sees Safe: Treasury· on Sepolia. Choose another account')
+    const op = view(connected({ chain: 10, network: 'OP Mainnet', mark: 'op' }), { open: 'details' })
+    const [logo] = byTestid(op, 'net-logo')
+    expect([logo.type, logo.props.class, logo.props.src, logo.props.alt, logo.props.title, logo.props.width]).toEqual(['img', 'net-logo', networkLogo(10), '', 'OP Mainnet', 16])
+    expect(byTestid(op, 'net-mark')).toHaveLength(0)
   })
 
   it('Disconnect, one tap', () => {
@@ -207,7 +242,7 @@ describe('the bar', () => {
     expect(off).toHaveBeenCalledTimes(1)
   })
 
-  it('a site that isn’t connected: its icon and host, no mark, and Connect in the buttons’ place; Cancel while the steps are open', () => {
+  it('a site that isn’t connected: its icon and host, no mark, and a small Connect in the actions’ place; Cancel while the steps are open', () => {
     const connect = vi.fn()
     const tree = view(barSite(SITE, null, LIST), { on: { connect } })
     expect(tree.props['data-connected']).toBe('no')
@@ -216,7 +251,8 @@ describe('the bar', () => {
     expect(byTestid(tree, 'site-bar-disconnect')).toHaveLength(0)
     expect(byTestid(tree, 'site-bar-expand')).toHaveLength(0)
     const [c] = byTestid(tree, 'site-bar-connect')
-    expect([c.props.class, c.props['aria-expanded'], c.props['aria-label'], text(c)]).toEqual(['btn btn--secondary site-bar__connect', 'false', 'Connect app.uniswap.org', 'Connect'])
+    // a quiet chip, no button of the system's sizes
+    expect([c.props.class, c.props['aria-expanded'], c.props['aria-label'], text(c)]).toEqual(['site-bar__connect', 'false', 'Connect app.uniswap.org', 'Connect'])
     c.props.onClick()
     expect(connect).toHaveBeenCalledTimes(1)
     const open = view(barSite(SITE, null, LIST), { open: 'wallet', flow: { choices: null, pick: null, chain: null, busy: false, error: null } })
@@ -245,6 +281,9 @@ describe('the bar', () => {
 })
 
 describe('connecting from the bar: the wallet, the network, what the site gets', () => {
+  afterEach(() => {
+    STAND_IN_NETWORKS.length = 0
+  })
   const team = getAddress(randAddress())
   const choices = barChoices(
     [
@@ -256,12 +295,12 @@ describe('connecting from the bar: the wallet, the network, what the site gets',
   )
   const flow = (o: Partial<Flow> = {}): Flow => ({ choices, pick: wallet, chain: SEPOLIA, busy: false, error: null, ...o })
   const step = (open: Open, f: Flow, on: Partial<BarActions> = {}) =>
-    expand(SiteBarView({ site: barSite(SITE, null, LIST), look: 'colour', icon: null, open, flow: f, owner, onScreen: { chain: SEPOLIA, safe: wallet }, on: { ...noop, ...on } })) as Node
+    expand(SiteBarView({ site: barSite(SITE, null, LIST), look: 'colour', icon: null, open, flow: f, owner, on: { ...noop, ...on } })) as Node
 
   it('the accounts: the Winterlock Wallet first, on every network, then each team Safe once on the networks it was added on; hidden ones and other networks left out', () => {
     expect(choices).toEqual([
-      { safe: wallet, wallet: true, name: undefined, chains: [SEPOLIA] },
-      { safe: team, wallet: false, name: 'Treasury', chains: [SEPOLIA] },
+      { safe: wallet, wallet: true, name: undefined, chains: [SEPOLIA], planned: [] },
+      { safe: team, wallet: false, name: 'Treasury', chains: [SEPOLIA], planned: [] },
     ])
     const both = barChoices(
       [
@@ -279,6 +318,32 @@ describe('connecting from the bar: the wallet, the network, what the site gets',
     ])
     // the network a step stands on: the one asked for where the account is on it, else its first
     expect([chainFor(both[1], SEPOLIA), chainFor(both[1], 10), chainFor(undefined, SEPOLIA)]).toEqual([SEPOLIA, 1, null])
+    // the networks planned go to the wallet alone, which can be made on any network, never to a Safe
+    const planned = barChoices([{ chain: 1, safe: team, at: 1 }], owner, [1, 10, 42161], [8453, 10])
+    expect(planned.map((c) => [c.chains, c.planned])).toEqual([
+      [[1, 10, 42161], [8453]],
+      [[1], []],
+    ])
+  })
+
+  it('the networks offered: the build’s; in a build of mainnets Base too, planned; the play page’s stand-in in place of the build’s', () => {
+    // this build has Sepolia alone, a test network: nothing planned
+    expect(connectNetworks()).toEqual({ chains: [SEPOLIA], planned: [] })
+    STAND_IN_NETWORKS.push(1, 10, 42161)
+    expect(connectNetworks()).toEqual({ chains: [1, 10, 42161], planned: [8453] })
+    // each mainnet and Base by its logo, from the design copy; a test network has none
+    for (const c of [1, 10, 42161, 8453]) expect(networkLogo(c), String(c)).toMatch(new RegExp(`network-logos/${c}\\.svg`))
+    expect(networkLogo(SEPOLIA)).toBeNull()
+  })
+
+  it('the steps: the network only for an account on more than one, so a Safe on one network goes from the wallet to what the site gets, and back (Q92)', () => {
+    const one = choices[1]
+    const four = { ...choices[0], chains: [1, 10, 42161], planned: [8453] }
+    expect([stepAfter('wallet', four), stepAfter('network', four), stepBefore('gets', four), stepBefore('network', four)]).toEqual(['network', 'gets', 'network', 'wallet'])
+    expect([stepAfter('wallet', one), stepBefore('gets', one)]).toEqual(['gets', 'wallet'])
+    // a network planned is no network to choose
+    expect(stepAfter('wallet', { ...one, planned: [8453] })).toBe('gets')
+    expect(stepAfter('wallet', undefined)).toBe('gets')
   })
 
   it('1, the wallet: a radio for each account, the one picked checked; Next', () => {
@@ -303,29 +368,44 @@ describe('connecting from the bar: the wallet, the network, what the site gets',
     expect(byTestid(one, 'site-bar-choice').map((c) => [c.type, c.props['data-picked']])).toEqual([['p', 'yes']])
   })
 
-  it('2, the network: the picked account’s networks, one as its row, more as radios; Next and Back', () => {
+  it('2, the network: a radio for each of the picked account’s networks with its logo and name, then Base, planned, disabled and “Soon”; Next and Back', () => {
     const back = vi.fn()
-    const tree = step('network', flow(), { back })
+    const pickChain = vi.fn()
+    const tree = step('network', flow({ choices: [{ ...choices[0], chains: [1, 10, 42161], planned: [8453] }], chain: 1 }), { back, pickChain })
     expect(text(byTestid(tree, 'site-bar-title')[0])).toBe('Choose a network')
-    expect(byTestid(tree, 'site-bar-chain').map((c) => [c.type, c.props['data-value'], shown(c)])).toEqual([['p', String(SEPOLIA), 'Sepolia']])
+    expect(byType(tree, 'fieldset')[0].props['aria-labelledby']).toBe('site-bar-title')
+    const radios = byTestid(tree, 'site-bar-chain')
+    expect(radios.map((r) => [r.props.type, r.props['data-value'], !!r.props.checked, !!r.props.disabled])).toEqual([
+      ['radio', '1', true, false],
+      ['radio', '10', false, false],
+      ['radio', '42161', false, false],
+      ['radio', '8453', false, true],
+    ])
+    const rows = find(tree, 'choice--network')
+    expect(rows.map((r) => shown(r))).toEqual(['Ethereum', 'OP Mainnet', 'Arbitrum One', 'BaseSoon'])
+    expect(rows.map((r) => byTestid(r, 'net-logo').map((l) => [l.props.src, l.props.width]))).toEqual([1, 10, 42161, 8453].map((c) => [[networkLogo(c), 24]]))
+    expect(text(find(rows[3], 'site-bar__soon')[0])).toBe('Soon')
+    radios[1].props.onChange()
+    expect(pickChain).toHaveBeenCalledWith(10)
     byTestid(tree, 'site-bar-back')[0].props.onClick()
     expect(back).toHaveBeenCalledTimes(1)
-    const pickChain = vi.fn()
-    const two = step('network', flow({ choices: [{ ...choices[0], chains: [SEPOLIA, 1] }], chain: 1 }), { pickChain })
-    const radios = byTestid(two, 'site-bar-chain')
-    expect(radios.map((r) => [r.props.type, r.props['data-value'], r.props.checked])).toEqual([
-      ['radio', String(SEPOLIA), false],
-      ['radio', '1', true],
-    ])
-    radios[0].props.onChange()
-    expect(pickChain).toHaveBeenCalledWith(SEPOLIA)
+    // a test network has no logo: its mark
+    const test = step('network', flow({ choices: [{ ...choices[0], chains: [SEPOLIA, 421614] }] }))
+    expect(byTestid(test, 'net-mark').map((m) => m.props['data-mark'])).toEqual(['sepolia', 'arbitrum'])
+    expect(byTestid(test, 'net-logo')).toHaveLength(0)
   })
 
   it('3, what the site gets: the account and network as the account’s line shows them, Max’s words, Connect and Back; busy, the buttons wait; an error shows', () => {
     const grant = vi.fn()
     const tree = step('gets', flow({ pick: team }), { grant })
     expect(text(byTestid(tree, 'site-bar-title')[0])).toBe('What the site gets')
+    // the network shows here where its step was skipped; the line is words, no button
     expect(shown(byTestid(tree, 'site-bar-account')[0])).toBe('Safe: Treasury·Sepolia')
+    expect(byTestid(tree, 'site-bar-account')[0].type).toBe('p')
+    expect(byTestid(tree, 'site-bar-network')[0].props['data-chain']).toBe(String(SEPOLIA))
+    const eth = step('gets', flow({ choices: [{ ...choices[0], chains: [1, 10, 42161], planned: [8453] }], chain: 1 }))
+    expect(shown(byTestid(eth, 'site-bar-account')[0])).toBe('Winterlock Wallet·Ethereum')
+    expect(byTestid(eth, 'net-logo')[0].props.src).toBe(networkLogo(1))
     expect(text(byTestid(tree, 'site-bar-gets')[0])).toBe('Sees this account’s address and balances. Asks you before anything is signed or sent.')
     const [go] = byTestid(tree, 'site-bar-grant')
     expect([text(go), go.props.class, go.props.disabled]).toEqual(['Connect', 'btn btn--primary', false])
@@ -414,7 +494,7 @@ describe('the trust it carries', () => {
     const { db } = await freshDb()
     const p = await panelWithPage(db, SITE, { origin: 'https://app.uniswap.org.evil.example', name: 'Uniswap', host: 'uniswap.org', title: 'Uniswap' })
     expect(activeSite()).toBe(SITE)
-    const tree = expand(SiteBarView({ site: barSite(activeSite()!, null, LIST), look: 'colour', icon: null, open: null, flow: null, owner, onScreen: null, on: noop }))
+    const tree = expand(SiteBarView({ site: barSite(activeSite()!, null, LIST), look: 'colour', icon: null, open: null, flow: null, owner, on: noop }))
     expect(text(tree)).toBe('Uapp.uniswap.orgConnect')
     expect(JSON.stringify(tree)).not.toMatch(/evil|Uniswap/)
     p.stop()
@@ -436,7 +516,7 @@ describe('the trust it carries', () => {
     p.stop()
   })
 
-  it('Switch account: the site sees the other account from then on, and its page hears it', async () => {
+  it('Another account, chosen from Details: the site sees it from then on, and its page hears it', async () => {
     const { db } = await freshDb()
     const team = getAddress(randAddress())
     await addSafe(db, SEPOLIA, team)
@@ -491,15 +571,46 @@ describe('the trust it carries', () => {
 })
 
 describe('in the design system (design/components.css, 48)', () => {
-  it('the subdomains cut at their start: right to left, their overflow an ellipsis, on one line; the registrable domain never cut, wrapping where it alone is too long', () => {
-    const sub = rule('.site-bar__sub')
-    for (const d of ['min-width: 0;', 'overflow: hidden;', 'direction: rtl;', 'text-overflow: ellipsis;', 'white-space: nowrap;']) expect(sub).toContain(d)
-    const domain = rule('.site-bar__domain')
-    for (const d of ['flex: 0 0 auto;', 'max-width: 100%;', 'overflow-wrap: anywhere;']) expect(domain).toContain(d)
+  it('the host: wrapping between its labels, the registrable domain on one line where one holds it; cut, a term’s label whose tip wraps the whole host', () => {
+    const host = rule('.site-bar__host')
+    for (const d of ['display: block;', 'min-width: 0;', 'overflow-wrap: anywhere;', 'font-weight: var(--weight-semibold);', 'line-height: var(--leading-tight);']) expect(host).toContain(d)
+    expect(rule('.site-bar__domain--line')).toContain('white-space: nowrap;')
+    expect(rule('.site-bar__term')).toContain('min-width: 0;')
+    expect(rule('.site-bar__full')).toContain('overflow-wrap: anywhere;')
+    // the CSS cuts nothing now: the app measures the host and cuts whole labels
+    expect(css).not.toMatch(/\.site-bar__sub \{[^}]*direction: rtl/)
+    for (const sel of ['.term', '.term__label', '.term__tip']) rule(sel)
   })
 
-  it('on top only: ruled above and below, not sticky; the foot variant gone; the panel a layer over the screen under the bar', () => {
-    expect(rule('.site-bar')).toContain('border-block: var(--rule-w) solid var(--rule);')
+  it('spacing: the site and its actions two groups 12 px apart, the items in each 8 px apart, the chevron 4 px from the network’s name', () => {
+    expect(rule('.site-bar__row')).toContain('gap: var(--space-3);')
+    expect(rule('.site-bar__site')).toContain('gap: var(--space-2);')
+    expect(rule('.site-bar__tools')).toContain('gap: var(--space-2);')
+    expect(rule('.site-bar__network')).toContain('gap: var(--space-1);')
+    expect(rule('.site-bar__network')).toContain('white-space: nowrap;')
+    expect(rule('.site-bar__tools > .menu-button:last-child')).toContain('margin-inline-end')
+  })
+
+  it('Connect a quiet chip: the small size inside the field’s edge, the state chip’s padding, no fill; its target 44 px', () => {
+    const c = rule('.site-bar__connect')
+    for (const d of ['padding: var(--space-1) var(--space-2);', 'border: var(--rule-w) solid var(--field-edge);', 'border-radius: var(--radius);', 'background: none;', 'font-size: var(--text-small);']) expect(c).toContain(d)
+    expect(c).not.toContain('--state-amber')
+    expect(rule('.site-bar__connect::before')).toContain('height: max(100%, var(--target));')
+  })
+
+  it('a network’s logo round, 16 px in a line and 24 px in the choice; the choice one 44 px line; a network planned muted', () => {
+    expect(rule('.net-logo')).toContain('border-radius: var(--radius-round);')
+    expect(rule('.net-logo')).toContain('width: var(--net-mark);')
+    expect(rule('.choice--network .net-logo')).toContain('width: var(--picture);')
+    expect(rule('.choice--network')).toContain('align-items: center;')
+    expect(rule('.choice--network:has(> input:disabled)')).toContain('color: var(--text-muted);')
+    expect(rule('.site-bar__soon')).toContain('color: var(--text-muted);')
+    expect(rule('button.site-bar__account')).toContain('cursor: pointer;')
+  })
+
+  it('on top only: ruled below, the screen bar’s rule above it, not sticky; the foot variant gone; the panel a layer over the screen under the bar', () => {
+    expect(rule('.site-bar')).toContain('border-bottom: var(--rule-w) solid var(--rule);')
+    expect(rule('.site-bar')).not.toContain('border-block')
     expect(rule('.site-bar')).not.toContain('sticky')
     expect(css).not.toContain('.site-bar--foot')
     for (const d of ['position: absolute;', 'top: 100%;']) expect(rule('.site-bar__panel')).toContain(d)
@@ -515,7 +626,8 @@ describe('in the design system (design/components.css, 48)', () => {
     expect(rule('.site-icon--tint > img')).toContain('filter: url("#site-icon-duotone");')
   })
 
-  it('the icon for Disconnect is in the sprite', () => {
-    expect(readFileSync(new URL('../../design/icons.svg', import.meta.url), 'utf8')).toContain('<symbol id="site-disconnect" viewBox="0 0 24 24">')
+  it('the icons for Disconnect are in the sprite', () => {
+    const sprite = readFileSync(new URL('../../design/icons.svg', import.meta.url), 'utf8')
+    for (const id of ['site-disconnect', 'site-disconnect-exit', 'site-disconnect-power', 'site-disconnect-plug']) expect(sprite).toContain(`<symbol id="${id}" viewBox="0 0 24 24">`)
   })
 })

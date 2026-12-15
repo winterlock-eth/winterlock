@@ -4,7 +4,11 @@
 // request comes in through runtime.onMessage, as content.js passes one on. The play page has no
 // tabs: a state may stand a site in this window's active tab (activeTabAt), whose content script
 // says "here" when the panel asks, for the site bar (lib/site-here.ts); the tab's favicon is a data:
-// URL, as Firefox gives one, a made-up icon of two colours and a dot.
+// URL, as Firefox gives one, a made-up icon of two colours and a dot. A real site the play page
+// knows (REAL_ICONS: Uniswap) comes as in Chrome instead: its tab gives no favicon, and the stand-in's
+// favicon cache (the manifest's "favicon" permission, runtime.getURL's /_favicon/) answers with the
+// URL of the favicon the site itself serves, which the browser loads from the site at run time, so
+// the icon is the site's own and no copy of it is kept here.
 //
 // The extension's own background script (extension/background.js) runs here too, on a `chrome` of
 // its own that shares storage, alarms, permissions and the toolbar icon with the panel's: the
@@ -43,8 +47,24 @@ let tabSite: string | null = null
 const TAB_ICON =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23ff6a00'/%3E%3Cpath d='M32 0v32H0z' fill='%230a66ff'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23fff'/%3E%3C/svg%3E"
 
-/** The sender of a message from the tab's page, as the browser gives it to the panel. */
-const tabSender = (origin: string) => ({ tab: { id: TAB, windowId: 1, favIconUrl: TAB_ICON }, frameId: 0, origin, url: `${origin}/` })
+/** Uniswap's web app, a real site for the site bar's states. */
+export const UNISWAP = 'https://app.uniswap.org'
+
+/** The favicon each real site serves, as its page's <link rel="shortcut icon"> names it (read 15 Dec
+ * 2026): loaded from there by the browser, never kept in the repository. */
+export const REAL_ICONS: Record<string, string> = { [UNISWAP]: 'https://cdn.app.uniswap.org/favicon.png' }
+
+/** The sender of a message from the tab's page, as the browser gives it to the panel: a real site's
+ * tab with no favicon, as Chrome's, so the panel asks the favicon cache. */
+const tabSender = (origin: string) => ({ tab: { id: TAB, windowId: 1, favIconUrl: REAL_ICONS[origin] ? undefined : TAB_ICON }, frameId: 0, origin, url: `${origin}/` })
+
+/** Chrome's favicon cache (chrome-extension://<id>/_favicon/?pageUrl=…), played: a real site's own
+ * favicon URL; any other page's an address on the play server that serves no icon, so the bar draws
+ * the letter disc. */
+function favicon(path: string): string {
+  const page = new URLSearchParams(path.slice(path.indexOf('?') + 1)).get('pageUrl') ?? ''
+  return REAL_ICONS[page] ?? new URL(path, location.href).href
+}
 
 /** Stands `origin`'s page in the window's active tab (null: no tab), as a state's seed does before
  * the panel opens; with the panel open, the tab is activated again, so the panel asks it. */
@@ -143,10 +163,10 @@ function permissions() {
 export type PlayBuild = { version: string; branch: string; commit: string }
 
 /** Installs the stand-in `chrome`; the app's lib/extension.ts then takes this page for the panel.
- * Its manifest names the play server's build where the extension's names its commit, so the
- * version at the foot of the bar's menu reads "Winterlock 0.4.0 (play-tip 1a2b3c4), …" and the
- * welcome's "v0.4.0 · testnet" (feedback.tsx, buildEnv); a server that tells no build gives no
- * manifest. */
+ * Its manifest asks for the "favicon" permission, as the Chrome build's does, and names the play
+ * server's build where the extension's names its commit, so the version at the foot of the bar's
+ * menu reads "Winterlock 0.4.0 (play-tip 1a2b3c4), …" and the welcome's "v0.4.0 · testnet"
+ * (feedback.tsx, buildEnv); a server that tells no build gives a manifest with no version. */
 export function installPanel(build: PlayBuild | null) {
   allows = false
   Object.assign(toolbar, { text: '', title: '' })
@@ -160,8 +180,8 @@ export function installPanel(build: PlayBuild | null) {
   const toBackground = event()
   const runtime = {
     id: 'winterlock-play',
-    getURL: (p: string) => new URL(p, location.href).href,
-    ...(build && { getManifest: () => ({ version: build.version, version_name: `${build.version} (${build.branch} ${build.commit})` }) }),
+    getURL: (p: string) => (p.startsWith('/_favicon/') ? favicon(p) : new URL(p, location.href).href),
+    getManifest: () => ({ permissions: ['favicon'], ...(build && { version: build.version, version_name: `${build.version} (${build.branch} ${build.commit})` }) }),
   }
   const chrome = {
     runtime: {

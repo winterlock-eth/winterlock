@@ -1,24 +1,26 @@
 // The site bar (#181; design/components.css, 48): the site in the active tab of the panel's window
 // (lib/site-here.ts), on top of each screen without a foot of its own (ui.tsx, Screen), scrolling
 // away with it. One row: the site's icon (from the browser, in the look the play page sets), its
-// host as the browser gives it, its subdomains cut at their start and its registrable domain never
-// (lib/site-name.ts), then, while the site is connected (lib/dapp-ext.ts, sites), a mark, Details and
-// Disconnect; while it isn't, Connect. Details and Connect drop a panel over the screen: the account
-// the site sees and its network, which opens that account's home where it isn't the one on screen
-// (Q36), and Switch account; or the steps to connect: the wallet, the network, what the site gets.
-// The grant is for the origin the browser gave for the tab, never anything the page says, and only
-// while that tab still shows it (connectFromBar).
+// host as the browser gives it, on two lines at most, its subdomains cut at their start past that
+// and its registrable domain never (lib/site-name.ts), the whole host on a tap or hover where it is
+// cut; then, while the site is connected (lib/dapp-ext.ts, sites), a mark, Details and Disconnect;
+// while it isn't, a small Connect. Details and Connect drop a panel over the screen: the account the
+// site sees and its network, a tap on it opening the choice of another account; or the steps to
+// connect: the wallet, the network (each with its logo; skipped where the account is on one), what
+// the site gets. The grant is for the origin the browser gave for the tab, never anything the page
+// says, and only while that tab still shows it (connectFromBar).
 
-import { useContext, useEffect, useState } from 'preact/hooks'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
 import { useApp } from '../app'
 import { barName } from '../lib/account-menu'
 import { type JoinedSafe, addSafe, joinedSafes } from '../lib/admin-join'
-import { type NetMark, chainById, enabledChains, netMarkOf } from '../lib/chains'
+import { type NetMark, chainById, netMarkOf } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { type Site, disconnect, grantSite, sites, watchSites } from '../lib/dapp-ext'
-import { type IconLook, activeIcon, activeSite, iconLook, watchActiveSite } from '../lib/site-here'
-import { type HostParts, type Suffixes, hostParts, letterOf, loadSuffixes, suffixesNow } from '../lib/site-name'
+import { connectNetworks, networkLogo, networkName } from '../lib/site-chains'
+import { type DisconnectLook, type IconLook, activeIcon, activeSite, disconnectLook, iconLook, watchActiveSite } from '../lib/site-here'
+import { type HostParts, type Suffixes, cutSub, hostParts, letterOf, loadSuffixes, suffixesNow } from '../lib/site-name'
 import { isSoloSafe, soloSafe } from '../lib/solo'
 import { AddrPic, Chevron, ErrorLine, HASH_WORDS, NetworkMark, SiteSlot, icon } from '../ui'
 import { type Choice, choiceWords } from './dapp-ask'
@@ -41,14 +43,15 @@ export const TEXTS = {
   /** for a screen reader, around the account's line: "Sees Winterlock Wallet on Sepolia" */
   sees: 'Sees ',
   on: ' on ',
-  /** after the line, where it opens another account's home */
-  switchTo: '. Switch to it',
-  switchAccount: 'Switch account',
+  /** after Details' line, which opens the choice of another account */
+  choose: '. Choose another account',
   /** the steps' titles */
   wallet: 'Choose a wallet',
   network: 'Choose a network',
   gets: 'What the site gets',
   getsWords: 'Sees this account’s address and balances. Asks you before anything is signed or sent.',
+  /** after a network the wallet doesn't serve yet, in the choice of a network */
+  soon: 'Soon',
   next: 'Next',
   back: 'Back',
   grant: 'Connect',
@@ -94,13 +97,10 @@ export interface BarAccount {
   mark: NetMark | null
   /** the member's own Winterlock Wallet: its picture takes the badge */
   own: boolean
-  /** not the account on screen: its line opens that account's home */
-  other: boolean
 }
 
-/** The account `s.safe` on `s.chain`, for the member `owner`, with the name the member gave it, and
- * whether it is the account on screen. */
-export function barAccount(s: { chain: number; safe: Address }, owner: Address, name: string | undefined, onScreen: Chosen | null): BarAccount {
+/** The account `s.safe` on `s.chain`, for the member `owner`, with the name the member gave it. */
+export function barAccount(s: { chain: number; safe: Address }, owner: Address, name: string | undefined): BarAccount {
   const safe = getAddress(s.safe)
   return {
     chain: s.chain,
@@ -109,7 +109,6 @@ export function barAccount(s: { chain: number; safe: Address }, owner: Address, 
     network: chainById(s.chain).name,
     mark: netMarkOf(s.chain),
     own: isSoloSafe(safe, owner),
-    other: !onScreen || onScreen.chain !== s.chain || !isAddressEqual(onScreen.safe, safe),
   }
 }
 
@@ -126,23 +125,25 @@ export function barSite(origin: string, account: BarAccount | null, suffixes: Su
   return { origin, host: hostOf(origin), parts: hostParts(origin, suffixes), account }
 }
 
-/** An account the site may connect to, and the networks it may connect on. */
+/** An account the site may connect to, the networks it may connect on, and those planned, which
+ * the choice shows and no one can choose yet. */
 export interface BarChoice extends Choice {
   chains: number[]
+  planned: number[]
 }
 
 /** The accounts to choose from: the member's Winterlock Wallet first, on every network `chains`
- * names, even before it is made there; then each Safe the switcher lists, once, on the networks
- * the member added it on. */
-export function barChoices(joined: JoinedSafe[], owner: Address, chains: number[]): BarChoice[] {
+ * names, even before it is made there, and beside them the networks `planned`; then each Safe the
+ * switcher lists, once, on the networks the member added it on. */
+export function barChoices(joined: JoinedSafe[], owner: Address, chains: number[], planned: number[] = []): BarChoice[] {
   const own = soloSafe(owner)
-  const out: BarChoice[] = [{ safe: own, wallet: true, name: joined.find((s) => isAddressEqual(s.safe, own))?.name, chains: [...chains] }]
+  const out: BarChoice[] = [{ safe: own, wallet: true, name: joined.find((s) => isAddressEqual(s.safe, own))?.name, chains: [...chains], planned: planned.filter((c) => !chains.includes(c)) }]
   for (const s of joined) {
     if (s.hidden || isAddressEqual(s.safe, own) || !chains.includes(s.chain)) continue
     const c = out.find((x) => isAddressEqual(x.safe, s.safe))
     if (c) {
       if (!c.chains.includes(s.chain)) c.chains.push(s.chain)
-    } else out.push({ safe: getAddress(s.safe), wallet: false, name: s.name, chains: [s.chain] })
+    } else out.push({ safe: getAddress(s.safe), wallet: false, name: s.name, chains: [s.chain], planned: [] })
   }
   return out
 }
@@ -159,6 +160,13 @@ export async function connectFromBar(db: IDBDatabase, owner: Address, origin: st
 /** What the bar has open under its row: nothing, Details, or a step of connecting. */
 export type Step = 'wallet' | 'network' | 'gets'
 export type Open = null | 'details' | Step
+
+/** The step after `step` for the account `pick`: the network only where it is on more than one
+ * (Q92), else what the site gets. */
+export const stepAfter = (step: Step, pick: BarChoice | undefined): Step => (step === 'wallet' && !!pick && pick.chains.length > 1 ? 'network' : 'gets')
+
+/** The step before `step` for the account `pick`, skipping the network where it was skipped. */
+export const stepBefore = (step: Step, pick: BarChoice | undefined): Step => (step === 'gets' && !!pick && pick.chains.length > 1 ? 'network' : 'wallet')
 
 /** The connect steps' state: the accounts (null while they are read), the one picked, its network. */
 export interface Flow {
@@ -219,9 +227,18 @@ function Duotone() {
   )
 }
 
-/** The account's line: its picture, its name, the network's mark and name; a link to its home
- * where `link` and it isn't the account on screen. */
-function AccountLine(props: { a: BarAccount; link: boolean }) {
+/** A network's logo where the design copy has one (lib/site-chains.ts), else its mark (ui.tsx, 43):
+ * decoration, its name in its tip and in the words beside it. */
+function NetLogo(props: { chain: number; size: 16 | 24 }) {
+  const src = networkLogo(props.chain)
+  const name = networkName(props.chain)
+  if (!src) return <NetworkMark mark={netMarkOf(props.chain)} tip={name} />
+  return <img class="net-logo" src={src} alt="" width={props.size} height={props.size} title={name} aria-hidden="true" data-testid="net-logo" data-chain={String(props.chain)} />
+}
+
+/** The account's line: its picture, its name, the network's logo and name. In Details (`onChoose`)
+ * it is a button with a chevron after the network: a tap opens the choice of another account. */
+function AccountLine(props: { a: BarAccount; onChoose?: () => void }) {
   const a = props.a
   const words = (
     <>
@@ -233,20 +250,20 @@ function AccountLine(props: { a: BarAccount; link: boolean }) {
       <span class="site-bar__network" data-testid="site-bar-network" data-chain={String(a.chain)}>
         <span aria-hidden="true">·</span>
         <span class="sr-only">{TEXTS.on}</span>
-        <NetworkMark mark={a.mark} tip={a.network} />
+        <NetLogo chain={a.chain} size={16} />
         {a.network}
+        {props.onChoose && <Chevron class="site-bar__chevron" />}
       </span>
       {a.own && <span class="sr-only">, {HASH_WORDS}</span>}
     </>
   )
-  return props.link && a.other ? (
-    <a class="site-bar__account" href={`#/safe/${a.chain}/${a.safe}`} data-testid="site-bar-account" data-other="yes" data-safe={a.safe}>
+  return props.onChoose ? (
+    <button type="button" class="site-bar__account" data-testid="site-bar-account" data-safe={a.safe} onClick={props.onChoose}>
       {words}
-      <Chevron class="site-bar__chevron" />
-      <span class="sr-only">{TEXTS.switchTo}</span>
-    </a>
+      <span class="sr-only">{TEXTS.choose}</span>
+    </button>
   ) : (
-    <p class="site-bar__account" data-testid="site-bar-account" data-other={props.link ? 'no' : undefined} data-safe={a.safe}>
+    <p class="site-bar__account" data-testid="site-bar-account" data-safe={a.safe}>
       {words}
     </p>
   )
@@ -277,19 +294,21 @@ function Actions(props: { primary: string; testid: string; onPrimary(): void; on
   )
 }
 
-/** A network to choose, its mark and its name. */
-function NetworkWords(props: { chain: number }) {
-  const name = chainById(props.chain).name
+/** A network to choose: its logo and its name, and "Soon" after one the wallet doesn't serve yet. */
+function NetworkWords(props: { chain: number; soon?: boolean }) {
   return (
-    <span class="site-bar__network">
-      <NetworkMark mark={netMarkOf(props.chain)} tip={name} />
-      {name}
+    <span class="site-bar__net">
+      <NetLogo chain={props.chain} size={24} />
+      {networkName(props.chain)}
+      {props.soon && <span class="site-bar__soon">{TEXTS.soon}</span>}
     </span>
   )
 }
 
-/** The connect steps, in the panel: one choice shows as its row, with no radio. */
-function FlowPanel(props: { step: Step; flow: Flow; owner: Address; onScreen: Chosen | null; on: BarActions }) {
+/** The connect steps, in the panel: one account shows as its row, with no radio; the network step
+ * shows only for an account on more than one network (stepAfter), its planned networks after them,
+ * not to be chosen. */
+function FlowPanel(props: { step: Step; flow: Flow; owner: Address; on: BarActions }) {
   const { flow, on } = props
   const choices = flow.choices
   const picked = choices?.find((c) => !!flow.pick && isAddressEqual(c.safe, flow.pick))
@@ -327,20 +346,20 @@ function FlowPanel(props: { step: Step; flow: Flow; owner: Address; onScreen: Ch
     return (
       <>
         <Title text={TEXTS.network} />
-        {picked.chains.length === 1 ? (
-          <p class="site-bar__account" data-testid="site-bar-chain" data-value={String(picked.chains[0])} data-picked="yes">
-            <NetworkWords chain={picked.chains[0]} />
-          </p>
-        ) : (
-          <fieldset class="choice-group" aria-labelledby={TITLE}>
-            {picked.chains.map((c) => (
-              <label key={c} class="choice">
-                <input type="radio" name="site-bar-network" data-testid="site-bar-chain" data-value={String(c)} data-picked={c === flow.chain ? 'yes' : undefined} checked={c === flow.chain} onChange={() => on.pickChain(c)} />
-                <NetworkWords chain={c} />
-              </label>
-            ))}
-          </fieldset>
-        )}
+        <fieldset class="choice-group" aria-labelledby={TITLE}>
+          {picked.chains.map((c) => (
+            <label key={c} class="choice choice--network">
+              <input type="radio" name="site-bar-network" data-testid="site-bar-chain" data-value={String(c)} data-picked={c === flow.chain ? 'yes' : undefined} checked={c === flow.chain} onChange={() => on.pickChain(c)} />
+              <NetworkWords chain={c} />
+            </label>
+          ))}
+          {picked.planned.map((c) => (
+            <label key={c} class="choice choice--network">
+              <input type="radio" name="site-bar-network" data-testid="site-bar-chain" data-value={String(c)} data-planned="yes" disabled />
+              <NetworkWords chain={c} soon />
+            </label>
+          ))}
+        </fieldset>
         <Actions primary={TEXTS.next} testid="site-bar-next" onPrimary={on.next} onBack={on.back} />
       </>
     )
@@ -348,7 +367,7 @@ function FlowPanel(props: { step: Step; flow: Flow; owner: Address; onScreen: Ch
   return (
     <>
       <Title text={TEXTS.gets} />
-      <AccountLine a={barAccount({ chain, safe: picked.safe }, props.owner, picked.name, props.onScreen)} link={false} />
+      <AccountLine a={barAccount({ chain, safe: picked.safe }, props.owner, picked.name)} />
       <p class="site-bar__gets" data-testid="site-bar-gets">
         {TEXTS.getsWords}
       </p>
@@ -358,8 +377,66 @@ function FlowPanel(props: { step: Step; flow: Flow; owner: Address; onScreen: Ch
   )
 }
 
+/** How the host fits its room: how many characters of its subdomains are cut from their start
+ * (cutSub), and whether its registrable domain stays on one line, where one line holds it. */
+export interface HostFit {
+  cut: number
+  line: boolean
+}
+
+/** The host whole, as it fits where nothing is measured. */
+export const WHOLE: HostFit = { cut: 0, line: true }
+
+/** The host's words with a break allowed after each dot, so a long host wraps between its labels. */
+function Labels(props: { text: string }) {
+  return <>{props.text.split(/(?<=\.)/).flatMap((p, i) => (i ? [<wbr key={i} />, p] : [p]))}</>
+}
+
+/** The site's host as it fits (`fit`): its subdomains, "…" in place of their start where they are
+ * cut, and its registrable domain. Cut, it is a term's label (design/components.css, "Terms"): a
+ * tap or hover shows the whole host in its tip, and a screen reader hears the whole host. */
+function Host(props: { parts: HostParts; host: string; fit: HostFit }) {
+  const { parts, fit } = props
+  const sub = fit.cut > 0 ? `…${parts.sub.slice(fit.cut)}` : parts.sub
+  const words = (
+    <>
+      {sub && (
+        <>
+          <span class="site-bar__sub">
+            <Labels text={sub} />
+          </span>
+          <wbr />
+        </>
+      )}
+      <span class={fit.line ? 'site-bar__domain site-bar__domain--line' : 'site-bar__domain'}>
+        <Labels text={parts.domain} />
+      </span>
+    </>
+  )
+  if (fit.cut === 0)
+    return (
+      <span class="site-bar__host" data-testid="site-bar-host">
+        {words}
+      </span>
+    )
+  return (
+    <span class="term site-bar__term">
+      <button type="button" class="term__label site-bar__host" data-testid="site-bar-host" data-cut={String(fit.cut)}>
+        <span aria-hidden="true">{words}</span>
+        <span class="sr-only">{props.host}</span>
+      </button>
+      <span class="term__tip site-bar__full" aria-hidden="true" data-testid="site-bar-full">
+        <Labels text={props.host} />
+      </span>
+    </span>
+  )
+}
+
+/** The Disconnect icon in each look while three are compared (lib/site-here.ts, disconnectLook). */
+export const DISCONNECT_ICONS: Record<DisconnectLook, string> = { link: 'site-disconnect', exit: 'site-disconnect-exit', power: 'site-disconnect-power', plug: 'site-disconnect-plug' }
+
 /** The bar for `site`: its row, and the panel open under it. */
-export function SiteBarView(props: { site: BarSite; look: IconLook; icon: string | null; open: Open; flow: Flow | null; owner: Address; onScreen: Chosen | null; on: BarActions }) {
+export function SiteBarView(props: { site: BarSite; look: IconLook; icon: string | null; open: Open; flow: Flow | null; owner: Address; on: BarActions; fit?: HostFit; off?: DisconnectLook }) {
   const { site: s, on, open } = props
   const a = s.account
   const stepping = open !== null && open !== 'details'
@@ -367,16 +444,9 @@ export function SiteBarView(props: { site: BarSite; look: IconLook; icon: string
     <section class="site-bar stratum--night stratum--grain" aria-label={TEXTS.region} data-testid="site-bar" data-origin={s.origin} data-connected={a ? 'yes' : 'no'} data-open={open ?? undefined}>
       {props.look === 'tint' && <Duotone />}
       <div class="site-bar__row">
-        <SiteIcon look={props.look} src={props.icon} parts={s.parts} onError={on.iconFailed} />
         <p class="site-bar__site">
-          <span class="site-bar__host" title={s.origin} data-testid="site-bar-host">
-            {s.parts.sub && (
-              <span class="site-bar__sub">
-                <bdi dir="ltr">{s.parts.sub}</bdi>
-              </span>
-            )}
-            <span class="site-bar__domain">{s.parts.domain}</span>
-          </span>
+          <SiteIcon look={props.look} src={props.icon} parts={s.parts} onError={on.iconFailed} />
+          <Host parts={s.parts} host={s.host} fit={props.fit ?? WHOLE} />
           {a && (
             <>
               <span class="site-bar__mark" aria-hidden="true" data-testid="site-bar-mark" />
@@ -385,7 +455,7 @@ export function SiteBarView(props: { site: BarSite; look: IconLook; icon: string
           )}
         </p>
         {a ? (
-          <>
+          <span class="site-bar__tools">
             <button
               type="button"
               class="menu-button site-bar__expand"
@@ -399,16 +469,16 @@ export function SiteBarView(props: { site: BarSite; look: IconLook; icon: string
             >
               <Chevron class="menu-button__icon site-bar__chevron" />
             </button>
-            <button type="button" class="menu-button site-bar__disconnect" aria-label={TEXTS.disconnectName(s.host)} title={TEXTS.disconnect} data-testid="site-bar-disconnect" onClick={on.disconnect}>
+            <button type="button" class="menu-button site-bar__disconnect" aria-label={TEXTS.disconnectName(s.host)} title={TEXTS.disconnect} data-testid="site-bar-disconnect" data-look={props.off ?? 'link'} onClick={on.disconnect}>
               <svg class="menu-button__icon" aria-hidden="true" focusable="false">
-                <use href={icon('site-disconnect')} />
+                <use href={icon(DISCONNECT_ICONS[props.off ?? 'link'])} />
               </svg>
             </button>
-          </>
+          </span>
         ) : (
           <button
             type="button"
-            class="btn btn--secondary site-bar__connect"
+            class="site-bar__connect"
             id={TOGGLE}
             aria-expanded={stepping ? 'true' : 'false'}
             aria-controls={PANEL}
@@ -422,32 +492,67 @@ export function SiteBarView(props: { site: BarSite; look: IconLook; icon: string
       </div>
       {open !== null && (
         <div class="site-bar__panel stratum--night stratum--grain" id={PANEL} data-testid="site-bar-panel">
-          {open === 'details' ? (
-            a && (
-              <>
-                <AccountLine a={a} link />
-                <div class="site-bar__actions">
-                  <button type="button" class="btn btn--secondary" data-testid="site-bar-switch" onClick={on.switchAccount}>
-                    {TEXTS.switchAccount}
-                  </button>
-                </div>
-              </>
-            )
-          ) : (
-            props.flow && <FlowPanel step={open} flow={props.flow} owner={props.owner} onScreen={props.onScreen} on={on} />
-          )}
+          {open === 'details' ? a && <AccountLine a={a} onChoose={on.switchAccount} /> : props.flow && <FlowPanel step={open} flow={props.flow} owner={props.owner} on={on} />}
         </div>
       )}
     </section>
   )
 }
 
+/** Fills `el` with the host's words as Host draws them: `sub`, a break, then `domain`, on one line
+ * where `line`. */
+function fillHost(el: HTMLElement, sub: string, domain: string, line: boolean) {
+  const span = (cls: string, text: string) => {
+    const s = document.createElement('span')
+    s.className = cls
+    text.split(/(?<=\.)/).forEach((p, i) => {
+      if (i) s.append(document.createElement('wbr'))
+      s.append(p)
+    })
+    return s
+  }
+  el.replaceChildren(...(sub ? [span('site-bar__sub', sub), document.createElement('wbr')] : []), span(line ? 'site-bar__domain site-bar__domain--line' : 'site-bar__domain', domain))
+}
+
+/** How the host `parts` fits beside the icon and the mark in its row (`host`, the bar's host as it
+ * shows), measured with the browser's own layout in a hidden copy of the host at the room's width:
+ * whether the registrable domain fits one line, then how much of the subdomains to cut so the host
+ * takes two lines at most (cutSub). Where nothing is laid out (a DOM in a test), the host whole. */
+export function measureHost(host: HTMLElement, parts: HostParts): HostFit {
+  const site = host.closest<HTMLElement>('.site-bar__site')
+  const item = host.closest<HTMLElement>('.site-bar__term') ?? host
+  if (!site) return WHOLE
+  const gap = parseFloat(getComputedStyle(site).columnGap) || 0
+  let room = site.clientWidth
+  for (const el of Array.from(site.children)) if (el !== item && getComputedStyle(el).position !== 'absolute') room -= el.getBoundingClientRect().width + gap
+  if (!(room > 0)) return WHOLE
+  const probe = document.createElement('span')
+  probe.className = 'site-bar__host'
+  probe.setAttribute('aria-hidden', 'true')
+  probe.style.cssText = 'position: absolute; top: 0; left: 0; visibility: hidden; width: max-content'
+  site.append(probe)
+  try {
+    const lh = parseFloat(getComputedStyle(probe).lineHeight)
+    fillHost(probe, '', parts.domain, false)
+    const line = probe.getBoundingClientRect().width <= room
+    probe.style.width = `${room}px`
+    const fits = (sub: string) => {
+      fillHost(probe, sub, parts.domain, line)
+      return !(lh > 0) || Math.round(probe.getBoundingClientRect().height / lh) <= 2
+    }
+    return { cut: cutSub(parts.sub, fits), line }
+  } finally {
+    probe.remove()
+  }
+}
+
 /** The network a step stands on for `pick`: `want` where the account is on it, else its first. */
 export const chainFor = (pick: BarChoice | undefined, want: number | null | undefined): number | null => (pick ? (want && pick.chains.includes(want) ? want : pick.chains[0]) : null)
 
 /** The bar as the screen places it (ui.tsx, SiteSlot), kept current: the active tab's site and
- * icon, the connected sites, the screen and the account chosen. With no site in the active tab,
- * only the live region that says a site was connected or disconnected. */
+ * icon, the connected sites, the screen and the account chosen, and how the host fits its row,
+ * measured after each render, as the panel's width changes and once the fonts are in. With no site
+ * in the active tab, only the live region that says a site was connected or disconnected. */
 export function SiteBar() {
   const app = useApp()
   const slot = useContext(SiteSlot)
@@ -456,6 +561,8 @@ export function SiteBar() {
   const [favicon, setFavicon] = useState(activeIcon)
   const [broken, setBroken] = useState<string | null>(null)
   const [look, setLook] = useState<IconLook>('colour')
+  const [off, setOff] = useState<DisconnectLook>('link')
+  const [fit, setFit] = useState<HostFit>(WHOLE)
   const [suffixes, setSuffixes] = useState(suffixesNow)
   const [list, setList] = useState<Site[] | null>(null)
   const [n, setN] = useState(0)
@@ -479,6 +586,7 @@ export function SiteBar() {
     // a change between the first render and these watchers told no one
     here()
     iconLook(app.env.db).then(setLook, () => {})
+    disconnectLook(app.env.db).then(setOff, () => {})
     loadSuffixes().then(setSuffixes, () => {})
     return () => {
       removeEventListener('hashchange', on)
@@ -509,6 +617,24 @@ export function SiteBar() {
   }, [hash])
   // another site in the tab, or another screen: the panel closes
   useEffect(close, [origin, hash])
+  // the host's fit, after each render, before it paints
+  const measure = useRef(() => {})
+  measure.current = () => {
+    const host = document.querySelector<HTMLElement>('[data-testid="site-bar-host"]')
+    const next = host && origin ? measureHost(host, hostParts(origin, suffixes)) : WHOLE
+    setFit((f) => (f.cut === next.cut && f.line === next.line ? f : next))
+  }
+  useLayoutEffect(() => measure.current())
+  useEffect(() => {
+    let live = true
+    const again = () => live && measure.current()
+    addEventListener('resize', again)
+    document.fonts?.ready.then(again, () => {})
+    return () => {
+      live = false
+      removeEventListener('resize', again)
+    }
+  }, [])
   // a step shown: its title takes focus; Escape, or a tap outside the bar, closes the panel
   const shown = open !== null && open !== 'details' && !!flow?.choices
   useEffect(() => {
@@ -539,7 +665,7 @@ export function SiteBar() {
   if (!slot || !owner || !origin || !list || !siteBarShown(hash)) return told
   const onScreen = accountOnScreen(hash, chosen)
   const connected = list.find((x) => x.origin === origin)
-  const account = connected ? barAccount(connected, owner, names(connected.chain, connected.safe), onScreen) : null
+  const account = connected ? barAccount(connected, owner, names(connected.chain, connected.safe)) : null
   const s = barSite(origin, account, suffixes)
 
   /** Opens the steps on the account and network `from` names, where the member has them. */
@@ -548,7 +674,8 @@ export function SiteBar() {
     setFlow({ choices: null, pick: null, chain: null, busy: false, error: null })
     joinedSafes(app.env.db).then(
       (joined) => {
-        const choices = barChoices(joined, owner!, enabledChains().map((c) => c.id))
+        const { chains, planned } = connectNetworks()
+        const choices = barChoices(joined, owner!, chains, planned)
         const pick = (from && choices.find((c) => isAddressEqual(c.safe, from.safe) && c.chains.includes(from.chain))) || choices[0]
         setFlow({ choices, pick: pick.safe, chain: chainFor(pick, from?.chain), busy: false, error: null })
       },
@@ -567,10 +694,10 @@ export function SiteBar() {
     switchAccount: () => startFlow(account),
     pick: (safe) => setFlow((f) => f && { ...f, pick: safe, chain: chainFor(choiceOf(f, safe), f.chain), error: null }),
     pickChain: (chain) => setFlow((f) => f && { ...f, chain, error: null }),
-    next: () => setOpen((o) => (o === 'wallet' ? 'network' : 'gets')),
+    next: () => setOpen((o) => (o === null || o === 'details' ? o : stepAfter(o, choiceOf(flow, flow?.pick ?? null)))),
     back: () => {
       setFlow((f) => f && { ...f, error: null })
-      setOpen((o) => (o === 'gets' ? 'network' : 'wallet'))
+      setOpen((o) => (o === null || o === 'details' ? o : stepBefore(o, choiceOf(flow, flow?.pick ?? null))))
     },
     grant: () => {
       const pick = choiceOf(flow, flow?.pick ?? null)
@@ -589,7 +716,7 @@ export function SiteBar() {
   }
   return (
     <>
-      <SiteBarView site={s} look={look} icon={favicon && favicon !== broken ? favicon : null} open={open} flow={flow} owner={owner} onScreen={onScreen} on={on} />
+      <SiteBarView site={s} look={look} icon={favicon && favicon !== broken ? favicon : null} open={open} flow={flow} owner={owner} on={on} fit={fit} off={off} />
       {told}
     </>
   )

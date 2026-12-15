@@ -293,18 +293,17 @@ test('a site connects, sends a transaction and has messages signed, through the 
     await p.until(`!${testid('dapp-refused')}`, 'the refusal dismissed')
 
     // the site bar (#181): the site's tab is the active one, so the panel names it under the
-    // screen bar, before the screen's body: its host and Disconnect; its Details, the wallet on
-    // screen (words, not a link) and the network
+    // screen bar, before the screen's body: its host, whole (no tip), and Disconnect; its Details,
+    // the wallet and the network, a button that opens the choice of another account
     const bar = (origin: string, connected = 'yes') => `${testid('site-bar')}?.dataset.origin === ${JSON.stringify(origin)} && ${testid('site-bar')}.dataset.connected === '${connected}'`
     await page.bringToFront()
     await p.until(bar(site), 'the site bar for the site in the active tab')
     expect(await p.eval(`${testid('site-bar-host')}.textContent`)).toBe(new URL(site).host)
-    expect(await p.eval(`${testid('site-bar-host')}.title`)).toBe(site)
+    expect(await p.eval(`${testid('site-bar-host')}.tagName + ' ' + (document.querySelector('.site-bar__term') === null)`)).toBe('SPAN true')
     expect(await p.eval(`${testid('site-bar-mark')} !== null`)).toBe(true)
     await p.click('site-bar-expand')
     await p.until(`${testid('site-bar-account')}`, 'the site bar’s Details')
-    expect(await p.eval(`${testid('site-bar-account')}.dataset.other`)).toBe('no')
-    expect(await p.eval(`${testid('site-bar-account')}.tagName`)).toBe('P')
+    expect(await p.eval(`${testid('site-bar-account')}.tagName`)).toBe('BUTTON')
     expect(await p.eval(`${testid('site-bar-account')}.textContent`)).toContain('Winterlock Wallet')
     expect(await p.eval(`${testid('site-bar-network')}.dataset.chain`)).toBe('11155111')
     expect(await p.eval(`${testid('site-bar-network')}.textContent`)).toContain('Sepolia')
@@ -345,14 +344,14 @@ test('a site connects, sends a transaction and has messages signed, through the 
     await p.until(bar(site, 'no'), 'Connect once the site is disconnected')
     await expect.poll(() => page.evaluate(() => (window as any).events.at(-1)), { message: 'accountsChanged([]) from the bar’s Disconnect' }).toEqual(['accountsChanged', []])
     expect(await req('eth_accounts')).toEqual({ result: [] })
-    // Connect on the bar, with no request from the site, for Connected sites below: the wallet, the
-    // network, what the site gets; the grant is the tab's origin, and the page hears it
+    // Connect on the bar, with no request from the site, for Connected sites below: the wallet, then,
+    // as the wallet is on one network in this build, what the site gets, the network shown there
+    // (Q92); the grant is the tab's origin, and the page hears it
     await p.click('site-bar-connect')
     await p.until(`${testid('site-bar-choice')}?.dataset.value === ${JSON.stringify(wallet)}`, 'the wallet to choose')
     await p.click('site-bar-next')
-    await p.until(`${testid('site-bar-chain')}?.dataset.value === '11155111'`, 'the network to choose')
-    await p.click('site-bar-next')
     await p.until(`${testid('site-bar-gets')}`, 'what the site gets')
+    expect(await p.eval(`${testid('site-bar-chain')} === null && ${testid('site-bar-network')}.dataset.chain`)).toBe('11155111')
     await p.screenshot(join(OUT, '7b-site-bar-connect.png'))
     await p.click('site-bar-grant')
     await p.until(bar(site), 'the bar once the site is connected again')

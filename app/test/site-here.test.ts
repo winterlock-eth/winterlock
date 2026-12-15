@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { putSetting } from '../src/lib/db'
-import { HERE, ICON_LOOK_KEY, TabSites, WHERE, activeIcon, activeSite, cachedIcon, iconLook, startSiteHere, tabIcon, watchActiveSite } from '../src/lib/site-here'
+import { DISCONNECT_LOOK_KEY, HERE, ICON_LOOK_KEY, TabSites, WHERE, activeIcon, activeSite, cachedIcon, disconnectLook, iconLook, startSiteHere, tabIcon, watchActiveSite } from '../src/lib/site-here'
 // @ts-expect-error: a script of the build, in plain JavaScript
 import { firefoxManifest } from '../scripts/manifests.mjs'
 import { freshDb } from './helpers'
@@ -261,6 +261,20 @@ describe('how the site bar draws the site’s icon while its looks are compared 
     await putSetting(db, ICON_LOOK_KEY, 'neon')
     expect(await iconLook(db)).toBe('colour')
     expect(ICON_LOOK_KEY).toBe('site:iconLook')
+  })
+})
+
+describe('which icon the site bar’s Disconnect takes while four are compared (15 Dec)', () => {
+  it('the link broken in two unless the play page’s setting says the exit, power or a plug', async () => {
+    const { db } = await freshDb()
+    expect(await disconnectLook(db)).toBe('link')
+    for (const look of ['exit', 'power', 'plug', 'link'] as const) {
+      await putSetting(db, DISCONNECT_LOOK_KEY, look)
+      expect(await disconnectLook(db)).toBe(look)
+    }
+    await putSetting(db, DISCONNECT_LOOK_KEY, 'neon')
+    expect(await disconnectLook(db)).toBe('link')
+    expect(DISCONNECT_LOOK_KEY).toBe('site:disconnectLook')
   })
 })
 

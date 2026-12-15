@@ -1,7 +1,7 @@
 // A site's host as the site bar shows it (screens/site-bar.tsx, #181): the host the browser gives for
-// the tab's origin, never a path, split into its subdomains, which the bar may cut at their start
-// where the host is too long, and its registrable domain (eTLD+1), which it never cuts, as Chrome
-// elides an origin. The registrable domain is found by the Public Suffix List, as browsers find it:
+// the tab's origin, never a path, split into its subdomains, which the bar cuts at their start where
+// the host would take more than two lines (cutSub), and its registrable domain (eTLD+1), which it
+// never cuts, as Chrome elides an origin. The registrable domain is found by the Public Suffix List, as browsers find it:
 // its rules come with the app (src/data/public-suffix-list.txt, written by scripts/update-psl.mjs), a
 // text file the panel reads from its own origin once, as the bar first shows. Until then, and where
 // it can't be read, the whole host counts as the registrable domain, so nothing is cut. An IDN stays
@@ -65,6 +65,25 @@ export function hostParts(origin: string, s: Suffixes | null): HostParts {
   const keep = suffixLabels(labels, s) + 1
   if (keep >= labels.length) return { sub: '', domain: host + port }
   return { sub: `${labels.slice(0, labels.length - keep).join('.')}.`, domain: labels.slice(-keep).join('.') + port }
+}
+
+/** How many characters of the subdomains `sub` the bar cuts from their start, where the whole host
+ * takes more than two lines (#181): whole labels, as few as let `fits` say the host, "…" and the
+ * labels left before the registrable domain, takes two lines at most; all of them where even "…"
+ * and the registrable domain alone don't, as the registrable domain is never cut. None where the
+ * host fits. */
+export function cutSub(sub: string, fits: (shown: string) => boolean): number {
+  if (!sub || fits(sub)) return 0
+  // after each of the subdomains' dots: the last is their end, all of them cut
+  const ends = [...sub.matchAll(/\./g)].map((m) => m.index + 1)
+  let lo = 0
+  let hi = ends.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (fits(`…${sub.slice(ends[mid])}`)) hi = mid
+    else lo = mid + 1
+  }
+  return ends[lo]
 }
 
 /** The letter of the site's letter disc: the registrable domain's first letter or digit. */

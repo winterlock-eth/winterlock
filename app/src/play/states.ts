@@ -7,8 +7,9 @@ import { encodeFunctionData, maxUint256, parseAbi, parseEther, toHex } from 'vie
 import { putSetting } from '../lib/db'
 import { noteAgain } from '../lib/again'
 import { lock } from '../lib/vault'
-import { activeTabAt, browserAllows, siteAsks } from './chrome'
-import { ICON_LOOK_KEY, type IconLook } from '../lib/site-here'
+import { UNISWAP, activeTabAt, browserAllows, siteAsks } from './chrome'
+import { DISCONNECT_LOOK_KEY, type DisconnectLook, ICON_LOOK_KEY, type IconLook } from '../lib/site-here'
+import { STAND_IN_NETWORKS } from '../lib/site-chains'
 import { addSafe, updateSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
@@ -331,24 +332,33 @@ const activityLook = (look: ActivityLook, team: boolean) => async (db: IDBDataba
 /** Settings' Notifications (#172), scrolled into view. */
 const notifications = async () => (await shown('[data-testid="waiting-panel"]')).scrollIntoView({ block: 'center' })
 
-/** A site whose host is longer than the site bar's room: the bar cuts its subdomains at their
- * start, never its registrable domain, claim-rewards.example. */
-export const LONG_SITE = 'https://app.example.org.claim-rewards.example'
+/** A site whose host takes more than two lines in the site bar at 320 and 360 px: the bar cuts its
+ * first labels, never its registrable domain, claim-rewards.example. */
+export const LONG_SITE = 'https://connect.wallet.app.example.org.claim-rewards.example'
+
+/** The networks a build of mainnets offers, which the site bar's states may stand in for this
+ * build's Sepolia (lib/site-chains.ts, STAND_IN_NETWORKS). */
+export const MAINNETS = [1, 10, 42161]
 
 /** The site bar's states (#181): the week's wallet (pricedWeek) on Home, the team Safe named
- * "Treasury" beside it, and `origin` open in this window's active tab (chrome.ts, activeTabAt), its
- * favicon a data: URL as Firefox gives one; the site connected to the wallet, to Treasury (`to`),
- * or not at all (null); the site's icon in `look` (site:iconLook), full colour where none is set. */
+ * "Treasury" beside it, and `origin` open in this window's active tab (chrome.ts, activeTabAt):
+ * Uniswap where none is named, its favicon the one Uniswap serves, as Chrome's favicon cache would
+ * give it; another site's a data: URL, as Firefox gives one. The site connected to the wallet, to
+ * Treasury (`to`), or not at all (null); the site's icon in `look` (site:iconLook), full colour
+ * where none is set; Disconnect's icon `off` (site:disconnectLook); the networks of a build of
+ * mainnets offered in Connect where `mainnets`. */
 const siteBar =
-  (o: { to?: 'wallet' | 'treasury' | null; origin?: string; look?: IconLook } = {}) =>
+  (o: { to?: 'wallet' | 'treasury' | null; origin?: string; look?: IconLook; off?: DisconnectLook; mainnets?: boolean } = {}) =>
   async (db: IDBDatabase, w: World) => {
-    const origin = o.origin ?? SITE
+    const origin = o.origin ?? UNISWAP
     const to = o.to === undefined ? 'wallet' : o.to
     await pricedWeek(db, w)
     await addSafe(db, CHAIN, SAFE)
     await renameSafe(db, CHAIN, SAFE, 'Treasury')
     if (to) await site(db, origin, to === 'treasury' ? SAFE : WALLET)
     if (o.look) await putSetting(db, ICON_LOOK_KEY, o.look)
+    if (o.off) await putSetting(db, DISCONNECT_LOOK_KEY, o.off)
+    STAND_IN_NETWORKS.splice(0, STAND_IN_NETWORKS.length, ...(o.mainnets ? MAINNETS : []))
     activeTabAt(origin)
   }
 
@@ -358,6 +368,15 @@ const barTaps =
   async () => {
     for (const id of testids) await click(`[data-testid="${id}"]`)
   }
+
+/** Connect from the site bar with the team Safe Treasury, on one network: picked, then Next. */
+async function barTreasury() {
+  const choice = `[data-testid="site-bar-choice"][data-value="${SAFE}"]`
+  await click('[data-testid="site-bar-connect"]')
+  await click(choice)
+  await shown(`${choice}[data-picked="yes"]`)
+  await click('[data-testid="site-bar-next"]')
+}
 
 /** Send's list: the USDT's row, once the list offers it, then 100 in the amount. */
 async function sendUsdt() {
@@ -557,18 +576,24 @@ export const STATES: State[] = [
   { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Your Winterlock signer and keys, Connected sites), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler, key tree', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },
   { id: 'sites', label: 'Connected sites, from the bar’s menu: the sample site connected to the team Safe', route: `/safe/${CHAIN}/${SAFE}/sites`, seed: withSite },
-  { id: 'site-bar-connected', label: 'The site bar, one row: app.example.org connected to your Winterlock Wallet, the account on screen; its icon, its host and the dusk mark, then Details and Disconnect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },
-  { id: 'site-bar-details', label: 'The site bar’s Details, open over the balance: the account the site sees, your Winterlock Wallet, its network, and Switch account', route: '/', seed: siteBar(), then: barTaps('site-bar-expand') },
-  { id: 'site-bar-other', label: 'The site bar’s Details: app.example.org connected to the team Safe “Treasury”, not the account on screen; a tap on its line opens Treasury’s Home (Q36)', route: '/', seed: siteBar({ to: 'treasury' }), then: barTaps('site-bar-expand') },
-  { id: 'site-bar-connect', label: 'The site bar on a site that isn’t connected: its icon, its host and Connect (Q75)', route: '/', seed: siteBar({ to: null }) },
+  { id: 'site-bar-connected', label: 'The site bar on Uniswap (app.uniswap.org), connected to your Winterlock Wallet: Uniswap’s own favicon, its host and the dusk mark, then Details and Disconnect; on top, before the balance, scrolling with the screen', route: '/', seed: siteBar() },
+  { id: 'site-bar-details', label: 'The site bar’s Details, over the balance: the account Uniswap sees, your Winterlock Wallet on Sepolia, a button with a chevron after the network; no Switch account', route: '/', seed: siteBar(), then: barTaps('site-bar-expand') },
+  { id: 'site-bar-details-choose', label: 'Details, the account tapped: the choice of another account for Uniswap, your Winterlock Wallet or the team Safe “Treasury”', route: '/', seed: siteBar(), then: barTaps('site-bar-expand', 'site-bar-account') },
+  { id: 'site-bar-other', label: 'Details of Uniswap connected to the team Safe “Treasury”: the same button, a tap chooses another account', route: '/', seed: siteBar({ to: 'treasury' }), then: barTaps('site-bar-expand') },
+  { id: 'site-bar-connect', label: 'Uniswap not connected: its icon, its host and Connect, a quiet chip at the row’s end (Max: “way smaller”)', route: '/', seed: siteBar({ to: null }) },
   { id: 'site-bar-connect-wallet', label: 'Connect from the site bar, 1: the wallet, over the balance; your Winterlock Wallet or the team Safe “Treasury”, the one on screen chosen', route: '/', seed: siteBar({ to: null }), then: barTaps('site-bar-connect') },
-  { id: 'site-bar-connect-network', label: 'Connect from the site bar, 2: the network; this build has Sepolia alone, its row with no radio; where a build has more, each is a radio', route: '/', seed: siteBar({ to: null }), then: barTaps('site-bar-connect', 'site-bar-next') },
-  { id: 'site-bar-connect-gets', label: 'Connect from the site bar, 3: what the site gets, your Winterlock Wallet on Sepolia: “Sees this account’s address and balances. Asks you before anything is signed or sent.”, then Connect', route: '/', seed: siteBar({ to: null }), then: barTaps('site-bar-connect', 'site-bar-next', 'site-bar-next') },
-  { id: 'site-bar-icon-colour', label: 'The site’s icon in the site bar, look 1 of 4: the favicon in full colour (Q74)', route: '/', seed: siteBar({ look: 'colour' }) },
-  { id: 'site-bar-icon-grey', label: 'The site’s icon, look 2 of 4: the favicon in grey', route: '/', seed: siteBar({ look: 'grey' }) },
-  { id: 'site-bar-icon-tint', label: 'The site’s icon, look 3 of 4: the favicon tinted on the spot in our duotone, sky in the shadows, dusk in the lights', route: '/', seed: siteBar({ look: 'tint' }) },
-  { id: 'site-bar-icon-letter', label: 'The site’s icon, look 4 of 4: a letter disc, as for a site with no favicon', route: '/', seed: siteBar({ look: 'letter' }) },
-  { id: 'site-bar-long', label: 'The site bar with a long host, app.example.org.claim-rewards.example: its subdomains cut at their start, “…” first, its registrable domain claim-rewards.example never cut; open it at 320 px (#site-bar-long&w=320)', route: '/', seed: siteBar({ origin: LONG_SITE }) },
+  { id: 'site-bar-connect-network', label: 'Connect, 2: the network as a build of mainnets offers it, Ethereum, OP Mainnet and Arbitrum One, each with its logo, then Base, not served yet: disabled, “Soon”', route: '/', seed: siteBar({ to: null, mainnets: true }), then: barTaps('site-bar-connect', 'site-bar-next') },
+  { id: 'site-bar-connect-gets', label: 'Connect, 3: what Uniswap gets, your Winterlock Wallet on Ethereum with its logo: “Sees this account’s address and balances. Asks you before anything is signed or sent.”, then Connect', route: '/', seed: siteBar({ to: null, mainnets: true }), then: barTaps('site-bar-connect', 'site-bar-next', 'site-bar-next') },
+  { id: 'site-bar-connect-safe', label: 'Connect with the team Safe “Treasury”, a Safe on one network: Next goes from the wallet straight to what Uniswap gets, Sepolia shown there (Q92)', route: '/', seed: siteBar({ to: null }), then: barTreasury },
+  { id: 'site-bar-uniswap-colour', label: 'Uniswap’s own favicon in the site bar (cdn.app.uniswap.org/favicon.png, loaded from Uniswap, never kept here), look 1 of 4: full colour (Q74)', route: '/', seed: siteBar({ look: 'colour' }) },
+  { id: 'site-bar-uniswap-grey', label: 'Uniswap’s favicon, look 2 of 4: grey', route: '/', seed: siteBar({ look: 'grey' }) },
+  { id: 'site-bar-uniswap-tint', label: 'Uniswap’s favicon, look 3 of 4: tinted on the spot in our duotone, sky in the shadows, dusk in the lights', route: '/', seed: siteBar({ look: 'tint' }) },
+  { id: 'site-bar-uniswap-letter', label: 'Uniswap’s favicon, look 4 of 4: a letter disc in its place, U, as for a site with no favicon', route: '/', seed: siteBar({ look: 'letter' }) },
+  { id: 'site-bar-disconnect-exit', label: 'Disconnect’s icon A of 3: the exit, an arrow leaving a box, as MetaMask’s connection bar and RainbowKit draw it (site-bar-connected has today’s, the link broken in two)', route: '/', seed: siteBar({ off: 'exit' }) },
+  { id: 'site-bar-disconnect-power', label: 'Disconnect’s icon B of 3: the power sign, as Uniswap’s web app and extension draw it', route: '/', seed: siteBar({ off: 'power' }) },
+  { id: 'site-bar-disconnect-plug', label: 'Disconnect’s icon C of 3: a plug pulled from the wall', route: '/', seed: siteBar({ off: 'plug' }) },
+  { id: 'site-bar-long', label: 'A long host, connect.wallet.app.example.org.claim-rewards.example, on two lines: its first labels cut, “…” in their place, its registrable domain claim-rewards.example never cut; at 320 px (#site-bar-long&w=320) “…example.org.claim-” over “rewards.example”, at 360 “…wallet.app.example.org.” over “claim-rewards.example”', route: '/', seed: siteBar({ origin: LONG_SITE }) },
+  { id: 'site-bar-long-full', label: 'The long host tapped: the whole host in its tip, as a hover shows it too; open it at 320 px (#site-bar-long-full&w=320)', route: '/', seed: siteBar({ origin: LONG_SITE }), then: () => click('.site-bar__term [data-testid="site-bar-host"]') },
   { id: 'home-empty', label: 'Home, priced as on mainnet: first open, nothing held, ETH, USDT and USDC at $0', route: '/', seed: pricedWallet(true) },
   { id: 'home-funded', label: 'Home, priced as on mainnet: funds just in, the total in dollars, its 24 hours and 30 days', route: '/', seed: pricedWallet(false) },
   { id: 'home-week', label: 'Home, priced as on mainnet: a week later, a token without a price, Activity; no tips on the balance and its change; the range in the change’s words, “24h” underlined, a click steps on to 1W, 1M, 24h', route: '/', seed: pricedWeek },

@@ -4,7 +4,7 @@
 
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { hostParts, letterOf, suffixesOf } from '../src/lib/site-name'
+import { cutSub, hostParts, letterOf, suffixesOf } from '../src/lib/site-name'
 // @ts-expect-error: a script of the build, in plain JavaScript
 import { build, rules } from '../scripts/update-psl.mjs'
 
@@ -53,6 +53,44 @@ describe('the registrable domain, never cut, and the subdomains before it', () =
     expect(letterOf(parts('https://app.uniswap.org'))).toBe('U')
     expect(letterOf(parts('http://127.0.0.1:8080'))).toBe('1')
     expect(letterOf(parts('https://xn--pple-43d.com'))).toBe('X')
+  })
+})
+
+describe('two lines at most: the subdomains’ first labels cut past them (cutSub)', () => {
+  /** A host fits where its characters, each one wide, fill two lines of `room`, the registrable
+   * domain `domain` after the subdomains shown; and the lengths asked. */
+  const lines = (room: number, domain: string) => {
+    const asked: number[] = []
+    const fits = (shown: string) => {
+      asked.push(shown.length)
+      return shown.length + domain.length <= 2 * room
+    }
+    return { fits, asked }
+  }
+
+  it('none where the host fits, or where there are no subdomains', () => {
+    expect(cutSub('app.', lines(20, 'uniswap.org').fits)).toBe(0)
+    expect(cutSub('', lines(1, 'uniswap.org').fits)).toBe(0)
+  })
+
+  it('whole labels, as few as let the host fit, “…” in their place', () => {
+    const sub = 'connect.wallet.app.example.org.'
+    const domain = 'claim-rewards.example'
+    // 31 + 21 characters in two lines of 22: "…" and 23 characters of the subdomains fit
+    const cut = cutSub(sub, lines(22, domain).fits)
+    expect(sub.slice(cut)).toBe('app.example.org.')
+    // "…wallet.app.example.org." is a character too long; a cut inside "wallet." would have fitted,
+    // but no label is cut in two
+    expect(cut).toBe('connect.wallet.'.length)
+    // in two lines of 24, the first label alone
+    expect(sub.slice(cutSub(sub, lines(24, domain).fits))).toBe('wallet.app.example.org.')
+  })
+
+  it('all of them where even “…” and the registrable domain alone don’t fit: the registrable domain is never cut', () => {
+    const { fits, asked } = lines(5, 'claim-rewards.example')
+    expect(cutSub('app.example.org.', fits)).toBe('app.example.org.'.length)
+    // a search over the labels' ends, not every character
+    expect(asked.length).toBeLessThanOrEqual(4)
   })
 })
 
