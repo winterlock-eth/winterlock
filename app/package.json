@@ -9,6 +9,8 @@
     "wasm": "scripts/build-wasm.sh",
     "dev": "vite",
     "flat:browser": "node scripts/flat-browser.mjs",
+    "flat:wallet": "node --experimental-transform-types scripts/flat-extension.mjs --wallet",
+    "flat:extension": "node --experimental-transform-types scripts/flat-extension.mjs",
     "flat:chains": "node scripts/flat-chains.mjs",
     "flat:chains:test": "node scripts/flat-chains.mjs --test",
     "flat:local": "node scripts/flat-local.mjs",

@@ -1,3 +1,4 @@
+import { walletPins } from './scripts/wallet-local'
 import { buildNetworks } from './scripts/build-networks'
 import { fileURLToPath } from 'node:url'
 import preact from '@preact/preset-vite'
@@ -52,6 +53,9 @@ export default defineConfig(async ({ command, mode }) => {
   // key stays in this Node process and only the dev server's proxy sees it.
   const env = loadEnv(mode, process.cwd(), '')
   const key = process.env.SAFE_API_KEY ?? env.SAFE_API_KEY
+  const pins = walletPins(env, mode)
+  // The extension also reports a chain while closed. Keep it on Anvil.
+  if (pins) networks.ids = [31337]
   return {
     base: './',
     // the optimize cache beside this file, not in node_modules: worktrees sharing node_modules shared one, and one dev server's rebuild gave another "504 Outdated Optimize Dep"
@@ -61,6 +65,7 @@ export default defineConfig(async ({ command, mode }) => {
     // The relayer a build uses until the member names another in Settings: RELAYER_URL at build
     // time (src/lib/relayer.ts), so that no address is written into the repo
     define: {
+      __LOCAL_SAFE_PINS__: JSON.stringify(pins),
       __COMPANION_PHONE__: JSON.stringify(!process.env.MAINNETS_ON && (command === 'serve' || mode === 'test' || process.env.COMPANION_PHONE === '1')),
       __VIRTUAL_BOARD__: JSON.stringify(command === 'serve' || mode === 'test' || process.env.VIRTUAL_BOARD === '1'),
       __DEFAULT_RELAYER__: JSON.stringify(relayerOrigin(process.env.RELAYER_URL)),

@@ -11,8 +11,7 @@ contracts:
   - 'contracts/**'
   - '.gitmodules'
   - 'formal/lsf/gen/**'
-  # Runtime images read by Production and FlatPreflight.
-  - 'formal/owner-evm/AdminOwner.runtime.hex'
+  # Runtime images read by FlatPreflight.
   - 'formal/lsf/LeanSphincsFVerifier.runtime.hex'
   - 'formal/wots/test/WotsVerifierD6.runtime.hex'
   - 'core/**'
@@ -54,8 +53,8 @@ app:
   - 'formal/flat-owner/wire.mjs'
   - 'contracts/test/flat/FlatOwner.t.sol'
   - 'formal/flat-owner/d6.mjs'
+  - 'formal/flat-owner/receipts.mjs'
   - 'formal/flat-owner/recover.mjs'
-  - 'contracts/production.json'
   - 'contracts/lib/**'
   - '.gitmodules'
   - 'exposure/src/lib/**'
