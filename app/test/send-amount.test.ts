@@ -1,15 +1,15 @@
 // Send's amount (lib/send-amount.ts, screens/send.tsx): the share slider's
 // stops and the amount each sets, Max on the balance's line, dollars and back, the amount field's
-// two steps down as the design copy's rules size them, Send's routes, and the looks the play page
-// compares (lib/send-looks.ts).
+// one size as the design copy's rules size it, Send's routes, and the looks the play page compares
+// (lib/send-looks.ts).
 import { readFileSync } from 'node:fs'
 import { getAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { putSetting } from '../src/lib/db'
 import { exactUnits } from '../src/lib/amounts'
-import { FIELD_ROOM, MAX, STEPS, amountAt, amountFieldClass, dollarsOf, rowWidth, shareFill, shareOf, snapShare, tokensFor, unitsOf, usdFor } from '../src/lib/send-amount'
-import { BOOK_LOOKS, BOOK_LOOK_KEY, FIRST_LOOKS, LOGO_PLACES, LOGO_PLACE_KEY, SLIDER_LOOKS, SLIDER_LOOK_KEY, SLIDER_SETS, sendLooks } from '../src/lib/send-looks'
-import { BalanceMax, sendList, sendPick, sendRoute } from '../src/screens/send'
+import { AMOUNT_FIELD, MAX, STOPS, amountAt, dollarsOf, shareFill, shareOf, snapShare, tokensFor, unitsOf, usdFor } from '../src/lib/send-amount'
+import { BOOK_CLOSES, BOOK_CLOSE_KEY, BOOK_LOOKS, BOOK_LOOK_KEY, FIRST_LOOKS, SLIDER_LOOKS, SLIDER_LOOK_KEY, SLIDER_SETS, sendLooks } from '../src/lib/send-looks'
+import { BalanceMax, ShareSlider, sendList, sendPick, sendRoute } from '../src/screens/send'
 import { freshDb } from './helpers'
 
 const ETH = 18n
@@ -130,55 +130,62 @@ function fontSize(own: string[], parent: string[] = [], em = 16): number {
   return px(best.value, em)
 }
 
+/** The bodies of the design copy's top rules whose selector list holds `selector`, joined. */
+const ruleOf = (selector: string) =>
+  RULES.filter((r) => r.selector.split(',').map((x) => x.trim()).includes(selector))
+    .map((r) => r.body)
+    .join(';')
+
 describe('the amount field', () => {
-  const step = (figure: string, unit: string, o?: { dollars?: boolean; logo?: boolean }) => amountFieldClass(figure, unit, o).replace('poster__figure', '').trim() || 'poster'
-
-  it('keeps the poster size while its row fits 288 px in a 320 px panel, then steps down twice', () => {
-    expect([step('0.01', 'ETH'), step('12345', 'ETH'), step('1000', 'USDC'), step('1500', 'FROST')]).toEqual(['poster', 'poster', 'poster', 'poster'])
-    expect([step('0.1234', 'ETH'), step('10000', 'USDC'), step('12345678', 'ETH'), step('1,500', 'FROST'), step('1,234.56', 'USDC')]).toEqual(Array(5).fill('poster__figure--long'))
-    // eight digits beside a unit of four letters don't fit the long size: 295 px
-    expect([step('123456789', 'ETH'), step('12345678', 'USDC'), step('12345678', 'WETH'), step('0.308641972530864197', 'ETH')]).toEqual(Array(4).fill('poster__figure--longer'))
-    // dollars: the "$" before the figure, no unit after it
-    expect([step('812.40', '', { dollars: true }), step('1,234.56', '', { dollars: true }), step('12,345,678.90', '', { dollars: true })]).toEqual(['poster', 'poster__figure--long', 'poster__figure--longer'])
-    expect(FIELD_ROOM).toBe(286)
+  // Max, 15 Dec: "the slider makes the number jump. so we would need a fixed font size of the amount"
+  it('keeps one size, 34 px, between the 24 and 48 px it stepped through, its unit half of it', () => {
+    const classes = AMOUNT_FIELD.split(' ')
+    expect(classes).toEqual(['amount-field', 'poster__figure'])
+    expect(fontSize(classes)).toBe(34)
+    expect(fontSize(['poster__unit'], classes, 34)).toBe(17)
+    // the size is a step of the type scale: the display size of a narrow window
+    expect(/--text-amount:\s*var\(--text-display-floor\);/.test(TOKENS)).toBe(true)
+    // no step of its own left: the field never takes the posters' long or longer size
+    expect(RULES.filter((r) => /\.amount-field\.poster__figure--/.test(r.selector))).toEqual([])
   })
 
-  it('counts the token’s logo where it stands in the field (B), 48, 36 and 24 px at the three sizes', () => {
-    expect([step('120', 'USDC', { logo: true }), step('0.21', 'ETH', { logo: true })]).toEqual(['poster', 'poster'])
-    // "1000 USDC" fits beside no logo, not beside it: 323 px at the poster size
-    expect([step('1000', 'USDC'), step('1000', 'USDC', { logo: true })]).toEqual(['poster', 'poster__figure--long'])
-    expect(step('1234567', 'USDC', { logo: true })).toBe('poster__figure--longer')
-    expect(rowWidth(STEPS[0], '1000', 'USDC', { logo: true }) - rowWidth(STEPS[0], '1000', 'USDC')).toBe(56)
+  it('never changes its size with what the slider sets, from nothing to Max of a balance in full', () => {
+    const balance = eth('0.419999999999999999')
+    const fills = [0, ...STOPS].map((s) => shareFill(balance, s, 18, 3214.37).amount)
+    expect(fills).toEqual(['', '0.104999', '0.209999', '0.314999', '0.419999999999999999'])
+    // the class is the field's, whatever it holds: the screen sets AMOUNT_FIELD alone
+    expect(new Set(fills.map(() => fontSize(AMOUNT_FIELD.split(' '))))).toEqual(new Set([34]))
   })
 
-  it('takes the size each step names from the design copy: 72, 48 and 24 px, the unit 36, 24 and 24', () => {
-    expect(STEPS.map((s) => fontSize(['amount-field', ...s.cls.split(' ')]))).toEqual([72, 48, 24])
-    expect(STEPS.map((s) => fontSize(['poster__unit'], ['amount-field', ...s.cls.split(' ')], s.px))).toEqual(STEPS.map((s) => s.unit))
+  it('scrolls a long amount inside the field, its unit kept whole beside it', () => {
+    expect(ruleOf('.amount-field__input')).toMatch(/min-width:\s*0/)
+    expect(ruleOf('.amount-field__input')).toMatch(/max-width:\s*100%/)
+    expect(ruleOf('.amount-field > .poster__unit')).toMatch(/flex:\s*none/)
+    expect(ruleOf('.amount-field > .poster__unit')).toMatch(/white-space:\s*nowrap/)
+  })
+})
+
+describe('the balance’s line and the slider G', () => {
+  // Max, 15 Dec: "don't underline the Balance but make it still clickable"
+  it('draws the balance without an underline, a quiet hover on its words, still a button', () => {
+    const rule = ruleOf('.send-share__max')
+    expect(rule).not.toMatch(/text-decoration/)
+    expect(rule).toMatch(/cursor:\s*pointer/)
+    // the hover tint round its words, the margin keeping them where they stood
+    expect(rule).toMatch(/padding:\s*var\(--space-1\)/)
+    expect(rule).toMatch(/margin:\s*calc\(-1 \* var\(--space-1\)\)/)
+    expect(RULES.find((r) => r.selector === '.send-share__max:not(:disabled):is(:hover, .is-hover)')?.body).toMatch(/background:\s*var\(--tint-hover\)/)
   })
 
-  // Max, 15 Dec: "long amount switches back to the inital bigger font size and not to a smaller one"
-  it('steps only down as an amount is typed, 1 to 12 characters, to 24 px, the logo in the field or not', () => {
-    for (const [typed, unit, dollars] of [
-      ['0.4199999999', 'ETH', false],
-      ['123456789012', 'USDC', false],
-      ['1,234,567.89', 'FROST', false],
-      ['1,234,567.89', '', true],
-    ] as const)
-      for (const o of [{ dollars }, { dollars, logo: true }]) {
-        const sizes: number[] = []
-        const units: number[] = []
-        for (let n = 1; n <= 12; n++) {
-          const classes = ['amount-field', ...amountFieldClass(typed.slice(0, n), unit, o).split(' ')]
-          sizes.push(fontSize(classes))
-          units.push(fontSize(['poster__unit'], classes, sizes[n - 1]))
-        }
-        const what = `${typed} ${unit} ${JSON.stringify(o)}: ${sizes.join(' ')}`
-        expect(sizes.every((v, i) => i === 0 || v <= sizes[i - 1]), what).toBe(true)
-        expect(units.every((v, i) => i === 0 || v <= units[i - 1]), what).toBe(true)
-        expect(sizes[0], what).toBe(72)
-        expect(sizes[11], what).toBe(24)
-        expect(new Set(sizes).size, what).toBe(3)
-      }
+  it('G: no stops’ words, D’s hairline and needle, the row a 44 px target', () => {
+    const g = ShareSlider({ look: 'half', share: 50, onShare: () => {} }) as unknown as { props: { children: { props: Record<string, unknown> }[] } }
+    const kids = g.props.children.filter(Boolean)
+    expect(kids.map((k) => k.props.class)).toEqual(['share-slider__input', 'share-slider__track'])
+    const d = ShareSlider({ look: 'hairline', share: 50, onShare: () => {} }) as unknown as { props: { children: { props: Record<string, unknown> }[] } }
+    expect(d.props.children.filter(Boolean).map((k) => k.props.class)).toEqual(['share-slider__input', 'share-slider__track', 'share-slider__stops'])
+    expect(ruleOf('.share-slider--half')).toMatch(/grid-template-rows:\s*var\(--target\)/)
+    expect(ruleOf('.share-slider--half .share-slider__thumb')).toBe(ruleOf('.share-slider--hairline .share-slider__thumb'))
+    expect(ruleOf('.send-share__half')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\) minmax\(max-content, 1fr\)/)
   })
 })
 
@@ -235,21 +242,26 @@ describe('Send’s routes', () => {
 })
 
 describe('the looks the play page compares', () => {
-  it('takes the first of each where none is set; "all" the first three sliders, "quiet" the quieter three', async () => {
+  it('takes the first of each where none is set; "all" the first three sliders, "quiet" the quieter three, "quiet-half" them and G', async () => {
     const { db } = await freshDb()
     expect(await sendLooks(db)).toEqual(FIRST_LOOKS)
-    expect(FIRST_LOOKS).toEqual({ sliders: ['track'], logo: 'head', book: 'box' })
-    await putSetting(db, SLIDER_LOOK_KEY, 'segments')
-    await putSetting(db, LOGO_PLACE_KEY, 'label')
+    expect(FIRST_LOOKS).toEqual({ sliders: ['track'], book: 'box', close: 'corner' })
+    await putSetting(db, SLIDER_LOOK_KEY, 'half')
     await putSetting(db, BOOK_LOOK_KEY, 'pictures')
-    expect(await sendLooks(db)).toEqual({ sliders: ['segments'], logo: 'label', book: 'pictures' })
+    await putSetting(db, BOOK_CLOSE_KEY, 'foot')
+    expect(await sendLooks(db)).toEqual({ sliders: ['half'], book: 'pictures', close: 'foot' })
     await putSetting(db, SLIDER_LOOK_KEY, 'all')
-    await putSetting(db, LOGO_PLACE_KEY, 'nowhere')
     await putSetting(db, BOOK_LOOK_KEY, 'nowhere')
-    expect(await sendLooks(db)).toEqual({ sliders: ['track', 'bands', 'chars'], logo: 'head', book: 'box' })
+    await putSetting(db, BOOK_CLOSE_KEY, 'nowhere')
+    expect(await sendLooks(db)).toEqual({ sliders: ['track', 'bands', 'chars'], book: 'box', close: 'corner' })
     await putSetting(db, SLIDER_LOOK_KEY, 'quiet')
     expect((await sendLooks(db)).sliders).toEqual(['hairline', 'segments', 'underline'])
-    expect([...SLIDER_SETS.all, ...SLIDER_SETS.quiet]).toEqual([...SLIDER_LOOKS])
-    expect([LOGO_PLACES, BOOK_LOOKS]).toEqual([['head', 'field', 'balance', 'label'], ['box', 'pictures', 'fold', 'layer']])
+    await putSetting(db, SLIDER_LOOK_KEY, 'quiet-half')
+    expect((await sendLooks(db)).sliders).toEqual(['hairline', 'segments', 'underline', 'half'])
+    expect([...SLIDER_SETS.all, ...SLIDER_SETS.quiet, 'half']).toEqual([...SLIDER_LOOKS])
+    expect([BOOK_LOOKS, BOOK_CLOSES]).toEqual([['box', 'pictures', 'fold', 'layer'], ['corner', 'toggle', 'foot']])
+    // the logo's place is decided: no setting reads it
+    await putSetting(db, 'send:logoPlace', 'head')
+    expect(Object.keys(await sendLooks(db))).toEqual(['sliders', 'book', 'close'])
   })
 })

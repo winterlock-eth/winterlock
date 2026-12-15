@@ -4,7 +4,7 @@
 // filled in from it (/send/{nonce}/{hash}), or the list at its nonce. SentResult, where a 1-of-1
 // Safe's transaction stands once handed to the relayer, is used by other screens too.
 
-import { useEffect, useId, useMemo, useState } from 'preact/hooks'
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
@@ -39,9 +39,9 @@ import { decode, exactUnits, fromService } from '../lib/safe'
 import { rowUnits } from '../lib/amounts'
 import { type Quotes, coinOf, oneOf, quotesFor, usdOf, usdText } from '../lib/prices'
 import { tokenLogo } from '../lib/token-logos'
-import { MAX, STOPS, amountFieldClass, shareFill, shareOf, snapShare, tokensFor, usdFor } from '../lib/send-amount'
+import { AMOUNT_FIELD, MAX, STOPS, shareFill, shareOf, snapShare, tokensFor, usdFor } from '../lib/send-amount'
 import { type FeeCoin, quoteAll } from '../lib/send-max'
-import { FIRST_LOOKS, type LogoPlace, type SendLooks, type SliderLook, sendLooks } from '../lib/send-looks'
+import { FIRST_LOOKS, type SendLooks, type SliderLook, sendLooks } from '../lib/send-looks'
 import { knownLabel, readToken, routeToken } from './token'
 
 /** The sentences #70 and #76 added or changed here, in one place (wl-market reads them). `wallet`:
@@ -82,8 +82,8 @@ const TEXTS = {
   maxLess: 'Max, less the fee.',
 }
 
-/** The three looks' names where the play page shows them together (lib/send-looks.ts). */
-const LOOK_NAMES: Record<SliderLook, string> = { track: 'A · Track', bands: 'B · Bands', chars: 'C · Characters', hairline: 'D · Hairline', segments: 'E · Segments', underline: 'F · Underline' }
+/** The looks' names where the play page shows them together (lib/send-looks.ts). */
+const LOOK_NAMES: Record<SliderLook, string> = { track: 'A · Track', bands: 'B · Bands', chars: 'C · Characters', hairline: 'D · Hairline', segments: 'E · Segments', underline: 'F · Underline', half: 'G · Half' }
 
 // Use the very same decimals to interpret the input and to show what will be signed (#137).
 // The review and the receipt never consult the form's changing token label.
@@ -279,7 +279,9 @@ function SendList(props: { chain: number; safe: Address; nonce?: number }) {
  * 50 and 75 % and Max (lib/send-amount.ts, STOPS: a drag within SNAP of one takes it), drawn under a
  * native range input, unseen, that takes the pointer and the keys. A to C draw the share boldly; D
  * to F (Max, 15 Dec: "way more subtle") in hairlines: D a hairline with a thin slanted needle, E four
- * hairline quarters, F a hairline under the stops' words. */
+ * hairline quarters, F a hairline under the stops' words. G (Max, 15 Dec: "an option without the
+ * percentage selections") is D's hairline and needle with no stops' words, on the left half of
+ * its row (SendForm). */
 export function ShareSlider(props: { look: SliderLook; share: number; onShare: (s: number) => void; disabled?: boolean; describedBy?: string }) {
   const s = Math.min(100, Math.max(0, props.share))
   // whole, rounded down: an amount just under all of it isn't Max
@@ -318,17 +320,19 @@ export function ShareSlider(props: { look: SliderLook; share: number; onShare: (
               {on((i + 1) * 5) === undefined ? '·' : '#'}
             </span>
           ))}
-        {(props.look === 'hairline' || props.look === 'underline') && <span class="share-slider__fill" />}
-        {props.look === 'hairline' && <span class="share-slider__thumb" />}
+        {(props.look === 'hairline' || props.look === 'underline' || props.look === 'half') && <span class="share-slider__fill" />}
+        {(props.look === 'hairline' || props.look === 'half') && <span class="share-slider__thumb" />}
         {props.look === 'segments' && [0, 25, 50, 75].map((x) => <span key={x} class="share-slider__segment" style={`--from: ${x}%`} />)}
       </span>
-      <span class="share-slider__stops" aria-hidden="true">
-        {STOPS.map((x) => (
-          <span key={x} class="share-slider__stop" style={`--at: ${x}%`} data-on={whole === x ? '' : undefined}>
-            {TEXTS.stop(x)}
-          </span>
-        ))}
-      </span>
+      {props.look !== 'half' && (
+        <span class="share-slider__stops" aria-hidden="true">
+          {STOPS.map((x) => (
+            <span key={x} class="share-slider__stop" style={`--at: ${x}%`} data-on={whole === x ? '' : undefined}>
+              {TEXTS.stop(x)}
+            </span>
+          ))}
+        </span>
+      )}
     </div>
   )
 }
@@ -382,6 +386,8 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
   // Max on the slider, unchanged since: the review sends all of it (lib/send-max.ts)
   const [max, setMax] = useState(false)
   const [book, setBook] = useState(false)
+  // the address book's button, which takes focus back when the book closes
+  const bookButton = useRef<HTMLButtonElement>(null)
   const [review, setReview] = useState<SendReview | null>(null)
   // the review's amount is the one at Max less the relayer's fee
   const [less, setLess] = useState(false)
@@ -492,13 +498,17 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
   })()
   const held = balance !== null && decimals !== undefined && label ? (dollars ? `$${usdText(usdOf(props.chain, { token, symbol: label.symbol, decimals, balance }, quotes!) ?? 0)}` : `${rowUnits(balance, decimals)} ${unit}`) : null
   const figure = dollars ? usd : amount
-  const mark = <TokenMark symbol={unit || '?'} logo={tokenLogo(props.chain, token)} />
-  const logo: LogoPlace = looks.logo
-  const amountLabel = (
-    <label class="field__label" for={amountId}>
-      Amount{unit && <span class="sr-only"> in {dollars ? 'dollars' : unit}</span>}
-    </label>
+  // G, the slider on the left half with the other unit and the switch on the right (send-looks.ts)
+  const half = looks.sliders.includes('half')
+  const unitSwitch = price !== null && (
+    <button type="button" class="menu-button unit-switch" aria-pressed={dollars} aria-label={TEXTS.inUsd} title={TEXTS.inUsd} data-testid="unit-switch" disabled={reviewing} onClick={switchUnits}>
+      <svg class="menu-button__icon" aria-hidden="true" focusable="false">
+        <use href={icon('amount-units')} />
+      </svg>
+    </button>
   )
+  // the address book's box and layer, opened by the button beside "To" and upward from its row
+  const upBook = looks.book === 'box' || looks.book === 'layer'
 
   /** The amount typed in the field: in the token's units, or in dollars. */
   function typed(text: string) {
@@ -516,6 +526,12 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
     setAmount(f.amount)
     setMax(f.max)
     if (price !== null) setUsd(f.usd)
+  }
+
+  /** The address book closed by its close button, Escape or a tap outside: focus back on its button. */
+  function closeBook() {
+    setBook(false)
+    bookButton.current?.focus()
   }
 
   /** The field in dollars, or back in the token's units. */
@@ -648,35 +664,23 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
   // signed and handed in, or proposed: what happened leads the screen
   const result = !!sent || !!done
   return (
-    <Screen title={chosen !== null ? TEXTS.replaceTitle(chosen) : unit ? TEXTS.titleOf(unit) : TEXTS.title} back={props.back} testid="send" data={{ token: token ?? 'native', logo, sliders: looks.sliders.join(' '), book: looks.book }}>
+    <Screen title={chosen !== null ? TEXTS.replaceTitle(chosen) : unit ? TEXTS.titleOf(unit) : TEXTS.title} back={props.back} testid="send" data={{ token: token ?? 'native', sliders: looks.sliders.join(' '), book: looks.book, close: looks.close }}>
       {!review ? (
         <form class="panel" onSubmit={next}>
-          {/* the amount first, in the amount field at the poster figure's size, a step smaller
-              twice where its row doesn't fit (lib/send-amount.ts, amountFieldClass), its unit
-              beside it; under it the other unit, the share slider and the balance, which sets Max,
-              with the switch to dollars */}
+          {/* the amount first, the token's logo beside its label (D, decided), in the amount field at
+              one size (lib/send-amount.ts, AMOUNT_FIELD), its unit beside it; under it the other
+              unit, the share slider and the balance, which sets Max, with the switch to dollars; in
+              G the other unit and the switch stand on the slider's right */}
           <div class="field send-amount">
-            {logo === 'head' && (
-              <span class="send-amount__head" data-testid="send-logo" data-place="head">
-                {mark}
+            <div class="send-amount__label">
+              <span class="send-amount__logo" data-testid="send-logo">
+                <TokenMark symbol={unit || '?'} logo={tokenLogo(props.chain, token)} />
               </span>
-            )}
-            {logo === 'label' ? (
-              <div class="send-amount__label">
-                <span class="send-amount__logo" data-testid="send-logo" data-place="label">
-                  {mark}
-                </span>
-                {amountLabel}
-              </div>
-            ) : (
-              amountLabel
-            )}
-            <div class={`amount-field ${amountFieldClass(figure, unit, { dollars, logo: logo === 'field' })}`} data-testid="amount-field">
-              {logo === 'field' && (
-                <span class="amount-field__logo" data-testid="send-logo" data-place="field">
-                  {mark}
-                </span>
-              )}
+              <label class="field__label" for={amountId}>
+                Amount{unit && <span class="sr-only"> in {dollars ? 'dollars' : unit}</span>}
+              </label>
+            </div>
+            <div class={AMOUNT_FIELD} data-testid="amount-field">
               {dollars && (
                 <span class="poster__sign" aria-hidden="true" data-testid="amount-sign">
                   $
@@ -700,58 +704,80 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
                 </span>
               )}
             </div>
-            {other && (
+            {other && !half && (
               <p class="field__hint" data-testid="amount-other">
                 {other}
               </p>
             )}
             <div class="send-share">
               <div class="send-share__sliders">
-                {looks.sliders.map((l) => (
-                  <div key={l}>
-                    {looks.sliders.length > 1 && <p class="send-share__name">{LOOK_NAMES[l]}</p>}
-                    <ShareSlider look={l} share={share} onShare={slide} disabled={reviewing || balance === null} describedBy={held ? balanceId : undefined} />
-                  </div>
-                ))}
+                {looks.sliders.map((l) => {
+                  const slider = <ShareSlider look={l} share={share} onShare={slide} disabled={reviewing || balance === null} describedBy={held ? balanceId : undefined} />
+                  return (
+                    <div key={l}>
+                      {looks.sliders.length > 1 && <p class="send-share__name">{LOOK_NAMES[l]}</p>}
+                      {l === 'half' ? (
+                        <div class="send-share__half">
+                          {slider}
+                          {(other || unitSwitch) && (
+                            <div class="send-share__other">
+                              {other && (
+                                <span class="send-share__other-amount" data-testid="amount-other">
+                                  {other}
+                                </span>
+                              )}
+                              {unitSwitch}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        slider
+                      )}
+                    </div>
+                  )
+                })}
               </div>
-              {price !== null && (
-                <button type="button" class="menu-button unit-switch" aria-pressed={dollars} aria-label={TEXTS.inUsd} title={TEXTS.inUsd} data-testid="unit-switch" disabled={reviewing} onClick={switchUnits}>
-                  <svg class="menu-button__icon" aria-hidden="true" focusable="false">
-                    <use href={icon('amount-units')} />
-                  </svg>
-                </button>
-              )}
+              {!half && unitSwitch}
               {held && (
                 <p class="send-share__balance" data-testid="send-balance" data-value={balance!.toString()}>
-                  {logo === 'balance' && (
-                    <span class="send-share__logo" data-testid="send-logo" data-place="balance">
-                      {mark}
-                    </span>
-                  )}
                   <BalanceMax label={`${TEXTS.balance}${held}`} id={balanceId} disabled={reviewing || balance === 0n} onMax={() => slide(MAX)} />
                 </p>
               )}
             </div>
           </div>
-          {/* "To", and the address book beside it in one of its looks (lib/send-looks.ts); the
-              address it holds under it, with the name the person's records give it or the hint to
-              add it to the address book (screens/recipients.tsx, ToRecipient) */}
+          {/* "To", and the address book beside it in one of its looks (lib/send-looks.ts): the box
+              and the layer open upward from the field's row; the address it holds under it, with
+              the name the person's records give it or the hint to add it to the address book
+              (screens/recipients.tsx, ToRecipient) */}
           <div class="field send-to" data-book-root>
             <label class="field__label" for={toId}>
               To
             </label>
             <div class="to-field">
               <input id={toId} class="input" data-testid="to-input" disabled={reviewing} autocomplete="off" spellcheck={false} value={to} onInput={(e) => setTo((e.target as HTMLInputElement).value)} placeholder={names ? NAME_TEXTS.placeholder : '0x…'} />
-              {(looks.book === 'box' || looks.book === 'layer') && <BookButton open={book} controls={bookId} disabled={reviewing} onToggle={() => setBook(!book)} />}
+              {upBook && <BookButton open={book} controls={bookId} disabled={reviewing} cross={looks.close === 'toggle'} buttonRef={bookButton} onToggle={() => setBook(!book)} />}
+              {book && upBook && (
+                <RecipientBook
+                  id={bookId}
+                  chain={props.chain}
+                  from={props.safe}
+                  look={looks.book}
+                  close={looks.close}
+                  onClose={closeBook}
+                  onPick={(a) => {
+                    setTo(a)
+                    setBook(false)
+                  }}
+                />
+              )}
             </div>
             {looks.book === 'fold' && <BookFold open={book} controls={bookId} disabled={reviewing} onToggle={() => setBook(!book)} />}
-            {book && looks.book !== 'pictures' && (
+            {book && looks.book === 'fold' && (
               <RecipientBook
                 id={bookId}
                 chain={props.chain}
                 from={props.safe}
-                look={looks.book}
-                onClose={() => setBook(false)}
+                look="fold"
                 onPick={(a) => {
                   setTo(a)
                   setBook(false)
@@ -804,7 +830,8 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
             <p class="tx-summary__poster">
               Send <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} /> to
             </p>
-            {/* the name over the address a typed name gave (nameShown), never in its place */}
+            {/* the name over the address a typed name gave (nameShown), never in its place, and
+                where it came from under the address, from its first character, as on the form */}
             <div class="addr-pic-row">
               <AddrPic address={review.to} size={32} hash={toWallet} />
               {reviewName ? (
@@ -813,22 +840,20 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
                     {reviewName.name}
                   </p>
                   <AddrBlocks value={review.to} />
+                  <p class="t-small t-muted" data-testid="review-name-source" data-from={reviewName.from}>
+                    {reviewName.line}
+                  </p>
+                  {reviewName.warn && (
+                    <p class="error t-small" data-testid="review-name-nocode">
+                      {reviewName.warn}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <AddrBlocks value={review.to} />
               )}
               {toWallet && <span class="sr-only">{HASH_WORDS}</span>}
             </div>
-            {reviewName && (
-              <p class="t-small t-muted" data-testid="review-name-source" data-from={reviewName.from}>
-                {reviewName.line}
-              </p>
-            )}
-            {reviewName?.warn && (
-              <p class="error t-small" data-testid="review-name-nocode">
-                {reviewName.warn}
-              </p>
-            )}
             {less && (
               <p class="t-small" data-testid="send-max-less">
                 {TEXTS.maxLess}

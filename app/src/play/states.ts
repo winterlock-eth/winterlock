@@ -13,7 +13,7 @@ import { addSafe, updateSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
 import { hideToken } from '../lib/hidden-tokens'
-import { LOGO_PLACE_KEY, type LogoPlace, SLIDER_LOOK_KEY } from '../lib/send-looks'
+import { SLIDER_LOOK_KEY } from '../lib/send-looks'
 import { SAFE_SERVICE_ID, setServiceOn } from '../lib/services'
 import { WORDS } from './core'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, FROST, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SHIB, SITE, SPAM, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, companion, history, holds, longAmounts, paired, password, pricedAsMainnet, safes, settings, shibIn, site, spamTokens, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
@@ -26,7 +26,7 @@ import { ext } from '../lib/extension'
 import { WAITING_MESSAGE, watchList } from '../lib/waiting-badge'
 import { moreTokens, treasuryWaiting } from './world'
 // Send's second round (lib/send-looks.ts): imported apart, as Activity's
-import { BOOK_LOOK_KEY, type BookLook } from '../lib/send-looks'
+import { BOOK_CLOSE_KEY, BOOK_LOOK_KEY, type BookClose, type BookLook } from '../lib/send-looks'
 import { DAVE } from './world'
 // ENS names typed into Send (#258): imported apart, as Activity's
 import { NAMES_STAND_IN } from '../lib/ens'
@@ -384,11 +384,10 @@ async function sendUsdt() {
 }
 
 /** Send's form (lib/send-looks.ts): the week's wallet (pricedWeek), the share slider in `slider`
- * ('all': the three, one under the other) and the token's logo at `logo`, where given. */
-const sendLooksSeed = (slider: string | null, logo: LogoPlace | null) => async (db: IDBDatabase, w: World) => {
+ * ('all': the three, one under the other; 'quiet-half', D to G). */
+const sendLooksSeed = (slider: string) => async (db: IDBDatabase, w: World) => {
   await pricedWeek(db, w)
-  if (slider) await putSetting(db, SLIDER_LOOK_KEY, slider)
-  if (logo) await putSetting(db, LOGO_PLACE_KEY, logo)
+  await putSetting(db, SLIDER_LOOK_KEY, slider)
 }
 
 /** The week's wallet with the team Safe joined beside it, named "Treasury": an account of the
@@ -399,10 +398,12 @@ async function weekWithTreasury(db: IDBDatabase, w: World) {
   await renameSafe(db, CHAIN, SAFE, 'Treasury')
 }
 
-/** The week's wallet with Treasury (weekWithTreasury), Send's address book in `look`. */
-const sendBookSeed = (look: BookLook) => async (db: IDBDatabase, w: World) => {
+/** The week's wallet with Treasury (weekWithTreasury), Send's address book in `look`, its close
+ * button at `close` where given. */
+const sendBookSeed = (look: BookLook, close?: BookClose) => async (db: IDBDatabase, w: World) => {
   await weekWithTreasury(db, w)
   await putSetting(db, BOOK_LOOK_KEY, look)
+  if (close) await putSetting(db, BOOK_CLOSE_KEY, close)
 }
 
 /** Send's form once it has read the balance: Dave's address in "To", which neither the person's
@@ -642,11 +643,8 @@ export const STATES: State[] = [
   },
   { id: 'send-usdt', label: 'Send, priced as on mainnet: the list offers the 250 USDT in from outside; its row opens the form, 100 USDT typed', route: `/safe/${CHAIN}/${WALLET}/send`, seed: pricedUsdt, then: sendUsdt },
   { id: 'send-list', label: 'Send’s list, from Home’s Send: what the week’s wallet holds, as Home lists it, ETH, USDC, WETH and FROST, each row opening the form on it; “Another token” for a token by its contract', route: `/safe/${CHAIN}/${WALLET}/send`, seed: pricedWeek },
-  { id: 'send-amount', label: 'Send’s form on ETH: 0.21 ETH typed, half the balance on the share slider (A, the track), “Balance: 0.42 ETH” under it, ≈ $ under the amount, the $ switch, the logo at the head (A); no What, no token contract', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: amountOf('0.21') },
-  { id: 'send-sliders', label: 'Send’s share slider, the three looks one under the other at 75 % of 320 USDC: A, a track with a slanted thumb; B, eight slanted bands; C, twenty # characters', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed('all', null), then: amountOf('240') },
-  { id: 'send-logo-head', label: 'Send’s token logo, A: at the head, over the amount, as on a token’s page (120 USDC)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed(null, 'head'), then: amountOf('120') },
-  { id: 'send-logo-field', label: 'Send’s token logo, B: in the amount field, first in the figure’s row, a step smaller with each step of the figure (120 USDC)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed(null, 'field'), then: amountOf('120') },
-  { id: 'send-logo-balance', label: 'Send’s token logo, C: small, on the balance’s line, before “Balance” (120 USDC)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed(null, 'balance'), then: amountOf('120') },
+  { id: 'send-amount', label: 'Send’s form on ETH: 0.21 ETH typed at the amount’s one size, 34 px, half the balance on the share slider (A, the track), “Balance: 0.42 ETH” under it, a button with no underline, ≈ $ under the amount, the $ switch, the logo beside “Amount” (D); no What, no token contract', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: amountOf('0.21') },
+  { id: 'send-sliders', label: 'Send’s share slider, the three looks one under the other at 75 % of 320 USDC: A, a track with a slanted thumb; B, eight slanted bands; C, twenty # characters', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed('all'), then: amountOf('240') },
   {
     id: 'send-usd',
     label: 'Send in dollars: the $ switch pressed, $500 typed, 0.155551 ETH under it, the balance in dollars; a tap on the switch goes back to ETH',
@@ -660,14 +658,14 @@ export const STATES: State[] = [
   },
   {
     id: 'send-book',
-    label: 'Send’s address book open beside “To”: your accounts on this network first (Treasury), then the address book’s names (Bob, Carol); a tap fills “To”',
+    label: 'Send’s address book (A, the box) open upward over “To”: your accounts on this network first (Treasury), then the address book’s names (Bob, Carol); a tap fills “To”; its close a cross at its top right (1 of 3), or Escape, or a tap outside',
     route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
     seed: weekWithTreasury,
     then: () => click('[data-testid="book-button"]'),
   },
-  { id: 'send-sliders-quiet', label: 'Send’s share slider, the quieter three one under the other at 75 % of 320 USDC: D, a hairline with a thin slanted needle; E, four hairline quarters; F, the stops’ words over a hairline', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed('quiet', null), then: amountOf('240') },
-  { id: 'send-logo-label', label: 'Send’s token logo, D: beside “Amount”, before the field’s label on its line (120 USDC)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed(null, 'label'), then: amountOf('120') },
-  { id: 'send-logo-field-long', label: 'Send’s token logo, B, with a longer amount, 123.4567 USDC: the row counts the logo, so the figure and the logo take the longer size, 24 px, where without the logo it keeps the long one (open at 320 px: #send-logo-field-long&w=320)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed(null, 'field'), then: amountOf('123.4567') },
+  { id: 'send-sliders-half', label: 'Send’s share slider G beside the quieter three, one under the other at 75 % of 320 USDC: D, E and F, then G, no stops’ words, the slider on the left half under the amount, “≈ $239.98” and the $ switch on the right half (Max: “an option without the percentage selections”)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed('quiet-half'), then: amountOf('240') },
+  { id: 'send-half', label: 'Send’s share slider G alone, 0.21 ETH typed: the slider on the left half under the amount, “≈ $” and the $ switch on the right half, nothing under the field; “Balance: 0.42 ETH” under the row', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendLooksSeed('half'), then: amountOf('0.21') },
+  { id: 'send-sliders-quiet', label: 'Send’s share slider, the quieter three one under the other at 75 % of 320 USDC: D, a hairline with a thin slanted needle; E, four hairline quarters; F, the stops’ words over a hairline', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed('quiet'), then: amountOf('240') },
   {
     id: 'send-balance-max',
     label: 'Send’s balance tapped: “Balance: 320 USDC” is a button that sets the amount to Max, all 320 USDC, the slider at Max',
@@ -679,27 +677,31 @@ export const STATES: State[] = [
     },
   },
   { id: 'send-book-hint', label: 'Send with an address in “To” that neither your accounts nor the address book know (Dave’s): “Add to address book” under it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave('hint') },
-  { id: 'send-book-naming', label: 'The hint tapped: a name field over Dave’s address, where the name will stand, “Dave” typed, and Save', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave('naming') },
+  { id: 'send-book-naming', label: 'The hint tapped: a name field over Dave’s address, where the name will stand, “Dave” typed, and Save; the picture’s outline in line with the name field’s top and the fields’ edge above', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave('naming') },
   { id: 'send-book-saved', label: 'Saved: “Dave” over the address in “To”, now in the address book', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: toDave('saved') },
   { id: 'send-book-pictures', label: 'Send’s address book, B: no button; under “To” a row of pictures, your accounts (Treasury) then the address book (Bob, Carol), each over its name; a tap fills “To”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('pictures') },
   { id: 'send-book-fold', label: 'Send’s address book, C: “Address book” under “To” as a fold, open, the book in place with no edge', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('fold'), then: () => click('[data-testid="book-button"]') },
-  { id: 'send-book-layer', label: 'Send’s address book, D: the button beside “To”, the book a layer over what follows, as the account menu; Escape or a tap outside closes it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('layer'), then: () => click('[data-testid="book-button"]') },
-  { id: 'send-name-reading', label: 'Send on Arbitrum One with an ENS name typed into “To”, slow.eth, its lookup not answered yet: “Looking up slow.eth…” under the field', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('slow.eth', 'typed') },
+  { id: 'send-book-layer', label: 'Send’s address book, D: the button beside “To”, the book a layer, as the account menu, open upward over “To”; its close a cross at its top right, or Escape, or a tap outside', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('layer'), then: () => click('[data-testid="book-button"]') },
+  { id: 'send-book-close-toggle', label: 'The address book’s close, 2 of 3 (A, the box): no cross in the book; the book’s own button beside “To” turns to a cross while it is open', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('box', 'toggle'), then: () => click('[data-testid="book-button"]') },
+  { id: 'send-book-close-foot', label: 'The address book’s close, 3 of 3 (A, the box): a row at the book’s foot, by the field, the cross and “Close”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('box', 'foot'), then: () => click('[data-testid="book-button"]') },
+  { id: 'send-book-layer-toggle', label: 'The address book D, a layer, with its close in the book’s own button (2 of 3)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('layer', 'toggle'), then: () => click('[data-testid="book-button"]') },
+  { id: 'send-book-layer-foot', label: 'The address book D, a layer, with its close a row at its foot (3 of 3)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('layer', 'foot'), then: () => click('[data-testid="book-button"]') },
+  { id: 'send-name-reading', label: 'Send on Arbitrum One with an ENS name typed into “To”, slow.eth, its lookup not answered yet: “Looking up slow.eth” under the field, its three dots lit in turn', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('slow.eth', 'typed') },
   { id: 'send-name-ethereum', label: 'Send on Ethereum to dave.eth: its address for Ethereum in full under the field, “dave.eth” over it, “ENS: its address for Ethereum.” under it, and “Add to address book”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('dave.eth') },
   { id: 'send-name-default', label: 'Send on Arbitrum One to dave.eth, which has no address set for Arbitrum One: its address for every network, “ENS: its address for every network.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('dave.eth') },
   { id: 'send-name-fallback', label: 'Send on Arbitrum One to bob.eth, which has only an Ethereum address, an ordinary account’s: “Bob” (the address book’s) over it, “bob.eth’s Ethereum address: it has none set for Arbitrum One.” under it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('bob.eth') },
   { id: 'send-name-known', label: 'Send on Ethereum to bob.eth, whose address the address book names: “Bob” over it, as Activity names him, and the ENS name under it, “bob.eth · ENS: its address for Ethereum.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('bob.eth') },
   { id: 'send-name-contract', label: 'Send on Arbitrum One to team.eth, whose only address is the team Safe’s on Ethereum, a contract: refused, “This name points to a contract on Ethereum, which may not be the same on Arbitrum One. Ask for their Arbitrum One address.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('team.eth') },
-  { id: 'send-name-gateway', label: 'Send on Ethereum to carol.cb.id, a name kept offchain: its gateway at api.coinbase.com gives the address, Carol’s: “Carol” (the address book’s) over it, “carol.cb.id · ENS, through api.coinbase.com: its address for Ethereum.” under it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('carol.cb.id') },
+  { id: 'send-name-gateway', label: 'Send on Ethereum to carol.cb.id, a name kept offchain: its gateway at api.coinbase.com gives the address, Carol’s: “Carol” (the address book’s) over it, “carol.cb.id · ENS via api.coinbase.com” under it, one line', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('carol.cb.id') },
   { id: 'send-name-book', label: 'Send on Ethereum to dave.eth, “Add to address book” tapped: “dave.eth” offered as the name, and Save', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('dave.eth', 'book') },
-  { id: 'send-name-review', label: 'Send on Arbitrum One, 0.01 ETH to dave.eth, reviewed: “dave.eth” over the address the lookup gave, and where it came from', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('dave.eth', 'review') },
+  { id: 'send-name-review', label: 'Send on Arbitrum One, 0.01 ETH to dave.eth, reviewed: “dave.eth” over the address the lookup gave, and where it came from under the address, from its first character', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('dave.eth', 'review') },
   { id: 'send-name-invalid', label: 'Send with “bad name.eth” in “To”, which won’t normalize: “That isn’t an address or an ENS name.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('bad name.eth') },
   { id: 'send-name-none', label: 'Send with nobody.eth in “To”, no such name: “There’s no ENS name nobody.eth.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('nobody.eth') },
   { id: 'send-name-no-address', label: 'Send on OP Mainnet with empty.eth in “To”, a name with no address: “empty.eth has no address for OP Mainnet.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(10), then: toName('empty.eth') },
   { id: 'send-name-offchain', label: 'Send on Ethereum with carol.cb.id in “To” while ENS gateways for offchain names are switched off in Settings: “carol.cb.id is kept offchain, and ENS gateways are switched off in Settings.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1, false), then: toName('carol.cb.id') },
   { id: 'send-name-gateway-down', label: 'Send on Ethereum with down.cb.id in “To”, whose gateway fails: “down.cb.id’s gateway didn’t answer. Try again.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('down.cb.id') },
   { id: 'send-name-no-answer', label: 'Send with busy.eth in “To”, whose lookup Ethereum’s node refuses: “Ethereum’s node didn’t answer. Try again.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('busy.eth') },
-  { id: 'send-long', label: 'Send with a long amount, 0.4199999999 ETH: the figure a second step smaller, 24 px, never back to 72, its unit whole beside it; longer still it scrolls inside the field (open at 320 px: #send-long&w=320)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: amountOf('0.4199999999') },
+  { id: 'send-long', label: 'Send with a long amount, 0.419999999999999999 ETH: the figure at its one size, 34 px, scrolling inside the field, its unit whole beside it (open at 320 px: #send-long&w=320)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: amountOf('0.419999999999999999') },
   { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
   { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
   {

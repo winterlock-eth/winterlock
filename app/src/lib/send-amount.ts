@@ -1,8 +1,9 @@
 // The amount on Send's form (screens/send.tsx; design/components.css, 4 and 50): the share slider's
 // stops and the amount each sets, Max (the slider's last stop and the balance's button), the amount
-// in dollars and back, and the amount field's size. Pure:
-// the screen keeps the amount as typed in the token's units, and in dollars where the person
-// switched to them.
+// in dollars and back, and the amount field's one size. Pure: the screen keeps the amount as typed
+// in the token's units, and in dollars where the person switched to them. Also the poster figure's
+// three sizes and a unit's width, which lib/poster-figure.ts measures Home's balance, a token's page
+// and a signing screen's amount with.
 
 import { SIGNIFICANT, exactUnits, roundUnits } from './amounts'
 import { parseUnits } from './safe'
@@ -87,25 +88,20 @@ export function shareFill(balance: bigint, share: number, decimals: number, pric
   return { amount, usd: price !== null && amount ? (usdFor(amount, decimals, price) ?? '') : '', max: share >= MAX && balance > 0n }
 }
 
-/** The room the amount field's row has in Chrome's 320 px side panel (288 px, its sides 16 px),
- * less 2 px for the caret. At 360 px the same steps leave room to spare. */
-export const FIELD_ROOM = 288 - 2
+/** The amount field's classes (design/components.css, 4): the figure at one size, --text-amount,
+ * whatever is typed or the slider sets, so the figure never jumps; a long amount scrolls inside the
+ * field, its unit in view at the row's end. */
+export const AMOUNT_FIELD = 'amount-field poster__figure'
 
-/** The gap between the row's parts (--space-2): the logo, the "$", the figure, the unit. */
-const GAP = 8
-
-/** The amount field's three sizes, largest first (design/components.css, 4): its classes, and its
+/** The poster figure's three sizes, largest first (design/components.css, 30): its classes, and its
  * parts' widths in px, measured from Bricolage Grotesque Bold at each size's optical size with the
  * display tracking: a tabular digit, a group comma, the point, the "$" before the figure at half
- * its size, the unit's size (half the figure's, the long size's half at the longer size), and the
- * token's logo where it stands in the field. */
+ * its size, and the unit's size (half the figure's, the long size's half at the longer size). */
 export const STEPS = [
-  { cls: 'poster__figure', px: 72, digit: 40.6, comma: 11.4, point: 14.5, sign: 21.3, unit: 36, logo: 48 },
-  { cls: 'poster__figure poster__figure--long', px: 48, digit: 27.7, comma: 7.9, point: 9.8, sign: 14.7, unit: 24, logo: 36 },
-  { cls: 'poster__figure poster__figure--longer', px: 24, digit: 14.2, comma: 4.1, point: 5.0, sign: 7.6, unit: 24, logo: 24 },
+  { cls: 'poster__figure', px: 72, digit: 40.6, comma: 11.4, point: 14.5, sign: 21.3, unit: 36 },
+  { cls: 'poster__figure poster__figure--long', px: 48, digit: 27.7, comma: 7.9, point: 9.8, sign: 14.7, unit: 24 },
+  { cls: 'poster__figure poster__figure--longer', px: 24, digit: 14.2, comma: 4.1, point: 5.0, sign: 7.6, unit: 24 },
 ] as const
-
-export type Step = (typeof STEPS)[number]
 
 /** Each capital's width in Bricolage Grotesque Bold at 24 px, A to Z, as a unit is most often a
  * token's symbol in capitals; a lower-case letter's on average; anything else as wide as "W". At
@@ -122,28 +118,4 @@ export function unitWidth(unit: string, px: number): number {
     w += c >= 65 && c <= 90 ? CAPS_24[c - 65] : c >= 97 && c <= 122 ? LOWER_24 : OTHER_24
   }
   return (w * px) / 24
-}
-
-/** How the amount field's row is made up beside its figure: in dollars, a "$" before the figure
- * and no unit after it; `logo`, the token's logo first in the row (send-looks.ts, 'field'). */
-export interface RowParts {
-  dollars?: boolean
-  logo?: boolean
-}
-
-/** The width of the amount field's row at `step` for `figure` and its `unit`. */
-export function rowWidth(step: Step, figure: string, unit: string, o: RowParts = {}): number {
-  let w = 0
-  for (const ch of figure) w += ch === ',' ? step.comma : ch === '.' ? step.point : step.digit
-  if (o.dollars) w += step.sign + GAP
-  else if (unit) w += GAP + unitWidth(unit, step.unit)
-  if (o.logo) w += step.logo + GAP
-  return w
-}
-
-/** The amount field's classes for `figure` as typed and its `unit` ("ETH", "USDC"): the largest of
- * the three sizes whose row fits FIELD_ROOM, each 24 px down the type scale from the one before;
- * past the smallest the figure scrolls inside the field (design/components.css, 4). */
-export function amountFieldClass(figure: string, unit: string, o: RowParts = {}): string {
-  return (STEPS.find((s) => rowWidth(s, figure, unit, o) <= FIELD_ROOM) ?? STEPS[STEPS.length - 1]).cls
 }

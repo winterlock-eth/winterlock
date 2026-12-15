@@ -2,8 +2,8 @@
 // in Settings, an ENS name typed into "To" (lib/ens.ts), and HoldGate: a hold button in place of an
 // action while a warning stands.
 
-import { type ComponentChildren, Fragment } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { type ComponentChildren, Fragment, type Ref } from 'preact'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { short } from '../lib/chain'
@@ -12,7 +12,7 @@ import type { NameSource, TypedName } from '../lib/ens'
 import { parseAddress } from '../lib/flows'
 import { type TokenAt, TEXTS as WALLET_TEXTS, suggestToken } from '../lib/recipient-wallets'
 import { type BookEntry, NAME_MAX, type OwnAccount, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, bookName, howAlike, putBookEntry, recipientName, removeBookEntry, saveToBook } from '../lib/recipients'
-import type { BookLook } from '../lib/send-looks'
+import type { BookClose, BookLook } from '../lib/send-looks'
 import { isSoloSafe, soloSafe } from '../lib/solo'
 import { accountName, shortAddress } from '../lib/wallet-view'
 import { AddrBlocks, AddrPic, ErrorLine, HASH_WORDS, HoldButton, Panel, ShortAddr, icon } from '../ui'
@@ -230,12 +230,16 @@ export function TokenInstead(props: { token: TokenAt; onSwitch: () => void }) {
  * wording read. `chain`: the network sent on, by its name. */
 export const NAME_TEXTS = {
   placeholder: '0x… or ENS name',
-  reading: (typed: string) => `Looking up ${typed}…`,
+  /** while it is looked up, three dots after the words (LookupDots) */
+  reading: (typed: string) => `Looking up ${typed}`,
   /** Review pressed before the lookup answered */
   stillReading: (typed: string) => `Still looking up ${typed}: try again in a moment.`,
-  /** under the address: where it came from, and the gateway that gave it for a name kept offchain */
-  network: (chain: string, via?: string) => `ENS${via ? `, through ${via}` : ''}: its address for ${chain}.`,
-  default: (via?: string) => `ENS${via ? `, through ${via}` : ''}: its address for every network.`,
+  /** under the address: where it came from; for a name kept offchain, the gateway that gave it, in
+   * place of which network's address it is, so the line keeps one line beside the picture at 320 px
+   * (213.6 px of 242.5 with "carol.cb.id · " before it; Max, 15 Dec: "make the info a one line") */
+  network: (chain: string) => `ENS: its address for ${chain}.`,
+  default: 'ENS: its address for every network.',
+  through: (host: string) => `ENS via ${host}`,
   ethereum: (name: string, chain: string) => `${name}’s Ethereum address: it has none set for ${chain}.`,
   /** where the person's own records name the address, which stands over it: the ENS name first */
   withName: (name: string, line: string) => `${name} · ${line}`,
@@ -278,7 +282,7 @@ export interface NameShown {
  * under it, so their own label is never hidden; else the ENS name stands over it. */
 export function nameShown(got: Extract<TypedName, { ok: true }>, chain: number, known?: { kind: 'own' | 'book'; name: string } | null): NameShown {
   const on = chainById(chain).name
-  const source = got.from === 'network' ? NAME_TEXTS.network(on, got.via) : got.from === 'default' ? NAME_TEXTS.default(got.via) : NAME_TEXTS.ethereum(got.name, on)
+  const source = got.from === 'ethereum' ? NAME_TEXTS.ethereum(got.name, on) : got.via ? NAME_TEXTS.through(got.via) : got.from === 'network' ? NAME_TEXTS.network(on) : NAME_TEXTS.default
   // the Ethereum address's line names the ENS name already
   const line = known?.name && got.from !== 'ethereum' ? NAME_TEXTS.withName(got.name, source) : source
   const over = known?.name ? { name: known.name, kind: known.kind } : { name: got.name, kind: 'ens' as const }
@@ -307,6 +311,18 @@ export function nameFailure(got: Extract<TypedName, { ok: false }>, typed: strin
   }
 }
 
+/** Three dots after a lookup's words, lit one after another for as long as it runs, still under
+ * reduced motion (design/components.css, 50). */
+export function LookupDots() {
+  return (
+    <span class="lookup-dots" data-testid="lookup-dots">
+      <span>.</span>
+      <span>.</span>
+      <span>.</span>
+    </span>
+  )
+}
+
 /** Under "To" while a name typed there is looked up, or where its lookup failed: one line. */
 export function NameState(props: { named: NamedTo }) {
   const { typed, chain, got } = props.named
@@ -320,6 +336,7 @@ export function NameState(props: { named: NamedTo }) {
       ) : (
         <p class="field__hint" data-testid="to-name-state" data-state="reading">
           {NAME_TEXTS.reading(typed)}
+          <LookupDots />
         </p>
       )}
     </div>
@@ -330,6 +347,10 @@ export function NameState(props: { named: NamedTo }) {
 export const BOOK_TEXTS = {
   /** the button's name and tip */
   button: 'Address book',
+  /** the open book's close button: its name and tip, and its words where it is a row at the book's
+   * foot */
+  close: 'Close the address book',
+  closeWords: 'Close',
   own: 'Your accounts',
   book: 'Address book',
   none: 'No addresses yet. Add one after a transfer, or in Settings.',
@@ -376,12 +397,15 @@ function useKnown(chain: number, from: Address) {
 }
 
 /** The button beside Send's "To" that opens the address book on the screen (RecipientBook,
- * `controls` its id): the book's icon, named for a screen reader and in its tip. */
-export function BookButton(props: { open: boolean; controls: string; onToggle: () => void; disabled?: boolean }) {
+ * `controls` its id): the book's icon, named for a screen reader and in its tip. With `cross`
+ * (send-looks.ts, 'toggle'), while the book is open it shows the cross in the book's place and its
+ * tip says it closes it. */
+export function BookButton(props: { open: boolean; controls: string; onToggle: () => void; disabled?: boolean; cross?: boolean; buttonRef?: Ref<HTMLButtonElement> }) {
+  const x = !!props.cross && props.open
   return (
-    <button type="button" class="menu-button" aria-expanded={props.open} aria-controls={props.controls} aria-label={BOOK_TEXTS.button} title={BOOK_TEXTS.button} data-testid="book-button" disabled={props.disabled} onClick={props.onToggle}>
+    <button ref={props.buttonRef} type="button" class="menu-button" aria-expanded={props.open} aria-controls={props.controls} aria-label={BOOK_TEXTS.button} title={x ? BOOK_TEXTS.close : BOOK_TEXTS.button} data-testid="book-button" data-cross={x ? '' : undefined} disabled={props.disabled} onClick={props.onToggle}>
       <svg class="menu-button__icon" aria-hidden="true" focusable="false">
-        <use href={icon('addr-book')} />
+        <use href={icon(x ? 'nav-close' : 'addr-book')} />
       </svg>
     </button>
   )
@@ -397,18 +421,25 @@ export function BookFold(props: { open: boolean; controls: string; onToggle: () 
   )
 }
 
-/** The address book under Send's "To" (design/components.css, 50): the person's own accounts on
+/** The address book beside Send's "To" (design/components.css, 50): the person's own accounts on
  * `chain` first, their Winterlock Wallet and the Safes they joined there, but `from`, the one
  * sending, and those hidden from the switcher's list; then the address book's entries, by name.
  * Each a row with its picture, its name and its short address; a tap fills "To" (`onPick`). `look`
- * (send-looks.ts): 'box', inside the field's edge under it; 'fold', in place under its fold, no
- * edge; 'layer', over what follows, as the account menu, closed by Escape or a tap outside the
- * field (`onClose`, the element with data-book-root). */
-export function RecipientBook(props: { id: string; chain: number; from: Address; onPick: (a: Address) => void; look?: BookLook; onClose?: () => void }) {
+ * (send-looks.ts): 'box', inside the field's edge, and 'layer', grained as the account menu, open
+ * upward over what stands above the field's row (Max, 15 Dec: "open the address book to the top not
+ * to the bottom, where I have to scroll"), as tall as the room between the row and the screen's bar
+ * allows, and close (`onClose`) by Escape, a tap outside the field (the element with
+ * data-book-root) or their close button, `close`: 'corner', a cross at the top right, on the first
+ * group's label's line; 'foot', a row at the book's foot, by the field; 'toggle', none in the book,
+ * as the book's own button turns to a cross (BookButton). 'fold', in place under its fold, no edge. */
+export function RecipientBook(props: { id: string; chain: number; from: Address; onPick: (a: Address) => void; look?: BookLook; close?: BookClose; onClose?: () => void }) {
   const known = useKnown(props.chain, props.from)
-  const layer = props.look === 'layer'
+  const look = props.look ?? 'box'
+  const up = look === 'box' || look === 'layer'
+  const close = props.close ?? 'corner'
+  const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!layer) return
+    if (!up) return
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') props.onClose?.()
     }
@@ -421,7 +452,20 @@ export function RecipientBook(props: { id: string; chain: number; from: Address;
       removeEventListener('keydown', key)
       removeEventListener('pointerdown', outside)
     }
-  }, [layer])
+  }, [up])
+  // open upward: no taller than the room over the field's row, under the screen's sticky bar, and
+  // in view, the page scrolled where it stood further down (its scroll margin clears the bar)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!up || !known || !el) return
+    const screen = el.closest('.screen')
+    const bar = screen?.querySelector('.screen-bar--sticky')
+    if (screen && bar) {
+      const room = el.getBoundingClientRect().bottom - screen.getBoundingClientRect().top - bar.getBoundingClientRect().height
+      if (room > 0) el.style.maxHeight = `${room}px`
+    }
+    el.scrollIntoView?.({ block: 'nearest' })
+  }, [up, !!known])
   if (!known) return null
   const { here, entries, owner } = known
   const row = (a: Address, name: string, kind: 'own' | 'book') => (
@@ -437,17 +481,37 @@ export function RecipientBook(props: { id: string; chain: number; from: Address;
       </button>
     </li>
   )
-  const look = props.look ?? 'box'
+  const groups = [
+    ...(here.length ? [{ label: BOOK_TEXTS.own, body: <ul class="list">{here.map((o) => row(o.address, o.name, 'own'))}</ul> }] : []),
+    { label: BOOK_TEXTS.book, body: entries.length ? <ul class="list">{entries.map((e) => row(e.address, e.name || shortAddress(e.address), 'book'))}</ul> : <p class="recipient-book__none">{BOOK_TEXTS.none}</p> },
+  ]
   return (
-    <div class={`recipient-book${look === 'box' ? '' : ` recipient-book--${look}`}`} id={props.id} data-testid="recipient-book" data-look={look}>
-      {here.length > 0 && (
-        <>
-          <p class="recipient-book__label">{BOOK_TEXTS.own}</p>
-          <ul class="list">{here.map((o) => row(o.address, o.name, 'own'))}</ul>
-        </>
+    <div ref={ref} class={`recipient-book${look === 'box' ? '' : ` recipient-book--${look}`}`} id={props.id} data-testid="recipient-book" data-look={look} data-close={up ? close : undefined}>
+      {groups.map((g, i) => (
+        <Fragment key={g.label}>
+          {i === 0 && up && close === 'corner' ? (
+            <div class="recipient-book__head">
+              <p class="recipient-book__label">{g.label}</p>
+              <button type="button" class="menu-button recipient-book__close" aria-label={BOOK_TEXTS.close} title={BOOK_TEXTS.close} data-testid="book-close" onClick={props.onClose}>
+                <svg class="menu-button__icon" aria-hidden="true" focusable="false">
+                  <use href={icon('nav-close')} />
+                </svg>
+              </button>
+            </div>
+          ) : (
+            <p class="recipient-book__label">{g.label}</p>
+          )}
+          {g.body}
+        </Fragment>
+      ))}
+      {up && close === 'foot' && (
+        <button type="button" class="recipient-book__foot" data-testid="book-close" onClick={props.onClose}>
+          <svg class="recipient-book__foot-icon" aria-hidden="true" focusable="false">
+            <use href={icon('nav-close')} />
+          </svg>
+          <span>{BOOK_TEXTS.closeWords}</span>
+        </button>
       )}
-      <p class="recipient-book__label">{BOOK_TEXTS.book}</p>
-      {entries.length ? <ul class="list">{entries.map((e) => row(e.address, e.name || shortAddress(e.address), 'book'))}</ul> : <p class="recipient-book__none">{BOOK_TEXTS.none}</p>}
     </div>
   )
 }

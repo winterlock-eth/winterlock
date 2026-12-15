@@ -12,7 +12,7 @@ import { NAMES_STAND_IN, type TypedName, ensAddress, forgetTypedNames, nameChain
 import { addressBook, bookName, recipientName } from '../src/lib/recipients'
 import { STATES } from '../src/play/states'
 import { BOB, CAROL, CHAIN, DAVE, ENS_NAMES, WALLET, network, standIns } from '../src/play/world'
-import { NAME_TEXTS, type NamedTo, nameFailure, nameShown } from '../src/screens/recipients'
+import { LookupDots, NAME_TEXTS, type NamedTo, nameFailure, nameShown } from '../src/screens/recipients'
 import { looksLikeName, recipientOf } from '../src/screens/send'
 
 const SOMEONE: Address = getAddress(`0x${keccak256(toBytes('send names test: someone')).slice(26)}`)
@@ -49,7 +49,10 @@ describe('a name typed into Send’s “To”', () => {
     expect(nameShown({ ...base, from: 'network' }, 1)).toEqual({ name: 'dave.eth', kind: 'ens', ens: 'dave.eth', from: 'network', line: 'ENS: its address for Ethereum.' })
     expect(nameShown({ ...base, from: 'network' }, ARB).line).toBe('ENS: its address for Arbitrum One.')
     expect(nameShown({ ...base, from: 'default' }, ARB).line).toBe('ENS: its address for every network.')
-    expect(nameShown({ ...base, name: 'carol.cb.id', from: 'network', via: 'api.coinbase.com' }, 1).line).toBe('ENS, through api.coinbase.com: its address for Ethereum.')
+    // a name kept offchain: its gateway in place of the network, so the line keeps one line
+    // (Max, 15 Dec: "cb.id -> make the info a one line under it")
+    expect(nameShown({ ...base, name: 'carol.cb.id', from: 'network', via: 'api.coinbase.com' }, 1).line).toBe('ENS via api.coinbase.com')
+    expect(nameShown({ ...base, name: 'carol.cb.id', from: 'default', via: 'api.coinbase.com' }, ARB).line).toBe('ENS via api.coinbase.com')
     expect(nameShown({ ...base, name: 'alice.eth', from: 'ethereum' }, ARB).line).toBe('alice.eth’s Ethereum address: it has none set for Arbitrum One.')
     expect(nameShown({ ...base, from: 'default', noCode: true }, 10).warn).toBe('That address is a contract on Ethereum but has no code on OP Mainnet. Check that they can receive here.')
     expect(nameShown({ ...base, from: 'default' }, 10).warn).toBeUndefined()
@@ -58,7 +61,7 @@ describe('a name typed into Send’s “To”', () => {
   it('follows Activity’s rule: where your accounts or the address book name the address, that name stands over it and the ENS name leads the line under it', () => {
     const base = { ok: true as const, name: 'alice.eth', address: SOMEONE, noCode: false }
     expect(nameShown({ ...base, from: 'network' }, ARB, { kind: 'book', name: 'Alice' })).toEqual({ name: 'Alice', kind: 'book', ens: 'alice.eth', from: 'network', line: 'alice.eth · ENS: its address for Arbitrum One.' })
-    expect(nameShown({ ...base, from: 'default', via: 'api.coinbase.com' }, ARB, { kind: 'own', name: 'Treasury' })).toMatchObject({ name: 'Treasury', kind: 'own', line: 'alice.eth · ENS, through api.coinbase.com: its address for every network.' })
+    expect(nameShown({ ...base, from: 'default', via: 'api.coinbase.com' }, ARB, { kind: 'own', name: 'Treasury' })).toMatchObject({ name: 'Treasury', kind: 'own', line: 'alice.eth · ENS via api.coinbase.com' })
     // the Ethereum address's line names the ENS name already
     expect(nameShown({ ...base, from: 'ethereum' }, ARB, { kind: 'book', name: 'Alice' })).toMatchObject({ name: 'Alice', line: 'alice.eth’s Ethereum address: it has none set for Arbitrum One.' })
     // an address book entry without a name: the ENS name over the address
@@ -105,7 +108,7 @@ describe('play states: a name typed into “To”', () => {
     ['send-name-default', 'dave.eth', 42161, { ok: true, address: DAVE, from: 'default', noCode: false }, 'ENS: its address for every network.'],
     ['send-name-fallback', 'bob.eth', 42161, { ok: true, address: BOB, from: 'ethereum' }, 'bob.eth’s Ethereum address: it has none set for Arbitrum One.', 'Bob'],
     ['send-name-known', 'bob.eth', 1, { ok: true, address: BOB, from: 'network' }, 'bob.eth · ENS: its address for Ethereum.', 'Bob'],
-    ['send-name-gateway', 'carol.cb.id', 1, { ok: true, address: CAROL, from: 'network', via: 'api.coinbase.com' }, 'carol.cb.id · ENS, through api.coinbase.com: its address for Ethereum.', 'Carol'],
+    ['send-name-gateway', 'carol.cb.id', 1, { ok: true, address: CAROL, from: 'network', via: 'api.coinbase.com' }, 'carol.cb.id · ENS via api.coinbase.com', 'Carol'],
     ['send-name-contract', 'team.eth', 42161, { ok: false, why: 'contract', chain: 1 }, 'This name points to a contract on Ethereum, which may not be the same on Arbitrum One. Ask for their Arbitrum One address.'],
     ['send-name-invalid', 'bad name.eth', 42161, { ok: false, why: 'invalid' }, 'That isn’t an address or an ENS name.'],
     ['send-name-none', 'nobody.eth', 42161, { ok: false, why: 'no-name' }, 'There’s no ENS name nobody.eth.'],
@@ -129,11 +132,18 @@ describe('play states: a name typed into “To”', () => {
       if (id === 'send-name-offchain') expect(ENS_NAMES.fetched.filter((f) => f.url.includes('carol'))).toEqual([])
     })
 
-  it('send-name-reading: slow.eth’s lookup hasn’t answered, so “Looking up slow.eth…” stands under the field', async () => {
+  it('send-name-reading: slow.eth’s lookup hasn’t answered, so “Looking up slow.eth” and three dots lit in turn stand under the field', async () => {
     const { db } = await seeded('send-name-reading')
     const got = await Promise.race([ensAddress(db, 'slow.eth', CHAIN), new Promise((r) => setTimeout(() => r('reading'), 200))])
     expect(got).toBe('reading')
-    expect(NAME_TEXTS.reading('slow.eth')).toBe('Looking up slow.eth…')
+    expect(NAME_TEXTS.reading('slow.eth')).toBe('Looking up slow.eth')
+    const dots = LookupDots() as unknown as { props: { class: string; children: { type: string; props: { children: string } }[] } }
+    expect(dots.props.class).toBe('lookup-dots')
+    expect(dots.props.children.map((d) => [d.type, d.props.children])).toEqual([
+      ['span', '.'],
+      ['span', '.'],
+      ['span', '.'],
+    ])
   })
 
   it('send-name-book and send-name-review: dave.eth, unknown to the address book, offered as the name; the review sends to the address the lookup gave', async () => {
