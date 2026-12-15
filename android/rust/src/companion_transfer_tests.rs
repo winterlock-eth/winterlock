@@ -2,14 +2,11 @@ use super::*;
 
 const USDC: [u8; 20] = hex::h20("1c7D4B196Cb0C7B01d743Fbc6116a902379C7238");
 
-fn place() -> TreePlace {
-    TreePlace {
+fn place() -> Account {
+    Account {
         chain: 11155111,
         safe: [1; 20],
         owner: [2; 20],
-        slot: 1,
-        setting: 1,
-        start: 0,
     }
 }
 
@@ -116,4 +113,39 @@ fn refuse_ambiguous_or_dangerous_requests() {
     rejects(|t| t.gas_token = [5; 20]);
     rejects(|t| t.refund_receiver = [0; 20]);
     rejects(|t| t.base_gas = U256::from_u64(u64::MAX));
+}
+
+#[test]
+fn display_the_same_immutable_flat_payment_or_cancellation_that_reserves_a_leaf() {
+    use winterlock_core::{flat_offline::Device, flat_owner::Context, wots};
+    let ctx = Context {
+        chain: 31337,
+        owner: [1; 20],
+        plan: [2; 32],
+        row: (1 << 64) + 1,
+        stamp: [3; 32],
+    };
+    let safe = [5; 20];
+    let tree = wots::Tree::create(&[1; 16], &[2; 32], 2, &wots::Prf::SIGNER).unwrap();
+    let device = Device::new(ctx, safe, 7, &tree).unwrap();
+    let live = device.registration();
+    let mut journal = live.to_vec();
+    for (to, amount) in [([6; 20], 42), (safe, 0)] {
+        let tx = SafeTx {
+            to,
+            value: U256::from_u64(amount),
+            nonce: U256::from_u64(7),
+            ..SafeTx::default()
+        };
+        let request = device.review(live, 7, tx, &journal).unwrap();
+        let mut shown = transfer(request.transaction(), &request.account()).unwrap();
+        shown.second = request.second();
+        assert_eq!(shown.second, amount == 0);
+        assert_eq!(shown.cancel, request.is_cancellation());
+        assert_eq!(shown.recipient, checksummed(&to));
+        assert_eq!(shown.value_wei, amount.to_string());
+        assert_eq!(shown.nonce, 7);
+        assert!(!shown.raw_call);
+        journal = request.reserve(&journal).unwrap();
+    }
 }
