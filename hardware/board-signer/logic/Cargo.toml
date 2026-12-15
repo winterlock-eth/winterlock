@@ -3,13 +3,12 @@ name         = "winterlock-board"
 version      = "0.5.1"
 edition      = "2024"
 rust-version = "1.88"
-description  = "Winterlock's board signer without hardware: button events and USB messages in, 128x64 screens and answers out, over winterlock-core and a NOR flash. no_std with alloc."
+description  = "Board diagnostics and reusable hardware helpers, no_std with alloc."
 license      = "MIT"
 publish      = false
 
 [features]
-# The test build's hooks: simulated buttons and screen text over the USB link. The release
-# firmware is built without them, and its check (firmware/check-release.sh) proves it.
+# Isolated test builds can preview buttons and read screen text.
 test-hooks = []
 
 [dependencies]

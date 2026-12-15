@@ -138,11 +138,15 @@ impl Display {
         Display { oled: None, address: None }
     }
 
+    pub fn available(&self) -> bool {
+        self.oled.is_some()
+    }
+
     pub fn draw(&mut self, frame: &Frame) {
         let Some(oled) = self.oled.as_mut() else { return };
         let pages = frame.to_pages();
         if oled.set_draw_area((0, 0), (128, 64)).and_then(|_| oled.draw(&pages)).is_err() {
-            // a display that stops answering: carry on without it
+            // Diagnostics continue over UART, but further local input is disabled.
             self.oled = None;
         }
     }

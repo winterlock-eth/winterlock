@@ -1,19 +1,6 @@
-//! Winterlock's board signer without its hardware: AdminOwner's admin device. Button events and
-//! USB requests in, 128x64 screens and answers out, over winterlock-core for all of its
-//! cryptography and a NOR flash partition for its storage. The firmware
-//! (`hardware/board-signer/firmware`) runs it on an ESP32; the tests, the screen renderer and the
-//! virtual board run it on a computer.
-//!
-//! - [`board`]: the flows (setup, unlock, recovery, confirming admin operations, erase)
-//! - [`store`]: the flash partition as an append-only log of records, and the admin operations' log
-//! - [`proto`]: the USB link's frames and messages
-//! - [`keys`]: every key derived from the seed, in one place
-//! - [`ui`]: screens and the frame buffer
-//! - [`input`]: the two buttons, debounced
-//! - [`sim`]: a NOR flash in memory that can lose power at any write
-//!
-//! Nothing here reads a clock or has randomness of its own: the [`platform::Platform`] gives
-//! random bytes, the display, the link and the second core.
+//! Board diagnostics shared by ESP32, virtual board and host tests. No signing,
+//! credential setup, recovery or unlocking is available. The reusable input,
+//! key and journal helpers are isolated from the diagnostic request handler.
 
 #![no_std]
 #![forbid(unsafe_code)]
@@ -25,6 +12,7 @@ extern crate std;
 
 pub mod board;
 pub mod crc;
+pub mod entry;
 pub mod input;
 pub mod keys;
 pub mod platform;
