@@ -9786,9 +9786,11 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    50. Send (extension, 15 Dec; Max's notes of 15 Dec on Send): what to send first, then the
    amount, its share of the balance and the recipient.
    The list first: Home's Send opens a list of what the account holds, as Home lists it (30: a
-   .token-list of .token-row links, the mark, the symbol, the amount), each row one link to the form
-   on that token; then "Another token", the disclosure's link variant (18), with a token's contract
-   field and Next. A token's page's Send opens the form on its token at once. The form has no
+   .token-list of .token-row links, the mark, the symbol, the amount, and under it its value in
+   dollars where it has a price, .token-row__value, from the prices Home reads, no new request; Max,
+   Q98: "and dollar amounts in Send's token list too"), each row one link to the form on that
+   token; then "Another token", the disclosure's link variant (18), with a token's contract field
+   and Next. A token's page's Send opens the form on its token at once. The form has no
    "What", no token contract and no other token's balance: the amount field (4), then:
      .send-share          under the field: the share slider (or three or four, one under the
                           other, each named, while they are compared), the balance under it
@@ -9853,10 +9855,11 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
                   so nothing stands under the field. The right half is at least its words, never
                   cut: "≈ $1,350.04" and the switch take 121 px of its 138. With no price the slider
                   takes the row.
-   G's line in four versions, to compare (Max, 15 Dec, Q119: "make the slider shorter and make it
+   G's line in five versions, to compare (Max, 15 Dec, Q119: "make the slider shorter and make it
    left alligned. put the dollar estimate closer to the dollar amount. make three versions where
    you put the balance over the slider [...] one version where is underneath and one where it is on
-   the right of the "switcher" on one line with all other infos"; Q120: "an option B for 119").
+   the right of the "switcher" on one line with all other infos"; Q120: "an option B for 119";
+   Q129, G4).
    Each line holds its own amount in the other unit, switch and balance (.send-line, in
    .send-share--lines, one column). G1 to G3: G's slider, 64 px, at the line's start
    (.send-line__row), the amount in the other unit right after it, under the amount it converts,
@@ -9865,6 +9868,19 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
      --half-under   G2, the balance's line under it.
      --half-line    G3, the balance on it after the switch, its figure and unit alone ("0.42
                     ETH"), "Balance: " in its name and title.
+     --half-max     G4, from G3 (Max, Q129: "make another version with G3: use "Max: XXXX
+                    amount" put the switcher to the very right. make the slider wider with the
+                    remaining space - but still that there is a visual gap between the dollar
+                    amount and the "Max" amount"): the slider takes the room left, at least 36 px
+                    (--space-8); the amount in the other unit right after it, in a box as wide as
+                    the widest the slider sets (.send-line__steady: the words and that widest,
+                    unseen and unread, .send-line__room, in one cell), the balance's value at Max,
+                    or in dollars the longest amount a share sets, so the slider keeps its length
+                    under a drag; then, 16 px on (--space-4: at a group's 12 the two figures read
+                    as one, with the switch's 20 px of ground after "Max"), the balance as "Max:
+                    0.42", its figure alone, the unit in the field over it ("Max: $1.35K" in
+                    dollars), a button that sets Max, "Balance: 0.42 ETH" in its name and title;
+                    the switch at the line's very end.
      --track-line   B, a line of the switch first, the amount in the other unit right after it
                     and the balance at its end, over A's track, the row less 72 px (beside the
                     switch it had the row less 52).
@@ -9880,6 +9896,10 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    before the figure took 300.7 at 0.21 ETH, and without the unit 300.6 at all of 0.4199 ETH. Past
    288 (an estimate of $10,000 or more beside a balance in K) the balance wraps to the line's start
    under it. B's line: 228.7 px with 0.21 ETH typed, 274 with all of 12,345.67 USDC.
+   G4's slider at 320 px, measured in Chrome (13 px, tabular figures): 77.5 px with 0.42 ETH,
+   91.2 with 320 USDC, 52.8 with 12,345.67 USDC, 67.3 in dollars with 0.42 ETH, the same at every
+   share; one line in each, with a 15 px scroll bar too (37.8 px at 12,345.67 USDC). With the unit,
+   "Max: 0.42 ETH", it took 50.
    <div class="share-slider share-slider--track" style="--share: 50%">
      <input class="share-slider__input" type="range" min="0" max="100" step="1" value="50"
        aria-label="Share of the balance" aria-valuetext="50 %">
@@ -10055,6 +10075,36 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 /* B: A's track under the line, at its start, a bit shorter: the row less 72 px. */
 .send-line--track-line > .share-slider {
   width: calc(100% - var(--space-10));
+}
+
+/* G4: the slider takes the room left; the amount in the other unit keeps the room of the widest
+   the slider sets, so the slider's length holds under a drag; "Max" 16 px after it. */
+.send-line--half-max > .send-line__row > .share-slider {
+  flex: 1 1 0;
+  width: auto;
+  min-width: var(--space-8);
+}
+
+.send-line--half-max > .send-line__row > .send-share__other-amount {
+  flex: none;
+}
+
+.send-line--half-max > .send-line__row > .send-share__balance {
+  margin-inline-start: var(--space-2);
+}
+
+/* Words in one cell with the widest they can be, unseen and unread, so what follows keeps its
+   place as they change. */
+.send-line__steady {
+  display: inline-grid;
+}
+
+.send-line__steady > * {
+  grid-area: 1 / 1;
+}
+
+.send-line__room {
+  visibility: hidden;
 }
 
 .share-slider {
