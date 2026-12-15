@@ -22,7 +22,7 @@ node formal/flat-owner/d6.mjs
 
 ## Check the candidate on an isolated fork
 
-[FlatPreflight](script/FlatPreflight.s.sol) has two read-only entry points. Both require the expected chain ID (1, 10 or 42161), the correct CREATE2 deployer and a local-only candidate with deployment and verification disabled on all three chains. Both check the [shared verifier salts and predictions](script/VerifierDeployment.sol) against [flat-owner.json](flat-owner.json). [DeploymentChecks](script/DeploymentChecks.sol) also compares the leanSphincs-f and WOTS D6 runtime hashes with the verifier bytes used by Lean. The flat implementation and adapter proofs have a [separate build check](../formal/flat-owner/implementation/README.md).
+[FlatPreflight](script/FlatPreflight.s.sol) has two read-only entry points. Both require the expected chain ID (1, 42161 or 8453), the correct CREATE2 deployer and a local-only candidate with deployment and verification disabled on all three chains. Both check the [shared verifier salts and predictions](script/VerifierDeployment.sol) against [flat-owner.json](flat-owner.json). [DeploymentChecks](script/DeploymentChecks.sol) also compares the leanSphincs-f and WOTS D6 runtime hashes with the verifier bytes used by Lean. The flat implementation and adapter proofs have a [separate build check](../formal/flat-owner/implementation/README.md).
 
 From `contracts/`, set `FORK_RPC` to an isolated local fork and `CHAIN_ID` to its expected chain ID.
 
@@ -38,7 +38,7 @@ The [offline tests](test/FlatPreflight.t.sol) simulate empty, partial and popula
 
 ## Rehearse deployment and migration
 
-[FlatRehearsal](test/FlatRehearsal.t.sol) runs entirely in Forge’s disposable test state. The offline run starts from an empty deployment under each of chain IDs 1, 10 and 42161. It inserts the test CREATE2 deployer and checks that the same public fixture key yields distinct registration stamps across the three signing domains. This is a synthetic regression. Real network evidence remains pending.
+[FlatRehearsal](test/FlatRehearsal.t.sol) runs entirely in Forge’s disposable test state. The offline run starts from an empty deployment under each of chain IDs 1, 8453 and 42161. It inserts the test CREATE2 deployer and checks that the same public fixture key yields distinct registration stamps across the three signing domains. This is a synthetic regression. Real network evidence remains pending.
 
 From `contracts/`, run the synthetic matrix with `FLAT_FORK_CHAIN` and `FLAT_FORK_BLOCK` unset.
 

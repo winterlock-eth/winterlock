@@ -43,7 +43,7 @@ abstract contract FlatRehearsalTest is FlatMigrationFixture {
         // A missing fork must never silently pass with a locally inserted CREATE2 deployer.
         require(!vm.envExists("FLAT_FORK_CHAIN") && !vm.envExists("FLAT_FORK_BLOCK"), "expected a fork");
         vm.etch(Create2.DEPLOYER, Create2.DEPLOYER_CODE);
-        uint256[3] memory ids = [uint256(1), 10, 42161];
+        uint256[3] memory ids = [uint256(1), 8453, 42161];
         bytes32[3] memory stamps;
         for (uint256 i; i < ids.length; ++i) {
             uint256 snapshot = vm.snapshotState();

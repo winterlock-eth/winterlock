@@ -34,7 +34,7 @@ The [release tracker](https://github.com/winterlock-eth/winterlock/issues/168) r
 
 * [Scope decision](https://github.com/winterlock-eth/winterlock/issues/212) — record the derivation version, reviewed specifications, vectors, supported profiles, Safe versions and any optional guard. Both reviewed document digests are pending.
 * [Deployment reconciliation](https://github.com/winterlock-eth/winterlock/issues/213) — record the final build and verify agreement of proof, deployment, wallet and relayer inputs. Keep deployment authorization and independent verification separate.
-* [Per-chain rehearsals](https://github.com/winterlock-eth/winterlock/issues/214) — record a fork block, fee assumptions, code hashes, Safe configuration, migration, interruption and payment results separately for Ethereum, OP Mainnet and Arbitrum One. All three are pending.
+* [Per-chain rehearsals](https://github.com/winterlock-eth/winterlock/issues/214) — record a fork block, fee assumptions, code hashes, Safe configuration, migration, interruption and payment results separately for Ethereum, Arbitrum One and Base. All three are pending.
 * [Release disclosures](https://github.com/winterlock-eth/winterlock/issues/215) — identify exclusions, link this evidence from the release materials, and disclose unaudited status before funding or adding an owner. Check wallet and device readiness against the [replacement checklist](../formal/flat-owner/FREEZE.md#replacement-checklist).
 
 The [production checklist](production.md) governs approval. This inventory changes no release criteria.

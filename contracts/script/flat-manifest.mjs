@@ -54,7 +54,7 @@ const salt = tag('Winterlock.flat.member.v1')
 const runtime = concatHex(['0x363d3d373d3d3d363d73', FlatSafeOwner.address, '0x5af43d82803e903d91602b57fd5bf3'])
 const manifest = {
   status: 'local-only',
-  chains: Object.fromEntries([1, 10, 42161].map(id => [id, { deploy: false, verified: false }])),
+  chains: Object.fromEntries([1, 8453, 42161].map(id => [id, { deploy: false, verified: false }])),
   deployer, deployerRuntimeKeccak256, implementationMaterial,
   contracts: { LeanSphincsFVerifier, LeanSphincsAsm, WotsVerifierD6,
     LeanSphincsProfile, LeanSphincsOriginalProfile, D6Profile, FlatSafeOwner },

@@ -10,7 +10,7 @@ abstract contract DeploymentChecks {
     Vm internal constant VM = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     function _chain(uint256 expected) internal view {
-        require(expected == 1 || expected == 10 || expected == 42161, "unknown production chain");
+        require(expected == 1 || expected == 8453 || expected == 42161, "unknown production chain");
         require(block.chainid == expected, "wrong chain");
     }
 

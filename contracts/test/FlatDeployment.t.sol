@@ -24,7 +24,7 @@ contract FlatDeploymentTest is Test {
 
     function test_real_chains_blocked() public {
         DeployFlatOwner script = new DeployFlatOwner();
-        uint256[4] memory ids = [uint256(1), 10, 42161, 11155111];
+        uint256[4] memory ids = [uint256(1), 8453, 42161, 11155111];
         for (uint256 i; i < ids.length; ++i) {
             vm.chainId(ids[i]);
             vm.expectRevert("local rehearsal only");

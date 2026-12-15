@@ -58,7 +58,7 @@ contract FlatPreflight is DeploymentChecks {
 
     function _blocked(string memory json) private pure {
         require(keccak256(bytes(VM.parseJsonString(json, ".status"))) == keccak256("local-only"), "candidate status");
-        uint256[3] memory ids = [uint256(1), 10, 42161];
+        uint256[3] memory ids = [uint256(1), 8453, 42161];
         require(VM.parseJsonKeys(json, ".chains").length == ids.length, "candidate chains");
         for (uint256 i; i < ids.length; ++i) {
             string memory path = string.concat(".chains.", VM.toString(ids[i]));

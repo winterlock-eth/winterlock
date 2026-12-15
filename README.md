@@ -6,7 +6,7 @@ Start with [how a signer works across Safes](docs/overview.md), [offline approva
 
 ## Start here for deployment
 
-Winterlock targets Ethereum, OP Mainnet and Arbitrum One. Use the [Flat owner v1 deployment guide](contracts/FLAT-DEPLOYMENT.md) and [manifest](contracts/flat-owner.json) to check the code for each chain. Earlier addresses belong to a different signer.
+Winterlock targets Ethereum, Arbitrum One and Base. Use the [Flat owner v1 deployment guide](contracts/FLAT-DEPLOYMENT.md) and [manifest](contracts/flat-owner.json) to check the code for each chain. Earlier addresses belong to a different signer.
 
 1. [Reproduce the candidate](contracts/FLAT-DEPLOYMENT.md#reproduce-the-candidate) from a clean checkout. Compare compiled bytecode, profile descriptors and the predicted member address.
 2. [Rehearse deployment and a signing scheme change](contracts/FLAT-DEPLOYMENT.md#rehearse-deployment-and-migration) in Forge. Start with the offline test. Use pinned local forks for chain-specific evidence.
