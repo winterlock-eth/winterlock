@@ -1,7 +1,7 @@
 // The ordinary create and wallet routes for a single local browser device.
 // Reading a wallet never deploys, grants rights or completes a pending write.
 import { useEffect, useState } from 'preact/hooks'
-import { useApp } from '../app'
+import { useWallet } from '../wallet-context'
 import { flatManagerSession } from '../core/flat-manager-client'
 import { assertWalletProfile } from '../lib/browser-profile'
 import {
@@ -11,6 +11,7 @@ import {
 import type { FlatOutcome } from '../lib/flat-receipt'
 import { mayHoldKeys } from '../lib/platform'
 import { Addr, ErrorLine, HoldButton, Progress, RoundAction, Screen, go, useAction } from '../ui'
+import { ExtensionVersion } from './extension-version'
 import { FlatSites } from './flat-sites'
 import { hasLocalWallet } from './intro'
 import { LockSettings } from './lock'
@@ -22,7 +23,7 @@ import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
 type View = 'welcome' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome }
 
 export default function BrowserWallet({ path }: { path: string }) {
-  const { env } = useApp()
+  const { env } = useWallet()
   const act = useAction()
   const [view, setView] = useState<View>()
   const [refresh, setRefresh] = useState(0)
@@ -65,9 +66,10 @@ export default function BrowserWallet({ path }: { path: string }) {
     <Screen title="Settings" back="/" testid="settings">
       <LockSettings />
       <p class="t-small">Local Anvil · Test funds only · No backup</p>
+      <ExtensionVersion />
     </Screen>
   )
-  if (view === 'welcome') return <Welcome createOnly />
+  if (view === 'welcome') return <Welcome />
   if (view && 'wallet' in view) {
     const { wallet, chain, pending, outcome } = view
     function reopen() {

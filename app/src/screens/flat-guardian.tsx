@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { type Hex } from 'viem'
-import { useApp } from '../app'
+import { useWallet } from '../wallet-context'
 import { openGuardian, reviewGuardian, signGuardian } from '../lib/flat-guardian'
 import { Addr, CopyButton, ErrorLine, Panel, Progress, Screen, useAction } from '../ui'
 
@@ -14,7 +14,7 @@ function PublicKey({ label, value }: { label: string; value: Hex }) {
 }
 
 export default function FlatGuardian() {
-  const { env } = useApp()
+  const { env } = useWallet()
   const act = useAction()
   const [key, setKey] = useState<Hex>()
   const [request, setRequest] = useState('')

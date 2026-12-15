@@ -6,7 +6,7 @@ import { type StatelessRecord, all, get, writeStrict } from '../src/lib/db'
 import { EMPTY_HEAD, flatRotation } from '../src/lib/flat-bootstrap'
 import { openGuardian, reviewGuardian, signGuardian } from '../src/lib/flat-guardian'
 import { lock, unlock } from '../src/lib/vault'
-import { directCore, freshDb, rand, TEST_PASSWORD, wasm } from './helpers'
+import { directCore, freshDb, rand, TEST_PASSWORD, wasm } from './flat-helpers'
 
 const original = manifest.profiles.leanSphincsOriginal.id as Hex
 const key = () => toHex(rand(32))

@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { toHex } from 'viem'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { memberOps } from '../src/core/ops'
+import { memberOps } from './fixture-ops'
 import { boardAnswer, readAdminKey } from '../src/lib/admin'
 import * as adminWasm from '../src/wasm/admin.js'
 import { hexBytes, wasm } from './helpers'

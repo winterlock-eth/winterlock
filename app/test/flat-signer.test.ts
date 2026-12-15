@@ -1,7 +1,7 @@
 import { bytesToBigInt, concatBytes, toBytes, toHex } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { encodeForCore, safeTx } from '../src/lib/safe'
-import { directCore, rand, randAddress, wasm } from './helpers'
+import { directCore, rand, randAddress, wasm } from './flat-helpers'
 
 const word = (n: number) => toBytes(n, { size: 32 })
 const proofSize = 5684

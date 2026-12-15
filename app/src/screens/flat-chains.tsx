@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import { useApp } from '../app'
+import { useWallet } from '../wallet-context'
 import { flatManagerSession } from '../core/flat-manager-client'
 import { type Action, type Report, reconcile } from '../lib/flat-chains'
 import { Addr, CopyButton, ErrorLine, Panel, Progress, Screen, useAction } from '../ui'
@@ -12,7 +12,7 @@ const urls = [import.meta.env.VITE_FLAT_RPC, import.meta.env.VITE_FLAT_SECOND_RP
 const guardianUrl = import.meta.env.VITE_FLAT_GUARDIAN
 
 export default function FlatChains() {
-  const { env } = useApp()
+  const { env } = useWallet()
   const act = useAction()
   const [report, setReport] = useState<Report>()
   const [identity, setIdentity] = useState('')

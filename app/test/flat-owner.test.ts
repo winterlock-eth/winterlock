@@ -11,7 +11,7 @@ import { OWNER_ABI, connectFlat, flatMessage, flatPayment, readFlat, replaceFlat
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, batchCalls, multiSendData, safeTx } from '../src/lib/safe'
 import { lock, unlock } from '../src/lib/vault'
-import { directCore, freshDb, TEST_PASSWORD, wasm } from './helpers'
+import { directCore, freshDb, TEST_PASSWORD, wasm } from './flat-helpers'
 
 it('predicts the frozen CREATE2 member fixture and refuses invalid keys', () => {
   const { material, address } = manifest.member.example

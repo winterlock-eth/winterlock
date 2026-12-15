@@ -11,15 +11,17 @@ if (!existsSync(`${out}/index.html`)) throw new Error(`${out}/index.html is miss
 
 const manifest = JSON.parse(readFileSync('extension/manifest.json', 'utf8'))
 const { ids, mainnets } = JSON.parse(readFileSync(`${out}/networks.json`, 'utf8'))
-if (!Number.isSafeInteger(ids[0])) throw new Error('Missing default network in networks.json')
-if (ids[0] === 31337) {
-  if (mainnets.length || ids.length !== 1) throw new Error('Expected only the local Anvil chain')
+if (mainnets.length || ids.length > 1 || (ids.length && ids[0] !== 31337)) throw new Error('Only local Anvil can enable a provider')
+if (ids.length) {
   manifest.name = 'Winterlock (Local Anvil)'
   manifest.description = 'Disposable local wallet for Anvil. Test funds only.'
   // Unpacked local builds must have their own vault and cannot serve public sites.
   delete manifest.key
   for (const script of manifest.content_scripts) script.matches = ['http://127.0.0.1/*']
-} else if (mainnets.length || ids.length > 1) manifest.description = manifest.description.replace(' Sepolia test network for now.', mainnets.length ? '' : ' Test networks only.')
+} else {
+  manifest.description = 'Wallet access is unavailable in this build. Public networks are disabled.'
+  delete manifest.content_scripts
+}
 // which commit the package was built from, on the extensions page (chrome://extensions): its first
 // 12 hex digits, a fixed length (git's --short grows with a clone's objects, and the zip's bytes
 // mustn't depend on the clone; scripts/pack-extension.mjs)
@@ -40,14 +42,16 @@ if (/^[0-9a-f]{40}$/.test(archived)) {
 manifest.version_name = `${manifest.version} (${commit})`
 writeFileSync(`${out}/manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`)
 cpSync('extension/background.js', `${out}/background.js`)
-// the dapps' side (src/lib/dapp-ext.ts): the provider, which announces itself with the icon, and the
-// content script that carries its requests
-const icon = `data:image/png;base64,${readFileSync('extension/icons/icon-128.png').toString('base64')}`
-const inpage = readFileSync('extension/inpage.js', 'utf8')
-if (!inpage.includes("'__WINTERLOCK_ICON__'")) throw new Error('extension/inpage.js has no icon placeholder')
-writeFileSync(`${out}/inpage.js`, inpage.replace("'__WINTERLOCK_ICON__'", JSON.stringify(icon)))
-const content = readFileSync('extension/content.js', 'utf8')
-if (!content.includes("'__WINTERLOCK_CHAIN__'")) throw new Error('extension/content.js has no chain placeholder')
-writeFileSync(`${out}/content.js`, content.replace("'__WINTERLOCK_CHAIN__'", JSON.stringify(`0x${ids[0].toString(16)}`)))
+if (ids.length) {
+  // the dapps' side (src/lib/dapp-ext.ts): the provider, which announces itself with the icon, and the
+  // content script that carries its requests
+  const icon = `data:image/png;base64,${readFileSync('extension/icons/icon-128.png').toString('base64')}`
+  const inpage = readFileSync('extension/inpage.js', 'utf8')
+  if (!inpage.includes("'__WINTERLOCK_ICON__'")) throw new Error('extension/inpage.js has no icon placeholder')
+  writeFileSync(`${out}/inpage.js`, inpage.replace("'__WINTERLOCK_ICON__'", JSON.stringify(icon)))
+  const content = readFileSync('extension/content.js', 'utf8')
+  if (!content.includes("'__WINTERLOCK_CHAIN__'")) throw new Error('extension/content.js has no chain placeholder')
+  writeFileSync(`${out}/content.js`, content.replace("'__WINTERLOCK_CHAIN__'", JSON.stringify(`0x${ids[0].toString(16)}`)))
+}
 cpSync('extension/icons', `${out}/icons`, { recursive: true })
 console.log(`${out}/: the extension, ${manifest.version_name}; load it unpacked from chrome://extensions`)

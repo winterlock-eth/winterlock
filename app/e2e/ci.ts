@@ -1,12 +1,7 @@
-// Browser regression gates. Public branches and PRs run an explicit subset without the private
-// relayer. Trusted runs require the relayer and run all the requested tests without skips.
-// The extension tier excludes live WalletConnect. Live Sepolia and store screenshots are separate.
-//
-// In app/: node e2e/ci.ts public|smoke|full|extension|store [--workers=N] or node e2e/ci.ts repeat
-// For all offline browser checks together, see scripts/regression.sh.
-
+// Public tests require only the public checkout. Trusted runs additionally
+// exercise actual extension packages and a reviewed private relayer fixture.
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -14,46 +9,26 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const app = join(here, '..')
 
-const PUBLIC = ['lock', 'services', 'earlier-setup', 'message-guards', 'admin-board', 'admin-setup']
-const SMOKE = [
-  ...PUBLIC,
-  'companion',
-  'admin-solo',
-  'admin-queues',
-  'replace-cancel',
-  'recipient-checks',
-  'approval-guards',
-  'admin-find-safes',
-  'readable-calls',
-  'admin-checked-queue',
-  'admin-switcher',
-  'queue-trust',
-]
-// Issue #95 needs a quiet host, independent of the full suite. Tag just one case per file.
-const REPEAT = ['admin-batch', 'admin-checked-queue', 'admin-ops']
+const PUBLIC = ['flat-local', 'flat-lock', 'flat-release']
+const PACKAGES = ['flat-packages']
+const TRUSTED = [...PUBLIC, ...PACKAGES, 'flat-feedback', 'flat-relay']
 const REPETITIONS = 10
-type Tier = 'public' | 'smoke' | 'full' | 'extension' | 'store' | 'repeat'
-
-function installed(tier: Tier) {
-  return tier === 'extension' || tier === 'store'
+const tiers = {
+  public: PUBLIC,
+  smoke: TRUSTED,
+  full: TRUSTED,
+  extension: ['flat-local', ...PACKAGES, 'flat-feedback'],
+  store: PACKAGES,
+  repeat: ['flat-local'],
 }
+type Tier = keyof typeof tiers
 
-/** Use the Playwright configs for discovery. Non-extension files may be added without editing CI. */
-export function specs(tier: Tier, ignore: RegExp[], extension: RegExp): string[] {
-  const all = readdirSync(here)
-    .filter((f) => f.endsWith('.spec.ts') && !f.endsWith('-live.spec.ts'))
-    .filter((f) => f !== 'store-shots.spec.ts' && f !== 'extension-walletconnect.spec.ts')
-    .filter((f) => (installed(tier) ? extension.test(f) : !ignore.some((r) => r.test(f))))
-    // Only the regression build enables the virtual board and phone companion.
-    .filter((f) => tier !== 'store' || (f !== 'extension.spec.ts' && f !== 'extension-companion.spec.ts'))
-    .map((f) => f.slice(0, -'.spec.ts'.length))
-  const names = tier === 'public' ? PUBLIC : tier === 'smoke' ? SMOKE : tier === 'repeat' ? REPEAT : all
-  if (tier === 'store' && (!names.includes('extension-firefox') || !names.includes('extension-recovery'))) {
-    throw new Error('Store checks require Firefox and Chromium recovery coverage')
-  }
-  if (!names.length) throw new Error(`No specs for ${tier}`)
-  for (const n of names) if (!all.includes(n)) throw new Error(`No spec e2e/${n}.spec.ts in ${tier}`)
-  return names.map((n) => `e2e/${n}.spec.ts`)
+export function specs(tier: Tier): string[] {
+  return tiers[tier].map(name => {
+    const file = name + '.spec.ts'
+    requireFile(join(here, file), 'e2e/' + file)
+    return 'e2e/' + file
+  })
 }
 
 interface JsonTest {
@@ -106,21 +81,14 @@ export function results(report: { suites?: JsonSuite[] }): Map<string, FileResul
 /** A skipped test can hide behind passing tests in the same file. Check both cases and files. */
 export function summary(tier: Tier, files: string[], res: Map<string, FileResult>) {
   const lines = [`### Browser specs, ${tier}`, '']
-  if (tier === 'public') {
-    lines.push(
-      `**Partial check.** ${PUBLIC.length} of ${SMOKE.length} smoke files. No private relayer or packaged extension tests.`,
-      '',
-      `Requires trusted smoke coverage: ${SMOKE.filter((name) => !PUBLIC.includes(name)).join(', ')}.`,
-      '',
-    )
-  }
-  if (installed(tier)) lines.push('Chromium and Firefox on the local chain. Live WalletConnect runs separately.', '')
+  if (tier === 'public') lines.push('**Partial check.** Loopback Anvil and Chromium, including a local side panel. No private relayer or store submissions.', '')
+  if (tiers[tier].includes('flat-packages')) lines.push('Chromium and Firefox packages must refuse wallet access.', '')
   lines.push('| Spec file | Passed | Flaky | Failed | Skipped | Why skipped |', '|---|---:|---:|---:|---:|---|')
   const incomplete: string[] = []
   for (const f of files) {
     const name = basename(f, '.spec.ts')
     const r = res.get(basename(f))
-    if (!r || !r.passed || r.failed || r.skipped || r.flaky || (tier === 'repeat' && r.passed !== REPETITIONS)) incomplete.push(name)
+    if (!r || !r.passed || r.failed || r.skipped || r.flaky || (tier === 'repeat' && r.passed !== REPETITIONS * 4)) incomplete.push(name)
     if (!r) {
       lines.push(`| ${name} | | | | | not run |`)
       continue
@@ -135,15 +103,23 @@ function requireFile(path: string | undefined, what: string) {
 }
 
 export function preflight(tier: Tier, env: NodeJS.ProcessEnv) {
-  if (tier !== 'public') requireFile(env.RELAYER_BUILD, 'RELAYER_BUILD. Set it to the private relayer’s dist/relayer.js.')
-  requireFile(env.ANVIL ?? join(homedir(), '.foundry/bin/anvil'), 'anvil. Install Foundry or set ANVIL.')
-  requireFile(join(app, '../target/release/examples/phone'), 'phone example. Run cargo build --release -p winterlock-admin-tool --example phone.')
-  if (installed(tier)) {
+  if (tiers[tier].includes('flat-relay')) {
+    const dir = env.RELAYER_DIR
+    requireFile(dir && join(dir, 'scripts/flat-dev.mjs'), 'RELAYER_DIR with the reviewed relayer fixture.')
+    if (realpathSync(join(dir!, 'winterlock/app')) !== realpathSync(app))
+      throw new Error('The relayer must test this exact public checkout.')
+  }
+  if (tiers[tier].includes('flat-packages')) {
     for (const key of ['EXTENSION_DIR', 'FIREFOX_EXTENSION_DIR']) {
       const dir = env[key]
       requireFile(dir && join(dir, 'manifest.json'), `${key}/manifest.json`)
     }
   }
+  if (tier === 'store') return
+  requireFile(env.ANVIL ?? join(homedir(), '.foundry/bin/anvil'), 'anvil. Install Foundry or set ANVIL.')
+  requireFile(join(app, '../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'), 'flat owner. Build the contracts with Forge.')
+  requireFile(join(app, '../contracts/lib/safe-smart-account-v1.4.1/build/forge-out/SafeL2.sol/SafeL2.json'), 'Safe release. Run contracts/setup.sh.')
+  requireFile(join(app, 'src/wasm/core_bg.wasm'), 'WebAssembly. Run npm run wasm.')
 }
 
 async function main() {
@@ -153,14 +129,9 @@ async function main() {
   }
   const mode = tier as Tier
   preflight(mode, process.env)
-  const config = (await import(pathToFileURL(join(app, 'playwright.config.ts')).href)).default
-  const packages = (await import(pathToFileURL(join(app, 'playwright.extension.config.ts')).href)).default
-  const ignore = config.projects.find((p: { name: string }) => p.name === 'local').testIgnore
-  const files = specs(mode, [ignore].flat(), packages.testMatch)
-  const selector = installed(mode) ? ['--config=playwright.extension.config.ts'] : ['--project=local']
-  if (mode === 'repeat') {
-    selector.push('--grep=@issue-95$', '--workers=2', `--repeat-each=${REPETITIONS}`, '--retries=0')
-  }
+  const files = specs(mode)
+  const selector = ['--project=local']
+  if (mode === 'repeat') selector.push(`--repeat-each=${REPETITIONS}`, '--retries=0')
   const json = join(app, 'test-results', `ci-${tier}.json`)
   rmSync(json, { force: true })
   const run = spawnSync(
@@ -171,8 +142,6 @@ async function main() {
       stdio: 'inherit',
       env: {
         ...process.env,
-        WINTERLOCK_REGRESSION: '1',
-        E2E_FORK_URL: 'state',
         PLAYWRIGHT_JSON_OUTPUT_FILE: json,
         PLAYWRIGHT_HTML_OUTPUT_DIR: join(app, 'playwright-report', tier),
         PLAYWRIGHT_HTML_OPEN: 'never',

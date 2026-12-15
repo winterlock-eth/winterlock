@@ -1,42 +1,34 @@
 // Keep the live suites out of automated browser runs. Require every selected file, even when
 // the private relayer or an optional piece disappeared on an otherwise green worker.
 import { describe, expect, it } from 'vitest'
-import local from '../playwright.config'
-import packages from '../playwright.extension.config'
 import { preflight, results, specs, summary } from '../e2e/ci'
 import { compareRuns } from '../e2e/compare-runs'
 
-const ignore = [local.projects!.find((p) => p.name === 'local')!.testIgnore!].flat() as RegExp[]
-const files = (tier: Parameters<typeof specs>[0]) => specs(tier, ignore, packages.testMatch as RegExp)
-
 describe('browser regression coverage', () => {
-  it('keeps the public run explicit, and the offline web and installed-extension suites disjoint', () => {
-    const partial = files('public')
-    const smoke = files('smoke')
-    const full = files('full')
-    const extension = files('extension')
-    expect(partial).toHaveLength(6)
-    expect(partial).not.toContain('e2e/admin-queues.spec.ts')
-    expect(smoke).toEqual(expect.arrayContaining([...partial, 'e2e/admin-queues.spec.ts', 'e2e/companion.spec.ts']))
-    expect(full).toEqual(expect.arrayContaining([...smoke, 'e2e/admin-ops.spec.ts', 'e2e/admin-move.spec.ts']))
-    expect(extension).toEqual(expect.arrayContaining(['e2e/extension.spec.ts', 'e2e/extension-dapp.spec.ts', 'e2e/extension-firefox.spec.ts', 'e2e/extension-again.spec.ts', 'e2e/extension-companion.spec.ts', 'e2e/extension-lock.spec.ts', 'e2e/extension-welcome.spec.ts', 'e2e/extension-recovery.spec.ts']))
-    expect(files('store')).toEqual(extension.filter(f => !['e2e/extension.spec.ts', 'e2e/extension-companion.spec.ts'].includes(f)))
-    expect(extension.filter((file) => full.includes(file))).toEqual([])
-    expect([...full, ...extension].filter((file) => /-live|walletconnect|store-shots/.test(file))).toEqual([])
-    expect(summary('public', partial, new Map()).markdown).toContain('Partial check')
+  it('requires all public cases in trusted runs and keeps private fixtures out of PRs', () => {
+    expect(specs('public')).toEqual(['e2e/flat-local.spec.ts', 'e2e/flat-lock.spec.ts', 'e2e/flat-release.spec.ts'])
+    expect(specs('smoke')).toEqual([...specs('public'), 'e2e/flat-packages.spec.ts', 'e2e/flat-feedback.spec.ts', 'e2e/flat-relay.spec.ts'])
+    expect(specs('full')).toEqual(specs('smoke'))
+    expect(specs('store')).toEqual(['e2e/flat-packages.spec.ts'])
+    expect(specs('extension')).toEqual(['e2e/flat-local.spec.ts', ...specs('store'), 'e2e/flat-feedback.spec.ts'])
+    expect(summary('public', specs('public'), new Map()).markdown).toContain('Partial check')
   })
 
-  it('requires all ten passes in each of the three isolated repeat cases', () => {
-    const selected = files('repeat')
-    expect(selected).toEqual(['e2e/admin-batch.spec.ts', 'e2e/admin-checked-queue.spec.ts', 'e2e/admin-ops.spec.ts'])
-    const report = new Map(selected.map(file => [file.slice(4), { passed: 10, failed: 0, skipped: 0, flaky: 0, reasons: new Set<string>() }]))
+  it('requires ten clean runs of all four local scripts for the repeat gate', () => {
+    const selected = specs('repeat')
+    expect(selected).toEqual(['e2e/flat-local.spec.ts'])
+    const report = new Map([['flat-local.spec.ts', { passed: 40, failed: 0, skipped: 0, flaky: 0, reasons: new Set<string>() }]])
     expect(summary('repeat', selected, report).incomplete).toEqual([])
-    report.get('admin-ops.spec.ts')!.passed--
-    expect(summary('repeat', selected, report).incomplete).toEqual(['admin-ops'])
+    report.get('flat-local.spec.ts')!.passed--
+    expect(summary('repeat', selected, report).incomplete).toEqual(['flat-local'])
   })
 
-  it.each(['smoke', 'full', 'extension', 'store', 'repeat'] as const)('requires the private relayer for %s', (tier) => {
-    expect(() => preflight(tier, {})).toThrow('RELAYER_BUILD')
+  it.each(['smoke', 'full'] as const)('requires the private relayer for %s', tier => {
+    expect(() => preflight(tier, {})).toThrow('RELAYER_DIR')
+  })
+
+  it.each(['extension', 'store'] as const)('requires extension packages for %s', tier => {
+    expect(() => preflight(tier, {})).toThrow('EXTENSION_DIR')
   })
 
   it('requires an actual pass even if the spec declares that failure is expected', () => {

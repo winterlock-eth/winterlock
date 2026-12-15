@@ -1,7 +1,7 @@
 // The play server (npm run play): the app's screens in named states, for design work (README,
 // "Play"). Development only: the page exists only here, served at / by the middleware below, so
 // `vite build` and the extension never see it. On top of the app's own config:
-//   - the core's workers run src/play/serve.ts, the stand-in core, in place of src/core/serve.ts:
+//   - the design catalog uses src/play/core.ts directly:
 //     no WebAssembly is needed, and a WebAssembly module not built (src/wasm/) fails only when used;
 //   - lib/extension.ts takes the page for the extension's side panel once src/play/chrome.ts has
 //     installed its stand-in `chrome`;
@@ -17,7 +17,6 @@ import { type ConfigEnv, type Plugin, defineConfig, mergeConfig } from 'vite'
 import app from './vite.config'
 
 const at = (p: string) => fileURLToPath(new URL(p, import.meta.url))
-const SERVE = at('src/core/serve.ts')
 const EXTENSION = at('src/lib/extension.ts')
 const IN_EXTENSION = /export const inExtension = \(\) =>[^\n]*/
 const NOTES = at('play-notes.json')
@@ -90,7 +89,6 @@ function play(): Plugin {
       if (source === 'node:fs') return '\0play:fs'
       if (!importer || source.startsWith('\0')) return null
       const r = await this.resolve(source, importer, { ...options, skipSelf: true })
-      if (r && r.id.split('?')[0] === SERVE) return at('src/play/serve.ts')
       if (!r && /\/wasm\/[a-z]+\.js$/.test(source)) return '\0play:no-wasm'
       return r
     },
@@ -123,7 +121,7 @@ export default defineConfig(async (env: ConfigEnv) =>
   mergeConfig(await app(env), {
     plugins: [play()],
     define: { __PLAY_BUILD__: JSON.stringify({ branch: git('rev-parse', '--abbrev-ref', 'HEAD'), commit: git('rev-parse', '--short', 'HEAD') }) },
-    optimizeDeps: { entries: ['src/play/main.tsx', 'src/play/serve.ts'] },
+    optimizeDeps: { entries: ['src/play/main.tsx'] },
     // the builds' outputs in this folder aren't watched, so `npm run build` or `npm run extension`
     // doesn't reload the page; a rebuilt WebAssembly (src/wasm/, which the play page doesn't need)
     // shows after a restart
