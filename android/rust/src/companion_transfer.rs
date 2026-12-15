@@ -30,7 +30,7 @@ pub struct TransferReview {
     pub second: bool,
 }
 
-pub(crate) fn transfer(tx: &SafeTx, at: &Account) -> Result<TransferReview, &'static str> {
+pub fn transfer(tx: &SafeTx, at: &Account) -> Result<TransferReview, &'static str> {
     // Match the exact testnet address and six decimals in exposure/src/lib/chains.ts.
     // The request supplies no trusted token metadata, ABI names or amounts for display.
     let usdc = |address| {

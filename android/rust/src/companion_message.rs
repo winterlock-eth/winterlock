@@ -1,10 +1,16 @@
-//! Rebuild a Safe's site message hash from exactly the values shown on Android.
+//! Host-only review. Rebuild a Safe site message hash from the displayed fields.
 //! No digest-only requests. The site label is untrusted and is never part of the digest.
-use crate::companion_wire::SiteMessage;
 use std::collections::BTreeSet;
 use winterlock_core::{U256, hex, keccak::keccak256, safe::{Account, personal_hash}};
 
-#[derive(Clone, uniffi::Record)]
+pub struct SiteMessage<'a> {
+    pub typed: bool,
+    pub site: &'a str,
+    pub hash: [u8; 32],
+    pub body: &'a [u8],
+}
+
+#[derive(Clone)]
 pub struct MessageReview {
     pub site: String,
     pub typed: bool,
