@@ -14,17 +14,17 @@ ACCOUNTS = {
     ),
     "safe_ecdsa": (
         "Safe, one ECDSA owner (reference)",
-        "SafeL2 v1.4.1, 1-of-1, the same release and setup as Winterlock's; ECDSA, 65 B, checked with ecrecover. "
+        "SafeL2 v1.4.1, 1-of-1, ECDSA, 65 B, checked with ecrecover. "
         "The owner sends execTransaction itself, no refund.",
     ),
     "winterlock_bare": (
-        "Winterlock, bare",
-        "SafeL2 v1.4.1, 1-of-1, owner AdminOwner (second version). Hash-based one-time signature (WOTS, keccak) from "
+        "Winterlock, historical bare measurement",
+        "SafeL2 v1.4.1, 1-of-1, retired signer from 11 December 2026. Hash-based one-time signature (WOTS, keccak) from "
         "a key tree of height 10: 1,832 B. A relayer sends execTransaction, no refund.",
     ),
     "winterlock_ext": (
-        "Winterlock, as the extension sends it",
-        "The same Safe and signature, with the refund fields the relayer quotes: the Safe repays the relayer's fee "
+        "Winterlock, historical refund measurement",
+        "The same Safe and signature, with the historical refund fields: the Safe repays the relayer's fee "
         "account in ETH.",
     ),
     "safu": (
