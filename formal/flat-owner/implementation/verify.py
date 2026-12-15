@@ -51,7 +51,7 @@ OPERATIONS = ("Routes", "Trail", "Select", "Guards")
 OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks"]
 EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditFields",
         "EditEvents", "EditMetadata",
-        "EditKey", "EditLocate", "EditAllowed", "EditRows", "EditRotation", "EditIssue", "EditPermission",
+        "EditKey", "EditLocate", "EditAllowed", "EditLogFrame", "EditRows", "EditRotation", "EditIssue", "EditPermission",
         "EditDomain", "EditDigestHead", "EditDigestEncoding", "EditDigest", "EditChecks", "EditUpdate",
         "EditHeadEncoding", "EditAdvanceRead", "EditAdvanceWrite", "EditAdvance", "EditFact", "EditEnc",
         "EditRegister", "EditRelay", "EditResult", "EditLive", "EditSurvivor", "EditTransfer",
@@ -61,14 +61,17 @@ EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditField
         "EditCandidate", "EditBridge", "EditOpening", "EditJournal", "EditMember", "EditLsf")
 EDIT_RESULTS = ["Edit.eventLogs", "Edit.installLogged", "Edit.registrationLogs",
                 "Edit.edit_permission", "Edit.edit_path", "Edit.edit_live", "Edit.edit_survivor",
-                "Edit.edit_delete", "Edit.delete_authority", "Edit.edit_head", "Edit.edit_other",
+                "Edit.edit_install_trace", "Edit.edit_install_logs",
+                "Edit.edit_delete_logs", "Edit.edit_delete", "Edit.delete_authority", "Edit.edit_head", "Edit.edit_other",
                 "Edit.copy", "Edit.install",
-                "Edit.edit_grant", "Edit.edit_proofs", "Edit.edit_credential", "Edit.edit_rotation", "Edit.edit_delegation",
-                "Edit.member_edit", "Edit.key_bytes", "Edit.Prior.digest_eq", "Edit.Prior.head_eq",
+                "Edit.edit_grant", "Edit.edit_proofs", "Edit.edit_install_facts", "Edit.edit_rotation_logs",
+                "Edit.edit_credential", "Edit.edit_rotation", "Edit.edit_delegation",
+                "Edit.member_edit", "Edit.edit_delete_blank_logs", "Edit.install_key_bytes", "Edit.edit_install_model_logs",
+                "Edit.key_bytes", "Edit.Prior.digest_eq", "Edit.Prior.head_eq",
                 "Edit.stamp_bind", "Edit.edit_permission_model", "Edit.issuer_reusable", "Edit.candidate_eq",
                 "Edit.edit_survivor_model", "Edit.edit_rep", "Edit.edit_bridge", "Edit.edit_emitted",
-                "Edit.replay_eq", "Edit.edit_opening", "Edit.edit_journal", "Edit.member_bridge", "Edit.grant_lsf",
-                "Edit.possession_lsf", "Edit.sound_lsf"]
+                "Edit.replay_eq", "Edit.edit_replay_logs", "Edit.edit_opening", "Edit.edit_journal", "Edit.member_bridge",
+                "Edit.grant_lsf", "Edit.possession_lsf", "Edit.sound_lsf"]
 SIGNATURE = (
     "SignDefs", "SignAbi", "SignBody", "SignMagic", "SignFront", "SignHeader", "SignSlice",
     "SignSplit", "SignDomain", "SignDigest", "SignCheck", "SignReturn", "SignNonceRead",
@@ -474,7 +477,9 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     check_retirement(compile_module, methods, check_axioms)
     check_adapter(compile_module, work, adapter, check_axioms)
     verify_operations("".join(compile_module(name) for name in OPERATIONS), methods, check_axioms)
-    verify_edit("".join(compile_module(name) for name in EDIT), methods, check_axioms)
+    # Compile Blanc's optional log-preservation proof in the temporary tree.
+    shutil.copyfile(BLANC / "Blanc/Lift/LogSilent.lean", work / "FlatV/LogSilent.lean")
+    verify_edit("".join(compile_module(name) for name in ("LogSilent", *EDIT)), methods, check_axioms)
     verify_signature("".join(compile_module(name) for name in SIGNATURE), methods, check_axioms)
     verify_configure("".join(compile_module(name) for name in CONFIGURE), methods, check_axioms)
     verify_reset("".join(compile_module(name) for name in RESET), methods, check_axioms)
@@ -686,8 +691,8 @@ def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material
         generate(runtime, adapter, work, d6)
         member.generate(work, BLANC, creation, runtime, init_pin)
         member.fixture(work, init_pin, material)
-        # check-proofs.py builds the verifier and the nested call semantics first.
-        projects = [FLAT, FLAT.parent / "joint", FLAT.parent / "lsf-evm", FLAT.parent / "wots-evm"]
-        paths = os.pathsep.join([tmp, *(str(p / ".lake/build/lib/lean") for p in projects), deps])
+        # The EVM helper library supplies call semantics. Each verifier supplies its own proof.
+        projects = [FLAT, FLAT.parent / "lsf-evm", FLAT.parent / "wots-evm"]
+        paths = os.pathsep.join([tmp, deps, *(str(p / ".lake/build/lib/lean") for p in projects)])
         env = dict(os.environ, LEAN_PATH=paths, ELAN_TOOLCHAIN=(OWNER / "lean-toolchain").read_text().strip())
         check_files(work, runtime, adapter, methods, env, check_axioms, init_pin + material, d6)

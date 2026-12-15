@@ -2,7 +2,7 @@
 
 **In the ordinary Safe transaction path, one isolated leaf can affect one owner's vote at one nonce on one Safe and chain. That one vote can still be decisive.** A payment made at that nonce stays paid. A decision about the Safe's owners or threshold may affect later transactions.
 
-This experiment uses the current three-slot [Owner model](../owner/Owner/Model.lean). It requires no change to the owner, the key log or the Safe. It is separate from the [reservation experiment](SAFE.md).
+The experiment uses the [flat owner's approval rule](Flat/Agile/Model.lean) and [ordinary Safe execution model](Flat/Safe/Model.lean). The [reservation experiment](SAFE.md) considers how to prevent reuse before a signature leaves a device.
 
 ## Three cases worth separating
 
@@ -10,7 +10,7 @@ This experiment uses the current three-slot [Owner model](../owner/Owner/Model.l
 |---|---|
 | The same digest was signed again with the same deterministic implementation | Repeating identical signature bytes discloses no additional chain values. |
 | Two distinct digests were signed by one leaf | Treat that leaf as compromised. Other leaves, tree secrets and higher-level keys are assumed independent here. |
-| A profile containing the signing secrets and an old log was restored or copied | Many leaves could be at risk. Retire the affected device slot on each chain and pair a fresh device once control is established. Review open approvals and already executed transactions. |
+| A profile containing the signing secrets and an old log was restored or copied | Many leaves could be at risk. Retire the affected device group on each chain and pair a fresh device with fresh trees once control is established. Review open approvals and already executed transactions. |
 
 A normal payment and replacement use distinct leaves. A key index is local to the tree. For example, leaf 42 is the first choice at nonce 21 in a tree starting at zero, and at nonce 121 in a tree starting at 100.
 
@@ -22,19 +22,20 @@ A normal payment and replacement use distinct leaves. A key index is local to th
 | 21 | A 1-of-1 Safe could execute an unintended transaction. A 2-of-2 Safe still needs its other owner's approval of the same transaction. |
 | Above 21 | The same leaf can no longer change the ordinary execution decision on this forward history. A reorganization could reopen the nonce before finality. |
 
-[AdminOwner](../../contracts/src/safe/AdminOwner.sol) reconstructs the transaction hash and checks the nonce **in the signed transaction**. It does not consult the Safe's current nonce. The [Safe](https://github.com/safe-global/safe-smart-account/blob/v1.5.0/contracts/Safe.sol) uses its own nonce at execution. A successful read-only check can therefore outlive the ability to execute. The result does not cover external consumers that treat a signature check alone as authorization.
+[FlatSafeOwner](../../contracts/src/flat/FlatSafeOwner.sol) reconstructs the transaction hash for the calling Safe. Both supported Safe versions increment their nonce before checking owners. During that check, the owner requires the caller's nonce to equal the signed nonce plus one. The model compares the signed nonce with the Safe's **pre-execution** nonce and advances it on commitment. It abstracts the nonce read and the encoding of the transaction. A read-only check on its own cannot establish that the transaction executed.
 
 ## What was proved
 
 [Leaf](Flat/Safe/Leaf.lean) changes exactly one entry in the model's WOTS verification rule so any signature at that leaf passes. This deliberately assumes a worse outcome than merely observing two signatures. It also assumes no other key, verifier, hash domain or secret is compromised.
 
-- Every changed transaction verdict requires the matching chain, owner, Safe, active slot setting, root, start, slot, nonce and choice of leaf.
-- For identical inputs, every sequence of administrative and enrolment calls gives the original result. Device-message and Safe-approved-message checks are unchanged with the same approval state.
-- Once the slot leaves its setting or a replacement tree is successfully enrolled for that Safe and slot, the original leaf cannot change any subsequent transaction verdict along that history. Enrolment under the same setting must advance the tree's start. It can leave a gap if the Safe has not reached that start yet.
+- A change can only turn a rejection into acceptance. It requires the matching owner, chain, Safe, reset plan, group, row, registration stamp and generation, active verifier, tree root, start, height, nonce and choice of leaf. The query must carry the demanded hash and pass the row's permission check.
+- With identical inputs the grant leaves message checks and every sequence of edits, group retirements, profile changes and resets unchanged.
+- [Registration](Flat/Reconcile/Registration.lean) proves that a deleted or overwritten registration cannot return on the same forward history. Group retirement, reset and permanent profile retirement also end the leaf's influence. Editing a sibling, including removing the device that issued the tree, leaves the tree registered.
+- Even an identical root and start in a new registration do not restore the old **modeled grant**. This assumes independent verification answers across registrations. Reusing the actual tree secret breaks the premise. Use fresh secrets and a continuous log for each tree.
 
 [Effect](Flat/Safe/Effect.lean) plugs this owner into the [Safe model](Flat/Safe/Model.lean). A changed execution decision requires a changed vote in the threshold prefix. Required owners are distinct, and the other votes must pass the original checks. After the affected nonce, the same proposed execution at the same state gives the same answer with or without the assumed compromise. This comparison does not imply equal future balances, allowances or ownership after different transactions have executed.
 
-[Examples](Flat/Safe/LeafTests.lean) show that the modeled change really can affect a 1-of-1 decision, can become relevant later for a future nonce, and still needs the other approval in a 2-of-2. [Forge tests](../../contracts/test/integration/SafeAdminOwner.t.sol) on Safe 1.4.1 and 1.5.0 use ordinary valid signatures. They check a spent nonce, replacement of the tree and a second required owner. No real signature forgery is assumed in the Solidity tests.
+[Examples](Flat/Safe/LeafTests.lean) exercise an installed tree on the integrated flat machine. They cover 1-of-1 and 2-of-2 decisions, current and future nonces, a repeated tree with a fresh registration, group and profile retirement, and reset. The [Safe tests](../../contracts/test/flat/FlatSafe.t.sol) check ordinary tree payments, retries and a spent nonce on Safe 1.4.1 and 1.5.0. The [threshold tests](../../contracts/test/flat/FlatThreshold.t.sol) check two counted owners. The arbitrary success grant exists only in Lean.
 
 ## What two D6 signatures disclose
 
@@ -42,13 +43,13 @@ The [D6 verifier](../../contracts/src/WotsVerifierD6.sol) requires 48 digits fro
 
 **The ten remaining positions do not imply ten bits of security or any lower bound on forgery cost.** Intermediate chain values matter too. A forgery need not recover the complete private key. The [one-time requirement](https://www.rfc-editor.org/rfc/rfc8391.html#section-1) and [NIST's warning about reuse](https://doi.org/10.6028/NIST.SP.800-208) motivate treating the leaf as lost. Neither provides a D6-specific estimate.
 
-The signer derives different chain secrets by key and chain index. The [browser core](../../core-wasm/src/lib.rs) derives the tree secret from device material, salt and the [tree context](../../core/src/admin_owner.rs). Independence depends on those derivations and the underlying cryptography. No theorem here establishes cryptographic independence, authentic chain finality, protection against a stolen seed or correctness of arbitrary Safe modules and delegatecalls.
+The signer derives different chain secrets by key and chain index. The [flat signer](../../core/src/flat_owner.rs) binds the tree secret to device material, a fresh secret salt and the placement of the tree. Independence depends on those derivations and the underlying cryptography. No theorem here establishes cryptographic independence, authentic chain finality, protection against a stolen seed or correctness of arbitrary Safe modules and delegatecalls.
 
 Run the checks from the repository root.
 
 ~~~sh
 (cd formal/flat-owner && python3 check.py)
-(cd contracts && forge test --isolate --match-path test/integration/SafeAdminOwner.t.sol)
+(cd contracts && forge test --isolate --match-path 'test/flat/*.t.sol')
 ~~~
 
 ## D6 review brief
@@ -69,6 +70,6 @@ The sizes include the randomizer and omit the path and slot. Steps exclude the M
 
 - What published security argument applies to the actual [D6 signer](../../core/src/wots.rs) and [verifier](../../contracts/src/WotsVerifierD6.sol), including target-sum encoding, randomizer derivation and truncated hashes? State the assumptions for ordinary one-time use.
 - What can be bounded after two different messages at a leaf? Separate random and adaptively chosen messages, classical and quantum assumptions, and an additional valid signature from recovery of secrets. State explicitly where no defensible bound is known.
-- Check domain separation across leaves, trees, networks and same-context candidates. Does the [public seed rule](SIGNING.md#one-remaining-derivation-check) require a new version? Evaluate the effect of changes on existing registrations, compatibility and verification cost under identical benchmarks.
+- Check domain separation across leaves, trees, networks and same-context candidates. Does the [public seed derivation](SIGNING.md#one-remaining-derivation-check) provide the required separation? Evaluate the effect of changes on existing registrations, compatibility and verification cost under identical benchmarks.
 
 This is a local brief for review. Independent cryptographic assessment remains open.

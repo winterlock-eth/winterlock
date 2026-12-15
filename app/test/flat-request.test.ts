@@ -3,7 +3,7 @@ import { bytesToHex, hexToBytes, parseEther, zeroHash } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
-import { memberOps } from '../src/core/ops'
+import { flatManagerOps } from '../src/core/ops'
 import { pairTestSafe } from './flat-pair'
 import { parseFlatRequest } from '../src/lib/flat-request'
 import {
@@ -36,7 +36,7 @@ it.skipIf(!existsSync('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json') &
     const { db } = await freshDb()
     const core = directCore()
     const env = { db, core }
-    const session = memberOps(wasm)
+    const session = flatManagerOps(wasm)
     const manager: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
     onTestFinished(async () => {
       await manager.call('forget')

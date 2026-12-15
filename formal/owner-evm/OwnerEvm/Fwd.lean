@@ -1,6 +1,5 @@
 import OwnerEvm.StaticChild
-import OwnerEvm.Jumps
-import OwnerEvm.Lift
+import Blanc.Lift.Exact
 import Blanc.Lift.ExactWalk
 import Blanc.Lift.ExactWalkOps
 import Blanc.Lift.ExactWalkMemory

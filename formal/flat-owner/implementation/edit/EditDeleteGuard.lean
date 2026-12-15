@@ -139,7 +139,7 @@ theorem delete_guard {empty issuer survivor possessionLen a b1 c t signer : B256
     (p : SFunc.RunCut prog s [] (St b (empty :: issuer :: survivor :: possessionLen ::
         a :: b1 :: c :: Nat.toB256 68 :: t :: signer :: tag :: S) M G) t_0d38_c61 (.done (.returned d))) :
     empty = 0 ∧ possessionLen = 0 ∧ Hk (editKeyBytes s) = Hk (List.replicate 192 0) ∧
-      ∃ u gas blankPtr, u.getStor = b.getStor ∧ Space u.memory n ∧
+      ∃ u gas blankPtr, u.getStor = b.getStor ∧ u.logs = b.logs ∧ Space u.memory n ∧
         SFunc.RunCut prog s [] (St u (blankPtr :: empty :: issuer :: survivor :: possessionLen ::
           a :: b1 :: c :: Nat.toB256 68 :: t :: signer :: tag :: S) u.memory gas)
           t_0e01_c14 (.done (.returned d)) := by
@@ -159,7 +159,7 @@ theorem delete_guard {empty issuer survivor possessionLen a b1 c t signer : B256
     ⟨by mem_disch,by mem_simp,by omega,by omega⟩ le_rfl
     (by unfold Blank mword; mem_simp; simp)
   obtain ⟨zero,eq,m,gas,left,p⟩ := compareBlank r w p
-  exact ⟨h,zero,eq,St b [] m gas,gas,_,rfl,left,p⟩
+  exact ⟨h,zero,eq,St b [] m gas,gas,_,rfl,rfl,left,p⟩
 
 /-- The mask fits in the final byte of a canonical edit key. -/
 theorem blank_rights (size : Fits s 68) (eq : editKeyBytes s = List.replicate 192 0) :

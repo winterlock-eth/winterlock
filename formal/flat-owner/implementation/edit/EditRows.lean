@@ -1,4 +1,5 @@
 import FlatV.EditAllowed
+import FlatV.EditLogFrame
 import FlatV.EditFront
 
 namespace Blanc.Lift.FlatSafeOwner.Edit
@@ -80,7 +81,7 @@ theorem rows {a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
     (space : Space M (960+(960+n)))
     (run : SFunc.Run prog s (St b (a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
         Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0ce6_c61 (.returned d)) :
-    checkRun s b ∧ ∃ base g i next, base.getStor = b.getStor ∧
+    checkRun s b ∧ ∃ base g i next, base.getStor = b.getStor ∧ base.logs = b.logs ∧
     Room base.memory next n ∧ IssuerAt s b base.memory i next ∧
     KeyFrame base.memory (i+128) (issuerKey s b) ∧
     SFunc.RunCut prog s [] (St base ((Nat.toB256 (lookup s b 36).stamp =? 0) :: Nat.toB256 i :: a :: b1 :: c :: e :: f :: Nat.toB256 68 ::
@@ -121,8 +122,13 @@ theorem rows {a b1 c e f : B256} (fork : CoveredFork s.benvStat.fork)
   rw [same] at st
   unfold mword at ptr st
   simp only [Nat.add_comm 32 j,read_snd,read_extend,ptr,st] at guard p
-  refine ⟨?_,base,_,i,_,h3.trans (h2.trans h1),ready,⟨lo,by omega,
+  refine ⟨?_,base,_,i,_,h3.trans (h2.trans h1),?_,ready,⟨lo,by omega,
     (intact _ lo (by omega)).trans ptr,?_,finalKey.id⟩,finalKey,p⟩
+  swap
+  · have l1 := silentCall (k := 74) (by decide) rfl r1
+    have l2 := silentCall (k := 74) (by decide) rfl r2
+    have l3 := silentCall (k := 120) (by decide) rfl guard
+    exact l3.trans (l2.trans l1)
   swap
   · exact ((keep.thenKeep intact (by omega)) _ (by omega) (by omega)).trans k1.stamp
   refine ⟨_,_,_,i+128,_,_,_,by omega,?_,?_,guard⟩

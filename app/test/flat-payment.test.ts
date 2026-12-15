@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { type Hex, getAddress, parseEther, parseEventLogs, toHex, zeroHash } from 'viem'
 import { expect, it, vi } from 'vitest'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
-import { memberOps } from '../src/core/ops'
+import { flatManagerOps } from '../src/core/ops'
 import { type StatelessRecord, all, get } from '../src/lib/db'
 import {
   connectFlat, flatPayment, readPendingFlat, replaceFlatDevice, resolveFlatPayment, resumeFlatPayment, setupFlat,
@@ -17,7 +17,7 @@ import { directCore, freshDb, TEST_PASSWORD, wasm } from './helpers'
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
 it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovers the exact sealed payment across lost submissions, lost status and restart', async () => {
   const { proc, url, client, account, factory } = await startFlatLocal()
-  const session = memberOps(wasm)
+  const session = flatManagerOps(wasm)
   const manager: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
   const { db } = await freshDb()
   const env = { db, core: directCore() }

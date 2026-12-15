@@ -5,7 +5,7 @@ import {console} from "forge-std/Test.sol";
 import {ISafe} from "safe-v1.5.0/interfaces/ISafe.sol";
 
 import {IAdminOwner} from "../../src/safe/IAdminOwner.sol";
-import {AdminOwnerDeployment} from "../../script/DeployAdminOwner.s.sol";
+import {VerifierDeployment as Verifiers} from "../../script/VerifierDeployment.sol";
 import {WotsKey} from "../utils/WotsSigner.sol";
 import {StatelessKey, StatelessSigner} from "../utils/StatelessSigner.sol";
 import {StatelessSignerF} from "../utils/StatelessSignerF.sol";
@@ -78,7 +78,7 @@ abstract contract SafeRefundGasTest is AdminOwnerBase {
         rel = SafeHarness.deployRelease(_version());
         if (_l2()) rel.singleton = vm.deployCode(SafeHarness.artifact(_version(), "SafeL2"));
         _deployShared();
-        verifier = AdminOwnerDeployment.deployKeyVerifierF();
+        verifier = Verifiers.deployKeyVerifierF();
         deviceSk = StatelessSignerF.testKey("refund gas: device");
         bytes32 device = StatelessSigner.publicKey(deviceSk);
         for (uint256 i; i < 2; ++i) {

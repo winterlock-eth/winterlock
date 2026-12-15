@@ -1,14 +1,15 @@
 // Flat v1 wallet for a fresh local Safe. A reusable scoped credential can sign
 // transactions and messages. The manager grants credentials and retires whole groups.
 import {
-  type Address, type Hex, type TransactionReceipt, bytesToHex, concatHex, createWalletClient,
-  encodeAbiParameters, encodeFunctionData, getAddress, getContractAddress, hexToBytes,
+  type Address, type Hex, type TransactionReceipt, bytesToHex, createWalletClient,
+  encodeAbiParameters, encodeFunctionData, getAddress, hexToBytes,
   http, keccak256, parseAbi, parseAbiParameters, parseEventLogs, publicActions, toHex,
   zeroAddress, zeroHash,
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { get, remove, writeStrict } from './db'
 import { EVM, type Derivation, derivation } from './derivation'
+import { FLAT_DEPLOYER, flatWallet } from './flat-address'
 import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
@@ -17,7 +18,7 @@ import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, sponsorFlat, wit
 import { type Core, recordStatelessThen } from './keylog'
 import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, cancelTx, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
-import { SAFE_141, creationAddress, initializer, soloCreation } from './solo'
+import { SAFE_141, initializer } from './solo'
 
 export const OWNER_ABI = parseAbi([
   'struct Key { bytes32 profile; bytes32 material; address scope; uint64 start; uint8 height; uint8 rights; }',
@@ -42,21 +43,12 @@ export const FACTORY_ABI = parseAbi([
 const MESSAGE_ABI = parseAbi(['function isValidSignature(bytes32 hash, bytes signature) view returns (bytes4)'])
 
 const profile = manifest.profiles.leanSphincsF.id as Hex
-const deployer = getAddress(manifest.deployer)
 // Serialize local profile creation across tabs, including guardian custody.
 export const FLAT_VAULT_LOCK = 'flat-owner.v1'
 const SETTING = FLAT_VAULT_LOCK
 const PAYMENT = 'flat-payment.v1'
 export const DEVICE = 1n << 64n // First row of a group independent of the manager
 const RIGHTS = 8 | 16
-
-export function flatMember(material: Hex) {
-  if (!/^0x[0-9a-f]{64}$/i.test(material) || material === zeroHash) throw new Error('Invalid flat manager key.')
-  const salt = manifest.member.salt as Hex
-  const bytecode = concatHex([manifest.member.initCodePrefix as Hex, material])
-  const owner = getContractAddress({ opcode: 'CREATE2', from: deployer, salt, bytecode })
-  return { owner, data: concatHex([salt, bytecode]) }
-}
 
 interface Device {
   deviceDerivation?: Derivation
@@ -126,15 +118,13 @@ export async function addresses(local: Local, manager: Hex, requireBootstrap = t
   if (await client.getChainId() !== local.chain) throw new Error('The active chain changed.')
   const contracts = manifest.contracts
   await Promise.all([
-    checkedCode(local, deployer, manifest.deployerRuntimeKeccak256),
+    checkedCode(local, FLAT_DEPLOYER, manifest.deployerRuntimeKeccak256),
     ...[contracts.FlatSafeOwner, ...(requireBootstrap ? [contracts.LeanSphincsProfile, contracts.LeanSphincsFVerifier] : [])]
       .map(c => checkedCode(local, getAddress(c.address), c.runtimeKeccak256)),
   ])
-  const { owner, data } = flatMember(manager)
-  const creation = soloCreation(owner)
   // Local Safe builds include their own compiler metadata in CREATE2.
   const code = await client.readContract({ address: SAFE_141.factory, abi: FACTORY_ABI, functionName: 'proxyCreationCode' })
-  return { owner, data, creation, safe: creationAddress(creation, code) }
+  return flatWallet(manager, code)
 }
 
 async function savedKeys(db: IDBDatabase) {
@@ -269,8 +259,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     if (reviewed) throw new Error('Open your local wallet first.')
     step('Creating and encrypting the manager and device keys')
     const managerSeed = crypto.getRandomValues(new Uint8Array(16))
-    await manager.call('fromAdminSeed', { seed: managerSeed, derivation: EVM })
-    const material = await manager.call<Uint8Array>('flatManagerKey')
+    const material = await manager.call<Uint8Array>('openFlatManager', { seed: managerSeed, derivation: EVM })
     const value: Keys = {
       manager: bytesToHex(material), managerDerivation: EVM, managerSeed: bytesToHex(managerSeed), chain, ...await newDevice(core),
     }
@@ -278,8 +267,9 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     keys = await stored(db)
   } else {
     if (keys.chain !== chain) throw new Error('This test profile belongs to a different local chain.')
-    await manager.call('fromAdminSeed', { seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation })
-    if (bytesToHex(await manager.call<Uint8Array>('flatManagerKey')) !== keys.manager) throw new Error('The saved manager key does not match.')
+    await manager.call('openFlatManager', {
+      seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager),
+    })
   }
   const initial = keys
   step('Checking the local deployment')
@@ -312,7 +302,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   if (replacing && (!ownerCode || !safeCode)) throw new Error('The previous owner or Safe is missing.')
   if (!relayer && !ownerCode) {
     step('Deploying the flat owner')
-    await send(deployer, data)
+    await send(FLAT_DEPLOYER, data)
   }
   if (!relayer && !safeCode) {
     step('Creating a single-owner Safe')
