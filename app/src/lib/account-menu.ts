@@ -2,7 +2,7 @@
 // screens it stands on, the account's two lines, the parts of its menu (the member's wallet, then
 // the Safes used last and the others under "Show all"), a Safe's own menu, and its name and whether
 // it is hidden, kept in the list of the member's Safes (lib/admin-join.ts); and where something
-// waits for the signer's signature, the mark's count.
+// waits for the signer's signature, the count badge's number.
 
 import { type Address, isAddressEqual } from 'viem'
 import { type JoinedSafe, updateSafe } from './admin-join'
@@ -39,9 +39,9 @@ export const TEXTS = {
   name: 'Name',
   save: 'Save',
   cancel: 'Cancel',
-  /** the mark of what waits for the signer's signature (design/components.css, 51): its words on
-   * a row, on "Show all" and on Activity's round action; on the toggle, where it counts the other
-   * accounts, `elsewhere` follows them */
+  /** the count badge of what waits for the signer's signature (design/components.css, 51): its
+   * words on a row, on "Show all" and on Activity's round action; on the toggle, where it counts the
+   * other accounts, `elsewhere` follows them */
   toSign: (n: number) => `${n} to sign`,
   elsewhere: ' in your other accounts',
 }
@@ -135,7 +135,7 @@ export function hideSafe(db: IDBDatabase, chain: number, safe: Address, hidden: 
 export const waitsIn = (counts: ReadonlyMap<string, number>, s: { chain: number; safe: string }) => counts.get(waitingKey(s.chain, s.safe)) ?? 0
 
 /** What waits for the signer's signature in `accounts` but the one `chosen` and those hidden from
- * the list (which the background doesn't watch): the toggle's mark counts the other accounts, and
+ * the list (which the background doesn't watch): the toggle's badge counts the other accounts, and
  * "Show all"'s those under it. */
 export function waitsAmong(counts: ReadonlyMap<string, number>, accounts: readonly JoinedSafe[], chosen: Chosen | null = null): number {
   return accounts.filter((s) => !s.hidden && !same(s, chosen)).reduce((n, s) => n + waitsIn(counts, s), 0)

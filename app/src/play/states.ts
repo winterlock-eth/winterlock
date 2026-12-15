@@ -24,7 +24,6 @@ import { waitingSigned, walletCalls } from './world'
 import type { Address } from 'viem'
 import { ext } from '../lib/extension'
 import { WAITING_MESSAGE, watchList } from '../lib/waiting-badge'
-import { MARK_LOOK_KEY, type MarkLook, WAITING_PLACE_KEY, type WaitingPlace } from '../lib/waiting-looks'
 import { moreTokens, treasuryWaiting } from './world'
 
 export interface State {
@@ -159,29 +158,27 @@ async function counted(db: IDBDatabase, w: World, safes: Address[]) {
   }
 }
 
-/** Home with what waits (lib/waiting-looks.ts, home:waitingPlace) on top or at the foot: the team
- * Safe's two transfers, and five tokens (USDT and FROST beside the sample's three), or eleven. */
-const waitingAt =
-  (place: WaitingPlace, many = false) =>
+/** Home with what waits on top, after the round actions: the team Safe's two transfers, and five
+ * tokens (USDT and FROST beside the sample's three), or eleven. */
+const waitingHome =
+  (many = false) =>
   async (db: IDBDatabase, w: World) => {
     await home(db, w)
     await moreTokens(db, w, SAFE, many)
-    await putSetting(db, WAITING_PLACE_KEY, place)
   }
 
-/** The mark of what waits for your signature in `look` (waiting:markLook): the five team Safes of
- * manySafes, the team Safe's two transfers and Treasury's one waiting for you, as the background
- * counted them; the team Safe on screen, or your wallet (`wallet`). The team Safe used last, then
- * the two others, so Treasury is under "Show all". */
-const marked =
-  (look: MarkLook, wallet = false) =>
+/** The count badge of what waits for your signature: the five team Safes of manySafes, the team
+ * Safe's two transfers and Treasury's one waiting for you, as the background counted them; the
+ * team Safe on screen, or your wallet (`wallet`). The team Safe used last, then the two others, so
+ * Treasury is under "Show all". */
+const badged =
+  (wallet = false) =>
   async (db: IDBDatabase, w: World) => {
     await manySafes(db, w)
     const now = Date.now()
     for (const [i, s] of [SAFE, MORE_SAFES[0], MORE_SAFES[1], ALL_SIGN_SAFE].entries()) await updateSafe(db, CHAIN, s, { used: now - i * 1000 })
     await treasuryWaiting(w)
     await counted(db, w, [SAFE, ALL_SIGN_SAFE])
-    await putSetting(db, MARK_LOOK_KEY, look)
     if (wallet) await chooseSafe(db, CHAIN, WALLET)
   }
 
@@ -530,17 +527,11 @@ export const STATES: State[] = [
   },
   { id: 'wallet', label: 'Home: Winterlock Wallet, not created yet', route: '/', seed: wallet },
   { id: 'switcher', label: 'The account menu open: your wallet, three Safes used last, Show all over two more, one hidden', route: '/', seed: manySafes, then: () => click('[data-testid="safe-switch"]') },
-  { id: 'waiting-top', label: 'What waits, on top (A, recommended): the team Safe’s Home, “Pending transactions” right after the round actions, 2 waiting with Review beside it, then its five tokens whole; Activity marked 2 (to sign)', route: '/', seed: waitingAt('top') },
-  { id: 'waiting-foot', label: 'What waits, at the foot (B): the five tokens cut to two, “Show 3 more tokens”, then “Pending transactions”, on screen without scrolling in a 690 px panel', route: '/', seed: waitingAt('foot') },
-  { id: 'waiting-top-many', label: 'What waits on top (A), a Safe of eleven tokens: the block where it was, the eleven under it', route: '/', seed: waitingAt('top', true) },
-  { id: 'waiting-foot-many', label: 'What waits at the foot (B), a Safe of eleven tokens: two, “Show 9 more tokens”, then the block', route: '/', seed: waitingAt('foot', true) },
-  { id: 'waiting-none', label: 'Nothing waits: no block on Home, no mark on Activity, the switcher or the menu', route: '/', seed: nothingWaits },
-  { id: 'mark-count', label: 'The mark, look 1 of 3, a count (recommended): on the team Safe’s Home, Activity 2 (to sign), the switcher 1 (Treasury’s, in your other accounts)', route: '/', seed: marked('count') },
-  { id: 'mark-count-menu', label: 'The count in the account menu, from your wallet: the switcher 3 (in your other accounts), the team Safe’s row 2, “Show all” 1 (Treasury’s, under it)', route: '/', seed: marked('count', true), then: () => click('[data-testid="safe-switch"]') },
-  { id: 'mark-dot', label: 'The mark, look 2 of 3, a dot: on the team Safe’s Home, on Activity and on the switcher (Treasury’s), its words for a screen reader and in its title', route: '/', seed: marked('dot') },
-  { id: 'mark-dot-menu', label: 'The dot in the account menu, from your wallet: on the switcher, the team Safe’s row and “Show all” (Treasury’s, under it)', route: '/', seed: marked('dot', true), then: () => click('[data-testid="safe-switch"]') },
-  { id: 'mark-chip', label: 'The mark, look 3 of 3, a chip: on the team Safe’s Home, “2 to sign” under Activity, “1 to sign” on the switcher (Treasury’s)', route: '/', seed: marked('chip') },
-  { id: 'mark-chip-menu', label: 'The chip in the account menu, from your wallet: “3 to sign” on the switcher, “2 to sign” on the team Safe’s row, “1 to sign” on “Show all” (Treasury’s, under it)', route: '/', seed: marked('chip', true), then: () => click('[data-testid="safe-switch"]') },
+  { id: 'waiting-top', label: 'What waits, on top: the team Safe’s Home, “Pending transactions” right after the round actions, “2 waiting” with Review and its chevron beside it, then its five tokens; the count badge 2 on Activity (to sign)', route: '/', seed: waitingHome() },
+  { id: 'waiting-top-many', label: 'What waits on top, a Safe of eleven tokens: the block where it was, the eleven under it', route: '/', seed: waitingHome(true) },
+  { id: 'waiting-none', label: 'Nothing waits: no block on Home, no badge on Activity, the switcher or the menu', route: '/', seed: nothingWaits },
+  { id: 'waiting-badge', label: 'The count badge: on the team Safe’s Home, 2 on Activity (to sign) and 1 on the switcher after its chevron (Treasury’s, in your other accounts)', route: '/', seed: badged() },
+  { id: 'waiting-badge-menu', label: 'The count badge in the account menu, from your wallet: 3 on the switcher (in your other accounts), 2 after the team Safe’s name, 1 after “Show all” and its chevron (Treasury’s, under it)', route: '/', seed: badged(true), then: () => click('[data-testid="safe-switch"]') },
   { id: 'bar-menu', label: 'The screen bar’s menu open on a team Safe’s home: This Safe (Signers and threshold, Details, Connected sites, Open in Safe’s app), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: home, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'bar-menu-wallet', label: 'The screen bar’s menu open on your wallet’s home: This wallet (Your Winterlock signer and keys, Connected sites), then Settings, Lock now, Feedback, and the version at its foot, a tap copies it', route: '/', seed: pricedWeek, then: () => click('[data-testid="safe"] [data-testid="bar-menu-button"]') },
   { id: 'details', label: 'Details: the team Safe’s address, threshold and nonce, modules, guard and fallback handler, key tree', route: `/safe/${CHAIN}/${SAFE}/details`, seed: home },

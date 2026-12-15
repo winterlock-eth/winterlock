@@ -11,9 +11,9 @@
 // open (#/dapp): it decides for one Safe. Nor on the join screens (#/join...): the member adds a Safe
 // there rather than chooses one. Nor on a token's page: a detail of the account its home has chosen
 // (lib/account-menu.ts, switcherShown). Where something waits for the signer's signature in an
-// account, as the background counted it for the toolbar icon (lib/waiting-badge.ts), a mark says so
-// (design/components.css, 51): on the toggle for the other accounts, in the menu on each one's row
-// and on "Show all".
+// account, as the background counted it for the toolbar icon (lib/waiting-badge.ts), the count badge
+// says so (design/components.css, 51): on the toggle for the other accounts, in the menu on each
+// one's row and after "Show all".
 
 import type { ComponentChildren } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
@@ -27,7 +27,6 @@ import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { NAME_MAX } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { waitingForYou } from '../lib/waiting-badge'
-import { FIRST_WAITING_LOOKS, type MarkLook, waitingLooks } from '../lib/waiting-looks'
 import { AddrBlocks, AddrPic, Chevron, Glyph, HASH_WORDS, InBar, Mark, Menu, type MenuAction, NetworkMark, ShortAddr, go } from '../ui'
 
 /** The member's own wallets seen created, by chain and address: created stays created, so they
@@ -43,25 +42,16 @@ const COPIED_MS = 1600
  * background asks the queues every 5 minutes (lib/waiting-badge.ts, WAITING_EVERY). */
 const WAITS_POLL_MS = 60_000
 
-/** The mark that `n` transactions wait for the signer's signature (design/components.css, 51), in
- * `look`: the dot and the count with their words for a screen reader and in their title, the chip
- * with its own; `more`, after the words, says where (the toggle's "in your other accounts"). */
-export function WaitMark(props: { n: number; look: MarkLook; more?: string }) {
+/** The count badge: `n` transactions wait for the signer's signature (design/components.css, 51),
+ * the number, its words for a screen reader and in its title; `more`, after the words, says where
+ * (the toggle's "in your other accounts"). */
+export function WaitMark(props: { n: number; more?: string }) {
   const words = TEXTS.toSign(props.n)
   const more = props.more ?? ''
-  if (props.look === 'chip')
-    return (
-      <>
-        <span class="wait-mark wait-mark--chip" data-testid="wait-mark" data-n={props.n} data-look="chip">
-          {words}
-        </span>
-        {more && <span class="sr-only">{more}</span>}
-      </>
-    )
   return (
     <>
-      <span class={`wait-mark wait-mark--${props.look}`} aria-hidden="true" title={words + more} data-testid="wait-mark" data-n={props.n} data-look={props.look}>
-        {props.look === 'count' && (props.n > 99 ? '99+' : String(props.n))}
+      <span class="count-badge" aria-hidden="true" title={words + more} data-testid="wait-mark" data-n={props.n}>
+        {props.n > 99 ? '99+' : String(props.n)}
       </span>
       <span class="sr-only">
         , {words}
@@ -73,14 +63,12 @@ export function WaitMark(props: { n: number; look: MarkLook; more?: string }) {
 
 /** What waits for the signer's signature in each account, as the background last counted it
  * (lib/waiting-badge.ts, waitingForYou), read again when `again` changes and every WAITS_POLL_MS
- * while the page is in view; and the mark's look (lib/waiting-looks.ts). */
-export function useWaitsForYou(again: unknown): { counts: ReadonlyMap<string, number>; look: MarkLook } {
+ * while the page is in view. */
+export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
   const app = useApp()
   const [counts, setCounts] = useState<ReadonlyMap<string, number>>(new Map())
-  const [look, setLook] = useState<MarkLook>(FIRST_WAITING_LOOKS.mark)
   const [tick, setTick] = useState(0)
   useEffect(() => {
-    waitingLooks(app.env.db).then((l) => setLook(l.mark), () => {})
     const t = setInterval(() => {
       if (document.visibilityState === 'visible') setTick((n) => n + 1)
     }, WAITS_POLL_MS)
@@ -96,7 +84,7 @@ export function useWaitsForYou(again: unknown): { counts: ReadonlyMap<string, nu
       live = false
     }
   }, [again, tick])
-  return { counts, look }
+  return counts
 }
 
 /** An account's two lines: its name, with `tags` beside it and, where `chevron` (the toggle), the
@@ -267,13 +255,13 @@ export function SafeSwitch() {
   const shown = chosen ? (list.find((s) => here(s)) ?? chosen) : wallet
   const parts = menuParts(list, owner, chosen)
   const reload = async () => setList(await joinedSafes(app.env.db))
-  /** the mark on an account's row where something waits for the signer there */
+  /** the count badge on an account's row where something waits for the signer there */
   const waitMark = (s: { chain: number; safe: string; hidden?: boolean }) => {
-    const n = waitsIn(waits.counts, s)
-    return n > 0 && !s.hidden && <WaitMark n={n} look={waits.look} />
+    const n = waitsIn(waits, s)
+    return n > 0 && !s.hidden && <WaitMark n={n} />
   }
-  const elsewhere = waitsAmong(waits.counts, list, chosen)
-  const underAll = waitsAmong(waits.counts, parts.more)
+  const elsewhere = waitsAmong(waits, list, chosen)
+  const underAll = waitsAmong(waits, parts.more)
   const openMark = (
     <span class="state-mark state-mark--protected">
       <Glyph id="state-yes" />
@@ -445,7 +433,7 @@ export function SafeSwitch() {
                 title="switcher__name"
                 addressId="switcher-address"
                 chevron
-                after={elsewhere > 0 && <WaitMark n={elsewhere} look={waits.look} more={TEXTS.elsewhere} />}
+                after={elsewhere > 0 && <WaitMark n={elsewhere} more={TEXTS.elsewhere} />}
                 hash={own(shown)}
               />
             </span>
@@ -487,8 +475,8 @@ export function SafeSwitch() {
               <>
                 <button type="button" class="switcher__all" aria-expanded={all} aria-controls={restId} data-testid="safe-all" data-n={parts.more.length} onClick={() => setAll(!all)}>
                   {TEXTS.all}
-                  {underAll > 0 && <WaitMark n={underAll} look={waits.look} />}
                   <Chevron class="switcher__all-chevron" />
+                  {underAll > 0 && <WaitMark n={underAll} />}
                 </button>
                 {all && (
                   <ul class="list" id={restId} aria-labelledby={safesId}>

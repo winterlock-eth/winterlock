@@ -1,7 +1,7 @@
 // The play page's states of what waits (src/play/states.ts; design/components.css, 51), in Node:
-// each seeds, and the app's reads give what its screen shows: Home's block on top or at the foot
-// with five or eleven tokens, the mark's three looks with what the extension's background counted
-// (its own script, run by the play page's stand-in chrome), and nothing waiting.
+// each seeds, and the app's reads give what its screen shows: Home's block on top with five or
+// eleven tokens, the count badge with what the extension's background counted (its own script, run
+// by the play page's stand-in chrome), and nothing waiting.
 
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +16,6 @@ import { queue } from '../src/lib/flows'
 import { sortedHoldings } from '../src/lib/held-tokens'
 import { chainOffer } from '../src/lib/relayer'
 import { waitingForYou } from '../src/lib/waiting-badge'
-import { FOOT_TOKENS, waitingLooks } from '../src/lib/waiting-looks'
 import { installPanel, toolbar } from '../src/play/chrome'
 import { STATES } from '../src/play/states'
 import { ALL_SIGN_SAFE, CHAIN, OWNER, SAFE, TREASURY_WAITING_HASH, WALLET, network, standIns } from '../src/play/world'
@@ -41,16 +40,14 @@ async function seeded(id: string) {
 const state = (id: string) => STATES.find((s) => s.id === id)!
 
 describe('what waits: the play states', () => {
-  it('the block on top or at the foot: the team Safe’s two transfers to sign, five tokens or eleven', async () => {
-    for (const [id, place, rows] of [
-      ['waiting-top', 'top', 5],
-      ['waiting-foot', 'foot', 5],
-      ['waiting-top-many', 'top', 11],
-      ['waiting-foot-many', 'foot', 11],
+  it('the block on top: the team Safe’s two transfers to sign, five tokens or eleven', async () => {
+    expect(STATES.filter((s) => /^(waiting|mark)-/.test(s.id)).map((s) => s.id)).toEqual(['waiting-top', 'waiting-top-many', 'waiting-none', 'waiting-badge', 'waiting-badge-menu'])
+    for (const [id, rows] of [
+      ['waiting-top', 5],
+      ['waiting-top-many', 11],
     ] as const) {
       expect(state(id).route, id).toBe('/')
       const { db, env, dev } = await seeded(id)
-      expect((await waitingLooks(db)).place, id).toBe(place)
       expect((await currentSafe(db, await joinedSafes(db)))?.safe, id).toBe(SAFE)
       // Home's rows: ETH and USDC, then the other tokens it holds
       const ctx = await ctxFor(db, CHAIN)
@@ -63,38 +60,33 @@ describe('what waits: the play states', () => {
       expect(q.items.length, id).toBe(2)
       expect(pendingGroups(q.items, v.state.threshold, v.isOwner).toSign.length, id).toBe(2)
     }
-    // at the foot the list keeps two, "Show 3 more tokens" or "Show 9 more tokens"
-    expect(FOOT_TOKENS).toBe(2)
   })
 
-  it('the marks: the background counted the team Safe’s two and Treasury’s one; on the team Safe’s Home the switcher counts Treasury’s, from your wallet both; the team Safe’s row, and “Show all” Treasury’s under it', async () => {
-    for (const look of ['count', 'dot', 'chip'] as const) {
-      for (const menu of [false, true]) {
-        const id = menu ? `mark-${look}-menu` : `mark-${look}`
-        onPlay(id)
-        const { db } = await seeded(id)
-        expect((await waitingLooks(db)).mark, id).toBe(look)
-        const counts = await waitingForYou(db)
-        expect(counts.get(`${CHAIN}:${SAFE.toLowerCase()}`), id).toBe(2)
-        expect(counts.get(`${CHAIN}:${ALL_SIGN_SAFE.toLowerCase()}`), id).toBe(1)
-        expect(toolbar.text, id).toBe('3')
-        const list = await joinedSafes(db)
-        const chosen = await currentSafe(db, list)
-        expect(chosen?.safe, id).toBe(menu ? WALLET : SAFE)
-        expect(waitsAmong(counts, list, chosen), id).toBe(menu ? 3 : 1)
-        // in the menu: the team Safe among the three used last, Treasury under "Show all"
-        const parts = menuParts(list, OWNER, chosen)
-        expect(parts.recent.map((s) => [s.safe, waitsIn(counts, s)]), id).toEqual([[SAFE, 2], expect.anything(), expect.anything()])
-        expect(parts.recent.slice(1).map((s) => waitsIn(counts, s)), id).toEqual([0, 0])
-        expect(parts.more.map((s) => s.safe)[0], id).toBe(ALL_SIGN_SAFE)
-        expect(waitsAmong(counts, parts.more), id).toBe(1)
-        expect(state(id).then !== undefined, id).toBe(menu)
-      }
+  it('the badges: the background counted the team Safe’s two and Treasury’s one; on the team Safe’s Home the switcher counts Treasury’s, from your wallet both; the team Safe’s row, and “Show all” Treasury’s under it', async () => {
+    for (const menu of [false, true]) {
+      const id = menu ? 'waiting-badge-menu' : 'waiting-badge'
+      onPlay(id)
+      const { db } = await seeded(id)
+      const counts = await waitingForYou(db)
+      expect(counts.get(`${CHAIN}:${SAFE.toLowerCase()}`), id).toBe(2)
+      expect(counts.get(`${CHAIN}:${ALL_SIGN_SAFE.toLowerCase()}`), id).toBe(1)
+      expect(toolbar.text, id).toBe('3')
+      const list = await joinedSafes(db)
+      const chosen = await currentSafe(db, list)
+      expect(chosen?.safe, id).toBe(menu ? WALLET : SAFE)
+      expect(waitsAmong(counts, list, chosen), id).toBe(menu ? 3 : 1)
+      // in the menu: the team Safe among the three used last, Treasury under "Show all"
+      const parts = menuParts(list, OWNER, chosen)
+      expect(parts.recent.map((s) => [s.safe, waitsIn(counts, s)]), id).toEqual([[SAFE, 2], expect.anything(), expect.anything()])
+      expect(parts.recent.slice(1).map((s) => waitsIn(counts, s)), id).toEqual([0, 0])
+      expect(parts.more.map((s) => s.safe)[0], id).toBe(ALL_SIGN_SAFE)
+      expect(waitsAmong(counts, parts.more), id).toBe(1)
+      expect(state(id).then !== undefined, id).toBe(menu)
     }
   })
 
   it('Treasury’s transfer waits at the relayer for its signers, the proposer’s signature on it', async () => {
-    const { env, dev } = await seeded('mark-count')
+    const { env, dev } = await seeded('waiting-badge')
     const v = await adminSafeView(env, dev, CHAIN, ALL_SIGN_SAFE)
     const q = await queue(env, dev, CHAIN, ALL_SIGN_SAFE, v.state.nonce)
     expect(q.items.map((i) => [i.hash, i.confirmations, i.mine])).toEqual([[TREASURY_WAITING_HASH, 1, false]])

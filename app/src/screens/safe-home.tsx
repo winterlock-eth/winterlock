@@ -34,7 +34,6 @@ import { SEND_OFF, noteSend, whyNoSend } from '../lib/send-state'
 import { L2Long, L2Short, NoSafeApp } from './l2'
 import { useKeyHolder } from './replace-cancel'
 import { WaitMark, useSafeNames } from './switcher'
-import { FIRST_WAITING_LOOKS, FOOT_TOKENS, waitingLooks } from '../lib/waiting-looks'
 import { pendingGroups } from '../lib/activity'
 
 /** Each range's words, on the range's button and after the change (#178). */
@@ -134,15 +133,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [loadError, setLoadError] = useState<string | null>(null)
   const [k, setK] = useState(0)
   const budget = useDeviceBudget(k)
-  // where the block of what waits stands, and the look of the mark on Activity (lib/waiting-looks.ts)
-  const [looks, setLooks] = useState(FIRST_WAITING_LOOKS)
-  useEffect(() => {
-    waitingLooks(app.env.db).then(setLooks, () => {})
-  }, [])
   const pendingId = useId()
-  // at the foot: the tokens cut short shown whole (TokenList's cut)
-  const [allTokens, setAllTokens] = useState(false)
-  const tokensId = useId()
   useEffect(() => {
     hiddenHashes(app.env.db, props.chain, props.safe)
       .then(setHidden)
@@ -327,8 +318,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const split = items && hidden ? splitHidden(items, hidden) : null
   const listed = items && split ? (showHidden ? items : split.shown) : null
   const pending = split?.shown.length ?? 0
-  // what waits for this browser's signer, as Activity's To sign lists it (lib/activity.ts): the mark
-  // on Activity
+  // what waits for this browser's signer, as Activity's To sign lists it (lib/activity.ts): the count
+  // badge on Activity
   const toSign = state ? pendingGroups(split?.shown ?? [], state.threshold, !!isOwner).toSign.length : 0
   // the key tree shows on the home only while it runs low, or there is none
   const treeLow = !!aview && !aview.toCreate && !!aview.isOwner && !aview.problem && (!aview.tree || keysLow(aview.left, aview.capacity))
@@ -460,11 +451,10 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </Screen>
     )
 
-  // what waits for signatures (design/components.css, 51): a heading over the count, and Review
-  // beside it; on top, after the round actions, or at the foot, after the tokens, as this browser's
-  // setting has it (lib/waiting-looks.ts)
+  // what waits for signatures (design/components.css, 51), on top, after the round actions: a heading
+  // over the count, then Review and its chevron
   const waitingBlock = showWaiting(pending, relayerAway) && (
-    <section class="pending-block" aria-labelledby={pendingId} data-testid="pending-block" data-place={looks.place}>
+    <section class="pending-block" aria-labelledby={pendingId} data-testid="pending-block">
       <h2 class="pending-block__head" id={pendingId}>
         {TEXTS.pendingHead}
       </h2>
@@ -491,10 +481,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </ul>
     </section>
   )
-  const onTop = looks.place === 'top'
-
   // the home, as a wallet's: the balance as the poster over the horizon, its round actions, what
-  // waits on top or after the tokens, then only what needs doing; its rows in the bar's menu, its
+  // waits, the tokens, then only what needs doing; its rows in the bar's menu, its
   // address, threshold and modules on its Details screen
   return (
     <Screen title={safeName(wallet, props.safe, name)} testid="safe" switcher menu={menu}>
@@ -521,12 +509,11 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       <div class="wallet-actions wallet-actions--poster">
         <RoundAction icon="send" label="Send" primary={!createFirst} disabled={!canSign} onClick={() => go(`${here}/send`)} testid="new-transfer" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
-        {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" mark={toSign > 0 && <WaitMark n={toSign} look={looks.mark} />} />}
+        {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" mark={toSign > 0 && <WaitMark n={toSign} />} />}
       </div>
-      {onTop && waitingBlock}
+      {waitingBlock}
       {loadError && <p class="error">{loadError}</p>}
-      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} cut={!onTop && waitingBlock ? { rows: FOOT_TOKENS, open: allTokens, toggle: () => setAllTokens(!allTokens), id: tokensId } : undefined} />}
-      {!onTop && waitingBlock}
+      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} />}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={!!aview.tree && !aview.problem} part="rest" />}
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
       {aview?.toCreate && (

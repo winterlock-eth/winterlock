@@ -79,10 +79,6 @@ export const TEXTS = {
   otherTokens: 'Other tokens',
   hiddenTokens: 'Hidden tokens',
   fold: (name: string, n: number) => `${name} (${n})`,
-  /** under a list cut short while Home's block of pending transactions stands at its foot
-   * (design/components.css, 51; data-testid="tokens-more"), closed and open */
-  moreTokens: (n: number) => `Show ${n} more tokens`,
-  fewerTokens: 'Show fewer tokens',
   /** the tip of a recipient's ENS name */
   ens: 'Its ENS name, chosen by whoever controls the address. The address is what counts.',
 }
@@ -587,11 +583,8 @@ export const tokenPage = (chain: number, safe: Address, token: Address | null) =
  * once the tokens are `read`, those of `hide` it holds none of that the app names without a read
  * (lib/hidden-tokens.ts, namedTokens) follow at 0, so a token hidden from a row at 0 keeps its row
  * to "Show this token". `hide`: every token the member hid on this account, held or not: out of
- * the list and of the rows at 0. `cut` (design/components.css, 51: Home's block of pending
- * transactions at the foot): the list keeps its first `cut.rows` rows where more than one more would
- * follow, and a button under it, which `cut.toggle` turns, shows the rest and the folds in place
- * while `cut.open`; `cut.id` names the list for it. */
-export function TokenList(props: { chain: number; safe: Address; eth: bigint; usdc: bigint | null; usdcToken: Address | null; held: Held[]; read: boolean; quotes?: Quotes | null; other?: Held[]; hidden?: Held[]; hide?: readonly Address[]; cut?: Cut }) {
+ * the list and of the rows at 0. */
+export function TokenList(props: { chain: number; safe: Address; eth: bigint; usdc: bigint | null; usdcToken: Address | null; held: Held[]; read: boolean; quotes?: Quotes | null; other?: Held[]; hidden?: Held[]; hide?: readonly Address[] }) {
   const q = props.quotes ?? null
   const hide = props.hide ?? []
   const usdcHidden = !!props.usdc && !!props.usdcToken && isIn(hide, props.usdcToken)
@@ -624,53 +617,31 @@ export function TokenList(props: { chain: number; safe: Address; eth: bigint; us
         </div>
       </details>
     )
-  const rows = [
-    <TokenRow key="eth" symbol="ETH" logo={tokenLogo(props.chain, null)} href={page(null)} {...priced(null, 'ETH', 18, props.eth)}>
-      <RowAmount value={props.eth} decimals={18} unit="ETH" testid="held-eth" />
-    </TokenRow>,
-    ...(usdcShown
-      ? [
-          <TokenRow key="usdc" symbol="USDC" logo={tokenLogo(props.chain, props.usdcToken)} href={page(props.usdcToken)} {...priced(props.usdcToken, 'USDC', 6, props.usdc!)}>
-            <RowAmount value={props.usdc!} decimals={6} unit="USDC" testid="held-usdc" />
-          </TokenRow>,
-        ]
-      : []),
-    ...props.held.map((h) => row(h, 'held-token')),
-    ...(empty
-      ? emptyRows(props.chain, props.usdcToken)
-          .filter((t) => !isIn(hide, t.token))
-          .map((t) => (
-            <TokenRow key={t.token} symbol={t.symbol} logo={tokenLogo(props.chain, t.token)} href={page(t.token)} testid="token-zero" token={t.token} {...priced(t.token, t.symbol, t.decimals, 0n)}>
-              <RowAmount value={0n} decimals={t.decimals} unit={t.symbol} />
-            </TokenRow>
-          ))
-      : []),
-  ]
-  // cut where more than one row would be left out: the button and its gap stand as tall as a row
-  const cut = props.cut && rows.length > props.cut.rows + 1 ? props.cut : null
-  const shut = !!cut && !cut.open
   return (
     <>
-      <ul class="list token-list" id={props.cut?.id} aria-label="Tokens" data-testid="safe-balance" data-wei={props.eth.toString()} data-usdc={props.usdc?.toString()}>
-        {shut ? rows.slice(0, cut.rows) : rows}
+      <ul class="list token-list" aria-label="Tokens" data-testid="safe-balance" data-wei={props.eth.toString()} data-usdc={props.usdc?.toString()}>
+        <TokenRow symbol="ETH" logo={tokenLogo(props.chain, null)} href={page(null)} {...priced(null, 'ETH', 18, props.eth)}>
+          <RowAmount value={props.eth} decimals={18} unit="ETH" testid="held-eth" />
+        </TokenRow>
+        {usdcShown && (
+          <TokenRow symbol="USDC" logo={tokenLogo(props.chain, props.usdcToken)} href={page(props.usdcToken)} {...priced(props.usdcToken, 'USDC', 6, props.usdc!)}>
+            <RowAmount value={props.usdc!} decimals={6} unit="USDC" testid="held-usdc" />
+          </TokenRow>
+        )}
+        {props.held.map((h) => row(h, 'held-token'))}
+        {empty &&
+          emptyRows(props.chain, props.usdcToken)
+            .filter((t) => !isIn(hide, t.token))
+            .map((t) => (
+              <TokenRow key={t.token} symbol={t.symbol} logo={tokenLogo(props.chain, t.token)} href={page(t.token)} testid="token-zero" token={t.token} {...priced(t.token, t.symbol, t.decimals, 0n)}>
+                <RowAmount value={0n} decimals={t.decimals} unit={t.symbol} />
+              </TokenRow>
+            ))}
       </ul>
-      {cut && (
-        <button type="button" class="disclosure__button pending-more" aria-expanded={cut.open} aria-controls={cut.id} data-testid="tokens-more" data-n={rows.length - cut.rows} onClick={cut.toggle}>
-          <span class="disclosure__link">{cut.open ? TEXTS.fewerTokens : TEXTS.moreTokens(rows.length - cut.rows)}</span>
-        </button>
-      )}
-      {!shut && fold(TEXTS.otherTokens, props.other ?? [], 'tokens-other', 'other-token')}
-      {!shut && fold(TEXTS.hiddenTokens, hidden, 'tokens-hidden', 'hidden-token')}
+      {fold(TEXTS.otherTokens, props.other ?? [], 'tokens-other', 'other-token')}
+      {fold(TEXTS.hiddenTokens, hidden, 'tokens-hidden', 'hidden-token')}
     </>
   )
-}
-
-/** TokenList's cut: the rows it keeps, whether the rest show, what turns them, the list's id. */
-export interface Cut {
-  rows: number
-  open: boolean
-  toggle: () => void
-  id: string
 }
 
 /** An amount in a row (lib/amounts.ts, rowUnits): rounded down (`how`: up, for what left, in
