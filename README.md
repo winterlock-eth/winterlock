@@ -33,7 +33,7 @@ The Safe lists a [FlatMember](contracts/src/flat/FlatMember.sol) proxy as one ow
 | [`formal/`](formal/flat-owner/implementation/README.md) | Flat owner model and bytecode proofs, verifier proofs, device and signing history checks |
 | `exposure/` | The exposure check: a TypeScript library on viem and the page at winterlock.eth/check; `exposure/README.md` |
 | `signer/` | The Python reference and the tools that write the shared test vectors; `signer/README.md` |
-| [`docs/`](docs/overview.md) | Design, release evidence, assumptions, measurements and decision history |
+| [`docs/`](docs/README.md) | Design, release evidence, assumptions, measurements and decision history |
 | `index.html`, `fonts/`, `design/`, `wallet/`, `security/`, `compare/`, `how-it-works/`, `docs-site/`, `freeze/`, `freeze-or-fork/`, `proof/`, `board/`, `extension/` | The site at winterlock.eth: the home page, its fonts, the design system's copy the pages load, the wallet, security and comparison pages, how it works, the docs overview and glossary (served at `/docs/`), the freeze scenario, freeze or fork, the proofs, the board's flash page and the extension's page |
 | `build-site.sh` | Assembles the site to publish |
 | `Cargo.toml` | The Rust workspace: `core/`, `core-wasm/`, the board's `logic/` and `wasm/`, and `android/`'s crates, with one `Cargo.lock` and `target/` |

@@ -2,6 +2,11 @@
 
 [Issue #129](https://github.com/winterlock-eth/winterlock/issues/129) tracks recovery across versions. The browser, Android signer and board share both derivations in the Rust core. New admin and payment keys use the [EVM sub-root in PR #2370 at 95080db](https://github.com/ethereum/ERCs/blob/95080db7ff9030871dd8de2291bcab4810577681/ERCS/erc-8499.md). This is a draft. The contract, verifier, key type and account index are unchanged.
 
+The backup examples below cover earlier test clients. For the flat candidate, follow
+the [one-time signing rules](../formal/flat-owner/SIGNING.md). Recovering a permanent
+identity never authorizes reuse of a one-time tree. Choose the recovery version and
+verify the predicted member address before relying on any derivation.
+
 ## Browser backups
 
 Keep the 12 words, the derivation shown after the word check and the full Winterlock signer address. The personal Winterlock Wallet address also works for recovery. A team Safe address can belong to many signers.

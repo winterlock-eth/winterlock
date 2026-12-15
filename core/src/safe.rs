@@ -35,6 +35,22 @@ impl Operation {
     }
 }
 
+/// The Safe and its signing contract as shown in a transaction or message review.
+/// The platform authenticates this binding before accepting a request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Account {
+    pub chain: u64,
+    pub owner: [u8; 20],
+    pub safe: [u8; 20],
+}
+
+impl Account {
+    /// A zero-value self-call with empty calldata. Check any refund separately.
+    pub fn is_cancellation(&self, tx: &SafeTx) -> bool {
+        tx.operation == Operation::Call && tx.to == self.safe && tx.value.is_zero() && tx.data.is_empty()
+    }
+}
+
 /// A Safe transaction's fields.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct SafeTx {

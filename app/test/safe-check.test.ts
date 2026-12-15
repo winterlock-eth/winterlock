@@ -3,6 +3,7 @@
 // kind, what is known of an ordinary key's signing, the verdict and the way forward. The chain and
 // Safe's service are stand-ins behind fetch, read through the app's own client. No network.
 
+import { FakeChain } from '../../exposure/test/fake'
 import { IDBFactory } from 'fake-indexeddb'
 import { type Address, isAddressEqual, toHex } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,8 +18,6 @@ import { ChainStandIn, SOME_CODE, safeTxHashOf, stubNetwork } from './chain-stan
 import { directCore, rand, randAddress } from './helpers'
 import { QueueStandIn, listing } from './queue-stand-in'
 
-/** The leanSphincs-f key verifier (core/src/admin.rs VERIFIER_F), which this app's keys name. */
-const VERIFIER_F: Address = '0x065259C4799A415065184B1e4d622517859A2adf'
 const core = directCore()
 
 let chain: ChainStandIn
@@ -35,10 +34,12 @@ beforeEach(async () => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-/** A Winterlock signer whose admin key and device key are leanSphincs-f keys, as this app sets them. */
-function winterlock(): Address {
-  const address = randAddress()
-  chain.addAdminOwner({ address, admin: { verifier: VERIFIER_F, key: toHex(rand(32)) }, counter: 1, slots: { 1: { verifier: VERIFIER_F, key: toHex(rand(32)), setting: 1 } } })
+// Use the same real standard owner and verifier code as the exposure tests.
+function standard(): Address {
+  const fixture = new FakeChain()
+  const verifier = randAddress()
+  const address = fixture.standard(randAddress(), { key: toHex(rand(32)), verifier })
+  for (const at of [address, verifier]) chain.setCode(at, fixture.get(at).code!)
   return address
 }
 
@@ -66,8 +67,8 @@ const check = (s: Address, you?: Address) => checkSafeSigners(chain.id, s, { db,
 const plainKey = (address: Address, signed: unknown) => ({ address, kind: 'key', quantumSafe: false, signed, delegated: false, published: false })
 
 describe('verdict and way forward', () => {
-  it('2 of 3, two ordinary keys and a Winterlock signer: not protected; replace the key known to have signed, or ask 3 of 3', async () => {
-    const w = winterlock()
+  it('2 of 3, two ordinary keys and a standard owner: not protected; replace the key known to have signed, or ask 3 of 3', async () => {
+    const w = standard()
     const fresh = key()
     const used = key(3)
     const s = safe([w, fresh, used], 2)
@@ -75,7 +76,7 @@ describe('verdict and way forward', () => {
     expect(r.chain).toBe(chain.id)
     expect(r.safe).toBe(s)
     expect(r.threshold).toBe(2)
-    expect(r.signers).toEqual([{ address: w, kind: 'winterlock', quantumSafe: true, toCreate: false }, plainKey(fresh, { state: 'not-known' }), plainKey(used, { state: 'sent', transactions: 3 })])
+    expect(r.signers).toEqual([{ address: w, kind: 'hash-based', quantumSafe: true }, plainKey(fresh, { state: 'not-known' }), plainKey(used, { state: 'sent', transactions: 3 })])
     expect(r.verdict).toEqual({ kind: 'not-protected' })
     // the key known to have signed comes first, and is the clear choice
     expect(r.wayForward).toEqual({ replace: { count: 1, candidates: [used, fresh], choice: [used] }, raiseThreshold: { to: 3 } })
@@ -83,12 +84,12 @@ describe('verdict and way forward', () => {
     expect(r.modules).toBe(0)
   })
 
-  it('2 of 3, one ordinary key and two Winterlock signers: protected', async () => {
-    const r = await check(safe([winterlock(), key(5), winterlock()], 2))
+  it('2 of 3, one ordinary key and two standard owners: protected', async () => {
+    const r = await check(safe([standard(), key(5), standard()], 2))
     expect(r.signers.map((s) => [s.kind, s.quantumSafe])).toEqual([
-      ['winterlock', true],
+      ['hash-based', true],
       ['key', false],
-      ['winterlock', true],
+      ['hash-based', true],
     ])
     expect(r.verdict).toEqual({ kind: 'protected' })
     expect(r.wayForward).toBeNull()
@@ -105,8 +106,8 @@ describe('verdict and way forward', () => {
     expect(r.wayForward).toEqual({ replace: { count: 1, candidates: [k], choice: [k] }, raiseThreshold: null })
   })
 
-  it('3 of 3 with one Winterlock signer: protected, since it must sign', async () => {
-    const r = await check(safe([key(1), key(1), winterlock()], 3))
+  it('3 of 3 with one standard owner: protected, since it must sign', async () => {
+    const r = await check(safe([key(1), key(1), standard()], 3))
     expect(r.verdict).toEqual({ kind: 'protected' })
     expect(r.wayForward).toBeNull()
   })
@@ -115,14 +116,14 @@ describe('verdict and way forward', () => {
     const c = randAddress()
     chain.setCode(c, SOME_CODE)
     const k = key(1)
-    const r = await check(safe([c, k, winterlock()], 2))
+    const r = await check(safe([c, k, standard()], 2))
     expect(r.signers[0]).toEqual({ address: c, kind: 'contract', quantumSafe: null })
     expect(r.verdict).toEqual({ kind: 'cannot-tell', reasons: ['unknown-owners'] })
     expect(r.wayForward).toEqual({ replace: { count: 1, candidates: [k, c], choice: [k] }, raiseThreshold: { to: 3 } })
   })
 
   it('a module enabled: it can’t tell, whatever the signers', async () => {
-    const r = await check(safe([winterlock(), key(1), winterlock()], 2, [randAddress()]))
+    const r = await check(safe([standard(), key(1), standard()], 2, [randAddress()]))
     expect(r.verdict).toEqual({ kind: 'cannot-tell', reasons: ['modules'] })
     expect(r.modules).toBe(1)
     expect(r.wayForward).toBeNull()
@@ -130,36 +131,55 @@ describe('verdict and way forward', () => {
 })
 
 describe('your own Winterlock signer, not created on this chain yet', () => {
-  it('2 of 2 with a key that has signed: counted as your Winterlock signer, so a Winterlock signer must sign', async () => {
+  it('a predicted address cannot establish protection for a 2 of 2', async () => {
     const you = randAddress()
     const used = key(3)
     const s = safe([used, you], 2)
     // read as the library reads it, an address with no code is a key
     expect((await check(s)).verdict).toEqual({ kind: 'not-protected' })
     const r = await check(s, you)
-    expect(r.signers).toEqual([plainKey(used, { state: 'sent', transactions: 3 }), { address: you, kind: 'winterlock', quantumSafe: true, toCreate: true }])
-    expect(r.verdict).toEqual({ kind: 'protected' })
-    expect(r.wayForward).toBeNull()
+    expect(r.signers).toEqual([plainKey(used, { state: 'sent', transactions: 3 }), { address: you, kind: 'undeployed', quantumSafe: null }])
+    expect(r.verdict).toEqual({ kind: 'cannot-tell', reasons: ['unknown-owners'] })
+    expect(r.wayForward).toEqual({ replace: { count: 1, candidates: [used], choice: [used] }, raiseThreshold: null })
     // no other key depends on Safe's service
     expect(r.serviceHistory).toEqual({ state: 'not-needed' })
   })
 
-  it('2 of 3 with two keys: not protected, and the way forward never replaces your signer', async () => {
+  it('two ordinary keys can still sign without a predicted signer', async () => {
     const you = randAddress()
     const used = key(1)
     const fresh = key()
     const r = await check(safe([you, used, fresh], 2), you)
-    expect(r.signers[0]).toEqual({ address: you, kind: 'winterlock', quantumSafe: true, toCreate: true })
+    expect(r.signers[0]).toEqual({ address: you, kind: 'undeployed', quantumSafe: null })
     expect(r.verdict).toEqual({ kind: 'not-protected' })
-    expect(r.wayForward).toEqual({ replace: { count: 1, candidates: [used, fresh], choice: [used] }, raiseThreshold: { to: 3 } })
+    expect(r.wayForward).toEqual({ replace: { count: 2, candidates: [used, fresh], choice: [used, fresh] }, raiseThreshold: null })
     expect(r.serviceHistory).toEqual({ state: 'read', complete: true })
   })
 
+  it('does not offer to replace a sole unverified signer with itself', async () => {
+    const you = randAddress()
+    const result = await check(safe([you], 1), you)
+    expect(result.verdict).toEqual({ kind: 'cannot-tell', reasons: ['unknown-owners'] })
+    expect(result.wayForward).toBeNull()
+  })
+
+  it('does not hide signing evidence at a predicted address', async () => {
+    const active = key(1)
+    const signed = key()
+    const address = safe([active, signed], 2)
+    signedAtService(address, signed)
+    for (const you of [active, signed]) {
+      const result = await check(address, you)
+      expect(result.signers).toEqual([plainKey(active, { state: 'sent', transactions: 1 }), plainKey(signed, { state: 'at-service', signatures: 1 })])
+      expect(result.verdict).toEqual({ kind: 'not-protected' })
+    }
+  })
+
   it('another signer without code stays a key to the check; your signer once created is read from the chain', async () => {
-    const you = winterlock()
+    const you = standard()
     const other = key()
     const r = await check(safe([you, other], 2), you)
-    expect(r.signers).toEqual([{ address: you, kind: 'winterlock', quantumSafe: true, toCreate: false }, plainKey(other, { state: 'not-known' })])
+    expect(r.signers).toEqual([{ address: you, kind: 'hash-based', quantumSafe: true }, plainKey(other, { state: 'not-known' })])
     expect(r.verdict).toEqual({ kind: 'protected' })
     // a Safe that doesn't list you: nothing changes
     const k = key()
@@ -171,7 +191,7 @@ describe('another Safe as a signer', () => {
   it('its own keys known to have signed reach its threshold: the library’s class, exposed, carried', async () => {
     const exposed = safe([key(2)], 1)
     const quiet = safe([key()], 1)
-    const r = await check(safe([exposed, quiet, winterlock()], 2))
+    const r = await check(safe([exposed, quiet, standard()], 2))
     expect(r.signers.slice(0, 2)).toEqual([
       { address: exposed, kind: 'safe', quantumSafe: false, class: 'exposed' },
       { address: quiet, kind: 'safe', quantumSafe: false, class: 'not-known' },
@@ -183,7 +203,7 @@ describe('an ordinary key’s signing', () => {
   it('known to have signed: by a transaction it sent, and by a signature Safe’s service holds', async () => {
     const sent = key(2)
     const signed = key()
-    const s = safe([sent, signed, winterlock()], 2)
+    const s = safe([sent, signed, standard()], 2)
     signedAtService(s, signed)
     const r = await check(s)
     expect(r.signers.slice(0, 2)).toEqual([plainKey(sent, { state: 'sent', transactions: 2 }), plainKey(signed, { state: 'at-service', signatures: 1 })])
@@ -194,7 +214,7 @@ describe('an ordinary key’s signing', () => {
   it('not known to have signed: none found, with Safe’s service read to the end', async () => {
     const other = key()
     const quiet = key()
-    const s = safe([winterlock(), other, quiet], 2)
+    const s = safe([standard(), other, quiet], 2)
     signedAtService(s, other)
     const r = await check(s)
     expect(r.signers[1]).toEqual(plainKey(other, { state: 'at-service', signatures: 1 }))
@@ -205,7 +225,7 @@ describe('an ordinary key’s signing', () => {
 
   it('Safe’s service not answering: the history isn’t read, and no key is said not to have signed', async () => {
     const fresh = key()
-    const s = safe([winterlock(), fresh, key(2)], 2)
+    const s = safe([standard(), fresh, key(2)], 2)
     service.down = true
     let r = await check(s)
     expect(r.signers[1]).toEqual(plainKey(fresh, { state: 'not-read' }))
@@ -222,7 +242,7 @@ describe('an ordinary key’s signing', () => {
 
   it('Safe’s service switched off: not asked, and the history isn’t read', async () => {
     const fresh = key()
-    const s = safe([winterlock(), fresh, key()], 2)
+    const s = safe([standard(), fresh, key()], 2)
     await setServiceOn(db, SAFE_SERVICE_ID, false)
     const r = await check(s)
     expect(r.signers[1]).toEqual(plainKey(fresh, { state: 'not-read' }))
@@ -249,7 +269,7 @@ describe('no answer', () => {
 })
 
 describe('the play page’s team Safe', () => {
-  it('2 of 3: the Winterlock signer, the proposer who has signed, the third owner not known to have', async () => {
+  it('2 of 3: an unclassified contract, the proposer who has signed, the third owner not known to have', async () => {
     const w = standIns()
     network(w)
     const playDb = await openDb(new IDBFactory())
@@ -257,12 +277,12 @@ describe('the play page’s team Safe', () => {
     const r = await checkSafeSigners(PLAY_CHAIN, TEAM, { db: playDb })
     expect(r.threshold).toBe(2)
     expect(r.signers).toEqual([
-      { address: OWNER, kind: 'winterlock', quantumSafe: true, toCreate: false },
+      { address: OWNER, kind: 'contract', quantumSafe: null },
       plainKey(PROPOSER.address, { state: 'sent', transactions: PROPOSER_SENT }),
       plainKey(THIRD_OWNER, { state: 'not-known' }),
     ])
     expect(r.verdict).toEqual({ kind: 'not-protected' })
-    expect(r.wayForward).toEqual({ replace: { count: 1, candidates: [PROPOSER.address, THIRD_OWNER], choice: [PROPOSER.address] }, raiseThreshold: { to: 3 } })
+    expect(r.wayForward).toEqual({ replace: { count: 2, candidates: [PROPOSER.address, THIRD_OWNER, OWNER], choice: [PROPOSER.address, THIRD_OWNER] }, raiseThreshold: null })
     expect(r.serviceHistory).toEqual({ state: 'read', complete: true })
   })
 })

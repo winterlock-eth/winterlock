@@ -1,5 +1,7 @@
 # Extension user-story coverage
 
+> Historical record. For the current contracts, assumptions and rehearsal, use the [release guide](README.md).
+
 ## Release decision
 
 Keep distribution on hold until the candidate passes the reviewer journey and device checks below.
