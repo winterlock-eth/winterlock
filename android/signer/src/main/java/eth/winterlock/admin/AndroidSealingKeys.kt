@@ -11,6 +11,7 @@ internal class AndroidSealingKeys private constructor(private val prefix: String
     constructor() : this("winterlock.testnet.v1.")
 
     companion object {
+        fun flatPrototype() = AndroidSealingKeys("winterlock.flat.lab.v1.")
         // Tests must never discover, retire or reuse aliases for wallet data.
         fun upgradeFixture() = AndroidSealingKeys("winterlock.upgrade.fixture.")
     }

@@ -1,6 +1,6 @@
 # Winterlock Android diagnostics
 
-**Signing is disabled in every package.** Do not install these builds over a
+**Signing is disabled in all standard packages.** Do not install these builds over a
 working wallet, distribute them, or enter recovery words. The existing package
 identities and versions are retained for offline build and replacement tests.
 Clearing app data or uninstalling an older signer can destroy keys.
@@ -11,6 +11,10 @@ QR sample from Rust. It never opens existing logs, sealed files or Keystore
 aliases. There is no enrollment, import, recovery, migration or signing flow.
 The activity never requests camera access. The existing camera permission
 limit and network and backup exclusions remain in place.
+
+The [Flat Lab prototype](lab/README.md) is a separate, opt-in debug installation
+for a disposable local Anvil chain. It shares this Android project and has its
+own activity, storage and native export list. It cannot build a release variant.
 
 ## Reusable code
 
@@ -34,8 +38,8 @@ limit and network and backup exclusions remain in place.
 
 ## Flat D6 qualification
 
-All signing exercises use disposable host fixtures. No signing command enters
-the Android bridge. The [JVM tests](signer/src/test/java/eth/winterlock/admin/FlatD6StoreTest.kt)
+The default checks use disposable host fixtures. No signing command enters
+the diagnostic Android bridge. The [JVM tests](signer/src/test/java/eth/winterlock/admin/FlatD6StoreTest.kt)
 run the [fixed D6 fixture](testtool/examples/flat_d6.rs) against real file
 transactions, AES-GCM and process locks with substitute sealing keys. They
 cover deletion, replacement, stale requests, interruptions, exact retries and
