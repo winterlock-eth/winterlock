@@ -273,6 +273,29 @@ describe('ETH', () => {
     expect(text(find(amount, classed('sr-only'))[0])).toBe('0.000000000001 ETH')
   })
 
+  // Max, 15 Dec (Q65): the exact amount "in the details"
+  it('where the figure isn’t the amount held, the facts list it first, every digit in DM Mono, as a transaction’s Details do', () => {
+    const facts = (balance: bigint, label?: { symbol: string; decimals: number }) => one(view({ token: label ? OTHER : null, balance, ...(label ? { label } : {}) }), 'token-facts')
+    const exactOf = (f: Node) => find(f, byTestid('token-exact-amount'))
+    // dust, rounded, compact: listed
+    for (const [balance, label, whole] of [
+      [1_000_000n, undefined, '0.000000000001 ETH'],
+      [123_456_789_000_000_000n, undefined, '0.123456789 ETH'],
+      [1_234_567_890_120_000_000_000_000_000n, { symbol: 'BABYDOGECOIN', decimals: 18 }, '1,234,567,890.12 BABYDOGECOIN'],
+    ] as const) {
+      const f = facts(balance, label)
+      const [row] = exactOf(f)
+      expect(text(row), whole).toBe(whole)
+      expect(row.props['data-value']).toBe(balance.toString())
+      expect(text(find(row, (n) => n.type === 'code')[0])).toBe(whole.split(' ')[0])
+      expect(find(f, (n) => n.type === 'dt').map(text)).toEqual(['Exact amount', 'Network', 'Contract'])
+    }
+    // the figure is the amount: no row
+    expect(exactOf(facts(420_000_000_000_000_000n))).toEqual([])
+    expect(exactOf(facts(1_234_567_890n * 10n ** 18n, { symbol: 'SHIB', decimals: 18 }))).toEqual([])
+    expect(exactOf(one(view({ token: null, balance: null }), 'token-facts'))).toEqual([])
+  })
+
   it('the chart’s points are the price’s over the range: the 30 days, then now', () => {
     const series = rangeRidgeOf(1, [oneOf(null)], QUOTES, '1m')!
     expect(series).toEqual([...ramp(2900, 10, DAYS), 3214.37])

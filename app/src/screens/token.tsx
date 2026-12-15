@@ -25,10 +25,11 @@ import { type Original, type Place, type TokenChoice, hideToken, placeOf, showTo
 import { type Quotes, type Range, RANGES, coinOf, oneOf, priceTimeOf, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, usdOf, usdText } from '../lib/prices'
 import { chainOffer } from '../lib/relayer'
 import { keptSend, noteSend } from '../lib/send-state'
+import { amountFigure } from '../lib/poster-figure'
 import { tokenLogo } from '../lib/token-logos'
 import { ACTION_ICONS, ExplorerAddr, NetworkMark, RoundAction, Screen, icon } from '../ui'
 import { Horizon, PosterFigure, RangeCycle } from './safe-home'
-import { Change, TokenMark } from './safe-shared'
+import { Change, ExactAmount, TokenMark } from './safe-shared'
 
 /** The sentences of this screen, in one place for the wording read. */
 export const TEXTS = {
@@ -195,7 +196,8 @@ const footIcon = (id: string) => (
  * head, the token's mark, the amount held as the poster and its value, then the price of one with
  * the token's change over `range` and the range's control to step it on (`choose`); the price over
  * the range as the horizon in the blue hour, where the chain prices the token, and when the price
- * was set; Send, the token chosen, and Receive; the network and the contract; at the foot Activity
+ * was set; Send, the token chosen, and Receive; the facts, the amount held to every digit where the
+ * figure isn't it (ExactAmount), the network and the contract; at the foot Activity
  * and Hide this token (or Show this token), two quiet buttons side by side with their icons. A
  * token without a price: its amount and a line that says so, no chart. `label` null while it is
  * read, `balance` null while it is, `quotes` undefined while they are, null where there are none.
@@ -234,6 +236,8 @@ export function TokenView(props: {
   const chart = !!coin && props.quotes !== null
   // a test network: its tokens have no price (Home says the same)
   const testnet = !c.mainnet && !pricedTokens(chain).length
+  // the poster's figure isn't the amount held (rounded, dust, compact or cut): the facts list it whole
+  const inexact = !!props.label && props.balance !== null && amountFigure(props.balance, props.label.decimals, props.label.symbol).rounded
   return (
     <Screen title={symbol ?? TEXTS.title} back={here} testid="token" data={{ token: token ?? 'native', chain: String(chain) }}>
       {props.error ? (
@@ -291,6 +295,11 @@ export function TokenView(props: {
         </p>
       )}
       <dl class="kv token-facts" data-testid="token-facts">
+        {inexact && (
+          <div class="kv__row">
+            <ExactAmount value={props.balance!} decimals={props.label!.decimals} unit={props.label!.symbol} testid="token-exact-amount" />
+          </div>
+        )}
         <div class="kv__row">
           <dt>{TEXTS.network}</dt>
           <dd data-testid="token-network" data-chain={chain}>
