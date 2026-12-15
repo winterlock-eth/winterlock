@@ -59,13 +59,16 @@ Use the pinned toolchains in the [test](.github/workflows/tests.yml) and [proof]
 
 ## The site
 
-`build-site.sh` assembles the site in an empty folder, so nothing else in the repository is published: the home page with its fonts, `design/`, `wallet/`, `security/`, `compare/`, `how-it-works/`, `docs-site/` (as `docs/`), `freeze/`, `freeze-or-fork/`, `proof/`, `board/` with the firmware images that `board/release.json` names (from `BOARD_IMAGES`, or else from the GitHub release, checked against their SHA-256), `extension/`, and the exposure check, built, in `check/`. The extension's zip stays on its GitHub release, because eth.limo serves no `.zip` files; the build checks it there.
+`build-site.sh` builds the exposure check and assembles the static pages, fonts and design assets in a new directory. It serves `docs-site/` at `/docs/` and the Android status page at `/signer/`. The board and extension pages explain the limits of the local candidate. Neither build mode includes firmware, a USB flasher, APKs or browser packages.
+
+Use Node 24, npm and Python 3.11 or later. For a local preview with a no-index request in `robots.txt`, run
 
 ```sh
-./build-site.sh && (cd site-dist && python3 -m http.server 8000)   # then open http://localhost:8000
+./build-site.sh --launch-preview site-preview
+python3 -m http.server --bind 127.0.0.1 --directory site-preview 8000
 ```
 
-The pages make no requests to other servers, so the site works from any IPFS gateway, or from `ipfs://` in Brave. The check reads a wallet or Safe from an RPC endpoint and Safe's Transaction Service, and from nowhere else.
+Open <http://127.0.0.1:8000/>. A normal `./build-site.sh` creates `site-dist/`. The static pages use local assets. The exposure check can query an RPC endpoint and Safe’s Transaction Service for an address. A public lookup does not enable wallet signing or establish that a deployment is approved.
 
 **Publishing to winterlock.eth:**
 1. Pin the built folder to IPFS, with a pinning service or a local node (`ipfs add -r --cid-version 1 site-dist`), and note its CID (`bafy…`). Two pinning services keep it up if one drops it.

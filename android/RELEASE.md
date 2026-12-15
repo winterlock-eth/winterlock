@@ -1,5 +1,7 @@
 # Rebuilding Winterlock Signer
 
+**Diagnostic builds only.** No release, signing or distribution is authorized. The release procedures below describe checks for a future qualified build. Keep existing installations and signing records intact.
+
 Use a clean checkout of the exact source tag on Linux x86-64. The release builder
 archives the selected commit into a fresh temporary directory, including the Gradle wrapper.
 It rejects pending source changes. Build outputs belong outside the checkout.
@@ -202,27 +204,11 @@ a new independently authenticated public pin and an explicit migration notice.
 
 ## Website assembly
 
-The page at `/signer/` always identifies the historical 0.3.0 GitHub release
-separately. It predates the signed manifest. The testnet companion is selectable
-only after its own release passes verification. No debug APK belongs in this flow.
-
-For each newly approved official bundle, place the public PEM in
-`android/site/manifest-key.pem` and add a record to `android/site/releases.json`
-with `variant`, `tag`, `commit` and `sha256` from the reviewed manifest. Keep
-the latest approved release for each variant there. Keep prior versions available
-through GitHub Releases. Place the four verified files in a directory named by
-their tag under the bundle root. From the repository root run
-
-```sh
-SIGNER_BUNDLES=/path/to/bundle-root ./build-site.sh /path/to/fresh-site
-```
-
-With new bundles the site builder needs the same verification tools as the offline
-reviewer. It copies only the four release files, verifies their signatures, pins
-and checksums in staging, then exposes them under `/signer/downloads/<tag>/`.
-A preview build suppresses downloads. Test the final hosting provider for APK
-downloads before directing users to it. Verify the published bytes with
-`check_mirrors.py` using the HTTPS URL ending in `/signer/downloads`.
+The site publishes [Android status](site/index.html) at `/signer/` without a download.
+Signing and distribution are disabled for the diagnostic build. Both preview and
+ordinary builds require an empty [release list](site/releases.json). Supplying
+bundle paths cannot enable publication. The release tooling tests exercise bundle
+verification separately from website assembly.
 
 ## In-place updates
 
