@@ -1,0 +1,132 @@
+{
+  "status": "staging",
+  "note": "Shared contracts of flat-owner.json on public testnets for staging, by the owner's decision of 2026-12-15. This record grants no mainnet approval.",
+  "chains": {
+    "11155111": {
+      "chainId": 11155111,
+      "name": "Sepolia",
+      "deployer": "0x2B3eC779E37489357070fC8B1a029580057e3eAe",
+      "contracts": {
+        "LeanSphincsFVerifier": {
+          "address": "0x065259C4799A415065184B1e4d622517859A2adf",
+          "txHash": "",
+          "block": ""
+        },
+        "LeanSphincsAsm": {
+          "address": "0x94171e94b542C453012263770De59c395dF99B3c",
+          "txHash": "",
+          "block": ""
+        },
+        "WotsVerifierD6": {
+          "address": "0xE26788f72565bFf28a5Cc7a34a82585203E8e6d2",
+          "txHash": "",
+          "block": ""
+        },
+        "LeanSphincsProfile": {
+          "address": "0x3C00d05906454bC75bf8bfB6FEA6cfc77321EBd7",
+          "txHash": "",
+          "block": ""
+        },
+        "LeanSphincsOriginalProfile": {
+          "address": "0xd604Cde5cEBc04013e14aD5049ae4B55137Ca14a",
+          "txHash": "",
+          "block": ""
+        },
+        "D6Profile": {
+          "address": "0x4EdBaE0EE33a2Aab814937d8715C73830B1D1fDD",
+          "txHash": "",
+          "block": ""
+        },
+        "FlatSafeOwner": {
+          "address": "0xC6393a0DE4E17f77093C0C8f45762589235a6F64",
+          "txHash": "",
+          "block": ""
+        }
+      }
+    },
+    "421614": {
+      "chainId": 421614,
+      "name": "Arbitrum Sepolia",
+      "deployer": "0x2B3eC779E37489357070fC8B1a029580057e3eAe",
+      "contracts": {
+        "LeanSphincsFVerifier": {
+          "address": "0x065259C4799A415065184B1e4d622517859A2adf",
+          "txHash": "",
+          "block": ""
+        },
+        "LeanSphincsAsm": {
+          "address": "0x94171e94b542C453012263770De59c395dF99B3c",
+          "txHash": "",
+          "block": ""
+        },
+        "WotsVerifierD6": {
+          "address": "0xE26788f72565bFf28a5Cc7a34a82585203E8e6d2",
+          "txHash": "",
+          "block": ""
+        },
+        "LeanSphincsProfile": {
+          "address": "0x3C00d05906454bC75bf8bfB6FEA6cfc77321EBd7",
+          "txHash": "",
+          "block": ""
+        },
+        "LeanSphincsOriginalProfile": {
+          "address": "0xd604Cde5cEBc04013e14aD5049ae4B55137Ca14a",
+          "txHash": "",
+          "block": ""
+        },
+        "D6Profile": {
+          "address": "0x4EdBaE0EE33a2Aab814937d8715C73830B1D1fDD",
+          "txHash": "",
+          "block": ""
+        },
+        "FlatSafeOwner": {
+          "address": "0xC6393a0DE4E17f77093C0C8f45762589235a6F64",
+          "txHash": "",
+          "block": ""
+        }
+      }
+    },
+    "84532": {
+      "chainId": 84532,
+      "name": "Base Sepolia",
+      "deployer": "0x2B3eC779E37489357070fC8B1a029580057e3eAe",
+      "contracts": {
+        "LeanSphincsFVerifier": {
+          "address": "0x065259C4799A415065184B1e4d622517859A2adf",
+          "txHash": "",
+          "block": ""
+        },
+        "LeanSphincsAsm": {
+          "address": "0x94171e94b542C453012263770De59c395dF99B3c",
+          "txHash": "",
+          "block": ""
+        },
+        "WotsVerifierD6": {
+          "address": "0xE26788f72565bFf28a5Cc7a34a82585203E8e6d2",
+          "txHash": "",
+          "block": ""
+        },
+        "LeanSphincsProfile": {
+          "address": "0x3C00d05906454bC75bf8bfB6FEA6cfc77321EBd7",
+          "txHash": "",
+          "block": ""
+        },
+        "LeanSphincsOriginalProfile": {
+          "address": "0xd604Cde5cEBc04013e14aD5049ae4B55137Ca14a",
+          "txHash": "",
+          "block": ""
+        },
+        "D6Profile": {
+          "address": "0x4EdBaE0EE33a2Aab814937d8715C73830B1D1fDD",
+          "txHash": "",
+          "block": ""
+        },
+        "FlatSafeOwner": {
+          "address": "0xC6393a0DE4E17f77093C0C8f45762589235a6F64",
+          "txHash": "",
+          "block": ""
+        }
+      }
+    }
+  }
+}

@@ -28,7 +28,7 @@ node formal/flat-owner/d6.mjs
 
 ## Check the candidate on an isolated fork
 
-[FlatPreflight](script/FlatPreflight.s.sol) has two read-only entry points. Both require the expected chain ID (1, 42161 or 8453), the correct CREATE2 deployer and a local-only candidate with deployment and verification disabled on all three chains. Both check the [shared verifier salts and predictions](script/VerifierDeployment.sol) against [flat-owner.json](flat-owner.json). [DeploymentChecks](script/DeploymentChecks.sol) also compares the leanSphincs-f and WOTS D6 runtime hashes with the verifier bytes used by Lean. The flat implementation and adapter proofs have a [separate build check](../formal/flat-owner/implementation/README.md).
+[FlatPreflight](script/FlatPreflight.s.sol) has two read-only entry points. Both require the expected chain ID (1, 42161 or 8453, or a [staging testnet](#deploy-on-the-testnets)), the correct CREATE2 deployer and a local-only candidate with deployment and verification disabled on all three chains. Both check the [shared verifier salts and predictions](script/VerifierDeployment.sol) against [flat-owner.json](flat-owner.json). [DeploymentChecks](script/DeploymentChecks.sol) also compares the leanSphincs-f and WOTS D6 runtime hashes with the verifier bytes used by Lean. The flat implementation and adapter proofs have a [separate build check](../formal/flat-owner/implementation/README.md).
 
 From `contracts/`, set `FORK_RPC` to an isolated local fork and `CHAIN_ID` to its expected chain ID.
 
@@ -76,9 +76,34 @@ forge script script/DeployFlatOwner.s.sol:DeployFlatOwner \
   --rpc-url "$RPC" --unlocked --sender "$SENDER" --broadcast --offline
 ```
 
-[DeployFlatOwner](script/DeployFlatOwner.s.sol) accepts chain IDs 31337 and 31338. It requires the exact deterministic deployment proxy runtime, keeps the existing leanSPHINCS-f and D6 verifier addresses, and deploys the original leanSphincs verifier, three adapters and one FlatSafeOwner implementation. It checks every runtime hash even when contracts already exist. Repeating the command on a complete deployment sends no transactions. The implementation uses the constant `implementationMaterial` only to initialize its own unrelated storage. Never enroll the shared implementation as a member.
+[DeployFlatOwner](script/DeployFlatOwner.s.sol) accepts chain IDs 31337 and 31338 and the [staging testnets](#deploy-on-the-testnets). It refuses every other chain, including 1, 42161 and 8453. It requires the exact deterministic deployment proxy runtime, keeps the existing leanSPHINCS-f and D6 verifier addresses, and deploys the original leanSphincs verifier, three adapters and one FlatSafeOwner implementation. It checks every runtime hash even when contracts already exist. Repeating the command on a complete deployment sends no transactions. The implementation uses the constant `implementationMaterial` only to initialize its own unrelated storage. Never enroll the shared implementation as a member.
 
 The optional `profiles.leanSphincsOriginal` entry pairs `LeanSphincsOriginalProfile` with the vendored `LeanSphincsAsm` built via IR. It accepts a 5,684-byte proof and uses the same root-then-public-seed key layout as leanSPHINCS-f. The deployment test checks this pair against an upstream known answer. Deploying the pair leaves all existing address predictions intact. Each member’s manager must explicitly admit the profile on each chain before installing a key for it.
+
+## Deploy on the testnets
+
+On 2026-12-15 the owner approved the shared contracts for staging on Sepolia (11155111), Arbitrum Sepolia (421614) and Base Sepolia (84532). This grants no mainnet approval. The flags in [flat-owner.json](flat-owner.json) stay off.
+
+[flat-testnets.json](flat-testnets.json) is the deployment record. For each testnet it lists the chain ID, name, sender and the seven shared addresses. Fill in each transaction hash and block from the receipts. A [deployment test](test/FlatDeployment.t.sol) checks that the record's addresses equal the manifest's.
+
+Check the deterministic deployment proxy on the live chain with `cast code` before sending. Do not rely on the scripts' own check alone: in Forge's test state on a fork, Forge can insert its own copy of the proxy. The hash must equal `deployerRuntimeKeccak256` in the manifest.
+
+```sh
+cast keccak "$(cast code 0x4e59b44847b379578588920cA78FbF26c0B4956C --rpc-url "$RPC")"
+```
+
+From `contracts/`, set `RPC` to the testnet's endpoint and `CHAIN_ID` to its chain ID. Run `preflight` before sending and `verifyShared` after the receipts.
+
+```sh
+forge script script/FlatPreflight.s.sol:FlatPreflight --offline \
+  --rpc-url "$RPC" --sig 'preflight(uint256)' "$CHAIN_ID"
+forge script script/FlatPreflight.s.sol:FlatPreflight --offline \
+  --rpc-url "$RPC" --sig 'verifyShared(uint256)' "$CHAIN_ID"
+```
+
+Rehearse the deployment on a local fork first. Start `anvil --fork-url "$RPC" --auto-impersonate` and run DeployFlatOwner against it with `--unlocked --sender` set to the deployer. Then run `verifyShared` against the fork. A second run of DeployFlatOwner sends nothing. The [fork rehearsal](#rehearse-deployment-and-migration) also takes the testnet chain IDs.
+
+Sepolia runs Glamsterdam, where contract creation costs much more than on Prague. EIP-7825 caps each transaction at 16,777,216 gas. Anvil's fork does not enforce that cap, so a passing fork rehearsal does not show that each transaction fits. Check each transaction's estimate against the live chain before sending.
 
 ## Predict a member
 

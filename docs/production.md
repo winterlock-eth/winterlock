@@ -1,6 +1,6 @@
 # Production release checklist
 
-**Mainnet deployment is pending.** The [manifest](../contracts/flat-owner.json) does not authorize deployment or verification on any public chain. Use the [deployment guide](../contracts/FLAT-DEPLOYMENT.md) to reproduce the artifacts and collect evidence for each target below.
+**Mainnet deployment is pending.** The [manifest](../contracts/flat-owner.json) does not authorize deployment or verification on any public chain. The candidate is deployed on Sepolia, Arbitrum Sepolia and Base Sepolia for staging, by the owner's decision of 2026-12-15 ([record](../contracts/flat-testnets.json)). Mainnet stays blocked. Use the [deployment guide](../contracts/FLAT-DEPLOYMENT.md) to reproduce the artifacts and collect evidence for each target below.
 
 **Independent security review.** Winterlock has not had an independent audit. Disclose that in the release notes, in the extension and before anyone funds a Safe or adds an owner. Link to the [verification record](flat-release-evidence.md) and its explicit assumptions. Track the release decision in [#168](https://github.com/winterlock-eth/winterlock/issues/168).
 
@@ -49,7 +49,7 @@ Run [preflight](../contracts/FLAT-DEPLOYMENT.md#check-the-candidate-on-an-isolat
 
 ## Deploy and verify one chain at a time
 
-**Future release procedure.** No public deployment command is available for this candidate. The local script accepts only disposable Anvil chain IDs. Keep all flags disabled during rehearsal.
+**Future release procedure.** No mainnet deployment command is available for this candidate. The deployment script accepts only disposable Anvil chain IDs and the [staging testnets](../contracts/FLAT-DEPLOYMENT.md#deploy-on-the-testnets). Keep all flags disabled during rehearsal.
 
 1. After the preceding checks, obtain separate approval for one chain and the exact reviewed manifest. Check the target chain, deterministic deployer, sender, fee estimates and simulation. Verify every existing runtime. Stop on any mismatch.
 2. Use the reviewed deployment tool for that release. Retain all transaction receipts. After interruption, check receipts and repeat preflight before continuing.
