@@ -2,13 +2,14 @@
 // in Settings, and HoldGate: a hold button in place of an action while a warning stands.
 
 import { type ComponentChildren, Fragment } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { short } from '../lib/chain'
 import { parseAddress } from '../lib/flows'
 import { type TokenAt, TEXTS as WALLET_TEXTS, suggestToken } from '../lib/recipient-wallets'
-import { type BookEntry, NAME_MAX, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, howAlike, putBookEntry, removeBookEntry } from '../lib/recipients'
+import { type BookEntry, NAME_MAX, type OwnAccount, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, bookName, howAlike, putBookEntry, recipientName, removeBookEntry, saveToBook } from '../lib/recipients'
+import type { BookLook } from '../lib/send-looks'
 import { isSoloSafe, soloSafe } from '../lib/solo'
 import { accountName, shortAddress } from '../lib/wallet-view'
 import { AddrBlocks, AddrPic, ErrorLine, HASH_WORDS, HoldButton, Panel, ShortAddr, icon } from '../ui'
@@ -68,20 +69,6 @@ export function GroupedAddress(props: { address: string; other?: string }) {
         )
       })}
     </code>
-  )
-}
-
-/** A transfer's recipient under the address field, its picture beside it: grouped as the look-alike
- * warning speaks of it. `hash`: the member's own Winterlock Wallet, whose picture takes the badge
- * (design/components.css, 40), its words for a screen reader. */
-export function RecipientAddress(props: { address: string; testid?: string; hash?: boolean }) {
-  const a = getAddress(props.address)
-  return (
-    <div class="addr-pic-row">
-      <AddrPic address={a} size={32} hash={props.hash} />
-      <AddrBlocks value={a} testid={props.testid} />
-      {props.hash && <span class="sr-only">{HASH_WORDS}</span>}
-    </div>
   )
 }
 
@@ -242,6 +229,46 @@ export const BOOK_TEXTS = {
   own: 'Your accounts',
   book: 'Address book',
   none: 'No addresses yet. Add one after a transfer, or in Settings.',
+  /** the pictures' row (look 'pictures'), for a screen reader */
+  picks: 'Your accounts and address book',
+  /** the hint under "To" for an address neither the book nor the person's accounts know, and its
+   * naming step (ToRecipient) */
+  hint: 'Add to address book',
+  name: 'Name in your address book',
+  namePlaceholder: 'Name',
+  save: 'Save',
+  saveAnyway: 'Hold to save it anyway',
+  added: (name: string) => `Added to your address book as “${name}”.`,
+}
+
+/** What the person's own records know on Send's form, for `chain`, sending from `from`: the book's
+ * rows (`here`, their accounts on the chain but `from` and those hidden from the switcher's list,
+ * their Winterlock Wallet named before it is in the list, as the switcher names it; `entries`, the
+ * address book's other entries, by name), and `own`, every account of theirs, for the name over an
+ * address (lib/recipients.ts, recipientName). Null while it is read; `put` adds a book entry read. */
+function useKnown(chain: number, from: Address) {
+  const app = useApp()
+  const joined = useJoinedSafes()
+  const [book, setBook] = useState<BookEntry[] | null>(null)
+  useEffect(() => {
+    addressBook(app.env.db).then(setBook, () => setBook([]))
+  }, [])
+  if (joined === null || book === null) return null
+  const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  const name = (s: { safe: string; name?: string }) => accountName(!!owner && isSoloSafe(getAddress(s.safe), owner), s.name)
+  const listed = joined.filter((s) => s.chain === chain && !s.hidden && !same(s.safe, from))
+  const wallet = owner && !app.earlierOwner && !joined.some((s) => s.chain === chain && isSoloSafe(s.safe, owner)) && !isSoloSafe(from, owner) ? soloSafe(owner) : null
+  const here: OwnAccount[] = [...(wallet ? [{ address: wallet, name: accountName(true) }] : []), ...listed.map((s) => ({ address: getAddress(s.safe), name: name(s) }))]
+  const entries = book.filter((e) => !here.some((o) => same(o.address, e.address)) && !same(e.address, from))
+  // every account of theirs, this chain's names first
+  const own: OwnAccount[] = [
+    ...joined.filter((s) => s.chain === chain).map((s) => ({ address: getAddress(s.safe), name: name(s) })),
+    ...(owner && !app.earlierOwner ? [{ address: soloSafe(owner), name: accountName(true) }] : []),
+    ...joined.filter((s) => s.chain !== chain).map((s) => ({ address: getAddress(s.safe), name: name(s) })),
+  ]
+  const put = (e: BookEntry) => setBook([...book.filter((x) => !same(x.address, e.address)), e])
+  return { here, entries, own, book, owner, put }
 }
 
 /** The button beside Send's "To" that opens the address book on the screen (RecipientBook,
@@ -256,25 +283,43 @@ export function BookButton(props: { open: boolean; controls: string; onToggle: (
   )
 }
 
+/** The address book's look C, the fold (send-looks.ts, 'fold'): "Address book" under "To", the
+ * disclosure's link on a button (design/components.css, 18), opening the book in place under it. */
+export function BookFold(props: { open: boolean; controls: string; onToggle: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" class="disclosure__button recipient-fold" aria-expanded={props.open} aria-controls={props.controls} data-testid="book-button" disabled={props.disabled} onClick={props.onToggle}>
+      <span class="disclosure__link">{BOOK_TEXTS.button}</span>
+    </button>
+  )
+}
+
 /** The address book under Send's "To" (design/components.css, 50): the person's own accounts on
  * `chain` first, their Winterlock Wallet and the Safes they joined there, but `from`, the one
  * sending, and those hidden from the switcher's list; then the address book's entries, by name.
- * Each a row with its picture, its name and its short address; a tap fills "To" (`onPick`). */
-export function RecipientBook(props: { id: string; chain: number; from: Address; onPick: (a: Address) => void }) {
-  const app = useApp()
-  const joined = useJoinedSafes()
-  const [book, setBook] = useState<BookEntry[] | null>(null)
+ * Each a row with its picture, its name and its short address; a tap fills "To" (`onPick`). `look`
+ * (send-looks.ts): 'box', inside the field's edge under it; 'fold', in place under its fold, no
+ * edge; 'layer', over what follows, as the account menu, closed by Escape or a tap outside the
+ * field (`onClose`, the element with data-book-root). */
+export function RecipientBook(props: { id: string; chain: number; from: Address; onPick: (a: Address) => void; look?: BookLook; onClose?: () => void }) {
+  const known = useKnown(props.chain, props.from)
+  const layer = props.look === 'layer'
   useEffect(() => {
-    addressBook(app.env.db).then(setBook, () => setBook([]))
-  }, [])
-  const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
-  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-  const here = (joined ?? []).filter((s) => s.chain === props.chain && !s.hidden && !same(s.safe, props.from))
-  // the person's own wallet, named before it is in the list, as the switcher names it
-  const wallet = owner && !app.earlierOwner && !(joined ?? []).some((s) => s.chain === props.chain && isSoloSafe(s.safe, owner)) && !isSoloSafe(props.from, owner) ? soloSafe(owner) : null
-  const own = [...(wallet ? [{ address: wallet, name: accountName(true) }] : []), ...here.map((s) => ({ address: getAddress(s.safe), name: accountName(!!owner && isSoloSafe(s.safe, owner), s.name) }))]
-  const entries = (book ?? []).filter((e) => !own.some((o) => same(o.address, e.address)) && !same(e.address, props.from))
-  if (joined === null || book === null) return null
+    if (!layer) return
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') props.onClose?.()
+    }
+    const outside = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest('[data-book-root]')) props.onClose?.()
+    }
+    addEventListener('keydown', key)
+    addEventListener('pointerdown', outside)
+    return () => {
+      removeEventListener('keydown', key)
+      removeEventListener('pointerdown', outside)
+    }
+  }, [layer])
+  if (!known) return null
+  const { here, entries, owner } = known
   const row = (a: Address, name: string, kind: 'own' | 'book') => (
     <li key={a}>
       <button type="button" class="list-row list-row--link" data-testid="book-pick" data-address={a} data-kind={kind} onClick={() => props.onPick(a)}>
@@ -288,16 +333,160 @@ export function RecipientBook(props: { id: string; chain: number; from: Address;
       </button>
     </li>
   )
+  const look = props.look ?? 'box'
   return (
-    <div class="recipient-book" id={props.id} data-testid="recipient-book">
-      {own.length > 0 && (
+    <div class={`recipient-book${look === 'box' ? '' : ` recipient-book--${look}`}`} id={props.id} data-testid="recipient-book" data-look={look}>
+      {here.length > 0 && (
         <>
           <p class="recipient-book__label">{BOOK_TEXTS.own}</p>
-          <ul class="list">{own.map((o) => row(o.address, o.name, 'own'))}</ul>
+          <ul class="list">{here.map((o) => row(o.address, o.name, 'own'))}</ul>
         </>
       )}
       <p class="recipient-book__label">{BOOK_TEXTS.book}</p>
       {entries.length ? <ul class="list">{entries.map((e) => row(e.address, e.name || shortAddress(e.address), 'book'))}</ul> : <p class="recipient-book__none">{BOOK_TEXTS.none}</p>}
+    </div>
+  )
+}
+
+/** The address book's look B, the pictures (send-looks.ts, 'pictures'): no button; under "To",
+ * while it holds no address, a row of the same accounts and names as RecipientBook's, each its
+ * picture over its name, cut with "…", the row scrolling sideways past the panel's width; a tap
+ * fills "To" (`onPick`). Nothing where there are none. */
+export function BookPicks(props: { chain: number; from: Address; onPick: (a: Address) => void; disabled?: boolean }) {
+  const known = useKnown(props.chain, props.from)
+  if (!known) return null
+  const { here, entries, owner } = known
+  const rows = [...here.map((o) => ({ ...o, kind: 'own' as const })), ...entries.map((e) => ({ address: e.address, name: e.name || shortAddress(e.address), kind: 'book' as const }))]
+  if (!rows.length) return null
+  return (
+    <div class="recipient-picks" role="group" aria-label={BOOK_TEXTS.picks} data-testid="recipient-book" data-look="pictures">
+      {rows.map((r) => (
+        <button key={r.address} type="button" class="recipient-pick" data-testid="book-pick" data-address={r.address} data-kind={r.kind} title={r.address} disabled={props.disabled} onClick={() => props.onPick(r.address)}>
+          <AddrPic address={r.address} hash={!!owner && isSoloSafe(r.address, owner)} />
+          <span class="recipient-pick__name">{r.name}</span>
+          <span class="sr-only">, {shortAddress(r.address)}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** The address "To" holds, under the field (design/components.css, 50): its picture beside it in
+ * blocks, as RecipientAddress, and over it the name the person's own records give it, one of their
+ * accounts' or the address book's (lib/recipients.ts, recipientName). Where neither knows it, a
+ * small hint under it, "Add to address book", opens in place a name field over the address, where
+ * the name will stand, and Save beside it: saved (lib/recipients.ts, saveToBook), the name stands
+ * over the address. An address that looks like one already known is saved only after its warning
+ * and a hold, as in Settings. Enter in the name field saves, Escape leaves it. `hash`: the person's
+ * own Winterlock Wallet, whose picture takes the badge. */
+export function ToRecipient(props: { address: Address; chain: number; from: Address; testid?: string; hash?: boolean; disabled?: boolean }) {
+  const app = useApp()
+  const known = useKnown(props.chain, props.from)
+  const [naming, setNaming] = useState(false)
+  const [name, setName] = useState('')
+  const [alike, setAlike] = useState<Awaited<ReturnType<typeof bookLookAlikes>> | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [said, setSaid] = useState('')
+  const field = useRef<HTMLInputElement>(null)
+  // another address in "To": its own step, none open
+  useEffect(() => {
+    setNaming(false)
+    setName('')
+    setAlike(null)
+    setError(null)
+  }, [props.address])
+  useEffect(() => {
+    if (naming) field.current?.focus()
+  }, [naming])
+  const a = getAddress(props.address)
+  const shown = known ? recipientName(a, known.own, known.book) : undefined
+
+  async function save(anyway: boolean) {
+    if (!bookName(name)) return
+    try {
+      const got = await saveToBook(app.env.db, a, name, anyway)
+      if ('alike' in got) return setAlike(got.alike)
+      known?.put(got.entry)
+      setNaming(false)
+      setAlike(null)
+      setError(null)
+      setSaid(BOOK_TEXTS.added(got.entry.name))
+    } catch (e) {
+      setError(short(e))
+    }
+  }
+
+  return (
+    <div class="to-recipient" data-testid="to-recipient" data-known={shown === undefined ? 'reading' : shown ? shown.kind : 'none'}>
+      <div class="addr-pic-row">
+        <AddrPic address={a} size={32} hash={props.hash} />
+        <div class="to-recipient__main">
+          {naming ? (
+            <div class="to-recipient__naming">
+              <input
+                ref={field}
+                class="input"
+                data-testid="to-book-name"
+                aria-label={BOOK_TEXTS.name}
+                autocomplete="off"
+                maxLength={NAME_MAX}
+                placeholder={BOOK_TEXTS.namePlaceholder}
+                value={name}
+                disabled={props.disabled}
+                onInput={(e) => {
+                  setName((e.target as HTMLInputElement).value)
+                  setAlike(null)
+                }}
+                onKeyDown={(e) => {
+                  // inside Send's form: Enter saves the name, never submits the form
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    if (!alike) void save(false)
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault()
+                    setNaming(false)
+                    setAlike(null)
+                  }
+                }}
+              />
+              {!alike && (
+                <button type="button" class="btn btn--secondary" data-testid="to-book-save" disabled={props.disabled || !bookName(name)} onClick={() => save(false)}>
+                  {BOOK_TEXTS.save}
+                </button>
+              )}
+            </div>
+          ) : (
+            shown?.name && (
+              <p class="to-recipient__name" data-testid="to-name" data-kind={shown.kind}>
+                {shown.name}
+              </p>
+            )
+          )}
+          <AddrBlocks value={a} testid={props.testid} />
+          {props.hash && <span class="sr-only">{HASH_WORDS}</span>}
+          {shown === null && !naming && (
+            <button type="button" class="to-hint" data-testid="to-book-hint" disabled={props.disabled} onClick={() => setNaming(true)}>
+              <svg class="to-hint__icon" aria-hidden="true" focusable="false">
+                <use href={icon('addr-book')} />
+              </svg>
+              <span class="to-hint__words">{BOOK_TEXTS.hint}</span>
+            </button>
+          )}
+        </div>
+      </div>
+      {/* the warning above the hold that answers it, as in Settings */}
+      {naming &&
+        alike?.map((k) => (
+          <div key={k.address} class="error t-small" data-testid="to-book-alike" data-address={k.address}>
+            <p>{CHECK_TEXTS.bookLookAlike(k.label, howAlike(k))}</p>
+            <Compare a={a} aLabel="New" b={k.address} bLabel="Known" />
+          </div>
+        ))}
+      {naming && alike && <HoldButton label={BOOK_TEXTS.saveAnyway} tone="danger" testid="to-book-save-anyway" disabled={props.disabled} onDone={() => save(true)} />}
+      <ErrorLine error={error} />
+      <span class="sr-only" aria-live="polite">
+        {said}
+      </span>
     </div>
   )
 }

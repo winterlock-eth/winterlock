@@ -1,12 +1,15 @@
 // Send's amount (lib/send-amount.ts, screens/send.tsx): the share slider's
-// stops and the amount each sets, dollars and back, the amount field's two steps down, Send's
-// routes, and the looks the play page compares (lib/send-looks.ts).
+// stops and the amount each sets, Max on the balance's line, dollars and back, the amount field's
+// two steps down as the design copy's rules size them, Send's routes, and the looks the play page
+// compares (lib/send-looks.ts).
+import { readFileSync } from 'node:fs'
 import { getAddress } from 'viem'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { putSetting } from '../src/lib/db'
-import { LONG_WEIGHT, POSTER_WEIGHT, amountAt, amountFieldClass, dollarsOf, shareOf, snapShare, tokensFor, unitsOf, usdFor } from '../src/lib/send-amount'
-import { FIRST_LOOKS, LOGO_PLACE_KEY, SLIDER_LOOKS, SLIDER_LOOK_KEY, sendLooks } from '../src/lib/send-looks'
-import { sendList, sendPick, sendRoute } from '../src/screens/send'
+import { exactUnits } from '../src/lib/amounts'
+import { FIELD_ROOM, MAX, STEPS, amountAt, amountFieldClass, dollarsOf, rowWidth, shareFill, shareOf, snapShare, tokensFor, unitsOf, usdFor } from '../src/lib/send-amount'
+import { BOOK_LOOKS, BOOK_LOOK_KEY, FIRST_LOOKS, LOGO_PLACES, LOGO_PLACE_KEY, SLIDER_LOOKS, SLIDER_LOOK_KEY, SLIDER_SETS, sendLooks } from '../src/lib/send-looks'
+import { BalanceMax, sendList, sendPick, sendRoute } from '../src/screens/send'
 import { freshDb } from './helpers'
 
 const ETH = 18n
@@ -69,15 +72,141 @@ describe('dollars and back', () => {
   })
 })
 
+/** The font size, in px, the design copy's rules give an element with the classes `own`, in a parent
+ * with the classes `parent`: by the cascade, of the rules at the top of components.css whose
+ * selector is classes alone (`.a.b`) or a parent's and a child's (`.a.b > .c`), every one on the
+ * elements, the one of most classes, the last of as many; its value resolved through tokens.css,
+ * `em` against `em`. */
+const COMPONENTS = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+const TOKENS = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+function topRules(css: string): { selector: string; body: string }[] {
+  const rules: { selector: string; body: string }[] = []
+  let depth = 0
+  let from = 0
+  let open = 0
+  for (let i = 0; i < css.length; i++) {
+    if (css[i] === '{') {
+      if (depth === 0) open = i
+      depth++
+    } else if (css[i] === '}') {
+      depth--
+      if (depth === 0) {
+        const selector = css.slice(from, open).trim()
+        if (!selector.startsWith('@')) rules.push({ selector, body: css.slice(open + 1, i) })
+        from = i + 1
+      }
+    } else if (css[i] === ';' && depth === 0) from = i + 1
+  }
+  return rules
+}
+const RULES = topRules(COMPONENTS)
+function px(value: string, em: number): number {
+  let v = value.trim()
+  for (let i = 0; i < 10 && v.includes('var('); i++)
+    v = v.replace(/var\((--[\w-]+)\)/g, (_, name: string) => {
+      const m = new RegExp(`${name}:\\s*([^;]+);`).exec(TOKENS)
+      if (!m) throw new Error(`no token ${name}`)
+      return m[1].trim()
+    })
+  const expr = v.replace(/^calc\((.*)\)$/, '$1').replace(/([\d.]+)rem/g, (_, n) => String(Number(n) * 16)).replace(/([\d.]+)em/g, (_, n) => String(Number(n) * em)).replace(/([\d.]+)px/g, '$1')
+  if (!/^[\d.\s/*+-]+$/.test(expr)) throw new Error(`can't size ${value}`)
+  return Number(Function(`return (${expr})`)())
+}
+function fontSize(own: string[], parent: string[] = [], em = 16): number {
+  const has = (on: string[], compound: string) => compound.split('.').filter(Boolean).every((c) => on.includes(c))
+  let best: { weight: number; value: string } | null = null
+  for (const r of RULES) {
+    const value = /(?:^|;)\s*font-size:\s*([^;]+)/.exec(r.body)?.[1]
+    if (!value) continue
+    for (const sel of r.selector.split(',').map((x) => x.trim())) {
+      const m = /^((?:\.[\w-]+)+)(?:\s*>\s*((?:\.[\w-]+)+))?$/.exec(sel)
+      if (!m) continue
+      const fits = m[2] ? has(parent, m[1]) && has(own, m[2]) : has(own, m[1])
+      const weight = (sel.match(/\./g) ?? []).length
+      if (fits && (!best || weight >= best.weight)) best = { weight, value }
+    }
+  }
+  if (!best) throw new Error(`no font size for ${own.join('.')}`)
+  return px(best.value, em)
+}
+
 describe('the amount field', () => {
-  it('keeps the poster size while the figure and its unit fit 288 px, then steps down twice', () => {
-    const step = (figure: string, unit: string) => amountFieldClass(figure, unit).replace('poster__figure', '').trim() || 'poster'
+  const step = (figure: string, unit: string, o?: { dollars?: boolean; logo?: boolean }) => amountFieldClass(figure, unit, o).replace('poster__figure', '').trim() || 'poster'
+
+  it('keeps the poster size while its row fits 288 px in a 320 px panel, then steps down twice', () => {
     expect([step('0.01', 'ETH'), step('12345', 'ETH'), step('1000', 'USDC'), step('1500', 'FROST')]).toEqual(['poster', 'poster', 'poster', 'poster'])
-    expect([step('0.1234', 'ETH'), step('10000', 'USDC'), step('12345678', 'ETH'), step('1,500', 'FROST')]).toEqual(Array(4).fill('poster__figure--long'))
-    expect([step('123456789', 'ETH'), step('1,234.567', 'USDC'), step('0.308641972530864197', 'ETH')]).toEqual(Array(3).fill('poster__figure--longer'))
-    // dollars: the "$" leads and counts one
-    expect([step('812.40', '$'), step('1,234.56', '$'), step('12,345,678.90', '$')]).toEqual(['poster', 'poster__figure--long', 'poster__figure--longer'])
-    expect([POSTER_WEIGHT, LONG_WEIGHT]).toEqual([13, 20])
+    expect([step('0.1234', 'ETH'), step('10000', 'USDC'), step('12345678', 'ETH'), step('1,500', 'FROST'), step('1,234.56', 'USDC')]).toEqual(Array(5).fill('poster__figure--long'))
+    // eight digits beside a unit of four letters don't fit the long size: 295 px
+    expect([step('123456789', 'ETH'), step('12345678', 'USDC'), step('12345678', 'WETH'), step('0.308641972530864197', 'ETH')]).toEqual(Array(4).fill('poster__figure--longer'))
+    // dollars: the "$" before the figure, no unit after it
+    expect([step('812.40', '', { dollars: true }), step('1,234.56', '', { dollars: true }), step('12,345,678.90', '', { dollars: true })]).toEqual(['poster', 'poster__figure--long', 'poster__figure--longer'])
+    expect(FIELD_ROOM).toBe(286)
+  })
+
+  it('counts the token’s logo where it stands in the field (B), 48, 36 and 24 px at the three sizes', () => {
+    expect([step('120', 'USDC', { logo: true }), step('0.21', 'ETH', { logo: true })]).toEqual(['poster', 'poster'])
+    // "1000 USDC" fits beside no logo, not beside it: 323 px at the poster size
+    expect([step('1000', 'USDC'), step('1000', 'USDC', { logo: true })]).toEqual(['poster', 'poster__figure--long'])
+    expect(step('1234567', 'USDC', { logo: true })).toBe('poster__figure--longer')
+    expect(rowWidth(STEPS[0], '1000', 'USDC', { logo: true }) - rowWidth(STEPS[0], '1000', 'USDC')).toBe(56)
+  })
+
+  it('takes the size each step names from the design copy: 72, 48 and 24 px, the unit 36, 24 and 24', () => {
+    expect(STEPS.map((s) => fontSize(['amount-field', ...s.cls.split(' ')]))).toEqual([72, 48, 24])
+    expect(STEPS.map((s) => fontSize(['poster__unit'], ['amount-field', ...s.cls.split(' ')], s.px))).toEqual(STEPS.map((s) => s.unit))
+  })
+
+  // Max, 15 Dec: "long amount switches back to the inital bigger font size and not to a smaller one"
+  it('steps only down as an amount is typed, 1 to 12 characters, to 24 px, the logo in the field or not', () => {
+    for (const [typed, unit, dollars] of [
+      ['0.4199999999', 'ETH', false],
+      ['123456789012', 'USDC', false],
+      ['1,234,567.89', 'FROST', false],
+      ['1,234,567.89', '', true],
+    ] as const)
+      for (const o of [{ dollars }, { dollars, logo: true }]) {
+        const sizes: number[] = []
+        const units: number[] = []
+        for (let n = 1; n <= 12; n++) {
+          const classes = ['amount-field', ...amountFieldClass(typed.slice(0, n), unit, o).split(' ')]
+          sizes.push(fontSize(classes))
+          units.push(fontSize(['poster__unit'], classes, sizes[n - 1]))
+        }
+        const what = `${typed} ${unit} ${JSON.stringify(o)}: ${sizes.join(' ')}`
+        expect(sizes.every((v, i) => i === 0 || v <= sizes[i - 1]), what).toBe(true)
+        expect(units.every((v, i) => i === 0 || v <= units[i - 1]), what).toBe(true)
+        expect(sizes[0], what).toBe(72)
+        expect(sizes[11], what).toBe(24)
+        expect(new Set(sizes).size, what).toBe(3)
+      }
+  })
+})
+
+describe('Max on the balance’s line', () => {
+  it('fills in all of the balance, as the slider’s last stop does, in dollars too', () => {
+    const balance = 320_000000n
+    expect(MAX).toBe(100)
+    const max = shareFill(balance, MAX, 6, 0.9998)
+    expect(max).toEqual({ amount: exactUnits(balance, 6), usd: '319.94', max: true })
+    expect(max.amount).toBe('320')
+    // the slider dragged near its end takes Max: the same fill
+    expect(shareFill(balance, snapShare(98), 6, 0.9998)).toEqual(max)
+    expect(shareFill(eth('0.42'), MAX, 18, null)).toEqual({ amount: '0.42', usd: '', max: true })
+    expect(shareFill(balance, 75, 6, null)).toEqual({ amount: '240', usd: '', max: false })
+    expect(shareFill(0n, MAX, 6, 1)).toEqual({ amount: '', usd: '', max: false })
+  })
+
+  it('is a button with the balance’s words, named for what it does, that asks for Max', () => {
+    const onMax = vi.fn()
+    const b = BalanceMax({ label: 'Balance: 320 USDC', id: 'balance', onMax }) as unknown as { type: string; props: Record<string, unknown> & { children: { props: { id: string; children: string } } } }
+    expect(b.type).toBe('button')
+    expect(b.props.type).toBe('button')
+    expect(b.props['data-testid']).toBe('balance-max')
+    expect(b.props['aria-label']).toBe('Balance: 320 USDC, set the amount to Max')
+    // the words keep the id the field and the slider are described by
+    expect(b.props.children.props).toMatchObject({ id: 'balance', children: 'Balance: 320 USDC' })
+    ;(b.props.onClick as () => void)()
+    expect(onMax).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -106,15 +235,21 @@ describe('Send’s routes', () => {
 })
 
 describe('the looks the play page compares', () => {
-  it('takes the first of each where none is set, the three sliders with "all"', async () => {
+  it('takes the first of each where none is set; "all" the first three sliders, "quiet" the quieter three', async () => {
     const { db } = await freshDb()
     expect(await sendLooks(db)).toEqual(FIRST_LOOKS)
-    expect(FIRST_LOOKS).toEqual({ sliders: ['track'], logo: 'head' })
-    await putSetting(db, SLIDER_LOOK_KEY, 'chars')
-    await putSetting(db, LOGO_PLACE_KEY, 'balance')
-    expect(await sendLooks(db)).toEqual({ sliders: ['chars'], logo: 'balance' })
+    expect(FIRST_LOOKS).toEqual({ sliders: ['track'], logo: 'head', book: 'box' })
+    await putSetting(db, SLIDER_LOOK_KEY, 'segments')
+    await putSetting(db, LOGO_PLACE_KEY, 'label')
+    await putSetting(db, BOOK_LOOK_KEY, 'pictures')
+    expect(await sendLooks(db)).toEqual({ sliders: ['segments'], logo: 'label', book: 'pictures' })
     await putSetting(db, SLIDER_LOOK_KEY, 'all')
     await putSetting(db, LOGO_PLACE_KEY, 'nowhere')
-    expect(await sendLooks(db)).toEqual({ sliders: SLIDER_LOOKS, logo: 'head' })
+    await putSetting(db, BOOK_LOOK_KEY, 'nowhere')
+    expect(await sendLooks(db)).toEqual({ sliders: ['track', 'bands', 'chars'], logo: 'head', book: 'box' })
+    await putSetting(db, SLIDER_LOOK_KEY, 'quiet')
+    expect((await sendLooks(db)).sliders).toEqual(['hairline', 'segments', 'underline'])
+    expect([...SLIDER_SETS.all, ...SLIDER_SETS.quiet]).toEqual([...SLIDER_LOOKS])
+    expect([LOGO_PLACES, BOOK_LOOKS]).toEqual([['head', 'field', 'balance', 'label'], ['box', 'pictures', 'fold', 'layer']])
   })
 })

@@ -21,9 +21,11 @@ import {
   lookAlike,
   needsHold,
   putBookEntry,
+  recipientName,
   recordRecipient,
   refuseTokenToItself,
   removeBookEntry,
+  saveToBook,
   sentTo,
 } from '../src/lib/recipients'
 import { putRelayerUrl } from '../src/lib/relayer'
@@ -148,6 +150,50 @@ describe('the address book and the recipients of transfers signed here', () => {
     await recordRecipient(db, SEPOLIA, randAddress(), to)
     await recordRecipient(db, SEPOLIA, randAddress(), to.toLowerCase() as Address)
     expect((await sentTo(db)).map((r) => r.address)).toEqual([to])
+  })
+})
+
+describe('adding an address to the address book from Send’s “To”', () => {
+  const treasury = randAddress()
+  const wallet = randAddress()
+  const own = [
+    { address: treasury, name: 'Treasury' },
+    { address: wallet, name: 'Winterlock Wallet' },
+  ]
+
+  it('names the address with the person’s own account first, then the book; the hint only where neither knows it', async () => {
+    const { db } = await freshDb()
+    const bob = randAddress()
+    const quiet = randAddress()
+    await putBookEntry(db, bob, 'Bob')
+    await putBookEntry(db, quiet, '')
+    // an own account also in the book keeps its own name
+    await putBookEntry(db, treasury, 'Old name')
+    const book = await addressBook(db)
+    expect(recipientName(bob.toLowerCase(), own, book)).toEqual({ kind: 'book', name: 'Bob' })
+    expect(recipientName(treasury, own, book)).toEqual({ kind: 'own', name: 'Treasury' })
+    expect(recipientName(wallet.toLowerCase(), own, book)).toEqual({ kind: 'own', name: 'Winterlock Wallet' })
+    // in the book without a name: no name over it, and no hint
+    expect(recipientName(quiet, own, book)).toEqual({ kind: 'book', name: '' })
+    expect(recipientName(randAddress(), own, book)).toBeNull()
+  })
+
+  it('saves a new address under its name, which then stands over it; a look-alike only after the hold', async () => {
+    const { db } = await freshDb()
+    const dave = randAddress()
+    const got = await saveToBook(db, dave.toLowerCase(), '  Dave ')
+    expect(got).toEqual({ entry: { address: dave, name: 'Dave', at: expect.any(Number) } })
+    expect(recipientName(dave, own, await addressBook(db))).toEqual({ kind: 'book', name: 'Dave' })
+    // one character from Bob's: its warning first, nothing saved
+    const bob = getAddress(`0x1234${'5'.repeat(32)}abcd`)
+    await putBookEntry(db, bob, 'Bob')
+    const fake = getAddress(`0x1234${'6'.repeat(32)}abcd`)
+    const alike = await saveToBook(db, fake, 'Not Bob')
+    expect('alike' in alike && alike.alike.map((k) => [k.address, k.label])).toEqual([[bob, '“Bob” in your address book']])
+    expect(recipientName(fake, own, await addressBook(db))).toBeNull()
+    // held past it: saved
+    expect(await saveToBook(db, fake, 'Not Bob', true)).toMatchObject({ entry: { address: fake, name: 'Not Bob' } })
+    expect(recipientName(fake, own, await addressBook(db))).toEqual({ kind: 'book', name: 'Not Bob' })
   })
 })
 

@@ -1,5 +1,6 @@
 // The amount on Send's form (screens/send.tsx; design/components.css, 4 and 50): the share slider's
-// stops and the amount each sets, the amount in dollars and back, and the amount field's size. Pure:
+// stops and the amount each sets, Max (the slider's last stop and the balance's button), the amount
+// in dollars and back, and the amount field's size. Pure:
 // the screen keeps the amount as typed in the token's units, and in dollars where the person
 // switched to them.
 
@@ -73,22 +74,76 @@ export function usdFor(text: string, decimals: number, price: number): string | 
   return (Number(exactUnits(v, decimals).replace(/,/g, '')) * price).toFixed(2)
 }
 
-/** How many characters the amount field's figure holds with its unit before it steps down: its
- * weight is twice its characters (digits, group commas and point) plus its unit's, as a unit at half
- * the figure's size takes about half a digit a letter. Measured with the fonts' shaping at 320 px,
- * where the field is 288 px: Bricolage Grotesque Bold's tabular digits are 40.6 px at the poster
- * size, 27.7 px at the long one, 14.2 px at the longer one; "ETH" at half size 67 px, "USDC" 96.
- * Up to POSTER_WEIGHT the figure keeps the poster size ("1000 USDC" 266 px, "12345 ETH" 278), up to
- * LONG_WEIGHT the long size ("0.1234 ETH" 205 px, "12345678 ETH" 276), past it the longer size,
- * its unit kept at the long size's half, and past what that holds (about 15 characters beside
- * "USDC", 288 px) the figure scrolls inside the field. */
-export const POSTER_WEIGHT = 13
-export const LONG_WEIGHT = 20
+/** Max, the share slider's last stop: all of the balance. The balance's line under the slider is a
+ * button that takes it too. */
+export const MAX = STOPS[STOPS.length - 1]
 
-/** The amount field's classes for `figure` as typed and its `unit` ("ETH", "USDC"; "$" where it
- * leads the figure in dollars): the poster size, then two steps down, each by 24 px of the type
- * scale (design/components.css, 4). */
-export function amountFieldClass(figure: string, unit: string): string {
-  const weight = 2 * figure.length + unit.length
-  return weight <= POSTER_WEIGHT ? 'poster__figure' : weight <= LONG_WEIGHT ? 'poster__figure poster__figure--long' : 'poster__figure poster__figure--longer'
+/** What the form holds once `share` % of `balance` is chosen, on the slider or, for Max, on the
+ * balance's line: the amount in the token's units (amountAt), in dollars too where the token has a
+ * `price`, and `max`, all of a balance there is, which the review sends whole, the relayer's fee
+ * out of it where the coin sent pays it (send-max.ts). */
+export function shareFill(balance: bigint, share: number, decimals: number, price: number | null): { amount: string; usd: string; max: boolean } {
+  const amount = amountAt(balance, share, decimals)
+  return { amount, usd: price !== null && amount ? (usdFor(amount, decimals, price) ?? '') : '', max: share >= MAX && balance > 0n }
+}
+
+/** The room the amount field's row has in Chrome's 320 px side panel (288 px, its sides 16 px),
+ * less 2 px for the caret. At 360 px the same steps leave room to spare. */
+export const FIELD_ROOM = 288 - 2
+
+/** The gap between the row's parts (--space-2): the logo, the "$", the figure, the unit. */
+const GAP = 8
+
+/** The amount field's three sizes, largest first (design/components.css, 4): its classes, and its
+ * parts' widths in px, measured from Bricolage Grotesque Bold at each size's optical size with the
+ * display tracking: a tabular digit, a group comma, the point, the "$" before the figure at half
+ * its size, the unit's size (half the figure's, the long size's half at the longer size), and the
+ * token's logo where it stands in the field. */
+export const STEPS = [
+  { cls: 'poster__figure', px: 72, digit: 40.6, comma: 11.4, point: 14.5, sign: 21.3, unit: 36, logo: 48 },
+  { cls: 'poster__figure poster__figure--long', px: 48, digit: 27.7, comma: 7.9, point: 9.8, sign: 14.7, unit: 24, logo: 36 },
+  { cls: 'poster__figure poster__figure--longer', px: 24, digit: 14.2, comma: 4.1, point: 5.0, sign: 7.6, unit: 24, logo: 24 },
+] as const
+
+export type Step = (typeof STEPS)[number]
+
+/** Each capital's width in Bricolage Grotesque Bold at 24 px, A to Z, as a unit is most often a
+ * token's symbol in capitals; a lower-case letter's on average; anything else as wide as "W". At
+ * 36 px a unit takes half again (its optical size a little narrower: "USDC" 96.4 px, counted 98). */
+const CAPS_24 = [16.6, 16.2, 16.2, 16.6, 14.7, 14.0, 17.1, 17.1, 6.9, 8.8, 16.3, 12.0, 22.2, 18.3, 17.2, 15.3, 17.2, 16.1, 15.5, 13.5, 17.2, 16.0, 23.4, 16.5, 15.2, 13.6]
+const LOWER_24 = 13.4
+const OTHER_24 = 23.4
+
+/** The width of `unit` after the figure, at `px`. */
+export function unitWidth(unit: string, px: number): number {
+  let w = 0
+  for (const ch of unit) {
+    const c = ch.charCodeAt(0)
+    w += c >= 65 && c <= 90 ? CAPS_24[c - 65] : c >= 97 && c <= 122 ? LOWER_24 : OTHER_24
+  }
+  return (w * px) / 24
+}
+
+/** How the amount field's row is made up beside its figure: in dollars, a "$" before the figure
+ * and no unit after it; `logo`, the token's logo first in the row (send-looks.ts, 'field'). */
+export interface RowParts {
+  dollars?: boolean
+  logo?: boolean
+}
+
+/** The width of the amount field's row at `step` for `figure` and its `unit`. */
+export function rowWidth(step: Step, figure: string, unit: string, o: RowParts = {}): number {
+  let w = 0
+  for (const ch of figure) w += ch === ',' ? step.comma : ch === '.' ? step.point : step.digit
+  if (o.dollars) w += step.sign + GAP
+  else if (unit) w += GAP + unitWidth(unit, step.unit)
+  if (o.logo) w += step.logo + GAP
+  return w
+}
+
+/** The amount field's classes for `figure` as typed and its `unit` ("ETH", "USDC"): the largest of
+ * the three sizes whose row fits FIELD_ROOM, each 24 px down the type scale from the one before;
+ * past the smallest the figure scrolls inside the field (design/components.css, 4). */
+export function amountFieldClass(figure: string, unit: string, o: RowParts = {}): string {
+  return (STEPS.find((s) => rowWidth(s, figure, unit, o) <= FIELD_ROOM) ?? STEPS[STEPS.length - 1]).cls
 }
