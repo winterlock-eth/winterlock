@@ -4,14 +4,17 @@ use winterlock_core::leansphincs_f;
 
 // Independent viem CREATE2 + formal/flat-owner/receipts.mjs reconstruction
 // and core-wasm FlatManagerKey, using the rehearsal's public 0x55 fixture.
+// The digests follow FlatOwner.configureDigest and editDigest for DEADLINE.
 const PUBLIC: Word = h32("4642e6158201ec0ec52e4df2b6ea5528d9d0390859f7dd6181aa5561543ba7f5");
-const OWNER: Address = h20("726B66c8830f81E02E8d7e16006701B10423f4Ea");
+const OWNER: Address = h20("10657A3Bc2b50d4Ee4513d0Aab6BB834b60E5054");
 const PLAN: Word = h32("39f51c9c3ca10a2cc3e4918c9ecfba08809d084cbb0f55edfaa630c997354666");
-const STAMP: Word = h32("d521c2230eaf4d05637b7ef001604ca570722071b564b87cf1dcc7bdb6a48ae0");
-const INSTALLED: Word = h32("bff1be94da89edad3c16da967c20748456927b56b9af766317e6cd84dad7c69d");
-const CONFIGURE: Word = h32("548dc5b441724b29e4f20fc3854f07726d2f062b2bebb08633fa122dc2cdcc96");
-const GRANT: Word = h32("25b2a1543f74186876fa6dfd391526a2346bf74e3f236b266aec29a9ddc91149");
-const REGISTRATION: &str = "0x15267a7207d3425ccc142b97673e32c9ce917cad68cd6ac22097409b85b9e162";
+const STAMP: Word = h32("44737eeded50d40c55dc2e3e2617b2548130935d8ef3c62d4d5250a5e85e8364");
+const INSTALLED: Word = h32("3b5de2c6ac43c27ce82662018bdc3005c3848b5b178c93e07beeb62f08f11a43");
+const NOW: u64 = 1_900_000_000;
+const DEADLINE: u64 = 1_900_003_600;
+const CONFIGURE: Word = h32("bf5ca2ad22d257ec0f3339733e01c318cbd635aca9976b75b856606693957246");
+const GRANT: Word = h32("2ab3d29d08dcaef9ce233d8c4279c87856b0c6677e67e3dde80fcb3efcda7e00");
+const REGISTRATION: &str = "0xef67175fe8b801fa37823194bac00c4c64ab6a8ce44be52bd1903338079d80a4";
 const MATERIAL: Word = [0xcc; 32];
 const SAFE: Address = [0xbb; 20];
 
@@ -50,11 +53,12 @@ fn pins_match_the_local_only_manifest() {
 
 #[test]
 fn registration_and_digests_match_for_either_custody_mode() {
-    let hot = manager_review(PUBLIC.to_vec(), vec![], request('H', &MATERIAL)).unwrap();
+    let hot = manager_review(PUBLIC.to_vec(), vec![], request('H', &MATERIAL), NOW).unwrap();
     let cold = manager_review(
         PUBLIC.to_vec(),
         MATERIAL.to_vec(),
         request('C', &MATERIAL).to_uppercase(),
+        NOW,
     )
     .unwrap();
     assert!(!hot.cold && hot.binding.is_empty());
@@ -67,14 +71,32 @@ fn registration_and_digests_match_for_either_custody_mode() {
         assert_eq!(d.material, hex::encode0x(&MATERIAL));
         assert_eq!(d.registration, REGISTRATION);
         assert_eq!(d.records, [CONFIGURE, GRANT].concat());
+        assert_eq!(d.deadline, DEADLINE);
     }
+}
+
+#[test]
+fn the_phone_clock_sets_the_deadline() {
+    assert_eq!(DEADLINE_WINDOW, 3600);
+    let review = |now| manager_review(PUBLIC.to_vec(), vec![], request('H', &MATERIAL), now);
+    for now in [0, 1, NOW, u64::MAX - DEADLINE_WINDOW] {
+        assert_eq!(review(now).unwrap().deadline, now + DEADLINE_WINDOW);
+    }
+    // Every second of the deadline changes both digests.
+    let later = review(NOW + 1).unwrap();
+    assert_eq!(later.deadline, DEADLINE + 1);
+    assert_ne!(later.records[..32], CONFIGURE);
+    assert_ne!(later.records[32..], GRANT);
+    assert_eq!(later.registration, REGISTRATION);
+    assert!(review(u64::MAX - DEADLINE_WINDOW + 1).is_err());
+    assert!(review(u64::MAX).is_err());
 }
 
 #[test]
 fn cold_registration_binds_only_the_prepared_tree_and_safe() {
     let fresh = flat_create((0..48).collect()).unwrap();
     let tree = flat_identity(fresh.clone()).unwrap();
-    let d = manager_review(PUBLIC.to_vec(), tree.clone(), request('C', &tree)).unwrap();
+    let d = manager_review(PUBLIC.to_vec(), tree.clone(), request('C', &tree), NOW).unwrap();
     let bound = flat_reserve(fresh, d.binding.clone()).unwrap();
     let released = flat_release(bound.clone(), d.binding.clone()).unwrap();
     assert_eq!(d.registration, hex::encode0x(&released));
@@ -112,7 +134,8 @@ fn cold_registration_binds_only_the_prepared_tree_and_safe() {
 fn reject_altered_context_or_mode_before_approval() {
     let cold = request('C', &MATERIAL);
     let hot = request('H', &MATERIAL);
-    let reject = |text| assert!(manager_review(PUBLIC.to_vec(), MATERIAL.to_vec(), text).is_err());
+    let reject =
+        |text| assert!(manager_review(PUBLIC.to_vec(), MATERIAL.to_vec(), text, NOW).is_err());
     reject(hot.clone());
     reject(cold.replace(":C:", ":X:"));
     reject(cold.replace("WLF2", "WLF1"));
@@ -130,9 +153,9 @@ fn reject_altered_context_or_mode_before_approval() {
     reject(request('C', &ZERO));
     reject(cold.replace(&hex::encode(&SAFE), &hex::encode(&OWNER)));
     reject(cold.replace(&hex::encode(&SAFE), &hex::encode(&[0; 20])));
-    assert!(manager_review(PUBLIC.to_vec(), vec![], cold.clone()).is_err());
-    assert!(manager_review(PUBLIC.to_vec(), vec![1; 32], cold.clone()).is_err());
-    assert!(manager_review(vec![1; 32], vec![], hot).is_err());
+    assert!(manager_review(PUBLIC.to_vec(), vec![], cold.clone(), NOW).is_err());
+    assert!(manager_review(PUBLIC.to_vec(), vec![1; 32], cold.clone(), NOW).is_err());
+    assert!(manager_review(vec![1; 32], vec![], hot, NOW).is_err());
     // Manager public material, each context word, and local tree.
     for offset in [9, 74, 138, 202, 266, 330, 436] {
         let mut bytes = cold.as_bytes().to_vec();
@@ -147,11 +170,29 @@ fn typed_proofs_require_exact_records_and_verify_in_order() {
     assert!(manager_public(vec![1; 15]).is_err());
     assert_eq!(manager_public(seed.clone()).unwrap(), PUBLIC);
     let hot = request('H', &MATERIAL);
-    let wrong = [GRANT, CONFIGURE].concat();
-    assert!(manager_sign(seed.clone(), vec![], hot.clone(), wrong).is_err());
-    let proof = manager_sign(seed, vec![], hot, [CONFIGURE, GRANT].concat()).unwrap();
-    assert_eq!(proof.len(), 9320);
-    let (a, b) = proof.split_at(SIG_BYTES);
+    let records = [CONFIGURE, GRANT].concat();
+    let sign =
+        |records: &[u8], at| manager_sign(seed.clone(), vec![], hot.clone(), records.into(), at);
+    assert!(sign(&[GRANT, CONFIGURE].concat(), DEADLINE).is_err());
+    // The records bind the deadline. Signing refuses any other one.
+    for other in [0, DEADLINE - 1, DEADLINE + 1, DEADLINE + 3600, u64::MAX] {
+        assert!(sign(&records, other).is_err());
+    }
+    let proof = sign(&records, DEADLINE).unwrap();
+    assert_eq!(proof.len(), 9328);
+    let (a, rest) = proof.split_at(SIG_BYTES);
+    let (b, deadline) = rest.split_at(SIG_BYTES);
+    assert_eq!(deadline, [0, 0, 0, 0, 0x71, 0x3f, 0xc1, 0x10]);
+    assert_eq!(deadline, DEADLINE.to_be_bytes());
     assert!(leansphincs_f::verify(&PUBLIC, &CONFIGURE, a));
     assert!(leansphincs_f::verify(&PUBLIC, &GRANT, b));
+    // A retry with the recorded deadline returns the same reply.
+    assert_eq!(sign(&records, DEADLINE).unwrap(), proof);
+    // A later review signs its own later deadline instead.
+    let later = manager_review(PUBLIC.to_vec(), vec![], hot.clone(), NOW + 60).unwrap();
+    assert!(sign(&later.records, DEADLINE).is_err());
+    let moved = sign(&later.records, later.deadline).unwrap();
+    assert_eq!(moved[2 * SIG_BYTES..], (DEADLINE + 60).to_be_bytes());
+    let (configure, signed) = (later.records[..32].try_into().unwrap(), &moved[..SIG_BYTES]);
+    assert!(leansphincs_f::verify(&PUBLIC, &configure, signed));
 }

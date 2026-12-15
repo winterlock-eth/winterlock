@@ -9,6 +9,7 @@ import { flatMember } from './flat-address'
 import { get, writeStrict } from './db'
 import { EVM } from './derivation'
 import { EMPTY_HEAD, INITIAL_ERA, RECOVERY_ERA, flatRotation, writeDigest } from './flat-bootstrap'
+import { FLAT_DEADLINE_WINDOW, parseDeadline } from './flat-deadline'
 import { FLAT_VAULT_LOCK, type Env, context } from './flat-owner'
 import { recordStatelessThen } from './keylog'
 import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
@@ -16,6 +17,10 @@ import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
 const SETTING = 'flat-guardian.v1'
 const ROW = 2n << 64n
 const ORIGINAL = manifest.profiles.leanSphincsOriginal.id as Hex
+// The requester names each chain's deadline from its latest block. The guardian
+// has no chain view: it refuses only a deadline further ahead of its own clock
+// than one window, with this much allowance for clocks that differ.
+const CLOCK_ALLOWANCE = 600n
 
 interface Guardian {
   seed: Hex
@@ -70,6 +75,13 @@ function recoveryKey(guardian: Hex) {
   return { profile: ORIGINAL, material: guardian, scope: zeroAddress, start: 0n, height: 0, rights: 32 }
 }
 
+function requestedDeadline(value: unknown) {
+  const deadline = parseDeadline(value)
+  if (deadline > BigInt(Math.floor(Date.now() / 1000)) + FLAT_DEADLINE_WINDOW + CLOCK_ALLOWANCE)
+    throw new Error('The request deadline is too far ahead. Check the clocks on both computers.')
+  return deadline
+}
+
 // The verified bootstrap plan determines the prior era. The request names
 // only its proposed successor era, with no JSON number rounding.
 function proposedEra(value: unknown) {
@@ -83,7 +95,7 @@ function proposedEra(value: unknown) {
 function parseRequest(item: Record<string, unknown>, publicKey: Hex) {
   const { kind, chain } = item
   if (kind !== 'enroll' && kind !== 'release') throw new Error('Unknown guardian operation.')
-  const fields = ['kind', 'chain', 'owner', 'manager', 'rotated', 'plan', 'stamp', 'guardian']
+  const fields = ['kind', 'chain', 'owner', 'manager', 'rotated', 'plan', 'stamp', 'guardian', 'deadline']
   if (kind === 'release') fields.push('successor', 'nextEra')
   if (Object.keys(item).length !== fields.length || !fields.every(k => Object.hasOwn(item, k)))
     throw new Error('Unexpected guardian request fields.')
@@ -96,6 +108,7 @@ function parseRequest(item: Record<string, unknown>, publicKey: Hex) {
   const rotated = word(item.rotated)
   const successor = kind === 'release' ? word(item.successor) : undefined
   const nextEra = kind === 'release' ? proposedEra(item.nextEra) : undefined
+  const deadline = requestedDeadline(item.deadline)
   const keys = [manager, rotated, guardian]
   if (successor) keys.push(successor)
   if (new Set(keys).size !== keys.length) throw new Error('The manager, guardian and successor keys must all be distinct.')
@@ -103,7 +116,7 @@ function parseRequest(item: Record<string, unknown>, publicKey: Hex) {
   const root = flatRotation(chain, owner, manifest.profiles.leanSphincsF.id as Hex, manager, ORIGINAL, rotated)
   const stamp = successor ? root.grantStamp(ROW, EMPTY_HEAD, recoveryKey(guardian)) : root.stamp
   if (word(item.plan) !== root.plan || word(item.stamp) !== stamp) throw new Error('Unexpected plan or registration.')
-  return { chain, owner, rotated, guardian, successor, nextEra, plan: root.plan, stamp }
+  return { chain, owner, rotated, guardian, successor, nextEra, deadline, plan: root.plan, stamp }
 }
 
 function parse(request: string, publicKey: Hex) {
@@ -127,19 +140,19 @@ export function reviewGuardian(request: string, publicKey: Hex) {
   return { owner, rotated, successor, nextEra, chains, request }
 }
 
-function intent({ chain, owner, guardian, successor, nextEra, plan, stamp }: ReturnType<typeof parseRequest>) {
+function intent({ chain, owner, guardian, successor, nextEra, deadline, plan, stamp }: ReturnType<typeof parseRequest>) {
   const ctx = context(chain, owner, plan, successor ? ROW : 0n, stamp)
   const key = recoveryKey(guardian)
   if (!successor) {
-    const body = encodeAbiParameters(parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8'),
-      [ROW, zeroHash, 0n, 0n, key.profile, key.material, key.scope, key.start, key.height, key.rights])
+    const body = encodeAbiParameters(parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
+      [ROW, zeroHash, 0n, 0n, key.profile, key.material, key.scope, key.start, key.height, key.rights, deadline])
     return { ctx, op: 2, body: hexToBytes(body) }
   }
   // The head after the first write to group 2. A later write or retirement
   // makes this release unusable, even with the same key.
   const head = writeDigest(ROW, EMPTY_HEAD, key)
-  const body = encodeAbiParameters(parseAbiParameters('bytes32,uint64,uint64,uint64,uint128,bytes32,bytes32'),
-    [head, 0n, 1n, nextEra!, 0n, ORIGINAL, successor])
+  const body = encodeAbiParameters(parseAbiParameters('bytes32,uint64,uint64,uint64,uint128,bytes32,bytes32,uint64'),
+    [head, 0n, 1n, nextEra!, 0n, ORIGINAL, successor, deadline])
   return { ctx, op: 4, body: hexToBytes(body) }
 }
 
@@ -167,7 +180,7 @@ export async function signGuardian({ db, core }: Env, request: string): Promise<
     const seed = hexToBytes(word(key.seed))
     try {
       for (const item of requests) {
-        const { chain } = item
+        const { chain, deadline } = item
         const operation = intent(item)
         const digest = await core.call<Uint8Array>('flatOperationDigest', operation)
         const proof = await recordStatelessThen(
@@ -175,7 +188,7 @@ export async function signGuardian({ db, core }: Env, request: string): Promise<
           { kind: successor ? 'flat-release' : 'flat-possession', chain, detail: owner },
           records => core.call<Uint8Array>('flatOriginalOperation', { seed, publicKey: hexToBytes(publicKey), ...operation, records }),
         )
-        replies.push({ chain, digest: bytesToHex(digest), proof: bytesToHex(proof) })
+        replies.push({ chain, deadline: String(deadline), digest: bytesToHex(digest), proof: bytesToHex(proof) })
       }
       return JSON.stringify(replies)
     } finally {

@@ -89,7 +89,7 @@ async function audio() {
   await page.waitForFunction(() => !!window.pushPacket)
   const expected = await read(await integer())
   const count = await integer()
-  assert.equal(count, { 65: 4, 9320: 88, 1704: 17 }[expected.length])
+  assert.equal(count, { 65: 4, 9328: 88, 1704: 17 }[expected.length])
   for (let i = 0; i < count; i++) {
     const pcm = await read(await integer())
     if (i === (count === 4 ? 0 : 5)) continue

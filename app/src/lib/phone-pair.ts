@@ -1,13 +1,14 @@
 // Android Flat Lab v2, direct Anvil only. The phone grants one D6 tree directly.
 // Nothing received by microphone is an address, RPC, transaction or executable call.
 import {
-  type Hex, concatHex, encodeAbiParameters, encodeFunctionData, getAddress,
+  type Hex, bytesToBigInt, concatHex, encodeAbiParameters, encodeFunctionData, getAddress,
   hexToBytes, keccak256, parseAbiParameters, toHex, zeroHash,
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
 import { FLAT_DEPLOYER } from './flat-address'
 import { EMPTY_HEAD, flatBootstrap, writeDigest } from './flat-bootstrap'
 import { D6_ABI } from './flat-d6'
+import { blockTime } from './flat-deadline'
 import {
   type Env, type Local, DEVICE, FACTORY_ABI, OWNER_ABI, addresses, checkedCode,
   context, readMember, readSafe, sendFlatBatch,
@@ -15,6 +16,9 @@ import {
 import { SAFE_141, initializer } from './solo'
 
 export const PHONE_ROW = DEVICE + 1n
+// Configuration proof (4,660 bytes), grant proof (4,660 bytes) and the deadline
+// both name, a big-endian uint64 the phone chose by its own clock.
+export const PAIR_REPLY = 9328
 const managerId = manifest.profiles.leanSphincsF.id as Hex
 const d6 = manifest.profiles.d6
 const profile = {
@@ -80,24 +84,30 @@ export async function checkPhoneGrant(local: Local, a: Pairing, allowEmpty = fal
 }
 
 export async function installPhoneGrant(env: Env, local: Local, a: Pairing, bytes: Uint8Array, current: () => Promise<unknown>) {
-  if (bytes.length !== 9320) throw new Error('Expected both manager approvals. Replay the pairing reply.')
+  if (bytes.length !== PAIR_REPLY) throw new Error('Expected both manager approvals. Replay the pairing reply.')
   const { manager, owner, safe, creation, data, key, issuer } = a
   const { client } = local
+  const deadline = bytesToBigInt(bytes.subarray(9320))
   const verify = async (op: number, body: Hex, proof: Uint8Array) => {
     const digest = await env.core.call<Uint8Array>('flatOperationDigest', { ctx: issuer, op, body: hexToBytes(body) })
     if (!await env.core.call<boolean>('flatOriginalVerify', { publicKey: hexToBytes(manager), digest, proof }))
       throw new Error('The phone did not approve this exact pairing. Check both screens.')
     return { digest: toHex(digest), proof: toHex(proof) }
   }
-  const configure = await verify(0, encodeAbiParameters(parseAbiParameters('bytes32,bool'), [id, true]), bytes.slice(0, 4660))
+  const configure = await verify(0, encodeAbiParameters(parseAbiParameters('bytes32,bool,uint64'), [id, true, deadline]), bytes.slice(0, 4660))
   const grant = await verify(1, encodeAbiParameters(
-    parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8'),
-    [PHONE_ROW, zeroHash, 0n, 0n, id, key.material, safe, 0n, key.height, key.rights]), bytes.slice(4660))
+    parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
+    [PHONE_ROW, zeroHash, 0n, 0n, id, key.material, safe, 0n, key.height, key.rights, deadline]), bytes.slice(4660, 9320))
+  // The phone's clock may be behind the chain's, or the reply too old.
+  const fresh = async () => {
+    if (deadline <= await blockTime(client)) throw new Error('The pairing reply has expired. Check the clock on the phone and pair again.')
+  }
 
   // Deploy both contracts together only after verifying both manager statements.
   const ownerExists = !!await client.getCode({ address: owner })
   if (ownerExists !== !!await client.getCode({ address: safe })) throw new Error('Unexpected partial deployment.')
   if (!ownerExists) {
+    await fresh()
     await current()
     await sendFlatBatch(local, [
       { to: FLAT_DEPLOYER, data, value: 0n },
@@ -110,14 +120,15 @@ export async function installPhoneGrant(env: Env, local: Local, a: Pairing, byte
   if (state.nonce !== 0n) throw new Error('This Safe already used a payment key.')
   if (!state.empty) return // lost acknowledgment after the exact batch
   const [c, g] = await Promise.all([
-    client.readContract({ address: owner, abi: D6_ABI, functionName: 'configureDigest', args: [0n, id, true] }),
-    client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'editDigest', args: [0n, PHONE_ROW, key, false] }),
+    client.readContract({ address: owner, abi: D6_ABI, functionName: 'configureDigest', args: [0n, id, true, deadline] }),
+    client.readContract({ address: owner, abi: OWNER_ABI, functionName: 'editDigest', args: [0n, PHONE_ROW, key, false, deadline] }),
   ])
   if (c !== configure.digest || g !== grant.digest) throw new Error('The deployed owner disagrees with the manager approvals.')
+  await fresh()
   await current()
   await sendFlatBatch(local, [
-    { to: owner, value: 0n, data: encodeFunctionData({ abi: D6_ABI, functionName: 'configure', args: [0n, profile, true, configure.proof, 0n] }) },
-    { to: owner, value: 0n, data: encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, PHONE_ROW, key, grant.proof, '0x', 0n] }) },
+    { to: owner, value: 0n, data: encodeFunctionData({ abi: D6_ABI, functionName: 'configure', args: [0n, profile, true, { deadline, proof: configure.proof }, 0n] }) },
+    { to: owner, value: 0n, data: encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, PHONE_ROW, key, { deadline, proof: grant.proof }, '0x', 0n] }) },
   ])
   await checkPhoneGrant(local, a)
 }

@@ -12,6 +12,7 @@ import { assertWalletProfile, browserWallet } from './browser-profile'
 import { get, remove, writeStrict } from './db'
 import { EVM, type Derivation, derivation } from './derivation'
 import { FLAT_DEPLOYER, flatWallet } from './flat-address'
+import { flatDeadline } from './flat-deadline'
 import {
   type FlatIntent, type StoredIntent, bareIntent, checkIntentLive, checkIntentTarget, checkedIntent, intentOutcome,
   intentTx, loadIntent, paidSummary, storeIntent,
@@ -31,16 +32,17 @@ export const OWNER_ABI = parseAbi([
   'struct Key { bytes32 profile; bytes32 material; address scope; uint64 start; uint8 height; uint8 rights; }',
   'struct Row { Key key; bytes32 stamp; uint64 era; uint64 epoch; }',
   'struct Head { bytes32 digest; uint64 epoch; uint64 writes; }',
+  'struct Signed { uint64 deadline; bytes proof; }',
   'event Written(uint128 indexed row, bytes32 indexed stamp, Key key)',
   'event GroupRetired(uint64 indexed group, uint64 epoch)',
-  'function retireDigest(uint128,uint64) view returns (bytes32)',
-  'function retireGroup(uint128,uint64,bytes,uint128)',
+  'function retireDigest(uint128,uint64,uint64) view returns (bytes32)',
+  'function retireGroup(uint128,uint64,Signed,uint128)',
   'function planHash() view returns (bytes32)',
   'function active(bytes32) view returns (bool)',
   'function rowAt(uint128) view returns (Row)',
   'function head(uint64) view returns (Head)',
-  'function editDigest(uint128,uint128,Key,bool) view returns (bytes32)',
-  'function edit(uint128,uint128,Key,bytes,bytes,uint128)',
+  'function editDigest(uint128,uint128,Key,bool,uint64) view returns (bytes32)',
+  'function edit(uint128,uint128,Key,Signed,bytes,uint128)',
 ])
 export const FACTORY_ABI = parseAbi([
   'event ProxyCreation(address indexed proxy,address singleton)',
@@ -434,10 +436,12 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     throw new Error('The device registration changed. Open the wallet again.')
   const verify = async () => (await registrationState(local, await stored(db))).state
   if (!replacing && registration !== zeroHash && hasSafe) return verify()
+  // Retirement, grant and possession all name this one deadline.
+  const deadline = await flatDeadline(client, block)
   const bootstrap = flatBootstrap(chain, owner, profile, initial.manager)
   const ctx = context(chain, owner, bootstrap.plan, 0n, bootstrap.stamp)
-  // A grant can predate Safe creation. Only repeat its already consumed
-  // original proofs in that case, never sign another live edit for repair.
+  // A grant can predate Safe creation. Only sign its already consumed
+  // original head again in that case, never another live edit for repair.
   const repairSafe = !hasSafe && registration !== zeroHash
   const current = existing && !repairSafe
     ? await client.readContract({ ...existing.member, functionName: 'head', args: [1n] }) : EMPTY_HEAD
@@ -481,9 +485,9 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     if (pending.expected !== bootstrap.grantStamp(DEVICE, head, deviceGrant(pending.device)))
       throw new Error('The expected replacement registration changed.')
     step('Authorizing retirement of this device and its one-time trees')
-    const intent = { ctx, op: 3, body: hexToBytes(encodeAbiParameters(parseAbiParameters('uint64,uint64'), [1n, current.epoch])) }
+    const intent = { ctx, op: 3, body: hexToBytes(encodeAbiParameters(parseAbiParameters('uint64,uint64,uint64'), [1n, current.epoch, deadline])) }
     const digest = await core.call<Uint8Array>('flatOperationDigest', intent)
-    const onchain = await client.readContract({ ...existing.member, functionName: 'retireDigest', args: [0n, 1n] })
+    const onchain = await client.readContract({ ...existing.member, functionName: 'retireDigest', args: [0n, 1n, deadline] })
     if (onchain !== bytesToHex(digest)) throw new Error('The flat owner disagrees with the retirement digest.')
     retire = bytesToHex(await recordStatelessThen(
       db, core, { kind: 'flat', signer: 'member', publicKey: initial.manager }, digest,
@@ -499,15 +503,15 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   const stamp = bootstrap.grantStamp(DEVICE, head, next)
   if (repairSafe && registration !== stamp) throw new Error('The preexisting grant does not match this wallet.')
   const body = hexToBytes(encodeAbiParameters(
-    parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8'),
-    [DEVICE, head.digest, head.epoch, head.writes, profile, next.material, safe, next.start, next.height, next.rights],
+    parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
+    [DEVICE, head.digest, head.epoch, head.writes, profile, next.material, safe, next.start, next.height, next.rights, deadline],
   ))
   async function proof(possession: boolean) {
     const intent = { ctx, body, op: possession ? 2 : 1 }
     const digest = await core.call<Uint8Array>('flatOperationDigest', intent)
     // During replacement the grant targets the empty post-retirement head.
     if (existing && !repairSafe && !retire) {
-      const onchain = await client.readContract({ ...existing.member, functionName: 'editDigest', args: [0n, DEVICE, next, possession] })
+      const onchain = await client.readContract({ ...existing.member, functionName: 'editDigest', args: [0n, DEVICE, next, possession, deadline] })
       if (onchain !== bytesToHex(digest)) throw new Error('The flat owner disagrees with the grant digest.')
     }
     return recordStatelessThen(
@@ -523,7 +527,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
   if (relayer) {
     step('Requesting sponsored setup from the local relayer')
     const hash = await sponsorFlat(relayer, {
-      chainId: chain, owner, safe, manager: k.manager, device: k.publicKey, grant, possession, retire,
+      chainId: chain, owner, safe, manager: k.manager, device: k.publicKey, deadline: String(deadline), grant, possession, retire,
       resumeRetired: resumeRetired || undefined,
     })
     if (hash) {
@@ -546,9 +550,9 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
       }
     }
   } else {
-    const edit = encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, DEVICE, next, grant, possession, 0n] })
+    const edit = encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, DEVICE, next, { deadline, proof: grant }, possession, 0n] })
     if (retire) {
-      const revoke = encodeFunctionData({ abi: OWNER_ABI, functionName: 'retireGroup', args: [0n, 1n, retire, 0n] })
+      const revoke = encodeFunctionData({ abi: OWNER_ABI, functionName: 'retireGroup', args: [0n, 1n, { deadline, proof: retire }, 0n] })
       await sendFlatBatch(local, [
         { to: owner, value: 0n, data: revoke }, { to: owner, value: 0n, data: edit },
       ])

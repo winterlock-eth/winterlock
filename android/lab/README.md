@@ -48,7 +48,7 @@ establish live chain state.
    balance and nonce, and that the held payment now fails. A signed cancellation
    only takes effect if it executes before the competing payment.
 
-The pairing reply is 9,320 bytes and takes up to 298 seconds. A signed payment
+The pairing reply is 9,328 bytes (two proofs and the 8-byte deadline they sign) and takes up to 298 seconds. A signed payment
 is 1,704 bytes and takes up to 58.36 seconds. Stop playback when
 the page advances. If packets are missing, keep listening and replay the
 **same reply**. Anyone nearby can record a reply. Audio checksums only detect

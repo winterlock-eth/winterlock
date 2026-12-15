@@ -51,6 +51,43 @@ class FlatLabTest {
         assertThrows(IllegalStateException::class.java) { reopen().create(seed, false) }
     }
 
+    // The 0x55 manager and fresh member of android/rust/src/flat_manager_tests.rs.
+    private fun word(hex: String) = hex.padStart(64, '0')
+    private val pairRequest = "WLF2:P:H:4642e6158201ec0ec52e4df2b6ea5528d9d0390859f7dd6181aa5561543ba7f5:" +
+        word("7a69") + word("10657a3bc2b50d4ee4513d0aab6bb834b60e5054") +
+        "39f51c9c3ca10a2cc3e4918c9ecfba08809d084cbb0f55edfaa630c997354666" + word("") +
+        "44737eeded50d40c55dc2e3e2617b2548130935d8ef3c62d4d5250a5e85e8364:" + "bb".repeat(20) + ":" + "cc".repeat(32)
+
+    @Test fun pairingSignsThePhoneDeadlineAndRetriesItExactly() {
+        val manager = ByteArray(16) { 0x55 }
+        reopen().create(manager, false)
+        val before = System.currentTimeMillis() / 1000
+        val pairing = reopen().pairing(pairRequest)
+        val after = System.currentTimeMillis() / 1000
+        assertFalse(pairing.repeat)
+        assertTrue(pairing.display.deadline.toLong() in before + 3600..after + 3600)
+        val reply = reopen().pair(pairing, manager)
+        assertEquals(9328, reply.size)
+        assertEquals(pairing.display.deadline.toLong(), ByteBuffer.wrap(reply, 9320, 8).long)
+        assertTrue(reopen().paired())
+        // Later and after a restart, a retry replays the recorded deadline, not the clock.
+        val retry = reopen().pairing(pairRequest)
+        assertTrue(retry.repeat)
+        assertEquals(pairing.display.deadline, retry.display.deadline)
+        assertArrayEquals(pairing.display.records, retry.display.records)
+        assertArrayEquals(reply, reopen().pair(retry, manager))
+    }
+
+    @Test fun pairingRefusesAReviewThatOutlivedItsDeadline() {
+        val manager = ByteArray(16) { 0x55 }
+        reopen().create(manager, false)
+        val pairing = reopen().pairing(pairRequest)
+        val old = FlatSession.Pairing(pairing.display.copy(deadline = 4000UL), false, pairRequest, pairing.stateHash)
+        assertThrows(FlatSession.ExpiredReview::class.java) { reopen().pair(old, manager) }
+        assertFalse(reopen().paired())
+        assertEquals(9328, reopen().pair(pairing, manager).size)
+    }
+
     @Test(timeout = 180000) fun bothKeysOnPhone() = runLab(true)
     @Test(timeout = 180000) fun managerOnPhoneBrowserPays() = runLab(false)
 
@@ -103,7 +140,8 @@ class FlatLabTest {
             assertThrows(IllegalStateException::class.java) { reopen().pair(pairing, ByteArray(16)) }
             assertFalse(reopen().paired())
             val reply = reopen().pair(pairing, seed)
-            assertEquals(9320, reply.size)
+            assertEquals(9328, reply.size)
+            assertEquals(pairing.display.deadline.toLong(), ByteBuffer.wrap(reply, 9320, 8).long)
             assertTrue(reopen().paired())
             assertThrows(FlatSession.StaleReview::class.java) { reopen().pair(pairing, seed) }
             val retry = reopen().pairing(requestText)
@@ -113,7 +151,8 @@ class FlatLabTest {
             assertThrows(Exception::class.java) { reopen().pairing(modified) }
             assertArrayEquals(setup, reopen().open(seed))
             // Valid audio framing with a damaged grant must fail before deployment.
-            if (extension) send(reply.copyOf().apply { this[lastIndex] = (last().toInt() xor 1).toByte() })
+            // Its last byte comes before the 8-byte deadline.
+            if (extension) send(reply.copyOf().apply { this[9319] = (this[9319].toInt() xor 1).toByte() })
             send(reply)
             if (!cold) {
                 assertTrue(ring.aliases().isEmpty())

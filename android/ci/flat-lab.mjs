@@ -94,17 +94,24 @@ async function enroll(local, setup) {
     assert.equal(toHex(result), await expectedDigest)
     return result
   }
-  const configure = await digest(0, 'bytes32,bool', [d6.id, true], read('configureDigest', 0n, d6.id, true))
-  const grant = await digest(1, 'uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8',
-    [row, zeroHash, 0n, 0n, ...tuple], read('editDigest', 0n, row, tuple, false))
+  // The reply is both proofs, then the deadline both name: a big-endian uint64
+  // the phone chose by its own clock. Hex offsets: one proof is 4,660 bytes.
   const split = 4660 * 2
-  const proofs = await receive('pair', { ...paired, request }, hex => {
+  const deadline = hex => BigInt('0x' + hex.slice(2 * split))
+  const proofs = await receive('pair', { ...paired, request }, async hex => {
+    const until = deadline(hex)
+    // Refuse a deadline the next block cannot meet: a phone clock behind, or a stale reply.
+    assert(until > (await local.client.getBlock()).timestamp)
+    const configure = await digest(0, 'bytes32,bool,uint64', [d6.id, true, until], read('configureDigest', 0n, d6.id, true, until))
+    const grant = await digest(1, 'uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64',
+      [row, zeroHash, 0n, 0n, ...tuple, until], read('editDigest', 0n, row, tuple, false, until))
     const pk = hexToBytes(publicKey)
     assert(stateless_verify(pk, configure, Buffer.from(hex.slice(0, split), 'hex')))
-    assert(stateless_verify(pk, grant, Buffer.from(hex.slice(split), 'hex')))
+    assert(stateless_verify(pk, grant, Buffer.from(hex.slice(split, 2 * split), 'hex')))
   })
-  logs.configure(await write('configure', 0n, d6, true, '0x' + proofs.slice(0, split), 0n), d6.id)
-  const receipt = await write('edit', 0n, row, tuple, '0x' + proofs.slice(split), '0x', 0n)
+  const signed = (from, to) => ({ deadline: deadline(proofs), proof: '0x' + proofs.slice(from, to) })
+  logs.configure(await write('configure', 0n, d6, true, signed(0, split), 0n), d6.id)
+  const receipt = await write('edit', 0n, row, tuple, signed(split, 2 * split), '0x', 0n)
   const installed = logs.install(receipt, row, tuple, first.stamp, fact(1, leanSphincsF.id), zeroHash)
   assert.equal(installed.stamp, stamp)
   assert.equal((await read('rowAt', row - 1n)).stamp, zeroHash)
@@ -182,7 +189,7 @@ async function reply(req, send) {
   try { body = JSON.parse(raw) } catch { return send(400, { error: 'Expected JSON.' }) }
   if (input !== pending || input.busy || body?.step !== input.step) return send(409, { error: 'Check the current step.' })
   const hex = typeof body.hex === 'string' ? body.hex.trim().replace(/^0x/i, '').toLowerCase() : ''
-  const bytes = { material: 65, tree: 32, pair: 9320 }[input.step] ?? 1704
+  const bytes = { material: 65, tree: 32, pair: 9328 }[input.step] ?? 1704
   if (hex.length !== bytes * 2 || !/^[0-9a-f]+$/.test(hex)) return send(400, { error: 'Expected ' + bytes + ' bytes in hex.' })
   input.busy = true
   try {

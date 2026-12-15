@@ -9,6 +9,7 @@ import { FLAT_DEPLOYER, flatMember } from './flat-address'
 import { get, writeStrict } from './db'
 import { EVM } from './derivation'
 import { EMPTY_HEAD, INITIAL_ERA, RECOVERY_ERA, flatBootstrap, flatRecovery, flatRotation, writeDigest } from './flat-bootstrap'
+import { blockTime, flatDeadline, parseDeadline } from './flat-deadline'
 import {
   DEVICE, FACTORY_ABI, FLAT_VAULT_LOCK, OWNER_ABI, type Env, type Local, addresses, checkedCode, connectFlat,
   context, readSafe,
@@ -21,12 +22,13 @@ import { SAFE_141, initializer } from './solo'
 const abi = parseAbi([
   'struct Profile { address adapter; bytes32 runtime; address dependency; bytes32 dependencyRuntime; bytes32 parameters; bool oneTime; }',
   'struct Plan { uint64 era; uint128 row; bytes32 profile; bytes32 material; }',
+  'struct Signed { uint64 deadline; bytes proof; }',
   'function era() view returns (uint64)',
   'function retired(bytes32) view returns (bool)',
-  'function configureDigest(uint128,bytes32,bool) view returns (bytes32)',
-  'function configure(uint128,Profile,bool,bytes,uint128)',
-  'function resetDigest(uint128,Plan,bool) view returns (bytes32)',
-  'function reset(uint128,Plan,bytes,bytes)',
+  'function configureDigest(uint128,bytes32,bool,uint64) view returns (bytes32)',
+  'function configure(uint128,Profile,bool,Signed,uint128)',
+  'function resetDigest(uint128,Plan,bool,uint64) view returns (bytes32)',
+  'function reset(uint128,Plan,Signed,Signed)',
   'event Configured(bytes32 indexed id,bool enabled)',
 ])
 const SETTING = 'flat-chains.v1'
@@ -62,7 +64,8 @@ interface Wallet {
   goal: Goal
   seen: Partial<Record<Chain, Observation>>
 }
-type Approval = { chain: Chain; digest: Hex; proof: Hex }
+// The guardian signs the deadline named in its request and returns it.
+type Approval = { chain: Chain; deadline: string; digest: Hex; proof: Hex }
 export type Action = 'discover' | 'check' | 'setup' | 'rotate' | 'resume' | 'enroll' | 'recover' | 'apply' | 'simulate'
 type View = { chain: Chain; state?: Observation; error?: string; simulated?: boolean; remaining: string[] }
 export type Report = {
@@ -209,10 +212,13 @@ async function inspect(local: Local, w: Wallet) {
 }
 type Snapshot = Awaited<ReturnType<typeof inspect>>
 
-function request(w: Wallet, chain: Chain, s: Snapshot) {
+// Each request names a deadline from this chain's latest block. Unchanged
+// chain state repeats the same request, so a retry signs nothing new.
+async function request(local: Local, w: Wallet, chain: Chain, s: Snapshot) {
   if (!s.live || !w.guardian) return
   const { root, guard } = s.live
-  const fields = { chain, owner: w.owner, plan: root.plan, manager: w.manager, rotated: w.rotated.publicKey, guardian: w.guardian }
+  const deadline = String(await flatDeadline(local.client, BigInt(s.state.block)))
+  const fields = { chain, owner: w.owner, plan: root.plan, manager: w.manager, rotated: w.rotated.publicKey, guardian: w.guardian, deadline }
   if (s.state.stage === 'rotated' && w.goal === 'enrolled')
     return { ...fields, kind: 'enroll', stamp: root.stamp }
   if (s.state.stage === 'enrolled' && w.goal === 'recovered')
@@ -274,6 +280,13 @@ async function advance({ db, core }: Env, member: Core, local: Local, w: Wallet,
         ? core.call<Uint8Array>('flatOriginalOperation', { ...originalKey(key), ...intent, records })
         : member.call<Uint8Array>(op === 0 ? 'flatSignConfigure' : 'flatSignGrant', { ...intent, records })))
   }
+  // The guardian's deadline, if the next block can still meet it.
+  async function given() {
+    if (!reply || reply.chain !== chain) throw new Error('Stale or foreign guardian approval.')
+    const deadline = parseDeadline(reply.deadline)
+    if (deadline <= await blockTime(client)) throw new Error('The guardian approval has expired. Request a new one.')
+    return deadline
+  }
   async function approval(expected: Hex) {
     if (!reply || reply.chain !== chain || reply.digest !== expected || !w.guardian ||
         !await core.call<boolean>('flatOriginalVerify', {
@@ -293,18 +306,25 @@ async function advance({ db, core }: Env, member: Core, local: Local, w: Wallet,
       await checkedCode(local, profile.adapter, profile.runtime)
       await checkedCode(local, profile.dependency, profile.dependencyRuntime)
     }
-    const proof = await sign(0, encodeAbiParameters(parseAbiParameters('bytes32,bool'), [id, enable]),
-      await client.readContract({ ...read, functionName: 'configureDigest', args: [0n, id, enable] }), authority)
-    return send(owner, encodeFunctionData({ abi, functionName: 'configure', args: [0n, profile, enable, proof, 0n] }))
+    const deadline = await flatDeadline(client)
+    const proof = await sign(0, encodeAbiParameters(parseAbiParameters('bytes32,bool,uint64'), [id, enable, deadline]),
+      await client.readContract({ ...read, functionName: 'configureDigest', args: [0n, id, enable, deadline] }), authority)
+    return send(owner, encodeFunctionData({ abi, functionName: 'configure', args: [0n, profile, enable, { deadline, proof }, 0n] }))
   }
   if (reset) {
     const next = { era: RECOVERY_ERA, row: 0n, profile: ORIGINAL, material: w.successor!.publicKey }
-    const digest = (accept: boolean) => client.readContract({ ...read, functionName: 'resetDigest', args: [GUARDIAN, next, accept] })
-    const release = await approval(await digest(false))
-    const body = encodeAbiParameters(parseAbiParameters('bytes32,uint64,uint64,uint64,uint128,bytes32,bytes32'),
-      [h2.digest, h2.epoch, h2.writes, next.era, next.row, next.profile, next.material])
-    const accept = await sign(5, body, await digest(true), w.successor)
-    return send(owner, encodeFunctionData({ abi, functionName: 'reset', args: [GUARDIAN, next, release, accept] }))
+    const digest = (accept: boolean, deadline: bigint) =>
+      client.readContract({ ...read, functionName: 'resetDigest', args: [GUARDIAN, next, accept, deadline] })
+    // The release keeps the guardian's deadline. The successor consents now.
+    const released = await given()
+    const release = await approval(await digest(false, released))
+    const deadline = await flatDeadline(client)
+    const body = encodeAbiParameters(parseAbiParameters('bytes32,uint64,uint64,uint64,uint128,bytes32,bytes32,uint64'),
+      [h2.digest, h2.epoch, h2.writes, next.era, next.row, next.profile, next.material, deadline])
+    const accept = await sign(5, body, await digest(true, deadline), w.successor)
+    return send(owner, encodeFunctionData({ abi, functionName: 'reset', args: [
+      GUARDIAN, next, { deadline: released, proof: release }, { deadline, proof: accept },
+    ] }))
   }
   const rotate = state.stage === 'enabled'
   const enroll = state.stage === 'rotated'
@@ -312,19 +332,22 @@ async function advance({ db, core }: Env, member: Core, local: Local, w: Wallet,
   const head = rotate ? h0 : EMPTY_HEAD
   const key = rotate ? w.rotated : state.stage === 'reset' ? w.fresh! : w.device
   const next = rotate ? rotation.key : enroll ? guardianKey : credential(key.publicKey, 8, safe)
-  const body = encodeAbiParameters(parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8'),
-    [target, head.digest, head.epoch, head.writes, next.profile, next.material, next.scope, next.start, next.height, next.rights])
-  const digest = (possess: boolean) => client.readContract({ ...at, functionName: 'editDigest', args: [0n, target, next, possess] })
+  // The grant names the same deadline as the possession proof, the guardian's when it enrolls.
+  const deadline = enroll ? await given() : await flatDeadline(client)
+  const body = encodeAbiParameters(parseAbiParameters('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'),
+    [target, head.digest, head.epoch, head.writes, next.profile, next.material, next.scope, next.start, next.height, next.rights, deadline])
+  const digest = (possess: boolean) => client.readContract({ ...at, functionName: 'editDigest', args: [0n, target, next, possess, deadline] })
   const possession = enroll ? await approval(await digest(true)) : await sign(2, body, await digest(true), key)
   const grant = await sign(1, body, await digest(false), authority)
-  return send(owner, encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, target, next, grant, possession, 0n] }))
+  return send(owner, encodeFunctionData({ abi: OWNER_ABI, functionName: 'edit', args: [0n, target, next, { deadline, proof: grant }, possession, 0n] }))
 }
 
 function approvals(input: string): Approval[] {
   if (input.length > 24000) throw new Error('Response too long.')
   const list = JSON.parse(input)
   if (!Array.isArray(list) || !list.length || list.length > 2 ||
-      list.some(r => !r || !chains.includes(r.chain) || !/^0x[0-9a-f]{64}$/.test(r.digest) || !/^0x[0-9a-f]{11368}$/.test(r.proof)) ||
+      list.some(r => !r || !chains.includes(r.chain) || typeof r.deadline !== 'string' || !/^[1-9][0-9]{0,19}$/.test(r.deadline) ||
+        !/^0x[0-9a-f]{64}$/.test(r.digest) || !/^0x[0-9a-f]{11368}$/.test(r.proof)) ||
       new Set(list.map(r => r.chain)).size !== list.length) throw new Error('Invalid guardian response.')
   return list
 }
@@ -379,7 +402,7 @@ export function reconcile(env: Env, member: Core, urls: readonly [string, string
           w.safe = s.safe
           w.seen[chain] = s.state
           await save()
-          const challenge = request(w, chain, s)
+          const challenge = await request(local, w, chain, s)
           const reply = replies.find(r => r.chain === chain)
           if (challenge && !reply) requests.push(challenge)
           if (action === 'simulate') {

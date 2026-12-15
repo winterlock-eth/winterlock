@@ -8,6 +8,7 @@ import android.os.Process
 import android.security.keystore.UserNotAuthenticatedException
 import android.system.Os
 import android.system.OsConstants
+import android.text.format.DateUtils
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -263,6 +264,7 @@ class FlatActivity : ComponentActivity() {
                     problem(when (error) {
                         is FlatSession.WrongManager -> "These words do not match this phone’s manager. Check your paper and try again."
                         is FlatSession.StaleReview -> "The signing history changed during review. Scan the request again."
+                        is FlatSession.ExpiredReview -> "The approvals expired before you approved them. Scan the pairing request again."
                         is UserNotAuthenticatedException -> "Lock the phone, unlock it with your PIN or password and retry."
                         is InputException, is IllegalArgumentException -> "The request or stored history failed validation. Check the key, registration and nonce. A retry requires the exact same request."
                         else -> "Check that the test key exists and unlock the phone again. If storage or the key is damaged, stop using this demo. Never reset or restore the history."
@@ -327,6 +329,13 @@ class FlatActivity : ComponentActivity() {
         p.heading(profileName(cold))
         p.text("Local Anvil • Chain 31337 • Initial era 1. Configure this owner and grant the D6 payment key permission to sign for the Safe at nonces 0 and 1. Pairing sends no ETH.")
         p.note("Pairing keeps the owner in era 1. This phone cannot approve an owner reset.")
+        val expiry = d.deadline.toLong() * 1000
+        if (expiry < System.currentTimeMillis()) {
+            p.warn(getString(R.string.pairing_expired, DateUtils.formatDateTime(this, expiry,
+                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)))
+        } else {
+            p.text(getString(R.string.pairing_expires, DateUtils.formatDateTime(this, expiry, DateUtils.FORMAT_SHOW_TIME)))
+        }
         if (cold) {
             p.note("This phone holds the payment key and must approve payments and cancellations.")
         } else {
@@ -348,7 +357,7 @@ class FlatActivity : ComponentActivity() {
             val seed = managerSeed ?: return@confirm problem("Enter this phone’s manager words again.")
             runTask("Recording and signing both operations", { session.pair(request, seed) }) { reply ->
                 eraseSeed()
-                if (reply.size != 9320) return@runTask problem("Unexpected pairing reply size.")
+                if (reply.size != 9328) return@runTask problem("Unexpected pairing reply size.")
                 val page = Page(this)
                 page.title("Pairing signed")
                 page.text("Play this reply to the computer. It includes both approvals and takes up to five minutes. If packets are missing, stay on this screen and replay it.")

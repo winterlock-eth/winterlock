@@ -13,6 +13,8 @@ const key = () => toHex(rand(32))
 const manager = key()
 const rotated = key()
 const successor = key()
+// As the requester names it: the latest block's timestamp plus one window.
+const deadline = String(BigInt(Math.floor(Date.now() / 1000)) + 3600n)
 
 function request(chain: number, guardian: Hex, next?: Hex, initial = manager, current = rotated) {
   const { owner } = flatMember(initial)
@@ -20,7 +22,7 @@ function request(chain: number, guardian: Hex, next?: Hex, initial = manager, cu
   const stamp = next ? rotation.grantStamp(2n << 64n, EMPTY_HEAD, {
     profile: original, material: guardian, scope: zeroAddress, start: 0n, height: 0, rights: 32,
   }) : rotation.stamp
-  return { chain, owner, manager: initial, rotated: current, plan: rotation.plan, stamp, guardian,
+  return { chain, owner, manager: initial, rotated: current, plan: rotation.plan, stamp, guardian, deadline,
     kind: next ? 'release' : 'enroll', successor: next, nextEra: next ? '2' : undefined }
 }
 
@@ -31,9 +33,10 @@ function expected(r: ReturnType<typeof request>) {
   const domain = hash(keccak256(stringToHex('Winterlock.flat.v1')), r.chain, r.owner, r.plan)
   const row = 2n << 64n
   const key = [original, r.guardian, 0, 0, 0, 32]
-  if (!r.successor) return hash(domain, 2, 0, r.stamp, hash(row, 0, 0, 0, ...key))
+  const until = BigInt(r.deadline)
+  if (!r.successor) return hash(domain, 2, 0, r.stamp, hash(row, 0, 0, 0, ...key, until))
   const head = hash(keccak256(stringToHex('Winterlock.write.v1')), 0, 0, 0, row, ...key)
-  return hash(domain, 4, row, r.stamp, hash(head, 0, 1, BigInt(r.nextEra!), 0, original, r.successor))
+  return hash(domain, 4, row, r.stamp, hash(head, 0, 1, BigInt(r.nextEra!), 0, original, r.successor, until))
 }
 
 it('seals an independent key, refuses wallet state and never creates a key at signing time', async () => {
@@ -72,6 +75,9 @@ it('rejects unrecognized roles, unbound context and conflicting chain requests b
     ...[undefined, 2, '0', '1', '02', ' 2', '2.0', '4294967298', '18446744073709551615', '18446744073709551616']
       .map(nextEra => [{ ...b, nextEra }]),
     [{ ...b, currentEra: '1' }], [{ ...b, label: 'era 2' }],
+    // A guardian never signs a release that outlives one window by its own clock.
+    ...[undefined, 1700000000, '0', '01', '18446744073709551616', String(BigInt(deadline) + 3600n)]
+      .map(deadline => [{ ...a, deadline }]),
     [request(31337, guardian, successor), { ...b, nextEra: '3' }],
   ]
   for (const item of bad) {
@@ -122,6 +128,7 @@ it('logs and signs each chain independently, pinning one successor across interr
   expect(replies.map(r => r.digest)).toEqual([...enroll, ...release].map(expected))
   for (const { digest, proof } of replies)
     expect(wasm.stateless_verify(hexToBytes(guardian), hexToBytes(digest), hexToBytes(proof))).toBe(true)
+  expect(replies.map(r => r.deadline)).toEqual(replies.map(() => deadline))
   expect(JSON.parse(await sign(release[1]))[0].digest).toBe(lagging[0].digest)
   const records = await all<StatelessRecord>(db, 'stateless')
   expect(records).toHaveLength(4)
