@@ -5,12 +5,13 @@ import {
   hexToBytes, parseAbi, parseAbiParameters, toHex, zeroAddress, zeroHash,
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
+import { FLAT_DEPLOYER, flatMember } from './flat-address'
 import { get, writeStrict } from './db'
 import { EVM } from './derivation'
 import { EMPTY_HEAD, flatBootstrap, flatRecovery, flatRotation, writeDigest } from './flat-bootstrap'
 import {
   DEVICE, FACTORY_ABI, FLAT_VAULT_LOCK, OWNER_ABI, type Env, type Local, addresses, checkedCode, connectFlat,
-  context, flatMember, readSafe,
+  context, readSafe,
 } from './flat-owner'
 import { type Core, recordStatelessThen } from './keylog'
 import { cancelTx, contractSignature, encodeForCore, execCalldata } from './safe'
@@ -123,8 +124,7 @@ async function load({ db, core }: Env, member: Core, action: Action, urls: reado
   }
   if (action !== 'setup') throw new Error('Set up the two-chain wallet first.')
   const seed = crypto.getRandomValues(new Uint8Array(16))
-  await member.call('fromAdminSeed', { seed, derivation: EVM })
-  const manager = toHex(await member.call<Uint8Array>('flatManagerKey'))
+  const manager = toHex(await member.call<Uint8Array>('openFlatManager', { seed, derivation: EVM }))
   const wallet: Wallet = {
     manager, seed: toHex(seed), owner: flatMember(manager).owner, goal: 'ready', seen: {},
     rotated: await pair(core), device: await pair(core),
@@ -247,7 +247,7 @@ async function advance({ db, core }: Env, member: Core, local: Local, w: Wallet,
   const { safe, state, creation, live } = s
   if (!live) {
     await addresses(local, w.manager)
-    return send(getAddress(manifest.deployer), s.data)
+    return send(FLAT_DEPLOYER, s.data)
   }
   if (state.stage === 'owner') return send(SAFE_141.factory, encodeFunctionData({
     abi: FACTORY_ABI, functionName: 'createProxyWithNonce',
@@ -263,8 +263,9 @@ async function advance({ db, core }: Env, member: Core, local: Local, w: Wallet,
     if (toHex(digest) !== expected) throw new Error('Unexpected operation digest.')
     if (!key) {
       if (!w.seed || op > 1 || root.key.profile !== F) throw new Error('Missing signing key.')
-      await member.call('fromAdminSeed', { seed: hexToBytes(w.seed), derivation: EVM })
-      if (toHex(await member.call<Uint8Array>('flatManagerKey')) !== w.manager) throw new Error('Unexpected manager.')
+      await member.call('openFlatManager', {
+        seed: hexToBytes(w.seed), derivation: EVM, expected: hexToBytes(w.manager),
+      })
     }
     const kind = op === 0 ? 'flat-configure' : op === 1 ? 'flat-grant' : op === 2 ? 'flat-possession' : 'flat-accept'
     return toHex(await recordStatelessThen(db, core, { kind: 'flat', signer: key ? 'device' : 'member', publicKey: key?.publicKey ?? w.manager },

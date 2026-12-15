@@ -1,11 +1,11 @@
 //! Flat v1 calls use the same durable per-key budget as device signatures.
 //! The caller supplies an authenticated context and verified intent. No call
 //! here signs an arbitrary 32-byte value.
-use super::{AdminKey, Derivation, DurableUses, StatelessKey, TreeBuilder, arr, budget_signs, decode_tx, device_root, js, nonce_u64, tree_state, wipe};
+use super::{Derivation, DurableUses, StatelessKey, TreeBuilder, arr, budget_signs, decode_tx, device_root, js, nonce_u64, tree_state, wipe};
 use wasm_bindgen::prelude::*;
 use winterlock_core::flat_owner::{self, Address, Context, Vote};
 use winterlock_core::stateless::Signer;
-use winterlock_core::{derive::erc8499, keylog, leansphincs, wots};
+use winterlock_core::{derive::erc8499, keylog, leansphincs, leansphincs_f, wots};
 
 /// Context is abi.encode(chain, owner, planHash, signerRow, signerStamp).
 /// Body is the static ABI tuple in SOLIDITY.md. Op 0..5 never accepts a vote.
@@ -47,8 +47,23 @@ pub fn flat_vote_digest(ctx: &[u8], safe: &[u8], message: bool, payload: &[u8]) 
     })
 }
 
+/// Short-lived leanSphincs-f signer for flat operations. This binding
+/// returns only public material and checked operation signatures.
 #[wasm_bindgen]
-impl AdminKey {
+pub struct FlatManagerKey {
+    key: leansphincs_f::Key,
+}
+
+#[wasm_bindgen]
+impl FlatManagerKey {
+    pub fn from_seed_versioned(seed: &[u8], id: &str) -> Result<FlatManagerKey, JsError> {
+        let derivation = Derivation::from_id(id).map_err(js)?;
+        let mut entropy = arr::<16>(seed, "manager seed")?;
+        let key = derivation.phrase_key_12(&entropy).map_err(js);
+        wipe(&mut entropy);
+        Ok(FlatManagerKey { key: key? })
+    }
+
     pub fn public_key(&self) -> Vec<u8> {
         self.key.public_key().to_vec()
     }

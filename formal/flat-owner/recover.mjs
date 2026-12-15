@@ -23,7 +23,8 @@ const keys = []
 // One log per actual key across both networks. These fixed seeds and
 // temporary files are only for local tests.
 function signer(label) {
-  const key = core.AdminKey.from_seed(new Uint8Array(16).fill(label))
+  const derivation = 'erc8499:5e3b94f9487900962002d7daa7b3310e799a78e3:direct'
+  const key = core.FlatManagerKey.from_seed_versioned(new Uint8Array(16).fill(label), derivation)
   keys.push(key)
   const path = join(dir, String(label))
   writeFileSync(path, '', { flag: 'wx', mode: 0o600 })

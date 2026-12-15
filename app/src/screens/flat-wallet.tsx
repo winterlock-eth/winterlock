@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { type Hex, formatEther, getAddress, hashMessage, isAddress, parseEther } from 'viem'
 import { useApp } from '../app'
-import { memberSession } from '../core/client'
+import { flatManagerSession } from '../core/client'
 import { enrollFlatTree } from '../lib/flat-d6'
 import {
   type FlatAccount, type FlatRequest, cancelPendingFlat, connectFlat, flatMessage, flatPayment, holdFlatPayment,
@@ -60,7 +60,7 @@ export default function FlatWallet() {
     if (!wallet) return
     void act.run(async step => {
       const local = await connectFlat()
-      const manager = memberSession()
+      const manager = flatManagerSession()
       try {
         const change = enroll ? enrollFlatTree : replaceFlatDevice
         if (pending) {
@@ -86,7 +86,7 @@ export default function FlatWallet() {
     void act.run(async step => {
       step('Connecting to local Anvil')
       const local = await connectFlat()
-      const manager = memberSession()
+      const manager = flatManagerSession()
       try {
         const saved = await readPendingFlat(env, local)
         setPending(saved)
