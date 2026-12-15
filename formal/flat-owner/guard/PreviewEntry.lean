@@ -25,7 +25,8 @@ theorem lifted {s : Sevm} {b d : Devm} (image : s.code = code)
   intro x admitted
   cases x <;> simp_all only [Xinst.isStaticcall, Bool.false_eq_true]
 
-def helpers := [2,3,4,5,6,15,18,19,29,30,31,32,33,34,41,42,43,49,50,59]
+def helpers := [2,3,4,5,6,7,8,9,10,11,12,13,14,15,18,19,20,21,29,30,31,32,33,34,35,36,37,38,39,
+  40,41,42,43,44,45,46,47,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63]
 private theorem returns : NoHaltSet prog helpers = true := by decide +kernel
 
 variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256}
@@ -93,7 +94,7 @@ private theorem decode (offset : cdw s 68 = 96)
 
 def selector := 0xc767819d
 
-/-- On the pinned history-mode image, a successful canonical preview
+/-- On either pinned image, a successful canonical preview
 call reaches the internal check with the supplied profile, stamp and
 evidence slice. The returned state continues into the ABI bool wrapper. -/
 theorem preview_entry (image : s.code = code) (fresh : Exec.FreshEntry s b)
