@@ -3,6 +3,8 @@
 // is final. One table, so the testnet rollout fills it in one place: the deployment blocks come
 // from contracts/flat-testnets.json.
 
+import testnets from '../../../contracts/flat-testnets.json'
+
 export type FinalityTag = 'safe' | 'finalized'
 
 export interface FlatChainParams {
@@ -23,6 +25,18 @@ export interface FlatChainParams {
  * blocks, some lower. A range error halves it (log-range.ts). */
 export const UNKNOWN_LOG_BLOCKS = 1_000n
 
+/** The first block of the shared contracts' deployment on a test network, from the record in
+ * contracts/flat-testnets.json. A contract that was there before (no block) is left out: this
+ * wallet's owner, member and Safe all come after the deployment, which placed the rest. */
+export function recordedDeployBlock(chain: number): bigint {
+  const record = (testnets.chains as Record<string, { status: string, contracts: Record<string, { block: number | string }> }>)[String(chain)]
+  const blocks = record?.status === 'deployed'
+    ? Object.values(record.contracts).flatMap(c => (typeof c.block === 'number' ? [BigInt(c.block)] : []))
+    : []
+  if (!blocks.length) throw new Error(`No recorded deployment on chain ${chain}.`)
+  return blocks.reduce((a, b) => (a < b ? a : b))
+}
+
 /** Exported mutable, so that tests can change a local chain's values. */
 export const FLAT_CHAIN_PARAMS: Record<number, FlatChainParams> = {
   // The local Anvil chains: any range, contracts from block 0, and the wallet's own node, which
@@ -31,15 +45,15 @@ export const FLAT_CHAIN_PARAMS: Record<number, FlatChainParams> = {
   31338: { logBlocks: 100_000n, deployBlock: 0n, confirmations: 0n },
   // Sepolia. `safe` is the justified checkpoint, about 50 blocks (10 minutes) behind the head
   // (measured 2026-12-15). 64 blocks are two epochs, the usual distance to finality.
-  11155111: { logBlocks: UNKNOWN_LOG_BLOCKS, finality: 'safe', confirmations: 64n },
+  11155111: { logBlocks: UNKNOWN_LOG_BLOCKS, deployBlock: recordedDeployBlock(11155111), finality: 'safe', confirmations: 64n },
   // Arbitrum Sepolia. `safe` follows the batches posted to L1; it was about 11 minutes behind the
   // head (measured). Blocks came about every 0.35 s: 2,000 are about 12 minutes.
   // The official RPC answered a range of 50,001 blocks; a smaller cap halves this.
-  421614: { logBlocks: 10_000n, finality: 'safe', confirmations: 2_000n },
+  421614: { logBlocks: 10_000n, deployBlock: recordedDeployBlock(421614), finality: 'safe', confirmations: 2_000n },
   // Base Sepolia. Its official RPC refuses ranges of more than 201 blocks ("limited to a 200
   // range"). `safe` is the head derived from batches on L1, about 2 minutes behind (measured).
   // Blocks came every 0.2 s: 3,000 are 10 minutes.
-  84532: { logBlocks: 201n, finality: 'safe', confirmations: 3_000n },
+  84532: { logBlocks: 201n, deployBlock: recordedDeployBlock(84532), finality: 'safe', confirmations: 3_000n },
 }
 
 /** A chain missing from the table: the smallest common log cap and L1 finality. */

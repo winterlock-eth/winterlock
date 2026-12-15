@@ -198,10 +198,14 @@ describe('finality', () => {
   it('bounds history by the deployment block or the wallet\'s own record', () => {
     expect(historyFloor(31337)).toBe(0n)
     expect(historyFloor(31337, 42n)).toBe(42n)
-    expect(() => historyFloor(84532)).toThrow('No deployment block')
-    expect(historyFloor(84532, 7n)).toBe(7n)
-    FLAT_CHAIN_PARAMS[84532].deployBlock = 100n
-    expect(historyFloor(84532)).toBe(100n)
-    expect(historyFloor(84532, 7n)).toBe(100n)
+    // A chain without a deployment block: only the wallet's own record bounds it.
+    expect(() => historyFloor(8453)).toThrow('No deployment block')
+    expect(historyFloor(8453, 7n)).toBe(7n)
+    const recorded = FLAT_CHAIN_PARAMS[84532].deployBlock
+    try {
+      FLAT_CHAIN_PARAMS[84532].deployBlock = 100n
+      expect(historyFloor(84532)).toBe(100n)
+      expect(historyFloor(84532, 7n)).toBe(100n)
+    } finally { FLAT_CHAIN_PARAMS[84532].deployBlock = recorded }
   })
 })
