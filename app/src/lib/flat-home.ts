@@ -9,18 +9,20 @@
 // Activity: each settled payment record (flat-owner.ts, archive) is decoded from the signed
 // transaction it holds, so a token payment shows as one once the wallet records them. Transfers
 // into the Safe come from its SafeReceived events (ETH) and the Transfer events of the tokens above,
-// over the last ACTIVITY_BLOCKS blocks. A transfer of nothing is left out, as address poisoning
-// sends them.
+// over the last ACTIVITY_BLOCKS blocks, and never from before the wallet's first block
+// (flat-owner.ts, flatHistoryStart), in requests within the chain's log cap (log-range.ts). A
+// transfer of nothing is left out, as address poisoning sends them.
 
 import { type Address, type Hex, type PublicClient, getAddress, isAddressEqual, parseAbiItem } from 'viem'
 import type { ActivityAmount, ActivityEntry } from './activity'
 import { tokenLabel } from './balance-changes'
 import type { Ctx } from './chain'
 import { all } from './db'
-import type { Local } from './flat-owner'
+import { type Local, flatHistoryStart } from './flat-owner'
 import type { FlatOutcome } from './flat-receipt'
 import { type Held, heldTokens, knownTokens, mergeSeen, seenTokens } from './held-tokens'
 import { ERC20_ABI, type SafeTx, decode, fromService, tokensOf } from './safe'
+import { readChainLogs } from './log-range'
 import { openRecord } from './sealed'
 
 /** How many blocks back Activity reads the transfers into the Safe. */
@@ -93,7 +95,7 @@ export async function readFlatToken(local: FlatReader, safe: Address, token: Add
 export interface FlatActivity {
   /** newest first */
   entries: ActivityEntry[]
-  /** whether the transfers in were read from the chain's first block, not only the last `blocks` */
+  /** whether the transfers in were read from the wallet's first block (or the chain's), not only the last `blocks` */
   complete: boolean
   blocks: bigint
 }
@@ -110,7 +112,12 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
   const tokens = await flatTokens(db, chain, safe, options.listed, records)
   const blocks = options.blocks ?? ACTIVITY_BLOCKS
   const latest = await client.getBlockNumber()
-  const fromBlock = latest >= blocks ? latest - blocks + 1n : 0n
+  const window = latest >= blocks ? latest - blocks + 1n : 0n
+  // Nothing of this Safe is older than the wallet's first block. Unknown, only the window is read.
+  const floor = await flatHistoryStart(db, chain).catch(() => undefined)
+  const fromBlock = floor !== undefined && floor > window ? floor : window
+  const logs = <T>(read: (range: { fromBlock: bigint; toBlock: bigint }) => Promise<readonly T[]>) =>
+    readChainLogs(chain, read, { fromBlock, toBlock: latest, floor: floor ?? 0n })
 
   const labels = new Map<string, Promise<Pick<ActivityAmount, 'symbol' | 'decimals'> | null>>()
   const label = (token: Address) => {
@@ -152,8 +159,8 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
 
   const [placed, received, transfers] = await Promise.all([
     Promise.all(records.map(own)),
-    client.getLogs({ address: safe, event: SAFE_RECEIVED, fromBlock, toBlock: latest, strict: true }),
-    tokens.length ? client.getLogs({ address: tokens, event: TRANSFER, args: { to: safe }, fromBlock, toBlock: latest, strict: true }) : Promise.resolve([]),
+    logs((range) => client.getLogs({ address: safe, event: SAFE_RECEIVED, strict: true, ...range })),
+    tokens.length ? logs((range) => client.getLogs({ address: tokens, event: TRANSFER, args: { to: safe }, strict: true, ...range })) : Promise.resolve([]),
   ])
   const incoming = async (log: { blockNumber: bigint; transactionHash: Hex; transactionIndex: number; logIndex: number }, from: Address, amount: ActivityAmount | null): Promise<Placed> => ({
     entry: { id: `${log.transactionHash}:${log.logIndex}`, kind: 'received', amount, party: from, at: await timeOf(log.blockNumber), hash: log.transactionHash, explorer: null, ok: true },
@@ -174,5 +181,5 @@ export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe:
     )),
   ]
   rows.sort((a, b) => b.entry.at - a.entry.at || Number(b.block - a.block) || b.index - a.index || b.log - a.log)
-  return { entries: rows.map((r) => r.entry), complete: fromBlock === 0n, blocks }
+  return { entries: rows.map((r) => r.entry), complete: fromBlock === (floor ?? 0n), blocks }
 }
