@@ -251,6 +251,12 @@ try {
   assert.equal(quote.currency, 'ETH')
   assert.equal(getAddress(quote.safeTx.refundReceiver), keys.fee)
   await hold('hold-send')
+  // Base Sepolia records an outcome once its block is under the chain's safe block
+  // (src/lib/flat-chain-params.ts): the payment waits on the pending screen until then.
+  await panel.until(el('pending-included') + ' !== null', 'included, waiting for confirmation', 120_000)
+  assert.equal(sent('/transactions').length, 1)
+  await client.request({ method: 'anvil_mine', params: [toHex(3_001)] })
+  await panel.click('check-receipt')
   await panel.until(el('done') + '?.dataset.status === "paid"', 'paid', 120_000)
   const receipt = await client.getTransactionReceipt({ hash: await panel.eval(el('done') + '.dataset.hash') })
   assert.equal(getAddress(receipt.from), senderAccount)
