@@ -10,20 +10,19 @@ variable {s : Sevm} {b d : Devm}
 private def plain : Ninst → Bool
   | .push _ _ => true
   | .reg (.dup _) | .reg (.swap _) | .reg (.log _) => true
+  | .reg .byte | .reg .mod | .reg .calldataload | .reg .calldatasize
   | .reg .add | .reg .mul | .reg .sub | .reg .div | .reg .exp | .reg .and | .reg .or | .reg .not | .reg .shl | .reg .shr | .reg .eq |
     .reg .iszero | .reg .slt | .reg .gt | .reg .lt | .reg .address | .reg .chainid | .reg .codesize | .reg .callvalue |
     .reg .codecopy | .reg .extcodehash | .reg .extcodesize | .reg .keccak256 | .reg .mload | .reg .mstore | .reg .pop | .reg .sload | .reg .sstore => true
   | _ => false
 
-private def supported : SFunc → Bool
+def supported : SFunc → Bool
   | .branch f g => supported f && supported g
   | .branchTo f _ | .dest f | .callNext _ f => supported f
   | .last .return_ | .last .revert => true
   | .last _ | .pcAt _ _ => false
   | .next n f => plain n && supported f
   | _ => true
-
-private theorem all_supported : prog.all supported = true := by decide +kernel
 
 private theorem log_error {i : Fin 5} (h : Ninst.Run s b (.reg (.log i)) d) : b.error = d.error := by
   obtain ⟨_,run⟩ := of_run_reg h
@@ -109,6 +108,11 @@ private theorem plain_error {n : Ninst} (fork : CoveredFork s.benvStat.fork)
       obtain ⟨_,p,r⟩ := Except.bind_eq_ok run
       split at r <;> cases r
       exact (Devm.burn_of_chargeGas p).error
+    case calldataload =>
+      obtain ⟨⟨_,_⟩,p,r⟩ := Except.bind_eq_ok run
+      obtain ⟨_,q,r⟩ := Except.bind_eq_ok r
+      exact Eq.trans (Devm.pop_of_pop p).error
+        (Eq.trans (Devm.burn_of_chargeGas q).error (Devm.push_of_push r).error)
     case exp =>
       obtain ⟨⟨_,_⟩,p,r⟩ := Except.bind_eq_ok run
       obtain ⟨⟨_,_⟩,q,r⟩ := Except.bind_eq_ok r
@@ -139,17 +143,19 @@ private theorem exit_error {l : Linst} (ok : supported (.last l) = true)
     exact Eq.trans p1.error (Eq.trans p2.error (Devm.burn_of_chargeGas h3).error)
   | _ => contradiction
 
-private theorem support {k : Nat} {f : SFunc} (look : prog[k]? = some f) : supported f = true :=
+variable {fs : List SFunc}
+
+private theorem support (all_supported : fs.all supported = true) {k : Nat} {f : SFunc} (look : fs[k]? = some f) : supported f = true :=
   List.all_eq_true.mp all_supported f (List.mem_of_getElem? look)
 
-private theorem unchanged {f : SFunc} {o : Outcome} (fork : CoveredFork s.benvStat.fork)
-    (ok : supported f = true) (run : SFunc.Run prog s b f o) : b.error = o.devm.error := by
+private theorem unchanged (all_supported : fs.all supported = true) {f : SFunc} {o : Outcome} (fork : CoveredFork s.benvStat.fork)
+    (ok : supported f = true) (run : SFunc.Run fs s b f o) : b.error = o.devm.error := by
   induction run with
   | zero _ pop _ ih => exact Eq.trans pop.error (ih (Bool.and_eq_true_iff.mp ok).1)
   | succ _ _ _ pop _ ih => exact Eq.trans pop.error (ih (Bool.and_eq_true_iff.mp ok).2)
   | toZero _ pop _ ih => exact Eq.trans pop.error (ih ok)
   | toSucc _ _ _ lookup pop _ ih | jump _ lookup pop _ ih | callHalt _ lookup pop _ ih =>
-    exact Eq.trans pop.error (ih (support lookup))
+    exact Eq.trans pop.error (ih (support all_supported lookup))
   | last h => exact exit_error ok h
   | next step _ ih =>
     obtain ⟨n,f⟩ := Bool.and_eq_true_iff.mp ok
@@ -157,15 +163,23 @@ private theorem unchanged {f : SFunc} {o : Outcome} (fork : CoveredFork s.benvSt
   | dest burn _ ih => exact Eq.trans burn.error (ih ok)
   | ret _ pop => exact pop.error
   | callRet _ lookup pop _ _ ih tail =>
-    exact Eq.trans pop.error ((ih (support lookup)).trans (tail ok))
+    exact Eq.trans pop.error ((ih (support all_supported lookup)).trans (tail ok))
   | pcAt => contradiction
+
+/-- Executing these instructions preserves the entry error field. This
+also covers the arithmetic and calldata operations in both verifiers. -/
+theorem error_eq (all_supported : fs.all supported = true) (fork : CoveredFork s.benvStat.fork)
+    (run : SProg.Run fs s b d) : d.error = b.error := by
+  obtain ⟨_,lookup,r⟩ := run
+  exact (unchanged all_supported fork (support all_supported lookup) r).symm
+
+private theorem all_supported : prog.all supported = true := by decide +kernel
 
 /-- All instructions on this creation image preserve the error field of the
 entry frame. The raw execution need only succeed, with no settlement premise. -/
 theorem raw_clean {msg : Msg} {args : Bytes}
     (image : msg.code = creation args) (fork : CoveredFork msg.benv.stat.fork)
     (run : OwnerEvm.Proxy.Runs 0 (frame msg) (entry msg) (.ok d)) : d.error = none := by
-  obtain ⟨_,lookup,r⟩ := member_init (s := frame msg) image run.some
-  exact (unchanged fork (support lookup) r).symm
+  exact error_eq all_supported fork (member_init (s := frame msg) image run.some)
 
 end Blanc.Lift.Init.Member

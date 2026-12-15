@@ -19,8 +19,9 @@ import { ApprovalLine, type Tokens } from './approvals'
 import { exactUnits } from '../lib/safe'
 import type { Held } from '../lib/held-tokens'
 import { type Quotes, changeText, dayChangeOf, emptyRows, feeUsdText, nativeUsdFor, usdOf, usdText } from '../lib/prices'
-import { AddrBlocks, AddrPic, Amount, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, posterFigureClass, summaryClass } from '../ui'
-import { amountAttrs, outUnits } from '../lib/amounts'
+import { AddrBlocks, AddrPic, Amount, HASH_WORDS, Panel, PicAddr, ShortAddr, Term, summaryClass } from '../ui'
+import { PosterAmount } from './transfer-fields'
+export { PosterAmount } from './transfer-fields'
 import { callKey, undescribed } from '../lib/readable'
 import { isSoloSafe } from '../lib/solo'
 import { CallReading, type Reads } from './readable'
@@ -346,19 +347,6 @@ export function Describe(props: { d: Decoded; tokens: Tokens; safe: Address; rea
         </>
       )}
     </div>
-  )
-}
-
-/** A single amount that leads a signing screen's summary, as the poster figure (design/components.css,
- * "A transaction's summary", the poster amount): rounded up, as what leaves is, or `exact`, as
- * typed on Send's review; every digit in the figure's ink, the unit after it at half its size;
- * exact in its title and data-value, as Amount's. */
-export function PosterAmount(props: { value: bigint; decimals: number; unit: string; exact?: boolean }) {
-  const text = (props.exact ? exactUnits : outUnits)(props.value, props.decimals)
-  return (
-    <strong class={posterFigureClass(text)} {...amountAttrs(props.value, props.decimals, props.unit)}>
-      {text} <span class="poster__unit">{props.unit}</span>
-    </strong>
   )
 }
 

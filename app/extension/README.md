@@ -29,6 +29,12 @@ provider and a content script ("Dapps" below).
   from this one (a sidebar for the side panel, a background script for the service worker, the
   add-on's ID and data declaration). `background.js` and `content.js` serve both browsers.
 
+## Local wallet exercise
+
+After the [local app and contract builds](../README.md#flat-owner-on-local-anvil), run `npm run flat:wallet` in `app` with Node 24 and Playwright Chromium. It packages the ordinary create, unlock, wallet, send and receive screens for one disposable Anvil chain. The temporary extension has its own identity, announces chain 31337 even with the panel closed, and injects its provider only on `http://127.0.0.1` pages. Use a fresh profile and test funds only.
+
+The check resumes a review before deployment, verifies the single-owner Safe, locks and unlocks through Settings, and asks for two site messages. It checks ERC-1271 acceptance, loss of access on navigation and refusal to display a receive address after the Safe code changes. It also changes recipient code after review, drops an ETH payment before delivery and checks that reopening sends identical signed bytes exactly once. Sending through a site, importing an account, recovery and public networks are unavailable. The regular extension build keeps its existing defaults.
+
 ## Build and load
 
 ```sh
