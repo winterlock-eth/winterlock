@@ -21,6 +21,7 @@ rust:
   - 'Cargo.toml'
   - 'Cargo.lock'
   - 'core/**'
+  - 'contracts/flat-owner.json'
   - 'device/**'
   - 'hardware/board-signer/logic/**'
 # The browser builds core-wasm and reads the board framing vectors.
@@ -66,5 +67,6 @@ exposure:
 signer:
   - *ci
   - 'signer/**'
+  - 'contracts/flat-owner.json'
   - 'core/tests/vectors/erc8499_versions.json'
   - 'contracts/test/fixtures/**'

@@ -6,8 +6,8 @@ repository's root, or end a tracked path (the page often names a file once with 
 name must be defined somewhere in the code: a Lean theorem or definition, a Rust or Python function, a Solidity
 function or contract, a TypeScript function or test, a Kotlin class. Lean names may carry their
 namespace (`Flash.restart_finds`).
-Names of external projects and commands belong in ordinary prose. Relative Markdown links in the claims and
-release record must resolve to tracked files.
+Names of external projects and commands belong in ordinary prose. Relative Markdown links along the deployment path must resolve to tracked files
+or folders. Check section links against the simple Markdown headings used in these guides.
 
 usage: python3 docs/check-claims.py      exit status 1 if anything cited is missing
 """
@@ -60,16 +60,29 @@ def main():
             checked += 1
             if not defined(t):
                 missing.append(("name", t))
-    for source in (PAGE, os.path.join(ROOT, "docs", "flat-release-evidence.md")):
+    guides = ("README.md", "contracts/README.md", "contracts/FLAT-DEPLOYMENT.md",
+              "docs/README.md", "docs/production.md", "docs/flat-release-evidence.md",
+              "docs/claims.md", "docs/companion.md", "docs/erc8499-recovery.md")
+    for guide in guides:
+        source = os.path.join(ROOT, guide)
         with open(source) as f:
-            links = set(re.findall(r"\]\(([^)# ]+)(?:#[^)]*)?\)", f.read()))
+            links = set(re.findall(r"\]\(([^ )]+)\)", f.read()))
         for link in sorted(links):
-            if "://" in link:
+            if "://" in link or link.startswith("mailto:"):
                 continue
             checked += 1
-            target = os.path.relpath(os.path.join(os.path.dirname(source), link), ROOT)
-            if target not in tracked or not os.path.isfile(os.path.join(ROOT, target)):
-                missing.append(("link", target))
+            path, _, section = link.partition("#")
+            dest = os.path.normpath(os.path.join(os.path.dirname(source), path)) if path else source
+            target = os.path.relpath(dest, ROOT)
+            if os.path.isdir(dest) and any(t.startswith(target + "/") for t in tracked):
+                continue
+            if target not in tracked or not os.path.isfile(dest):
+                missing.append(("link", f"{guide} -> {link}"))
+            elif section and target.endswith(".md"):
+                with open(dest) as f:
+                    headings = re.findall(r"^#+ (.+)$", f.read(), re.MULTILINE)
+                if section not in {re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings}:
+                    missing.append(("section", f"{guide} -> {link}"))
     for kind, t in missing:
         print(f"MISSING {kind}: {t}")
     print(f"Claims and release evidence: {checked} paths, names and links checked, {len(missing)} missing")
