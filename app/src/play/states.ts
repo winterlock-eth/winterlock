@@ -19,7 +19,7 @@ import { SAFE_SERVICE_ID, setServiceOn } from '../lib/services'
 import { WORDS } from './core'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, FROST, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SHIB, SITE, SPAM, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, companion, history, holds, longAmounts, paired, password, pricedAsMainnet, safes, settings, shibIn, site, spamTokens, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
 // Activity's filter marks (lib/activity.ts): imported apart, to keep the lines above as they were
-import { FILTER_MARK_KEY, type FilterMark } from '../lib/activity'
+import { FILTER_MARK_KEY, type FilterMark, ROW_END_KEY } from '../lib/activity'
 import { waitingSigned, walletCalls } from './world'
 // what waits (design/components.css, 51): imported apart, as Activity's
 import type { Address } from 'viem'
@@ -399,6 +399,13 @@ const activityList = (team: boolean) => async (db: IDBDatabase, w: World) => {
     walletSwap(w)
     walletCalls(w)
   }
+}
+
+/** Activity as `seed` leaves it, with the second look of a row's second line (lib/activity.ts,
+ * rowEnd): today's dollar value at its end, the time after the party (Q109). */
+const withValue = (seed: (db: IDBDatabase, w: World) => Promise<void>) => async (db: IDBDatabase, w: World) => {
+  await seed(db, w)
+  await putSetting(db, ROW_END_KEY, 'value')
 }
 
 /** Activity across a build of mainnets' three networks (#195): the week's wallet (networksWallet),
@@ -901,15 +908,27 @@ export const STATES: State[] = [
   },
   {
     id: 'activity-ledger',
-    label: 'Activity, A, the ledger: the title and what moved on one line, the party with its picture and the time under them. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc); To sign in its tint, the filter’s quiet funnel at the end of its line',
+    label: 'Activity, every row on one grid: the kind’s icon, the title and the amount on its first line; the party’s picture, its name or its short address and the time, or “1 of 2”, on its second; each in the same place on every row. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc); To sign in its tint, the filter’s quiet funnel at the end of its line',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: activityList(true),
   },
   {
     id: 'activity-ledger-history',
-    label: 'Activity, A, the ledger, History alone: your Winterlock Wallet’s day, two swaps (0.05 ETH for 160.12 USDC, 41.86 USDC for 0.0278 WETH), their two logos from bottom left to top right, clear of the network’s logo, each what left at the title’s line’s end, the arrow and what came in under it, the time where every row has it; the filter’s quiet funnel at the end of “Today”’s line; a call that moved nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in; at 320 px (&w=320) the SHIB’s amount in compact notation',
+    label: 'Activity, A, the ledger, History alone: your Winterlock Wallet’s day, two swaps (0.05 ETH for 160.12 USDC, 41.86 USDC for 0.0278 WETH), their two logos from bottom left to top right, clear of the network’s logo, each what left after its minus where every row has its amount and “for” what came in where every row has its party, the time where every row has it; the filter’s quiet funnel at the end of “Today”’s line; a call that moved nothing, one that failed, 1,234.56 USDC and 1,234,567,890 SHIB in; at 320 px (&w=320) the SHIB’s amount in compact notation',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
     seed: activityList(false),
+  },
+  {
+    id: 'activity-value',
+    label: 'Activity on one grid, the second look to compare (Q109): today’s dollar value at the end of each row’s second line where its token has a price, the time after the party and a dot. Your Winterlock Wallet’s day as in activity-ledger-history. At 360 px every row fits; at 320 px (&w=320) a swap’s “for …” is cut',
+    route: `/safe/${CHAIN}/${WALLET}/activity`,
+    seed: withValue(activityList(false)),
+  },
+  {
+    id: 'activity-value-team',
+    label: 'Activity on one grid, the second look to compare (Q109), on the team Safe: “Bob · 1 of 2” and “$803.59” in To sign, then Waiting and History. At 360 px every row fits; at 320 px (&w=320) the Waiting call’s short address and “Winterlock Wallet” are cut',
+    route: `/safe/${CHAIN}/${SAFE}/activity`,
+    seed: withValue(activityList(true)),
   },
   {
     id: 'activity-sign-tint',
