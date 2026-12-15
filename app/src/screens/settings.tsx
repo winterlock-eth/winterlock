@@ -1,10 +1,10 @@
-// Settings: the RPC per chain, the relayer, the outside services this browser talks to, this
-// browser's storage, and the extension's version and build.
+// Settings: the RPC per chain, the relayer, the outside services this browser talks to, and this
+// browser's storage. The extension's version and build are at the foot of the screen bar's menu
+// and on the welcome (ui.tsx, VersionButton).
 
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useApp } from '../app'
-import { ExtensionVersion } from './extension-version'
 import { chainsInUse } from '../lib/safe-list'
 import { type RunsAhead, runsAhead } from '../lib/balance-changes'
 import { ctxFor, forgetContexts, monotonicClient, rpcUrlFor, short } from '../lib/chain'
@@ -250,7 +250,6 @@ export function Settings(props: { at?: string }) {
       <AddressBookSetting />
       <WarningListsSetting />
       <BrowserStorage stored={stored} />
-      <ExtensionVersion />
     </Screen>
   )
 }

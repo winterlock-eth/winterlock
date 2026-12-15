@@ -16,8 +16,9 @@
 //     (GET /v1/safes/{safe}/messages/) is always empty. Its history of a Safe (GET
 //     /v2/safes/{safe}/all-transactions/, a checksummed address only, newest first, paged by
 //     `limit` and `offset`) lists the queue's executed rows as multisig transactions, each with the
-//     ETH or ERC-20 transfer its call makes, and the rows `receive` and `index` add: transfers in
-//     transactions that aren't the Safe's own, module transactions, or anything at all.
+//     ETH or ERC-20 transfer its call makes and those `moves` adds (a swap's tokens back), and the
+//     rows `receive` and `index` add: transfers in transactions that aren't the Safe's own, module
+//     transactions, or anything at all.
 // `put` lists rows as they are, unchecked, for a queue that holds what it shouldn't.
 // Faults: `down` (fetch fails), `failReads` and `failWrites` (an HTTP status), `rewrite` (each
 // listing changed as it is answered: a queue that lies), `intercept` (any answer in its place).
@@ -132,6 +133,9 @@ export class QueueStandIn implements Endpoint {
   readonly tokens = new Map<string, { symbol: string; decimals: number }>()
   /** Safe's service: its history's rows besides the queue's executed ones, each with its Safe */
   readonly indexed: { safe: Address; row: any }[] = []
+  /** Safe's service: the transfers in an executed row's transaction besides the one its call makes,
+   * by SafeTx hash in lower case */
+  readonly moved = new Map<string, { from: Address; to: Address; value: bigint; token?: Address }[]>()
 
   constructor(private readonly o: QueueOptions) {
     this.kind = o.kind
@@ -172,6 +176,12 @@ export class QueueStandIn implements Endpoint {
     this.index(safe, { txType: 'ETHEREUM_TRANSACTION', executionDate: t.at, to, from: getAddress(t.from), data: '0x', txHash: t.hash, blockNumber: 1, transfers: [this.transfer(t.from, to, t.value, t.hash, t.at, t.token)] })
   }
 
+  /** Transfers in the transaction of the executed row `hash` besides the one its call makes, as the
+   * service lists them: what a swap paid and got back. Listed while the row's call succeeded. */
+  moves(hash: Hex, ...transfers: { from: Address; to: Address; value: bigint; token?: Address }[]) {
+    this.moved.set(lower(hash), [...(this.moved.get(lower(hash)) ?? []), ...transfers])
+  }
+
   /** A row of the service's history of `safe`, as it is. */
   index(safe: Address, row: any) {
     this.indexed.push({ safe: getAddress(safe), row })
@@ -195,21 +205,23 @@ export class QueueStandIn implements Endpoint {
     }
   }
 
-  /** The ETH or ERC-20 transfer an executed row's call makes, as the service lists a multisig
-   * transaction's transfers. */
+  /** The ETH or ERC-20 transfer an executed row's call makes, and those `moves` adds, as the service
+   * lists a multisig transaction's transfers. */
   private transfersOf(r: ServiceTx): unknown[] {
     if (!r.isExecuted || r.isSuccessful === false || !r.transactionHash) return []
+    const hash = r.transactionHash
     const at = r.executionDate ?? ''
-    if (BigInt(r.value) > 0n && !r.data) return [this.transfer(r.safe, r.to, BigInt(r.value), r.transactionHash, at)]
+    const more = (this.moved.get(lower(r.safeTxHash)) ?? []).map((t, i) => ({ ...this.transfer(t.from, t.to, t.value, hash, at, t.token), transferId: `m${hash.slice(2)}${i}` }))
+    if (BigInt(r.value) > 0n && !r.data) return [this.transfer(r.safe, r.to, BigInt(r.value), hash, at), ...more]
     if (r.data?.toLowerCase().startsWith('0xa9059cbb')) {
       try {
         const [to, amount] = decodeFunctionData({ abi: ERC20_TRANSFER, data: r.data }).args as [Address, bigint]
-        return [this.transfer(r.safe, to, amount, r.transactionHash, at, r.to)]
+        return [this.transfer(r.safe, to, amount, hash, at, r.to), ...more]
       } catch {
-        return []
+        return more
       }
     }
-    return []
+    return more
   }
 
   /** GET /v2/safes/{safe}/all-transactions/: the queue's executed rows and the indexed ones, newest

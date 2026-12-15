@@ -8,13 +8,16 @@ set_option maxHeartbeats 600000
 variable {s : Sevm} {b before : Devm} {M : Mem} {G start budget f δ z op : Nat}
   {body tag : B256} {S : List B256}
 
-theorem digestDomain (fork : CoveredFork s.benvStat.fork)
+theorem domainThen {reserve : Nat} {P : Outcome → Prop} (fork : CoveredFork s.benvStat.fork)
     (size : M.size = f+δ) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f)
     (low : 128 ≤ f) (hi : f+992 ≤ 65536) (al : (f+δ)%32=0) (small : δ<32)
-    (valid : op < 7) (mgr : FreshRow s before z) (same : b.state = before.state)
-    (stack : S.length ≤ 32) (gas : 37000 ≤ G) (spent : start+37000 ≤ G+budget) :
+    (stack : S.length ≤ 32) (gas : 4900+reserve ≤ G)
+    (tail : ∀ (c : Devm) (m : Mem) (dom : B256) g, c.state = b.state → m.size = f+160+δ →
+      Mem.Wf m → mword m 64 = Nat.toB256 (f+160) → reserve ≤ g → G ≤ g+4900 →
+      Reaches prog s (St c (dom :: Nat.toB256 0 :: body :: Nat.toB256 z ::
+        Nat.toB256 op :: tag :: S) m g) t_1796_c139 P) :
     Reaches prog s (St b (body :: Nat.toB256 z :: Nat.toB256 op :: tag :: S)
-      M G) t_172f_c95 (DigestOut before S start budget (f+992) δ) := by
+      M G) t_172f_c95 P := by
   have push := fork.rules_push0
   fpay 9
   fwalk 4
@@ -48,8 +51,19 @@ theorem digestDomain (fork : CoveredFork s.benvStat.fork)
   fpay 20
   fwalk 3
   fby rx_jump (fs := prog) (j := 139) (g := t_1796_c139) rfl
+  exact tail _ _ _ _ (row_state ..) (by omega) wm fm (by omega) (by omega)
+
+theorem digestDomain (fork : CoveredFork s.benvStat.fork)
+    (size : M.size = f+δ) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f)
+    (low : 128 ≤ f) (hi : f+992 ≤ 65536) (al : (f+δ)%32=0) (small : δ<32)
+    (valid : op < 7) (mgr : FreshRow s before z) (same : b.state = before.state)
+    (stack : S.length ≤ 32) (gas : 37000 ≤ G) (spent : start+37000 ≤ G+budget) :
+    Reaches prog s (St b (body :: Nat.toB256 z :: Nat.toB256 op :: tag :: S)
+      M G) t_172f_c95 (DigestOut before S start budget (f+992) δ) := by
+  refine domainThen (reserve:=32100) fork size wf fp low hi al small stack (by omega) ?_
+  intro c m dom g state sz wm fm left paid
   exact digestRow (f:=f+160) (δ:=δ) fork (by omega) wm fm (by omega) (by omega) (by omega) small
-    valid mgr ((row_state ..).trans same) stack (by omega) (by omega)
+    valid mgr (state.trans same) stack (by omega) (by omega)
 
 /-- The body, domain and final statement use the same scratch layout at
 any offset. The memory size also includes the trailing partial word. -/

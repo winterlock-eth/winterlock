@@ -187,10 +187,28 @@ BUILD_RESULTS = [
     "build_locate", "build_fields", "build_meta", "build_relay", "build_events", "build_manager",
     "build_return", "build_book", "build_raw", "build_install",
 ]
-VIEWS = ("ViewPack", "ViewEncoder", "ViewQuery", "ViewFlags", "ViewPlan", "ViewReport")
-VIEW_RESULTS = ["widths", "encode", "id_decode", "rowAt", "finishWord", "flag", "planHash", "era"]
+VIEWS = (
+    "ViewPack", "ViewEncoder", "ViewQuery", "ViewFlags", "ViewPlan",
+    "ViewForwardEncoder", "ViewForward", "ViewRead", "ViewRetired",
+    "ViewHeadEncode", "ViewHead", "ViewMismatch", "ViewActivity",
+    "ViewProfileEncode", "ViewProfile", "ViewDigest", "ViewDigestArgs", "ViewGrant",
+    "ViewConfigureDigest", "ViewRetireDigest", "ViewApprovalArgs", "ViewApprovalDigest", "ViewReport",
+)
+VIEW_RESULTS = [
+    "widths", "encode", "id_decode", "rowAt", "decodeExact", "encodeExact", "rowAt_succeeds",
+    "finishWord", "flag", "planHash", "era",
+    "readView", "decodeWord", "returnBool", "retired", "decodeGroup", "encodeHead", "head",
+    "presenceMiss", "active", "encodeProfile", "profileOf",
+    "returnDigest", "digestBody", "retireArgs", "configureArgs", "resetArgs", "editArgs",
+    "approvalArgs", "editDigest", "resetDigest", "configureDigest", "retireDigest", "approvalDigest",
+]
 VIEW_METHODS = (
-    "rowAt(uint128)", "planHash()", "era()", "MANAGE()", "ROTATE()", "ISSUE()", "TX()", "MESSAGE()", "RECOVER()",
+    "rowAt(uint128)", "planHash()", "era()", "retired(bytes32)", "head(uint64)", "active(bytes32)", "profileOf(bytes32)",
+    "editDigest(uint128,uint128,(bytes32,bytes32,address,uint64,uint8,uint8),bool)",
+    "resetDigest(uint128,(uint64,uint128,bytes32,bytes32),bool)",
+    "configureDigest(uint128,bytes32,bool)", "retireDigest(uint128,uint64)",
+    "approvalDigest((uint128,address,bytes32,bool,uint256,uint8))",
+    "MANAGE()", "ROTATE()", "ISSUE()", "TX()", "MESSAGE()", "RECOVER()",
 )
 PROGRESS = (
     "LiveMemory", "LivePresence", "LiveStaticFrame", "LiveDecode", "LiveCommitEvent",
@@ -251,7 +269,7 @@ ACTIONS = (
     "UpdateWriteFields", "RecoverEntryRoot", "UpdateCopy", "UpdateFact",
     "UpdateOpeningLookup", "UpdateWriteLink", "UpdateWriteLocate", "UpdateAdvanceMemory",
     "UpdateOpeningArg", "UpdateWrite", "UpdateWriteRegister", "RecoverEntryEncode",
-    "RecoverEntryInit", "RecoverEntrySeal", "RecoverFinishPost", "UpdateAdvanceEncode",
+    "RecoverEntryInit", "GrantDomain", "RecoverEntrySeal", "RecoverFinishPost", "UpdateAdvanceEncode",
     "UpdateAdvanceFinish", "UpdateEnd", "UpdateOpeningRotate", "UpdateWriteDomain",
     "RecoverEntryPlan", "UpdateAdvanceTail", "UpdateEntryKey", "UpdateOpeningIssue",
     "UpdateValidOneTime", "UpdateValidReusable", "RecoverEntryStore", "UpdateAdvanceRead",
@@ -316,7 +334,7 @@ REFERENCE_RESULTS = [
 ]
 ADAPTER_LIVE = (
     "AdapterChild", "LsfRuns", "LsfDecode", "LsfJumps", "LsfReply", "LsfCall", "LsfSuccess",
-    "LsfApproval", "LsfOwner", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
+    "LsfApproval", "LsfOwner", "LsfManagement", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
     "WotsKey", "WotsCommit", "WotsEncode", "WotsReply", "WotsAnswer", "WotsForward",
     "WotsSuccess", "WotsApproval", "WotsOwner", "AdapterReport",
 )
@@ -326,6 +344,8 @@ ADAPTER_LIVE_RESULTS = [
     "LeanSphincsProfile.reply", "LeanSphincsProfile.payload_size", "LeanSphincsProfile.verified",
     "LeanSphincsProfile.succeeds", "FlatSafeOwner.Live.lsf_accepts", "FlatSafeOwner.Live.lsf_approval",
     "FlatSafeOwner.Live.lsf_retire_succeeds", "FlatSafeOwner.Live.lsf_vote_succeeds",
+    "FlatSafeOwner.Live.LsfSignature.approval", "FlatSafeOwner.Live.lsf_configure_succeeds",
+    "FlatSafeOwner.Live.lsf_edit_succeeds", "FlatSafeOwner.Live.lsf_reset_succeeds",
     "D6Profile.verifier_decoded", "D6Profile.verifier_runs", "D6Profile.valid_runs", "D6Profile.call",
     "D6Profile.valid", "D6Profile.Valid.index64", "D6Profile.jumps_ok", "D6Profile.Live.dispatch",
     "D6Profile.Live.bounds", "D6Profile.Live.slice", "D6Profile.Live.read", "D6Profile.Live.bindKey",
@@ -516,8 +536,6 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(LIVE_RESULTS)} forward execution results.")
     verify_build("".join(compile_module(name) for name in BUILD), check_axioms)
     print(f"Checked {len(BUILD_RESULTS)} constructor execution results.")
-    verify_views("".join(compile_module(name) for name in VIEWS), methods, check_axioms)
-    print(f"Checked {len(VIEW_RESULTS)} getter results.")
     verify_progress("".join(compile_module(name) for name in PROGRESS), check_axioms)
     print(f"Checked {len(PROGRESS_RESULTS)} retirement execution results.")
     verify_votes("".join(compile_module(name) for name in VOTES), check_axioms)
@@ -528,6 +546,8 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(TAG_RESULTS)} generation and storage results.")
     verify_actions("".join(compile_module(name) for name in ACTIONS), check_axioms)
     print(f"Checked {len(ACTIONS_RESULTS)} edit and reset execution results.")
+    verify_views("".join(compile_module(name) for name in VIEWS), methods, check_axioms)
+    print(f"Checked {len(VIEW_RESULTS)} getter results.")
     verify_reference("".join(compile_module(name) for name in REFERENCE), check_axioms)
     print(f"Checked {len(REFERENCE_RESULTS)} reference verifier results.")
     compile_module("MigrationKeep")
@@ -623,7 +643,12 @@ def verify_build(output, check_axioms):
 
 def verify_views(output, methods, check_axioms):
     lines = check_axioms(output, NAMESPACE + ".Views", VIEW_RESULTS)
-    if not all(name in methods for name in VIEW_METHODS) or json.loads(" ".join(lines)) != [
+    # Every method except the four mutations and two signature methods must
+    # occur exactly once in the getter proof inventory.
+    expected = set(methods).difference(MUTATORS, SIGNATURE_METHODS)
+    if sorted(expected) != sorted(VIEW_METHODS):
+        raise SystemExit("Getter proof inventory differs from the compiled ABI.")
+    if json.loads(" ".join(lines)) != [
             int(methods[name], 16) for name in VIEW_METHODS]:
         raise SystemExit("The proved getter selectors differ from the compiled methods.")
 

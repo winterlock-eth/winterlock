@@ -2,7 +2,7 @@ import { useWallet } from '../wallet-context'
 import { isIOS, mayHoldKeys } from '../lib/platform'
 import { PRIVACY_PAGE } from '../lib/services'
 import { Feedback } from '../feedback'
-import { Panel, Screen, TurningMark, go } from '../ui'
+import { Panel, Screen, TurningMark, VersionLine, go } from '../ui'
 import { useLocalWallet } from './intro'
 
 export function Welcome(props: { fixture?: boolean } = {}) {
@@ -26,12 +26,15 @@ export function Welcome(props: { fixture?: boolean } = {}) {
             </>
           )}
         </div>
-        <div class="t-small welcome__links">
-          {!props.fixture && <><a href="#/settings">Settings</a> · </>}
-          <a href={PRIVACY_PAGE} target="_blank" rel="noopener noreferrer" data-testid="welcome-privacy">
-            Privacy
-          </a>{' '}
-          · <Feedback link />
+        <div class="welcome__foot">
+          <div class="t-small welcome__links">
+            {!props.fixture && <><a href="#/settings">Settings</a> · </>}
+            <a href={PRIVACY_PAGE} target="_blank" rel="noopener noreferrer" data-testid="welcome-privacy">
+              Privacy
+            </a>{' '}
+            · <Feedback link />
+          </div>
+          <VersionLine />
         </div>
       </div>
     </main>

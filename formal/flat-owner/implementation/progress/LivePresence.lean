@@ -8,7 +8,7 @@ set_option maxHeartbeats 1300000
 variable {s : Sevm} {b : Devm} {M : Mem} {G n f : Nat} {tag z : B256}
     {S : List B256} {p : Profile}
 
-private theorem maskAddress {x : Nat} (bound : x < 2^160) :
+theorem maskAddress {x : Nat} (bound : x < 2^160) :
     (Nat.toB256 (2^160-1) &&& Nat.toB256 x) = Nat.toB256 x := by
   rw [and_eq,Nat.mod_eq_of_lt (by decide : 2^160-1 < 2^256),
     Nat.mod_eq_of_lt (by omega : x < 2^256),Nat.and_comm,and_low_mask,Nat.mod_eq_of_lt bound]
@@ -22,36 +22,37 @@ private theorem code_size {a : Adr} {h : B256} (existsCode : CodeMatches b a h)
   rw [Ne,toB256_eq_zero_iff,Nat.mod_eq_of_lt bound]
   exact existsCode.1
 
-private theorem finish :
-    SFunc.RunExact prog s (St b (Nat.toB256 1 :: z :: Nat.toB256 f :: tag :: S) M (G+19))
-      t_082b_c6 (.returned (St b (Nat.toB256 1 :: S) M G)) := by
+private theorem finish {answer : B256} :
+    SFunc.RunExact prog s (St b (answer :: z :: Nat.toB256 f :: tag :: S) M (G+19))
+      t_082b_c6 (.returned (St b (answer :: S) M G)) := by
   unfold t_082b_c6
   owalk 5
   exact rx_ret
 
-private theorem noDep (size : M.size = n) (aligned : n % 32 = 0) (inside : f+192 ≤ n)
+theorem noDep {answer : B256} (size : M.size = n) (aligned : n % 32 = 0) (inside : f+192 ≤ n)
     (bound : n < 2^256) (fields : Config.ProfileAt M f p)
-    (room : S.length ≤ 64) (empty : Nat.toB256 p.dependencyRuntime = 0) :
+    (room : S.length ≤ 64) (check : B256.eqCheck (Nat.toB256 p.dependencyRuntime) 0 = answer) :
     SFunc.RunExact prog s (St b (z :: Nat.toB256 f :: tag :: S) M (G+26))
-      t_1575_c22 (.returned (St b (Nat.toB256 1 :: S) M G)) := by
+      t_1575_c22 (.returned (St b (answer :: S) M G)) := by
   unfold t_1575_c22
   owalk 4
-  refine rx_mloadN (M := M) (i' := f+96) (v := 0) (by onorm; omega) size aligned (by omega)
-    (fields.dependencyRuntime.trans empty) (by wroom) ?_
-  refine rx_iszero (v := Nat.toB256 1) rfl (by wroom) ?_
+  refine rx_mloadN (M := M) (i' := f+96) (by onorm; omega) size aligned (by omega)
+    fields.dependencyRuntime (by wroom) ?_
+  refine rx_iszero check (by wroom) ?_
   ostep
   exact rx_ret
 
-private theorem withDep (fork : CoveredFork s.benvStat.fork)
+theorem withDep {actual answer : B256} (fork : CoveredFork s.benvStat.fork)
     (size : M.size = n) (aligned : n % 32 = 0) (inside : f+192 ≤ n)
     (bound : n < 2^256) (fields : Config.ProfileAt M f p)
     (room : S.length ≤ 64)
-    (dep : CodeMatches b (Nat.toB256 p.dependency).toAdr (Nat.toB256 p.dependencyRuntime))
+    (dep : CodeMatches b (Nat.toB256 p.dependency).toAdr actual)
+    (check : B256.eqCheck actual (Nat.toB256 p.dependencyRuntime) = answer)
     (lim : (b.getCode (Nat.toB256 p.dependency).toAdr).size < 2^256) :
     let a := (Nat.toB256 p.dependency).toAdr
     SFunc.RunExact prog s (St b (z :: Nat.toB256 f :: tag :: S) M
       (G+191+temporalAccountAccessCost b a+18)) t_1529_c22
-      (.returned (St (temporalAccountAccessBase b a) (Nat.toB256 1 :: S) M G)) := by
+      (.returned (St (temporalAccountAccessBase b a) (answer :: S) M G)) := by
   dsimp only
   unfold t_1529_c22
   owalk 3
@@ -73,12 +74,12 @@ private theorem withDep (fork : CoveredFork s.benvStat.fork)
   ostep
   refine rx_and (maskAddress fields.dependencyBound) (by wroom) ?_
   refine Live.rx_hash_after_size fork (by wroom) dep ?_
-  refine rx_eq (v := Nat.toB256 1) (by unfold B256.eqCheck; rw [ite_eq_left rfl]; rfl) (by wroom) ?_
+  refine rx_eq check (by wroom) ?_
   unfold t_1570_c23
   owalk 2
   exact rx_jump (j := 6) (g := t_082b_c6) rfl (finish)
 
-private theorem chooseDep {o : Outcome}
+theorem chooseDep {o : Outcome}
     (size : M.size = n) (aligned : n % 32 = 0) (inside : f+192 ≤ n)
     (bound : n < 2^256) (fields : Config.ProfileAt M f p)
     (room : S.length ≤ 64)
@@ -101,14 +102,15 @@ private theorem chooseDep {o : Outcome}
     exact rx_bs (by rw [eq]; decide) tail
   · exact rx_bz (iszero (by assumption)) tail
 
-private theorem probeAdapter {o : Outcome} (fork : CoveredFork s.benvStat.fork)
+theorem probeAdapter {o : Outcome} {actual answer : B256} (fork : CoveredFork s.benvStat.fork)
     (size : M.size = n) (aligned : n % 32 = 0) (inside : f+192 ≤ n)
     (bound : n < 2^256) (fields : Config.ProfileAt M f p)
     (room : S.length ≤ 64)
-    (matchCode : CodeMatches b (Nat.toB256 p.adapter).toAdr (Nat.toB256 p.runtime))
+    (matchCode : CodeMatches b (Nat.toB256 p.adapter).toAdr actual)
+    (check : B256.eqCheck actual (Nat.toB256 p.runtime) = answer)
     (lim : (b.getCode (Nat.toB256 p.adapter).toAdr).size < 2^256)
     (tail : SFunc.RunExact prog s (St (temporalAccountAccessBase b (Nat.toB256 p.adapter).toAdr)
-      (Nat.toB256 1 :: 0 :: Nat.toB256 f :: tag :: S) M G) t_1501_c22 o) :
+      (answer :: 0 :: Nat.toB256 f :: tag :: S) M G) t_1501_c22 o) :
     SFunc.RunExact prog s (St b (Nat.toB256 f :: tag :: S) M
       (G+154+temporalAccountAccessCost b (Nat.toB256 p.adapter).toAdr+18)) t_14bd_c101 o := by
   have push := fork.rules_push0
@@ -134,10 +136,15 @@ private theorem probeAdapter {o : Outcome} (fork : CoveredFork s.benvStat.fork)
   ostep
   refine rx_and (maskAddress fields.adapterBound) (by wroom) ?_
   refine Live.rx_hash_after_size fork (by wroom) matchCode ?_
-  exact rx_eq (v := Nat.toB256 1) (by unfold B256.eqCheck; rw [ite_eq_left rfl]; rfl)
+  exact rx_eq check
     (by wroom) tail
 
-private theorem access_le (b : Devm) (a : Adr) : temporalAccountAccessCost b a ≤ 2600 := by
+private theorem eqSelf (v : B256) : B256.eqCheck v v = Nat.toB256 1 := by
+  unfold B256.eqCheck
+  rw [ite_eq_left rfl]
+  rfl
+
+theorem access_le (b : Devm) (a : Adr) : temporalAccountAccessCost b a ≤ 2600 := by
   unfold temporalAccountAccessCost
   split <;> decide
 
@@ -163,18 +170,18 @@ theorem presence_if (fork : CoveredFork s.benvStat.fork)
   · let g := G-(26+56+154+temporalAccountAccessCost b a+18)
     refine ⟨v,g,state,by unfold g; omega,?_⟩
     rw [show G = g+26+56+154+temporalAccountAccessCost b a+18 by unfold g; omega]
-    refine probeAdapter fork size aligned inside bound fields room matched adapter (chooseDep size aligned inside bound fields room ?_)
+    refine probeAdapter fork size aligned inside bound fields room matched (eqSelf _) adapter (chooseDep size aligned inside bound fields room ?_)
     rw [ite_eq_left none.1]
-    exact noDep size aligned inside bound fields room none.2
+    exact noDep size aligned inside bound fields room (by rw [none.2]; rfl)
   let g := G-(191+temporalAccountAccessCost v d+18+56+154+temporalAccountAccessCost b a+18)
   refine ⟨temporalAccountAccessBase v d,g,(temporalAccountAccessBase_state ..).trans state,
     by unfold g; omega,?_⟩
   rw [show G = g+191+temporalAccountAccessCost v d+18+56+154+temporalAccountAccessCost b a+18
     by unfold g; omega]
-  refine probeAdapter fork size aligned inside bound fields room matched adapter (chooseDep size aligned inside bound fields room ?_)
+  refine probeAdapter fork size aligned inside bound fields room matched (eqSelf _) adapter (chooseDep size aligned inside bound fields room ?_)
   rw [ite_eq_right some.1]
   have code : v.getCode d = b.getCode d := by unfold Devm.getCode Devm.getAcct; rw [state]
-  exact withDep fork size aligned inside bound fields room (code_transport state.symm some.2) (by change (v.getCode d).size < _; rw [code]; exact dep some.1)
+  exact withDep fork size aligned inside bound fields room (code_transport state.symm some.2) (eqSelf _) (by change (v.getCode d).size < _; rw [code]; exact dep some.1)
 
 theorem presence (fork : CoveredFork s.benvStat.fork)
     (size : M.size = n) (aligned : n % 32 = 0) (inside : f+192 ≤ n)

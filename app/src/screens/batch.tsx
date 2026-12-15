@@ -1,3 +1,5 @@
+import { theSafe } from '../lib/wallet-view'
+import { useSafeNames } from './switcher'
 // A Safe's batch of dapp calls (lib/batch.ts): "Add to batch" on a site's request
 // (screens/dapp-ask.tsx), a site's wallet_sendCalls, the bar that says a batch waits, and the
 // batch's screen, where the member removes calls and signs them as one transaction. Also the bar
@@ -243,6 +245,7 @@ export function CallsAsk(props: { a: Ask; dev: SafeAccount }) {
   const calls = callsOfAsk(a)
   const tokens = useCallTokens(site.chain, site.safe, calls)
   const wallet = isSoloSafe(site.safe, getAddress(dev.owner))
+  const name = useSafeNames()(site.chain, site.safe)
   const batch = batchCall(calls)
   const reads = useReadable(site.chain, site.safe, safeTx({ ...batch, nonce: 0n }))
   const adding = useAddToBatch(a, calls)
@@ -261,7 +264,7 @@ export function CallsAsk(props: { a: Ask; dev: SafeAccount }) {
     }
   }, [])
   return (
-    <Panel title={`From ${wallet ? TEXTS.wallet : 'the Safe'}`}>
+    <Panel title={`From ${wallet ? TEXTS.wallet : theSafe(name)}`}>
       <p class="t-small" data-testid="dapp-account">
         <ShortAddr value={site.safe} /> on {chainById(site.chain).name}
       </p>
@@ -321,6 +324,7 @@ export function BatchBar() {
   const tick = useBatchTick()
   const [q, setQ] = useState(0)
   const [list, setList] = useState<OpenBatch[]>([])
+  const names = useSafeNames()
   useEffect(() => watchQuiet(() => setQ((x) => x + 1)), [])
   useEffect(() => watchAsks(() => setQ((x) => x + 1)), [])
   useEffect(() => watchChainRefusals(() => setQ((x) => x + 1)), [])
@@ -348,7 +352,7 @@ export function BatchBar() {
         return (
           <a key={`${b.chain}:${b.safe}`} class="screen-bar__alert" href={`#${batchPath(b.chain, b.safe)}`} data-testid="batch-bar" data-count={n}>
             <span>
-              Batch for {owner && isSoloSafe(b.safe, owner) ? TEXTS.wallet : <>the Safe <ShortAddr value={b.safe} /></>}: {plural(n, 'call')}, not signed yet
+              Batch for {owner && isSoloSafe(b.safe, owner) ? TEXTS.wallet : <>{theSafe(names(b.chain, b.safe))} <ShortAddr value={b.safe} /></>}: {plural(n, 'call')}, not signed yet
             </span>
             <Chevron class="screen-bar__icon" />
           </a>
@@ -390,8 +394,10 @@ export function BatchScreen(props: { chain: number; safe: Address }) {
   useEffect(() => {
     openBatch(app.env.db, chain, safe).then(setB)
   }, [tick])
+  const name = useSafeNames()(chain, safe)
   return (
-    <Screen title="Batch preview" back={`/safe/${chain}/${safe}`}>
+    <Screen title={`Batch for ${theSafe(name)}`} back={`/safe/${chain}/${safe}`}>
+      <p class="t-small">Batch preview</p>
       {calls.map((call, i) => <CallView key={i} call={call} safe={safe} tokens={tokens} reads={reads} />)}
       {!calls.length && <p>{TEXTS.empty}</p>}
     </Screen>

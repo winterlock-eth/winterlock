@@ -21,7 +21,7 @@ import { type Guess, bundledSelectors, guesses, lookUpNames } from '../lib/selec
 import { type SafeTx, formatUnits } from '../lib/safe'
 import { SELECTOR_SERVICE_ID, serviceOn } from '../lib/services'
 import { isSoloSafe } from '../lib/solo'
-import { ShortAddr, Term } from '../ui'
+import { ExplorerAddr, ShortAddr, Term } from '../ui'
 
 /** The sentences #78 and #80 changed here, in one place (wl-market reads them). */
 export const TEXTS = {
@@ -407,7 +407,7 @@ function ShownView(props: { s: Shown; ctx: Ctx }) {
         const symbol = printable(known.symbol, 20)
         return (
           <span data-testid="readable-token-own">
-            <strong>{s.over ? `${s.over} ${symbol}` : `${formatUnits(s.amount, known.decimals)} ${symbol}`}</strong> (token <code>{s.token}</code>, the token’s own symbol)
+            <strong>{s.over ? `${s.over} ${symbol}` : `${formatUnits(s.amount, known.decimals)} ${symbol}`}</strong> (token <ExplorerAddr chain={ctx.chain} address={s.token} full />)
           </span>
         )
       }

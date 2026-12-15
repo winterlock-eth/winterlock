@@ -4,7 +4,7 @@
 
 An existing Safe needs its usual approvals to add your signer or replace an old owner address. Once it lists your signer, you can change devices and rotate keys yourself. Each new device makes fresh keys. The Safe keeps its address, funds, owners and threshold throughout those key changes.
 
-**Unaudited local candidate.** [Start with the deployment rehearsal](../contracts/FLAT-DEPLOYMENT.md) using disposable keys. Public deployment remains [blocked](production.md).
+**Unaudited local candidate.** [Start with the deployment rehearsal](../contracts/FLAT-DEPLOYMENT.md) using disposable keys. Public deployment remains [blocked](production.md). The [browser wallet exercise](../app/README.md#flat-owner-on-local-anvil) requires an opt-in development build on local Anvil. The ordinary extension and Android packages have no signing path. The board provides diagnostics only. Phone and board signing tests use host simulations.
 
 ## How it works
 
@@ -34,7 +34,7 @@ Equal creation inputs can give the same address on multiple networks. Authorizat
 
 A WOTS tree is restricted to one account and a nonce range. The Safe’s nonce protects execution. It cannot reveal every signature that a device already disclosed, for example to an RPC during simulation.
 
-Use one writer and durably reserve the leaf before disclosing the signature. A copied profile or restored backup can miss a prior disclosure even with an honest RPC. Never restore one-time keys. After a loss of history, retire the affected group on every chain and enroll fresh keys and trees. See the [signing assumptions](../formal/flat-owner/SIGNING.md).
+Use one writer. Commit the leaf reservation to durable storage and read it back before disclosing the signature. A copied profile or restored backup can miss a prior disclosure even with an honest RPC. Never restore one-time keys. After a loss of history, retire the affected group on every chain and enroll fresh keys and trees. See the [signing assumptions](../formal/flat-owner/SIGNING.md).
 
 ## Evidence
 

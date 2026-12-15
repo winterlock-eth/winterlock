@@ -44,13 +44,17 @@ private theorem statement (fork : CoveredFork s.benvStat.fork) (hr : cdw s 4 < 2
   unfold mword
   mem_simp
 
-/-- Configuration uses operation zero and commits to the profile identifier
-and enable flag under the current issuer stamp and member domain. -/
-theorem digest {id : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M free (1536+u))
-    (hr : cdw s 4 < 2^128) (flag : cdw s 228 ≤ 1)
-    (run : SFunc.Run prog s (St b (Nat.toB256 (cdw s 228) :: Nat.toB256 id ::
+/-- The public getter receives the flag directly after the identifier.
+The mutating entry point receives it after a full profile. -/
+def configHashWith (s : Sevm) (w : Nat → Nat) (id enabled : Nat) :=
+  statementWord (domainWord s (w 1)) 0 (cdw s 4) (lookupData w (cdw s 4)).stamp
+    (Hk (be 32 id ++ be 32 enabled))
+
+theorem digestWith {id enabled : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M free (1536+u))
+    (hr : cdw s 4 < 2^128) (flag : enabled ≤ 1)
+    (run : SFunc.Run prog s (St b (Nat.toB256 (enabled) :: Nat.toB256 id ::
       Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0fba_c63 (.returned d)) :
-    d.stack = Nat.toB256 (configHash s (sto b s.currentTarget) id) :: S ∧
+    d.stack = Nat.toB256 (configHashWith s (sto b s.currentTarget) id enabled) :: S ∧
       Space d.memory u ∧ Keeps M d.memory free ∧ d.getStor = b.getStor := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have p := run.cut
@@ -58,7 +62,7 @@ theorem digest {id : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M fr
   onorm at p
   simp only [fp,List.set] at p
   onorm at p
-  have bool : (if ¬cdw s 228 = 0 then 1 else 0) = cdw s 228 := by split <;> omega
+  have bool : (if ¬enabled = 0 then 1 else 0) = enabled := by split <;> omega
   rw [bool,show 64 + (32 + free) = 96 + free by omega,Nat.add_comm 32 free] at p
   obtain ⟨_,_,a,p⟩ := Edit.call (k := 123) (by decide) rfl p
   obtain ⟨word,space,keep⟩ := statement (u := u) fork hr (run := a)
@@ -75,5 +79,15 @@ theorem digest {id : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M fr
   rw [St.memory,keep i l h]
   unfold mword
   mem_simp
+
+/-- Configuration uses operation zero and commits to the profile identifier
+and enable flag under the current issuer stamp and member domain. -/
+theorem digest {id : Nat} (fork : CoveredFork s.benvStat.fork) (room : Room M free (1536+u))
+    (hr : cdw s 4 < 2^128) (flag : cdw s 228 ≤ 1)
+    (run : SFunc.Run prog s (St b (Nat.toB256 (cdw s 228) :: Nat.toB256 id ::
+      Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0fba_c63 (.returned d)) :
+    d.stack = Nat.toB256 (configHash s (sto b s.currentTarget) id) :: S ∧
+      Space d.memory u ∧ Keeps M d.memory free ∧ d.getStor = b.getStor := by
+  exact digestWith fork room hr flag run
 
 end Blanc.Lift.FlatSafeOwner.Config

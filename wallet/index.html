@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Wallet · Winterlock</title>
-  <meta name="description" content="Create a personal Safe on Ethereum or add hash-based signers to an existing Safe. Manage devices, review payments and plan your treasury migration.">
+  <meta name="description" content="Explore a local Anvil wallet with a hash-based signer. Test key replacement and payment review with disposable accounts.">
   <meta property="og:title" content="Winterlock Wallet">
-  <meta property="og:description" content="Create a personal Safe on Ethereum or add hash-based signers to an existing Safe. Manage devices, review payments and plan your treasury migration.">
+  <meta property="og:description" content="Explore a local Anvil wallet with a hash-based signer. Test key replacement and payment review with disposable accounts.">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../design/tokens.css">
@@ -39,7 +39,7 @@
           <a href="../docs/">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--secondary" href="../wallet/" aria-current="page">Get the wallet</a>
+          <a class="btn btn--secondary" href="../wallet/" aria-current="page">Local wallet</a>
         </div>
       </div>
     </div>
@@ -49,15 +49,16 @@
     <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="h-title">
       <div class="wrap columns">
         <div class="stack prose">
-          <p class="t-label">Wallet</p>
-          <h1 id="h-title" class="t-display">The gateway to post-quantum crypto</h1>
-          <p class="t-lead">Your own Ethereum wallet in Chrome and Firefox, or one more signer for a <span class="term"><button type="button" class="term__label" aria-describedby="term-safe">Safe</button><span class="term__tip" role="tooltip" id="term-safe">Safe is a smart-contract account whose signers approve its transactions; teams and DAOs use it for treasuries. Your Winterlock Wallet is a Safe too.</span></span> you already use. Both sign with hash-based keys.</p>
-          <!-- The site build replaces each fallback only when its listing is published. -->
+          <p class="t-label">Wallet · Local Anvil only</p>
+          <h1 id="h-title" class="t-display">One Safe, fresh keys</h1>
+          <p class="t-lead">Try a hash-based signer with a disposable Safe on your computer. Replace a key and see why your Safe keeps its address.</p>
+          <p><strong>Unaudited research prototype.</strong> Signing requires an opt-in development build. No public network is approved, including testnets. Use test ETH only.</p>
           <div class="cluster">
-            <a class="btn btn--primary" data-store="chrome" href="../extension/#chrome">Get it for Chrome</a>
-            <a class="btn btn--secondary" data-store="firefox" href="../extension/#firefox">Get it for Firefox</a>
+            <a class="btn btn--primary" href="#h-ways">Explore the exercise</a>
+            <a class="btn btn--secondary" href="../extension/">Extension status</a>
           </div>
           <a class="more-link" href="../security/">What Lean checks for the local candidate<span aria-hidden="true"> →</span></a>
+          <p class="t-small t-muted">The illustrations show sample screens and balances. Some features are design concepts.</p>
         </div>
         <figure class="shot-stack" data-shot-stack>
       <div class="shot-stack__stage">
@@ -146,11 +147,11 @@
     <section class="stratum stratum--snow" aria-labelledby="h-0-4-0">
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm prose">
-          <h2 id="h-0-4-0">What’s new in 0.4.0</h2>
+          <h2 id="h-0-4-0">What to try locally</h2>
         </div>
         <div class="columns">
           <div class="stack stack--sm">
-            <h3>Easier</h3>
+            <h3>Payments</h3>
             <ul class="ruled-list">
               <li class="feature" tabindex="0" aria-labelledby="ft-n1" aria-describedby="ft-s1">
 <pre class="feature__pic" data-v="V-41" aria-hidden="true">
@@ -174,8 +175,8 @@
            \
 </pre>
                 <span class="feature__text">
-                  <b id="ft-n2">Find your Safes</b>
-                  <span id="ft-s2">Already a signer somewhere? It finds the Safes you sign for.</span>
+                  <b id="ft-n2">Check both addresses</b>
+                  <span id="ft-s2">Compare the signer and Safe addresses before creating your test wallet.</span>
                 </span>
               </li>
               <li class="feature" tabindex="0" aria-labelledby="ft-n3" aria-describedby="ft-s3">
@@ -187,8 +188,8 @@ call =======
     [<span class="g-a">###</span>]
 </pre>
                 <span class="feature__text">
-                  <b id="ft-n3">One signature, many calls</b>
-                  <span id="ft-s3">Line up a site’s calls in a batch, then sign them all at once.</span>
+                  <b id="ft-n3">Retry the same payment</b>
+                  <span id="ft-s3">Reopen a pending transfer after a delivery failure. The wallet keeps the signed bytes.</span>
                 </span>
               </li>
               <li class="feature" tabindex="0" aria-labelledby="ft-n4" aria-describedby="ft-s4">
@@ -199,14 +200,14 @@ call =======
 [ <span class="g-a">======</span> ]
 </pre>
                 <span class="feature__text">
-                  <b id="ft-n4">Replace or cancel</b>
-                  <span id="ft-s4">Changed your mind? Replace or cancel a transfer while it waits.</span>
+                  <b id="ft-n4">Cancel a held payment</b>
+                  <span id="ft-s4">The extra development controls let you sign a cancellation. It must execute before the payment.</span>
                 </span>
               </li>
             </ul>
           </div>
           <div class="stack stack--sm">
-            <h3>Safer</h3>
+            <h3>Safeguards</h3>
             <ul class="ruled-list">
               <li class="feature" tabindex="0" aria-labelledby="ft-n5" aria-describedby="ft-s5">
 <pre class="feature__pic" data-v="V-41" aria-hidden="true">
@@ -231,8 +232,8 @@ call =======
 <span class="g-m">~~~~~~~~~~~</span>
 </pre>
                 <span class="feature__text">
-                  <b id="ft-n6">Phishing sites flagged</b>
-                  <span id="ft-s6">PhishDestroy’s list of over 230,000 reported sites comes with the app; a listed site gets a warning.</span>
+                  <b id="ft-n6">A fresh profile</b>
+                  <span id="ft-s6">Keep the exercise separate from any existing wallet. A conflicting signing profile blocks startup.</span>
                 </span>
               </li>
               <li class="feature" tabindex="0" aria-labelledby="ft-n7" aria-describedby="ft-s7">
@@ -242,8 +243,8 @@ call =======
      <span class="g-a">^^^^</span>
 </pre>
                 <span class="feature__text">
-                  <b id="ft-n7">Recipients checked</b>
-                  <span id="ft-s7">Look-alikes of addresses you know, and contracts that can’t take what you send, get a warning.</span>
+                  <b id="ft-n7">Recipient review</b>
+                  <span id="ft-s7">Compare the address to your earlier recipients. The local payment screen requires an address without code.</span>
                 </span>
               </li>
               <li class="feature" tabindex="0" aria-labelledby="ft-n8" aria-describedby="ft-s8">
@@ -254,14 +255,14 @@ call =======
 '-----'
 </pre>
                 <span class="feature__text">
-                  <b id="ft-n8">Your Safe’s other ways in</b>
-                  <span id="ft-s8">Modules that act without your signers, and guards that can stop them, are named, and you can remove them.</span>
+                  <b id="ft-n8">Safe configuration</b>
+                  <span id="ft-s8">The browser checks the owner, threshold, modules, guard and fallback handler before use.</span>
                 </span>
               </li>
             </ul>
           </div>
           <div class="stack stack--sm">
-            <h3>Clearer</h3>
+            <h3>Approvals</h3>
             <ul class="ruled-list">
               <li class="feature" tabindex="0" aria-labelledby="ft-n9" aria-describedby="ft-s9">
 <pre class="feature__pic" data-v="V-41" aria-hidden="true">
@@ -273,8 +274,8 @@ call =======
 == ====
 </pre>
                 <span class="feature__text">
-                  <b id="ft-n9">Calls in plain words</b>
-                  <span id="ft-s9">Where a public registry describes the contract, its calls read in words, not code.</span>
+                  <b id="ft-n9">Message review</b>
+                  <span id="ft-s9">The local Chromium exercise asks for a message approval in the side panel.</span>
                 </span>
               </li>
               <li class="feature" tabindex="0" aria-labelledby="ft-n10" aria-describedby="ft-s10">
@@ -286,8 +287,8 @@ call =======
 +  <span class="g-a">##</span>
 </pre>
                 <span class="feature__text">
-                  <b id="ft-n10">Balance changes, estimated</b>
-                  <span id="ft-s10">Each transaction is tried first, so you see what leaves and what arrives.</span>
+                  <b id="ft-n10">Simulation before submission</b>
+                  <span id="ft-s10">The local node can see the signature even when submission fails.</span>
                 </span>
               </li>
               <li class="feature" tabindex="0" aria-labelledby="ft-n11" aria-describedby="ft-s11">
@@ -297,8 +298,8 @@ asks =========
 gets <span class="g-a">====</span>
 </pre>
                 <span class="feature__text">
-                  <b id="ft-n11">Approvals you can trim</b>
-                  <span id="ft-s11">See what a site may spend, and lower it before you sign.</span>
+                  <b id="ft-n11">Limited authority</b>
+                  <span id="ft-s11">The manager grants the reusable device signing rights for one Safe.</span>
                 </span>
               </li>
             </ul>
@@ -309,15 +310,15 @@ gets <span class="g-a">====</span>
 
     <section class="stratum stratum--snow" aria-labelledby="h-ways">
       <div class="wrap stack stack--lg">
-        <h2 id="h-ways">Two ways in</h2>
+        <h2 id="h-ways">Two ways to explore the wallet</h2>
         <div class="columns">
           <div class="stack stack--sm prose">
-            <h3>A wallet of your own</h3>
-            <p>Choose <strong>Make my Winterlock Wallet</strong>: a Safe with you as its only <span class="term"><button type="button" class="term__label" aria-describedby="term-signer">signer</button><span class="term__tip" role="tooltip" id="term-signer">A signer has one vote in a Safe. A Winterlock signer checks hash-based signatures.</span></span>. It can receive at once; the <span class="term"><button type="button" class="term__label" aria-describedby="term-relayer">relayer</button><span class="term__tip" role="tooltip" id="term-relayer">A service that sends a signed transaction to the chain and pays its gas. The account it acts for can pay it back.</span></span> creates it with your first transfer, which pays it back.</p>
+            <h3>Run a local wallet</h3>
+            <p>With a fresh browser profile, create a test Safe with one contract signer on Anvil. Use the <a href="https://github.com/winterlock-eth/winterlock/blob/main/app/README.md#flat-owner-on-local-anvil">developer instructions</a> to start the local chain and opt in to signing.</p>
           </div>
           <div class="stack stack--sm prose">
-            <h3>Same Safe, one more signer</h3>
-            <p>Give a Winterlock signer one seat in your Safe, and replace the old keys one at a time once you trust it. Your <span class="term"><button type="button" class="term__label" aria-describedby="term-threshold">threshold</button><span class="term__tip" role="tooltip" id="term-threshold">How many of a Safe’s signers must approve a transaction. A Winterlock signer counts as one, so with a threshold of 1 it can act alone.</span></span> approves each change. Same address, same funds: Safe’s contracts and app work as they are, and your co-signers confirm there.</p>
+            <h3>Study a shared Safe</h3>
+            <p>A Safe can list a Winterlock signer alongside its other owners. Each owner counts once toward the threshold. This is a design example. The local wallet cannot import or migrate an existing Safe.</p>
           </div>
         </div>
         <div class="cluster">
@@ -329,18 +330,18 @@ gets <span class="g-a">====</span>
 
     <section class="stratum stratum--dusk stratum--grain" aria-labelledby="devices">
       <div class="wrap stack stack--lg">
-        <h2 id="devices">Choose where your keys live</h2>
+        <h2 id="devices">Where the keys live</h2>
         <div class="columns">
           <div class="stack stack--sm">
-            <p class="t-label">Available now</p>
-            <h3>Start in your browser</h3>
-            <p>The extension holds your keys and signs your transfers. To keep the admin key offline, move it to the Android admin app or an ESP32 board; your browser still signs transfers.</p>
+            <p class="t-label">Browser · Local exercise</p>
+            <h3>Start with an empty profile</h3>
+            <p>The wallet encrypts its manager and device keys in the browser. There is no recovery phrase. Never use real funds or an existing wallet profile.</p>
             <a class="more-link" href="../extension/#h-need">Check the requirements<span aria-hidden="true"> →</span></a>
           </div>
           <div class="stack stack--sm">
-            <p class="t-label">Experimental · Android companion</p>
-            <h3>Sign offline with Android</h3>
-            <p>The companion keeps both keys on an offline phone: the browser prepares each request and exchanges QR codes with it. It needs a separate build, on test networks only.</p>
+            <p class="t-label">Android and ESP32 · Diagnostics</p>
+            <h3>What offline tests cover</h3>
+            <p>Host simulations exercise interrupted writes and recovery. Phone and board signing are disabled. Keep any existing signer intact.</p>
             <a class="more-link" href="../hardware-wallet/">Explore offline devices<span aria-hidden="true"> →</span></a>
           </div>
         </div>
@@ -351,48 +352,47 @@ gets <span class="g-a">====</span>
       <div class="wrap">
         <div class="stack prose reveal" data-reveal>
           <div class="stack stack--sm">
-            <h2 id="h-inside">New device. Same signer.</h2>
-            <p class="t-lead">Imagine you sign for your own Safe and a family Safe. Both know you by the same Winterlock signer address. You can change laptops without asking your family to add you again.</p>
-            <p>Your Safe decides whose approvals count. You decide which devices can sign for you. Even with three devices, you still have one vote in each Safe. <a href="../how-it-works/#agility">How your signer adapts as signing standards change</a>.</p>
+            <h2 id="h-inside">New keys. Same signer.</h2>
+            <p class="t-lead">In the development exercise, you can replace a device key without changing the address the Safe recognizes.</p>
+            <p>The Safe counts the contract signer once. Its manager controls which keys can act for that signer. See <a href="../how-it-works/#agility">how signing schemes can change</a>.</p>
             <details class="disclosure">
-              <summary class="disclosure__summary">What changes when I replace my laptop?</summary>
+              <summary class="disclosure__summary">What if a key or its signing history goes missing?</summary>
               <div class="disclosure__body">
-                <p><strong>Keep control of pairing.</strong> If your admin key lives in the old browser, move it to an offline phone or board first. Back up the new recovery words before retiring the old device.</p>
-                <p><strong>Make fresh keys.</strong> Pair the new browser with your existing signer. It creates its own device key and a set of one-time keys for each Safe you set up. Never copy a signing profile between computers.</p>
-                <p><strong>Retire the old browser.</strong> Check that you can sign for each Safe with the new device. Remove the old device from every slot it occupies and confirm the change on each network. Until the change takes effect there, the old key can still count.</p>
-                <p>Your signer address stays the same. Both Safes keep their funds, signers and approval thresholds.</p>
+                <p><strong>Stop using the tree.</strong> Never copy or restore a one-time signing tree. A backup can miss signatures that were disclosed before a transaction reached the chain.</p>
+                <p><strong>Retire the group.</strong> With the manager available, retire the affected device group on every chain that uses it. Confirm each change. A replacement alone does not invalidate other active registrations.</p>
+                <p><strong>Use fresh keys.</strong> The local exercise can enroll a new device key and tree. Losing the whole profile also loses the manager. This wallet cannot recover it.</p>
               </div>
             </details>
             <p class="t-small t-muted" data-reveal-hint hidden>Tap a part to see what it does.</p>
           </div>
           <div class="w2" data-w2 data-phase="still">
             <div class="w2__node">
-              <h3 class="w2__head"><button type="button" class="w2__part reveal__trigger" aria-expanded="true" aria-controls="w2-say-admin">
-                <span class="w2-pic w2-pic--words" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-                <span class="w2__name">The admin key</span>
-                <span class="w2__meta">made from 12 words</span>
+              <h3 class="w2__head"><button type="button" class="w2__part reveal__trigger" aria-expanded="true" aria-controls="w2-say-manager">
+                <span class="w2-pic w2-pic--manager" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+                <span class="w2__name">Manager key</span>
+                <span class="w2__meta">controls access</span>
               </button></h3>
-              <p class="w2__say" id="w2-say-admin">Your 12 words control which devices may sign. Keep a backup offline. Moving the admin key to another device creates new words. The Safe keeps its address.</p>
+              <p class="w2__say" id="w2-say-manager">The manager grants permissions and can retire a group of keys. The local exercise keeps it in the same profile as the device key.</p>
             </div>
-            <div class="w2__link w2__link--manage"><span class="w2__line" aria-hidden="true"></span><span class="w2__link-text">fills or empties</span></div>
+            <div class="w2__link w2__link--manage"><span class="w2__line" aria-hidden="true"></span><span class="w2__link-text">authorizes</span></div>
             <div class="w2__node">
-              <h3 class="w2__head"><button type="button" class="w2__part reveal__trigger" aria-expanded="true" aria-controls="w2-say-slots">
-                <span class="w2-pic w2-pic--slots" aria-hidden="true"><i class="is-full"></i><i></i><i></i></span>
-                <span class="w2__name">Three device slots</span>
-                <span class="w2__meta">one in use</span>
+              <h3 class="w2__head"><button type="button" class="w2__part reveal__trigger" aria-expanded="true" aria-controls="w2-say-keys">
+                <span class="w2-pic w2-pic--keys" aria-hidden="true"><i class="is-full"></i><i></i><i></i></span>
+                <span class="w2__name">Registered keys</span>
+                <span class="w2__meta">permissions and scope</span>
               </button></h3>
-              <p class="w2__say" id="w2-say-slots">Each slot can hold a separate device key. The admin key authorizes devices and can revoke them. A removal takes effect separately on each network.</p>
+              <p class="w2__say" id="w2-say-keys">The signer contract checks each key’s rights. A payment tree covers one Safe and a range of transaction numbers.</p>
             </div>
-            <div class="w2__link"><span class="w2__line" aria-hidden="true"></span><span class="w2__link-text">let it sign</span></div>
+            <div class="w2__link"><span class="w2__line" aria-hidden="true"></span><span class="w2__link-text">limit access for</span></div>
             <div class="w2__node">
               <h3 class="w2__head"><button type="button" class="w2__part reveal__trigger" aria-expanded="true" aria-controls="w2-say-browser">
                 <span class="w2-pic w2-pic--browser" aria-hidden="true"><i></i></span>
-                <span class="w2__name">This browser</span>
-                <span class="w2__meta">the extension in Chrome or Firefox</span>
+                <span class="w2__name">Test browser</span>
+                <span class="w2__meta">local Anvil chain</span>
               </button></h3>
-              <p class="w2__say" id="w2-say-browser">The extension signs each transfer with a fresh one-time key. Sites find it in your browser or over WalletConnect, and nothing they ask is signed without you.</p>
+              <p class="w2__say" id="w2-say-browser">The browser uses a reusable key for messages. For payments covered by a D6 tree, it records a one-time key’s digest and reads it back before signing.</p>
             </div>
-            <div class="w2__link w2__link--sign"><span class="w2__line" aria-hidden="true"><span class="w2-beam"></span></span><span class="w2__link-text">signs each transfer</span></div>
+            <div class="w2__link w2__link--sign"><span class="w2__line" aria-hidden="true"><span class="w2-beam"></span></span><span class="w2__link-text">signs for</span></div>
             <div class="w2__node">
               <h3 class="w2__head"><button type="button" class="w2__part reveal__trigger" aria-expanded="true" aria-controls="w2-say-safe">
                 <span class="w2-pic w2-pic--safe" aria-hidden="true"><i></i><i></i></span>
@@ -412,8 +412,8 @@ gets <span class="g-a">====</span>
         <h2 id="h-transfer">How a transfer works</h2>
         <ol class="step-list step-list--across">
           <li><p><strong>Review.</strong> Check the recipient, amount and maximum fee.</p></li>
-          <li><p><strong>Sign.</strong> The browser uses a fresh <span class="term"><button type="button" class="term__label" aria-describedby="term-one-time-key">one-time key</button><span class="term__tip" role="tooltip" id="term-one-time-key">A hash-based key that signs only once (WOTS). Winterlock signs each Safe transaction with a fresh one from a key tree, and tracks those used.</span></span>.</p></li>
-          <li><p><strong>Send.</strong> The relayer pays gas. Your Safe checks the signature and repays the relayer in ETH or USDC.</p></li>
+          <li><p><strong>Sign.</strong> When a one-time tree covers the Safe’s current nonce, the browser reserves a leaf for that payment. The second leaf is for cancellation only.</p></li>
+          <li><p><strong>Send.</strong> A simulation already shares your signed transaction with the local node. Check the receipt before retrying. Resending uses the same signed bytes.</p></li>
         </ol>
         <a class="more-link" href="../how-it-works/#signers">See how signing works<span aria-hidden="true"> →</span></a>
       </div>
@@ -427,7 +427,7 @@ gets <span class="g-a">====</span>
         <ol class="step-list step-list--across">
           <li><p><strong>Prevent theft.</strong> Could compromised ECDSA keys alone still reach the threshold?</p></li>
           <li><p><strong>Keep approvals possible.</strong> Could the remaining hash-based signers reach it without ECDSA?</p></li>
-          <li><p><strong>Plan for delivery.</strong> Who could submit the transaction and pay gas? A freeze under draft EIP-8425 would disable our current relayer.</p></li>
+          <li><p><strong>Plan for delivery.</strong> Who could submit the transaction and pay gas if the network stopped accepting ECDSA transactions?</p></li>
         </ol>
         <p>In a 2-of-3 Safe, replacing one ECDSA signer leaves two who can still approve together. Replacing two lets the hash-based pair approve on their own.</p>
         <div class="cluster">
@@ -443,7 +443,7 @@ gets <span class="g-a">====</span>
         <p class="t-label">Roadmap · Planned</p>
         <h2 id="agents">Set limits for AI agents</h2>
         <p class="t-lead">We plan to let you set rules in Safe for what an agent may do, such as paying one supplier up to a monthly limit. Anything else would wait for your approval.</p>
-        <p>The current extension has no agent controls.</p>
+        <p>The local exercise has no agent controls.</p>
       </div>
     </section>
 
@@ -475,12 +475,12 @@ gets <span class="g-a">====</span>
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
+          <p class="t-small t-muted">Hash-based wallet research for Safe</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
           <a href="../hardware-wallet/">Hardware wallet</a>
-          <a href="../board/">Board firmware</a>
+          <a href="../board/">Board diagnostics</a>
           <a href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Telegram</a>
           <a href="https://github.com/winterlock-eth/winterlock/blob/main/SECURITY.md" rel="noopener noreferrer">Security policy</a>
           <a href="https://pq.ethereum.org" rel="noopener noreferrer">Source: Ethereum PQ roadmap</a>

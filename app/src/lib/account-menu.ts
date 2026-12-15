@@ -1,7 +1,7 @@
 // What the switcher shows (screens/switcher.tsx), kept apart from the screen so it is tested: the
-// account's two lines, the parts of its menu (the member's wallet, then the Safes used last and the
-// others under "Show all"), a Safe's own menu, and its name and whether it is hidden, kept in the
-// list of the member's Safes (lib/safe-list.ts).
+// screens it stands on, the account's two lines, the parts of its menu (the member's wallet, then
+// the Safes used last and the others under "Show all"), a Safe's own menu, and its name and whether
+// it is hidden, kept in the list of the member's Safes (lib/safe-list.ts).
 
 import { type Address, isAddressEqual } from 'viem'
 import { type JoinedSafe, updateSafe } from './safe-list'
@@ -9,6 +9,7 @@ import { type NetMark, chainById, netMarkOf } from './chains'
 import type { Chosen } from './current'
 import { bookName } from './recipients'
 import { isSoloSafe } from './solo'
+import { accountName } from './wallet-view'
 
 /** The switcher's words, in one place for the wording read. */
 export const TEXTS = {
@@ -40,6 +41,9 @@ export const TEXTS = {
 
 /** How many Safes the switcher lists before "Show all". */
 export const RECENT = 3
+
+/** Keep a site's request, read-only Safe checks and token details on one account. */
+export const switcherShown = (hash: string) => hash !== '#/dapp' && !/^#\/safe\/[^/]+\/[^/]+\/(check$|token\/)/.test(hash)
 
 /** The parts of the switcher's menu: the member's wallet, a row for each network it is on; the Safes
  * used last, the one chosen first; and under "Show all" the other Safes, the hidden ones last. */
@@ -75,7 +79,7 @@ export interface Lines {
 export function accountLines(s: { chain: number; safe: Address; name?: string }, owner: Address): Lines {
   const network = chainById(s.chain).name
   return {
-    name: s.name || (isSoloSafe(s.safe, owner) ? TEXTS.wallet : TEXTS.team),
+    name: accountName(isSoloSafe(s.safe, owner), s.name),
     mark: netMarkOf(s.chain),
     said: `${network} · `,
     tip: network,

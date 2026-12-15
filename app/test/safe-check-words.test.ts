@@ -41,7 +41,7 @@ function answer(p: Partial<SafeSigners>): SafeSigners {
 
 /** Every sentence the words hold, for the rules that hold for all of them. */
 function sentences(w: CheckWords): string[] {
-  return [w.needs, ...w.signers.flatMap((s) => [s.line.text, s.line.tip ?? '']), w.verdict.title, w.verdict.tip, w.way?.replace.text ?? '', w.way?.replace.tip ?? '', w.way?.raise?.text ?? '', w.warning ?? ''].filter(Boolean)
+  return [w.needs, ...w.signers.flatMap((s) => [s.line.text, s.line.tip ?? '']), w.verdict.title, w.verdict.tip, w.way?.replace.text ?? '', w.way?.raise?.text ?? '', w.warning ?? ''].filter(Boolean)
 }
 
 /** The rules every answer keeps: no "never signed" but in its own denial, no "swap", no adding as
@@ -76,7 +76,7 @@ describe('the play page’s team Safe', () => {
     expect(words.verdict).toEqual({
       kind: 'not-protected',
       title: 'Not protected yet',
-      tip: '2 of its signers can sign without a hash-based signer. Their signatures rest on elliptic curves: whoever could work out a private key from its public key could sign with it, and a key’s public key is known once it has signed.',
+      tip: '2 of its signers can sign without a hash-based signer. Their signatures rest on elliptic curves: whoever could work out a private key from its public key could sign with it, and a key’s public key is known once it has signed. Replacing the 2 keys marked “To replace” with verified hash-based signers means one must sign; adding one alone doesn’t.',
     })
     // the button no longer holds the address: its row is marked
     expect(words.way?.replace).toMatchObject({ text: 'Replace 2 keys with hash-based signers', key: null, first: PROPOSER.address, among: [PROPOSER.address, THIRD_OWNER, OWNER], marked: [PROPOSER.address, THIRD_OWNER] })
@@ -121,7 +121,7 @@ describe('the verdict', () => {
   it('not protected, 1 of 1, an ordinary key: replacing it is the only way', () => {
     const w = checkWords(answer({ threshold: 1, signers: [key(K1, notKnown)], serviceHistory: { state: 'read', complete: true }, wayForward: { replace: { count: 1, candidates: [K1], choice: [K1] }, raiseThreshold: null } }))
     expect(w.verdict.tip).toMatch(/^Its one signer isn’t designed to resist quantum computers\. Its signatures rest on an elliptic curve:/)
-    expect(w.way).toEqual({ replace: { text: 'Replace with a hash-based signer', key: K1, keys: true, tip: TEXTS.replaceTip, first: K1, among: [K1], marked: [K1] }, raise: null })
+    expect(w.way).toEqual({ replace: { text: 'Replace with a hash-based signer', key: K1, keys: true, first: K1, among: [K1], marked: [K1] }, raise: null })
     expect(w.signers[0].toReplace).toBe(true)
     keepsTheRules(w)
   })
@@ -163,7 +163,7 @@ describe('the verdict', () => {
     const unknown = checkWords(
       answer({ signers: [{ address: c, kind: 'contract', quantumSafe: null }, key(K1, sent(1)), standard(W1)], verdict: { kind: 'cannot-tell', reasons: ['unknown-owners'] }, wayForward: { replace: { count: 1, candidates: [K1, c], choice: [K1] }, raiseThreshold: { to: 3 } } }),
     )
-    expect(unknown.verdict).toEqual({ kind: 'cannot-tell', title: 'Can’t tell', tip: 'The check can’t tell how one of its signers signs, and that could make the difference.' })
+    expect(unknown.verdict).toEqual({ kind: 'cannot-tell', title: 'Can’t tell', tip: 'The check can’t tell how one of its signers signs, and that could make the difference. Replacing the key marked “To replace” with a verified hash-based signer means one must sign; adding one alone doesn’t.' })
     expect(unknown.signers[0]).toMatchObject({ state: 'unknown', line: TEXTS.contract })
     expect(unknown.way?.replace.text).toBe('Replace with a hash-based signer')
     // the key the check names is marked; the contract it can't tell isn't
@@ -313,6 +313,34 @@ describe('a signer the check can’t tell', () => {
     const named = checkWords(answer({ signers, wayForward: { replace: { count: 2, candidates: [K1, K2, c], choice: [K1, K2] }, raiseThreshold: null } }))
     expect(named.way?.replace).toMatchObject({ text: 'Replace 2 keys with hash-based signers', keys: true })
     for (const w of [one, two, named]) keepsTheRules(w)
+  })
+})
+
+describe('the way forward in the verdict’s tip', () => {
+  const c = at(0xc1)
+  const signers: Signer[] = [{ address: c, kind: 'contract', quantumSafe: null }, key(K1, sent(1)), key(K2, sent(1))]
+  const way = (w: CheckWords) => w.verdict.tip.slice(w.verdict.tip.indexOf('Replacing'))
+
+  it('one short sentence after its reason, wherever there is a way forward: the signers marked “To replace”, and that adding one doesn’t do it', () => {
+    const named = checkWords(answer({ signers, wayForward: { replace: { count: 1, candidates: [K1, K2, c], choice: [K1] }, raiseThreshold: { to: 3 } } }))
+    expect(way(named)).toBe('Replacing the key marked “To replace” with a verified hash-based signer means one must sign; adding one alone doesn’t.')
+    const anyKey = checkWords(answer({ signers: signers.slice(1), wayForward: { replace: { count: 1, candidates: [K1, K2], choice: null }, raiseThreshold: { to: 3 } } }))
+    expect(way(anyKey)).toBe('Replacing one of the keys marked “To replace” with a verified hash-based signer means one must sign; adding one alone doesn’t.')
+    const anySigner = checkWords(answer({ signers, wayForward: { replace: { count: 1, candidates: [K1, K2, c], choice: null }, raiseThreshold: { to: 3 } } }))
+    expect(way(anySigner)).toBe('Replacing one of the signers marked “To replace” with a verified hash-based signer means one must sign; adding one alone doesn’t.')
+    const both = checkWords(answer({ threshold: 1, signers, wayForward: { replace: { count: 2, candidates: [K1, K2, c], choice: [K1, K2] }, raiseThreshold: null } }))
+    expect(way(both)).toBe('Replacing the 2 keys marked “To replace” with verified hash-based signers means one must sign; adding one alone doesn’t.')
+    const twoOf = checkWords(answer({ threshold: 1, signers, wayForward: { replace: { count: 2, candidates: [K1, K2, c], choice: null }, raiseThreshold: null } }))
+    expect(way(twoOf)).toBe('Replacing 2 of the signers marked “To replace” with verified hash-based signers means one must sign; adding one alone doesn’t.')
+    // after the reason, which stays as it was
+    expect(named.verdict.tip).toMatch(/^2 of its signers can sign without a hash-based signer\. Their signatures rest on elliptic curves: .* once it has signed\. Replacing /)
+    for (const w of [named, anyKey, anySigner, both, twoOf]) keepsTheRules(w)
+  })
+
+  it('none where there is no way forward', () => {
+    const w = checkWords(answer({ threshold: 3, signers: [key(K1, sent(1)), key(K2, sent(1)), standard(W1)], verdict: { kind: 'protected' } }))
+    expect(w.way).toBeNull()
+    expect(w.verdict.tip).not.toMatch(/Replacing|To replace/)
   })
 })
 

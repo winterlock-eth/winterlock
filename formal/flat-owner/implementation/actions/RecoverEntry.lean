@@ -32,8 +32,8 @@ theorem readAt {field : Nat} (fork : CoveredFork s.benvStat.fork) (room : S.leng
 
 namespace Recover
 
-private theorem tuple128 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 32)
-    (lo : 164 ≤ s.data.length) (hi : s.data.length < 2^64) :
+theorem tuple128 (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 32)
+    (lo : 164 ≤ s.data.length) (hi : s.data.length < 2^255) :
     SFunc.RunExact prog s (St b (Nat.toB256 36 :: Nat.toB256 s.data.length :: tag :: S)
         M (G+53)) t_2d08_c125 (.returned (St b (Nat.toB256 36 :: S) M G)) := by
   have push := fork.rules_push0
@@ -68,7 +68,7 @@ theorem decode (fork : CoveredFork s.benvStat.fork) (stack : S.length ≤ 16)
   owalk 4
   refine rx_callRet rfl (arg128 (by wroom) (by decide) actor) ?_
   owalk 9
-  refine rx_callRet rfl (tuple128 fork (by wroom) (by omega) hi) ?_
+  refine rx_callRet rfl (tuple128 fork (by wroom) (by omega) (by omega)) ?_
   owalk 7
   rw [show Sevm.dataWord s (Nat.toB256 4 + Bytes.toB256 [160]) = Nat.toB256 (cdw s 164) by
     change Sevm.dataWord s (Nat.toB256 164) = _

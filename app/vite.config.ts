@@ -1,5 +1,6 @@
 import { walletPins } from './scripts/wallet-local'
 import { buildNetworks } from './scripts/build-networks'
+import { thirdPartyLicences } from './scripts/third-party'
 import { fileURLToPath } from 'node:url'
 import preact from '@preact/preset-vite'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
@@ -63,7 +64,7 @@ export default defineConfig(async ({ command, mode }) => {
     base: './',
     // the optimize cache beside this file, not in node_modules: worktrees sharing node_modules shared one, and one dev server's rebuild gave another "504 Outdated Optimize Dep"
     cacheDir: fileURLToPath(new URL('.vite-cache', import.meta.url)),
-    plugins: [preact(), csp(networks)],
+    plugins: [preact(), csp(networks), thirdPartyLicences()],
     // The relayer a build uses until the member names another in Settings: RELAYER_URL at build
     // time (src/lib/relayer.ts), so that no address is written into the repo
     define: {

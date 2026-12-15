@@ -1,8 +1,6 @@
-// Every service outside this browser that Winterlock talks to, with what it gets and whether the
-// member can switch it off (Settings, "Outside services"). A feature that talks to a new service
-// adds it here first, with a switch, and asks `serviceOn` before each request: nothing reaches a
-// service the list doesn't name. The extension's privacy page (extension/privacy/) names the same
-// services with the same facts, in the same order: a change here changes it there too.
+// Service settings used by the wallet helpers. A service being listed here does
+// not enable it. The privacy page describes the disabled package and the actual
+// connections made by the local exercise separately.
 
 import { enabledChains } from './chains'
 import { putSetting, setting } from './db'
@@ -141,12 +139,12 @@ export const SERVICES: OutsideService[] = [
   {
     id: PRICE_SERVICE_ID,
     name: 'DefiLlama’s price API',
-    gets: 'Gets a request for the prices of a fixed list of common tokens, the same from everyone, when Home opens on a main network: it sees your IP address and that you use Winterlock, never your addresses or what you hold.',
+    gets: 'Gets a request for the prices of a fixed list of common tokens, the same from everyone, when Home or a token’s page opens on a main network: it sees your IP address and that you use Winterlock, never your addresses or what you hold.',
     getsOff: 'Off: this browser asks it nothing until you switch it on again.',
     more: [
       'It is coins.llama.fi, DefiLlama’s public price API, asked without a key.',
-      'Home asks it for the dollar prices of ETH, USDT, USDC, WETH, DAI and WBTC now, their change over 24 hours, and their prices on each of the last 30 days. Each request names the same tokens, whatever your wallet holds and whichever network it is on, and no address.',
-      'This browser keeps the prices for 5 minutes and the 30 days for 6 hours, and works out your tokens’ values itself. A token outside the list has no price, and a test network’s tokens have none, so it isn’t asked there.',
+      'Home and a token’s page ask it for the dollar prices of ETH, USDT, USDC, WETH, DAI and WBTC now, their change over 24 hours, their prices each hour over the last 24 hours, and their prices on each of the last 30 days. Each request names the same tokens, whatever your wallet holds and whichever network it is on, and no address.',
+      'This browser keeps the prices for 5 minutes, the hourly prices for an hour and the 30 days for 6 hours, and works out your tokens’ values itself. A token outside the list has no price, and a test network’s tokens have none, so it isn’t asked there.',
     ],
     switchable: true,
     defaultOn: true,
@@ -162,7 +160,7 @@ export const CONNECTED_SITES: OutsideService = {
   more: ['In the extension, every https site can see that a wallet named Winterlock is installed, as with other wallets (EIP-6963), but learns no address until you connect it.'],
   switchable: false,
   defaultOn: true,
-  instead: 'You disconnect a site on the home screen.',
+  instead: 'You disconnect a site under Connected sites, in the menu.',
 }
 
 const key = (id: string) => `service:${id}`

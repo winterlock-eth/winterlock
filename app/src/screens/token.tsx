@@ -1,0 +1,230 @@
+// A token's page (#170; design/components.css, 47): what the account holds of one token, the
+// token's price over the range Home keeps, and where the token lives, its network and its
+// contract. A token row on Home opens it. The prices are Home's (lib/prices.ts, quotesFor), kept
+// for minutes, so opening the page asks the price service nothing new while they are; the token's
+// amount is one read at the chain's RPC, and an unpriced token's symbol and decimals two more.
+
+import { useEffect, useState } from 'preact/hooks'
+import { type Address, getAddress, isAddress } from 'viem'
+import { useApp } from '../app'
+import { dayOf } from '../lib/activity'
+import { tokenLabel } from '../lib/balance-changes'
+import { ctxFor, short } from '../lib/chain'
+import { chainById, netMarkOf } from '../lib/chains'
+import { type Quotes, type Range, RANGES, coinOf, oneOf, priceTimeOf, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, usdOf, usdText } from '../lib/prices'
+import { ERC20_ABI } from '../lib/safe'
+import { tokenLogo } from '../lib/token-logos'
+import { ExplorerAddr, NetworkMark, RoundAction, Screen } from '../ui'
+import { Horizon, PosterFigure, RangeCycle } from './safe-home'
+import { Change, TokenMark } from './safe-shared'
+
+/** The sentences of this screen, in one place for the wording read. */
+export const TEXTS = {
+  /** the screen's title while an unpriced token's symbol is read */
+  title: 'Token',
+  /** the head's name for a screen reader */
+  head: (symbol: string) => `Your ${symbol}`,
+  /** the price line's first words: the price of one */
+  price: (usd: string, symbol: string) => `$${usd} per ${symbol}`,
+  /** under the chart: when the price service set the price (priceWhen) */
+  time: (when: string) => `Price as of ${when}, from DefiLlama`,
+  /** under the amount of a token the chain doesn't price, and on a test network */
+  noPrice: 'No price here, so it isn’t in your balance in dollars.',
+  testnet: 'Test tokens have no price.',
+  network: 'Network',
+  contract: 'Contract',
+  /** the contract's line for the chain's own coin */
+  native: (symbol: string) => `None: ${symbol} is the network’s own coin`,
+  /** a link on its own line to the account's Activity, which lists every token */
+  activity: 'See in Activity',
+  reading: 'Reading…',
+  notToken: 'This isn’t a token this page can show.',
+}
+
+/** When the price was set, as the page says it: "14:05" today, "14:05 yesterday", else "14:05 on
+ * Fri 11 Dec" (lib/activity.ts, dayOf), in this browser's time zone. */
+export function priceWhen(at: number, now = Date.now()): string {
+  const time = new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  const day = dayOf(at, now).label
+  return day === 'Today' ? time : day === 'Yesterday' ? `${time} yesterday` : `${time} on ${day}`
+}
+
+/** A token's symbol and decimals the app knows without asking: the chain's ETH, and the tokens the
+ * chain prices (lib/prices.ts, PRICED). */
+export function knownLabel(chain: number, token: Address | null): { symbol: string; decimals: number } | null {
+  if (token === null) return { symbol: 'ETH', decimals: 18 }
+  const p = pricedTokens(chain).find((t) => t.token?.toLowerCase() === token.toLowerCase())
+  return p ? { symbol: p.symbol, decimals: p.decimals } : null
+}
+
+/** The token a route names (app.tsx): "native" for the chain's ETH (null), else its address;
+ * undefined for anything else. */
+export const routeToken = (t: string): Address | null | undefined => (t === 'native' ? null : isAddress(t, { strict: false }) ? getAddress(t) : undefined)
+
+/** The token's page on `safe`'s home, at /safe/{chain}/{safe}/token/{address, or "native"}: reads
+ * the amount held, the symbol and decimals where the app doesn't know them, the prices where the
+ * chain prices the token, and the range Home keeps; TokenView draws it. */
+export function TokenScreen(props: { chain: number; safe: Address; token: string }) {
+  const app = useApp()
+  const token = routeToken(props.token)
+  // The token route is a read-only preview. Payments use the local flat wallet.
+  const unavailable = 'Signing unavailable here'
+  const [label, setLabel] = useState(token === undefined ? null : knownLabel(props.chain, token))
+  const [balance, setBalance] = useState<bigint | null>(null)
+  // the prices: undefined while they are read, null where the token has none here
+  const [quotes, setQuotes] = useState<Quotes | null | undefined>(token !== undefined && coinOf(props.chain, token) ? undefined : null)
+  const [range, setRange] = useState<Range | undefined>(undefined)
+  const [error, setError] = useState<string | null>(token === undefined ? TEXTS.notToken : null)
+
+  useEffect(() => {
+    if (token === undefined) return
+    let live = true
+    ;(async () => {
+      try {
+        const ctx = await ctxFor(app.env.db, props.chain)
+        const [b, l] = await Promise.all([
+          token === null ? ctx.client.getBalance({ address: props.safe }) : ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [props.safe] }),
+          label ?? tokenLabel(ctx, token!),
+        ])
+        if (!live) return
+        if (l.decimals === undefined) return setError(TEXTS.notToken)
+        setLabel({ symbol: l.symbol ?? 'tokens', decimals: l.decimals })
+        setBalance(b)
+      } catch (e) {
+        if (live) setError(short(e))
+      }
+    })()
+    if (quotes === undefined)
+      quotesFor(app.env.db, props.chain).then(
+        (q) => live && setQuotes(q),
+        () => live && setQuotes(null),
+      )
+    rangeSetting(app.env.db).then(
+      (r) => live && setRange(r),
+      () => live && setRange(RANGES[0]),
+    )
+    return () => {
+      live = false
+    }
+  }, [])
+
+  /** Shows the price over `r`, and keeps it for this browser, as Home does. */
+  function choose(r: Range) {
+    setRange(r)
+    putRange(app.env.db, r).catch(() => {})
+  }
+
+  return <TokenView unavailable={unavailable} chain={props.chain} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} error={error} />
+}
+
+/** The page (design/components.css, 47), top to bottom: the bar, back to the account's home; the
+ * head, the token's mark, the amount held as the poster and its value, then the price of one with
+ * the token's change over `range` and the range's control to step it on (`choose`); the price over
+ * the range as the horizon in the blue hour, where the chain prices the token, and when the price
+ * was set; Send, the token chosen, and Receive; the network and the contract; See in Activity. A
+ * token without a price: its amount and a line that says so, no chart. `label` null while it is
+ * read, `balance` null while it is, `quotes` undefined while they are, null where there are none. */
+export function TokenView(props: {
+  chain: number
+  safe: Address
+  token: Address | null
+  label: { symbol: string; decimals: number } | null
+  balance: bigint | null
+  quotes: Quotes | null | undefined
+  range: Range | undefined
+  choose: (r: Range) => void
+  unavailable: string | null
+  error?: string | null
+  now?: number
+}) {
+  const { chain, token, range } = props
+  const c = chainById(chain)
+  const here = `/safe/${chain}/${props.safe}`
+  const symbol = props.label?.symbol
+  const q = props.quotes ?? null
+  // the chain prices it: a chart (flat while the prices are read) unless they can't be read
+  const coin = coinOf(chain, token)
+  const one = oneOf(token)
+  const price = q && coin ? usdOf(chain, one, q) : null
+  const value = q && props.label && props.balance !== null ? usdOf(chain, { token, symbol: props.label.symbol, decimals: props.label.decimals, balance: props.balance }, q) : null
+  const change = q && range && price !== null ? rangeChangeOf(chain, [one], q, range) : null
+  const points = q && range && price !== null ? ridgeShape(rangeRidgeOf(chain, [one], q, range)) : null
+  const at = q && price !== null ? priceTimeOf(chain, token, q) : null
+  const chart = !!coin && props.quotes !== null
+  // a test network: its tokens have no price (Home says the same)
+  const testnet = !c.mainnet && !pricedTokens(chain).length
+  return (
+    <Screen title={symbol ?? TEXTS.title} back={here} testid="token" data={{ token: token ?? 'native', chain: String(chain) }}>
+      {props.error ? (
+        <p class="error" data-testid="token-error">
+          {props.error}
+        </p>
+      ) : (
+        <section class="poster token-head" aria-label={TEXTS.head(symbol ?? TEXTS.title)} data-testid="token-head">
+          <span class="token-head__mark">
+            <TokenMark symbol={symbol ?? '?'} logo={tokenLogo(chain, token)} />
+          </span>
+          {props.label && props.balance !== null ? <PosterFigure value={props.balance} decimals={props.label.decimals} unit={props.label.symbol} testid="token-amount" /> : <p class="poster__loading">{TEXTS.reading}</p>}
+          {value !== null && (
+            <p class="poster__sub" data-testid="token-usd" data-usd={value.toFixed(2)}>
+              ${usdText(value)}
+            </p>
+          )}
+          {!coin && (
+            <p class="poster__sub" data-testid="no-price">
+              {testnet ? TEXTS.testnet : TEXTS.noPrice}
+            </p>
+          )}
+          {price !== null && range && symbol && (
+            <div class="poster__sub" data-range={range} data-testid="token-price" data-usd={String(price)}>
+              {TEXTS.price(usdText(price), symbol)}
+              {change !== null && (
+                <>
+                  <span aria-hidden="true"> · </span>
+                  <Change pct={change} testid="price-change" />
+                </>
+              )}
+              <span aria-hidden="true"> · </span>
+              <RangeCycle value={range} change={change} choose={props.choose} />
+            </div>
+          )}
+        </section>
+      )}
+      {chart && (
+        <div class="token-chart">
+          <Horizon points={points} range={range} token />
+          {at !== null && (
+            <p class="token-chart__time" data-testid="price-time" data-at={at}>
+              {TEXTS.time(priceWhen(at, props.now))}
+            </p>
+          )}
+        </div>
+      )}
+      <div class="wallet-actions wallet-actions--poster">
+        <RoundAction icon="send" label="Send" disabled={props.unavailable !== null || !!props.error} primary href={`#${here}/send/token/${token ?? 'native'}`} testid="token-send" />
+        <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="token-receive" />
+      </div>
+      {props.unavailable && <p class="t-small" data-testid="token-unavailable">{props.unavailable}</p>}
+      <dl class="kv token-facts" data-testid="token-facts">
+        <div class="kv__row">
+          <dt>{TEXTS.network}</dt>
+          <dd data-testid="token-network" data-chain={chain}>
+            <NetworkMark mark={netMarkOf(chain)} tip={c.name} />
+            {c.name}
+          </dd>
+        </div>
+        <div class="kv__row">
+          <dt>{TEXTS.contract}</dt>
+          <dd data-testid="token-contract" data-token={token ?? undefined}>
+            {token ? <ExplorerAddr chain={chain} address={token} full /> : TEXTS.native(symbol ?? 'ETH')}
+          </dd>
+        </div>
+      </dl>
+      {!!c.service && (
+        <a class="more-link" href={`#${here}/activity`} data-testid="token-activity">
+          {TEXTS.activity}
+        </a>
+      )}
+    </Screen>
+  )
+}

@@ -1,7 +1,8 @@
 // The play page's bar (src/play/notes.ts): the list follows the frame from screen to screen, and
-// the notes are kept under a state's id or a screen's route.
+// the notes are kept under a state's id, a screen's route or an open decision's id.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { decisionKey } from '../src/play/decisions'
 import { byState, follow, noteKey, noteLabel, notesMd } from '../src/play/notes'
 import { SCREENS, STATES } from '../src/play/states'
 import { CHAIN, SAFE } from '../src/play/world'
@@ -91,7 +92,7 @@ describe('play bar: the notes’ keys', () => {
       [
         `# Play notes`,
         ``,
-        `Saved 2026-12-13 10:30 UTC. One section per state, then the screens noted apart from a state; "screen" is the frame's route when the note was last typed.`,
+        `Saved 2026-12-13 10:30 UTC. One section per state, then the screens noted apart from a state, then the open decisions; "screen" is the frame's route when the note was last typed.`,
         ``,
         `## ${home} (\`home\`), screen: \`/\``,
         ``,
@@ -114,5 +115,56 @@ describe('play bar: the notes’ keys', () => {
       ].join('\n'),
     )
     expect(notesMd({ home: note('only a state') })).not.toContain('## Screens')
+  })
+
+  it('a decision’s note is under decision:<id>, apart from the state its view shows', () => {
+    expect(decisionKey('Q3')).toBe('decision:Q3')
+    expect(decisionKey('Q3')).not.toBe(noteKey({ state: 'safe-check', screen: null }))
+    // notes saved before decisions, and a decision's, read back as they were
+    const saved = { 'safe-check': note('the state'), 'decision:Q3': { ...note('the decision', '/join/x'), title: 'Rows' }, 'screen:/dapp': note('requests') }
+    expect(byState(saved)).toEqual(saved)
+  })
+
+  it('notesMd: a section per decision, by id, after the screens, with the title kept with its note', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-13T10:30:00Z') })
+    const home = STATES.find((s) => s.id === 'home')!.label
+    const md = notesMd({
+      [decisionKey('Q10')]: { ...note('ten'), title: 'Ten' },
+      home: note('home note'),
+      [decisionKey('Q3')]: { ...note('take the second\n'), title: 'The Safe check’s signer rows' },
+      [decisionKey('Q4')]: note('no title kept'),
+      [decisionKey('Q5')]: { ...note('   '), title: 'empty' },
+      'screen:/settings': note('settings note', '/settings'),
+    })
+    expect(md.split('\n').slice(4)).toEqual([
+      `## ${home} (\`home\`), screen: \`/\``,
+      ``,
+      `home note`,
+      ``,
+      `## Screens`,
+      ``,
+      `### Settings: \`/settings\``,
+      ``,
+      `settings note`,
+      ``,
+      `## Decision Q3: The Safe check’s signer rows`,
+      ``,
+      `take the second`,
+      ``,
+      `## Decision Q4`,
+      ``,
+      `no title kept`,
+      ``,
+      `## Decision Q10: Ten`,
+      ``,
+      `ten`,
+      ``,
+    ])
+  })
+
+  it('notesMd leaves no note out: a key no state, screen or decision has is under Other notes', () => {
+    const md = notesMd({ 'gone-state': note('kept', '/x'), home: note('home note') })
+    expect(md).toContain('## Other notes\n\n### `gone-state`, screen: `/x`\n\nkept\n')
+    expect(notesMd({ home: note('only a state') })).not.toContain('## Other notes')
   })
 })

@@ -21,7 +21,7 @@ def initHead (k : SFunc) : SFunc :=
 
 theorem initHeadRun (fork : CoveredFork s.benvStat.fork) (wf : Mem.Wf M)
     (fp : mword M 64 = Nat.toB256 f) (low : 128 ≤ f)
-    (lo : f ≤ M.size) (hi : M.size ≤ f+63) (upper : f+96 ≤ 65536)
+    (lo : f ≤ M.size+32) (hi : M.size ≤ f+63) (upper : f+96 ≤ 65536)
     (aligned : M.size%32=0) (al : (f+δ)%32=0) (small : δ<32)
     (stack : S.length ≤ 36) (gas : 2000 ≤ G)
     (tail : ∀ (m : Mem) g, G ≤ g+2000 → m.size = f+96+δ → Mem.Wf m →

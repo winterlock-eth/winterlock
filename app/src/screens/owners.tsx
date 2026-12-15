@@ -1,10 +1,5 @@
 import { type SafeView, safeView } from '../lib/safe-view'
-// A Safe's owners and threshold (#40): who they are, and changing them as a transaction of the
-// Safe like a transfer (quoted by the relayer, signed with a one-time key; sent at once in a 1-of-1
-// Safe, proposed otherwise). A change's checks (lib/owners.ts) also show on a proposal made
-// elsewhere, in Safe's app say, before this browser confirms it. Above the list, the Safe check
-// (safe-check.tsx) says whether the signers are quantum-protected; where this browser can sign, its
-// way forward starts the change here: replacing a key, or raising the threshold.
+// Inspect a Safe and review proposed changes to its signers and threshold.
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, type Hex, getAddress, isAddressEqual } from 'viem'
@@ -12,7 +7,7 @@ import { useApp } from '../app'
 import { ctxFor, safeState, short } from '../lib/chain'
 import { type OwnerChange, ownerChangeData } from '../lib/owner-calls'
 import { type OwnerChangeView, explainOwnerChange, kindText } from '../lib/owners'
-import { Screen } from '../ui'
+import { AddrPic, Screen } from '../ui'
 import { type CheckActions } from './safe-check'
 
 /** A change's owners and threshold after it, what each owner is, and what to look out for. */
@@ -32,14 +27,20 @@ export function OwnerChangeFacts(props: { view: OwnerChangeView }) {
             After it, <strong>{v.after.threshold}</strong> of {v.after.owners.length} signer{v.after.owners.length === 1 ? '' : 's'} must sign each transaction:
           </p>
           <ul class="list t-small">
-            {v.after.owners.map((o) => (
-              <li key={o} class="list-row" data-testid="after-owner" data-kind={v.kinds.get(o.toLowerCase())}>
-                <code>{o}</code>
-                <span>
-                  {kindText[v.kinds.get(o.toLowerCase()) ?? 'no-code']} {isNew(o) && <span class="state-mark state-mark--chip state-mark--pending">new</span>}
-                </span>
-              </li>
-            ))}
+            {v.after.owners.map((o) => {
+              const kind = v.kinds.get(o.toLowerCase())
+              return (
+                <li key={o} class="list-row" data-testid="after-owner" data-kind={kind}>
+                  <AddrPic address={o} />
+                  <span class="list-row__main">
+                    <code>{o}</code>
+                    <span>
+                      {kindText[kind ?? 'no-code']} {isNew(o) && <span class="state-mark state-mark--chip state-mark--pending">new</span>}
+                    </span>
+                  </span>
+                </li>
+              )
+            })}
           </ul>
         </>
       )}
@@ -110,7 +111,7 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
     <Screen title="Safe signers" back={`/safe/${props.chain}/${props.safe}`}>
       {error && <p class="error">{error}</p>}
       {view && <p>{view.state.threshold} of {view.state.owners.length} signatures required.</p>}
-      {view?.state.owners.map(owner => <p key={owner}><code>{owner}</code></p>)}
+      {view?.state.owners.map(owner => <div key={owner} class="addr-pic-row"><AddrPic address={owner} /><code>{owner}</code></div>)}
     </Screen>
   )
 }

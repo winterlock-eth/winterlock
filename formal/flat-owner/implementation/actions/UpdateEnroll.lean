@@ -11,7 +11,7 @@ variable {s : Sevm} {b u : Devm} {M : Mem} {f G : Nat} {tag empty : B256}
 
 /-- A reusable replacement accepts its own installation. The one-time
 branch instead requires an empty possession slice. -/
-structure Enrollment (s : Sevm) (b : Devm) : Prop where
+structure Enrollment (s : Sevm) (b : Devm) (check : ApprovalRule := Approval) : Prop where
   enabled : Enabled s b (cdw s 68)
   material : cdw s 100 ≠ 0
   nonzero : 0 < cdw s 228
@@ -19,7 +19,7 @@ structure Enrollment (s : Sevm) (b : Devm) : Prop where
   kind : EnrollmentKind s b 68
   none : cdw s 196 ≠ 0 → Edit.sliceLen s 292 = 0
   accept : cdw s 196 = 0 →
-    Approval s b (cdw s 68) (cdw s 100) 0 0
+    check s b (cdw s 68) (cdw s 100) 0 0
       (Nat.toB256 (Edit.editHash s (words s b) 1)) (Edit.slicePtr s 292) (Edit.sliceLen s 292) ∧
     Edit.factHash 2 (cdw s 68) ≠ 0
   place : Place s b (if cdw s 196 = 0 then Edit.factHash 2 (cdw s 68) else 0)

@@ -64,10 +64,9 @@ body {
   text-decoration: underline;
 }
 
-/* Where a screen has no screen bar: on Lock, centred and muted under "Forgot your password?", as
-   that link is (components.css, "Lock"). */
-.lock__body > .feedback {
-  align-self: center;
+/* Where a screen has no screen bar: on Lock, muted beside "Forgot your password?", as that link
+   is, in the row of the ways out (components.css, "Lock"). */
+.lock__ways > .feedback {
   color: var(--text-muted);
 }
 
@@ -88,17 +87,19 @@ body {
   color: var(--heading-color);
 }
 
+/* Its words and buttons the screen's side space from the panel's edges, as the screen bar's and
+   the foot's (tokens.css, --screen-side: 16 px; 20 px from 28rem), on every screen. */
 .body {
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
   gap: var(--space-5);
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-4) var(--screen-side);
 }
 
 @container (min-width: 28rem) {
   .body {
-    padding-inline: var(--space-5);
+    padding-inline: var(--screen-side-wide);
   }
 }
 
@@ -193,12 +194,12 @@ ol.calls li {
    lays them out in the foot's own row. While the board's dock holds the bottom of the window, the
    foot stays in the scrollable page above the dock. */
 .body .screen-foot {
-  margin-inline: calc(-1 * var(--space-3));
+  margin-inline: calc(-1 * var(--screen-side));
 }
 
 @container (min-width: 28rem) {
   .body .screen-foot {
-    margin-inline: calc(-1 * var(--space-5));
+    margin-inline: calc(-1 * var(--screen-side-wide));
   }
 }
 
@@ -287,7 +288,13 @@ textarea.input {
 /* ---- The bars above a screen: a site's request, a batch, a quieted site ---------------------- */
 
 .alerts > .note {
-  margin: var(--space-3);
+  margin: var(--space-3) var(--screen-side);
+}
+
+@container (min-width: 28rem) {
+  .alerts > .note {
+    margin-inline: var(--screen-side-wide);
+  }
 }
 
 /* Pairs written as <dt> and <dd> with no row around them: ruled as the rows of a .kv are. */
@@ -302,12 +309,14 @@ textarea.input {
 
 /* ---- The welcome (screens/onboarding.tsx): no screen bar, as on Lock; the turning mark centred
    at --mark-welcome, or the column's width where that is less, over the claim; one door and two
-   side doors; More options and the links at the panel's foot, so it fits 360 × 600 px ---------- */
+   side doors; More options, the links and the version at the panel's foot, so it fits
+   360 × 600 px: about 596 px, in Chrome's 320 px side panel too (components.css, 45) ----------- */
 
 .welcome {
   align-items: center;
   gap: var(--space-3);
   padding-top: var(--space-6);
+  padding-bottom: var(--space-1);
 }
 
 /* Its characters one size under the box's own, as the welcome's mark had them in its band
@@ -318,8 +327,9 @@ textarea.input {
   width: min(100%, var(--mark-welcome));
 }
 
+/* 32 px, a little less in a screen under 337 px wide, so it keeps two lines (tokens.css). */
 .welcome__claim {
-  font-size: var(--text-h1-floor);
+  font-size: var(--text-claim);
   font-weight: var(--weight-bold);
   text-align: center;
 }
@@ -369,6 +379,14 @@ textarea.input {
   text-align: center;
 }
 
+/* The links, then right under them the version in short (components.css, 45), the screen's last
+   line, --space-1 over the panel's foot. */
+.welcome__foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 /* ---- The intro before the password (screens/intro.tsx): the picture (components.css, 41), the
    lines, and Next alone in the foot, which rests at the panel's foot on a short screen ---------- */
 
@@ -378,10 +396,23 @@ textarea.input {
   gap: var(--space-2);
 }
 
-/* The picture and the lines in the middle of the room the bar and the foot leave. */
-.body > .intro-pic:first-child,
+/* The foot at the panel's foot. The wallet's picture near the body's top, and the room the bar
+   and the foot leave under the lines (14 Dec); the Safe's picture and lines in the middle of that
+   room. On both the lines --space-7 under the picture (14 Dec: 28 px; 24 under the wallet's and 20
+   under the Safe's before), the intro's parts that far apart (components.css, 41). */
+.body > .intro-pic--safe:first-child,
 .intro__lines + .screen-foot {
   margin-top: auto;
+}
+
+.body:has(> .intro-pic) {
+  gap: var(--space-7);
+}
+
+/* The wallet's picture as far under the bar as its lines stand under it (14 Dec: "make some air on
+   top of the icons"; 16 px, the body's top, before). The Safe's, centred, has room above it. */
+.body:has(> .intro-pic--wallet) {
+  padding-top: var(--space-7);
 }
 
 /* ---- The home (screens/safe-home.tsx): the wallet home (components.css, 30) ------------------- */

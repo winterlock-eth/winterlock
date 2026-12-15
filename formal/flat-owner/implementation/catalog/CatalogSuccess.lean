@@ -12,13 +12,13 @@ set_option maxHeartbeats 850000
 variable {s : Sevm} {b : Devm} {G : Nat}
 
 /-- All storage, profile and verifier premises refer to the entry state. -/
-structure Ready (s : Sevm) (b : Devm) : Prop where
+structure Ready (s : Sevm) (b : Devm) (check : ApprovalRule := Approval) : Prop where
   change : Change s b (Config.targetId s)
   issuer : CanManage s b (cdw s 4)
   clear : words s b (mapSlot (Config.targetId s) 6)%256=0
   flag : cdw s 228 ≤ 1
   cap : (Edit.sliceLen s 260).toNat ≤ 32768
-  approval : Approval s b (stored s b (cdw s 4)).id (stored s b (cdw s 4)).material
+  approval : check s b (stored s b (cdw s 4)).id (stored s b (cdw s 4)).material
     0 (stored s b (cdw s 4)).height (Nat.toB256 (Config.configHash s (words s b) (Config.targetId s)))
     (Edit.slicePtr s 260) (Edit.sliceLen s 260)
 

@@ -1,3 +1,4 @@
+import { useSafeNames } from './switcher'
 // Dapps through WalletConnect, on the home (lib/walletconnect.ts): the dapp's QR code or link, the
 // dapps connected, and what the app did by itself. Their requests wait in the same queue as a
 // site's (screens/dapp-ask.tsx).
@@ -7,6 +8,7 @@ import { getAddress } from 'viem'
 import { useApp } from '../app'
 import { short as errorText } from '../lib/chain'
 import { isSoloSafe } from '../lib/solo'
+import { theSafe } from '../lib/wallet-view'
 import { NOT_A_LINK, PROJECT_ID, isWcLink, useWc, wcModule } from '../lib/wc-state'
 import { ErrorLine, Panel } from '../ui'
 import { ListedNote } from './warning-lists'
@@ -19,6 +21,7 @@ export function WalletConnectPanel() {
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
+  const names = useSafeNames()
   if (!PROJECT_ID) return null
 
   function onText(text: string): boolean {
@@ -57,7 +60,7 @@ export function WalletConnectPanel() {
         wc.sessions.map((s) => (
           <p key={s.topic} class="t-small row" data-testid="wc-session" data-topic={s.topic}>
             <span>
-              <strong>{s.dapp.name}</strong> {s.dapp.url && <code>{s.dapp.url}</code>}<ListedNote site={s.dapp.url || s.dapp.name} /> sees {owner && isSoloSafe(s.safe, owner) ? 'your Winterlock Wallet' : 'the Safe'} <code>{short(s.safe)}</code>
+              <strong>{s.dapp.name}</strong> {s.dapp.url && <code>{s.dapp.url}</code>}<ListedNote site={s.dapp.url || s.dapp.name} /> sees {owner && isSoloSafe(s.safe, owner) ? 'your Winterlock Wallet' : theSafe(names(s.chain, s.safe))} <code>{short(s.safe)}</code>
             </span>{' '}
             <button type="button" class="btn btn--secondary" data-testid="wc-disconnect" onClick={() => disconnect(s.topic)}>
               Disconnect

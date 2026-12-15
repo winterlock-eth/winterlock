@@ -84,12 +84,11 @@ const TEXTS = {
     other: 'Your RPC endpoint refused to search further back.',
   } satisfies Record<Stop, string>,
   /** what the member can do about it, each once, with its link (search-pointer-{kind}): another
-   * endpoint (Settings → Networks), or the address of a Safe not found (the join flow) */
+   * endpoint (Settings → Networks) */
   pointer: {
     endpoint: ['Another RPC endpoint may search further back: set one in ', 'Settings → Networks', '.'],
     rate: ['Try again in a minute, or set another RPC endpoint in ', 'Settings → Networks', '.'],
     check: ['Check your RPC endpoint in ', 'Settings → Networks', '.'],
-    address: ['If you know the address of a Safe that isn’t found here, enter it under ', 'Join a team’s Safe', '.'],
   } satisfies Record<string, Linked>,
   /** a found Safe (found-safe) */
   anyoneAdds: 'Anyone can add your Winterlock signer to a Safe of theirs without asking you. Add only a Safe you know.',
@@ -158,7 +157,7 @@ interface Answer {
 }
 
 /** The answers and the way pressed last, by owner: kept while the panel is open (in memory only),
- * so they are still there after the join flow or another screen. */
+ * so they are still there after visiting another screen. */
 const kept = new Map<string, { answers: Answer[]; pressed: Way | null }>()
 
 /** A Safe in the one list: every way and event that found it, and its latest check. */
@@ -494,10 +493,5 @@ function SearchPointers(props: { added?: Searched }) {
       <WithLink text={TEXTS.pointer[k]} href="#/settings/networks" testid="search-settings" />
     </p>
   ))
-  lines.push(
-    <p key="address" class="t-small t-muted" data-testid="search-pointer-address">
-      <WithLink text={TEXTS.pointer.address} href="#/join" testid="search-join" />
-    </p>,
-  )
   return <>{lines}</>
 }

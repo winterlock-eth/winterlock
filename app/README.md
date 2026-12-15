@@ -99,7 +99,9 @@ The [Chromium exercise](scripts/flat-chains.mjs) runs with `npm run flat:chains:
 
 Install Node 24, Foundry, Rust with the `wasm32-unknown-unknown` target, and `wasm-bindgen-cli` 0.2.130. Follow the [loopback setup](#flat-owner-on-local-anvil) to compile the Safe release contracts, owner and WebAssembly, then start the app with an explicit local RPC. Use a disposable Anvil. Its unlocked accounts pay for deployment and transaction fees.
 
-The design catalog (`npm run play`) is separate. Its sample accounts and stand-in core cannot operate this wallet. Some historical previews and tests remain during the cutover.
+The design catalog (`npm run play`) is separate. Its sample accounts and stand-in core cannot operate this wallet. Token charts, multi-owner join screens and recovery-word examples in the catalog use simulated accounts. They do not enable these operations in the flat wallet.
+
+The amber # beside a Safe requires a verified quorum on that network. Verified hash-based or lattice signers must meet the threshold, and the remaining owners must fall short even if every unknown signer joins them. An unchecked module prevents the mark. The current checks recognize hash-based implementations only. In the catalog, compare `?state=join-quorum` with `?state=join-add`. Both require a hash-based signer, but only the first has enough verified signers to act alone.
 
 ## Test
 

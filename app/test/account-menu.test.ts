@@ -240,10 +240,9 @@ describe('the menus', () => {
     expect(words({ wallet: false, member: false, safeApp: true })).toEqual(['This Safe', ['Details', 'Connected sites', 'Open in Safe’s app']])
   })
 
-  it('on the wallet’s home, “This wallet”: Your Winterlock signer and keys, then Connected sites, no link to Safe’s app', () => {
+  it('on the wallet’s home, “This wallet”: Details, then Connected sites, no link to Safe’s app', () => {
     for (const safeApp of [true, false])
-      for (const member of [true, false]) expect(homeSection({ wallet: true, member, safeApp })).toEqual({ label: 'This wallet', actions: ['signer', 'sites'] })
-    expect(BAR_TEXTS.signer).toBe('Your Winterlock signer and keys')
+      for (const member of [true, false]) expect(homeSection({ wallet: true, member, safeApp })).toEqual({ label: 'This wallet', actions: ['details', 'sites'] })
   })
 
   it('Connected sites opens a screen of its own at /safe/<chain>/<safe>/sites, with what Home’s fold held; Home has no fold', () => {
