@@ -314,6 +314,18 @@ REFERENCE_RESULTS = [
     "All.ReferenceRetire.context", "Sign.ReferenceContext.context", "Reference.sound",
     "Reference.refines", "Reference.member_refines",
 ]
+ADAPTER_LIVE = (
+    "AdapterChild", "LsfRuns", "LsfDecode", "LsfJumps", "LsfReply", "LsfCall", "LsfSuccess",
+    "LsfApproval", "LsfOwner", "WotsRuns", "WotsChild", "AdapterReport",
+)
+ADAPTER_LIVE_RESULTS = [
+    "Init.Member.error_eq", "FlatSafeOwner.Live.verifier_child", "FlatSafeOwner.Live.lsf_length",
+    "FlatSafeOwner.Live.lsf_runs", "LeanSphincsProfile.jumps_ok", "LeanSphincsProfile.dispatch",
+    "LeanSphincsProfile.reply", "LeanSphincsProfile.payload_size", "LeanSphincsProfile.verified",
+    "LeanSphincsProfile.succeeds", "FlatSafeOwner.Live.lsf_accepts", "FlatSafeOwner.Live.lsf_approval",
+    "FlatSafeOwner.Live.lsf_retire_succeeds", "FlatSafeOwner.Live.lsf_vote_succeeds",
+    "D6Profile.verifier_decoded", "D6Profile.verifier_runs", "D6Profile.valid_runs", "D6Profile.call",
+]
 MIGRATION = (
     "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",
     "MigrationSequence", "MigrationRetired", "MigrationProxy", "MigrationExit",
@@ -347,6 +359,21 @@ MUTATORS = (
     "reset(uint128,(uint64,uint128,bytes32,bytes32),bytes,bytes)",
     "retireGroup(uint128,uint64,bytes,uint128)",
 )
+
+
+GUARD = (
+    "GuardBytes", "GuardPreview", "GuardRecords", "GuardBinding", "GuardReference",
+    "GuardTests", "GuardReport",
+)
+GUARD_RESULTS = [
+    "word_length", "encode_length", "decode_iff", "scan_iff", "current_iff", "history_iff",
+    "bounded", "journal_shape", "shapes", "digest_eq", "count", "binding", "oldest",
+    "agrees_all", "exact_count", "authenticated", "current_reference", "history_reference",
+    "complete", "Tests.tx_revert", "Tests.tx_denied", "Tests.current_extra", "Tests.malformed",
+    "Tests.partial_link", "Tests.maximum", "Tests.over", "Tests.authority_denied",
+    "Tests.acceptance_denied", "Tests.absent", "Tests.bind_revert", "Tests.mismatch",
+    "Tests.reordered",
+]
 
 
 D6_SHA256 = "25e72eba69ce4215e9fd37779a6bb7626ab29d2ee2df7452ec86fbe3c61303a2"
@@ -410,13 +437,13 @@ def generate(runtime, adapter, work, d6):
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
     for folder, modules in (("operations", OPERATIONS), ("edit", EDIT),
                             ("signature", SIGNATURE), ("configure", CONFIGURE),
-                            ("reset", RESET), ("refinement", REFINEMENT),
+                            ("reset", RESET), ("refinement", REFINEMENT), ("guard", GUARD),
                             ("creation", CREATION), ("d6", D6), ("history", TRACE),
                             ("liveness", LIVE), ("construction", BUILD),
                             ("views", VIEWS), ("progress", PROGRESS), ("votes", VOTES),
                             ("catalog", CATALOG), ("generations", TAGS),
                             ("actions", ACTIONS), ("reference", REFERENCE),
-                            ("migration", MIGRATION)):
+                            ("migration", MIGRATION), ("adapters", ADAPTER_LIVE)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -459,6 +486,11 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     # Compile Blanc's optional log-preservation proof in the temporary tree.
     shutil.copyfile(BLANC / "Blanc/Lift/LogSilent.lean", work / "FlatV/LogSilent.lean")
     verify_edit("".join(compile_module(name) for name in ("LogSilent", *EDIT)), methods, check_axioms)
+    guard_results = "".join(compile_module(name) for name in GUARD)
+    extra = check_axioms(guard_results, NAMESPACE + ".Guard", GUARD_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected guard evidence output: {extra[:3]}")
+    print(f"Checked {len(GUARD_RESULTS)} guard evidence and policy results.")
     verify_signature("".join(compile_module(name) for name in SIGNATURE), methods, check_axioms)
     verify_configure("".join(compile_module(name) for name in CONFIGURE), methods, check_axioms)
     verify_reset("".join(compile_module(name) for name in RESET), methods, check_axioms)
@@ -492,6 +524,11 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     compile_module("MigrationKeep")
     verify_migration("".join(compile_module(name) for name in MIGRATION), check_axioms)
     print(f"Checked {len(MIGRATION_RESULTS)} single-manager migration results.")
+    adapter_results = "".join(compile_module(name) for name in ADAPTER_LIVE)
+    extra = check_axioms(adapter_results, "Blanc.Lift", ADAPTER_LIVE_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected adapter execution output: {extra[:3]}")
+    print(f"Checked {len(ADAPTER_LIVE_RESULTS)} verifier and adapter execution results.")
     compile_module("Fixture")
     if (work / "creation.bin").read_bytes() != fixture:
         raise SystemExit("The certified creation image differs from the deployment fixture.")

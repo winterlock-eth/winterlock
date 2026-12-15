@@ -7,10 +7,11 @@
 mod offline_d6;
 
 use embedded_storage::nor_flash::NorFlash;
-use offline_d6::{Device, HEADER, Request, USE};
+use offline_d6::{Device, Request};
 use std::sync::{Arc, Barrier, Mutex};
 use winterlock_board::sim::{SimFlash, WriteFault};
 use winterlock_board::store::log::{Log, SECTOR, record_size};
+use winterlock_core::flat_offline::{HEADER, USE};
 use winterlock_core::keccak::keccak256;
 
 const TREE: u8 = 0x41;
