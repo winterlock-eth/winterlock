@@ -9255,6 +9255,20 @@ a.activity-row:is(:focus-visible, .is-focus) {
      it if the tab's site changed meanwhile; the site's provider hears accountsChanged and, on
      another network, chainChanged. A page that reads its accounts only as it loads sees it after a
      reload.
+   A site's own request to connect (#/dapp; issue #261 of the public repository, built 15 Dec for
+     Max to see): the same steps and words, so the choice looks one way whoever starts it. On top of
+     the screen's body the site as the row shows it, its icon and its host, cut the same way
+     (.site-bar__site, measured as the bar measures it), from the browser's word for the page that
+     asked; then the steps in the screen, not in a layer, a ruled panel (.panel): the wallet, the
+     network, what the site gets and Connect, each step with Cancel (secondary) after its buttons,
+     which refuses the request, at once even while the request's other buttons wait. The network
+     step shows where the account is on more than one network and the site asked for none
+     (eth_requestAccounts); it is skipped where the site asked for a network the account is on, and
+     shows where it isn't, its words "The site asked for Arbitrum One. This account isn't on it."
+     (.site-bar__gets) over the account's networks; connected on another, the site's request for
+     its network is refused. At 320 px Connect, Back and Cancel take about 279 px of 288, their
+     words 57, 33 and 47 at the ui size, semibold, each with 40 of padding and 2 of edge, 8 apart:
+     one line.
    A network's logo (.net-logo, 43; Max, 15 Dec: "use the respective logos"): --net-mark (16 px)
    in a line, --picture (24 px) in the choice; decoration, the name beside it and in its tip; a
    test network's mark (43) where it has none.
