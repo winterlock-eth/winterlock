@@ -36,7 +36,7 @@ cd app
 VITE_FLAT_WALLET=1 VITE_FLAT_RPC=http://127.0.0.1:8545 npm run dev
 ```
 
-Open the root page and choose **Create a new wallet**. The password protects the manager and reusable device keys in this browser. Check the owner and Safe addresses before holding to create. An interruption returns to the same review. Reopening an enrolled wallet only reads the local chain. The home screen shows the ETH balance, receive address and last verified transfer result. Settings includes password and lock controls. There is no backup, import or migration. Keep only disposable test funds here.
+Open the root page and choose **Create a new wallet**. The password protects the manager and reusable device keys in this browser. Check the owner and Safe addresses before holding to create. An interruption returns to the same review. Reopening an enrolled wallet only reads the local chain. The home screen shows the ETH balance, the tokens the wallet knows with a page for each, the Safe address and the last verified transfer result. **Activity** lists the wallet's settled payments and the ETH and token transfers into the Safe over the last 10,000 blocks. Test tokens have no price, so no dollar values appear. These screens only read. Settings includes password and lock controls. There is no backup, import or migration. Keep only disposable test funds here.
 
 This mode requires chain 31337 and Safe 1.4.1 artifacts from the build above. The app checks the pinned owner and verifier code, the locally built Safe contracts, the proxy and singleton, the sole owner and threshold, modules, guard, fallback handler and device authorization. A conflicting signing profile blocks opening.
 
