@@ -25,8 +25,6 @@ fs_permissions = [
   { access = "read", path = "../formal/wots/test/WotsVerifierD6.runtime.hex" },
   { access = "read", path = "../formal/lsf/LeanSphincsFVerifier.runtime.hex" },
   { access = "read", path = "./test/fixtures" },
-  # the shared vectors (core/tests/vectors/admin_owner.json), which the owner's proof checks too
-  { access = "read", path = "../core/tests/vectors" },
   # Safe's contracts, built with their release settings by setup.sh (solc 0.7.6, optimizer off)
   { access = "read", path = "./lib/safe-smart-account-v1.4.1/build/forge-out" },
   { access = "read", path = "./lib/safe-smart-account-v1.5.0/build/forge-out" },
