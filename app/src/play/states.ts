@@ -423,7 +423,7 @@ const toDave = (step: 'hint' | 'naming' | 'saved') => async () => {
 
 /** Send's form on the week's wallet, its network standing in for `as` (lib/ens.ts, NAMES_STAND_IN):
  * Ethereum (1), Arbitrum One (42161) or OP Mainnet (10), as a build of mainnets sends there; with
- * the offchain ENS gateways switched off where `gateways` is false. */
+ * the ENS gateways for offchain names switched off where `gateways` is false. */
 const nameSeed =
   (as: number, gateways = true) =>
   async (db: IDBDatabase, w: World) => {
@@ -706,7 +706,7 @@ export const STATES: State[] = [
   { id: 'send-name-invalid', label: 'Send with “bad name.eth” in “To”, which won’t normalize: “That isn’t an address or an ENS name.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('bad name.eth') },
   { id: 'send-name-none', label: 'Send with nobody.eth in “To”, no such name: “There’s no ENS name nobody.eth.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('nobody.eth') },
   { id: 'send-name-no-address', label: 'Send on OP Mainnet with empty.eth in “To”, a name with no address: “empty.eth has no address for OP Mainnet.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(10), then: toName('empty.eth') },
-  { id: 'send-name-offchain', label: 'Send on Ethereum with carol.cb.id in “To” while the offchain ENS gateways are switched off in Settings: “carol.cb.id is kept offchain, and offchain ENS gateways are switched off in Settings.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1, false), then: toName('carol.cb.id') },
+  { id: 'send-name-offchain', label: 'Send on Ethereum with carol.cb.id in “To” while ENS gateways for offchain names are switched off in Settings: “carol.cb.id is kept offchain, and ENS gateways are switched off in Settings.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1, false), then: toName('carol.cb.id') },
   { id: 'send-name-gateway-down', label: 'Send on Ethereum with down.cb.id in “To”, whose gateway fails: “down.cb.id’s gateway didn’t answer. Try again.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('down.cb.id') },
   { id: 'send-name-no-answer', label: 'Send with busy.eth in “To”, whose lookup Ethereum’s node refuses: “Ethereum’s node didn’t answer. Try again.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('busy.eth') },
   { id: 'send-long', label: 'Send with a long amount, 0.4199999999 ETH: the figure a second step smaller, 24 px, never back to 72, its unit whole beside it; longer still it scrolls inside the field (open at 320 px: #send-long&w=320)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: amountOf('0.4199999999') },

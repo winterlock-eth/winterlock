@@ -98,11 +98,12 @@ export function Compare(props: { a: string; aLabel: string; b: string; bLabel: s
  * they couldn't run; `ethTaken`: an ETH transfer whose Safe's call went through when it was run
  * before the review; `wallet`: from the member's own Safe, "your wallet" in the lines; `listed`: a
  * warning list names the recipient or the token (its warning comes first, above these notes);
- * `pending`: the nonces of pending transactions with an owner's valid signature that pay it too. */
-export function RecipientNotes(props: { check: RecipientCheck | null; away?: string | null; what: 'ETH' | 'tokens'; ethTaken?: boolean; wallet?: boolean; listed?: boolean; pending?: number[] }) {
+ * `pending`: the nonces of pending transactions with an owner's valid signature that pay it too;
+ * `name`: the ENS name typed into "To", offered as its name in the address book. */
+export function RecipientNotes(props: { check: RecipientCheck | null; away?: string | null; what: 'ETH' | 'tokens'; ethTaken?: boolean; wallet?: boolean; listed?: boolean; pending?: number[]; name?: string }) {
   const app = useApp()
   const c = props.check
-  const [name, setName] = useState('')
+  const [name, setName] = useState(bookName(props.name ?? ''))
   const [added, setAdded] = useState<BookEntry | null>(null)
   const [error, setError] = useState<string | null>(null)
   if (!c)
@@ -244,7 +245,7 @@ export const NAME_TEXTS = {
   noAddress: (name: string, chain: string) => `${name} has no address for ${chain}.`,
   contract: (chain: string) => `This name points to a contract on Ethereum, which may not be the same on ${chain}. Ask for their ${chain} address.`,
   contractHere: (name: string, chain: string) => `${name}’s Ethereum address is a contract on ${chain}, not an ordinary account. Ask for their ${chain} address.`,
-  offchain: (name: string) => `${name} is kept offchain, and offchain ENS gateways are switched off in Settings.`,
+  offchain: (name: string) => `${name} is kept offchain, and ENS gateways are switched off in Settings.`,
   gateway: (name: string) => `${name}’s gateway didn’t answer. Try again.`,
   noAnswer: (chain: string) => `${chain}’s node didn’t answer. Try again.`,
 }

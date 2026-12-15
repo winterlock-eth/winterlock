@@ -26,9 +26,9 @@ describe('outside services', () => {
     const page = readFileSync(new URL('../../extension/privacy/index.html', import.meta.url), 'utf8')
     const leaves = page.slice(page.indexOf('id="h-leaves"'), page.indexOf('id="h-not"'))
     const names = [...leaves.matchAll(/<li><b>([^<]*)<\/b>/g)].map((m) => m[1].replace(/'/g, '’').replace(/\.$/, ''))
-    expect(names).toEqual(['An Ethereum node (RPC)', 'The relayer', 'Safe’s Transaction Service', 'WalletConnect’s relay', '4byte.directory', 'DefiLlama’s price API', 'Offchain ENS gateways', 'The sites you connect'])
+    expect(names).toEqual(['An Ethereum node (RPC)', 'The relayer', 'Safe’s Transaction Service', 'WalletConnect’s relay', '4byte.directory', 'DefiLlama’s price API', 'ENS gateways for offchain names', 'The sites you connect'])
     // the same names in Settings, the RPC's and the sites' without their articles
-    expect([...SERVICES, CONNECTED_SITES].map((s) => s.name)).toEqual(['Ethereum node (RPC)', 'The relayer', 'Safe’s Transaction Service', 'WalletConnect’s relay', '4byte.directory', 'DefiLlama’s price API', 'Offchain ENS gateways', 'Sites you connect'])
+    expect([...SERVICES, CONNECTED_SITES].map((s) => s.name)).toEqual(['Ethereum node (RPC)', 'The relayer', 'Safe’s Transaction Service', 'WalletConnect’s relay', '4byte.directory', 'DefiLlama’s price API', 'ENS gateways for offchain names', 'Sites you connect'])
   })
 
   it('Safe’s service is on until switched off; the RPC can’t be switched off; an unnamed service is an error', async () => {

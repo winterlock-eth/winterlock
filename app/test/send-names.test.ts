@@ -61,7 +61,7 @@ describe('a name typed into Send’s “To”', () => {
     expect(nameFailure(fail('no-address', 'empty.eth'), 'empty.eth', 10)).toBe('empty.eth has no address for OP Mainnet.')
     expect(nameFailure(fail('contract', 'team.eth', 1), 'team.eth', ARB)).toBe('This name points to a contract on Ethereum, which may not be the same on Arbitrum One. Ask for their Arbitrum One address.')
     expect(nameFailure(fail('contract', 'team.eth', ARB), 'team.eth', ARB)).toBe('team.eth’s Ethereum address is a contract on Arbitrum One, not an ordinary account. Ask for their Arbitrum One address.')
-    expect(nameFailure(fail('offchain', 'carol.cb.id'), 'carol.cb.id', 1)).toBe('carol.cb.id is kept offchain, and offchain ENS gateways are switched off in Settings.')
+    expect(nameFailure(fail('offchain', 'carol.cb.id'), 'carol.cb.id', 1)).toBe('carol.cb.id is kept offchain, and ENS gateways are switched off in Settings.')
     expect(nameFailure(fail('gateway', 'down.cb.id'), 'down.cb.id', 1)).toBe('down.cb.id’s gateway didn’t answer. Try again.')
     expect(nameFailure(fail('no-answer', 'busy.eth', 1), 'busy.eth', ARB)).toBe('Ethereum’s node didn’t answer. Try again.')
     expect(nameFailure(fail('no-answer', 'busy.eth', ARB), 'busy.eth', ARB)).toBe('Arbitrum One’s node didn’t answer. Try again.')
@@ -99,7 +99,7 @@ describe('play states: a name typed into “To”', () => {
     ['send-name-invalid', 'bad name.eth', 42161, { ok: false, why: 'invalid' }, 'That isn’t an address or an ENS name.'],
     ['send-name-none', 'nobody.eth', 42161, { ok: false, why: 'no-name' }, 'There’s no ENS name nobody.eth.'],
     ['send-name-no-address', 'empty.eth', 10, { ok: false, why: 'no-address' }, 'empty.eth has no address for OP Mainnet.'],
-    ['send-name-offchain', 'carol.cb.id', 1, { ok: false, why: 'offchain' }, 'carol.cb.id is kept offchain, and offchain ENS gateways are switched off in Settings.'],
+    ['send-name-offchain', 'carol.cb.id', 1, { ok: false, why: 'offchain' }, 'carol.cb.id is kept offchain, and ENS gateways are switched off in Settings.'],
     ['send-name-gateway-down', 'down.cb.id', 1, { ok: false, why: 'gateway' }, 'down.cb.id’s gateway didn’t answer. Try again.'],
     ['send-name-no-answer', 'busy.eth', 42161, { ok: false, why: 'no-answer', chain: 1 }, 'Ethereum’s node didn’t answer. Try again.'],
   ]

@@ -169,7 +169,7 @@ export const SERVICES: OutsideService[] = [
   },
   {
     id: ENS_GATEWAYS_ID,
-    name: 'Offchain ENS gateways',
+    name: 'ENS gateways for offchain names',
     gets: 'When you type an ENS name kept offchain into Send’s “To”, such as one ending in cb.id or base.eth, the gateway its resolver names gets the name and the network you send on, and sees your IP address.',
     getsOff: 'Off: an ENS name kept offchain isn’t looked up, and no gateway is asked.',
     more: [
