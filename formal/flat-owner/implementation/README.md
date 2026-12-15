@@ -18,8 +18,8 @@ The pinned Blanc generator produces separate owner and adapter certificates in a
 
 ## What the proof establishes
 
-* [Forward execution](liveness/README.md) checks dispatch costs for 24 methods and constructs unique successful executions for all four mutations, both signature methods and eight getters. [Edits and resets](actions/README.md) include both verifier calls when required. [Constructor execution](construction/README.md) proves installation from valid inputs with 575,000 gas at frame entry, including deposit.
-* [Getter results](views/README.md) specify the exact ABI return values for `rowAt`, the six permission constants, `planHash` and `era`. The `rowAt` result starts from a successful call and covers stale and current rows.
+* [Forward execution](liveness/README.md) checks dispatch costs for 24 methods and constructs unique successful executions for all four mutations, both signature methods and nine getters. [Edits and resets](actions/README.md) include both verifier calls when required. [Constructor execution](construction/README.md) proves installation from valid inputs with 575,000 gas at frame entry, including deposit.
+* [Getter results](views/README.md) specify the exact ABI return values for `rowAt`, the six permission constants, `planHash` and `era`. The `rowAt` execution proof covers both stale and current rows for arbitrary storage.
 * [Reference.refines](reference/README.md) derives the verifier implications for leanSphincs-f and WOTS D6 from the pinned code and the interpretation of the model on the checked statements. [Reference.member_refines](reference/ReferenceMember.lean) applies that result to the proxy.
 * [Creation](creation/README.md) proves that a successful creation installs the exact proxy and establishes all 16 initial storage words, zero elsewhere, and the represented initial book. It assumes the selected image, zero value and local slot separation.
 * [Calls](Calls.lean) checks every external instruction in the lifted program. STATICCALL limits what an adapter can do. It gives no guarantee that the adapter returns a correct verdict.

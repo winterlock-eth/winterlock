@@ -1,10 +1,13 @@
-import FlatV.ViewQuery
+import FlatV.ViewForward
 import FlatV.ViewPlan
 
 #print axioms Blanc.Lift.FlatSafeOwner.Views.widths
 #print axioms Blanc.Lift.FlatSafeOwner.Views.encode
 #print axioms Blanc.Lift.FlatSafeOwner.Views.id_decode
 #print axioms Blanc.Lift.FlatSafeOwner.Views.rowAt
+#print axioms Blanc.Lift.FlatSafeOwner.Views.decodeExact
+#print axioms Blanc.Lift.FlatSafeOwner.Views.encodeExact
+#print axioms Blanc.Lift.FlatSafeOwner.Views.rowAt_succeeds
 #print axioms Blanc.Lift.FlatSafeOwner.Views.finishWord
 #print axioms Blanc.Lift.FlatSafeOwner.Views.flag
 #print axioms Blanc.Lift.FlatSafeOwner.Views.planHash

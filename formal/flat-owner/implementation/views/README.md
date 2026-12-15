@@ -6,6 +6,10 @@ These results concern the pinned FlatSafeOwner implementation starting at PC zer
 
 [Views.rowAt](ViewQuery.lean) starts with any successful execution with selector `0x49dd8510`. It proves that the argument fits in 128 bits and that the output is exactly [nine ABI words](ViewPack.lean) in order — profile ID, material, scope, start, height, rights, stamp, era and epoch. The [encoder proof](ViewEncoder.lean) follows the pointer to the nested key and checks the masks, writes, return offset and length.
 
+[Views.rowAt_succeeds](ViewForward.lean) constructs the execution for arbitrary storage and proves that every execution has that successful result. It requires zero value, the matching selector, a 128-bit argument, calldata length from 36 through `2^255 - 1` and at least 45,000 gas at implementation entry. This is a sufficient allowance including cold reads. Proxy and transaction costs are separate.
+
+The [shared lookup proof](../actions/UpdateOpeningLookup.lean) handles both the initial free pointer of 128 and the edit path’s pointer of 768. For `rowAt`, the current row starts at 448. Either stale branch allocates a blank row at 768. The [forward encoder](ViewForwardEncoder.lean) checks that the reads stay inside the row and bounds the cost of the nine writes. It reuses the return-value proof to identify the resulting bytes.
+
 This is the same [lookup](../retire/RowLookup.lean) used by the manager checks. An era or group epoch mismatch produces nine zero words. The proof makes no assumption that the row is authorized. An account guard still has to identify the right owner and row at the same state and validate the returned stamp.
 
 ## Calls with no arguments
@@ -18,4 +22,4 @@ The following proofs construct an execution and show that every execution has th
 | [planHash](ViewPlan.lean) | Storage word 1 | 2,385 |
 | [era](ViewPlan.lean) | Low 64 bits of storage word 0 | 2,400 |
 
-The plan hash proof uses [Live.plan_succeeds](../liveness/LivePlan.lean). The gas bounds include cold access where applicable. Forward execution for `rowAt` and both directions for the other nine views remain open in #208.
+The plan hash proof uses [Live.plan_succeeds](../liveness/LivePlan.lean). The gas bounds include cold access where applicable. Return values and forward execution for the other nine views remain open in #208.

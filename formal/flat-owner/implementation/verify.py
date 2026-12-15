@@ -184,8 +184,14 @@ BUILD_RESULTS = [
     "build_locate", "build_fields", "build_meta", "build_relay", "build_events", "build_manager",
     "build_return", "build_book", "build_raw", "build_install",
 ]
-VIEWS = ("ViewPack", "ViewEncoder", "ViewQuery", "ViewFlags", "ViewPlan", "ViewReport")
-VIEW_RESULTS = ["widths", "encode", "id_decode", "rowAt", "finishWord", "flag", "planHash", "era"]
+VIEWS = (
+    "ViewPack", "ViewEncoder", "ViewQuery", "ViewFlags", "ViewPlan",
+    "ViewForwardEncoder", "ViewForward", "ViewReport",
+)
+VIEW_RESULTS = [
+    "widths", "encode", "id_decode", "rowAt", "decodeExact", "encodeExact", "rowAt_succeeds",
+    "finishWord", "flag", "planHash", "era",
+]
 VIEW_METHODS = (
     "rowAt(uint128)", "planHash()", "era()", "MANAGE()", "ROTATE()", "ISSUE()", "TX()", "MESSAGE()", "RECOVER()",
 )
@@ -466,8 +472,6 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(LIVE_RESULTS)} forward execution results.")
     verify_build("".join(compile_module(name) for name in BUILD), check_axioms)
     print(f"Checked {len(BUILD_RESULTS)} constructor execution results.")
-    verify_views("".join(compile_module(name) for name in VIEWS), methods, check_axioms)
-    print(f"Checked {len(VIEW_RESULTS)} getter results.")
     verify_progress("".join(compile_module(name) for name in PROGRESS), check_axioms)
     print(f"Checked {len(PROGRESS_RESULTS)} retirement execution results.")
     verify_votes("".join(compile_module(name) for name in VOTES), check_axioms)
@@ -478,6 +482,8 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(TAG_RESULTS)} generation and storage results.")
     verify_actions("".join(compile_module(name) for name in ACTIONS), check_axioms)
     print(f"Checked {len(ACTIONS_RESULTS)} edit and reset execution results.")
+    verify_views("".join(compile_module(name) for name in VIEWS), methods, check_axioms)
+    print(f"Checked {len(VIEW_RESULTS)} getter results.")
     verify_reference("".join(compile_module(name) for name in REFERENCE), check_axioms)
     print(f"Checked {len(REFERENCE_RESULTS)} reference verifier results.")
     verify_migration("".join(compile_module(name) for name in MIGRATION), check_axioms)
