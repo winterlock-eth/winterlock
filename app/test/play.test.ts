@@ -45,6 +45,8 @@ import { checkWords } from '../src/screens/safe-check'
 // the hidden tokens' and the notifications' states (#171, #172): imported apart, as the site bar's
 import { browserAllows, toolbar } from '../src/play/chrome'
 import { SHIB, SPAM } from '../src/play/world'
+// the team Safe's history at a given hour: imported apart, as the site bar's
+import { history } from '../src/play/world'
 import { posterUnits } from '../src/lib/amounts'
 import { knownTokens, readLabel, sortedHoldings } from '../src/lib/held-tokens'
 import { countedAssets, placeOf, spamSigns } from '../src/lib/hidden-tokens'
@@ -206,6 +208,18 @@ describe('play states', () => {
       { name: 'Bob', from: 'book' },
       null,
     ])
+  })
+
+  it('activity early in the day: today’s two entries, set a minute ago before 09:41, keep their order', async () => {
+    for (const [h, m] of [[0, 5], [8, 19], [9, 40]]) {
+      const { w, db } = await seeded('home')
+      const now = new Date()
+      now.setHours(h, m, 0, 0)
+      history(w, now.getTime())
+      const p = await readActivity(db, CHAIN, SAFE)
+      if (p.status !== 'ok') throw new Error(p.status)
+      expect(p.entries.slice(0, 3).map((e) => e.party)).toEqual([CAROL, WALLET, SITE_CONTRACT])
+    }
   })
 
   it('activity-swap: a swap through the site from the Winterlock Wallet, the ETH it paid and the USDC that came back', async () => {

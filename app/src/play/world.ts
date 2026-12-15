@@ -452,7 +452,7 @@ export const site = (db: IDBDatabase, origin = SITE, safe: Address = SAFE) => pu
  * token the service gives no details of, so its symbol and decimals come from the chain), a site's
  * call with 0.02 ETH that failed at nonce 2 yesterday, then 0.2 ETH from the member's Winterlock
  * Wallet and 0.5 ETH from Carol today. Each at a fixed time of its day (today's at 08:20 and 09:41,
- * or a minute ago before then). */
+ * or a minute ago before then, still in that order). */
 export function history(w: World, now = Date.now()) {
   const at = dayAt(now)
   const done = executed(w, SAFE, 2)
@@ -469,12 +469,15 @@ export function history(w: World, now = Date.now()) {
 /** A call to the sample site's contract at `nonce`, paying `value`. */
 const siteCall = (nonce: bigint, value: bigint) => safeTx({ to: SITE_CONTRACT, value, data: concat(['0x3593564c', word(0)]), nonce })
 
-/** The time `back` days before `now` at h:m, or a minute ago if that is later. */
+/** The time `back` days before `now` at h:m, or a minute ago if that is later: then a millisecond
+ * on for each minute it was later (at most a day's 1,440), so two such times keep their order at any
+ * hour and in any time zone. */
 const dayAt = (now: number) => (back: number, h: number, m: number) => {
   const d = new Date(now)
   d.setDate(d.getDate() - back)
   d.setHours(h, m, 0, 0)
-  return Math.min(d.getTime(), now - 60_000)
+  const cap = now - 60_000
+  return d.getTime() <= cap ? d.getTime() : cap + Math.floor((d.getTime() - cap) / 60_000)
 }
 
 /** A transaction of `safe` executed at `when`, as Safe's service lists it. */
