@@ -3,7 +3,6 @@
 
 import { type Address, type Hex, concat, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, encodePacked, getAddress, keccak256, pad, parseAbi, size, toHex } from 'viem'
 import { PASSKEY_FACTORIES, PASSKEY_SHARED_SIGNER, SENTINEL, SLOTS } from '../src/lib/known'
-import { adminOwnerAddress, adminOwnerRuntime } from '../src/lib/admin'
 import { readFileSync } from 'node:fs'
 
 /** The standard owner's builds and the verifiers' code (test/vectors/standard-owner.json). */
@@ -34,11 +33,6 @@ const PASSKEY_FACTORY_ABI = parseAbi(['function getSigner(uint256 x, uint256 y, 
 const SHARED_SIGNER_ABI = parseAbi(['function getConfiguration(address account) view returns ((uint256 x, uint256 y, uint176 verifiers) signer)'])
 
 type Call = (data: Hex) => Hex
-
-/** The leanSphincs-f key verifier that the extension's AdminOwners name (LeanSphincsFVerifier). */
-export const KEY_VERIFIER_F: Address = '0x065259C4799A415065184B1e4d622517859A2adf'
-/** The adapter of upstream's leanSphincs-f verifier, which the earlier app's owners named. */
-export const ADAPTER_F: Address = '0xDba932c1D13f052770414C47D6d6c35a2348529f'
 
 export interface Account {
   code?: Hex
@@ -152,30 +146,6 @@ export class FakeChain {
 
   key(address: Address, nonce = 0): Address {
     return this.set(address, { nonce })
-  }
-
-  /** An AdminOwner whose first admin key is (verifier, key), with its storage words as AdminOwner.sol
-   * lays them out: `admin` is the admin key now if an update changed it, `operations` the counter,
-   * `slots` the filled device slots by number. */
-  admin(
-    key: Hex,
-    o: {
-      verifier?: Address
-      admin?: { verifier: Address; key: Hex }
-      operations?: number
-      slots?: Record<number, { verifier: Address; key: Hex; setting?: number }>
-    } = {},
-  ): Address {
-    const verifier = o.verifier ?? KEY_VERIFIER_F
-    const admin = o.admin ?? { verifier, key }
-    const word = (n: number) => pad(toHex(n), { size: 32 })
-    const head = (v: Address, low: number) => toHex((BigInt(v) << 96n) | BigInt(low), { size: 32 })
-    const storage: Record<string, Hex> = { [word(0)]: head(admin.verifier, o.operations ?? 0), [word(1)]: pad(admin.key, { size: 32 }) }
-    for (const [n, slot] of Object.entries(o.slots ?? {})) {
-      storage[word(2 * Number(n))] = head(slot.verifier, slot.setting ?? 1)
-      storage[word(2 * Number(n) + 1)] = pad(slot.key, { size: 32 })
-    }
-    return this.set(adminOwnerAddress(verifier, key), { code: adminOwnerRuntime(), storage })
   }
 
   /** A standard owner (SphincsOwnerAccount) of a known build with these immutables, its code ending in

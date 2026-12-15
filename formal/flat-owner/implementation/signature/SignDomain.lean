@@ -1,3 +1,4 @@
+import OwnerEvm.SafeHash
 import FlatV.SignDefs
 
 namespace Blanc.Lift.FlatSafeOwner.Sign

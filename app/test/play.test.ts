@@ -170,27 +170,27 @@ describe('play states', () => {
     expect(p.next).toBeNull()
   })
 
-  it('safe-check-protected: the second team Safe, 3 of 3, read through the check: a Winterlock signer must sign, no way forward', async () => {
-    const { db, env, dev } = await seeded('safe-check-protected')
-    expect(STATES.find((s) => s.id === 'safe-check-protected')!.route).toBe(`/join/${ALL_SIGN_SAFE}/${CHAIN}`)
+  it('safe-check-unknown: the second team Safe, 3 of 3, read through the check: the required contract cannot be classified', async () => {
+    const { db, env, dev } = await seeded('safe-check-unknown')
+    expect(STATES.find((s) => s.id === 'safe-check-unknown')!.route).toBe(`/join/${ALL_SIGN_SAFE}/${CHAIN}`)
     // the join screen shows the check while the Safe is ready to join
     expect((await joinState(env, dev, await ctxFor(db, CHAIN), ALL_SIGN_SAFE)).kind).toBe('ready')
     const r = await checkSafeSigners(CHAIN, ALL_SIGN_SAFE, { db, you: OWNER })
     expect({ threshold: r.threshold, signers: r.signers.map((s) => [s.address, s.kind, 'signed' in s ? s.signed.state : null]) }).toEqual({
       threshold: 3,
       signers: [
-        [OWNER, 'winterlock', null],
+        [OWNER, 'contract', null],
         [PROPOSER.address, 'key', 'sent'],
         [THIRD_OWNER, 'key', 'not-known'],
       ],
     })
     expect(r.signers[1]).toMatchObject({ signed: { transactions: PROPOSER_SENT } })
-    expect(r.verdict.kind).toBe('protected')
-    expect(r.wayForward).toBeNull()
+    expect(r.verdict).toEqual({ kind: 'cannot-tell', reasons: ['unknown-owners'] })
+    expect(r.wayForward?.raiseThreshold).toBeNull()
     // the third owner sent nothing, so Safe's service was asked, and holds nothing of it
     expect(r.serviceHistory).toEqual({ state: 'read', complete: true })
     const words = checkWords(r, { you: OWNER })
-    expect({ title: words.verdict.title, way: words.way }).toEqual({ title: 'A Winterlock signer must sign', way: null })
+    expect(words.verdict.title).toBe('Can’t tell')
   })
 
   it('home and wallet: a test network, no prices asked', async () => {

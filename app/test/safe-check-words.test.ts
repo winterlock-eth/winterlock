@@ -23,7 +23,7 @@ const K1 = at(0xb1)
 const K2 = at(0xb2)
 const K3 = at(0xb3)
 
-const winterlock = (address: Address): Signer => ({ address, kind: 'winterlock', quantumSafe: true, toCreate: false })
+const standard = (address: Address): Signer => ({ address, kind: 'hash-based', quantumSafe: true })
 const key = (address: Address, signed: Extract<Signer, { kind: 'key' }>['signed'], extra: { delegated?: boolean; published?: boolean } = {}): Signer => ({
   address,
   kind: 'key',
@@ -58,7 +58,7 @@ function keepsTheRules(w: CheckWords) {
 }
 
 describe('the play page’s team Safe', () => {
-  it('2 of 3: you, the proposer who has signed, the third owner with no signature seen; not protected; replace the proposer, marked in its row, or require the Winterlock signer', async () => {
+  it('2 of 3: you, the proposer who has signed, the third owner with no signature seen; not protected; the unclassified signer cannot establish protection', async () => {
     const w = standIns()
     network(w)
     const db = await openDb(new IDBFactory())
@@ -67,9 +67,9 @@ describe('the play page’s team Safe', () => {
     const words = checkWords(r, { you: OWNER })
     expect(words.needs).toBe('signers must sign')
     expect(words.signers.map((s) => [s.you, s.state, s.line.text, s.toReplace])).toEqual([
-      [true, 'protected', 'Winterlock signer', false],
+      [true, 'unknown', 'Contract · can’t tell', false],
       [false, 'danger', 'Key · has signed', true],
-      [false, 'pending', 'No signature seen', false],
+      [false, 'pending', 'No signature seen', true],
     ])
     expect(words.signers[1].line.tip).toBe('It has sent 4 transactions on Sepolia, so its public key is known.')
     expect(words.signers[2].line.tip).toBe(
@@ -78,12 +78,12 @@ describe('the play page’s team Safe', () => {
     expect(words.verdict).toEqual({
       kind: 'not-protected',
       title: 'Not protected yet',
-      tip: '2 of its signers can sign without the Winterlock signer. Their signatures rest on elliptic curves: whoever could work out a private key from its public key could sign with it, and a key’s public key is known once it has signed.',
+      tip: '2 of its signers can sign without a hash-based signer. Their signatures rest on elliptic curves: whoever could work out a private key from its public key could sign with it, and a key’s public key is known once it has signed.',
     })
     // the button no longer holds the address: its row is marked
-    expect(words.way?.replace).toMatchObject({ text: 'Replace with a Winterlock signer', key: PROPOSER.address, first: PROPOSER.address, among: [PROPOSER.address, THIRD_OWNER], marked: [PROPOSER.address] })
+    expect(words.way?.replace).toMatchObject({ text: 'Replace 2 keys with hash-based signers', key: null, first: PROPOSER.address, among: [PROPOSER.address, THIRD_OWNER, OWNER], marked: [PROPOSER.address, THIRD_OWNER] })
     expect(words.way?.replace.text).not.toMatch(/0x/)
-    expect(words.way?.raise).toEqual({ text: 'Or require it: 3 of 3', to: 3 })
+    expect(words.way?.raise).toBeNull()
     expect(words.warning).toBeNull()
     keepsTheRules(words)
   })
@@ -102,10 +102,10 @@ describe('the play page’s team Safe', () => {
 })
 
 describe('the verdict', () => {
-  it('protected: whichever 2 sign, a Winterlock signer is among them; no way forward', () => {
-    const w = checkWords(answer({ signers: [winterlock(W1), key(K1, sent(5)), winterlock(W2)], verdict: { kind: 'protected' } }), { you: W1 })
-    expect(w.verdict.title).toBe('A Winterlock signer must sign')
-    expect(w.verdict.tip).toBe('Whichever 2 of its 3 signers sign, at least one is a Winterlock signer, designed to resist quantum computers. The check covers who can sign for this Safe, nothing more.')
+  it('protected: whichever 2 sign, a hash-based signer is among them; no way forward', () => {
+    const w = checkWords(answer({ signers: [standard(W1), key(K1, sent(5)), standard(W2)], verdict: { kind: 'protected' } }), { you: W1 })
+    expect(w.verdict.title).toBe('A hash-based signer must sign')
+    expect(w.verdict.tip).toBe('Whichever 2 of its 3 signers sign, at least one is a hash-based signer, designed to resist quantum computers. The check covers who can sign for this Safe, nothing more.')
     expect(w.signers.map((s) => s.you)).toEqual([true, false, false])
     expect(w.way).toBeNull()
     expect(w.signers.some((s) => s.toReplace)).toBe(false)
@@ -113,10 +113,10 @@ describe('the verdict', () => {
   })
 
   it('protected, all must sign, and one signer alone; a hash-based signer of another make', () => {
-    expect(checkWords(answer({ threshold: 3, signers: [key(K1, sent(1)), key(K2, sent(1)), winterlock(W1)], verdict: { kind: 'protected' } })).verdict.tip).toMatch(/^All 3 of its signers must sign, and at least one is a Winterlock signer, designed to resist quantum computers\./)
-    const one = checkWords(answer({ threshold: 1, signers: [winterlock(W1)], verdict: { kind: 'protected' } }))
+    expect(checkWords(answer({ threshold: 3, signers: [key(K1, sent(1)), key(K2, sent(1)), standard(W1)], verdict: { kind: 'protected' } })).verdict.tip).toMatch(/^All 3 of its signers must sign, and at least one is a hash-based signer, designed to resist quantum computers\./)
+    const one = checkWords(answer({ threshold: 1, signers: [standard(W1)], verdict: { kind: 'protected' } }))
     expect(one.needs).toBe('signer must sign')
-    expect(one.verdict.tip).toMatch(/^Its one signer is a Winterlock signer, designed to resist quantum computers\./)
+    expect(one.verdict.tip).toMatch(/^Its one signer is a hash-based signer, designed to resist quantum computers\./)
     const other = checkWords(answer({ threshold: 1, signers: [{ address: W1, kind: 'hash-based', quantumSafe: true }], verdict: { kind: 'protected' } }))
     expect(other.verdict.title).toBe('A hash-based signer must sign')
     expect(other.signers[0].line.text).toBe('Hash-based signer')
@@ -125,37 +125,37 @@ describe('the verdict', () => {
   it('not protected, 1 of 1, an ordinary key: replacing it is the only way', () => {
     const w = checkWords(answer({ threshold: 1, signers: [key(K1, notKnown)], serviceHistory: { state: 'read', complete: true }, wayForward: { replace: { count: 1, candidates: [K1], choice: [K1] }, raiseThreshold: null } }))
     expect(w.verdict.tip).toMatch(/^Its one signer isn’t designed to resist quantum computers\. Its signatures rest on an elliptic curve:/)
-    expect(w.way).toEqual({ replace: { text: 'Replace with a Winterlock signer', key: K1, keys: true, tip: TEXTS.replaceTip, first: K1, among: [K1], marked: [K1] }, raise: null })
+    expect(w.way).toEqual({ replace: { text: 'Replace with a hash-based signer', key: K1, keys: true, tip: TEXTS.replaceTip, first: K1, among: [K1], marked: [K1] }, raise: null })
     expect(w.signers[0].toReplace).toBe(true)
     keepsTheRules(w)
   })
 
   it('not protected, no clear choice: a key, unnamed; two to replace: their number', () => {
-    const both = checkWords(answer({ signers: [key(K1, sent(2)), key(K2, sent(1)), winterlock(W1)], wayForward: { replace: { count: 1, candidates: [K1, K2], choice: null }, raiseThreshold: { to: 3 } } }))
-    expect(both.way?.replace).toMatchObject({ text: 'Replace a key with a Winterlock signer', key: null, keys: true, first: K1, among: [K1, K2], marked: [K1, K2] })
+    const both = checkWords(answer({ signers: [key(K1, sent(2)), key(K2, sent(1)), standard(W1)], wayForward: { replace: { count: 1, candidates: [K1, K2], choice: null }, raiseThreshold: { to: 3 } } }))
+    expect(both.way?.replace).toMatchObject({ text: 'Replace a key with a hash-based signer', key: null, keys: true, first: K1, among: [K1, K2], marked: [K1, K2] })
     // either key could be the one: both are marked, the Winterlock signer isn't
     expect(both.signers.map((s) => s.toReplace)).toEqual([true, true, false])
     const two = checkWords(
       answer({ threshold: 2, signers: [key(K1, sent(2)), key(K2, sent(1)), key(K3, sent(1))], wayForward: { replace: { count: 2, candidates: [K1, K2, K3], choice: null }, raiseThreshold: null } }),
     )
     expect(two.verdict.tip).toMatch(/^None of its 3 signers is designed to resist quantum computers\./)
-    expect(two.way?.replace.text).toBe('Replace 2 keys with Winterlock signers')
+    expect(two.way?.replace.text).toBe('Replace 2 keys with hash-based signers')
     expect(two.signers.map((s) => s.toReplace)).toEqual([true, true, true])
     // a signer it can't classify might be quantum-safe: not "none of its signers"
     const unread = checkWords(answer({ signers: [key(K1, sent(2)), key(K2, sent(1)), { address: K3, kind: 'unknown', quantumSafe: null }] }))
-    expect(unread.verdict.tip).toMatch(/^2 of its signers can sign without a Winterlock signer\. Their signatures rest on elliptic curves:/)
+    expect(unread.verdict.tip).toMatch(/^2 of its signers can sign without a hash-based signer\. Their signatures rest on elliptic curves:/)
     keepsTheRules(both)
     keepsTheRules(two)
   })
 
   it('a module: never protected; it says a module can act without the signers', () => {
-    const alone = checkWords(answer({ signers: [winterlock(W1), key(K1, sent(1)), winterlock(W2)], verdict: { kind: 'cannot-tell', reasons: ['modules'] }, modules: 1 }))
+    const alone = checkWords(answer({ signers: [standard(W1), key(K1, sent(1)), standard(W2)], verdict: { kind: 'cannot-tell', reasons: ['modules'] }, modules: 1 }))
     expect(alone.verdict).toEqual({ kind: 'cannot-tell', title: 'A module can act without the signers', tip: 'The check doesn’t judge what a module can do, so it can’t call this Safe protected.' })
     expect(alone.warning).toBeNull()
     expect(checkWords(answer({ verdict: { kind: 'cannot-tell', reasons: ['modules'] }, modules: 2 })).verdict.title).toBe('2 modules can act without the signers')
     // not protected, with a module: the way forward alone doesn't make it protected, and a note says so
     const too = checkWords(
-      answer({ signers: [winterlock(W1), key(K1, sent(1)), key(K2, sent(1))], modules: 1, wayForward: { replace: { count: 1, candidates: [K1, K2], choice: null }, raiseThreshold: { to: 3 } } }),
+      answer({ signers: [standard(W1), key(K1, sent(1)), key(K2, sent(1))], modules: 1, wayForward: { replace: { count: 1, candidates: [K1, K2], choice: null }, raiseThreshold: { to: 3 } } }),
     )
     expect(too.verdict.title).toBe('Not protected yet')
     expect(too.warning).toBe('A module can also act without the signers.')
@@ -165,11 +165,11 @@ describe('the verdict', () => {
   it('can’t tell: a signer it can’t classify, a contract not Safe’s own, a threshold of 0', () => {
     const c = at(0xc1)
     const unknown = checkWords(
-      answer({ signers: [{ address: c, kind: 'contract', quantumSafe: null }, key(K1, sent(1)), winterlock(W1)], verdict: { kind: 'cannot-tell', reasons: ['unknown-owners'] }, wayForward: { replace: { count: 1, candidates: [K1, c], choice: [K1] }, raiseThreshold: { to: 3 } } }),
+      answer({ signers: [{ address: c, kind: 'contract', quantumSafe: null }, key(K1, sent(1)), standard(W1)], verdict: { kind: 'cannot-tell', reasons: ['unknown-owners'] }, wayForward: { replace: { count: 1, candidates: [K1, c], choice: [K1] }, raiseThreshold: { to: 3 } } }),
     )
     expect(unknown.verdict).toEqual({ kind: 'cannot-tell', title: 'Can’t tell', tip: 'The check can’t tell how one of its signers signs, and that could make the difference.' })
     expect(unknown.signers[0]).toMatchObject({ state: 'unknown', line: TEXTS.contract })
-    expect(unknown.way?.replace.text).toBe('Replace with a Winterlock signer')
+    expect(unknown.way?.replace.text).toBe('Replace with a hash-based signer')
     // the key the check names is marked; the contract it can't tell isn't
     expect(unknown.signers.map((s) => s.toReplace)).toEqual([false, true, false])
     expect(checkWords(answer({ verdict: { kind: 'cannot-tell', reasons: ['unofficial-safe'] } })).verdict.title).toBe('Not made of Safe’s official contracts')
@@ -250,22 +250,7 @@ describe('a signer’s line', () => {
 })
 
 describe('your own Winterlock signer, and other signers without code', () => {
-  it('yours, not created on this chain yet: “You · Winterlock signer · created when you join”, and the verdict counts it', () => {
-    const w = checkWords(answer({ signers: [key(K1, sent(3)), { address: W1, kind: 'winterlock', quantumSafe: true, toCreate: true }], verdict: { kind: 'protected' } }), { you: W1 })
-    expect(w.signers[1]).toEqual({
-      address: W1,
-      you: true,
-      state: 'protected',
-      line: { text: 'Winterlock signer · created when you join', tip: 'It isn’t on Sepolia yet: it is created when you join this Safe. It signs with hash-based keys, designed to resist quantum computers.' },
-      toReplace: false,
-    })
-    expect(w.verdict.title).toBe('A Winterlock signer must sign')
-    expect(w.verdict.tip).toMatch(/^All 2 of its signers must sign, and at least one is a Winterlock signer/)
-    expect(w.way).toBeNull()
-    keepsTheRules(w)
-  })
-
-  it('read through the check: a 2 of 2 of a key that has signed and yours, not created yet, is protected once you join', async () => {
+  it('a predicted address alone cannot establish protection', async () => {
     const w = standIns()
     network(w)
     const db = await openDb(new IDBFactory())
@@ -277,16 +262,18 @@ describe('your own Winterlock signer, and other signers without code', () => {
     const words = checkWords(await checkSafeSigners(CHAIN, safe, { db, you }), { you })
     expect(words.signers.map((s) => [s.you, s.state, s.line.text])).toEqual([
       [false, 'danger', 'Key · has signed'],
-      [true, 'protected', 'Winterlock signer · created when you join'],
+      [true, 'unknown', 'Signer not deployed'],
     ])
-    expect(words.verdict).toMatchObject({ kind: 'protected', title: 'A Winterlock signer must sign' })
-    expect(words.way).toBeNull()
+    expect(words.verdict).toMatchObject({ kind: 'cannot-tell', title: 'Can’t tell' })
+    expect(words.signers[1].line.tip).toContain('There is no code at this address on Sepolia')
+    expect(words.way?.replace.marked).toEqual([PROPOSER.address])
+    expect(words.way?.raise).toBeNull()
     // read without knowing it is yours, the same address is a key, and the Safe not protected yet
     expect(checkWords(await checkSafeSigners(CHAIN, safe, { db })).verdict.title).toBe('Not protected yet')
   })
 
   it('another signer without code: never called a key in its line; its tip says it may be a Winterlock signer not created here yet', () => {
-    const w = checkWords(answer({ signers: [winterlock(W1), key(K1, notKnown), key(K2, notRead)], serviceHistory: { state: 'read', complete: true } }), { you: W1 })
+    const w = checkWords(answer({ signers: [standard(W1), key(K1, notKnown), key(K2, notRead)], serviceHistory: { state: 'read', complete: true } }), { you: W1 })
     expect(w.signers.slice(1).map((s) => s.line.text)).toEqual(['No signature seen', 'Signatures not checked'])
     for (const s of w.signers.slice(1)) {
       expect(s.line.text).not.toMatch(/\bkey\b/i)
@@ -297,11 +284,11 @@ describe('your own Winterlock signer, and other signers without code', () => {
 })
 
 describe('a signer the check can’t tell', () => {
-  it('a Winterlock signer or a hash-based signer the library classes unknown: never protected, “can’t tell”', () => {
+  it('an unclassified contract or a standard owner with unknown verification: never protected, “can’t tell”', () => {
     const w = checkWords(
       answer({
         signers: [
-          { address: W1, kind: 'winterlock', quantumSafe: null, toCreate: false },
+          { address: W1, kind: 'contract', quantumSafe: null },
           { address: W2, kind: 'hash-based', quantumSafe: null },
           { address: at(0xd8), kind: 'passkey', quantumSafe: null },
         ],
@@ -309,8 +296,8 @@ describe('a signer the check can’t tell', () => {
       }),
     )
     expect(w.signers.map((s) => [s.state, s.line.text])).toEqual([
-      ['unknown', 'Winterlock signer · can’t tell'],
-      ['unknown', 'Signer of another make · can’t tell'],
+      ['unknown', 'Contract · can’t tell'],
+      ['unknown', 'Standard owner · can’t tell'],
       // Safe's shared passkey signer with no key set up, worded as the library words it
       ['unknown', 'Passkey · no key set up'],
     ])
@@ -323,12 +310,12 @@ describe('a signer the check can’t tell', () => {
     const c = at(0xc1)
     const signers: Signer[] = [{ address: c, kind: 'contract', quantumSafe: null }, key(K1, sent(1)), key(K2, sent(1))]
     const one = checkWords(answer({ signers, wayForward: { replace: { count: 1, candidates: [K1, K2, c], choice: null }, raiseThreshold: { to: 3 } } }))
-    expect(one.way?.replace).toMatchObject({ text: 'Replace a signer with a Winterlock signer', key: null, keys: false, first: K1 })
+    expect(one.way?.replace).toMatchObject({ text: 'Replace a signer with a hash-based signer', key: null, keys: false, first: K1 })
     const two = checkWords(answer({ threshold: 1, signers, wayForward: { replace: { count: 2, candidates: [K1, K2, c], choice: null }, raiseThreshold: null } }))
-    expect(two.way?.replace.text).toBe('Replace 2 signers with Winterlock signers')
+    expect(two.way?.replace.text).toBe('Replace 2 signers with hash-based signers')
     // the choice made: the words follow it
     const named = checkWords(answer({ signers, wayForward: { replace: { count: 2, candidates: [K1, K2, c], choice: [K1, K2] }, raiseThreshold: null } }))
-    expect(named.way?.replace).toMatchObject({ text: 'Replace 2 keys with Winterlock signers', keys: true })
+    expect(named.way?.replace).toMatchObject({ text: 'Replace 2 keys with hash-based signers', keys: true })
     for (const w of [one, two, named]) keepsTheRules(w)
   })
 })
@@ -347,7 +334,7 @@ describe('the “To replace” mark', () => {
 
   it('on every candidate where the check can’t tell which, and on the choice where it can', () => {
     const any = checkWords(answer({ signers: signers.slice(1), wayForward: { replace: { count: 1, candidates: [K1, K2], choice: null }, raiseThreshold: { to: 3 } } }))
-    expect(any.way?.replace.text).toBe('Replace a key with a Winterlock signer')
+    expect(any.way?.replace.text).toBe('Replace a key with a hash-based signer')
     expect(marks(any)).toEqual([K1, K2])
     const chosen = checkWords(answer({ threshold: 1, signers, wayForward: { replace: { count: 2, candidates: [K1, K2, c], choice: [K1, K2] }, raiseThreshold: null } }))
     expect(marks(chosen)).toEqual([K1, K2])
@@ -356,8 +343,8 @@ describe('the “To replace” mark', () => {
   })
 
   it('nowhere without a way forward, and never on your own signer', () => {
-    expect(marks(checkWords(answer({ signers: [winterlock(W1), key(K1, sent(1)), winterlock(W2)], verdict: { kind: 'protected' } }), { you: W1 }))).toEqual([])
-    const w = checkWords(answer({ signers: [winterlock(W1), key(K1, sent(1)), key(K2, notKnown)], serviceHistory: { state: 'read', complete: true }, wayForward: { replace: { count: 1, candidates: [K1, K2], choice: [K1] }, raiseThreshold: { to: 3 } } }), { you: W1 })
+    expect(marks(checkWords(answer({ signers: [standard(W1), key(K1, sent(1)), standard(W2)], verdict: { kind: 'protected' } }), { you: W1 }))).toEqual([])
+    const w = checkWords(answer({ signers: [standard(W1), key(K1, sent(1)), key(K2, notKnown)], serviceHistory: { state: 'read', complete: true }, wayForward: { replace: { count: 1, candidates: [K1, K2], choice: [K1] }, raiseThreshold: { to: 3 } } }), { you: W1 })
     expect(w.signers.map((s) => [s.you, s.toReplace])).toEqual([
       [true, false],
       [false, true],
@@ -368,9 +355,9 @@ describe('the “To replace” mark', () => {
 
 describe('raising the threshold', () => {
   const way = { replace: { count: 1, candidates: [K1, K2], choice: [K1] }, raiseThreshold: { to: 3 } }
-  it('“it” where a Winterlock signer must then sign; named for a hash-based signer of another make; the threshold where none is quantum-safe', () => {
-    expect(checkWords(answer({ signers: [winterlock(W1), key(K1, sent(1)), key(K2, sent(1))], wayForward: way })).way?.raise).toEqual({ text: 'Or require it: 3 of 3', to: 3 })
-    expect(checkWords(answer({ signers: [winterlock(W1), key(K1, sent(1)), key(K2, sent(1)), winterlock(W2)], threshold: 3, wayForward: { ...way, raiseThreshold: { to: 4 } } })).way?.raise?.text).toBe('Or require it: 4 of 4')
+  it('names a verified signer only when the check found one', () => {
+    expect(checkWords(answer({ signers: [standard(W1), key(K1, sent(1)), key(K2, sent(1))], wayForward: way })).way?.raise).toEqual({ text: 'Or require the hash-based signer: 3 of 3', to: 3 })
+    expect(checkWords(answer({ signers: [standard(W1), key(K1, sent(1)), key(K2, sent(1)), standard(W2)], threshold: 3, wayForward: { ...way, raiseThreshold: { to: 4 } } })).way?.raise?.text).toBe('Or require a hash-based signer: 4 of 4')
     const other = checkWords(answer({ signers: [{ address: W1, kind: 'hash-based', quantumSafe: true }, key(K1, sent(1)), key(K2, sent(1))], wayForward: way }))
     expect(other.way?.raise?.text).toBe('Or require the hash-based signer: 3 of 3')
     const none = checkWords(answer({ signers: [{ address: W1, kind: 'unknown', quantumSafe: null }, key(K1, sent(1)), key(K2, sent(1))], verdict: { kind: 'cannot-tell', reasons: ['unknown-owners'] }, wayForward: way }))

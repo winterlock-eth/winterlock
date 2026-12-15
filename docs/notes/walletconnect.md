@@ -1,5 +1,7 @@
 # The signer answers dapps over WalletConnect (2026-11-05)
 
+> Historical record. For the current contracts, assumptions and rehearsal, use the [release guide](../README.md).
+
 **Owner v2 (2026-11-06):** a device home connects like the member key's home, signing with its device key. On-chain approvals now answer with the owners' approved signatures, which viem accepts (below, "Approved answers"). Sizes below are v2's unless marked v1.
 
 **The app (2026-11-13):** the signer app (`app/`) answers dapps too, for transactions so far. It follows this note's answers on Reown's own SDK; see "The app" below.
