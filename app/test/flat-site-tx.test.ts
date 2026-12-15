@@ -84,8 +84,9 @@ it('makes exactly transfer(address,uint256) on a listed token with value 0 a tok
 
 it('passes only the listed reads to the local RPC, with the RPC’s own answer or error', async () => {
   expect([...FLAT_READS].sort()).toEqual([
-    'eth_blockNumber', 'eth_call', 'eth_chainId', 'eth_estimateGas', 'eth_feeHistory', 'eth_gasPrice', 'eth_getBalance', 'eth_getCode',
-    'eth_getLogs', 'eth_getStorageAt', 'eth_getTransactionByHash', 'eth_getTransactionCount', 'eth_getTransactionReceipt', 'net_version',
+    'eth_blockNumber', 'eth_call', 'eth_chainId', 'eth_estimateGas', 'eth_feeHistory', 'eth_gasPrice', 'eth_getBalance',
+    'eth_getBlockByHash', 'eth_getBlockByNumber', 'eth_getCode', 'eth_getLogs', 'eth_getStorageAt', 'eth_getTransactionByHash',
+    'eth_getTransactionCount', 'eth_getTransactionReceipt', 'eth_maxPriorityFeePerGas', 'net_version',
   ])
   const sent: unknown[] = []
   let answer: unknown = { jsonrpc: '2.0', id: 1, result: '0x5' }
@@ -96,7 +97,8 @@ it('passes only the listed reads to the local RPC, with the RPC’s own answer o
   }))
   for (const method of ['eth_sendTransaction', 'eth_sendRawTransaction', 'eth_sign', 'eth_signTransaction', 'personal_sign',
     'eth_signTypedData_v4', 'wallet_sendCalls', 'wallet_switchEthereumChain', 'wallet_addEthereumChain', 'eth_accounts',
-    'eth_requestAccounts', 'eth_getBlockByNumber', 'anvil_setBalance', 'debug_traceCall'])
+    'eth_requestAccounts', 'eth_getUncleByBlockHashAndIndex', 'eth_getProof', 'eth_newFilter', 'eth_subscribe', 'eth_simulateV1',
+    'anvil_setBalance', 'debug_traceCall'])
     await expect(flatRead('http://127.0.0.1:1', method, [])).rejects.toMatchObject({ code: 4200 })
   expect(sent).toEqual([])
   expect(await flatRead('http://127.0.0.1:1', 'eth_blockNumber', undefined)).toBe('0x5')
@@ -152,7 +154,12 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('sends a site’s 
     // Reads go to the local chain; signing and wallet methods never do.
     expect(BigInt(await send('eth_blockNumber') as string)).toBe(await client.getBlockNumber())
     expect(BigInt(await send('eth_getBalance', [safe, 'latest']) as string)).toBe(0n)
-    for (const method of ['wallet_sendCalls', 'eth_sign', 'eth_signTransaction', 'eth_sendRawTransaction', 'wallet_switchEthereumChain', 'eth_getBlockByNumber'])
+    // The latest block and fee reads that site libraries make for their fee estimates.
+    const latest = await send('eth_getBlockByNumber', ['latest', false]) as { hash: Hex; number: Hex; transactions: unknown[] }
+    expect(BigInt(latest.number)).toBe(await client.getBlockNumber())
+    expect(await send('eth_getBlockByHash', [latest.hash, false])).toMatchObject({ hash: latest.hash, number: latest.number })
+    expect(await send('eth_maxPriorityFeePerGas')).toMatch(/^0x[0-9a-f]+$/)
+    for (const method of ['wallet_sendCalls', 'eth_sign', 'eth_signTransaction', 'eth_sendRawTransaction', 'wallet_switchEthereumChain', 'eth_getProof'])
       await expect(send(method, [])).rejects.toMatchObject({ code: 4200 })
 
     // Refused before any review: the fields, the chain and contract creation.

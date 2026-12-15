@@ -3,6 +3,10 @@
 // passed to the local chain's RPC. Never a batch, a delegatecall, a contract creation, a raw or
 // signed transaction, or gas terms from the site.
 //
+// The reads (FLAT_READS) are the chain, block, account, call, log and fee reads that site
+// libraries make around a transaction: the latest block and fee reads for their fee estimates,
+// receipts and blocks while they wait. The wallet ignores the fees they estimate.
+//
 // eth_sendTransaction takes one transaction object:
 //   from      required: the connected Safe
 //   to        required: no contract creation
@@ -39,12 +43,12 @@ import type { FlatIntent } from './flat-intent'
 import { listedToken } from './flat-tokens'
 import { decode, safeTx } from './safe'
 
-/** The reads a connected page may pass to the local chain's RPC, exactly. eth_chainId and
- * net_version are answered by the wallet itself. Nothing else is forwarded. */
+/** The reads a connected page may pass to the local chain's RPC, exactly; all read-only. eth_chainId
+ * and net_version are answered by the wallet itself. Nothing else is forwarded. */
 export const FLAT_READS: ReadonlySet<string> = new Set([
-  'eth_chainId', 'eth_blockNumber', 'eth_call', 'eth_estimateGas', 'eth_getBalance', 'eth_getCode',
-  'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getTransactionCount', 'eth_getLogs',
-  'eth_getStorageAt', 'eth_gasPrice', 'eth_feeHistory', 'net_version',
+  'eth_chainId', 'eth_blockNumber', 'eth_getBlockByNumber', 'eth_getBlockByHash', 'eth_call', 'eth_estimateGas',
+  'eth_getBalance', 'eth_getCode', 'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getTransactionCount',
+  'eth_getLogs', 'eth_getStorageAt', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_feeHistory', 'net_version',
 ])
 
 /** The codes the head of this file lists, beyond EIP-1193's own. */

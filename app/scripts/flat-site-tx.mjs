@@ -43,7 +43,10 @@ export async function exerciseSiteTransactions({ panel, el, page, client, accoun
   // Reads from the local chain; batches and other methods refused.
   assert.equal(BigInt((await ask('eth_blockNumber')).result), await client.getBlockNumber())
   assert.equal(BigInt((await ask('eth_call', [{ to: token, data: call('balanceOf', [safe]) }, 'latest'])).result), 5_000_000n)
-  for (const [method, params] of [['wallet_sendCalls', [{ calls: [{ to: token }] }]], ['eth_sign', [safe, '0x00']], ['eth_getBlockByNumber', ['latest', false]]])
+  // The latest block, as site libraries read it for fee estimates.
+  const latest = await ask('eth_getBlockByNumber', ['latest', false])
+  assert.equal(BigInt(latest.result?.number ?? -1), await client.getBlockNumber(), JSON.stringify(latest))
+  for (const [method, params] of [['wallet_sendCalls', [{ calls: [{ to: token }] }]], ['eth_sign', [safe, '0x00']], ['eth_getProof', [safe, [], 'latest']]])
     assert.equal((await ask(method, params)).code, 4200)
   // Refused before any review.
   assert.equal((await ask('eth_sendTransaction', [{ from: owner, to: token }])).code, -32602)
