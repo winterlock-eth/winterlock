@@ -19,7 +19,7 @@ import { ownerChangeData } from '../src/lib/owner-calls'
 import { batchTx, cancelTx, safeTx } from '../src/lib/safe'
 import { PRICED } from '../src/lib/prices'
 import { SAFE_SERVICE_ID, setServiceOn } from '../src/lib/services'
-import { Amount, type Fit, ROOM, type Shown, SwapLine, amountText, fitAmounts, pastRow, titleOf, waitingRow } from '../src/screens/activity'
+import { Amount, type Fit, ROOM, Row, type Shown, SwapLine, amountText, fitAmounts, pastRow, titleOf, waitingRow } from '../src/screens/activity'
 import { type CallHandler, ChainStandIn, json, revert, stubNetwork } from './chain-stand-in'
 import { freshDb } from './helpers'
 import { QueueStandIn, listing } from './queue-stand-in'
@@ -521,10 +521,31 @@ describe('an amount on a row: one line, the same look at any size', () => {
     expect(find(SwapLine({ swap, fit: { step: true, compact: false } }), 'activity-swap')!.class).toBe('activity-swap activity-swap--step')
   })
 
+  it('a swap’s row: its art the two tokens, its title, when and its line, and no other amount; a failed call’s, “Failed” and no amount', () => {
+    const WETH = addr('weth')
+    const swap = { out: usdc('41.86'), in: { value: parseEther('0.0278'), decimals: 18, symbol: 'WETH', token: WETH } }
+    // as Safe's service lists a swap of USDC for WETH: what moved, and the swap read from it
+    const e: ActivityEntry = { id: 's', kind: 'call', amount: null, moved: [{ ...swap.out, way: 'out' }, { ...swap.in, way: 'in' }], swap, party: DAPP, at: 0, hash: label('s'), explorer: null, ok: true }
+    for (const look of ACTIVITY_LOOKS) {
+      const row = Row({ r: pastRow(e), look, chain: CHAIN })
+      const eye = said(row, false)
+      expect(eye, look).toContain(`41.86${NB}USDC0.0278${NB}WETH`)
+      expect(eye, look).not.toContain('+0.0278')
+      expect(said(row, true), look).toContain('Swapped')
+      expect(find(row, 'activity-art')!['data-art'], look).toBe('swap')
+      // no party on a swap
+      expect(find(row, 'activity-row__party'), look).toBeUndefined()
+    }
+    const failed = Row({ r: pastRow({ ...e, swap: undefined, moved: undefined, amount: eth('0.02'), ok: false }), look: 'ledger', chain: CHAIN })
+    expect(said(failed, false)).toContain('Contract callFailed')
+    expect(find(failed, 'activity-amount')).toBeUndefined()
+    expect(find(failed, 'activity-art')!['data-art']).toBe('token')
+  })
+
   it('at the row’s size where it fits its room, a step smaller past that, then a step smaller in compact notation', () => {
     const s = (a: Shown['a'], out = false): Shown => ({ a, out, signed: true })
     const shib = (v: string): Shown => ({ a: { value: parseEther(v), decimals: 18, symbol: 'SHIB', token: USDC }, out: false, signed: true })
-    // the ledger beside "Received": 14 characters, then 17
+    // the ledger beside "Received": 14 characters, then 16
     expect(amountText(s(eth('0.5')))).toBe('+0.5 ETH')
     expect(fitAmounts([s(eth('0.5'))], ROOM.ledger.short)).toEqual(AT_SIZE)
     expect(fitAmounts([s(usdc('1234.56'))], ROOM.ledger.short)).toEqual(AT_SIZE)
@@ -533,7 +554,7 @@ describe('an amount on a row: one line, the same look at any size', () => {
     expect(amountText(shib('1234567890'))).toBe('+1,234,567,890 SHIB')
     expect(fitAmounts([shib('1234567890')], ROOM.ledger.short)).toEqual({ step: true, compact: true })
     expect(amountText(shib('1234567890'), true)).toBe('+1.23B SHIB')
-    // beside "Contract call": 11, then 13
+    // beside "Contract call": 11, then 12
     expect(fitAmounts([s(eth('0.02'), true)], ROOM.ledger.long)).toEqual(AT_SIZE)
     expect(fitAmounts([s(usdc('160.12'))], ROOM.ledger.long)).toEqual({ step: true, compact: false })
     expect(fitAmounts([s(usdc('1234.56'))], ROOM.ledger.long)).toEqual({ step: true, compact: true })

@@ -129,12 +129,12 @@ export type Room = readonly [number, number]
  *   - `line`, a line of its own: a swap's (its arrow counted as 3), an amount under the first, and
  *     the headline's.
  * The ledger's and the headline's words have 224 px beside the 36 px art, the pair's 216 beside its
- * 44 px; the ledger's and the pair's amounts are 14 px (8.4 px a character) and 12 px a step
- * smaller (7.2), the headline's 16 px (9.6) and 14 px.
+ * 44 px; the ledger's and the pair's amounts are 14 px (8.4 px a character) and 13 px a step
+ * smaller (7.8; the small size, the smallest text step), the headline's 16 px (9.6) and 14 px.
  */
 export const ROOM: Record<ActivityLook, { short: Room; long: Room; line: Room }> = {
-  ledger: { short: [14, 17], long: [11, 13], line: [26, 31] },
-  pair: { short: [13, 16], long: [10, 12], line: [25, 30] },
+  ledger: { short: [14, 16], long: [11, 12], line: [26, 28] },
+  pair: { short: [13, 15], long: [10, 11], line: [25, 27] },
   headline: { short: [23, 26], long: [23, 26], line: [23, 26] },
 }
 
@@ -465,7 +465,7 @@ export function waitingRow(p: PendingEntry, home: string): RowModel {
  *     the end of their line, under the amount;
  *   - headline: the amount alone first, a size larger, then the title and the time, then the
  *     party; a row with no amount as the ledger's. */
-function Row(props: { r: RowModel; look: ActivityLook; chain: number; you?: Address; name?: PartyName | null }) {
+export function Row(props: { r: RowModel; look: ActivityLook; chain: number; you?: Address; name?: PartyName | null }) {
   const { r, look } = props
   const party = r.swap ? null : r.party
   const hash = !!props.you && !!party && (isAddressEqual(party, props.you) || isSoloSafe(party, props.you))
@@ -485,7 +485,8 @@ function Row(props: { r: RowModel; look: ActivityLook; chain: number; you?: Addr
       {TEXTS.failed}
     </span>
   )
-  const amounts = r.ok ? r.amounts : []
+  // what moved, as amounts: none on a swap, whose line says it, nor on a failed call
+  const amounts = r.ok && !r.swap ? r.amounts : []
   const rest = amounts.slice(1)
   const titled = r.kind === 'sent' || r.kind === 'received'
   const lead = r.swap ? (
