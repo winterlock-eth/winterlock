@@ -313,12 +313,15 @@ REFERENCE_RESULTS = [
 ]
 MIGRATION = (
     "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",
-    "MigrationSequence", "MigrationRetired", "MigrationReport",
+    "MigrationSequence", "MigrationRetired", "MigrationProxy", "MigrationExit",
+    "MigrationReturned", "MigrationVoid", "MigrationMember", "MigrationContinue", "MigrationReport",
 )
 MIGRATION_RESULTS = [
     "Admitted.resume", "Admitted.enabled", "Admitted.keep", "Holds.resume", "Holds.current",
     "Holds.usable", "Holds.keep", "Change.execute", "enable", "retire", "Admitted.reusable",
     "Rotation.prepare", "rotate", "blocked", "again", "migrate", "permanent",
+    "MemberCall.reserve", "MemberCall.deliver", "MemberCall.enter", "sameStep", "helper_exit",
+    "member_migrate", "MemberCall.funded", "member_again",
 ]
 TAGS = (
     "TagState", "TagInit", "TagConfig", "TagEdit", "TagReset", "TagRetire", "TagCoverage",
@@ -398,6 +401,7 @@ def generate(runtime, adapter, work, d6):
         text = path.read_text().replace(f"import {NAMESPACE}.", "import FlatV.")
         path.write_text(text.replace("import Blanc.Lift.CheckRange\n", "import FlatV.Range\n"))
     shutil.copyfile(BLANC / "Blanc/Lift/CheckRange.lean", src / "Range.lean")
+    shutil.copyfile(BLANC / "Blanc/ExecutionErrorKeep.lean", src / "MigrationKeep.lean")
     shutil.copyfile(FLAT / "proxy/Forward.lean", src / "Forward.lean")
     shutil.copyfile(BLANC / "Blanc/Lift/FrameSkip.lean", src / "FrameSkip.lean")
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
@@ -480,6 +484,7 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(ACTIONS_RESULTS)} edit and reset execution results.")
     verify_reference("".join(compile_module(name) for name in REFERENCE), check_axioms)
     print(f"Checked {len(REFERENCE_RESULTS)} reference verifier results.")
+    compile_module("MigrationKeep")
     verify_migration("".join(compile_module(name) for name in MIGRATION), check_axioms)
     print(f"Checked {len(MIGRATION_RESULTS)} single-manager migration results.")
     compile_module("Fixture")

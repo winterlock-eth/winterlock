@@ -1,4 +1,5 @@
 import FlatV.MigrationRetired
+import FlatV.MigrationContinue
 
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.Admitted.resume
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.Admitted.enabled
@@ -17,3 +18,11 @@ import FlatV.MigrationRetired
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.again
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.migrate
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.permanent
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.MemberCall.reserve
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.MemberCall.deliver
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.MemberCall.enter
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.sameStep
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.helper_exit
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.member_migrate
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.MemberCall.funded
+#print axioms Blanc.Lift.FlatSafeOwner.Live.Migration.member_again
