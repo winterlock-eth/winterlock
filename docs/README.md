@@ -1,6 +1,6 @@
 # Winterlock release documentation
 
-Start with [how a Winterlock signer works](overview.md). The [mainnet release checklist](production.md) tracks the evidence for Ethereum, OP Mainnet and Arbitrum One. The [deployment guide](../contracts/FLAT-DEPLOYMENT.md) explains how to reproduce the contracts and check them against the [manifest](../contracts/flat-owner.json).
+Start with [how a Winterlock signer works](overview.md). The [mainnet release checklist](production.md) tracks the evidence for Ethereum, Arbitrum One and Base. The [deployment guide](../contracts/FLAT-DEPLOYMENT.md) explains how to reproduce the contracts and check them against the [manifest](../contracts/flat-owner.json).
 
 | Question | Read |
 | --- | --- |

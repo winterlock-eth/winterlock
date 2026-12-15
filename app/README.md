@@ -143,7 +143,7 @@ npm run extension   # Chromium side panel in dist-extension/
 
 The normal [extension package](extension/README.md) contains only an unavailable screen and supporting assets. Use `npm run flat:wallet` for a disposable installed wallet.
 
-The [production release checklist](../docs/production.md) covers Ethereum (1), OP Mainnet (10) and Arbitrum One (42161). The [flat candidate](../contracts/flat-owner.json) is local only. Builds reject any request to enable mainnets, even when supplied with edited flags or an HTTPS relayer.
+The [production release checklist](../docs/production.md) covers Ethereum (1), Arbitrum One (42161) and Base (8453). The [flat candidate](../contracts/flat-owner.json) is local only. Builds reject any request to enable mainnets, even when supplied with edited flags or an HTTPS relayer.
 
 The testnet and mainnet ERC-7730 clear-signing registries come from the [same pinned upstream commit](https://github.com/ethereum/clear-signing-erc7730-registry/tree/39ec54235d61581ada2ce7db92a2b50703e729a4). Each build loads only the appropriate registry. Without a matching descriptor the app falls back to its other decoders or raw calldata. To refresh them together from a reviewed checkout, run these commands from `app/`.
 

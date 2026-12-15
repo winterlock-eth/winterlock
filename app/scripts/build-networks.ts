@@ -26,7 +26,7 @@ export async function buildNetworks(env: NodeJS.ProcessEnv, command: string, mod
   }
   const chains = manifest.chains
   if (manifest.status !== 'local-only' || !chains || Object.keys(chains).length !== 3 ||
-      (['1', '10', '42161'] as const).some(id => chains[id]?.deploy !== false || chains[id]?.verified !== false))
+      (['1', '8453', '42161'] as const).some(id => chains[id]?.deploy !== false || chains[id]?.verified !== false))
     throw new Error('Expected a local-only deployment manifest with all release flags disabled.')
   const ids = CHAINS.filter(c => !c.mainnet && (c.enabled || testnets.includes(c.id))).map(c => c.id)
   return { testnets, mainnets, ids }

@@ -23,7 +23,7 @@ contract FlatPreflightTest is Test {
     }
 
     function test_empty_and_partial_deployments() public {
-        uint256[3] memory ids = [uint256(1), 10, 42161];
+        uint256[3] memory ids = [uint256(1), 8453, 42161];
         for (uint256 i; i < ids.length; ++i) {
             vm.chainId(ids[i]);
             script.preflight(ids[i]);
@@ -74,7 +74,7 @@ contract FlatPreflightTest is Test {
 
     function test_wrong_chain_or_deployer() public {
         vm.expectRevert("wrong chain");
-        script.preflight(10);
+        script.preflight(8453);
         vm.expectRevert("unknown production chain");
         script.verifyShared(11155111);
         vm.etch(Create2.DEPLOYER, hex"00");

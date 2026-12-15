@@ -21,14 +21,15 @@ describe('extension network selection', () => {
 
   it('refuses public builds even with an HTTPS relayer and edited approval flags', async () => {
     await expect(buildNetworks(release, 'build', 'production')).rejects.toThrow('disabled')
-    for (const id of ['1', '10', '42161'] as const) {
+    // The release manifest's networks. The wallet's own list (src/lib/chains.ts) still names OP Mainnet until #273.
+    for (const id of ['1', '8453', '42161'] as const) {
       const altered = structuredClone(candidate)
       altered.chains[id].deploy = altered.chains[id].verified = true
-      await expect(buildNetworks({ ...release, MAINNETS_ON: id }, 'build', 'production', altered)).rejects.toThrow('disabled')
+      await expect(buildNetworks({ ...release, MAINNETS_ON: id === '8453' ? '1' : id }, 'build', 'production', altered)).rejects.toThrow('disabled')
       await expect(buildNetworks({}, 'build', 'production', altered)).rejects.toThrow('local-only')
     }
     const missing = structuredClone(candidate)
-    Reflect.deleteProperty(missing.chains, '10')
+    Reflect.deleteProperty(missing.chains, '8453')
     await expect(buildNetworks({}, 'build', 'production', missing)).rejects.toThrow('local-only')
     await expect(buildNetworks({}, 'serve', 'development', { ...candidate, status: 'approved' })).rejects.toThrow('local-only')
   })

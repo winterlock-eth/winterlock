@@ -9,8 +9,8 @@ Collect fork evidence and verify the fee calculation separately for each network
 | Network | Chain ID | Relayer fee model |
 |---|---:|---|
 | Ethereum | 1 | Ethereum gas |
-| OP Mainnet | 10 | OP Stack including L1 data fees |
 | Arbitrum One | 42161 | Arbitrum including L1 data units |
+| Base | 8453 | OP Stack including L1 data fees |
 
 ## Before approving any deployment
 
@@ -20,7 +20,7 @@ Record the SHA-256 digests of both reviewed specifications as 32-byte hexadecima
 2. For `leanSphincsSha256`, record the EF's frozen specification ([upstream work](https://github.com/ethereum/lean-sphincs)), including the parameters, public key and signature encodings, domains and test vectors. The [current signer](../core/src/leansphincs_f.rs) follows the [SPHINCs- candidate](https://github.com/nconsigny/SPHINCs-/tree/61b63f1) with Keccak, one height-26 layer, 20 FORS trees of height 9, WOTS+C target 122, kept height 13 and 4,660-byte signatures. Compare the specification with the signer, contracts and proofs before accepting this candidate. If anything differs, update all affected components, remeasure gas and sizes, and regenerate vectors and proofs.
 3. Complete the [cryptographic agility checks](#cryptographic-agility) below. Keep deployment blocked where the candidate lacks evidence. Review the [proof assumptions and exclusions](flat-release-evidence.md) against each target's actual fork and execution rules.
 4. Rebuild from a clean checkout. Run the [repository checks](../README.md#build-and-test), including `SHARE_LAKE_PACKAGES=1 ./check-proofs.py proofs bytes spec`, and the local deployment tests below. Check the predicted addresses against every client and the relayer. Changes to compiler settings, creation code or verifier addresses can change the addresses of owners derived from the same words. Use the Ethereum Keccak-256 of **runtime bytes** for each `runtimeKeccak256`. For the flat owner transition, recreate disposable test accounts with fresh keys.
-5. Check native [Circle USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses) and the 8-decimal Chainlink ETH/USD feeds in the [Ethereum](https://reference-data-directory.vercel.app/feeds.json), [OP](https://reference-data-directory.vercel.app/feeds-ethereum-mainnet-optimism-1.json) and [Arbitrum](https://reference-data-directory.vercel.app/feeds-ethereum-mainnet-arbitrum-1.json) directories. Recheck heartbeat, stale-price limits, sequencer downtime handling, [Safe deployments](https://github.com/safe-global/safe-deployments), Safe's service and the actual fee model on each chain. Rehearse on isolated local forks with the relayer, including first setup, signature size limits, queue fallback and L1 data charges. Testnets alone cannot validate the economics.
+5. Check native [Circle USDC](https://developers.circle.com/stablecoins/usdc-contract-addresses) and the 8-decimal Chainlink ETH/USD feeds in the [Ethereum](https://reference-data-directory.vercel.app/feeds.json), [Arbitrum](https://reference-data-directory.vercel.app/feeds-ethereum-mainnet-arbitrum-1.json) and [Base](https://reference-data-directory.vercel.app/feeds-ethereum-mainnet-base-1.json) directories. The Base directory lists ETH/USD only as SVR feeds, two of them with 8 decimals, so record which proxy the relayer reads. Recheck heartbeat, stale-price limits, sequencer downtime handling, [Safe deployments](https://github.com/safe-global/safe-deployments), Safe's service and the actual fee model on each chain. Rehearse on isolated local forks with the relayer, including first setup, signature size limits, queue fallback and L1 data charges. Testnets alone cannot validate the economics.
 
 ## Cryptographic agility
 
