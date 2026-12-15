@@ -24,9 +24,9 @@
 
 [Encoding.digest_collision](AllEncoding.lean) compares the actual compiled digests for configuration, grant, possession, group retirement, reset release, reset acceptance and approval. If different signed field tuples give the same digest, two different byte strings have equal Keccak hashes at the statement, domain or body. For different roles, `Encoding.cross_role` locates that collision in the outer statement. The proof derives field widths and makes no assumption of collision resistance. It treats the signed profile ID, plan, stamp, head and Safe digest as commitments. Their openings require separate arguments.
 
-## Scope compared with AdminOwner
+## Scope of the storage relation
 
-The [older theorem](../../../owner-evm/OwnerEvm/Main.lean) reads a small fixed model state directly from storage. FlatSafeOwner also stores commitments to registration and group histories. The new theorem takes a model history, a codec for those commitments and a relation on the rows and schemes being observed. The caller must cover the relevant lookups. The conclusion preserves that set, without promising coverage of an arbitrary new observation.
+FlatSafeOwner stores commitments to registration and group histories. The theorem takes a model history, a codec for those commitments and a relation on the rows and schemes being observed. The caller must cover the relevant lookups. The conclusion preserves that set, without promising coverage of an arbitrary new observation.
 
 The [conditions](AllResult.lean) require only the selected branch's premises. These include the storage relation, local slot separation, commitment and generation assumptions, profile observations, and verifier interpretation as detailed in [configuration](../configure/README.md), [edit](../edit/README.md), [reset](../reset/README.md), [group retirement](../retire/README.md) and [signatures](../signature/README.md). Some conditions concern the profile environment where a final manager is checked. None assume a successful abstract step or a counted model approval.
 
