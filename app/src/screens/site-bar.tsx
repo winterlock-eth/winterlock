@@ -8,7 +8,9 @@
 // site sees and its network, a tap on it opening the choice of another account; or the steps to
 // connect: the wallet, the network (each with its logo; skipped where the account is on one), what
 // the site gets. The grant is for the origin the browser gave for the tab, never anything the page
-// says, and only while that tab still shows it (connectFromBar).
+// says, and only while that tab still shows it (connectFromBar). A site's own request to connect
+// (screens/dapp-ask.tsx, #261) shows the site as the row does (SiteHead) and the same steps
+// (FlowPanel), with Cancel on each, which refuses the request.
 
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddressEqual } from 'viem'
@@ -19,7 +21,7 @@ import { type NetMark, chainById, netMarkOf } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { type Site, disconnect, grantSite, sites, watchSites } from '../lib/dapp-ext'
 import { connectNetworks, networkName } from '../lib/site-chains'
-import { activeIcon, activeSite, watchActiveSite } from '../lib/site-here'
+import { activeIcon, activeSite, cachedIcon, watchActiveSite } from '../lib/site-here'
 import { type HostParts, type Suffixes, cutSub, hostParts, letterOf, loadSuffixes, suffixesNow } from '../lib/site-name'
 import { isSoloSafe, soloSafe } from '../lib/solo'
 import { AddrPic, Chevron, ErrorLine, HASH_WORDS, NetworkMark, SiteSlot, icon } from '../ui'
@@ -56,6 +58,8 @@ export const TEXTS = {
   reading: 'Reading your accounts…',
   /** the active tab's site changed between the steps and Connect */
   moved: 'This tab shows another site now. Nothing was connected.',
+  /** a site's own request for a network the account chosen isn't on, on the network step */
+  asked: (network: string) => `The site asked for ${network}. This account isn’t on it.`,
   /** said in a polite live region */
   disconnected: (host: string) => `${host} disconnected`,
   connectedTo: (host: string) => `${host} connected`,
@@ -157,12 +161,16 @@ export async function connectFromBar(db: IDBDatabase, owner: Address, origin: st
 export type Step = 'wallet' | 'network' | 'gets'
 export type Open = null | 'details' | Step
 
-/** The step after `step` for the account `pick`: the network only where it is on more than one
- * (Q92), else what the site gets. */
-export const stepAfter = (step: Step, pick: BarChoice | undefined): Step => (step === 'wallet' && !!pick && pick.chains.length > 1 ? 'network' : 'gets')
+/** Whether the account `pick` takes the network step: where it is on more than one network (Q92);
+ * on a site's own request for a network (`asked`), only where the account isn't on that one. */
+const networkStep = (pick: BarChoice | undefined, asked: number | null): boolean => !!pick && (asked !== null ? !pick.chains.includes(asked) : pick.chains.length > 1)
+
+/** The step after `step` for the account `pick`: the network where it takes that step, else what
+ * the site gets. */
+export const stepAfter = (step: Step, pick: BarChoice | undefined, asked: number | null = null): Step => (step === 'wallet' && networkStep(pick, asked) ? 'network' : 'gets')
 
 /** The step before `step` for the account `pick`, skipping the network where it was skipped. */
-export const stepBefore = (step: Step, pick: BarChoice | undefined): Step => (step === 'gets' && !!pick && pick.chains.length > 1 ? 'network' : 'wallet')
+export const stepBefore = (step: Step, pick: BarChoice | undefined, asked: number | null = null): Step => (step === 'gets' && networkStep(pick, asked) ? 'network' : 'wallet')
 
 /** The connect steps' state: the accounts (null while they are read), the one picked, its network. */
 export interface Flow {
@@ -171,6 +179,20 @@ export interface Flow {
   chain: number | null
   busy: boolean
   error: string | null
+}
+
+/** The account picked in `f`, among its choices. */
+export const choiceOf = (f: Flow | null, safe: Address | null): BarChoice | undefined => f?.choices?.find((c) => !!safe && isAddressEqual(c.safe, safe))
+
+/** The connect steps' first state for the member `owner`: the accounts to choose from, and the one
+ * picked: the account `from` names where the member has it on that network, else the first; where
+ * a site asked for a network (`asked`), only an account on it, else the first, on it where the
+ * account is. */
+export async function firstFlow(db: IDBDatabase, owner: Address, from: Chosen | null, asked: number | null = null): Promise<Flow> {
+  const choices = barChoices(await joinedSafes(db), owner, connectNetworks())
+  const on = (c: BarChoice) => asked === null || c.chains.includes(asked)
+  const pick = choices.find((c) => !!from && isAddressEqual(c.safe, from.safe) && c.chains.includes(from.chain) && on(c)) ?? choices.find(on) ?? choices[0]
+  return { choices, pick: pick.safe, chain: chainFor(pick, asked ?? from?.chain), busy: false, error: null }
 }
 
 /** What each tap does. */
@@ -187,9 +209,15 @@ export interface BarActions {
   iconFailed(): void
 }
 
+/** What a tap in the connect steps does; `cancel`, on a site's own request, a Cancel on each step. */
+export type StepActions = Pick<BarActions, 'pick' | 'pickChain' | 'next' | 'back' | 'grant'> & { cancel?: () => void }
+
 const PANEL = 'site-bar-panel'
 const TITLE = 'site-bar-title'
 const TOGGLE = 'site-bar-toggle'
+
+/** The step shown takes focus at its title. */
+export const focusStep = () => document.getElementById(TITLE)?.focus()
 
 /** The site's icon: the favicon, tinted in the duotone (Duotone), or its letter disc where there is
  * none. Decoration. */
@@ -272,8 +300,19 @@ function Title(props: { text: string }) {
   )
 }
 
-/** The buttons under a step. */
-function Actions(props: { primary: string; testid: string; onPrimary(): void; onBack?: () => void; busy?: boolean }) {
+/** A site's own request's Cancel, which refuses it: the request's Reject (dapp-reject), so it works
+ * at once while the request's other buttons wait (screens/dapp-ask.tsx, AskGuard). */
+function Cancel(props: { onCancel(): void; busy?: boolean }) {
+  return (
+    <button type="button" class="btn btn--secondary" data-testid="dapp-reject" disabled={props.busy} onClick={props.onCancel}>
+      {TEXTS.cancel}
+    </button>
+  )
+}
+
+/** The buttons under a step: its own, Back where there is a step before, and Cancel on a site's
+ * own request. */
+function Actions(props: { primary: string; testid: string; onPrimary(): void; onBack?: () => void; onCancel?: () => void; busy?: boolean }) {
   return (
     <div class="site-bar__actions">
       <button type="button" class="btn btn--primary" data-testid={props.testid} disabled={props.busy} aria-busy={props.busy ? 'true' : undefined} onClick={props.onPrimary}>
@@ -284,6 +323,7 @@ function Actions(props: { primary: string; testid: string; onPrimary(): void; on
           {TEXTS.back}
         </button>
       )}
+      {props.onCancel && <Cancel onCancel={props.onCancel} busy={props.busy} />}
     </div>
   )
 }
@@ -298,12 +338,14 @@ function NetworkWords(props: { chain: number }) {
   )
 }
 
-/** The connect steps, in the panel: one account shows as its row, with no radio; the network step
- * shows only for an account on more than one network (stepAfter). */
-function FlowPanel(props: { step: Step; flow: Flow; owner: Address; on: BarActions }) {
+/** The connect steps, in the bar's panel or on a site's own request (`asked`, the network it asked
+ * for, if any): one account shows as its row, with no radio; the network step shows only where the
+ * account takes it (stepAfter), with a word where the site asked for a network the account isn't on. */
+export function FlowPanel(props: { step: Step; flow: Flow; owner: Address; on: StepActions; asked?: number | null }) {
   const { flow, on } = props
+  const asked = props.asked ?? null
   const choices = flow.choices
-  const picked = choices?.find((c) => !!flow.pick && isAddressEqual(c.safe, flow.pick))
+  const picked = choiceOf(flow, flow.pick)
   if (!choices || !picked)
     return (
       <>
@@ -311,6 +353,11 @@ function FlowPanel(props: { step: Step; flow: Flow; owner: Address; on: BarActio
           {TEXTS.reading}
         </p>
         <ErrorLine error={flow.error} />
+        {on.cancel && (
+          <div class="site-bar__actions">
+            <Cancel onCancel={on.cancel} />
+          </div>
+        )}
       </>
     )
   if (props.step === 'wallet')
@@ -331,13 +378,18 @@ function FlowPanel(props: { step: Step; flow: Flow; owner: Address; on: BarActio
             ))}
           </fieldset>
         )}
-        <Actions primary={TEXTS.next} testid="site-bar-next" onPrimary={on.next} />
+        <Actions primary={TEXTS.next} testid="site-bar-next" onPrimary={on.next} onCancel={on.cancel} />
       </>
     )
   if (props.step === 'network')
     return (
       <>
         <Title text={TEXTS.network} />
+        {asked !== null && !picked.chains.includes(asked) && (
+          <p class="site-bar__gets" data-testid="site-bar-asked" data-chain={String(asked)}>
+            {TEXTS.asked(networkName(asked))}
+          </p>
+        )}
         <fieldset class="choice-group" aria-labelledby={TITLE}>
           {picked.chains.map((c) => (
             <label key={c} class="choice choice--network">
@@ -346,7 +398,7 @@ function FlowPanel(props: { step: Step; flow: Flow; owner: Address; on: BarActio
             </label>
           ))}
         </fieldset>
-        <Actions primary={TEXTS.next} testid="site-bar-next" onPrimary={on.next} onBack={on.back} />
+        <Actions primary={TEXTS.next} testid="site-bar-next" onPrimary={on.next} onBack={on.back} onCancel={on.cancel} />
       </>
     )
   const chain = flow.chain !== null && picked.chains.includes(flow.chain) ? flow.chain : picked.chains[0]
@@ -358,7 +410,7 @@ function FlowPanel(props: { step: Step; flow: Flow; owner: Address; on: BarActio
         {TEXTS.getsWords}
       </p>
       <ErrorLine error={flow.error} />
-      <Actions primary={TEXTS.grant} testid="site-bar-grant" onPrimary={on.grant} onBack={on.back} busy={flow.busy} />
+      <Actions primary={TEXTS.grant} testid="site-bar-grant" onPrimary={on.grant} onBack={on.back} onCancel={on.cancel} busy={flow.busy} />
     </>
   )
 }
@@ -532,6 +584,65 @@ export function measureHost(host: HTMLElement, parts: HostParts): HostFit {
 /** The network a step stands on for `pick`: `want` where the account is on it, else its first. */
 export const chainFor = (pick: BarChoice | undefined, want: number | null | undefined): number | null => (pick ? (want && pick.chains.includes(want) ? want : pick.chains[0]) : null)
 
+/** How the host of `origin` fits its row (measureHost), kept current: measured after each render,
+ * before it paints, as the panel's width changes and once the fonts are in. `find` gives the host's
+ * element as it shows (Host, data-testid="site-bar-host"). */
+export function useHostFit(find: () => HTMLElement | null, origin: string | null, suffixes: Suffixes | null): HostFit {
+  const [fit, setFit] = useState<HostFit>(WHOLE)
+  const measure = useRef(() => {})
+  measure.current = () => {
+    const host = find()
+    const next = host && origin ? measureHost(host, hostParts(origin, suffixes)) : WHOLE
+    setFit((f) => (f.cut === next.cut && f.line === next.line ? f : next))
+  }
+  useLayoutEffect(() => measure.current())
+  useEffect(() => {
+    let live = true
+    const again = () => live && measure.current()
+    addEventListener('resize', again)
+    document.fonts?.ready.then(again, () => {})
+    return () => {
+      live = false
+      removeEventListener('resize', again)
+    }
+  }, [])
+  return fit
+}
+
+/** The favicon of the site at `origin` asking (SiteHead), from the browser too: the active tab's
+ * where that tab shows the site, else Chrome's favicon cache for the origin; null where there is
+ * neither. */
+export const askIcon = (origin: string): string | null => (activeSite() === origin ? activeIcon() : cachedIcon(origin))
+
+/** A site as the bar's row shows it, its icon and its host, cut the same way where it is long: on
+ * top of a site's own request to connect (screens/dapp-ask.tsx), `origin` the request's, the
+ * browser's word for the page that asked; the letter disc where there is no icon or it doesn't
+ * load. */
+export function SiteHead(props: { origin: string }) {
+  const [, setN] = useState(0)
+  const [suffixes, setSuffixes] = useState(suffixesNow)
+  const [broken, setBroken] = useState<string | null>(null)
+  useEffect(() => {
+    const stop = watchActiveSite(() => setN((n) => n + 1))
+    loadSuffixes().then(setSuffixes, () => {})
+    return () => void stop()
+  }, [])
+  const box = useRef<HTMLParagraphElement>(null)
+  const fit = useHostFit(() => box.current?.querySelector<HTMLElement>('[data-testid="site-bar-host"]') ?? null, props.origin, suffixes)
+  const parts = hostParts(props.origin, suffixes)
+  const src = askIcon(props.origin)
+  const icon = src && src !== broken ? src : null
+  return (
+    <>
+      {icon && <Duotone />}
+      <p class="site-bar__site" ref={box} data-testid="site-head">
+        <SiteIcon src={icon} parts={parts} onError={() => setBroken(src)} />
+        <Host parts={parts} host={hostOf(props.origin)} fit={fit} />
+      </p>
+    </>
+  )
+}
+
 /** The bar as the screen places it (ui.tsx, SiteSlot), kept current: the active tab's site and
  * icon, the connected sites, the screen and the account chosen, and how the host fits its row,
  * measured after each render, as the panel's width changes and once the fonts are in. With no site
@@ -543,7 +654,6 @@ export function SiteBar() {
   const [origin, setOrigin] = useState(activeSite)
   const [favicon, setFavicon] = useState(activeIcon)
   const [broken, setBroken] = useState<string | null>(null)
-  const [fit, setFit] = useState<HostFit>(WHOLE)
   const [suffixes, setSuffixes] = useState(suffixesNow)
   const [list, setList] = useState<Site[] | null>(null)
   const [n, setN] = useState(0)
@@ -597,28 +707,12 @@ export function SiteBar() {
   // another site in the tab, or another screen: the panel closes
   useEffect(close, [origin, hash])
   // the host's fit, after each render, before it paints
-  const measure = useRef(() => {})
-  measure.current = () => {
-    const host = document.querySelector<HTMLElement>('[data-testid="site-bar-host"]')
-    const next = host && origin ? measureHost(host, hostParts(origin, suffixes)) : WHOLE
-    setFit((f) => (f.cut === next.cut && f.line === next.line ? f : next))
-  }
-  useLayoutEffect(() => measure.current())
-  useEffect(() => {
-    let live = true
-    const again = () => live && measure.current()
-    addEventListener('resize', again)
-    document.fonts?.ready.then(again, () => {})
-    return () => {
-      live = false
-      removeEventListener('resize', again)
-    }
-  }, [])
+  const fit = useHostFit(() => document.querySelector<HTMLElement>('[data-testid="site-bar"] [data-testid="site-bar-host"]'), origin, suffixes)
   // a step shown: its title takes focus; Escape, or a tap outside the bar, closes the panel
   const shown = open !== null && open !== 'details' && !!flow?.choices
   useEffect(() => {
     if (open === null) return
-    if (shown) document.getElementById(TITLE)?.focus()
+    if (shown) focusStep()
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       close()
@@ -651,16 +745,8 @@ export function SiteBar() {
   function startFlow(from: Chosen | null) {
     setOpen('wallet')
     setFlow({ choices: null, pick: null, chain: null, busy: false, error: null })
-    joinedSafes(app.env.db).then(
-      (joined) => {
-        const choices = barChoices(joined, owner!, connectNetworks())
-        const pick = (from && choices.find((c) => isAddressEqual(c.safe, from.safe) && c.chains.includes(from.chain))) || choices[0]
-        setFlow({ choices, pick: pick.safe, chain: chainFor(pick, from?.chain), busy: false, error: null })
-      },
-      (e) => setFlow((f) => f && { ...f, error: e instanceof Error ? e.message : String(e) }),
-    )
+    firstFlow(app.env.db, owner!, from).then(setFlow, (e) => setFlow((f) => f && { ...f, error: e instanceof Error ? e.message : String(e) }))
   }
-  const choiceOf = (f: Flow | null, safe: Address | null) => f?.choices?.find((c) => !!safe && isAddressEqual(c.safe, safe))
   const on: BarActions = {
     toggle: () => (open === null ? setOpen('details') : close()),
     disconnect: () =>

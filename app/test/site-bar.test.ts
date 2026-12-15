@@ -4,9 +4,10 @@
 // favicon tinted, or a letter disc), connected (the mark, Details, Disconnect, the exit) or not (a small
 // Connect); Details (the account the site sees, a tap on it opening the choice of another); the
 // connect steps (the wallet, the network with its logo, skipped for an account on one network, what
-// the site gets); the screens it stands on. And the trust it carries: the origin comes from the
-// browser only, Connect grants exactly that origin and tells its page, Disconnect revokes it, and the
-// bar never shows a name the page gives. Its look in the design system's copy (design/components.css,
+// the site gets); the screens it stands on; a site's own request to connect in the same steps, with
+// Cancel (#261). And the trust it carries: the origin comes from the browser only, Connect grants
+// exactly that origin and tells its page, Disconnect revokes it, and the bar never shows a name the
+// page gives. Its look in the design system's copy (design/components.css,
 // 48).
 
 import { readFileSync } from 'node:fs'
@@ -20,7 +21,7 @@ import type { Env } from '../src/lib/flows'
 import { HERE, activeSite, startSiteHere } from '../src/lib/site-here'
 import { suffixesOf } from '../src/lib/site-name'
 import { soloSafe } from '../src/lib/solo'
-import { type BarActions, type BarSite, type Flow, type HostFit, type Open, SiteBarView, TEXTS, accountOnScreen, barAccount, barChoices, barSite, chainFor, connectFromBar, hostOf, siteBarShown, stepAfter, stepBefore } from '../src/screens/site-bar'
+import { type BarActions, type BarSite, type Flow, type HostFit, type Open, type Step, type StepActions, FlowPanel, SiteBarView, TEXTS, accountOnScreen, askIcon, barAccount, barChoices, barSite, chainFor, connectFromBar, firstFlow, hostOf, siteBarShown, stepAfter, stepBefore } from '../src/screens/site-bar'
 import { connectNetworks, networkLogo, STAND_IN_NETWORKS } from '../src/lib/site-chains'
 import { siteBarIn } from '../src/ui'
 import { freshDb, randAddress } from './helpers'
@@ -407,6 +408,89 @@ describe('connecting from the bar: the wallet, the network, what the site gets',
   })
 })
 
+describe('a site’s own request to connect, in the bar’s steps and words (#261)', () => {
+  afterEach(() => {
+    STAND_IN_NETWORKS.length = 0
+  })
+  const team = getAddress(randAddress())
+  const choices = barChoices(
+    [
+      { chain: SEPOLIA, safe: team, at: 1, name: 'Treasury' },
+      { chain: SEPOLIA, safe: wallet, at: 2, solo: true },
+    ],
+    owner,
+    [SEPOLIA, 421614],
+  )
+  const flow = (o: Partial<Flow> = {}): Flow => ({ choices, pick: wallet, chain: SEPOLIA, busy: false, error: null, ...o })
+  const steps = (s: Step, f: Flow, on: Partial<StepActions> = {}, asked: number | null = null) =>
+    expand(FlowPanel({ step: s, flow: f, owner, on: { pick() {}, pickChain() {}, next() {}, back() {}, grant() {}, cancel() {}, ...on }, asked })) as Node
+  const buttons = (n: Node) => byType(n, 'button').map((b) => [b.props['data-testid'], text(b), b.props.class])
+
+  it('the network skipped where the site asked for one the account is on, shown where it isn’t, even for an account on one network', () => {
+    const [own, one] = choices
+    expect(own.chains).toEqual([SEPOLIA, 421614])
+    expect([stepAfter('wallet', own, 421614), stepBefore('gets', own, 421614)]).toEqual(['gets', 'wallet'])
+    expect([stepAfter('wallet', one, 421614), stepAfter('network', one, 421614), stepBefore('gets', one, 421614)]).toEqual(['network', 'gets', 'network'])
+    // asking for none, as eth_requestAccounts does: the bar's rule
+    expect([stepAfter('wallet', own, null), stepAfter('wallet', one, null)]).toEqual(['network', 'gets'])
+  })
+
+  it('Cancel on each step after its buttons, the request’s Reject, which works at once; none in the bar', () => {
+    const cancel = vi.fn()
+    expect(buttons(steps('wallet', flow(), { cancel }))).toEqual([
+      ['site-bar-next', 'Next', 'btn btn--primary'],
+      ['dapp-reject', 'Cancel', 'btn btn--secondary'],
+    ])
+    expect(buttons(steps('network', flow(), { cancel })).map((b) => b[0])).toEqual(['site-bar-next', 'site-bar-back', 'dapp-reject'])
+    const gets = steps('gets', flow(), { cancel })
+    expect(buttons(gets).map((b) => b[0])).toEqual(['site-bar-grant', 'site-bar-back', 'dapp-reject'])
+    expect(text(byTestid(gets, 'site-bar-gets')[0])).toBe('Sees this account’s address and balances. Asks you before anything is signed or sent.')
+    byTestid(gets, 'dapp-reject')[0].props.onClick()
+    expect(cancel).toHaveBeenCalledTimes(1)
+    // while the accounts are read, Cancel alone; busy connecting, it waits too
+    expect(buttons(steps('wallet', flow({ choices: null }), { cancel })).map((b) => b[0])).toEqual(['dapp-reject'])
+    expect(byTestid(steps('gets', flow({ busy: true }), { cancel }), 'dapp-reject')[0].props.disabled).toBe(true)
+    // the bar's own steps: Cancel is its chip, never a button here
+    const bar = expand(SiteBarView({ site: barSite(SITE, null, LIST), icon: null, open: 'gets', flow: flow(), owner, on: noop })) as Node
+    expect(byTestid(bar, 'dapp-reject')).toHaveLength(0)
+  })
+
+  it('a network the account isn’t on: its networks to choose from, with a word on what the site asked for; none where it is on it', () => {
+    const tree = steps('network', flow({ pick: team }), {}, 421614)
+    expect(text(byTestid(tree, 'site-bar-title')[0])).toBe('Choose a network')
+    const [word] = byTestid(tree, 'site-bar-asked')
+    expect([text(word), word.props.class, word.props['data-chain']]).toEqual(['The site asked for Arbitrum Sepolia. This account isn’t on it.', 'site-bar__gets', '421614'])
+    expect(byTestid(tree, 'site-bar-chain').map((r) => r.props['data-value'])).toEqual([String(SEPOLIA)])
+    expect(byTestid(steps('network', flow(), {}, 421614), 'site-bar-asked')).toHaveLength(0)
+    expect(byTestid(steps('network', flow({ pick: team })), 'site-bar-asked')).toHaveLength(0)
+  })
+
+  it('the account first picked: the one named where the member has it on that network; asked for a network, one on it, on it', async () => {
+    const { db } = await freshDb()
+    await addSafe(db, SEPOLIA, team)
+    STAND_IN_NETWORKS.push(SEPOLIA, 421614)
+    const pick = async (from: { chain: number; safe: Address } | null, asked?: number) => {
+      const f = await firstFlow(db, owner, from, asked)
+      return [f.choices!.map((c) => c.safe), f.pick, f.chain]
+    }
+    expect(await pick({ chain: SEPOLIA, safe: team })).toEqual([[wallet, team], team, SEPOLIA])
+    expect(await pick(null)).toEqual([[wallet, team], wallet, SEPOLIA])
+    expect(await pick({ chain: SEPOLIA, safe: team }, 421614)).toEqual([[wallet, team], wallet, 421614])
+    expect(await pick({ chain: SEPOLIA, safe: wallet }, SEPOLIA)).toEqual([[wallet, team], wallet, SEPOLIA])
+  })
+
+  it('the icon from the browser for the site asking: the active tab’s where it shows that site, else Chrome’s favicon cache for its origin', async () => {
+    const { db } = await freshDb()
+    const p = await panelWithPage(db, SITE)
+    expect(askIcon(SITE)).toBeNull()
+    ;(globalThis as any).chrome.runtime.getManifest = () => ({ permissions: ['favicon'] })
+    ;(globalThis as any).chrome.runtime.getURL = (path: string) => `chrome-extension://abc${path}`
+    const cache = (o: string) => `chrome-extension://abc/_favicon/?${new URLSearchParams({ pageUrl: o, size: '32' })}`
+    expect([askIcon(SITE), askIcon('https://other.example')]).toEqual([cache(SITE), cache('https://other.example')])
+    p.stop()
+  })
+})
+
 /** The side panel in window 1, its active tab 7 on `origin` as the browser names it, with the
  * content script that says "here" when asked, adding `say` to its message as a page might; each
  * sender is the browser's. Tab 7's page runs content.js and inpage.js, its requests answered by the
@@ -543,6 +627,28 @@ describe('the trust it carries', () => {
     expect((await sites(db)).map((s) => s.origin)).toEqual(['https://another.example'])
     expect(heard).toHaveBeenCalledTimes(3)
     stopWatch()
+    p.stop()
+  })
+
+  it('a site’s own request, in the bar’s steps: the origin the browser gave for the page that asked, whatever it says, granted exactly, on the network chosen; one asked for another network refused (#261)', async () => {
+    const { db } = await freshDb()
+    const p = await panelWithPage(db, SITE, { origin: 'https://evil.example' })
+    ;(globalThis as any).location.hash = '#/dapp'
+    const asking = p.provider.request({ method: 'eth_requestAccounts', params: [{ origin: 'https://evil.example' }] })
+    await vi.waitFor(() => expect(asks()).toHaveLength(1))
+    expect(asks()[0]).toMatchObject({ origin: SITE, tabId: 7, want: { kind: 'connect' } })
+    await connectSite(db, asks()[0], wallet, SEPOLIA)
+    expect(await asking).toEqual([getAddress(wallet)])
+    expect(await sites(db)).toEqual([{ origin: SITE, chain: SEPOLIA, safe: getAddress(wallet), at: expect.any(Number) }])
+    await vi.waitFor(() => expect(p.events).toContainEqual(['accountsChanged', [getAddress(wallet)]]))
+    // a request for a network the member didn't choose: refused as the member's no, the site on the one chosen
+    const other = enqueue({ origin: SITE, tabId: 7 }, null, { kind: 'connect', chain: 421614 }).catch(rpcError)
+    const none = enqueue({ origin: SITE, tabId: 7 }, null, { kind: 'connect' })
+    await connectSite(db, asks()[0], wallet, SEPOLIA)
+    expect(await other).toEqual({ code: 4001, message: 'The user rejected the request.' })
+    expect(await none).toEqual([getAddress(wallet)])
+    expect(asks()).toEqual([])
+    expect((await sites(db)).map((s) => [s.origin, s.chain])).toEqual([[SITE, SEPOLIA]])
     p.stop()
   })
 

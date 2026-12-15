@@ -105,7 +105,7 @@ async function ask(p: Page, origin: string) {
     const m = await import(/* @vite-ignore */ path)
     m.enqueue({ origin: o, tabId: null }, null, { kind: 'connect' }).catch(() => {})
   }, origin)
-  await expect(tid(p, 'dapp-origin')).toHaveText(origin)
+  await expect(tid(p, 'dapp-origin')).toHaveAttribute('data-origin', origin)
 }
 
 test.describe('recipient checks before a transfer', () => {
@@ -449,14 +449,14 @@ test.describe('recipient checks before a transfer', () => {
     await ask(page, 'https://app.listed.example')
     await expect(tid(page, 'listed')).toContainText('app.listed.example is on the Test list warning list')
     await expect(tid(page, 'listed')).toContainText(', under listed.example.')
-    await expect(tid(page, 'dapp-connect')).toHaveCount(0)
+    await expect(tid(page, 'dapp-connect-steps')).toHaveCount(0)
     await press(page, 'listed-continue', 300)
-    await expect(tid(page, 'dapp-connect')).toHaveCount(0)
+    await expect(tid(page, 'dapp-connect-steps')).toHaveCount(0)
     await press(page, 'listed-continue', HOLD)
-    await expect(tid(page, 'dapp-connect')).toBeVisible()
+    await expect(tid(page, 'dapp-connect-steps')).toBeVisible()
     await tid(page, 'dapp-reject').click()
     await ask(page, 'https://winterlock.eth.limo')
-    await expect(tid(page, 'dapp-connect')).toBeVisible()
+    await expect(tid(page, 'dapp-connect-steps')).toBeVisible()
     await expect(tid(page, 'listed')).toHaveCount(0)
     await tid(page, 'dapp-reject').click()
     // rejected from the warning itself
@@ -471,7 +471,7 @@ test.describe('recipient checks before a transfer', () => {
     await expect(tid(page, 'listed').locator('.term__tip').first()).toContainText(`This copy of the list is from ${PHISHDESTROY.date}.`)
     await tid(page, 'listed-silence').locator('summary').click()
     await expect(tid(page, 'listed-report').getByRole('link', { name: 'PhishDestroy' })).toHaveAttribute('href', 'https://phishdestroy.io/appeals/')
-    await expect(tid(page, 'dapp-connect')).toHaveCount(0)
+    await expect(tid(page, 'dapp-connect-steps')).toHaveCount(0)
     await tid(page, 'dapp-reject').click()
     await expect(tid(page, 'listed-panel')).toHaveCount(0)
     expect(svc.txs.size).toBe(0)

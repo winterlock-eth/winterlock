@@ -9,6 +9,7 @@ import { noteAgain } from '../lib/again'
 import { lock } from '../lib/vault'
 import { UNISWAP, activeTabAt, browserAllows, siteAsks } from './chrome'
 import { STAND_IN_NETWORKS } from '../lib/site-chains'
+import { enqueue } from '../lib/dapp-ext'
 import { addSafe, updateSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
@@ -453,9 +454,9 @@ export const MAINNETS = [1, 10, 42161]
  * Uniswap where none is named, its favicon the one Uniswap serves, as Chrome's favicon cache would
  * give it; another site's a data: URL, as Firefox gives one. The site connected to the wallet, to
  * Treasury (`to`), or not at all (null); the networks of a build of mainnets offered in Connect
- * where `mainnets`. */
+ * where `mainnets`, or `networks` in place of the build's. */
 const siteBar =
-  (o: { to?: 'wallet' | 'treasury' | null; origin?: string; mainnets?: boolean } = {}) =>
+  (o: { to?: 'wallet' | 'treasury' | null; origin?: string; mainnets?: boolean; networks?: number[] } = {}) =>
   async (db: IDBDatabase, w: World) => {
     const origin = o.origin ?? UNISWAP
     const to = o.to === undefined ? 'wallet' : o.to
@@ -463,9 +464,40 @@ const siteBar =
     await addSafe(db, CHAIN, SAFE)
     await renameSafe(db, CHAIN, SAFE, 'Treasury')
     if (to) await site(db, origin, to === 'treasury' ? SAFE : WALLET)
-    STAND_IN_NETWORKS.splice(0, STAND_IN_NETWORKS.length, ...(o.mainnets ? MAINNETS : []))
+    STAND_IN_NETWORKS.splice(0, STAND_IN_NETWORKS.length, ...(o.networks ?? (o.mainnets ? MAINNETS : [])))
     activeTabAt(origin)
   }
+
+/** Arbitrum Sepolia, a network the team Safe Treasury isn't on, beside Sepolia, where a site's own
+ * request asks for it (siteAskOther). */
+export const ASKED_NETWORK = 421614
+
+/** A site's own request to connect (#261), in the site bar's steps, once Home shows: `origin` asks
+ * (eth_requestAccounts) from the stand-in's tab, then each tap in order once the request's buttons
+ * are live (screens/dapp-ask.tsx, AskGuard). */
+const siteAsk =
+  (origin: string, ...testids: string[]) =>
+  async () => {
+    await ask(origin, 'eth_requestAccounts')()
+    await shown('[data-testid="dapp-guard"][data-guard="off"]')
+    for (const id of testids) await click(`[data-testid="${id}"]`)
+  }
+
+/** Uniswap's own request to connect on Arbitrum Sepolia (ASKED_NETWORK), as a connected site's
+ * wallet_switchEthereumChain asks where the build serves it: Treasury, on Sepolia alone, picked,
+ * then Next, so the network step says what the site asked for. */
+async function siteAskOther() {
+  await shown('[data-testid="safe"]')
+  enqueue({ origin: UNISWAP, tabId: null }, null, { kind: 'connect', chain: ASKED_NETWORK }).then(
+    (a) => console.info('play: Uniswap got', a),
+    (e) => console.info('play: Uniswap was told', e),
+  )
+  const choice = `[data-testid="site-bar-choice"][data-value="${SAFE}"]`
+  await shown('[data-testid="dapp-guard"][data-guard="off"]')
+  await click(choice)
+  await shown(`${choice}[data-picked="yes"]`)
+  await click('[data-testid="site-bar-next"]')
+}
 
 /** The site bar's taps, in order: each waits for its control. */
 const barTaps =
@@ -1036,8 +1068,13 @@ export const STATES: State[] = [
     },
     then: notifications,
   },
-  { id: 'site-connect', label: 'A site asks to connect', route: '/', seed: home, then: ask(SITE, 'eth_requestAccounts') },
-  { id: 'site-connect-wallet', label: 'A site asks to connect: your wallet alone, nothing to choose', route: '/', seed: walletAlone, then: ask(SITE, 'eth_requestAccounts') },
+  { id: 'site-connect', label: 'A site asks to connect, in the site bar’s steps (#261): app.example.org’s letter disc and host on top, then the wallet: your Winterlock Wallet or the team Safes; Next and Cancel', route: '/', seed: home, then: ask(SITE, 'eth_requestAccounts') },
+  { id: 'site-connect-wallet', label: 'A site asks to connect: your wallet alone, nothing to choose, its row with no radio; Next and Cancel', route: '/', seed: walletAlone, then: ask(SITE, 'eth_requestAccounts') },
+  { id: 'site-ask-wallet', label: 'Uniswap asks to connect by itself (#261), in the site bar’s steps and words, 1: its tinted favicon and host on top, as the bar shows them; the wallet, your Winterlock Wallet or the team Safe “Treasury”, the one on Home picked; Next and Cancel, which refuses the request', route: '/', seed: siteBar({ to: null }), then: siteAsk(UNISWAP) },
+  { id: 'site-ask-network', label: 'Uniswap’s own request, 2: the network as a build of mainnets offers it, Ethereum, OP Mainnet and Arbitrum One, each with its logo; Next, Back and Cancel', route: '/', seed: siteBar({ to: null, mainnets: true }), then: siteAsk(UNISWAP, 'site-bar-next') },
+  { id: 'site-ask-gets', label: 'Uniswap’s own request, 3: what Uniswap gets, your Winterlock Wallet on Ethereum: “Sees this account’s address and balances. Asks you before anything is signed or sent.”, then Connect, Back and Cancel', route: '/', seed: siteBar({ to: null, mainnets: true }), then: siteAsk(UNISWAP, 'site-bar-next', 'site-bar-next') },
+  { id: 'site-ask-other-network', label: 'Uniswap asks to connect on Arbitrum Sepolia, which the team Safe “Treasury” isn’t on (Sepolia alone): Treasury picked, the network step shows its one network and “The site asked for Arbitrum Sepolia. This account isn’t on it.”; your Winterlock Wallet, on it, would skip the step', route: '/', seed: siteBar({ to: null, networks: [CHAIN, ASKED_NETWORK] }), then: siteAskOther },
+  { id: 'site-ask-long', label: 'A long host asks to connect: connect.wallet.app.example.org.claim-rewards.example cut on top as the bar cuts it, its registrable domain never; at 320 px (#site-ask-long&w=320) “…app.example.org.” over “claim-rewards.example”; a tap shows it whole', route: '/', seed: siteBar({ to: null, origin: LONG_SITE }), then: siteAsk(LONG_SITE) },
   { id: 'phishing', label: 'Phishing warning: a listed site', route: '/', seed: home, then: ask(LISTED, 'eth_requestAccounts') },
   {
     id: 'check',

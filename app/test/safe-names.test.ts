@@ -229,11 +229,15 @@ describe('a site’s prompts', () => {
     await addSafe(db, SEPOLIA, other)
     void enqueue({ origin: 'https://app.example', tabId: null }, null, { kind: 'connect', chain: SEPOLIA }).catch(() => {})
     const screen = await draw(DappAskScreen, {})
-    const [ask] = find(screen, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'ConnectAsk')
+    // a site's own request: the site bar's steps (#261), the wallet first
+    const [ask] = find(screen, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'SiteConnectAsk')
     anew(true)
-    const panel = await draw(ask.type as (p: unknown) => unknown, ask.props)
+    vi.stubGlobal('document', { getElementById: () => null })
+    const asked = await draw(ask.type as (p: unknown) => unknown, ask.props)
+    const [steps] = find(asked, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'FlowPanel')
+    const panel = (steps.type as (p: unknown) => Node)(steps.props)
     const choices = find(panel, (n) => n.props.class === 'choice choice--account').map((c) => ({
-      safe: find(c, (n) => n.props['data-testid'] === 'dapp-safe')[0].props['data-value'],
+      safe: find(c, (n) => n.props['data-testid'] === 'site-bar-choice')[0].props['data-value'],
       name: text(find(c, (n) => n.props.class === 'addr-pic-named__name')[0]),
       // the badge on its 24 px picture, the one cue: the member's own wallet only
       cue: find(c, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'AddrPic' && n.props.hash === true && (n.props.size ?? 24) === 24).length,

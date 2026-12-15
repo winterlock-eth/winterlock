@@ -382,11 +382,11 @@ test.describe('Estimated balance changes before signing', () => {
         const { enqueue } = await import('/src/lib/dapp-ext.ts' as string)
         ;(window as any).asked = enqueue({ origin: 'https://dapp.example', tabId: null }, null, { kind: 'connect' }).catch((e: Error) => e.message)
       })
-      await expect(tid(p, 'dapp-connect')).toBeVisible()
-      // the wallet, the 1-of-1 Safe and the two 2-of-2 Safes
-      await expect(tid(p, 'dapp-safe')).toHaveCount(4, { timeout: 30_000 })
+      await expect(tid(p, 'dapp-connect-steps')).toBeVisible()
+      // the wallet, the 1-of-1 Safe and the two 2-of-2 Safes, in the site bar's steps (#261)
+      await expect(tid(p, 'site-bar-choice')).toHaveCount(4, { timeout: 30_000 })
       // the switcher's Safe stays the one picked
-      await expect(p.locator('[data-testid="dapp-safe"][data-picked="yes"]')).toHaveCount(1)
+      await expect(p.locator('[data-testid="site-bar-choice"][data-picked="yes"]')).toHaveCount(1)
       await snap(p, 'connect')
       await tid(p, 'dapp-reject').click()
       expect(await p.evaluate(() => (window as any).asked)).toContain('rejected')

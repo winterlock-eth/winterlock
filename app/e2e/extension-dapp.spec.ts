@@ -160,18 +160,21 @@ test('a site connects, sends a transaction and has messages signed, through the 
     const p = panel
     await p.route('https://api.safe.global/*', (r) => svc.handle(r))
     const testid = (t: string) => `document.querySelector('[data-testid="${t}"]')`
-    await p.until(`${testid('dapp-connect')} && ${testid('dapp-origin')}.textContent === ${JSON.stringify(site)}`, 'the site asking to connect', 60_000)
-    expect(await p.eval(`${testid('dapp-safe')}.dataset.value`)).toBe(wallet)
-    expect(await p.eval(`${testid('dapp-safe')}.dataset.picked`)).toBe('yes')
+    // in the site bar's steps (#261): the site as the bar shows it, its host from the browser's origin
+    await p.until(`${testid('site-bar-choice')} && ${testid('dapp-origin')}.dataset.origin === ${JSON.stringify(site)}`, 'the site asking to connect', 60_000)
+    expect(await p.eval(`${testid('dapp-origin')}.querySelector('[data-testid="site-bar-host"]').textContent`)).toBe(new URL(site).host)
+    expect(await p.eval(`${testid('site-bar-choice')}.dataset.value`)).toBe(wallet)
+    expect(await p.eval(`${testid('site-bar-choice')}.dataset.picked`)).toBe('yes')
     // one wallet: nothing to choose, no radio (#79), named as the bar and the switcher name it, the
     // badge on its 24 px picture
-    expect(await p.eval(`document.querySelectorAll('[data-testid="dapp-safes"] input[type="radio"]').length`)).toBe(0)
-    expect(await p.eval(`${testid('dapp-safe')}.querySelector('strong').textContent`)).toBe('Winterlock Wallet')
-    expect(await p.eval(`${testid('dapp-safe')}.querySelectorAll('.addr-pic[data-size="24"] > [data-testid="addr-cue"]').length`)).toBe(1)
-    // the wallet isn't made on the chain yet: the screen says so, and what the site can do until then
-    await p.until(`${testid('dapp-not-made')}?.dataset.chain === '11155111'`, 'the note that the wallet isn’t made yet', 30_000)
+    expect(await p.eval(`document.querySelectorAll('[data-testid="dapp-connect-steps"] input[type="radio"]').length`)).toBe(0)
+    expect(await p.eval(`${testid('site-bar-choice')}.querySelector('strong').textContent`)).toBe('Winterlock Wallet')
+    expect(await p.eval(`${testid('site-bar-choice')}.querySelectorAll('.addr-pic[data-size="24"] > [data-testid="addr-cue"]').length`)).toBe(1)
     await p.screenshot(join(OUT, '1-connect.png'))
-    await p.click('dapp-connect')
+    // one network in this build: from the wallet straight to what the site gets, then Connect
+    await p.click('site-bar-next')
+    await p.until(`${testid('site-bar-network')}?.dataset.chain === '11155111'`, 'what the site gets, on Sepolia')
+    await p.click('site-bar-grant')
     expect(await connecting).toEqual({ result: [wallet] })
     expect(await req('eth_accounts')).toEqual({ result: [wallet] })
     expect(await req('wallet_switchEthereumChain', [{ chainId: '0x1' }])).toMatchObject({ error: { code: 4902 } })

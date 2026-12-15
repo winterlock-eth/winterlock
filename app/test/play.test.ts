@@ -53,6 +53,9 @@ import { knownTokens, readLabel, sortedHoldings } from '../src/lib/held-tokens'
 import { countedAssets, placeOf, spamSigns } from '../src/lib/hidden-tokens'
 import { SAFE_SERVICE_ID, serviceOn } from '../src/lib/services'
 import { askNotifications, notifyOn, setNotify } from '../src/lib/waiting-badge'
+// a site's own request in the bar's steps (#261): imported apart, as the site bar's
+import { ASKED_NETWORK } from '../src/play/states'
+import { barChoices } from '../src/screens/site-bar'
 import { backgroundKept } from './helpers'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -458,6 +461,35 @@ describe('play states', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(activeSite()).toBeNull()
     stop()
+  })
+
+  it('site-ask-*: a site’s own request to connect in the bar’s steps, from the stand-in’s active tab, nothing connected; each step by taps; Arbitrum Sepolia asked for, which Treasury isn’t on (#261)', async () => {
+    const want: Record<string, [string, number[]]> = {
+      'site-ask-wallet': [UNISWAP, [CHAIN]],
+      'site-ask-network': [UNISWAP, MAINNETS],
+      'site-ask-gets': [UNISWAP, MAINNETS],
+      'site-ask-other-network': [UNISWAP, [CHAIN, ASKED_NETWORK]],
+      'site-ask-long': [LONG_SITE, [CHAIN]],
+    }
+    expect(STATES.filter((s) => s.id.startsWith('site-ask')).map((s) => s.id)).toEqual(Object.keys(want))
+    for (const [id, [origin, networks]] of Object.entries(want)) {
+      const state = STATES.find((s) => s.id === id)!
+      expect([state.route, !!state.then], id).toEqual(['/', true])
+      const { db, dev } = await seeded(id)
+      expect(connectNetworks(), id).toEqual(networks)
+      expect(await sites(db), id).toEqual([])
+      const choices = barChoices(await joinedSafes(db), getAddress(dev.owner), connectNetworks())
+      // the wallet on each network offered; Treasury on Sepolia alone, so not where only mainnets are
+      expect(choices.map((c) => [c.safe, c.chains]), id).toEqual([[WALLET, networks], ...(networks.includes(CHAIN) ? [[getAddress(SAFE), [CHAIN]]] : [])])
+      for (const g of ['chrome', 'browser', '__WINTERLOCK_PLAY_PANEL__']) vi.stubGlobal(g, undefined)
+      vi.stubGlobal('location', { protocol: 'chrome-extension:', hash: '#/', href: 'http://localhost:5191/?state=x' })
+      installPanel(null)
+      const stop = await startSiteHere()
+      await vi.waitFor(() => expect(activeSite(), id).toBe(origin))
+      stop()
+      vi.unstubAllGlobals()
+    }
+    activeTabAt(null)
   })
 
   /** The week's total in dollars: 0.42 ETH, 320 USDC and 0.05 WETH (FROST has no price). */
