@@ -61,6 +61,37 @@ theorem replay_eq (nz : keyWord s 68 0 ≠ 0)
   simp only [refAt,External.name,plan,Policy.possession,possessionFact]
   cases key : (installed s d).key <;> rfl
 
+/-- For an installation, the model's emitted link specifies both log
+topics via replay. Only the issuer's old replay result and the plan and
+head at the new name are inputs. Receipt availability is separate. -/
+theorem edit_replay_logs (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (nz : keyWord s 68 0 ≠ 0) (sep : Separated s b) (run : Exec 0 s b (.ok d))
+    (old : Prior s b c m k g) (codec : c.head = historyHead)
+    (found : Agile.row m (actor s) = some (k,g))
+    (plan : plans m.ledger.current.base.era.height = c.plan m.ledger.current.base.era)
+    (head : (heads (refAt s m (target s) (newPrefix s d m))).val =
+      historyHead (target s).group (newPrefix s d m))
+    (parent : (Stamp.replay (mix s plans) heads j (some (refAt s m (actor s) g))).val =
+      c.stamp m.ledger (actor s) g) :
+    let l := link s d m k g
+    let dest := rowId ⟨l.child.group,l.child.id⟩
+    let ctx := contextHash (domainWord s (plans l.child.era)) dest
+      (heads l.child).val l.child.epoch l.child.index
+    let prior := (Stamp.replay (mix s plans) heads j l.parent).val
+    let stamp := (Stamp.replay (mix s plans) heads (l :: j) (some l.child)).val
+    External.emitted (domain s) (External.erase m) (action s d m g) = some l ∧
+    d.logs = b.logs ++ [installedLog s (Nat.toB256 stamp) (Nat.toB256 prior)
+      (Nat.toB256 ctx) (Nat.toB256 (factHash 1 (Agile.ident (scheme k.key))))
+      (Nat.toB256 (possessionFact (installed s d))),
+      writtenLog s (Nat.toB256 dest) (Nat.toB256 stamp) (toU8 (keyBytes (replacement s d)))] := by
+  refine ⟨(edit_emitted found).trans (ite_eq_right nz),?_⟩
+  have next := replay_eq (k := k) nz plan head parent
+  unfold link at next
+  simp only [link,next,parent,head]
+  simp only [refAt,External.name,plan]
+  exact edit_install_model_logs image fresh fork sel nz sep run old codec
+
 /-- A stored, live registration has an opening in the reference journal.
 The only pre-existing stamp we need to relate to journal replay is the
 issuer's. The two ghost tables supply the plan and group digest at the
@@ -122,4 +153,5 @@ theorem edit_opening (image : s.code = code) (fresh : Exec.FreshEntry s b)
 end Blanc.Lift.FlatSafeOwner.Edit
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_emitted
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.replay_eq
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_replay_logs
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_opening

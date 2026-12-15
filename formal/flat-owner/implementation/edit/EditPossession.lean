@@ -18,7 +18,8 @@ theorem finishEdit {empty : B256} {i ptr : Nat} (fork : CoveredFork s.benvStat.f
     (p : SFunc.RunCut prog s [] (St b (empty :: Nat.toB256 i :: Nat.toB256 (cdw s 324) ::
       sliceLen s 292 :: slicePtr s 292 :: sliceLen s 260 :: slicePtr s 260 :: Nat.toB256 68 ::
       Nat.toB256 (cdw s 36) :: Nat.toB256 (cdw s 4) :: tag :: S) M G) t_0eea_c61 (.done (.returned d))) :
-    Possession s initial ∧ Applied s initial d ∧ Manager s d (Nat.toB256 (cdw s 324)) := by
+    Possession s initial ∧ Applied s initial d ∧ Manager s d (Nat.toB256 (cdw s 324)) ∧
+      Logged s initial d b.logs := by
   ow at p
   onorm at p
   obtain ⟨_,p,height⟩ := enrollmentRead (k := 106) rfl enrollmentArg8 p
@@ -36,13 +37,14 @@ theorem finishEdit {empty : B256} {i ptr : Nat} (fork : CoveredFork s.benvStat.f
       ⟨room.low,by omega,cdw_lt ..,height,copied.id,copied.material,copied.depth⟩
     ow at p
     onorm at p
-    obtain ⟨_,_,_,same,_,preserved,left,old,p⟩ := runDigest (role := 1) (n := 192 + (abiSpace + (128 + writeSpace)))
+    obtain ⟨_,_,_,same,digestLogs,preserved,left,old,p⟩ := runDigest (role := 1) (n := 192 + (abiSpace + (128 + writeSpace)))
       fork hs ht (by decide) init free (issuer.move keep (by omega)) frame le_rfl p
     ow at p
     onorm at p
-    obtain ⟨_,_,_,checked,_,left,saved,answer,p⟩ := verifyDigest (field := 292) (n := 128+writeSpace) (role := 1) fork same preserved left old p
+    obtain ⟨_,_,_,checked,answerLogs,left,saved,answer,p⟩ := verifyDigest (field := 292) (n := 128+writeSpace) (role := 1) fork same preserved left old p
     ow at p
     obtain ⟨_,u,reg,p⟩ := call (k := 99) (by decide) rfl p
+    have regLogs := silentCall (k := 99) (by decide) rfl reg
     have unchangedReg := unchanged (k := 99) fork (by decide) rfl reg
     onorm at reg
     obtain ⟨ready,intact,stack,nz⟩ := grant left reg
@@ -55,7 +57,10 @@ theorem finishEdit {empty : B256} {i ptr : Nat} (fork : CoveredFork s.benvStat.f
       omega
     refine ⟨.inl ⟨depth,answer⟩,?_⟩
     rw [← show acceptance s = factHash 2 (cdw s 68) from ite_eq_left depth] at p
-    exact transfer fork ht hsur ready (unchangedReg.trans checked) (saved.move intact (by omega)) (fun _ => nz) p
+    obtain ⟨post,manager,logs⟩ :=
+      transfer fork ht hsur ready (unchangedReg.trans checked) (saved.move intact (by omega)) (fun _ => nz) p
+    rw [regLogs,answerLogs,digestLogs] at logs
+    exact ⟨post,manager,logs⟩
   ow at p
   obrto p with noProof
   · exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
