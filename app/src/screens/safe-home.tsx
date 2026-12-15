@@ -3,7 +3,7 @@
 // screen (transaction.tsx), and so are a new transfer (send.tsx) and the Safe's owners and threshold
 // (owners.tsx).
 
-import { Fragment } from 'preact'
+import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useId, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { CurrentNonce } from './replace-cancel'
@@ -15,15 +15,16 @@ import { type AdminSafeView, createSolo, adminSafeView, paysRelayer } from '../l
 import { ctxFor } from '../lib/chain'
 import { type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
 import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
-import { type Quotes, type Range, RANGES, changeText, nextRange, posterUsdText, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
+import { type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
 import { Change, TokenList } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
 import { allowedTokensOf, fmtBalance, tokensOf } from '../lib/safe'
-import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, HASH_WORDS, type MenuAction, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, posterFigureClass, useAction } from '../ui'
-import { amountAttrs, posterUnits } from '../lib/amounts'
+import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, HASH_WORDS, type MenuAction, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, useAction } from '../ui'
+import { amountAttrs, exactUnits } from '../lib/amounts'
+import { heldFigure, usdFigure } from '../lib/poster-figure'
 import { SafeSettingsView, useSafeSettings } from './guards'
 import { keysLow, plainWallet, safeName, showWaiting } from '../lib/wallet-view'
 import { type ListedCounts, countingAt, splitCancelApprovals, hideable, listedCounts, listedHash, splitHidden } from '../lib/queue-view'
@@ -618,62 +619,71 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   )
 }
 
-/** An amount on the poster (lib/amounts.ts, posterUnits): rounded down, at most six decimals, the
- * decimals muted where the whole part carries the amount (under 1 they are the amount, so they keep
- * the figure's ink), then the unit; exact in its title. Below 0.00001 it shows "< 0.00001", and a
- * screen reader reads the exact amount in its place (#199). Home's balance in ETH, and the amount
- * held on a token's page. */
-export function PosterFigure(props: { value: bigint; decimals: number; unit: string; testid: string }) {
-  const amount = posterUnits(props.value, props.decimals)
-  const [whole, decimals] = amount.split('.')
-  const attrs = amountAttrs(props.value, props.decimals, props.unit)
-  if (amount.startsWith('<'))
-    return (
-      <p class={posterFigureClass(amount)} data-testid={props.testid} {...attrs}>
-        <span aria-hidden="true">
-          {amount} <span class="poster__unit">{props.unit}</span>
-        </span>
-        <span class="sr-only">{attrs.title}</span>
-      </p>
-    )
+/** A poster figure's text, its decimals muted where the whole part carries the amount: a plain
+ * number of 1 or more. Under 1 the decimals are the amount, so they keep the figure's ink, as
+ * "< 0.00001" and compact notation ("1.23B") do. */
+function mutedDecimals(text: string) {
+  const [whole, decimals] = text.split('.')
+  if (!/^[\d,]+\.\d+$/.test(text) || whole === '0') return text
   return (
-    <p class={posterFigureClass(amount)} data-testid={props.testid} {...attrs}>
-      {decimals && whole !== '0' ? (
-        <>
-          {whole}
-          <span class="poster__decimals">.{decimals}</span>
-        </>
-      ) : (
-        amount
-      )}{' '}
-      <span class="poster__unit">{props.unit}</span>
+    <>
+      {whole}
+      <span class="poster__decimals">.{decimals}</span>
+    </>
+  )
+}
+
+/** A poster figure's contents: as shown, and where that isn't the exact amount, `exact` for a
+ * screen reader in its place. */
+function said(figure: ComponentChildren, rounded: boolean, exact: string) {
+  if (!rounded) return figure
+  return (
+    <>
+      <span aria-hidden="true">{figure}</span>
+      <span class="sr-only">{exact}</span>
+    </>
+  )
+}
+
+/** An amount on the poster (lib/poster-figure.ts, heldFigure): rounded down, at most six decimals,
+ * then the unit, on one line in the 320 px side panel: at 72, 48 or 24 px, the largest it fits, and
+ * past that in compact notation from a billion ("1.23B SHIB"), a symbol too long cut. Below
+ * 0.00001 it shows "< 0.00001" (#199). Exact in its title, and where the figure isn't exact, a
+ * screen reader reads the exact amount in its place. Home's balance in ETH, and the amount held on
+ * a token's page. */
+export function PosterFigure(props: { value: bigint; decimals: number; unit: string; testid: string }) {
+  const attrs = amountAttrs(props.value, props.decimals, props.unit)
+  const fit = heldFigure(props.value, props.decimals, props.unit, exactUnits(props.value, props.decimals))
+  const figure = (
+    <>
+      {mutedDecimals(fit.text)} <span class="poster__unit">{fit.unit}</span>
+    </>
+  )
+  return (
+    <p class={fit.cls} data-testid={props.testid} {...attrs}>
+      {said(figure, fit.rounded, attrs.title)}
     </p>
   )
 }
 
-/** The balance in dollars on the poster (lib/prices.ts): the total of the tokens with a price, its
- * sign before it at half its size, the cents muted where the dollars carry the amount; from
- * $1,000,000 up no cents (posterUsdText), the exact figure in its title. No tip (Max,
- * 14 Dec): the tokens it leaves out are in data-left, and each says it has no price on its page. */
+/** The balance in dollars on the poster (lib/poster-figure.ts, usdFigure): the total of the tokens
+ * with a price, its sign before it at half its size, the cents muted where the dollars carry the
+ * amount; from $1,000,000 up no cents, and on one line as an amount held is ("$1.23B" past the
+ * smallest size's room). Where the figure isn't exact, the exact one in its title and for a screen
+ * reader. No tip (Max, 14 Dec): the tokens it leaves out are in data-left, and each says it has no
+ * price on its page. */
 export function DollarFigure(props: { usd: number; left: string[] }) {
-  const text = posterUsdText(props.usd)
-  const [whole, cents] = text.split('.')
+  const exact = usdText(props.usd)
+  const fit = usdFigure(props.usd, exact)
   const figure = (
     <>
       <span class="poster__sign">$</span>
-      {whole !== '0' && cents ? (
-        <>
-          {whole}
-          <span class="poster__decimals">.{cents}</span>
-        </>
-      ) : (
-        text
-      )}
+      {mutedDecimals(fit.text)}
     </>
   )
   return (
-    <p class={posterFigureClass(text)} data-testid="balance-figure" data-usd={props.usd.toFixed(2)} data-left={props.left.join(' ') || undefined} title={cents ? undefined : `$${usdText(props.usd)}`}>
-      {figure}
+    <p class={fit.cls} data-testid="balance-figure" data-usd={props.usd.toFixed(2)} data-left={props.left.join(' ') || undefined} title={fit.rounded ? `$${exact}` : undefined}>
+      {said(figure, fit.rounded, `$${exact}`)}
     </p>
   )
 }

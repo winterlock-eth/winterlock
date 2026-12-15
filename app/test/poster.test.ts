@@ -1,6 +1,7 @@
-// The poster figure's size (ui.tsx, posterFigureClass), the one rule the home's balance and a
-// signing screen's single amount share: the poster size up to six characters of the amount as
-// written, its unit not counted, and the long size past them.
+// The poster figure's size on a signing screen (ui.tsx, posterFigureClass): the poster size up to
+// six characters of the amount as written, its unit not counted, and the long size past them. Home's
+// balance and a token's page measure their line instead (lib/poster-figure.ts,
+// test/poster-figure.test.ts); their figures' words are tested here.
 
 import { describe, expect, it } from 'vitest'
 import { LEAST_SHOWN, POSTER_LEAST, outUnits, posterUnits, roundUnits, rowUnits } from '../src/lib/amounts'
@@ -36,6 +37,10 @@ describe('the balance in dollars on the poster', () => {
   const kids = (n: unknown): unknown[] => (Array.isArray(n) ? n : isNode(n) ? [n.props.children].flat() : [])
   const text = (n: unknown): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : kids(n).map(text).join(''))
   const find = (n: unknown, c: string): Node[] => [...(isNode(n) && String(n.props.class ?? '') === c ? [n] : []), ...kids(n).flatMap((x) => find(x, c))]
+  const hidden = (n: unknown) => isNode(n) && n.props['aria-hidden'] === 'true'
+  /** what a sighted person reads, and what a screen reader reads */
+  const seen = (n: unknown): string => (isNode(n) && n.props.class === 'sr-only' ? '' : typeof n === 'string' || typeof n === 'number' ? String(n) : kids(n).map(seen).join(''))
+  const heard = (n: unknown): string => (hidden(n) ? '' : typeof n === 'string' || typeof n === 'number' ? String(n) : kids(n).map(heard).join(''))
   const figure = (usd: number) => DollarFigure({ usd, left: [] }) as unknown as Node
 
   it('keeps the cents under $1,000,000 and drops them from it up, cut off, never rounded up', () => {
@@ -52,14 +57,16 @@ describe('the balance in dollars on the poster', () => {
     for (const usd of [999_999.99, 1_234_567.89, 12_345_678.9, 123_456_789]) expect(posterFigureClass(posterUsdText(usd))).toBe(LONG)
   })
 
-  it('shows the figure without cents and keeps the exact one in its title', () => {
+  it('shows the figure without cents and keeps the exact one in its title and for a screen reader', () => {
     const big = figure(1_234_567.89)
-    expect(text(big)).toBe('$1,234,567')
+    expect(seen(big)).toBe('$1,234,567')
+    expect(heard(big)).toBe('$1,234,567.89')
     expect(find(big, 'poster__decimals')).toEqual([])
     expect(big.props.class).toBe(LONG)
     expect(big.props.title).toBe('$1,234,567.89')
     expect(big.props['data-usd']).toBe('1234567.89')
-    expect(text(figure(123_456_789))).toBe('$123,456,789')
+    expect(seen(figure(123_456_789))).toBe('$123,456,789')
+    expect(heard(figure(123_456_789))).toBe('$123,456,789.00')
     expect(figure(123_456_789).props.title).toBe('$123,456,789.00')
   })
 
@@ -78,7 +85,8 @@ describe('the balance in dollars on the poster', () => {
 // most six decimals, so an amount under 1 is never more than "0.000012", 204 px. Widths at 320 and
 // 360 px (288 and 328 of room; Bricolage Grotesque 700, shaped, the unit at half size): "0.00042
 // ETH" 231.1, "1,234.56 USDC" 258.9, "12,345,678 DAI" 286.4, on one line at both; "1,234,567,890
-// SHIB" is 301.1 without its unit, past 288, and fits at 360 with its unit under it.
+// SHIB" is 366 px with its unit at the long size, so it takes the longer one, 24 px, 214.4 px (15
+// Dec; lib/poster-figure.ts, test/poster-figure.test.ts).
 describe('an amount held on the poster', () => {
   const NB = '\u00a0'
   const DUST = `<${NB}0.00001`
@@ -135,17 +143,17 @@ describe('an amount held on the poster', () => {
     expect(tiny.props.title).toBe('0.000000000001 ETH')
   })
 
-  it('shows any other amount as before: one text for both, the exact amount in its title', () => {
+  it('shows any other amount as written, the exact amount in its title and, where it rounds, for a screen reader', () => {
     for (const [value, decimals, unit, shown, title, cls] of [
       [420_000_000_000_000n, 18, 'ETH', '0.00042 ETH', '0.00042 ETH', LONG],
       [1_234_567_800n, 6, 'USDC', '1,234.56 USDC', '1,234.5678 USDC', LONG],
-      [1_234_567_890n * E18, 18, 'SHIB', '1,234,567,890 SHIB', '1,234,567,890 SHIB', LONG],
+      [1_234_567_890n * E18, 18, 'SHIB', '1,234,567,890 SHIB', '1,234,567,890 SHIB', 'poster__figure poster__figure--longer'],
       [12_345_678_900_000_000_000_000_000n, 18, 'DAI', '12,345,678 DAI', '12,345,678.9 DAI', LONG],
       [2n * E18 + E18 / 2n, 18, 'ETH', '2.5 ETH', '2.5 ETH', 'poster__figure'],
     ] as const) {
       const f = figure(value, decimals, unit)
       expect(seen(f)).toBe(shown)
-      expect(heard(f)).toBe(shown)
+      expect(heard(f)).toBe(title)
       expect(f.props.title).toBe(title)
       expect(f.props.class).toBe(cls)
     }
