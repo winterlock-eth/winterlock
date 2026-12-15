@@ -13,6 +13,7 @@ import { addSafe } from '../lib/admin-join'
 import { hideSafe, renameSafe } from '../lib/account-menu'
 import { chooseSafe } from '../lib/current'
 import { hideToken } from '../lib/hidden-tokens'
+import { LOGO_PLACE_KEY, type LogoPlace, SLIDER_LOOK_KEY } from '../lib/send-looks'
 import { SAFE_SERVICE_ID, setServiceOn } from '../lib/services'
 import { WORDS } from './core'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, COMPANION_ADMIN, COMPANION_OWNER, FIRST_ADMIN, FROST, NOT_LISTED, OWNER, PAYEE, PHONE_KEY, SAFE, SHIB, SITE, SPAM, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, companion, history, holds, longAmounts, paired, password, pricedAsMainnet, safes, settings, shibIn, site, spamTokens, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
@@ -160,8 +161,9 @@ async function namedWithSite(db: IDBDatabase, w: World) {
   await site(db)
 }
 
-/** The new transfer's form filled in: 0.001 ETH to Bob. */
+/** The new transfer's form filled in: ETH from Send's list, then 0.001 ETH to Bob. */
 async function sendToBob() {
+  await click('[data-testid="send-token"] a')
   await type('[data-testid="to-input"]', BOB)
   await type('[data-testid="amount-input"]', '0.001')
 }
@@ -277,13 +279,32 @@ const barTaps =
     for (const id of testids) await click(`[data-testid="${id}"]`)
   }
 
-/** Send's What on the USDT, once it offers it, and 100 in the amount. */
+/** Send's list: the USDT's row, once the list offers it, then 100 in the amount. */
 async function sendUsdt() {
-  await shown(`[data-testid="asset-held"][value="held:${USDT}"]`)
-  const what = (await shown('[data-testid="asset"]')) as HTMLSelectElement
-  what.value = `held:${USDT}`
-  what.dispatchEvent(new Event('change', { bubbles: true }))
+  await click(`[data-testid="send-token"][data-token="${USDT}"] a`)
   await type('[data-testid="amount-input"]', '100')
+}
+
+/** Send's form (lib/send-looks.ts): the week's wallet (pricedWeek), the share slider in `slider`
+ * ('all': the three, one under the other) and the token's logo at `logo`, where given. */
+const sendLooksSeed = (slider: string | null, logo: LogoPlace | null) => async (db: IDBDatabase, w: World) => {
+  await pricedWeek(db, w)
+  if (slider) await putSetting(db, SLIDER_LOOK_KEY, slider)
+  if (logo) await putSetting(db, LOGO_PLACE_KEY, logo)
+}
+
+/** The week's wallet with the team Safe joined beside it, named "Treasury": an account of the
+ * person's own for Send's address book. */
+async function weekWithTreasury(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  await addSafe(db, CHAIN, SAFE)
+  await renameSafe(db, CHAIN, SAFE, 'Treasury')
+}
+
+/** `amount` in Send's amount field, once the form has read the balance (the slider follows it). */
+const amountOf = (amount: string) => async () => {
+  await shown('[data-testid="send-balance"]')
+  await type('[data-testid="amount-input"]', amount)
 }
 
 /** A setup under way from the welcome's "Create a new wallet": the words are made at once. */
@@ -474,7 +495,32 @@ export const STATES: State[] = [
     route: `/safe/${CHAIN}/${WALLET}/token/${SPAM.visit}`,
     seed: pricedSpam,
   },
-  { id: 'send-usdt', label: 'Send, priced as on mainnet: What offers the 250 USDT in from outside; 100 USDT chosen', route: `/safe/${CHAIN}/${WALLET}/send`, seed: pricedUsdt, then: sendUsdt },
+  { id: 'send-usdt', label: 'Send, priced as on mainnet: the list offers the 250 USDT in from outside; its row opens the form, 100 USDT typed', route: `/safe/${CHAIN}/${WALLET}/send`, seed: pricedUsdt, then: sendUsdt },
+  { id: 'send-list', label: 'Send’s list, from Home’s Send: what the week’s wallet holds, as Home lists it, ETH, USDC, WETH and FROST, each row opening the form on it; “Another token” for a token by its contract', route: `/safe/${CHAIN}/${WALLET}/send`, seed: pricedWeek },
+  { id: 'send-amount', label: 'Send’s form on ETH: 0.21 ETH typed, half the balance on the share slider (A, the track), “Balance: 0.42 ETH” under it, ≈ $ under the amount, the $ switch, the logo at the head (A); no What, no token contract', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: amountOf('0.21') },
+  { id: 'send-sliders', label: 'Send’s share slider, the three looks one under the other at 75 % of 320 USDC: A, a track with a slanted thumb; B, eight slanted bands; C, twenty # characters', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed('all', null), then: amountOf('240') },
+  { id: 'send-logo-head', label: 'Send’s token logo, A: at the head, over the amount, as on a token’s page (120 USDC)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed(null, 'head'), then: amountOf('120') },
+  { id: 'send-logo-field', label: 'Send’s token logo, B: in the amount field, first in the figure’s row, a step smaller with each step of the figure (120 USDC)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed(null, 'field'), then: amountOf('120') },
+  { id: 'send-logo-balance', label: 'Send’s token logo, C: small, on the balance’s line, before “Balance” (120 USDC)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed(null, 'balance'), then: amountOf('120') },
+  {
+    id: 'send-usd',
+    label: 'Send in dollars: the $ switch pressed, $500 typed, 0.155551 ETH under it, the balance in dollars; a tap on the switch goes back to ETH',
+    route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
+    seed: pricedWeek,
+    then: async () => {
+      await shown('[data-testid="send-balance"]')
+      await click('[data-testid="unit-switch"]')
+      await type('[data-testid="amount-input"]', '500')
+    },
+  },
+  {
+    id: 'send-book',
+    label: 'Send’s address book open beside “To”: your accounts on this network first (Treasury), then the address book’s names (Bob, Carol); a tap fills “To”',
+    route: `/safe/${CHAIN}/${WALLET}/send/pick/native`,
+    seed: weekWithTreasury,
+    then: () => click('[data-testid="book-button"]'),
+  },
+  { id: 'send-long', label: 'Send with a long amount, 0.4199999999 ETH: the figure a second step smaller, 24 px, its unit whole beside it; longer still it scrolls inside the field (open at 320 px: #send-long&w=320)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: amountOf('0.4199999999') },
   { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
   { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
   {
