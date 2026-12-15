@@ -71,8 +71,7 @@ The shared package setting builds the pinned Lean dependencies once.
 SHARE_LAKE_PACKAGES=1 ./check-proofs.py proofs bytes spec
 python3 formal/flat-owner/check.py
 python3 formal/flat-owner/check-storage.py
-python3 formal/flat-owner/check-proxy.py --implementation
-python3 formal/flat-owner/check-guard.py --lift
+python3 formal/flat-owner/check-proxy.py --implementation --guard
 ```
 
 ## The site

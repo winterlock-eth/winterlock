@@ -1,3 +1,4 @@
+import FlatV.RetireGate
 import FlatV.PresenceInstructions
 
 /-! Follow all exits of the compiled presence predicate, including

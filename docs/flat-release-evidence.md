@@ -18,7 +18,15 @@ The [local manifest at this revision](https://github.com/winterlock-eth/winterlo
 
 ## Results since the baseline
 
-The [getter proofs](../formal/flat-owner/implementation/views/README.md) and [registration log proofs](../formal/flat-owner/implementation/edit/README.md) cover parts of the guard’s inputs. The [local rehearsal](../contracts/FLAT-DEPLOYMENT.md#rehearse-deployment-and-migration) exercises the manager switch on disposable Safes. Evidence from pinned chain forks and verification of the full guard path remain open.
+Use the [repository proof commands](../README.md#build-and-test) at the exact revision under review. The rows below describe the additional checks in this checkout. The baseline CI links above cover the earlier revision only.
+
+| Question | Additional local evidence | What to verify for deployment |
+| --- | --- | --- |
+| Can a valid signature reach success? | [Verifier execution](../formal/flat-owner/implementation/adapters/README.md) constructs both nested calls for the pinned leanSphincs-f and WOTS D6 pairs. | Check profile parameters, call depth, gas and the account nonce answer. Other profiles need their own evidence. |
+| What does the account read? | The [getter inventory](../formal/flat-owner/implementation/views/README.md) checks all 18 methods against the compiled ABI, including row, group, profile and digest queries. | Check the observation state, deployed code, input restrictions and per-method gas conditions. |
+| Can a wallet rebuild the opening? | [Member events](../formal/flat-owner/implementation/creation/README.md#replay-across-member-calls) connect creation and the four mutations to the selected journal. [Local receipt tests](../contracts/FLAT-DEPLOYMENT.md) exercise replay and rollback. | Supply ordered committed receipts, finality and the selected history. A matching stamp alone cannot establish RPC completeness. |
+| Did the guard check the counted approvals? | Both [compiled hooks](../formal/flat-owner/guard/README.md) use the counted envelopes, live rows and preview decisions under [explicit Safe assumptions](../formal/flat-owner/implementation/guard/BUNDLE.md). | Check the real immutable tuple, installation, Safe release, call order, code and state continuity. The local fixtures use synthetic Safe addresses. |
+| Can the manager change schemes? | [Member migration](../formal/flat-owner/implementation/migration/README.md) and the [local rehearsal](../contracts/FLAT-DEPLOYMENT.md#rehearse-deployment-and-migration) cover admission, rotation and retirement. | Repeat on each target fork and reconcile missed changes before signing on a lagging chain. |
 
 ## Evidence still to collect
 
