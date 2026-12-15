@@ -116,8 +116,8 @@ structure Hook (w : Session) (bs : Bytes) (caller threshold observed : Nat)
   parts : guardParts bs threshold 0 (65*threshold) = some xs
   counted : ∀ x ∈ xs, Checked w (observed-1) x (w.observe x.owner)
 
-/-- No intervening writes. The rowAt read contract is the outstanding
-view obligation (#208). Only the two returned words used here are needed. -/
+/-- No intervening writes. Views.stable proves the read condition from the
+hook entry snapshot. Only the two returned words used here are needed. -/
 structure Stable (w : Session) (o : Observation) : Prop where
   binding : kec o.actualCode.data.toList = kec w.pin.image.data.toList → o.actualCode = w.pin.image
   storage : o.seen.getStor o.s.currentTarget = o.after.getStor o.s.currentTarget

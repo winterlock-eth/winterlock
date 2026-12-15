@@ -12,6 +12,20 @@ python3 formal/flat-owner/check-guard.py --lift
 
 With a local Safe checkout containing the pinned commit, use `--safe-root PATH` instead of initializing the submodule. The checker reads the blobs at the gitlink revision. Forge runs offline and the script never broadcasts.
 
+### Combined transaction check
+
+After building the [implementation dependencies](../implementation/README.md#run-locally), run the CI check from the repository root with the pinned Safe submodule initialized.
+
+```sh
+python3 formal/flat-owner/check-proxy.py --implementation --guard
+```
+
+This checks the implementation and both standalone guard lifts. It keeps the fresh owner modules available until each guard has separately passed its certificate, axiom, selector and byte comparisons. It then links the missing owner modules into each temporary guard build and checks the combined results. The owner and guard do not have to be lifted twice.
+
+[combined_history](CombinedHistory.lean) covers a member proxy with the 256-link policy. [combined_current](CombinedCurrent.lean) covers a direct owner with a zero cap. Both return [Outcome](Combined.lean), which includes the exact parser result, successful threshold check, distinct owner count and a [counted observation](../implementation/guard/BUNDLE.md#from-safes-signature-calls-to-counted-observations) per signature. Each observation contains the returned magic, live row and stamp, and internal evidence decision.
+
+These theorems retain the Safe dispatch and order assumptions, the matching immutable and storage snapshot, the two Safe getter answers, code hash binding, and the owner representation and verifier assumptions. The member route adds implementation, depth and relay bounds for both calls. Connecting an approved evidence suffix to the registration history still needs the separate [reference conditions](../implementation/guard/BundlePolicy.lean).
+
 ## What is pinned
 
 The [local fixture](CheckGuard.s.sol) deploys two 4,657-byte guard images. Each Safe address is a synthetic twenty-byte value. The runtime hashes identify the candidate [member and direct owner](../../../contracts/flat-owner.json).
@@ -52,7 +66,7 @@ With `--lift`, Blanc generates a fresh certificate for **each** exact runtime. T
 
 [hook_history](PreviewHistory.lean) and [hook_current](PreviewCurrent.lean) extend the successful hook result through every row call and internal preview. They share the [same preview proof](PreviewGate.lean) as the external ABI. The calldata region and free memory pointer now come from the actual execution.
 
-* [Reply](HookReply.lean) derives a successful STATICCALL to the counted owner with exactly `rowAt(uint128)` and the decoded row number. [Rows](HookComplete.lean) assumes the successful response has 288 bytes with the live profile at offset 0 and stamp at offset 192. The premise concerns each pinned owner and 128-bit row in a frame preserving the initial storage and every initially nonempty code image. [Views.guardReply](../implementation/views/ViewGuard.lean) proves this response shape given the corresponding owner implementation frame and storage lookup.
+* [Reply](HookReply.lean) derives a successful STATICCALL to the counted owner with exactly `rowAt(uint128)` and the decoded row number. [Rows](HookComplete.lean) assumes the successful response has 288 bytes with the live profile at offset 0 and stamp at offset 192. The premise concerns only the threshold headers, in frames preserving the initial storage and every initially nonempty code image. [Views.memberAnswers and Views.directAnswers](../implementation/views/ViewMember.lean) discharge it from the pinned member and direct executions respectively, under the [deployment and forwarding assumptions](../implementation/views/README.md).
 * [Allocation](HookAlloc.lean) and [row decoding](HookRow.lean) follow the compiler’s 128-byte row and 192-byte key allocations, nested pointer and field reads. [Approval](HookApprove.lean) excludes a zero stamp and passes the decoded profile, stamp and exact evidence to the internal preview. The guard checks the result before returning from `_count`.
 * [The loop invariant](HookComplete.lean) preserves storage and every initially nonempty code image across the Safe getters, row calls and internal previews. For each remaining vote it tracks address space for 608 bytes of row decoding, 128 bytes of transaction hashing and at most 256 links at 288 bytes apiece. The ABI decoder’s 64-bit bounds and the Safe header-length check suffice for this arithmetic. The invariant supplies no gas guarantee.
 * [Parsed.verified](../implementation/guard/BundleFinish.lean) supplies the hook and getter inputs to the vote theorem. The deployment must match the pinned Safe, runtime digest, cap and initial permissions. It must identify Safe’s owner observation with the nonempty image present at hook entry and relate the live responses to those owner states.

@@ -19,6 +19,10 @@ The proof specializes the existing [proxy machinery](../../owner-evm/OwnerEvm/Pr
 
 The theorems assume the exact proxy image, a fresh entry frame, a fork covered by Blanc, available call depth, sizes fitting EVM words and enough gas for forwarding and for copying the result. They assume the target contains 14,407 bytes. That length rules out a delegation designator. The proof allows **any** child code of this length. Exceptional halts and insufficient gas are outside the claim.
 
+### Inverting a successful proxy call
+
+The [getter checker](../implementation/views/README.md) also checks [FlatProxy.delegated](../implementation/views/ViewProxy.lean). It starts with a successful proxy execution and proves the matching child execution and output. It uses `spawnAt`, which computes the minimum of the GAS word and the EIP-150 allowance even when a model balance exceeds 256 bits. The original `spawn` specializes this result to a balance that fits in a word. The converse assumes depth, prefix gas, return size and relay gas. It supplies the delegated row lookup for the history guard fixture.
+
 ## How this connects to the candidate
 
 [check-proxy.py](../check-proxy.py) builds a fresh isolated Forge project with the repository's settings. [CheckFlatProxy](../../../contracts/script/CheckFlatProxy.s.sol) installs the deterministic deployer in a local simulation, deploys the shared contracts and executes the real member constructor for the public fixture. That constructor returns custom bytes, so inspecting the generic Solidity runtime artifact would miss the proxy. The check compares all 45 deployed bytes with the image evaluated by Lean. It also checks the target, implementation size, both runtime hashes, deployer, salts, constructor prefix, example address, initial material and era against the candidate inputs. The check also alters each of four address or hash pins and both chain approval flags in turn and requires all six variants to fail. Every public deployment approval must remain disabled.

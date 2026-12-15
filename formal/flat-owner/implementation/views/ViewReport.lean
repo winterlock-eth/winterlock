@@ -1,4 +1,4 @@
-import FlatV.ViewGuard
+import FlatV.ViewThreshold
 import FlatV.ViewQuery
 import FlatV.ViewPlan
 
@@ -13,6 +13,13 @@ import FlatV.ViewPlan
 
 #print axioms Blanc.Lift.FlatSafeOwner.Views.rowOutput
 #print axioms Blanc.Lift.FlatSafeOwner.Views.guardReply
+#print axioms Blanc.Lift.FlatSafeOwner.Views.stable
+#print axioms Blanc.Lift.FlatSafeOwner.Views.memberAnswers
+#print axioms Blanc.Lift.FlatSafeOwner.Views.directAnswers
+#print axioms Blanc.Lift.FlatSafeOwner.Views.implementationCall
+#print axioms Blanc.Lift.FlatSafeOwner.Views.observed
+#print axioms Blanc.Lift.FlatSafeOwner.Views.accepted
+#print axioms Blanc.Lift.FlatSafeOwner.Views.countedCalls
 
 open Blanc.Lift.FlatSafeOwner.Views in
 #eval [rowSelector, planSelector, eraSelector] ++
