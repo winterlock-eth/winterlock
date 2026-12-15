@@ -134,7 +134,7 @@ pub fn gas_key_versioned(phrase_seed: &[u8], id: &str) -> Result<Vec<u8>, JsErro
     Ok(k?.to_vec())
 }
 
-/// Makes a leanSphincs-f key (the main key or a device key) a few kept nodes at a time, so a
+/// Makes a leanSphincs-f device key a few kept nodes at a time, so a
 /// worker can report progress between steps: 1,024 nodes of level 3, 8 leaves each.
 #[wasm_bindgen]
 pub struct KeyBuilder {
@@ -198,7 +198,7 @@ impl KeyBuilder {
     }
 }
 
-/// A leanSphincs-f key: the main key (device 0) or a device key.
+/// A leanSphincs-f device key.
 #[wasm_bindgen]
 pub struct StatelessKey {
     key: stateless::Key,
@@ -236,7 +236,7 @@ impl StatelessKey {
         self.key.key_type().erc8499().into()
     }
 
-    /// root ‖ P: the main key in the owner's code, or a device key in its certificate.
+    /// The stateless public key encoded as root ‖ P.
     pub fn public_key(&self) -> Vec<u8> {
         self.key.public_key().to_vec()
     }

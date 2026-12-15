@@ -64,7 +64,7 @@ exposure:
   - 'exposure/**'
   - 'fonts/**'
   - 'core/tests/vectors/**'
-  - 'signer/winterlock_signer/contracts.json'
+  - 'contracts/flat-owner.json'
 signer:
   - *ci
   - 'signer/**'

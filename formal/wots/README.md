@@ -7,13 +7,15 @@ machine-checked proofs of properties of that specification, in Lean 4.
 not started. Until it is done, nothing here says the deployed contract is correct. Its agreement with the
 specification has only been tested.
 
-For a second, smaller verifier, `WotsVerifierD6` (below; on Sepolia, not on mainnet), step 3 is done in `../wots-evm`: its bytecode
+The [local candidate](../../contracts/flat-owner.json) pins the smaller verifier `WotsVerifierD6`.
+The [D6 bytecode proofs](../wots-evm/README.md) establish step 3 for it. Its bytecode
 returns the specification's value on every call that returns; and on a fork with `PUSH0`, every call that passes its
 input checks and has enough gas runs to the end, returns a value and uses exactly 49,843 gas plus 261 per path level
 inside the verifier. Both statements are about the EVM as the Lean model Jaune defines it; `../wots-evm/README.md`
-lists their premises. The value is a root for any well-formed input, valid signature or not: the owner contract
-compares it with the stored root. The proofs are about what the code computes, not about the security of the scheme
-or of keccak256.
+lists their premises. The [D6 profile](../../contracts/src/flat/Profiles.sol) checks the commitment to
+the root and public seed and compares the computed root with the supplied root. See the
+[adapter proof](../flat-owner/implementation/adapters/README.md) for this composition. Security
+of the signature scheme and keccak256 remains an assumption.
 
 | Step | What | State |
 |---|---|---|
@@ -63,7 +65,8 @@ Two behaviours of the contract that the specification keeps:
 - **Bits 24..31 of the parameter word are not read.** Words that differ only there are the same parameter set.
 - **The verifier does not bound the path length.** The level goes into the tweak with a bitwise or, so from level 256
   it spills into the chain-index byte, and from level 65,536 into the index. This only matters for paths far longer
-  than any caller accepts: the combined owner allows at most 40 levels. `fields_fit` states the bound.
+  than the [D6 profile](../../contracts/src/flat/Profiles.sol) accepts. It bounds height to 1 through 64 and
+  checks the exact proof length. `fields_fit` states the bound on tweak fields.
 
 One behaviour that the specification cannot express, because it lies below it:
 - **The SHA-256 path ignores whether its precompile call succeeded.**
@@ -78,8 +81,8 @@ One behaviour that the specification cannot express, because it lies below it:
   - **A chain without a precompile at address 2** is a separate case. There the call succeeds without writing, so
     every "hash" is the old memory, and the result depends only on the tweaks. This fails closed: a stored root comes
     from a signer that used real SHA-256, so it does not match.
-  - **Who this concerns:** neither case touches the deployed combined owner. It uses parameter set D6 (keccak256,
-    n = 24, w = 16, target sum 431), so a proof for keccak256 with a target sum already covers what is in use.
+  - **Applicability to the flat owner.** The D6 profile uses keccak256, n = 24, w = 16 and target sum
+    431. Neither SHA-256 case applies to that profile.
 
 ## Step 2: what is proved
 
@@ -108,7 +111,10 @@ would trust the compiler), and no added axiom.
   - The theorems hold for any hash function, so they assume none of this. They also prove none of it.
   - `no_domination` is the combinatorial step that turns "chains cannot be inverted" into "a one-time signature cannot
     be reused for another message". The rest of a security argument is not here.
-- **That each key signs once.** This is the owner contract's job, outside this work.
+- **Preventing two distinct digests from being signed by one leaf.** The owner restricts where a
+  signature can be accepted. A signer can disclose signatures without submitting either transaction.
+  The [signing proof](../flat-owner/SIGNING.md) requires one complete history for each tree, with a
+  durable reservation before signing. Never restore one-time keys from a backup.
 
 ## Running it
 
@@ -129,8 +135,8 @@ python test/gen_cases.py 6 1 > test/cases.json
 ## A prototype for a smaller proof: `WotsVerifierD6`
 
 `contracts/src/WotsVerifierD6.sol` is a second verifier: `SharedWotsVerifier.computeRoot` for parameter set D6 only.
-D6 is n = 24, w = 16, keccak256, target sum 431, the set the owner contracts use. It is deployed on Sepolia only (the
-address is in `../wots-evm/README.md`) and unaudited. `WotsVerifier.sol` is unchanged.
+D6 uses n = 24, w = 16, keccak256 and target sum 431. Earlier Sepolia measurements are
+historical. For the unaudited candidate, use the [local guide](../../contracts/FLAT-DEPLOYMENT.md).
 
 **How it is written:** one block of assembly, with:
 - no internal functions;
@@ -176,13 +182,11 @@ Results:
 - seed 4, 1,000 per kind: 2,054 of 2,054 agree;
 - the Lean specification agrees with the prototype on all 438 and 2,038 well-formed D6 cases of the two runs.
 
-**What it changes:**
-- It is a new contract at a new address, and the combined owner takes the verifier's address in its constructor. So
-  adopting it changes the owner implementation's bytecode and address.
-- Owners already deployed keep the old verifier.
-- It covers D6 only.
+The verifier accepts D6 only. Its address and runtime digest are part of the selected
+[profile inputs](../../contracts/flat-owner.json). Confirm the actual deployment and verifier code
+before relying on the result.
 
-## Step 3, planned
+## Remaining work for the general shared verifier
 
 The plan is to prove that the 2,484 bytes above compute `sharedComputeRoot`:
 - **Theorem:** for every calldata, if the call returns, its 32 bytes are the specification's result; every input the

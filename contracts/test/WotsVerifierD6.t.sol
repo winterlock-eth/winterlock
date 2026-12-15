@@ -8,9 +8,9 @@ import {IWotsVerifier} from "../src/interfaces/IWotsVerifier.sol";
 import {WotsVerifier} from "../src/WotsVerifier.sol";
 import {WotsParams, WotsSigner, WotsTree, WotsKey, Ops} from "./utils/WotsSigner.sol";
 
-/// WotsVerifierD6 against SharedWotsVerifier, the verifier the earlier owners call: for parameter set D6 both must
-/// succeed or revert together and return the same root; every other parameter set must revert in WotsVerifierD6.
-/// Signatures are real (WotsSigner), with paths up to the combined owner's height cap (40). The revert data may differ.
+/// Compare both WOTS verifiers on D6 signatures and paths up to 40 levels.
+/// Both must return the same root or both revert. Revert data may differ.
+/// WotsVerifierD6 must reject every other parameter set.
 contract WotsVerifierD6Test is Test {
     IWotsVerifier internal d6;
     IWotsVerifier internal shared;

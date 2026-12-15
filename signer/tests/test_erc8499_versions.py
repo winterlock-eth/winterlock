@@ -3,7 +3,7 @@ import json
 import unittest
 from pathlib import Path
 
-from winterlock_signer import hbkd
+from winterlock_signer import erc8499, hbkd
 from winterlock_signer.keccak import keccak256 as keccak
 
 
@@ -53,6 +53,22 @@ class DerivationVersions(unittest.TestCase):
                 self.assertEqual(hbkd.app_secret(k, "example.app.gas", 48).hex(), case["app secret, L = 48"])
                 for slh in suite["slh"]:
                     self.assertEqual(b"".join(hbkd.slh_dsa_seeds(k, slh["key type"])).hex(), slh["seed"])
+
+    def test_winterlock_seeds(self):
+        suites = json.loads(VECTORS.read_text())
+        self.assertEqual(set(suites), {"direct", "subroot"})
+        for version, suite in suites.items():
+            w = suite["winterlock"]
+            phrase = evm(erc8499.phrase_root(bytes(32)), version)
+            device = evm(erc8499.device_root(bytes([7]) * 32), version)
+            with self.subTest(version=version):
+                self.assertEqual("0x" + erc8499.stateless_key_seed(phrase).hex(), w["member_b10_seed"])
+                self.assertEqual("0x" + erc8499.stateless_key_seed(device).hex(), w["device_b10_seed"])
+                self.assertEqual("0x" + erc8499.gas_key(phrase).hex(), w["gas"])
+                for chain in ("1", "10", "42161"):
+                    context = bytes.fromhex(w[chain]["context"][2:])
+                    seed = erc8499.tree_secret_seed(device, context, bytes([0xa5]) * 32, 10)
+                    self.assertEqual("0x" + seed.hex(), w[chain]["tree"])
 
     def test_device_tree_seeds(self):
         for version, suite in json.loads(VECTORS.read_text()).items():

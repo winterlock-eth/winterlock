@@ -1,7 +1,8 @@
-"""Safe transactions and signature blobs, ABI helpers, owner digests, and the gas account's transactions."""
+"""Safe transactions and signature blobs, ABI helpers, and the gas account's transactions."""
 import unittest
 
-from winterlock_signer import abi, ethtx, owner
+from winterlock_signer import abi, ethtx
+from winterlock_signer.eip712 import TypedData
 from winterlock_signer.keccak import keccak256
 from winterlock_signer.safe import SafeTx, contract_signature, decode, pack, parse_signature
 
@@ -21,15 +22,17 @@ class Encoding(unittest.TestCase):
         self.assertEqual(abi.dec_bytes(enc, 1), b"\x01\x02")
         self.assertEqual(abi.dec_addresses(enc, 2), [abi.checksum(A), abi.checksum(B)])
 
-    def test_owner_constants(self):
-        self.assertEqual(owner.verifier_address(), "0x6Dc4DFBccDe0fbeC30b0a4078aB6f45496Fec254")  # docs/decisions.md
-        self.assertEqual(owner.TX_HEADER, 342)  # v2: [slot][device][safe][SafeTx]
-        self.assertEqual((owner.MESSAGE_LEN, owner.APPROVED_LEN), (5738, 53))
-        cd = owner.deploy_and_enroll_calldata(b"\x11" * 32, A, b"\x22" * 24, 6, 3, b"\x33" * 5684)
-        self.assertEqual(cd[:4], abi.selector("deployAndEnroll(bytes32,address,bytes32,uint8,uint64,bytes)"))
-        self.assertEqual(abi.dec_word(cd[4:], 2), b"\x22" * 24 + bytes(8))  # root high-aligned
-        self.assertEqual(owner.capacity(10), 512)
-        self.assertEqual(owner.key_index(9, 5, 1, 4), 9)
+    def test_transaction_hash_as_typed_data(self):
+        tx = SafeTx(to=A, value=13, data=b"payload", operation=1, safe_tx_gas=21,
+                    base_gas=22, gas_price=23, gas_token=B, refund_receiver=A, nonce=3)
+        fields = [("to", "address"), ("value", "uint256"), ("data", "bytes"), ("operation", "uint8"),
+                  ("safeTxGas", "uint256"), ("baseGas", "uint256"), ("gasPrice", "uint256"),
+                  ("gasToken", "address"), ("refundReceiver", "address"), ("nonce", "uint256")]
+        data = {"primaryType": "SafeTx", "message": tx.to_json(),
+                "domain": {"chainId": 31337, "verifyingContract": SAFE},
+                "types": {"SafeTx": [{"name": name, "type": t} for name, t in fields]}}
+        self.assertEqual(tx.hash(31337, SAFE), TypedData(data).hash())
+        self.assertNotEqual(tx.hash(31337, B), tx.hash(31337, SAFE))
 
 
 class Signatures(unittest.TestCase):
@@ -105,33 +108,3 @@ class GasAccount(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class PinnedBytecode(unittest.TestCase):
-    """The signer computes owners and the core, the check and the app's local chain deploy verifiers from
-    winterlock_signer/contracts.json; each contract still in the repository must be its build, or the addresses
-    silently differ from the contracts' tests and scripts. The earlier owners' entries (WinterlockOwner, CombinedOwner
-    and their factories) are frozen: their sources are at the tag pre-cleanup-2026-12."""
-
-    def test_matches_build(self):
-        import json
-        import os
-        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        with open(os.path.join(root, "signer", "winterlock_signer", "contracts.json")) as f:
-            pins = json.load(f)
-        self.assertEqual(owner.VERIFIER_CREATION, abi.h2b(pins["LeanSphincsAsm"]["creation_code"]))
-        self.assertEqual(owner.WOTS_VERIFIER_CREATION, abi.h2b(pins["SharedWotsVerifier"]["creation_code"]))
-        built = {"LeanSphincsAsm": "LeanSphincsAsm.sol", "SharedWotsVerifier": "SharedWotsVerifier.sol",
-                 "LeanSphincsFAsm": "LeanSphincs-FAsm.sol", "SphincsOwnerAccount": "SphincsOwnerAccount.sol",
-                 "StatelessVerifierAdapter": "StatelessVerifierAdapter.sol",
-                 "LeanSphincsFVerifier": "LeanSphincsFVerifier.sol", "WotsVerifierD6": "WotsVerifierD6.sol"}
-        self.assertEqual(set(pins) - {"_comment", "commit"} - set(built),
-                         {"WinterlockOwner", "WinterlockOwnerFactory", "CombinedOwner", "CombinedOwnerFactory"})
-        for name, sol in built.items():
-            path = os.path.join(root, "contracts", "out", sol, f"{name}.json")
-            if not os.path.exists(path):
-                self.skipTest("contracts/ not built")
-            with open(path) as f:
-                code = json.load(f)["bytecode"]["object"]
-            self.assertEqual(pins[name]["creation_code"], code,
-                             f"{name} changed: re-run signer/tools/pin_contracts.py (addresses change)")

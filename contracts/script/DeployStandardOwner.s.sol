@@ -12,8 +12,7 @@ import {Create2Deployment} from "./Create2Deployment.sol";
 ///         address, so a key's standard owner has the same address on every chain.
 ///         The verifier is upstream's leanSphincs-f verifier (LeanSphincs-FAsm.sol, via-IR: foundry.toml), deployed
 ///         the same way under a fixed salt.
-/// @dev    Until December 2026 both were in script/DeploySafeOwner.s.sol, with the earlier owner WinterlockOwner's
-///         deployment (tag pre-cleanup-2026-12). The salts and the init code are unchanged, and so are the addresses.
+/// @dev    Independent interoperability example. The local flat owner uses DeployFlatOwner.s.sol.
 library StandardOwnerDeployment {
     bytes32 internal constant SALT = keccak256("Winterlock.standard-owner.v1");
     bytes32 internal constant VERIFIER_F_SALT = keccak256("Winterlock.stateless-verifier-f.v1");

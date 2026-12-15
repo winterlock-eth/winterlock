@@ -5,7 +5,7 @@
 use wasm_bindgen_test::wasm_bindgen_test as test;
 
 use winterlock_core::abi::{word_address, word_u64 as w};
-use winterlock_core::flat_owner::{self, Context, Vote};
+use winterlock_core::flat_owner::{Context, Vote};
 use winterlock_core::hex::h32;
 use winterlock_core::safe::SafeTx;
 use winterlock_core::{U256, leansphincs_f};
@@ -139,6 +139,7 @@ fn real_proofs_and_exact_envelope_lengths() {
 #[test]
 fn tree_reserves_the_approval_and_retries_the_original_leaf() {
     use winterlock_core::derive::erc8499;
+    use winterlock_core::flat_owner::tree_seeds;
     use winterlock_core::keylog::{self, MemoryLog, TreeRef, onetime};
     use winterlock_core::wots;
     let root = erc8499::device_root(&[7; 32]);
@@ -147,7 +148,7 @@ fn tree_reserves_the_approval_and_retries_the_original_leaf() {
         stamp: [0x10; 32],
         ..C
     };
-    let seeds = |c, salt| flat_owner::tree_seeds(&root, c, ROW, &SAFE, 7, 2, &[salt; 32]).unwrap();
+    let seeds = |c, salt| tree_seeds(&root, c, ROW, &SAFE, 7, 2, &[salt; 32]).unwrap();
     let (seed, sk) = seeds(&issuer, 1);
     for (other, secret) in [
         seeds(&issuer, 2),

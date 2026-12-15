@@ -28,10 +28,8 @@ here.
 
 Every refusal is a ValueError. Byte inputs may be bytes or bytearray.
 
-The signer app's keys come from here since 2026-11-14 (erc8499.py: the member key, device keys, tree secret seeds, the
-gas key). The command line's (member.py) come from the phrase's entropy under Keccak labels and are unrelated to these.
-`winterlock_root` is the bridge: Winterlock's seed is a 24-word phrase's BIP-39 entropy (phrase.py), so the same
-words also have an HBKD root.
+For the 24-word test vectors, winterlock_root converts the entropy from
+phrase.py to canonical words and derives their HBKD root.
 """
 
 import hashlib

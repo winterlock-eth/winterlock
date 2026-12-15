@@ -3,7 +3,7 @@ name         = "winterlock-core"
 version      = "0.1.0"
 edition      = "2024"
 rust-version = "1.88"
-description  = "Winterlock's signer core: keccak256, the recovery phrase, leanSphincs-keccak, WOTS (D6), owner v2 formats and the key log's rules. no_std with alloc."
+description  = "Winterlock's signer core: keccak256, the recovery phrase, leanSphincs-keccak, WOTS (D6), flat owner signatures and the key log's rules. no_std with alloc."
 license      = "MIT"
 publish      = false
 
@@ -44,3 +44,7 @@ serde_json = "1.0"
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3"
+
+[[example]]
+name = "f_fixture"
+required-features = ["hbkd"]

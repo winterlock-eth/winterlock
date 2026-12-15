@@ -1,35 +1,13 @@
-"""The key log: an append-only record of every one-time key the signer has used and every tree it has made.
+"""Append-only reference log of D6 one-time key uses (core/src/keylog.rs).
 
-One JSON object per line, each with a checksum. A record is written, flushed and fsynced (file and directory) before
-the signature it covers leaves the signer, so a crash can lose a signature but never the record of one. A torn last
-line (a crash during the write) is cut off when the log is opened: its signature was never released.
+Each Safe nonce has two leaves. A retry of the same hash uses the same leaf.
+A different hash needs the second leaf. Further versions are refused. Callers
+must persist the use with record_sign before computing a signature.
 
-Records (field "t"):
-  init / restore  the member key's home: its identity (owner, the member key); restore marks a home set up again from
-                  the recovery phrase alone
-  device-new      a device home: its identity (the member's owner, its device number 1 to 3, its device key)
-  tree            an operation tree: chain, safe, device, generation, root, height, start, and the random salt its
-                  secrets derive from. The salt exists only here, so a signer that lost its log can't rebuild, and so
-                  can't reuse, an old tree: it must certify a fresh one (D11, D12).
-  cert            the home's stateless key certified a tree (enrolment)
-  device-cert     the member key certified a device key: chain, device, generation, key
-  device-revoke   the member key revoked a device: chain, device, generation
-  msg             the home's stateless key signed a SafeMessage
-  sign            a one-time key signed: chain, safe, tree root, nonce, slot, key index, and the SafeTx hash
-  device          the machine this log belongs to now (device.py), not a device number: a random id and how it got
-                  the log (init, restore, device-new, move-in, adopt, fresh-trees, upgrade). With "retire": true, every
-                  tree recorded before it is retired: never signed with again, and enroll certifies a fresh one
-  backup          the recovery phrase was checked (at init, by `backup`, or typed in for a restore or a move)
-  move-out        this home handed its log to another machine (`move export`): it is locked for good; nothing is
-                  appended after it
-Rules enforced here: a key signs one hash only (signing the same hash again is allowed: signatures are
-deterministic); slots are picked by the signer, never the user: slot 0 first, slot 1 for a second, different SafeTx
-at the same nonce (D4), and nothing after that.
-
-A write that fails stops the log: it takes no more records until the signer opens it again. A failed fsync can leave
-its line in the file without the record in memory; going on from memory, a long-running signer (`connect`) could then
-sign another hash with that key. A log in which one key is recorded twice is refused when it is opened, as the board
-refuses one. formal/keylog's Run.lean proves that either is enough to keep a key to one hash.
+A checksum covers each JSON line. A torn final line can be dropped because a
+failed append must never release a signature. A failed write stops new appends
+until reopen, and repeated use records for one key invalidate the log. This
+file alone cannot detect a rollback or a copy. Never restore a used tree.
 """
 
 import fcntl
@@ -37,11 +15,36 @@ import json
 import os
 import time
 
+from .abi import h2b
 from .keccak import keccak256
+
+SLOTS = 2
+
+
+def capacity(height: int) -> int:
+    """Nonces covered by a binary tree with two leaves per nonce.
+
+    The index arithmetic supports 64 levels. Individual profiles can use less.
+    """
+    if type(height) is not int or not 1 <= height <= 64:
+        raise ValueError("tree height must be 1 to 64")
+    return 1 << (height - 1)
+
+
+def key_index(nonce: int, start: int, slot: int, height: int) -> int:
+    """Map a Safe nonce and slot to a leaf, rejecting indices outside the tree."""
+    if type(slot) is not int or not 0 <= slot < SLOTS:
+        raise ValueError("slot must be 0 or 1")
+    if any(type(n) is not int or not 0 <= n < 1 << 64 for n in (nonce, start)):
+        raise ValueError("nonce and start must be unsigned 64-bit integers")
+    count = capacity(height)
+    if not start <= nonce < start + count:
+        raise ValueError(f"nonce {nonce} is outside the tree (nonces {start} to {start + count - 1})")
+    return (nonce - start) * SLOTS + slot
 
 
 class Refused(Exception):
-    """The signer won't sign: the message says why"""
+    """The requested key use or log operation was refused."""
 
 
 class LogCorrupt(Exception):
@@ -76,9 +79,7 @@ class KeyLog:
         fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
         self._f = os.fdopen(fd, "r+b", buffering=0)
         self.locked = lock
-        self.frozen = None  # a reason: the log takes no more records (but device records, set by the member)
         self.broken = None  # a reason: a write failed, so the log takes no more records until it is opened again
-        self.on_append = None  # called with the log after each record is saved
         if lock:
             try:
                 fcntl.flock(self._f, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -121,7 +122,7 @@ class KeyLog:
         for n, rec in enumerate(self.records, 1):
             if rec.get("t") != "sign":
                 continue
-            k = (rec["chain"], rec["safe"].lower(), rec["root"], rec["key"])
+            k = (rec["chain"], h2b(rec["safe"]), h2b(rec["root"]), rec["key"])
             if k in first:
                 raise LogCorrupt(f"key log line {n}: one-time key {rec['key']} of tree {rec['root']} is recorded "
                                  f"twice (line {first[k]} too): refusing to sign until it is repaired")
@@ -132,8 +133,6 @@ class KeyLog:
             raise Refused("the key log is open read-only")
         if self.broken:
             raise Refused(self.broken)
-        if self.frozen and rec.get("t") != "device":
-            raise Refused(self.frozen)
         rec = dict(rec)
         rec.setdefault("at", _now())
         rec["chk"] = _chk(rec)
@@ -148,57 +147,13 @@ class KeyLog:
                            "again")
             raise
         self.records.append(rec)
-        if self.on_append:
-            self.on_append(self)
         return rec
 
     # --- queries ---
 
-    def identity(self):
-        for r in self.records:
-            if r["t"] in ("init", "restore", "device-new"):
-                return r
-        return None
-
-    def last(self, kind: str):
-        for r in reversed(self.records):
-            if r["t"] == kind:
-                return r
-        return None
-
-    def _live_from(self) -> int:
-        """Index of the latest device record that retired the trees before it (0 if none)"""
-        for i in range(len(self.records) - 1, -1, -1):
-            r = self.records[i]
-            if r["t"] == "device" and r.get("retire"):
-                return i
-        return 0
-
-    def retired(self, rec: dict) -> bool:
-        cut = self._live_from()
-        return any(r is rec for r in self.records[:cut])
-
-    def trees(self, chain: int, safe: str) -> list:
-        """The live trees for a Safe on a chain, oldest first; retired trees are left out"""
-        return [r for r in self.records[self._live_from():] if r["t"] == "tree" and r["chain"] == chain
-                and r["safe"].lower() == safe.lower()]
-
-    def all_trees(self) -> list:
-        """Every tree, retired ones included"""
-        return [r for r in self.records if r["t"] == "tree"]
-
-    def tree_by_root(self, chain: int, safe: str, root_hex: str):
-        for r in self.trees(chain, safe):
-            if r["root"] == root_hex:
-                return r
-        return None
-
     def signs(self, chain=None, safe=None, root=None) -> list:
         return [r for r in self.records if r["t"] == "sign" and (chain is None or r["chain"] == chain)
-                and (safe is None or r["safe"].lower() == safe.lower()) and (root is None or r["root"] == root)]
-
-    def certs(self) -> list:
-        return [r for r in self.records if r["t"] == "cert"]
+                and (safe is None or h2b(r["safe"]) == h2b(safe)) and (root is None or h2b(r["root"]) == h2b(root))]
 
     def used(self, chain: int, safe: str, root: str, key: int):
         for r in self.signs(chain, safe, root):
@@ -208,13 +163,12 @@ class KeyLog:
 
     def pick_slot(self, chain: int, safe: str, tree: dict, nonce: int, hash_hex: str):
         """(slot, already_signed) for signing `hash_hex` at `nonce` with `tree`, or Refused"""
-        from .owner import SLOTS, key_index
         by_slot = {}
         for slot in range(SLOTS):
             k = key_index(nonce, tree["start"], slot, tree["height"])
             r = self.used(chain, safe, tree["root"], k)
             if r:
-                if r["hash"] == hash_hex:
+                if h2b(r["hash"]) == h2b(hash_hex):
                     return slot, True
                 by_slot[slot] = r["hash"]
         for slot in range(SLOTS):
@@ -225,11 +179,10 @@ class KeyLog:
 
     def record_sign(self, chain: int, safe: str, tree: dict, nonce: int, slot: int, hash_hex: str) -> dict:
         """Checks the key and records its use, fsynced, before the caller computes or releases the signature"""
-        from .owner import key_index
         k = key_index(nonce, tree["start"], slot, tree["height"])
         prior = self.used(chain, safe, tree["root"], k)
         if prior:
-            if prior["hash"] != hash_hex:
+            if h2b(prior["hash"]) != h2b(hash_hex):
                 raise Refused(f"one-time key {k} (nonce {nonce}, slot {slot}) already signed {prior['hash']}; signing "
                               f"{hash_hex} with it would reuse it")
             return prior

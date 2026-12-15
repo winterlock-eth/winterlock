@@ -9,7 +9,7 @@ use wasm_bindgen_test::wasm_bindgen_test as test;
 use common::*;
 use winterlock_core::keylog::{self, KeyLogStore, MemoryLog, Refused, TreeRef};
 use winterlock_core::phrase::{self, PhraseError};
-use winterlock_core::{derive, hex, keccak::keccak256, leansphincs, safe, wordlist, wots};
+use winterlock_core::{hex, keccak::keccak256, leansphincs, safe, wordlist, wots};
 
 // --- phrase ---
 
@@ -66,71 +66,38 @@ fn phrase_errors_name_the_problem() {
     }
 }
 
-#[test]
-fn check_codes() {
-    let v = load(PHRASE);
-    for c in v["check_codes"].as_array().unwrap() {
-        let code = phrase::check_code_text(&address(&c["owner"]), uint(&c["device"]) as u8, &arr(&c["key"]));
-        assert_eq!(code, str_(&c["code"]));
-    }
-}
-
-// --- keys ---
-
-#[test]
-fn member_and_device_keys() {
-    let v = load(KEYS);
-    for c in v["keys"].as_array().unwrap() {
-        let seed: [u8; 32] = arr(&c["seed"]);
-        assert_eq!(derive::member_key_seed(&seed), arr::<32>(&c["member_key_seed"]));
-        let mk = derive::member_key(&seed).unwrap();
-        assert_eq!(mk.public_key(), arr::<32>(&c["member_key"]));
-        assert_eq!(mk.p(), arr::<16>(&c["member_p"]));
-        assert_eq!(mk.subtree() as u64, uint(&c["member_s"]));
-        assert_eq!(keccak256(&mk.kept_leaves_bytes()), arr::<32>(&c["member_leaves_hash"]));
-        for (i, l) in c["member_leaves_first"].as_array().unwrap().iter().enumerate() {
-            assert_eq!(mk.kept_leaves()[i], arr::<16>(l));
-        }
-        assert_eq!(derive::device_key_seed(&seed), arr::<32>(&c["device_key_seed"]));
-        assert_eq!(derive::device_key(&seed).unwrap().public_key(), arr::<32>(&c["device_key"]));
-        assert_eq!(derive::gas_key(&seed).unwrap(), arr::<32>(&c["gas_key"]));
-    }
-}
+// --- leanSphincs ---
 
 #[test]
 fn key_from_split_leaves() {
-    // the two-core split: leaves in two ranges, joined
-    let v = load(KEYS);
-    let c = &v["keys"][3];
-    let ks = derive::member_key_seed(&arr(&c["seed"]));
-    let plan = leansphincs::plan(&ks, 10).unwrap();
+    // The two-core split: leaves in two ranges, joined.
+    let v = load(LEANSPHINCS);
+    let ks = arr(&v["key_seed"]);
+    let height = uint(&v["b"]) as u32;
+    let plan = leansphincs::plan(&ks, height).unwrap();
     let mut ls = vec![[0u8; 16]; plan.count as usize];
     let (a, b) = ls.split_at_mut(300);
     leansphincs::leaves(&plan.p, &ks, plan.first + 300, b);
     leansphincs::leaves(&plan.p, &ks, plan.first, a);
-    let key = leansphincs::Key::from_leaves(&ks, 10, ls).unwrap();
-    assert_eq!(key.public_key(), arr::<32>(&c["member_key"]));
-    assert!(leansphincs::Key::from_leaves(&ks, 10, vec![[0; 16]; 1023]).is_err());
-}
+    let key = leansphincs::Key::from_leaves(&ks, height, ls).unwrap();
+    assert_eq!(key.public_key(), arr::<32>(&v["public_key"]));
+    assert_eq!(key.p(), arr::<16>(&v["p"]));
+    assert_eq!(key.subtree() as u64, uint(&v["s"]));
+    assert_eq!(keccak256(&key.kept_leaves_bytes()), arr::<32>(&v["leaves_hash"]));
+    for (i, l) in v["leaves_first"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(key.kept_leaves()[i], arr::<16>(l));
+    }
+    let short = vec![[0; 16]; plan.count as usize - 1];
+    assert!(leansphincs::Key::from_leaves(&ks, height, short).is_err());
 
-#[test]
-fn tree_secret_seeds() {
-    let v = load(KEYS);
-    for c in v["tree_secrets"].as_array().unwrap() {
-        let at = derive::TreePlace {
-            chain: uint(&c["chain"]),
-            owner: address(&c["owner"]),
-            safe: address(&c["safe"]),
-            device: uint(&c["device"]) as u8,
-            generation: uint(&c["gen"]) as u16,
-            start: uint(&c["start"]),
-        };
-        assert_eq!(derive::tree_secret_seed(&arr(&c["seed"]), &at, &arr(&c["salt"])), arr::<32>(&c["sk_seed"]));
-        assert_eq!(derive::tree_public_seed(&at), arr::<16>(&c["tree_seed"]));
+    let board = load(BOARD);
+    assert_eq!(ks, arr::<32>(&board["seed"]));
+    assert_eq!(phrase::to_seed(str_(&board["phrase"])).unwrap(), ks);
+    assert_eq!(key.public_key(), arr::<32>(&board["public_key"]));
+    for c in board["stateless"].as_array().unwrap() {
+        assert!(leansphincs::verify(&key.public_key(), &arr(&c["message"]), &bytes(&c["sig"])));
     }
 }
-
-// --- leanSphincs ---
 
 #[test]
 fn leansphincs_signatures() {
@@ -270,16 +237,6 @@ fn wots_trees_and_signatures() {
         let seed: wots::Seed = arr(&t["tree_seed"]);
         let sk: [u8; 32] = arr(&t["sk_seed"]);
         let place = &t["place"];
-        let at = derive::TreePlace {
-            chain: uint(&place["chain"]),
-            owner: address(&place["owner"]),
-            safe: address(&place["safe"]),
-            device: uint(&place["device"]) as u8,
-            generation: uint(&place["gen"]) as u16,
-            start: uint(&place["start"]),
-        };
-        assert_eq!(derive::tree_public_seed(&at), seed);
-        assert_eq!(derive::tree_secret_seed(&arr(&load(BOARD)["seed"]), &at, &arr(&place["salt"])), sk);
         // two halves, as two cores make them
         let mut ls = vec![[0u8; 24]; 1 << height];
         let (a, b) = ls.split_at_mut(1 << (height - 1));
@@ -421,8 +378,8 @@ fn safe_tx_hashes() {
 /// The two one-time keys per nonce follow the reference key index vectors.
 #[test]
 fn key_indices() {
-    let v = load(OWNER);
-    for c in v["key_indices"].as_array().unwrap() {
+    let v = load(INDICES);
+    for c in v["indices"].as_array().unwrap() {
         let got = keylog::key_index(uint(&c["nonce"]), uint(&c["start"]), uint(&c["slot"]) as u8, uint(&c["height"]) as u32);
         match c.get("index") {
             Some(i) => assert_eq!(got, Ok(uint(i)), "{c}"),
@@ -537,7 +494,7 @@ fn keylog_store_failure_refuses() {
 #[cfg(feature = "hbkd")]
 #[test]
 fn erc8499_member_device_and_gas_keys() {
-    use derive::erc8499;
+    use winterlock_core::derive::erc8499;
     let v = load(ERC8499);
     assert_eq!(str_(&v["key_type"]), erc8499::KEY_TYPE);
     assert_eq!(str_(&v["gas_label"]), erc8499::GAS_LABEL);
@@ -560,32 +517,24 @@ fn erc8499_member_device_and_gas_keys() {
 #[cfg(feature = "hbkd")]
 #[test]
 fn erc8499_tree_secret_seeds() {
-    use derive::erc8499;
+    use winterlock_core::derive::erc8499;
     let v = load(ERC8499);
-    let place = |c: &serde_json::Value| derive::TreePlace {
-        chain: uint(&c["chain"]),
-        owner: address(&c["owner"]),
-        safe: address(&c["safe"]),
-        device: uint(&c["device"]) as u8,
-        generation: uint(&c["gen"]) as u16,
-        start: uint(&c["start"]),
-    };
+    let mut checked_tree = false;
     for c in v["tree_secrets"].as_array().unwrap() {
-        let at = place(c);
         let root = erc8499::device_root(&arr(&c["device_random"]));
         assert_eq!(root, arr::<64>(&c["root"]));
         let height = uint(&c["height"]) as u32;
         let mut kt = [0u8; erc8499::TREE_KEY_TYPE_MAX];
         assert_eq!(erc8499::tree_key_type(height, &mut kt).unwrap(), str_(&c["key_type"]));
-        assert_eq!(erc8499::tree_context(&at), arr::<32>(&c["context"]));
-        assert_eq!(erc8499::tree_secret_seed(&root, &at, height, &arr(&c["salt"])).unwrap(), arr::<32>(&c["sk_seed"]));
+        let sk = erc8499::tree_secret_seed_in(&root, &arr(&c["context"]), height, &arr(&c["salt"])).unwrap();
+        assert_eq!(sk, arr::<32>(&c["sk_seed"]));
+        if height == 1 {
+            let tree = wots::Tree::create(&arr(&c["tree_seed"]), &sk, height, &wots::Prf::SIGNER).unwrap();
+            assert_eq!(tree.root, arr::<24>(&c["tree_root"]));
+            checked_tree = true;
+        }
     }
-    let s = &v["small_tree"];
-    let at = place(s);
-    let sk = erc8499::tree_secret_seed(&erc8499::device_root(&arr(&s["device_random"])), &at, 4, &arr(&s["salt"])).unwrap();
-    assert_eq!(sk, arr::<32>(&s["sk_seed"]));
-    let tree = wots::Tree::create(&derive::tree_public_seed(&at), &sk, 4, &wots::Prf::SIGNER).unwrap();
-    assert_eq!(tree.root[..], bytes(&s["tree_root"])[..]);
+    assert!(checked_tree, "missing height-1 WOTS tree");
 }
 
 // --- HBKD (draft ERC: Hash-Based Key Derivation from BIP-39) ---

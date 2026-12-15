@@ -1,114 +1,13 @@
-//! Winterlock's keys. Two derivations:
-//!
-//! - [`erc8499`]: ERC-8499 (Hash-Based Key Derivation from BIP-39), which the signer app uses
-//!   since 2026-11-14 (erc8499.py).
-//! - The earlier one, below, from the phrase's entropy under Keccak labels: the command-line
-//!   signer's homes still use it (member.py), and the app's builds up to 494703c did. The same
-//!   words give unrelated keys under the two, so another member key and another owner.
-//!
-//! What a seed gives under the earlier derivation (member.py), each keccak256(abi.encode(label, ...)):
-//!
-//! ```text
-//!   member key       ("winterlock.signer.stateless.v1", seed) -> leanSphincs key, b = 10
-//!   device key       ("winterlock.signer.device-key.v1", seed) -> leanSphincs key, b = 10
-//!   tree secret seed ("winterlock.signer.ops.v2", seed, chain, owner, safe, device, generation,
-//!                    start, salt); salt: 32 random bytes recorded only in the key log
-//!   gas key          ("winterlock.app.gas.v1", seed) -> a secp256k1 private key (the app's)
-//! ```
-//! The member key's seed is the recovery phrase's; a device's seed is random and has no phrase.
-//!
-//! The gas key is the signer app's: an ordinary account that pays gas for a member, one per
-//! member, so every device paired from the phrase holds the same one (docs/notes/signer-app.md).
-//! It isn't an owner, and keccak256 keeps the phrase's seed out of reach of anyone who holds it.
+//! ERC-8499 key derivation and the parameters shared by Winterlock signers.
 
-use crate::abi::{label_hash, word_address, word_u64};
-use crate::hex::h32;
-use crate::keccak::keccak256_parts;
-use crate::leansphincs::{self, DEFAULT_B};
-use crate::leansphincs_f;
-use crate::Error;
+use crate::{Error, leansphincs, leansphincs_f};
 
-pub const MEMBER_KEY_LABEL: &[u8] = b"winterlock.signer.stateless.v1";
-pub const DEVICE_KEY_LABEL: &[u8] = b"winterlock.signer.device-key.v1";
-pub const TREE_SECRET_LABEL: &[u8] = b"winterlock.signer.ops.v2";
-pub const GAS_KEY_LABEL: &[u8] = b"winterlock.app.gas.v1";
-/// keccak256("Winterlock.safe-owner.tree-seed.v2"): the tree-seed domain of WinterlockOwner v2,
-/// whose trees these places are ([`tree_place_digest`]).
-pub const TREE_SEED_DOMAIN: [u8; 32] = h32("3bd3f583e8b28b1950b16718f61a2f49c8a16e6c6de5c0921a47afbf5062bae1");
 /// secp256k1's group order n, big-endian: a private key is 1 to n - 1.
 pub const SECP256K1_N: [u8; 32] = crate::hex::h32("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141");
-/// The kept-subtree height of member and device keys.
-pub const STATELESS_B: u32 = DEFAULT_B;
+/// The kept-subtree height of a leanSphincs key.
+pub const STATELESS_B: u32 = leansphincs::DEFAULT_B;
 /// The kept-subtree height of a leanSphincs-f key ([`erc8499::KEY_TYPE_F`]).
 pub const STATELESS_F_B: u32 = leansphincs_f::DEFAULT_B;
-
-/// The leanSphincs seed of the member key.
-pub fn member_key_seed(seed: &[u8; 32]) -> [u8; 32] {
-    label_hash(MEMBER_KEY_LABEL, &[*seed])
-}
-
-/// The leanSphincs seed of a device key.
-pub fn device_key_seed(seed: &[u8; 32]) -> [u8; 32] {
-    label_hash(DEVICE_KEY_LABEL, &[*seed])
-}
-
-/// The member key (device 0) of a recovery phrase's seed, made on this core.
-pub fn member_key(seed: &[u8; 32]) -> Result<leansphincs::Key, Error> {
-    leansphincs::Key::new(&member_key_seed(seed), STATELESS_B)
-}
-
-/// The device key of a device's seed, made on this core.
-pub fn device_key(seed: &[u8; 32]) -> Result<leansphincs::Key, Error> {
-    leansphincs::Key::new(&device_key_seed(seed), STATELESS_B)
-}
-
-/// Where a key tree belongs: its secret seed's inputs besides the seed and salt.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TreePlace {
-    pub chain: u64,
-    pub owner: [u8; 20],
-    pub safe: [u8; 20],
-    pub device: u8,
-    pub generation: u16,
-    pub start: u64,
-}
-
-/// A key tree's secret seed, from which wots::Prf::SIGNER draws its secrets.
-pub fn tree_secret_seed(seed: &[u8; 32], at: &TreePlace, salt: &[u8; 32]) -> [u8; 32] {
-    label_hash(
-        TREE_SECRET_LABEL,
-        &[
-            *seed,
-            word_u64(at.chain),
-            word_address(&at.owner),
-            word_address(&at.safe),
-            word_u64(at.device as u64),
-            word_u64(at.generation as u64),
-            word_u64(at.start),
-            *salt,
-        ],
-    )
-}
-
-/// Where a tree belongs, as WinterlockOwner v2 hashes it: keccak256(abi.encode(TREE_SEED_DOMAIN,
-/// chain, owner, safe, device, generation, start)). Its first 16 bytes are the tree's public seed
-/// ([`tree_public_seed`]); ERC-8499's trees take all 32 as their context ([`erc8499::tree_context`]).
-pub fn tree_place_digest(at: &TreePlace) -> [u8; 32] {
-    keccak256_parts(&[
-        &TREE_SEED_DOMAIN,
-        &word_u64(at.chain),
-        &word_address(&at.owner),
-        &word_address(&at.safe),
-        &word_u64(at.device as u64),
-        &word_u64(at.generation as u64),
-        &word_u64(at.start),
-    ])
-}
-
-/// The tree's public seed for the same place: the first 16 bytes of [`tree_place_digest`].
-pub fn tree_public_seed(at: &TreePlace) -> crate::wots::Seed {
-    tree_place_digest(at)[..16].try_into().unwrap()
-}
 
 /// Whether `key` is a secp256k1 private key: not zero, and below the group order n.
 pub fn check_secp256k1_key(key: &[u8; 32]) -> Result<(), Error> {
@@ -122,17 +21,8 @@ pub fn check_secp256k1_key(key: &[u8; 32]) -> Result<(), Error> {
     Ok(())
 }
 
-/// The gas account's private key of a recovery phrase's seed: keccak256(abi.encode(
-/// "winterlock.app.gas.v1", seed)). Refused if it is zero or not below n, which no seed is known
-/// to give (the chance is about 2^-128).
-pub fn gas_key(seed: &[u8; 32]) -> Result<[u8; 32], Error> {
-    let key = label_hash(GAS_KEY_LABEL, &[*seed]);
-    check_secp256k1_key(&key)?;
-    Ok(key)
-}
-
-/// Winterlock's keys under ERC-8499 (`hbkd`). Use [`Derivation`] with the stored identifier
-/// of the manager or device. The free root functions retain the legacy direct path.
+/// Winterlock's keys under ERC-8499. Use [`erc8499::Derivation`] with the persisted path.
+/// The free root functions provide the direct path.
 ///
 /// ```text
 ///   phrase root   R = HKDF-Extract("HBKD/v1", BIP-39 seed of 12 or 24 words, no passphrase)
@@ -141,36 +31,23 @@ pub fn gas_key(seed: &[u8; 32]) -> Result<[u8; 32], Error> {
 ///
 ///   manager key   stateless, 12-word phrase K, key type KEY_TYPE_F, L = 32, account 0
 ///   member key    stateless, 24-word phrase K, key type KEY_TYPE, L = 32, account 0
-///   device key    stateless, device K, key type KEY_TYPE_F (older owners: KEY_TYPE), L = 32, account 0
-///   tree secret   stateful, the K of the device that holds the tree, key type
-///                 tree_key_type(height), L = 32, account 0; context = the digest of the tree's
-///                 place, instance = the tree's
-///                 salt (32 random bytes made with the tree)
+///   device key    stateless, device K, key type KEY_TYPE or KEY_TYPE_F, L = 32, account 0
+///   tree secret   stateful, device K, tree_key_type(height), L = 32, account 0
+///                 context supplied by the signing profile, instance = 32 random salt bytes
 ///   gas key       application secret, 24-word phrase K, label GAS_LABEL, L = 32, account 0
 /// ```
 ///
-/// The key types are Winterlock's, so they start with its name and `/`, as the ERC requires of a
-/// key type it doesn't define itself (since 2026-11-27; before, they had no such prefix and gave
-/// other keys). [`KEY_TYPE`] names leanSPHINCS over Keccak-256 at this core's parameters
-/// (leanSphincs-keccak, [`leansphincs`]) with the top tree pruned to a kept subtree of height 10
-/// ([`STATELESS_B`]). Its signature limit is about 210,000 signatures, leanSphincs' proved budget
-/// for the Light tier (decisions.md, D12); the member key only certifies, so it stays far below.
-/// A tree's key type names WOTS parameter set D6 and the tree's height, which both change its
-/// root; the place goes into the context. Its signature limit is one signature per one-time key,
-/// which the key log keeps. One phrase is one member: account 0 throughout.
-///
-/// A second stateless key type, [`KEY_TYPE_F`], names leanSPHINCS-f over Keccak-256
-/// ([`leansphincs_f`]) with a kept subtree of height 13 ([`STATELESS_F_B`]): 4,660-byte signatures
-/// and less than a third of the signing work. A root's key of this type has a seed of its own
-/// ([`stateless_f_key_seed`]), so it shares nothing with the root's [`KEY_TYPE`] key. Its signature
-/// limit is what upstream estimates for this tier, about 31,500 signatures, which upstream rates
-/// at 20,000: an estimate, not a proof (decisions.md, D16).
+/// The key types carry Winterlock's namespace. `KEY_TYPE` names leanSPHINCS over Keccak-256
+/// with a kept subtree of height 10 ([`STATELESS_B`]). `KEY_TYPE_F` names leanSPHINCS-f
+/// with a kept subtree of height 13 ([`STATELESS_F_B`]) and a separate seed.
+/// A tree's key type binds WOTS parameter set D6 and the tree's height. The key log enforces
+/// one signature per one-time key.
 #[cfg(feature = "hbkd")]
 pub mod erc8499 {
-    use super::{STATELESS_B, STATELESS_F_B, TreePlace, check_secp256k1_key};
+    use super::{STATELESS_B, STATELESS_F_B, check_secp256k1_key};
     use crate::{Error, hbkd, leansphincs, leansphincs_f};
 
-    /// The key type of member and device keys.
+    /// The key type of a leanSphincs key.
     pub const KEY_TYPE: &str = "winterlock.eth/leanSPHINCS-keccak/b10";
     /// The key type of a leanSphincs-f key. The kept-subtree height is in the name because it
     /// changes the public key; the level a signer stores ([`leansphincs_f::DEFAULT_KEPT_LEVEL`])
@@ -318,17 +195,6 @@ pub mod erc8499 {
         core::str::from_utf8(&buf[..p + n]).map_err(|_| Error::Invalid("a key type is ASCII"))
     }
 
-    /// A tree's context: its place's digest.
-    pub fn tree_context(at: &TreePlace) -> [u8; 32] {
-        super::tree_place_digest(at)
-    }
-
-    /// The secret seed (wots::Prf's skSeed) of the tree of `height` at `at` with its `salt`, from
-    /// the root of the device that holds it.
-    pub fn tree_secret_seed(root: &Root, at: &TreePlace, height: u32, salt: &[u8; 32]) -> Result<[u8; 32], Error> {
-        tree_secret_seed_in(root, &tree_context(at), height, salt)
-    }
-
     /// Derive the secret with the authenticated context supplied by the profile.
     pub fn tree_secret_seed_in(root: &Root, context: &[u8; 32], height: u32, salt: &[u8; 32]) -> Result<[u8; 32], Error> {
         let mut kt = [0u8; TREE_KEY_TYPE_MAX];
@@ -405,18 +271,28 @@ pub mod erc8499 {
         }
 
         #[test]
-        fn tree_seed_is_the_contexts_head() {
-            let at = TreePlace { chain: 5, owner: [1; 20], safe: [2; 20], device: 3, generation: 4, start: 6 };
-            assert_eq!(super::super::tree_public_seed(&at)[..], tree_context(&at)[..16]);
+        fn tree_secret_binds_root_context_height_and_salt() {
+            let root = device_root(&[7; 32]);
+            let context = [2; 32];
+            let salt = [3; 32];
+            let seed = tree_secret_seed_in(&root, &context, 6, &salt).unwrap();
+            let mut changed = context;
+            changed[31] ^= 1;
+            assert_ne!(seed, tree_secret_seed_in(&root, &changed, 6, &salt).unwrap());
+            assert_ne!(seed, tree_secret_seed_in(&root, &context, 7, &salt).unwrap());
+            assert_ne!(seed, tree_secret_seed_in(&root, &context, 6, &[4; 32]).unwrap());
+            assert_ne!(seed, tree_secret_seed_in(&device_root(&[8; 32]), &context, 6, &salt).unwrap());
+            for height in [0, MAX_TREE_HEIGHT + 1] {
+                assert!(tree_secret_seed_in(&root, &context, height, &salt).is_err());
+            }
         }
 
         #[test]
-        fn differs_from_the_earlier_derivation() {
-            let s = [7u8; 32];
-            let r = phrase_root(&s).unwrap();
-            assert_ne!(stateless_key_seed(&r).unwrap(), super::super::member_key_seed(&s));
-            assert_ne!(gas_key(&r).unwrap(), super::super::gas_key(&s).unwrap());
-            assert_ne!(phrase_root(&s).unwrap(), device_root(&s));
+        fn separate_roots_and_purposes() {
+            let seed = [7; 32];
+            let root = phrase_root(&seed).unwrap();
+            assert_ne!(stateless_key_seed(&root).unwrap(), gas_key(&root).unwrap());
+            assert_ne!(root, device_root(&seed));
         }
     }
 }
@@ -457,17 +333,5 @@ mod tests {
         high[..15].copy_from_slice(&SECP256K1_N[..15]);
         high[15] = 0xff;
         assert!(check_secp256k1_key(&high).is_err());
-    }
-
-    #[test]
-    fn tree_seed_domain_is_the_strings_hash() {
-        assert_eq!(TREE_SEED_DOMAIN, crate::keccak::keccak256(b"Winterlock.safe-owner.tree-seed.v2"));
-    }
-
-    #[test]
-    fn gas_key_is_the_labelled_hash() {
-        let seed = [7u8; 32];
-        assert_eq!(gas_key(&seed).unwrap(), label_hash(GAS_KEY_LABEL, &[seed]));
-        assert_ne!(gas_key(&seed).unwrap(), member_key_seed(&seed));
     }
 }

@@ -51,9 +51,7 @@
 //! ASCII: words of the English list, separated by single spaces. Application labels are not
 //! normalised by either side.
 //!
-//! The signer app's keys come from here since 2026-11-14 ([`crate::derive::erc8499`]: member key,
-//! device keys, tree secret seeds, gas key). The command-line signer's come from the phrase's
-//! entropy under Keccak labels ([`crate::derive`]'s own functions) and are unrelated.
+//! [`crate::derive::erc8499`] derives stateless keys, tree secret seeds and gas keys.
 //! [`winterlock_root`] is the bridge: a Winterlock seed is the BIP-39 entropy of its 24 words, so
 //! those words have a root here too.
 

@@ -11,7 +11,7 @@ import { hexBytes, wasm } from './helpers'
 const vec = (name: string) => JSON.parse(readFileSync(new URL(`../../core/tests/vectors/${name}`, import.meta.url), 'utf8'))
 
 describe('vectors', () => {
-  // the keys follow ERC-8499 (erc8499.json); keys.json holds the earlier derivation's, which the app no longer makes
+  // Check the ERC-8499 gas key against independent Python vectors.
   it('gas account: key and address from the phrase seed', () => {
     for (const k of vec('erc8499.json').keys) {
       const key = wasm.gas_key(hexBytes(k.seed))

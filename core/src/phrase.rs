@@ -9,8 +9,7 @@
 //!
 //! Parsing is forgiving as in Python: any case and spacing, commas and semicolons, numbering
 //! ("1." "2)" "3:") and abbreviations of four letters or more. A problem is named: which word,
-//! or the checksum. The pairing check code (member.py's `check_code`) is here too, since it
-//! speaks the same words.
+//! or the checksum.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -18,7 +17,6 @@ use core::fmt;
 
 use sha2::{Digest, Sha256};
 
-use crate::keccak::keccak256_parts;
 use crate::wordlist::{DIGITS, SPACES, WORDS as LIST};
 
 /// Words in a phrase.
@@ -27,8 +25,6 @@ pub const WORDS: usize = 24;
 pub const WORDS_12: usize = 12;
 /// Words asked in a backup check.
 pub const CHECK_WORDS: usize = 3;
-/// Words in a pairing check code.
-pub const CHECK_CODE_WORDS: usize = 5;
 
 /// What's wrong with a phrase as typed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -226,19 +222,6 @@ pub fn matches(words: &[&str], position: usize, answer: &str) -> bool {
         return false;
     };
     word(answer) == Some(w)
-}
-
-/// The pairing check code: five words from keccak256("winterlock.device-pairing.v1" ‖ owner ‖
-/// device ‖ key), 11 bits each from the top. The same words mean the same owner, device number
-/// and key.
-pub fn check_code(owner: &[u8; 20], device: u8, key: &[u8; 32]) -> [&'static str; CHECK_CODE_WORDS] {
-    let h = keccak256_parts(&[b"winterlock.device-pairing.v1", owner, &[device], key]);
-    core::array::from_fn(|i| LIST[bits11(&h, i)])
-}
-
-/// The check code as one line, words separated by spaces.
-pub fn check_code_text(owner: &[u8; 20], device: u8, key: &[u8; 32]) -> String {
-    check_code(owner, device, key).join(" ")
 }
 
 #[cfg(test)]

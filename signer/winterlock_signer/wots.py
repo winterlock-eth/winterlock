@@ -2,8 +2,7 @@
 48 message chains whose digits add up to 431, no checksum chains, keccak256 truncated to 24 bytes.
 
 A port of contracts/test/utils/WotsSigner.sol (WotsSigner, WotsTree), checked byte for byte against it
-(signer/tests), and of the verifier contracts/src/WotsVerifier.sol (verify_root), used to check every signature
-before it is released.
+(signer/tests), and of the verifier contracts/src/WotsVerifier.sol (verify_root).
 
 Hash inputs start with a 32-byte tweak (WotsVerifier.sol):
     bits 255..128  public seed (128 bits, per tree)       byte  0..15
@@ -34,6 +33,7 @@ CHAINS = 48  # 8 * N / LOG_W
 SIG_BYTES = N * (1 + CHAINS)  # 1,176
 HASH_KECCAK = 0
 PARAMS = N | (LOG_W << 8) | (HASH_KECCAK << 16) | (TARGET_SUM << 32)  # WotsVerifier.encodeParams(24, 4, 0, 431)
+MAX_HEIGHT = 40  # D6 reference profile (core/src/wots.rs)
 MAX_TRIES = 1_000_000
 
 _Z8 = bytes(8)
@@ -224,7 +224,7 @@ class Tree:
     @classmethod
     def create(cls, seed: int, sk_seed: bytes, height: int, k: int = None, prf: Prf = Prf.SIGNER, workers=None):
         k = height if k is None else k
-        if not 0 <= k <= height <= 40:
+        if not 0 <= k <= height <= MAX_HEIGHT:
             raise ValueError("bad tree height")
         upper = [prf.upper_sibling(sk_seed, lvl) for lvl in range(k, height)]
         return cls(seed, height, k, leaves(seed, sk_seed, 1 << k, prf, workers), upper)

@@ -4,9 +4,8 @@
 // Vendored without changes below this header from SPHINCs- (https://github.com/nconsigny/SPHINCs-),
 // file src/SphincsOwnerAccount.sol at commit 61b63f1aa07c630747db080f65fc5f9e23141d2d (2026-11-19).
 // MIT licence, copyright Nicolas Consigny: see LICENSE in this directory. Design: docs/safe-pq-owners.md in
-// that repository. Winterlock has it as the standard owner of a member whose key is of the second stateless
-// key type, leanSphincs-f (docs/decisions.md, D16), next to its own WinterlockOwner: one key, no device keys,
-// deployed with the frame module zero, so it only co-signs. Research prototype upstream too: unaudited.
+// that repository. The Winterlock interoperability example uses one leanSphincs-f
+// key and a zero frame module. This account is outside the flat candidate.
 
 pragma solidity ^0.8.28;
 

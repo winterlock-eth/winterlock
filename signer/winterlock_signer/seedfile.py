@@ -1,6 +1,6 @@
-"""The seed at rest: the file `seed` in the signer's directory, mode 600.
+"""Seed file formats for reference tests. Files are created with mode 600.
 
-Encrypted (the default), one JSON object:
+With a passphrase, one encrypted JSON object contains
   {"v": 1, "kdf": "scrypt", "n": 262144, "r": 8, "p": 1, "salt": 16 bytes hex,
    "aead": "chacha20-poly1305", "nonce": 12 bytes hex, "ct": 48 bytes hex}
   key = scrypt(passphrase, salt, n, r, p, 32 bytes): hashlib's (OpenSSL). n = 2^18, r = 8, p = 1 is the Ethereum
@@ -10,8 +10,8 @@ Encrypted (the default), one JSON object:
   ct  = ChaCha20-Poly1305(key, nonce) over the 32-byte seed, tag appended (pycryptodome). The associated data is the
         header (every field but ct, canonical JSON), so a changed parameter fails the tag like a wrong passphrase.
   Each write draws a fresh salt and nonce, so a key and nonce never meet twice.
-Plaintext: the seed as 64 hex digits and a newline, the format before passphrases. It is what `init
---insecure-plaintext-seed` writes (tests only) and what older signers have; `passphrase` encrypts it.
+With no passphrase, write stores 64 hex digits and a newline in plaintext.
+Use only disposable test data.
 """
 
 import hashlib
@@ -97,7 +97,7 @@ def describe(path: str) -> str:
         return f"encrypted with a passphrase (scrypt n=2^{int(d['n']).bit_length() - 1}, r={d['r']}, p={d['p']}; " \
                f"{d['aead']})"
     if k == "plaintext":
-        return "NOT encrypted (plain hex): run `passphrase` to encrypt it"
+        return "NOT encrypted (plain hex)"
     return "not on this device"
 
 
