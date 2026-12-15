@@ -29,6 +29,12 @@ library FlatOwnerDeployment {
     // This value initializes only the shared implementation's own storage.
     bytes32 internal constant PLACEHOLDER = keccak256("Winterlock.flat.implementation.placeholder.v1");
 
+    /// Public testnets for staging (owner's decision of 2026-12-15): Sepolia, Arbitrum Sepolia, Base Sepolia.
+    /// They grant no mainnet approval. flat-testnets.json records the deployments.
+    function testnet(uint256 id) internal pure returns (bool) {
+        return id == 11155111 || id == 421614 || id == 84532;
+    }
+
     function initialProfile() internal pure returns (Profile memory) {
         return Profile(
             Create2._create2(LEAN_SALT, type(LeanSphincsProfile).creationCode),
@@ -119,13 +125,16 @@ library FlatOwnerDeployment {
     }
 }
 
-/// Local Anvil setup only. The FlatMember forwarding proof leaves its
-/// initialization, FlatSafeOwner and the adapters outside its scope.
+/// Local Anvil chains and the staging testnets only. Mainnets stay refused. The FlatMember
+/// forwarding proof leaves its initialization, FlatSafeOwner and the adapters outside its scope.
 contract DeployFlatOwner {
     FlatDeploymentVm private constant VM = FlatDeploymentVm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     function run() external {
-        require(block.chainid == 31337 || block.chainid == 31338, "local rehearsal only");
+        require(
+            block.chainid == 31337 || block.chainid == 31338 || FlatOwnerDeployment.testnet(block.chainid),
+            "local or testnet only"
+        );
         VM.startBroadcast();
         FlatOwnerDeployment.deployShared();
         VM.stopBroadcast();

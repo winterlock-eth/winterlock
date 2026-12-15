@@ -4,13 +4,18 @@ pragma solidity ^0.8.24;
 import {Vm} from "forge-std/Vm.sol";
 import {Create2Deployment} from "./Create2Deployment.sol";
 import {VerifierDeployment as Verifiers} from "./VerifierDeployment.sol";
+import {FlatOwnerDeployment} from "./DeployFlatOwner.s.sol";
 
 /// Read-only checks for CREATE2 deployments and the two proved verifier runtimes.
 abstract contract DeploymentChecks {
     Vm internal constant VM = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
+    /// The three production targets and the staging testnets.
     function _chain(uint256 expected) internal view {
-        require(expected == 1 || expected == 8453 || expected == 42161, "unknown production chain");
+        require(
+            expected == 1 || expected == 8453 || expected == 42161 || FlatOwnerDeployment.testnet(expected),
+            "unknown chain"
+        );
         require(block.chainid == expected, "wrong chain");
     }
 

@@ -3,6 +3,7 @@ pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
 import {Create2Deployment as Create2} from "../script/Create2Deployment.sol";
+import {VerifierDeployment as Verifiers} from "../script/VerifierDeployment.sol";
 import {DeployFlatOwner, FlatOwnerDeployment as Deployment} from "../script/DeployFlatOwner.s.sol";
 import {FlatPreflight} from "../script/FlatPreflight.s.sol";
 import {FlatOwner} from "../src/flat/FlatOwner.sol";
@@ -22,14 +23,92 @@ contract FlatDeploymentTest is Test {
         new FlatPreflight().preflight(1);
     }
 
-    function test_real_chains_blocked() public {
+    function test_mainnets_and_other_chains_blocked() public {
         DeployFlatOwner script = new DeployFlatOwner();
-        uint256[4] memory ids = [uint256(1), 8453, 42161, 11155111];
+        uint256[8] memory ids = [uint256(1), 8453, 42161, 10, 137, 11155420, 560048, 17000];
         for (uint256 i; i < ids.length; ++i) {
             vm.chainId(ids[i]);
-            vm.expectRevert("local rehearsal only");
+            vm.expectRevert("local or testnet only");
             script.run();
         }
+    }
+
+    function _shared() private view {
+        string memory json = vm.readFile("flat-owner.json");
+        string[] memory names = vm.parseJsonKeys(json, ".contracts");
+        assertEq(names.length, 7);
+        for (uint256 i; i < names.length; ++i) {
+            string memory path = string.concat(".contracts.", names[i]);
+            address target = vm.parseJsonAddress(json, string.concat(path, ".address"));
+            assertEq(target.codehash, vm.parseJsonBytes32(json, string.concat(path, ".runtimeKeccak256")), names[i]);
+        }
+    }
+
+    /// Sepolia and Arbitrum Sepolia already hold both proved verifiers; Base Sepolia holds none.
+    function test_testnets_accepted_and_repeat_sends_nothing() public {
+        DeployFlatOwner script = new DeployFlatOwner();
+        uint256[3] memory ids = [uint256(11155111), 421614, 84532];
+        uint256[3] memory sent = [uint256(5), 5, 7];
+        for (uint256 i; i < ids.length; ++i) {
+            uint256 snapshot = vm.snapshotState();
+            vm.chainId(ids[i]);
+            if (sent[i] == 5) {
+                Verifiers.deployKeyVerifierF();
+                Verifiers.deployWotsVerifierD6();
+            }
+            uint256 before = vm.getNonce(Create2.DEPLOYER);
+            script.run();
+            assertEq(vm.getNonce(Create2.DEPLOYER) - before, sent[i]);
+            _shared();
+            new FlatPreflight().verifyShared(ids[i]);
+            script.run();
+            assertEq(vm.getNonce(Create2.DEPLOYER) - before, sent[i]);
+            assertTrue(vm.revertToStateAndDelete(snapshot));
+        }
+    }
+
+    // A failed run leaves its broadcast open, so each case runs once.
+    function test_testnet_conflicting_code_fails() public {
+        vm.chainId(84532);
+        vm.etch(Deployment.treeProfile().adapter, hex"00");
+        DeployFlatOwner script = new DeployFlatOwner();
+        vm.expectRevert("wrong verifier or adapter");
+        script.run();
+    }
+
+    function test_testnet_occupied_address_fails() public {
+        vm.chainId(11155111);
+        vm.setNonce(Deployment.predictCode(), 1);
+        DeployFlatOwner script = new DeployFlatOwner();
+        vm.expectRevert("deterministic deployment failed");
+        script.run();
+    }
+
+    function test_testnet_wrong_proxy_fails() public {
+        vm.chainId(421614);
+        vm.etch(Create2.DEPLOYER, hex"00");
+        DeployFlatOwner script = new DeployFlatOwner();
+        vm.expectRevert("wrong CREATE2 proxy");
+        script.run();
+    }
+
+    function test_testnet_record_names_the_candidate() public view {
+        string memory record = vm.readFile("flat-testnets.json");
+        string memory manifest = vm.readFile("flat-owner.json");
+        string[] memory names = vm.parseJsonKeys(manifest, ".contracts");
+        uint256[3] memory ids = [uint256(11155111), 421614, 84532];
+        assertEq(vm.parseJsonKeys(record, ".chains").length, ids.length);
+        for (uint256 i; i < ids.length; ++i) {
+            string memory chain = string.concat(".chains.", vm.toString(ids[i]));
+            assertEq(vm.parseJsonUint(record, string.concat(chain, ".chainId")), ids[i]);
+            assertEq(vm.parseJsonKeys(record, string.concat(chain, ".contracts")).length, names.length);
+            for (uint256 j; j < names.length; ++j) {
+                address recorded =
+                    vm.parseJsonAddress(record, string.concat(chain, ".contracts.", names[j], ".address"));
+                assertEq(recorded, vm.parseJsonAddress(manifest, string.concat(".contracts.", names[j], ".address")));
+            }
+        }
+        assertEq(vm.parseJsonAddress(record, ".chains.84532.contracts.FlatSafeOwner.address"), Deployment.predictCode());
     }
 
     function _install() private returns (bytes32) {

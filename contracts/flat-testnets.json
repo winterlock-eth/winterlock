@@ -1,0 +1,142 @@
+{
+  "status": "staging",
+  "note": "Shared contracts of flat-owner.json on public testnets for staging, by the owner's decision of 2026-12-15. This record grants no mainnet approval.",
+  "chains": {
+    "11155111": {
+      "chainId": 11155111,
+      "name": "Sepolia",
+      "deployer": "0x2B3eC779E37489357070fC8B1a029580057e3eAe",
+      "contracts": {
+        "LeanSphincsFVerifier": {
+          "address": "0x065259C4799A415065184B1e4d622517859A2adf",
+          "txHash": "",
+          "block": "",
+          "note": "deployed before this record, for earlier work; the runtime hash matches the manifest"
+        },
+        "LeanSphincsAsm": {
+          "address": "0x94171e94b542C453012263770De59c395dF99B3c",
+          "txHash": "0x9205ea849a2620b33c7cab4f163e9d4116fe0190a04a8eb3fe56fc7f71c0e1eb",
+          "block": 12345292
+        },
+        "WotsVerifierD6": {
+          "address": "0xE26788f72565bFf28a5Cc7a34a82585203E8e6d2",
+          "txHash": "",
+          "block": "",
+          "note": "deployed before this record, for earlier work; the runtime hash matches the manifest"
+        },
+        "LeanSphincsProfile": {
+          "address": "0x3C00d05906454bC75bf8bfB6FEA6cfc77321EBd7",
+          "txHash": "0x62c2488efa5a5da63e4bf00ced5de7eb91e177a1f0a3c74cae98d754a70bd476",
+          "block": 12345293
+        },
+        "LeanSphincsOriginalProfile": {
+          "address": "0xd604Cde5cEBc04013e14aD5049ae4B55137Ca14a",
+          "txHash": "0x3f5a468760f0b0887abc36affc55732047838cbb2818efdae936149dfd7fe6e6",
+          "block": 12345294
+        },
+        "D6Profile": {
+          "address": "0x4EdBaE0EE33a2Aab814937d8715C73830B1D1fDD",
+          "txHash": "0xa7df6b89d95fd3ee9cdca2ef3b6f71e789af3698eb7979e4d061320579304c94",
+          "block": 12345295
+        },
+        "FlatSafeOwner": {
+          "address": "0xC6393a0DE4E17f77093C0C8f45762589235a6F64",
+          "txHash": "0xbf2a0b88e83885452758bd9c0dc4784aa7b0d3c6144af31c3b2c5badc4f30156",
+          "block": 12345297
+        }
+      },
+      "status": "deployed",
+      "note": "All seven runtime hashes checked against the manifest through a second node after the receipts. FlatSafeOwner's creation used 24,778,795 gas: under Glamsterdam (EIP-8037) EIP-7825's 16,777,216 cap binds execution gas only, and the code deposit is paid from the gas limit above it."
+    },
+    "421614": {
+      "chainId": 421614,
+      "name": "Arbitrum Sepolia",
+      "deployer": "0x2B3eC779E37489357070fC8B1a029580057e3eAe",
+      "contracts": {
+        "LeanSphincsFVerifier": {
+          "address": "0x065259C4799A415065184B1e4d622517859A2adf",
+          "txHash": "",
+          "block": "",
+          "note": "deployed before this record, for earlier work; the runtime hash matches the manifest"
+        },
+        "LeanSphincsAsm": {
+          "address": "0x94171e94b542C453012263770De59c395dF99B3c",
+          "txHash": "0xd908632d3b6c14248da2f64433905442b8f2f2368dead2ac7345bc727b6c09b7",
+          "block": 337989243
+        },
+        "WotsVerifierD6": {
+          "address": "0xE26788f72565bFf28a5Cc7a34a82585203E8e6d2",
+          "txHash": "",
+          "block": "",
+          "note": "deployed before this record, for earlier work; the runtime hash matches the manifest"
+        },
+        "LeanSphincsProfile": {
+          "address": "0x3C00d05906454bC75bf8bfB6FEA6cfc77321EBd7",
+          "txHash": "0x5ec8e073188589522f0490328dca6d1e0f372a41e2171ce6465dedf4dcf8d918",
+          "block": 337989251
+        },
+        "LeanSphincsOriginalProfile": {
+          "address": "0xd604Cde5cEBc04013e14aD5049ae4B55137Ca14a",
+          "txHash": "0x9d623ed37166ee0e6f228a8a5cbfc194cca8f2beacb8671de143ff09950a9a91",
+          "block": 337989259
+        },
+        "D6Profile": {
+          "address": "0x4EdBaE0EE33a2Aab814937d8715C73830B1D1fDD",
+          "txHash": "0xeb5e68c2266ca800b48fcdbcf979c16e68ab4faf33cbd682aabce7481ecb80fb",
+          "block": 337989263
+        },
+        "FlatSafeOwner": {
+          "address": "0xC6393a0DE4E17f77093C0C8f45762589235a6F64",
+          "txHash": "0xc85cfc8fe54029856132df739353aca7912350f0b9e1c1d4422521a3b79e35d7",
+          "block": 337989269
+        }
+      },
+      "status": "deployed",
+      "note": "All seven runtime hashes checked against the manifest through a second node after the receipts."
+    },
+    "84532": {
+      "chainId": 84532,
+      "name": "Base Sepolia",
+      "deployer": "0x2B3eC779E37489357070fC8B1a029580057e3eAe",
+      "contracts": {
+        "LeanSphincsFVerifier": {
+          "address": "0x065259C4799A415065184B1e4d622517859A2adf",
+          "txHash": "0xa1e3a6194ecfb2388993083c7a43c2c992fb1121ce7b27929f2f0d3b9bcb3dd0",
+          "block": 72227521
+        },
+        "LeanSphincsAsm": {
+          "address": "0x94171e94b542C453012263770De59c395dF99B3c",
+          "txHash": "0x2c057ccd413ce035068cc58fdd4b26a4be9bb0e6fd0e7b176766087ff8710a13",
+          "block": 72227528
+        },
+        "WotsVerifierD6": {
+          "address": "0xE26788f72565bFf28a5Cc7a34a82585203E8e6d2",
+          "txHash": "0x63a7d78064a8df54016f46d9e2f43f1843bbb908105ab040d9f598ca37dbeb70",
+          "block": 72227536
+        },
+        "LeanSphincsProfile": {
+          "address": "0x3C00d05906454bC75bf8bfB6FEA6cfc77321EBd7",
+          "txHash": "0x1b798d9b384818c174c795820a726f14b8aea3069ac438b8f5b780aed4c4eee5",
+          "block": 72227545
+        },
+        "LeanSphincsOriginalProfile": {
+          "address": "0xd604Cde5cEBc04013e14aD5049ae4B55137Ca14a",
+          "txHash": "0xf0cb89d355056837fee37508ccdbb00a289e3964edf7b09fb2925312915e3807",
+          "block": 72227552
+        },
+        "D6Profile": {
+          "address": "0x4EdBaE0EE33a2Aab814937d8715C73830B1D1fDD",
+          "txHash": "0x622f4c31bc32792c5deedcdf59fd87218b23674c57c1f1e324a53976de2fda6d",
+          "block": 72227559
+        },
+        "FlatSafeOwner": {
+          "address": "0xC6393a0DE4E17f77093C0C8f45762589235a6F64",
+          "txHash": "0xf528a1b75ddb10e77bfd9ede006cdf0ce6dcda70dae1ca39200902c3d5d104c9",
+          "block": 72227566
+        }
+      },
+      "status": "deployed",
+      "note": "All seven runtime hashes checked against the manifest through a second node after the receipts."
+    }
+  }
+}
