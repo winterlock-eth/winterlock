@@ -426,6 +426,7 @@ export const STATES: State[] = [
     route: `/join/${NOT_LISTED.teammate}/${CHAIN}`,
     seed: beforeJoin,
   },
+  { id: 'join-quorum', label: 'Two verified signers and one ordinary key, 2 of 3. The Safe earns the badge.', route: `/join/${NOT_LISTED.quorum}/${CHAIN}`, seed: beforeJoin },
   { id: 'join-add', label: 'Join a Safe that doesn’t list you: protected (3 of 3, a teammate’s Winterlock signer must sign), its signers asked to add your signer', route: `/join/${NOT_LISTED.teammateAllSign}/${CHAIN}`, seed: beforeJoin },
   { id: 'join-add-cant-tell', label: 'Join a Safe that doesn’t list you: not of Safe’s official contracts, the check can’t tell, its signers asked to add your signer', route: `/join/${NOT_LISTED.unofficial}/${CHAIN}`, seed: beforeJoin },
   { id: 'join-wallet', label: 'Keys for your wallet: this browser joins the Winterlock Wallet', route: `/join/${WALLET}/${CHAIN}`, seed: wallet },

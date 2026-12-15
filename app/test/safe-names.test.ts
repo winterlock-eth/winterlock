@@ -225,12 +225,12 @@ describe('a site’s prompts', () => {
     const choices = find(panel, (n) => n.props.class === 'choice choice--account').map((c) => ({
       safe: find(c, (n) => n.props['data-testid'] === 'dapp-safe')[0].props['data-value'],
       name: text(find(c, (n) => n.props.class === 'addr-pic-named__name')[0]),
-      // the badge on its 24 px picture, the one cue: the member's own wallet only
+      // The connect list only knows addresses and names. Neither verifies a quorum.
       cue: find(c, (n) => typeof n.type === 'function' && (n.type as { name: string }).name === 'AddrPic' && n.props.hash === true && (n.props.size ?? 24) === 24).length,
     }))
     // the wallet as the bar and the switcher name it (accountName), no longer "Your wallet"
     expect(choices).toEqual([
-      { safe: soloSafe(owner), name: 'Winterlock Wallet', cue: 1 },
+      { safe: soloSafe(owner), name: 'Winterlock Wallet', cue: 0 },
       { safe: getAddress(safe), name: 'Treasury', cue: 0 },
       { safe: getAddress(other), name: 'Safe', cue: 0 },
     ])

@@ -1,4 +1,3 @@
-import { hasVerifiedQuorum, QUORUM_WORDS } from '../lib/signing-quorum'
 // Joining a Safe with this browser's key under an AdminOwner (lib/admin-join.ts): the Safe's owners
 // add the member's owner; then this browser makes a key tree for the Safe, and the relayer sets the
 // owner up on the chain and enrols the tree, paid back by the Safe's next transaction through it.
@@ -13,6 +12,7 @@ import { hasVerifiedQuorum, QUORUM_WORDS } from '../lib/signing-quorum'
 // (safe-check.tsx) says whether its signers are quantum-protected. The chain's errors are shown as
 // known reasons (lib/rpc-errors.ts), never in the endpoint's own words.
 
+import { hasVerifiedQuorum, QUORUM_WORDS } from '../lib/signing-quorum'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress, isAddressEqual } from 'viem'

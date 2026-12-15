@@ -62,6 +62,7 @@ export const ALL_SIGN_SAFE = address('second team safe')
 /** A teammate's Winterlock signer, hash-based keys only, and an ordinary key with no transaction. */
 const TEAMMATE_ADMIN: KeyRef = { verifier: VERIFIER_F, key: fixed('teammate admin key') }
 export const TEAMMATE = ownerOf(TEAMMATE_ADMIN.verifier, TEAMMATE_ADMIN.key)
+const SECOND_SIGNER = address('second verified signer')
 export const FOURTH_OWNER = address('fourth owner')
 /** Safes that don't list the member's signer: the proposer's and the third owner's, 2 of 2; with the
  * fourth owner's, 2 of 3; the teammate's with the third and fourth owners', 2 of 3; the teammate's
@@ -71,6 +72,7 @@ export const NOT_LISTED = {
   keys: address('keys safe'),
   threeKeys: address('three keys safe'),
   teammate: address('teammate safe'),
+  quorum: address('verified quorum safe'),
   teammateAllSign: address('teammate all-sign safe'),
   unofficial: address('unofficial safe'),
 }
@@ -278,6 +280,7 @@ export function standIns() {
     [NOT_LISTED.keys, [PROPOSER.address, THIRD_OWNER], 2],
     [NOT_LISTED.threeKeys, [PROPOSER.address, THIRD_OWNER, FOURTH_OWNER], 2],
     [NOT_LISTED.teammate, [TEAMMATE, THIRD_OWNER, FOURTH_OWNER], 2],
+    [NOT_LISTED.quorum, [TEAMMATE, SECOND_SIGNER, THIRD_OWNER], 2],
     [NOT_LISTED.teammateAllSign, [TEAMMATE, PROPOSER.address, THIRD_OWNER], 3],
     [NOT_LISTED.unofficial, [PROPOSER.address, THIRD_OWNER], 2],
   ] as const) {
@@ -286,9 +289,10 @@ export function standIns() {
   }
   // Check real standard owner and verifier bytecode, even in the preview.
   const fixture = new FakeChain()
-  const verifier = getAddress('0x' + fixed('teammate verifier').slice(-40))
+  const verifier = address('teammate verifier')
   fixture.standard(TEAMMATE, { key: TEAMMATE_ADMIN.key, verifier })
-  for (const at of [TEAMMATE, verifier]) chain.setCode(at, fixture.get(at).code!)
+  fixture.standard(SECOND_SIGNER, { key: fixed('second signer key'), verifier })
+  for (const at of [TEAMMATE, SECOND_SIGNER, verifier]) chain.setCode(at, fixture.get(at).code!)
   chain.intercept((method, params) => (method === 'eth_getTransactionCount' && isAddressEqual(params[0], PROPOSER.address) ? toHex(PROPOSER_SENT) : undefined))
   chain.setBalance(WALLET, parseEther('0.3'))
   const held = {

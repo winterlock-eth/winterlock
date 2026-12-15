@@ -8,6 +8,7 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { type Address, getAddress, hexToBigInt, isAddressEqual } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { hasVerifiedQuorum } from '../src/lib/signing-quorum'
 import { joinState } from '../src/lib/admin-join'
 import { ctxFor } from '../src/lib/chain'
 import { chainById } from '../src/lib/chains'
@@ -172,10 +173,16 @@ describe('the play page’s join states: a Safe that doesn’t list you, read th
     expect(line(words)).toBe('One of the Safe’s signers replaces a key with this address, or adds it and raises the threshold to 3 of 4')
   })
 
+  it('join-quorum: a checked hash-based pair can act without the third signer', async () => {
+    const { r } = await read('join-quorum', NOT_LISTED.quorum)
+    expect(hasVerifiedQuorum(r)).toBe(true)
+  })
+
   it('join-add: 3 of 3 with a teammate’s Winterlock signer, protected; add your signer', async () => {
     const { join, r, ask, words } = await read('join-add', NOT_LISTED.teammateAllSign)
     expect(join).toBe('not-listed')
     expect(r.verdict.kind).toBe('protected')
+    expect(hasVerifiedQuorum(r)).toBe(false)
     expect(ask).toEqual({ kind: 'add' })
     expect(line(words)).toBe(ADD_LINE)
   })

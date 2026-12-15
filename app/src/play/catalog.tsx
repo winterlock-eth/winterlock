@@ -7,6 +7,10 @@ import { type AdminDeviceRecord, getAdminDevice } from '../lib/db'
 import { type Chosen, currentSafe } from '../lib/current'
 import { joinedSafes } from '../lib/admin-join'
 import { BAR_TEXTS, Screen, ScreenDb } from '../ui'
+import { AdminJoin } from '../screens/admin-join'
+import { AdminHome } from '../screens/admin'
+import { ReadAdminKey } from '../screens/setup'
+import { Welcome } from '../screens/onboarding'
 import { ActivityScreen } from '../screens/activity'
 import { BatchScreen } from '../screens/batch'
 import { ConnectedSites, DappAskScreen } from '../screens/dapp-ask'
@@ -47,6 +51,12 @@ export function Catalog({ db }: { db: IDBDatabase }) {
 export function page(path: string, device: AdminDeviceRecord | null) {
   const p = path.split('/').filter(Boolean)
   if (p[0] === 'settings') return <Settings at={p[1]} />
+  if (!device && !p.length) return <Welcome />
+  if (!device && path === '/setup/key') return <ReadAdminKey />
+  if (device && path === '/owner') return <AdminHome back="/" />
+  if (device && p[0] === 'join') return p[1] === 'first'
+    ? <AdminJoin key="first" first />
+    : <AdminJoin key={path} safe={p[1]} chain={p[2]} />
   if (device && p[0] === 'dapp') return <DappAskScreen />
   if (device && p[0] === 'safe' && p[1] && p[2]) return safePage(p)
   if (device && !p.length) return <Home />

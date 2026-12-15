@@ -14,6 +14,7 @@ type Brand = { brand: string; version: string }
  * networks the build serves. */
 export type BuildEnv = {
   version?: string
+  local?: boolean
   networks: readonly { name: string; mainnet?: boolean }[]
 }
 
@@ -59,8 +60,8 @@ function system(ua: string): string {
   return SYSTEMS.find(([, re]) => re.test(ua))?.[0] ?? 'an unknown system'
 }
 
-/** "mainnet" for a build that serves a mainnet, else "testnet". */
-const buildKind = (env: BuildEnv) => (env.networks.some((n) => n.mainnet) ? 'mainnet' : 'testnet')
+/** Local Anvil is a separate build, without public testnet access. */
+const buildKind = (env: BuildEnv) => env.local ? 'local' : env.networks.some((n) => n.mainnet) ? 'mainnet' : 'testnet'
 
 /** The app's version and build, and the networks the build serves, e.g. "Winterlock 0.4.0
  * (1a2b3c4d5e6f), testnet build (Sepolia)": the version line at the foot of the screen bar's menu,
@@ -97,7 +98,9 @@ export const feedbackUrl = (details: string) => `${FORM}&version=${encodeURIComp
  * play server's version, branch and commit (src/play/chrome.ts). */
 export function buildEnv(): BuildEnv {
   const manifest = ext()?.runtime?.getManifest?.()
-  return { version: manifest?.version_name ?? manifest?.version, networks: import.meta.env.DEV && import.meta.env.VITE_FLAT_RPC ? [{ name: 'Local Anvil' }] : enabledChains() }
+  const version = manifest?.version_name ?? manifest?.version
+  if (import.meta.env.DEV && import.meta.env.VITE_FLAT_RPC) return { version, local: true, networks: [{ name: 'Anvil' }] }
+  return { version, networks: enabledChains() }
 }
 
 /** This browser's: the build's (buildEnv), the browser and the operating system. */

@@ -238,7 +238,8 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
 
   const n = st?.owners.length ?? 0
   // Wait for verified signer evidence before showing the hash-based mark.
-  const hashed = (o: Address) => checked?.signers.some((s) => isAddressEqual(s.address, o) && signsHashBased(s)) ?? false
+  const hashed = (o: Address) => checked?.chain === props.chain && checked.safe === props.safe &&
+    checked.signers.some((s) => isAddressEqual(s.address, o) && signsHashBased(s))
   const options = (from: number, to: number) => Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i)
   return (
     <Screen title="Signers and threshold" back={`/safe/${props.chain}/${props.safe}`} testid="owners">
@@ -266,7 +267,7 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
           safe={props.safe}
           you={me}
           act={canSign ? checkActions(open) : undefined}
-          onRead={setChecked}
+          onState={s => setChecked(s.kind === 'read' ? s.result : null)}
         />
       )}
       {st && kinds && !av?.toCreate && !review && (

@@ -88,6 +88,12 @@ const MANIFEST = { version: '0.4.0', version_name: '0.4.0 (1a2b3c4d5e6f)' }
 afterEach(() => vi.unstubAllGlobals())
 
 describe('the build’s line', () => {
+  it('distinguishes local Anvil from public test networks', () => {
+    const local = { version: '0.4.0', local: true, networks: [{ name: 'Anvil' }] }
+    expect(buildLine(local)).toBe('Winterlock 0.4.0, local build (Anvil)')
+    expect(buildShort(local)).toBe('v0.4.0 · local')
+  })
+
   it('a testnet build: the version and build identifier, then “testnet build” and its networks', () => {
     expect(buildLine({ version: '0.4.0 (1a2b3c4d5e6f)', networks: SEPOLIA })).toBe(LINE)
     expect(buildLine({ version: '0.4.0 (1a2b3c4d5e6f)', networks: [...SEPOLIA, { name: 'OP Sepolia' }] })).toBe('Winterlock 0.4.0 (1a2b3c4d5e6f), testnet build (Sepolia, OP Sepolia)')

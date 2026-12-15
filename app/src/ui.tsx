@@ -1,6 +1,6 @@
-import { QUORUM_WORDS } from './lib/signing-quorum'
 // Small shared pieces of the screens.
 
+import { QUORUM_WORDS } from './lib/signing-quorum'
 import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import qrcode from 'qrcode-generator'

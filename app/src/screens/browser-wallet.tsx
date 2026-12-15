@@ -30,6 +30,7 @@ export default function BrowserWallet({ path }: { path: string }) {
   useEffect(() => {
     if (path === '/install' || path === '/settings') return
     let active = true
+    setView(undefined)
     void act.run(async step => {
       await assertWalletProfile(env.db)
       const exists = await hasLocalWallet(env.db)

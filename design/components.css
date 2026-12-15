@@ -7154,19 +7154,11 @@ a.activity-row:is(:focus-visible, .is-focus) {
    (--field-edge; on night --rule-field, 4.7:1), as sky (2.34:1) and conifer (1.41:1) sink into
    night. Every picture takes it, so a list stays even; on a dusk band (a signing screen's summary)
    it is dusk's field edge, so a dusk band of a picture keeps its edge there too.
-   The cue: what signs for an address signs with hash-based keys (a Winterlock signer, another
-   hash-based signer the Safe check knows). It says what signs, never whose the address is, so its
-   words are "signs with hash-based keys", never "a Winterlock account". It is drawn only where the
-   wallet already knows it, never with a read of its own: where the Safe check has read the code at
-   the address on that chain (its rows, a Safe's signers under it), and for the person's own
-   Winterlock signer, which shows it from the start, before it is on a chain. And (14 Dec, Max:
-   "also give it the "hash" mark. shouldn't we use it everywhere as well?") for the person's own
-   Winterlock Wallet, the Safe made for their Winterlock signer alone, which that signer signs for,
-   wherever its picture stands: the screen bar's switcher and the switcher's rows (27), the
-   connect request (.addr-pic-named) and Activity's other party, all 24 px, Receive (42) and a
-   transfer to it on Send's review and on a signing screen, 32 px, and a transfer to it in a list
-   (a queue line), 24 px: the badge. Not a team Safe: whether a Safe the check reads as protected
-   takes it is open.
+   The cue requires verified signer evidence for this network. An individual hash-based
+   signer gets the badge after verification. A personal or team Safe needs enough verified
+   hash-based or lattice signers to meet its threshold, too few remaining owners to meet it
+   separately, and no unchecked modules. An account name or a familiar address never suffices.
+   See app/src/lib/signing-quorum.ts and the address picture tests.
    One standard, the badge (14 Dec, Max: "maybe increase the picture size to the other standard
    and it to the bottom right as we have - or what do you think implementing two standards, one at
    the picture and one after the address? is it ok, that it covers a small portion of the
