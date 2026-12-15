@@ -99,7 +99,7 @@ export const feedbackUrl = (details: string) => `${FORM}&version=${encodeURIComp
 export function buildEnv(): BuildEnv {
   const manifest = ext()?.runtime?.getManifest?.()
   const version = manifest?.version_name ?? manifest?.version
-  if (import.meta.env.DEV && import.meta.env.VITE_FLAT_RPC) return { version, local: true, networks: [{ name: 'Anvil' }] }
+  if (import.meta.env.DEV && import.meta.env.VITE_FLAT_RPC) return { version, local: true, networks: [{ name: 'Local Anvil' }] }
   return { version, networks: enabledChains() }
 }
 

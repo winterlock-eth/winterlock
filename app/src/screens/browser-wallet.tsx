@@ -113,8 +113,9 @@ export default function BrowserWallet({ path }: { path: string }) {
       const local = await connectFlat()
       const manager = flatManagerSession()
       try {
-        const wallet = await confirmEnrollment(env, manager, local, review, step)
-        if (path === '/') setView({ wallet, chain: local.chain })
+        await confirmEnrollment(env, manager, local, review, step)
+        // Reopen through the same Safe checks after a resumed enrollment.
+        if (path === '/') setRefresh(n => n + 1)
         else go('/')
       } finally {
         manager.end()
