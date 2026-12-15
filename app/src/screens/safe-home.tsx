@@ -515,7 +515,7 @@ export function PosterFigure(props: { value: bigint; decimals: number; unit: str
 /** The balance in dollars on the poster (lib/prices.ts): the total of the tokens with a price, its
  * sign before it at half its size, the cents muted where the dollars carry the amount. No tip (Max,
  * 14 Dec): the tokens it leaves out are in data-left, and each says it has no price on its page. */
-function DollarFigure(props: { usd: number; left: string[] }) {
+export function DollarFigure(props: { usd: number; left: string[] }) {
   const text = usdText(props.usd)
   const [whole, cents] = text.split('.')
   const figure = (

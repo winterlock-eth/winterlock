@@ -1,0 +1,178 @@
+// Read-only data for the flat wallet's Home, token pages and Activity (screens/flat-home.tsx): what
+// the local Safe holds, and its activity from the wallet's own payment records plus the transfers
+// into the Safe that the chain shows. Nothing here signs, enrolls, sends or writes.
+//
+// Tokens: the existing discovery (held-tokens.ts: the tokens seen for this Safe and those the app
+// knows on the chain), the tokens of the wallet's own payment records (safe.ts, tokensOf), and any
+// `listed` by the caller. Only these are read, so a token that arrives unannounced isn't listed.
+//
+// Activity: each settled payment record (flat-owner.ts, archive) is decoded from the signed
+// transaction it holds, so a token payment shows as one once the wallet records them. Transfers
+// into the Safe come from its SafeReceived events (ETH) and the Transfer events of the tokens above,
+// over the last ACTIVITY_BLOCKS blocks. A transfer of nothing is left out, as address poisoning
+// sends them.
+
+import { type Address, type Hex, type PublicClient, getAddress, isAddressEqual, parseAbiItem } from 'viem'
+import type { ActivityAmount, ActivityEntry } from './activity'
+import { tokenLabel } from './balance-changes'
+import type { Ctx } from './chain'
+import { all } from './db'
+import type { Local } from './flat-owner'
+import type { FlatOutcome } from './flat-receipt'
+import { type Held, heldTokens, knownTokens, mergeSeen, seenTokens } from './held-tokens'
+import { ERC20_ABI, type SafeTx, decode, fromService, tokensOf } from './safe'
+import { openRecord } from './sealed'
+
+/** How many blocks back Activity reads the transfers into the Safe. */
+export const ACTIVITY_BLOCKS = 10_000n
+
+/** The settled payments' records, as flat-owner.ts's archive keeps them:
+ * flat-outcome.v1:<chain>:<safe>:<SafeTx hash>:<registration>. */
+const OUTCOME = 'flat-outcome.v1:'
+
+const SAFE_RECEIVED = parseAbiItem('event SafeReceived(address indexed sender, uint256 value)')
+const TRANSFER = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)')
+
+/** What the readers need of the local connection (flat-owner.ts, connectFlat): reads only. */
+export type FlatReader = Pick<Local, 'chain' | 'client'>
+
+/** The local chain as held-tokens.ts and balance-changes.ts read it: it isn't one of chains.ts's. */
+export function flatCtx(local: FlatReader): Ctx {
+  return {
+    chain: { id: local.chain, name: 'Local Anvil', enabled: true, defaultRpc: '', service: null, safeApp: null, explorer: '', shortName: 'local' },
+    rpcUrl: 'local',
+    client: local.client as unknown as PublicClient,
+  }
+}
+
+/** A settled payment: its summary, and the signed transaction that used its nonce, where it was
+ * this wallet's (a cancel that lost keeps the payment it replaced as its `original`). */
+export interface FlatRecord {
+  summary: FlatOutcome
+  tx: SafeTx
+}
+
+/** The wallet's settled payments for `safe`, in no order. While the vault is locked there are none. */
+export async function flatRecords(db: IDBDatabase, chain: number, safe: Address): Promise<FlatRecord[]> {
+  const prefix = `${OUTCOME}${chain}:${getAddress(safe)}:`
+  const raw = await all<{ key: string; sealed?: unknown; value?: unknown }>(db, 'settings', IDBKeyRange.bound(prefix, `${prefix}￿`))
+  const out: FlatRecord[] = []
+  for (const r of raw) {
+    if (!r.sealed || 'value' in r) throw new Error('Invalid payment history seal.')
+    const value = (await openRecord(db, 'settings', r)).value as { saved?: any; summary?: FlatOutcome } | undefined
+    const saved = value?.saved
+    if (!saved?.safeTx || !value?.summary) continue
+    const ran = saved.original && value.summary.winner === saved.original.hash ? saved.original : saved
+    out.push({ summary: value.summary, tx: fromService(ran.safeTx) })
+  }
+  return out
+}
+
+/** The tokens the wallet reads for `safe`: those seen for it and those its records deal with first,
+ * then those the app knows on the chain and `listed`, each once. */
+export async function flatTokens(db: IDBDatabase, chain: number, safe: Address, listed: Address[] = [], records?: FlatRecord[]): Promise<Address[]> {
+  const [seen, known, own] = await Promise.all([seenTokens(db, chain, safe), knownTokens(chain), records ?? flatRecords(db, chain, safe).catch(() => [])])
+  const dealt = own.flatMap((r) => tokensOf(decode(r.tx, safe).decoded))
+  return mergeSeen([...known, ...listed], [...dealt, ...seen], Infinity)
+}
+
+/** What `safe` holds now of the tokens the wallet reads (flatTokens), those it holds some of. */
+export async function readFlatHoldings(db: IDBDatabase, local: FlatReader, safe: Address, listed: Address[] = []): Promise<Held[]> {
+  return heldTokens(flatCtx(local), safe, await flatTokens(db, local.chain, safe, listed))
+}
+
+/** One token's amount held, symbol and decimals; null where it doesn't answer as an ERC-20 token. */
+export async function readFlatToken(local: FlatReader, safe: Address, token: Address): Promise<{ symbol: string; decimals: number; balance: bigint } | null> {
+  const ctx = flatCtx(local)
+  const label = await tokenLabel(ctx, token)
+  if (label.decimals === undefined) return null
+  const balance = await ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [safe] })
+  return { symbol: label.symbol ?? 'tokens', decimals: label.decimals, balance }
+}
+
+export interface FlatActivity {
+  /** newest first */
+  entries: ActivityEntry[]
+  /** whether the transfers in were read from the chain's first block, not only the last `blocks` */
+  complete: boolean
+  blocks: bigint
+}
+
+const eth = (value: bigint): ActivityAmount => ({ value, decimals: 18, symbol: 'ETH', token: null })
+
+/** The Safe's activity: its settled payments from the wallet's records, and the transfers into it
+ * over the last `blocks` blocks. */
+export async function readFlatActivity(db: IDBDatabase, local: FlatReader, safe: Address, options: { listed?: Address[]; blocks?: bigint } = {}): Promise<FlatActivity> {
+  const { client, chain } = local
+  const ctx = flatCtx(local)
+  safe = getAddress(safe)
+  const records = await flatRecords(db, chain, safe)
+  const tokens = await flatTokens(db, chain, safe, options.listed, records)
+  const blocks = options.blocks ?? ACTIVITY_BLOCKS
+  const latest = await client.getBlockNumber()
+  const fromBlock = latest >= blocks ? latest - blocks + 1n : 0n
+
+  const labels = new Map<string, Promise<Pick<ActivityAmount, 'symbol' | 'decimals'> | null>>()
+  const label = (token: Address) => {
+    const key = token.toLowerCase()
+    if (!labels.has(key))
+      labels.set(key, tokenLabel(ctx, token).then((l) => (l.decimals === undefined ? null : { symbol: l.symbol ?? 'tokens', decimals: l.decimals }), () => null))
+    return labels.get(key)!
+  }
+  const times = new Map<bigint, Promise<number>>()
+  const timeOf = (blockNumber: bigint) => {
+    if (!times.has(blockNumber)) times.set(blockNumber, client.getBlock({ blockNumber }).then((b) => Number(b.timestamp) * 1000))
+    return times.get(blockNumber)!
+  }
+
+  type Placed = { entry: ActivityEntry; block: bigint; index: number; log: number }
+  const own = async (r: FlatRecord): Promise<Placed | null> => {
+    const s = r.summary
+    // a payment superseded by another transaction, or retired unused, never ran from this wallet
+    if (!s.transaction || !['paid', 'failed', 'cancelled'].includes(s.status)) return null
+    const receipt = await client.getTransactionReceipt({ hash: s.transaction }).catch(() => null)
+    if (!receipt) return null
+    const ok = s.status !== 'failed'
+    const d = decode(r.tx, safe).decoded
+    let did: Pick<ActivityEntry, 'kind' | 'change' | 'amount' | 'party'>
+    if (d.kind === 'eth' && d.value > 0n) did = { kind: 'sent', amount: eth(d.value), party: d.to }
+    else if (d.kind === 'erc20') {
+      const l = await label(d.token)
+      did = { kind: 'sent', amount: l && { ...l, token: d.token, value: d.amount }, party: d.to }
+    } else if (d.kind === 'cancel') did = { kind: 'other', change: 'rejection', amount: null, party: null }
+    else did = { kind: 'call', amount: r.tx.value > 0n ? eth(r.tx.value) : null, party: r.tx.to }
+    // the relayer's fee, paid in ETH from the Safe in the same transaction
+    const fee = ok && s.refund && /^\d+$/.test(s.refund) ? BigInt(s.refund) : 0n
+    const entry: ActivityEntry = {
+      id: s.hash, ...did, at: await timeOf(receipt.blockNumber), hash: receipt.transactionHash as Hex, explorer: null, ok,
+      ...(fee > 0n ? { moved: [{ ...eth(fee), way: 'out' as const }] } : {}),
+    }
+    return { entry, block: receipt.blockNumber, index: receipt.transactionIndex, log: Number.MAX_SAFE_INTEGER }
+  }
+
+  const [placed, received, transfers] = await Promise.all([
+    Promise.all(records.map(own)),
+    client.getLogs({ address: safe, event: SAFE_RECEIVED, fromBlock, toBlock: latest, strict: true }),
+    tokens.length ? client.getLogs({ address: tokens, event: TRANSFER, args: { to: safe }, fromBlock, toBlock: latest, strict: true }) : Promise.resolve([]),
+  ])
+  const incoming = async (log: { blockNumber: bigint; transactionHash: Hex; transactionIndex: number; logIndex: number }, from: Address, amount: ActivityAmount | null): Promise<Placed> => ({
+    entry: { id: `${log.transactionHash}:${log.logIndex}`, kind: 'received', amount, party: from, at: await timeOf(log.blockNumber), hash: log.transactionHash, explorer: null, ok: true },
+    block: log.blockNumber, index: log.transactionIndex, log: log.logIndex,
+  })
+  const rows = [
+    ...placed.filter((p): p is Placed => p !== null),
+    ...(await Promise.all(
+      received.filter((l) => l.args.value > 0n && !isAddressEqual(l.args.sender, safe)).map((l) => incoming(l, getAddress(l.args.sender), eth(l.args.value))),
+    )),
+    ...(await Promise.all(
+      transfers
+        .filter((l) => l.args.value > 0n && !isAddressEqual(l.args.from, safe))
+        .map(async (l) => {
+          const d = await label(getAddress(l.address))
+          return incoming(l, getAddress(l.args.from), d && { ...d, token: getAddress(l.address), value: l.args.value })
+        }),
+    )),
+  ]
+  rows.sort((a, b) => b.entry.at - a.entry.at || Number(b.block - a.block) || b.index - a.index || b.log - a.log)
+  return { entries: rows.map((r) => r.entry), complete: fromBlock === 0n, blocks }
+}

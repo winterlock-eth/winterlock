@@ -238,7 +238,7 @@ function usePartyNames(chain: number, entries: ActivityEntry[]): (party: Address
  * where it has a name (`name`), beside the name, which stands over the short address
  * (design/components.css, 39). What moved: the amount its call makes or the transfer's, then in the
  * Safe's own transaction what else moved in and out of it. */
-function Row(props: { e: ActivityEntry; name?: PartyName | null }) {
+export function Row(props: { e: ActivityEntry; name?: PartyName | null }) {
   const e = props.e
   const a = e.amount
   const n = props.name
