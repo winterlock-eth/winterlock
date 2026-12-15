@@ -46,14 +46,15 @@ export interface WatchList {
   safes: Watched[]
 }
 
-/** A read of an account's queues, as the background takes it: the Safe's nonce and signers on the
- * chain, and what the queues list from that nonce on. */
+/** A read of an account's queues, as the background takes it: the Safe's nonce, signers and
+ * threshold on the chain, and what the queues list from that nonce on. */
 export interface QueueRead {
   chain: number
   safe: string
   nonce: number
   owners: string[]
-  rows: { safeTxHash: string; nonce: string | number; isExecuted: boolean; confirmations: { owner: string }[] }[]
+  threshold?: number
+  rows: { safeTxHash: string; nonce: string | number; isExecuted: boolean; confirmations: { owner: string }[]; confirmationsRequired?: number }[]
   hidden?: string[]
 }
 
@@ -123,15 +124,23 @@ function tell(db: string, m: { watch?: WatchList; read?: QueueRead; forget?: tru
 }
 
 /** After the panel read a Safe's queues from its nonce on (lib/flows.ts, queue): the background
- * counts what it found. Never waits, never fails the read. */
-export function noteRead(db: IDBDatabase, chain: number, safe: string, nonce: bigint | number, owners: readonly string[], rows: readonly ServiceTx[]): void {
+ * counts what it found, what still needs a signature against `threshold`. Never waits, never fails
+ * the read. */
+export function noteRead(db: IDBDatabase, chain: number, safe: string, nonce: bigint | number, owners: readonly string[], rows: readonly ServiceTx[], threshold?: number): void {
   if (!inExtension()) return
   const read: QueueRead = {
     chain,
     safe,
     nonce: Number(nonce),
     owners: [...owners],
-    rows: rows.map((r) => ({ safeTxHash: r.safeTxHash, nonce: r.nonce, isExecuted: r.isExecuted, confirmations: (r.confirmations ?? []).map((x) => ({ owner: x.owner })) })),
+    ...(threshold !== undefined && { threshold }),
+    rows: rows.map((r) => ({
+      safeTxHash: r.safeTxHash,
+      nonce: r.nonce,
+      isExecuted: r.isExecuted,
+      confirmations: (r.confirmations ?? []).map((x) => ({ owner: x.owner })),
+      ...(r.confirmationsRequired !== undefined && { confirmationsRequired: r.confirmationsRequired }),
+    })),
   }
   syncWatch(db, read).catch(() => {})
 }

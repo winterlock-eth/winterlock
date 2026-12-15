@@ -124,7 +124,7 @@ export async function queue(env: Env, dev: { owner: Hex } | null, chainId: numbe
   )
   const listed = out.filter((x): x is QueueItem => !!x)
   // the toolbar icon's count (lib/waiting-badge.ts), from a read that covers the Safe's nonce on
-  if (fromNonce <= st.nonce) noteRead(env.db, chainId, safe, st.nonce, st.owners, listed.map((i) => i.service))
+  if (fromNonce <= st.nonce) noteRead(env.db, chainId, safe, st.nonce, st.owners, listed.map((i) => i.service), st.threshold)
   return { items: listed, away }
 }
 

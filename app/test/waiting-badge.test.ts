@@ -262,6 +262,34 @@ describe('background.js: the count on the toolbar icon', () => {
     expect(f.local.data).toEqual({})
   })
 
+  it('counts only what still needs a signature, as Activity’s To sign: a transaction its signers have signed to the threshold waits for no one; a confirmation from outside the signers doesn’t count toward it', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    at(T0)
+    const f = await boot()
+    const { relayer } = queues()
+    const X = getAddress('0x00000000000000000000000000000000000000d0')
+    const OUTSIDER = getAddress('0x00000000000000000000000000000000000000ee')
+    const oneOfTwo = row(SAFE_A, 4, { signers: [CO] })
+    const twoOfTwo = row(SAFE_A, 5, { signers: [CO, X] })
+    const outsider = row(SAFE_A, 6, { signers: [CO, OUTSIDER] })
+    await hand(f, 'winterlock', { on: true, notify: false, owner: ME.toLowerCase(), safes: [watched(SAFE_A, 'Treasury'), watched(SAFE_B, 'Other')] })
+    // the panel's read, with the Safe's signers and threshold on the chain (2 of 3)
+    await say(f, { type: 'winterlock:waiting', db: 'winterlock', read: { ...read(SAFE_A, 4, [oneOfTwo, twoOfTwo, outsider], [ME, CO, X]), threshold: 2 } })
+    expect(f.badge.text).toBe('2')
+    const A = `${CHAIN}:${SAFE_A.toLowerCase()}`
+    expect((await kept())['winterlock-waited:winterlock'][A]).toMatchObject({ waiting: [oneOfTwo.safeTxHash, outsider.safeTxHash], threshold: 2, owners: [ME, CO, X].map((a) => a.toLowerCase()) })
+    // the check 5 minutes on, with the threshold and signers the panel read: the first gets X's
+    // signature, and is fully signed
+    relayer.put({ ...oneOfTwo, confirmations: [...oneOfTwo.confirmations!, { owner: X, signature: '0x' }] }, twoOfTwo, outsider)
+    at(T0 + 5 * MIN)
+    await tick(f)
+    expect(f.badge.text).toBe('1')
+    expect((await kept())['winterlock-waited:winterlock'][A]).toMatchObject({ waiting: [outsider.safeTxHash], threshold: 2 })
+    // a read without the threshold: the one the queue lists with the transaction
+    await say(f, { type: 'winterlock:waiting', db: 'winterlock', read: read(SAFE_B, 0, [{ ...row(SAFE_B, 0, { signers: [CO] }), confirmationsRequired: 1 }, { ...row(SAFE_B, 1, { signers: [CO] }), confirmationsRequired: 2 }], [ME, CO]) })
+    expect(f.badge.text).toBe('2')
+  })
+
   it('no account, or Safe’s service off: no alarm, no requests, an empty badge', async () => {
     const f = await boot()
     const { relayer, service } = queues()

@@ -147,7 +147,7 @@ async function manySafes(db: IDBDatabase, w: World) {
 
 /** What the extension's background counted for the toolbar icon (lib/waiting-badge.ts; it runs in
  * the play page, chrome.ts), as after the panel read the relayer's queue of each of `safes`: its
- * nonce and signers on the chain and the rows listed, each counted before the app opens. Nothing
+ * nonce, signers and threshold on the chain and the rows listed, each counted before the app opens. Nothing
  * where there is no background (the tests' Node). */
 async function counted(db: IDBDatabase, w: World, safes: Address[]) {
   if (!ext()?.runtime?.sendMessage) return
@@ -155,7 +155,7 @@ async function counted(db: IDBDatabase, w: World, safes: Address[]) {
   for (const safe of safes) {
     const s = w.chain.safe(safe)
     const rows = [...w.relayer.queue.rows.values()].filter((r) => r.safe.toLowerCase() === safe.toLowerCase())
-    await ext().runtime.sendMessage({ type: WAITING_MESSAGE, db: db.name, watch, read: { chain: CHAIN, safe, nonce: s.nonce, owners: s.owners, rows } })
+    await ext().runtime.sendMessage({ type: WAITING_MESSAGE, db: db.name, watch, read: { chain: CHAIN, safe, nonce: s.nonce, owners: s.owners, threshold: s.threshold, rows } })
   }
 }
 

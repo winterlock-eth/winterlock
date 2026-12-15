@@ -69,8 +69,12 @@ api.runtime.onMessage.addListener((m, sender, reply) => {
 //
 // What waits: a transaction from the Safe's nonce on (raised past any transaction a queue lists as
 // executed, so one that lost its nonce to another drops out), not executed, not hidden here, with no
-// confirmation listed for this browser's signer. Home lists the same entries, its "waiting" count
-// also those already signed here.
+// confirmation listed for this browser's signer, and still short of the Safe's threshold: fewer of
+// its signers' confirmations listed than it needs. As Activity's To sign (src/lib/activity.ts,
+// pendingGroups), so a fully signed one waiting to be sent counts for no one. The threshold and the
+// signers are those of the panel's last read of the account, kept with what waits; before one, the
+// threshold a queue lists with the transaction (confirmationsRequired). Home lists the same entries,
+// its "waiting" count also those already signed here or fully signed.
 //
 // Kept, 'winterlock-waited:<database>', per account: what waits (the SafeTx hashes), the nonce and
 // when it was read. A check skips an account read in the last 4 minutes, by the panel or here; the
@@ -189,8 +193,10 @@ const saveSeen = (db, f) =>
   })
 
 /** What waits for `owner` in an account's queues' rows (each queue's list in `lists`), merged by
- * SafeTx hash: { nonce, waiting: [{ hash, row }] }, in nonce order. */
-function waitingIn(lists, nonce, owner, hidden) {
+ * SafeTx hash: { nonce, waiting: [{ hash, row }] }, in nonce order. `safe`: the account's signers
+ * and threshold as the panel last read them, where it has; only their confirmations count toward
+ * the threshold. */
+function waitingIn(lists, nonce, owner, hidden, safe = {}) {
   const byHash = new Map()
   for (const rows of lists)
     for (const r of rows) {
@@ -206,11 +212,25 @@ function waitingIn(lists, nonce, owner, hidden) {
     }
   let n = nonce
   for (const t of byHash.values()) if (t.executed && Number(t.row.nonce) >= n) n = Number(t.row.nonce) + 1
+  const owners = Array.isArray(safe.owners) ? new Set(safe.owners.map(lower)) : null
+  // still short of the threshold: the panel's, else the one the queue lists with it, else none known
+  const short = (t) => {
+    const of = Number(safe.threshold) || Number(t.row.confirmationsRequired) || 0
+    return !of || [...t.signers].filter((o) => !owners || owners.has(o)).length < of
+  }
   const waiting = [...byHash]
-    .filter(([h, t]) => !t.executed && Number(t.row.nonce) >= n && !hidden.has(h) && !t.signers.has(lower(owner)))
+    .filter(([h, t]) => !t.executed && Number(t.row.nonce) >= n && !hidden.has(h) && !t.signers.has(lower(owner)) && short(t))
     .sort((a, b) => Number(a[1].row.nonce) - Number(b[1].row.nonce))
     .map(([hash, t]) => ({ hash, row: t.row }))
   return { nonce: n, waiting }
+}
+
+/** The signers and the threshold of an account as the panel read them, to keep with what waits. */
+function signersOf(r) {
+  return {
+    ...(Array.isArray(r?.owners) ? { owners: r.owners.map(lower) } : {}),
+    ...(Number.isSafeInteger(r?.threshold) && r.threshold > 0 ? { threshold: r.threshold } : {}),
+  }
 }
 
 /** The account's transactions at a queue from `nonce` on, as the panel reads them; a queue that
@@ -268,10 +288,10 @@ async function check() {
         }
       })
       if (!lists.length) continue
-      const r = waitingIn(lists, was.nonce, watch.owner, new Set((s.hidden ?? []).map(lower)))
+      const r = waitingIn(lists, was.nonce, watch.owner, new Set((s.hidden ?? []).map(lower)), was)
       const before = new Set(was.waiting)
       for (const w of r.waiting) if (!before.has(w.hash)) fresh.push({ s, w })
-      results[id] = { nonce: r.nonce, waiting: r.waiting.map((w) => w.hash), at: now }
+      results[id] = { nonce: r.nonce, waiting: r.waiting.map((w) => w.hash), at: now, ...signersOf(was) }
     }
     // told as the profile stands now: not at all if it went or stopped notifying meanwhile, only its
     // accounts still watched, by their names now
@@ -300,8 +320,8 @@ async function applyRead(db, read) {
   await saveSeen(db, (watch) => {
     // nothing waits for a signer that isn't one of the Safe's
     const quiet = !!read.quiet || !(read.owners ?? []).some((o) => lower(o) === lower(watch.owner))
-    const r = quiet ? { nonce: read.nonce, waiting: [] } : waitingIn([read.rows ?? []], read.nonce, watch.owner, new Set((read.hidden ?? []).map(lower)))
-    return { [id]: { nonce: r.nonce, waiting: r.waiting.map((w) => w.hash), at: Date.now(), ...(quiet ? { quiet: true } : {}) } }
+    const r = quiet ? { nonce: read.nonce, waiting: [] } : waitingIn([read.rows ?? []], read.nonce, watch.owner, new Set((read.hidden ?? []).map(lower)), read)
+    return { [id]: { nonce: r.nonce, waiting: r.waiting.map((w) => w.hash), at: Date.now(), ...signersOf(read), ...(quiet ? { quiet: true } : {}) } }
   })
 }
 
