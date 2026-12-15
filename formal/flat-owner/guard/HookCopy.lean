@@ -34,7 +34,7 @@ theorem validateOperation {x : B256}
 
 theorem copyData {x y : B256} (room : Room M 128 0)
     (run : SFunc.Run prog s (St b (x :: y :: tag :: S) M G) t_0ca6_c45 (.returned d)) :
-    ∃ gas v m f, d = St b (v :: S) m gas ∧ Room m f 256 := by
+    ∃ gas v m f, d = St b (v :: S) m gas ∧ Room m f (2^128+64) := by
   obtain ⟨wf,fp,_,_⟩ := room
   have p := run.cut
   ow at p

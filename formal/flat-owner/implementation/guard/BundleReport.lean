@@ -13,3 +13,4 @@ import FlatV.BundleFinish
 #print axioms Blanc.Lift.FlatSafeOwner.Bundle.Counted.reference
 #print axioms Blanc.Lift.FlatSafeOwner.Bundle.all_reference
 #print axioms Blanc.Lift.FlatSafeOwner.Bundle.Parsed.finish
+#print axioms Blanc.Lift.FlatSafeOwner.Bundle.Parsed.verified

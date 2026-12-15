@@ -1,4 +1,5 @@
 import FlatV.BundleEnvelope
+import FlatV.BundleRow
 
 namespace Blanc.Lift.FlatSafeOwner.Bundle
 open Jaune Blanc Blanc.Lift OwnerEvm Flat Flat.Storage
@@ -16,10 +17,6 @@ inductive Runtime where
 def Runtime.image : Runtime → ByteArray
   | .direct => FlatSafeOwner.code
   | .member => FlatProxy.runtime
-
-structure Live where
-  profile : Guard.Word
-  stamp : Guard.Word
 
 /-- The state before and after the implementation call, then at rowAt.
 For members the first two states belong to the delegated frame. -/

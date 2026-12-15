@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check both local guard fixtures. Add --lift after building owner-evm to prove both previews and hook parsers."""
+"""Check both local guard fixtures. Add --lift after building owner-evm to prove both previews and transaction hooks."""
 
 import argparse
 import hashlib
@@ -142,25 +142,25 @@ def lift(work, mode, image, selectors):
         print(f"end {NAMESPACE}.Hook", file=config)
     shared = ("retire/RetireHash", "retire/BoolReturn", "edit/Registration",
               "guard/GuardBytes", "guard/GuardPreview", "guard/BundleRead",
-              "guard/BundleFields", "retire/PresenceInstructions")
+              "guard/BundleFields", "guard/BundleRow", "retire/PresenceInstructions")
     proofs = ["Entry", "Hash", "Gate"]
     if mode == "history":
         proofs.extend(["Bounds", "Link", "Permit", "Loop"])
-    proofs.append(mode.title())
     hook = ["Slice", "Header", "Part", "Walk", "Copy", "Decode", "Entry", "Getter", "Pin",
-            "Fields", "Split", "Transaction", "Check", "Parsed"]
+            "Fields", "Split", "Transaction", "Check", "Parsed", "Alloc", "Row", "Reply", "Approve", "Complete"]
     names = ["GuardCert", "GuardCheck", "HookConfig"]
     sources = [HERE / "implementation" / f"{name}.lean" for name in shared]
     sources.extend(HERE / "guard" / f"Preview{name}.lean" for name in proofs)
     sources.append(verify.BLANC / "Blanc/Lift/FrameSkip.lean")
     sources.extend(HERE / "guard" / f"Hook{name}.lean" for name in hook)
+    sources.append(HERE / "guard" / f"Preview{mode.title()}.lean")
     for source in sources:
         shutil.copyfile(source, src / source.name)
         names.append(source.stem)
-    results = ["cert_check", "lifted", "preview_entry", f"preview_{mode}", "Hook.checkTransaction", "Hook.parsed"]
+    results = ["cert_check", "lifted", "preview_entry", f"preview_{mode}",
+               "Hook.checkTransaction", "Hook.parsed", f"hook_{mode}"]
     with (src / "Report.lean").open("w") as report:
         print(f"import FlatV.Preview{mode.title()}", file=report)
-        print("import FlatV.HookParsed", file=report)
         for result in results:
             print(f"#print axioms {NAMESPACE}.{result}", file=report)
         print(f"#eval {NAMESPACE}.selector", file=report)
@@ -183,7 +183,7 @@ def lift(work, mode, image, selectors):
     rest = check_axioms(output, NAMESPACE, results)
     require(rest == selectors, "The proved preview or hook selector differs from Forge")
     require((work / "guard.bin").read_bytes() == image, "Lean checked a different guard image")
-    print(f"Checked the {mode} guard certificate, preview and hook parser against Forge.")
+    print(f"Checked the {mode} guard certificate, preview and transaction hook against Forge.")
 
 
 if __name__ == "__main__":

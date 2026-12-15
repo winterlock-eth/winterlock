@@ -4,7 +4,7 @@ namespace Blanc.Lift.FlatTransactionGuard
 open Jaune Blanc Blanc.Lift OwnerEvm FlatSafeOwner
 set_option autoImplicit false
 set_option maxHeartbeats 2400000
-variable {s : Sevm} {b d : Devm} {M : Mem} {G f n i : Nat} {tag : B256} {S : List B256}
+variable {s : Sevm} {cfg : Input} {b d : Devm} {M : Mem} {G f n i : Nat} {tag : B256} {S : List B256}
     {l : Guard.Link} {ls : List Guard.Link} {rest : Bytes}
 
 private theorem read {v : Guard.Word} (bytes : s.data.drop i = Guard.word v ++ rest) :
@@ -33,10 +33,10 @@ theorem checkedAdd {x y : Nat}
   rw [add_eq,Nat.add_comm]
   exact ⟨_,rfl⟩
 
-private theorem slice (small : i ≤ 24576)
-    (run : SFunc.Run prog s (St b (Nat.toB256 132 :: Nat.toB256 n ::
+private theorem slice {ptr : Nat} (small : i ≤ 24576)
+    (run : SFunc.Run prog s (St b (Nat.toB256 ptr :: Nat.toB256 n ::
       Nat.toB256 i :: Nat.toB256 (i+96) :: tag :: S) M G) t_0f7d_c31 (.returned d)) :
-    ∃ g, d = St b (Nat.toB256 96 :: Nat.toB256 (132+i) :: S) M g := by
+    ∃ g, d = St b (Nat.toB256 96 :: Nat.toB256 (ptr+i) :: S) M g := by
   have p := run.cut
   ow at p
   obr p with x
@@ -45,7 +45,7 @@ private theorem slice (small : i ≤ 24576)
   ow at p
   obtain ⟨_,eq⟩ := ric_ret p
   cases eq
-  rw [Nat.toB256_sub_toB256 (by omega) (by omega), Nat.add_sub_cancel_left,add_eq,Nat.add_comm i 132]
+  rw [Nat.toB256_sub_toB256 (by omega) (by omega), Nat.add_sub_cancel_left,add_eq,Nat.add_comm i ptr]
   exact ⟨_,rfl⟩
 
 structure Frame (m : Mem) (j : Nat) (link : Guard.Link) : Prop where
@@ -53,11 +53,12 @@ structure Frame (m : Mem) (j : Nat) (link : Guard.Link) : Prop where
   auth : mword m (j+32) = Nat.toB256 link.authority.val
   acc : mword m (j+64) = Nat.toB256 link.acceptance.val
 
-private theorem decodeLink (room : Room M f (96+n)) (small : i ≤ 24576)
-    (bytes : s.data.drop (132+i) = Guard.encode (l::ls) ++ rest)
-    (run : SFunc.Run prog s (St b (Nat.toB256 (132+i) :: Nat.toB256 (132+i+96) ::
+private theorem decodeLink {ptr : Nat} (base : ptr < 2^68)
+    (room : Room M f (96+n)) (small : i ≤ 24576)
+    (bytes : s.data.drop (ptr+i) = Guard.encode (l::ls) ++ rest)
+    (run : SFunc.Run prog s (St b (Nat.toB256 (ptr+i) :: Nat.toB256 (ptr+i+96) ::
       tag :: S) M G) t_0fa4_c32 (.returned d)) :
-    s.data.drop (132+(i+96)) = Guard.encode ls ++ rest ∧
+    s.data.drop (ptr+(i+96)) = Guard.encode ls ++ rest ∧
     ∃ m g, d = St b (Nat.toB256 f :: S) m g ∧ Room m (f+96) n ∧ Frame m f l := by
   simp only [Guard.encode,List.flatMap_cons,Guard.bytes,List.append_assoc] at bytes
   obtain ⟨ctx,more⟩ := read bytes
@@ -72,7 +73,7 @@ private theorem decodeLink (room : Room M f (96+n)) (small : i ≤ 24576)
   ow at p
   obr p with span
   ow at p
-  obr p with ptr
+  obr p with pointer
   · ow at p
     obtain ⟨_,p⟩ := ric_jump (by decide) rfl p
     exact (SFunc.RunCutP.false_of_noOk p (by decide)).elim
@@ -81,22 +82,22 @@ private theorem decodeLink (room : Room M f (96+n)) (small : i ≤ 24576)
   onorm at eq
   rw [fp] at eq
   onorm at eq
-  rw [ctx,auth,show 64 + (132+i) = 132+i+32+32 by omega,acc] at eq
+  rw [ctx,auth,show 64 + (ptr+i) = ptr+i+32+32 by omega,acc] at eq
   cases eq
   refine ⟨_,_,rfl,⟨by mem_disch,?_,by omega,by omega⟩,?_,?_,?_⟩
   all_goals try unfold mword
   all_goals mem_simp
 
 theorem readLink {prior : Guard.Word}
-    (room : Room M f (96+n)) (small : i ≤ 24576)
-    (bytes : s.data.drop (132+i) = Guard.encode (l::ls) ++ rest)
+    (base : cfg.base < 2^68) (room : Room M f (96+n)) (small : i ≤ 24576)
+    (bytes : s.data.drop (cfg.base+i) = Guard.encode (l::ls) ++ rest)
     (p : SFunc.RunCut prog s [] (St b (Nat.toB256 i :: Nat.toB256 prior.val :: Nat.toB256 0 ::
-      (args s ++ tag :: S)) M G) t_046a_c4 (.done (.returned d))) :
-    s.data.drop (132+(i+96)) = Guard.encode ls ++ rest ∧
+      (inputs cfg ++ tag :: S)) M G) t_046a_c4 (.done (.returned d))) :
+    s.data.drop (cfg.base+(i+96)) = Guard.encode ls ++ rest ∧
     ∃ m g, Room m (f+96) n ∧ Frame m f l ∧
     SFunc.RunCut prog s [] (St b (Nat.toB256 f :: Nat.toB256 0 :: Nat.toB256 i :: Nat.toB256 prior.val :: Nat.toB256 0 ::
-      (args s ++ tag :: S)) m g) t_0492_c4 (.done (.returned d)) := by
-  simp only [args,List.cons_append,List.nil_append] at p ⊢
+      (inputs cfg ++ tag :: S)) m g) t_0492_c4 (.done (.returned d)) := by
+  simp only [inputs,List.cons_append,List.nil_append] at p ⊢
   ow at p
   obtain ⟨_,_,a,p⟩ := enter (k:=30) (by decide) rfl p
   obtain ⟨_,rfl⟩ := checkedAdd (x:=96) a
@@ -107,7 +108,7 @@ theorem readLink {prior : Guard.Word}
   ow at p
   obtain ⟨_,_,a,p⟩ := enter (k:=32) (by decide) rfl p
   rw [add_eq] at a
-  obtain ⟨tail,_,_,rfl,left,words⟩ := decodeLink room small bytes a
+  obtain ⟨tail,_,_,rfl,left,words⟩ := decodeLink base room small bytes a
   exact ⟨tail,_,_,left,words,p⟩
 
 end Blanc.Lift.FlatTransactionGuard

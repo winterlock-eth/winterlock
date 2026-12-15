@@ -34,17 +34,17 @@ private theorem first (span : base+bs.length ≤ s.data.length)
   change bs[i].toNat = 0
   omega
 
-def Saw (s : Sevm) (nonce base lengthLimit : Nat) (x : Bundle.Part) :=
+def Saw (s : Sevm) (before after : Devm) (mem : Mem) (nonce base lengthLimit : Nat) (x : Bundle.Part) :=
   x.owner < 2^160 ∧ x.offset+32+x.envelope.length ≤ lengthLimit ∧
   x.envelope = (s.data.drop (base+(x.offset+32))).take x.envelope.length ∧
-  Invoked s nonce x.owner (base+(x.offset+32)) x.envelope.length
+  Invoked s before after mem nonce x.owner (base+(x.offset+32)) x.envelope.length
 
-private theorem dynamic (span : base+bs.length ≤ s.data.length)
+private theorem dynamic {u : Devm} (span : base+bs.length ≤ s.data.length)
     (bytes : bs = (s.data.drop base).take bs.length)
     (bound : cursor+32+cdw s (base+cursor) ≤ bs.length)
     (addr : cdw s (base+i) < 2^160)
-    (ran : Invoked s nonce (cdw s (base+i)) (base+(cursor+32)) (cdw s (base+cursor))) :
-    Saw s nonce base bs.length ⟨cdw s (base+i),cursor,Bundle.payload bs cursor⟩ := by
+    (ran : Invoked s b u M nonce (cdw s (base+i)) (base+(cursor+32)) (cdw s (base+cursor))) :
+    Saw s b u M nonce base bs.length ⟨cdw s (base+i),cursor,Bundle.payload bs cursor⟩ := by
   have word := wordAt span bytes (i:=cursor) (by omega)
   have size : (Bundle.payload bs cursor).length = cdw s (base+cursor) := by
     rw [Bundle.payload,word,List.length_take,List.length_drop,Nat.min_eq_left (by omega)]
@@ -52,16 +52,25 @@ private theorem dynamic (span : base+bs.length ≤ s.data.length)
   refine ⟨addr,bound,?_,ran⟩
   rw [Bundle.payload,word,bytes,List.drop_take,List.take_take,Nat.min_eq_left (by omega),List.drop_drop]
 
+/-- A caller can thread a storage and memory invariant through the
+actual entry and return frames of each _count call. -/
+def Step (s : Sevm) (nonce base len : Nat) (inv : Nat → Devm → Mem → Prop) (fact : Bundle.Part → Prop) :=
+  ∀ {remaining b u m x}, inv (remaining+1) b m → Saw s b u m nonce base len x →
+    inv remaining u u.memory ∧ fact x
+
+variable {inv : Nat → Devm → Mem → Prop} {fact : Bundle.Part → Prop}
+
 /-- Every successful backedge consumes one 65-byte header and one
 contiguous length-prefixed envelope, preserving the underlying stack. -/
 theorem walkParts (fork : CoveredFork s.benvStat.fork)
     (small : bs.length < 2^64) (bound : base < 2^66)
     (span : base+bs.length ≤ s.data.length) (bytes : bs = (s.data.drop base).take bs.length)
-    (remaining : Nat) (limit : i+65*remaining = last) (width : cursor ≤ bs.length)
+    (remaining : Nat) (step : Step s nonce base bs.length inv fact) (initial : inv remaining b M)
+    (limit : i+65*remaining = last) (width : cursor ≤ bs.length)
     (fixed : last ≤ bs.length)
     (p : SFunc.RunCut prog s [] (St b (headers i cursor last nonce bs.length base tag S)
       M G) t_064e_c37 (.done (.returned d))) :
-    ∃ xs, Bundle.guardParts bs remaining i cursor = some xs ∧ ∀ x ∈ xs, Saw s nonce base bs.length x := by
+    ∃ xs, Bundle.guardParts bs remaining i cursor = some xs ∧ ∀ x ∈ xs, fact x := by
   induction remaining generalizing i cursor b M G with
   | zero =>
     simp only [Nat.mul_zero,Nat.add_zero] at limit
@@ -83,8 +92,9 @@ theorem walkParts (fork : CoveredFork s.benvStat.fork)
     · onorm at done
       omega
     obtain ⟨fit,addr,mode,off,_,p⟩ := header (i:=i) small bound (by omega) (by omega) p
-    obtain ⟨size,ran,u,g,p⟩ := part fork small bound width p
-    obtain ⟨tail,rest,all⟩ := ih (i:=i+65) (by omega) size p
+    obtain ⟨size,u,ran,g,p⟩ := part fork small bound width p
+    obtain ⟨next,called⟩ := step initial (dynamic span bytes size addr ran)
+    obtain ⟨tail,rest,all⟩ := ih (i:=i+65) next (by omega) size p
     have v := first span bytes (i:=i+64) (by omega) mode
     have owner := wordAt span bytes (i:=i) (by omega)
     have offset := wordAt span bytes (i:=i+32) (by omega)
@@ -94,29 +104,30 @@ theorem walkParts (fork : CoveredFork s.benvStat.fork)
       rfl
     intro x hx
     rcases List.mem_cons.mp hx with rfl | old
-    · exact dynamic span bytes size addr ran
+    · exact called
     exact all x old
 
 theorem fromLoop {threshold : Nat} (fork : CoveredFork s.benvStat.fork)
     (small : len < 2^64) (bound : base < 2^66)
     (span : base+len ≤ s.data.length) (fixed : 65*threshold ≤ len)
+    (step : Step s nonce base len inv fact) (initial : inv threshold b M)
     (p : SFunc.RunCut prog s [] (St b (headers 0 (65*threshold) (65*threshold) nonce len base tag S)
       M G) t_064e_c47 (.done (.returned d))) :
     let bundle := s.data.sliceD base len 0
     ∃ xs, Bundle.guardParts bundle threshold 0 (65*threshold) = some xs ∧
       Bundle.safeParts bundle (65*threshold) threshold 0 = some xs ∧
-      xs.length = threshold ∧ Bundle.packed len (65*threshold) xs ∧ ∀ x ∈ xs, Saw s nonce base len x := by
+      xs.length = threshold ∧ Bundle.packed len (65*threshold) xs ∧ ∀ x ∈ xs, fact x := by
   let bs := s.data.sliceD base len 0
   have n : bs.length = len := sliceD_length ..
   have bytes : bs = (s.data.drop base).take bs.length := by
     rw [n]
     unfold bs
     rw [List.sliceD,List.takeD_eq_take _ (by rw [List.length_drop]; omega)]
-  rw [← n] at p fixed span small
-  obtain ⟨xs,parsed,called⟩ := walkParts fork small bound span bytes threshold
+  rw [← n] at p fixed span small step
+  obtain ⟨xs,parsed,called⟩ := walkParts fork small bound span bytes threshold step initial
     (i:=0) (by omega) fixed fixed p
   obtain ⟨safe,size,exactLen⟩ := Bundle.same_parts le_rfl parsed
-  rw [n] at exactLen called
+  rw [n] at exactLen
   exact ⟨xs,parsed,safe,size,exactLen,called⟩
 
 end Blanc.Lift.FlatTransactionGuard.Hook

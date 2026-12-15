@@ -187,8 +187,8 @@ BUILD_RESULTS = [
     "build_locate", "build_fields", "build_meta", "build_relay", "build_events", "build_manager",
     "build_return", "build_book", "build_raw", "build_install",
 ]
-VIEWS = ("ViewPack", "ViewEncoder", "ViewQuery", "ViewFlags", "ViewPlan", "ViewReport")
-VIEW_RESULTS = ["widths", "encode", "id_decode", "rowAt", "finishWord", "flag", "planHash", "era"]
+VIEWS = ("ViewPack", "ViewEncoder", "ViewQuery", "ViewFlags", "ViewPlan", "ViewGuard", "ViewReport")
+VIEW_RESULTS = ["widths", "encode", "id_decode", "rowAt", "finishWord", "flag", "planHash", "era", "rowOutput", "guardReply"]
 VIEW_METHODS = (
     "rowAt(uint128)", "planHash()", "era()", "MANAGE()", "ROTATE()", "ISSUE()", "TX()", "MESSAGE()", "RECOVER()",
 )
@@ -365,12 +365,12 @@ GUARD_RESULTS = [
 
 
 BUNDLE = (
-    "BundleRead", "BundleFields", "BundleEnvelope", "BundleFacts", "BundleOwner", "BundleVotes",
+    "BundleRead", "BundleFields", "BundleRow", "BundleEnvelope", "BundleFacts", "BundleOwner", "BundleVotes",
     "BundlePolicy", "BundleFinish", "BundleReport",
 )
 BUNDLE_RESULTS = [
     "same_parts", "wrong_offset", "unsupported", "noncanonical", "trailing", "split_agrees",
-    "dispatch", "counted", "votes", "Counted.reference", "all_reference", "Parsed.finish",
+    "dispatch", "counted", "votes", "Counted.reference", "all_reference", "Parsed.finish", "Parsed.verified",
 ]
 
 

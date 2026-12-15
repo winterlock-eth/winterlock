@@ -1,3 +1,4 @@
+import FlatV.ViewGuard
 import FlatV.ViewQuery
 import FlatV.ViewPlan
 
@@ -9,6 +10,9 @@ import FlatV.ViewPlan
 #print axioms Blanc.Lift.FlatSafeOwner.Views.flag
 #print axioms Blanc.Lift.FlatSafeOwner.Views.planHash
 #print axioms Blanc.Lift.FlatSafeOwner.Views.era
+
+#print axioms Blanc.Lift.FlatSafeOwner.Views.rowOutput
+#print axioms Blanc.Lift.FlatSafeOwner.Views.guardReply
 
 open Blanc.Lift.FlatSafeOwner.Views in
 #eval [rowSelector, planSelector, eraSelector] ++

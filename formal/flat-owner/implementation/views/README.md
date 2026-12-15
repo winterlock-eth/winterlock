@@ -6,7 +6,7 @@ These results concern the pinned FlatSafeOwner implementation starting at PC zer
 
 [Views.rowAt](ViewQuery.lean) starts with any successful execution with selector `0x49dd8510`. It proves that the argument fits in 128 bits and that the output is exactly [nine ABI words](ViewPack.lean) in order — profile ID, material, scope, start, height, rights, stamp, era and epoch. The [encoder proof](ViewEncoder.lean) follows the pointer to the nested key and checks the masks, writes, return offset and length.
 
-This is the same [lookup](../retire/RowLookup.lean) used by the manager checks. An era or group epoch mismatch produces nine zero words. The proof makes no assumption that the row is authorized. An account guard still has to identify the right owner and row at the same state and validate the returned stamp.
+This is the same [lookup](../retire/RowLookup.lean) used by the manager checks. An era or group epoch mismatch produces nine zero words. The proof makes no assumption that the row is authorized. [Views.guardReply](ViewGuard.lean) specializes this result to the [guard’s exact request and response projection](../guard/BundleRow.lean). The compiled guard validates the nonzero stamp and applies its policy to that profile and stamp. The call boundary must still identify the successful implementation frame, including the delegated frame for a member.
 
 ## Calls with no arguments
 

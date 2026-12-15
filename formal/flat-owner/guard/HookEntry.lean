@@ -9,11 +9,11 @@ variable {s : Sevm} {b d : Devm} {M : Mem} {G : Nat} {tag : B256} {S : List B256
 
 def selector := 0x75f0bb52
 
-def Reached (s : Sevm) (b : Devm) := ∃ after mem gas tail f, Room mem f 256 ∧
+def Reached (s : Sevm) (b : Devm) := ∃ after mem gas tail f, Room mem f (2^128+64) ∧
   SFunc.Run prog s (St b (Nat.toB256 (length s) :: Nat.toB256 (offset s) ::
     Nat.toB256 927 :: tail) mem gas) t_0514_c47 (.returned after)
 
-private theorem caller {f : Nat} (room : Room M f 256)
+private theorem caller {f : Nat} (room : Room M f (2^128+64))
     (run : SFunc.Run prog s (St b (tag :: Nat.toB256 (length s) ::
       Nat.toB256 (offset s) :: S) M G) t_0326_c21 (.returned d)) :
     s.caller.toB256.toNat = account ∧ Reached s b := by

@@ -38,7 +38,7 @@ theorem decoded (room : Room M 128 0)
       t_0da2_c20 (.returned d)) :
     offset s < 2^66 ∧ length s < 2^64 ∧ offset s + length s ≤ s.data.length ∧
     ∃ sender tail mem gas f, d = St b (sender :: Nat.toB256 (length s) :: Nat.toB256 (offset s) :: tail) mem gas ∧
-      Room mem f 256 := by
+      Room mem f (2^128+64) := by
   have p := run.cut
   ow at p
   obtain ⟨_,step,p⟩ := ric_next p

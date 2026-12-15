@@ -30,4 +30,20 @@ theorem Parsed.finish (scan : Parsed bs caller w.tx.account.safe w.threshold w.t
   rw [Nat.add_sub_cancel]
   exact ⟨by rw [image]; exact size,by rw [image]; exact pin,split,live,approved⟩
 
+/-- The full hook result discharges the live stamp and policy tests.
+The remaining code premise relates each successful Safe call to the
+nonempty image installed at hook entry, before either getter. -/
+theorem Parsed.verified {initial : Devm}
+    (scan : Parsed bs caller w.tx.account.safe w.threshold w.tx.nonce
+      (kec w.pin.image.data.toList) xs
+      (Verified initial w.allow w.cap (fun owner => (w.observe owner).rowAt)))
+    (cap : w.cap ≤ 256)
+    (codes : ∀ x ∈ xs, let addr := (Nat.toB256 x.owner).toAdr
+      (w.observe x.owner).actualCode = initial.getCode addr ∧ (initial.getCode addr).toList ≠ []) :
+    Hook w bs caller w.threshold (w.tx.nonce+1) xs ∧ Getters w w.threshold (w.tx.nonce+1) := by
+  apply scan.finish cap
+  intro x hx before seen
+  obtain ⟨eq,nz⟩ := codes x hx
+  exact ⟨eq.trans (seen.unchanged.code _ nz).symm,seen.active,seen.approved⟩
+
 end Blanc.Lift.FlatSafeOwner.Bundle

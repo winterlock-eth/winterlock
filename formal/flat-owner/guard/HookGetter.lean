@@ -1,10 +1,11 @@
+import FlatV.BundleRow
 import FlatV.HookEntry
 
 namespace Blanc.Lift.FlatTransactionGuard.Hook
 open Jaune Blanc Blanc.Lift OwnerEvm FlatSafeOwner
 set_option autoImplicit false
 set_option maxHeartbeats 2600000
-variable {s : Sevm} {b d : Devm} {M : Mem} {f G nonce threshold : Nat} {tag : B256} {S : List B256}
+variable {s : Sevm} {b d : Devm} {M : Mem} {f n G nonce threshold : Nat} {tag : B256} {S : List B256}
 
 /-- External Safe semantics. Only answers on this guard's storage snapshot
 are constrained. The getter calls and their success are proved below. -/
@@ -47,7 +48,7 @@ local macro "queryGetter " p:ident f:ident fp:ident small:ident sel:ident reply:
   ow at $p:ident
   obr $p:ident with good
   have yes := answered (post.flag.resolve_left (eqCheck_eq_zero (eqCheck_ne_zero good)))
-  have $st:ident := funext post.stor
+  have $st:ident := Bundle.StableFrame.mk (after:=$u) (funext post.stor) code
   onorm at yes
   mem_simp at yes
   simp only [Nat.sub_self] at yes
@@ -73,9 +74,9 @@ local macro "queryGetter " p:ident f:ident fp:ident small:ident sel:ident reply:
   mem_simp at $p:ident
   ))
 
-theorem getNonce (fork : CoveredFork s.benvStat.fork) (replies : Replies s b nonce threshold) (room : Room M f 256)
+theorem getNonce (fork : CoveredFork s.benvStat.fork) (replies : Replies s b nonce threshold) (room : Room M f (n+32))
     (run : SFunc.Run prog s (St b S M G) t_0514_c47 (.returned d)) :
-    ∃ (u : Devm) (m : Mem) (gas : Nat), u.getStor = b.getStor ∧ Room m (f+32) 224 ∧
+    ∃ (u : Devm) (m : Mem) (gas : Nat), Bundle.StableFrame b u ∧ Room m (f+32) n ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 nonce :: Nat.toB256 0 :: S) m gas)
         t_05ae_c47 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
@@ -93,18 +94,18 @@ theorem getNonce (fork : CoveredFork s.benvStat.fork) (replies : Replies s b non
   mem_simp
 
 theorem getThreshold {v : Devm} (fork : CoveredFork s.benvStat.fork)
-    (replies : Replies s b nonce threshold) (same : v.getStor = b.getStor) (room : Room M f 224)
+    (replies : Replies s b nonce threshold) (same : Bundle.StableFrame b v) (room : Room M f (n+32))
     (p : SFunc.RunCut prog s [] (St v (Nat.toB256 nonce :: Nat.toB256 0 :: S) M G)
       t_05ae_c47 (.done (.returned d))) :
-    ∃ (u : Devm) (m : Mem) (gas : Nat), u.getStor = b.getStor ∧ Room m (f+32) 192 ∧
+    ∃ (u : Devm) (m : Mem) (gas : Nat), Bundle.StableFrame b u ∧ Room m (f+32) n ∧
       SFunc.RunCut prog s [] (St u (Nat.toB256 threshold :: Nat.toB256 0 :: Nat.toB256 nonce :: S)
         m gas) t_063e_c47 (.done (.returned d)) := by
   obtain ⟨wf,fp,lo,hi⟩ := room
   have small : f < 2^256 := by omega
   have sel : (Nat.toB256 (0xe75235b8*2^224)).toBytes.sliceD 0 4 0 =
     [0xe7,0x52,0x35,0xb8] := by decide +kernel
-  queryGetter p f fp small sel (fun out => replies.thresholdReply v out same) threshold with u st
-  refine ⟨u,_,_,st.trans same,⟨by mem_disch,?_,by omega,by omega⟩,p⟩
+  queryGetter p f fp small sel (fun out => replies.thresholdReply v out same.stor) threshold with u st
+  refine ⟨u,_,_,same.trans st,⟨by mem_disch,?_,by omega,by omega⟩,p⟩
   mem_simp
 
 end Blanc.Lift.FlatTransactionGuard.Hook

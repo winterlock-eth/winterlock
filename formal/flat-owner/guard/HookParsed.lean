@@ -9,7 +9,7 @@ variable {s : Sevm} {b d : Devm} {nonce threshold : Nat}
 
 /-- The guard uses EXTCODEHASH on a ByteArray. Bundle.Checked hashes
 the list of the same bytes. Both implementations have the FIPS theorem. -/
-private theorem pin {image : ByteArray}
+theorem pin {image : ByteArray}
     (hash : ByteArray.keccak 0 image.size image = Nat.toB256 ownerRuntime) :
     kec image.data.toList = ownerRuntime := by
   rw [ByteArray.keccak_eq_fips_of_le _ _ _ (by omega),List.drop_zero,
