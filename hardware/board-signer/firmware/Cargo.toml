@@ -3,7 +3,7 @@ name         = "winterlock-board-firmware"
 version      = "0.5.1"
 edition      = "2024"
 rust-version = "1.95"
-description  = "Winterlock's board signer on an ESP32-WROOM-32: the logic crate with the OLED, two buttons, the flash partition and the USB serial link"
+description  = "ESP32 diagnostic board with OLED, buttons, NOR flash and UART."
 publish      = false
 
 [[bin]]

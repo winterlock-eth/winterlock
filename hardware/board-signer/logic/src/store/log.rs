@@ -8,7 +8,7 @@
 //!   1   1  0xA5
 //!   2   2  payload length n (big-endian)
 //!   4   4  the bitwise complement of bytes 0..4
-//!   8   n  payload, then padding up to a multiple of 4 (zero except for SEED's path)
+//!   8   n  payload, then padding up to a multiple of 4 (zero)
 //!   ..  4  CRC-32 of everything before it in the record (big-endian)
 //! ```
 //! The header (8 bytes) is written first, on its own, then the rest. Programming NOR flash only
@@ -32,7 +32,7 @@ use crate::crc::Crc32;
 
 pub const SECTOR: u32 = 4096;
 pub const HEADER: u32 = 8;
-/// The bytes of a record's start that a scan hands over (every record's fixed fields fit).
+/// Maximum bytes from a record's start passed to the scan callback.
 pub const HEAD: usize = 128;
 const CHUNK: usize = 256;
 const MARK: u8 = 0xA5;
@@ -221,15 +221,10 @@ impl<F: NorFlash> Log<F> {
     /// only once the flash holds it exactly: durable. A failure other than `Full` (which writes
     /// nothing) stops the log until the next start: see the top of this file.
     pub fn append(&mut self, ty: u8, parts: &[&[u8]]) -> Result<u32, LogError> {
-        self.append_padded(ty, parts, [0; 3])
-    }
-
-    /// Like `append`, using the first 0 to 3 bytes of `padding` for alignment.
-    pub(super) fn append_padded(&mut self, ty: u8, parts: &[&[u8]], padding: [u8; 3]) -> Result<u32, LogError> {
         if self.stopped {
             return Err(LogError::Stopped);
         }
-        let r = self.write_record(ty, parts, padding);
+        let r = self.write_record(ty, parts);
         if matches!(r, Err(e) if e != LogError::Full) {
             self.stopped = true;
         }
@@ -238,7 +233,7 @@ impl<F: NorFlash> Log<F> {
 
     /// `append`'s write and read back. A failure leaves the append position past whatever was
     /// written.
-    fn write_record(&mut self, ty: u8, parts: &[&[u8]], padding: [u8; 3]) -> Result<u32, LogError> {
+    fn write_record(&mut self, ty: u8, parts: &[&[u8]]) -> Result<u32, LogError> {
         let len: usize = parts.iter().map(|p| p.len()).sum();
         assert!(len <= u16::MAX as usize, "record too long");
         let total = record_size(len as u32);
@@ -260,6 +255,7 @@ impl<F: NorFlash> Log<F> {
         let mut buf = [0u8; CHUNK];
         let mut fill = 0usize;
         let mut off = at + HEADER;
+        let padding = [0; 3];
         let pad = (4 - len % 4) % 4;
         {
             let mut emit = |bytes: &[u8], crc: Option<&mut Crc32>, flash: &mut F| -> Result<(), LogError> {

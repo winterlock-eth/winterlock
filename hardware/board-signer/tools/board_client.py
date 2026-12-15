@@ -1,14 +1,6 @@
 #!/usr/bin/env python3
-"""A client for the board signer's USB link (hardware/board-signer/PROTOCOL.md): framed messages over the board's
-serial port, or over QEMU's serial port on TCP. Standard library only; pyserial for a real port. The board is
-AdminOwner's admin device; a member's board's requests (up to firmware 0.2.0) are gone.
-
-  python3 board_client.py --tcp 127.0.0.1:5555 status
-  python3 board_client.py --serial /dev/ttyUSB0 status
-  python3 board_client.py --tcp 127.0.0.1:5555 screen          (test builds only)
-  python3 board_client.py --tcp 127.0.0.1:5555 press RRB       (test builds only: Right, Right, Both)
-
-As a library: Board(TcpLink(host, port)) or Board(SerialLink(device)); see the methods below.
+"""Read diagnostics over a framed stream. The command line only connects to
+a local QEMU process. Simulated button sequences preview a screen in test builds.
 """
 import binascii
 import socket
@@ -22,21 +14,13 @@ VERSION = 1
 HEADER = 12
 MAX_PAYLOAD = 16 * 1024
 
-# requests (0x04 to 0x07 were a member's board's, up to firmware 0.2.0)
-STATUS, SETUP, RECOVER, CANCEL, ADMIN_INFO, ADMIN_SIGN = 0x01, 0x02, 0x03, 0x08, 0x09, 0x0A
-# since level 4: an update of another owner's admin key to the board's own, signed as the new key
-ADMIN_NEW_KEY = 0x0B
-# since level 6: the move to new words the board makes (an update to them, then its finish or abandonment)
-ADMIN_NEW_WORDS, ADMIN_FINISH, ADMIN_ABANDON = 0x0C, 0x0D, 0x0E
+STATUS, CANCEL = 0x01, 0x08
 TEST_BUTTONS, TEST_SCREEN, TEST_MEMORY, TEST_STALL = 0x70, 0x71, 0x72, 0x73
-# answers and events
-A_STATUS, A_IDENTITY, A_DONE, A_ADMIN_INFO, A_ADMIN_SIGNED, A_ERROR = 0x81, 0x82, 0x88, 0x89, 0x8A, 0x8F
+A_STATUS, A_DONE, A_ERROR = 0x81, 0x88, 0x8F
 EV_BOOTED, A_SCREEN, A_MEMORY = 0xA0, 0xF0, 0xF1
 
-CODES = {1: "unknown type", 2: "bad payload", 3: "bad version", 4: "busy", 5: "locked", 6: "not set up",
-         7: "already set up", 8: "rejected", 9: "cancelled", 10: "refused", 11: "storage", 12: "storage full",
-         13: "damaged"}
-STATES = {0: "blank", 1: "locked", 2: "ready", 3: "damaged"}
+CODES = {1: "unknown type", 2: "bad payload", 3: "bad version"}
+STATES = {0: "blank", 1: "occupied", 2: "failed"}
 BUTTONS = {"L": 1, "R": 2, "B": 3}
 
 
@@ -156,6 +140,8 @@ class BoardError(Exception):
 
 
 def _text(b: bytes, at: int):
+    if at >= len(b) or at + 1 + b[at] > len(b):
+        raise ValueError("truncated text")
     n = b[at]
     return b[at + 1:at + 1 + n].decode(), at + 1 + n
 
@@ -188,6 +174,8 @@ class Board:
                 self.d.stalled()
             got = False
             while (f := self.d.next()) is not None:
+                if f.version != VERSION:
+                    raise ValueError("unsupported frame version")
                 if f.ty == EV_BOOTED:
                     self.events.append(f)
                 elif f.id in self.dropped:
@@ -268,98 +256,19 @@ class Board:
 
     @staticmethod
     def parse_status(p: bytes) -> dict:
-        proto = p[0]
-        version, at = _text(p, 1)
-        state, busy, flags = p[at], p[at + 1], p[at + 2]
-        at += 3
-        key, owner = p[at:at + 32], p[at + 32:at + 52]
-        at += 52
-        # the key trees' count: a member's board's (up to 0.2.0), always 0 on an admin device
-        _trees, used, size, stateless = struct.unpack(">HIII", p[at:at + 14])
-        at += 14
-        # level 4: the owner the board adopted (it signed the update to its key as the new key) and that update's
-        # number, zeros if none; the owner field above stays the one the board's key makes
-        adopted_owner, adopted_number = bytes(20), 0
-        if proto >= 4:
-            adopted_owner, (adopted_number,) = p[at:at + 20], struct.unpack(">I", p[at + 20:at + 24])
-            at += 24
-        # level 6: a move to new words the board signed and hasn't finished or abandoned: its number, the new
-        # words' key and the update's reset, zeros if none
-        moving_number, moving_key, moving_reset = 0, bytes(32), False
-        if proto >= 6:
-            (moving_number,), moving_key, r = struct.unpack(">I", p[at:at + 4]), p[at + 4:at + 36], p[at + 36]
-            assert r <= 1, "the reset is a boolean"
-            moving_reset = r == 1
-            at += 37
-        assert at == len(p), "STATUS has other fields"
-        return {"protocol": proto, "version": version, "state": STATES.get(state, state), "busy": bool(busy),
-                "test_hooks": bool(flags & 1), "recovered": bool(flags & 2), "admin": bool(flags & 4), "key": key,
-                "owner": owner, "storage_used": used, "storage_size": size, "stateless_signatures": stateless,
-                "adopted": bool(flags & 8), "adopted_owner": adopted_owner, "adopted_number": adopted_number,
-                "moving": bool(flags & 16), "moving_number": moving_number, "moving_key": moving_key,
-                "moving_reset": moving_reset}
+        if len(p) < 3 or p[0] != 0:
+            raise ValueError("expected diagnostic protocol level zero")
+        version, end = _text(p, 1)
+        if end + 1 != len(p) or p[end] not in STATES:
+            raise ValueError("malformed status")
+        return {"protocol": 0, "version": version, "storage": STATES[p[end]],
+                "test_hooks": version.startswith("WINTERLOCK-TEST-HOOKS ")}
 
     def status(self) -> dict:
-        return self.parse_status(self.short(STATUS).payload)
-
-    def setup(self, app_random: bytes) -> int:
-        """Starts a setup as AdminOwner's admin device (the role byte 1); the member goes through it on the board.
-        Returns the request id: wait() for it."""
-        assert len(app_random) == 32
-        return self.send(SETUP, app_random + b"\x01")
-
-    def recover(self) -> int:
-        """Starts a recovery of the 12 words on the board. Returns the request id: wait() for it."""
-        return self.send(RECOVER, b"\x01")
-
-    @staticmethod
-    def _sized(p: bytes) -> bytes:
-        n, = struct.unpack(">H", p[:2])
-        assert len(p) == 2 + n, "a length, then that many bytes"
-        return p[2:]
-
-    def admin_info(self) -> bytes:
-        """The admin key's CBOR (core admin::AdminKeyInfo)"""
-        return self._sized(self.short(ADMIN_INFO).payload)
-
-    def admin_sign(self, request_cbor: bytes) -> int:
-        """An admin request's CBOR (core admin::Request). Returns the request id: the member confirms on the board,
-        and the answer is ADMIN_SIGNED (parse_admin_signed)"""
-        return self.send(ADMIN_SIGN, struct.pack(">H", len(request_cbor)) + request_cbor)
-
-    def admin_new_key(self, request_cbor: bytes) -> int:
-        """An admin request's CBOR whose ask is an update as the new key (core admin::Ask::AsNewKey). Returns the
-        request id: the member confirms on the board, and the answer is ADMIN_SIGNED (parse_admin_signed)"""
-        return self.send(ADMIN_NEW_KEY, struct.pack(">H", len(request_cbor)) + request_cbor)
-
-    def admin_new_words(self, request_cbor: bytes, app_random: bytes) -> int:
-        """An admin request's CBOR whose ask is an update to new words (core admin::Ask::UpdateToNewWords), and 32
-        bytes of the app's randomness. Returns the request id: the member checks the operation, writes down and
-        checks the new words, and confirms; the answer is ADMIN_SIGNED with both signatures. While that move is
-        pending, the same request signs it again with no new words."""
-        assert len(app_random) == 32
-        return self.send(ADMIN_NEW_WORDS, struct.pack(">H", len(request_cbor)) + request_cbor + app_random)
-
-    def admin_finish(self, number: int, key: bytes) -> int:
-        """Finishes the pending move under `number` to the new words' key `key`, once the chain holds it. Returns
-        the request id: the member confirms on the board, and the answer is STATUS"""
-        assert len(key) == 32
-        return self.send(ADMIN_FINISH, struct.pack(">I", number) + key)
-
-    def admin_abandon(self, number: int) -> int:
-        """Abandons the pending move under `number`, once the chain used that number for another operation. Returns
-        the request id: the member confirms on the board, and the answer is STATUS"""
-        return self.send(ADMIN_ABANDON, struct.pack(">I", number))
-
-    @staticmethod
-    def parse_admin_signed(f: Frame) -> bytes:
-        """The response's CBOR (core admin::Response)"""
-        return Board._sized(f.payload)
-
-    @staticmethod
-    def parse_identity(f: Frame) -> dict:
-        p = f.payload
-        return {"key": p[:32], "owner": p[32:52], "recovered": p[52] == 1}
+        frame = self.short(STATUS)
+        if frame.ty != A_STATUS:
+            raise ValueError("expected status")
+        return self.parse_status(frame.payload)
 
     def cancel(self):
         return self.short(CANCEL)
@@ -374,13 +283,10 @@ class Board:
             out.append(s)
         return out
 
-    def press(self, events: str, timeout=600.0) -> list:
-        """Presses buttons ("L", "R", "B" for both) and returns the screen's text after them."""
-        lines = None
-        for i in range(0, max(len(events), 1), 512):
-            chunk = bytes(BUTTONS[c] for c in events[i:i + 512])
-            lines = self.parse_screen(self.call(TEST_BUTTONS, chunk, timeout).payload)
-        return lines
+    def preview(self, events: str) -> list:
+        """Read a simulated screen for a sequence of L, R and B in one frame."""
+        payload = bytes(BUTTONS[c] for c in events)
+        return self.parse_screen(self.call(TEST_BUTTONS, payload).payload)
 
     def screen(self) -> list:
         return self.parse_screen(self.call(TEST_SCREEN).payload)
@@ -399,29 +305,25 @@ class Board:
 def main(argv):
     import argparse
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--tcp", help="host:port of QEMU's serial port")
-    g.add_argument("--serial", help="the board's serial device")
-    ap.add_argument("command", choices=["status", "screen", "press", "memory"])
+    ap.add_argument("--port", type=int, required=True, help="local QEMU serial port")
+    ap.add_argument("command", choices=["status", "screen", "preview", "memory"])
     ap.add_argument("args", nargs="*")
     a = ap.parse_args(argv)
-    if a.tcp:
-        host, port = a.tcp.rsplit(":", 1)
-        link = TcpLink(host, int(port))
-    else:
-        link = SerialLink(a.serial)
-    b = Board(link)
-    if a.command == "status":
-        s = b.status()
-        for k, v in s.items():
-            print(f"{k}: {v.hex() if isinstance(v, bytes) else v}")
-    elif a.command == "screen":
-        print("\n".join(b.screen()))
-    elif a.command == "press":
-        print("\n".join(b.press("".join(a.args))))
-    elif a.command == "memory":
-        print(b.memory())
-    b.close()
+    b = Board(TcpLink("127.0.0.1", a.port))
+    try:
+        status = b.status()
+        if a.command == "status":
+            print(status)
+        elif not status["test_hooks"]:
+            ap.error("requires a diagnostic test build")
+        elif a.command == "screen":
+            print("\n".join(b.screen()))
+        elif a.command == "preview":
+            print("\n".join(b.preview("".join(a.args))))
+        elif a.command == "memory":
+            print(b.memory())
+    finally:
+        b.close()
 
 
 if __name__ == "__main__":

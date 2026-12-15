@@ -1,11 +1,5 @@
-//! Winterlock's board signer on an ESP32-WROOM-32 (docs/notes/signer-app.md, "The board"): the
-//! logic crate (`../logic`) with a 128x64 OLED on I2C (SDA GPIO21, SCL GPIO22), two buttons (left
-//! GPIO32, right GPIO33), the flash partition `signer`, and framed messages over UART0, the board's
-//! USB serial chip, at 115200 baud.
-//!
-//! The release image prints nothing of its own on UART0: only frames go out. A build with
-//! `test-hooks` (for QEMU) also takes simulated buttons over the link and prints each screen and
-//! some diagnostics as text between the frames.
+//! Diagnostic board logic with the ESP32 display, buttons, partition and UART.
+//! Release packaging is disabled. See ../../README.md for the hardware boundaries.
 
 #![no_std]
 #![no_main]
@@ -67,7 +61,7 @@ const fn parse(s: &str) -> u32 {
 #[cfg(not(feature = "log"))]
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {
-    // the release image says nothing on the serial port: it stops, and the screen keeps its last
+    // without logging the panic handler stops and the screen keeps its last
     // frame; unplugging restarts it
     loop {
         core::hint::spin_loop();
@@ -139,7 +133,7 @@ fn main() -> ! {
     match part {
         Some((off, len, esp_bootloader_esp_idf::partitions::PartitionType::Data(esp_bootloader_esp_idf::partitions::DataPartitionSubType::Undefined)))
             if off == SIGNER_OFFSET && len == SIGNER_SIZE && (off + len) as usize <= flash.capacity() => {}
-        _ => halt(&mut display, "No storage", &["The partition table", "has no signer", "partition: flash", "the full image."]),
+        _ => halt(&mut display, "No storage", &["The partition table", "is incompatible.", "Storage untouched."]),
     }
     log!("flash: {} bytes; signer partition at {:#x}, {} bytes", flash.capacity(), SIGNER_OFFSET, SIGNER_SIZE);
 
@@ -148,15 +142,15 @@ fn main() -> ! {
     let mut board = match Board::new(Partition::new(flash, SIGNER_OFFSET, SIGNER_SIZE), platform, VERSION) {
         Ok(b) => b,
         Err(_) => {
-            // the flash partition couldn't be read or written: the board can't start (the display
+            // the flash partition couldn't be read: the board can't start (the display
             // went with the platform into the board that failed, so it keeps its blank frame)
-            log!("halted: the signer partition can't be read or written");
+            log!("halted: the signer partition can't be read");
             loop {
                 core::hint::spin_loop();
             }
         }
     };
-    log!("started: {:?}, {} admin operations", board.store.phase(), board.store.admin_ops().len());
+    log!("diagnostics: {:?}", board.phase());
 
     let mut buttons = Buttons::new(Timing::default());
     let mut deframer = Deframer::new();
@@ -190,7 +184,10 @@ fn main() -> ! {
         }
         // the buttons, sampled about every millisecond
         let now = start.elapsed().as_millis();
-        if let Some(ev) = buttons.sample(now, down(&left), down(&right)) {
+        // Never allow a local erase if either warning failed to reach the OLED.
+        if board.platform.display.available()
+            && let Some(ev) = buttons.sample(now, down(&left), down(&right))
+        {
             board.button(ev);
         }
         let t = Instant::now();
@@ -201,7 +198,7 @@ fn main() -> ! {
 /// A frame from the app: to the board, except the test build's memory report.
 fn handle(board: &mut Board<Partition, Hw>, f: &winterlock_board::proto::Frame) {
     #[cfg(feature = "test-hooks")]
-    if f.ty == winterlock_board::proto::ty::TEST_MEMORY {
+    if f.version == winterlock_board::proto::VERSION && f.ty == winterlock_board::proto::ty::TEST_MEMORY && f.payload.is_empty() {
         let heap = esp_alloc::HEAP.stats();
         let (s0, s0_size) = dual::main_stack_used();
         let (s1, s1_size) = dual::app_stack_used();
@@ -212,7 +209,7 @@ fn handle(board: &mut Board<Partition, Hw>, f: &winterlock_board::proto::Frame) 
         return;
     }
     #[cfg(feature = "test-hooks")]
-    if f.ty == winterlock_board::proto::ty::TEST_STALL && f.payload.len() == 4 {
+    if f.version == winterlock_board::proto::VERSION && f.ty == winterlock_board::proto::ty::TEST_STALL && f.payload.len() == 4 {
         let n = u32::from_be_bytes(f.payload[..4].try_into().unwrap());
         hw::STALL.store(n, core::sync::atomic::Ordering::Relaxed);
         let bytes = winterlock_board::proto::encode(winterlock_board::proto::ty::A_DONE, f.id, &[]);
