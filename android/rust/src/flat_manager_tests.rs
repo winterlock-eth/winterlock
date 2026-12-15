@@ -117,6 +117,15 @@ fn reject_altered_context_or_mode_before_approval() {
     reject(cold.replace(":C:", ":X:"));
     reject(cold.replace("WLF2", "WLF1"));
     reject(cold.replace("WLF2:P:", "WLF2:T:"));
+    // Neither a reset operation nor a different plan with the same manager
+    // can be reviewed as the initial configuration and grant.
+    reject(cold.replace("WLF2:P:", "WLF2:R:"));
+    for era in [2, u64::MAX] {
+        let next = hash(&[word_u64(era), ZERO, MANAGER, PUBLIC]);
+        let redirected = cold.replace(&hex::encode(&PLAN), &hex::encode(&next));
+        assert_ne!(redirected, cold);
+        reject(redirected);
+    }
     reject(format!("{cold} "));
     reject(request('C', &ZERO));
     reject(cold.replace(&hex::encode(&SAFE), &hex::encode(&OWNER)));

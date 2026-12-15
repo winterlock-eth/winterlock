@@ -3,6 +3,9 @@
 import { type Address, type Hex, concatHex, keccak256, padHex, stringToHex, toHex, zeroAddress, zeroHash } from 'viem'
 
 export const EMPTY_HEAD = { digest: zeroHash as Hex, epoch: 0n, writes: 0n }
+// This rehearsal follows a single reset from the member's initial plan.
+export const INITIAL_ERA = 1n
+export const RECOVERY_ERA = INITIAL_ERA + 1n
 
 interface Key {
   profile: Hex
@@ -40,7 +43,7 @@ function root(chain: number, owner: Address, plan: Hex, profile: Hex, material: 
 }
 
 export function flatBootstrap(chain: number, owner: Address, profile: Hex, manager: Hex) {
-  return root(chain, owner, hash(1, 0, profile, manager), profile, manager, EMPTY_HEAD, zeroHash, fact(0, profile), zeroHash)
+  return root(chain, owner, hash(INITIAL_ERA, 0, profile, manager), profile, manager, EMPTY_HEAD, zeroHash, fact(0, profile), zeroHash)
 }
 
 // A self-edit changes the registration and head, preserving the era and plan.
@@ -51,5 +54,5 @@ export function flatRotation(chain: number, owner: Address, profile: Hex, manage
 
 // Single recovery in the local fixture. Guardian and successor use the same profile.
 export function flatRecovery(chain: number, owner: Address, profile: Hex, successor: Hex, guardianStamp: Hex) {
-  return root(chain, owner, hash(2, 0, profile, successor), profile, successor, EMPTY_HEAD, guardianStamp, fact(3, profile), fact(4, profile))
+  return root(chain, owner, hash(RECOVERY_ERA, 0, profile, successor), profile, successor, EMPTY_HEAD, guardianStamp, fact(3, profile), fact(4, profile))
 }

@@ -8,7 +8,7 @@ import manifest from '../../../contracts/flat-owner.json'
 import { FLAT_DEPLOYER, flatMember } from './flat-address'
 import { get, writeStrict } from './db'
 import { EVM } from './derivation'
-import { EMPTY_HEAD, flatBootstrap, flatRecovery, flatRotation, writeDigest } from './flat-bootstrap'
+import { EMPTY_HEAD, INITIAL_ERA, RECOVERY_ERA, flatBootstrap, flatRecovery, flatRotation, writeDigest } from './flat-bootstrap'
 import {
   DEVICE, FACTORY_ABI, FLAT_VAULT_LOCK, OWNER_ABI, type Env, type Local, addresses, checkedCode, connectFlat,
   context, readSafe,
@@ -67,7 +67,7 @@ export type Action = 'discover' | 'check' | 'setup' | 'rotate' | 'resume' | 'enr
 type View = { chain: Chain; state?: Observation; error?: string; simulated?: boolean; remaining: string[] }
 export type Report = {
   owner: Address; safe?: Address; goal: Goal; guardian?: Hex; successor?: Hex
-  publicOnly: boolean; views: View[]; complete: boolean; request?: string
+  publicOnly: boolean; views: View[]; complete: boolean; request?: string; resetChains: Chain[]
 }
 
 async function pair(core: Core): Promise<Pair> {
@@ -170,7 +170,7 @@ async function inspect(local: Local, w: Wallet) {
   const rotation = flatRotation(chain, owner, F, w.manager, ORIGINAL, w.rotated.publicKey)
   const guardianKey = credential(w.guardian ?? zeroHash, 32)
   const guard = rotation.grantStamp(GUARDIAN, EMPTY_HEAD, guardianKey)
-  const recovered = era === 2n
+  const recovered = era === RECOVERY_ERA
   const changed = manager.stamp === rotation.stamp
   const root = recovered ? flatRecovery(chain, owner, ORIGINAL, w.successor?.publicKey ?? zeroHash, guard)
     : changed ? rotation : initial
@@ -184,7 +184,7 @@ async function inspect(local: Local, w: Wallet) {
   const stamps = [initial.stamp, rotation.stamp, rotation.grantStamp(DEVICE, EMPTY_HEAD, credential(w.device.publicKey, 8, safe)),
     guard, root.stamp, root.grantStamp(DEVICE, EMPTY_HEAD, paymentKey)]
   const config = [F, ORIGINAL, F, ORIGINAL]
-  if ((era !== 1n && !recovered) || plan !== root.plan || manager.stamp !== root.stamp ||
+  if ((era !== INITIAL_ERA && !recovered) || plan !== root.plan || manager.stamp !== root.stamp ||
       h0.digest !== root.head.digest || h0.epoch !== 0n || h0.writes !== root.head.writes ||
       !matches(h1, paid, DEVICE, paymentKey) || !matches(h2, enrolled, GUARDIAN, guardianKey) ||
       (paid && (!retired || device.stamp !== root.grantStamp(DEVICE, EMPTY_HEAD, paymentKey))) ||
@@ -216,7 +216,7 @@ function request(w: Wallet, chain: Chain, s: Snapshot) {
   if (s.state.stage === 'rotated' && w.goal === 'enrolled')
     return { ...fields, kind: 'enroll', stamp: root.stamp }
   if (s.state.stage === 'enrolled' && w.goal === 'recovered')
-    return { ...fields, kind: 'release', stamp: guard, successor: w.successor!.publicKey }
+    return { ...fields, kind: 'release', stamp: guard, successor: w.successor!.publicKey, nextEra: String(RECOVERY_ERA) }
 }
 
 function originalKey(pair: Pair) {
@@ -298,7 +298,7 @@ async function advance({ db, core }: Env, member: Core, local: Local, w: Wallet,
     return send(owner, encodeFunctionData({ abi, functionName: 'configure', args: [0n, profile, enable, proof, 0n] }))
   }
   if (reset) {
-    const next = { era: 2n, row: 0n, profile: ORIGINAL, material: w.successor!.publicKey }
+    const next = { era: RECOVERY_ERA, row: 0n, profile: ORIGINAL, material: w.successor!.publicKey }
     const digest = (accept: boolean) => client.readContract({ ...read, functionName: 'resetDigest', args: [GUARDIAN, next, accept] })
     const release = await approval(await digest(false))
     const body = encodeAbiParameters(parseAbiParameters('bytes32,uint64,uint64,uint64,uint128,bytes32,bytes32'),
@@ -407,6 +407,7 @@ export function reconcile(env: Env, member: Core, urls: readonly [string, string
     return {
       owner: w.owner, safe: w.safe, goal: w.goal, guardian: w.guardian, successor: w.successor?.publicKey,
       publicOnly, views, complete, request: requests.length ? JSON.stringify(requests) : undefined,
+      resetChains: requests.filter(r => r.kind === 'release').map(r => r.chain),
     }
   })
 }

@@ -76,9 +76,25 @@ async function smoke(wallet, guardian) {
   async function exchange(expected) {
     console.log('Requesting guardian approval on', expected)
     const request = await by('request').inputValue({ timeout: 20000 })
-    assert.deepEqual(JSON.parse(request).map(r => r.chain), expected)
+    const records = JSON.parse(request)
+    assert.deepEqual(records.map(r => r.chain), expected)
+    const reset = records[0].kind === 'release'
+    if (reset) {
+      for (const chain of expected)
+        assert.equal(await by('era-' + chain).textContent(), `Chain ${chain} · era 1 → 2`)
+      const skip = records.map(r => ({ ...r, nextEra: '7' }))
+      await guard('request').fill(JSON.stringify(skip))
+      await guard('review').click()
+      await other.getByRole('alert').filter({ hasText: 'skips eras' }).waitFor()
+      assert.equal(await guard('sign').isDisabled(), true)
+      assert.equal(await guard('era-' + expected[0]).textContent(), `Chain ${expected[0]} · era 1 → 7`)
+    }
     await guard('request').fill(request)
     await guard('review').click()
+    if (reset) {
+      for (const chain of expected)
+        assert.equal(await guard('era-' + chain).textContent(), `Chain ${chain} · era 1 → 2`)
+    }
     await guard('sign').click()
     await by('response').fill(await guard('response').inputValue())
     await by('apply').click()

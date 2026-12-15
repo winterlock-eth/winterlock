@@ -31,6 +31,8 @@ The [state machine](Flat/Agile/Model.lean) has three mutation families. Group re
 | Retire group | Manager in another group signs the target group and expected epoch. | Advance the epoch. All rows under the old epoch stop counting even if their writes were unknown to the manager. |
 | Reset | A current manager or RECOVER credential releases the plan. A distinct successor accepts the same chain-specific consent. Pin the releasing group, old era and complete plan at a higher reset generation. Both verifier IDs must already be active. | Install only the successor manager. Clear other admissions and keep permanent bans. Include the previous authority in the successor's history. |
 
+The 64-bit era starts at 1. Each reset advances it by 1 through 2³². At 2⁶⁴ − 1 no reset is possible, including recovery. Reaching that limit takes [at least 2³² successful resets](Flat/Reconcile/Bounded.lean). Signers should show the old and proposed eras on each chain and flag jumps larger than one.
+
 A reset generation changes only on reset. It does not sequence ordinary edits. The candidate binds **all** signatures to the owner and chain, including management. This gives up one reusable cross-chain admin signature. A signer may review a batch of local statements together. Atomicity ends at the chain boundary. The earlier portable-edit and delayed-recovery experiments remain comparisons. No timer is required here.
 
 ## Verifier identity and the permanent boundary

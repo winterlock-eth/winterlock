@@ -83,6 +83,13 @@ import Flat
 #print axioms Flat.Reconcile.install
 #print axioms Flat.Reconcile.local_consent
 #print axioms Flat.Reconcile.converge
+#print axioms Flat.Reconcile.Bounded.checked_iff
+#print axioms Flat.Reconcile.Bounded.terminal
+#print axioms Flat.Reconcile.Bounded.forget
+#print axioms Flat.Reconcile.Bounded.height_bound
+#print axioms Flat.Reconcile.Bounded.exhaustion
+#print axioms Flat.Reconcile.Bounded.common_iff
+#print axioms Flat.Reconcile.Bounded.converge
 #print axioms Flat.Reconcile.clean_has_manager
 #print axioms Flat.Reconcile.sole_registration
 #print axioms Flat.Reconcile.edit_ok

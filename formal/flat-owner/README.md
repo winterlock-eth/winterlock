@@ -67,7 +67,7 @@ establish that a secret is new, uncompromised or distinct from every prior key.
 
 | Question | Lean result |
 |---|---|
-| Can two different branches converge? | `install` gives sufficient local conditions. `converge` gives identical complete state after both install the same plan, even from different reset heights. |
+| Can two different branches converge? | `install` gives sufficient local conditions. `converge` gives identical plans and books after both install the same plan. Registration histories remain chain-specific. |
 | Can one approval be used on another chain? | `authorized` requires a local manager or recovery credential and the successor. `local_consent` rejects a statement on any other chain. A manager controlling both chains can sign separately for each. |
 | What survives? | `sole_registration` leaves only the designated manager. `manager_survives` preserves a manager through subsequent operations. |
 | Can old requests return? | `stale_edit`, `stale_reset` and `stale_signature` reject earlier domains after any forward history of edits and resets. This assumes signatures bind their domains. |
@@ -77,6 +77,20 @@ establish that a secret is new, uncompromised or distinct from every prior key.
 It starts with two different rotations from A, installs D, then registers the
 same device on both networks. It also checks partial delivery, a missing successor
 signature, a second reset from unequal heights, and conflicting successors.
+
+### Finite reset eras
+
+[Bounded](Flat/Reconcile/Bounded.lean) adds the contract's era limits to the
+natural-number model. Each reset advances by 1 through 2³². From era 1,
+reaching 2⁶⁴ − 1 takes at least 2³² successful resets, even with arbitrary
+ordinary edits in between (`height_bound`, `exhaustion`). At that final era,
+no further reset can succeed (`terminal`).
+
+Two chains can choose a shared next era in one reset each exactly when the
+larger era can increase and their gap is less than 2³² (`common_iff`). Choose
+one above the larger era. For example, eras 2 and 7 can both reach 8.
+`Bounded.converge` requires the full plan to match and both chains to
+authorize their own transitions. Agreement on an era alone is insufficient.
 
 ### Recovery boundary
 
