@@ -49,11 +49,13 @@
         signs with hash-based keys (extension)
     41. The intro pictures (V-43): what a setup does, before its password (extension)
     42. Receive: the network first, the code on the alpenglow strata (extension)
-    43. Network marks: a small mark per network, before an account's short address (extension)
+    43. Networks: a mainnet's logo, a test network's mark, in a line of text (extension)
     44. Menus: a short list of actions from a button, the screen bar's and a row's (extension)
     45. The version line: the build's version, to copy (extension)
     46. The range: the span Home's change and ridge cover, 24h, 1W or 1M, on the change's line
         (extension)
+    49. All networks to see, one to act: the networks' logos stacked, a token row's network, a
+        Safe whose signers differ between networks (extension)
     50. Send: the list first, the amount's share slider, dollars and the address book (extension)
     51. What waits: Home's block of pending transactions, and the count badge, the mark of what
         waits for the person's own signature (extension)
@@ -4381,10 +4383,11 @@ select.input:focus {
    toggle names the account on two lines (13 Dec; there were three where the network, a note and
    the address shared the second): its name with the row chevron right after it
    (.switcher__line), the chevron turned down while the menu is open (aria-expanded); under it the
-   network's mark (43) and the short address (31), on one line that never wraps (.switcher__meta).
-   The network's name is said for a screen reader (.sr-only) and in the mark's tip, not shown; no
-   note joins it (13 Dec): the person's wallet reads the same before its first transfer out
-   creates it, as it can receive already. The toggle's two lines stand a step up the type scale
+   networks' logos (43; stacked, .net-marks, 49: every network the account is on, on its home; the
+   one a screen acts on, elsewhere) and the short address (31), on one line that never wraps
+   (.switcher__meta). The networks' names are said for a screen reader (.sr-only) and in the
+   logos' tip, not shown; no note joins them (13 Dec): the person's wallet reads the same before
+   its first transfer out creates it, as it can receive already. The toggle's two lines stand a step up the type scale
    (13 Dec; they were --text-body and --text-mono): the name at --text-lead in the display face,
    the short address at --text-ui, line 2's words at --text-label, so the bar grows from about 56
    to 60 px; the menu's rows keep their sizes. On the toggle a team Safe reads "Safe: " and the
@@ -4401,8 +4404,9 @@ select.input:focus {
    The menu lies over the screen, as wide as the bar, its rows, label, "Show all" and Rename the
    screen's side space in from its edges, as the bar's row (--screen-side, 16 px, 14 Dec; 20 px
    from 28rem). Its rows scroll (.switcher__rows), in this
-   order (13 Dec): the person's wallet, a row for each network it is on (one Winterlock Wallet per
-   signer, at the same address on each); a rule (.switcher__rule); "Safes" (.switcher__label) and
+   order (13 Dec): the person's wallet, one row (15 Dec, Max's Q63: a row an address, its networks'
+   logos stacked on its second line, 49; one Winterlock Wallet per signer, at the same address on
+   every network); a rule (.switcher__rule); "Safes" (.switcher__label) and
    the three Safes used last, the one at hand first; "Show all" (.switcher__all), a disclosure's
    button (aria-expanded; its chevron points down, up while open) over the others, the hidden
    ones last, each marked "Hidden" (.switcher__tag); "Join a team's Safe"; a rule; the person's
@@ -4422,7 +4426,7 @@ select.input:focus {
    Contrast on night (#141929): the rows' words and the account's name --ink-on-dark, 15.3:1; the
    label, the tag and the meta lines --ink-muted-night, 6.2:1; the menu's edge --rule-field, 4.7:1;
    the rules --rule-night, 1.5:1 (decoration); the focus ring --state-violet-text-dark, 12.0:1;
-   the network marks, 43.
+   the network logos and marks, 43.
    <div class="switcher">
      <button class="switcher__toggle" type="button" aria-expanded="false">
        <span class="addr-pic switcher__picture" aria-hidden="true"><svg class="addr-pic__svg" …>…</svg><span class="addr-pic__cue">…</span></span>
@@ -5656,7 +5660,7 @@ select.input:focus {
 /* A logo with no coin of its own (ETH's diamond; USDT's mark and DAI's D, 14 Dec), on a disc of
    --logo-disc-night in the letter disc's place, --logo-size across as the coins beside it are:
    the drawing inset a twelfth on each side, so the diamond is five eighths of the disc's height,
-   30 of 48 px, as on the network mark (43), and USDT's and DAI's are 30 px across. 13 Dec: inset
+   30 of 48 px, and USDT's and DAI's are 30 px across. 13 Dec: inset
    a sixth, 24 px, it read too small once the coins stood at their size. */
 .token-row__logo--disc {
   width: var(--logo-size);
@@ -8137,27 +8141,38 @@ a.activity-row:is(:focus-visible, .is-focus) {
 }
 
 /* =============================================================================================
-   43. Network marks (extension, 13 Dec): which network an account is on, as a small disc in a
-   line of text, before the account's short address on the switcher's second line (27). One mark a
-   network, in an on-brand colour, drawn in the
-   palette, never a network's logo recoloured. Ethereum's is ETH's diamond, token-logos/1-native.svg
-   as published, on its disc of --logo-disc-night (30, "Token logos"), shrunk to the mark and inset
-   a twelfth; every other network's is its first letter on a disc of one of the strata: Sepolia an S
-   on dusk, OP an O on the duotone's middle (--scene-duo-mid), Arbitrum an A on sky. A test network
-   takes its mainnet's mark (OP Sepolia OP's, Arbitrum Sepolia Arbitrum's): a build never mixes
-   test networks and mainnets, and the name says which. The letter is drawn by CSS from the
-   class, so the markup holds the class alone and the letter is no part of the line's text. The
-   colours say nothing about a network: strata never mean a state.
-   The mark is decoration (aria-hidden); the network's name stays in words, .sr-only after the mark
-   for a screen reader and in the mark's title for its tip. Size --net-mark, 16 px; the letter
-   --text-glyph, bold, in the display face. Forced colours leave it as drawn.
+   43. Networks: logos and marks (extension, 13 Dec; logos everywhere since 15 Dec, Max's Q112):
+   which network an account, a token or a screen is on, as a 16 px disc in a line of text.
+   A mainnet's logo (.net-logo): its file in network-logos/, by chain id, as published, drawn round
+   by the page, --net-mark (16 px) in a line and --picture (24 px) in a choice of networks (48);
+   never recoloured, redrawn or inlined (README.md, "Network logos"). Wherever a network shows:
+   the switcher's second line (27, stacked where there are several, 49), the account menu's rows,
+   a token row's badge and its name under the symbol (49), a token's page (47), the site bar (48).
+   A test network's mark (.net-mark), as a test network has no logo: its first letter on a disc of
+   one of the strata, Sepolia an S on dusk, OP Sepolia an O on the duotone's middle
+   (--scene-duo-mid), Arbitrum Sepolia an A on sky; a build never mixes test networks and
+   mainnets, and the name says which. The letter is drawn by CSS from the class, so the markup
+   holds the class alone and the letter is no part of the line's text. The colours say nothing
+   about a network: strata never mean a state. The mainnets' letter discs and Ethereum's diamond on
+   its disc (13 Dec) are gone: their logos stand in their place (15 Dec, Q112).
+   Both are decoration (aria-hidden): the network's name stays in words, beside it or .sr-only
+   after it for a screen reader, and in its title for its tip. Size --net-mark, 16 px; the letter
+   --text-glyph, bold, in the display face. Forced colours leave the mark as drawn.
    Contrast on night (#141929), a mark's 3:1: the S, --ink on dusk, 8.7:1; the O, --ink on
-   --scene-duo-mid, 4.1:1; the A, --ink-on-dark on sky, 6.6:1; ETH's fills on its disc 4.56 to
-   9.84:1. The discs on night are decoration: dusk 9.9, --scene-duo-mid 4.7, sky 2.35,
-   --logo-disc-night 1.47:1.
+   --scene-duo-mid, 4.1:1; the A, --ink-on-dark on sky, 6.6:1. The discs on night are decoration:
+   dusk 9.9, --scene-duo-mid 4.7, sky 2.35:1; the logos, decoration, their names beside them.
+   <img class="net-logo" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One" aria-hidden="true"><span class="sr-only">Arbitrum One · </span><code class="addr-short" …>…</code>
    <span class="net-mark net-mark--sepolia" aria-hidden="true" title="Sepolia"></span><span class="sr-only">Sepolia · </span><code class="addr-short" …>…</code>
-   <span class="net-mark net-mark--ethereum" aria-hidden="true" title="Ethereum"><img src="token-logos/1-native.svg" width="16" height="16" alt=""></span>
    ============================================================================================= */
+
+/* A network's logo, round: 16 px in a line, 24 px in a choice of networks (48). */
+.net-logo {
+  display: block;
+  flex: none;
+  width: var(--net-mark);
+  height: var(--net-mark);
+  border-radius: var(--radius-round);
+}
 
 .net-mark {
   display: inline-grid;
@@ -8175,17 +8190,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
   forced-color-adjust: none;
   user-select: none;
   -webkit-user-select: none;
-}
-
-.net-mark--ethereum {
-  padding: calc(var(--net-mark) / 12);
-  background: var(--logo-disc-night);
-}
-
-.net-mark--ethereum > img {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 
 .net-mark--sepolia {
@@ -8213,6 +8217,14 @@ a.activity-row:is(:focus-visible, .is-focus) {
 
 .net-mark--arbitrum::before {
   content: "A";
+}
+
+/* A network's logo or mark and its name, on one line, 8 px apart (49: a Safe's networks where its
+   signers differ). */
+.net-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 /* =============================================================================================
@@ -8634,7 +8646,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
    The facts (.kv, 11, .token-facts): first, where the poster's figure isn't the amount held
    (rounded, "< 0.00001", compact or a symbol cut; 15 Dec, Max's Q65: the exact amount "in the
    details"), "Exact amount", every digit in DM Mono (<code>) and the unit after it, one phrase
-   with its space, as a signing screen's Details list it (35); Network, the network's mark (43)
+   with its space, as a signing screen's Details list it (35); Network, the network's logo (43)
    and its name; Contract, the
    whole address in DM Mono as the link to it on the network's explorer, the new tab's mark after
    it (44), wrapping where it must; for the network's own coin, "None: ETH is the network's own
@@ -8670,7 +8682,7 @@ a.activity-row:is(:focus-visible, .is-focus) {
    </div>
    <div class="wallet-actions wallet-actions--poster">… Send, Receive …</div>
    <dl class="kv token-facts">
-     <div class="kv__row"><dt>Network</dt><dd><span class="net-mark net-mark--ethereum" aria-hidden="true"><img src="token-logos/1-native.svg" alt=""></span>Ethereum</dd></div>
+     <div class="kv__row"><dt>Network</dt><dd><img class="net-logo" src="network-logos/1.svg" alt="" width="16" height="16" title="Ethereum" aria-hidden="true">Ethereum</dd></div>
      <div class="kv__row"><dt>Contract</dt><dd><a href="https://etherscan.io/address/0xA0b8…" target="_blank" rel="noreferrer noopener" aria-label="0xA0b8… on the explorer (opens in a new tab)"><code>0xA0b8…</code><svg class="menu__external" aria-hidden="true" focusable="false"><use href="icons.svg#nav-external"/></svg></a></dd></div>
    </dl>
    <div class="token-foot">
@@ -8844,11 +8856,9 @@ a.activity-row:is(:focus-visible, .is-focus) {
      it if the tab's site changed meanwhile; the site's provider hears accountsChanged and, on
      another network, chainChanged. A page that reads its accounts only as it loads sees it after a
      reload.
-   A network's logo (.net-logo; Max, 15 Dec: "use the respective logos"): its file in
-   network-logos/, by chain id, as published, drawn round, --net-mark (16 px) in a line, --picture
-   (24 px) in the choice; decoration, the name beside it and in its tip. The site bar uses them
-   now; everywhere else a network shows they replace its mark (43) with the network model (#195),
-   next (Max, 15 Dec, Q112).
+   A network's logo (.net-logo, 43; Max, 15 Dec: "use the respective logos"): --net-mark (16 px)
+   in a line, --picture (24 px) in the choice; decoration, the name beside it and in its tip; a
+   test network's mark (43) where it has none.
    Measured at Chrome's 320 px side panel: the row is 288 px; connected, the actions 72 (two 36 px
    boxes 8 apart, less the 8 px the last one's icon reaches past) and the gap to them 12, so the
    site has 204: the icon and its gap 24, the mark and its gap 16, the host 164 a line (204 at
@@ -9176,15 +9186,6 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   color: var(--text-muted);
 }
 
-/* A network's logo, round: 16 px in a line, 24 px in the choice. */
-.net-logo {
-  display: block;
-  flex: none;
-  width: var(--net-mark);
-  height: var(--net-mark);
-  border-radius: var(--radius-round);
-}
-
 /* The choice of a network: the radio, the logo and the name on one 44 px line. */
 .choice--network {
   align-items: center;
@@ -9222,54 +9223,65 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 }
 
 /* =============================================================================================
-   49. Draft for #195 (extension, 14 Dec; issue #195 of the public repository): all networks to
-   see, one network to act. A draft, not decided: the reference page shows it for review
-   (index.html#ext-networks), each choice beside the way not proposed, and nothing in the extension
-   takes it yet. Home adds up the networks the build uses (Ethereum, OP Mainnet and Arbitrum One
-   in the mainnet build); a Safe is still acted on one network at a time, as each network holds a
-   contract of its own with its own signers, threshold and queue. Four pieces:
-   The marks of several networks (.net-marks): the networks an account's Home covers, as their
-   marks (43), each a third over the one before it, in the build's order, ringed in the ground by
-   --rule-w so the edges read where they overlap. On the switcher's second line (27), where the
-   one mark stands today, for an account whose Home covers more than one network: the Winterlock
-   Wallet, at one address on every network; a team Safe at one address on two or more. A screen
-   that acts on one network (Send and its review, a Safe's signers, its check, its queue, a
-   signing screen) keeps the one mark, the network acted on: the indicator on top stays, and
-   says where the account at hand is acted on. Decoration (aria-hidden), its names in its title
-   for the tip and in words for a screen reader (.sr-only, "Ethereum, OP Mainnet and Arbitrum
-   One · "). The account menu's rows take it too: a row an address (the wallet one row, where it
-   is a row a network today), its networks' marks on its second line.
-   A token row's network (.token-row__art, .token-row__net): each row is one token on one
-   network, so the row's page, Send from it and its price line need no second choice. The logo
-   stands in a box of --logo-size (as .token-head__mark, 47), the network's mark on its edge, the
-   mark's centre on the coin's rim at 45° to the bottom right, ringed in the ground (the badge of
-   an address picture stands the same way, 40); and the network's name in words under the
-   symbol (.list-row__meta, 11): "USDC" over "Arbitrum One", so no mark has to be learned. The
-   two lines, 45 px, stand within the 48 px logo, so the row keeps its 64 px. The same token on
-   two networks is two rows, sorted by value with the others.
-   Receive's networks (.receive__networks): where the address works on more than one network,
-   the pending note (42) lists them in place of the one 32 px name: each its mark and its name in
-   the display face at --text-h3, a list that wraps as words do, a name never broken, no space
-   between its lines but their leading (the three take two lines in the note at 320 and 360 px:
-   Ethereum and OP Mainnet, then Arbitrum One; 49.6 px where the 32 px name took 34.6, so
-   Receive, about 582 px at 360 × 600, is estimated at 597 and still doesn't scroll; not yet
-   measured with the fonts), then "Send only on these networks.". A Safe lists the networks it is
-   on, never the build's others; on one network it keeps the 32 px name.
-   The network in a transfer's summary (.tx-summary__network): a line of the lead summary on dusk
-   (35), after the recipient: "on", the network's mark and its name in the display face at
-   --text-h3, so the band reads "Send 250 USDC to 0x… on Arbitrum One". The mark takes the field's
-   edge on dusk as its ring (Sepolia's disc is dusk itself).
+   49. All networks to see, one network to act (extension, 14 Dec; decided 15 Dec, Max's Q61, Q62,
+   Q63 and Q112; issue #195 of the public repository). Home adds up the networks the build uses
+   (Ethereum, OP Mainnet and Arbitrum One in the mainnet build; Sepolia and the test L2s turned on
+   in the testnet build; never both, and Base hidden until the wallet serves it); a Safe is still
+   acted on one network at a time, as each network holds a contract of its own with its own
+   signers, threshold and queue. The pieces:
+   The logos of several networks (.net-marks): the networks an account's Home covers, their logos
+   or marks (43) each a third over the one before it, in the build's order, ringed in the ground
+   by --rule-w so the edges read where they overlap. On the switcher's second line (27), on an
+   account's home and the screens that don't act: the Winterlock Wallet, at one address on every
+   network, on all of them; a team Safe on those it stands on. A screen that acts on one network (a
+   Safe's signers, its queue, a transaction, Send and its review, a token's page) shows the one
+   network it acts on: the indicator on top says where the account at hand is acted on.
+   Decoration (aria-hidden), its names in its title for the tip and in words for a screen reader
+   (.sr-only, "Ethereum, OP Mainnet and Arbitrum One · "). The account menu is a row an address
+   (Q63), its networks' logos on its second line; the wallet one row; renaming or hiding a Safe
+   names or hides it on each network the person has it on.
+   A token row's network (.token-row__art, .token-row__net, .token-row__head): each row is one
+   token on one network, so its page and Send from it need no second choice; the same token on two
+   networks is two rows, never one (Q62). The logo stands in a box of --logo-size (as
+   .token-head__mark, 47), the network's logo on its edge as a badge, its centre on the coin's rim
+   at 45° to the bottom right, ringed in the ground (the badge of an address picture stands the
+   same way, 40); and the network's name in words under the symbol (.list-row__meta, 11): "USDC"
+   over "Arbitrum One" (Q61), so no logo has to be learned. The price's change over 24 hours keeps
+   its place in the row (Max: "we also need that space for the 24hrs changes"): beside the symbol,
+   on its line (.token-row__head, a flex row, --space-2 between them), wrapping under the symbol
+   only where the line can't hold both (a long amount beside them at 320 px). The two lines, 45 px,
+   stand within the 48 px logo, so the row keeps its 64 px. The rows go network by network, the
+   one Home acts on first, in the order each network lists them (30); another network's ETH only
+   where the account holds some.
+   A Safe whose signers differ between networks (Q63): its Home says so under the tokens, a
+   pending note (.panel.note.note--pending, 5): "Signers differ between networks", that each
+   network has its own signers and threshold and a change made on one isn't made on the others,
+   then each network's logo and name (.net-line, 43) over its threshold and signers in a key-value
+   list (.kv, 11); their detail stays on that network's own screens (Signers and threshold).
+   To build next (#195's second half; drawn on the reference page, not in the extension yet):
+   Receive's networks (.receive__networks; Max's Q64, "show me"): where the address works on more
+   than one network, the pending note (42) lists them in place of the one 32 px name, each its logo
+   and its name in the display face at --text-h3, a list that wraps as words do, a name never
+   broken, no space between its lines but their leading (the three take two lines in the note at
+   320 and 360 px: Ethereum and OP Mainnet, then Arbitrum One; estimated at 597 px of Receive at
+   360 × 600, not yet measured with the fonts), then "Send only on these networks."; a Safe lists
+   the networks it is on, never the build's others; on one network it keeps the 32 px name. And the
+   network in a transfer's summary (.tx-summary__network): a line of the lead summary on dusk (35),
+   after the recipient: "on", the network's logo and its name in the display face at --text-h3,
+   so the band reads "Send 250 USDC to 0x… on Arbitrum One"; the logo takes the field's edge on
+   dusk as its ring.
    Contrast on night (#141929): the network's name under the symbol --ink-muted-night, 6.2:1;
-   Receive's names --ink-on-dark, 15.3:1; the marks as in 43, their ring the night (decoration).
-   On dusk (#E8B6C2): "on" --ink, 8.7:1; the name --ink-headline-dusk, 5.5:1; the mark's ring
-   --rule-field-dusk, 3.4:1; the S --ink on dusk 8.7:1, the O 4.1:1 on its disc, the A 6.6:1 on
-   its disc.
-   <span class="net-marks" aria-hidden="true" title="Ethereum, OP Mainnet and Arbitrum One"><span class="net-mark net-mark--ethereum"><img src="token-logos/1-native.svg" alt=""></span><span class="net-mark net-mark--op"></span><span class="net-mark net-mark--arbitrum"></span></span><span class="sr-only">Ethereum, OP Mainnet and Arbitrum One · </span><code class="addr-short">…</code>
-   <a class="list-row list-row--link token-row" href="…"><span class="token-row__art"><img class="token-row__logo" src="token-logos/42161-0xaf88….svg" alt=""><span class="net-mark net-mark--arbitrum token-row__net" aria-hidden="true" title="Arbitrum One"></span></span>
-     <span class="list-row__main"><span class="list-row__title">USDC</span><span class="list-row__meta">Arbitrum One</span></span>…</a>
-   <div class="note note--pending receive__network"><ul class="receive__networks" role="list"><li><span class="net-mark net-mark--ethereum" …></span>Ethereum</li>…</ul>
+   Receive's names --ink-on-dark, 15.3:1; the logos and marks as in 43, their ring the night
+   (decoration). On dusk (#E8B6C2): "on" --ink, 8.7:1; the name --ink-headline-dusk, 5.5:1; the
+   logo's ring --rule-field-dusk, 3.4:1.
+   <span class="net-marks" aria-hidden="true" title="Ethereum, OP Mainnet and Arbitrum One"><img class="net-logo" src="network-logos/1.svg" alt="" width="16" height="16" title="Ethereum"><img class="net-logo" src="network-logos/10.svg" alt="" width="16" height="16" title="OP Mainnet"><img class="net-logo" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One"></span><span class="sr-only">Ethereum, OP Mainnet and Arbitrum One · </span><code class="addr-short">…</code>
+   <a class="list-row list-row--link token-row" href="…"><span class="token-row__art"><img class="token-row__logo" src="token-logos/42161-0xaf88….svg" alt=""><img class="net-logo token-row__net" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One" aria-hidden="true"></span>
+     <span class="list-row__main"><span class="token-row__head"><span class="list-row__title">USDC</span><span class="list-row__meta">+0.00%</span></span><span class="list-row__meta">Arbitrum One</span></span>…</a>
+   <section class="panel note note--pending"><h2 class="panel__title">Signers differ between networks</h2><p>…</p>
+     <dl class="kv"><div class="kv__row"><dt><span class="net-line"><img class="net-logo" …>Ethereum</span></dt><dd>2 of 3 signers</dd></div>…</dl></section>
+   <div class="note note--pending receive__network"><ul class="receive__networks" role="list"><li><img class="net-logo" …>Ethereum</li>…</ul>
      <p class="receive__network-line">Send only on these networks.</p></div>
-   <p class="tx-summary__network">on <span class="net-mark net-mark--arbitrum" aria-hidden="true" title="Arbitrum One"></span><strong>Arbitrum One</strong></p>
+   <p class="tx-summary__network">on <img class="net-logo" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One" aria-hidden="true"><strong>Arbitrum One</strong></p>
    ============================================================================================= */
 
 .net-marks {
@@ -9279,11 +9291,11 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   vertical-align: middle;
 }
 
-.net-marks > .net-mark {
+.net-marks > :is(.net-logo, .net-mark) {
   box-shadow: 0 0 0 var(--rule-w) var(--surface);
 }
 
-.net-marks > .net-mark + .net-mark {
+.net-marks > :is(.net-logo, .net-mark) + :is(.net-logo, .net-mark) {
   margin-inline-start: calc(var(--net-mark) / -3);
 }
 
@@ -9291,17 +9303,29 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 .token-row__art {
   position: relative;
   display: grid;
+  flex: none;
   place-items: center;
   width: var(--logo-size);
   height: var(--logo-size);
 }
 
-/* The mark's centre on the coin's rim at 45°: (1 - 1/√2) / 2 of the box in from its corner. */
+/* The network's logo or mark, its centre on the coin's rim at 45°: (1 - 1/√2) / 2 of the box in
+   from its corner. */
 .token-row__net {
   position: absolute;
   inset-inline-end: calc(var(--logo-size) * 0.1464 - var(--net-mark) / 2);
   inset-block-end: calc(var(--logo-size) * 0.1464 - var(--net-mark) / 2);
   box-shadow: 0 0 0 var(--rule-w) var(--surface);
+}
+
+/* The symbol and its price's change over 24 hours on one line, 8 px apart; the change wraps under
+   the symbol only where the line can't hold both. */
+.token-row__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-width: 0;
 }
 
 .receive__networks {
@@ -9341,7 +9365,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   color: var(--heading-color);
 }
 
-.tx-summary__network > .net-mark {
+.tx-summary__network > :is(.net-logo, .net-mark) {
   box-shadow: 0 0 0 var(--rule-w) var(--field-edge);
 }
 
