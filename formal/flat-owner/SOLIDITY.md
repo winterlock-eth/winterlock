@@ -6,6 +6,8 @@ Use the [deployment checks](../../contracts/FLAT-DEPLOYMENT.md) to reproduce the
 
 [Frame transaction compatibility](FRAMES.md) covers future HASCLAIM verification for Safe approvals, the native key format and the separate frame sender role.
 
+**Changed on 15 December 2026, proofs not yet redone.** Management statements now carry a signed deadline, dated history commits the block timestamp, the canonical leanSPHINCS-f profile is served from code, and FlatMember checks the implementation against a constant hash. This page describes that code. The bytecode proofs in this folder, and the sizes and gas figures on this page, still describe the previous runtime (14,772 bytes, main `b1ff21be`). See [decisions](../../docs/decisions.md).
+
 [Social recovery](SOCIAL.md) is optional. The owner exposes one exclusive reset permission. An external verifier can represent multiple guardians. The owner keeps no guardian list, timer or veto state.
 
 ## Files and responsibilities
@@ -25,7 +27,7 @@ Deploy the stateless verifier and its adapter. Pin both exact runtimes in the fi
 
 The direct form deploys FlatSafeOwner with the initial profile and material. To share code, deploy a FlatSafeOwner once per network and use its address as the implementation argument to FlatMember. The implementation's own storage has no authority over members. Use the same reviewed constructor inputs on each network for the shared implementation.
 
-FlatMember runs the same state initialization in its own constructor, verifies the implementation's code hash against the compiled FlatSafeOwner runtime and returns a fixed [ERC-1167 proxy](https://eips.ethereum.org/EIPS/eip-1167). There is no public initialization step or upgrade function. Interact with a deployed member using the FlatSafeOwner ABI. The bytecode returned by the constructor is 45 bytes. The generic Solidity compiler size report for FlatMember does not reflect that assembly return.
+FlatMember runs the same state initialization in its own constructor, verifies the implementation's code hash against the constant `FLAT_SAFE_OWNER_RUNTIME` (a test checks it equals the hash of the compiled FlatSafeOwner runtime, so the member's creation code does not carry that runtime) and returns a fixed [ERC-1167 proxy](https://eips.ethereum.org/EIPS/eip-1167). There is no public initialization step or upgrade function. Interact with a deployed member using the FlatSafeOwner ABI. The bytecode returned by the constructor is 45 bytes. The generic Solidity compiler size report for FlatMember does not reflect that assembly return.
 
 With [CREATE2](https://eips.ethereum.org/EIPS/eip-1014), match deployer, salt and the complete creation code including constructor arguments across networks. Pin compiler settings, adapter and implementation addresses. The initial storage and signatures also bind the local chain. A new network must independently apply subsequent changes. Changing an existing Safe owner requires authorization from the Safe. Never point an existing proxy at a different implementation or reuse its storage layout.
 
@@ -36,8 +38,10 @@ With [CREATE2](https://eips.ethereum.org/EIPS/eip-1014), match deployer, salt an
 * A manager is a global reusable credential. A self-edit requires rotation rights and preserves scope and rights. A device with transaction and issuance rights can fill an empty sibling with a transaction-only tree scoped to one permitted Safe. Only a manager in a different row may remove a row. A zero key encoding removes it. Reusable grants require an independent possession proof.
 * **Retire the group to revoke a lost device and all its trees.** Replacing or removing just the device leaves existing sibling trees usable. A manager outside the group retires the entire epoch, even if other rows were installed after the retirement was signed.
 * Each registration uses five storage words including a packed key configuration, its stamp and packed era and epoch. Each installed row also has one dated root in the slot 7 mapping. The per-group header has two words. One edit changes one header and at most one row. Counters are checked uint64 values. The last write number is committed into the stamp. No global edit counter or stored ancestry list is needed.
+* Every management statement (configuration, edit and its possession proof, group retirement, reset release and reset acceptance) signs a deadline: the last block timestamp at which it may land. Each signature travels with its deadline as `Signed(deadline, proof)`. A later block reverts with `Expired`. A reset's release and acceptance carry separate deadlines, so a release prepared in advance can outlive the successor's consent. Safe approvals have no deadline; the Safe nonce bounds them.
 * Configuration and edits must supply a surviving manager row as an unsigned lookup hint. A manager or a RECOVER credential can release a reset. It requires an era increase of 1 through `2^32` inclusive, the releasing credential's current group head, a different successor key and signatures from both parties. The new era invalidates all prior rows and admissions except the newly installed manager profile. Permanent bans survive. The release includes the releasing registration stamp and the prior plan. Other groups can change while a release is pending and still be wiped out.
 * An admission commits to exactly one adapter, zero or one external verifier, their runtime hashes, parameters and a key class. Every use checks the runtime identities. A profile must be reviewed for semantics, dependencies, supported key formats and class. A code hash cannot establish the behavior of an arbitrary adapter or mutable proxy. Verification uses a bounded static call with up to 3 million gas, at most 32,768 proof bytes and exactly one return word equal to one. These limits constrain future schemes. Key material beyond one word must be committed to and opened through a reviewed adapter.
+* The canonical leanSPHINCS-f profile (adapter and verifier at their deterministic addresses, `Profiles.LEAN_SPHINCS_F`) is served from constants in the code, and the profile table never stores it. Admission, retirement and the code checks apply to it as to any other profile. A member bootstrapped with it writes 11 storage slots at creation instead of 15.
 
 ## Wire format v1
 
@@ -54,10 +58,10 @@ The initial plan uses era 1 and row 0. Sign the digest directly. The contract su
 
 | Operation number | Body |
 |---|---|
-| 0 configure | H(profile ID, enable) |
-| 1 edit, 2 possession | H(target row, target group head before writing, next key) |
-| 3 retire group | H(group, current epoch) |
-| 4 release, 5 accept reset | H(releasing group head, next plan) |
+| 0 configure | H(profile ID, enable, deadline) |
+| 1 edit, 2 possession | H(target row, target group head before writing, next key, deadline) |
+| 3 retire group | H(group, current epoch, deadline) |
+| 4 release, 5 accept reset | H(releasing group head, next plan, deadline) |
 | 6 approve | H(row, account, Safe digest, message flag, nonce, which) |
 
 A head is (digest, epoch, writes). The empty digest and write count start at zero. Increment writes after hashing each edit. Preserve the actual group head independently of the stamp in the row.
@@ -67,10 +71,10 @@ newDigest = H("Winterlock.write.v1", oldDigest, epoch, oldWrites, row, nextKey)
 context = H(domain, row, newDigest, epoch, oldWrites + 1)
 fact = H("Winterlock.fact.v1", role, profile)
 stamp = H("Winterlock.registration.v1", prior, context, authorityFact, acceptanceFact)
-historyRoot = H("Winterlock.history.v2", priorRoot, stamp, block.number)
+historyRoot = H("Winterlock.history.v3", priorRoot, stamp, block.timestamp)
 ~~~
 
-Roles in order from zero are bootstrap, grant, possession, release, acceptance, transaction and message. Only bootstrap has a zero predecessor. Use the issuer's pre-edit stamp, including for self-rotation and reset. Bootstrap and one-time tree grants have no second fact. The owner emits Installed with the new and previous stamps indexed. Its four data words are context, authority, acceptance and the execution height. The first three reconstruct the signed registration stamp. The fourth binds that stamp into the [dated history](HISTORY.md) of the issuer, starting from a zero root at bootstrap. Each step uses the issuer's previous root, including on self-rotation and reset. Signing and lost-receipt reconciliation can still predict the stamp before inclusion. A root by itself cannot recover missing evidence.
+Roles in order from zero are bootstrap, grant, possession, release, acceptance, transaction and message. Only bootstrap has a zero predecessor. Use the issuer's pre-edit stamp, including for self-rotation and reset. Bootstrap and one-time tree grants have no second fact. The owner emits Installed with the new and previous stamps indexed. Its four data words are context, authority, acceptance and the execution time (block timestamp). The first three reconstruct the signed registration stamp. The fourth binds that stamp into the [dated history](HISTORY.md) of the issuer, starting from a zero root at bootstrap. Each step uses the issuer's previous root, including on self-rotation and reset. Signing and lost-receipt reconciliation can still predict the stamp before inclusion. A root by itself cannot recover missing evidence.
 
 ### Safe integration
 
@@ -90,10 +94,10 @@ The D6 key commitment is H("Winterlock.D6.key.v1", root, seed), with a 24-byte r
 Pin the reviewed direct runtime hash or the exact proxy runtime hash including the fixed implementation address. Verify deployments at enrollment. Each guard accepts one runtime family at a time. Both modes require a live row and an allowed role-5 transaction fact.
 
 * With a zero link cap the guard requires empty evidence and skips the history getter.
-* With a positive cap up to 256, append at least one link, oldest first, up to the configured cap. Each 128-byte link is the data portion of an `Installed` event, with context, authority fact, acceptance fact and installation block number. Recompute the registration stamp and history root from zero. The terminal root must match the owner's `historyRoot(row)` for that same live row. For advisory `preview(profile, root, evidence)`, obtain the profile and root at one chain snapshot.
-* Each authority and each nonzero acceptance must be allowed. The Safe can also call `setCutoff(fact, exclusiveHeight)`. A nonzero limit requires the link's installation block to be **strictly below** it. Zero removes the time restriction. The current transaction fact ignores historical cutoffs. The Safe must satisfy its existing policy to change permissions. A restrictive policy can lock out all signers.
+* With a positive cap up to 256, append at least one link, oldest first, up to the configured cap. Each 128-byte link is the data portion of an `Installed` event, with context, authority fact, acceptance fact and installation time. Recompute the registration stamp and history root from zero. The terminal root must match the owner's `historyRoot(row)` for that same live row. For advisory `preview(profile, root, evidence)`, obtain the profile and root at one chain snapshot.
+* Each authority and each nonzero acceptance must be allowed. The Safe can also call `setCutoff(fact, exclusiveTime)`. A nonzero limit requires the link's installation time to be **strictly below** it. Zero removes the time restriction. The current transaction fact ignores historical cutoffs. The Safe must satisfy its existing policy to change permissions. A restrictive policy can lock out all signers.
 
-The contract counts links, with up to two historical facts per link. The reference policy counts facts. A reference budget of twice the cap covers every valid opening. Refresh evidence after a reorg that changes an installation height. The signature stamp can stay identical while the root changes.
+The contract counts links, with up to two historical facts per link. The reference policy counts facts. A reference budget of twice the cap covers every valid opening. Refresh evidence after a reorg that changes an installation time. The signature stamp can stay identical while the root changes.
 
 Both [Safe 1.4.1](https://github.com/safe-global/safe-smart-account/blob/v1.4.1/contracts/Safe.sol#L160-L183) and [Safe 1.5.0](https://github.com/safe-global/safe-smart-account/blob/v1.5.0/contracts/Safe.sol#L134-L157) check signatures before entering the guard. The guard accepts exactly the threshold number of contract signatures with contiguous dynamic payloads and canonical addresses. It rejects extra bytes, unsupported signer types and approved-hash votes. It reuses Safe's signature check, the same envelope parser and the live row, avoiding a second cryptographic verification. This relies on the same state and decoding across the validation and guard calls. The [compiled guard proofs](guard/README.md) check the hook parser against the Safe projection for two pinned images. Safe dispatch, signer membership and ordering remain assumptions tested with both releases.
 
@@ -101,7 +105,7 @@ Both [Safe 1.4.1](https://github.com/safe-global/safe-smart-account/blob/v1.4.1/
 
 ## Local measurements
 
-Solidity 0.8.28 with the repository’s Prague settings produced a 14,772-byte direct owner and a 5,343-byte guard. The first three rows replay the same signed payment from fresh Forge snapshots. The proxy test uses its own key and payment. Each scenario uses a one-member Safe and a height-two test tree. Strict payments append three 128-byte links. The guard checks the live root on chain. It needs no separate receipt proof.
+Measured on the previous runtime and not yet repeated: Solidity 0.8.28 with the repository’s Prague settings produced a 14,772-byte direct owner (now 15,278 bytes) and a 5,343-byte guard. The first three rows replay the same signed payment from fresh Forge snapshots. The proxy test uses its own key and payment. Each scenario uses a one-member Safe and a height-two test tree. Strict payments append three 128-byte links. The guard checks the live root on chain. It needs no separate receipt proof.
 
 | Payment path | Safe 1.4.1 | Safe 1.5.0 |
 |---|---:|---:|

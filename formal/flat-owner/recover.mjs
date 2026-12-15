@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startFlatLocal } from '../../app/scripts/flat-local.mjs'
-import { evidence, fact, journal } from './receipts.mjs'
+import { evidence, fact, journal, stamped } from './receipts.mjs'
 import init, * as core from '../../app/src/wasm/core.js'
 
 const require = createRequire(new URL('../../app/package.json', import.meta.url))
@@ -16,7 +16,10 @@ const abi = JSON.parse(readFileSync(new URL('../../contracts/out/FlatSafeOwner.s
 await init({ module_or_path: readFileSync(new URL('../../app/src/wasm/core_bg.wasm', import.meta.url)) })
 const bytes = (types, args) => hexToBytes(encodeAbiParameters(parseAbiParameters(types), args))
 const row = 1n << 64n
-const editTypes = 'uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8'
+const editTypes = 'uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64'
+// A release signed ahead of time may stay valid for long; these statements never expire.
+const D = 2n ** 64n - 1n
+const signed = proof => ({ deadline: D, proof })
 const dir = mkdtempSync(join(tmpdir(), 'winterlock-recover-'))
 const nodes = []
 const keys = []
@@ -53,7 +56,7 @@ async function enroll(chain, manager, recovery, successor) {
   const mine = async pending => {
     const receipt = await client.waitForTransactionReceipt({ hash: await pending })
     assert.equal(receipt.status, 'success')
-    return receipt
+    return stamped(client, receipt)
   }
   const creation = await mine(client.sendTransaction({ ...payer, to: deployer, data: concatHex([manifest.member.salt, code]) }))
   assert.equal(keccak256(await client.getCode({ address })), manifest.member.runtimeKeccak256)
@@ -76,10 +79,10 @@ async function enroll(chain, manager, recovery, successor) {
   }
   async function edit(remove) {
     const target = remove ? [zeroHash, zeroHash, zeroAddress, 0n, 0, 0] : key
-    const body = bytes(editTypes, [row, ...await head(), ...target])
-    const grant = await manager.sign(root, 1, body, read('editDigest', 0n, row, target, false))
-    const possession = remove ? '0x' : await recovery.sign(root, 2, body, read('editDigest', 0n, row, key, true))
-    const receipt = await write('edit', 0n, row, target, grant, possession, 0n)
+    const body = bytes(editTypes, [row, ...await head(), ...target, D])
+    const grant = await manager.sign(root, 1, body, read('editDigest', 0n, row, target, false, D))
+    const possession = remove ? '0x' : await recovery.sign(root, 2, body, read('editDigest', 0n, row, key, true, D))
+    const receipt = await write('edit', 0n, row, target, signed(grant), possession, 0n)
     if (remove) return logs.clear(receipt, row)
     const link = logs.install(receipt, row, target, bootstrap.stamp, fact(1, leanSphincsF.id), fact(2, leanSphincsF.id))
     assert.equal(link.stamp, (await read('rowAt', row)).stamp)
@@ -89,16 +92,16 @@ async function enroll(chain, manager, recovery, successor) {
   const installed = await read('rowAt', row)
   assert.equal(installed.key.rights, 32)
   assert.equal(installed.key.material, recovery.material)
-  const enable = bytes('bytes32,bool', [d6.id, true])
-  const admission = await recovery.sign(await context(row), 0, enable, read('configureDigest', row, d6.id, true))
-  await assert.rejects(simulate('configure', row, d6, true, admission, 0n), /NoManager/)
-  const oldManagerApproval = await manager.sign(root, 0, enable, read('configureDigest', 0n, d6.id, true))
+  const enable = bytes('bytes32,bool,uint64', [d6.id, true, D])
+  const admission = await recovery.sign(await context(row), 0, enable, read('configureDigest', row, d6.id, true, D))
+  await assert.rejects(simulate('configure', row, d6, true, signed(admission), 0n), /NoManager/)
+  const oldManagerApproval = await manager.sign(root, 0, enable, read('configureDigest', 0n, d6.id, true, D))
   const prepare = async () => {
     const ctx = await context(row)
-    const body = bytes('bytes32,uint64,uint64,uint64,uint128,bytes32,bytes32', [...await head(), ...next])
-    const release = await recovery.sign(ctx, 4, body, read('resetDigest', row, next, false))
-    const accept = await successor.sign(ctx, 5, body, read('resetDigest', row, next, true))
-    return [row, next, release, accept]
+    const body = bytes('bytes32,uint64,uint64,uint64,uint128,bytes32,bytes32,uint64', [...await head(), ...next, D])
+    const release = await recovery.sign(ctx, 4, body, read('resetDigest', row, next, false, D))
+    const accept = await successor.sign(ctx, 5, body, read('resetDigest', row, next, true, D))
+    return [row, next, signed(release), signed(accept)]
   }
   let approvals = await prepare()
   if (chain === 31338) {
@@ -123,9 +126,9 @@ async function enroll(chain, manager, recovery, successor) {
       assert.equal(now.key.rights, 3)
       assert.equal((await read('rowAt', row)).stamp, zeroHash)
       await assert.rejects(simulate('reset', ...approvals), /NoManager/)
-      await assert.rejects(simulate('configure', 0n, d6, true, oldManagerApproval, 0n), /InvalidProof/)
-      const proof = await successor.sign(await context(0n), 0, enable, read('configureDigest', 0n, d6.id, true))
-      logs.configure(await write('configure', 0n, d6, true, proof, 0n), d6.id)
+      await assert.rejects(simulate('configure', 0n, d6, true, signed(oldManagerApproval), 0n), /InvalidProof/)
+      const proof = await successor.sign(await context(0n), 0, enable, read('configureDigest', 0n, d6.id, true, D))
+      logs.configure(await write('configure', 0n, d6, true, signed(proof), 0n), d6.id)
       assert.equal(await read('active', d6.id), true)
     }
   }
@@ -143,7 +146,7 @@ try {
     const [id, plan, release, accept] = here.approvals
     await assert.rejects(here.simulate('reset', id, plan, other.approvals[2], accept), /InvalidProof/)
     await assert.rejects(here.simulate('reset', id, plan, release, other.approvals[3]), /InvalidProof/)
-    await assert.rejects(here.simulate('reset', id, plan, release, '0x'), /InvalidProof/)
+    await assert.rejects(here.simulate('reset', id, plan, release, signed('0x')), /InvalidProof/)
   }
   await a.recover()
   assert.equal(await b.read('era'), 1n)

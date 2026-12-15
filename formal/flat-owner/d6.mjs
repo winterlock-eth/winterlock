@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startFlatLocal } from '../../app/scripts/flat-local.mjs'
-import { evidence, fact, journal } from './receipts.mjs'
+import { evidence, fact, journal, stamped } from './receipts.mjs'
 import init, * as core from '../../app/src/wasm/core.js'
 
 const require = createRequire(new URL('../../app/package.json', import.meta.url))
@@ -38,7 +38,7 @@ export async function deployD6Safe({ client, account, manifest, deployer, factor
   async function mine(pending) {
     const receipt = await client.waitForTransactionReceipt({ hash: await pending })
     assert.equal(receipt.status, 'success')
-    return receipt
+    return stamped(client, receipt)
   }
   const initCode = concatHex([manifest.member.initCodePrefix, managerKey])
   const owner = getContractAddress({ opcode: 'CREATE2', from: deployer, salt: manifest.member.salt, bytecode: initCode })
@@ -89,6 +89,9 @@ async function check(local, dir, offline) {
     await deployD6Safe(local, toHex(manager.public_key()))
   const managerLog = log(join(dir, 'manager'))
   const deviceLog = log(join(dir, 'device'))
+  // Statements signed and sent at once may land within the next hour of chain time.
+  const deadline = (await client.getBlock()).timestamp + 3600n
+  const signed = proof => ({ deadline, proof })
   const sign = async (key, records, ctx, op, body, expected) => {
     const digest = core.flat_operation_digest(ctx, op, body)
     assert.equal(toHex(digest), await expected)
@@ -98,28 +101,28 @@ async function check(local, dir, offline) {
   }
   const edit = async (row, key) => {
     const head = await read('head', row >> 64n)
-    return bytes('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8',
-      [row, head.digest, head.epoch, head.writes, ...key])
+    return bytes('uint128,bytes32,uint64,uint64,bytes32,bytes32,address,uint64,uint8,uint8,uint64',
+      [row, head.digest, head.epoch, head.writes, ...key, deadline])
   }
   const { leanSphincsF, d6 } = manifest.profiles
   const logs = journal(chain, owner)
   const bootstrap = logs.begin(creation, [1n, 0n, leanSphincsF.id, toHex(manager.public_key())])
   assert.equal(bootstrap.stamp, (await read('rowAt', 0n)).stamp)
   const root = await context(0n)
-  const configure = await sign(manager, managerLog, root, 0, bytes('bytes32,bool', [d6.id, true]),
-    read('configureDigest', 0n, d6.id, true))
-  logs.configure(await write('configure', 0n, d6, true, configure, 0n), d6.id)
+  const configure = await sign(manager, managerLog, root, 0, bytes('bytes32,bool,uint64', [d6.id, true, deadline]),
+    read('configureDigest', 0n, d6.id, true, deadline))
+  logs.configure(await write('configure', 0n, d6, true, signed(configure), 0n), d6.id)
 
   // A scoped device with ISSUE and TX grants its own sibling tree.
   const issuer = 1n << 64n
   const target = issuer + 1n
   const deviceKey = [leanSphincsF.id, toHex(device.public_key()), safe, 0n, 0, 4 | 8]
   const grantBody = await edit(issuer, deviceKey)
-  const grant = await sign(manager, managerLog, root, 1, grantBody, read('editDigest', 0n, issuer, deviceKey, false))
-  const possession = await sign(device, deviceLog, root, 2, grantBody, read('editDigest', 0n, issuer, deviceKey, true))
+  const grant = await sign(manager, managerLog, root, 1, grantBody, read('editDigest', 0n, issuer, deviceKey, false, deadline))
+  const possession = await sign(device, deviceLog, root, 2, grantBody, read('editDigest', 0n, issuer, deviceKey, true, deadline))
   // The survivor is unsigned. Change only this hint to reach the final
   // manager check after _install, then mine the reverting transaction.
-  const bad = { ...payer, ...member, functionName: 'edit', args: [0n, issuer, deviceKey, grant, possession, issuer] }
+  const bad = { ...payer, ...member, functionName: 'edit', args: [0n, issuer, deviceKey, signed(grant), possession, issuer] }
   await assert.rejects(client.simulateContract(bad), /NoManager/)
   const beforeEdit = await read('head', issuer >> 64n)
   const failed = await client.waitForTransactionReceipt({ hash: await client.writeContract({ ...bad, gas: 12_000_000n }) })
@@ -127,7 +130,7 @@ async function check(local, dir, offline) {
   assert.deepEqual(failed.logs, [])
   assert.deepEqual(await read('head', issuer >> 64n), beforeEdit)
   assert.equal((await read('rowAt', issuer)).stamp, zeroHash)
-  const grantReceipt = await write('edit', 0n, issuer, deviceKey, grant, possession, 0n)
+  const grantReceipt = await write('edit', 0n, issuer, deviceKey, signed(grant), possession, 0n)
   const registered = logs.install(grantReceipt, issuer, deviceKey, bootstrap.stamp,
     fact(1, leanSphincsF.id), fact(2, leanSphincsF.id))
   assert.equal(registered.stamp, (await read('rowAt', issuer)).stamp)
@@ -147,8 +150,8 @@ async function check(local, dir, offline) {
   }
   const treeKey = [d6.id, material, safe, start, height, 8]
   const issue = await sign(device, deviceLog, issuerCtx, 1, await edit(target, treeKey),
-    read('editDigest', issuer, target, treeKey, false))
-  const issueReceipt = await write('edit', issuer, target, treeKey, issue, '0x', 0n)
+    read('editDigest', issuer, target, treeKey, false, deadline))
+  const issueReceipt = await write('edit', issuer, target, treeKey, signed(issue), '0x', 0n)
   const installed = logs.install(issueReceipt, target, treeKey, registered.stamp, fact(1, leanSphincsF.id), zeroHash)
   const stamp = (await read('rowAt', target)).stamp
   assert.equal(installed.stamp, stamp)
@@ -167,7 +170,7 @@ async function check(local, dir, offline) {
   assert.equal(await preview(concatHex([bootstrap.opening, installed.opening])), false)
   assert.equal(await preview(concatHex([registered.opening, bootstrap.opening, installed.opening])), false)
   const altered = hexToBytes(history)
-  altered[127] ^= 1 // change just the bootstrap height
+  altered[127] ^= 1 // change just the bootstrap time
   assert.equal(await preview(toHex(altered)), false)
   const live = await context(target)
   const uses = log(join(dir, 'leaves'))
@@ -226,9 +229,9 @@ async function check(local, dir, offline) {
   assert.equal((await client.simulateContract(pending)).result, true)
   const group = issuer >> 64n
   const head = await read('head', group)
-  const revoke = await sign(manager, managerLog, root, 3, bytes('uint64,uint64', [group, head.epoch]),
-    read('retireDigest', 0n, group))
-  logs.retire(await write('retireGroup', 0n, group, revoke, 0n), group)
+  const revoke = await sign(manager, managerLog, root, 3, bytes('uint64,uint64,uint64', [group, head.epoch, deadline]),
+    read('retireDigest', 0n, group, deadline))
+  logs.retire(await write('retireGroup', 0n, group, signed(revoke), 0n), group)
   assert.equal((await read('rowAt', issuer)).stamp, zeroHash)
   assert.equal((await read('rowAt', target)).stamp, zeroHash)
   await assert.rejects(client.simulateContract(pending), reverted('Forbidden()'))
@@ -236,16 +239,16 @@ async function check(local, dir, offline) {
   assert.throws(payment(4n, start + 2n).use, /nonce outside this tree/)
   // Retire the unused profile and rotate the manager in place. The
   // predecessor for a self-rotation is the stamp before the write.
-  const ban = await sign(manager, managerLog, root, 0, bytes('bytes32,bool', [d6.id, false]),
-    read('configureDigest', 0n, d6.id, false))
-  logs.configure(await write('configure', 0n, d6, false, ban, 0n), d6.id, false)
+  const ban = await sign(manager, managerLog, root, 0, bytes('bytes32,bool,uint64', [d6.id, false, deadline]),
+    read('configureDigest', 0n, d6.id, false, deadline))
+  logs.configure(await write('configure', 0n, d6, false, signed(ban), 0n), d6.id, false)
   const successor = core.FlatManagerKey.from_seed_versioned(new Uint8Array(16).fill(0x66), path)
   const successorKey = [leanSphincsF.id, toHex(successor.public_key()), zeroAddress, 0n, 0, 3]
   const rotation = await edit(0n, successorKey)
-  const release = await sign(manager, managerLog, root, 1, rotation, read('editDigest', 0n, 0n, successorKey, false))
+  const release = await sign(manager, managerLog, root, 1, rotation, read('editDigest', 0n, 0n, successorKey, false, deadline))
   const accept = await sign(successor, log(join(dir, 'successor')), root, 2, rotation,
-    read('editDigest', 0n, 0n, successorKey, true))
-  const rotated = logs.install(await write('edit', 0n, 0n, successorKey, release, accept, 0n), 0n, successorKey,
+    read('editDigest', 0n, 0n, successorKey, true, deadline))
+  const rotated = logs.install(await write('edit', 0n, 0n, successorKey, signed(release), accept, 0n), 0n, successorKey,
     bootstrap.stamp, fact(1, leanSphincsF.id), fact(2, leanSphincsF.id))
   const now = await read('rowAt', 0n)
   assert.equal(now.stamp, rotated.stamp)

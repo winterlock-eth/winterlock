@@ -1,5 +1,7 @@
 # Flat owner candidate
 
+**The contracts changed on 15 December 2026 and these proofs have not been redone.** Management statements now sign a deadline, dated history uses the block timestamp (`Winterlock.history.v3`), the leanSPHINCS-f profile is served from code and FlatMember checks the implementation against a constant hash ([D17](../../docs/decisions.md)). The bytecode results in this folder were checked against the previous FlatSafeOwner, FlatMember and FlatTransactionGuard images (main `b1ff21be`), and `check.py` will refuse the new ones until they are ported.
+
 [The v1 permission model is frozen](FREEZE.md). Try the [local flat wallet](../../app/README.md#flat-owner-on-local-anvil) or review the [remaining work](FREEZE.md#replacement-checklist).
 
 Start with the [Solidity candidate, wire format and measurements](SOLIDITY.md), the [owner model](OWNER.md) and [where the account enforces policy](BOUNDARY.md).
