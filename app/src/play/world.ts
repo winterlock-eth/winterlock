@@ -12,8 +12,8 @@
 // Safe's official contracts (NOT_LISTED). The chain, the
 // relayer and Safe's service are the unit tests' stand-ins (#62), in this page's memory, with USDC,
 // WETH, a USDT, a token no price list names (FROST) and ENS's resolver as contracts on the chain
-// (and, in the states that have them, three tokens that look like spam, spamTokens, and one of a
-// huge supply, SHIB, shibIn);
+// (and, in the states that have them, three tokens that look like spam, spamTokens, one of a huge
+// supply, SHIB, shibIn, and six more for a Safe of many tokens, moreTokens);
 // DefiLlama's price API answers from fixed prices as it would on mainnet (MAINNET_PRICES), though
 // the app asks it only in the states that price the chain as Ethereum is (pricedAsMainnet); every
 // other address on the network is refused. Everything is fixed, so each visit to a state looks the
@@ -602,4 +602,41 @@ export function walletCalls(w: World, now = Date.now()) {
   done(siteCall(3n, 0n), 'a call to the site', now - 3 * 3_600_000)
   done(siteCall(4n, parseEther('0.01')), 'a call to the site that failed', now - 4 * 3_600_000, false)
   w.chain.safe(WALLET).nonce = 5
+}
+
+/** Six tokens more on the chain for a Safe of many tokens (moreTokens), test tokens no price list
+ * names: their symbols, names and what the Safe holds of each. */
+const MORE_TOKENS = [
+  ['DAI', 'Dai Stablecoin', parseEther('640')],
+  ['LINK', 'ChainLink Token', parseEther('12.5')],
+  ['UNI', 'Uniswap', parseEther('30')],
+  ['AAVE', 'Aave Token', parseEther('1.2')],
+  ['GNO', 'Gnosis', parseEther('0.5')],
+  ['ARB', 'Arbitrum', parseEther('420')],
+] as const
+
+/** Tokens beside `who`'s ETH, USDC and WETH, each noted as one it dealt with (lib/held-tokens.ts),
+ * so Home lists them: 250 USDT and 1,500 FROST, five rows; with `many` the six of MORE_TOKENS too,
+ * eleven rows. */
+export async function moreTokens(db: IDBDatabase, w: World, who: Address, many: boolean) {
+  holds(w, who, { usdt: parseUnits('250', 6), frost: parseEther('1500') })
+  const more = many
+    ? MORE_TOKENS.map(([symbol, name, amount]) => {
+        const at = address(`token ${symbol}`)
+        w.chain.setContract(at, token(symbol, name, 18, balances([[who, amount]])))
+        return at
+      })
+    : []
+  await noteTokens(db, CHAIN, who, [USDT, FROST, ...more])
+}
+
+/** A transfer waiting on the all-sign Safe ("Treasury" where a state names it) at its nonce 0: 0.1
+ * ETH to Carol, proposed at the relayer with the proposer's signature, one of the three it needs. */
+export const TREASURY_WAITING: SafeTx = safeTx({ to: CAROL, value: parseEther('0.1'), nonce: 0n })
+export const TREASURY_WAITING_HASH = safeTxHashOf(CHAIN, ALL_SIGN_SAFE, TREASURY_WAITING)
+
+export async function treasuryWaiting(w: World) {
+  const hash = TREASURY_WAITING_HASH
+  const a = await w.relayer.queue.propose(ALL_SIGN_SAFE, { ...toService(TREASURY_WAITING), contractTransactionHash: hash, sender: PROPOSER.address, signature: await PROPOSER.sign({ hash }) })
+  if (a.status >= 300) throw new Error(`the relayer’s stand-in refused the proposal: ${JSON.stringify(a.body)}`)
 }
