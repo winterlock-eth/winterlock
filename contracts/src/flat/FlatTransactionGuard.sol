@@ -15,6 +15,8 @@ contract FlatTransactionGuard is BaseTransactionGuard {
     bytes32 public immutable ownerRuntime;
     uint256 public immutable maxLinks;
     mapping(bytes32 => bool) public allowed;
+    /// Exclusive installation height per historical role/profile fact. Zero means no time limit.
+    mapping(bytes32 => uint256) public cutoff;
     error PolicyDenied();
 
     /// Pin the direct owner runtime or one reviewed immutable member proxy
@@ -34,19 +36,33 @@ contract FlatTransactionGuard is BaseTransactionGuard {
         allowed[fact] = allow;
     }
 
-    /// Wallet preview only. The guard reads profile and stamp from the same
-    /// live row as the owner after Safe validated its exact signature.
-    function preview(bytes32 profile, bytes32 stamp, bytes calldata evidence) public view returns (bool) {
+    /// A cutoff restricts permission. It never grants permission or changes today's transaction check.
+    function setCutoff(bytes32 fact, uint256 exclusiveHeight) external {
+        if (msg.sender != safe) revert PolicyDenied();
+        cutoff[fact] = exclusiveHeight;
+    }
+
+    function _permitted(bytes32 fact, uint256 installedAt) private view returns (bool) {
+        uint256 limit = cutoff[fact];
+        return allowed[fact] && (limit == 0 || installedAt < limit);
+    }
+
+    /// Wallet preview only. Supply the live row's profile and historyRoot from the same snapshot.
+    /// Each oldest-first link is the four data words from Installed, including the installation block.
+    function preview(bytes32 profile, bytes32 root, bytes calldata evidence) public view returns (bool) {
         if (!allowed[Registration.fact(Role.Transaction, profile)]) return false;
         if (maxLinks == 0) return evidence.length == 0;
-        if (evidence.length == 0 || evidence.length % 96 != 0 || evidence.length > maxLinks * 96) return false;
-        bytes32 prior = 0;
-        for (uint256 i = 0; i < evidence.length; i += 96) {
-            Link memory next = abi.decode(evidence[i:i + 96], (Link));
-            if (!allowed[next.authority] || (next.acceptance != 0 && !allowed[next.acceptance])) return false;
-            prior = Registration.bind(prior, next);
+        if (evidence.length == 0 || evidence.length % 128 != 0 || evidence.length > maxLinks * 128) return false;
+        bytes32 stamp;
+        bytes32 prior;
+        for (uint256 i = 0; i < evidence.length; i += 128) {
+            (Link memory next, uint256 installedAt) = abi.decode(evidence[i:i + 128], (Link, uint256));
+            if (!_permitted(next.authority, installedAt)) return false;
+            if (next.acceptance != 0 && !_permitted(next.acceptance, installedAt)) return false;
+            stamp = Registration.bind(stamp, next);
+            prior = Registration.date(prior, stamp, installedAt);
         }
-        return prior == stamp;
+        return prior == root;
     }
 
     function _count(address owner, bytes calldata envelope, uint256 nonce) private view {
@@ -54,7 +70,9 @@ contract FlatTransactionGuard is BaseTransactionGuard {
         (uint128 row, uint8 kind,, bytes calldata evidence) = SafeEnvelope.split(envelope);
         if (kind > 1 || uint256(bytes32(envelope[352:384])) != nonce) revert PolicyDenied();
         FlatOwner.Row memory live = FlatSafeOwner(owner).rowAt(row);
-        if (live.stamp == 0 || !preview(live.key.profile, live.stamp, evidence)) revert PolicyDenied();
+        if (live.stamp == 0) revert PolicyDenied();
+        bytes32 root = maxLinks == 0 ? bytes32(0) : FlatSafeOwner(owner).historyRoot(row);
+        if (!preview(live.key.profile, root, evidence)) revert PolicyDenied();
     }
 
     /// Safe checks membership, ordering, transaction hash and cryptographic

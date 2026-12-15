@@ -29,4 +29,11 @@ library Registration {
         result = keccak256(abi.encode(keccak256("Winterlock.registration.v1"), prior, step));
         require(result != 0);
     }
+
+    /// The original stamp stays predictable before inclusion. Only this
+    /// second commitment depends on when the EVM installed each ancestor.
+    function date(bytes32 priorRoot, bytes32 stamp, uint256 installedAt) internal pure returns (bytes32 result) {
+        result = keccak256(abi.encode(keccak256("Winterlock.history.v2"), priorRoot, stamp, installedAt));
+        require(result != 0);
+    }
 }

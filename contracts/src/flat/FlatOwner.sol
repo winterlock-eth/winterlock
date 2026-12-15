@@ -74,8 +74,17 @@ abstract contract FlatOwner {
     mapping(bytes32 => uint64) private admitted;
     mapping(bytes32 => bool) public retired;
 
+    /// Consult only for a live row. Group retirement and reset invalidate
+    /// rows lazily, exactly as for their keys and registration stamps.
+    mapping(uint128 => bytes32) public historyRoot;
+
     event Installed(
-        bytes32 indexed stamp, bytes32 indexed prior, bytes32 context, bytes32 authority, bytes32 acceptance
+        bytes32 indexed stamp,
+        bytes32 indexed prior,
+        bytes32 context,
+        bytes32 authority,
+        bytes32 acceptance,
+        uint256 installedAt
     );
     event Written(uint128 indexed row, bytes32 indexed stamp, Key key);
     event Configured(bytes32 indexed id, bool enabled);
@@ -92,7 +101,7 @@ abstract contract FlatOwner {
         if (first.oneTime || !first.present() || material == 0) revert InvalidKey();
         bytes32 id = first.id();
         profiles[id] = first;
-        _begin(Plan(1, 0, id, material), 0, Registration.fact(Role.Bootstrap, id), 0);
+        _begin(Plan(1, 0, id, material), 0, 0, Registration.fact(Role.Bootstrap, id), 0);
     }
 
     function head(uint64 group) public view returns (Head memory) {
@@ -207,6 +216,7 @@ abstract contract FlatOwner {
             }
             _advance(target, next);
             delete rows[target];
+            delete historyRoot[target];
             emit Written(target, 0, next);
         } else {
             _valid(next);
@@ -217,7 +227,14 @@ abstract contract FlatOwner {
             } else if (possession.length != 0) {
                 revert InvalidProof();
             }
-            _install(target, next, issuer.stamp, Registration.fact(Role.Grant, issuer.key.profile), extra);
+            _install(
+                target,
+                next,
+                historyRoot[signer],
+                issuer.stamp,
+                Registration.fact(Role.Grant, issuer.key.profile),
+                extra
+            );
         }
         _manager(survivor);
     }
@@ -261,6 +278,7 @@ abstract contract FlatOwner {
         _verify(_root(next), resetDigest(signer, next, true), 0, acceptance);
         _begin(
             next,
+            historyRoot[signer],
             issuer.stamp,
             Registration.fact(Role.Release, issuer.key.profile),
             Registration.fact(Role.Acceptance, next.profile)
@@ -272,13 +290,13 @@ abstract contract FlatOwner {
         return Key(plan.profile, plan.material, address(0), 0, 0, MANAGE | ROTATE);
     }
 
-    function _begin(Plan memory plan, bytes32 prior, bytes32 authority, bytes32 acceptance) private {
+    function _begin(Plan memory plan, bytes32 oldRoot, bytes32 prior, bytes32 authority, bytes32 acceptance) private {
         era = plan.era;
         planHash = keccak256(abi.encode(plan));
         admitted[plan.profile] = era;
         emit Reset(era, planHash);
         emit Configured(plan.profile, true);
-        _install(plan.row, _root(plan), prior, authority, acceptance);
+        _install(plan.row, _root(plan), oldRoot, prior, authority, acceptance);
     }
 
     function _advance(uint128 target, Key memory k) private returns (Head memory) {
@@ -288,12 +306,20 @@ abstract contract FlatOwner {
         return h;
     }
 
-    function _install(uint128 target, Key memory k, bytes32 prior, bytes32 authority, bytes32 acceptance) private {
+    function _install(
+        uint128 target,
+        Key memory k,
+        bytes32 oldRoot,
+        bytes32 prior,
+        bytes32 authority,
+        bytes32 acceptance
+    ) private {
         Head memory h = _advance(target, k);
         bytes32 context = keccak256(abi.encode(_domain(), target, h));
         bytes32 stamp = Registration.bind(prior, Link(context, authority, acceptance));
         rows[target] = Row(k, stamp, era, h.epoch);
-        emit Installed(stamp, prior, context, authority, acceptance);
+        historyRoot[target] = Registration.date(oldRoot, stamp, block.number);
+        emit Installed(stamp, prior, context, authority, acceptance, block.number);
         emit Written(target, stamp, k);
     }
 

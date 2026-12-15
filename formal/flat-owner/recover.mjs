@@ -118,7 +118,7 @@ async function enroll(chain, manager, recovery, successor) {
       const reset = logs.begin(await write('reset', ...approvals), next, guardian.stamp, leanSphincsF.id)
       const now = await read('rowAt', 0n)
       assert.equal(now.stamp, reset.stamp)
-      evidence([bootstrap, guardian, reset], now.stamp)
+      evidence([bootstrap, guardian, reset], now.stamp, await read('historyRoot', 0n))
       assert.equal(now.key.material, successor.material)
       assert.equal(now.key.rights, 3)
       assert.equal((await read('rowAt', row)).stamp, zeroHash)

@@ -20,7 +20,7 @@ const MANAGER: Word = h32("42db16e8a5ead64e15f7b2101cef65931abc4c8a63e39b9cfd393
 const D6: Word = h32("c777b4d3beb8e9a52b221b8b71e5926afbd69156442f9b5b25afdaae282d03e5");
 const DEPLOYER: Address = h20("4e59b44847b379578588920cA78FbF26c0B4956C");
 const SALT: Word = h32("810ebd654e6438d559a8c4ea2546fdc404b6982523aede8db34466b18120ee2e");
-const PREFIX_HASH: Word = h32("99486dd846b363ff2535913d28cceadb5e83f48b5bbbb17d1976e5741727ec56");
+const PREFIX_HASH: Word = h32("90676fe0567c61a8fa76b7c325c364eec69ea428e3e3853c7734b411733985e9");
 const MANIFEST: &str = include_str!("../../../contracts/flat-owner.json");
 
 fn member(public: &Word) -> Result<Address, InputError> {
