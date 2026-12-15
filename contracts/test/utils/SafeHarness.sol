@@ -110,7 +110,7 @@ library SafeHarness {
         );
     }
 
-    /// The ten SafeTx words after the type hash, as an AdminOwner transaction signature carries them
+    /// The ten SafeTx words after the type hash, as carried in the transaction envelope
     function words(SafeTx memory t) internal pure returns (bytes memory) {
         return abi.encode(
             t.to,

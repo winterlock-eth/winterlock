@@ -2,13 +2,11 @@
 
 **Recover the owner address. Retire the affected device group on each chain. Give the replacement fresh keys and fresh trees.** One tree per device, chain and Safe is enough only if one signer controls the entire history of each tree. Two browser profiles can each obey the local log perfectly and still choose the same leaf for different transactions.
 
-The falsifying example needs neither a dishonest endpoint nor a wrong nonce. An earlier browser snapshot has an empty log. The original records a use, signs, and sends the signature to the RPC for validation. The flow stops there. The snapshot sees the correct Safe nonce and empty queues. Nothing it can read distinguishes this situation from a tree that never signed. The signatures need not be used concurrently. A separate race exists if two clients check before either publishes.
+The [coverage examples](Flat/Safe/CoverageTests.lean) show how a signer with an old log can miss a previous release even with an honest endpoint and an accurate Safe nonce. The first client records a use, signs and sends the signature for validation. The flow stops there. A copy sees the correct Safe nonce and empty queues. Its view is consistent with a tree that never signed. The signatures need not be used concurrently. A separate race exists if two clients check before either publishes.
 
 ## Evidence at the boundary
 
-[adminPrepare and adminSign](../../app/src/lib/admin-flows.ts) perform the stale-log check, get a signature from the browser or phone, and submit the signature to the RPC for the owner's ERC-1271 check. Only then can the proposal or confirmation reach the relayer and subsequently Safe's service. Direct submission also uses the validation step. The phone has already released its response to the browser at this point.
-
-A browser regression to reproduce this boundary should stop the validation RPC after it receives a valid signature. Check that the signing profile has recorded the use, neither queue has changed and an earlier copy still passes the stale-log check. The copy need never sign. The [existing browser tests](../../app/test/admin-flows.test.ts) exercise stale-log detection when a queue actually contains the missing signature.
+The following cases describe the model's visibility assumptions. An RPC that receives a signed transaction during simulation can see the signature even if it never appears in an execution or a proposal queue. In the [flat wallet](#flat-v1-device-boundary), a local hold and a submitted payment have different disclosure risks. Both require a durable reservation before signing.
 
 | What the second signer has | Result for the same leaf |
 |---|---|
@@ -18,7 +16,7 @@ A browser regression to reproduce this boundary should stop the validation RPC a
 | Old log, two honest sources, validation only or overlapping checks | Both checks can pass for different digests at the same nonce. |
 | Reported nonce above the requested nonce | The request fails. An accurate advancing nonce excludes spent leaves on that history. It says nothing about unseen signatures at current or future nonces. |
 
-An empty queue is evidence about publication. It cannot certify that a backup is current. Keeping validation local could reduce disclosure to the RPC, but a lost queue write and concurrent checks would remain. Preserve the owner check until an equivalent replacement has been evaluated.
+An empty queue is evidence about publication. It cannot certify that a backup is current. Local validation can reduce disclosure to the RPC. A lost queue write and concurrent checks remain possible.
 
 ## The proof and its limits
 
@@ -30,22 +28,20 @@ An empty queue is evidence about publication. It cannot certify that a backup is
 
 ## Recovery rule for Winterlock
 
-1. Recover a still-authorized stateless management key or use the surviving recovery authority. Check the owner and slot state separately on every network. A phrase alone cannot restore authority after rotation or reconstruct a signing budget.
-2. On loss, rollback, migration or suspected copying of the signer, stop allocating from the old instance. Retire the affected group on every chain, confirm each new device registration and enrol fresh trees for each Safe. A lagging chain can still accept the old registration. Replacing a tree alone leaves the old device's enrolment authority intact.
+1. Recover a still-authorized stateless management key or use the surviving recovery authority. Check the owner and live registrations separately on every network. A phrase alone cannot restore authority after rotation or reconstruct a signing budget.
+2. On loss, rollback, migration or suspected copying of the signer, stop allocating from the old instance. Retire the affected group on every chain, confirm each new device registration and enrol fresh trees for each Safe. A lagging chain can still accept the old registration. Replacing a tree alone leaves any enrolment authority held by the old device intact.
 3. Keep the WOTS material and one authoritative usage log together. Persist and read back a use before releasing any signature, including responses to a browser. Do not copy the signer into a browser backup. A restored browser can request a signature from the same intact, sole signer. If that signer's history is doubtful, retire it. The simplest product policy disables all old-instance retries on restore.
-4. Keep queue and chain checks as additional warnings. For a profile whose active memory or storage can be copied, use a stateless signing scheme where supported or a separate signer that protects its state. The browser-only WOTS path has no demonstrated protection against whole-profile rollback. The [phone](../../app/src/lib/companion.ts) separates the signer from the browser. Android [excludes backups](../../android/signer/src/main/AndroidManifest.xml) and uses [no-backup storage](../../android/signer/src/main/java/eth/winterlock/admin/MainActivity.kt). Those settings alone do not prove that the phone cannot be cloned or rolled back.
+4. Keep queue and chain checks as additional warnings. For a profile whose active memory or storage can be copied, use a stateless signing scheme where supported or a separate signer that protects its state. The browser-only WOTS path has no demonstrated protection against whole-profile rollback. See the device assumptions below.
 
-The current owner ties its trees to the slot setting. In the [flat alternative](DESIGN.md), retire the device's whole group epoch, including every issued root. Removing only its enrolment credential leaves independent roots active. Both designs need the same signing discipline before revocation reaches the chain.
+Removing only a device's issuing credential leaves sibling roots active. Retire the entire group epoch to revoke those registrations. A tree is scoped to one Safe and chain. Revocation must reach each chain independently.
 
 The local flat wallet exercises this rule on one chain at a time. [ERC-8499 on stateful keys](https://eips.ethereum.org/EIPS/eip-8499#stateful-keys) requires new instances after restoration from the root. Reconstituting an instance requires the latest state. An uncertain backup allows only a byte-identical repeat for an already recorded digest and index. The ERC also rules out holding the instance on a signer copyable while running. See [restoration and signature limits](https://eips.ethereum.org/EIPS/eip-8499#restoring).
 
 ## One remaining derivation check
 
-The [tree builder](../../core-wasm/src/lib.rs) uses a [secret derivation](../../core/src/derive.rs) with the device root, height, context and fresh salt. Reproducing the root with all inputs copied and comparing it after changing the salt, device or slot setting would test the derivation on samples. The [existing log tests](../../app/test/keylog.test.ts) check signing and durable use records. They cannot establish cryptographic independence.
+The [D6 profile](../../contracts/src/flat/Profiles.sol) accepts a commitment to the root and a device-supplied public seed. The [flat signer](../../core/src/flat_owner.rs) binds both seeds to a fresh secret salt and the placement, including the chain, owner, reset plan, issuing registration, row, Safe and nonce range. The secret derivation also uses the device root. See the [derivation tests](../../core/tests/flat_owner.rs).
 
-The [public seed](../../core/src/admin_owner.rs) takes the first 16 bytes of the context digest over chain, owner, Safe, slot, setting and start. It does not include the salt. Two candidates with different salts at the same place have the same public seed. Successful enrolments advancing the start on one chain history do not establish uniqueness across discarded candidates, competing copies or forks. Before claiming ERC-8499 compatibility, establish whether a context can ever be reused across instances. If so, review a versioned instance-dependent public seed or equivalent domain separation with the verifier. Do not publish a secret salt or silently change existing derivations.
-
-The [candidate D6Profile](../../contracts/src/flat/Profiles.sol) accepts a key commitment covering both the root and a device-supplied public seed. This allows instance-dependent seeds. The legacy derivation remains unchanged. For flat v1, [tree_seeds](../../core/src/flat_owner.rs) binds both seeds to a fresh secret salt and the placement, including the issuing registration, row, Safe and nonce range. The secret derivation also uses the device root. See the [derivation tests](../../core/tests/flat_owner.rs). Repeating every input repeats the instance.
+The issuer's registration is available before tree construction. The tree's own stamp depends on the new root and cannot serve as that input. Repeating every input repeats the instance. Use fresh secret randomness for every candidate, even an abandoned or replaced one. The [containment proof](CONTAINMENT.md) assumes independence across registrations. A new stamp alone cannot restore security after a copied secret or rolled-back history.
 
 The [WASM bridge](../../core-wasm/src/flat_owner.rs) checks the selected leaf and typed approval against the caller's records. The [Anvil exercise](d6.mjs) records the reservation before signing and refuses a third distinct payment for one nonce. A restored or concurrent writer can present a different history. No contract or WASM check detects all such copies. Keep a single continuous log, abandon the tree if continuity is uncertain and enroll a fresh instance after recovery.
 
