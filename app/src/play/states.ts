@@ -341,6 +341,14 @@ const reviewToDave = async () => {
   await click('[data-testid="review"]')
 }
 
+/** Send's form once it has read the balance, the team Safe's address in "To": a Safe on Ethereum
+ * alone, so on another network its warning stands under the address (#201). */
+const toTeamSafe = async () => {
+  await shown('[data-testid="send-balance"]')
+  await type('[data-testid="to-input"]', SAFE)
+  await shown('[data-testid="to-elsewhere"]')
+}
+
 /** The account menu across a build of mainnets (Q63): the switcher's five team Safes (manySafes);
  * Treasury read standing on Ethereum and on Arbitrum One, with the same signers, as Home keeps it
  * (lib/account-networks.ts, keepSafeNetworks); the others on Ethereum alone. */
@@ -799,6 +807,7 @@ export const STATES: State[] = [
   { id: 'networks-send-form', label: 'Send’s form on USDC from its Arbitrum One row: “On Arbitrum One” with its logo between the amount and “To”, the bar’s one logo Arbitrum One’s, “Balance: 1,000 USDC”; back to Send’s list on Ethereum; Review reads Arbitrum One through its stand-in (networks-send-review-other)', route: `/safe/42161/${WALLET}/send/pick/${L2_TOKENS[42161].usdc}/home/${CHAIN}`, seed: networksWallet },
   { id: 'networks-send-review', label: 'Send’s review naming its network (#195): 0.01 ETH to Dave “on Ethereum”, the network’s logo and name in the sentence after the address', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: networksWallet, then: reviewToDave },
   { id: 'networks-send-review-other', label: 'Send’s review on Arbitrum One (#195): 0.01 USDC to Dave “on Arbitrum One”, read through its stand-in; your wallet isn’t on Arbitrum One yet, so the relayer creates it first, “Create it, then quote”', route: `/safe/42161/${WALLET}/send/pick/${L2_TOKENS[42161].usdc}/home/${CHAIN}`, seed: networksWallet, then: reviewToDave },
+  { id: 'send-contract-elsewhere', label: 'Send on Arbitrum One with the team Safe’s address in “To”, a Safe on Ethereum never created on Arbitrum One: “A contract on Ethereum, but not on Arbitrum One. Funds sent may be lost.” under the address, two lines; the review shows it under the same address (#201)', route: `/safe/42161/${WALLET}/send/pick/native/home/${CHAIN}`, seed: networksWallet, then: toTeamSafe },
   { id: 'networks-receive', label: 'Receive across a build of mainnets (Q64): your wallet’s address works on Ethereum, OP Mainnet and Arbitrum One, each its logo and name, then “Send only on these networks.”; it can receive on one before it exists there', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: networksWallet },
   { id: 'networks-receive-safe', label: 'Receive for a team Safe (Q64): only the networks where it stands, Ethereum and Arbitrum One, never OP Mainnet, each its logo and name', route: `/safe/${CHAIN}/${SAFE}/receive`, seed: networksDifferKept },
   { id: 'token-usdc', label: 'A token’s page, priced as on mainnet: your 320 USDC, its price and its change, the price over the range on the token’s band in the alpenglow’s duotone, the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}`, seed: pricedWeek },

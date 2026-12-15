@@ -31,7 +31,7 @@ import { isIn } from '../lib/hidden-tokens'
 import { FeeUsd, PosterAmount, RowAmount, TokenMark, TokenRow, TxDetails, tokenPage } from './safe-shared'
 import { KeysNotice, NonceChoice } from './replace-cancel'
 import { type QuotedAt, proposeAt, quoteTransferAt, sendAt } from '../lib/replace'
-import { BookButton, BookFold, BookPicks, HoldGate, NAME_TEXTS, type NameShown, NameState, type NamedTo, RecipientBook, RecipientNotes, ToRecipient, TokenInstead, nameFailure, nameShown } from './recipients'
+import { BookButton, BookFold, BookPicks, ContractElsewhere, HoldGate, NAME_TEXTS, type NameShown, NameState, type NamedTo, RecipientBook, RecipientNotes, ToRecipient, TokenInstead, nameFailure, nameShown, useContractElsewhere } from './recipients'
 import { ensAddress, nameChainOf, namesOn } from '../lib/ens'
 import { type RecipientCheck, checkRecipient, needsHold, recordRecipient, refuseTokenToItself } from '../lib/recipients'
 import { TEXTS as CHAIN_TEXTS, chainErrorReason } from '../lib/chain-errors'
@@ -624,6 +624,11 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
   })()
   // the name over it, where it came from one
   const toName = toAddress && named?.got?.ok ? nameShown(named.got, nameChain, recordName?.address === toAddress ? recordName : null) : undefined
+  // the networks where it is a contract while it has no code on this one (#201), warned of under it
+  // on the form and the review; never the person's own Winterlock Wallet, which can be created at
+  // its address on any network
+  const elsewhere = useContractElsewhere(props.chain, toAddress && !isSoloSafe(toAddress, getAddress(admin.owner)) ? toAddress : null)
+  const reviewElsewhere = review && review.to === toAddress ? elsewhere : []
 
   // the amount's unit, beside the figure: ETH, or the token's symbol once it is read
   const unit = token === null ? 'ETH' : label ? tokenUnit(label.symbol) : ''
@@ -961,7 +966,7 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
             {looks.book === 'pictures' && !toAddress && !named && <BookPicks chain={props.chain} from={props.safe} disabled={reviewing} onPick={setTo} />}
             {named && <NameState named={named} />}
           </div>
-          {toAddress && <ToRecipient address={toAddress} chain={props.chain} from={props.safe} testid="to-address" hash={isSoloSafe(toAddress, getAddress(admin.owner))} disabled={reviewing} ens={toName} onKnown={setRecordName} />}
+          {toAddress && <ToRecipient address={toAddress} chain={props.chain} from={props.safe} testid="to-address" hash={isSoloSafe(toAddress, getAddress(admin.owner))} disabled={reviewing} ens={toName} elsewhere={elsewhere} onKnown={setRecordName} />}
           <NonceChoice chain={props.chain} safe={props.safe} value={chosen} onChange={setChosen} />
           {props.fill && (
             <p class="t-small t-muted" data-testid="send-prefilled">
@@ -1005,23 +1010,24 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
               Send <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} /> to
             </p>
             {/* the name over the address a typed name gave (nameShown), never in its place, and
-                where it came from under the address, from its first character, as on the form */}
+                where it came from under the address, from its first character, as on the form;
+                the form's warning of a contract on another network under it (#201) */}
             <div class="addr-pic-row">
               <AddrPic address={review.to} size={32} hash={toWallet} />
-              {reviewName ? (
+              {reviewName || reviewElsewhere.length ? (
                 <div class="to-recipient__main">
-                  <p class="to-recipient__name" data-testid="review-name" data-kind={reviewName.kind}>
-                    {reviewName.name}
-                  </p>
-                  <AddrBlocks value={review.to} />
-                  <p class="t-small t-muted" data-testid="review-name-source" data-from={reviewName.from}>
-                    {reviewName.line}
-                  </p>
-                  {reviewName.warn && (
-                    <p class="error t-small" data-testid="review-name-nocode">
-                      {reviewName.warn}
+                  {reviewName && (
+                    <p class="to-recipient__name" data-testid="review-name" data-kind={reviewName.kind}>
+                      {reviewName.name}
                     </p>
                   )}
+                  <AddrBlocks value={review.to} />
+                  {reviewName && (
+                    <p class="t-small t-muted" data-testid="review-name-source" data-from={reviewName.from}>
+                      {reviewName.line}
+                    </p>
+                  )}
+                  <ContractElsewhere chain={props.chain} on={reviewElsewhere} testid="review-elsewhere" />
                 </div>
               ) : (
                 <AddrBlocks value={review.to} />

@@ -2,12 +2,12 @@
 // normalize; looked up on Ethereum's ENS through the Universal Resolver for every network; the
 // network's own address first (coin type 60 on Ethereum, 0x80000000 | chainId on an L2), then the
 // default EVM address, then on an L2 the Ethereum address of an ordinary account only, a contract
-// refused; the flag for a default address that is a contract on Ethereum with no code on the
-// network; each failure; a name kept offchain, at its gateway or refused while gateways are off; and
-// one lookup per name and network; a second-level .eth name whose registration has expired
-// refused, its expiry read alongside the first record. The RPC is ENS's stand-in (ens-stand-in.ts)
-// behind a custom transport, an offchain name's lookup going through viem's local batch gateway to
-// a stubbed fetch.
+// refused; the default address taken with no code read (Send's own check warns of a contract on
+// another network, #201); each failure; a name kept offchain, at its gateway or refused while
+// gateways are off; and one lookup per name and network; a second-level .eth name whose
+// registration has expired refused, its expiry read alongside the first record. The RPC is ENS's
+// stand-in (ens-stand-in.ts) behind a custom transport, an offchain name's lookup going through
+// viem's local batch gateway to a stubbed fetch.
 
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -91,7 +91,7 @@ describe('a name typed into Send', () => {
 
   it('is normalized first: the normalized form is what the lookup asks and the screen shows; a name that won’t normalize is refused before anything is asked', async () => {
     const ens = fakeEns({ 'alice.eth': { records: { [ARB_COIN]: ALICE } } })
-    expect(await ens.look('  Alice.ETH ')).toEqual({ ok: true, name: 'alice.eth', address: ALICE, from: 'network', noCode: false })
+    expect(await ens.look('  Alice.ETH ')).toEqual({ ok: true, name: 'alice.eth', address: ALICE, from: 'network' })
     for (const bad of ['', '   ', 'ali ce.eth', 'alice..eth', 'al_ice.eth', 'alice.eth‮']) {
       expect(await ens.look(bad), bad).toEqual({ ok: false, name: null, why: 'invalid' })
     }
@@ -123,10 +123,10 @@ describe('a name typed into Send', () => {
       },
       { 1: { [SAFE]: CONTRACT, [CAROL]: DELEGATED }, [OP]: { [BOB]: CONTRACT, [CAROL]: DELEGATED } },
     )
-    expect(await ens.look('dflt.eth', ARB)).toMatchObject({ ok: true, address: BOB, from: 'default', noCode: false })
-    expect(await ens.look('dfltonly.eth', 1)).toMatchObject({ ok: true, address: BOB, from: 'default', noCode: false })
+    expect(await ens.look('dflt.eth', ARB)).toMatchObject({ ok: true, address: BOB, from: 'default' })
+    expect(await ens.look('dfltonly.eth', 1)).toMatchObject({ ok: true, address: BOB, from: 'default' })
     // Ethereum's only, a key's account: taken, said as the Ethereum address
-    expect(await ens.look('l1only.eth', OP)).toMatchObject({ ok: true, address: ALICE, from: 'ethereum', noCode: false })
+    expect(await ens.look('l1only.eth', OP)).toMatchObject({ ok: true, address: ALICE, from: 'ethereum' })
     expect(ens.asked.slice(-3)).toEqual([`l1only.eth ${OP_COIN}`, `l1only.eth ${DEFAULT}`, 'l1only.eth 60'])
     // its code read on Ethereum and on the network
     expect(ens.codeAsked.slice(-2)).toEqual([`1 ${ALICE}`, `${OP} ${ALICE}`])
@@ -143,25 +143,18 @@ describe('a name typed into Send', () => {
     expect(await none.look('text.eth', ARB)).toEqual({ ok: false, name: 'text.eth', why: 'no-address' })
   })
 
-  it('flags a default address that holds a contract on Ethereum but has no code on the network (#201)', async () => {
+  it('takes the default address and the network’s own as they are, reading no code: a contract elsewhere with no code here is Send’s own check’s (#201)', async () => {
     const ens = fakeEns(
       {
         'safe.eth': { records: { [DEFAULT]: SAFE } },
-        'both.eth': { records: { [DEFAULT]: CAROL } },
-        'key.eth': { records: { [DEFAULT]: ALICE } },
-        'delegated.eth': { records: { [DEFAULT]: BOB } },
         'own.eth': { records: { [ARB_COIN]: SAFE } },
       },
-      { 1: { [SAFE]: CONTRACT, [CAROL]: CONTRACT, [BOB]: DELEGATED }, [ARB]: { [CAROL]: CONTRACT } },
+      { 1: { [SAFE]: CONTRACT } },
     )
-    expect(await ens.look('safe.eth')).toMatchObject({ address: SAFE, from: 'default', noCode: true })
-    expect(await ens.look('both.eth')).toMatchObject({ address: CAROL, noCode: false })
-    expect(await ens.look('key.eth')).toMatchObject({ address: ALICE, noCode: false })
-    expect(await ens.look('delegated.eth')).toMatchObject({ address: BOB, noCode: false })
-    // the network's own address, and any address on Ethereum: no code asked
-    expect(await ens.look('own.eth')).toMatchObject({ address: SAFE, from: 'network', noCode: false })
-    expect(await ens.look('safe.eth', 1)).toMatchObject({ address: SAFE, from: 'default', noCode: false })
-    expect(ens.codeAsked).toEqual([`1 ${SAFE}`, `${ARB} ${SAFE}`, `1 ${CAROL}`, `${ARB} ${CAROL}`, `1 ${ALICE}`, `1 ${BOB}`])
+    expect(await ens.look('safe.eth')).toEqual({ ok: true, name: 'safe.eth', address: SAFE, from: 'default' })
+    expect(await ens.look('own.eth')).toEqual({ ok: true, name: 'own.eth', address: SAFE, from: 'network' })
+    expect(await ens.look('safe.eth', 1)).toEqual({ ok: true, name: 'safe.eth', address: SAFE, from: 'default' })
+    expect(ens.codeAsked).toEqual([])
   })
 
   it('fails, never moving on, with: no such name; no address for the network; a record set wrong; Ethereum’s RPC or the network’s not answering', async () => {
@@ -196,7 +189,7 @@ describe('a name typed into Send', () => {
 
   it('a name kept offchain: its gateway gets the name and the coin type, by https, without cookies, referrer or redirects; its answer goes back through the RPC; the screen learns its host', async () => {
     const ens = fakeEns({ 'jesse.base.eth': { offchain: true, records: { [DEFAULT]: ALICE } } })
-    expect(await ens.look('jesse.base.eth')).toEqual({ ok: true, name: 'jesse.base.eth', address: ALICE, from: 'default', noCode: false, via: 'gateway.example' })
+    expect(await ens.look('jesse.base.eth')).toEqual({ ok: true, name: 'jesse.base.eth', address: ALICE, from: 'default', via: 'gateway.example' })
     // one request for the network's record, one for the default
     expect(ens.fetched).toHaveLength(2)
     for (const [i, coin] of [ARB_COIN, DEFAULT].entries()) {
@@ -287,7 +280,7 @@ describe('an expired .eth name typed into Send', () => {
     // no address set either: the expiry is what it says
     expect(await ens.look('bare.eth', OP)).toEqual({ ok: false, name: 'bare.eth', why: 'expired' })
     // a day before its expiry it resolves as any name
-    expect(await ens.look('held.eth')).toEqual({ ok: true, name: 'held.eth', address: CAROL, from: 'default', noCode: false })
+    expect(await ens.look('held.eth')).toEqual({ ok: true, name: 'held.eth', address: CAROL, from: 'default' })
     // one expiry read per lookup, by the name's label; an expired name stops at its first record
     expect(ens.expiries).toEqual(['grace.eth', 'gone.eth', 'bare.eth', 'held.eth'])
     expect(ens.asked.filter((a) => !a.startsWith('held'))).toEqual([`grace.eth ${ARB_COIN}`, 'gone.eth 60', `bare.eth ${OP_COIN}`])
