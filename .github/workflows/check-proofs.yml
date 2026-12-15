@@ -19,6 +19,10 @@ on:
       - "contracts/flat-owner.json"
       - "contracts/script/CheckFlatProxy.s.sol"
       - "contracts/script/DeployFlatOwner.s.sol"
+      - "contracts/script/VerifierDeployment.sol"
+      - "contracts/src/interfaces/IStatelessVerifier.sol"
+      - "contracts/src/interfaces/IWotsVerifier.sol"
+      - "contracts/src/vendor/sphincs-minus/LeanSphincsAsm.sol"
       - "check-proofs.py"
       - ".github/workflows/check-proofs.yml"
       # the proved bytecode's sources, and the settings they are compiled with
