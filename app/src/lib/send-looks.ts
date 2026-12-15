@@ -7,13 +7,15 @@
 //   send:sliderLook   'track', 'bands' or 'chars' (A to C), 'hairline', 'segments' or 'underline'
 //                     (D to F, quieter), 'half' (G: no stops' words, the slider on the left half
 //                     under the amount, the amount in the other unit and the switch on the right);
-//                     G's line in four versions, each the slider, the amount in the other unit,
+//                     G's line in five versions, each the slider, the amount in the other unit,
 //                     the switch and the balance (LINE_LOOKS): 'half-over' (G1, the balance over
 //                     the line), 'half-under' (G2, under it), 'half-line' (G3, on it, after the
-//                     switch), 'track-line' (B, A's track under a line of the switch, the amount
-//                     in the other unit and the balance at its end);
+//                     switch), 'half-max' (G4, from G3: the slider taking the room left, the
+//                     balance "Max: 0.42" before the switch, which ends the line), 'track-line'
+//                     (B, A's track under a line of the switch, the amount in the other unit and
+//                     the balance at its end);
 //                     'all' shows A to C, one under the other, 'quiet' D to F, 'quiet-half' D to G,
-//                     'lines' G1, G2, G3 and B
+//                     'lines' G1, G2, G3, G4 and B
 //   send:bookLook     'box', 'pictures', 'fold' or 'layer'
 //   send:bookClose    'corner', 'toggle' or 'foot': the open book's close button (the box and the
 //                     layer), at its top right, the book's own button turned to a cross, or a row
@@ -21,14 +23,15 @@
 
 import { setting } from './db'
 
-export const SLIDER_LOOKS = ['track', 'bands', 'chars', 'hairline', 'segments', 'underline', 'half', 'half-over', 'half-under', 'half-line', 'track-line'] as const
+export const SLIDER_LOOKS = ['track', 'bands', 'chars', 'hairline', 'segments', 'underline', 'half', 'half-over', 'half-under', 'half-line', 'half-max', 'track-line'] as const
 export type SliderLook = (typeof SLIDER_LOOKS)[number]
-/** The looks that are a whole line (Max, 15 Dec, on G: "make three versions", and B): each holds
- * the slider, the amount in the other unit, the switch and the balance of its own. */
+/** The looks that are a whole line (Max, 15 Dec, on G: "make three versions", and B; Q129, G4
+ * from G3): each holds the slider, the amount in the other unit, the switch and the balance of its
+ * own. */
 export const LINE_LOOKS: readonly SliderLook[] = SLIDER_LOOKS.slice(7)
 export const isLine = (l: SliderLook) => LINE_LOOKS.includes(l)
 /** The looks each comparison shows, one under the other: the first three, the quieter three, the
- * quieter three with G, and G's four lines. */
+ * quieter three with G, and G's five lines. */
 export const SLIDER_SETS: Record<'all' | 'quiet' | 'quiet-half' | 'lines', readonly SliderLook[]> = { all: SLIDER_LOOKS.slice(0, 3), quiet: SLIDER_LOOKS.slice(3, 6), 'quiet-half': SLIDER_LOOKS.slice(3, 7), lines: LINE_LOOKS }
 export const BOOK_LOOKS = ['box', 'pictures', 'fold', 'layer'] as const
 export type BookLook = (typeof BOOK_LOOKS)[number]

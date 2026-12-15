@@ -114,6 +114,20 @@ export function balanceUsd(usd: number): string {
   return usd < 1000 ? usdText(usd) : balanceUnits(BigInt(Math.floor(usd * 100)), 2)
 }
 
+/** The longest amount the share slider sets below Max, of every share a drag can take
+ * (snapShare), for the room G4's line keeps for the amount in the other unit while the field shows
+ * dollars (screens/send.tsx, 'half-max'): its figures are as wide as each other, so the longest is
+ * the widest. '' where there is no balance. */
+export function widestUnits(balance: bigint, decimals: number): string {
+  let widest = ''
+  for (let s = 1; s < MAX; s++) {
+    const share = snapShare(s)
+    const a = share < MAX ? amountAt(balance, share, decimals) : ''
+    if (a.length > widest.length) widest = a
+  }
+  return widest
+}
+
 /** The amount field's classes (design/components.css, 4): the figure at one size, --text-amount,
  * whatever is typed or the slider sets, so the figure never jumps; a long amount scrolls inside the
  * field, its unit in view at the row's end. */

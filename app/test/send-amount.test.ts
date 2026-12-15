@@ -1,16 +1,17 @@
 // Send's amount (lib/send-amount.ts, screens/send.tsx): the share slider's
 // stops and the amount each sets, Max on the balance's line, dollars and back, the amount field's
 // one size as the design copy's rules size it, slider G's lines and the balance in short on them,
-// Send's routes, and the looks the play page compares (lib/send-looks.ts).
+// G4's "Max: 0.42" and the room it keeps for the other unit, Send's routes, and the looks the play
+// page compares (lib/send-looks.ts).
 import { readFileSync } from 'node:fs'
 import { getAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { putSetting } from '../src/lib/db'
 import { exactUnits } from '../src/lib/amounts'
-import { AMOUNT_FIELD, BALANCE_DIGITS, MAX, STOPS, amountAt, balanceUnits, balanceUsd, dollarsOf, shareFill, shareOf, snapShare, tokensFor, unitsOf, usdFor } from '../src/lib/send-amount'
+import { AMOUNT_FIELD, BALANCE_DIGITS, MAX, STOPS, amountAt, balanceUnits, balanceUsd, dollarsOf, shareFill, shareOf, snapShare, tokensFor, unitsOf, usdFor, widestUnits } from '../src/lib/send-amount'
 import { BOOK_CLOSES, BOOK_CLOSE_KEY, BOOK_LOOKS, BOOK_LOOK_KEY, FIRST_LOOKS, LINE_LOOKS, SLIDER_LOOKS, SLIDER_LOOK_KEY, SLIDER_SETS, type SliderLook, isLine, sendLooks } from '../src/lib/send-looks'
 import { sendList, sendPick } from '../src/lib/send-routes'
-import { BalanceMax, ShareLine, ShareSlider, sendRoute } from '../src/screens/send'
+import { BalanceMax, LineOther, ShareLine, ShareSlider, lineBalanceWords, lineRoom, sendRoute } from '../src/screens/send'
 import { freshDb } from './helpers'
 
 const ETH = 18n
@@ -203,9 +204,11 @@ describe('slider G’s lines', () => {
     expect(shape('half-under')).toEqual([['slider', 'other', 'switch'], 'balance'])
     expect(shape('half-line')).toEqual([['slider', 'other', 'switch', 'balance']])
     expect(shape('track-line')).toEqual([['switch', 'other', 'balance'], 'slider'])
+    // G4: the balance, "Max: 0.42", before the switch, which ends the line (Q129)
+    expect(shape('half-max')).toEqual([['slider', 'other', 'balance', 'switch']])
     const line = ShareLine({ look: 'half-line', slider: null, other: null, unitSwitch: null, balance: null }) as unknown as V
     expect(line.props).toMatchObject({ class: 'send-line send-line--half-line', 'data-testid': 'send-line', 'data-look': 'half-line' })
-    expect(LINE_LOOKS).toEqual(['half-over', 'half-under', 'half-line', 'track-line'])
+    expect(LINE_LOOKS).toEqual(['half-over', 'half-under', 'half-line', 'half-max', 'track-line'])
     expect(SLIDER_LOOKS.filter(isLine)).toEqual(LINE_LOOKS)
   })
 
@@ -284,6 +287,98 @@ describe('slider G’s lines', () => {
   })
 })
 
+// Max, 16 Dec, Q129: "make another version with G3: use "Max: XXXX amount" put the switcher to the
+// very right. make the slider wider with the remaining space - but still that there is a visual gap
+// between the dollar amount and the "Max" amount"
+describe('slider G4’s line', () => {
+  type V = { type: unknown; props: Record<string, unknown> & { children?: unknown } }
+  const kids = (v: V) => [v.props.children].flat(Infinity).filter((k) => k !== false && k !== null && k !== undefined) as V[]
+
+  it('writes the balance as "Max: " and its figure, the unit in the field over it; "Balance: " and every digit in its title and name', () => {
+    expect(lineBalanceWords('half-max', eth('0.42'), 18, 'ETH', null)).toEqual({ label: 'Max: 0.42', exact: 'Balance: 0.42 ETH' })
+    expect(lineBalanceWords('half-max', 12_345_670000n, 6, 'USDC', null)).toEqual({ label: 'Max: 12.34K', exact: 'Balance: 12,345.67 USDC' })
+    expect(lineBalanceWords('half-max', eth('0.419934567'), 18, 'ETH', null)).toEqual({ label: 'Max: 0.4199', exact: 'Balance: 0.419934567 ETH' })
+    // in dollars, its value
+    expect(lineBalanceWords('half-max', eth('0.42'), 18, 'ETH', 1350.04)).toEqual({ label: 'Max: $1.35K', exact: 'Balance: $1,350.04' })
+    expect(lineBalanceWords('half-max', 320_000000n, 6, 'USDC', 319.94)).toEqual({ label: 'Max: $319.94', exact: 'Balance: $319.94' })
+    // the other lines as they were
+    expect(lineBalanceWords('half-line', eth('0.42'), 18, 'ETH', null).label).toBe('0.42 ETH')
+    expect(lineBalanceWords('half-over', eth('0.42'), 18, 'ETH', null).label).toBe('Balance: 0.42 ETH')
+    expect(lineBalanceWords('track-line', 12_345_670000n, 6, 'USDC', null).label).toBe('Balance: 12.34K USDC')
+    // the button says what it does, with every digit
+    const b = BalanceMax({ label: 'Max: 0.42', exact: 'Balance: 0.42 ETH', id: 'balance', onMax: () => {} }) as unknown as V
+    expect(b.props['aria-label']).toBe('Balance: 0.42 ETH, set the amount to Max')
+    expect(b.props.title).toBe('Balance: 0.42 ETH')
+  })
+
+  it('keeps the other unit in a box as wide as the widest the slider sets, its words unseen and unread', () => {
+    const g4 = LineOther({ look: 'half-max', text: '≈ $675.02', room: '≈ $1,350.04' }) as unknown as V
+    expect(g4.props.class).toBe('send-share__other-amount send-line__steady')
+    const [shown, room] = kids(g4)
+    expect(shown.props).toMatchObject({ 'data-testid': 'amount-other', children: '≈ $675.02' })
+    expect(room.props).toMatchObject({ class: 'send-line__room', 'aria-hidden': 'true', children: '≈ $1,350.04' })
+    // the other lines: the amount alone, as before
+    const g3 = LineOther({ look: 'half-line', text: '≈ $675.02', room: '≈ $1,350.04' }) as unknown as V
+    expect(g3.props).toMatchObject({ class: 'send-share__other-amount', 'data-testid': 'amount-other', children: '≈ $675.02' })
+  })
+
+  it('makes room for the balance’s value at Max, or in dollars for the longest amount a share sets', () => {
+    // 0.42 ETH at $3,214.37: what the slider sets at Max, the most it sets
+    expect(lineRoom(eth('0.42'), 18, 'ETH', 3214.37, false)).toBe('≈ $1,350.04')
+    // in dollars the field shows the token's amount: each share's below Max, the longest of them
+    expect(lineRoom(eth('0.42'), 18, 'ETH', 3214.37, true)).toBe('0.0168 ETH')
+    expect(widestUnits(320_000000n, 6)).toBe('102.4')
+    expect(widestUnits(0n, 6)).toBe('')
+    for (const [balance, decimals] of [
+      [eth('0.42'), 18],
+      [eth('0.419934567890123456'), 18],
+      [eth('1.5'), 18],
+      [320_000000n, 6],
+      [12_345_670000n, 6],
+    ] as const) {
+      const widest = widestUnits(balance, decimals)
+      const all = Array.from({ length: 101 }, (_, s) => snapShare(s))
+        .filter((s) => s < MAX)
+        .map((s) => amountAt(balance, s, decimals))
+      expect(all).toContain(widest)
+      expect(Math.max(...all.map((a) => a.length))).toBe(widest.length)
+    }
+  })
+
+  it('lets the slider take the room left, at least 36 px; the other unit as wide as its room; 16 px before "Max"', () => {
+    expect(ruleOf('.send-line--half-max > .send-line__row > .share-slider')).toMatch(/flex:\s*1 1 0/)
+    expect(ruleOf('.send-line--half-max > .send-line__row > .share-slider')).toMatch(/min-width:\s*var\(--space-8\)/)
+    expect(px('var(--space-8)', 16)).toBe(36)
+    expect(ruleOf('.send-line--half-max > .send-line__row > .send-share__other-amount')).toMatch(/flex:\s*none/)
+    // the row's 8 px and 8 more: 16 px, --space-4, between the amount in the other unit and "Max"
+    const gap = px(/gap:\s*([^;]+)/.exec(ruleOf('.send-line__row'))![1], 16)
+    const before = px(/margin-inline-start:\s*([^;]+)/.exec(ruleOf('.send-line--half-max > .send-line__row > .send-share__balance'))![1], 16)
+    expect(gap + before).toBe(px('var(--space-4)', 16))
+    // the room: one cell for the words and their room, the room unseen
+    expect(ruleOf('.send-line__steady')).toMatch(/display:\s*inline-grid/)
+    expect(ruleOf('.send-line__steady > *')).toMatch(/grid-area:\s*1 \/ 1/)
+    expect(ruleOf('.send-line__room')).toMatch(/visibility:\s*hidden/)
+  })
+
+  it('keeps one line in the 288 px of Chrome’s 320 px side panel, the slider wider than G3’s where the balance’s value is under $10,000', () => {
+    // measured in Chrome at the small size, 13 px, tabular figures ("≈" from the fallback font)
+    const SMALL: Record<string, number> = { '≈ $1,350.04': 77, '≈ $319.94': 66, '≈ $12,343.20': 85.2, '0.0168 ETH': 71.3, 'Max: 0.42': 57.5, 'Max: 0.42 ETH': 85, 'Max: 320': 54.8, 'Max: 12.34K': 74, 'Max: $1.35K': 73.4 }
+    const gap = px('var(--space-2)', 16)
+    const wide = px('var(--space-4)', 16)
+    const slider = (room: string, max: string) => 288 - (gap + SMALL[room] + wide + SMALL[max] + gap + px('var(--target)', 16))
+    const g3 = px(/width:\s*([^;]+)/.exec(ruleOf('.send-line__row > .share-slider'))![1], 16)
+    // 0.42 ETH, 320 USDC, 12,345.67 USDC, 0.42 ETH in dollars, and with the unit after "Max: 0.42"
+    const widths = [slider('≈ $1,350.04', 'Max: 0.42'), slider('≈ $319.94', 'Max: 320'), slider('≈ $12,343.20', 'Max: 12.34K'), slider('0.0168 ETH', 'Max: $1.35K'), slider('≈ $1,350.04', 'Max: 0.42 ETH')]
+    expect(widths.map((w) => Math.round(w * 10) / 10)).toEqual([77.5, 91.2, 52.8, 67.3, 50])
+    expect(widths.slice(0, 2).every((w) => w > g3)).toBe(true)
+    expect(widths[3]).toBeGreaterThan(g3)
+    // with "Max: 0.42 ETH" the slider would be shorter than G3's: the unit stays in the field
+    expect(widths[4]).toBeLessThan(g3)
+    // every one on one line, the slider never under its least
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(px('var(--space-8)', 16))
+  })
+})
+
 describe('Max on the balance’s line', () => {
   it('fills in all of the balance, as the slider’s last stop does, in dollars too', () => {
     const balance = 320_000000n
@@ -337,7 +432,7 @@ describe('Send’s routes', () => {
 })
 
 describe('the looks the play page compares', () => {
-  it('takes the first of each where none is set; "all" the first three sliders, "quiet" the quieter three, "quiet-half" them and G, "lines" G’s four lines', async () => {
+  it('takes the first of each where none is set; "all" the first three sliders, "quiet" the quieter three, "quiet-half" them and G, "lines" G’s five lines', async () => {
     const { db } = await freshDb()
     expect(await sendLooks(db)).toEqual(FIRST_LOOKS)
     expect(FIRST_LOOKS).toEqual({ sliders: ['track'], book: 'box', close: 'corner' })
@@ -354,9 +449,11 @@ describe('the looks the play page compares', () => {
     await putSetting(db, SLIDER_LOOK_KEY, 'quiet-half')
     expect((await sendLooks(db)).sliders).toEqual(['hairline', 'segments', 'underline', 'half'])
     await putSetting(db, SLIDER_LOOK_KEY, 'lines')
-    expect((await sendLooks(db)).sliders).toEqual(['half-over', 'half-under', 'half-line', 'track-line'])
+    expect((await sendLooks(db)).sliders).toEqual(['half-over', 'half-under', 'half-line', 'half-max', 'track-line'])
     await putSetting(db, SLIDER_LOOK_KEY, 'track-line')
     expect((await sendLooks(db)).sliders).toEqual(['track-line'])
+    await putSetting(db, SLIDER_LOOK_KEY, 'half-max')
+    expect((await sendLooks(db)).sliders).toEqual(['half-max'])
     expect([...SLIDER_SETS.all, ...SLIDER_SETS.quiet, 'half', ...SLIDER_SETS.lines]).toEqual([...SLIDER_LOOKS])
     expect([BOOK_LOOKS, BOOK_CLOSES]).toEqual([['box', 'pictures', 'fold', 'layer'], ['corner', 'toggle', 'foot']])
     // the logo's place is decided: no setting reads it

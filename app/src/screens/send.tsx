@@ -46,7 +46,7 @@ import { decode, exactUnits, fromService } from '../lib/safe'
 import { rowUnits } from '../lib/amounts'
 import { type Quotes, coinOf, oneOf, quotesFor, usdOf, usdText } from '../lib/prices'
 import { tokenLogo } from '../lib/token-logos'
-import { AMOUNT_FIELD, MAX, STOPS, balanceUnits, balanceUsd, shareFill, shareOf, snapShare, tokensFor, usdFor } from '../lib/send-amount'
+import { AMOUNT_FIELD, MAX, STOPS, balanceUnits, balanceUsd, shareFill, shareOf, snapShare, tokensFor, usdFor, widestUnits } from '../lib/send-amount'
 import { type FeeCoin, quoteAll } from '../lib/send-max'
 import { FIRST_LOOKS, type SendLooks, type SliderLook, isLine, sendLooks } from '../lib/send-looks'
 import { sendList, sendPick, txPage } from '../lib/send-routes'
@@ -84,6 +84,8 @@ const TEXTS = {
   stop: (s: number) => (s >= 100 ? 'Max' : `${s}%`),
   inUsd: 'Amount in dollars',
   balance: 'Balance: ',
+  /** G4's balance, the button that sets Max (lib/send-looks.ts, 'half-max'): "Max: 0.42" */
+  max: 'Max: ',
   /** the balance's line is a button that sets the amount to Max: its name after its words */
   balanceMax: 'set the amount to Max',
   /** data-testid="send-max-less": on the review, the amount at Max less the relayer's fee (lib/send-max.ts) */
@@ -106,6 +108,7 @@ const LOOK_NAMES: Record<SliderLook, string> = {
   'half-over': 'G1 · Balance over',
   'half-under': 'G2 · Balance under',
   'half-line': 'G3 · One line',
+  'half-max': 'G4 · Max on the line',
   'track-line': 'B · Switch first, balance at the end',
 }
 
@@ -247,10 +250,31 @@ export function listRows(chain: number, home: number, h: Pick<Sorted, 'eth' | 'u
  * list holds the network of the transaction it replaces alone, the Home's named after its form. */
 export const listHref = (r: ListRow, home: number, safe: Address, nonce?: number) => `#${sendPick(r.chain, safe, r.token, nonce, home)}`
 
+/** A row's value in dollars on Send's list, as Home's row shows it (safe-shared.tsx, TokenList):
+ * its balance at the price `quotes` give its token on its network; null where they give none, there
+ * are no quotes, or its balance couldn't be read. */
+export const rowUsd = (r: ListRow, quotes: Quotes | null): number | null => (quotes && r.balance !== null ? usdOf(r.chain, { token: r.token, symbol: r.symbol, decimals: r.decimals, balance: r.balance }, quotes) : null)
+
+/** Send's list's rows (SendList): each a token row, one link to the form on its token on its
+ * network (listHref), its amount, and under it its value in dollars where it has a price (rowUsd),
+ * from the prices Home reads (`quotes`). */
+export function SendRows(props: { rows: ListRow[]; quotes: Quotes | null; home: number; safe: Address; nonce?: number }) {
+  return (
+    <ul class="list token-list" aria-label="Tokens" data-testid="send-tokens">
+      {props.rows.map((r) => (
+        <TokenRow key={`${r.chain}:${r.token ?? 'native'}`} chain={r.chain} symbol={r.symbol} logo={tokenLogo(r.chain, r.token)} href={listHref(r, props.home, props.safe, props.nonce)} testid="send-token" token={r.token ?? undefined} usd={rowUsd(r, props.quotes)}>
+          {r.balance !== null && <RowAmount value={r.balance} decimals={r.decimals} unit={r.symbol} />}
+        </TokenRow>
+      ))}
+    </ul>
+  )
+}
+
 /** Send's list (design/components.css, 50): what Home lists (#195), each a row with its mark, its
- * network's logo on it, its symbol, its network's name and its amount, one link to the form on it on
- * its network: the network Home acts on first (`chain`), then each other network the account is on
- * (lib/account-networks.ts, networksOf), its rows as listRows gives them; a network that doesn't
+ * network's logo on it, its symbol, its network's name, its amount and its value in dollars where it
+ * has a price, from the prices Home reads and keeps for minutes (lib/prices.ts, quotesFor), one link
+ * to the form on it on its network: the network Home acts on first (`chain`), then each other
+ * network the account is on (lib/account-networks.ts, networksOf), its rows as listRows gives them; a network that doesn't
  * answer is left out, the Home's keeping its ETH. Then "Another token", the form on a token by its
  * contract, on the Home's network. At `nonce`: a replacement's, its network alone, `chain`, the form
  * at that nonce; `home`: the network the account's Home acts on, where it is another, where its way
@@ -259,11 +283,17 @@ function SendList(props: { chain: number; safe: Address; nonce?: number; home?: 
   const app = useApp()
   const homeChain = props.home ?? props.chain
   const [rows, setRows] = useState<ListRow[] | null>(null)
+  const [quotes, setQuotes] = useState<Quotes | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [contract, setContract] = useState('')
   const [contractError, setContractError] = useState<string | null>(null)
   useEffect(() => {
     let live = true
+    // the prices Home read, kept for minutes: none on a test network
+    quotesFor(app.env.db, props.chain).then(
+      (q) => live && setQuotes(q),
+      () => {},
+    )
     ;(async () => {
       const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
       const listed = (await joinedSafes(app.env.db).catch(() => [])).filter((e) => e.safe.toLowerCase() === props.safe.toLowerCase()).map((e) => e.chain)
@@ -308,13 +338,7 @@ function SendList(props: { chain: number; safe: Address; nonce?: number; home?: 
       {rows === null ? (
         <p class="t-muted">{TEXTS.reading}</p>
       ) : (
-        <ul class="list token-list" aria-label="Tokens" data-testid="send-tokens">
-          {rows.map((r) => (
-            <TokenRow key={`${r.chain}:${r.token ?? 'native'}`} chain={r.chain} symbol={r.symbol} logo={tokenLogo(r.chain, r.token)} href={listHref(r, homeChain, props.safe, props.nonce)} testid="send-token" token={r.token ?? undefined}>
-              {r.balance !== null && <RowAmount value={r.balance} decimals={r.decimals} unit={r.symbol} />}
-            </TokenRow>
-          ))}
-        </ul>
+        <SendRows rows={rows} quotes={quotes} home={homeChain} safe={props.safe} nonce={props.nonce} />
       )}
       <ErrorLine error={error} />
       <details class="disclosure disclosure--link" data-testid="send-other">
@@ -433,13 +457,15 @@ export function BalanceMax(props: { label: string; id: string; onMax: () => void
 }
 
 /** One of slider G's lines (lib/send-looks.ts, LINE_LOOKS; design/components.css, 50; Max, 15 Dec,
- * Q119 and Q120). G1 to G3: the slider shorter and at the line's start, the amount in the other
- * unit (`other`) right after it, close to the amount it converts, and the switch (`unitSwitch`) at
- * the line's end; the balance (`balance`) over the line (G1, 'half-over'), under it (G2,
- * 'half-under'), or on it after the switch (G3, 'half-line'). B ('track-line'): a line of the switch
- * first, the amount in the other unit after it and the balance at its end, over A's track, a bit
- * shorter (`slider`). Where the token has a price, the amount in the other unit and the switch
- * always stand, so nothing moves as an amount comes and goes. */
+ * Q119, Q120 and Q129). G1 to G3: the slider shorter and at the line's start, the amount in the
+ * other unit (`other`) right after it, close to the amount it converts, and the switch
+ * (`unitSwitch`) at the line's end; the balance (`balance`) over the line (G1, 'half-over'), under
+ * it (G2, 'half-under'), or on it after the switch (G3, 'half-line'). G4 ('half-max'), from G3: the
+ * slider taking the room left, the amount in the other unit after it, then, 16 px on, the balance
+ * as "Max: 0.42" and the switch at the line's very end. B ('track-line'): a line of the
+ * switch first, the amount in the other unit after it and the balance at its end, over A's track,
+ * a bit shorter (`slider`). Where the token has a price, the amount in the other unit and the
+ * switch always stand, so nothing moves as an amount comes and goes. */
 export function ShareLine(props: { look: SliderLook; slider: ComponentChildren; other: ComponentChildren; unitSwitch: ComponentChildren; balance: ComponentChildren }) {
   const { look, slider, other, unitSwitch, balance } = props
   return (
@@ -455,6 +481,7 @@ export function ShareLine(props: { look: SliderLook; slider: ComponentChildren; 
         <div class="send-line__row">
           {slider}
           {other}
+          {look === 'half-max' && balance}
           {unitSwitch}
           {look === 'half-line' && balance}
         </div>
@@ -463,6 +490,50 @@ export function ShareLine(props: { look: SliderLook; slider: ComponentChildren; 
       {look === 'track-line' && slider}
     </div>
   )
+}
+
+/** The amount in the other unit on slider G's line `look` (ShareLine), `text`: on G4's
+ * ('half-max') in a box as wide as `room` too (.send-line__steady), the room's words unseen and
+ * unread (.send-line__room), so the slider, which takes the room left, keeps its length as the
+ * amount changes under a drag. */
+export function LineOther(props: { look: SliderLook; text: string; room: string | null }) {
+  if (props.look !== 'half-max')
+    return (
+      <span class="send-share__other-amount" data-testid="amount-other">
+        {props.text}
+      </span>
+    )
+  return (
+    <span class="send-share__other-amount send-line__steady">
+      <span data-testid="amount-other">{props.text}</span>
+      {props.room && (
+        <span class="send-line__room" aria-hidden="true">
+          {props.room}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** The room G4's line keeps for the amount in the other unit (LineOther): the widest the slider
+ * sets, the balance's value at Max at `price` ("≈ $1,350.04"), or in dollars (`dollars`) the
+ * longest amount a share sets below Max and its unit ("0.1554 ETH"; lib/send-amount.ts,
+ * widestUnits). */
+export function lineRoom(balance: bigint, decimals: number, unit: string, price: number, dollars: boolean): string {
+  return dollars ? `${widestUnits(balance, decimals)} ${unit}` : `≈ $${usdText(Number(usdFor(exactUnits(balance, decimals), decimals, price)))}`
+}
+
+/** The balance's words on slider G's line `look` (ShareLine), in short (lib/send-amount.ts,
+ * balanceUnits, balanceUsd): on G3's its figure and unit alone, "0.42 ETH", so the line keeps to
+ * 288 px; on G4's "Max: " and its figure alone, "Max: 0.42", the unit standing in the field over
+ * it; on the others "Balance: 0.42 ETH". While the field shows dollars, `usd`, the balance's value:
+ * "$1.35K" for the figure. `exact`: "Balance: " and every digit, for its title and a screen
+ * reader. */
+export function lineBalanceWords(look: SliderLook, balance: bigint, decimals: number, unit: string, usd: number | null): { label: string; exact: string } {
+  const digits = usd !== null ? `$${balanceUsd(usd)}` : balanceUnits(balance, decimals)
+  const short = usd !== null ? digits : `${digits} ${unit}`
+  const exact = `${TEXTS.balance}${usd !== null ? `$${usdText(usd)}` : `${exactUnits(balance, decimals)} ${unit}`}`
+  return { label: look === 'half-line' ? short : look === 'half-max' ? `${TEXTS.max}${digits}` : `${TEXTS.balance}${short}`, exact }
 }
 
 /** The network Send's form acts on, named with its logo (#195; design/components.css, 50): a line
@@ -662,22 +733,15 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
     )
   // on a line, the amount in the other unit always stands where the token has a price: "≈ $0.00",
   // or "0 ETH", while none is typed
-  const lineOther = () =>
-    price !== null && (
-      <span class="send-share__other-amount" data-testid="amount-other">
-        {other ?? (dollars ? `0 ${unit}` : `≈ $${usdText(0)}`)}
-      </span>
-    )
-  /** The balance on line `l`, the `i`-th compared, in short (lib/send-amount.ts, balanceUnits): on
-   * G3's one line its figure and unit alone, "0.42 ETH", so the line keeps to 288 px; exactly, with
-   * "Balance: ", in its title and for a screen reader. */
+  const lineOther = (l: SliderLook) =>
+    price !== null && <LineOther look={l} text={other ?? (dollars ? `0 ${unit}` : `≈ $${usdText(0)}`)} room={balance !== null && decimals !== undefined ? lineRoom(balance, decimals, unit, price, dollars) : null} />
+  /** The balance on line `l`, the `i`-th compared (lineBalanceWords). */
   const lineBalance = (l: SliderLook, i: number) => {
     if (!held || balance === null || decimals === undefined) return null
-    const short = heldUsd !== null ? `$${balanceUsd(heldUsd)}` : `${balanceUnits(balance, decimals)} ${unit}`
-    const exact = heldUsd !== null ? `$${usdText(heldUsd)}` : `${exactUnits(balance, decimals)} ${unit}`
+    const words = lineBalanceWords(l, balance, decimals, unit, heldUsd)
     return (
       <p class="send-share__balance" data-testid="send-balance" data-value={balance.toString()}>
-        <BalanceMax label={l === 'half-line' ? short : `${TEXTS.balance}${short}`} exact={`${TEXTS.balance}${exact}`} id={i === 0 ? balanceId : `${balanceId}-${i}`} disabled={reviewing || balance === 0n} onMax={() => slide(MAX)} />
+        <BalanceMax label={words.label} exact={words.exact} id={i === 0 ? balanceId : `${balanceId}-${i}`} disabled={reviewing || balance === 0n} onMax={() => slide(MAX)} />
       </p>
     )
   }
@@ -892,7 +956,7 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
                     <div key={l}>
                       {looks.sliders.length > 1 && <p class="send-share__name">{LOOK_NAMES[l]}</p>}
                       {isLine(l) ? (
-                        <ShareLine look={l} slider={slider} other={lineOther()} unitSwitch={unitSwitch()} balance={lineBalance(l, i)} />
+                        <ShareLine look={l} slider={slider} other={lineOther(l)} unitSwitch={unitSwitch()} balance={lineBalance(l, i)} />
                       ) : l === 'half' ? (
                         <div class="send-share__half">
                           {slider}

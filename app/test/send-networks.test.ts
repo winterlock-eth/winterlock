@@ -15,11 +15,11 @@ import { page } from '../src/app'
 import { NETWORKS_STAND_IN } from '../src/lib/account-networks'
 import type { AdminDeviceRecord } from '../src/lib/db'
 import { NO_CHOICE } from '../src/lib/hidden-tokens'
-import { PRICED } from '../src/lib/prices'
+import { PRICED, type Quotes } from '../src/lib/prices'
 import { sendList, sendPick, sendReplace, sendToken } from '../src/lib/send-routes'
 import { type NonceKeys, ReplaceAction } from '../src/screens/replace-cancel'
 import { TokenList, tokenPage } from '../src/screens/safe-shared'
-import { ReviewNetwork, Send, SendNetwork, listHref, listRows, sendBack, sendRoute } from '../src/screens/send'
+import { ReviewNetwork, Send, SendNetwork, SendRows, listHref, listRows, rowUsd, sendBack, sendRoute } from '../src/screens/send'
 import { TokenScreen, TokenView, knownLabel, routeNetwork } from '../src/screens/token'
 import { Screen } from '../src/ui'
 
@@ -174,6 +174,33 @@ describe('Send’s list across networks', () => {
     expect(USDC(ARB)).not.toBe(USDC(ETH))
   })
 
+  // Max, 16 Dec, Q98: "and dollar amounts in Send's token list too"
+  it('each row with a price shows its balance’s value in dollars under its amount, as Home’s row does; one without, none', () => {
+    const frost = getAddress('0xf0057000000000000000000000000000000f0057')
+    const quotes: Quotes = { usd: { 'coingecko:ethereum': 3214.37, 'coingecko:usd-coin': 0.9998 }, pct: null, days: null, hours: null }
+    const rows = [
+      { chain: ETH, token: null, symbol: 'ETH', decimals: 18, balance: parseEther('0.42') },
+      { chain: ETH, token: frost, symbol: 'FROST', decimals: 18, balance: parseEther('1500') },
+      { chain: ARB, token: USDC(ARB), symbol: 'USDC', decimals: 6, balance: 1_000_000000n },
+      { chain: ARB, token: null, symbol: 'ETH', decimals: 18, balance: null },
+    ]
+    // each at its own network's price for its token
+    const usd = rows.map((r) => rowUsd(r, quotes))
+    expect(usd[0]).toBeCloseTo(0.42 * 3214.37, 9)
+    expect(usd[2]).toBeCloseTo(999.8, 9)
+    expect([usd[1], usd[3]]).toEqual([null, null])
+    // no quotes (a test network, the service off, or not read yet): no row has a value
+    expect(rows.map((r) => rowUsd(r, null))).toEqual([null, null, null, null])
+    const list = expand(SendRows({ rows, quotes, home: ETH, safe: SAFE }))
+    const values = find(list, (n) => n.type === 'li').map((li) => find(li, byTestid('token-value')).map(text))
+    expect(values).toEqual([['$1,350.04'], [], ['$999.80'], []])
+    // Home's row component, its rows' links to the form as before
+    expect(find(list, byTestid('send-tokens'))).toHaveLength(1)
+    expect(find(list, classed('token-row')).map((a) => a.props.href)).toEqual(rows.map((r) => listHref(r, ETH, SAFE)))
+    const home = expand(TokenList({ chain: ETH, safe: SAFE, eth: parseEther('0.42'), usdc: null, usdcToken: null, held: [], read: true, quotes }))
+    expect(find(home, byTestid('token-value')).map(text)).toEqual(['$1,350.04'])
+  })
+
   it('a replacement at a nonce: the Home’s network alone, its rows with no other network', () => {
     expect(sendList(ETH, SAFE, 4)).toBe(`/safe/1/${SAFE}/send/4`)
     expect(listHref({ chain: ETH, token: null, symbol: 'ETH', decimals: 18, balance: 1n }, ETH, SAFE, 4)).toBe(`#/safe/1/${SAFE}/send/4/pick/native`)
@@ -246,7 +273,9 @@ describe('Replace… on a transaction on another network keeps the account’s H
     expect(form.props).toMatchObject({ chain: ARB, nonce: 5, token: USDC(ARB), back: list, home: `/safe/1/${SAFE}`, homeChain: ETH })
     // the list gives its rows and "Another token" the Home's network
     const src = readFileSync(new URL('../src/screens/send.tsx', import.meta.url), 'utf8')
-    expect(src).toContain('href={listHref(r, homeChain, props.safe, props.nonce)}')
+    expect(src).toContain('<SendRows rows={rows} quotes={quotes} home={homeChain} safe={props.safe} nonce={props.nonce} />')
+    const rows = expand(SendRows({ rows: [{ chain: ARB, token: USDC(ARB), symbol: 'USDC', decimals: 6, balance: 1n }], quotes: null, home: ETH, safe: SAFE, nonce: 5 }))
+    expect(find(rows, classed('token-row'))[0].props.href).toBe(href)
     expect(src).toContain('go(sendPick(props.chain, props.safe, parseAddress(contract), props.nonce, homeChain))')
   })
 
