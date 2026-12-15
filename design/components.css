@@ -9423,7 +9423,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
                           rows, a small muted label over each group. Four looks to compare (below).
      .to-recipient        the address "To" holds, under it: its picture beside it in blocks, the
                           name the person's own records give it over it, and where none does, the
-                          hint to add it to the address book (below).
+                          hint to add it to the address book; an ENS name typed into "To", its
+                          lookup's line and the address it gives (below).
    The token's logo, four places to compare (an open decision): A, the head, over the amount, as
    on a token's page (.send-amount__head, 48 px); B, in the field, first in the figure's row
    (.amount-field__logo, 4); C, on the balance's line, before "Balance" (.send-share__logo, 20 px);
@@ -9908,6 +9909,38 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    the name's place; the hint after the blocks: <button type="button" class="to-hint"><svg
    class="to-hint__icon" …><use href="icons.svg#addr-book"/></svg><span class="to-hint__words">Add
    to address book</span></button>.
+   An ENS name typed into "To" (#258; on the main networks, where the field's placeholder is "0x…
+   or ENS name"): looked up once typing stops, and meanwhile, under the field, the lookup's line in
+   the field's hint (.field__hint, in a polite live region): "Looking up dave.eth…". The address it
+   gives stands in .to-recipient as any address does, its picture beside it in blocks, and over it
+   the name by Activity's rule (39): the person's own accounts' or the address book's where they
+   name the address, else the ENS name; never in the address's place. Under the blocks, where the
+   address came from, in the field's hint, the ENS name first where another name stands over it:
+     "ENS: its address for Arbitrum One."            the address set for the network sent on
+     "ENS: its address for every network."           the default address (ENSIP-19)
+     "ENS, through api.coinbase.com: its address…"   a name kept offchain: its gateway's host
+     "bob.eth · ENS: its address for Ethereum."      "Bob" over the address, the address book's
+     "bob.eth’s Ethereum address: it has none set for Arbitrum One."
+                                                     on an L2, the Ethereum address, taken only
+                                                     where it is an ordinary account
+   A default address that is a contract on Ethereum with no code on the network sent on warns
+   after it (.error.t-small): "That address is a contract on Ethereum but has no code on Arbitrum
+   One. Check that they can receive here." The review's summary shows the same name over the same
+   address (.to-recipient__name in .to-recipient__main beside the picture) and the source line under
+   it (.t-small.t-muted). A lookup that gives no address says why in one line under the field, in
+   the field's error (.field__error), and no address stands under it:
+     "That isn’t an address or an ENS name."
+     "There’s no ENS name nobody.eth."
+     "empty.eth has no address for OP Mainnet."
+     "This name points to a contract on Ethereum, which may not be the same on Arbitrum One. Ask
+     for their Arbitrum One address."                (its only address a contract, on either network)
+     "carol.cb.id is kept offchain, and ENS gateways are switched off in Settings."
+     "down.cb.id’s gateway didn’t answer. Try again."
+     "Ethereum’s node didn’t answer. Try again."
+   "Add to address book" offers the ENS name as the name.
+   <p class="field__hint">Looking up dave.eth…</p> under .to-field;
+   <p class="field__hint">ENS: its address for every network.</p> after the blocks;
+   <p class="field__error">There’s no ENS name nobody.eth.</p> under .to-field.
    Contrast on night: the name --ink-on-dark 15.3:1; the hint --ink-muted-night 6.2:1, hovered
    15.3:1. */
 .to-recipient {
