@@ -35,8 +35,6 @@ import {
   refusePaymentToOwner,
   safeTxHash,
 } from './flows'
-import type { MessageView } from './dapp-ext'
-import { phoneMessage, phoneSign, requireCompanion } from './companion'
 import { assertUnlocked } from './sealed'
 import { Refused, lockName, recordStatelessThen, recordThenSign } from './keylog'
 import { type Quote, type RelayedView, type RelayerTerms, type SafeTxJson, type SetupView, askQuote, chainOffer, handIn, relayedStatus, relayerTerms, relayerUrl } from './relayer'
@@ -45,7 +43,7 @@ import { ERC20_ABI, SAFE_ABI, type SafeTx, batchCalls, contractSignature, encode
 import { checkOverride, type ReplacementOverride } from './reserve'
 import { isQueueCancel, postConfirmation, postProposal, type Queues, queuesFor, roomAt, transaction, withData } from './queues'
 import { chainById } from './chains'
-import { askToJoin, buildBrowserTree, enrollment, hasPhoneEnrollment, myTrees, setupUnderWay, submitEnrollment, untilJoined } from './admin-join'
+import { askToJoin, buildBrowserTree, enrollment, myTrees, setupUnderWay, submitEnrollment, untilJoined } from './admin-join'
 import { factoryProblem, isSoloSafe } from './solo'
 import { sources, staleLogCheck } from './stale'
 import { refuseTakeover } from './takeover'
@@ -73,17 +71,16 @@ export async function chainProblem(env: Env, dev: AdminDeviceRecord, ctx: Ctx, b
 async function chainCheck(env: Env, dev: AdminDeviceRecord, ctx: Ctx, block?: bigint): Promise<{ problem: string | null; behind: boolean }> {
   const st = await readOwner(ctx, env.core, getAddress(dev.owner), block)
   const name = ctx.chain.name
-  const phone = txDeviceOf(dev) === 'phone'
   if (!st.exists) return { problem: `Your Winterlock signer isn’t on ${name} yet: join a Safe there first.`, behind: true }
   const known = Math.max(dev.setting, ...(await ops(env.db, dev.owner)).filter((o) => o.call).map((o) => o.number))
   if (st.counter < known)
     return {
-      problem: `${name} has applied ${st.counter} of the ${known} admin operations this browser knows. Wait until ${name} has applied them all before signing with ${phone ? 'your phone' : 'this browser'}. One of them may remove a key.`,
+      problem: `${name} has applied ${st.counter} of the ${known} admin operations this browser knows. Wait until ${name} has applied them all before signing with this browser. One of them may remove a key.`,
       behind: true,
     }
   const slot = st.slots[dev.slot]
   if (!slot || slot.setting !== dev.setting || slot.key.key.toLowerCase() !== dev.publicKey.toLowerCase())
-    return { problem: `Slot ${dev.slot} of your Winterlock signer no longer holds ${phone ? 'your phone' : 'this browser'}’s key on ${name}. Signing with this key is no longer possible there.`, behind: false }
+    return { problem: `Slot ${dev.slot} of your Winterlock signer no longer holds this browser’s key on ${name}. Signing with this key is no longer possible there.`, behind: false }
   return { problem: null, behind: false }
 }
 
@@ -110,8 +107,6 @@ export interface AdminSafeView {
   capacity: number
   /** the member's own Safe, not deployed on this chain yet: its first transfer creates it */
   toCreate?: boolean
-  /** The phone has already approved the initial keys. They still need to go on-chain. */
-  phonePrepared?: boolean
   /** the Safe's ETH, in wei */
   balance: bigint
 }
@@ -125,8 +120,7 @@ export async function adminSafeView(env: Env, dev: AdminDeviceRecord, chainId: n
   if ((!code || code === '0x') && isSoloSafe(safe, getAddress(dev.owner))) {
     // its parameters are known: one owner, this member's, threshold 1
     const state = { nonce: 0, threshold: 1, owners: [getAddress(dev.owner)], version: '1.4.1' }
-    const phonePrepared = await hasPhoneEnrollment(env.db, dev, chainId, safe)
-    return { state, isOwner: true, problem: await factoryProblem(ctx), tree: null, left: 0, capacity: 0, toCreate: true, phonePrepared, balance }
+    return { state, isOwner: true, problem: await factoryProblem(ctx), tree: null, left: 0, capacity: 0, toCreate: true, balance }
   }
   const state = await safeState(ctx, safe, block)
   const isOwner = isOwnerOf(state.owners, dev.owner)
@@ -193,10 +187,9 @@ interface Prepared {
 /** The checks before a one-time signature (flows.ts's prepare), with this browser's key and tree on
  * the chain in place of a device's, then the stale-log check. */
 async function adminPrepare(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, tx: SafeTx, step: Step, expect?: Hex): Promise<Prepared> {
-  const where = txDeviceOf(dev)
-  if (where !== 'browser') requireCompanion(dev)
+  if (txDeviceOf(dev) !== 'browser') throw new Refused('Unsupported device.')
   const ctx = await ctxFor(env.db, chainId)
-  step(where === 'phone' ? 'Checking the Safe and the offline phone’s key' : 'Checking the Safe and this browser’s key')
+  step('Checking the Safe and this browser’s key')
   const block = await ctx.client.getBlockNumber({ cacheTime: 0 })
   const state = await safeState(ctx, safe, block)
   if (!isOwnerOf(state.owners, dev.owner)) throw new Refused(`Your Winterlock signer ${dev.owner} isn’t a signer of this Safe.`)
@@ -219,10 +212,10 @@ async function adminPrepare(env: Env, dev: AdminDeviceRecord, chainId: number, s
   const problem = await chainProblem(env, dev, ctx, block)
   if (problem) throw new Refused(problem)
   const tree = await adminTree(env, dev, ctx, safe, block)
-  if (!tree) throw new Refused(where === 'phone' ? 'No key tree from your phone is enrolled for this Safe on this chain. Join the Safe first.' : 'This browser has no key tree for this Safe on this chain: join the Safe first.')
+  if (!tree) throw new Refused('This browser has no key tree for this Safe on this chain: join the Safe first.')
   const cap = 2 ** (tree.height - 1)
   if (tx.nonce < BigInt(tree.start) || tx.nonce >= BigInt(tree.start + cap)) {
-    throw new Refused(`Nonce ${tx.nonce} is outside ${where === 'phone' ? 'your phone' : 'this browser'}’s key tree for the Safe (nonces ${tree.start} to ${tree.start + cap - 1}).`)
+    throw new Refused(`Nonce ${tx.nonce} is outside this browser’s key tree for the Safe (nonces ${tree.start} to ${tree.start + cap - 1}).`)
   }
   step('Checking for signatures this browser doesn’t know (the stale-log check)')
   const queues = await queuesFor(env.db, chainId)
@@ -232,13 +225,11 @@ async function adminPrepare(env: Env, dev: AdminDeviceRecord, chainId: number, s
 
 /** Signs a prepared transaction with a one-time key of the tree, recorded first. */
 async function adminSign(env: Env, dev: AdminDeviceRecord, p: Prepared, tx: SafeTx, step: Step, approval?: ReplacementOverride): Promise<{ data: Uint8Array; slot: number; signature: Hex }> {
-  const phone = txDeviceOf(dev) !== 'browser'
-  step(phone ? 'Waiting for the offline phone’s signature' : 'Recording the one-time key’s use, then signing')
+  if (txDeviceOf(dev) !== 'browser') throw new Refused('Unsupported device.')
+  step('Recording the one-time key’s use, then signing')
   const beforeLast = isQueueCancel(getAddress(p.tree.safe), tx) ? undefined
     : () => checkOverride(env, dev, p.ctx, p.tree, Number(tx.nonce), p.hash, approval)
-  const s = phone
-    ? await phoneSign(env, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash, beforeLast)
-    : await recordThenSign(env.db, env.core, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash, navigator.locks, beforeLast)
+  const s = await recordThenSign(env.db, env.core, dev, p.tree, encodeForCore(tx), Number(tx.nonce), p.hash, navigator.locks, beforeLast)
   step('Your Winterlock signer contract checks the signature')
   if (!(await isValidSignature(p.ctx, getAddress(dev.owner), p.hash, s.data))) throw new Error('Your Winterlock signer contract refuses the signature (isValidSignature): not sending it.')
   return { ...s, signature: contractSignature(getAddress(dev.owner), s.data) }
@@ -371,7 +362,7 @@ export async function adminConfirm(env: Env, dev: AdminDeviceRecord, chainId: nu
     }
     if (p.contract && p.owner && isAddressEqual(p.owner, owner) && (await isValidSignature(ctx, owner, hash, p.data))) {
       const d = signatureDevice(p.data)
-      if (d === dev.slot) return { note: txDeviceOf(dev) === 'phone' ? 'You already confirmed it with your phone.' : 'You already confirmed it from this browser.' }
+      if (d === dev.slot) return { note: 'You already confirmed it from this browser.' }
       return { note: `Your Winterlock signer already confirmed it with the key in slot ${d}: the Safe counts each signer once.` }
     }
   }
@@ -563,13 +554,12 @@ export async function safeAccepts(ctx: Ctx, safe: Address, hash: Hex, signature:
  * stateless key's signature counts against its budget, so it is recorded first (`what`: what it
  * was for, in the record); the Safe itself must accept it before it is given out.
  */
-export async function adminSignMessage(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, hash: Hex, what: string, step: Step, review?: { site: string; view: MessageView }): Promise<Hex> {
+export async function adminSignMessage(env: Env, dev: AdminDeviceRecord, chainId: number, safe: Address, hash: Hex, what: string, step: Step): Promise<Hex> {
   const { seed, keptLeaves } = dev
-  const phone = txDeviceOf(dev) !== 'browser'
-  if (phone) requireCompanion(dev)
+  if (txDeviceOf(dev) !== 'browser') throw new Refused('Unsupported device.')
   const ctx = await ctxFor(env.db, chainId)
   const name = chainById(chainId).name
-  step(phone ? 'Checking the Safe and the offline phone’s key' : 'Checking the Safe and this browser’s key')
+  step('Checking the Safe and this browser’s key')
   const block = await ctx.client.getBlockNumber({ cacheTime: 0 })
   const code = await ctx.client.getCode({ address: safe, blockNumber: block })
   if (!code || code === '0x') {
@@ -588,25 +578,18 @@ export async function adminSignMessage(env: Env, dev: AdminDeviceRecord, chainId
   if (state.threshold !== 1) throw new Refused(`This Safe needs ${state.threshold} signers’ signatures for a message: Winterlock signs messages for 1-of-1 Safes only, for now.`)
   const problem = await chainProblem(env, dev, ctx, block)
   if (problem) throw new Refused(problem)
-  let data: Uint8Array
-  if (phone) {
-    if (!review) throw new Refused('The phone needs the complete message to review.')
-    step('Review and sign the message on the offline phone')
-    data = await phoneMessage(env, dev, chainId, safe, hash, review.site, review.view)
-  } else {
-    if (!seed || !keptLeaves) throw new Refused('This browser has no signing key.')
-    step('Recording the signature, then signing')
-    const at = { chain: chainId, owner: hexToBytes(dev.owner), safe: hexToBytes(safe), slot: dev.slot, setting: dev.setting, message: hexToBytes(hash) }
-    const digest = await env.core.call<Uint8Array>('adminMessageDigest', at)
-    data = await recordStatelessThen(
-      env.db,
-      env.core,
-      dev,
-      digest,
-      { kind: 'message', chain: chainId, detail: `${getAddress(safe)} slot ${dev.slot} setting ${dev.setting} ${what} ${hash}` },
-      (records) => env.core.call<Uint8Array>('adminSignMessage', { derivation: dev.deviceDerivation, seed: hexToBytes(seed), keptLeaves: hexToBytes(keptLeaves), publicKey: hexToBytes(dev.publicKey), ...at, records }),
-    )
-  }
+  if (!seed || !keptLeaves) throw new Refused('This browser has no signing key.')
+  step('Recording the signature, then signing')
+  const at = { chain: chainId, owner: hexToBytes(dev.owner), safe: hexToBytes(safe), slot: dev.slot, setting: dev.setting, message: hexToBytes(hash) }
+  const digest = await env.core.call<Uint8Array>('adminMessageDigest', at)
+  const data = await recordStatelessThen(
+    env.db,
+    env.core,
+    dev,
+    digest,
+    { kind: 'message', chain: chainId, detail: `${getAddress(safe)} slot ${dev.slot} setting ${dev.setting} ${what} ${hash}` },
+    (records) => env.core.call<Uint8Array>('adminSignMessage', { derivation: dev.deviceDerivation, seed: hexToBytes(seed), keptLeaves: hexToBytes(keptLeaves), publicKey: hexToBytes(dev.publicKey), ...at, records }),
+  )
   const signature = pack([{ owner: getAddress(dev.owner), data, contract: true }])
   const it = isSoloSafe(safe, getAddress(dev.owner)) ? 'Your wallet' : 'This Safe'
   step(TEXTS.checksSignature(it))

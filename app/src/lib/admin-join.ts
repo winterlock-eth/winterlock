@@ -18,7 +18,6 @@ import { carryFor } from './admin-apply'
 import { type Ctx, ownerCodeOf, safeState } from './chain'
 import { chainEnabled, enabledChains } from './chains'
 import { type AdminDeviceRecord, type Hex, type TreeRecord, all, putSetting, putTree, setting, treeId, treesFor, txDeviceOf } from './db'
-import { phoneTree, requireCompanion } from './companion'
 import { TREE_HEIGHT, type Step } from './flows'
 import { type Core, recordStatelessThen } from './keylog'
 import { type SetupView, askSetup, setupStatus } from './relayer'
@@ -124,11 +123,6 @@ export async function myTrees(db: IDBDatabase, dev: AdminDeviceRecord, chain: nu
   return (await treesFor(db, chain, safe)).filter((t) => t.device === dev.slot && t.generation === dev.setting && isAddressEqual(t.owner, dev.owner))
 }
 
-/** A phone can approve its first keys during pairing, before the wallet is deployed. */
-export async function hasPhoneEnrollment(db: IDBDatabase, dev: AdminDeviceRecord, chain: number, safe: Address): Promise<boolean> {
-  return txDeviceOf(dev) === 'phone' && !!(await myTrees(db, dev, chain, safe)).at(-1)?.phoneEnroll
-}
-
 /** What this browser has on the Safe now: one read of the chain and of the relayer. */
 export async function joinState(env: Env, dev: AdminDeviceRecord, ctx: Ctx, safe: Address): Promise<JoinState> {
   const chain = ctx.chain.id
@@ -195,17 +189,8 @@ export async function askToJoin(env: Env, dev: AdminDeviceRecord, ctx: Ctx, safe
   }
   const s = create ? { nonce: 0, owners: [getAddress(dev.owner)] } : await safeState(ctx, safe)
   if (!s.owners.some((o) => isAddressEqual(o, dev.owner))) throw new Error('The Safe doesn’t list your Winterlock signer yet.')
+  if (txDeviceOf(dev) !== 'browser') throw new Error('Unsupported device.')
   let tree = (await myTrees(env.db, dev, chain, safe)).at(-1)
-  const phone = txDeviceOf(dev) !== 'browser'
-  if (phone) {
-    requireCompanion(dev)
-    if (!tree) {
-      step('Scan the offline phone’s key tree')
-      tree = await phoneTree(env.db, dev, chain, safe, s.nonce)
-      await putTree(env.db, tree)
-    }
-    if (!tree.phoneEnroll) throw new Error('The offline tree certificate is missing. Pair the phone again.')
-  }
   if (!tree) tree = await buildBrowserTree(env, dev, chain, safe, s.nonce, step)
   // the member's own Safe is listed as theirs whether this setup creates it or it exists already
   // (Find your Safes opens this flow for it)
@@ -261,14 +246,14 @@ export async function buildBrowserTree(env: Env, dev: AdminDeviceRecord, chain: 
 }
 
 export async function enrollment(env: Env, dev: AdminDeviceRecord, tree: TreeRecord, step: Step): Promise<Hex> {
-  const phone = txDeviceOf(dev) !== 'browser'
+  if (txDeviceOf(dev) !== 'browser') throw new Error('Unsupported device.')
   const { chain, safe } = tree
   const path = treeDerivation(dev, tree)
   const key = `enroll:${tree.id}`
-  let enroll = phone ? tree.phoneEnroll : await setting<Hex | null>(env.db, key)
+  let enroll = await setting<Hex | null>(env.db, key)
   if (!enroll) {
     const { seed, keptLeaves } = dev
-    if (phone || !seed || !keptLeaves) throw new Error('This browser cannot sign a tree for this profile.')
+    if (!seed || !keptLeaves) throw new Error('This browser cannot sign a tree for this profile.')
     step('This browser’s key signs the key tree')
     const at = { chain, owner: hexToBytes(dev.owner), safe: hexToBytes(safe), slot: dev.slot, setting: dev.setting, root: hexToBytes(tree.root), height: tree.height, start: tree.start }
     const digest = await env.core.call<Uint8Array>('adminEnrollDigest', at)

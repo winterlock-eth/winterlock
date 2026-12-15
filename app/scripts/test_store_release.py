@@ -19,30 +19,32 @@ class StoreReleaseTests(unittest.TestCase):
             "side_panel": {"default_path": "index.html"}, "background": {"service_worker": "background.js"},
         }
 
-    def validate(self, ids=None, **changes):
+    def validate(self, ids=None, extra=(), **changes):
         path = self.root / "store.zip"
         with zipfile.ZipFile(path, "w") as archive:
-            for name in ("index.html", "background.js", "inpage.js", "content.js"):
+            for name in ("index.html", "background.js", *extra):
                 archive.writestr(name, name)
             archive.writestr("manifest.json", json.dumps({**self.manifest, **changes}))
-            archive.writestr("networks.json", json.dumps({"ids": ids or [11155111], "mainnets": [], "testnets": []}))
+            archive.writestr("networks.json", json.dumps({"ids": ids or [], "mainnets": [], "testnets": []}))
         return release.validate(path, "0.4.0", self.commit, False)
 
-    def test_require_committed_sepolia_store_manifest(self):
-        self.assertIn("content.js", self.validate())
-        for bad in ({"key": "local"}, {"version_name": "0.4.0 (unknown)"}, {"version": "0.3.0"}, {"ids": [1]}):
+    def test_require_committed_disabled_store_manifest(self):
+        self.assertIn("index.html", self.validate())
+        for bad in ({"key": "local"}, {"version_name": "0.4.0 (unknown)"}, {"version": "0.3.0"}, {"ids": [1]},
+                    {"ids": [11155111]}, {"ids": [31337]}, {"content_scripts": []}, {"extra": ["content.js"]},
+                    {"extra": ["inpage.js"]}, {"extra": ["assets/core.wasm"]}, {"extra": ["assets/device-worker.js"]}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 self.validate(**bad)
 
     def test_build_ignores_local_flags_and_secrets(self):
-        with patch.dict("os.environ", {"MAINNETS_ON": "1", "RELAYER_REPO_KEY": "test", "COMPANION_PHONE": "1"}), \
+        with patch.dict("os.environ", {"MAINNETS_ON": "1", "RELAYER_REPO_KEY": "test", "VITE_FLAT_WALLET": "1"}), \
                 patch("store_release.subprocess.run") as run:
             release.build(self.root)
         for call in run.call_args_list:
             env = call.kwargs["env"]
             self.assertNotIn("MAINNETS_ON", env)
             self.assertNotIn("RELAYER_REPO_KEY", env)
-            self.assertEqual(env["COMPANION_PHONE"], "0")
+            self.assertNotIn("VITE_FLAT_WALLET", env)
 
     def test_versions_including_lockfile(self):
         (self.root / "extension").mkdir()

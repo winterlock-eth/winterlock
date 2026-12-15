@@ -15,8 +15,6 @@ describe('extension network selection', () => {
     }
     await expect(buildNetworks({ ...release, MAINNETS_ON: '11155111' }, 'build', 'production')).rejects.toThrow('MAINNETS_ON')
     await expect(buildNetworks({ ...release, CHAINS_ON: '421614' }, 'build', 'production')).rejects.toThrow('mix')
-    await expect(buildNetworks({ ...release, COMPANION_PHONE: '1' }, 'build', 'production')).rejects.toThrow('testnet only')
-    await expect(buildNetworks({ ...release, VIRTUAL_BOARD: '1' }, 'build', 'production')).rejects.toThrow('virtual board')
     await expect(buildNetworks(release, 'serve', 'production')).rejects.toThrow('production build')
     await expect(buildNetworks({ ...release, RELAYER_URL: 'http://localhost' }, 'build', 'production')).rejects.toThrow('HTTPS')
   })

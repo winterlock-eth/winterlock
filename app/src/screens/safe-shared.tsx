@@ -25,7 +25,7 @@ export { PosterAmount } from './transfer-fields'
 import { callKey, undescribed } from '../lib/readable'
 import { isSoloSafe } from '../lib/solo'
 import { CallReading, type Reads } from './readable'
-import { OwnerAddress } from './setup'
+import { OwnerAddress } from './owner-address'
 import { SelfCall } from './safe-undo'
 
 /** How a batch's calls are made, after their count. */

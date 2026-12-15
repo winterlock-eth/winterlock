@@ -1,19 +1,8 @@
-// The app's one link to a board: which board (USB or the virtual one), whether it is connected,
-// and what it last said about itself. The screens read it through useLink(); the flows take its
-// client.
-//
-// - BOOTED (the board started again): the status is read again; the board asks for its PIN.
-// - Locked: the status is read every 1.5 s until the member has entered the PIN on the board.
-// - Unplugged: the link is closed; when the same port comes back (Web Serial's connect event) it
-//   is opened again by itself.
-// - Busy when the link opens: a request from before (a page reloaded while the board waited for
-//   the member) that no one will read; a serial port has one tab at a time, so it is cancelled.
-
+// USB diagnostics. A boot event supplies a fresh storage status.
 import { useEffect, useState } from 'preact/hooks'
 import { BoardClient, type BoardStatus } from './client'
 import { SerialTransport, grantedPorts } from './serial'
 import type { LinkKind, Transport } from './transport'
-import type { VirtualTransport } from './virtual'
 
 export type LinkState =
   | { phase: 'none' }
@@ -28,7 +17,6 @@ export class BoardLink {
   client: BoardClient | undefined
   transport: Transport | undefined
   private listeners = new Set<Listener>()
-  private poll: ReturnType<typeof setInterval> | undefined
   private lastPort: SerialPort | undefined
   private onSerialConnect = (e: Event) => {
     const port = e.target as SerialPort
@@ -44,12 +32,6 @@ export class BoardLink {
   private set(s: LinkState) {
     this.state = s
     for (const l of this.listeners) l(s)
-    clearInterval(this.poll)
-    if (s.phase === 'connected' && s.status?.state === 'locked') {
-      this.poll = setInterval(() => {
-        if (!this.client?.busy) void this.refresh()
-      }, 1500)
-    }
   }
 
   subscribe(f: Listener) {
@@ -57,10 +39,6 @@ export class BoardLink {
     return () => {
       this.listeners.delete(f)
     }
-  }
-
-  get virtual(): VirtualTransport | undefined {
-    return this.transport?.kind === 'virtual' ? (this.transport as VirtualTransport) : undefined
   }
 
   /** The client, if a board is connected. */
@@ -85,11 +63,7 @@ export class BoardLink {
     this.transport = t
     try {
       await c.connect()
-      let status = await c.status()
-      if (status.busy) {
-        await c.cancel().catch(() => {})
-        status = await c.status()
-      }
+      const status = await c.status()
       this.set({ phase: 'connected', kind: t.kind, label: t.label, status })
     } catch (e) {
       if (this.client === c) {
@@ -100,13 +74,6 @@ export class BoardLink {
       }
       throw e
     }
-  }
-
-  async connectVirtual() {
-    if (__VIRTUAL_BOARD__) {
-      const { VirtualTransport } = await import('./virtual')
-      await this.attach(new VirtualTransport())
-    } else throw new Error('The virtual board is only in development builds of the app.')
   }
 
   async connectSerial(port: SerialPort) {
@@ -138,7 +105,6 @@ export class BoardLink {
   }
 
   async disconnect() {
-    clearInterval(this.poll)
     const c = this.client
     this.client = undefined
     this.transport = undefined

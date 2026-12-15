@@ -22,7 +22,7 @@ import { LastKeyGate } from './last-key'
 import { Describe, SigningNote, TxDetails, useChainOffer } from './safe-shared'
 import { SentResult } from './send'
 import { type CheckActions, SafeCheck } from './safe-check'
-import { OwnerAddress } from './setup'
+import { OwnerAddress } from './owner-address'
 
 /** A change's owners and threshold after it, what each owner is, and what to look out for. */
 export function OwnerChangeFacts(props: { view: OwnerChangeView }) {
