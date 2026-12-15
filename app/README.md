@@ -6,7 +6,7 @@ The signer without a terminal: a browser app, and a Chromium extension, for memb
 
 ## Flat owner on local Anvil
 
-The [flat v1 candidate](../formal/flat-owner/FREEZE.md) has a separate development route with fresh test keys. It creates a signer and a single-owner Safe. The manager grants a reusable device key permission to sign payments and messages for that Safe only. The existing vault encrypts both keys and the app records each signature digest before signing. These local keys have no recovery phrase.
+The [flat v1 candidate](../formal/flat-owner/FREEZE.md) runs with fresh test keys on a local development chain. It creates a signer and a single-owner Safe. The manager grants a reusable device key permission to sign payments and messages for that Safe only. The existing vault encrypts both keys and the app records each signature digest before signing. These local keys have no recovery phrase.
 
 The [manager worker](src/core/flat-manager-worker.ts) opens one leanSphincs-f key with its recorded ERC-8499 derivation. It checks the public material on reopen and accepts only profile configuration, grants and group retirement. A failed reopen clears the old key. Device signatures and one-time trees stay with the device worker. [Address prediction](src/lib/flat-address.ts) uses the initial public manager key, the [pinned member template](../contracts/flat-owner.json) and the exact proxy creation code returned by the Safe factory. Rotating a manager does not change the initial member or Safe address.
 
@@ -20,6 +20,23 @@ npm ci
 npm run wasm
 npm run flat:local
 ```
+
+### Ordinary wallet screens on local Anvil
+
+With `npm run flat:local` still running, use a fresh browser profile. In another terminal run
+
+```sh
+cd app
+VITE_FLAT_WALLET=1 VITE_FLAT_RPC=http://127.0.0.1:8545 npm run dev
+```
+
+Open the root page and choose **Create a new wallet**. The password protects the manager and reusable device keys in this browser. Check the owner and Safe addresses before holding to create. An interruption returns to the same review. Reopening an enrolled wallet only reads the local chain. The home screen shows the ETH balance and receive address. Settings includes password and lock controls. There is no backup, import or migration. Keep only disposable test funds here.
+
+This mode requires chain 31337 and Safe 1.4.1 artifacts from the build above. The app checks the pinned owner and verifier code, the locally built Safe contracts, the proxy and singleton, the sole owner and threshold, modules, guard, fallback handler and device authorization. A conflicting signing profile or unresolved payment blocks opening. Use the original development flow for pending operations. Release builds reject this flag.
+
+Run `npm run flat:wallet` with Node 24 and Playwright Chromium for the [side panel exercise](extension/README.md#local-wallet-exercise), including message approval. It starts another disposable chain and removes its temporary extension and profile when done.
+
+### Additional development controls
 
 In another terminal, run `cd app && npm run dev`. Open **More options → Test the flat owner on local Anvil** from the welcome screen or visit `/#/flat`. Settings has the same link. Add test ETH and send a payment to another local address. The browser simulates the full signed Safe execution and checks its receipt. You can also sign a message and verify it through the Safe, then reload and unlock to reopen the same wallet.
 

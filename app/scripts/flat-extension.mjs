@@ -6,20 +6,27 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect } from '@playwright/test'
-import { hashMessage, hashTypedData, parseAbi } from 'viem'
+import { hashMessage, hashTypedData, keccak256, parseAbi, toHex, zeroHash } from 'viem'
 import { Raw } from '../e2e/ext.ts'
 import { startFlatLocal } from './flat-local.mjs'
 
+const ordinary = process.argv.includes('--wallet')
 const dir = mkdtempSync(join(tmpdir(), 'flat-ext-'))
 const profile = join(dir, 'profile')
 const out = join(dir, 'package')
 const { proc, url, client } = await startFlatLocal()
 let browser, panel
 try {
-  execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', out, '--emptyOutDir'], {
-    env: { ...process.env, NODE_ENV: 'development', VITE_FLAT_RPC: url, VITE_FLAT_RELAYER: '', MAINNETS_ON: '', CHAINS_ON: '' },
+  execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', out, '--emptyOutDir', ...(ordinary ? ['--mode', 'development'] : [])], {
+    env: { ...process.env, NODE_ENV: 'development', VITE_FLAT_WALLET: ordinary ? '1' : '', VITE_FLAT_RPC: url, VITE_FLAT_RELAYER: '', MAINNETS_ON: '', CHAINS_ON: '' },
   })
   execFileSync(process.execPath, ['scripts/build-extension.mjs', out])
+  if (ordinary) {
+    const manifest = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'))
+    assert.equal(manifest.key, undefined)
+    for (const script of manifest.content_scripts) assert.deepEqual(script.matches, ['http://127.0.0.1/*'])
+    assert.deepEqual(JSON.parse(readFileSync(join(out, 'networks.json'), 'utf8')).ids, [31337])
+  }
   browser = await chromium.launchPersistentContext(profile, {
     channel: 'chromium', headless: true, viewport: null,
     args: [`--disable-extensions-except=${out}`, `--load-extension=${out}`, '--remote-debugging-port=0'],
@@ -47,15 +54,15 @@ try {
   }, { timeout: 15_000 }).toBeTruthy()
   panel = await Raw.open(ws)
   const el = id => `document.querySelector('[data-testid="${id}"]')`
-  await panel.eval("location.hash = '#/flat'")
+  if (ordinary) {
+    await panel.click('welcome-create')
+    await panel.until("location.hash === '#/setup/start/create'", 'ordinary creation route')
+  } else await panel.eval("location.hash = '#/flat'")
   await panel.until(el('password-new') + ' !== null', 'fresh vault')
   for (const id of ['password-new', 'password-again']) {
     await panel.eval(`${el(id)}.value = 'disposable local test'\n${el(id)}.dispatchEvent(new Event('input', { bubbles: true }))`)
   }
   await panel.click('password-set')
-  await panel.click('flat-open')
-  await panel.until(el('flat-safe') + ' !== null', 'local Safe', 90_000)
-  const safe = await panel.eval(el('flat-safe') + '.dataset.value')
   const site = url + '/test'
   await page.route(site, route => route.fulfill({ contentType: 'text/html', body: '<title>Local dapp</title>' }))
   async function visit() {
@@ -71,6 +78,63 @@ try {
   const request = (method, params = []) => page.evaluate(async args => {
     try { return await window.wallet.request(args) } catch (e) { return e.code }
   }, { method, params }).catch(e => e.message)
+  let safe
+  if (ordinary) {
+    const value = id => panel.eval(el(id) + '.dataset.value')
+    await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
+    safe = await value('wallet-safe')
+    const owner = await value('wallet-owner')
+    const before = await client.getBlockNumber()
+    assert.equal(await client.getCode({ address: safe }), undefined)
+    assert.equal(await client.getCode({ address: owner }), undefined)
+    await panel.eval("window.previousReview = " + el('wallet-confirm') + "; location.hash = '#/'")
+    await panel.until(el('wallet-confirm') + ' !== null && ' + el('wallet-confirm') + ' !== window.previousReview', 'resume review')
+    assert.equal(await value('wallet-safe'), safe)
+    assert.equal(await value('wallet-owner'), owner)
+    assert.equal(await client.getBlockNumber(), before)
+    await panel.eval(el('wallet-confirm') + ".dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))", true)
+    await panel.until(el('safe') + ' !== null', 'wallet home', 90_000)
+    const deployed = await client.getBlockNumber()
+    assert.deepEqual(await client.readContract({
+      address: safe, abi: parseAbi(['function getOwners() view returns (address[])']), functionName: 'getOwners',
+    }), [owner])
+    await panel.click('go-receive')
+    await panel.until(el('receive-address') + ' !== null', 'Safe receive address')
+    assert.equal(await value('receive-address'), safe)
+    await panel.eval("location.hash = '#/'")
+    await panel.until(el('safe') + ' !== null', 'back home')
+    await panel.click('bar-menu-button')
+    await panel.click('menu-settings')
+    await panel.click('lock-now')
+    await panel.until(el('password') + ' !== null', 'locked')
+    await visit()
+    assert.equal(await request('eth_chainId'), '0x7a69')
+    assert.deepEqual(await request('eth_accounts'), [])
+    await panel.eval(`${el('password')}.value = 'disposable local test'\n${el('password')}.dispatchEvent(new Event('input', { bubbles: true }))`)
+    await panel.click('unlock')
+    await panel.until(el('lock-panel') + ' !== null', 'return to settings')
+    await panel.eval("location.hash = '#/'")
+    await panel.until(el('safe') + ' !== null', 'reopened home')
+    assert.equal(await value('wallet-safe'), safe)
+    assert.equal(await client.getBlockNumber(), deployed)
+    assert.equal(await panel.eval(`new Promise(resolve => {
+      const open = indexedDB.open('winterlock')
+      open.onsuccess = () => {
+        const db = open.result
+        const tx = db.transaction(['settings', 'device'])
+        const saved = tx.objectStore('settings').get('flat-owner.v1')
+        const count = tx.objectStore('device').count()
+        tx.oncomplete = () => {
+          resolve(count.result === 0 && !!saved.result?.sealed && !('value' in saved.result))
+          db.close()
+        }
+      }
+    })`), true)
+  } else {
+    await panel.click('flat-open')
+    await panel.until(el('flat-safe') + ' !== null', 'local Safe', 90_000)
+    safe = await panel.eval(el('flat-safe') + '.dataset.value')
+  }
   async function approve() {
     await panel.until(el('flat-origin') + ' !== null', 'request')
     assert.equal(await panel.eval(el('flat-origin') + '.textContent'), url)
@@ -109,6 +173,21 @@ try {
   assert.equal(await request('eth_sendTransaction', []), 4200)
   await visit()
   assert.deepEqual(await request('eth_accounts'), [])
+  if (ordinary) {
+    const guard = keccak256(toHex('guard_manager.guard.address'))
+    await client.request({ method: 'anvil_setStorageAt', params: [safe, guard, toHex(1, { size: 32 })] })
+    await panel.click('go-receive')
+    await panel.until(el('error') + '?.textContent.includes("Safe guard")', 'refuse unexpected guard')
+    assert.equal(await panel.eval(el('receive-address') + ' === null'), true)
+    await client.request({ method: 'anvil_setStorageAt', params: [safe, guard, zeroHash] })
+    await panel.eval("location.hash = '#/'")
+    await panel.until(el('safe') + ' !== null', 'recheck restored Safe')
+    await client.request({ method: 'anvil_setCode', params: [safe, '0x00'] })
+    await panel.click('go-receive')
+    await panel.until(el('error') + '?.textContent.includes("Safe proxy")', 'refuse changed Safe runtime')
+    for (const id of ['receive-address', 'wallet-safe', 'safe', 'welcome-create', 'flat-open'])
+      assert.equal(await panel.eval(el(id) + ' === null'), true)
+  }
   assert.deepEqual(panel.problems, [])
   console.log('Flat extension passed. The local Safe verified both messages and the page lost access on navigation.')
 } catch (e) {
