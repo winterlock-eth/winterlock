@@ -53,6 +53,20 @@ The [one-time signing analysis](../formal/flat-owner/SIGNING.md) separates two q
 
 Persist and read back a reservation before releasing a signature. Never restore one-time trees. After suspected copying or loss of history, retire the group on every chain and issue fresh keys. The same address on another network may have different active credentials.
 
+## Security levels
+
+No theorem here establishes a security level. These are the sizes the current candidate is built with.
+
+| Part | Built with | Bits |
+|---|---|---:|
+| One-time WOTS trees (D6 profile) | Keccak-256 truncated to 24 bytes | 192 |
+| Reusable keys (leanSphincs-f profile) | Keccak-256 truncated to 16 bytes | 128 |
+| A manager key derived from recovery words | 12 words of entropy | 128 |
+
+A manager can replace every other credential, so its key and its recovery words bound the member. Treat the current candidate as built for 128 bits.
+
+Ethereum's proposed long-term level is 160 bits ([proposal of 14 December 2026](https://ethereum-magicians.org/t/why-160-bits-should-be-ethereums-long-term-security-level/30775)). [ethereum/lean-sphincs](https://github.com/ethereum/lean-sphincs) moved to 20-byte hashes that day and is still under audit. The one-time trees are above that level. The reusable keys and a 12-word phrase are below it. Reaching it needs a reusable profile with 20-byte hashes ([#179](https://github.com/winterlock-eth/winterlock/issues/179)) and recovery words with at least 160 bits of entropy ([#212](https://github.com/winterlock-eth/winterlock/issues/212)).
+
 ## Tests and deployment
 
 `test_manifest_matches_compiler_and_predictions` and `test_candidate_cannot_claim_approval` check the deployment manifest. `test_rehearseDeployment` covers deployment, repeat execution, a scheme change, stale approvals and payments in disposable state. Record separate results for pinned forks. A fixture cannot verify public code, fees, client or relayer configuration, or finality.
