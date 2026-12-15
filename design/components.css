@@ -1174,7 +1174,10 @@
 }
 
 /* A browser's logo before the label, in the label's colour, on a button that gets the extension
-   for that browser (12 Dec): one path from browser-logos/, never alone, aria-hidden.
+   for that browser (12 Dec): one path from browser-logos/, never alone, aria-hidden. Also a sprite
+   icon before a button's words (a token's page's Activity and Hide, 47). At 20 px, a third larger
+   than the button's 15 px words, it is a picture beside them, not a glyph in their line, so it
+   keeps the button's --space-2 from them (README.md, "Spacing": the exception for a button's icon).
    <a class="btn btn--primary" href="…"><svg class="btn__icon" viewBox="0 0 24 24" aria-hidden="true"
    focusable="false"><use href="../design/browser-logos/chrome.svg#chrome"/></svg>Get it for Chrome</a> */
 .btn__icon {
@@ -1564,9 +1567,9 @@ select.input:focus {
    figure, in a field with no box: one underline under the figure and its unit, the field's edge
    (--rule-field on night, 4.7:1), the focus ring's colour while it is in focus and the danger
    text's while it is invalid; the focus ring itself as every field's. The figure at --text-poster,
-   72 px, past six characters --text-poster-long, 48 px, decided as for every poster figure (30,
-   "When the long size applies"): the row carries .poster__figure, and .poster__figure--long past
-   six, and the input takes its type. The unit after it at half its size, muted (.poster__unit),
+   72 px, stepping down to --text-poster-long, 48 px, and --text-poster-longer, 24 px, as its row
+   fits (below, the amount field's steps): the row carries .poster__figure, and
+   .poster__figure--long or --longer, and the input takes its type. The unit after it at half its size, muted (.poster__unit),
    beside the digits where the browser sizes a field to what it holds (field-sizing), else at the
    row's end; aria-hidden, as the label names it for a screen reader. Its label, hint and error as
    any field's (.field). About 80 px tall at the poster size, where a boxed .input with the figure
@@ -5368,8 +5371,9 @@ select.input:focus {
    takes a larger size; a token's symbol too long for what is left is cut, "…" in its place. The
    exact amount is in the figure's title and is what a screen reader reads wherever the figure
    isn't it (rounded, "< 0.00001", compact or cut). At 360 px the same steps leave room to spare.
-   A single transfer's amount on a signing screen (35) keeps the count of 13 Dec: the amount as it
-   is written, its digits, group commas and point, not the unit after it; past six, the long size.
+   A single transfer's amount on a signing screen (35) takes the same rule, rounded up as what
+   leaves is (15 Dec), where it kept the count of 13 Dec, past six characters the long size, and
+   "1,234,567,890 USDC" broke at 48 px.
    The horizon (.horizon), edge to edge under the poster (.stratum--bleed, 1): a thin band of
    --horizon, the one gradient, cut by a ridge, the balance's value over the range (below): 24
    hours, a point an hour, or 7 or 30 days, a point a day.
@@ -5515,9 +5519,10 @@ select.input:focus {
   font-size: calc(var(--text-poster-long) / 2);
 }
 
-/* On Home and a token's page the figure keeps one line: the step, compact notation or a cut symbol
-   make it fit, so nothing may break it. */
-.poster > .poster__figure {
+/* On Home, a token's page and a signing screen's poster line (35) the figure keeps one line: the
+   step, compact notation or a cut symbol make it fit, so nothing may break it. */
+.poster > .poster__figure,
+.tx-summary__poster > .poster__figure {
   white-space: nowrap;
   overflow-wrap: normal;
 }
@@ -6293,8 +6298,10 @@ select.input:focus {
    token it can name (ETH, a token whose symbol and decimals it read), the amount is the poster
    figure (30) on the dusk band, and its line (.tx-summary__poster) puts "Send", the figure and
    "to" each on a line of its own, from the start. The figure is a <strong class="poster__figure">
-   at --text-poster, 72 px, or past six characters --text-poster-long, 48 px (30, "When the long
-   size applies"); its unit after it at half its size, muted (.poster__unit). It is rounded up,
+   at --text-poster, 72 px, --text-poster-long, 48 px, or --text-poster-longer, 24 px, the largest
+   whose line fits 288 px at 320, then compact notation from a billion, never a second line (30,
+   "When the long size applies", 15 Dec); its unit after it at half its size, muted
+   (.poster__unit), 24 px at the longer size. It is rounded up,
    as what leaves is, and every digit keeps the figure's ink: no muted decimals, which a balance
    has. Anything else the line says (a token's contract under its amount) is a line of its own
    too. A call, an approval, a batch or an amount of a token it can't name keeps
@@ -6319,7 +6326,8 @@ select.input:focus {
      <p class="tx-summary__poster">Send <strong class="poster__figure">0.05 <span class="poster__unit">ETH</span></strong> to</p>
      <p class="addr-blocks">…</p>
    </div>
-   Past six characters: <strong class="poster__figure poster__figure--long">1,234.5 <span class="poster__unit">USDC</span></strong>
+   Past 288 px at 72: <strong class="poster__figure poster__figure--long">1,234.5 <span class="poster__unit">USDC</span></strong>
+   Past it at 48: <strong class="poster__figure poster__figure--longer">1,234,567,890 <span class="poster__unit">USDC</span></strong>
    The fee (13 Dec): a review's "Fee: at most 0.00022 ETH", its tip saying who is paid, and under
    it, where the network's own coin has a price (the same prices as Home's), its value in dollars
    on a line of its own, small and muted (.fee-usd), rounded up to the cent, as the fee is at most
@@ -8690,7 +8698,11 @@ a.activity-row:is(:focus-visible, .is-focus) {
    from DefiLlama", the service's own time for the price, the day before it where it isn't today.
    The round actions (30, .wallet-actions--poster): Send, amber, with the token chosen, and
    Receive.
-   The facts (.kv, 11, .token-facts): Network, the network's mark (43) and its name; Contract, the
+   The facts (.kv, 11, .token-facts): first, where the poster's figure isn't the amount held
+   (rounded, "< 0.00001", compact or a symbol cut; 15 Dec, Max's Q65: the exact amount "in the
+   details"), "Exact amount", every digit in DM Mono (<code>) and the unit after it, one phrase
+   with its space, as a signing screen's Details list it (35); Network, the network's mark (43)
+   and its name; Contract, the
    whole address in DM Mono as the link to it on the network's explorer, the new tab's mark after
    it (44), wrapping where it must; for the network's own coin, "None: ETH is the network's own
    coin".
