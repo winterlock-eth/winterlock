@@ -1,7 +1,7 @@
 // A token's page (#170; screens/token.tsx; design/components.css, 47): its route from Home's rows,
 // and what it shows for a priced token, for ETH, and for a token without a price: the amount held,
-// its value, the price with its change over the range and C's control, the price over the range in
-// the blue hour, when the price was set, Send and Receive, the network and the contract; Send off
+// its value, the price with its change over the range and C's control, the price over the range on
+// the token's band, last in the head, Send and Receive, the network and the contract; Send off
 // where Home's is, with Home's reason (#192); what it reads, in one call (#195). Nothing here
 // renders preact: the components are called as functions and their trees walked, the screen's
 // frame left out and its children kept.
@@ -18,10 +18,10 @@ import { ERC20_ABI } from '../src/lib/safe'
 import type { AdminDeviceRecord } from '../src/lib/db'
 import type { AdminSafeView } from '../src/lib/admin-flows'
 import type { Place } from '../src/lib/hidden-tokens'
-import { DAYS, HOURS, PRICED, type Quotes, type Range, oneOf, rangeRidgeOf, ridgeShape } from '../src/lib/prices'
+import { DAYS, HOURS, PRICED, type Quotes, type Range, TOKEN_BAND, oneOf, rangeRidgeOf, ridgeShape } from '../src/lib/prices'
 import { noteSend } from '../src/lib/send-state'
 import { Send } from '../src/screens/send'
-import { TEXTS, TokenScreen, TokenView, knownLabel, priceWhen, readToken, routeToken } from '../src/screens/token'
+import { TokenScreen, TokenView, knownLabel, readToken, routeToken } from '../src/screens/token'
 import { Screen } from '../src/ui'
 import { type CallHandler, ChainStandIn, revert } from './chain-stand-in'
 import { freshDb } from './helpers'
@@ -74,7 +74,7 @@ function view(p: { chain?: number; token: Address | null; balance?: bigint | nul
   const chain = p.chain ?? 1
   const label = p.label === undefined ? knownLabel(chain, p.token) : p.label
   return expand(
-    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, now: AT * 1000 + 3_600_000, place: p.place, toggle: p.toggle }),
+    TokenView({ chain, safe: SAFE, token: p.token, label, balance: p.balance === undefined ? 0n : p.balance, quotes: 'quotes' in p ? p.quotes : QUOTES, range: p.range ?? '24h', choose: p.choose ?? (() => {}), noSend: 'noSend' in p ? p.noSend : null, place: p.place, toggle: p.toggle }),
   ) as Node
 }
 
@@ -128,13 +128,23 @@ describe('a priced token: USDC on Ethereum', () => {
     expect(chosen).toEqual(['24h'])
   })
 
-  it('the chart in the blue hour, and when the price was set', () => {
-    const horizon = one(tree, 'horizon')
+  it('the chart last in the head, on the token’s band; no time under it (Q121, Q124)', () => {
+    const head = one(tree, 'token-head')
+    const horizon = one(head, 'horizon')
+    expect(kids(head).at(-1)).toBe(horizon)
     expect(horizon.props.class).toBe('horizon horizon--token stratum--bleed')
     expect(horizon.props['data-ridge']).toBe('drawn')
     expect(horizon.props['data-points']).toBe(HOURS + 1)
-    expect(shown(one(tree, 'price-time'))).toBe(TEXTS.time(priceWhen(AT * 1000, AT * 1000 + 3_600_000)))
-    expect(shown(one(tree, 'price-time'))).toMatch(/^Price as of .+, from DefiLlama$/)
+    expect(seen(tree)).not.toMatch(/Price as of|DefiLlama/)
+  })
+
+  it('a stablecoin’s flat price lies on the band’s foot, never a stripe at its middle (Q124)', () => {
+    const line = find(one(tree, 'horizon'), classed('horizon__ridge'))[0]
+    const ys = String(line.props.points)
+      .split(' ')
+      .map((p) => Number(p.split(',')[1]))
+    expect(ys).toHaveLength(HOURS + 1)
+    for (const y of ys) expect(y).toBe(100)
   })
 
   it('Send with the token chosen, Receive; the network and the contract whole as the explorer link; Activity at the foot', () => {
@@ -302,12 +312,12 @@ describe('ETH', () => {
   it('the chart’s points are the price’s over the range: the 30 days, then now', () => {
     const series = rangeRidgeOf(1, [oneOf(null)], QUOTES, '1m')!
     expect(series).toEqual([...ramp(2900, 10, DAYS), 3214.37])
-    const pts = ridgeShape(series)!
+    const pts = ridgeShape(series, TOKEN_BAND)!
     const line = find(one(tree, 'horizon'), classed('horizon__ridge'))[0]
     expect(line.props.points).toBe(pts.map((p) => `${p.x},${p.y}`).join(' '))
     expect(one(tree, 'horizon').props['data-points']).toBe(DAYS + 1)
-    // the highest price, now, at the band's 33 %; the lowest, the first day, at 76 %
-    expect([pts[0].y, pts.at(-1)!.y]).toEqual([76, 33])
+    // the highest price, now, at the band's 33 %; the lowest, the first day, on its foot
+    expect([pts[0].y, pts.at(-1)!.y]).toEqual([100, 33])
     // over a week, 8 points
     expect(one(view({ token: null, range: '1w' }), 'horizon').props['data-points']).toBe(8)
   })
@@ -320,7 +330,7 @@ describe('a token without a price', () => {
     expect(shown(one(tree, 'token-amount'))).toBe('1,500 FROST')
     // both facts in a few words (Q116): no price, and so not in the balance in dollars
     expect(text(one(tree, 'no-price'))).toBe('No price, so not in your dollar balance.')
-    for (const id of ['token-usd', 'token-price', 'horizon', 'price-time', 'range-cycle']) expect(find(tree, byTestid(id)), id).toEqual([])
+    for (const id of ['token-usd', 'token-price', 'horizon', 'range-cycle']) expect(find(tree, byTestid(id)), id).toEqual([])
     // its letter disc, the actions, the contract
     expect(text(find(tree, classed('token-row__mark'))[0])).toBe('F')
     expect(one(tree, 'token-send').props.href).toBe(`#/safe/1/${SAFE}/send/token/${OTHER}`)
@@ -351,17 +361,6 @@ describe('while it reads, and with the price service off', () => {
   })
 })
 
-describe('when the price was set', () => {
-  const at = new Date(2026, 11, 14, 12, 5).getTime()
-  const time = new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  it('the time today, “yesterday” after it, else the day', () => {
-    expect(priceWhen(at, at + 3_600_000)).toBe(time)
-    expect(priceWhen(at, new Date(2026, 11, 15, 9).getTime())).toBe(`${time} yesterday`)
-    expect(priceWhen(at, new Date(2026, 11, 17, 9).getTime())).toBe(`${time} on Mon 14 Dec`)
-    expect(TEXTS.time('14:05')).toBe('Price as of 14:05, from DefiLlama')
-  })
-})
-
 describe('in the design system (design/components.css, 47; tokens.css)', () => {
   const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
   const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
@@ -370,12 +369,27 @@ describe('in the design system (design/components.css, 47; tokens.css)', () => {
     expect(at, selector).toBeGreaterThan(-1)
     return css.slice(at, css.indexOf('}', at))
   }
-  it('the band in the blue hour, a gradient of its own, sky alone; the alpenglow kept for Home', () => {
+  it('the band in the alpenglow’s duotone, a gradient of its own: sky, dusk over sky, dusk at its foot; Home’s alpenglow kept (Q124)', () => {
     expect(rule('.horizon--token .horizon__sky')).toContain('background: var(--horizon-token)')
-    const blue = tokens.slice(tokens.indexOf('--horizon-token:'), tokens.indexOf(';', tokens.indexOf('--horizon-token:')))
-    expect(blue).toContain('var(--stratum-sky)')
-    expect(blue).not.toMatch(/dusk|violet|amber/)
+    // its glow down to the foot, where the lowest price stands, flat too
+    expect(rule('.horizon--token .horizon__sky')).toContain('clip-path: none')
+    const band = tokens.slice(tokens.indexOf('--horizon-token:'), tokens.indexOf(';', tokens.indexOf('--horizon-token:')))
+    expect(band).toMatch(/var\(--stratum-night\), var\(--stratum-sky\) 40%, var\(--scene-duo-mid\) 76%, var\(--stratum-dusk\)\)$/)
+    expect(band).not.toMatch(/violet|amber|snow/)
     expect(rule('.horizon__sky')).toContain('background: var(--horizon)')
+    // last in the head, edge to edge, 48 px where Home's is 72
+    expect(rule('.token-head > .horizon--token')).toContain('align-self: stretch')
+    expect(rule('.token-head > .horizon--token')).toContain('height: var(--space-9)')
+    expect(css).not.toContain('.token-chart')
+  })
+
+  it('less dead space (Q124): the logo the poster’s gap over the figure; each fact one line, its label beside its value', () => {
+    expect(rule('.token-head__mark')).not.toContain('margin')
+    expect(rule('.token-facts')).toContain('grid-template-columns: max-content minmax(0, 1fr)')
+    expect(rule('.token-facts')).toContain('column-gap: var(--space-4)')
+    expect(rule('.token-facts > .kv__row')).toContain('grid-template-columns: subgrid')
+    expect(rule('.token-facts dd')).toContain('align-items: baseline')
+    expect(rule('.token-facts dd > :is(.net-logo, .net-mark)')).toContain('align-self: center')
   })
 
   it('the token rows on Home one link each, no rule, the logo at 48 px', () => {

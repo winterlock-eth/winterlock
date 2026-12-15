@@ -20,7 +20,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress } from 'viem'
 import { useApp } from '../app'
-import { activityPage, dayOf } from '../lib/activity'
+import { activityPage } from '../lib/activity'
 import { adminSafeView } from '../lib/admin-flows'
 import { readCtx, shownName } from '../lib/account-networks'
 import { type Ctx, short } from '../lib/chain'
@@ -28,7 +28,7 @@ import { chainById } from '../lib/chains'
 import { balanceRead } from '../lib/balance-changes'
 import { knownOn, labelsWith, shownLabel } from '../lib/held-tokens'
 import { type Original, type Place, type TokenChoice, hideToken, placeOf, showToken, tokenChoice } from '../lib/hidden-tokens'
-import { type Quotes, type Range, RANGES, coinOf, oneOf, priceTimeOf, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, usdOf, usdText } from '../lib/prices'
+import { type Quotes, type Range, RANGES, TOKEN_BAND, coinOf, oneOf, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, usdOf, usdText } from '../lib/prices'
 import { chainOffer } from '../lib/relayer'
 import { sendToken } from '../lib/send-routes'
 import { keptSend, noteSend } from '../lib/send-state'
@@ -46,8 +46,6 @@ export const TEXTS = {
   head: (symbol: string) => `Your ${symbol}`,
   /** the price line's first words: the price of one */
   price: (usd: string, symbol: string) => `$${usd} per ${symbol}`,
-  /** under the chart: when the price service set the price (priceWhen) */
-  time: (when: string) => `Price as of ${when}, from DefiLlama`,
   /** under the amount of a token the chain doesn't price, and on a test network */
   noPrice: 'No price, so not in your dollar balance.',
   testnet: 'Test tokens have no price.',
@@ -65,14 +63,6 @@ export const TEXTS = {
   /** over it, where Home lists the token under a fold */
   hidden: 'Hidden from Home and your balance.',
   other: 'Under “Other tokens” on Home, as it looks like spam.',
-}
-
-/** When the price was set, as the page says it: "14:05" today, "14:05 yesterday", else "14:05 on
- * Fri 11 Dec" (lib/activity.ts, dayOf), in this browser's time zone. */
-export function priceWhen(at: number, now = Date.now()): string {
-  const time = new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  const day = dayOf(at, now).label
-  return day === 'Today' ? time : day === 'Yesterday' ? `${time} yesterday` : `${time} on ${day}`
 }
 
 /** A token's symbol and decimals the app knows without asking: the chain's ETH, and the tokens the
@@ -212,9 +202,10 @@ const footIcon = (id: string) => (
 /** The page (design/components.css, 47), top to bottom: the bar, back to the account's home on the
  * network it acts on (`chain`), whatever the token's network (`on`, `chain` where none is given); the
  * head, the token's mark, the amount held as the poster and its value, then the price of one with
- * the token's change over `range` and the range's control to step it on (`choose`); the price over
- * the range as the horizon in the blue hour, where the chain prices the token, and when the price
- * was set; Send, the token chosen, and Receive; the facts, the amount held to every digit where the
+ * the token's change over `range` and the range's control to step it on (`choose`), and last the
+ * price over the range as the horizon on the token's band (lib/prices.ts, TOKEN_BAND), in the
+ * alpenglow's duotone, where the chain prices the token (Max's Q124: no time under it, no flag);
+ * Send, the token chosen, and Receive; the facts, the amount held to every digit where the
  * figure isn't it (ExactAmount), the network and the contract; at the foot Activity, filtered to the
  * token on its network, where Safe's Transaction Service runs there, and Hide this token (or Show
  * this token), two quiet buttons side by side with their icons. A token without a price: its amount
@@ -235,7 +226,6 @@ export function TokenView(props: {
   choose: (r: Range) => void
   noSend: string | null | undefined
   error?: string | null
-  now?: number
   /** where Home lists the token (lib/hidden-tokens.ts): null for ETH and while it is read */
   place?: Place | null
   /** hides it, or shows it again */
@@ -255,8 +245,7 @@ export function TokenView(props: {
   const price = q && coin ? usdOf(chain, one, q) : null
   const value = q && props.label && props.balance !== null ? usdOf(chain, { token, symbol: props.label.symbol, decimals: props.label.decimals, balance: props.balance }, q) : null
   const change = q && range && price !== null ? rangeChangeOf(chain, [one], q, range) : null
-  const points = q && range && price !== null ? ridgeShape(rangeRidgeOf(chain, [one], q, range)) : null
-  const at = q && price !== null ? priceTimeOf(chain, token, q) : null
+  const points = q && range && price !== null ? ridgeShape(rangeRidgeOf(chain, [one], q, range), TOKEN_BAND) : null
   const chart = !!coin && props.quotes !== null
   // a test network: its tokens have no price (Home says the same)
   const testnet = !c.mainnet && !pricedTokens(chain).length
@@ -297,17 +286,8 @@ export function TokenView(props: {
               <RangeCycle value={range} change={change} choose={props.choose} />
             </div>
           )}
+          {chart && <Horizon points={points} range={range} token />}
         </section>
-      )}
-      {chart && (
-        <div class="token-chart">
-          <Horizon points={points} range={range} token />
-          {at !== null && (
-            <p class="token-chart__time" data-testid="price-time" data-at={at}>
-              {TEXTS.time(priceWhen(at, props.now))}
-            </p>
-          )}
-        </div>
       )}
       <div class="wallet-actions wallet-actions--poster">
         <RoundAction icon="send" label="Send" primary disabled={props.noSend !== null} href={`#${sendToken(chain, props.safe, token, props.chain)}`} testid="token-send" />

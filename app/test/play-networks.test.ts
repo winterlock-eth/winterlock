@@ -10,7 +10,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { getAddress, parseEther } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { menuParts } from '../src/lib/account-menu'
-import { NETWORKS_STAND_IN, accountNetworks, buildNetworks, keptSafeNetworks, namesOf, networksOf, readCtx, safeOn, safeReads, shownAs, shownName, signersDiffer } from '../src/lib/account-networks'
+import { NETWORKS_STAND_IN, accountNetworks, buildNetworks, keptSafeNetworks, namesOf, networksOf, readCtx, rowNamed, safeOn, safeReads, shownAs, shownName, signersDiffer } from '../src/lib/account-networks'
 import { joinedSafes } from '../src/lib/admin-join'
 import { adminSafeView, transferCall } from '../src/lib/admin-flows'
 import { MULTICALL3 } from '../src/lib/chains'
@@ -18,7 +18,7 @@ import { currentSafe } from '../src/lib/current'
 import { getAdminDevice, openDb } from '../src/lib/db'
 import { sortedHoldings } from '../src/lib/held-tokens'
 import { countedAssets } from '../src/lib/hidden-tokens'
-import { quotesFor, totalOf } from '../src/lib/prices'
+import { coinOf, quotesFor, totalOf } from '../src/lib/prices'
 import { chainOffer } from '../src/lib/relayer'
 import { SEND_OFF, keptSend, noteSend } from '../src/lib/send-state'
 import { ctxFor, safeCallFails } from '../src/lib/chain'
@@ -65,6 +65,7 @@ describe('#195 on the play page', () => {
   it('the states, each saying what it shows', () => {
     expect(STATES.filter((s) => s.id.startsWith('networks-')).map((s) => [s.id, s.route])).toEqual([
       ['networks-home', '/'],
+      ['networks-home-badge', '/'],
       ['networks-same-token', '/'],
       ['networks-acting', `/safe/${CHAIN}/${WALLET}/send/pick/native`],
       ['networks-menu', '/'],
@@ -180,6 +181,28 @@ describe('#195 on the play page', () => {
     expect(at.props).toMatchObject({ chain: 42161, safe: WALLET, token: L2_TOKENS[42161].usdc, from: 'list', home: CHAIN })
     const got = await readToken(db, await readCtx(db, 42161), WALLET, L2_TOKENS[42161].usdc, { symbol: 'USDC', decimals: 6 })
     expect(got.balance).toBe(1_000_000000n)
+  })
+
+  it('networks-home-badge: networks-home’s wallet, its rows B, the badge alone (Q121); networks-home A', async () => {
+    for (const [id, named] of [
+      ['networks-home', true],
+      ['networks-home-badge', false],
+    ] as const) {
+      NETWORKS_STAND_IN.length = 0
+      const { db } = await seeded(id)
+      expect(await rowNamed(db), id).toBe(named)
+    }
+  })
+
+  it('token-alpenglow (Q124): your 0.25 ETH on Arbitrum One, priced there, its page on the Home on Ethereum', async () => {
+    NETWORKS_STAND_IN.length = 0
+    const { db, dev } = await seeded('token-alpenglow')
+    const at = page(state('token-alpenglow').route, dev) as unknown as { type: unknown; props: Record<string, unknown> }
+    expect(at.type).toBe(TokenScreen)
+    expect(at.props).toMatchObject({ chain: CHAIN, safe: WALLET, token: 'native', on: 42161 })
+    expect((await readToken(db, await readCtx(db, 42161), WALLET, null, { symbol: 'ETH', decimals: 18 })).balance).toBe(parseEther('0.25'))
+    expect(coinOf(42161, null)).toBe('coingecko:ethereum')
+    expect((await quotesFor(db, 42161))?.usd['coingecko:ethereum']).toBeGreaterThan(0)
   })
 
   it('networks-token-other and networks-token-safe: the page on the Home on Ethereum, the token read on Arbitrum One, Send on there', async () => {

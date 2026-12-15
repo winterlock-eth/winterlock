@@ -14,7 +14,7 @@ import { useApp } from '../app'
 import { type AdminSafeView, createSolo, adminSafeView, paysRelayer } from '../lib/admin-flows'
 import { type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
 import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
-import { type SafeOn, buildNetworks, keepSafeNetworks, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
+import { type SafeOn, buildNetworks, keepSafeNetworks, readCtx, rowNamed, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
 import { chainOffer } from '../lib/relayer'
 import { type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
 import { Change, type Holdings, TokenList } from './safe-shared'
@@ -196,6 +196,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [quotes, setQuotes] = useState<Quotes | null | undefined>(pricedTokens(props.chain).length ? undefined : null)
   // the range the change and the ridge are over (#178), kept per browser: undefined while it is read
   const [range, setRange] = useState<Range | undefined>(undefined)
+  // the token rows' network, A (its name) or B (its badge alone): this browser's setting
+  const [named, setNamed] = useState(true)
   const create = useAction()
   // its modules, guard and fallback handler, read again with the rest
   const settings = useSafeSettings(props.chain, props.safe, k)
@@ -244,6 +246,10 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
     rangeSetting(app.env.db).then(
       (r) => live && setRange(r),
       () => live && setRange(RANGES[0]),
+    )
+    rowNamed(app.env.db).then(
+      (n) => live && setNamed(n),
+      () => {},
     )
     return () => {
       live = false
@@ -565,7 +571,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </div>
       {waitingBlock}
       {loadError && <p class="error">{loadError}</p>}
-      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} others={others} />}
+      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} others={others} named={named} />}
       {differ && <SignersDiffer on={on} />}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={!!aview.tree && !aview.problem} part="rest" />}
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
@@ -744,7 +750,8 @@ export function DollarFigure(props: { usd: number; left: string[] }) {
  * balance over the range (lib/prices.ts, ridgeShape: x in % of the line's box, y in % of the
  * band), the sky clipped to it and the ridge drawn as a line ending in a dot; flat, where the
  * gradient reaches dusk, with no line and no dot, where there are no `points`. The line draws in
- * again when the `range` changes. `token`: a token's price on its page, in the blue hour (47). */
+ * again when the `range` changes. `token`: a token's price on its page, on the token's band in the
+ * alpenglow's duotone (47). */
 export function Horizon(props: { points: { x: number; y: number }[] | null; range?: Range; token?: boolean }) {
   const pts = props.points
   const r = props.range

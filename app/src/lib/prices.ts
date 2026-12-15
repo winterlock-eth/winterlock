@@ -248,14 +248,6 @@ const units = (a: Asset) => Number(formatUnits(a.balance, a.decimals))
  * its ridge over a range (rangeChangeOf, rangeRidgeOf) the price's, as a token's page shows them. */
 export const oneOf = (token: Address | null): Asset => ({ token, symbol: '', decimals: 0, balance: 1n })
 
-/** When the service set the price of `token` now, in milliseconds since 1970, or null where it
- * doesn't say or the token has no price. */
-export function priceTimeOf(chain: number, token: Address | null, q: Quotes): number | null {
-  const c = coinOf(chain, token)
-  const t = c ? q.at?.[c] : undefined
-  return t === undefined ? null : t * 1000
-}
-
 /** The asset's value in dollars now, or null if it has no price. */
 export function usdOf(chain: number, a: Asset, q: Quotes): number | null {
   const c = coinOf(a.chain ?? chain, a.token)
@@ -394,21 +386,29 @@ export const rangeRidgeOf = (chain: number, assets: Asset[], q: Quotes, range: R
 /** The ridge's height a series spans at least, as a share of its highest value: a stablecoin's
  * cents don't fill the band as if they were a swing. */
 export const MIN_SPAN = 0.02
-/** Where the highest and the lowest value stand, in % of the band from its top (components.css, 30). */
-const HIGH = 33
-const LOW = 76
+/** A band a ridge is drawn in: where its highest and its lowest value stand, in % of the band from
+ * its top, and where a series too flat to span it stands, centred between them or on the lowest's
+ * line. Home's horizon (components.css, 30); a token's band, its lowest value on the band's foot,
+ * so a stablecoin's flat price lies there under the whole glow (47). */
+export interface Band {
+  high: number
+  low: number
+  flat: 'centre' | 'low'
+}
+export const HOME_BAND: Band = { high: 33, low: 76, flat: 'centre' }
+export const TOKEN_BAND: Band = { high: 33, low: 100, flat: 'low' }
 
-/** The ridge's points, x in % of the line's box and y in % of the band, oldest first; null for a
- * flat ridge (no series). */
-export function ridgeShape(series: number[] | null): { x: number; y: number }[] | null {
+/** The ridge's points in `band`, x in % of the line's box and y in % of the band, oldest first;
+ * null for a flat ridge (no series). */
+export function ridgeShape(series: number[] | null, band: Band = HOME_BAND): { x: number; y: number }[] | null {
   if (!series || series.length < 2) return null
   const hi = Math.max(...series)
   const lo = Math.min(...series)
   if (!(hi > 0)) return null
   const span = Math.max(hi - lo, hi * MIN_SPAN)
-  const base = hi - lo >= hi * MIN_SPAN ? lo : (hi + lo) / 2 - span / 2
+  const base = hi - lo >= hi * MIN_SPAN || band.flat === 'low' ? lo : (hi + lo) / 2 - span / 2
   const r = (v: number) => Math.round(v * 100) / 100
-  return series.map((v, i) => ({ x: r((i / (series.length - 1)) * 100), y: r(LOW - ((v - base) / span) * (LOW - HIGH)) }))
+  return series.map((v, i) => ({ x: r((i / (series.length - 1)) * 100), y: r(band.low - ((v - base) / span) * (band.low - band.high)) }))
 }
 
 // --- in words ---

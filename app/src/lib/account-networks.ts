@@ -11,6 +11,8 @@
 // Kept in the settings store:
 //   safeNetworks:<safe in lower case>   the networks a team Safe stands on, each with its threshold
 //                                       and signers, as Home read them last
+//   home:rowNetwork                     'badge': Home's token rows show their network by its badge
+//                                       alone (B); A, its name under the symbol, where none is set
 
 import { type Address, decodeFunctionResult, encodeFunctionData, getAddress, isAddressEqual, parseAbi } from 'viem'
 import { type Ctx, NETWORKS_STAND_IN, ctxFor } from './chain'
@@ -30,6 +32,15 @@ export const shownAs = (chain: number): number => NETWORKS_STAND_IN.find((n) => 
 
 /** A network's name as the screens show it (shownAs). */
 export const shownName = (chain: number): string => CHAINS.find((c) => c.id === shownAs(chain))?.name ?? `Network ${chain}`
+
+/** Home's token rows, A or B, compared on the play page (design/components.css, 49; Max's Q121). */
+export const ROW_LOOK_KEY = 'home:rowNetwork'
+
+/** Whether Home's token rows name their network under the symbol (A), as this browser's setting
+ * chooses; B, the badge alone, where it says 'badge'. */
+export async function rowNamed(db: IDBDatabase): Promise<boolean> {
+  return (await setting<string>(db, ROW_LOOK_KEY).catch(() => undefined)) !== 'badge'
+}
 
 /** Networks' names as one phrase, in their order: "Ethereum", "Ethereum and OP Mainnet",
  * "Ethereum, OP Mainnet and Arbitrum One". */

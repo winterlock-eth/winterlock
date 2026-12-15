@@ -6,9 +6,10 @@
 import { readFileSync } from 'node:fs'
 import { type Address, decodeFunctionData, encodeFunctionResult, getAddress, multicall3Abi, parseEther, parseUnits } from 'viem'
 import { afterEach, describe, expect, it } from 'vitest'
-import { NETWORKS_STAND_IN, type SafeOn, accountNetworks, buildNetworks, keepSafeNetworks, keptSafeNetworks, namesOf, readCtx, safeOn, safeReads, shownAs, shownName, signersDiffer } from '../src/lib/account-networks'
+import { NETWORKS_STAND_IN, ROW_LOOK_KEY, type SafeOn, accountNetworks, buildNetworks, keepSafeNetworks, keptSafeNetworks, namesOf, readCtx, rowNamed, safeOn, safeReads, shownAs, shownName, signersDiffer } from '../src/lib/account-networks'
 import { ctxFor } from '../src/lib/chain'
 import { MULTICALL3 } from '../src/lib/chains'
+import { putSetting } from '../src/lib/db'
 import { sortedHoldings } from '../src/lib/held-tokens'
 import { PRICED, type Quotes, rangeChangeOf, totalOf } from '../src/lib/prices'
 import { soloSafe } from '../src/lib/solo'
@@ -234,6 +235,49 @@ describe('Home’s rows, a token on a network', () => {
     const [list] = find(tree, byId('safe-balance'))
     expect(list.props['data-wei']).toBe(parseEther('1').toString())
     expect(find(tree, byId('held-eth'))).toHaveLength(1)
+  })
+
+  it('B, the badge alone (Q121): the network’s logo on the token’s, its name said for a screen reader after the symbol, the change under the symbol', () => {
+    const tree = expand(
+      TokenList({
+        chain: 1,
+        safe: SAFE,
+        eth: parseEther('1'),
+        usdc: null,
+        usdcToken: null,
+        held: [usdc(1, '320')],
+        read: true,
+        quotes,
+        others: [{ chain: 42161, eth: 0n, usdc: null, usdcToken: null, held: [usdc(42161, '1000')] }],
+        named: false,
+      }),
+    )
+    const rows = find(tree, (n) => n.type === 'li')
+    expect(rows.map((r) => r.props['data-chain'])).toEqual([1, 1, 42161])
+    // the badge as A's
+    const badge = kids(find(rows[2], classed('token-row__art'))[0])[1] as Node
+    expect([badge.props.class, badge.props['data-chain'], badge.props.title]).toEqual(['net-logo token-row__net', '42161', 'Arbitrum One'])
+    // no name in sight: the symbol, the name for a screen reader, the change under them
+    const [main] = find(rows[2], classed('list-row__main'))
+    expect((kids(main) as Node[]).map((k) => [k.props.class, text(k)])).toEqual([
+      ['list-row__title', 'USDC'],
+      ['sr-only', 'Arbitrum One'],
+      ['list-row__meta', '+0.00%'],
+    ])
+    expect(find(tree, classed('token-row__head'))).toEqual([])
+    expect(rows.map((r) => text(find(r, byId('row-network'))[0]))).toEqual(['Ethereum', 'Ethereum', 'Arbitrum One'])
+    // A by default
+    const a = expand(TokenList({ chain: 1, safe: SAFE, eth: parseEther('1'), usdc: null, usdcToken: null, held: [], read: true, quotes }))
+    expect(find(a, classed('token-row__head'))).toHaveLength(1)
+  })
+
+  it('A or B as this browser’s setting chooses: A where none is set', async () => {
+    const { db } = await freshDb()
+    expect(await rowNamed(db)).toBe(true)
+    await putSetting(db, ROW_LOOK_KEY, 'badge')
+    expect(await rowNamed(db)).toBe(false)
+    await putSetting(db, ROW_LOOK_KEY, 'name')
+    expect(await rowNamed(db)).toBe(true)
   })
 
   it('held nowhere: the rows at 0 once, on the network Home acts on', () => {

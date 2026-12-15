@@ -40,7 +40,7 @@ import { activeIcon, activeSite, startSiteHere } from '../src/lib/site-here'
 import { connectNetworks } from '../src/lib/site-chains'
 import { barAccount } from '../src/screens/site-bar'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, DAVE, EXCHANGE, FIRST_ADMIN, FROST, OWNER, PAYEE, PROPOSER, PROPOSER_SENT, SAFE, SITE, SITE_CONTRACT, THIRD_OWNER, USDC, USDT, WAITING_HASH, WAITING_USDC_HASH, WALLET, WETH, network, standIns } from '../src/play/world'
-import { type Asset, HOURS, balanceChangeOf, changeText, coinOf, emptyRows, hourRidgeOf, oneOf, priceTimeOf, pricedTokens, quotesFor, rangeRidgeOf, ridgeOf, totalOf } from '../src/lib/prices'
+import { type Asset, HOURS, balanceChangeOf, changeText, coinOf, emptyRows, hourRidgeOf, oneOf, pricedTokens, quotesFor, rangeRidgeOf, ridgeOf, totalOf } from '../src/lib/prices'
 import { slotStatus } from '../src/screens/admin'
 import { checkWords } from '../src/screens/safe-check'
 // the hidden tokens' and the notifications' states (#171, #172): imported apart, as the site bar's
@@ -360,9 +360,8 @@ describe('play states', () => {
     expect(await ctx.client.getBalance({ address: WALLET })).toBe(parseEther('0.42'))
     expect(await ctx.client.readContract({ address: FROST, abi: ERC20_ABI, functionName: 'balanceOf', args: [WALLET] })).toBe(parseEther('1500'))
     const q = (await quotesFor(db, CHAIN))!
-    // USDC and ETH priced, with the service's time; FROST not
+    // USDC and ETH priced; FROST not
     expect([coinOf(CHAIN, USDC), coinOf(CHAIN, null), coinOf(CHAIN, FROST)]).toEqual(['coingecko:usd-coin', 'coingecko:ethereum', null])
-    expect(priceTimeOf(CHAIN, USDC, q)).not.toBeNull()
     expect(rangeRidgeOf(CHAIN, [oneOf(null)], q, '24h')).toHaveLength(HOURS + 1)
     expect(rangeRidgeOf(CHAIN, [oneOf(USDC)], q, '1m')).toHaveLength(31)
     expect(w.prices.asked).toHaveLength(4)

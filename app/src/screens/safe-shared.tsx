@@ -612,8 +612,9 @@ export interface Holdings {
  * holds none of that the app names without a read (lib/hidden-tokens.ts, namedTokens) follow at 0,
  * so a token hidden from a row at 0 keeps its row to "Show this token". `hide`: every token the
  * member hid on this account, held or not: out of the list and of the rows at 0. The list's
- * data-wei and data-usdc are the network Home acts on. */
-export function TokenList(props: Holdings & { safe: Address; read: boolean; quotes?: Quotes | null; others?: Holdings[] }) {
+ * data-wei and data-usdc are the network Home acts on. `named` false: each row's network by its
+ * badge alone, B (TokenRow; Max's Q121, an option on the play page). */
+export function TokenList(props: Holdings & { safe: Address; read: boolean; quotes?: Quotes | null; others?: Holdings[]; named?: boolean }) {
   const q = props.quotes ?? null
   const nets: Holdings[] = [props, ...(props.others ?? [])]
   const usdcHidden = (n: Holdings) => !!n.usdc && !!n.usdcToken && isIn(n.hide ?? [], n.usdcToken)
@@ -633,7 +634,7 @@ export function TokenList(props: Holdings & { safe: Address; read: boolean; quot
     q ? { usd: usdOf(chain, { token, symbol, decimals, balance }, q), change: dayChangeOf(chain, token, q) } : {}
   const page = (chain: number, token: Address | null) => `#${tokenPage(props.chain, props.safe, token, chain)}`
   const row = (chain: number, h: Held, testid: string) => (
-    <TokenRow key={`${chain}:${h.token}`} chain={chain} symbol={h.symbol} logo={tokenLogo(chain, h.token)} href={page(chain, h.token)} testid={testid} token={h.token} {...priced(chain, h.token, h.symbol, h.decimals, h.balance)}>
+    <TokenRow key={`${chain}:${h.token}`} chain={chain} named={props.named} symbol={h.symbol} logo={tokenLogo(chain, h.token)} href={page(chain, h.token)} testid={testid} token={h.token} {...priced(chain, h.token, h.symbol, h.decimals, h.balance)}>
       <RowAmount value={h.balance} decimals={h.decimals} unit={h.symbol} title={TEXTS.heldTitle(exactUnits(h.balance, h.decimals), h.symbol, h.token)} />
     </TokenRow>
   )
@@ -655,12 +656,12 @@ export function TokenList(props: Holdings & { safe: Address; read: boolean; quot
         {nets.map((n) => (
           <Fragment key={n.chain}>
             {(n.chain === acting || n.eth > 0n) && (
-              <TokenRow chain={n.chain} symbol="ETH" logo={tokenLogo(n.chain, null)} href={page(n.chain, null)} {...priced(n.chain, null, 'ETH', 18, n.eth)}>
+              <TokenRow chain={n.chain} named={props.named} symbol="ETH" logo={tokenLogo(n.chain, null)} href={page(n.chain, null)} {...priced(n.chain, null, 'ETH', 18, n.eth)}>
                 <RowAmount value={n.eth} decimals={18} unit="ETH" testid={n.chain === acting ? 'held-eth' : undefined} />
               </TokenRow>
             )}
             {usdcShown(n) && (
-              <TokenRow chain={n.chain} symbol="USDC" logo={tokenLogo(n.chain, n.usdcToken)} href={page(n.chain, n.usdcToken)} {...priced(n.chain, n.usdcToken, 'USDC', 6, n.usdc!)}>
+              <TokenRow chain={n.chain} named={props.named} symbol="USDC" logo={tokenLogo(n.chain, n.usdcToken)} href={page(n.chain, n.usdcToken)} {...priced(n.chain, n.usdcToken, 'USDC', 6, n.usdc!)}>
                 <RowAmount value={n.usdc!} decimals={6} unit="USDC" testid={n.chain === acting ? 'held-usdc' : undefined} />
               </TokenRow>
             )}
@@ -671,7 +672,7 @@ export function TokenList(props: Holdings & { safe: Address; read: boolean; quot
           emptyRows(acting, props.usdcToken)
             .filter((t) => !isIn(props.hide ?? [], t.token))
             .map((t) => (
-              <TokenRow key={t.token} chain={acting} symbol={t.symbol} logo={tokenLogo(acting, t.token)} href={page(acting, t.token)} testid="token-zero" token={t.token} {...priced(acting, t.token, t.symbol, t.decimals, 0n)}>
+              <TokenRow key={t.token} chain={acting} named={props.named} symbol={t.symbol} logo={tokenLogo(acting, t.token)} href={page(acting, t.token)} testid="token-zero" token={t.token} {...priced(acting, t.token, t.symbol, t.decimals, 0n)}>
                 <RowAmount value={0n} decimals={t.decimals} unit={t.symbol} />
               </TokenRow>
             ))}
@@ -733,9 +734,12 @@ export function TokenMark(props: { symbol: string; logo: { src: string; disc: bo
  * left out where it has none. `chain`: the network it is held on (design/components.css, 49; Max,
  * Q61): the network's logo on the token's (.token-row__art, .token-row__net) and its name under the
  * symbol, the change then beside the symbol (.token-row__head), so the row keeps it (Max: "we also
- * need that space for the 24hrs changes"). */
-export function TokenRow(props: { symbol: string; logo: { src: string; disc: boolean } | null; href: string; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null; chain?: number }) {
+ * need that space for the 24hrs changes"). `named` false, B (49; Max's Q121, "a version where the
+ * Network is not written out there"): the network's logo on the token's alone, its name said for a
+ * screen reader after the symbol, the change under the symbol. */
+export function TokenRow(props: { symbol: string; logo: { src: string; disc: boolean } | null; href: string; children: ComponentChildren; testid?: string; token?: Address; usd?: number | null; change?: number | null; chain?: number; named?: boolean }) {
   const change = props.change != null && <Change pct={props.change} class="list-row__meta" testid="token-change" />
+  const named = props.chain !== undefined && props.named !== false
   return (
     <li data-testid={props.testid} data-token={props.token} data-chain={props.chain}>
       <a class="list-row list-row--link token-row" href={props.href} data-testid="token-row">
@@ -747,20 +751,25 @@ export function TokenRow(props: { symbol: string; logo: { src: string; disc: boo
             <NetworkMark chain={props.chain} class="token-row__net" />
           </span>
         )}
-        {props.chain === undefined ? (
-          <span class="list-row__main">
-            <span class="list-row__title">{props.symbol}</span>
-            {change}
-          </span>
-        ) : (
+        {named ? (
           <span class="list-row__main">
             <span class="token-row__head">
               <span class="list-row__title">{props.symbol}</span>
               {change}
             </span>
             <span class="list-row__meta" data-testid="row-network">
-              {shownName(props.chain)}
+              {shownName(props.chain!)}
             </span>
+          </span>
+        ) : (
+          <span class="list-row__main">
+            <span class="list-row__title">{props.symbol}</span>
+            {props.chain !== undefined && (
+              <span class="sr-only" data-testid="row-network">
+                {shownName(props.chain)}
+              </span>
+            )}
+            {change}
           </span>
         )}
         <span class="token-row__side">
