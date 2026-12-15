@@ -1,8 +1,6 @@
 # Winterlock contracts
 
-**Start with the [local rehearsal](FLAT-DEPLOYMENT.md#reproduce-the-candidate).**
-Use disposable keys. The candidate is unaudited. No public chain, including Sepolia,
-is approved for deployment.
+A Safe lists a Winterlock signer as one owner. The signer checks which keys may approve a payment, change devices or switch signature schemes. Use the [deployment guide](FLAT-DEPLOYMENT.md#reproduce-the-candidate) to reproduce the code and the [release checklist](../docs/production.md) to verify it for each chain.
 
 | Task | Starting point |
 | --- | --- |

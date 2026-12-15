@@ -42,7 +42,7 @@ export default function FlatGuardian() {
 
   return (
     <Screen title="Recovery guardian" back="/" testid="flat-guardian">
-      <Panel title="Local Anvil only" tone="warn">
+      <Panel title="Test network · Anvil" tone="warn">
         <p>Keep this key in a separate browser profile. Your password encrypts it here. Never copy or restore this profile.</p>
         <p>One guardian can authorize a replacement manager for the whole member account. Check the addresses and keys independently. This screen does not read chain state.</p>
       </Panel>

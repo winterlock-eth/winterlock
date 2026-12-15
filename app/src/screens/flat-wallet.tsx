@@ -210,8 +210,8 @@ export default function FlatWallet() {
 
   return (
     <Screen title="Flat owner" back="/" testid="flat-wallet">
-      <Panel title="Local Anvil only" tone="warn">
-        <p>Use disposable test funds. Your password encrypts the keys in this browser. There is no backup.</p>
+      <Panel title="Test network · Anvil" tone="warn">
+        <p>Use test ETH only. Your password encrypts the keys in this browser. There is no backup.</p>
         {sponsored && <p class="t-small" data-testid="flat-sponsored">The local relayer pays for setup, tree enrollment and device replacement. A new wallet receives 1 test ETH. Review the refund before each payment.</p>}
         {!sponsored && !wallet && <p class="t-small">Start <code>npm run flat:local</code> in the app folder. Anvil pays for setup.</p>}
       </Panel>

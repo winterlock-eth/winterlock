@@ -125,7 +125,7 @@
           <a href="../" aria-current="page">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../../wallet/">Local wallet</a>
+          <a class="btn btn--primary" href="../../extension/">Browser extension</a>
         </div>
       </div>
     </div>
@@ -244,14 +244,14 @@
             <div class="gloss__item" id="cryptographic-agility">
               <dt class="gloss__term">Cryptographic agility</dt>
               <dd class="gloss__def">
-                <p>The ability to change the cryptography a system uses. The local contract can admit a new verifier profile and rotate keys while keeping its address.</p>
+                <p>The ability to change the cryptography a system uses. The signer contract can admit a new verifier profile and rotate keys while keeping its address.</p>
                 <p class="gloss__links"><a href="../../how-it-works/#agility">How a signing scheme can change</a></p>
               </dd>
             </div>
             <div class="gloss__item" id="key-rotation">
               <dt class="gloss__term">Key rotation</dt>
               <dd class="gloss__def">
-                <p>Replacing a key with a fresh one. The local exercise keeps the signer address when a key changes.</p>
+                <p>Replacing a key with a fresh one. Winterlock keeps the signer address when a key changes.</p>
               </dd>
             </div>
             <div class="gloss__item" id="verifier">
@@ -321,7 +321,7 @@
             <div class="gloss__item" id="leansphincs-f">
               <dt class="gloss__term"><code>leanSphincs-f</code></dt>
               <dd class="gloss__def">
-                <p>The candidate’s reusable signature scheme. Its 4,660-byte signatures differ from leanSPHINCS.</p>
+                <p>Winterlock’s reusable signature scheme. Its 4,660-byte signatures differ from leanSPHINCS.</p>
               </dd>
             </div>
             <div class="gloss__item" id="xmss">
@@ -401,7 +401,7 @@
             <div class="gloss__item" id="manager-key">
               <dt class="gloss__term">Manager key</dt>
               <dd class="gloss__def">
-                <p>A key with permission to change credentials and verifier profiles. The local wallet uses a separate device key for payments.</p>
+                <p>A key with permission to change credentials and verifier profiles. The wallet uses a separate device key for payments.</p>
               </dd>
             </div>
             <div class="gloss__item" id="device-key">
@@ -413,7 +413,7 @@
             <div class="gloss__item" id="flat-member">
               <dt class="gloss__term"><code>FlatMember</code></dt>
               <dd class="gloss__def">
-                <p>The signer contract a Safe lists as one owner in the local candidate. It holds the credential table and delegates checks to <code>FlatSafeOwner</code>.</p>
+                <p>The signer contract a Safe lists as one owner. It holds the credential table and delegates checks to <code>FlatSafeOwner</code>.</p>
               </dd>
             </div>
             <div class="gloss__item" id="lean">
@@ -444,7 +444,7 @@
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Hash-based wallet research for Safe</p>
+          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>

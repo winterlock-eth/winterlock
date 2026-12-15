@@ -1,6 +1,6 @@
 // Service settings used by the wallet helpers. A service being listed here does
 // not enable it. The privacy page describes the disabled package and the actual
-// connections made by the local exercise separately.
+// connections used by the Chromium side panel separately.
 
 import { enabledChains } from './chains'
 import { putSetting, setting } from './db'

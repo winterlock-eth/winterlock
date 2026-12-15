@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Android companion · Winterlock</title>
-  <meta name="description" content="Try offline approvals with QR and audio in the Android Flat Lab debug build on a disposable local chain.">
+  <meta name="description" content="Keep your manager key offline. Review payments with Winterlock Signer on Android using QR codes and audio.">
   <style>
     @font-face { font-family: Atkinson; src: url('../fonts/atkinson-next.woff2') format('woff2'); font-weight: 200 800; font-display: swap }
     @font-face { font-family: AtkinsonMono; src: url('../fonts/atkinson-mono.woff2') format('woff2'); font-weight: 200 800; font-display: swap }
@@ -74,7 +74,7 @@
     </div>
     <div class="wrap hero">
       <div>
-        <p class="eyebrow">Android &nbsp; / &nbsp; Local exercise</p>
+        <p class="eyebrow">Android &nbsp; / &nbsp; Offline signing</p>
         <h1>Winterlock on Android</h1>
         <p class="lead">Review a payment on an offline phone. Scan a QR code from Chromium and return your approval by audio.</p>
       </div>
@@ -95,11 +95,12 @@
   </header>
   <main class="wrap">
     <section id="downloads">
-      <h2>Pair a phone on a local test chain</h2>
-      <p>Build Winterlock Signer (Flat Lab) and the unpacked Chromium extension from source. Use fresh test words and test ETH on a disposable Anvil chain. Signing is disabled in the standard Android app. There is no APK to download here.</p>
+      <h2>Choose what your phone signs</h2>
       <p>The phone controls which key can sign. Keep both keys on the phone to review each payment there, or let the browser sign payments and cancellations. Check the pairing details on both screens before you approve.</p>
-      <p>The computer supplies the chain information. This exercise covers the first two transaction numbers only. Start fresh after that. Recovery words cannot restore signing history.</p>
-      <p><a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/companion.md#pair-the-local-extension">Build and pair the local extension</a> · <a href="../extension/privacy/#h-audio">Camera and microphone privacy</a></p>
+      <p>The computer supplies the chain information. Check the Safe, recipient and amount on your phone before approving.</p>
+      <h2>Availability</h2>
+      <p>Signing is disabled in the standard Android app. The pairing guide covers the Flat Lab build and its two-transaction limit.</p>
+      <p><a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/companion.md#pair-the-local-extension">Pairing guide</a> · <a href="../extension/privacy/#h-audio">Camera and microphone privacy</a></p>
       <p class="notice" id="install"><strong>Keep an existing signer intact.</strong> Do not install a diagnostic build over it. Uninstalling or clearing storage can destroy keys and signing history.</p>
       <p>Never copy or restore a one-time signing tree. An older copy can sign a different payment with a key already used.</p>
     </section>
@@ -107,7 +108,7 @@
       <h2>What the tests cover</h2>
       <p>Automated tests cover both ways to sign with simulated microphone input. They cannot check camera focus or room acoustics. Host tests exercise encrypted file replacement, interrupted writes and competing requests. They use substitute sealing keys.</p>
       <p>A host simulation cannot establish how a phone’s Keystore or storage behaves during a power failure.</p>
-      <p><a href="../hardware-wallet/#experiments">Compare device tests</a></p>
+      <p><a href="../hardware-wallet/#experiments">Compare devices</a></p>
     </section>
   </main>
   <footer class="wrap">

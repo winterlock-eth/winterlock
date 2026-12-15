@@ -34,7 +34,7 @@ export default function FlatChains() {
       type="button" onClick={() => run(action, input)}>{label}</button>
   return (
     <Screen title="One identity, two chains" back="/" testid="flat-chains">
-      <Panel title="Disposable local test" tone="warn">
+      <Panel title="Two test networks" tone="warn">
         <p>These keys are separate from your other wallets. Each chain keeps its current authorities until it includes a change. Check both before relying on retirement or recovery.</p>
         {!urls.every(Boolean) ? <p>Start <code>npm run flat:chains</code> in the app folder.</p>
           : !report && button('setup', 'Create or reopen two local Safes')}

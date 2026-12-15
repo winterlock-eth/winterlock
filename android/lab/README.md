@@ -1,7 +1,7 @@
 # Winterlock Signer · Flat Lab
 
-This is the Signer’s two-profile setup adapted to FlatSafeOwner on a disposable
-Anvil chain (31337). It reuses the 12-word setup and paper check, word pad,
+The integration suite checks both Signer profiles against FlatSafeOwner on
+Anvil (chain 31337). It reuses the 12-word setup and paper check, word pad,
 encrypted companion store, camera and audio transport. The local browser page
 uses the wallet’s D6 tree and signature history code. This page runs on its own. For the [local wallet extension](../../docs/companion.md#pair-the-local-extension), use a separate fresh setup. The extension keeps its browser payment key across restarts.
 
@@ -10,7 +10,7 @@ uses the wallet’s D6 tree and signature history code. This page runs on its ow
 | Both keys on this phone | Phone | Phone |
 | Only manager on phone | Phone | Browser tab |
 
-The phone creates the manager from fresh disposable words. The manager directly
+The phone creates the manager from fresh words. The manager directly
 authorizes one D6 payment key for the displayed Safe, covering nonces 0 and 1.
 The local server deploys the fixture and pays gas. It has no manager or issuer
 key and cannot produce a payment signature. The lab accepts chain observations
@@ -63,7 +63,7 @@ transport errors. The contract proofs authorize operations.
 - The manager words cannot recreate the transaction key or its signing
   history. Never restore an older signing snapshot. See the [storage
   limits](../README.md#reusable-code).
-- Stop the server with Ctrl+C. Each fresh rehearsal needs a fresh disposable
+- Stop the server with Ctrl+C. Each fresh rehearsal needs a fresh
   Flat Lab profile. The APK supports one pairing per installation. This
   debug build has no legacy wallet import, public network or production
   extension integration.

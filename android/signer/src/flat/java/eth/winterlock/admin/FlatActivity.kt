@@ -129,7 +129,7 @@ class FlatActivity : ComponentActivity() {
     private fun startScreen(profile: Pair<Boolean, Boolean>?) {
         val p = Page(this)
         p.title(getString(R.string.app_name))
-        p.warn("Local Anvil only • Chain 31337. Use disposable test funds. Never enter words from a real wallet or another installation.")
+        p.warn("Anvil • Chain 31337. Use test ETH only. Never enter words from a real wallet or another installation.")
         if (profile == null) {
             p.text("Make 12 new words for the manager key. The manager approves which key can sign payments. This installation supports one profile and one pairing.")
             p.button("Make new words") { chooseProfile() }.filterTouchesWhenObscured = true
@@ -181,7 +181,7 @@ class FlatActivity : ComponentActivity() {
         val p = Page(this)
         p.title("Your new manager words")
         p.heading(profileName(cold))
-        p.text("Write these 12 disposable words on paper, in order. Keep the paper off the computer. This phone won’t save the words.")
+        p.text("Write these 12 words on paper, in order. Keep the paper off the computer. This phone won’t save the words.")
         p.mono((0 until 6).joinToString("\n") { i ->
             "%2d %-9s %2d %s".format(i + 1, words[i], i + 7, words[i + 6])
         }, 18f)
@@ -216,7 +216,7 @@ class FlatActivity : ComponentActivity() {
         sensitive = true
         val p = Page(this)
         p.title("Your 12 manager words")
-        p.warn("Only enter the disposable words made by this installation. Never enter real wallet words.")
+        p.warn("Only enter the words made by this installation. Never enter real wallet words.")
         p.text("Type the first letters on these keys. Four letters are enough.")
         val pad = WordPad(this, (1..12).map { "Word $it" }) { words ->
             val seed = try {

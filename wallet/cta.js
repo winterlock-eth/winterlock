@@ -91,8 +91,8 @@
   if (kind === "other") document.querySelector("[data-cta-runs]").hidden = false;
   if (kind === "firefox") {
     // Firefox's button leads and Chrome's goes under "Other browsers", each keeping its link.
-    const chrome = document.querySelector('[data-store="chrome"]');
-    const firefox = document.querySelector('[data-store="firefox"]');
+    const chrome = document.querySelector('[data-browser="chrome"]');
+    const firefox = document.querySelector('[data-browser="firefox"]');
     const under = firefox.parentElement;
     chrome.replaceWith(firefox);
     under.prepend(chrome);

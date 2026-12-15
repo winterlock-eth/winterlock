@@ -1,8 +1,8 @@
 # Flat owner implementation
 
-**The candidate works end to end in local tests.** A Safe can swap its old owner for a new Winterlock member, then keep the member address through key and algorithm rotation. A strict transaction guard can authenticate the actual grant path with one hash per installation. The same owner can serve another Safe that requires no historical evidence.
+A Safe can swap its old owner for a new Winterlock member, then keep the member address through key and algorithm rotation. A strict transaction guard can authenticate the actual grant path with one hash per installation. The same owner can serve another Safe that requires no historical evidence.
 
-This is an unaudited research implementation. The [local deployment](../../contracts/FLAT-DEPLOYMENT.md) and [browser wallet](../../app/README.md#flat-owner-on-local-anvil) use the candidate. No public deployment has been made.
+Use the [deployment checks](../../contracts/FLAT-DEPLOYMENT.md) to reproduce the implementation and the [browser wallet](../../app/README.md#flat-owner-on-local-anvil) to check a payment. See the [release checklist](../../docs/production.md) for network and audit status.
 
 [Frame transaction compatibility](FRAMES.md) covers future HASCLAIM verification for Safe approvals, the native key format and the separate frame sender role.
 

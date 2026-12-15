@@ -3,7 +3,7 @@
 **Never restore a one-time tree.** A recovery phrase can reproduce a manager key
 only if that key was derived from the phrase and the exact derivation is known.
 It cannot recover the record of which WOTS leaves have already signed.
-The [local browser](../app/README.md) generates fresh keys and has no recovery
+The [browser wallet](../app/README.md) generates fresh keys and has no recovery
 phrase, backup or import feature.
 If a profile or device was copied, lost or rolled back, retire its registrations on
 every affected chain. Enroll a fresh device and tree with independent randomness.
