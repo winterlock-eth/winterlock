@@ -277,7 +277,7 @@
           <a href="../docs/" aria-current="page">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../wallet/">Local wallet</a>
+          <a class="btn btn--primary" href="../extension/">Browser extension</a>
         </div>
       </div>
     </div>
@@ -311,7 +311,7 @@
       <div class="wrap stack">
         <p class="t-label">How it works</p>
         <h1 id="h-title" class="t-display">A wallet that signs with hash functions</h1>
-        <p class="t-lead">Follow a local Anvil payment from the test browser to a Safe. This unaudited candidate has no approved public deployment.</p>
+        <p class="t-lead">Follow an ETH payment from your browser to your Safe. See which key signs it and what Ethereum checks before the funds move.</p>
       </div>
     </section>
 
@@ -351,11 +351,11 @@
         <ol class="step-list">
           <li>
             <h3>A new wallet</h3>
-            <p>The opt-in local wallet creates a disposable Safe with one contract signer.</p>
+            <p>In a personal Safe, one Winterlock signer can provide the single approval you need.</p>
           </li>
           <li>
             <h3>Joining an existing Safe</h3>
-            <p>In principle, an existing Safe can replace a signer by its usual threshold while keeping its address and balances. The test wallet has no import or migration path.</p>
+            <p>An existing Safe can replace a signer through its usual vote. Its address and balances stay the same.</p>
           </li>
           <li>
             <h3>Changing devices later</h3>
@@ -370,7 +370,7 @@
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm">
           <h2 id="h-signers">Inside your wallet</h2>
-          <p class="t-lead">In this local exercise, a manager grants a device and a one-time tree separate permissions. Follow one payment, then see what happens when the manager retires their group.</p>
+          <p class="t-lead">A manager grants a device and a one-time tree separate permissions. Follow one payment, then see what happens when the manager retires their group.</p>
         </div>
 
         <div id="signer-flow" class="flow tabs tabs--steps" data-tabs data-step="1">
@@ -422,10 +422,10 @@
 
             <div class="flow-actor" data-actor="browser" data-active="false" data-tone="idle">
               <div class="flow-actor__head">
-                <p class="flow-actor__title">Test browser</p>
-                <p class="flow-actor__sub">Disposable profile</p>
+                <p class="flow-actor__title">Your browser</p>
+                <p class="flow-actor__sub">Browser profile</p>
               </div>
-              <p class="flow-actor__role">Holds the local keys and records one-time approvals.</p>
+              <p class="flow-actor__role">Holds your keys and records one-time approvals.</p>
               <p class="flow-actor__status" data-actor-status="browser">Provides device key</p>
             </div>
           </div>
@@ -433,7 +433,7 @@
           <div class="flow__panels">
             <div class="flow__panel tabs__panel" role="tabpanel" id="step-panel-1" aria-labelledby="step-tab-1" tabindex="0">
               <h3 class="flow__panel-title">Grant access</h3>
-              <p class="flow__panel-body">The manager grants a reusable device key permission to approve payments and messages for one Safe. The manager and the device use separate keys in the same test browser.</p>
+              <p class="flow__panel-body">The manager grants a reusable device key permission to approve payments and messages for one Safe. The manager and the device use separate keys in the same browser.</p>
               <p class="flow__panel-meta">Manager approval · leanSphincs-f</p>
             </div>
 
@@ -469,10 +469,10 @@
           <div class="disclosure__body prose">
             <p><b>Pending transfer.</b> The Safe’s nonce identifies its next transaction. The browser reserves the second leaf at each covered nonce for cancellation. The original payment can still execute until a competing transaction consumes the nonce.</p>
             <p><b>Lost history.</b> Never copy or restore a one-time signing tree. Even a failed simulation may have disclosed a signature. Retire the affected group on every chain and issue fresh keys.</p>
-            <p><b>Lost browser.</b> Losing the whole test profile also loses the manager. This development wallet has no recovery phrase or import option.</p>
+            <p><b>Lost browser.</b> If both keys live in your browser, losing the profile can also mean losing the manager. With the <a href="../signer/">Android companion</a>, the manager stays on the phone.</p>
           </div>
         </details>
-        <p><a href="../hardware-wallet/#experiments">Compare device tests</a> or see <a href="../wallet/#h-transfer">how local transfers work</a>.</p>
+        <p><a href="../hardware-wallet/#experiments">Compare devices</a> or see <a href="../wallet/#h-transfer">how transfers work</a>.</p>
       </div>
     </section>
 
@@ -506,7 +506,7 @@
         <details class="disclosure">
           <summary class="disclosure__summary">What does it take to support new signing parameters?</summary>
           <div class="disclosure__body prose">
-            <p>A device needs software that can produce the new signatures. The signer needs a reviewed verifier and compatible parameters. The local contract tests exercise a switch between two reusable profiles.</p>
+            <p>A device needs software that can produce the new signatures. The signer needs a reviewed verifier and compatible parameters. The contract tests cover switching between two reusable profiles.</p>
             <p><a href="../freeze-or-fork/#fork">What an Ethereum upgrade could add</a></p>
           </div>
         </details>
@@ -556,7 +556,7 @@
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Hash-based wallet research for Safe</p>
+          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>

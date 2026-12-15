@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Proofs: Winterlock's core, piece by piece · Winterlock</title>
-  <meta name="description" content="Lean proofs for the unaudited FlatSafeOwner candidate. Inspect each statement, its assumptions and the code behind it.">
+  <meta name="description" content="How Lean checks Winterlock’s signing rules and FlatSafeOwner bytecode. Inspect each statement, its assumptions and the code behind it.">
   <meta property="og:title" content="Proving Winterlock's core, piece by piece">
-  <meta property="og:description" content="Lean proofs for the unaudited FlatSafeOwner candidate. Inspect each statement, its assumptions and the code behind it.">
+  <meta property="og:description" content="How Lean checks Winterlock’s signing rules and FlatSafeOwner bytecode. Inspect each statement, its assumptions and the code behind it.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <script>document.documentElement.classList.add("js")</script>
   <link rel="stylesheet" href="../design/tokens.css">
@@ -397,7 +397,7 @@
           <a href="../docs/" aria-current="page">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../wallet/">Get the wallet</a>
+          <a class="btn btn--primary" href="../extension/">Browser extension</a>
         </div>
       </div>
     </div>
@@ -433,13 +433,12 @@
           <div class="proof-head__intro">
             <p class="t-label">Machine-checked proofs</p>
             <h1 id="h-title" class="t-display">What Lean checks</h1>
-            <p class="t-lead">Explore the evidence for the FlatSafeOwner candidate. Each proof has a specific scope. Start with the <a href="../security/">security overview</a>.</p>
+            <p class="t-lead">Follow a payment from the key on your device to the approval your Safe counts. Start with the <a href="../security/">security overview</a>.</p>
           </div>
-          <p class="tally"><b>v1</b><span>local candidate</span></p>
+          <p class="tally"><b>v1</b><span>FlatSafeOwner</span></p>
         </header>
 
         <div class="note note--protected">
-          <p><b>Unaudited.</b> Use disposable keys and local test funds only. No public deployment has been approved.</p>
           <p>Code proofs apply to specific bytes. Model proofs apply to the stated rules. Read the <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/flat-release-evidence.md">release evidence</a> for the remaining checks.</p>
         </div>
 
@@ -680,7 +679,7 @@ python3 formal/flat-owner/check-proxy.py --implementation</code></pre>
       <div class="wrap stack stack--lg">
         <div class="stack stack--sm">
           <h2 id="h-made">What remains open</h2>
-          <p>Review the <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/production.md">production checklist</a> before considering any public network. The local rehearsal checks a specific configuration. It cannot establish that a device log survives a restore or that two chains agree on which managers remain authorized.</p>
+          <p>A proof about contract execution cannot tell you whether a phone lost signing history during a restore, or whether a manager was retired on every chain. The <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/production.md">release checklist</a> covers these checks. Winterlock has not had an independent security audit.</p>
         </div>
       </div>
     </section>

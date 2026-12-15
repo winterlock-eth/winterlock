@@ -208,7 +208,7 @@ export function CreatePassword() {
           <p class="t-small">{TEXTS.createCopy}</p>
           <p class="t-muted t-small">You unlock after the browser restarts, the extension updates or the wallet locks from inactivity.</p>
           <div class="spaced" data-testid="password-forget-note">
-            <p>This local test wallet has no backup. Losing the password loses its keys.</p>
+            <p>This browser wallet has no backup. Losing the password loses its keys.</p>
           </div>
         </div>
       </details>
@@ -261,7 +261,7 @@ export function Unlock() {
               <span class="disclosure__link">Forgot your password?</span>
             </summary>
             <div class="disclosure__body">
-              <p data-testid="forgot-local">This local test wallet has no backup. Deleting its keys permanently removes your access.</p>
+              <p data-testid="forgot-local">This browser wallet has no backup. Deleting its keys permanently removes your access.</p>
               <HoldButton label="Hold to delete Winterlock’s keys and settings here" tone="danger" testid="forget-all" disabled={act.busy} onDone={startAgain} />
             </div>
           </details>

@@ -2,15 +2,15 @@
 
 **Winterlock lets you change your keys while keeping your place in every Safe.** Each Safe lists a signer contract as your owner address. You decide which devices can sign for it. A new device generates fresh keys, and the Safe keeps its address, balances and approval threshold.
 
-**Unaudited research prototype.** Use disposable accounts and test keys. The new contracts run locally. No public chain, including Sepolia, is approved for the new deployment. [Report a vulnerability privately](SECURITY.md).
+Start with [how a signer works across Safes](docs/overview.md), [offline approvals with Android](docs/companion.md) or [what Lean checks](docs/claims.md). See the [mainnet release checklist](docs/production.md) for network availability and audit status. [Report a vulnerability privately](SECURITY.md).
 
 ## Start here for deployment
 
-Use [Flat owner v1 local deployment](contracts/FLAT-DEPLOYMENT.md) and its [candidate manifest](contracts/flat-owner.json). The published wallet and previous testnet addresses belong to an earlier release. Start fresh for this rehearsal.
+Winterlock targets Ethereum, OP Mainnet and Arbitrum One. Use the [Flat owner v1 deployment guide](contracts/FLAT-DEPLOYMENT.md) and [manifest](contracts/flat-owner.json) to check the code for each chain. Earlier addresses belong to a different signer.
 
 1. [Reproduce the candidate](contracts/FLAT-DEPLOYMENT.md#reproduce-the-candidate) from a clean checkout. Compare compiled bytecode, profile descriptors and the predicted member address.
 2. [Rehearse deployment and a signing scheme change](contracts/FLAT-DEPLOYMENT.md#rehearse-deployment-and-migration) in Forge. Start with the offline test. Use pinned local forks for chain-specific evidence.
-3. [Create a test Safe on Anvil](app/README.md#flat-owner-on-local-anvil) to exercise the wallet. Use a fresh device tree on each network.
+3. [Check Safe creation and payment approval](app/README.md#flat-owner-on-local-anvil) to exercise the wallet. Use a fresh device tree on each network.
 4. Review the [production checklist](docs/production.md), [verification record](docs/flat-release-evidence.md) and [open work in #168](https://github.com/winterlock-eth/winterlock/issues/168) before planning any public deployment.
 
 ## How it works
@@ -26,8 +26,8 @@ The Safe lists a [FlatMember](contracts/src/flat/FlatMember.sol) proxy as one ow
 | Path | What it is |
 |---|---|
 | [`contracts/`](contracts/FLAT-DEPLOYMENT.md) | FlatMember, FlatSafeOwner, verifier profiles, optional transaction guard and Foundry fixtures |
-| [`app/`](app/README.md) | Browser wallet for local Anvil and extension test fixtures |
-| [`android/`](android/README.md) | [Flat Lab debug APK](android/lab/README.md), offline storage tests and [host payment rehearsal](docs/companion.md) |
+| [`app/`](app/README.md) | Browser wallet, extension and integration tests |
+| [`android/`](android/README.md) | [Android Signer](android/README.md), offline storage tests and [QR and audio pairing](docs/companion.md) |
 | [`hardware/board-signer/`](hardware/board-signer/README.md) | ESP32 platform and flash simulations. No hardware signer is approved. |
 | `core/`, `core-wasm/` | The keys' cryptography and rules in `no_std` Rust, for the browser, the board and the phone, and its WebAssembly bindings |
 | [`formal/`](formal/flat-owner/implementation/README.md) | Flat owner model and bytecode proofs, verifier proofs, device and signing history checks |
@@ -76,18 +76,17 @@ python3 formal/flat-owner/check-proxy.py --implementation --guard
 
 ## The site
 
-`build-site.sh` builds the exposure check and assembles the static pages, fonts and design assets in a new directory. It serves `docs-site/` at `/docs/` and the Android status page at `/signer/`. The board and extension pages explain the limits of the local candidate. Neither build mode includes firmware, a USB flasher, APKs or browser packages.
-
-Use Node 24, npm and Python 3.11 or later. For a local preview with a no-index request in `robots.txt`, run
+Use Node 24, npm and Python 3.11 or later. Review and publish the same directory. The wallet page lives in [wallet/index.html](wallet/index.html). Its browser buttons go to the extension page. Store packages, firmware and APKs have their own release processes.
 
 ```sh
-./build-site.sh --launch-preview site-preview
-python3 -m http.server --bind 127.0.0.1 --directory site-preview 8000
+./build-site.sh
+python3 -m http.server --bind 127.0.0.1 --directory site-dist 8000
 ```
 
-Open <http://127.0.0.1:8000/wallet/> to review the launch copy and browser picker. Both install buttons lead to the extension status page. The preview uses `wallet/launch.html` in place of `wallet/index.html`. A normal `./build-site.sh` creates `site-dist/`. The static pages use local assets. The exposure check can query an RPC endpoint and Safe’s Transaction Service for an address. A public lookup does not enable wallet signing or establish that a deployment is approved.
+Open <http://127.0.0.1:8000/>. The static pages use bundled assets. The exposure check can query an RPC endpoint and Safe’s Transaction Service for an address. Follow the [product writing guide](docs/README.md#writing-about-winterlock) when editing the site.
 
-**Publishing to winterlock.eth:**
+## Publishing to winterlock.eth
+
 1. Pin the built folder to IPFS, with a pinning service or a local node (`ipfs add -r --cid-version 1 site-dist`), and note its CID (`bafy…`). Two pinning services keep it up if one drops it.
 2. Set the name's content hash to `ipfs://<CID>` with the manager wallet, on [app.ens.domains](https://app.ens.domains) or with the resolver's `setContenthash`. This needs a little mainnet ETH for gas.
 3. Check it at <https://winterlock.eth.limo>.

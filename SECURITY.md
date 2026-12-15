@@ -1,6 +1,6 @@
 # Security
 
-Winterlock is unaudited. The [flat owner candidate](contracts/FLAT-DEPLOYMENT.md) is for local testing. Please report problems in this candidate and in previous testnet releases.
+Please report vulnerabilities in Winterlock’s signer contracts, browser extension and Android app, including earlier releases. See the [verification record](docs/flat-release-evidence.md) for the scope of the proofs and the [production checklist](docs/production.md) for audit status.
 
 ## Reporting a vulnerability
 

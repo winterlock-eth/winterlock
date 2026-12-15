@@ -1,4 +1,8 @@
-# The app as a browser extension
+# Winterlock browser extension
+
+The extension brings Safe payment review into the browser. The [Android companion](../../docs/companion.md) lets the manager key stay on a phone. See [release requirements](../../docs/production.md) for the mainnet package.
+
+## Package contents
 
 The normal Manifest V3 package opens the Winterlock side panel with a notice that signing is unavailable. It ships no signing workers, site provider or public network configuration. No store release is authorized. [Package verification](store/README.md) covers the disabled archives.
 

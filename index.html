@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Winterlock · Hash-based keys for Safe</title>
-  <meta name="description" content="Explore an unaudited local Safe wallet with hash-based keys, check public-key exposure and inspect the Lean proofs.">
-  <meta property="og:title" content="Winterlock · Hash-based keys for Safe">
-  <meta property="og:description" content="Explore an unaudited local Safe wallet with hash-based keys, check public-key exposure and inspect the Lean proofs.">
+  <title>Winterlock · New keys. Same Safe.</title>
+  <meta name="description" content="Change devices and signing keys without changing your Safe. Explore hash-based signatures on Ethereum and check your wallet’s exposure.">
+  <meta property="og:title" content="Winterlock · New keys. Same Safe.">
+  <meta property="og:description" content="Change devices and signing keys without changing your Safe. Explore hash-based signatures on Ethereum and check your wallet’s exposure.">
   <meta name="color-scheme" content="light">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="design/tokens.css">
@@ -114,7 +114,7 @@
           <a href="docs/">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--secondary" href="wallet/">Local wallet</a>
+          <a class="btn btn--secondary" href="extension/">Browser extension</a>
         </div>
       </div>
     </div>
@@ -124,13 +124,13 @@
     <section class="stratum stratum--snow stratum--flush stratum--grain home-hero" aria-labelledby="hero-title">
       <div class="wrap hero">
         <div class="stack hero__text" id="try">
-          <h1 id="hero-title" class="t-display">Hash-based keys for Safe</h1>
-          <p class="hero__sub">Explore a local wallet that can replace signing keys while keeping the same Safe address. Use disposable accounts only. No public network is approved.</p>
+          <h1 id="hero-title" class="t-display">New keys. Same Safe.</h1>
+          <p class="hero__sub">Winterlock brings hash-based signatures to Safe on Ethereum. Give each device its own key. When you change devices, your Safe keeps its address, balances and approval rules.</p>
           <div class="cluster">
-            <a class="btn btn--primary" href="wallet/">Explore the local wallet</a>
+            <a class="btn btn--primary" href="wallet/">Explore the wallet</a>
             <a class="btn btn--secondary" href="https://t.me/+GKAAp6racJ85ZDIy" rel="noopener noreferrer">Follow on Telegram</a>
           </div>
-          <p class="t-small t-muted">Local Anvil only · Unaudited · <a href="security/#proved">What Lean checks</a></p>
+          <p class="t-small t-muted">Signing rules verified in Lean · <a href="security/#proved">What Lean checks</a></p>
         </div>
         <div class="hero-mark" data-v="V-42" aria-hidden="true"></div>
       </div>
@@ -184,7 +184,7 @@
                 <path class="mark__light" d="M17.33 13.8H21.53L20.07 18.2H15.87Z"/>
               </svg>
             </div>
-            <button type="button" class="btn crossroads__sign crossroads__sign--wallet" data-road="wallet" aria-expanded="true" aria-controls="crossroads-wallet">Local wallet example</button>
+            <button type="button" class="btn crossroads__sign crossroads__sign--wallet" data-road="wallet" aria-expanded="true" aria-controls="crossroads-wallet">Winterlock</button>
           </div>
           <div class="crossroads__panels">
             <div class="note crossroads__panel" id="crossroads-today">
@@ -203,8 +203,8 @@
               <div class="cluster"><a class="more-link" href="freeze-or-fork/">Freeze or fork, in detail<span aria-hidden="true"> →</span></a><button type="button" class="btn btn--quiet" data-reveal-close hidden>Close</button></div>
             </div>
             <div class="note note--protected crossroads__panel" id="crossroads-wallet">
-              <h3 class="note__title">Local wallet example</h3>
-              <p>The local candidate checks approvals with hash functions. Its test Safe still needs someone to deliver the transaction. Rehearsing a payment on Anvil does not establish that it would arrive during a freeze.</p>
+              <h3 class="note__title">Winterlock</h3>
+              <p>Winterlock’s contract checks your approval using hashes. During a freeze, you would still need a way to deliver the transaction and pay for gas.</p>
               <div class="cluster"><a class="more-link" href="freeze-or-fork/">Freeze or fork, in detail<span aria-hidden="true"> →</span></a><button type="button" class="btn btn--quiet" data-reveal-close hidden>Close</button></div>
             </div>
           </div>
@@ -221,21 +221,21 @@
               <h3 class="questions__q">What if quantum computers crack today’s wallets?</h3>
               <div class="questions__a">
                 <p>The current profiles use hash-based signatures. A break in elliptic-curve signatures alone would not reveal their private keys. Review the Safe’s threshold, modules and other paths that could still rely on those curves.</p>
-                <p><a href="https://eips.ethereum.org/EIPS/eip-8499" rel="noopener noreferrer">ERC-8499</a> proposes a way to derive hash-based keys. The local wallet has no recovery phrase. Never restore a one-time signing tree.</p>
+                <p><a href="https://eips.ethereum.org/EIPS/eip-8499" rel="noopener noreferrer">ERC-8499</a> proposes a way to derive hash-based keys. The browser-only wallet has no recovery phrase. Even on Android, recovery words cannot recreate the history of a one-time key.</p>
                 <a class="more-link" href="wallet/#h-inside">How it signs<span aria-hidden="true"> →</span></a>
               </div>
             </li>
             <li class="questions__item">
               <h3 class="questions__q">Does my Safe have to move?</h3>
               <div class="questions__a">
-                <p>A Safe can replace a signer while keeping its address and balances. Our local wallet uses a new disposable Safe. There is no import or migration path for your existing account.</p>
-                <a class="more-link" href="wallet/#h-ways">Explore the example<span aria-hidden="true"> →</span></a>
+                <p>A Safe can replace a signer while keeping its address and balances. Once your Safe lists your Winterlock signer, you can replace a device without asking the other owners to vote again.</p>
+                <a class="more-link" href="wallet/#h-ways">See how it works<span aria-hidden="true"> →</span></a>
               </div>
             </li>
             <li class="questions__item">
               <h3 class="questions__q">Why trust new contracts?</h3>
               <div class="questions__a">
-                <p>Lean checks specific properties of the signing rules and contract bytecode. The <a href="proof/">proof record</a> states the assumptions. The software remains unaudited.</p>
+                <p>Can a key for one Safe approve a payment from another? We use Lean to check how the contract binds an approval to an account and a chain. The <a href="proof/">proof record</a> shows the precise rules and their assumptions.</p>
                 <a class="more-link" href="security/#check">Verify it yourself<span aria-hidden="true"> →</span></a>
               </div>
             </li>
@@ -250,7 +250,7 @@
       <div class="wrap stack">
         <div class="stack stack--sm">
           <h2 id="compare-title">How Winterlock compares</h2>
-          <p id="compare-note">Gas for a 0.01 ETH transfer in the <a href="https://github.com/winterlock-eth/winterlock/tree/main/docs/gas" rel="noopener noreferrer">11 December 2026 comparison</a>. The earlier Winterlock measurements do not apply to the current candidate.</p>
+          <p id="compare-note">Gas for a 0.01 ETH transfer in the <a href="https://github.com/winterlock-eth/winterlock/tree/main/docs/gas" rel="noopener noreferrer">11 December 2026 comparison</a>. The earlier Winterlock measurements do not apply to the current signer.</p>
         </div>
         <div class="table-wrap table-wrap--peek" role="region" aria-labelledby="compare-title" aria-describedby="compare-note" tabindex="0">
           <table class="table" aria-labelledby="compare-title">
@@ -258,7 +258,7 @@
               <tr>
                 <th scope="col">Project</th>
                 <th scope="col"><span class="term"><button type="button" class="term__label" aria-describedby="tip-h-cost">Transaction cost</button><span class="term__tip" role="tooltip" id="tip-h-cost">Gas to send 0.01 ETH from a one-signer account (k: thousand, M: million), measured by us the same way for each. Not released: no code to measure.</span></span></th>
-                <th scope="col"><span class="term"><button type="button" class="term__label" aria-describedby="tip-h-status">Status</button><span class="term__tip" role="tooltip" id="tip-h-status">Status at the comparison date, except for the current Winterlock candidate. Mainnet or Testnet: it’s deployed there. Prototype code: code, no deployment. Announced: not usable yet.</span></span></th>
+                <th scope="col"><span class="term"><button type="button" class="term__label" aria-describedby="tip-h-status">Status</button><span class="term__tip" role="tooltip" id="tip-h-status">Status at the comparison date, except for the current Winterlock signer. Mainnet or Testnet: it’s deployed there. Prototype code: code, no deployment. Announced: not usable yet.</span></span></th>
               </tr>
             </thead>
             <tbody>
@@ -270,7 +270,7 @@
               <tr>
                 <th scope="row">Winterlock</th>
                 <td>Not measured</td>
-                <td><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="design/icons.svg#state-part"/></svg>Local only</span></td>
+                <td><span class="state-mark state-mark--chip state-mark--pending"><svg class="state-mark__glyph" aria-hidden="true" focusable="false"><use href="design/icons.svg#state-part"/></svg>Pre-release</span></td>
               </tr>
               <tr>
                 <th scope="row">PQ1</th>
@@ -324,7 +324,7 @@
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Hash-based wallet research for Safe</p>
+          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>

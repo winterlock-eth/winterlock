@@ -39,7 +39,7 @@ export async function setupFlatLocal(url) {
     if (await runtime(pin.address) !== pin.runtimeKeccak256) throw new Error(`Unexpected ${name} runtime`)
   }
   // Locally built Safe artifacts can have different metadata from the published release.
-  // Read proxyCreationCode from this exact factory when deriving the disposable Safe address.
+  // Read proxyCreationCode from this exact factory when deriving the integration Safe address.
   for (const [address, name] of [[factory, 'SafeProxyFactory'], [singleton, 'SafeL2'], [fallbackHandler, 'CompatibilityFallbackHandler'], [multiSend, 'MultiSendCallOnly']]) {
     const code = read(`lib/safe-smart-account-v1.4.1/build/forge-out/${name}.sol/${name}.json`).deployedBytecode.object
     if (!await client.getCode({ address })) await client.request({ method: 'anvil_setCode', params: [address, code] })

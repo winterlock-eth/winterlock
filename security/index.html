@@ -39,7 +39,7 @@
           <a href="../docs/">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../wallet/">Local wallet</a>
+          <a class="btn btn--primary" href="../extension/">Browser extension</a>
         </div>
       </div>
     </div>
@@ -53,7 +53,7 @@
             <p class="t-label">Security</p>
             <h1 id="h-title" class="t-display">Who can sign?</h1>
             <p class="t-lead">Safe sets the approval threshold. Each Winterlock owner checks which credentials can approve a transaction or sign a message for that account.</p>
-            <p class="prose">FlatSafeOwner is an unaudited local candidate. Use fresh test keys in the opt-in local Anvil build. No public network is approved. Android and board signing are disabled.</p>
+            <p class="prose">A new laptop should need a new key. It shouldn’t need a new vote from every Safe you share. See how the contract gives each key a job and how we check those limits.</p>
           </div>
           <div class="sec-machine">
             <div class="sec-gears" data-v="proof-gears" aria-hidden="true"></div>
@@ -74,7 +74,7 @@
           </div>
           <div class="stack stack--sm">
             <h2>What if I lose my laptop?</h2>
-            <p>If you still control a manager with the necessary rights, retire the lost device’s group on every affected chain. A new device needs fresh keys. The local demo stores the manager in the same browser and supplies no backup.</p>
+            <p>If you still control a manager with the necessary rights, retire the lost device’s group on every affected chain. A new device needs fresh keys. If the manager was in the same browser profile, losing it can take both keys with it.</p>
             <p>Losing your only manager can leave you without a way to replace a device. A copy of a one-time key can also let two devices sign different requests with the same leaf.</p>
             <a class="more-link" href="#system">How to handle interruptions<span aria-hidden="true"> →</span></a>
           </div>
@@ -332,7 +332,7 @@ python3 formal/flat-owner/check-proxy.py --implementation</code></pre>
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Hash-based wallet research for Safe</p>
+          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>

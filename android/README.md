@@ -1,4 +1,8 @@
-# Winterlock Android diagnostics
+# Winterlock Signer for Android
+
+The offline phone can manage access while the browser signs payments, or it can sign both kinds of approval. The [pairing guide](../docs/companion.md) covers the QR request, audio response and on-device review.
+
+## Package compatibility
 
 **Signing is disabled in all standard packages.** Do not install these builds over a
 working wallet, distribute them, or enter recovery words. The existing package
@@ -12,8 +16,8 @@ aliases. There is no enrollment, import, recovery, migration or signing flow.
 The activity never requests camera access. The existing camera permission
 limit and network and backup exclusions remain in place.
 
-The [Flat Lab prototype](lab/README.md) is a separate, opt-in debug installation
-for a disposable local Anvil chain. It shares this Android project and has its
+The [Flat Lab build](lab/README.md) is a separate, opt-in debug installation
+for Anvil (chain 31337). It shares this Android project and has its
 own activity, storage and native export list. It cannot build a release variant.
 
 ## Reusable code

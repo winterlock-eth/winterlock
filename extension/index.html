@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Browser extension status · Winterlock</title>
-  <meta name="description" content="No browser extension is available for live signing. The opt-in Chromium exercise uses a disposable local Anvil chain.">
+  <meta name="description" content="Review Safe payments in your browser and choose where your keys live. Check browser support and release availability.">
   <meta property="og:title" content="Browser extension status · Winterlock">
-  <meta property="og:description" content="No browser extension is available for live signing. The opt-in Chromium exercise uses a disposable local Anvil chain.">
+  <meta property="og:description" content="Review Safe payments in your browser and choose where your keys live. Check browser support and release availability.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../design/tokens.css">
   <link rel="stylesheet" href="../design/base.css">
@@ -37,7 +37,7 @@
           <a href="../docs/">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../wallet/">Local wallet</a>
+          <a class="btn btn--primary" href="../wallet/">Explore the wallet</a>
         </div>
       </div>
     </div>
@@ -47,11 +47,11 @@
     <section class="stratum stratum--snow stratum--flush stratum--grain" aria-labelledby="page-title">
       <div class="wrap stack">
         <p class="t-label">Browser extension</p>
-        <h1 id="page-title">Local testing only</h1>
-        <p class="t-lead">The ordinary extension shows a notice that signing is unavailable. It ships without signing workers, a site provider or public network settings.</p>
-        <p id="h-get">There is no approved store release or download for this candidate. Earlier listings describe different software.</p>
+        <h1 id="page-title">Your Safe in the side panel</h1>
+        <p class="t-lead">Check the recipient and amount alongside the page you’re using. Keep the manager key in the browser or on an offline Android phone.</p>
+        <p id="h-get">Mainnet signing is unavailable in the current store packages. We’ll link the verified release here.</p>
         <div class="cluster">
-          <a class="btn btn--primary" href="../wallet/#h-ways">Explore the local wallet</a>
+          <a class="btn btn--primary" href="../wallet/#h-ways">Explore the wallet</a>
           <a class="btn btn--secondary" href="privacy/">Browser privacy</a>
         </div>
       </div>
@@ -59,17 +59,17 @@
 
     <section class="stratum stratum--dusk stratum--grain" aria-labelledby="h-need">
       <div class="wrap stack stack--lg">
-        <h2 id="h-need">What developers can test</h2>
+        <h2 id="h-need">Browser support</h2>
         <div class="columns">
           <div class="stack">
             <h3 id="chrome">Chromium side panel</h3>
-            <p id="h-install">A separate temporary build connects to a local Anvil chain. Use a fresh browser profile, disposable keys and test ETH. Never use an existing wallet profile or restore one-time trees.</p>
-            <a class="more-link" href="https://github.com/winterlock-eth/winterlock/blob/main/app/extension/README.md#local-wallet-exercise">Read the exercise instructions →</a>
+            <p id="h-install">The Chromium side panel keeps payment details in view next to your tab.</p>
+            <p id="h-check">With <a href="../signer/">Android Signer</a>, open the request in its own tab for a larger QR code.</p>
+            <a class="more-link" href="https://github.com/winterlock-eth/winterlock/blob/main/app/extension/README.md#local-wallet-exercise">Build instructions →</a>
           </div>
           <div class="stack">
             <h3 id="firefox">Firefox sidebar</h3>
-            <p id="h-inside">The Firefox package also has signing disabled. The local side panel exercise targets Chromium.</p>
-            <p id="h-check">There is no signing connection to an <a href="../signer/">Android phone</a> or <a href="../board/">ESP32 board</a>.</p>
+            <p id="h-inside">The extension opens in the Firefox sidebar. Android pairing currently requires Chromium.</p>
           </div>
         </div>
       </div>
@@ -89,7 +89,7 @@
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Hash-based wallet research for Safe</p>
+          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>

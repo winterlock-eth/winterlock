@@ -452,7 +452,7 @@
           <a href="../docs/" aria-current="page">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../wallet/">Local wallet</a>
+          <a class="btn btn--primary" href="../extension/">Browser extension</a>
         </div>
       </div>
     </div>
@@ -645,7 +645,7 @@
             <ol class="sources-list">
               <li><a href="https://eips.ethereum.org/EIPS/eip-8425">Draft EIP-8425</a> covers retirement, seed proof eligibility, delegations and P-256.</li>
               <li>In these examples an EIP-7702 delegation can leave other ways to spend in place. Recovery depends on the original seed, key derivation path and account code. Read the draft’s eligibility rules before drawing conclusions about an individual address.</li>
-              <li>The <a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/flat/FlatSafe.t.sol">local Safe tests</a> exercise the candidate’s contract approvals. They cannot establish delivery under a future freeze. See <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md#what-nothing-covers-yet">remaining gaps</a>.</li>
+              <li>The <a href="https://github.com/winterlock-eth/winterlock/blob/main/contracts/test/flat/FlatSafe.t.sol">Safe integration tests</a> cover contract approvals. They cannot establish delivery under a future freeze. See <a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/claims.md#what-nothing-covers-yet">remaining gaps</a>.</li>
               <li>For examples of passkeys in contract code see <a href="https://github.com/coinbase/smart-wallet/blob/main/src/MultiOwnable.sol">Coinbase Smart Wallet</a> and <a href="https://github.com/safe-global/safe-modules/blob/main/modules/passkey/contracts/SafeWebAuthnSignerFactory.sol">Safe’s passkey signer</a>.</li>
               <li>The Safe recovery scenario assumes enough owners regain control of their addresses and can submit approvals. Winterlock does not provide a seed-proof recovery service.</li>
             </ol>
@@ -669,7 +669,7 @@
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Hash-based wallet research for Safe</p>
+          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>

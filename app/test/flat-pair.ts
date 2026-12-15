@@ -1,4 +1,4 @@
-// Only used by the local tests. Change an actual disposable Safe to
+// Only used by the local tests. Change a Safe on the test chain to
 // 2-of-2 through its signed owner vote. No request can do this in the UI.
 import { type Address, encodeFunctionData, hexToBytes, parseAbi } from 'viem'
 import { derivation } from '../src/lib/derivation'

@@ -9,7 +9,7 @@ const script = readFileSync(new URL('cta.js', import.meta.url), 'utf8')
 const fixture = { exports: {} }
 runInNewContext(script, { module: fixture }, { filename: 'cta.js' })
 const { browserFor, canShare } = fixture.exports
-const wallet = readFileSync(new URL('launch.html', import.meta.url), 'utf8')
+const wallet = readFileSync(new URL('index.html', import.meta.url), 'utf8')
 
 const chromeWin = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 const chromeMac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
@@ -51,13 +51,13 @@ for (const [name, expected, input] of cases) {
 }
 
 test('without JavaScript: Chrome leads, Firefox and every option under "Other browsers", open', () => {
-  const chrome = wallet.indexOf('data-store="chrome" href="../extension/#chrome"')
-  const firefox = wallet.indexOf('data-store="firefox" href="../extension/#firefox"')
+  const chrome = wallet.indexOf('data-browser="chrome" href="../extension/#chrome"')
+  const firefox = wallet.indexOf('data-browser="firefox" href="../extension/#firefox"')
   const hint = wallet.indexOf('<span class="disclosure__link">Other browsers</span>')
   assert.ok(chrome > 0 && hint > chrome && firefox > hint)
-  assert.match(wallet, /<a class="btn btn--primary" data-store="chrome"/)
-  assert.match(wallet, /<a class="btn btn--secondary" data-store="firefox"/)
-  assert.ok(wallet.indexOf('href="../extension/">All install options') > firefox)
+  assert.match(wallet, /<a class="btn btn--primary" data-browser="chrome"/)
+  assert.match(wallet, /<a class="btn btn--secondary" data-browser="firefox"/)
+  assert.ok(wallet.indexOf('href="../extension/">Browser support') > firefox)
   assert.match(wallet, /data-cta-runs hidden>/)
   assert.match(wallet, /data-cta-mobile hidden>/)
   assert.ok(wallet.includes('<script src="cta.js"></script>'))
@@ -77,8 +77,8 @@ test('"Other browsers" and the Security link share one line; the choices open un
   const panel = wallet.indexOf('<div id="cta-other" data-cta-install>')
   const end = wallet.indexOf(line[0]) + line[0].length
   assert.ok(panel > end && wallet.slice(end, panel).trim() === '', 'the choices come right after the line')
-  assert.ok(wallet.indexOf('data-store="firefox"') > panel)
-  assert.ok(wallet.indexOf('<script src="cta.js"></script>') > wallet.indexOf('href="../extension/">All install options'))
+  assert.ok(wallet.indexOf('data-browser="firefox"') > panel)
+  assert.ok(wallet.indexOf('<script src="cta.js"></script>') > wallet.indexOf('href="../extension/">Browser support'))
 })
 
 test('the line keeps "Other browsers" and the Security link apart, and its two lines apart where it wraps', () => {
@@ -119,7 +119,7 @@ test('canShare is asked about the page itself', () => {
   assert.deepEqual(asked.data, page)
 })
 
-test('launch copy explains the current signer model and keeps install links on site', () => {
+test('the wallet explains the signer model and links to browser support', () => {
   assert.match(wallet, /Manager key/)
   assert.match(wallet, /Registered keys/)
   assert.doesNotMatch(wallet, /AdminOwner|three device slots|12 words|one-time key|test networks only|small amounts|local candidate|Anvil|chromewebstore|addons\.mozilla/i)

@@ -1,6 +1,6 @@
 # Claims and their evidence
 
-**Unaudited local candidate.** The [verification record](flat-release-evidence.md) identifies the baseline and remaining release evidence. Recheck the exact selected build. [Rehearsal instructions](../contracts/FLAT-DEPLOYMENT.md) use disposable keys and local state. No public chain has a verified deployment of this candidate.
+Use the [verification record](flat-release-evidence.md) to match each claim to the exact code, proof and assumptions. For a deployment on Ethereum, compare the code at each address with the [reproducible build](../contracts/FLAT-DEPLOYMENT.md) and check the [release record](production.md) for that chain.
 
 The [previous evidence record](https://github.com/winterlock-eth/winterlock/blob/1e34ae447647ae3039ff40348254b25f5e452d49/docs/claims.md) applies to earlier software. Use the source and proofs at the matching revision when investigating a previous release.
 
@@ -55,7 +55,7 @@ Persist and read back a reservation before releasing a signature. Never restore 
 
 ## Tests and deployment
 
-`test_manifest_matches_compiler_and_predictions` and `test_candidate_cannot_claim_approval` check the local candidate. `test_rehearseDeployment` covers deployment, repeat execution, a scheme change, stale approvals and payments in disposable state. Record separate results for pinned forks. A fixture cannot verify public code, fees, client or relayer configuration, or finality.
+`test_manifest_matches_compiler_and_predictions` and `test_candidate_cannot_claim_approval` check the deployment manifest. `test_rehearseDeployment` covers deployment, repeat execution, a scheme change, stale approvals and payments in disposable state. Record separate results for pinned forks. A fixture cannot verify public code, fees, client or relayer configuration, or finality.
 
 Follow the [production checklist](production.md) and [repository checks](../README.md#build-and-test). Check the manifest’s runtime hashes against independent nodes before claiming a deployed match. The existing testnet checks for the two shared verifiers say nothing about a deployment of the new owner.
 

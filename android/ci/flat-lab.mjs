@@ -1,4 +1,4 @@
-// Local Anvil only. The phone owns the manager. The phone or browser owns
+// Integration test on Anvil (31337). The phone owns the manager. The phone or browser owns
 // the D6 transaction key and journal. The server sees only public replies.
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'

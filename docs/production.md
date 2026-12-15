@@ -1,10 +1,10 @@
 # Production release checklist
 
-**Public deployment is blocked.** Begin with the [local deployment guide](../contracts/FLAT-DEPLOYMENT.md). Its [candidate manifest](../contracts/flat-owner.json) is local only. All deployment and verification flags are off. Sepolia has no approved deployment path for this candidate. Use fresh test keys and recreate disposable accounts.
+**Mainnet deployment is pending.** The [manifest](../contracts/flat-owner.json) does not authorize deployment or verification on any public chain. Use the [deployment guide](../contracts/FLAT-DEPLOYMENT.md) to reproduce the artifacts and collect evidence for each target below.
 
-**The first release is planned to be unaudited.** Say so in the release notes, in the extension and before anyone funds a Safe or adds an owner. Link to the [verification record](flat-release-evidence.md) and its explicit assumptions. Track the release decision in [#168](https://github.com/winterlock-eth/winterlock/issues/168).
+**Independent security review.** Winterlock has not had an independent audit. Disclose that in the release notes, in the extension and before anyone funds a Safe or adds an owner. Link to the [verification record](flat-release-evidence.md) and its explicit assumptions. Track the release decision in [#168](https://github.com/winterlock-eth/winterlock/issues/168).
 
-The target networks for fork evidence are below. A successful local rehearsal grants no deployment approval.
+Collect fork evidence and verify the fee calculation separately for each network.
 
 | Network | Chain ID | Relayer fee model |
 |---|---:|---|

@@ -35,7 +35,7 @@ export async function checkTransferTarget(db: IDBDatabase, local: Local, wallet:
     local.client.getCode({ address: to }),
     listHits(db, { addresses: receiver && receiver !== zeroAddress ? [to, receiver] : [to] }),
   ])
-  if (code && code !== '0x') throw new Error('This local wallet only sends ETH to addresses without code.')
+  if (code && code !== '0x') throw new Error('Choose an address without code for this ETH payment.')
   if (hits.length) throw new Error(`${hits[0].value} is on the ${hits[0].list.name} warning list. Check the recipient and fee address.`)
 }
 

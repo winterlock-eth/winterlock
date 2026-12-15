@@ -1,6 +1,10 @@
-# Offline phone rehearsal
+# Offline signing with Android
 
-Use fresh test words and a disposable local Anvil chain. The [standalone lab](../android/lab/README.md) runs a scripted exercise in a browser tab. The unpacked extension lets you choose the recipient and ETH amount. Each requires its own setup. Standard APKs remain diagnostic and store extensions have wallet access disabled.
+The phone holds the manager key. Scan a QR code to review a request and play the approval back to the browser as audio. The payment key can stay on the phone or in the browser.
+
+## Integration setup
+
+Use fresh test words on Anvil (chain 31337). The [standalone lab](../android/lab/README.md) runs a scripted exercise in a browser tab. The unpacked extension lets you choose the recipient and ETH amount. Each requires its own setup. Standard APKs remain diagnostic and store extensions have wallet access disabled.
 
 ## Pair the local extension
 
@@ -25,7 +29,7 @@ Use fresh test words and a disposable local Anvil chain. The [standalone lab](..
 
 The pairing reply takes up to five minutes. A payment reply takes up to a minute. Stop listening to turn off the microphone. If interrupted, reopen the same extension profile and replay the same reply. To repeat a lost pairing reply, follow the [phone retry steps](../android/lab/README.md#session-limits). The extension can reopen a pending request and check an executed transaction without submitting it again. Keep the same Anvil instance running.
 
-**Limits.** This pairing authorizes direct ETH payments and cancellation on chain 31337 at Safe nonces 0 and 1 only. After that, start a fresh disposable exercise. It has no renewal, site signing, relayer or fallback key. The local computer supplies chain state and sees signatures during simulation. Anyone nearby can record a signed reply. Never copy or restore a payment tree. Recovery words cannot recreate its signing history.
+**Limits.** This pairing authorizes direct ETH payments and cancellation on chain 31337 at Safe nonces 0 and 1 only. After that, start a fresh session. It has no renewal, site signing, relayer or fallback key. The local computer supplies chain state and sees signatures during simulation. Anyone nearby can record a signed reply. Never copy or restore a payment tree. Recovery words cannot recreate its signing history.
 
 ## Automated extension check
 

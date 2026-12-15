@@ -1,6 +1,10 @@
 # Winterlock signer app
 
-**Research prototype for disposable test funds only.** A configured development build can create and use a local Winterlock Safe. Release builds and unconfigured development builds display an unavailable message. They open no wallet storage and ship no signing workers or site provider. Public networks are disabled.
+Winterlock pairs a Safe with a signer whose keys can change independently. The browser handles payment review and can store the manager and payment keys separately. An [Android phone](../docs/companion.md) can take either the manager role or both roles.
+
+## Build and network selection
+
+The signing flow requires an explicitly configured chain 31337 build. Use fresh keys and test ETH there. The standard packages ship without signing workers, a site provider or public network settings. See [mainnet release requirements](../docs/production.md).
 
 Use a separate, fresh browser profile for each exercise. Wallet startup rejects a profile containing keys from a different setup before it opens the vault. The [Android companion](../docs/companion.md#pair-the-local-extension) requires the Flat Lab debug APK and a direct local development wallet. There is no import, migration or hardware signing path. The signing workers accept only the device and manager operations covered by [the boot tests](test/flat-boot.test.ts).
 

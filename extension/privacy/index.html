@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Browser privacy · Winterlock</title>
-  <meta name="description" content="What the disabled extension and the opt-in local wallet exercise store and share.">
+  <meta name="description" content="What Winterlock stores in your browser, how it uses the microphone and which transaction details leave your device.">
   <meta property="og:title" content="Browser privacy · Winterlock">
-  <meta property="og:description" content="What the disabled extension and the opt-in local wallet exercise store and share.">
+  <meta property="og:description" content="What Winterlock stores in your browser, how it uses the microphone and which transaction details leave your device.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../../design/tokens.css">
   <link rel="stylesheet" href="../../design/base.css">
@@ -37,7 +37,7 @@
           <a href="../../docs/" aria-current="page">Docs</a>
         </nav>
         <div class="site-header__actions">
-          <a class="btn btn--primary" href="../../wallet/">Local wallet</a>
+          <a class="btn btn--primary" href="../../extension/">Browser extension</a>
         </div>
       </div>
     </div>
@@ -71,18 +71,26 @@
         <div class="wrap stack">
           <p class="t-label">Browser extension</p>
           <h1 id="page-title">Privacy</h1>
-          <p class="t-lead">The ordinary extension shows a notice. It does not open wallet storage or connect sites to a wallet.</p>
-          <p>This page covers the current source, including the separate <a href="../#chrome">local Chromium exercise</a>. Earlier releases have different behavior.</p>
+          <p class="t-lead">The standard package displays a notice. It does not open wallet storage or connect sites to a wallet.</p>
+          <p>The details below cover the <a href="../#chrome">Chromium side panel</a> with wallet access enabled. This build cannot sign on public networks. Earlier releases have different behavior.</p>
         </div>
       </section>
 
       <section class="stratum stratum--snow" aria-labelledby="h-stays">
         <div class="wrap stack">
-          <h2 id="h-stays">What the local exercise stores</h2>
+          <h2 id="h-stays">What the wallet stores</h2>
           <div class="columns">
-            <p>The test wallet keeps encrypted manager and device keys in a fresh browser profile. It also keeps settings, transaction records and reservations for one-time keys. The temporary extension uses session storage for the unlocked vault key.</p>
-            <p>Use disposable accounts only. Losing the profile can destroy access. There is no recovery phrase. Never copy a profile or restore a one-time tree from backup.</p>
+            <p>The browser-only wallet keeps encrypted manager and device keys in a fresh browser profile. It also keeps settings, transaction records and reservations for one-time keys. The extension uses session storage for the unlocked vault key.</p>
+            <p>With the <a href="../../signer/">Android companion</a>, the phone holds the manager key. The browser saves pairing details and signed transactions. It also stores an encrypted payment key if you choose browser payments.</p>
           </div>
+        </div>
+      </section>
+
+      <section class="stratum stratum--snow" aria-labelledby="h-audio">
+        <div class="wrap stack">
+          <h2 id="h-audio">Camera and microphone</h2>
+          <p>The phone scans QR codes showing pairing or transaction details. Choose <b>Listen for audio</b> and allow microphone access on the computer to receive a reply. The extension decodes audio locally without saving a recording. Choose <b>Stop listening</b> to turn off the microphone.</p>
+          <p>Anyone nearby could record a signed reply. Keep the phone’s recovery words off the computer. Never copy a profile or restore a one-time tree from backup.</p>
         </div>
       </section>
 
@@ -90,12 +98,12 @@
         <div class="wrap stack">
           <h2 id="h-leaves">What leaves the browser</h2>
           <ul class="ruled-list">
-            <li><b>Local node.</b> The configured Anvil node receives queries about addresses, balances, contract code and nonces. A simulation can disclose the full signed transaction before execution.</li>
-            <li><b>Optional local relayer.</b> If enabled in the developer fixture, it can see the account, signatures and requests it submits. Treat its logs as sensitive.</li>
-            <li><b>Connected test pages.</b> The temporary extension exposes its provider only on local pages at <code>http://127.0.0.1</code>. A connected page can learn the Safe address and chain ID and receive signatures for messages you approve. Navigation ends the connection.</li>
+            <li><b>Ethereum node.</b> The configured node on your computer receives queries about addresses, balances, contract code and nonces. A simulation can disclose the full signed transaction before execution.</li>
+            <li><b>Optional relayer.</b> If enabled, the relayer on your computer can see the account, signatures and requests it submits. Treat its logs as sensitive.</li>
+            <li><b>Connected pages.</b> The browser-only build exposes its provider only on pages at <code>http://127.0.0.1</code>. A connected page can learn the Safe address and chain ID and receive signatures for messages you approve. Navigation ends the connection.</li>
           </ul>
-          <p id="h-public">Anyone with access to the local node or its logs may see transaction details. Keep real addresses, secrets and personal data out of the exercise.</p>
-          <p id="h-not">The local exercise has no public network signing mode. When you follow an external link, the destination site applies its own privacy policy.</p>
+          <p id="h-public">Anyone with access to the node or its logs may see transaction details. Keep secrets and personal data out of requests.</p>
+          <p id="h-not">When you follow an external link, the destination site applies its own privacy policy.</p>
         </div>
       </section>
 
@@ -121,7 +129,7 @@
             </svg>
             <span>Winterlock</span>
           </a>
-          <p class="t-small t-muted">Hash-based wallet research for Safe</p>
+          <p class="t-small t-muted">Post-quantum Ethereum wallet built on Safe</p>
         </div>
         <nav class="footer-links" aria-label="Footer">
           <a href="https://github.com/winterlock-eth/winterlock" rel="noopener noreferrer">GitHub</a>
