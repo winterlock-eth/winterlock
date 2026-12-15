@@ -1,0 +1,320 @@
+// The flat wallet on a test network, end to end without a public network (#273): a loopback Anvil
+// with Base Sepolia's chain id and its pinned code at the real addresses (flat-testnet-local.mjs),
+// a relayer checkout's testnet mode on it (RELAYER_DIR, flat-testnet-relayer.mjs) with one free
+// setup a day, and the packaged side panel of a development build with VITE_FLAT_NETWORKS=testnets.
+//
+//   1. a new wallet chooses Base Sepolia (preselected), sees the relayer's terms and is set up
+//      through the relayer; its address, funded before it exists, shows Base Sepolia on Receive;
+//   2. a payment through the relayer, its fee in ETH;
+//   3. a second browser profile finds the day's setups used up: the relayer's 429 shows as one
+//      plain sentence, and holding again sends nothing and signs nothing until its Retry-After.
+//
+// The panel reads the chain through a proxy that passes reads only, and any https request it
+// makes fails the run. Run with Node's --experimental-transform-types (npm run flat:testnets).
+// Relayer output stays out of the log unless FLAT_TESTNETS_VERBOSE=1.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { expect } from '@playwright/test'
+import { getAddress, parseAbi, parseEther, parseEventLogs, toHex } from 'viem'
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
+import { buildLocalExtension, el, openSidePanel } from './flat-panel.mjs'
+import { startTestnetCopy } from './flat-testnet-local.mjs'
+
+const RELAYER_DIR = process.env.RELAYER_DIR
+assert.ok(RELAYER_DIR, 'Set RELAYER_DIR to a relayer checkout with testnet mode.')
+const PASSWORD = 'disposable local test'
+const CHAIN = 84532
+const verbose = process.env.FLAT_TESTNETS_VERBOSE === '1'
+const READS = new Set(['eth_chainId', 'eth_getCode', 'eth_call', 'eth_blockNumber', 'eth_getBalance', 'eth_getStorageAt',
+  'eth_gasPrice', 'eth_getBlockByNumber', 'eth_getBlockByHash', 'eth_getTransactionByHash', 'eth_getTransactionReceipt',
+  'eth_getLogs', 'eth_estimateGas', 'eth_feeHistory', 'eth_maxPriorityFeePerGas'])
+const SKIP = new Set(['host', 'connection', 'content-length', 'content-encoding', 'transfer-encoding', 'keep-alive'])
+const failures = []
+let reads = 0
+
+async function proxy(target, check) {
+  const sockets = new Set()
+  const server = createServer(async (req, res) => {
+    try {
+      const chunks = []
+      for await (const chunk of req) chunks.push(chunk)
+      const body = Buffer.concat(chunks)
+      if (check && !check(req, body)) return res.destroy()
+      const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !SKIP.has(k)))
+      const answer = await fetch(target + req.url, { method: req.method, headers, redirect: 'manual', body: req.method === 'POST' ? body : undefined })
+      const text = Buffer.from(await answer.arrayBuffer())
+      server.emit('answered', { req, body, status: answer.status, headers: answer.headers, text })
+      res.writeHead(answer.status, Object.fromEntries([...answer.headers].filter(([k]) => !SKIP.has(k))))
+      res.end(text)
+    } catch (e) {
+      failures.push('Proxy: ' + e.message)
+      res.destroy()
+    }
+  })
+  server.on('connection', socket => {
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  return {
+    server, url: 'http://127.0.0.1:' + server.address().port,
+    close() {
+      for (const socket of sockets) socket.destroy()
+      return new Promise(resolve => server.close(resolve))
+    },
+  }
+}
+
+async function freePort() {
+  const s = createServer().listen(0, '127.0.0.1')
+  await once(s, 'listening')
+  const { port } = s.address()
+  await new Promise(resolve => s.close(resolve))
+  return port
+}
+
+/** The relayer checkout's testnet mode on the local copy, until its first line says it listens. */
+async function startRelayer(rpc, keys) {
+  const port = await freePort()
+  const env = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('RELAYER_') && !k.startsWith('VITE_'))),
+    RELAYER_DIR, RELAYER_MODE: 'testnet', RELAYER_ENV_FILE: join(dir, 'no-env-file'), RELAYER_HOST: '127.0.0.1',
+    RELAYER_PORT: String(port), RELAYER_DB: join(dir, 'relayer', 'relayer.sqlite'),
+    [`RELAYER_RPC_${CHAIN}`]: rpc, RELAYER_SENDER_KEY: keys.sender, RELAYER_SETUP_KEY: keys.setup, RELAYER_FEE_ACCOUNT: keys.fee,
+    // one free setup a day, so that a second wallet meets the cap; the copy has no test USDC
+    [`RELAYER_SETUPS_PER_DAY_${CHAIN}`]: '1', [`RELAYER_FIRST_BALANCES_PER_DAY_${CHAIN}`]: '0',
+  }
+  const child = spawn(process.execPath, ['scripts/flat-testnet-relayer.mjs'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+  const lines = []
+  child.stderr.on('data', d => { lines.push(String(d)); if (verbose) process.stderr.write(d) })
+  const output = createInterface({ input: child.stdout })
+  const ready = (async () => {
+    for await (const line of output) {
+      lines.push(line)
+      if (verbose) console.log('relayer: ' + line)
+      if (line.startsWith('relayer on http://127.0.0.1:')) return
+    }
+    throw new Error('The relayer stopped before it listened')
+  })()
+  const timeout = new Promise((_, fail) => setTimeout(() => fail(new Error('The relayer did not start in 90 s')), 90_000).unref())
+  try {
+    await Promise.race([ready, timeout])
+  } catch (e) {
+    child.kill()
+    throw new Error(e.message + (verbose ? '' : ' (FLAT_TESTNETS_VERBOSE=1 shows its output)'))
+  }
+  // keep reading, so that its output never blocks it
+  void ready.then(async () => { for await (const line of output) { lines.push(line); if (verbose) console.log('relayer: ' + line) } }).catch(() => {})
+  return { child, url: 'http://127.0.0.1:' + port, lines }
+}
+
+const dir = mkdtempSync(join(tmpdir(), 'flat-testnets-'))
+const out = join(dir, 'package')
+let chain, relayer, rpcProxy, relayProxy, browser, panel
+try {
+  chain = await startTestnetCopy(CHAIN)
+  const { client } = chain
+  const keys = { sender: generatePrivateKey(), setup: generatePrivateKey(), fee: getAddress(toHex(crypto.getRandomValues(new Uint8Array(20)))) }
+  const setupAccount = privateKeyToAccount(keys.setup).address
+  const senderAccount = privateKeyToAccount(keys.sender).address
+  for (const address of [setupAccount, senderAccount])
+    await client.request({ method: 'anvil_setBalance', params: [address, toHex(parseEther('100'))] })
+  relayer = await startRelayer(chain.url, keys)
+
+  // The panel's endpoints: chain reads only, and the relayer with each POST and answer recorded.
+  rpcProxy = await proxy(chain.url, (req, body) => {
+    if (req.method !== 'POST') return true
+    for (const { method } of [JSON.parse(String(body))].flat()) {
+      if (!READS.has(method)) {
+        failures.push('Unexpected browser RPC ' + method)
+        return false
+      }
+      reads++
+    }
+    return true
+  })
+  relayProxy = await proxy(relayer.url)
+  const posts = []
+  relayProxy.server.on('answered', ({ req, body, status, headers, text }) => {
+    if (req.method === 'POST') posts.push({ path: req.url, body: String(body), status, retryAfter: headers.get('retry-after'), json: JSON.parse(String(text)) })
+  })
+  const sent = path => posts.filter(p => p.path === path)
+
+  // A development build for the test networks: the relayer and Base Sepolia's RPC on loopback; the
+  // other networks' RPCs point at a closed port, so nothing reaches a public endpoint.
+  buildLocalExtension(out, {
+    wallet: true, rpc: '', relayer: relayProxy.url,
+    env: { VITE_FLAT_NETWORKS: 'testnets', VITE_FLAT_RPC_84532: rpcProxy.url, VITE_FLAT_RPC_421614: 'http://127.0.0.1:9', VITE_FLAT_RPC_11155111: 'http://127.0.0.1:9' },
+  })
+  const manifest = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8'))
+  assert.equal(manifest.name, 'Winterlock (Test networks)')
+  assert.equal(manifest.key, undefined)
+  assert.equal(manifest.content_scripts, undefined)
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'networks.json'), 'utf8')), { testnets: [], mainnets: [], ids: [], flatTestnets: true })
+
+  const value = id => panel.eval(el(id) + '.dataset.value')
+  const text = id => panel.eval(el(id) + '.textContent')
+  const set = (id, input) => panel.eval(`${el(id)}.value = ${JSON.stringify(input)}\n${el(id)}.dispatchEvent(new Event('input', { bubbles: true }))`)
+  const hold = async id => {
+    await panel.until(`${el(id)} && !${el(id)}.disabled`, id)
+    await panel.eval(el(id) + ".dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))", true)
+  }
+  const error = (words, timeout = 90_000) => panel.until(`${el('error')}?.textContent.includes(${JSON.stringify(words)})`, words, timeout)
+  const keylog = kind => panel.eval(`new Promise((resolve, reject) => {
+    const open = indexedDB.open('winterlock')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const all = open.result.transaction('stateless').objectStore('stateless').getAll()
+      all.onsuccess = () => { resolve(all.result.filter(r => ${JSON.stringify(kind)}.includes(r.kind)).length); open.result.close() }
+      all.onerror = () => reject(all.error)
+    }
+  })`)
+  async function open(profile) {
+    ({ browser, panel } = await openSidePanel(join(dir, profile), out))
+    await panel.route('https://*', route => {
+      failures.push('Public request from the panel: ' + route.request().url())
+      return route.fulfill({ status: 599, body: '' })
+    })
+  }
+  async function start(profile) {
+    await open(profile)
+    await panel.click('welcome-create')
+    await panel.until("location.hash === '#/setup/start/create'", 'creation route')
+    await panel.until(el('password-new') + ' !== null', 'fresh vault')
+    for (const id of ['password-new', 'password-again']) await set(id, PASSWORD)
+    await panel.click('password-set')
+    await panel.until(el('network-choice') + ' !== null', 'network choice', 90_000)
+    assert.deepEqual(await panel.eval(`[...document.querySelectorAll('[data-testid="network-option"]')].map(o => [o.dataset.chain, o.checked])`),
+      [['84532', true], ['421614', false], ['11155111', false]])
+    await panel.until(`${el('setup-terms')}?.dataset.state !== 'reading'`, 'relayer terms')
+  }
+  async function close() {
+    assert.deepEqual(panel.problems, [])
+    panel.close()
+    await browser.close()
+    panel = browser = undefined
+  }
+
+  // 1. Setup through the relayer on Base Sepolia, with its terms shown first.
+  await start('first')
+  assert.equal(await text('setup-terms'), 'Setup is free: 1 of 1 left today on Base Sepolia.')
+  await panel.click('network-continue')
+  await panel.until(el('wallet-confirm') + ' !== null', 'review', 90_000)
+  assert.equal(await text('setup-network'), 'Base Sepolia · Test funds only')
+  await panel.until(`${el('setup-terms')}?.dataset.state === 'open'`, 'terms on the review')
+  const safe = getAddress(await value('wallet-safe'))
+  const owner = getAddress(await value('wallet-owner'))
+  assert.equal(await client.getCode({ address: safe }), undefined)
+  // The address takes funds before the Safe exists: 1 ETH from a local account.
+  const funding = await client.sendTransaction({ chain: null, account: chain.account, to: safe, value: parseEther('1') })
+  assert.equal((await client.waitForTransactionReceipt({ hash: funding })).status, 'success')
+  await hold('wallet-confirm')
+  await panel.until(el('safe') + ' !== null', 'wallet home', 90_000)
+  const [setup] = sent('/flat/setup')
+  assert.equal(setup.status, 200, JSON.stringify(setup.json))
+  assert.equal(setup.json.safe, safe)
+  assert.equal(setup.json.owner, owner)
+  assert.equal(JSON.parse(setup.body).chainId, CHAIN)
+  const setupTx = await client.getTransaction({ hash: setup.json.txHash })
+  assert.equal(getAddress(setupTx.from), setupAccount)
+  assert.deepEqual(await client.readContract({ address: safe, abi: parseAbi(['function getOwners() view returns (address[])']), functionName: 'getOwners' }), [owner])
+  assert.equal(await value('balance-figure'), String(parseEther('1')))
+  assert.ok((await panel.eval('document.body.innerText')).includes('Base Sepolia · Test funds only'))
+  await panel.click('go-receive')
+  await panel.until(el('receive-address') + ' !== null', 'receive')
+  assert.equal(await value('receive-address'), safe)
+  assert.equal(await text('receive-network'), 'Send only on Base Sepolia.')
+  await panel.eval("location.hash = '#/'")
+  await panel.until(el('safe') + ' !== null', 'home again')
+  console.log('Setup through the relayer on a local copy of Base Sepolia passed.')
+
+  // 2. A payment through the relayer, its fee in ETH.
+  const to = '0x2222222222222222222222222222222222222222'
+  const balance = address => client.getBalance({ address, blockTag: 'latest' })
+  const before = { to: await balance(to), fee: await balance(keys.fee), safe: await balance(safe) }
+  await panel.click('new-transfer')
+  await panel.until(el('amount-input') + ' !== null', 'transfer form')
+  await set('to-input', to)
+  await set('amount-input', '0.1')
+  await panel.click('review')
+  await panel.until(el('hold-send') + ' !== null', 'payment review', 90_000)
+  assert.equal(await text('send-network'), 'Base Sepolia · Safe nonce 0')
+  const quote = sent('/quote').at(-1).json
+  assert.equal(quote.safe, safe)
+  assert.equal(quote.currency, 'ETH')
+  assert.equal(getAddress(quote.safeTx.refundReceiver), keys.fee)
+  await hold('hold-send')
+  await panel.until(el('done') + '?.dataset.status === "paid"', 'paid', 120_000)
+  const receipt = await client.getTransactionReceipt({ hash: await panel.eval(el('done') + '.dataset.hash') })
+  assert.equal(getAddress(receipt.from), senderAccount)
+  assert.equal(getAddress(receipt.to), safe)
+  const [event, ...others] = parseEventLogs({
+    abi: parseAbi(['event ExecutionSuccess(bytes32 indexed txHash, uint256 payment)']),
+    logs: receipt.logs.filter(l => getAddress(l.address) === safe),
+  })
+  assert.equal(others.length, 0)
+  assert.equal(event.args.txHash, sent('/transactions')[0].json.id)
+  const fee = event.args.payment
+  assert.ok(fee > 0n && fee <= BigInt(quote.total))
+  assert.equal(await balance(to), before.to + parseEther('0.1'))
+  assert.equal(await balance(keys.fee), before.fee + fee)
+  assert.equal(await balance(safe), before.safe - parseEther('0.1') - fee)
+  assert.equal(sent('/transactions').length, 1)
+  assert.equal(sent('/flat/setup').length, 1)
+  await close()
+  console.log('A payment through the relayer on a local copy of Base Sepolia passed.')
+
+  // 3. The day's one free setup is used: a second wallet's setup is refused in plain words.
+  await start('second')
+  const used = /^Today’s free setups on Base Sepolia are used up\. They reset at \d\d:\d\d your time\.$/
+  assert.match(await text('setup-terms'), used)
+  await panel.click('network-continue')
+  await panel.until(el('wallet-confirm') + ' !== null', 'second review', 90_000)
+  await panel.until(`${el('setup-terms')}?.dataset.state === 'closed'`, 'used-up terms on the review')
+  await hold('wallet-confirm')
+  await error('Today’s free setups on Base Sepolia are used up.')
+  assert.match(await text('error'), used)
+  const refused = sent('/flat/setup')
+  assert.equal(refused.length, 2)
+  assert.equal(refused[1].status, 429)
+  assert.equal(refused[1].json.code, 'setup_daily_cap')
+  assert.ok(Number(refused[1].retryAfter) > 0)
+  const signed = await keylog(['flat-grant', 'flat-possession'])
+  assert.equal(signed, 2)
+  // Holding again waits for Retry-After: nothing is sent and no key signs.
+  await panel.eval(`window.firstRefusal = ${el('error')}`)
+  await hold('wallet-confirm')
+  await panel.until(`${el('error')} && ${el('error')} !== window.firstRefusal`, 'the second refusal')
+  assert.match(await text('error'), used)
+  assert.equal(sent('/flat/setup').length, 2)
+  assert.equal(await keylog(['flat-grant', 'flat-possession']), signed)
+  await close()
+  console.log('The daily cap showed as one sentence, and a second try sent and signed nothing.')
+
+  assert.deepEqual(failures, [])
+  assert.ok(reads > 0)
+  console.log('Flat wallet on a local copy of Base Sepolia passed: setup and payment through the relayer in testnet mode, and its daily cap.')
+} catch (e) {
+  if (panel) console.error(panel.problems, failures, await panel.eval('document.body.innerText.slice(0, 1500)').catch(() => 'closed'))
+  else if (failures.length) console.error(failures)
+  if (relayer && !verbose) console.error('The relayer said nothing here: FLAT_TESTNETS_VERBOSE=1 shows its output.')
+  throw e
+} finally {
+  panel?.close()
+  await browser?.close()
+  await relayProxy?.close()
+  await rpcProxy?.close()
+  if (relayer) {
+    relayer.child.kill('SIGTERM')
+    await Promise.race([once(relayer.child, 'exit'), new Promise(resolve => setTimeout(resolve, 5_000))])
+  }
+  chain?.proc.kill()
+  rmSync(dir, { recursive: true, force: true })
+}

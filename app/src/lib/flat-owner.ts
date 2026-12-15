@@ -12,6 +12,7 @@ import { assertWalletProfile, browserWallet } from './browser-profile'
 import { get, remove, writeStrict } from './db'
 import { EVM, type Derivation, derivation } from './derivation'
 import { FLAT_DEPLOYER, flatWallet } from './flat-address'
+import { checkTestnetCode, flatNetworkName, flatRpcUrl, flatTestnets, isFlatTestnet } from './flat-networks'
 import {
   type FlatIntent, type StoredIntent, bareIntent, checkIntentLive, checkIntentTarget, checkedIntent, intentOutcome,
   intentTx, loadIntent, paidSummary, storeIntent,
@@ -20,12 +21,12 @@ import { signFlatTree } from './flat-tree'
 import { EMPTY_HEAD, flatBootstrap } from './flat-bootstrap'
 import { checkCoApproval, parseFlatRequest } from './flat-request'
 import { consumedNonce, type FlatOutcome } from './flat-receipt'
-import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, sponsorFlat, withFlatRefund } from './flat-relay'
+import { type FlatQuote, deliverFlat, flatRelayUrl, flatTxJson, heldRefusal, sponsorFlat, withFlatRefund } from './flat-relay'
 import { type Core, recordStatelessThen } from './keylog'
 import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
 import { MULTISEND, SAFE_ABI, type Call, type SafeTx, blobSignatureOf, contractSignature, encodeForCore, execCalldata, fromService, mostPaid, multiSendData, pack, stripMetadata } from './safe'
 import { MODULES_ABI, SENTINEL, SLOTS } from './safe-settings'
-import { SAFE_141, initializer } from './solo'
+import { SAFE_141, SAFE_141_CODE, initializer } from './solo'
 
 export const OWNER_ABI = parseAbi([
   'struct Key { bytes32 profile; bytes32 material; address scope; uint64 start; uint8 height; uint8 rights; }',
@@ -96,12 +97,32 @@ export interface FlatAccount {
 
 const stepNone = (_label: string) => {}
 
+const clientFor = (url: string, pollingInterval: number, retryCount: number) =>
+  createWalletClient({ transport: http(url, { retryCount, fetchOptions: { redirect: 'error' } }), pollingInterval, cacheTime: 0 }).extend(publicActions)
+
+let network: number | undefined
+
+/** The test network this wallet works on: its keys' chain, or the one chosen at its setup. */
+export function selectFlatNetwork(chain: number) {
+  if (!flatTestnets() || !isFlatTestnet(chain)) throw new Error(`Chain ${chain} isn’t one of this wallet’s test networks.`)
+  network = chain
+}
+
+export const selectedFlatNetwork = () => network
+
 /** A local gas sponsor sends the exact bytes that passed simulation. No
- * signer key is exported to the RPC. Never call this adapter on public chains. */
-export async function connectFlat(url: string = import.meta.env.VITE_FLAT_RPC || 'http://127.0.0.1:8545') {
-  const endpoint = new URL(url)
+ * signer key is exported to the RPC. Never call this adapter on public chains.
+ * A test networks build connects to the selected (or given) network instead:
+ * reads only, through its RPC, and every write through the relayer. */
+export async function connectFlat(target?: string | number) {
+  if (flatTestnets()) {
+    if (typeof target === 'string') throw new Error('The test networks wallet takes no local RPC.')
+    return connectTestnet(target ?? network)
+  }
+  const url = target ?? (import.meta.env.VITE_FLAT_RPC || 'http://127.0.0.1:8545')
+  const endpoint = new URL(String(url))
   if (endpoint.hostname !== '127.0.0.1' || endpoint.protocol !== 'http:') throw new Error('Expected local Anvil.')
-  const client = createWalletClient({ transport: http(url, { retryCount: 0, fetchOptions: { redirect: 'error' } }), pollingInterval: 100, cacheTime: 0 }).extend(publicActions)
+  const client = clientFor(String(url), 100, 0)
   const chain = await client.getChainId()
   if (browserWallet && chain !== 31337) throw new Error('The browser wallet requires local chain 31337.')
   if (![31337, 31338].includes(chain) || !/^anvil/i.test(await client.transport.request({ method: 'web3_clientVersion' }))) throw new Error('Expected a local Anvil chain.')
@@ -116,7 +137,24 @@ export async function connectFlat(url: string = import.meta.env.VITE_FLAT_RPC ||
     if (receipt.status !== 'success') throw new Error('Local transaction reverted.')
     return receipt
   }
-  return { chain, client, account, send, relayer }
+  return { chain, client, account, send, relayer, testnet: false }
+}
+
+/** A test network: its RPC must report its chain id; a relayer sends every write. The pinned
+ * code is checked before each write or signature (addresses). */
+async function connectTestnet(chain: number | undefined) {
+  if (chain === undefined) throw new Error('Choose a network first.')
+  const url = flatRpcUrl(chain)
+  const relayer: string | undefined = flatRelayUrl()
+  if (!relayer) throw new Error('The test networks need a relayer.')
+  const client = clientFor(url, 1_000, 2)
+  const id = await client.getChainId()
+  if (id !== chain) throw new Error(`The RPC for ${flatNetworkName(chain)} is on chain ${id}.`)
+  const account: Address = zeroAddress
+  const send = async (_to: Address, _data: Hex, _value = 0n): Promise<TransactionReceipt> => {
+    throw new Error('Direct sends are disabled on the test networks.')
+  }
+  return { chain, client, account, send, relayer, testnet: true }
 }
 
 export type Local = Awaited<ReturnType<typeof connectFlat>>
@@ -126,9 +164,19 @@ export async function checkedCode(local: Local, address: Address, expected: stri
   if (!code || keccak256(code) !== expected) throw new Error(`Unexpected flat contract code at ${address}.`)
 }
 
+/** Safe's v1.4.1 code the wallet expects on `chain`: the canonical release on a test network, the
+ * locally compiled one on Anvil. */
+const safePins = (chain: number): Record<string, string> => isFlatTestnet(chain) ? SAFE_141_CODE : __LOCAL_SAFE_PINS__!
+
 export async function addresses(local: Local, manager: Hex, requireBootstrap = true) {
   const { client } = local
   if (await client.getChainId() !== local.chain) throw new Error('The active chain changed.')
+  if (local.testnet) {
+    // Every shared flat contract and Safe's canonical release, with the chain id, in one call.
+    await checkTestnetCode(client, local.chain)
+    const code = await client.readContract({ address: SAFE_141.factory, abi: FACTORY_ABI, functionName: 'proxyCreationCode' })
+    return flatWallet(manager, code)
+  }
   const contracts = manifest.contracts
   await Promise.all([
     checkedCode(local, FLAT_DEPLOYER, manifest.deployerRuntimeKeccak256),
@@ -204,8 +252,8 @@ export async function readSafe(local: Local, safe: Address, owner: Address, bloc
       client.getCode({ address: safe, blockNumber }),
       client.getStorageAt({ address: safe, slot: '0x0', blockNumber }),
     ])
-    if (!code || keccak256(code) !== __LOCAL_SAFE_PINS__!.SafeProxy || !slot || BigInt(slot) !== BigInt(SAFE_141.singletonL2))
-      throw new Error('The local Safe proxy or singleton changed.')
+    if (!code || keccak256(code) !== safePins(local.chain).SafeProxy || !slot || BigInt(slot) !== BigInt(SAFE_141.singletonL2))
+      throw new Error(`The ${local.testnet ? '' : 'local '}Safe proxy or singleton changed.`)
     const [guard, handler, [modules, next]] = await Promise.all([
       client.getStorageAt({ address: safe, slot: SLOTS.guard, blockNumber }),
       client.getStorageAt({ address: safe, slot: SLOTS.fallbackHandler, blockNumber }),
@@ -373,7 +421,7 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
     })
   }
   const initial = keys
-  step('Checking the local deployment')
+  step(local.testnet ? `Checking the contracts on ${flatNetworkName(chain)}` : 'Checking the local deployment')
   const { owner, safe, creation, data } = await addresses(local, initial.manager)
   if (enrollment && (enrollment.owner !== owner || enrollment.safe !== safe))
     throw new Error('The reviewed wallet address changed.')
@@ -518,16 +566,21 @@ async function enroll(env: Env, manager: Core, local: Local, step: typeof stepNo
         : manager.call<Uint8Array>('flatSignGrant', { ...intent, records }),
     )
   }
+  // A refusal whose Retry-After hasn't passed refuses again before any key signs.
+  if (relayer && local.testnet) heldRefusal('/flat/setup', true, chain)
   const grant = bytesToHex(await proof(false))
   const possession = bytesToHex(await proof(true))
   if (relayer) {
-    step('Requesting sponsored setup from the local relayer')
+    step(local.testnet ? 'Requesting the sponsored setup from the relayer' : 'Requesting sponsored setup from the local relayer')
     const hash = await sponsorFlat(relayer, {
       chainId: chain, owner, safe, manager: k.manager, device: k.publicKey, grant, possession, retire,
       resumeRetired: resumeRetired || undefined,
     })
     if (hash) {
-      const receipt = await client.getTransactionReceipt({ hash })
+      // A public RPC can trail the relayer's node by a block or two.
+      const receipt = local.testnet
+        ? await client.waitForTransactionReceipt({ hash, timeout: 60_000 })
+        : await client.getTransactionReceipt({ hash })
       if (receipt.status !== 'success' || receipt.transactionHash !== hash || receipt.to?.toLowerCase() !== MULTISEND.address.toLowerCase())
         throw new Error('Unexpected sponsored setup receipt.')
       if (retire) {
@@ -955,12 +1008,13 @@ async function finishPayment(env: Env, local: Local, step: typeof stepNone, resu
   step(resume ? 'Checking the saved payment' : 'Preparing the signed transaction')
   let included = !resume || !url ? await recover(true) : undefined
   if (!included) {
-    step(url ? 'Checking delivery through the local relayer' : 'Sending the simulated transaction')
+    step(url ? `Checking delivery through the ${local.testnet ? '' : 'local '}relayer` : 'Sending the simulated transaction')
     included = url
       ? await deliverFlat({ ...saved, url }, tx, signatures, resume ? recover : undefined)
       : { hash: (await local.send(safe, data)).transactionHash, payment: 0n }
   }
-  step('Checking the receipt on Anvil')
+  step(local.testnet ? 'Checking the receipt' : 'Checking the receipt on Anvil')
+  if (local.testnet) await client.waitForTransactionReceipt({ hash: included.hash, timeout: 60_000 })
   const sent = await client.getTransaction({ hash: included.hash })
   const receipt = await client.getTransactionReceipt({ hash: included.hash })
   if (receipt.status !== 'success' || receipt.transactionHash !== included.hash || sent.to?.toLowerCase() !== safe.toLowerCase() ||
