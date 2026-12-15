@@ -43,24 +43,25 @@ const D6Profile = shared('D6Profile', 'Winterlock.flat.d6.v1', [], 'Profiles')
 const leanSphincsF = profile(LeanSphincsProfile, LeanSphincsFVerifier, false)
 const leanSphincsOriginal = profile(LeanSphincsOriginalProfile, LeanSphincsAsm, false)
 const d6 = profile(D6Profile, WotsVerifierD6, true)
-const implementationMaterial = tag('Winterlock.flat.implementation.placeholder.v1')
-const FlatSafeOwner = shared('FlatSafeOwner', 'Winterlock.flat.implementation.v1',
-  [leanSphincsF, implementationMaterial])
+// The implementation has no genesis of its own and takes no constructor arguments.
+const FlatSafeOwner = shared('FlatSafeOwner', 'Winterlock.flat.implementation.v1')
 const member = artifact('FlatMember')
 const initCode = encodeDeployData({ abi: member.abi, bytecode: member.bytecode.object,
-  args: [FlatSafeOwner.address, leanSphincsF, material] })
+  args: [FlatSafeOwner.address, material] })
 assert(initCode.endsWith(material.slice(2)))
 const salt = tag('Winterlock.flat.member.v1')
-const runtime = concatHex(['0x363d3d373d3d3d363d73', FlatSafeOwner.address, '0x5af43d82803e903d91602b57fd5bf3'])
+// A member's runtime is this proxy followed by its 32-byte genesis key.
+const runtimePrefix = concatHex(['0x363d3d373d3d3d363d73', FlatSafeOwner.address.toLowerCase(), '0x5af43d82803e903d91602b57fd5bf3'])
 const manifest = {
   status: 'local-only',
   chains: Object.fromEntries([1, 8453, 42161].map(id => [id, { deploy: false, verified: false }])),
-  deployer, deployerRuntimeKeccak256, implementationMaterial,
+  deployer, deployerRuntimeKeccak256,
   contracts: { LeanSphincsFVerifier, LeanSphincsAsm, WotsVerifierD6,
     LeanSphincsProfile, LeanSphincsOriginalProfile, D6Profile, FlatSafeOwner },
   profiles: { leanSphincsF, leanSphincsOriginal, d6 },
-  member: { salt, runtimeKeccak256: keccak256(runtime),
-    example: { material, address: predict(salt, initCode) }, initCodePrefix: initCode.slice(0, -64) }
+  member: { salt, runtimePrefix, runtimePrefixKeccak256: keccak256(runtimePrefix),
+    example: { material, address: predict(salt, initCode), runtimeKeccak256: keccak256(concatHex([runtimePrefix, material])) },
+    initCodePrefix: initCode.slice(0, -64) }
 }
 const path = new URL('../flat-owner.json', import.meta.url)
 if (process.argv[2] === '--write') writeFileSync(path, JSON.stringify(manifest, null, 2) + '\n')

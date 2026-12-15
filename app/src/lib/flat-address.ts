@@ -14,6 +14,11 @@ export function flatMember(material: Hex) {
   return { owner, data: concatHex([salt, bytecode]) }
 }
 
+/** A member's code: the ERC-1167 proxy to the pinned implementation, then its genesis key. */
+export function flatMemberRuntime(material: Hex) {
+  return concatHex([manifest.member.runtimePrefix as Hex, material])
+}
+
 export function flatWallet(material: Hex, proxyCode: Hex) {
   if (!/^0x(?:[0-9a-fA-F]{2})+$/.test(proxyCode)) throw new Error('Invalid Safe proxy creation code.')
   const member = flatMember(material)

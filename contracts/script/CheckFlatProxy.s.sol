@@ -46,10 +46,6 @@ contract CheckFlatProxy {
             VM.parseJsonBytes32(manifest, ".contracts.FlatSafeOwner.salt") == Deployment.CODE_SALT,
             "wrong implementation salt"
         );
-        require(
-            VM.parseJsonBytes32(manifest, ".implementationMaterial") == Deployment.PLACEHOLDER,
-            "wrong implementation initializer"
-        );
         bytes32 key = VM.parseJsonBytes32(manifest, ".member.example.material");
         require(
             keccak256(VM.parseJsonBytes(manifest, ".member.initCodePrefix")) == keccak256(Deployment.initCodePrefix()),

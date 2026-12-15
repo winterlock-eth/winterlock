@@ -2,7 +2,6 @@
 pragma solidity ^0.8.24;
 
 import {FlatOwner} from "./FlatOwner.sol";
-import {Profile} from "./Profiles.sol";
 
 interface ISafeState {
     function nonce() external view returns (uint256);
@@ -47,7 +46,16 @@ library SafeEnvelope {
 /// with these nonce semantics. A matching selector alone cannot establish
 /// the behavior of an arbitrary account. Unaudited. No proxy initializer.
 contract FlatSafeOwner is FlatOwner {
-    constructor(Profile memory first, bytes32 material) FlatOwner(first, material) {}
+    /// A member's code is the 45-byte ERC-1167 proxy followed by its genesis key.
+    /// Any other code, including this implementation's own, has no genesis.
+    function _genesisMaterial() internal view virtual override returns (bytes32 material) {
+        assembly ("memory-safe") {
+            if eq(extcodesize(address()), 77) {
+                extcodecopy(address(), 0, 45, 32)
+                material := mload(0)
+            }
+        }
+    }
 
     function _validate(bytes32 digest, bytes calldata envelope) private view {
         (uint128 row, uint8 kind, bytes calldata proof,) = SafeEnvelope.split(envelope);

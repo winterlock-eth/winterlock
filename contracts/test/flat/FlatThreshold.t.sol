@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test} from "forge-std/Test.sol";
 import {Enum} from "safe-v1.5.0/libraries/Enum.sol";
 import {ISafe} from "safe-v1.5.0/interfaces/ISafe.sol";
 import {IGuardManager} from "safe-v1.5.0/interfaces/IGuardManager.sol";
@@ -10,14 +9,16 @@ import {TestProfile} from "./FlatOwner.t.sol";
 import {Profile, Profiles} from "../../src/flat/Profiles.sol";
 import {FlatOwner} from "../../src/flat/FlatOwner.sol";
 import {FlatSafeOwner, SafeEnvelope} from "../../src/flat/FlatSafeOwner.sol";
-import {FlatMember} from "../../src/flat/FlatMember.sol";
+import {DirectOwner} from "./DirectOwner.sol";
+import {MemberFixture} from "./Members.sol";
 import {Registration, Role} from "../../src/flat/Registration.sol";
 import {FlatTransactionGuard} from "../../src/flat/FlatTransactionGuard.sol";
 import {DEADLINE, signed} from "./Signed.sol";
 
-/// Two real Safe members. A deterministic test profile isolates the parser
-/// and per-vote policy conditions from the cost of generating signatures.
-abstract contract FlatThresholdTest is Test {
+/// Two real Safe members with different genesis keys. A deterministic test profile
+/// isolates the parser and per-vote policy conditions from the cost of generating
+/// signatures. The genesis managers sign with the leanSPHINCS-f stand-in.
+abstract contract FlatThresholdTest is MemberFixture {
     using SafeHarness for ISafe;
     using Profiles for Profile;
     FlatSafeOwner a;
@@ -33,13 +34,19 @@ abstract contract FlatThresholdTest is Test {
         return abi.encode(keccak256(abi.encode(key, digest, uint64(0))));
     }
 
+    /// Row 0's signature, whether it is still the genesis manager or a successor.
+    function manage(FlatSafeOwner owner, bytes32 digest) private returns (bytes memory) {
+        FlatOwner.Key memory k = owner.rowAt(0).key;
+        return k.profile == Profiles.LEAN_SPHINCS_F ? standIn(k.material, digest) : proof(k.material, digest);
+    }
+
     function grant(FlatSafeOwner owner, uint128 row, bytes32 profile) private {
         FlatOwner.Key memory k = FlatOwner.Key(profile, "member", address(safe), 0, 0, 8);
         owner.edit(
             0,
             row,
             k,
-            signed(proof(owner.rowAt(0).key.material, owner.editDigest(0, row, k, false, DEADLINE))),
+            signed(manage(owner, owner.editDigest(0, row, k, false, DEADLINE))),
             proof("member", owner.editDigest(0, row, k, true, DEADLINE)),
             0
         );
@@ -58,12 +65,22 @@ abstract contract FlatThresholdTest is Test {
     }
 
     function setUp() public {
+        deployShared();
         address adapter = address(new TestProfile());
         p = Profile(adapter, adapter.codehash, address(0), 0, "P", false);
         q = Profile(adapter, adapter.codehash, address(0), 0, "Q", false);
-        a = new FlatSafeOwner(p, "admin");
-        b = new FlatSafeOwner(p, "admin");
+        a = newMember("admin a");
+        b = newMember("admin b");
         join();
+    }
+
+    /// keccak256 of the first 45 bytes of an account's code.
+    function proxyHash(address account) private view returns (bytes32 hash) {
+        bytes memory code = account.code;
+        assertGe(code.length, 45);
+        assembly ("memory-safe") {
+            hash := keccak256(add(code, 32), 45)
+        }
     }
 
     function join() private {
@@ -74,13 +91,15 @@ abstract contract FlatThresholdTest is Test {
         vm.deal(address(safe), 1 ether);
         for (uint256 i = 0; i < members.length; ++i) {
             FlatSafeOwner owner = FlatSafeOwner(members[i]);
-            owner.configure(0, q, true, signed(proof("admin", owner.configureDigest(0, q.id(), true, DEADLINE))), 0);
+            // The test profiles are not the members' genesis profile: enable both.
+            owner.configure(0, p, true, signed(manage(owner, owner.configureDigest(0, p.id(), true, DEADLINE))), 0);
+            owner.configure(0, q, true, signed(manage(owner, owner.configureDigest(0, q.id(), true, DEADLINE))), 0);
             grant(owner, 1, p.id());
             grant(owner, 2, q.id());
         }
         bytes32[] memory allowed = new bytes32[](1);
         allowed[0] = Registration.fact(Role.Transaction, p.id());
-        guard = new FlatTransactionGuard(address(safe), address(a).codehash, 0, allowed);
+        guard = new FlatTransactionGuard(address(safe), keccak256(proxyOf(implementation)), 0, allowed);
         SafeTx memory install =
             SafeHarness.call(address(safe), abi.encodeCall(IGuardManager.setGuard, (address(guard))), 0);
         assertTrue(safe.exec(install, bundle(install, 1, 1)));
@@ -93,7 +112,7 @@ abstract contract FlatThresholdTest is Test {
             0,
             row,
             k,
-            signed(proof("admin", a.editDigest(0, row, k, false, DEADLINE))),
+            signed(manage(a, a.editDigest(0, row, k, false, DEADLINE))),
             proof(k.material, a.editDigest(0, row, k, true, DEADLINE)),
             0
         );
@@ -217,23 +236,56 @@ abstract contract FlatThresholdTest is Test {
         assertTrue(safe.exec(t, valid));
     }
 
-    function test_pinned_member_pair_reaches_both_delegated_votes() public {
-        address implementation = address(a);
-        a = FlatSafeOwner(address(new FlatMember(implementation, p, "admin")));
-        b = FlatSafeOwner(address(new FlatMember(implementation, p, "admin")));
-        assertEq(address(a).codehash, address(b).codehash);
-        join();
-        assertEq(guard.ownerRuntime(), address(a).codehash);
+    /// Members differ in their key, so in their code, but share the pinned proxy.
+    function test_members_with_different_keys_are_both_counted() public {
+        assertEq(address(a).code.length, 77);
+        assertEq(address(b).code.length, 77);
+        assertNotEq(address(a).codehash, address(b).codehash);
+        assertEq(proxyHash(address(a)), guard.memberProxy());
+        assertEq(proxyHash(address(b)), guard.memberProxy());
+        assertEq(a.rowAt(0).key.material, bytes32("admin a"));
+        assertEq(b.rowAt(0).key.material, bytes32("admin b"));
         SafeTx memory t = SafeHarness.transfer(address(777), 1, 1);
         assertTrue(safe.exec(t, bundle(t, 1, 1)));
+        assertEq(address(777).balance, 1);
+    }
+
+    /// An owner with its own genesis has valid votes but is never a member.
+    function test_direct_owner_is_not_counted() public {
+        DirectOwner d = new DirectOwner(p, "admin d");
+        address[] memory members = new address[](2);
+        members[0] = address(a);
+        members[1] = address(d);
+        safe = SafeHarness.createSafe(SafeHarness.deployRelease(version()), members, 2, 3);
+        vm.deal(address(safe), 1 ether);
+        grant(a, 3, p.id());
+        grant(d, 1, p.id());
+        bytes32[] memory allowed = new bytes32[](1);
+        allowed[0] = Registration.fact(Role.Transaction, p.id());
+        guard = new FlatTransactionGuard(address(safe), keccak256(proxyOf(implementation)), 0, allowed);
+        SafeTx memory install =
+            SafeHarness.call(address(safe), abi.encodeCall(IGuardManager.setGuard, (address(guard))), 0);
+        assertTrue(safe.exec(install, SafeHarness.pack(sign(a, 3, install), sign(d, 1, install))));
+        SafeTx memory t = SafeHarness.transfer(address(777), 1, 1);
+        bytes memory votes = SafeHarness.pack(sign(a, 3, t), sign(d, 1, t));
+        vm.expectRevert(FlatTransactionGuard.PolicyDenied.selector);
+        safe.exec(t, votes);
+        assertEq(safe.nonce(), 1);
+        assertEq(address(777).balance, 0);
+        // Without the guard, the same votes pass.
+        vm.prank(address(safe));
+        IGuardManager(address(safe)).setGuard(address(0));
+        assertTrue(safe.exec(t, votes));
         assertEq(address(777).balance, 1);
     }
 
     function test_other_runtime_rejected_after_two_valid_owner_calls() public {
         bytes32[] memory allowed = new bytes32[](1);
         allowed[0] = Registration.fact(Role.Transaction, p.id());
-        address member = address(new FlatMember(address(a), p, "admin"));
-        FlatTransactionGuard other = new FlatTransactionGuard(address(safe), member.codehash, 0, allowed);
+        // The same implementation code at another address names another proxy.
+        address copy = address(new FlatSafeOwner());
+        assertEq(copy.codehash, implementation.codehash);
+        FlatTransactionGuard other = new FlatTransactionGuard(address(safe), keccak256(proxyOf(copy)), 0, allowed);
         SafeTx memory change =
             SafeHarness.call(address(safe), abi.encodeCall(IGuardManager.setGuard, (address(other))), 1);
         assertTrue(safe.exec(change, bundle(change, 1, 1)));
@@ -278,7 +330,7 @@ abstract contract FlatThresholdTest is Test {
         bytes memory next = bundle(t, row, 1);
         vm.expectRevert(FlatTransactionGuard.PolicyDenied.selector);
         probe(next);
-        a.retireGroup(0, 1, signed(proof("admin", a.retireDigest(0, 1, DEADLINE))), 0);
+        a.retireGroup(0, 1, signed(manage(a, a.retireDigest(0, 1, DEADLINE))), 0);
         assertEq(a.rowAt(row).stamp, bytes32(0));
         vm.expectRevert(FlatTransactionGuard.PolicyDenied.selector);
         probe(prior);

@@ -11,8 +11,8 @@ import { EVM } from './derivation'
 import { EMPTY_HEAD, INITIAL_ERA, RECOVERY_ERA, flatBootstrap, flatRecovery, flatRotation, writeDigest } from './flat-bootstrap'
 import { blockTime, flatDeadline, parseDeadline } from './flat-deadline'
 import {
-  DEVICE, FACTORY_ABI, FLAT_VAULT_LOCK, OWNER_ABI, type Env, type Local, addresses, checkedCode, connectFlat,
-  context, readSafe,
+  DEVICE, FACTORY_ABI, FLAT_VAULT_LOCK, OWNER_ABI, type Env, type Local, addresses, checkedCode, checkedMember,
+  connectFlat, context, readSafe,
 } from './flat-owner'
 import { type Core, recordStatelessThen } from './keylog'
 import { cancelTx, contractSignature, encodeForCore, execCalldata } from './safe'
@@ -152,7 +152,7 @@ async function inspect(local: Local, w: Wallet) {
     if (proxy) throw new Error('The Safe has no deployed signing identity.')
     return { state: { stage: 'empty', block, f: 'absent', original: false } as Observation, safe, data, creation }
   }
-  await checkedCode(local, owner, manifest.member.runtimeKeccak256)
+  await checkedMember(local, owner, w.manager)
   const at = { address: owner, abi: OWNER_ABI, blockNumber }
   const read = { ...at, abi }
   const row = (id: bigint) => client.readContract({ ...at, functionName: 'rowAt', args: [id] })

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {Test} from "forge-std/Test.sol";
 import {Vm} from "forge-std/Vm.sol";
 import {ISafe} from "safe-v1.5.0/interfaces/ISafe.sol";
 import {IGuardManager} from "safe-v1.5.0/interfaces/IGuardManager.sol";
@@ -13,10 +12,12 @@ import {FlatTransactionGuard} from "../../src/flat/FlatTransactionGuard.sol";
 import {Profiles, Profile} from "../../src/flat/Profiles.sol";
 import {Registration, Role} from "../../src/flat/Registration.sol";
 import {DEADLINE, signed} from "./Signed.sol";
+import {MemberFixture} from "./Members.sol";
 
-/// Exercise the cutoff against real Safe releases. The three profiles use the
-/// same symbolic verifier. FlatSafe.t.sol separately exercises real D6 signatures.
-abstract contract FlatCutoffTest is Test {
+/// Exercise the cutoff against real Safe releases and a member. The legacy profile is
+/// the member's built-in leanSPHINCS-f, signed with the stand-in. The other two use
+/// the same symbolic verifier. FlatSafe.t.sol separately exercises real signatures.
+abstract contract FlatCutoffTest is MemberFixture {
     using Profiles for Profile;
     using SafeHarness for ISafe;
 
@@ -35,13 +36,14 @@ abstract contract FlatCutoffTest is Test {
 
     function setUp() public {
         vm.warp(10);
+        deployShared();
         address adapter = address(new TestProfile());
-        legacy = Profile(adapter, adapter.codehash, address(0), 0, "test ECDSA", false);
+        legacy = Profiles.leanSphincsF();
         modern = Profile(adapter, adapter.codehash, address(0), 0, "test PQ", false);
         tree = Profile(adapter, adapter.codehash, address(0), 0, "test WOTS", true);
 
         vm.recordLogs();
-        owner = new FlatSafeOwner(legacy, "old");
+        owner = newMember("old");
         bootstrap = installation();
         configure(modern);
         configure(tree);
@@ -59,7 +61,7 @@ abstract contract FlatCutoffTest is Test {
         allowed[5] = Registration.fact(Role.Acceptance, modern.id());
         allowed[6] = Registration.fact(Role.Grant, modern.id());
         allowed[7] = Registration.fact(Role.Transaction, tree.id());
-        guard = new FlatTransactionGuard(address(safe), address(owner).codehash, 4, allowed);
+        guard = new FlatTransactionGuard(address(safe), keccak256(proxyOf(implementation)), 4, allowed);
 
         // Sign the two setup transactions with a separate legacy row. Its
         // profile cannot authorize a payment once the guard is installed.
@@ -81,19 +83,23 @@ abstract contract FlatCutoffTest is Test {
         revert("missing installation");
     }
 
-    function sign(bytes32 key, bytes32 digest) private pure returns (bytes memory) {
+    function symbolic(bytes32 key, bytes32 digest) private pure returns (bytes memory) {
         return abi.encode(keccak256(abi.encode(key, digest, uint64(0))));
     }
 
+    function sign(FlatOwner.Key memory k, bytes32 digest) private returns (bytes memory) {
+        return k.profile == legacy.id() ? standIn(k.material, digest) : symbolic(k.material, digest);
+    }
+
     function configure(Profile memory profile) private {
-        bytes memory proof = sign(owner.rowAt(0).key.material, owner.configureDigest(0, profile.id(), true, DEADLINE));
+        bytes memory proof = sign(owner.rowAt(0).key, owner.configureDigest(0, profile.id(), true, DEADLINE));
         owner.configure(0, profile, true, signed(proof), 0);
     }
 
     function grant(uint128 row, FlatOwner.Key memory k, uint256 time) private returns (bytes memory) {
-        bytes memory auth = sign(owner.rowAt(0).key.material, owner.editDigest(0, row, k, false, DEADLINE));
+        bytes memory auth = sign(owner.rowAt(0).key, owner.editDigest(0, row, k, false, DEADLINE));
         bytes memory possession;
-        if (k.height == 0) possession = sign(k.material, owner.editDigest(0, row, k, true, DEADLINE));
+        if (k.height == 0) possession = sign(k, owner.editDigest(0, row, k, true, DEADLINE));
         // Proofs prepared before inclusion must still use the actual installation time.
         vm.warp(time);
         vm.recordLogs();
@@ -113,8 +119,8 @@ abstract contract FlatCutoffTest is Test {
     function recover(uint256 time) private returns (bytes memory) {
         bytes memory guardian = grant(2, FlatOwner.Key(legacy.id(), "guardian", address(0), 0, 0, owner.RECOVER()), 77);
         FlatOwner.Plan memory plan = FlatOwner.Plan(2, 0, modern.id(), "new");
-        bytes memory release = sign("guardian", owner.resetDigest(2, plan, false, DEADLINE));
-        bytes memory acceptance = sign("new", owner.resetDigest(2, plan, true, DEADLINE));
+        bytes memory release = sign(owner.rowAt(2).key, owner.resetDigest(2, plan, false, DEADLINE));
+        bytes memory acceptance = symbolic("new", owner.resetDigest(2, plan, true, DEADLINE));
         vm.warp(time);
         vm.recordLogs();
         owner.reset(2, plan, signed(release), signed(acceptance));
@@ -123,9 +129,9 @@ abstract contract FlatCutoffTest is Test {
         return bytes.concat(bootstrap, guardian, transition, enroll(TREE));
     }
 
-    function bundle(uint128 row, SafeTx memory t, bytes memory evidence) private view returns (bytes memory) {
+    function bundle(uint128 row, SafeTx memory t, bytes memory evidence) private returns (bytes memory) {
         FlatOwner.Vote memory vote = FlatOwner.Vote(row, address(safe), safe.hash(t), false, t.nonce, 0);
-        bytes memory proof = sign(owner.rowAt(row).key.material, owner.approvalDigest(vote));
+        bytes memory proof = sign(owner.rowAt(row).key, owner.approvalDigest(vote));
         OwnerSignature[] memory sigs = new OwnerSignature[](1);
         bytes memory envelope =
             bytes.concat(abi.encode(row, uint8(0)), SafeHarness.words(t), abi.encode(proof.length), proof, evidence);

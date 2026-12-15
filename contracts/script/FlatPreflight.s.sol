@@ -77,7 +77,6 @@ contract FlatPreflight is DeploymentChecks {
         _pin(json, ".contracts.LeanSphincsFVerifier.salt", Verifiers.KEY_VERIFIER_F_SALT);
         require(VM.parseJsonAddress(json, ".deployer") == Create2.DEPLOYER, "deployer");
         _pin(json, ".deployerRuntimeKeccak256", keccak256(Create2.DEPLOYER_CODE));
-        _pin(json, ".implementationMaterial", Deployment.PLACEHOLDER);
         Profile memory first = Deployment.initialProfile();
         Profile memory original = Deployment.originalProfile();
         Profile memory tree = Deployment.treeProfile();
@@ -105,7 +104,11 @@ contract FlatPreflight is DeploymentChecks {
 
     function _member(string memory json) private view {
         _pin(json, ".member.salt", Deployment.SALT);
-        _pin(json, ".member.runtimeKeccak256", keccak256(Deployment.memberRuntime()));
+        require(
+            keccak256(VM.parseJsonBytes(json, ".member.runtimePrefix")) == keccak256(Deployment.memberProxy()),
+            "member proxy"
+        );
+        _pin(json, ".member.runtimePrefixKeccak256", keccak256(Deployment.memberProxy()));
         require(
             keccak256(VM.parseJsonBytes(json, ".member.initCodePrefix")) == keccak256(Deployment.initCodePrefix()),
             "member prefix"
@@ -114,5 +117,6 @@ contract FlatPreflight is DeploymentChecks {
         require(
             VM.parseJsonAddress(json, ".member.example.address") == Deployment.predict(example), "member prediction"
         );
+        _pin(json, ".member.example.runtimeKeccak256", keccak256(Deployment.memberRuntime(example)));
     }
 }

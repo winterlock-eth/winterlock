@@ -7,6 +7,11 @@ import {Registration, Link, Role} from "./Registration.sol";
 /// Unaudited research candidate. Row IDs are group (high 64 bits) || local ID.
 /// Only the relying account interprets policy. The concrete subclass must
 /// authenticate the account, purpose, digest and nonce protocol before _vote.
+///
+/// Genesis is implicit. Creation stores one word: the creation time. Until a
+/// write changes them, era 1's plan, group 0's head, row 0 and row 0's history
+/// root are computed from the genesis key that the concrete owner supplies
+/// (_genesisMaterial), exactly as if creation had stored them.
 abstract contract FlatOwner {
     using Profiles for Profile;
 
@@ -72,17 +77,38 @@ abstract contract FlatOwner {
         Accept,
         Approve
     }
-    uint64 public era;
-    bytes32 public planHash;
-    mapping(uint64 => mapping(uint64 => Head)) private groups;
-    mapping(uint128 => Row) private rows;
-    mapping(bytes32 => Profile) private profiles;
-    mapping(bytes32 => uint64) private admitted;
-    mapping(bytes32 => bool) public retired;
 
-    /// Consult only for a live row. Group retirement and reset invalidate
-    /// rows lazily, exactly as for their keys and registration stamps.
-    mapping(uint128 => bytes32) public historyRoot;
+    /// A row as stored: material, stamp, the key's small fields with a built-in
+    /// profile's code, era and epoch, and the profile ID only when not built in.
+    struct Stored {
+        bytes32 material;
+        bytes32 stamp;
+        address scope;
+        uint64 start;
+        uint8 height;
+        uint8 rights;
+        uint8 builtin;
+        uint64 era;
+        uint64 epoch;
+        bytes32 profile;
+    }
+
+    struct Status {
+        uint64 admitted;
+        bool retired;
+    }
+
+    // One word: the era after the last reset (0 while in era 1), the creation
+    // time (0 where there is no genesis) and whether row 0 was written in era 1.
+    uint64 private _era;
+    uint64 private _created;
+    bool private _rootWritten;
+    bytes32 private _planHash;
+    mapping(uint64 => mapping(uint64 => Head)) private groups;
+    mapping(uint128 => Stored) private rows;
+    mapping(bytes32 => Profile) private profiles;
+    mapping(bytes32 => Status) private status;
+    mapping(uint128 => bytes32) private dated;
 
     event Installed(
         bytes32 indexed stamp,
@@ -104,41 +130,148 @@ abstract contract FlatOwner {
     error NoManager();
     error Expired();
 
-    constructor(Profile memory first, bytes32 material) {
-        if (first.oneTime || !first.present() || material == 0) revert InvalidKey();
+    /// The genesis manager's public key. Zero where there is none.
+    function _genesisMaterial() internal view virtual returns (bytes32);
+
+    /// The genesis manager's profile. Never one-time.
+    function _genesisProfile() internal view virtual returns (bytes32) {
+        return Profiles.LEAN_SPHINCS_F;
+    }
+
+    /// Run once, from the constructor: check the genesis key, keep a profile that
+    /// is not built in, record the creation time and emit the bootstrap evidence
+    /// for the genesis state that reads will compute.
+    function _announce(Profile memory first, bytes32 material) internal {
         bytes32 id = first.id();
+        if (id != _genesisProfile() || first.oneTime || !first.present() || material == 0) revert InvalidKey();
         _keep(id, first);
-        _begin(Plan(1, 0, id, material), 0, 0, Registration.fact(Role.Bootstrap, id), 0);
+        _created = uint64(block.timestamp);
+        Plan memory plan = Plan(1, 0, id, material);
+        (bytes32 hash,, bytes32 context, bytes32 stamp) = _genesis(material);
+        emit Reset(1, hash);
+        emit Configured(plan.profile, true);
+        emit Installed(stamp, 0, context, Registration.fact(Role.Bootstrap, plan.profile), 0, block.timestamp);
+        emit Written(0, stamp, _root(plan));
+    }
+
+    /// Era 1's plan hash, group 0's head after the bootstrap write, its
+    /// registration context and row 0's stamp.
+    function _genesis(bytes32 material)
+        private
+        view
+        returns (bytes32 hash, Head memory h, bytes32 context, bytes32 stamp)
+    {
+        Plan memory plan = Plan(1, 0, _genesisProfile(), material);
+        hash = keccak256(abi.encode(plan));
+        h = Head(
+            keccak256(
+                abi.encode(keccak256("Winterlock.write.v1"), bytes32(0), uint64(0), uint64(0), uint128(0), _root(plan))
+            ),
+            0,
+            1
+        );
+        context = keccak256(abi.encode(_domainOf(hash), uint128(0), h));
+        stamp = Registration.bind(0, Link(context, Registration.fact(Role.Bootstrap, plan.profile), 0));
+    }
+
+    /// Row 0 of era 1 is the genesis row until it is first written or deleted.
+    function _genesisRow(uint128 row, uint64 e) private view returns (bool) {
+        return row == 0 && e == 1 && !_rootWritten;
+    }
+
+    function era() public view returns (uint64 e) {
+        e = _era;
+        if (e == 0) e = 1;
+    }
+
+    function planHash() public view returns (bytes32 hash) {
+        if (_era != 0) return _planHash;
+        (hash,,,) = _genesis(_genesisMaterial());
     }
 
     function head(uint64 group) public view returns (Head memory) {
-        return groups[era][group];
+        return _head(era(), group);
+    }
+
+    /// Group 0 of era 1 holds the genesis write until it is first changed. A
+    /// changed head is never all zero: writes grow and a retirement raises the epoch.
+    function _head(uint64 e, uint64 group) private view returns (Head memory h) {
+        h = groups[e][group];
+        if (e == 1 && group == 0 && h.writes == 0 && h.epoch == 0 && _created != 0) {
+            (, h,,) = _genesis(_genesisMaterial());
+        }
     }
 
     function rowAt(uint128 row) public view returns (Row memory r) {
-        r = rows[row];
-        if (r.era != era || r.epoch != groups[era][uint64(row >> 64)].epoch) delete r;
+        uint64 e = era();
+        if (!_genesisRow(row, e)) {
+            r = _load(row);
+        } else if (_created != 0) {
+            bytes32 material = _genesisMaterial();
+            (,,, bytes32 stamp) = _genesis(material);
+            r = Row(_root(Plan(1, 0, _genesisProfile(), material)), stamp, 1, 0);
+        }
+        // The genesis head's epoch is 0, as stored.
+        if (r.era != e || r.epoch != groups[e][uint64(row >> 64)].epoch) delete r;
+    }
+
+    function _load(uint128 row) private view returns (Row memory r) {
+        Stored storage s = rows[row];
+        uint8 code = s.builtin;
+        r.key = Key(code == 0 ? s.profile : Profiles.builtinId(code), s.material, s.scope, s.start, s.height, s.rights);
+        r.stamp = s.stamp;
+        r.era = s.era;
+        r.epoch = s.epoch;
+    }
+
+    function _store(uint128 row, Key memory k, bytes32 stamp, uint64 e, uint64 epoch) private {
+        uint8 code = Profiles.builtin(k.profile);
+        rows[row] = Stored(
+            k.material, stamp, k.scope, k.start, k.height, k.rights, code, e, epoch, code == 0 ? k.profile : bytes32(0)
+        );
+        if (row == 0) _rootWritten = true;
+    }
+
+    /// Consult only for a live row. Group retirement and reset invalidate
+    /// rows lazily, exactly as for their keys and registration stamps.
+    function historyRoot(uint128 row) public view returns (bytes32) {
+        if (!_genesisRow(row, era())) return dated[row];
+        if (_created == 0) return 0;
+        (,,, bytes32 stamp) = _genesis(_genesisMaterial());
+        return Registration.date(0, stamp, _created);
+    }
+
+    function retired(bytes32 id) external view returns (bool) {
+        return status[id].retired;
+    }
+
+    /// The genesis profile is admitted in era 1 without a stored word.
+    function _admitted(bytes32 id) private view returns (bool) {
+        uint64 e = era();
+        return status[id].admitted == e || (e == 1 && id == _genesisProfile());
     }
 
     function active(bytes32 id) public view returns (bool) {
-        return admitted[id] == era && !retired[id] && _profile(id).present();
+        return _admitted(id) && !status[id].retired && _profile(id).present();
     }
 
     function profileOf(bytes32 id) external view returns (Profile memory) {
         return _profile(id);
     }
 
-    /// The leanSPHINCS-f profile comes from code. The table never holds it.
+    /// Built-in profiles come from code. The table never holds them.
     function _profile(bytes32 id) private view returns (Profile memory) {
-        return id == Profiles.LEAN_SPHINCS_F ? Profiles.leanSphincsF() : profiles[id];
+        uint8 code = Profiles.builtin(id);
+        return code != 0 ? Profiles.builtinProfile(code) : profiles[id];
     }
 
     function _oneTime(bytes32 id) private view returns (bool) {
-        return id != Profiles.LEAN_SPHINCS_F && profiles[id].oneTime;
+        uint8 code = Profiles.builtin(id);
+        return code != 0 ? Profiles.builtinProfile(code).oneTime : profiles[id].oneTime;
     }
 
     function _keep(bytes32 id, Profile memory p) private {
-        if (id != Profiles.LEAN_SPHINCS_F) profiles[id] = p;
+        if (Profiles.builtin(id) == 0) profiles[id] = p;
     }
 
     /// Every management statement names the last second at which it may land.
@@ -152,12 +285,16 @@ abstract contract FlatOwner {
     }
 
     function _verify(Key memory k, bytes32 digest, uint64 index, bytes calldata proof) private view {
-        if (admitted[k.profile] != era || retired[k.profile]) revert Inactive();
+        if (!_admitted(k.profile) || status[k.profile].retired) revert Inactive();
         if (!_profile(k.profile).check(k.material, digest, index, k.height, proof)) revert InvalidProof();
     }
 
     function _domain() private view returns (bytes32) {
-        return keccak256(abi.encode(keccak256("Winterlock.flat.v1"), block.chainid, address(this), planHash));
+        return _domainOf(planHash());
+    }
+
+    function _domainOf(bytes32 plan) private view returns (bytes32) {
+        return keccak256(abi.encode(keccak256("Winterlock.flat.v1"), block.chainid, address(this), plan));
     }
 
     function _statement(Op op, uint128 signer, bytes32 body) private view returns (bytes32) {
@@ -175,14 +312,14 @@ abstract contract FlatOwner {
         _manager(signer);
         _current(signed.deadline);
         bytes32 id = p.id();
-        if (retired[id]) revert Inactive();
+        if (status[id].retired) revert Inactive();
         _verify(rowAt(signer).key, configureDigest(signer, id, enable, signed.deadline), 0, signed.proof);
         if (enable) {
-            if (admitted[id] == era || !p.present()) revert Inactive();
+            if (_admitted(id) || !p.present()) revert Inactive();
             _keep(id, p);
-            admitted[id] = era;
+            status[id].admitted = era();
         } else {
-            retired[id] = true;
+            status[id].retired = true;
         }
         _manager(survivor);
         emit Configured(id, enable);
@@ -246,7 +383,8 @@ abstract contract FlatOwner {
             }
             _advance(target, next);
             delete rows[target];
-            delete historyRoot[target];
+            delete dated[target];
+            if (target == 0) _rootWritten = true;
             emit Written(target, 0, next);
         } else {
             _valid(next);
@@ -260,7 +398,7 @@ abstract contract FlatOwner {
             _install(
                 target,
                 next,
-                historyRoot[signer],
+                historyRoot(signer),
                 issuer.stamp,
                 Registration.fact(Role.Grant, issuer.key.profile),
                 extra
@@ -270,7 +408,7 @@ abstract contract FlatOwner {
     }
 
     function retireDigest(uint128 signer, uint64 group, uint64 deadline) public view returns (bytes32) {
-        return _statement(Op.RetireGroup, signer, keccak256(abi.encode(group, groups[era][group].epoch, deadline)));
+        return _statement(Op.RetireGroup, signer, keccak256(abi.encode(group, head(group).epoch, deadline)));
     }
 
     function retireGroup(uint128 signer, uint64 group, Signed calldata signed, uint128 survivor) external {
@@ -278,12 +416,11 @@ abstract contract FlatOwner {
         _current(signed.deadline);
         if (signer >> 64 == group) revert Forbidden();
         _verify(rowAt(signer).key, retireDigest(signer, group, signed.deadline), 0, signed.proof);
-        Head storage h = groups[era][group];
-        h.epoch++;
-        h.digest = 0;
-        h.writes = 0;
+        uint64 e = era();
+        uint64 epoch = _head(e, group).epoch + 1;
+        groups[e][group] = Head(0, epoch, 0);
         _manager(survivor);
-        emit GroupRetired(group, h.epoch);
+        emit GroupRetired(group, epoch);
     }
 
     function resetDigest(uint128 signer, Plan calldata next, bool accepting, uint64 deadline)
@@ -307,8 +444,9 @@ abstract contract FlatOwner {
         if (issuer.key.rights != RECOVER) _manager(signer);
         // A shared plan can reconcile different chains, but a single reset cannot
         // consume an arbitrary number of eras. Short-circuiting excludes underflow.
+        uint64 current = era();
         unchecked {
-            if (next.era <= era || next.era - era > (1 << 32)) revert InvalidKey();
+            if (next.era <= current || next.era - current > (1 << 32)) revert InvalidKey();
         }
         if (
             next.material == 0 || _oneTime(next.profile)
@@ -318,7 +456,7 @@ abstract contract FlatOwner {
         _verify(_root(next), resetDigest(signer, next, true, acceptance.deadline), 0, acceptance.proof);
         _begin(
             next,
-            historyRoot[signer],
+            historyRoot(signer),
             issuer.stamp,
             Registration.fact(Role.Release, issuer.key.profile),
             Registration.fact(Role.Acceptance, next.profile)
@@ -330,20 +468,24 @@ abstract contract FlatOwner {
         return Key(plan.profile, plan.material, address(0), 0, 0, MANAGE | ROTATE);
     }
 
+    /// Only reset begins an era: next.era exceeds the current era, so it is at least 2.
     function _begin(Plan memory plan, bytes32 oldRoot, bytes32 prior, bytes32 authority, bytes32 acceptance) private {
-        era = plan.era;
-        planHash = keccak256(abi.encode(plan));
-        admitted[plan.profile] = era;
-        emit Reset(era, planHash);
+        bytes32 hash = keccak256(abi.encode(plan));
+        _era = plan.era;
+        _planHash = hash;
+        status[plan.profile].admitted = plan.era;
+        emit Reset(plan.era, hash);
         emit Configured(plan.profile, true);
         _install(plan.row, _root(plan), oldRoot, prior, authority, acceptance);
     }
 
-    function _advance(uint128 target, Key memory k) private returns (Head memory) {
-        Head storage h = groups[era][uint64(target >> 64)];
+    function _advance(uint128 target, Key memory k) private returns (Head memory h) {
+        uint64 e = era();
+        uint64 group = uint64(target >> 64);
+        h = _head(e, group);
         h.digest = keccak256(abi.encode(keccak256("Winterlock.write.v1"), h.digest, h.epoch, h.writes, target, k));
         h.writes++;
-        return h;
+        groups[e][group] = h;
     }
 
     function _install(
@@ -357,8 +499,8 @@ abstract contract FlatOwner {
         Head memory h = _advance(target, k);
         bytes32 context = keccak256(abi.encode(_domain(), target, h));
         bytes32 stamp = Registration.bind(prior, Link(context, authority, acceptance));
-        rows[target] = Row(k, stamp, era, h.epoch);
-        historyRoot[target] = Registration.date(oldRoot, stamp, block.timestamp);
+        _store(target, k, stamp, era(), h.epoch);
+        dated[target] = Registration.date(oldRoot, stamp, block.timestamp);
         emit Installed(stamp, prior, context, authority, acceptance, block.timestamp);
         emit Written(target, stamp, k);
     }

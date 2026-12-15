@@ -43,7 +43,7 @@ export async function deployD6Safe({ client, account, manifest, deployer, factor
   const initCode = concatHex([manifest.member.initCodePrefix, managerKey])
   const owner = getContractAddress({ opcode: 'CREATE2', from: deployer, salt: manifest.member.salt, bytecode: initCode })
   const creation = await mine(client.sendTransaction({ ...payer, to: deployer, data: concatHex([manifest.member.salt, initCode]) }))
-  assert.equal(keccak256(await client.getCode({ address: owner })), manifest.member.runtimeKeccak256)
+  assert.equal(await client.getCode({ address: owner }), concatHex([manifest.member.runtimePrefix, managerKey]))
 
   // Simulate the exact factory call to obtain the local proxy address.
   const initializer = encodeFunctionData({ abi: safeAbi, functionName: 'setup',
@@ -162,7 +162,7 @@ async function check(local, dir, offline) {
     '../../contracts/out/FlatTransactionGuard.sol/FlatTransactionGuard.json', import.meta.url)))
   const allowed = [fact(0, leanSphincsF.id), fact(1, leanSphincsF.id), fact(2, leanSphincsF.id), fact(5, d6.id)]
   const { contractAddress } = await mine(client.deployContract({
-    ...payer, abi: guard.abi, bytecode: guard.bytecode.object, args: [safe, manifest.member.runtimeKeccak256, 3n, allowed],
+    ...payer, abi: guard.abi, bytecode: guard.bytecode.object, args: [safe, manifest.member.runtimePrefixKeccak256, 3n, allowed],
   }))
   const preview = data => client.readContract({ address: contractAddress, abi: guard.abi,
     functionName: 'preview', args: [d6.id, historyRoot, data] })

@@ -28,10 +28,15 @@ struct Profile {
 }
 
 library Profiles {
-    /// The leanSPHINCS-f profile at its deterministic addresses (contracts/flat-owner.json).
-    /// Owners serve it from code, so a member never stores it. FlatBuiltin.t.sol checks
-    /// every word against the build and LEAN_SPHINCS_F against id().
+    /// The three profiles the project ships, at their deterministic addresses
+    /// (contracts/flat-owner.json). Owners serve them from code, so a member never
+    /// stores their descriptors, and a row of one keeps a one-byte code in place of
+    /// the 32-byte ID. FlatBuiltin.t.sol checks every word against the build and
+    /// each ID against id(). Admission and retirement apply to them as to any profile.
     bytes32 internal constant LEAN_SPHINCS_F = 0x42db16e8a5ead64e15f7b2101cef65931abc4c8a63e39b9cfd393a7e00c792c1;
+    bytes32 internal constant LEAN_SPHINCS_ORIGINAL =
+        0xb2b1d08210a49d310e066a30f2bd10a0cd2dda24a4a2664bf8b0b0bc6eb6106f;
+    bytes32 internal constant D6 = 0xc777b4d3beb8e9a52b221b8b71e5926afbd69156442f9b5b25afdaae282d03e5;
 
     function leanSphincsF() internal pure returns (Profile memory) {
         return Profile(
@@ -42,6 +47,44 @@ library Profiles {
             0,
             false
         );
+    }
+
+    function leanSphincsOriginal() internal pure returns (Profile memory) {
+        return Profile(
+            0xd604Cde5cEBc04013e14aD5049ae4B55137Ca14a,
+            0x81d551abb16f3c638013d5ff2a83d1c924897cc84db20cd40a27feadbcdd7c75,
+            0x94171e94b542C453012263770De59c395dF99B3c,
+            0xd5d316add944c64a1fcacc5534229722cac85be76556b94e65378389d7400b9c,
+            0,
+            false
+        );
+    }
+
+    function d6() internal pure returns (Profile memory) {
+        return Profile(
+            0x4EdBaE0EE33a2Aab814937d8715C73830B1D1fDD,
+            0xa9d7dfa4944ae7b10a1334195603b52f882787190e565db7138b4cb883985eb0,
+            0xE26788f72565bFf28a5Cc7a34a82585203E8e6d2,
+            0xf3cdc181f1eec8eec7a5ae70f95d5a7ffa5cc950fa1b4958ebdc3d665f3a06c1,
+            0,
+            true
+        );
+    }
+
+    /// 1, 2 or 3 for a built-in profile, 0 for any other ID.
+    function builtin(bytes32 profile) internal pure returns (uint8) {
+        if (profile == LEAN_SPHINCS_F) return 1;
+        if (profile == LEAN_SPHINCS_ORIGINAL) return 2;
+        if (profile == D6) return 3;
+        return 0;
+    }
+
+    function builtinId(uint8 code) internal pure returns (bytes32) {
+        return code == 1 ? LEAN_SPHINCS_F : code == 2 ? LEAN_SPHINCS_ORIGINAL : D6;
+    }
+
+    function builtinProfile(uint8 code) internal pure returns (Profile memory) {
+        return code == 1 ? leanSphincsF() : code == 2 ? leanSphincsOriginal() : d6();
     }
 
     function id(Profile memory p) internal pure returns (bytes32) {

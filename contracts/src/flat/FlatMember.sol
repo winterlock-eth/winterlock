@@ -2,22 +2,29 @@
 pragma solidity ^0.8.24;
 
 import {FlatOwner} from "./FlatOwner.sol";
-import {Profile} from "./Profiles.sol";
+import {Profiles} from "./Profiles.sol";
 
 // keccak256 of FlatSafeOwner's runtime, so a member's creation code need not
 // carry that runtime. FlatBuiltin.t.sol checks it against the build.
-bytes32 constant FLAT_SAFE_OWNER_RUNTIME = 0xbb4e87e67faee8c838ee674ed702f3a8f84ff23e855f551e0779789f72f48343;
+bytes32 constant FLAT_SAFE_OWNER_RUNTIME = 0xe1db361f07118e426a5ce9606157d6a21a393f1602f7b793f45967a9f48dbb3e;
 
-/// Optional deployment form. The same constructor sets up the member's own
-/// storage and emits bootstrap evidence at its address. No initializer or
-/// upgrade function. Interact with the resulting address via FlatSafeOwner.
+/// The deployment form. The constructor stores the creation time, emits the
+/// bootstrap evidence at the member's address and returns an ERC-1167 proxy
+/// followed by the genesis key, which the implementation reads from this code.
+/// No initializer or upgrade function. Interact with the result via FlatSafeOwner.
 contract FlatMember is FlatOwner {
-    constructor(address implementation, Profile memory first, bytes32 material) FlatOwner(first, material) {
+    constructor(address implementation, bytes32 material) {
         if (implementation.codehash != FLAT_SAFE_OWNER_RUNTIME) revert InvalidKey();
-        bytes memory proxy =
-            abi.encodePacked(hex"363d3d373d3d3d363d73", implementation, hex"5af43d82803e903d91602b57fd5bf3");
+        _announce(Profiles.leanSphincsF(), material);
+        bytes memory runtime =
+            abi.encodePacked(hex"363d3d373d3d3d363d73", implementation, hex"5af43d82803e903d91602b57fd5bf3", material);
         assembly ("memory-safe") {
-            return(add(proxy, 32), mload(proxy))
+            return(add(runtime, 32), mload(runtime))
         }
+    }
+
+    /// Only the constructor runs here. The proxy's reads use the implementation's.
+    function _genesisMaterial() internal pure override returns (bytes32) {
+        return 0;
     }
 }

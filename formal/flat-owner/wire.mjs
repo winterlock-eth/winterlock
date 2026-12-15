@@ -18,7 +18,9 @@ const vector = JSON.parse(readFileSync(new URL(
   '../../contracts/test/fixtures/leansphincs-f-core.json', import.meta.url))).vectors[0]
 const oracle = artifact('FlatOwner.t.sol', 'TestProfile')
 const member = artifact('FlatMember.sol', 'FlatMember')
-const owner = artifact('FlatSafeOwner.sol', 'FlatSafeOwner')
+const implementation = artifact('FlatSafeOwner.sol', 'FlatSafeOwner')
+// A test-only owner with a genesis of its own, for the symbolic oracle.
+const owner = artifact('DirectOwner.sol', 'DirectOwner')
 const proxy = '0x4e59b44847b379578588920cA78FbF26c0B4956C'
 const tag = text => keccak256(stringToHex(text))
 // Every signed structure is static. Implement ABI word layout independently.
@@ -67,9 +69,9 @@ async function branch(chainId, foreign) {
       assert.equal(keccak256(await client.getCode({ address })), keccak256(runtime))
       return { address, receipt }
     }
-    // Deploy the real profile with the project's public Rust test vector.
+    // Deploy the built-in profile at its pinned addresses, with the project's public Rust test vector.
     const dep = await deploy(tag('Winterlock.leansphincs-f-verifier.v1'), lsf.bytecode.object, lsf.deployedBytecode.object)
-    const real = await deploy(tag('test adapter'), adapter.bytecode.object, adapter.deployedBytecode.object)
+    const real = await deploy(tag('Winterlock.flat.lean-sphincs-f.v1'), adapter.bytecode.object, adapter.deployedBytecode.object)
     const material = concatHex([vector.pkRoot.slice(0, 34), vector.pkSeed.slice(0, 34)])
     const profileF = [real.address, keccak256(adapter.deployedBytecode.object), dep.address,
       keccak256(lsf.deployedBytecode.object), zeroHash, false]
@@ -80,9 +82,13 @@ async function branch(chainId, foreign) {
       functionName: 'active', args: [hash(tag('Winterlock.profile.v1'), ...profileF)] }), true)
     assert.equal(await client.readContract({ address: real.address, abi: adapter.abi,
       functionName: 'verify', args: [dep.address, zeroHash, material, vector.message, 0n, 0, vector.sig] }), true)
-    const runtime = concatHex(['0x363d3d373d3d3d363d73', realOwner.address, '0x5af43d82803e903d91602b57fd5bf3'])
+    // The shared implementation has no genesis. A member's runtime is the proxy and its key.
+    const code = await deploy(tag('test implementation'), implementation.bytecode.object, implementation.deployedBytecode.object)
+    assert.equal((await client.readContract({ address: code.address, abi: implementation.abi,
+      functionName: 'rowAt', args: [0n] })).stamp, zeroHash)
+    const runtime = concatHex(['0x363d3d373d3d3d363d73', code.address, '0x5af43d82803e903d91602b57fd5bf3', material])
     const shared = await deploy(tag('test member'), encodeDeployData({
-      abi: member.abi, bytecode: member.bytecode.object, args: [realOwner.address, profileF, material]
+      abi: member.abi, bytecode: member.bytecode.object, args: [code.address, material]
     }), runtime)
     const rowAt = address => client.readContract({ address, abi: owner.abi, functionName: 'rowAt', args: [0n] })
     const memberRoot = await rowAt(shared.address)

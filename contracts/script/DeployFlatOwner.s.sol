@@ -15,7 +15,8 @@ interface FlatDeploymentVm {
     function stopBroadcast() external;
 }
 
-/// Forge helpers for the v1 candidate. The member constructor returns a 45-byte proxy.
+/// Forge helpers for the v1 candidate. The member constructor returns a 45-byte proxy
+/// followed by the member's 32-byte genesis key.
 library FlatOwnerDeployment {
     FlatDeploymentVm private constant VM = FlatDeploymentVm(address(uint160(uint256(keccak256("hevm cheat code")))));
     bytes32 internal constant LEAN_SALT = keccak256("Winterlock.flat.lean-sphincs-f.v1");
@@ -26,8 +27,6 @@ library FlatOwnerDeployment {
     bytes32 internal constant D6_SALT = keccak256("Winterlock.flat.d6.v1");
     bytes32 internal constant CODE_SALT = keccak256("Winterlock.flat.implementation.v1");
     bytes32 internal constant SALT = keccak256("Winterlock.flat.member.v1");
-    // This value initializes only the shared implementation's own storage.
-    bytes32 internal constant PLACEHOLDER = keccak256("Winterlock.flat.implementation.placeholder.v1");
 
     function initialProfile() internal pure returns (Profile memory) {
         return Profile(
@@ -62,8 +61,9 @@ library FlatOwnerDeployment {
         );
     }
 
+    /// The implementation takes no constructor arguments and has no genesis of its own.
     function codeInit() internal view returns (bytes memory) {
-        return bytes.concat(VM.getCode("FlatSafeOwner.sol:FlatSafeOwner"), abi.encode(initialProfile(), PLACEHOLDER));
+        return VM.getCode("FlatSafeOwner.sol:FlatSafeOwner");
     }
 
     function predictCode() internal view returns (address) {
@@ -75,7 +75,7 @@ library FlatOwnerDeployment {
     }
 
     function initCodePrefix() internal view returns (bytes memory) {
-        return bytes.concat(VM.getCode("FlatMember.sol:FlatMember"), abi.encode(predictCode(), initialProfile()));
+        return bytes.concat(VM.getCode("FlatMember.sol:FlatMember"), abi.encode(predictCode()));
     }
 
     function initCode(bytes32 material) internal view returns (bytes memory) {
@@ -87,8 +87,13 @@ library FlatOwnerDeployment {
         return Create2._create2(SALT, initCode(material));
     }
 
-    function memberRuntime() internal view returns (bytes memory) {
+    /// Every member's runtime begins with this proxy.
+    function memberProxy() internal view returns (bytes memory) {
         return abi.encodePacked(hex"363d3d373d3d3d363d73", predictCode(), hex"5af43d82803e903d91602b57fd5bf3");
+    }
+
+    function memberRuntime(bytes32 material) internal view returns (bytes memory) {
+        return bytes.concat(memberProxy(), material);
     }
 
     function deployShared() internal returns (address implementation) {
@@ -114,7 +119,7 @@ library FlatOwnerDeployment {
         Create2.checkProxy();
         require(predictCode().codehash == runtimeHash(), "wrong implementation");
         address deployed = Create2._deploy(SALT, initCode(material));
-        require(deployed.codehash == keccak256(memberRuntime()), "wrong member runtime");
+        require(deployed.codehash == keccak256(memberRuntime(material)), "wrong member runtime");
         member = FlatSafeOwner(deployed);
     }
 }

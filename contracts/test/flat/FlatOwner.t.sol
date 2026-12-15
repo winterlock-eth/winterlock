@@ -6,6 +6,7 @@ import {Test} from "forge-std/Test.sol";
 import {Profile, Profiles, IFlatVerifier} from "../../src/flat/Profiles.sol";
 import {FlatOwner} from "../../src/flat/FlatOwner.sol";
 import {FlatSafeOwner} from "../../src/flat/FlatSafeOwner.sol";
+import {DirectOwner} from "./DirectOwner.sol";
 import {Registration, Role, Link} from "../../src/flat/Registration.sol";
 import {DEADLINE, signed} from "./Signed.sol";
 
@@ -35,7 +36,7 @@ contract FlatOwnerTest is Test {
         p = Profile(adapter, adapter.codehash, address(0), 0, "A", false);
         q = Profile(adapter, adapter.codehash, address(0), 0, "B", false);
         tree = Profile(adapter, adapter.codehash, address(0), 0, "C", true);
-        owner = new FlatSafeOwner(p, "manager");
+        owner = new DirectOwner(p, "manager");
     }
 
     function sig(bytes32 material, bytes32 digest) internal pure returns (bytes memory) {
@@ -223,7 +224,7 @@ contract FlatOwnerTest is Test {
     }
 
     function test_reset_unequal_eras_can_meet_at_one_plan() public {
-        FlatSafeOwner lagging = new FlatSafeOwner(p, "manager");
+        FlatSafeOwner lagging = new DirectOwner(p, "manager");
         uint64 limit = 1 << 32;
         resetTo(owner, limit, "ahead", false);
         resetTo(owner, limit + 1, "joint", false);

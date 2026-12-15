@@ -75,7 +75,7 @@ abstract contract FlatRehearsalTest is FlatMigrationFixture {
         vm.recordLogs();
         owner = Deployment.deploy(material);
         assertEq(address(owner), predicted);
-        assertEq(predicted.code, Deployment.memberRuntime());
+        assertEq(predicted.code, Deployment.memberRuntime(material));
         stamp = _bootstrap(material);
         uint256 installed = vm.getNonce(Create2.DEPLOYER);
         if (!isFork()) assertEq(installed - before, 8);

@@ -7,6 +7,7 @@ import {LeanSphincsFVerifier} from "../../src/LeanSphincsFVerifier.sol";
 import {Profile, Profiles, IFlatVerifier, LeanSphincsProfile} from "../../src/flat/Profiles.sol";
 import {FlatOwner} from "../../src/flat/FlatOwner.sol";
 import {FlatSafeOwner} from "../../src/flat/FlatSafeOwner.sol";
+import {DirectOwner} from "./DirectOwner.sol";
 import {DEADLINE, signed} from "./Signed.sol";
 
 /// Verifies only a threshold and a digest. It knows nothing about owner operations.
@@ -69,7 +70,7 @@ abstract contract RecoveryBase is Test {
         address verifier = address(new LeanSphincsFVerifier());
         address adapter = address(new LeanSphincsProfile());
         normal = Profile(adapter, adapter.codehash, verifier, verifier.codehash, 0, false);
-        owner = new FlatSafeOwner(normal, StatelessSigner.publicKey(signer(0)));
+        owner = new DirectOwner(normal, StatelessSigner.publicKey(signer(0)));
         adapter = address(new Quorum());
         recovery = Profile(adapter, adapter.codehash, verifier, verifier.codehash, 0, false);
         owner.configure(0, recovery, true, signed(sign(0, owner.configureDigest(0, recovery.id(), true, DEADLINE))), 0);

@@ -59,7 +59,7 @@ async function enroll(chain, manager, recovery, successor) {
     return stamped(client, receipt)
   }
   const creation = await mine(client.sendTransaction({ ...payer, to: deployer, data: concatHex([manifest.member.salt, code]) }))
-  assert.equal(keccak256(await client.getCode({ address })), manifest.member.runtimeKeccak256)
+  assert.equal(await client.getCode({ address }), concatHex([manifest.member.runtimePrefix, manager.material]))
   const call = (functionName, ...args) => ({ address, abi, functionName, args })
   const read = (...args) => client.readContract(call(...args))
   const write = (...args) => mine(client.writeContract({ ...payer, ...call(...args) }))

@@ -5,6 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {Profile, Profiles} from "../../src/flat/Profiles.sol";
 import {FlatOwner} from "../../src/flat/FlatOwner.sol";
 import {FlatSafeOwner} from "../../src/flat/FlatSafeOwner.sol";
+import {DirectOwner} from "./DirectOwner.sol";
 import {TestProfile} from "./FlatOwner.t.sol";
 
 /// Every management statement carries a signed deadline. A statement from a transaction
@@ -25,7 +26,7 @@ contract FlatDeadlineTest is Test {
         address adapter = address(new TestProfile());
         p = Profile(adapter, adapter.codehash, address(0), 0, "A", false);
         q = Profile(adapter, adapter.codehash, address(0), 0, "B", false);
-        owner = new FlatSafeOwner(p, "manager");
+        owner = new DirectOwner(p, "manager");
     }
 
     function sig(bytes32 material, bytes32 digest) internal pure returns (bytes memory) {

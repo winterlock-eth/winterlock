@@ -8,23 +8,25 @@ import {FlatOwner} from "./FlatOwner.sol";
 import {Registration, Link, Role} from "./Registration.sol";
 
 /// Optional, restrictive Safe transaction policy. Requires a canonical bundle
-/// of exactly threshold signatures with the same trusted owner runtime. Only applies to
+/// of exactly threshold signatures from members of one trusted implementation. Only applies to
 /// execTransaction. Neither modules nor message handlers pass through here.
 contract FlatTransactionGuard is BaseTransactionGuard {
     address public immutable safe;
-    bytes32 public immutable ownerRuntime;
+    /// keccak256 of the members' 45-byte proxy code, which names the implementation.
+    bytes32 public immutable memberProxy;
     uint256 public immutable maxLinks;
     mapping(bytes32 => bool) public allowed;
     /// Exclusive installation time (block timestamp) per historical role/profile fact. Zero means no time limit.
     mapping(bytes32 => uint256) public cutoff;
     error PolicyDenied();
 
-    /// Pin the direct owner runtime or one reviewed immutable member proxy
-    /// runtime including its implementation address. Zero links selects current only.
-    constructor(address account, bytes32 runtime, uint256 cap, bytes32[] memory facts) {
-        require(account != address(0) && runtime != 0 && cap <= 256);
+    /// Pin one reviewed member proxy, including its implementation address. Every
+    /// member's code is that proxy followed by its own 32-byte genesis key.
+    /// Zero links selects current only.
+    constructor(address account, bytes32 proxy, uint256 cap, bytes32[] memory facts) {
+        require(account != address(0) && proxy != 0 && cap <= 256);
         safe = account;
-        ownerRuntime = runtime;
+        memberProxy = proxy;
         maxLinks = cap;
         for (uint256 i = 0; i < facts.length; ++i) {
             allowed[facts[i]] = true;
@@ -66,13 +68,24 @@ contract FlatTransactionGuard is BaseTransactionGuard {
     }
 
     function _count(address owner, bytes calldata envelope, uint256 nonce) private view {
-        if (owner.codehash != ownerRuntime || owner.code.length == 0) revert PolicyDenied();
+        if (!_member(owner)) revert PolicyDenied();
         (uint128 row, uint8 kind,, bytes calldata evidence) = SafeEnvelope.split(envelope);
         if (kind > 1 || uint256(bytes32(envelope[352:384])) != nonce) revert PolicyDenied();
         FlatOwner.Row memory live = FlatSafeOwner(owner).rowAt(row);
         if (live.stamp == 0) revert PolicyDenied();
         bytes32 root = maxLinks == 0 ? bytes32(0) : FlatSafeOwner(owner).historyRoot(row);
         if (!preview(live.key.profile, root, evidence)) revert PolicyDenied();
+    }
+
+    function _member(address owner) private view returns (bool trusted) {
+        bytes32 proxy = memberProxy;
+        assembly ("memory-safe") {
+            if eq(extcodesize(owner), 77) {
+                let p := mload(0x40)
+                extcodecopy(owner, p, 0, 45)
+                trusted := eq(keccak256(p, 45), proxy)
+            }
+        }
     }
 
     /// Safe checks membership, ordering, transaction hash and cryptographic

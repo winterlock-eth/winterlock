@@ -11,7 +11,7 @@ import manifest from '../../../contracts/flat-owner.json'
 import { assertWalletProfile, browserWallet } from './browser-profile'
 import { get, remove, writeStrict } from './db'
 import { EVM, type Derivation, derivation } from './derivation'
-import { FLAT_DEPLOYER, flatWallet } from './flat-address'
+import { FLAT_DEPLOYER, flatMemberRuntime, flatWallet } from './flat-address'
 import { flatDeadline } from './flat-deadline'
 import {
   type FlatIntent, type StoredIntent, bareIntent, checkIntentLive, checkIntentTarget, checkedIntent, intentOutcome,
@@ -128,6 +128,11 @@ export async function checkedCode(local: Local, address: Address, expected: stri
   if (!code || keccak256(code) !== expected) throw new Error(`Unexpected flat contract code at ${address}.`)
 }
 
+/** The member created with this manager key, and no other contract. */
+export function checkedMember(local: Local, owner: Address, manager: Hex) {
+  return checkedCode(local, owner, keccak256(flatMemberRuntime(manager)))
+}
+
 export async function addresses(local: Local, manager: Hex, requireBootstrap = true) {
   const { client } = local
   if (await client.getChainId() !== local.chain) throw new Error('The active chain changed.')
@@ -185,7 +190,7 @@ export function context(chain: number, owner: Address, plan: Hex, row: bigint, s
 
 export async function readMember(local: Local, owner: Address, manager: Hex, blockNumber: bigint) {
   const { client, chain } = local
-  await checkedCode(local, owner, manifest.member.runtimeKeccak256)
+  await checkedMember(local, owner, manager)
   const member = { address: owner, abi: OWNER_ABI, blockNumber }
   const [plan, active, root, row] = await Promise.all([
     client.readContract({ ...member, functionName: 'planHash' }),
@@ -895,7 +900,7 @@ export async function resolveFlatPayment(env: Env, local: Local, expected: Hex, 
     }
     if (nonce === intended) {
       step('Checking each signing registration')
-      await checkedCode(local, owner, manifest.member.runtimeKeccak256)
+      await checkedMember(local, owner, k.manager)
       for (const approval of saved.original ? [saved, saved.original] : [saved]) {
         const id = signerRow(approval, owner)
         const stamp = id === DEVICE ? approval.registration : id === DEVICE + 1n ? approval.treeStamp : undefined
