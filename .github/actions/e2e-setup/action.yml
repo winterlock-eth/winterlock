@@ -1,14 +1,10 @@
-# What the browser specs need, after the checkout (issue #59): the app's dependencies and its WebAssembly, anvil,
-# Playwright's Chromium and the phone's stand-in. The relayer's build is not here: it comes from a private repository,
-# and only trusted main workflows build it.
-# Reads the caller's RUST_TOOLCHAIN, WASM_BINDGEN and NODE_VERSION (tests.yml's env).
-# Not needed since the specs run on the saved local chain state (#57): the Python reference and Safe's release build
-# (contracts/setup.sh), which only LocalChain.start (local_chain.py) uses, and no spec calls it.
+# Public browser tests use the pinned flat owner and a locally compiled Safe on loopback Anvil.
+# The private relayer is only available to trusted workflows.
 name: Browser specs' setup
-description: The app with its WebAssembly, anvil, Chromium and the phone's stand-in, for app/e2e/ci.ts
+description: The app with its WebAssembly, Anvil, Safe and Chromium, for app/e2e/ci.ts
 inputs:
   packages:
-    description: Include full Chromium, Firefox and Xvfb for packaged extension tests
+    description: Include Firefox and Xvfb for packaged extension tests
     default: 'false'
 runs:
   using: composite
@@ -52,6 +48,11 @@ runs:
       with:
         version: v1.9.0
         cache: false
+    - name: Build the local Safe release and flat owner contracts
+      shell: bash
+      run: |
+        contracts/setup.sh
+        (cd contracts && forge build --skip script)
     - name: The app's dependencies and its WebAssembly
       id: app
       shell: bash
@@ -64,7 +65,7 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ms-playwright
-        key: playwright-${{ runner.os }}-${{ steps.app.outputs.playwright }}-${{ inputs.packages == 'true' && 'chromium-firefox' || 'chromium-shell' }}
+        key: playwright-${{ runner.os }}-${{ steps.app.outputs.playwright }}-${{ inputs.packages == 'true' && 'chromium-firefox' || 'chromium' }}
     - name: Playwright browsers and system libraries
       shell: bash
       working-directory: app
@@ -75,17 +76,5 @@ runs:
           npx --no-install playwright install --with-deps chromium firefox
           sudo apt-get install -y --no-install-recommends xvfb xauth ffmpeg
         else
-          npx --no-install playwright install --with-deps --only-shell chromium
+          npx --no-install playwright install --with-deps chromium
         fi
-    # android/testtool's `phone` example, a native build: kept as a binary, under a key of what it's built from
-    - name: Cache the phone's stand-in
-      id: phone
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: target/release/examples/phone
-        key: phone-${{ runner.os }}-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'core/**', 'device/**', 'android/rust/**', 'android/testtool/**') }}
-    - name: The phone's stand-in
-      if: steps.phone.outputs.cache-hit != 'true'
-      shell: bash
-      run: |
-        cargo build --locked --release -p winterlock-admin-tool --example phone

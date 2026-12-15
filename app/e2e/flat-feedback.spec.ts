@@ -1,9 +1,14 @@
+import { execFileSync } from 'node:child_process'
 import { chromium, expect, test } from '@playwright/test'
 
 // Intercept GitHub even in the popup. This test never submits a report.
-test('feedback warns before leaving the extension and sends no wallet or screen data', async () => {
-  const dir = process.env.EXTENSION_DIR
-  test.skip(!dir, 'needs the packaged extension')
+test('feedback warns before leaving the extension and sends no wallet or screen data', async ({}, info) => {
+  const dir = info.outputPath('local')
+  // Opening the pre-setup screens requires no RPC. Block all network traffic
+  // except our intercepted, synthetic draft below.
+  const env = { ...process.env, NODE_ENV: 'development', VITE_FLAT_WALLET: '1', VITE_FLAT_RPC: 'http://127.0.0.1:9' }
+  execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--mode', 'development', '--outDir', dir, '--emptyOutDir'], { env })
+  execFileSync(process.execPath, ['scripts/build-extension.mjs', dir], { env })
   const ctx = await chromium.launchPersistentContext('', {
     channel: 'chromium', headless: true, viewport: { width: 320, height: 640 },
     args: [`--disable-extensions-except=${dir}`, `--load-extension=${dir}`],

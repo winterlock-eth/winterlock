@@ -43,6 +43,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Refuse publication of a disabled wallet
+        if: startsWith(inputs.operation, 'submit-')
+        run: |
+          echo '::error::The local candidate has no public deployment. Do not publish this package.'
+          exit 1
       - name: Check release tooling
         run: |
           test "$VERSION" = "$(node -p "require('./app/extension/manifest.json').version")" || {
@@ -62,10 +67,11 @@ jobs:
       - name: Build the test relayer
         env:
           RELAYER_REPO_KEY: ${{ secrets.RELAYER_REPO_KEY }}
+          RELAYER_REVISION: ${{ secrets.RELAYER_REVISION }}
         run: .github/scripts/build-relayer.sh
       - name: Test the actual uploads in Chromium and Firefox
         run: app/scripts/test-store.sh "$RUNNER_TEMP/candidate"
-      - name: Run full offline regression including the virtual board and phone
+      - name: Run the local wallet, sponsored setup and release refusal checks
         env:
           REGRESSION_PREPARED: '1'
         run: app/scripts/regression.sh full
@@ -76,10 +82,8 @@ jobs:
           sha256sum --strict -c SHA256SUMS
           echo "sums=$(sha256sum SHA256SUMS | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
           {
-            echo "### Winterlock $VERSION on Sepolia at $GITHUB_SHA"
-            echo 'Chrome requests staged review. Approving a Firefox submission authorizes a PUBLIC update.'
-            echo 'Mozilla can release the update after review without another approval.'
-            echo 'Use -store.zip for Chrome and -firefox.zip plus -source.zip for Firefox.'
+            echo "### Winterlock $VERSION disabled package at $GITHUB_SHA"
+            echo 'Reproducibility check only. Signing, public networks and submission are disabled.'
             echo '~~~'
             cat SHA256SUMS
             echo '~~~'

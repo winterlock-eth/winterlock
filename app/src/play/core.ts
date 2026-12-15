@@ -1,6 +1,6 @@
 // The play page's core: the operations of src/core/ops.ts that the screens call while they read,
-// answered in TypeScript with fixed values, so the page needs no WebAssembly. The play server's
-// workers run these in place of the core (vite.play.config.ts); the sample data (world.ts) uses the
+// answered in TypeScript with fixed values, so the page needs no WebAssembly.
+// The catalog and the sample data (world.ts) use the
 // same functions, so the owner's address, its storage words and the SafeTx hashes agree.
 //
 // Storage words are read as test/chain-stand-in.ts's ownerWords writes them. Anything that signs
@@ -115,3 +115,14 @@ export function standInCore(): Core {
   const ops = standInOps('device')
   return { call: async (op, args, progress) => ops[op](args, progress ?? (() => {})) as any }
 }
+
+/** The design catalog's simulated session has no signing key or worker. */
+export function memberSession() {
+  const ops = standInOps('member')
+  return {
+    call: async <T>(op: string, args?: unknown, progress?: (done: number, total: number) => void) =>
+      ops[op](args, progress ?? (() => {})) as T,
+    end() {},
+  }
+}
+export type MemberSession = ReturnType<typeof memberSession>

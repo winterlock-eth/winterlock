@@ -15,7 +15,7 @@
 import { readFileSync } from 'node:fs'
 import { type Address, type Hex, getAddress, toHex } from 'viem'
 import { type PrivateKeyAccount, generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
-import { memberOps } from '../src/core/ops'
+import { memberOps } from './fixture-ops'
 import { readAdminKey } from '../src/lib/admin'
 import { chainById } from '../src/lib/chains'
 import { type AdminDeviceRecord, type KeyRef, all, putSetting, putTree } from '../src/lib/db'

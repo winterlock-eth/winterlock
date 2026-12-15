@@ -7,11 +7,12 @@
 import { readFileSync } from 'node:fs'
 import type { VNode } from 'preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { page } from '../src/app'
+import { page } from '../src/play/catalog'
 import { buildEnv, buildLine, feedbackDetails } from '../src/feedback'
 import { enabledChains } from '../src/lib/chains'
 import type { AdminDeviceRecord } from '../src/lib/db'
-import { ExtensionVersion, Settings } from '../src/screens/settings'
+import { Settings } from '../src/screens/settings'
+import { ExtensionVersion } from '../src/screens/extension-version'
 import { CopyButton, Screen } from '../src/ui'
 
 vi.mock('preact/hooks', async (orig) => ({

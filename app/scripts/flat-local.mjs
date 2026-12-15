@@ -49,7 +49,7 @@ export async function setupFlatLocal(url) {
 }
 
 export async function startFlatLocal(port = 0, chainId = 31337) {
-  const path = resolve(homedir(), '.foundry/bin/anvil')
+  const path = process.env.ANVIL ?? resolve(homedir(), '.foundry/bin/anvil')
   const proc = spawn(existsSync(path) ? path : 'anvil', ['--host', '127.0.0.1', '--port', String(port), '--chain-id', String(chainId)], { stdio: ['ignore', 'pipe', 'inherit'] })
   const output = createInterface({ input: proc.stdout })
   try {
@@ -69,6 +69,6 @@ export async function startFlatLocal(port = 0, chainId = 31337) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { proc, url } = await startFlatLocal(8545)
-  console.log(`Flat owner ready on ${url}. Run npm run dev and open /#/flat. Stop with Ctrl+C.`)
+  console.log(`Flat owner ready on ${url}. Run VITE_FLAT_WALLET=1 VITE_FLAT_RPC=${url} npm run dev for the wallet or omit VITE_FLAT_WALLET and open /#/flat for the fixture. Stop with Ctrl+C.`)
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => proc.kill())
 }

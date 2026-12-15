@@ -6,7 +6,7 @@ import { flatManagerOps } from '../src/core/ops'
 import { DIRECT, EVM } from '../src/lib/derivation'
 import { flatMember, flatWallet } from '../src/lib/flat-address'
 import { PROXY_CREATION_CODE, soloSafe } from '../src/lib/solo'
-import { wasm } from './helpers'
+import { wasm } from './flat-helpers'
 
 const noop = () => {}
 

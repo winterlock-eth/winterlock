@@ -20,7 +20,7 @@ async function server(role, define) {
 let browser
 try {
   for (const chain of [31337, 31338]) nodes.push(await startFlatLocal(0, chain))
-  const guardian = await server('guardian', {})
+  const guardian = await server('guardian', { 'import.meta.env.VITE_FLAT_GUARDIAN_MODE': JSON.stringify('1') })
   const wallet = await server('chains', {
     'import.meta.env.VITE_FLAT_RPC': JSON.stringify(nodes[0].url),
     'import.meta.env.VITE_FLAT_SECOND_RPC': JSON.stringify(nodes[1].url),
