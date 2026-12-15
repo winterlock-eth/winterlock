@@ -10,19 +10,24 @@
 // opens its screen, as the home's "Make my Winterlock Wallet" does. Not while a site's request is
 // open (#/dapp): it decides for one Safe. Nor on the join screens (#/join...): the member adds a Safe
 // there rather than chooses one. Nor on a token's page: a detail of the account its home has chosen
-// (lib/account-menu.ts, switcherShown).
+// (lib/account-menu.ts, switcherShown). Where something waits for the signer's signature in an
+// account, as the background counted it for the toolbar icon (lib/waiting-badge.ts), a mark says so
+// (design/components.css, 51): on the toggle for the other accounts, in the menu on each one's row
+// and on "Show all".
 
 import type { ComponentChildren } from 'preact'
 import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/admin-join'
-import { type Lines, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown } from '../lib/account-menu'
+import { type Lines, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown, waitsAmong, waitsIn } from '../lib/account-menu'
 import { ctxFor } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { NAME_MAX } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
+import { waitingForYou } from '../lib/waiting-badge'
+import { FIRST_WAITING_LOOKS, type MarkLook, waitingLooks } from '../lib/waiting-looks'
 import { AddrBlocks, AddrPic, Chevron, Glyph, HASH_WORDS, InBar, Mark, Menu, type MenuAction, NetworkMark, ShortAddr, go } from '../ui'
 
 /** The member's own wallets seen created, by chain and address: created stays created, so they
@@ -34,19 +39,79 @@ const madeKey = (s: { chain: number; safe: string }) => `${s.chain}:${s.safe.toL
 const MADE_POLL_MS = 20_000
 /** How long a copied address says so beside its Safe's name: a button's done state (ui.tsx, useCopy). */
 const COPIED_MS = 1600
+/** How often the switcher reads again what the background counted, while the page is in view: the
+ * background asks the queues every 5 minutes (lib/waiting-badge.ts, WAITING_EVERY). */
+const WAITS_POLL_MS = 60_000
+
+/** The mark that `n` transactions wait for the signer's signature (design/components.css, 51), in
+ * `look`: the dot and the count with their words for a screen reader and in their title, the chip
+ * with its own; `more`, after the words, says where (the toggle's "in your other accounts"). */
+export function WaitMark(props: { n: number; look: MarkLook; more?: string }) {
+  const words = TEXTS.toSign(props.n)
+  const more = props.more ?? ''
+  if (props.look === 'chip')
+    return (
+      <>
+        <span class="wait-mark wait-mark--chip" data-testid="wait-mark" data-n={props.n} data-look="chip">
+          {words}
+        </span>
+        {more && <span class="sr-only">{more}</span>}
+      </>
+    )
+  return (
+    <>
+      <span class={`wait-mark wait-mark--${props.look}`} aria-hidden="true" title={words + more} data-testid="wait-mark" data-n={props.n} data-look={props.look}>
+        {props.look === 'count' && (props.n > 99 ? '99+' : String(props.n))}
+      </span>
+      <span class="sr-only">
+        , {words}
+        {more}
+      </span>
+    </>
+  )
+}
+
+/** What waits for the signer's signature in each account, as the background last counted it
+ * (lib/waiting-badge.ts, waitingForYou), read again when `again` changes and every WAITS_POLL_MS
+ * while the page is in view; and the mark's look (lib/waiting-looks.ts). */
+export function useWaitsForYou(again: unknown): { counts: ReadonlyMap<string, number>; look: MarkLook } {
+  const app = useApp()
+  const [counts, setCounts] = useState<ReadonlyMap<string, number>>(new Map())
+  const [look, setLook] = useState<MarkLook>(FIRST_WAITING_LOOKS.mark)
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    waitingLooks(app.env.db).then((l) => setLook(l.mark), () => {})
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') setTick((n) => n + 1)
+    }, WAITS_POLL_MS)
+    return () => clearInterval(t)
+  }, [])
+  useEffect(() => {
+    let live = true
+    waitingForYou(app.env.db).then(
+      (c) => live && setCounts(c),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [again, tick])
+  return { counts, look }
+}
 
 /** An account's two lines: its name, with `tags` beside it and, where `chevron` (the toggle), the
- * chevron right after it; then its network's mark and its short address, the network said for a
- * screen reader. `title`: the name's class; `addressId`: the address's test id. `hash`: the
- * member's own wallet, whose picture has the badge: the badge's words after the address, for a
- * screen reader. */
-export function Who(props: { lines: Lines; address: Address; title: string; addressId?: string; chevron?: boolean; tags?: ComponentChildren; hash?: boolean }) {
+ * chevron right after it and `after` after the chevron; then its network's mark and its short
+ * address, the network said for a screen reader. `title`: the name's class; `addressId`: the
+ * address's test id. `hash`: the member's own wallet, whose picture has the badge: the badge's words
+ * after the address, for a screen reader. */
+export function Who(props: { lines: Lines; address: Address; title: string; addressId?: string; chevron?: boolean; tags?: ComponentChildren; after?: ComponentChildren; hash?: boolean }) {
   return (
     <>
       <span class="switcher__line">
         <span class={props.title}>{props.lines.name}</span>
         {props.tags}
         {props.chevron && <Chevron class="switcher__chevron" />}
+        {props.after}
       </span>
       <span class="switcher__meta">
         <NetworkMark mark={props.lines.mark} tip={props.lines.tip} />
@@ -108,6 +173,8 @@ export function SafeSwitch() {
   const root = useRef<HTMLDivElement>(null)
   const restId = useId()
   const safesId = useId()
+  // what waits for the signer, read again on each screen and each opening
+  const waits = useWaitsForYou(`${hash} ${open}`)
 
   useEffect(() => {
     const on = () => {
@@ -200,6 +267,13 @@ export function SafeSwitch() {
   const shown = chosen ? (list.find((s) => here(s)) ?? chosen) : wallet
   const parts = menuParts(list, owner, chosen)
   const reload = async () => setList(await joinedSafes(app.env.db))
+  /** the mark on an account's row where something waits for the signer there */
+  const waitMark = (s: { chain: number; safe: string; hidden?: boolean }) => {
+    const n = waitsIn(waits.counts, s)
+    return n > 0 && !s.hidden && <WaitMark n={n} look={waits.look} />
+  }
+  const elsewhere = waitsAmong(waits.counts, list, chosen)
+  const underAll = waitsAmong(waits.counts, parts.more)
   const openMark = (
     <span class="state-mark state-mark--protected">
       <Glyph id="state-yes" />
@@ -282,6 +356,7 @@ export function SafeSwitch() {
               tags={
                 <>
                   {here(s) && openMark}
+                  {waitMark(s)}
                   {s.hidden && <span class="switcher__tag">{TEXTS.hidden}</span>}
                   {copied === k && (
                     <span class="state-mark state-mark--protected" data-testid="safe-copied">
@@ -326,7 +401,20 @@ export function SafeSwitch() {
           {/* the member's own wallet: its signer signs with hash-based keys (design/components.css, 40) */}
           <AddrPic address={s.safe} class="switcher__picture" hash />
           <span class="list-row__main" data-testid={testid}>
-            <Who lines={lines(s)} address={address} title="list-row__title" tags={listed && here(s) && openMark} hash />
+            <Who
+              lines={lines(s)}
+              address={address}
+              title="list-row__title"
+              tags={
+                listed && (
+                  <>
+                    {here(s) && openMark}
+                    {waitMark(s)}
+                  </>
+                )
+              }
+              hash
+            />
           </span>
           {!(listed && here(s)) && <Chevron />}
         </a>
@@ -351,7 +439,15 @@ export function SafeSwitch() {
           <>
             <AddrPic address={shown.safe} class="switcher__picture" hash={own(shown)} />
             <span class="switcher__who" data-testid={uncreated(shown) ? 'switcher-uncreated' : undefined}>
-              <Who lines={{ ...lines(shown), name: barName(shown, owner) }} address={getAddress(shown.safe)} title="switcher__name" addressId="switcher-address" chevron hash={own(shown)} />
+              <Who
+                lines={{ ...lines(shown), name: barName(shown, owner) }}
+                address={getAddress(shown.safe)}
+                title="switcher__name"
+                addressId="switcher-address"
+                chevron
+                after={elsewhere > 0 && <WaitMark n={elsewhere} look={waits.look} more={TEXTS.elsewhere} />}
+                hash={own(shown)}
+              />
             </span>
           </>
         ) : (
@@ -391,6 +487,7 @@ export function SafeSwitch() {
               <>
                 <button type="button" class="switcher__all" aria-expanded={all} aria-controls={restId} data-testid="safe-all" data-n={parts.more.length} onClick={() => setAll(!all)}>
                   {TEXTS.all}
+                  {underAll > 0 && <WaitMark n={underAll} look={waits.look} />}
                   <Chevron class="switcher__all-chevron" />
                 </button>
                 {all && (

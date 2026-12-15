@@ -16,7 +16,7 @@ import { hideEntry } from '../src/lib/queue-hidden'
 import type { ServiceTx } from '../src/lib/service'
 import { SAFE_SERVICE_ID, SERVICES, setServiceOn } from '../src/lib/services'
 import { deleteEverything } from '../src/lib/vault'
-import { WAITING_EVERY, askNotifications, forgetWatch, noteRead, notifyOn, setNotify, syncWatch, watchList } from '../src/lib/waiting-badge'
+import { WAITING_EVERY, askNotifications, forgetWatch, noteRead, notifyOn, setNotify, syncWatch, waitingForYou, waitingKey, watchList } from '../src/lib/waiting-badge'
 import { ChainStandIn, stubNetwork } from './chain-stand-in'
 import { backgroundKept as kept, directCore, freshDb } from './helpers'
 import { QueueStandIn, RelayerStandIn } from './queue-stand-in'
@@ -525,6 +525,33 @@ describe('the panel’s side (lib/waiting-badge.ts)', () => {
     expect(await kept()).toEqual({})
     expect(f.alarms.size).toBe(0)
     expect(f.local.data).toEqual({})
+  })
+
+  it('the panel reads back what the background counted, by account, for the switcher’s marks; none before it counted, none while Safe’s service is off, and its database is left for it to make', async () => {
+    const db = await profile()
+    await putSetting(db, 'relayer', 'https://relayer.test')
+    vi.stubGlobal('location', { protocol: 'chrome-extension:' })
+    const f = await boot()
+    queues()
+    // nothing kept yet: none, and the read made no database the background would then find empty
+    expect(await waitingForYou(db)).toEqual(new Map())
+    expect(await indexedDB.databases()).toEqual([])
+    // the panel's reads: on Safe A one waits for this signer (the other has its signature), on Safe B none
+    noteRead(db, CHAIN, SAFE_A, 4, [ME, CO], [row(SAFE_A, 4, { signers: [CO] }), row(SAFE_A, 5, { signers: [ME] })])
+    noteRead(db, CHAIN, SAFE_B, 0, [ME], [])
+    await vi.waitFor(() => expect(f.badge.text).toBe('1'))
+    await vi.waitFor(async () => expect(Object.keys((await kept())[`winterlock-waited:${db.name}`] ?? {}).length).toBe(2))
+    expect(await waitingForYou(db)).toEqual(new Map([[waitingKey(CHAIN, SAFE_A), 1]]))
+    expect(waitingKey(CHAIN, SAFE_A)).toBe(`${CHAIN}:${SAFE_A.toLowerCase()}`)
+    // the web app has no background to ask
+    vi.stubGlobal('location', { protocol: 'https:' })
+    expect(await waitingForYou(db)).toEqual(new Map())
+    vi.stubGlobal('location', { protocol: 'chrome-extension:' })
+    // Safe's service off: the background watches nothing, and the toolbar icon counts nothing
+    await setServiceOn(db, SAFE_SERVICE_ID, false)
+    await syncWatch(db)
+    await vi.waitFor(() => expect(f.badge.text).toBe(''))
+    expect(await waitingForYou(db)).toEqual(new Map())
   })
 
   /** The profile in the extension with the background running, the relayer's queue and Safe's

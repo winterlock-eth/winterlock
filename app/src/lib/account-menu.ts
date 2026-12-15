@@ -1,7 +1,8 @@
 // What the switcher shows (screens/switcher.tsx), kept apart from the screen so it is tested: the
 // screens it stands on, the account's two lines, the parts of its menu (the member's wallet, then
 // the Safes used last and the others under "Show all"), a Safe's own menu, and its name and whether
-// it is hidden, kept in the list of the member's Safes (lib/admin-join.ts).
+// it is hidden, kept in the list of the member's Safes (lib/admin-join.ts); and where something
+// waits for the signer's signature, the mark's count.
 
 import { type Address, isAddressEqual } from 'viem'
 import { type JoinedSafe, updateSafe } from './admin-join'
@@ -9,6 +10,7 @@ import { type NetMark, chainById, netMarkOf } from './chains'
 import type { Chosen } from './current'
 import { bookName } from './recipients'
 import { isSoloSafe } from './solo'
+import { waitingKey } from './waiting-badge'
 import { accountName } from './wallet-view'
 
 /** The switcher's words, in one place for the wording read. */
@@ -37,6 +39,11 @@ export const TEXTS = {
   name: 'Name',
   save: 'Save',
   cancel: 'Cancel',
+  /** the mark of what waits for the signer's signature (design/components.css, 51): its words on
+   * a row, on "Show all" and on Activity's round action; on the toggle, where it counts the other
+   * accounts, `elsewhere` follows them */
+  toSign: (n: number) => `${n} to sign`,
+  elsewhere: ' in your other accounts',
 }
 
 /** How many Safes the switcher lists before "Show all". */
@@ -121,4 +128,15 @@ export function renameSafe(db: IDBDatabase, chain: number, safe: Address, name: 
 /** Leaves a Safe out of the switcher's list (`hidden`), or puts it back. */
 export function hideSafe(db: IDBDatabase, chain: number, safe: Address, hidden: boolean): Promise<void> {
   return updateSafe(db, chain, safe, { hidden: hidden || undefined })
+}
+
+/** What waits for the signer's signature in an account, as the background counted it (lib/waiting-
+ * badge.ts, waitingForYou): 0 where nothing does. */
+export const waitsIn = (counts: ReadonlyMap<string, number>, s: { chain: number; safe: string }) => counts.get(waitingKey(s.chain, s.safe)) ?? 0
+
+/** What waits for the signer's signature in `accounts` but the one `chosen` and those hidden from
+ * the list (which the background doesn't watch): the toggle's mark counts the other accounts, and
+ * "Show all"'s those under it. */
+export function waitsAmong(counts: ReadonlyMap<string, number>, accounts: readonly JoinedSafe[], chosen: Chosen | null = null): number {
+  return accounts.filter((s) => !s.hidden && !same(s, chosen)).reduce((n, s) => n + waitsIn(counts, s), 0)
 }

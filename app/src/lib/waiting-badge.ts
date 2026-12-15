@@ -3,8 +3,9 @@
 // tells (extension/background.js, which says how and how often, and keeps what it is given where no
 // content script reaches); this side hands it, per profile, what to watch, each time that changes,
 // and what each of the panel's own queue reads found, so the badge counts what the person just saw.
-// Nothing here waits for the background's answer, which may come after a check under way. In the
-// web app it does nothing.
+// Nothing here waits for the background's answer, which may come after a check under way. The
+// panel's marks of what waits for the signer in other accounts (screens/switcher.tsx) read back
+// what the background counted (waitingForYou). In the web app it does nothing.
 
 import { getAddress } from 'viem'
 import type { JoinedSafe } from './admin-join'
@@ -160,6 +161,55 @@ export function askNotifications(): Promise<boolean> {
   return Promise.resolve(p.request(NOTIFICATIONS))
     .then((ok) => ok === true)
     .catch(() => false)
+}
+
+/** The background's own database (background.js, KEPT) and its one store. */
+const KEPT = 'winterlock-waiting'
+const KEPT_STORE = 'kept'
+
+/** An account's key in what the background keeps (background.js, idOf). */
+export const waitingKey = (chain: number, safe: string) => `${chain}:${safe.toLowerCase()}`
+
+/** What waits for this browser's signer in each of the profile's accounts, as the background last
+ * counted it for the toolbar icon (background.js, draw), by waitingKey: only the accounts where
+ * something waits. Empty where the background watches nothing for the profile (Safe's service off,
+ * no signer, no account), before it has counted, and in the web app. It reads what the background
+ * keeps in its own database and asks no queue; a database that isn't there yet stays so (the open
+ * that would create it is aborted, so the background still makes its store). */
+export async function waitingForYou(db: IDBDatabase): Promise<Map<string, number>> {
+  const none = new Map<string, number>()
+  if (!inExtension() || typeof indexedDB === 'undefined') return none
+  const kept = await new Promise<IDBDatabase | null>((ok) => {
+    const r = indexedDB.open(KEPT)
+    r.onupgradeneeded = () => r.transaction?.abort()
+    r.onsuccess = () => ok(r.result)
+    r.onerror = () => ok(null)
+  })
+  if (!kept) return none
+  // a deletion (the play page's, at each state) isn't kept waiting
+  kept.onversionchange = () => kept.close()
+  try {
+    if (!kept.objectStoreNames.contains(KEPT_STORE)) return none
+    const [watch, seen] = await new Promise<[any, any]>((ok, no) => {
+      const s = kept.transaction(KEPT_STORE, 'readonly').objectStore(KEPT_STORE)
+      const w = s.get(`winterlock-waiting:${db.name}`)
+      const v = s.get(`winterlock-waited:${db.name}`)
+      v.onsuccess = () => ok([w.result, v.result])
+      v.onerror = () => no(v.error)
+    })
+    // counted only while the background watches the profile (background.js, watching and draw)
+    if (!watch?.on || !watch.owner || !Array.isArray(watch.safes)) return none
+    const out = new Map<string, number>()
+    for (const s of watch.safes as { chain: number; safe: string }[]) {
+      const n = seen?.[waitingKey(s.chain, s.safe)]?.waiting?.length ?? 0
+      if (n > 0) out.set(waitingKey(s.chain, s.safe), n)
+    }
+    return out
+  } catch {
+    return none
+  } finally {
+    kept.close()
+  }
 }
 
 /** Switches notifications on or off; off gives the browser's permission back. The background is

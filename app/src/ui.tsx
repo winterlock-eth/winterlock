@@ -621,8 +621,9 @@ export const ACTION_ICONS = { send: 'action-send', receive: 'action-receive', ac
 
 /** A round action of an account's home (design/components.css, "Wallet home"): its disc and icon
  * (ACTION_ICONS) over its word, on the night: the primary's disc amber, another's an outline. A link
- * with `href`, else a button. */
-export function RoundAction(props: { icon: keyof typeof ACTION_ICONS; label: string; href?: string; onClick?: () => void; primary?: boolean; disabled?: boolean; testid?: string }) {
+ * with `href`, else a button. `mark`: after the word, the mark that something waits there for the
+ * signer (design/components.css, 51), which places itself. */
+export function RoundAction(props: { icon: keyof typeof ACTION_ICONS; label: string; href?: string; onClick?: () => void; primary?: boolean; disabled?: boolean; testid?: string; mark?: ComponentChildren }) {
   const cls = props.primary ? 'wallet-action wallet-action--primary' : 'wallet-action'
   const inner = (
     <>
@@ -632,6 +633,7 @@ export function RoundAction(props: { icon: keyof typeof ACTION_ICONS; label: str
         </svg>
       </span>
       {props.label}
+      {props.mark}
     </>
   )
   return props.href && !props.disabled ? (

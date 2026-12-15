@@ -4,7 +4,7 @@
 // (owners.tsx).
 
 import { Fragment } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useId, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { CurrentNonce } from './replace-cancel'
 import { DeviceBudget, PaymentKeys, useDeviceBudget } from './key-renewal'
@@ -33,7 +33,9 @@ import { cachedTerms, relayerUrl } from '../lib/relayer'
 import { SEND_OFF, noteSend, whyNoSend } from '../lib/send-state'
 import { L2Long, L2Short, NoSafeApp } from './l2'
 import { useKeyHolder } from './replace-cancel'
-import { useSafeNames } from './switcher'
+import { WaitMark, useSafeNames } from './switcher'
+import { FIRST_WAITING_LOOKS, FOOT_TOKENS, waitingLooks } from '../lib/waiting-looks'
+import { pendingGroups } from '../lib/activity'
 
 /** Each range's words, on the range's button and after the change (#178). */
 const RANGE_WORDS: Record<Range, string> = { '24h': '24h', '1w': '1W', '1m': '1M' }
@@ -102,6 +104,11 @@ const TEXTS = {
   /** #88: after the queue, while entries are hidden (data-testid="queue-show-hidden", data-n) */
   showHidden: (n: number) => `Show ${n} hidden`,
   hideAgain: (n: number) => (n === 1 ? 'Hide it again' : `Hide the ${n} again`),
+  /** Home's block of what waits for signatures (design/components.css, 51; data-testid=
+   * "pending-block"): its heading, the count and the link to the list */
+  pendingHead: 'Pending transactions',
+  waiting: (n: number) => `${n} waiting`,
+  review: 'Review',
 }
 
 /** A Safe's screen, at the top of the app: the home shows the chosen Safe here, and opening a Safe
@@ -127,6 +134,15 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const [loadError, setLoadError] = useState<string | null>(null)
   const [k, setK] = useState(0)
   const budget = useDeviceBudget(k)
+  // where the block of what waits stands, and the look of the mark on Activity (lib/waiting-looks.ts)
+  const [looks, setLooks] = useState(FIRST_WAITING_LOOKS)
+  useEffect(() => {
+    waitingLooks(app.env.db).then(setLooks, () => {})
+  }, [])
+  const pendingId = useId()
+  // at the foot: the tokens cut short shown whole (TokenList's cut)
+  const [allTokens, setAllTokens] = useState(false)
+  const tokensId = useId()
   useEffect(() => {
     hiddenHashes(app.env.db, props.chain, props.safe)
       .then(setHidden)
@@ -311,6 +327,9 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const split = items && hidden ? splitHidden(items, hidden) : null
   const listed = items && split ? (showHidden ? items : split.shown) : null
   const pending = split?.shown.length ?? 0
+  // what waits for this browser's signer, as Activity's To sign lists it (lib/activity.ts): the mark
+  // on Activity
+  const toSign = state ? pendingGroups(split?.shown ?? [], state.threshold, !!isOwner).toSign.length : 0
   // the key tree shows on the home only while it runs low, or there is none
   const treeLow = !!aview && !aview.toCreate && !!aview.isOwner && !aview.problem && (!aview.tree || keysLow(aview.left, aview.capacity))
   // the key tree's line (#69, #70)
@@ -441,9 +460,42 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </Screen>
     )
 
-  // the home, as a wallet's: the balance as the poster over the horizon, its round actions, the
-  // tokens, then only what waits and what needs doing; its rows in the bar's menu, its address,
-  // threshold and modules on its Details screen
+  // what waits for signatures (design/components.css, 51): a heading over the count, and Review
+  // beside it; on top, after the round actions, or at the foot, after the tokens, as this browser's
+  // setting has it (lib/waiting-looks.ts)
+  const waitingBlock = showWaiting(pending, relayerAway) && (
+    <section class="pending-block" aria-labelledby={pendingId} data-testid="pending-block" data-place={looks.place}>
+      <h2 class="pending-block__head" id={pendingId}>
+        {TEXTS.pendingHead}
+      </h2>
+      <ul class="list">
+        <li>
+          <a class="list-row list-row--link" href={`#${here}/waiting`} data-testid="go-waiting" data-count={pending}>
+            <span class="list-row__main">
+              <span class="pending-block__line">
+                {pending > 0 && (
+                  <span class="state-mark state-mark--pending state-mark--chip">
+                    <Glyph id="state-part" />
+                    {TEXTS.waiting(pending)}
+                  </span>
+                )}
+                <span class="pending-block__review">
+                  {TEXTS.review}
+                  <Chevron />
+                </span>
+              </span>
+              {relayerAway && <span class="list-row__meta">The relayer’s queue doesn’t answer.</span>}
+            </span>
+          </a>
+        </li>
+      </ul>
+    </section>
+  )
+  const onTop = looks.place === 'top'
+
+  // the home, as a wallet's: the balance as the poster over the horizon, its round actions, what
+  // waits on top or after the tokens, then only what needs doing; its rows in the bar's menu, its
+  // address, threshold and modules on its Details screen
   return (
     <Screen title={safeName(wallet, props.safe, name)} testid="safe" switcher menu={menu}>
       <section class="poster" aria-label="Balance">
@@ -469,35 +521,12 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       <div class="wallet-actions wallet-actions--poster">
         <RoundAction icon="send" label="Send" primary={!createFirst} disabled={!canSign} onClick={() => go(`${here}/send`)} testid="new-transfer" />
         <RoundAction icon="receive" label="Receive" href={`#${here}/receive`} testid="go-receive" />
-        {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" />}
+        {hasActivity && <RoundAction icon="activity" label="Activity" href={`#${here}/activity`} testid="activity-action" mark={toSign > 0 && <WaitMark n={toSign} look={looks.mark} />} />}
       </div>
+      {onTop && waitingBlock}
       {loadError && <p class="error">{loadError}</p>}
-      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} />}
-      {showWaiting(pending, relayerAway) && (
-        <ul class="list">
-          <li>
-            <a class="list-row list-row--link" href={`#${here}/waiting`} data-testid="go-waiting" data-count={pending}>
-              <span class="list-row__main">
-                <span class="list-row__title">
-                  {pending > 0 ? (
-                    <span class="state-mark state-mark--pending state-mark--chip">
-                      <Glyph id="state-part" />
-                      {pending} waiting
-                    </span>
-                  ) : (
-                    'Waiting for signatures'
-                  )}
-                </span>
-                {relayerAway && <span class="list-row__meta">The relayer’s queue doesn’t answer.</span>}
-              </span>
-              <span class="list-row__side">
-                Review
-                <Chevron />
-              </span>
-            </a>
-          </li>
-        </ul>
-      )}
+      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} cut={!onTop && waitingBlock ? { rows: FOOT_TOKENS, open: allTokens, toggle: () => setAllTokens(!allTokens), id: tokensId } : undefined} />}
+      {!onTop && waitingBlock}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={!!aview.tree && !aview.problem} part="rest" />}
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
       {aview?.toCreate && (
