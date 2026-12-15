@@ -136,7 +136,7 @@ describe('a priced token: USDC on Ethereum', () => {
     expect(shown(one(tree, 'price-time'))).toMatch(/^Price as of .+, from DefiLlama$/)
   })
 
-  it('Send with the token chosen, Receive; the network and the contract whole as the explorer link; See in Activity', () => {
+  it('Send with the token chosen, Receive; the network and the contract whole as the explorer link; Activity at the foot', () => {
     expect(one(tree, 'token-send').props).toMatchObject({ href: `#/safe/1/${SAFE}/send/token/${USDC_1}`, class: 'wallet-action wallet-action--primary' })
     expect(one(tree, 'token-receive').props.href).toBe(`#/safe/1/${SAFE}/receive`)
     const net = one(tree, 'token-network')
@@ -149,7 +149,7 @@ describe('a priced token: USDC on Ethereum', () => {
     expect(text(a)).toBe(USDC_1)
     expect(find(tree, (n) => n.type === 'dt').map(text)).toEqual(['Network', 'Contract'])
     expect(one(tree, 'token-activity').props.href).toBe(`#/safe/1/${SAFE}/activity`)
-    expect(text(one(tree, 'token-activity'))).toBe('See in Activity')
+    expect(text(one(tree, 'token-activity'))).toBe('Activity')
   })
 })
 
@@ -186,24 +186,52 @@ describe('Send off where this browser can’t sign, as on Home (#192)', () => {
 })
 
 describe('hiding a token (#171): a quiet action at the foot', () => {
-  it('“Hide this token” where Home lists it, a quiet button after the facts and the link to Activity; a click hides it', () => {
+  /** the sprite's icon a button shows before its words */
+  const iconOf = (n: Node) => {
+    const [svg] = kids(n) as Node[]
+    expect(svg.type).toBe('svg')
+    expect(svg.props).toMatchObject({ class: 'btn__icon', 'aria-hidden': 'true', focusable: 'false' })
+    return String((kids(svg)[0] as Node).props.href).split('#')[1]
+  }
+
+  // Max, 15 Dec (Q66): the hide action with an icon, beside Activity, two buttons, neither primary
+  it('“Hide this token” where Home lists it, beside Activity: two quiet buttons with their icons, last on the page; a click hides it', () => {
     const toggle = vi.fn()
     const tree = view({ token: USDC_1, place: 'main', toggle })
     const hide = one(tree, 'token-hide')
     expect(hide.type).toBe('button')
     expect(hide.props.class).toBe('btn btn--quiet')
     expect(text(hide)).toBe('Hide this token')
+    expect(iconOf(hide)).toBe('token-hide')
+    const activity = one(tree, 'token-activity')
+    expect(activity.type).toBe('a')
+    expect(activity.props.class).toBe('btn btn--quiet')
+    expect(iconOf(activity)).toBe('activity-call')
     expect(find(tree, byTestid('token-place'))).toEqual([])
-    // the last thing on the page, after See in Activity
+    // side by side in the foot's row, the last thing on the page
+    const [row] = find(tree, classed('token-foot__actions'))
+    expect(kids(row)).toEqual([activity, hide])
+    expect(find(tree, classed('token-foot'))).toHaveLength(1)
     const ids = find(tree, (n) => typeof n.props['data-testid'] === 'string').map((n) => n.props['data-testid'])
     expect(ids.slice(ids.indexOf('token-activity'))).toEqual(['token-activity', 'token-hide'])
+    expect(find(tree, classed('more-link'))).toEqual([])
     ;(hide.props.onClick as () => void)()
     expect(toggle).toHaveBeenCalledOnce()
+  })
+
+  it('in the design copy: the foot a centred column, its buttons one row 8 px apart; both icons in the sprite', () => {
+    const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
+    const rule = (sel: string) => new RegExp(`\\n${sel.replace(/[.*]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[1] ?? ''
+    expect(rule('.token-foot')).toMatch(/align-items: center/)
+    expect(rule('.token-foot__actions')).toMatch(/display: flex[\s\S]*gap: var\(--space-2\)/)
+    const sprite = readFileSync(new URL('../../design/icons.svg', import.meta.url), 'utf8')
+    for (const id of ['token-hide', 'token-show', 'activity-call']) expect(sprite).toContain(`<symbol id="${id}"`)
   })
 
   it('“Show this token” where it is hidden, or under “Other tokens”, with a short muted line that says where', () => {
     const hidden = view({ token: USDC_1, place: 'hidden' })
     expect(text(one(hidden, 'token-hide'))).toBe('Show this token')
+    expect(iconOf(one(hidden, 'token-hide'))).toBe('token-show')
     expect(text(one(hidden, 'token-place'))).toBe('Hidden from Home and your balance.')
     expect(one(hidden, 'token-place').props.class).toBe('t-small t-muted')
     const other = view({ token: OTHER, place: 'other', label: { symbol: 'tokens', decimals: 18 } })

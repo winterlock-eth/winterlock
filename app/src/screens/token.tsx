@@ -9,7 +9,8 @@
 // a token's (not ETH's) quiet action, "Hide this token", or "Show this token" where Home lists it
 // under a fold (#171, lib/hidden-tokens.ts): read from this browser's settings and what the page
 // reads anyway, its symbol matched against the same originals as Home's (lib/held-tokens.ts,
-// knownOn: the relayer's USDC and the registry's tickers among them).
+// knownOn: the relayer's USDC and the registry's tickers among them). The quiet action stands beside
+// Activity, the two quiet buttons side by side with their icons (design/components.css, 47).
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, getAddress, isAddress } from 'viem'
@@ -25,7 +26,7 @@ import { type Quotes, type Range, RANGES, coinOf, oneOf, priceTimeOf, pricedToke
 import { chainOffer } from '../lib/relayer'
 import { keptSend, noteSend } from '../lib/send-state'
 import { tokenLogo } from '../lib/token-logos'
-import { ExplorerAddr, NetworkMark, RoundAction, Screen } from '../ui'
+import { ACTION_ICONS, ExplorerAddr, NetworkMark, RoundAction, Screen, icon } from '../ui'
 import { Horizon, PosterFigure, RangeCycle } from './safe-home'
 import { Change, TokenMark } from './safe-shared'
 
@@ -46,8 +47,8 @@ export const TEXTS = {
   contract: 'Contract',
   /** the contract's line for the chain's own coin */
   native: (symbol: string) => `None: ${symbol} is the network’s own coin`,
-  /** a link on its own line to the account's Activity, which lists every token */
-  activity: 'See in Activity',
+  /** the foot's quiet button to the account's Activity, which lists every token */
+  activity: 'Activity',
   reading: 'Reading…',
   notToken: 'This isn’t a token this page can show.',
   /** the quiet action at the foot (#171): out of Home's list, and back */
@@ -183,11 +184,19 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
   return <TokenView chain={props.chain} safe={props.safe} token={token ?? null} label={label} balance={balance} quotes={quotes} range={range} choose={choose} noSend={noSend} error={error} place={place} toggle={toggle} />
 }
 
+/** A foot button's icon (design/icons.svg), before its words. */
+const footIcon = (id: string) => (
+  <svg class="btn__icon" aria-hidden="true" focusable="false" data-icon={id}>
+    <use href={icon(id)} />
+  </svg>
+)
+
 /** The page (design/components.css, 47), top to bottom: the bar, back to the account's home; the
  * head, the token's mark, the amount held as the poster and its value, then the price of one with
  * the token's change over `range` and the range's control to step it on (`choose`); the price over
  * the range as the horizon in the blue hour, where the chain prices the token, and when the price
- * was set; Send, the token chosen, and Receive; the network and the contract; See in Activity. A
+ * was set; Send, the token chosen, and Receive; the network and the contract; at the foot Activity
+ * and Hide this token (or Show this token), two quiet buttons side by side with their icons. A
  * token without a price: its amount and a line that says so, no chart. `label` null while it is
  * read, `balance` null while it is, `quotes` undefined while they are, null where there are none.
  * Send is off while `noSend` is undefined (read) or a reason, which shows under the actions; on
@@ -296,21 +305,27 @@ export function TokenView(props: {
           </dd>
         </div>
       </dl>
-      {!!c.service && (
-        <a class="more-link" href={`#${here}/activity`} data-testid="token-activity">
-          {TEXTS.activity}
-        </a>
-      )}
-      {props.place && props.place !== 'main' && (
-        <p class="t-small t-muted" data-testid="token-place" data-place={props.place}>
-          {props.place === 'hidden' ? TEXTS.hidden : TEXTS.other}
-        </p>
-      )}
-      {props.place && (
-        <div class="cluster">
-          <button type="button" class="btn btn--quiet" data-testid="token-hide" data-place={props.place} onClick={props.toggle}>
-            {props.place === 'main' ? TEXTS.hide : TEXTS.show}
-          </button>
+      {(!!c.service || props.place) && (
+        <div class="token-foot">
+          {props.place && props.place !== 'main' && (
+            <p class="t-small t-muted" data-testid="token-place" data-place={props.place}>
+              {props.place === 'hidden' ? TEXTS.hidden : TEXTS.other}
+            </p>
+          )}
+          <div class="token-foot__actions">
+            {!!c.service && (
+              <a class="btn btn--quiet" href={`#${here}/activity`} data-testid="token-activity">
+                {footIcon(ACTION_ICONS.activity)}
+                {TEXTS.activity}
+              </a>
+            )}
+            {props.place && (
+              <button type="button" class="btn btn--quiet" data-testid="token-hide" data-place={props.place} onClick={props.toggle}>
+                {footIcon(props.place === 'main' ? 'token-hide' : 'token-show')}
+                {props.place === 'main' ? TEXTS.hide : TEXTS.show}
+              </button>
+            )}
+          </div>
         </div>
       )}
     </Screen>
