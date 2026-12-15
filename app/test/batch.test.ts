@@ -31,7 +31,7 @@ import {
 } from '../src/lib/batch'
 import { CODE, EXECUTION_FAILURE, EXECUTION_SUCCESS, RpcFail } from '../src/lib/dapp'
 import { answer, answerSite, asks, connectSite, reject, rpcError, setAside } from '../src/lib/dapp-ext'
-import { type AdminDeviceRecord, type Hex, setting } from '../src/lib/db'
+import { type SafeAccount, type Hex, setting } from '../src/lib/db'
 import type { Env } from '../src/lib/flows'
 import { LIMIT_EXCEEDED, QUIET, allowAgain, noteRejected, quietRefusal, quietSites } from '../src/lib/quiet'
 import { type Call, MULTISEND, batchCalls, safeTx } from '../src/lib/safe'
@@ -43,7 +43,7 @@ const OTHER = '0x1FD721fE2C564fFcf6Ef60ac7514fca1FeA056A2' as Address
 const TOKEN = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238' as Address
 const SITE = 'https://app.example'
 const SITE2 = 'https://other.example'
-const DEV = { owner: '0x4896d2dA92365388A0f9FA553c23dD50361d986a' } as unknown as AdminDeviceRecord
+const DEV = { owner: '0x4896d2dA92365388A0f9FA553c23dD50361d986a' } as unknown as SafeAccount
 const ERC20 = parseAbi(['function transfer(address,uint256) returns (bool)', 'function approve(address,uint256) returns (bool)'])
 const HASH = `0x${'ab'.repeat(32)}` as Hex
 const TX = `0x${'cd'.repeat(32)}` as Hex

@@ -1,6 +1,3 @@
-// The chain's own record of a Safe's executions, for the stale-log check (stale.ts, #47): it no
-// longer learns of executions only through Safe's service's index.
-//
 // Each execTransaction that uses a nonce emits ExecutionSuccess or ExecutionFailure, one per
 // nonce (Safe v1.3.0 to v1.5.0), whoever sent it. SafeL2, which the relayer creates (lib/solo.ts),
 // emits SafeMultiSigTransaction just before, with the signatures: they are read from the event,
@@ -23,8 +20,10 @@
 
 import { type Address, decodeAbiParameters, isAddressEqual, keccak256, parseAbiParameters, toBytes, toHex } from 'viem'
 import type { Ctx } from './chain'
-import { type Hex, type TreeRecord, putSetting, setting } from './db'
+import { type Hex, putSetting, setting } from './db'
 import { execSignatures } from './safe'
+
+export interface ScanRange { id: string; start: number; createdAt: number }
 
 export const EXECUTION_SUCCESS = keccak256(toBytes('ExecutionSuccess(bytes32,uint256)'))
 export const EXECUTION_FAILURE = keccak256(toBytes('ExecutionFailure(bytes32,uint256)'))
@@ -58,9 +57,9 @@ export interface Scan {
   next: Cursor | null
 }
 
-const cursorKey = (tree: TreeRecord) => `scan:${tree.id}`
+const cursorKey = (tree: ScanRange) => `scan:${tree.id}`
 
-export function keepCursor(db: IDBDatabase, tree: TreeRecord, c: Cursor): Promise<void> {
+export function keepCursor(db: IDBDatabase, tree: ScanRange, c: Cursor): Promise<void> {
   return putSetting(db, cursorKey(tree), c)
 }
 
@@ -157,7 +156,7 @@ async function backward(ctx: Ctx, safe: Address, to: bigint, want: number, notBe
  * The Safe's executions that this browser's check of `tree` hasn't seen, up to `block`, where the
  * Safe's nonce is `nonce`.
  */
-export async function scanSince(ctx: Ctx, db: IDBDatabase, tree: TreeRecord, safe: Address, block: bigint, nonce: number): Promise<Scan> {
+export async function scanSince(ctx: Ctx, db: IDBDatabase, tree: ScanRange, safe: Address, block: bigint, nonce: number): Promise<Scan> {
   const cur = await setting<Cursor>(db, cursorKey(tree))
   if (cur) {
     if (BigInt(cur.block) >= block) return { executions: [], complete: true, next: null }

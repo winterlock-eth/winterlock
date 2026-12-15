@@ -18,14 +18,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Ctx } from '../src/lib/chain'
 import { CHAINS } from '../src/lib/chains'
 import { CODE, RpcFail, plan } from '../src/lib/dapp'
-import { type AdminDeviceRecord, putSetting } from '../src/lib/db'
+import { type SafeAccount, putSetting } from '../src/lib/db'
 import type { Env } from '../src/lib/flows'
 import { Refused } from '../src/lib/keylog'
 import { SENTINEL } from '../src/lib/owner-calls'
-import { ERC20_ABI, MULTISEND, type SafeTx, batchTx, decode, putsBack, safeTx } from '../src/lib/safe'
+import { MULTISEND, type SafeTx, batchTx, decode, putsBack, safeTx } from '../src/lib/safe'
 import { DEFAULT_HANDLERS } from '../src/lib/safe-settings'
 import { DEFAULT_HANDLER, UNDO_ABI, checkUndos, removesGuard, settingCall, undoCalls, undoOf } from '../src/lib/safe-undo'
-import { planUndo, signUndo } from '../src/lib/safe-undo-flows'
+import { planUndo } from '../src/lib/safe-undo-flows'
 import { type Origin, SIGNED_SELF_CALLS, refuseTakeover, selfCallRefusal, takeoverRefusal } from '../src/lib/takeover'
 import { directCore, freshDb } from './helpers'
 
@@ -63,7 +63,6 @@ const guardOff = call('setGuard', zeroAddress)
 const moduleGuardOff = call('setModuleGuard', zeroAddress)
 const handler141 = call('setFallbackHandler', H141)
 const enableModule = encodeFunctionData({ abi: SELF, functionName: 'enableModule', args: [STRANGER] })
-const transfer = encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [OTHER, 5n] })
 const tx = (f: Partial<SafeTx>) => safeTx({ to: SAFE, nonce: 3n, ...f })
 const ALLOWED = { disableModule: disable, 'setGuard(0)': guardOff, 'setModuleGuard(0)': moduleGuardOff, 'setFallbackHandler(default)': handler141 }
 
@@ -351,7 +350,7 @@ describe('the Safe’s screen', () => {
       return new Response(JSON.stringify({ detail: 'Not found.' }), { status: 404 })
     })
     const env = { db, core: directCore() } as Env
-    const dev = { owner: OWNER, slot: 1 } as unknown as AdminDeviceRecord
+    const dev = { owner: OWNER, slot: 1 } as unknown as SafeAccount
     return { env, dev, asked }
   }
   const step = () => {}
@@ -395,31 +394,6 @@ describe('the Safe’s screen', () => {
     expect(p.fails).toMatch(/GS103/)
   })
 
-  it('signs nothing but a setting put back', async () => {
-    const { env, dev, asked } = await browser({})
-    for (const t of [tx({ data: enableModule }), tx({ data: call('setGuard', STRANGER) }), tx({ data: call('setFallbackHandler', zeroAddress) }), tx({ to: OTHER, value: 1n }), tx({ to: OTHER, data: transfer }), batchTx([{ to: SAFE, value: 0n, data: disable }], 3n)]) {
-      await expect(signUndo(env, dev, 11155111, SAFE, t, step)).rejects.toThrow('The Safe’s screen signs only the removal of a module or a guard, or Safe’s default fallback handler put back.')
-    }
-    expect(asked).toEqual([])
-  })
-
-  it('refuses a refund that isn’t the relayer’s, before any key is used', async () => {
-    const { env, dev } = await browser({})
-    await expect(signUndo(env, dev, 11155111, SAFE, tx({ data: disable, gasPrice: 5n, refundReceiver: STRANGER }), step)).rejects.toThrow(/^Winterlock doesn’t sign this\. Its gas refund pays 0x5555/)
-  })
-
-  it('passes a setting put back on to the usual signing', async () => {
-    for (const [data, c] of [
-      [disable, {}],
-      [guardOff, { version: '1.4.1' }],
-      [handler141, { version: '1.4.1', code: { [H141.toLowerCase()]: '0x5afe0141' as Hex } }],
-    ] as [Hex, Chain][]) {
-      const { env, dev, asked } = await browser(c)
-      // it gets as far as this browser's key on the Safe: the test's owner isn't one of its owners
-      await expect(signUndo(env, dev, 11155111, SAFE, tx({ data, gasPrice: 5n, refundReceiver: FEE }), step)).rejects.toThrow(`Your Winterlock signer ${OWNER} isn’t a signer of this Safe.`)
-      expect(asked).toContain('https://relayer.test/')
-    }
-  })
 })
 
 describe('the words for them on the queue and the transaction’s screen (#75)', () => {

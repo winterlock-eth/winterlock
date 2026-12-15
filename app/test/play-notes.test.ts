@@ -17,8 +17,8 @@ describe('play bar: following the frame', () => {
     expect(withRoute('/').length).toBeGreaterThan(10)
     for (const state of ['home', 'site-connect', 'wallet']) expect(follow({ state, screen: null }, '/')).toEqual({ state, screen: null })
     // back from a screen to the state's route: the state again, not the Home screen
-    expect(follow({ state: 'home', screen: `${safe}/send` }, '/')).toEqual({ state: 'home', screen: null })
-    expect(follow({ state: 'send', screen: null }, `${safe}/send`)).toEqual({ state: 'send', screen: null })
+    expect(follow({ state: 'home', screen: '/settings' }, '/')).toEqual({ state: 'home', screen: null })
+    expect(follow({ state: 'settings', screen: null }, '/settings')).toEqual({ state: 'settings', screen: null })
   })
 
   it('(b) the one state with the route, before the SCREENS entry with it', () => {
@@ -31,14 +31,14 @@ describe('play bar: following the frame', () => {
   })
 
   it('(c) the SCREENS entry with the route, the state kept, where more states than one have it or none', () => {
-    expect(withRoute(`${safe}/send`)).toEqual(['send', 'send-review'])
-    const send = follow({ state: 'home', screen: null }, `${safe}/send`)
-    expect(send).toEqual({ state: 'home', screen: `${safe}/send` })
-    expect([noteKey(send), noteLabel(send)]).toEqual([`screen:${safe}/send`, 'New transfer'])
+    expect(withRoute('/settings')).toEqual(['settings-first', 'settings'])
+    const settings = follow({ state: 'home', screen: null }, '/settings')
+    expect(settings).toEqual({ state: 'home', screen: '/settings' })
+    expect([noteKey(settings), noteLabel(settings)]).toEqual(['screen:/settings', 'Settings'])
     expect(follow({ state: 'site-connect', screen: null }, '/dapp')).toEqual({ state: 'site-connect', screen: '/dapp' })
     // from a state on another route to /: the Home screen, as / is many states'
-    const home = follow({ state: 'send', screen: null }, '/')
-    expect([home, noteLabel(home)]).toEqual([{ state: 'send', screen: '/' }, 'Home'])
+    const home = follow({ state: 'settings', screen: null }, '/')
+    expect([home, noteLabel(home)]).toEqual([{ state: 'settings', screen: '/' }, 'Home'])
   })
 
   it('(d) a route the list doesn’t have: the state kept, the notes on the route', () => {

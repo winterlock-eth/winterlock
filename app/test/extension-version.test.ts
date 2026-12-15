@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from '../src/play/catalog'
 import { buildEnv, buildLine, feedbackDetails } from '../src/feedback'
 import { enabledChains } from '../src/lib/chains'
-import type { AdminDeviceRecord } from '../src/lib/db'
+import type { SafeAccount } from '../src/lib/db'
 import { Settings } from '../src/screens/settings'
 import { ExtensionVersion } from '../src/screens/extension-version'
 import { CopyButton, Screen } from '../src/ui'
@@ -103,7 +103,7 @@ describe('from the installed package', () => {
 describe('Settings', () => {
   it('is reached before setup, from the welcome’s Settings link, and after it', () => {
     expect((page('/settings', null) as VNode).type).toBe(Settings)
-    expect((page('/settings', {} as AdminDeviceRecord) as VNode).type).toBe(Settings)
+    expect((page('/settings', {} as SafeAccount) as VNode).type).toBe(Settings)
     expect(readFileSync(new URL('../src/screens/onboarding.tsx', import.meta.url), 'utf8')).toContain('<a href="#/settings">Settings</a>')
   })
 

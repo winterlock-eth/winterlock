@@ -1,28 +1,9 @@
-// The play page's core: the operations of src/core/ops.ts that the screens call while they read,
-// answered in TypeScript with fixed values, so the page needs no WebAssembly.
-// The catalog and the sample data (world.ts) use the
-// same functions, so the owner's address, its storage words and the SafeTx hashes agree.
-//
-// Storage words are read as test/chain-stand-in.ts's ownerWords writes them. Anything that signs
-// or builds a key tree isn't here: such an operation fails with a message naming this file.
-
-import { type Address, type Hex, bytesToHex, concat, getAddress, hashTypedData, hexToBytes, keccak256, padHex, slice, toBytes } from 'viem'
+// Read-only Safe hash fixture for the design catalog.
+import { bytesToHex, getAddress, hashTypedData, hexToBytes } from 'viem'
 import type { Core } from '../lib/keylog'
 
 type Op = (args: any, progress: (done: number, total: number) => void) => unknown
 
-// The legacy play fixture uses the pairing verifier. Its proxy is an
-// unclassified contract to the exposure check.
-export const OWNER_CODE: Address = '0xE84aFA7209adE375D34b3BC64c03158Cf3e71eA8'
-export const VERIFIER_F: Address = '0x065259C4799A415065184B1e4d622517859A2adf'
-
-/** The owner an admin key gives, as the stand-in core computes it (the real one is CREATE2). */
-export function ownerOf(verifier: Hex, key: Hex): Address {
-  return getAddress(slice(keccak256(concat([verifier, key])), 12))
-}
-
-const isZero = (b: Uint8Array) => b.every((x) => x === 0)
-const num = (b: Uint8Array) => b.reduce((n, x) => n * 256 + x, 0)
 
 const SAFE_TX = {
   SafeTx: [
@@ -60,21 +41,7 @@ function safeTxHash(chain: number, safe: Uint8Array, tx: Uint8Array): Uint8Array
 
 const device: Record<string, Op> = {
   forgetKeys: () => true,
-  newDeviceKey({ seed }: { seed: Uint8Array }, progress) {
-    progress(1, 1)
-    return { publicKey: toBytes(keccak256(seed)), keptLeaves: new Uint8Array(32) }
-  },
   safeTxHash: (a: { chain: number; safe: Uint8Array; tx: Uint8Array }) => safeTxHash(a.chain, a.safe, a.tx),
-  adminContracts: () => ({ code: hexToBytes(OWNER_CODE), verifierF: hexToBytes(VERIFIER_F) }),
-  // word 0: the admin key's verifier, then the counter in the low 3 bytes; word 1: the key
-  adminState: (a: { word0: Uint8Array; word1: Uint8Array }) =>
-    isZero(a.word0) && isZero(a.word1) ? null : { verifier: a.word0.slice(0, 20), key: a.word1.slice(), counter: num(a.word0.slice(29)) },
-  adminSlotState: (a: { word: Uint8Array; keyWord: Uint8Array }) =>
-    isZero(a.word) && isZero(a.keyWord) ? null : { verifier: a.word.slice(0, 20), key: a.keyWord.slice(), setting: num(a.word.slice(29)) },
-  // a tree's word: its root's first 24 bytes, the setting (3), the first nonce (4), the height (1)
-  adminTreeWord: (a: { word: Uint8Array }) =>
-    isZero(a.word) ? null : { root: a.word.slice(0, 24), setting: num(a.word.slice(24, 27)), start: num(a.word.slice(27, 31)), height: a.word[31] },
-  adminTreeStorageKey: (a: { safe: Uint8Array; slot: number }) => hexToBytes(concat(['0x80', padHex('0x', { size: 10 }), bytesToHex(a.safe), padHex(`0x${a.slot.toString(16)}`, { size: 1 })])),
 }
 
 function standInOps() {

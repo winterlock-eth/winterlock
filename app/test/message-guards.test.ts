@@ -4,14 +4,13 @@
 // browser signed or have the owner contract's form; 32 bytes are held to sign. Through the panel's
 // queue (lib/dapp-ext.ts), a refused request can only be closed, and the site hears why.
 
-import { type Address, getAddress, hashTypedData, keccak256, toBytes, toHex, zeroAddress } from 'viem'
+import { type Address, getAddress, hashTypedData, toBytes, toHex, zeroAddress } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CODE, RpcFail } from '../src/lib/dapp'
 import { answer, asks, connectSite, dismissRefused, lastAnswer, refusedAsks, rpcError } from '../src/lib/dapp-ext'
-import type { AdminDeviceRecord } from '../src/lib/db'
 import { putSetting, writeStrict } from '../src/lib/db'
 import type { Env } from '../src/lib/flows'
-import { OWNER_DOMAINS, bytesRefusal, closeRefused, messageCheck, personalBytes, typedRefusal } from '../src/lib/message-guards'
+import { bytesRefusal, closeRefused, messageCheck, personalBytes, typedRefusal } from '../src/lib/message-guards'
 import { NO_1271, type No1271, no1271For } from '../src/lib/no-1271'
 import { soloSafe } from '../src/lib/solo'
 import { freshDb, rand, randAddress } from './helpers'
@@ -23,7 +22,7 @@ const OWNER = '0x4896d2dA92365388A0f9FA553c23dD50361d986a' as Address
 const SITE = 'https://app.example'
 const CHAIN = 11155111
 const site = { origin: SITE, chain: CHAIN, safe: SAFE, at: 0 }
-const DEV = { id: 'this', kind: 'admin', owner: OWNER } as unknown as AdminDeviceRecord
+const DEV = { owner: OWNER }
 
 /** A Safe transaction as typed data, under `vc`'s domain. */
 const safeTx = (vc: Address) => ({
@@ -68,8 +67,8 @@ const mail = (vc?: Address) => ({
 /** A browser set up under OWNER, that joined OTHER. */
 async function member() {
   const { db } = await freshDb()
-  await writeStrict(db, 'device', [DEV])
-  await putSetting(db, 'adminSafes', [{ chain: CHAIN, safe: OTHER, at: 0 }])
+  await writeStrict(db, 'settings', [{ key: 'safeAccount', value: DEV }])
+  await putSetting(db, 'joinedSafes', [{ chain: CHAIN, safe: OTHER, at: 0 }])
   return db
 }
 
@@ -160,12 +159,12 @@ describe('personal_sign', () => {
     expect(personalBytes(['0xabc', SAFE], SAFE)).toEqual(new TextEncoder().encode('0xabc'))
   })
 
-  it('32 bytes are a hash’s length: held to sign, text or not', async () => {
+  it('32 bytes are a hash’s length even for text. Unreadable requests are refused', async () => {
     const db = await member()
-    expect(await messageCheck(db, site, 'personal_sign', [toHex(rand(32)), SAFE])).toEqual({ hashLike: true })
+    expect(await messageCheck(db, site, 'personal_sign', [toHex(new Uint8Array(32).fill(255)), SAFE])).toEqual({ hashLike: true, refused: expect.stringMatching(/readable/) })
     expect(await messageCheck(db, site, 'personal_sign', ['abcdefghijklmnopqrstuvwxyz012345', SAFE])).toEqual({ hashLike: true })
-    expect(await messageCheck(db, site, 'personal_sign', [toHex(rand(31)), SAFE])).toEqual({})
-    expect(await messageCheck(db, site, 'personal_sign', [toHex(rand(33)), SAFE])).toEqual({})
+    expect(await messageCheck(db, site, 'personal_sign', [toHex(new Uint8Array(31).fill(255)), SAFE])).toMatchObject({ refused: expect.stringMatching(/readable/) })
+    expect(await messageCheck(db, site, 'personal_sign', [toHex(new Uint8Array(33).fill(255)), SAFE])).toMatchObject({ refused: expect.stringMatching(/readable/) })
     expect(await messageCheck(db, site, 'personal_sign', ['Sign in to app.example', SAFE])).toEqual({})
   })
 
@@ -189,22 +188,12 @@ describe('personal_sign', () => {
     expect(await bytesRefusal(db, toBytes(digest))).toMatch(/a hash this browser’s key signed for your Winterlock signer contract/)
     // upper-case hex from a site is the same bytes
     expect(await messageCheck(db, site, 'personal_sign', [`0x${used.slice(2).toUpperCase()}`, SAFE])).toEqual({ refused: expect.stringMatching(tx), privately: true, hashLike: true })
-    expect(await bytesRefusal(db, rand(32))).toBeNull()
+    expect(await bytesRefusal(db, toBytes('a'.repeat(32)))).toBeNull()
   })
 
-  it('bytes that start like the signer contract’s own messages are refused', async () => {
+  it('refuses binary data that cannot be read as a message', async () => {
     const db = await member()
-    for (const d of OWNER_DOMAINS) {
-      const words = new Uint8Array([...toBytes(d), ...rand(32 * 6)])
-      expect(await bytesRefusal(db, words)).toMatch(/form of your Winterlock signer contract’s own messages/)
-      expect(await bytesRefusal(db, toBytes(d))).toMatch(/form of your Winterlock signer contract’s own messages/)
-    }
-    expect(await bytesRefusal(db, new Uint8Array([0, ...toBytes(OWNER_DOMAINS[0])]))).toBeNull()
-  })
-
-  it('the signer’s domain words are the core’s', () => {
-    // core/src/admin.rs and core/src/admin_owner.rs pin the same words
-    expect(OWNER_DOMAINS).toEqual(['Winterlock.owner.slot.v2', 'Winterlock.owner.update.v1', 'Winterlock.owner.tree.v1', 'Winterlock.owner.message.v1'].map((s) => keccak256(toBytes(s))))
+    expect(await bytesRefusal(db, new Uint8Array(64).fill(0xff))).toMatch(/readable message/)
   })
 })
 
@@ -280,7 +269,7 @@ describe('through the panel’s queue', () => {
     expect((asks()[0].want as any).check).toEqual({})
     asks()[0].done('0xsig')
     expect(await t).toBe('0xsig')
-    const h = answer(e, DEV, SITE, 1, 'personal_sign', [SAFE, toHex(rand(32))])
+    const h = answer(e, DEV, SITE, 1, 'personal_sign', [SAFE, 'abcdefghijklmnopqrstuvwxyz012345'])
     await vi.waitFor(() => expect(asks()).toHaveLength(1))
     expect((asks()[0].want as any).check).toEqual({ hashLike: true })
     asks()[0].done('0xsig')

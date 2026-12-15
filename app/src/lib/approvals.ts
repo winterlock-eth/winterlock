@@ -19,7 +19,7 @@ export const MAX_UINT160 = 2n ** 160n - 1n
 const MAX_UINT256 = 2n ** 256n - 1n
 const MAX_UINT48 = 2n ** 48n - 1n
 
-/** Permit2, at the address it has on every chain (contracts/test/integration/SafeAdminOwnerMessages.t.sol). */
+/** Permit2, at the address it has on every chain. */
 export const PERMIT2 = getAddress('0x000000000022D473030F116dDEE9F6B43aC78BA3')
 
 const TOKEN_ABI = parseAbi([

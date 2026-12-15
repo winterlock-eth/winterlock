@@ -1,22 +1,18 @@
-// The stand-ins themselves (chain-stand-in.ts, queue-stand-in.ts), read back through the app's own
-// readers: what they hold must be what the app reads from a node and the queues, or the flows'
-// tests (admin-flows.test.ts) would test against something else.
+// Read the Safe RPC and queue fixtures through the app’s actual clients.
 
-import { type Address, type Hex, getAddress, toHex } from 'viem'
+import { type Address, type Hex, getAddress } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readAdminTree, readOwner } from '../src/lib/admin-chain'
-import { ctxFor, isOwnerContract, safeState } from '../src/lib/chain'
+import { ctxFor, safeState } from '../src/lib/chain'
 import { putSetting } from '../src/lib/db'
 import { safeTxHash } from '../src/lib/flows'
-import { recordThenSign } from '../src/lib/keylog'
 import { readSafeSettings } from '../src/lib/safe-settings'
-import { SAFE_ABI, cancelTx, encodeForCore, safeTx, toService } from '../src/lib/safe'
+import { SAFE_ABI, cancelTx, safeTx, toService } from '../src/lib/safe'
 import { scanSince } from '../src/lib/scan'
 import { Service, ServiceError } from '../src/lib/service'
 import { factoryProblem } from '../src/lib/solo'
 import { ChainStandIn, safeTxHashOf, stubNetwork } from './chain-stand-in'
-import { deviceWithTree, directCore, freshDb, randAddress } from './helpers'
+import { directCore, freshDb, randAddress } from './helpers'
 import { QueueStandIn, RELAYER_LIMITS } from './queue-stand-in'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -24,25 +20,6 @@ afterEach(() => vi.unstubAllGlobals())
 const core = directCore()
 
 describe('the chain stand-in', () => {
-  it('an AdminOwner’s words, as the app reads them: its admin key, counter, slots and tree; its code the proxy the app recognizes', async () => {
-    const chain = new ChainStandIn({ core })
-    const owner = randAddress()
-    const safe = randAddress()
-    const admin = { verifier: randAddress(), key: toHex(new Uint8Array(32).fill(1)) }
-    const slot3 = { verifier: randAddress(), key: toHex(new Uint8Array(32).fill(3)), setting: 7 }
-    const root = toHex(new Uint8Array(24).fill(0xab))
-    chain.addAdminOwner({ address: owner, admin, counter: 9, slots: { 3: slot3 }, trees: [{ safe, slot: 3, root, setting: 7, start: 12, height: 6 }] })
-    const ctx = chain.ctx()
-    const st = await readOwner(ctx, core, owner)
-    // the app keeps the words' hex as the core gives it: lower case
-    const l = (h: string) => h.toLowerCase()
-    expect(st).toEqual({ exists: true, admin: { verifier: l(admin.verifier), key: admin.key }, counter: 9, slots: [null, null, null, { key: { verifier: l(slot3.verifier), key: slot3.key }, setting: 7 }] })
-    expect(await readAdminTree(ctx, core, owner, safe, 3)).toEqual({ root, setting: 7, start: 12, height: 6 })
-    expect(await readAdminTree(ctx, core, owner, safe, 1)).toBeNull()
-    expect(await isOwnerContract(ctx, core, owner)).toBe(true)
-    expect(await readOwner(ctx, core, randAddress())).toMatchObject({ exists: false })
-  })
-
   it('a Safe through the app’s own client (ctxFor, by fetch): its state, its settings, the hash it computes, the factory', async () => {
     const chain = new ChainStandIn()
     const modules = [randAddress(), randAddress()]
@@ -79,29 +56,9 @@ describe('the chain stand-in', () => {
     expect(b.timestamp - (await ctx.client.getBlock({ blockNumber: 50n })).timestamp).toBe(12n)
   })
 
-  it('the signer’s signature check: a signature of its tree for its hash only, while the slot’s setting is the tree’s', async () => {
-    const { db } = await freshDb()
-    const { device, tree } = await deviceWithTree(db, core)
-    const chain = new ChainStandIn({ core })
-    const o = chain.addAdminOwner({
-      address: getAddress(device.owner),
-      counter: 3,
-      slots: { 2: { verifier: randAddress(), key: device.publicKey, setting: 3 } },
-      trees: [{ safe: getAddress(tree.safe), slot: 2, root: tree.root, setting: 3, start: tree.start, height: tree.height }],
-    })
-    const t = safeTx({ to: randAddress(), value: 1n, nonce: 5n })
-    const h = await safeTxHash(core, chain.id, getAddress(tree.safe), t)
-    const s = await recordThenSign(db, core, device, tree, encodeForCore(t), 5, h)
-    const data = toHex(s.data)
-    expect(await chain.accepts(o, h, data)).toBe(true)
-    expect(await chain.accepts(o, toHex(new Uint8Array(32).fill(1)), data)).toBe(false)
-    o.slots[2]!.setting = 4
-    expect(await chain.accepts(o, h, data)).toBe(false)
-  })
-
   it('an execution: the nonce used in a new block, ExecutionSuccess logged, its input with the signatures, as the app’s scan reads them', async () => {
     const { db } = await freshDb()
-    const { tree } = await deviceWithTree(db, core, 5)
+    const tree = { id: 'example', safe: randAddress(), start: 5, createdAt: 0 }
     const chain = new ChainStandIn()
     const s = chain.addSafe({ address: getAddress(tree.safe), owners: [randAddress()], nonce: 5 })
     const sigs = `0x${'22'.repeat(65)}` as Hex

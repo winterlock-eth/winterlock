@@ -3,7 +3,7 @@
 
 import { getAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
-import type { JoinedSafe } from '../src/lib/admin-join'
+import type { JoinedSafe } from '../src/lib/safe-list'
 import { chooseSafe, currentSafe, watchChosen } from '../src/lib/current'
 import { moveSite, sites } from '../src/lib/dapp-ext'
 import { putSetting } from '../src/lib/db'

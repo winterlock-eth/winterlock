@@ -18,7 +18,7 @@ export function WalletConnectPanel() {
   const wc = useWc()
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
+  const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
   if (!PROJECT_ID) return null
 
   function onText(text: string): boolean {

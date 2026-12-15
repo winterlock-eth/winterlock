@@ -10,10 +10,10 @@ import { getAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/play/catalog'
 import { RECENT, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../src/lib/account-menu'
-import { type JoinedSafe, addSafe, joinedSafes, updateSafe } from '../src/lib/admin-join'
+import { type JoinedSafe, addSafe, joinedSafes, updateSafe } from '../src/lib/safe-list'
 import { CHAINS } from '../src/lib/chains'
 import { chooseSafe } from '../src/lib/current'
-import type { AdminDeviceRecord } from '../src/lib/db'
+import type { SafeAccount } from '../src/lib/db'
 import { soloSafe } from '../src/lib/solo'
 import { ConnectedSites } from '../src/screens/dapp-ask'
 import { SafeScreen } from '../src/screens/safe-home'
@@ -247,7 +247,7 @@ describe('the menus', () => {
   })
 
   it('Connected sites opens a screen of its own at /safe/<chain>/<safe>/sites, with what Home’s fold held; Home has no fold', () => {
-    const dev = {} as AdminDeviceRecord
+    const dev = {} as SafeAccount
     const safe = randAddress()
     const sites = page(`/safe/${SEPOLIA}/${safe}/sites`, dev) as VNode<{ chain: number; safe: string }>
     expect(sites.props).toMatchObject({ chain: SEPOLIA, safe })

@@ -17,6 +17,6 @@ describe('flat v1 reusable payment quote', () => {
       expect(read(97 + 352)).toBe(tx.nonce)
       expect(read(97 + 384)).toBe(BigInt(FLAT_PROOF_BYTES))
     }
-    expect(signerGas('flat')).toBeGreaterThan(signerGas('admin'))
+    expect(signerGas('flat')).toBeGreaterThan(signerGas('eoa'))
   })
 })

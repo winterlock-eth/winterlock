@@ -1,64 +1,22 @@
-// Keys at rest (lib/vault.ts, lib/sealed.ts, db.ts): what is sealed, the password, the lock, and the
-// move of records from before the password, stopped at every point.
+// A password protects local settings and keys across tabs and extension sessions.
 
 import { IDBFactory } from 'fake-indexeddb'
 import { toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ADMIN_KEYS, type AdminDeviceRecord, type OpRecord, type TreeRecord, all, get, getAdminDevice, openDb, ops, putOp, putSetting, putTree, setting, treeId, treesFor, writeStrict } from '../src/lib/db'
-import { recordThenSign, recordStatelessThen } from '../src/lib/keylog'
+import { all, get, openDb, putSetting, setting, writeStrict } from '../src/lib/db'
+import { recordStatelessThen } from '../src/lib/keylog'
 import { LockedError } from '../src/lib/sealed'
-import {
-  ITERATIONS,
-  type MoveHooks,
-  WrongPassword,
-  autoLockOf,
-  changePassword,
-  checkNewPassword,
-  createVault,
-  deleteEverything,
-  dueToLock,
-  hasPlainSecrets,
-  lock,
-  lockedBy,
-  migrate,
-  newPasswordProblem,
-  resumeVault,
-  setAutoLock,
-  touch,
-  unlock,
-  vaultRecord,
-  vaultView,
-} from '../src/lib/vault'
-import { encodeForCore, safeTx } from '../src/lib/safe'
-import { deviceWithTree, directCore, freshDb, hexBytes, rand, randAddress, wasm } from './helpers'
+import { ITERATIONS, WrongPassword, autoLockOf, changePassword, checkNewPassword, createVault, deleteEverything, dueToLock, lock, lockedBy, newPasswordProblem, resumeVault, setAutoLock, touch, unlock, vaultRecord, vaultView } from '../src/lib/vault'
+import { directCore, freshDb, rand, randAddress } from './helpers'
 
 const PW = 'a test password'
 const hex = (n: number) => toHex(rand(n))
 
-function device(over: Partial<AdminDeviceRecord> = {}): AdminDeviceRecord & { seed: ReturnType<typeof hex> } {
-  return {
-    id: 'this',
-    kind: 'admin',
-    keys: ADMIN_KEYS,
-    owner: randAddress(),
-    firstAdmin: { verifier: randAddress(), key: hex(32) },
-    adminDevice: 'browser',
-    adminSeed: hex(16),
-    seed: hex(32),
-    publicKey: hex(32),
-    keptLeaves: '0x',
-    slot: 1,
-    setting: 1,
-    createdAt: 0,
-    ...over,
-  }
-}
 
-function tree(owner = randAddress()): TreeRecord {
-  const safe = randAddress()
-  const root = hex(32)
-  return { id: treeId(11155111, safe, root), chain: 11155111, safe, owner, device: 1, generation: 1, start: 0, height: 4, salt: hex(32), root, cache: '0x', createdAt: 0 }
-}
+const key = 'flat-owner.v1'
+const device = () => ({ seed: hex(16), paymentSeed: hex(32) })
+const rawDevice = (db: IDBDatabase) => get<any>(db, 'settings', key)
+const localKeys = (db: IDBDatabase) => setting<ReturnType<typeof device>>(db, key)
 
 /** Records as an app from before the password kept them: in the clear, written past db.ts. */
 function putRaw(db: IDBDatabase, store: string, recs: unknown[]): Promise<void> {
@@ -68,55 +26,6 @@ function putRaw(db: IDBDatabase, store: string, recs: unknown[]): Promise<void> 
     t.oncomplete = () => res()
     t.onerror = () => rej(t.error)
   })
-}
-
-const rawDevice = (db: IDBDatabase) => get<any>(db, 'device', 'this')
-const rawTrees = (db: IDBDatabase) => all<any>(db, 'trees')
-const rawSetting = (db: IDBDatabase, k: string) => get<any>(db, 'settings', k)
-
-/** A browser from before the password: a device record with both seeds, two trees, a setup under
- * way, a key log and an admin operation. */
-async function before() {
-  const factory = new IDBFactory()
-  const db = await openDb(factory)
-  const dev = device()
-  const trees = [tree(dev.owner), tree(dev.owner)]
-  const pending = { adminDevice: 'browser', owner: dev.owner, adminSeed: hex(16), device: { seed: hex(32), publicKey: hex(32), keptLeaves: '0x' } }
-  await putRaw(db, 'device', [dev])
-  await putRaw(
-    db,
-    'trees',
-    trees.map((t) => ({ ...t, safeLower: t.safe.toLowerCase() })),
-  )
-  await putRaw(db, 'settings', [{ key: 'adminSetup', value: pending }])
-  const uses = [{ chain: 11155111, safe: trees[0].safe.toLowerCase(), root: trees[0].root, keyIndex: 3, nonce: 7, slot: 0, start: 0, hash: hex(32), at: 1 }]
-  await putRaw(db, 'uses', uses)
-  const op: OpRecord = { owner: dev.owner.toLowerCase(), number: 1, op: { kind: 'empty', slot: 2, was: null }, request: 'r', at: 1 }
-  await putOp(db, op)
-  return { factory, db, dev, trees, pending, uses, op }
-}
-
-/** Nothing in the clear at rest; the typed readers give the secrets back. */
-async function sealedAsBefore(db: IDBDatabase, b: Awaited<ReturnType<typeof before>>) {
-  const d = await rawDevice(db)
-  expect(d.seed).toBeUndefined()
-  expect(d.adminSeed).toBeUndefined()
-  expect(d.sealed).toBeTruthy()
-  for (const t of await rawTrees(db)) {
-    expect(t.salt).toBeUndefined()
-    expect(t.sealed).toBeTruthy()
-  }
-  const s = await rawSetting(db, 'adminSetup')
-  expect(s.value).toBeUndefined()
-  expect(s.sealed).toBeTruthy()
-  expect(JSON.stringify([d, await rawTrees(db), s])).not.toContain(b.dev.seed.slice(2))
-  expect(await getAdminDevice(db)).toEqual(b.dev)
-  for (const t of b.trees) expect((await treesFor(db, t.chain, t.safe))[0]).toMatchObject({ salt: t.salt, root: t.root })
-  expect(await setting(db, 'adminSetup')).toEqual(b.pending)
-  // the key log and the operations untouched
-  expect(await all(db, 'uses')).toEqual(b.uses)
-  expect(await ops(db, b.dev.owner)).toEqual([b.op])
-  expect(await hasPlainSecrets(db)).toBe(false)
 }
 
 describe('the password', () => {
@@ -152,7 +61,7 @@ describe('the password', () => {
     const factory = new IDBFactory()
     const db = await openDb(factory)
     await createVault(db, PW, 1000)
-    await writeStrict(db, 'device', [device()])
+    await putSetting(db, key, device())
     const page2 = await openDb(factory)
     expect((await resumeVault(page2)).status).toBe('locked')
     await expect(unlock(page2, 'not the password')).rejects.toBeInstanceOf(WrongPassword)
@@ -160,14 +69,14 @@ describe('the password', () => {
     expect(vaultView(page2).status).toBe('locked')
     await unlock(page2, PW)
     expect(vaultView(page2).status).toBe('unlocked')
-    expect(await getAdminDevice(page2)).toEqual(await getAdminDevice(db))
+    expect(await localKeys(page2)).toEqual(await localKeys(db))
   })
 
   it('a new password wraps the same main key: the old one no longer unlocks, no record changes', async () => {
     const factory = new IDBFactory()
     const db = await openDb(factory)
     await createVault(db, PW, 1000)
-    await writeStrict(db, 'device', [device()])
+    await putSetting(db, key, device())
     const sealed = (await rawDevice(db)).sealed
     await expect(changePassword(db, 'not the password', 'a new password')).rejects.toBeInstanceOf(WrongPassword)
     await expect(changePassword(db, PW, 'short')).rejects.toThrow(/at least 8/)
@@ -177,7 +86,7 @@ describe('the password', () => {
     await resumeVault(page2)
     await expect(unlock(page2, PW)).rejects.toBeInstanceOf(WrongPassword)
     await unlock(page2, 'a new password')
-    expect((await getAdminDevice(page2))?.seed).toBe((await getAdminDevice(db))?.seed)
+    expect((await localKeys(page2))?.seed).toBe((await localKeys(db))?.seed)
   })
 
   it('a damaged record is not a wrong password', async () => {
@@ -191,84 +100,62 @@ describe('the password', () => {
 })
 
 describe('sealed at rest', () => {
-  it('the device record’s seeds, each tree’s salt and the setup under way; the rest as it is', async () => {
+  it('refuses plaintext keys on resume, unlock and direct reads without rewriting them', async () => {
     const { db } = await freshDb()
-    const dev = device()
-    const t = tree(dev.owner)
-    await writeStrict(db, 'device', [dev])
-    await putTree(db, t)
-    const pending = { adminDevice: 'browser', adminSeed: hex(16), device: { seed: hex(32) } }
-    await putSetting(db, 'adminSetup', pending)
-    await putSetting(db, 'rpc:11155111', 'https://example.org')
-    const d = await rawDevice(db)
-    const { seed: _s, adminSeed: _a, ...pub } = dev
-    expect(d).toMatchObject(pub)
-    expect(d.seed).toBeUndefined()
-    expect(d.adminSeed).toBeUndefined()
-    expect((await rawTrees(db))[0].salt).toBeUndefined()
-    expect((await rawTrees(db))[0]).toMatchObject({ root: t.root, cache: t.cache, start: 0 })
-    expect((await rawSetting(db, 'adminSetup')).value).toBeUndefined()
-    expect(await rawSetting(db, 'rpc:11155111')).toEqual({ key: 'rpc:11155111', value: 'https://example.org' })
-    expect(await getAdminDevice(db)).toEqual(dev)
-    expect((await treesFor(db, t.chain, t.safe))[0].salt).toBe(t.salt)
-    expect(await setting(db, 'adminSetup')).toEqual(pending)
-    // a null setup stays null, in the clear
-    await putSetting(db, 'adminSetup', null)
-    expect(await rawSetting(db, 'adminSetup')).toEqual({ key: 'adminSetup', value: null })
-    // a record without its seeds (one read while locked) is written as it is: its sealed seeds stay
-    await writeStrict(db, 'device', [dev])
-    const kept = await rawDevice(db)
-    await writeStrict(db, 'device', [kept])
-    expect(await getAdminDevice(db)).toEqual(dev)
+    await putSetting(db, key, device())
+    const sealed = await rawDevice(db)
+    const value = device()
+    await putRaw(db, 'settings', [{ ...sealed, value }])
+    expect((await resumeVault(db)).plain).toBe(true)
+    await expect(localKeys(db)).rejects.toThrow(/unencrypted/)
+    await lock(db)
+    await unlock(db, PW)
+    expect(vaultView(db).plain).toBe(true)
+    expect(await rawDevice(db)).toEqual({ ...sealed, value })
+    await putRaw(db, 'settings', [{ key, value }])
+    await expect(localKeys(db)).rejects.toThrow(/unencrypted/)
   })
 
-  it('a sealed value opens only in its own record', async () => {
+  it('authenticates the record location and conceals both seeds and D6 salts', async () => {
     const { db } = await freshDb()
-    const [a, b] = [tree(), tree()]
-    await putTree(db, a)
-    await putTree(db, b)
-    const [ra, rb] = [(await rawTrees(db)).find((x) => x.id === a.id), (await rawTrees(db)).find((x) => x.id === b.id)]
-    await putRaw(db, 'trees', [{ ...rb, sealed: ra.sealed }])
-    await expect(treesFor(db, b.chain, b.safe)).rejects.toThrow(/doesn’t open with this browser’s key/)
+    const keys = device()
+    await putSetting(db, key, keys)
+    const raw = await rawDevice(db)
+    expect(raw.value).toBeUndefined()
+    expect(raw.sealed).toBeTruthy()
+    expect(JSON.stringify(raw)).not.toContain(keys.seed.slice(2))
+    expect(await localKeys(db)).toEqual(keys)
+    const tree = 'flat-tree.v1:example'
+    await putSetting(db, tree, { salt: keys.paymentSeed })
+    expect(JSON.stringify(await get(db, 'settings', tree))).not.toContain(keys.paymentSeed.slice(2))
+    await putRaw(db, 'settings', [{ ...raw, key: tree }])
+    await expect(setting(db, tree)).rejects.toThrow()
   })
 
-  it('without a password nothing writes a key', async () => {
+  it('never writes keys in the clear or accepts historical key stores', async () => {
     const db = await openDb(new IDBFactory())
-    await expect(writeStrict(db, 'device', [device()])).rejects.toThrow(/No password is set in this browser yet/)
-    await expect(putTree(db, tree())).rejects.toBeInstanceOf(LockedError)
-    await expect(putSetting(db, 'adminSetup', { adminSeed: hex(16) })).rejects.toBeInstanceOf(LockedError)
+    await expect(putSetting(db, key, device())).rejects.toThrow()
     expect(await rawDevice(db)).toBeUndefined()
-    // what holds no key is written
-    await putSetting(db, 'adminSetup', null)
-    await putSetting(db, 'relayer', 'https://example.org')
+    for (const store of ['device', 'trees', 'ops'])
+      await expect(writeStrict(db, store, [device()])).rejects.toThrow(/Unsupported/)
+    await expect(putSetting(db, 'adminSetup', device())).rejects.toThrow(/Unsupported/)
   })
 })
 
 describe('locked', () => {
-  it('the readers give no secret, writes of one are refused, and nothing signs or is recorded', async () => {
+  it('refuses reads, writes and new signatures until unlocked', async () => {
     const { db } = await freshDb()
-    const s = await deviceWithTree(db)
-    await writeStrict(db, 'device', [s.device])
-    await putSetting(db, 'adminSetup', { adminSeed: hex(16) })
+    const keys = device()
+    await putSetting(db, key, keys)
     await lock(db)
-    expect(vaultView(db).status).toBe('locked')
-    const d = (await getAdminDevice(db))!
-    expect(d.seed).toBeUndefined()
-    expect(d.sealed).toBeTruthy()
-    expect(d).toMatchObject({ owner: s.device.owner, slot: 2, publicKey: s.device.publicKey })
-    expect((await treesFor(db, s.tree.chain, s.tree.safe))[0].salt).toBeUndefined()
-    expect(await setting(db, 'adminSetup')).toBeUndefined()
-    await expect(writeStrict(db, 'device', [s.device])).rejects.toBeInstanceOf(LockedError)
-    await expect(putTree(db, tree())).rejects.toBeInstanceOf(LockedError)
-    // the record as the app held it while unlocked: still nothing signs
-    const tx = new Uint8Array(32)
-    await expect(recordThenSign(db, s.core, s.device, s.tree, tx, 5, hex(32))).rejects.toThrow(/Winterlock is locked/)
-    await expect(recordStatelessThen(db, s.core, s.device, rand(32), { kind: 'message', chain: 1, detail: '' }, async () => 'signed')).rejects.toThrow(/Winterlock is locked/)
-    expect(await all(db, 'uses')).toEqual([])
+    expect(await localKeys(db)).toBeUndefined()
+    await expect(putSetting(db, key, device())).rejects.toBeInstanceOf(LockedError)
+    const sign = vi.fn()
+    await expect(recordStatelessThen(db, directCore(), { kind: 'flat', signer: 'device', publicKey: hex(32) }, rand(32), { kind: 'message', chain: 1, detail: '' }, sign)).rejects.toBeInstanceOf(LockedError)
+    expect(sign).not.toHaveBeenCalled()
     expect(await all(db, 'stateless')).toEqual([])
-    // unlocked again: the same keys
-    await unlock(db, 'a test password')
-    expect(await getAdminDevice(db)).toEqual(s.device)
+    await unlock(db, PW)
+    expect(await localKeys(db)).toEqual(keys)
   })
 
   it('auto-lock: after the chosen time without input; input moves it; 0 never', async () => {
@@ -306,98 +193,21 @@ describe('locked', () => {
     expect(lockedBy(db)).toEqual({ reason: 'restart' })
   })
 
-  it('a forgotten password: the keys go, the password’s record with them; the record of what they signed stays', async () => {
-    const b = await before()
-    await createVault(b.db, PW, 1000)
-    await lock(b.db)
-    await deleteEverything(b.db)
-    expect(vaultView(b.db)).toEqual({ status: 'none', plain: false })
-    expect(await rawDevice(b.db)).toBeUndefined()
-    expect(await all(b.db, 'trees')).toEqual([])
-    expect(await vaultRecord(b.db)).toBeUndefined()
-    expect(await all(b.db, 'uses')).toEqual(b.uses)
-    expect(await all(b.db, 'ops')).toEqual([b.op])
-  })
-})
-
-describe('the move from records in the clear', () => {
-  it('a browser from before: told, then sealed when the password is set; the key log and the operations untouched', async () => {
-    const b = await before()
-    expect(await resumeVault(b.db)).toEqual({ status: 'none', plain: true })
-    // before the password the app reads them as they are
-    expect(await getAdminDevice(b.db)).toEqual(b.dev)
-    await createVault(b.db, PW, 1000)
-    expect(vaultView(b.db)).toEqual({ status: 'unlocked', plain: false })
-    await sealedAsBefore(b.db, b)
-  })
-
-  const stops: [string, (fail: () => never) => MoveHooks][] = [
-    ['inside the first transaction', () => ({ during: (s, t) => s === 1 && t.abort() })],
-    ['after the copies are written', (fail) => ({ after: (s) => (s === 1 ? fail() : undefined) })],
-    ['after they are read back', (fail) => ({ after: (s) => (s === 2 ? fail() : undefined) })],
-    ['inside the last transaction', () => ({ during: (s, t) => s === 3 && t.abort() })],
-  ]
-  for (const [where, hooks] of stops) {
-    it(`stopped ${where}: no key and no log entry lost; the next unlock finishes it`, async () => {
-      // a browser from before with its password set, its records in the clear again as if the move
-      // hadn't run; then the move, stopped as a closed browser would stop it
-      const c = await before()
-      await createVault(c.db, PW, 1000)
-      await putRaw(c.db, 'device', [c.dev])
-      await putRaw(
-        c.db,
-        'trees',
-        c.trees.map((t) => ({ ...t, safeLower: t.safe.toLowerCase() })),
-      )
-      await putRaw(c.db, 'settings', [{ key: 'adminSetup', value: c.pending }])
-      expect(await hasPlainSecrets(c.db)).toBe(true)
-      await expect(
-        migrate(
-          c.db,
-          hooks(() => {
-            throw new Error('the browser closed')
-          }),
-        ),
-      ).rejects.toThrow()
-      // every key still readable, as it was, and the log and the operations as they were
-      expect(await getAdminDevice(c.db)).toEqual(c.dev)
-      for (const t of c.trees) expect((await treesFor(c.db, t.chain, t.safe))[0]).toMatchObject({ salt: t.salt })
-      expect(await setting(c.db, 'adminSetup')).toEqual(c.pending)
-      expect(await all(c.db, 'uses')).toEqual(c.uses)
-      expect(await ops(c.db, c.dev.owner)).toEqual([c.op])
-      // the browser opened again: locked; the unlock finishes the move
-      const again = await openDb(c.factory)
-      expect((await resumeVault(again)).status).toBe('locked')
-      await unlock(again, PW)
-      await sealedAsBefore(again, c)
-    })
-  }
-
-  it('a record changed between the steps keeps its clear secret until the next unlock seals it', async () => {
-    const b = await before()
-    await createVault(b.db, PW, 1000)
-    const t = tree(b.dev.owner)
-    await putRaw(b.db, 'trees', [{ ...t, safeLower: t.safe.toLowerCase() }])
-    const changed = { ...t, salt: hex(32), safeLower: t.safe.toLowerCase() }
-    await migrate(b.db, { after: async (s) => (s === 1 ? putRaw(b.db, 'trees', [changed]) : undefined) })
-    expect((await rawTrees(b.db)).find((x) => x.id === t.id).salt).toBe(changed.salt)
-    const salt = (await treesFor(b.db, t.chain, t.safe))[0].salt
-    expect(salt).toBe(changed.salt)
-    await migrate(b.db)
-    expect((await rawTrees(b.db)).every((x) => x.salt === undefined)).toBe(true)
-    expect((await treesFor(b.db, t.chain, t.safe))[0].salt).toBe(changed.salt)
-  })
-
-  it('the helpers’ browsers are sealed and sign as before', async () => {
+  it('keeps D6 and stateless history after a forgotten password', async () => {
     const { db } = await freshDb()
-    const s = await deviceWithTree(db, directCore())
-    expect((await rawTrees(db))[0].salt).toBeUndefined()
-    const t = safeTx({ to: randAddress(), value: 1n, nonce: 5n })
-    const h = toHex(wasm.safe_tx_hash(BigInt(s.tree.chain), hexBytes(s.tree.safe), encodeForCore(t)))
-    const signed = await recordThenSign(db, s.core, s.device, (await treesFor(db, s.tree.chain, s.tree.safe))[0], encodeForCore(t), 5, h)
-    expect(signed.data.length).toBeGreaterThan(0)
+    await putSetting(db, key, device())
+    const use = { chain: 31337, safe: randAddress().toLowerCase(), root: hex(32), keyIndex: 3, nonce: 1, slot: 1, start: 0, hash: hex(32), at: 1 }
+    await writeStrict(db, 'uses', [use])
+    const digest = hex(32)
+    await writeStrict(db, 'stateless', [{ key: hex(32), digest }])
+    await deleteEverything(db)
+    expect(vaultView(db)).toEqual({ status: 'none', plain: false })
+    expect(await rawDevice(db)).toBeUndefined()
+    expect(await all(db, 'uses')).toEqual([use])
+    expect(await all(db, 'stateless')).toMatchObject([{ digest }])
   })
 })
+
 
 /** The extension's storage.session, as Chrome and Firefox give it to the extension's pages. */
 function fakeExtension() {
@@ -454,14 +264,14 @@ describe('in the extension: the unlocked key in storage.session', () => {
     const panel = await openDb(factory)
     await createVault(panel, PW, 1000)
     const dev = device()
-    await writeStrict(panel, 'device', [dev])
+    await putSetting(panel, key, dev)
     expect(Object.keys(session).sort()).toEqual(['winterlock-vault-active:winterlock', 'winterlock-vault:winterlock'])
     expect(JSON.stringify(session)).not.toContain(dev.seed.slice(2))
 
     // the side panel closed and opened again: unlocked, without the password
     const again = await openDb(factory)
     expect((await resumeVault(again)).status).toBe('unlocked')
-    expect(await getAdminDevice(again)).toEqual(dev)
+    expect(await localKeys(again)).toEqual(dev)
 
     // locked in one page: the key leaves storage.session, and the other page locks too; only why
     // it locked stays there, a plain enum and a time
@@ -469,7 +279,7 @@ describe('in the extension: the unlocked key in storage.session', () => {
     expect(session).toEqual({ 'winterlock-vault-locked:winterlock': { reason: 'now', at: expect.any(Number) } })
     await vi.waitFor(() => expect(vaultView(again).status).toBe('locked'))
     expect(lockedBy(again)).toMatchObject({ reason: 'now' })
-    expect((await getAdminDevice(again))?.seed).toBeUndefined()
+    expect((await localKeys(again))?.seed).toBeUndefined()
     // a page opened while locked reads why
     const third = await openDb(factory)
     expect((await resumeVault(third)).status).toBe('locked')

@@ -5,9 +5,7 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { type Address, getAddress } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { joinState } from '../src/lib/admin-join'
-import { ctxFor } from '../src/lib/chain'
-import { getAdminDevice, openDb } from '../src/lib/db'
+import { getSafeAccount, openDb } from '../src/lib/db'
 import { type SafeSigners, SafeCheckError, type Signer, checkSafeSigners } from '../src/lib/safe-check'
 import { SAFE_141 } from '../src/lib/solo'
 import { STATES } from '../src/play/states'
@@ -88,16 +86,14 @@ describe('the play page’s team Safe', () => {
     keepsTheRules(words)
   })
 
-  it('the safe-check state: the team Safe named to join it, this browser not joined yet', async () => {
+  it('the safe-check state: the team Safe and the sample owner are public addresses', async () => {
     const w = standIns()
     network(w)
     const db = await openDb(new IDBFactory())
     const state = STATES.find((s) => s.id === 'safe-check')!
-    expect(state.route).toBe(`/join/${TEAM}/${CHAIN}`)
+    expect(state.route).toBe(`/safe/${CHAIN}/${TEAM}/check`)
     await state.seed!(db, w)
-    const dev = (await getAdminDevice(db))!
-    const st = await joinState({ db, core: w.core }, dev, await ctxFor(db, CHAIN), TEAM)
-    expect(st.kind).toBe('ready')
+    expect((await getSafeAccount(db))?.owner).toBe(OWNER)
   })
 })
 

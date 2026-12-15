@@ -116,7 +116,7 @@ describe('chains without Safe’s service: the relayer’s queue alone', () => {
     expect((await queuesAt(r.url, SEP, false)).service).toBeNull()
   })
 
-  it('the flows’ queues per chain (queuesFor, as adminPrepare and the Safe screen take them): reads go to the chain’s relayer queue, and to Safe’s service only where it runs and is on', async () => {
+  it('the flows’ queues per chain (queuesFor, as used by the Safe screen): reads go to the chain’s relayer queue, and to Safe’s service only where it runs and is on', async () => {
     const r = relayerOn([SEP, ARB, OP])
     const { db } = await freshDb()
     await putSetting(db, 'relayer', r.url)

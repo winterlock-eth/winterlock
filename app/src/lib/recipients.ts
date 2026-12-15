@@ -26,7 +26,7 @@
 //   recipients:<address>    a recipient of a transfer signed here: { address, chain, safe, at }
 
 import { type Address, getAddress } from 'viem'
-import { joinedSafes } from './admin-join'
+import { joinedSafes } from './safe-list'
 import { type Ctx, safeState } from './chain'
 import { type TokenAt, type WalletKind, hasCode, isDelegation, recogniseWallet, tokenAt } from './recipient-wallets'
 import { type LookAlike, addressBook, lookAlike, sentTo } from './recipient-book'

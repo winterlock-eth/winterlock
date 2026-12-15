@@ -2,12 +2,12 @@
 
 import { type Address, toHex } from 'viem'
 import { afterEach, describe, expect, it } from 'vitest'
-import { addSafe, joinedSafes } from '../src/lib/admin-join'
+import { addSafe, joinedSafes } from '../src/lib/safe-list'
 import { sendCallsWant } from '../src/lib/batch'
 import { CHAINS, chainById } from '../src/lib/chains'
 import { CODE, type RpcFail } from '../src/lib/dapp'
 import { answer, asks, connectSite, connectionChain, reject } from '../src/lib/dapp-ext'
-import { type AdminDeviceRecord, putSetting } from '../src/lib/db'
+import { type SafeAccount, putSetting } from '../src/lib/db'
 import type { Env } from '../src/lib/flows'
 import { chainRefusals, dismissChainRefusal, siteL2Refusal, siteL2Why } from '../src/lib/site-chains'
 import { freshDb, randAddress } from './helpers'
@@ -16,7 +16,7 @@ const SEP = 11155111
 const ARB = 421614
 const OP = 11155420
 const SITE = 'https://app.example'
-const DEV = { owner: '0x4896d2dA92365388A0f9FA553c23dD50361d986a' } as unknown as AdminDeviceRecord
+const DEV = { owner: '0x4896d2dA92365388A0f9FA553c23dD50361d986a' } as unknown as SafeAccount
 
 /** Switches chains on for one test, as CHAINS_ON does for a build. */
 function switchOn(...ids: number[]) {
@@ -71,7 +71,7 @@ describe('a site that asks for an L2', () => {
   it('hides saved Safes on disabled networks without erasing them', async () => {
     const { db } = await env()
     const old = randAddress()
-    await putSetting(db, 'adminSafes', [{ chain: OP, safe: old, at: 1 }])
+    await putSetting(db, 'joinedSafes', [{ chain: OP, safe: old, at: 1 }])
     expect(await joinedSafes(db)).toEqual([])
     await expect(addSafe(db, OP, randAddress())).rejects.toThrow('doesn’t use chain')
     await addSafe(db, SEP, randAddress())

@@ -48,7 +48,7 @@ function kindsOf(s: SafeSettings): Kind[] {
 
 /**
  * A transaction from the queue that Winterlock doesn't sign: the reason, in place of confirming it.
- * `onRefused` gets the reason, or null once it passes. Confirming checks again (admin-flows.ts).
+ * `onRefused` gets the reason, or null once it passes. Confirming checks again (safe-quote.ts).
  */
 export function TakeoverCheck(props: { chain: number; safe: Address; tx: SafeTx; onRefused: (why: string | null) => void }) {
   const app = useApp()
@@ -186,7 +186,7 @@ export function SafeSettingsView(props: { chain: number; safe: Address; read: Se
   // the setting the member asked to put back
   const [asked, setAsked] = useState<UndoAsk | null>(null)
   // the member's own Safe, their Winterlock Wallet: "your wallet" in the lines
-  const owner = useApp().adminDevice?.owner
+  const owner = useApp().safeAccount?.owner
   const wallet = !!owner && isSoloSafe(props.safe, getAddress(owner))
   if (s === null || (s === undefined && !error)) return null
   const isDefault = !error && allDefault(s!)

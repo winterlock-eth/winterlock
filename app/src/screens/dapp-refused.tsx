@@ -80,7 +80,7 @@ export function RefusedBar() {
   const app = useApp()
   const list = useRefused()
   if (!list.length) return null
-  const owner = app.adminDevice ? getAddress(app.adminDevice.owner) : null
+  const owner = app.safeAccount ? getAddress(app.safeAccount.owner) : null
   return (
     <div class="alerts">
       {list.map((r) => {

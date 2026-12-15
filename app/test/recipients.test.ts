@@ -4,7 +4,7 @@
 
 import { type Address, type Hex, encodeFunctionData, getAddress, keccak256, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addSafe } from '../src/lib/admin-join'
+import { addSafe } from '../src/lib/safe-list'
 import type { Ctx } from '../src/lib/chain'
 import { Refused } from '../src/lib/keylog'
 import {

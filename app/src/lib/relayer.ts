@@ -1,10 +1,5 @@
-// The relayer as the app uses it (relayer/README.md): a device's key tree for a Safe, which the
-// relayer pays and adds to the Safe's next transaction through it; and the transactions of a Safe
-// whose member's browser has no gas account (AdminOwner): a quote fixes the Safe's refund to the
-// relayer, the owners sign that SafeTx, and the relayer sends it once they have.
-
+// The relayer's terms, Safe quotes and signed transactions.
 import { type Address, type Hex, getAddress } from 'viem'
-import type { SafeCreation } from './solo'
 import { putSetting, setting } from './db'
 
 /** The relayer this build uses until Settings names another: the one RELAYER_URL named at build
@@ -22,35 +17,6 @@ export async function putRelayerUrl(db: IDBDatabase, url: string | null) {
     url = u.origin
   }
   await putSetting(db, 'relayer', url)
-}
-
-export interface SetupRequest {
-  chainId: number
-  safe: Address
-  firstAdmin: { verifier: Address; key: Hex }
-  /** AdminOwner's code the owner is a proxy to: the owner's address follows from it and the first
-   * admin key, and the relayer serves each version of the owner by it */
-  ownerCode: Address
-  /** the admin operations' calls the chain hasn't applied, in order */
-  operations: Hex[]
-  enroll: Hex
-  /** a Safe that isn't deployed yet: its parameters, and the relayer creates it first (lib/solo.ts) */
-  safeCreation?: SafeCreation
-}
-
-export interface SetupView {
-  id: Hex
-  chainId: number
-  owner: Address
-  safe: Address
-  status: 'waiting' | 'sent' | 'included' | 'refused'
-  reason?: string
-  txHash?: Hex
-  gasCost?: string
-  /** at the relayer's cost for good (a test network) */
-  free?: boolean
-  /** the first balance it gives the Safe, in USDC's millionths, and once included whether it did */
-  grant?: { usdc: string; given?: boolean }
 }
 
 /** The relayer's refusal, with its HTTP status. */
@@ -74,33 +40,6 @@ async function call<T>(url: string, path: string, body?: unknown): Promise<T> {
   if (!res.ok) throw new RelayerError(json.error ? `The relayer: ${json.error}` : `The relayer answered ${res.status}.`, res.status)
   return json as T
 }
-
-export const askSetup = (url: string, req: SetupRequest) => call<SetupView>(url, '/setup', req)
-
-/** An owner's admin operation as the relayer keeps it (relayer/src/admin-ops.ts, #28): kept once it
- * would apply on `chainId`, so it carries the owner's admin key's signature for its number. */
-export interface RelayerOp {
-  number: number
-  call: Hex
-  chainId: number
-  createdAt: string
-}
-
-/** GET /admin-operations/{owner}: the operations of this owner that browsers handed in. */
-/** GET /admin-operations/{owner}: the owner's list, and its first admin key once a setup or a
- * hand-in named it (#14): unchecked, as the relayer says it (`firstAdminOf` checks it). */
-export const relayerOps = (url: string, owner: Address) =>
-  call<{ owner: Address; firstAdmin?: { verifier: Address; key: Hex }; operations: RelayerOp[] }>(url, `/admin-operations/${owner}`)
-
-/** POST /admin-operations: an answer, handed in as soon as the browser has it. 409: another
- * operation holds that number there. */
-export const handInOps = (url: string, req: { chainId: number; firstAdmin: { verifier: Address; key: Hex }; ownerCode: Address; operations: { number: number; call: Hex }[] }) =>
-  call<{ owner: Address; operations: RelayerOp[] }>(url, '/admin-operations', req)
-export const setupStatus = (url: string, id: Hex) => call<SetupView>(url, `/setup/${id}`)
-/** POST /admin-operations/apply (#39): the owner's handed-in operations that the chain hasn't
- * applied, sent now at the relayer's cost; the owner's next transaction through it pays it back.
- * A setup without a Safe: `setupStatus` follows it. */
-export const askApply = (url: string, req: { chainId: number; owner: Address }) => call<SetupView>(url, '/admin-operations/apply', req)
 
 /** GET /: the chains served, the account refunds go to, the fee, the setup terms. */
 export interface RelayerTerms {

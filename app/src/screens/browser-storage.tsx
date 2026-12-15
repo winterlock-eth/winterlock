@@ -9,7 +9,6 @@
 //     themselves: Chrome by how much a site is used, bookmarked or installed, Firefox by asking you.
 
 import { useEffect, useState } from 'preact/hooks'
-import { useApp } from '../app'
 import { inExtension } from '../lib/extension'
 import { persist, persisted } from '../lib/platform'
 import { Panel } from '../ui'
@@ -28,7 +27,6 @@ export const TEXTS = {
 
 /** `stored`: persisted()'s answer as Settings read it (undefined: unknown or not read yet). */
 export function BrowserStorage(props: { stored: boolean | undefined }) {
-  const phone = useApp().adminDevice?.txDevice === 'phone'
   const [stored, setStored] = useState(props.stored)
   const [answer, setAnswer] = useState<'yes' | 'no' | 'cannot' | null>(null)
   const [asking, setAsking] = useState(false)
@@ -50,16 +48,14 @@ export function BrowserStorage(props: { stored: boolean | undefined }) {
     return (
       <Panel title="This browser" testid="browser-storage">
         <p class="t-small" data-testid="storage-state" data-state="extension">
-          {phone ? 'Removing Winterlock deletes your local pairing, address book and connected sites. Both signing keys stay on your phone.' : TEXTS.extension}
+          {TEXTS.extension}
         </p>
       </Panel>
     )
   return (
     <Panel title="This browser" testid="browser-storage">
       <p class="t-small" data-testid="storage-state" data-state={stored === true ? 'kept' : stored === false ? 'not-kept' : 'unknown'}>
-        {stored === true ? TEXTS.kept : phone ? (
-          <>{stored === false ? 'The browser hasn’t promised to keep Winterlock’s data.' : 'This browser doesn’t say whether it keeps Winterlock’s data.'} If it deletes the data, you lose your local pairing, address book and connected sites. Both signing keys stay on your phone.</>
-        ) : stored === false ? TEXTS.notKept : TEXTS.unknown}
+        {stored === true ? TEXTS.kept : stored === false ? TEXTS.notKept : TEXTS.unknown}
       </p>
       {/* the browser's answer over the button that asks again, never under it */}
       {answer && (

@@ -2,55 +2,17 @@
 // must answer; Safe's service only for a tree made before the rule), a signature that only the
 // relayer's queue holds, and the chain scan of the Safe's executions.
 
-import { IDBFactory } from 'fake-indexeddb'
 import { type Address, type Hex, encodeAbiParameters, parseAbiParameters, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type TreeRecord, all, openDb, writeStrict } from '../src/lib/db'
-import { type Core, Refused, recordThenSign } from '../src/lib/keylog'
 import { type Queues, merge, postProposal, roomAt, withData } from '../src/lib/queues'
-import { contractSignature, encodeForCore, execCalldata, pack, safeTx } from '../src/lib/safe'
+import { execCalldata, safeTx } from '../src/lib/safe'
 import { EXECUTION_FAILURE, EXECUTION_SUCCESS, SAFE_MULTISIG_TRANSACTION, keepCursor, scanSince } from '../src/lib/scan'
 import { Service, ServiceError, type ServiceTx } from '../src/lib/service'
-import { StaleLog, type StaleSources, sources, staleLogCheck } from '../src/lib/stale'
 import { ChainStandIn } from './chain-stand-in'
-import { deviceWithTree, freshDb, hexBytes, randAddress, wasm } from './helpers'
-
-const STORES = ['device', 'certs', 'trees', 'uses', 'stateless', 'safes', 'settings', 'checked', 'held']
-
-async function copyDb(from: IDBDatabase): Promise<IDBDatabase> {
-  const to = await openDb(new IDBFactory())
-  for (const s of STORES) {
-    const rows = await all<unknown>(from, s)
-    if (rows.length) await writeStrict(to, s, rows)
-  }
-  return to
-}
-
-function sign(db: IDBDatabase, core: Core, device: any, tree: TreeRecord, nonce: number, value: bigint) {
-  const t = safeTx({ to: randAddress(), value, nonce: BigInt(nonce) })
-  const h = toHex(wasm.safe_tx_hash(BigInt(tree.chain), hexBytes(tree.safe), encodeForCore(t)))
-  return recordThenSign(db, core, device, tree, encodeForCore(t), nonce, h).then((s) => ({ ...s, tx: t, hash: h }))
-}
+import { freshDb, randAddress } from './helpers'
 
 const qtx = (safe: Address, nonce: number, hash: string, confirmations: { owner: Address; signature: string }[], more: Partial<ServiceTx> = {}): ServiceTx =>
   ({ safe, nonce, safeTxHash: hash, isExecuted: false, confirmations, ...more }) as unknown as ServiceTx
-
-/** Queues whose reads give `relayer` and `service`, or throw where they are null. */
-function fakeQueues(relayer: ServiceTx[] | null, service: ServiceTx[] | null, keepsQueue = true, serviceOff = false): Queues {
-  const read = (txs: ServiceTx[] | null, name: string) =>
-    ({
-      inRange: async () => {
-        if (!txs) throw new ServiceError(`${name} didn’t answer (fetch failed)`)
-        return txs
-      },
-    }) as any
-  return {
-    chainId: 11155111,
-    relayerUrl: 'https://relayer.example',
-    relayer: keepsQueue ? { read: read(relayer, 'The relayer’s queue'), write: null as any } : null,
-    service: serviceOff ? null : { read: read(service, 'Safe’s Transaction Service'), write: null as any },
-  }
-}
 
 describe('the merge of two queues', () => {
   it('one transaction per SafeTx hash, the union of the confirmations, each with where it is held', () => {
@@ -268,67 +230,6 @@ describe('writes: the relayer’s queue first', () => {
   })
 })
 
-describe('the stale-log check over the queues (the relayer first)', () => {
-  it('finds a signature that only the relayer’s queue holds', async () => {
-    const { db } = await freshDb()
-    const { core, device, tree } = await deviceWithTree(db)
-    const copy = await copyDb(db)
-    const s = await sign(db, core, device, tree, 5, 1n)
-    const relayer = [qtx(tree.safe, 5, s.hash, [{ owner: device.owner, signature: contractSignature(device.owner, s.data) }])]
-    const q = fakeQueues(relayer, [])
-    const src = (d: IDBDatabase): StaleSources => ({ ...sources(null as any, d, q, { ...tree, relayerFirst: true }, tree.safe, 1n, 5), scan: undefined })
-    await expect(staleLogCheck(db, core, tree, src(db))).resolves.toEqual({ signatures: 1, executions: 0 })
-    await expect(staleLogCheck(copy, core, tree, src(copy))).rejects.toBeInstanceOf(StaleLog)
-    await expect(staleLogCheck(copy, core, tree, src(copy))).rejects.toThrow(/the relayer’s queue \(nonce 5\)/)
-  })
-
-  it('refuses when the relayer’s queue doesn’t answer, or the relayer keeps none', async () => {
-    const { db } = await freshDb()
-    const { core, tree } = await deviceWithTree(db)
-    const t = { ...tree, relayerFirst: true }
-    for (const q of [fakeQueues(null, []), fakeQueues([], [], false)]) {
-      const src = { ...sources(null as any, db, q, t, tree.safe, 1n, 5), scan: undefined }
-      await expect(staleLogCheck(db, core, t, src)).rejects.toBeInstanceOf(Refused)
-    }
-    await expect(staleLogCheck(db, core, t, { ...sources(null as any, db, fakeQueues(null, []), t, tree.safe, 1n, 5), scan: undefined })).rejects.toThrow(/signs nothing until the relayer answers/)
-  })
-
-  it('goes on without Safe’s service for a tree made under the rule, not for one made before', async () => {
-    const { db } = await freshDb()
-    const { core, tree } = await deviceWithTree(db)
-    const q = fakeQueues([], null)
-    const under = { ...tree, relayerFirst: true }
-    await expect(staleLogCheck(db, core, under, { ...sources(null as any, db, q, under, tree.safe, 1n, 5), scan: undefined })).resolves.toEqual({ signatures: 0, executions: 0 })
-    await expect(staleLogCheck(db, core, tree, { ...sources(null as any, db, q, tree, tree.safe, 1n, 5), scan: undefined })).rejects.toThrow(/from before the relayer kept a queue.*Try again once Safe’s service answers/)
-  })
-
-  it('Safe’s service switched off: a tree made under the rule goes on, one made before is refused with the switch named', async () => {
-    const { db } = await freshDb()
-    const { core, tree } = await deviceWithTree(db)
-    const q = fakeQueues([], [], true, true)
-    const under = { ...tree, relayerFirst: true }
-    await expect(staleLogCheck(db, core, under, { ...sources(null as any, db, q, under, tree.safe, 1n, 5), scan: undefined })).resolves.toEqual({ signatures: 0, executions: 0 })
-    await expect(staleLogCheck(db, core, tree, { ...sources(null as any, db, q, tree, tree.safe, 1n, 5), scan: undefined })).rejects.toThrow(/switched off in Settings.*Switch the service on to sign with this key tree/)
-  })
-
-  it('finds a signature in an execution that only the chain scan sees, and keeps the scan’s cursor only when it passes', async () => {
-    const { db } = await freshDb()
-    const { core, device, tree } = await deviceWithTree(db)
-    const copy = await copyDb(db)
-    const s = await sign(db, core, device, tree, 5, 3n)
-    const blob = pack([{ owner: device.owner, data: s.data, contract: true }])
-    const kept: string[] = []
-    const src = (d: string): StaleSources => ({
-      queues: async () => [{ source: 'relayer', txs: [] }],
-      executionInput: async () => undefined,
-      scan: async () => ({ executions: [{ txHash: '0x01', block: 10n, signatures: blob }], complete: true, next: { block: '10', nonce: 6 }, keep: async () => void kept.push(d) }),
-    })
-    await expect(staleLogCheck(copy, core, tree, src('copy'))).rejects.toThrow(/found by the scan of the Safe’s logs/)
-    await expect(staleLogCheck(db, core, tree, src('db'))).resolves.toEqual({ signatures: 1, executions: 1, scanComplete: true })
-    expect(kept).toEqual(['db'])
-  })
-})
-
 describe('the chain scan', () => {
   const MULTISIG = parseAbiParameters('address, uint256, bytes, uint8, uint256, uint256, uint256, address, address, bytes, bytes')
 
@@ -359,7 +260,7 @@ describe('the chain scan', () => {
 
   it('reads SafeL2’s signatures from its event, a plain Safe’s from the input, and reports a nested one without them', async () => {
     const { db } = await freshDb()
-    const { tree } = await deviceWithTree(db, undefined, 5)
+    const tree = { id: 'example', safe: randAddress(), start: 5, createdAt: 0 }
     const safe = tree.safe as Address
     const sigL2 = '0x' + '11'.repeat(70)
     const event = encodeAbiParameters(MULTISIG, [randAddress(), 0n, '0x', 0, 0n, 0n, 0n, randAddress(), randAddress(), sigL2 as any, '0x'])
@@ -388,7 +289,7 @@ describe('the chain scan', () => {
 
   it('goes on from its cursor, and keeps none when it found fewer executions than nonces used', async () => {
     const { db } = await freshDb()
-    const { tree } = await deviceWithTree(db, undefined, 5)
+    const tree = { id: 'example', safe: randAddress(), start: 5, createdAt: 0 }
     const safe = tree.safe as Address
     const { ctx, calls } = fakeCtx(safe, [log(EXECUTION_SUCCESS, 300, hash(4), 0)], {}, 5_000n)
     await keepCursor(db, tree, { block: '250', nonce: 6 })
@@ -407,7 +308,7 @@ describe('the chain scan', () => {
 
   it('stopped early, it keeps a cursor where it got, its nonce counted from what it found', async () => {
     const { db } = await freshDb()
-    const { tree } = await deviceWithTree(db, undefined, 5)
+    const tree = { id: 'example', safe: randAddress(), start: 5, createdAt: 0 }
     const safe = tree.safe as Address
     const { ctx } = fakeCtx(safe, [log(EXECUTION_SUCCESS, 300, hash(4), 0)], {}, 1_000_000n, 5_000n)
     await keepCursor(db, tree, { block: '250', nonce: 6 })

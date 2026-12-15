@@ -1,4 +1,4 @@
-// A chain for unit tests (#62): Safes, AdminOwners, code at the canonical addresses the app checks,
+// A chain for unit tests (#62): Safes, code at the canonical addresses the app checks,
 // blocks, logs and transactions, answering the JSON-RPC methods the app asks (eth_chainId,
 // eth_blockNumber, eth_call, eth_getCode, eth_getStorageAt, eth_getBalance, eth_getLogs,
 // eth_getTransactionByHash, eth_getBlockByNumber). A test sets one up in a few lines and reaches it
@@ -13,13 +13,6 @@
 //     handler, approved hashes; getTransactionHash is EIP-712's SafeTx hash, computed here with
 //     viem, not the core's; the storage slots the app reads (threshold, nonce, guard, handler,
 //     module guard) follow from these fields;
-//   - an AdminOwner (addAdminOwner): its code is the ERC-1167 proxy to the core's OWNER_CODE, so the
-//     app recognizes it; storage words 0 to 7 and each tree's word are written from the fields as
-//     AdminOwner keeps them (core admin_owner.rs: word 0 the admin key's verifier and the counter,
-//     word 1 the key, words 2s and 2s + 1 slot s, a tree's word at 2^255 + 2^8 * safe + slot); its
-//     isValidSignature (both forms Safe asks) accepts a transaction signature whose WOTS signature
-//     and path give an enrolled tree's root, for that tree's slot while the slot's setting is the
-//     tree's: the core's verification (admin_tree_signature_use), not the Solidity contract;
 //   - code at the canonical addresses: MultiSendCallOnly v1.4.1 (its real code, from the signer's
 //     vectors), Safe's v1.4.1 proxy factory (its proxyCreationCode answered), Safe's
 //     CompatibilityFallbackHandler v1.4.1's address (stand-in code: its code hash isn't the real
@@ -57,9 +50,8 @@ import {
   zeroAddress,
 } from 'viem'
 import { vi } from 'vitest'
-import { type Ctx, adminOwnerProxy } from '../src/lib/chain'
+import { type Ctx } from '../src/lib/chain'
 import { chainById } from '../src/lib/chains'
-import type { Core } from '../src/lib/keylog'
 import { MULTISEND, type SafeTx, execCalldata } from '../src/lib/safe'
 import { SLOTS } from '../src/lib/safe-settings'
 import { PROXY_CREATION_CODE, SAFE_141 } from '../src/lib/solo'
@@ -112,11 +104,6 @@ export const revert = (data: Hex = '0x') => new RpcError(3, 'execution reverted'
 
 // --- what the chain holds ---
 
-export interface KeyWord {
-  verifier: Address
-  key: Hex
-}
-
 /** A Safe's state, as the stand-in's Safe answers it. */
 export interface SafeSpec {
   address: Address
@@ -131,28 +118,6 @@ export interface SafeSpec {
   /** approvedHashes: `${owner}:${hash}`, lower case */
   approved: string[]
   balance: bigint
-}
-
-/** A tree an AdminOwner holds for (safe, slot): its word's fields. `root` may be longer than the
- * 24 bytes the word keeps (a TreeRecord's root): the word takes its first 24. */
-export interface TreeSpec {
-  safe: Address
-  slot: number
-  root: Hex
-  setting: number
-  start: number
-  height: number
-}
-
-/** An AdminOwner's state, as its storage words and isValidSignature answer it. */
-export interface OwnerSpec {
-  address: Address
-  admin: KeyWord
-  /** admin operations applied */
-  counter: number
-  /** slots 1 to 3 (index 0 unused): the key and the operation that set it, or null */
-  slots: ((KeyWord & { setting: number }) | null)[]
-  trees: TreeSpec[]
 }
 
 export interface LogSpec {
@@ -179,7 +144,6 @@ interface State {
   /** raw words a test wrote, over what the fields give */
   storage: Map<string, Map<string, Hex>>
   safes: Map<string, SafeSpec>
-  owners: Map<string, OwnerSpec>
 }
 
 /** A contract a test writes in JavaScript: its answer to a call's data. */
@@ -190,7 +154,6 @@ export type Intercept = (method: string, params: any[]) => unknown | Promise<unk
 
 const lower = (a: string) => a.toLowerCase()
 const word = (n: bigint | number) => numberToHex(BigInt(n), { size: 32 })
-const bytesN = (n: bigint | number, size: number) => numberToHex(BigInt(n), { size })
 const addressWord = (a: Address) => padHex(a, { size: 32 })
 
 const SAFE_TX_TYPES = {
@@ -244,8 +207,6 @@ let made = 0
 export interface ChainOptions {
   /** the chain's id (Sepolia's by default: the app's chain list must know it) */
   chainId?: number
-  /** the core, for an AdminOwner's code and its signature check */
-  core?: Core
   /** the head block at the start */
   head?: bigint
   /** put code at the canonical addresses (true by default) */
@@ -266,16 +227,15 @@ export class ChainStandIn implements Endpoint {
 
   head: bigint
   private readonly genesis: bigint
-  private state: State = { code: new Map(), balances: new Map(), storage: new Map(), safes: new Map(), owners: new Map() }
+  private state: State = { code: new Map(), balances: new Map(), storage: new Map(), safes: new Map() }
   private readonly history = new Map<bigint, State>()
   private readonly contracts = new Map<string, CallHandler>()
   private readonly ownerChecks = new Map<string, (hash: Hex, signature: Hex) => boolean | undefined | Promise<boolean | undefined>>()
   private readonly intercepts: Intercept[] = []
   readonly logs: LogSpec[] = []
   readonly txs = new Map<string, TxSpec>()
-  private ownerCode?: Promise<Hex>
 
-  constructor(private readonly o: ChainOptions = {}) {
+  constructor(o: ChainOptions = {}) {
     this.id = o.chainId ?? 11155111
     chainById(this.id)
     this.rpcUrl = `http://rpc-${++made}.chain-stand-in.test`
@@ -320,30 +280,6 @@ export class ChainStandIn implements Endpoint {
   safe(address: Address): SafeSpec {
     const s = this.state.safes.get(lower(address))
     if (!s) throw new Error(`no Safe at ${address} in this stand-in`)
-    return s
-  }
-
-  /** An AdminOwner at `address` (any address: its code is the proxy to the core's OWNER_CODE).
-   * `slots` by slot number. Returns the live record. */
-  addAdminOwner(o: { address: Address; admin?: KeyWord; counter: number; slots?: { [slot: number]: (KeyWord & { setting: number }) | null }; trees?: TreeSpec[] }): OwnerSpec {
-    if (!this.o.core) throw new Error('an AdminOwner needs the core (ChainOptions.core)')
-    const slots: OwnerSpec['slots'] = [null, null, null, null]
-    for (const [k, v] of Object.entries(o.slots ?? {})) slots[Number(k)] = v
-    const spec: OwnerSpec = {
-      address: getAddress(o.address),
-      admin: o.admin ?? { verifier: getAddress(`0x${'a1'.repeat(20)}`), key: `0x${'a2'.repeat(32)}` },
-      counter: o.counter,
-      slots,
-      trees: (o.trees ?? []).map((t) => ({ ...t, safe: getAddress(t.safe) })),
-    }
-    this.state.owners.set(lower(spec.address), spec)
-    return spec
-  }
-
-  /** The AdminOwner at `address`, live. */
-  owner(address: Address): OwnerSpec {
-    const s = this.state.owners.get(lower(address))
-    if (!s) throw new Error(`no AdminOwner at ${address} in this stand-in`)
     return s
   }
 
@@ -463,10 +399,6 @@ export class ChainStandIn implements Endpoint {
   }
 
   private async codeAt(st: State, a: string): Promise<Hex> {
-    if (st.owners.has(lower(a)) && !st.code.has(lower(a))) {
-      this.ownerCode ??= this.o.core!.call<{ code: Uint8Array }>('adminContracts').then((c) => adminOwnerProxy(bytesToHex(c.code)))
-      return this.ownerCode
-    }
     return this.codeOf(st, a)
   }
 
@@ -481,8 +413,6 @@ export class ChainStandIn implements Endpoint {
       m.set(lower(SLOTS.fallbackHandler), addressWord(s.fallbackHandler))
       m.set(lower(SLOTS.moduleGuard), addressWord(s.moduleGuard))
     }
-    const o = st.owners.get(lower(a))
-    if (o) for (const [k, v] of ownerWords(o)) m.set(k, v)
     return m
   }
 
@@ -499,8 +429,7 @@ export class ChainStandIn implements Endpoint {
     if (js) return js(data, from, this)
     const safe = st.safes.get(k)
     if (safe) return this.safeCall(safe, data)
-    const owner = st.owners.get(k)
-    if (owner) return this.ownerCall(owner, data)
+    if (this.ownerChecks.has(k)) return this.ownerCall(to, data)
     // a call to an account without code succeeds and gives nothing
     if (this.codeOf(st, k) === '0x') return '0x'
     throw revert()
@@ -544,7 +473,7 @@ export class ChainStandIn implements Endpoint {
     throw revert()
   }
 
-  private async ownerCall(o: OwnerSpec, data: Hex): Promise<Hex> {
+  private async ownerCall(o: Address, data: Hex): Promise<Hex> {
     const selector = data.slice(0, 10)
     let hash: Hex
     let signature: Hex
@@ -569,36 +498,15 @@ export class ChainStandIn implements Endpoint {
   }
 
   /** Whether the owner takes `signature` (its signature data) for `hash`, at this block. */
-  async accepts(o: OwnerSpec, hash: Hex, signature: Hex): Promise<boolean> {
-    const own = await this.ownerChecks.get(lower(o.address))?.(hash, signature)
+  async accepts(o: Address, hash: Hex, signature: Hex): Promise<boolean> {
+    const own = await this.ownerChecks.get(lower(o))?.(hash, signature)
     if (own !== undefined) return own
-    for (const t of o.trees) {
-      const s = o.slots[t.slot]
-      if (!s || s.setting !== t.setting) continue
-      const use = await this.o.core!.call<{ hash: Uint8Array } | null>('adminTreeSignatureUse', {
-        data: hexToBytes(signature),
-        chain: this.id,
-        owner: hexToBytes(o.address),
-        safe: hexToBytes(t.safe),
-        slot: t.slot,
-        setting: t.setting,
-        start: t.start,
-        height: t.height,
-        root: hexToBytes(t.root).slice(0, 24),
-      })
-      if (use && lower(toHex(use.hash)) === lower(hash)) return true
-    }
     return false
   }
 
   /** The Safe at `address` as it is now, if there is one. */
   safeNow(address: Address): SafeSpec | undefined {
     return this.state.safes.get(lower(address))
-  }
-
-  /** The AdminOwner at `address` as it is now, if there is one. */
-  ownerNow(address: Address): OwnerSpec | undefined {
-    return this.state.owners.get(lower(address))
   }
 
   private getLogs(filter: { address?: Address | Address[]; topics?: (Hex | Hex[] | null)[]; fromBlock?: Hex; toBlock?: Hex; blockHash?: Hex }): unknown[] {
@@ -751,22 +659,4 @@ export class ChainStandIn implements Endpoint {
     }
     return json(Array.isArray(body) ? await Promise.all(body.map(one)) : await one(body))
   }
-}
-
-/** An AdminOwner's storage words, as its fields give them (core admin_owner.rs). */
-export function ownerWords(o: OwnerSpec): Map<string, Hex> {
-  const m = new Map<string, Hex>()
-  const keyWord = (k: KeyWord, low: number) => concat([k.verifier, bytesN(0, 9), bytesN(low, 3)])
-  m.set(word(0), keyWord(o.admin, o.counter))
-  m.set(word(1), padHex(o.admin.key, { size: 32 }))
-  for (let s = 1; s <= 3; s++) {
-    const slot = o.slots[s]
-    m.set(word(2 * s), slot ? keyWord(slot, slot.setting) : word(0))
-    m.set(word(2 * s + 1), slot ? padHex(slot.key, { size: 32 }) : word(0))
-  }
-  for (const t of o.trees) {
-    const key = lower(concat(['0x80', bytesN(0, 10), t.safe, bytesN(t.slot, 1)]))
-    m.set(key, concat([bytesToHex(hexToBytes(t.root).slice(0, 24)), bytesN(t.setting, 3), bytesN(t.start, 4), bytesN(t.height, 1)]))
-  }
-  return m
 }
