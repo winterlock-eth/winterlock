@@ -7,7 +7,7 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { parseEther, parseUnits } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FILTER_MARKS, filterMark, pendingGroups, readActivity } from '../src/lib/activity'
+import { pendingGroups, readActivity } from '../src/lib/activity'
 import { safeView } from '../src/lib/safe-view'
 import { getSafeAccount, openDb } from '../src/lib/db'
 import { queue } from '../src/lib/flows'
@@ -32,9 +32,9 @@ describe('Activity’s play states', () => {
     expect(STATES.find((s) => s.id === 'activity-sign-tint')!.route).toBe(`/safe/${CHAIN}/${SAFE}/activity`)
     // the tint is decided: the line on its left and the hairline round it are gone
     for (const id of ['activity-sign-bar', 'activity-sign-outline']) expect(STATES.find((s) => s.id === id), id).toBeUndefined()
-    // the filter's mark where none is set: the dot
-    expect(await filterMark((await seeded('activity-ledger')).db)).toBe('dot')
-    expect(FILTER_MARKS.map((m) => STATES.find((s) => s.id === `activity-filter-${m}`)?.route)).toEqual(FILTER_MARKS.map(() => `/safe/${CHAIN}/${WALLET}/activity`))
+    // the filter's dot is decided: the inverted and count states are gone
+    expect(STATES.find((s) => s.id === 'activity-filter-dot')!.route).toBe(`/safe/${CHAIN}/${WALLET}/activity`)
+    for (const id of ['activity-filter-invert', 'activity-filter-count']) expect(STATES.find((s) => s.id === id), id).toBeUndefined()
     // A is decided: the other looks' states are gone
     for (const look of ['pair', 'headline', 'strip', 'people'])
       for (const id of [`activity-${look}`, `activity-${look}-history`]) expect(STATES.find((s) => s.id === id), id).toBeUndefined()

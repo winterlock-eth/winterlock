@@ -15,8 +15,8 @@ import { hideToken } from '../lib/hidden-tokens'
 import { SAFE_SERVICE_ID, setServiceOn } from '../lib/services'
 import { putSetting } from '../lib/db'
 import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, FROST, NOT_LISTED, OWNER, PAYEE, SAFE, SHIB, SITE, SPAM, USDC, USDT, WAITING_HASH, WALLET, WETH, type World, book, checkStalls, history, holds, longAmounts, password, pricedAsMainnet, safes, sampleAccount, settings, shibIn, site, spamTokens, usdtFromOutside, waiting, walletCreated, walletHistory, walletSwap } from './world'
-// Activity's filter marks (lib/activity.ts): imported apart, to keep the lines above as they were
-import { FILTER_MARK_KEY, type FilterMark, ROW_END_KEY } from '../lib/activity'
+// Activity's second line's end (lib/activity.ts): imported apart, to keep the lines above as they were
+import { ROW_END_KEY } from '../lib/activity'
 import { waitingSigned, walletCalls } from './world'
 // what waits (design/components.css, 51): imported apart, as Activity's
 import type { Address } from 'viem'
@@ -380,16 +380,13 @@ const withValue = (seed: (db: IDBDatabase, w: World) => Promise<void>) => async 
 
 /** Activity across a build of mainnets' three networks (#195): the week's wallet (networksWallet),
  * its week on Ethereum (walletHistory) and what came in on Arbitrum One and Base (world.ts,
- * networksHistory); `down`: Base's Safe's Transaction Service doesn't answer; `mark`, the
- * filter's mark while it filters, one of three for Max to choose (lib/activity.ts, filterMark), the
- * dot where none is set. */
+ * networksHistory); `down`: Base's Safe's Transaction Service doesn't answer. */
 const acrossNetworks =
-  (down = false, mark?: FilterMark) =>
+  (down = false) =>
   async (db: IDBDatabase, w: World) => {
     await networksWallet(db, w)
     networksHistory(w)
     if (down) w.base.service.down = true
-    if (mark) await putSetting(db, FILTER_MARK_KEY, mark)
   }
 
 /** Activity's filter, once History shows: its chip opened, and each of `keys`' choices made in turn
@@ -600,7 +597,7 @@ export const STATES: State[] = [
   },
   {
     id: 'activity-ledger',
-    label: 'Activity, every row on one grid: the kind’s icon, the title and the amount on its first line; the party’s picture, its name or its short address and the time, or “1 of 2”, on its second; each in the same place on every row. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc); To sign in its tint, the filter’s quiet funnel at the end of its line',
+    label: 'Activity, every row on one grid: the kind’s icon, the title and the amount on its first line; the party’s picture, its name or its short address and the time, or “1 of 2”, on its second; each in the same place on every row. The team Safe: To sign, 0.25 ETH to bob.eth and 500 USDC to Carol, its count badge after the heading; Waiting, a site’s call you signed, 1 of 2; then History: received, sent, your signer added, a call that failed, 1,500 FROST (a letter disc); To sign in its tint, the filter’s quiet funnel at the end of its line, in “Today”’s colour',
     route: `/safe/${CHAIN}/${SAFE}/activity`,
     seed: activityList(true),
   },
@@ -669,23 +666,9 @@ export const STATES: State[] = [
   },
   {
     id: 'activity-filter-dot',
-    label: 'Activity’s filter while it filters, mark 1, a dot: filtered to USDC on Arbitrum One, the funnel at the end of “Today”’s line in the text colour with a dot on its top-right corner',
+    label: 'Activity’s filter while it filters, the dot (decided; inverted and a count are gone): filtered to USDC on Arbitrum One, the funnel at the end of “Today”’s line in “Today”’s colour with a dot of it on its top-right corner',
     route: `/safe/${CHAIN}/${WALLET}/activity`,
-    seed: acrossNetworks(false, 'dot'),
-    then: filterBy(`42161:${getAddress(L2_TOKENS[42161].usdc)}`),
-  },
-  {
-    id: 'activity-filter-invert',
-    label: 'Activity’s filter while it filters, mark 2, inverted: filtered to USDC on Arbitrum One, the funnel’s box at the end of “Today”’s line in the text colour, the funnel in the ground’s',
-    route: `/safe/${CHAIN}/${WALLET}/activity`,
-    seed: acrossNetworks(false, 'invert'),
-    then: filterBy(`42161:${getAddress(L2_TOKENS[42161].usdc)}`),
-  },
-  {
-    id: 'activity-filter-count',
-    label: 'Activity’s filter while it filters, mark 3, a count: filtered to USDC on Arbitrum One, the funnel at the end of “Today”’s line in the text colour and “2” after it, the network and the token',
-    route: `/safe/${CHAIN}/${WALLET}/activity`,
-    seed: acrossNetworks(false, 'count'),
+    seed: acrossNetworks(),
     then: filterBy(`42161:${getAddress(L2_TOKENS[42161].usdc)}`),
   },
   {

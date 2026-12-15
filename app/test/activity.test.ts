@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs'
 import { type Address, type Hex, createPublicClient, custom, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, keccak256, multicall3Abi, parseAbi, parseEther, parseUnits, toBytes, toHex } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type ActivityEntry, FILTER_MARKS, FILTER_MARK_KEY, ROW_ENDS, ROW_END_KEY, byDay, compactUnits, dayOf, filterMark, forgetTokenDetails, partyEnsNames, partyName, pendingEntries, pendingGroups, readActivity, rowEnd, swapOf } from '../src/lib/activity'
+import { type ActivityEntry, ROW_ENDS, ROW_END_KEY, byDay, compactUnits, dayOf, forgetTokenDetails, partyEnsNames, partyName, pendingEntries, pendingGroups, readActivity, rowEnd, swapOf } from '../src/lib/activity'
 import type { Ctx } from '../src/lib/chain'
 import { MULTICALL3, chainById } from '../src/lib/chains'
 import { putSetting } from '../src/lib/db'
@@ -664,18 +664,6 @@ describe('the list’s groups: To sign, Waiting, History', () => {
     const r = pastRow(e)
     expect([r.title, r.external, r.short, r.amounts.map((s) => amountText(s))]).toEqual(['Contract call', true, false, ['−0.02 ETH', '+5 USDC']])
     expect(pastRow({ ...e, kind: 'received' }).short).toBe(true)
-  })
-
-  it('the filter’s mark while it filters: the setting activity:filterMark, the dot where none is set', async () => {
-    const { db } = await freshDb()
-    expect(await filterMark(db)).toBe('dot')
-    expect(FILTER_MARKS).toEqual(['dot', 'invert', 'count'])
-    for (const mark of FILTER_MARKS) {
-      await putSetting(db, FILTER_MARK_KEY, mark)
-      expect(await filterMark(db)).toBe(mark)
-    }
-    await putSetting(db, FILTER_MARK_KEY, 'another')
-    expect(await filterMark(db)).toBe('dot')
   })
 
   it('the second line’s end: the setting activity:rowEnd, the time where none is set; the value, today’s price of the first line’s amount', async () => {

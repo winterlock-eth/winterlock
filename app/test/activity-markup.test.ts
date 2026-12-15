@@ -5,14 +5,15 @@
 // the party's picture, the party, the time), each holding what the section's table says, never a
 // third line; the second look, the dollar value at the second line's end; a swap's two tokens from
 // bottom left to top right, clear of the network's logo. To sign's tint and its count badge, and the
-// filter at the end of the first heading's line with its three marks, against the same rules.
+// filter at the end of the first heading's line with its dot, in a day's heading's colour; the
+// network's logo clear of the # badge on a party's picture; all against the same rules.
 // Nothing here lays anything out: the rows are called as functions and their trees walked, and the
 // CSS is read as text, rule by rule; the layout itself was measured in Chrome at 320 and 360 px.
 
 import { readFileSync } from 'node:fs'
 import { type Address, getAddress, keccak256, parseEther, parseUnits, toBytes } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { type ActivityEntry, FILTER_MARKS, NO_FILTER, type PendingEntry, withNetwork, withToken } from '../src/lib/activity'
+import { type ActivityEntry, NO_FILTER, type PendingEntry, filtering, withToken } from '../src/lib/activity'
 import { FilterView, Head, PendingGroup, type RowModel, Row, pastRow, waitingRow } from '../src/screens/activity'
 
 const CHAIN = 1
@@ -326,6 +327,30 @@ describe('Activity’s rows against the design copy', () => {
       expect(all(row).filter((e) => e.cls.includes('addr-pic')).length, name).toBeLessThanOrEqual(1)
     }
   })
+
+  it('on a party’s picture with the # badge, the network’s logo on the art’s top-right corner, clear of the badge on the bottom-right; on any other art, the bottom-right', () => {
+    const artOf = (name: string) => find(rowOf(ROWS.find((x) => x.name === name)!.r), 'activity-art')!
+    // your signer added: the picture, the network's logo beside it in the art; Activity's pictures
+    // carry no # badge here, so its logo stays on the bottom-right, as on any other party's
+    const signer = artOf('your signer added')
+    expect(signer.cls).toEqual(['activity-art', 'activity-art--party'])
+    const pic = signer.kids[0] as El
+    expect(pic.cls).toContain('addr-pic')
+    expect(all(pic).some((e) => e.cls.includes('addr-pic__cue'))).toBe(false)
+    expect((signer.kids[1] as El).cls).toContain('activity-art__net')
+    expect(all(artOf('a call that moved nothing')).some((e) => e.cls.includes('addr-pic__cue'))).toBe(false)
+    // the rule: the top-right corner, its centre on the same rim at 45°
+    const top = rule('.activity-art--party:has(.addr-pic__cue) > .activity-art__net')
+    expect([top['inset-block-start'], top['inset-block-end']]).toEqual(['calc(var(--picture-lg) * 0.1464 - var(--net-mark) / 2)', 'auto'])
+    expect(top['inset-inline-end']).toBeUndefined()
+    // the logo, 16 px ringed 1.5 px, and the badge, a 12 px disc centred on the picture's
+    // bottom-right corner, apart; on the bottom-right they overlapped
+    const rim = 32 * 0.1464
+    const badge = { x: 32, y: 32, r: 6 }
+    const reach = 8 + 1.5
+    expect(Math.hypot(32 - rim - badge.x, rim - badge.y)).toBeGreaterThan(reach + badge.r)
+    expect(Math.hypot(32 - rim - badge.x, 32 - rim - badge.y)).toBeLessThan(reach + badge.r)
+  })
 })
 
 describe('To sign’s box and its count badge, against the design copy', () => {
@@ -377,7 +402,7 @@ describe('the filter on the first heading’s line, against the design copy', ()
     { chain: 1, token: null, symbol: 'ETH' },
     { chain: 42161, token: ARB_USDC, symbol: 'USDC' },
   ]
-  const filterOf = (filter = NO_FILTER, mark: (typeof FILTER_MARKS)[number] = 'dot', open = false) => FilterView({ nets: NETS, tokens: TOKENS, filter, set: () => {}, mark, open })
+  const filterOf = (filter = NO_FILTER, open = false) => FilterView({ nets: NETS, tokens: TOKENS, filter, set: () => {}, open })
   const view = (...a: Parameters<typeof filterOf>) => expand(filterOf(...a), null)[0] as El
   const button = (el: El) => all(el).find((e) => e.props['data-testid'] === 'activity-filter-button')!
 
@@ -399,7 +424,7 @@ describe('the filter on the first heading’s line, against the design copy', ()
     expect([f['margin-inline-start'], f['margin-inline-end']]).toEqual(['auto', 'var(--space-1)'])
   })
 
-  it('a quiet icon button, the funnel at 16 px in a 24 px box drawn into the heading’s 20 px line, muted, its target a target tall', () => {
+  it('a quiet icon button, the funnel at 16 px in a 24 px box drawn into the heading’s 20 px line, in a day’s heading’s colour, its target a target tall', () => {
     const b = button(view())
     expect(b.cls).toEqual(['activity-filter'])
     expect([b.props['aria-haspopup'], b.props['aria-label'], b.props.title]).toEqual(['menu', 'Filter: every network and token', 'Filter: every network and token'])
@@ -409,7 +434,9 @@ describe('the filter on the first heading’s line, against the design copy', ()
     expect(icon.cls).toEqual(['activity-filter__icon'])
     expect(String((icon.kids[0] as El).props.href)).toMatch(/#activity-filter$/)
     const r = rule('.activity-filter')
-    expect([r['min-width'], r.height, r['margin-block'], r.border, r.color]).toEqual(['var(--space-6)', 'var(--space-6)', 'calc((var(--space-5) - var(--space-6)) / 2)', '0', 'var(--text-muted)'])
+    expect([r.width, r.height, r['margin-block'], r.padding, r.border, r.color]).toEqual(['var(--space-6)', 'var(--space-6)', 'calc((var(--space-5) - var(--space-6)) / 2)', '0', '0', 'var(--text-muted)'])
+    // "Today"'s colour, from the same token
+    expect(r.color).toBe(rule('.activity__date').color)
     expect([rule('.activity-filter__icon').width, rule('.activity-filter__icon').height]).toEqual(['var(--space-4)', 'var(--space-4)'])
     expect(rule('.activity-filter::before').height).toBe('max(100%, var(--target))')
     // the sprite holds the funnel
@@ -417,39 +444,32 @@ describe('the filter on the first heading’s line, against the design copy', ()
     expect(sprite).toContain('<symbol id="activity-filter" viewBox="0 0 24 24">')
   })
 
-  it('filtered, its mark: a dot, inverted, or how many of the menu’s groups filter; never a line naming the filter', () => {
-    const byToken = withToken(NO_FILTER, { chain: 42161, token: ARB_USDC })
-    for (const mark of FILTER_MARKS) {
-      const b = button(view(byToken, mark))
-      expect(b.cls, mark).toEqual(['activity-filter', `activity-filter--${mark}`])
-      expect([b.props['data-filtered'], b.props['data-mark'], b.props['aria-label']], mark).toEqual(['true', mark, 'Filter: Arbitrum One, USDC'])
-      // each mark's class is one the CSS names
-      expect(NAMED.has(`activity-filter--${mark}`), mark).toBe(true)
-      // the count alone has words, for the eye: a screen reader hears the button's name
-      const count = all(b).find((e) => e.cls.includes('activity-filter__count'))
-      expect(count && [text(count), count.props['aria-hidden']], mark).toEqual(mark === 'count' ? ['2', 'true'] : undefined)
-    }
-    expect(text(all(button(view(withNetwork(NO_FILTER, 42161), 'count'))).find((e) => e.cls.includes('activity-filter__count'))!)).toBe('1')
-    // unfiltered, no mark, whichever is set
-    for (const mark of FILTER_MARKS) expect(button(view(NO_FILTER, mark)).cls, mark).toEqual(['activity-filter'])
-    // the dot: 8 px of the text colour ringed in the ground; inverted: the box in the text colour
+  it('filtered, a dot on it in the funnel’s colour; never a line naming the filter; no other colour filtered, hovered or open; the inverted and count marks gone', () => {
+    const b = button(view(withToken(NO_FILTER, { chain: 42161, token: ARB_USDC })))
+    expect(b.cls).toEqual(['activity-filter', 'activity-filter--dot'])
+    expect([b.props['data-filtered'], b.props['aria-label']]).toEqual(['true', 'Filter: Arbitrum One, USDC'])
+    expect(NAMED.has('activity-filter--dot')).toBe(true)
+    // no words for the eye: a screen reader hears the button's name
+    expect(text(b)).toBe('')
+    // unfiltered, no dot
+    expect(button(view(NO_FILTER)).cls).toEqual(['activity-filter'])
+    // the dot: 8 px of the icon's colour ringed in the ground
     const dot = rule('.activity-filter--dot::after')
     expect([dot.width, dot.height, dot.border, dot.background]).toEqual(['var(--space-2)', 'var(--space-2)', 'var(--rule-w) solid var(--surface)', 'currentColor'])
-    expect(rule('.activity-filter--dot').color).toBe('var(--text-main)')
-    expect(rule('.activity-filter--count').color).toBe('var(--text-main)')
-    const inv = rule('.activity-filter.activity-filter--invert')
-    expect([inv.background, inv.color]).toEqual(['var(--text-main)', 'var(--surface)'])
-    // inverted, it stays so hovered or open: its rule comes after the hover's
-    expect(CSS.indexOf('.activity-filter.activity-filter--invert {')).toBeGreaterThan(CSS.indexOf('.activity-filter:is(:hover'))
+    // the button's own rule alone sets its colour: none filtered, hovered or open; hovered or open,
+    // the hover tint under it
+    const coloured = RULES.filter((x) => /^\.activity-filter(--dot)?(?![\w-])/.test(x.sel) && x.decls.color).map((x) => x.sel)
+    expect(coloured).toEqual(['.activity-filter'])
+    expect(CSS).toContain('.activity-filter:is(:hover, :active, [aria-expanded="true"], .is-hover, .is-pressed) {\n  background: var(--tint-hover);\n}')
+    for (const gone of ['activity-filter--invert', 'activity-filter--count', 'activity-filter__count']) expect(NAMED.has(gone), gone).toBe(false)
   })
 
   it('every class the filter carries, shut and open, is one the CSS names; the chip’s words, chevron and the Clear beside it are gone', () => {
     for (const f of [NO_FILTER, withToken(NO_FILTER, { chain: 42161, token: ARB_USDC })])
-      for (const mark of FILTER_MARKS)
-        for (const open of [false, true]) {
-          const missing = all(view(f, mark, open)).flatMap((e) => e.cls.filter((c) => !NAMED.has(c)))
-          expect(missing, `${mark} ${open}`).toEqual([])
-        }
+      for (const open of [false, true]) {
+        const missing = all(view(f, open)).flatMap((e) => e.cls.filter((c) => !NAMED.has(c)))
+        expect(missing, `${filtering(f)} ${open}`).toEqual([])
+      }
     for (const gone of ['activity-filter__what', 'activity-filter__part', 'activity-filter__chevron', 'menu--start']) expect(NAMED.has(gone), gone).toBe(false)
   })
 })
