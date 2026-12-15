@@ -6,16 +6,20 @@
 // lib/balance-changes.ts); those its ERC-7730 registry describes as tokens (lib/erc7730.ts); and
 // those the chain prices (lib/prices.ts, PRICED: on a mainnet USDT, USDC, WETH, DAI and WBTC). No
 // other service is asked: a token none of these names isn't listed. The Safe's balance of each, and
-// its ETH, are read in one call where the chain has Multicall3 (balancesOf). Only a token it holds
-// some of needs its symbol and decimals (labelsOf): a token the chain prices has PRICED's, which pins
-// them, and is never asked; another is asked once per browser, in one call per network for all
-// those not kept yet, and its contract's answers kept as given (tokenLabels): what each screen shows
-// is decided where it is shown (lib/prices.ts, symbolOf). A token's page, Send's chosen token, a
-// permit's tokens, the review's estimate and Activity read labels the same way (labelsWith, with
-// the other reads of that moment in the same call: an amount, a supply, the balances before). Home
-// lists what sortedHoldings reads, the tokens hidden and those that look like spam under folds of
-// their own (lib/hidden-tokens.ts, #171); Send reads the same, its ETH and the relayer's USDC in
-// the same call, and offers Home's list, so the two offer the same tokens.
+// its ETH, are read in as few calls as is safe where the chain has Multicall3 (balancesOf). Only a
+// token it holds some of needs its symbol and decimals (labelsOf): a token the chain prices has
+// PRICED's, which pins them, and is never asked; another is asked once per browser, and its
+// contract's answers kept as given (tokenLabels): what each screen shows is decided where it is
+// shown (lib/prices.ts, symbolOf). A token's page, Send's chosen token, a permit's tokens, the
+// review's estimate and Activity read labels the same way (labelsWith, with the other reads of that
+// moment: an amount, a supply, the balances before). Every batch of reads is split by trust
+// (readSafely): Multicall3's aggregate3 makes its calls one after another in one eth_call, so what
+// one call changes the calls after it read, and a token a site named may move tokens into the Safe
+// from its balanceOf or symbol(). The reads of the contracts the app knows (trustedOn) share one
+// call; each other contract's reads have a call of their own. Home lists what sortedHoldings reads,
+// the tokens hidden and those that look like spam under folds of their own (lib/hidden-tokens.ts,
+// #171); Send reads the same, its ETH and the relayer's USDC in the same calls, and offers Home's
+// list, so the two offer the same tokens.
 //
 // Kept in the settings store:
 //   seenTokens:<chain>:<safe in lower case>   the tokens' addresses, the last seen first
@@ -83,15 +87,6 @@ export function shownLabel(chain: number, token: Address, raw: RawLabel): { symb
   return { symbol, decimals: raw.decimals, ...(symbol === undefined && raw.symbol !== undefined ? { own: raw.symbol } : {}) }
 }
 
-/** A token's symbol and decimals read from its contract, a read for each. */
-async function readOne(ctx: Ctx, token: Address): Promise<RawLabel> {
-  const [symbol, decimals] = await Promise.all([
-    ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'symbol' }).catch(() => undefined),
-    ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'decimals' }).catch(() => undefined),
-  ])
-  return { ...(typeof symbol === 'string' ? { symbol } : {}), ...(decimals !== undefined ? { decimals: Number(decimals) } : {}) }
-}
-
 /** A token's symbol and decimals, each if it answers them, the symbol as every screen shows it, and
  * `own`, the symbol its contract gave where it isn't shown, not being plain text (shownLabel): as
  * Home has it, the label kept in `db` where there is one, else read and kept (labelsOf). */
@@ -99,9 +94,9 @@ export async function readLabel(ctx: Ctx, token: Address, db: IDBDatabase | null
   return shownLabel(ctx.chain.id, token, (await labelsOf(db, ctx, [token]))[0])
 }
 
-/** A read made in the same call as tokens' labels (labelsWith's `also`): its call in Multicall3's
- * aggregate3 and how its answer is read, and how it is read on its own where that call isn't made.
- * Its result is undefined where it fails; a read that `must` answer fails the whole with its error. */
+/** A read made with others (labelsWith's `also`, balancesOf): its call in Multicall3's aggregate3
+ * and how its answer is read, and how it is read on its own where that call isn't made. Its result
+ * is undefined where it fails; a read that `must` answer fails the whole with its error. */
 export interface Read<T> {
   target: Address
   callData: Hex
@@ -113,55 +108,94 @@ export interface Read<T> {
 /** A read on its own (Read): undefined where it fails, unless it must answer. */
 const alone = <T>(r: Read<T>): Promise<T | undefined> => (r.must ? r.alone() : r.alone().catch(() => undefined))
 
-/** The symbol and decimals of each of `tokens`, read from their contracts, in their order, and the
- * results of `also` (Read), in theirs: in one call where the chain has Multicall3 and there is more
- * than one to make, its aggregate3 with each token's symbol() and decimals() and each of `also`, each
- * allowed to fail on its own unless it must answer (`batched`: then each answer is the token's own);
- * where the chain hasn't, or that call fails, two reads for each token and one for each of `also`. */
-export async function readLabels<T = never>(ctx: Ctx, tokens: Address[], also: Read<T>[] = []): Promise<{ labels: RawLabel[]; batched: boolean; also: (T | undefined)[] }> {
-  if (!tokens.length && !also.length) return { labels: [], batched: true, also: [] }
-  if (ctx.chain.multicall3 && tokens.length * 2 + also.length > 1) {
-    try {
-      const symbol = encodeFunctionData({ abi: ERC20_ABI, functionName: 'symbol' })
-      const decimals = encodeFunctionData({ abi: ERC20_ABI, functionName: 'decimals' })
-      const out = await ctx.client.readContract({
-        address: MULTICALL3,
-        abi: multicall3Abi,
-        functionName: 'aggregate3',
-        args: [
-          [
-            ...tokens.flatMap((target) => [
-              { target, allowFailure: true, callData: symbol },
-              { target, allowFailure: true, callData: decimals },
-            ]),
-            ...also.map((r) => ({ target: r.target, allowFailure: !r.must, callData: r.callData })),
-          ],
-        ],
-      })
-      if (out.length !== tokens.length * 2 + also.length) throw new Error('aggregate3 gave another number of results')
-      // a call that failed, or gave no answer of the type (an address without code answers nothing), gives none
-      const read = <R>(r: { success: boolean; returnData: Hex }, decode: (data: Hex) => R): R | undefined => {
-        try {
-          return r.success ? decode(r.returnData) : undefined
-        } catch {
-          return undefined
-        }
-      }
-      const labels = tokens.map((_, i): RawLabel => {
-        const s = read(out[2 * i], (data) => decodeFunctionResult({ abi: ERC20_ABI, functionName: 'symbol', data }))
-        const d = read(out[2 * i + 1], (data) => decodeFunctionResult({ abi: ERC20_ABI, functionName: 'decimals', data }))
-        return { ...(s !== undefined ? { symbol: s } : {}), ...(d !== undefined ? { decimals: Number(d) } : {}) }
-      })
-      const rest = also.map((r, i) => read(out[tokens.length * 2 + i], r.decode))
-      // one that must answer and gave nothing of the type: read on its own, for its error
-      if (also.some((r, i) => r.must && rest[i] === undefined)) throw new Error('a read that must answer gave nothing')
-      return { labels, batched: true, also: rest }
-    } catch {
-      /* read one by one */
-    }
+/** A view of an ERC-20 token's (ERC20_ABI), as a read (Read). */
+function erc20Read<T>(ctx: Ctx, token: Address, functionName: 'symbol' | 'decimals' | 'balanceOf', args: readonly unknown[] = []): Read<T> {
+  return {
+    target: token,
+    callData: encodeFunctionData({ abi: ERC20_ABI, functionName, args } as never),
+    decode: (data) => decodeFunctionResult({ abi: ERC20_ABI, functionName, data } as never) as T,
+    alone: () => ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName, args } as never) as Promise<T>,
   }
-  const [labels, rest] = await Promise.all([Promise.all(tokens.map((t) => readOne(ctx, t))), Promise.all(also.map(alone))])
-  return { labels, batched: false, also: rest }
+}
+
+const GET_ETH_BALANCE = encodeFunctionData({ abi: multicall3Abi, functionName: 'getEthBalance', args: [MULTICALL3] }).slice(0, 10)
+
+/** What `account` holds of ETH, as a read (Read): Multicall3's getEthBalance, on its own eth_getBalance. */
+function ethRead(ctx: Ctx, account: Address): Read<bigint> {
+  return {
+    target: MULTICALL3,
+    callData: encodeFunctionData({ abi: multicall3Abi, functionName: 'getEthBalance', args: [account] }),
+    decode: (data) => decodeFunctionResult({ abi: multicall3Abi, functionName: 'getEthBalance', data }),
+    alone: () => ctx.client.getBalance({ address: account }),
+  }
+}
+
+/** The contracts on `chain` whose reads may share a call (readSafely), by address in lower case:
+ * the chain's WETH, the tokens it prices (lib/prices.ts, PRICED), the tokens the ERC-7730 registry
+ * describes (all of them, not only those read, knownTokensIn) and the relayer's USDC (`usdc`); with
+ * them, Multicall3's getEthBalance (readSafely). None of them changes state when read. Any other
+ * contract may: a token this browser has seen, or one a site's transaction or permit names. */
+export async function trustedOn(chain: number, usdc: Address | null = null): Promise<Set<string>> {
+  const reg = await registry().catch(() => null)
+  const known = [...(WETH[chain] ? [WETH[chain]] : []), ...pricedTokens(chain).flatMap((p) => (p.token ? [p.token] : [])), ...(reg ? registryTokens(reg, chain) : []), ...(usdc ? [usdc] : [])]
+  return new Set(known.map((t) => t.toLowerCase()))
+}
+
+/** Each of `reads`' results, in their order (undefined where one fails; a read that must answer
+ * throws its error), in as few calls as is safe. Multicall3's aggregate3 makes its calls one after
+ * another with CALL in one eth_call, so a call that changes state (a token whose balanceOf or
+ * symbol() moves another token into the Safe) changes what every later call in it reads. So: the
+ * reads of the contracts in `trusted` (trustedOn; Multicall3's only for getEthBalance) in one
+ * aggregate3, and the reads of each other contract in an aggregate3 of their own (a token's label
+ * and its balance together: it can say anything of itself anyway), never with another contract's.
+ * A call of one read is that read on its own. Where the chain has no Multicall3, or a call fails,
+ * that call's reads one by one. `batched`, per read: it was answered in an aggregate3, so a call of
+ * it that failed is its contract's own failure. */
+async function readSafely(ctx: Ctx, trusted: Set<string>, reads: Read<unknown>[]): Promise<{ results: unknown[]; batched: boolean[] }> {
+  const groups = new Map<string, number[]>()
+  reads.forEach((r, i) => {
+    const t = r.target.toLowerCase()
+    const key = (t === MULTICALL3.toLowerCase() ? r.callData.startsWith(GET_ETH_BALANCE) : trusted.has(t)) ? 'trusted' : t
+    groups.set(key, [...(groups.get(key) ?? []), i])
+  })
+  const results: unknown[] = reads.map(() => undefined)
+  const batched = reads.map(() => false)
+  await Promise.all(
+    [...groups.values()].map(async (each) => {
+      const got = await aggregate(ctx, each.map((i) => reads[i]))
+      if (got) each.forEach((i, j) => ((results[i] = got[j]), (batched[i] = true)))
+      else (await Promise.all(each.map((i) => alone(reads[i])))).forEach((r, j) => (results[each[j]] = r))
+    }),
+  )
+  return { results, batched }
+}
+
+/** `reads` in one Multicall3 aggregate3, each allowed to fail on its own unless it must answer:
+ * their results in their order, undefined where one failed or gave no answer of its type (an
+ * address without code answers nothing). Null where the chain has no Multicall3, there is only one
+ * read, or the call fails or a read that must answer gave nothing: then they are read one by one. */
+async function aggregate(ctx: Ctx, reads: Read<unknown>[]): Promise<unknown[] | null> {
+  if (!ctx.chain.multicall3 || reads.length < 2) return null
+  try {
+    const out = await ctx.client.readContract({
+      address: MULTICALL3,
+      abi: multicall3Abi,
+      functionName: 'aggregate3',
+      args: [reads.map((r) => ({ target: r.target, allowFailure: !r.must, callData: r.callData }))],
+    })
+    if (out.length !== reads.length) return null
+    const results = reads.map((r, i) => {
+      try {
+        return out[i].success ? r.decode(out[i].returnData) : undefined
+      } catch {
+        return undefined
+      }
+    })
+    // one that must answer and gave nothing of the type: read on its own, for its error
+    return reads.some((r, i) => r.must && results[i] === undefined) ? null : results
+  } catch {
+    return null
+  }
 }
 
 /** How many tokens' labels a chain keeps in this browser: the last read. */
@@ -202,71 +236,49 @@ export async function keepLabels(db: IDBDatabase, chain: number, read: { token: 
 /** The symbol and decimals of each of `tokens` on ctx's chain, in their order, as their contracts
  * give them: a token the chain prices has PRICED's decimals, pinned there, and no symbol of its own
  * (symbolOf shows PRICED's), without a read; another, the label this browser keeps (`db`; null:
- * none kept); the rest read in one call (readLabels) and kept: what a token answered in that call,
- * where it gave decimals; read one by one, only where it gave both, as a symbol that failed then
- * may only have been the endpoint's. */
+ * none kept); the rest read (readSafely: the trusted tokens' in one call, each other's in its own)
+ * and kept: what a token answered in an aggregate3, where it gave decimals; read one by one, only
+ * where it gave both, as a symbol that failed then may only have been the endpoint's. */
 export async function labelsOf(db: IDBDatabase | null, ctx: Ctx, tokens: Address[]): Promise<RawLabel[]> {
   return (await labelsWith(db, ctx, tokens)).labels
 }
 
-/** labelsOf, with `also` (Read) read in the same call as the labels not kept (readLabels): their
- * results in their order, undefined where one failed. */
+/** labelsOf, with `also` (Read) read with the labels not kept (readSafely: each contract's reads
+ * in the call of the trusted contracts, or in its own): their results in their order, undefined
+ * where one failed. */
 export async function labelsWith<T = never>(db: IDBDatabase | null, ctx: Ctx, tokens: Address[], also: Read<T>[] = []): Promise<{ labels: RawLabel[]; also: (T | undefined)[] }> {
   const chain = ctx.chain.id
   const priced = new Map(pricedTokens(chain).flatMap((p) => (p.token ? [[p.token.toLowerCase(), { decimals: p.decimals }]] : [])))
   const kept = db ? await keptLabels(db, chain) : new Map<string, RawLabel>()
   const known = (t: Address) => priced.get(t.toLowerCase()) ?? kept.get(t.toLowerCase())
   const asked = [...new Set(tokens.filter((t) => !known(t)).map((t) => getAddress(t)))]
-  const { labels, batched, also: rest } = await readLabels(ctx, asked, also)
+  if (!asked.length && !also.length) return { labels: tokens.map((t) => known(t) ?? {}), also: [] }
+  const reads: Read<unknown>[] = [...asked.flatMap((t) => [erc20Read<string>(ctx, t, 'symbol'), erc20Read<number>(ctx, t, 'decimals')]), ...also]
+  const { results, batched } = await readSafely(ctx, await trustedOn(chain), reads)
+  const labels = asked.map((_, i): RawLabel => {
+    const [s, d] = [results[2 * i], results[2 * i + 1]]
+    return { ...(typeof s === 'string' ? { symbol: s } : {}), ...(d !== undefined ? { decimals: Number(d) } : {}) }
+  })
   const read = new Map(asked.map((t, i) => [t.toLowerCase(), labels[i]]))
   if (db)
     await keepLabels(
       db,
       chain,
-      asked.map((token, i) => ({ token, label: labels[i] })).filter(({ label }) => batched || label.symbol !== undefined),
+      asked.map((token, i) => ({ token, label: labels[i] })).filter(({ label }, i) => batched[2 * i] || label.symbol !== undefined),
     ).catch(() => {})
-  return { labels: tokens.map((t) => known(t) ?? read.get(t.toLowerCase()) ?? {}), also: rest }
+  return { labels: tokens.map((t) => known(t) ?? read.get(t.toLowerCase()) ?? {}), also: results.slice(asked.length * 2) as (T | undefined)[] }
 }
 
 /** What `account` holds now: its ETH (null where it couldn't be read) and its balance of each of
- * `tokens`, in their order, 0 where a token doesn't answer balanceOf. One read where the chain has
- * Multicall3: its aggregate3, with getEthBalance and each token's balanceOf, each token's allowed
- * to fail on its own. Where the chain hasn't, or that read fails, a read for the ETH and one for
- * each token, as before. */
-export async function balancesOf(ctx: Ctx, account: Address, tokens: Address[]): Promise<{ eth: bigint | null; tokens: bigint[] }> {
-  const balanceOf = encodeFunctionData({ abi: ERC20_ABI, functionName: 'balanceOf', args: [account] })
-  if (ctx.chain.multicall3) {
-    try {
-      const [eth, ...each] = await ctx.client.readContract({
-        address: MULTICALL3,
-        abi: multicall3Abi,
-        functionName: 'aggregate3',
-        args: [
-          [
-            { target: MULTICALL3, allowFailure: false, callData: encodeFunctionData({ abi: multicall3Abi, functionName: 'getEthBalance', args: [account] }) },
-            ...tokens.map((target) => ({ target, allowFailure: true, callData: balanceOf })),
-          ],
-        ],
-      })
-      if (each.length !== tokens.length) throw new Error('aggregate3 gave another number of results')
-      // a call that failed, or gave no balance (an address without code answers nothing), is 0
-      const balance = (r: { success: boolean; returnData: `0x${string}` }) => {
-        try {
-          return r.success ? decodeFunctionResult({ abi: ERC20_ABI, functionName: 'balanceOf', data: r.returnData }) : 0n
-        } catch {
-          return 0n
-        }
-      }
-      return { eth: decodeFunctionResult({ abi: multicall3Abi, functionName: 'getEthBalance', data: eth.returnData }), tokens: each.map(balance) }
-    } catch {
-      /* read one by one */
-    }
-  }
-  const [eth, ...each] = await Promise.all([
-    ctx.client.getBalance({ address: account }).catch(() => null),
-    ...tokens.map((token) => ctx.client.readContract({ address: token, abi: ERC20_ABI, functionName: 'balanceOf', args: [account] }).catch(() => 0n)),
-  ])
-  return { eth, tokens: each }
+ * `tokens`, in their order, 0 where a token doesn't answer balanceOf. Read as is safe (readSafely):
+ * the ETH (Multicall3's getEthBalance) and the trusted tokens' balances (trustedOn, `usdc` the
+ * relayer's) in one Multicall3 aggregate3, each other token's in a read of its own. Where the chain
+ * has no Multicall3, or that read fails, a read for the ETH and one for each token. */
+export async function balancesOf(ctx: Ctx, account: Address, tokens: Address[], usdc: Address | null = null): Promise<{ eth: bigint | null; tokens: bigint[] }> {
+  const reads = [ethRead(ctx, account), ...tokens.map((t) => erc20Read<bigint>(ctx, t, 'balanceOf', [account]))]
+  const { results } = await readSafely(ctx, await trustedOn(ctx.chain.id, usdc), reads as Read<unknown>[])
+  const [eth, ...each] = results as (bigint | undefined)[]
+  return { eth: eth ?? null, tokens: each.map((b) => b ?? 0n) }
 }
 
 /** What `safe` holds of each of `tokens`, read now: only the tokens it holds some of, that answer
@@ -277,7 +289,8 @@ export async function heldTokens(ctx: Ctx, safe: Address, tokens: Address[], ski
 }
 
 /** heldTokens, the labels kept in `db` (labelsOf), and the Safe's ETH and its balance of `usdc`, a
- * token shown on its own and not listed, read in the same call (balancesOf). */
+ * token shown on its own and not listed, read with the balances (balancesOf: in the call of the
+ * tokens the app knows, `usdc` among them). */
 async function holdings(
   db: IDBDatabase | null,
   ctx: Ctx,
@@ -287,7 +300,7 @@ async function holdings(
   usdc: Address | null,
 ): Promise<{ eth: bigint | null; held: Held[]; usdc?: bigint }> {
   const asked = tokens.filter((t) => ![...skip, usdc].some((s) => s && s.toLowerCase() === t.toLowerCase()))
-  const { eth, tokens: balances } = await balancesOf(ctx, safe, usdc ? [...asked, usdc] : asked)
+  const { eth, tokens: balances } = await balancesOf(ctx, safe, usdc ? [...asked, usdc] : asked, usdc)
   const some = asked.flatMap((token, i) => (balances[i] > 0n ? [{ token, balance: balances[i] }] : []))
   const labels = await labelsOf(db, ctx, some.map((h) => h.token))
   const held = some.flatMap(({ token, balance }, i): Held[] => {
@@ -338,7 +351,7 @@ export async function knownOn(chain: number, usdc: Address | null = null): Promi
 }
 
 /** What `safe` is known to hold, by where Home lists it (lib/hidden-tokens.ts), and the member's
- * choice of tokens to hide and show; `eth`, its ETH, read in the same call as the tokens (null
+ * choice of tokens to hide and show; `eth`, its ETH, read with the tokens (balancesOf; null
  * where it couldn't be read; Home shows the ETH it reads with the Safe's state, lib/admin-flows.ts,
  * adminSafeView); `usdc`, its balance of the relayer's USDC where it was asked (0 where it couldn't
  * be read). */
@@ -347,8 +360,8 @@ export type Sorted = Record<Place, Held[]> & { choice: TokenChoice; eth?: bigint
 /** The tokens `safe` is known to hold now, those seen here first, then those the app knows on the
  * chain (knownOn), read from the chain, by where Home lists them: in its list, hidden, or under
  * "Other tokens" (lib/hidden-tokens.ts, sortHeld). `usdc`: the relayer's USDC, which Home shows on
- * its own, not listed, its balance read in the same call; its symbol is an original, as the
- * registry's tickers are (knownOn). */
+ * its own, not listed, its balance read with the tokens the app knows; its symbol is an original,
+ * as the registry's tickers are (knownOn). */
 export async function sortedHoldings(db: IDBDatabase, ctx: Ctx, safe: Address, skip: (Address | null | undefined)[] = [], usdc: Address | null = null): Promise<Sorted> {
   const [seen, { known, originals }, choice] = await Promise.all([seenTokens(db, ctx.chain.id, safe), knownOn(ctx.chain.id, usdc), tokenChoice(db, ctx.chain.id, safe)])
   const { eth, held, ...rest } = await holdings(db, ctx, safe, mergeSeen(known, seen, Infinity), skip, usdc)

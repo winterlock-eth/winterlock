@@ -33,7 +33,7 @@ import {
   withAmount,
 } from '../lib/approvals'
 import { balanceRead, supplyRead } from '../lib/balance-changes'
-import { ctxFor, short } from '../lib/chain'
+import { type Ctx, ctxFor, short } from '../lib/chain'
 import { ENS_RESOLVER, ensName } from '../lib/ens'
 import { registry, registryName, registryOwner } from '../lib/erc7730'
 import { infoOf } from '../lib/flows'
@@ -459,6 +459,29 @@ export interface PermitReads {
   settled: boolean
 }
 
+/** A permit's reads (PermitReads, but `settled`) at ctx's chain: each token's label, from this
+ * browser's (`db`) where it keeps it, its totalSupply() and what `safe` holds of it, each where it
+ * answered (lib/held-tokens.ts, labelsWith). Throws where they can't be read. */
+export async function readPermit(db: IDBDatabase | null, ctx: Ctx, safe: Address, p: Permit): Promise<Omit<PermitReads, 'settled'>> {
+  const tokens: Tokens = {}
+  const held: Record<string, bigint> = {}
+  const each = [...new Set(permitTokens(p).map((t) => t.toLowerCase()))].map((t) => getAddress(t))
+  // the labels this browser doesn't keep, each token's supply and what the Safe holds of it
+  const { labels, also } = await labelsWith(
+    db,
+    ctx,
+    each,
+    each.flatMap((token) => [supplyRead(ctx, token), balanceRead(ctx, safe, { kind: 'erc20', token })]),
+  )
+  each.forEach((token, i) => {
+    const k = token.toLowerCase()
+    const [info, supply, h] = [infoOf(ctx.chain.id, token, labels[i]), also[2 * i], also[2 * i + 1]]
+    if (info) tokens[k] = { ...info, ...(supply !== undefined ? { supply } : {}) }
+    if (h !== undefined) held[k] = h
+  })
+  return { tokens, held }
+}
+
 /** A permit's reads (PermitReads), from the chain's RPC; none for a message that isn't a permit. */
 export function usePermitReads(chain: number, safe: Address, p: Permit | undefined): PermitReads {
   const app = useApp()
@@ -468,28 +491,13 @@ export function usePermitReads(chain: number, safe: Address, p: Permit | undefin
     if (!p) return
     let live = true
     ;(async () => {
-      const tokens: Tokens = {}
-      const held: Record<string, bigint> = {}
+      let got: Omit<PermitReads, 'settled'> = { tokens: {}, held: {} }
       try {
-        const ctx = await ctxFor(app.env.db, chain)
-        const each = [...new Set(permitTokens(p).map((t) => t.toLowerCase()))].map((t) => getAddress(t))
-        // in one call: the labels this browser doesn't keep, each token's supply and what the Safe holds of it
-        const { labels, also } = await labelsWith(
-          app.env.db,
-          ctx,
-          each,
-          each.flatMap((token) => [supplyRead(ctx, token), balanceRead(ctx, safe, { kind: 'erc20', token })]),
-        )
-        each.forEach((token, i) => {
-          const k = token.toLowerCase()
-          const [info, supply, h] = [infoOf(chain, token, labels[i]), also[2 * i], also[2 * i + 1]]
-          if (info) tokens[k] = { ...info, ...(supply !== undefined ? { supply } : {}) }
-          if (h !== undefined) held[k] = h
-        })
+        got = await readPermit(app.env.db, await ctxFor(app.env.db, chain), safe, p)
       } catch {
         /* shown raw, and unlimited only at the largest numbers */
       }
-      if (live) setReads({ tokens, held, settled: true })
+      if (live) setReads({ ...got, settled: true })
     })()
     return () => {
       live = false

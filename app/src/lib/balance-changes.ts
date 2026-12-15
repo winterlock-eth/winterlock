@@ -513,14 +513,15 @@ const shown = (chain: number, token: Address, raw: RawLabel): TokenInfo => ({ sy
 /** The symbol and decimals of each of `tokens`, in their order, each if it answers them (an NFT has
  * no decimals); the symbol as every screen shows it (lib/prices.ts, symbolOf). Read as Home reads
  * them (lib/held-tokens.ts, labelsOf): a token the chain prices not at all, another from the labels
- * this browser keeps (`db`; null: none kept), the rest in one call, and kept. */
+ * this browser keeps (`db`; null: none kept), the rest read (the tokens the app knows in one call,
+ * each other in one of its own), and kept. */
 export async function tokenLabels(db: IDBDatabase | null, ctx: Ctx, tokens: Address[]): Promise<TokenInfo[]> {
   const raw = await labelsOf(db, ctx, tokens)
   return tokens.map((t, i) => shown(ctx.chain.id, t, raw[i]))
 }
 
 /** The labels of `tokens` (tokenLabels), by address in lower case, each once, and `also` (Read) read
- * in the same call (lib/held-tokens.ts, labelsWith). */
+ * with them (lib/held-tokens.ts, labelsWith). */
 async function labelsBy<T>(db: IDBDatabase | null, ctx: Ctx, tokens: string[], also: Read<T>[]): Promise<{ tokens: Record<string, TokenInfo>; also: (T | undefined)[] }> {
   const each = [...new Set(tokens.map(lower))].map((t) => getAddress(t))
   const got = await labelsWith(db, ctx, each, also)
@@ -544,8 +545,10 @@ export interface Estimate {
 /** The simulation with what the screen needs to show it: the tokens' labels (tokenLabels, those
  * kept in `db` not read), and each net outflow's share of the Safe's balance before, the gas refund
  * at its most counted in the asset it is paid in (on its own where nothing else of it leaves). The
- * labels not kept, the balances and the allowed tokens' supplies are read in one call after the run
- * (lib/held-tokens.ts, labelsWith), at the latest block, as the run is. */
+ * labels not kept, the balances and the allowed tokens' supplies are read after the run, at the
+ * latest block, as the run is: those of the contracts the app knows in one call, each other
+ * contract's in one of its own, so a token the transaction moves can't change a balance before
+ * that another read takes (lib/held-tokens.ts, labelsWith, #195). */
 export async function estimate(ctx: Ctx, safe: Address, tx: SafeTx, db: IDBDatabase | null = null): Promise<Estimate> {
   const simulation = await simulate(ctx, safe, tx)
   const host = hostOf(ctx.rpcUrl)
@@ -560,8 +563,8 @@ export async function estimate(ctx: Ctx, safe: Address, tx: SafeTx, db: IDBDatab
   // the refund's token is named too: its warning may stand alone, with no move of it
   const moved = ran ? [...simulation.moves, ...(refund ? [refund] : [])].flatMap((m) => (m.asset.kind === 'eth' ? [] : [m.asset.token])) : []
   const net = ran ? [...netOutflows(simulation.moves, refund)] : []
-  // in one call: the labels not kept, what the Safe holds before of each outflow's holding, and
-  // each allowed token's supply and what the Safe holds of it
+  // the labels not kept, what the Safe holds before of each outflow's holding, and each allowed
+  // token's supply and what the Safe holds of it
   const { tokens, also } = await labelsBy(db, ctx, [...moved, ...allowed], [
     ...net.map(([, o]) => balanceRead(ctx, safe, o.asset)),
     ...amounts.flatMap((token) => [supplyRead(ctx, token), balanceRead(ctx, safe, { kind: 'erc20', token })]),

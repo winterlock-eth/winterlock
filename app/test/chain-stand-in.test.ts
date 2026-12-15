@@ -2,7 +2,7 @@
 // readers: what they hold must be what the app reads from a node and the queues, or the flows'
 // tests (admin-flows.test.ts) would test against something else.
 
-import { type Address, type Hex, encodeFunctionData, getAddress, multicall3Abi, parseEther, toHex } from 'viem'
+import { type Address, type Hex, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, multicall3Abi, parseAbi, parseEther, toHex } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readAdminTree, readOwner } from '../src/lib/admin-chain'
@@ -16,13 +16,14 @@ import { SAFE_ABI, cancelTx, encodeForCore, safeTx, toService } from '../src/lib
 import { scanSince } from '../src/lib/scan'
 import { Service, ServiceError } from '../src/lib/service'
 import { factoryProblem } from '../src/lib/solo'
-import { ChainStandIn, safeTxHashOf, stubNetwork } from './chain-stand-in'
+import { ChainStandIn, revert, safeTxHashOf, stubNetwork } from './chain-stand-in'
 import { deviceWithTree, directCore, freshDb, randAddress } from './helpers'
 import { QueueStandIn, RELAYER_LIMITS } from './queue-stand-in'
 
 afterEach(() => vi.unstubAllGlobals())
 
 const core = directCore()
+const ERC20 = parseAbi(['function symbol() view returns (string)', 'function balanceOf(address owner) view returns (uint256)'])
 
 describe('the chain stand-in', () => {
   it('an AdminOwner’s words, as the app reads them: its admin key, counter, slots and tree; its code the proxy the app recognizes', async () => {
@@ -97,6 +98,43 @@ describe('the chain stand-in', () => {
     await expect(aggregate3([eth, bad(false)])).rejects.toThrow(/revert/)
     // none where the canonical contracts aren't put
     await expect(new ChainStandIn({ canonical: false }).ctx().client.readContract({ address: MULTICALL3, abi: multicall3Abi, functionName: 'aggregate3', args: [[eth]] })).rejects.toThrow(/returned no data/)
+  })
+
+  it('aggregate3’s calls carry state from one to the next, as the EVM does: a later call reads what an earlier one moved; nothing outlives the eth_call (#195)', async () => {
+    const chain = new ChainStandIn({ head: 50n })
+    const [usdc, hostile, safe, other] = [randAddress(), randAddress(), randAddress(), randAddress()]
+    chain.addToken(usdc, { symbol: 'USDC', decimals: 6, balances: { [safe]: 5n, [hostile]: 1_000_000n } })
+    // a token whose balanceOf moves all the USDC it holds to whom it is asked about, then says 0;
+    // its symbol() moves some and reverts: a call that reverts changes nothing
+    chain.setContract(hostile, (data, _from, _chain, frame = chain.frame()) => {
+      if (data === encodeFunctionData({ abi: ERC20, functionName: 'symbol' })) {
+        frame.move(usdc, hostile, other, 1n)
+        throw revert()
+      }
+      const who = decodeFunctionData({ abi: ERC20, data }).args![0] as Address
+      frame.move(usdc, hostile, who, frame.balanceOf(usdc, hostile))
+      return encodeFunctionResult({ abi: ERC20, functionName: 'balanceOf', result: 0n })
+    })
+    const ctx = chain.ctx()
+    const call = (target: Address, data: Hex) => ({ target, allowFailure: true, callData: data })
+    const balance = (who: Address) => encodeFunctionData({ abi: ERC20, functionName: 'balanceOf', args: [who] })
+    const symbol = encodeFunctionData({ abi: ERC20, functionName: 'symbol' })
+    const aggregate3 = (calls: ReturnType<typeof call>[]) => ctx.client.readContract({ address: MULTICALL3, abi: multicall3Abi, functionName: 'aggregate3', args: [calls] })
+    const amounts = (r: readonly { success: boolean; returnData: Hex }[]) => r.map((x) => (x.success ? BigInt(x.returnData) : null))
+    // the USDC read before the hostile token: 5; after it, in the same call: 1,000,005
+    expect(amounts(await aggregate3([call(usdc, balance(safe)), call(hostile, symbol), call(hostile, balance(safe)), call(usdc, balance(safe)), call(usdc, balance(other))]))).toEqual([5n, null, 0n, 1_000_005n, 0n])
+    // the supply stays what it was: the USDC moved, none made
+    const supply = encodeFunctionData({ abi: parseAbi(['function totalSupply() view returns (uint256)']), functionName: 'totalSupply' })
+    expect(amounts(await aggregate3([call(hostile, balance(safe)), call(usdc, supply)]))).toEqual([0n, 1_000_005n])
+    // a call of its own after it, and a read of the token alone: as the block has it
+    expect(amounts(await aggregate3([call(usdc, balance(safe))]))).toEqual([5n])
+    expect(await ctx.client.readContract({ address: usdc, abi: ERC20, functionName: 'balanceOf', args: [safe] })).toBe(5n)
+    // per block, as the rest of the state
+    chain.mine()
+    chain.setTokenBalance(usdc, safe, 7n)
+    expect(await ctx.client.readContract({ address: usdc, abi: ERC20, functionName: 'balanceOf', args: [safe], blockNumber: 50n })).toBe(5n)
+    expect(await ctx.client.readContract({ address: usdc, abi: ERC20, functionName: 'balanceOf', args: [safe] })).toBe(7n)
+    expect(await ctx.client.readContract({ address: usdc, abi: ERC20, functionName: 'symbol' })).toBe('USDC')
   })
 
   it('the signer’s signature check: a signature of its tree for its hash only, while the slot’s setting is the tree’s', async () => {

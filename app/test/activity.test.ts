@@ -277,18 +277,20 @@ describe('activity', () => {
       ['received', null, CAROL, `${parseEther('1500')} FROST`, true, undefined],
     ])
     expect(p.entries[3].amount).toEqual({ value: parseEther('100'), decimals: 18, symbol: 'FROST', token: FROST })
-    // each token asked for its symbol and its decimals once, however many rows name it, the three
-    // in one read (two reads a token before)
-    const three = [FROST, NOT, ODD].sort()
-    expect(tokenReads()).toEqual([three])
+    // each token asked for its symbol and its decimals once, however many rows name it, in one read
+    // (two reads a token before); none of the three is one the app knows, so each has a call of its
+    // own (#195, lib/held-tokens.ts, readSafely)
+    const three = [[FROST], [NOT], [ODD]]
+    const sorted = (r: string[][]) => [...r].sort((a, b) => a.join().localeCompare(b.join()))
+    expect(sorted(tokenReads())).toEqual(sorted(three))
     // read again: the tokens that answered aren't asked again; the one that didn't is
     await readActivity(db, CHAIN, SAFE)
-    expect(tokenReads()).toEqual([three, [NOT]])
+    expect(sorted(tokenReads())).toEqual(sorted([...three, [NOT]]))
     // another session: the labels this browser keeps, as Home's (lib/held-tokens.ts); the one
     // without decimals isn't kept, and is asked again
     forgetTokenDetails()
     const again = await readActivity(db, CHAIN, SAFE)
-    expect(tokenReads()).toEqual([three, [NOT], [NOT]])
+    expect(sorted(tokenReads())).toEqual(sorted([...three, [NOT], [NOT]]))
     expect(again.status === 'ok' && again.entries.map((e) => [...shape(e), moves(e)])).toEqual(p.entries.map((e) => [...shape(e), moves(e)]))
   })
 

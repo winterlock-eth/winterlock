@@ -138,7 +138,7 @@ describe('Send’s chosen token, read as Home keeps its label (#195)', () => {
     expect(reads(chain)).toEqual(['totalSupply'])
   })
 
-  it('a screen’s tokens (a transaction’s, a queue’s) in one call, the supply only of those whose allowances it weighs', async () => {
+  it('a screen’s tokens (a transaction’s, a queue’s): each the app doesn’t know in a call of its own (#195), the supply only of those whose allowances it weighs', async () => {
     const [A, B, C] = [getAddress('0x00000000000000000000000000000000000000e1'), getAddress('0x00000000000000000000000000000000000000e2'), getAddress('0x00000000000000000000000000000000000000e3')]
     const chain = new ChainStandIn()
     chain.setContract(A, tokenAt('AAA', 6))
@@ -146,8 +146,8 @@ describe('Send’s chosen token, read as Home keeps its label (#195)', () => {
     chain.setContract(C, tokenAt('CCC', undefined))
     const { db } = await freshDb()
     expect(await tokenInfos(chain.ctx(), [A, B, C], { db, supply: [B] })).toEqual([{ symbol: 'AAA', decimals: 6 }, { symbol: 'BBB', decimals: 18, supply: 10n ** 12n }, null])
-    // 3 reads each before
-    expect(reads(chain)).toEqual(['aggregate3(symbol, decimals, symbol, decimals, symbol, decimals, totalSupply)'])
+    // 3 reads each before; none of the 3 is one the app knows, so none shares a call with another
+    expect(reads(chain)).toEqual(['aggregate3(symbol, decimals)', 'aggregate3(symbol, decimals, totalSupply)', 'aggregate3(symbol, decimals)'])
     chain.asked.length = 0
     expect(await tokenInfos(chain.ctx(), [A, B], { db, supply: [B] })).toEqual([{ symbol: 'AAA', decimals: 6 }, { symbol: 'BBB', decimals: 18, supply: 10n ** 12n }])
     expect(reads(chain)).toEqual(['totalSupply'])

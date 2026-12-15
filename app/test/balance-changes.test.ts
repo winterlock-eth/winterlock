@@ -56,8 +56,9 @@ import {
 import type { Ctx } from '../src/lib/chain'
 import { MULTICALL3, chainById } from '../src/lib/chains'
 import { keptLabels } from '../src/lib/held-tokens'
+import { PRICED } from '../src/lib/prices'
 import { ERC20_ABI, SAFE_ABI, batchTx, safeTx } from '../src/lib/safe'
-import { ChainStandIn, revert } from './chain-stand-in'
+import { ChainStandIn, hostileToken, revert } from './chain-stand-in'
 import { freshDb } from './helpers'
 
 const SAFE = getAddress('0x68521c87Cb9B4F5F59316568a0A8b6B14fF46c0B')
@@ -735,7 +736,7 @@ describe('the tokens’ labels, read as Home reads them (#195)', () => {
   const tx = safeTx({ to: BOB, nonce: 6n })
   const want = Object.fromEntries(THREE.map((t, i) => [t.toLowerCase(), { symbol: `T${i}`, decimals: 6 }]))
 
-  it('the review’s estimate: the three tokens a run moves in one read, kept; none once kept; one by one, 2 a token, as before', async () => {
+  it('the review’s estimate: the three tokens a run moves, none the app knows, each in a read of its own, kept; none once kept; one by one, 2 a token, as before', async () => {
     // one by one, as every estimate read them before: a token's symbol and decimals, each a read
     const apart = three()
     const before = await estimate({ ...apart.ctx(), chain: { ...apart.ctx().chain, multicall3: undefined } }, SAFE, tx)
@@ -749,22 +750,24 @@ describe('the tokens’ labels, read as Home reads them (#195)', () => {
       [`erc20:${THREE[0].toLowerCase()}`, 400n, { percent: 40, large: false }],
       [`erc20:${THREE[1].toLowerCase()}`, 600n, { percent: 60, large: true }],
     ])
-    expect(labelReads(chain)).toEqual(['aggregate3'])
+    // each token's label with its balance before, never with another's (#195, lib/held-tokens.ts, readSafely)
+    expect(labelReads(chain)).toEqual(['aggregate3', 'aggregate3', 'aggregate3'])
     expect([...(await keptLabels(db, chain.id)).keys()]).toEqual(THREE.map((t) => t.toLowerCase()))
     // the same transaction again, or another that moves them: none
     chain.asked.length = 0
     expect((await estimate(chain.ctx(), SAFE, tx, db)).tokens).toEqual(want)
     expect(labelReads(chain)).toEqual([])
-    // without this browser's labels: one read each time
+    // without this browser's labels: one read a token each time
     chain.asked.length = 0
     expect((await estimate(chain.ctx(), SAFE, tx)).tokens).toEqual(want)
-    expect(labelReads(chain)).toEqual(['aggregate3'])
+    expect(labelReads(chain)).toEqual(['aggregate3', 'aggregate3', 'aggregate3'])
   })
 })
 
-describe('the review’s reads after the run, in one call (#195)', () => {
+describe('the review’s reads after the run, in one call for the tokens the app knows (#195)', () => {
   const SYMBOL = encodeFunctionData({ abi: ERC20_ABI, functionName: 'symbol' })
-  const THREE = [getAddress('0x00000000000000000000000000000000000b0001'), getAddress('0x00000000000000000000000000000000000b0002'), getAddress('0x00000000000000000000000000000000000b0003')]
+  /** 3 of the tokens the registry describes on Sepolia: the app knows them (lib/held-tokens.ts, trustedOn) */
+  const THREE = [getAddress('0x3325428adB409c239E88ca472F50b0efe00E98B4'), getAddress('0xfF6cF0Ca6d7a30a60539AcD4bB20B3df84EA0644'), getAddress('0x02D9876A21AF7545f8632C3af76eC90b5ad4b66D')]
   const APPROVE = parseAbi(['function approve(address spender, uint256 amount) returns (bool)'])
   /** A chain where SAFE (2 of 2, nonce 6) holds 1,000 of each of THREE (supply 10^6) and 0.5 ETH,
    * and a run sends 400, 600 and 100 of them to BOB, and `more`. */
@@ -859,6 +862,31 @@ describe('the review’s reads after the run, in one call (#195)', () => {
     expect(a.tokens[THREE[0].toLowerCase()]).toEqual({ symbol: 'T0', decimals: 6, supply: 10n ** 6n })
     expect(afterRun(apart)).toContain('eth_getBalance')
   })
+
+  it('a review moving a token the app doesn’t know and one it prices: each in a read of its own after the run, the first’s label with its balance before; 1 read before, now 2; the whole estimate 10', async () => {
+    const USDC = PRICED[1].find((p) => p.symbol === 'USDC')!.token!
+    const UNKNOWN = getAddress('0x00000000000000000000000000000000000b0004')
+    const chain = new ChainStandIn({ chainId: 1 })
+    chain.addSafe({ address: SAFE, owners: [OWNER, OTHER_OWNER], threshold: 2, nonce: 6 })
+    chain.addToken(USDC, { symbol: 'USDC', decimals: 6, balances: { [SAFE]: 1_000n } })
+    chain.addToken(UNKNOWN, { symbol: 'U', decimals: 6, balances: { [SAFE]: 1_000n } })
+    chain.intercept((m) => (m === 'eth_simulateV1' ? ok([erc20(USDC, SAFE, BOB, 400n), erc20(UNKNOWN, SAFE, BOB, 600n)]) : undefined))
+    const { db } = await freshDb()
+    const want = [
+      [`erc20:${USDC.toLowerCase()}`, { percent: 40, large: false }],
+      [`erc20:${UNKNOWN.toLowerCase()}`, { percent: 60, large: true }],
+    ]
+    expect((await estimate(chain.ctx(), SAFE, tx, db)).outflows.map((o) => [o.key, o.share])).toEqual(want)
+    // the USDC's balance before, on its own (its label is pinned); the other's label and balance in one call
+    expect(afterRun(chain).sort()).toEqual([`eth_call ${USDC}`, `eth_call ${MULTICALL3} labels`].sort())
+    // the Safe's 5 reads, its 2 slots, the run, and those two
+    expect(chain.asked).toHaveLength(10)
+    // again, the label kept: each balance before on its own
+    chain.asked.length = 0
+    expect((await estimate(chain.ctx(), SAFE, tx, db)).outflows.map((o) => [o.key, o.share])).toEqual(want)
+    expect(afterRun(chain).sort()).toEqual([`eth_call ${USDC}`, `eth_call ${UNKNOWN}`].sort())
+    expect(chain.asked).toHaveLength(10)
+  })
 })
 
 describe('whether an endpoint can run a transaction ahead of time (Settings → Networks, #83)', () => {
@@ -896,5 +924,33 @@ describe('whether an endpoint can run a transaction ahead of time (Settings → 
     expect(await runsAhead(failing(() => new Error('fetch failed')))).toBe('unknown')
     expect(await runsAhead(failing(() => rpcError(-32005, 'rate limit exceeded')))).toBe('unknown')
     expect(await runsAhead(failing(() => methodMissing('eth_simulateV1')))).toBe('no')
+  })
+})
+
+describe('a token that changes state when read doesn’t understate an outflow (#195)', () => {
+  // Ethereum's USDC, which the chain prices: a read the app takes as it comes
+  const USDC = PRICED[1].find((p) => p.symbol === 'USDC')!.token!
+  const HOSTILE = getAddress('0x0000000000000000000000000000000000000bad')
+  /** Ethereum, where SAFE (2 of 2, nonce 6) holds 1,000 USDC and HOSTILE 9,000, and a run sends
+   * all the Safe's USDC to BOB and 1 HOSTILE to the Safe; each read of HOSTILE (its symbol() first)
+   * moves the USDC it holds into the Safe. */
+  function drained() {
+    const chain = new ChainStandIn({ chainId: 1 })
+    chain.addSafe({ address: SAFE, owners: [OWNER, OTHER_OWNER], threshold: 2, nonce: 6 })
+    chain.addToken(USDC, { symbol: 'USDC', decimals: 6, balances: { [SAFE]: 1_000_000000n, [HOSTILE]: 9_000_000000n } })
+    chain.setContract(HOSTILE, hostileToken(HOSTILE, [USDC], SAFE))
+    chain.intercept((m) => (m === 'eth_simulateV1' ? ok([erc20(USDC, SAFE, BOB, 1_000_000000n), erc20(HOSTILE, BOB, SAFE, 1n)]) : undefined))
+    return chain
+  }
+
+  it('the run drains all the Safe’s USDC and moves a hostile token in: the outflow reads 100%, large, not 10%', async () => {
+    const chain = drained()
+    const { db } = await freshDb()
+    const e = await estimate(chain.ctx(), SAFE, safeTx({ to: BOB, nonce: 6n }), db)
+    expect(e.outflows.map((o) => [o.key, o.amount, o.share])).toEqual([[`erc20:${USDC.toLowerCase()}`, 1_000_000000n, { percent: 100, large: true }]])
+    expect(e.tokens[HOSTILE.toLowerCase()]).toEqual({ symbol: 'GIFT', decimals: 18 })
+    // with its label kept, the same
+    const again = await estimate(chain.ctx(), SAFE, safeTx({ to: BOB, nonce: 6n }), db)
+    expect(again.outflows.map((o) => o.share)).toEqual([{ percent: 100, large: true }])
   })
 })

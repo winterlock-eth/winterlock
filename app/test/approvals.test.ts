@@ -7,6 +7,10 @@ import { describe, expect, it } from 'vitest'
 import { MAX_UINT160, PERMIT2, approvalOf, approvalUnlimited, approvalWarnings, editable, moreThanHeld, permitOf, permitUnlimited, permitWarnings, suppliesIn, unlimitedBy, when, withAmount } from '../src/lib/approvals'
 import { typedMessage } from '../src/lib/dapp-ext'
 import { MAX_UINT256, allowedTokensOf, batchTx, decode, safeTx, tokensOf } from '../src/lib/safe'
+import { PRICED } from '../src/lib/prices'
+import { readPermit } from '../src/screens/approvals'
+import { ChainStandIn, hostileToken } from './chain-stand-in'
+import { freshDb } from './helpers'
 
 const SAFE = '0x7e3ad4Cd7d0f546c22aA19635066cfA859fD12c1' as Address
 const TOKEN = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238' as Address
@@ -382,5 +386,23 @@ describe('permits', () => {
     }
     const mail = { types: { Mail: [{ name: 'text', type: 'string' }] }, primaryType: 'Mail', domain: { chainId: 11155111 }, message: { text: 'hi' } }
     expect(typedMessage([SAFE, mail], SAFE, 11155111).view.typed?.permit).toBeUndefined()
+  })
+})
+
+describe('a permit’s reads (#195)', () => {
+  const USDC = PRICED[1].find((p) => p.symbol === 'USDC')!.token!
+  const HOSTILE = '0x0000000000000000000000000000000000000Bad' as Address
+
+  it('a hostile token named before the USDC can’t push USDC into the Safe before what it holds is read: “more than the Safe holds” stays', async () => {
+    // Ethereum: the Safe holds 100 USDC, HOSTILE 1,000,000, and each read of HOSTILE moves them into the Safe
+    const chain = new ChainStandIn({ chainId: 1 })
+    chain.addToken(USDC, { symbol: 'USDC', decimals: 6, balances: { [SAFE]: 100_000000n, [HOSTILE]: 1_000_000_000000n } })
+    chain.setContract(HOSTILE, hostileToken(HOSTILE, [USDC], SAFE))
+    // a Permit2 batch: 1 HOSTILE, then 500 USDC
+    const p = { kind: 'permit2' as const, spender: SPENDER, sigDeadline: 0n, details: [HOSTILE, USDC].map((token, i) => ({ token, amount: i ? 500_000000n : 1n, expiration: 0n })) }
+    const { tokens, held } = await readPermit((await freshDb()).db, chain.ctx(), SAFE, p)
+    expect(held[USDC.toLowerCase()]).toBe(100_000000n)
+    expect(moreThanHeld(500_000000n, 'permit2', held[USDC.toLowerCase()], suppliesIn(tokens)(USDC))).toBe(true)
+    expect(tokens[USDC.toLowerCase()]).toEqual({ symbol: 'USDC', decimals: 6, supply: 1_000_100_000000n })
   })
 })
