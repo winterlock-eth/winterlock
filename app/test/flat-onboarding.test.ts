@@ -1,3 +1,5 @@
+import { walletPins } from '../scripts/wallet-local'
+import { assertWalletProfile } from '../src/lib/browser-profile'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hasLocalWallet, localOnboarding, passwordBack, passwordFirst } from '../src/screens/intro'
 import { openDb, putSetting, setting, wipe } from '../src/lib/db'
@@ -34,5 +36,36 @@ describe('local wallet onboarding', () => {
     await wipe(reopened)
     expect(await hasLocalWallet(reopened)).toBe(false)
     reopened.close()
+  })
+})
+
+describe('ordinary local wallet build', () => {
+  it('requires explicit development and loopback configuration before loading any artifacts', () => {
+    const env = { VITE_FLAT_WALLET: '1', VITE_FLAT_RPC: 'http://127.0.0.1:8545' }
+    expect(walletPins({}, 'development')).toBeNull()
+    expect(walletPins({}, 'production')).toBeNull()
+    expect(() => walletPins(env, 'production')).toThrow('development')
+    for (const change of [
+      { NODE_ENV: 'production' }, { MAINNETS_ON: '1' }, { CHAINS_ON: '11155111' },
+      { RELAYER_URL: 'https://example.org' }, { VITE_FLAT_RPC: '' },
+      { VITE_FLAT_RPC: 'http://127.0.0.1@example.org' }, { VITE_FLAT_RPC: 'http://127.0.0.1:8545/path' },
+      { VITE_FLAT_RELAYER: 'https://example.org' }, { VITE_FLAT_RELAYER: 'http://test@127.0.0.1' },
+    ]) expect(() => walletPins({ ...env, ...change }, 'development')).toThrow()
+  })
+
+  it('rejects incompatible signing records even before unlocking', async () => {
+    const { db } = await freshDb()
+    await lock(db)
+    await assertWalletProfile(db)
+    for (const [store, row] of [
+      ['device', { id: 'this' }],
+      ...['adminSetup', 'flat-guardian.v1', 'flat-chains.v1', 'flat-owner.v1'].map(key => ['settings', { key, value: {} }] as const),
+    ] as const) {
+      db.transaction(store, 'readwrite').objectStore(store).put(row)
+      await expect(assertWalletProfile(db)).rejects.toThrow(/different signing setup|Invalid local device seal/)
+      db.transaction(store, 'readwrite').objectStore(store).clear()
+      await assertWalletProfile(db)
+    }
+    db.close()
   })
 })

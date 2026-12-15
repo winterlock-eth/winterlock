@@ -317,6 +317,27 @@ REFERENCE_RESULTS = [
     "All.ReferenceRetire.context", "Sign.ReferenceContext.context", "Reference.sound",
     "Reference.refines", "Reference.member_refines",
 ]
+ADAPTER_LIVE = (
+    "AdapterChild", "LsfRuns", "LsfDecode", "LsfJumps", "LsfReply", "LsfCall", "LsfSuccess",
+    "LsfApproval", "LsfOwner", "WotsRuns", "WotsChild", "WotsJumps", "WotsDecode", "WotsBounds",
+    "WotsKey", "WotsCommit", "WotsEncode", "WotsReply", "WotsAnswer", "WotsForward",
+    "WotsSuccess", "WotsApproval", "WotsOwner", "AdapterReport",
+)
+ADAPTER_LIVE_RESULTS = [
+    "Init.Member.error_eq", "FlatSafeOwner.Live.verifier_child", "FlatSafeOwner.Live.lsf_length",
+    "FlatSafeOwner.Live.lsf_runs", "LeanSphincsProfile.jumps_ok", "LeanSphincsProfile.dispatch",
+    "LeanSphincsProfile.reply", "LeanSphincsProfile.payload_size", "LeanSphincsProfile.verified",
+    "LeanSphincsProfile.succeeds", "FlatSafeOwner.Live.lsf_accepts", "FlatSafeOwner.Live.lsf_approval",
+    "FlatSafeOwner.Live.lsf_retire_succeeds", "FlatSafeOwner.Live.lsf_vote_succeeds",
+    "D6Profile.verifier_decoded", "D6Profile.verifier_runs", "D6Profile.valid_runs", "D6Profile.call",
+    "D6Profile.valid", "D6Profile.Valid.index64", "D6Profile.jumps_ok", "D6Profile.Live.dispatch",
+    "D6Profile.Live.bounds", "D6Profile.Live.slice", "D6Profile.Live.read", "D6Profile.Live.bindKey",
+    "D6Profile.Live.body_size", "D6Profile.Live.allocation", "D6Profile.Live.encode",
+    "D6Profile.Live.reply", "D6Profile.Live.finish", "D6Profile.Live.answer",
+    "D6Profile.Live.forward", "D6Profile.Live.shape", "D6Profile.Live.succeeds",
+    "FlatSafeOwner.Live.d6_accepts", "FlatSafeOwner.Live.d6_approval",
+    "FlatSafeOwner.Live.d6_vote_succeeds",
+]
 MIGRATION = (
     "MigrationState", "MigrationConfig", "MigrationRotate", "MigrationHandover",
     "MigrationSequence", "MigrationRetired", "MigrationProxy", "MigrationExit",
@@ -444,7 +465,7 @@ def generate(runtime, adapter, work, d6):
                             ("views", VIEWS), ("progress", PROGRESS), ("votes", VOTES),
                             ("catalog", CATALOG), ("generations", TAGS),
                             ("actions", ACTIONS), ("reference", REFERENCE),
-                            ("migration", MIGRATION)):
+                            ("migration", MIGRATION), ("adapters", ADAPTER_LIVE)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -530,6 +551,11 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     compile_module("MigrationKeep")
     verify_migration("".join(compile_module(name) for name in MIGRATION), check_axioms)
     print(f"Checked {len(MIGRATION_RESULTS)} single-manager migration results.")
+    adapter_results = "".join(compile_module(name) for name in ADAPTER_LIVE)
+    extra = check_axioms(adapter_results, "Blanc.Lift", ADAPTER_LIVE_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected adapter execution output: {extra[:3]}")
+    print(f"Checked {len(ADAPTER_LIVE_RESULTS)} verifier and adapter execution results.")
     compile_module("Fixture")
     if (work / "creation.bin").read_bytes() != fixture:
         raise SystemExit("The certified creation image differs from the deployment fixture.")

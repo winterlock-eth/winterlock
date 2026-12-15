@@ -11,7 +11,7 @@ The first command builds the existing Jaune and Blanc dependencies in `formal/ow
 
 ## What Lean proves
 
-The proof specializes the existing [proxy machinery](../../owner-evm/OwnerEvm/ProxyRuntime.lean) to the flat implementation address. It executes the 45 bytes of the ERC-1167 proxy under Jaune's EVM semantics.
+The proof specializes the existing [proxy machinery](../../owner-evm/OwnerEvm/ProxyBase.lean) to the flat implementation address. It executes the 45 bytes of the ERC-1167 proxy under Jaune's EVM semantics.
 
 * `spawn` and `child_context` show where DELEGATECALL goes and how it passes the input. The code address is `0xE603A09E0942361cb69B6088e350c4346cAe7C25`. The current account remains the member. Caller, value, static flag, calldata, world state and transient storage carry over. No second value transfer occurs.
 * `forward` takes an execution of this child frame as a premise. On success the proxy returns the child's bytes with the child's world state. On explicit revert it reverts with the same bytes and restores the incoming world state.

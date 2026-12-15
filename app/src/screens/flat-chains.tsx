@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { useApp } from '../app'
-import { flatManagerSession } from '../core/client'
+import { flatManagerSession } from '../core/flat-manager-client'
 import { type Action, type Report, reconcile } from '../lib/flat-chains'
 import { Addr, CopyButton, ErrorLine, Panel, Progress, Screen, useAction } from '../ui'
 

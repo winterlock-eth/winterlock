@@ -84,12 +84,18 @@ it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('recovers the exac
         address: safe, abi: SAFE_ABI, functionName: 'getTransactionHash',
         args: [to, tx.value, tx.data, tx.operation, tx.safeTxGas, tx.baseGas, tx.gasPrice, tx.gasToken, receiver, nonce],
       })
-      const send = () => flatPayment(env, local, intent, undefined, quote)
+      const reviewed = { ...state, nonce, balance: parseEther('1') }
+      if (!nonce) {
+        for (const change of [{ nonce: 1n }, { safe: to }, { owner: to }, { registration: zeroHash }])
+          await expect(flatPayment(env, local, intent, undefined, quote, undefined, { ...reviewed, ...change })).rejects.toThrow(/nonce|registration/)
+        expect(await raw()).toBeUndefined()
+      }
+      const send = () => flatPayment(env, local, intent, undefined, quote, undefined, reviewed)
       await expect(send()).rejects.toThrow(nonce ? 'dropped after execution' : 'dropped before delivery')
       await lock(db)
       await expect(readPendingFlat(env, local)).rejects.toThrow('locked')
       await unlock(db, TEST_PASSWORD)
-      expect(await readPendingFlat(env, local)).toEqual({ safe, to, value: 100n, nonce, hash: quote.hash, total: 100_000n })
+      expect(await readPendingFlat(env, local)).toEqual({ safe, to, value: 100n, nonce, hash: quote.hash, receiver: quote.receiver, total: 100_000n })
       await expect(send()).rejects.toThrow('pending payment')
       await expect(replaceFlatDevice(env, manager, local, state)).rejects.toThrow('pending payment')
       if (nonce === 2n) {

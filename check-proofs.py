@@ -2,18 +2,17 @@
 """Check what the proofs rest on, and print PASS or FAIL for each check.
 
   proofs    Each Lean project under formal/ builds, and each main theorem in its test/axioms.lean depends on Lean's
-            standard axioms only (propext, Classical.choice, Quot.sound): no sorryAx, nothing else. The owner's
-            shared vectors are evaluated against the proof's definitions (formal/owner-evm/test/vectors.lean). A
+            standard axioms only (propext, Classical.choice, Quot.sound): no sorryAx, nothing else. A
             translation of Rust code (formal/device) was made from the sources as they are: their SHA-256 is the one
             its extract.sh recorded. The system model (formal/system) is a search, not a proof: its theorems are
             checked as the others', one small search is run, and its RESULTS.md must have been made from the model's
             Lean files and those they import, as they are (results.py --check: one SHA-256); the whole table takes
             about an hour and is not rerun here.
-  bytes     For each lifted contract: its hex file has the SHA-256 that its scripts/lift.sh pins, its certificate
+  bytes     For each standalone verifier: its hex file has the SHA-256 that its scripts/lift.sh pins, its certificate
             (the bytes Lean checks) holds exactly those bytes, and the contract's source compiles to them with the
-            repository's settings (contracts/foundry.toml). The signer proxy's parameterized constructor is
-            checked against a vector from the Solidity deployment library including the 45-byte runtime.
-  deployed  The code at each contract's address is those bytes (eth_getCode), on Sepolia, Arbitrum Sepolia and OP
+            repository's settings (contracts/foundry.toml). Run formal/flat-owner/check-proxy.py --implementation
+            separately for the member, implementation and adapter checks.
+  deployed  The code at each shared verifier's address is those bytes (eth_getCode), on Sepolia, Arbitrum Sepolia and OP
             Sepolia: the same address on each, through CREATE2 and the deterministic deployment proxy.
   spec      Each specification against code written apart from it, on generated cases: leanSphincs-f's against the
             Rust core's verdicts (formal/lsf/gen, 2,304 cases), WOTS's against the earlier deployed verifier run on
@@ -25,11 +24,10 @@ Usage:  ./check-proofs.py [proofs] [bytes] [deployed] [spec]       all four when
 Needs elan (Lean), forge, and network access for `deployed`; for `spec` also cargo, anvil and the Python signer's
 keccak256 (signer/requirements.txt; signer/.venv is used when it exists). Python's standard library only otherwise.
 SEPOLIA_RPC, ARBITRUM_SEPOLIA_RPC and OP_SEPOLIA_RPC override the public RPCs. Lean builds one file at a time (LEAN_NUM_THREADS=1 unless set): the bytecode proofs need up to about
-7 GiB of memory that way. With SHARE_LAKE_PACKAGES=1 the three bytecode proofs and their join, which pin the same
+7 GiB of memory that way. With SHARE_LAKE_PACKAGES=1 the verifier proofs and shared EVM helpers, which pin the same
 Blanc, Jaune and mathlib, share formal/wots-evm's packages folder, so Blanc and Jaune build once, and the device's
 rules (formal/device, the same mathlib and Aeneas's library besides) share it too (CI does this; it adds symlinks
-under formal/*/.lake): from scratch the checks then take about 20 minutes (17 on GitHub's runner on 9
-December 2026, 10 of them for the first bytecode proof with Blanc and Jaune).
+under formal/*/.lake): the flat owner has its own check scripts.
 
 Exit status: 0 when every check passes, 1 otherwise. Logs of failed steps are printed in part and kept in full in
 the folder the summary names.
@@ -64,8 +62,7 @@ PROJECTS = [
     ("wots", []),
     ("wots-evm", []),
     ("lsf-evm", []),
-    ("owner-evm", ["test/vectors.lean"]),
-    ("joint", []),
+    ("owner-evm", []),
     ("device", []),
     ("system", []),
     ("recovery", []),
@@ -76,7 +73,7 @@ SEARCHES = {"system": ("search", ["move-board", "10"], ["python3", "results.py",
 TRANSLATED = {"device": "Device/SOURCES.sha256"}
 # Projects that share the first one's packages folder: each pins the same revisions of the first one's packages, and
 # may pin more (formal/device: Aeneas's library), which then go in the same folder.
-SHARED = ["wots-evm", "lsf-evm", "owner-evm", "joint", "device"]
+SHARED = ["wots-evm", "lsf-evm", "owner-evm", "device"]
 
 # What each bytecode proof is about.
 CONTRACTS = [
@@ -95,14 +92,6 @@ CONTRACTS = [
         "proof": "formal/lsf-evm",
         "cert": "LsfV/Cert.lean",
         "address": "0x065259C4799A415065184B1e4d622517859A2adf",
-    },
-    {
-        "name": "AdminOwner",
-        "source": "src/safe/AdminOwner.sol",
-        "hex": "formal/owner-evm/AdminOwner.runtime.hex",
-        "proof": "formal/owner-evm",
-        "cert": "OwnerV/Cert.lean",
-        "address": "0xE84aFA7209adE375D34b3BC64c03158Cf3e71eA8",
     },
 ]
 
@@ -158,7 +147,7 @@ def axioms(project, out, file):
 
 
 def git_pins(manifest):
-    """The git packages a manifest pins (`joint` also lists the three proofs it requires by path)."""
+    """The git packages a manifest pins."""
     return sorted((p["name"], p["rev"]) for p in manifest["packages"] if p["type"] == "git")
 
 
@@ -246,27 +235,6 @@ def check_proofs():
 
 # --- bytes ---
 
-def check_proxy_bytes(out, cache):
-    """The Solidity deployment template and the Lean definitions agree on all 128 bytes of the shared vector."""
-    code, stdout = run(["forge", "script", "script/CheckSignerProxy.s.sol:CheckSignerProxy", "--json",
-                        "--out", out, "--cache-path", cache], os.path.join(ROOT, "contracts"), "forge-proxy.log")
-    if code != 0:
-        return report(False, "bytes signer proxy", "forge script failed")
-    try:
-        result = json.loads(stdout)
-        actual = bytes.fromhex(result["returns"]["creation"]["value"].removeprefix("0x"))
-    except (ValueError, KeyError, TypeError, AttributeError):
-        return report(False, "bytes signer proxy", "unexpected forge result, see forge-proxy.log")
-    with open(os.path.join(FORMAL, "owner-evm", "OwnerEvm", "ProxyCreation.lean")) as f:
-        m = re.search(r"def deploymentVector : ByteArray := ⟨#\[(.*?)\]⟩", f.read(), re.S)
-    if not m or not re.fullmatch(r"\s*0x[0-9a-fA-F]{2}(?:\s*,\s*0x[0-9a-fA-F]{2}){127}\s*", m.group(1)):
-        return report(False, "bytes signer proxy", "expected a 128-byte deploymentVector in ProxyCreation.lean")
-    proved = bytes(int(x, 16) for x in m.group(1).split(","))
-    ok = result.get("success") is True and actual == proved
-    report(ok, "bytes signer proxy: AdminOwnerDeployment.initCode matches Lean",
-           "128 bytes including the runtime" if ok else "the deployment vector differs")
-
-
 def check_bytes():
     out = os.path.join(LOGS, "forge-out")
     sources = [c["source"] for c in CONTRACTS]
@@ -293,8 +261,6 @@ def check_bytes():
                 built = bytes.fromhex(json.load(f)["deployedBytecode"]["object"].removeprefix("0x"))
         report(built == want, f"bytes {name}: {c['source']} compiles to it",
                "" if built == want else ("forge build failed" if code else f"compiled to {len(built)} other bytes"))
-
-    check_proxy_bytes(out, os.path.join(LOGS, "forge-cache"))
 
 
 # --- spec ---
