@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Hardware wallet and offline signing · Winterlock</title>
-  <meta name="description" content="Follow hardware updates and explore simulated storage tests for Android and ESP32. Device signing is disabled.">
+  <meta name="description" content="Follow hardware updates, try offline Android signing on a local test chain and explore ESP32 diagnostics.">
   <meta property="og:title" content="Winterlock hardware wallet and offline signing">
-  <meta property="og:description" content="Follow hardware updates and explore simulated storage tests for Android and ESP32. Device signing is disabled.">
+  <meta property="og:description" content="Follow hardware updates, try offline Android signing on a local test chain and explore ESP32 diagnostics.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Cpath fill=%22%232E5590%22 d=%22M1 8.5H31V12.5H1ZM1 19.5H31V23.5H1ZM11.82 2H16.02L14.3 7.2H10.1ZM7.93 13.8H12.13L10.67 18.2H6.47ZM4.3 24.8H8.5L6.78 30H2.58ZM21.22 2H25.42L23.7 7.2H19.5ZM13.7 24.8H17.9L16.18 30H11.98Z%22/%3E%3Cpath fill=%22%23F0A23A%22 d=%22M17.33 13.8H21.53L20.07 18.2H15.87Z%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="../design/tokens.css">
   <link rel="stylesheet" href="../design/base.css">
@@ -78,7 +78,7 @@
           </div>
           <div class="stack">
             <h2 class="t-h3">What works today?</h2>
-            <p>Android and ESP32 builds provide diagnostics. Neither can sign. Only the opt-in browser exercise signs on a disposable local chain.</p>
+            <p>Pair an offline Android phone with the Chromium extension to try approvals on a disposable local chain. Both require special development builds.</p>
             <div class="cluster">
               <a class="btn btn--secondary" href="#experiments">Explore experiments</a>
             </div>
@@ -95,9 +95,9 @@
         <p class="t-lead">A one-time key needs a complete record of what it has signed, even after a crash. Host simulations test storage failures. They cannot establish that a physical device is safe to use.</p>
         <div class="columns device-options">
           <div class="stack" id="android">
-            <p class="t-label">Android · Diagnostics</p>
-            <h3>Encrypted storage</h3>
-            <p>Tests use substitute sealing keys to exercise file replacement and interrupted writes. There is no signing APK to install.</p>
+            <p class="t-label">Android · Local Anvil</p>
+            <h3>Offline approvals</h3>
+            <p>Scan a QR code on the phone, review the request and play the signed reply back to the computer as audio.</p>
             <a class="more-link" href="../signer/">Android status<span aria-hidden="true"> →</span></a>
           </div>
           <div class="stack" id="esp32">

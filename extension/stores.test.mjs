@@ -23,3 +23,13 @@ test('the local exercise, privacy and Android status pages stay linked', () => {
   assert.match(read('privacy/index.html'), /href="\.\.\/#chrome"/)
   assert.match(read('index.html'), /id="chrome"/)
 })
+
+test('the offline phone exercise links to its build instructions and microphone disclosure', () => {
+  const signer = read('../android/site/index.html')
+  assert.match(signer, /Signing is disabled in the standard Android app/)
+  assert.match(signer, /docs\/companion\.md#pair-the-local-extension/)
+  assert.match(signer, /href="\.\.\/extension\/privacy\/#h-audio"/)
+  const privacy = read('privacy/index.html')
+  assert.match(privacy, /id="h-audio"/)
+  assert.match(privacy, /microphone access/)
+})

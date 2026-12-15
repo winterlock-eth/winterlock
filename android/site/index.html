@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Android diagnostics · Winterlock</title>
-  <meta name="description" content="Android signing is disabled. Learn about local storage tests and how to protect an earlier installation.">
+  <title>Android companion · Winterlock</title>
+  <meta name="description" content="Try offline approvals with QR and audio in the Android Flat Lab debug build on a disposable local chain.">
   <style>
     @font-face { font-family: Atkinson; src: url('../fonts/atkinson-next.woff2') format('woff2'); font-weight: 200 800; font-display: swap }
     @font-face { font-family: AtkinsonMono; src: url('../fonts/atkinson-mono.woff2') format('woff2'); font-weight: 200 800; font-display: swap }
@@ -74,9 +74,9 @@
     </div>
     <div class="wrap hero">
       <div>
-        <p class="eyebrow">Android &nbsp; / &nbsp; Diagnostics only</p>
+        <p class="eyebrow">Android &nbsp; / &nbsp; Local exercise</p>
         <h1>Winterlock on Android</h1>
-        <p class="lead">Signing is disabled. The diagnostic screen shows build information and a fixed public QR sample.</p>
+        <p class="lead">Review a payment on an offline phone. Scan a QR code from Chromium and return your approval by audio.</p>
       </div>
       <svg viewBox="0 0 218 162" fill="none" stroke="#90b5d8" stroke-width="2.5" aria-hidden="true">
         <rect x="4" y="32" width="147" height="100" rx="8"/>
@@ -95,14 +95,17 @@
   </header>
   <main class="wrap">
     <section id="downloads">
-      <h2>Android status</h2>
-      <p>There is no APK to download. The current build cannot enroll a device, approve payments or recover keys.</p>
+      <h2>Pair a phone on a local test chain</h2>
+      <p>Build Winterlock Signer (Flat Lab) and the unpacked Chromium extension from source. Use fresh test words and test ETH on a disposable Anvil chain. Signing is disabled in the standard Android app. There is no APK to download here.</p>
+      <p>The phone controls which key can sign. Keep both keys on the phone to review each payment there, or let the browser sign payments and cancellations. Check the pairing details on both screens before you approve.</p>
+      <p>The computer supplies the chain information. This exercise covers the first two transaction numbers only. Start fresh after that. Recovery words cannot restore signing history.</p>
+      <p><a href="https://github.com/winterlock-eth/winterlock/blob/main/docs/companion.md#pair-the-local-extension">Build and pair the local extension</a> · <a href="../extension/privacy/#h-audio">Camera and microphone privacy</a></p>
       <p class="notice" id="install"><strong>Keep an existing signer intact.</strong> Do not install a diagnostic build over it. Uninstalling or clearing storage can destroy keys and signing history.</p>
       <p>Never copy or restore a one-time signing tree. An older copy can sign a different payment with a key already used.</p>
     </section>
     <section id="verify">
       <h2>What the tests cover</h2>
-      <p>Host tests exercise encrypted file replacement, interrupted writes and competing requests. They use substitute sealing keys.</p>
+      <p>Automated tests cover both ways to sign with simulated microphone input. They cannot check camera focus or room acoustics. Host tests exercise encrypted file replacement, interrupted writes and competing requests. They use substitute sealing keys.</p>
       <p>A host simulation cannot establish how a phone’s Keystore or storage behaves during a power failure.</p>
       <p><a href="../hardware-wallet/#experiments">Compare device tests</a></p>
     </section>

@@ -13,7 +13,7 @@
 #   freeze/                    the freeze, a scenario page
 #   freeze-or-fork/            freeze or fork: both scenarios and where they end, for users
 #   proof/                     proofs: which parts of the core are proved in Lean
-#   board/, signer/           diagnostic status only
+#   board/, signer/           ESP32 diagnostics and Android exercise
 #   extension/                 browser status and local exercise privacy
 # Usage: ./build-site.sh [out-dir]   (default: site-dist, which must not exist yet)
 # For launch copy at /wallet/ with no indexing, use ./build-site.sh --launch-preview <out-dir>.

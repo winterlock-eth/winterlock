@@ -80,9 +80,17 @@
         <div class="wrap stack">
           <h2 id="h-stays">What the local exercise stores</h2>
           <div class="columns">
-            <p>The test wallet keeps encrypted manager and device keys in a fresh browser profile. It also keeps settings, transaction records and reservations for one-time keys. The temporary extension uses session storage for the unlocked vault key.</p>
-            <p>Use disposable accounts only. Losing the profile can destroy access. There is no recovery phrase. Never copy a profile or restore a one-time tree from backup.</p>
+            <p>The browser-only wallet keeps encrypted manager and device keys in a fresh browser profile. It also keeps settings, transaction records and reservations for one-time keys. The temporary extension uses session storage for the unlocked vault key.</p>
+            <p>With the <a href="../../signer/">Android companion</a>, the phone holds the manager key. The browser saves pairing details and signed transactions. It also stores an encrypted payment key if you choose browser payments.</p>
           </div>
+        </div>
+      </section>
+
+      <section class="stratum stratum--snow" aria-labelledby="h-audio">
+        <div class="wrap stack">
+          <h2 id="h-audio">Camera and microphone</h2>
+          <p>The phone scans QR codes showing pairing or transaction details. Choose <b>Listen for audio</b> and allow microphone access on the computer to receive a reply. The extension decodes audio locally without saving a recording. Choose <b>Stop listening</b> to turn off the microphone.</p>
+          <p>Anyone nearby could record a signed reply. Use disposable accounts only. Keep the phone’s recovery words off the computer. Never copy a profile or restore a one-time tree from backup.</p>
         </div>
       </section>
 
@@ -92,7 +100,7 @@
           <ul class="ruled-list">
             <li><b>Local node.</b> The configured Anvil node receives queries about addresses, balances, contract code and nonces. A simulation can disclose the full signed transaction before execution.</li>
             <li><b>Optional local relayer.</b> If enabled in the developer fixture, it can see the account, signatures and requests it submits. Treat its logs as sensitive.</li>
-            <li><b>Connected test pages.</b> The temporary extension exposes its provider only on local pages at <code>http://127.0.0.1</code>. A connected page can learn the Safe address and chain ID and receive signatures for messages you approve. Navigation ends the connection.</li>
+            <li><b>Connected test pages.</b> In the browser-only exercise, the temporary extension exposes its provider only on local pages at <code>http://127.0.0.1</code>. A connected page can learn the Safe address and chain ID and receive signatures for messages you approve. Navigation ends the connection.</li>
           </ul>
           <p id="h-public">Anyone with access to the local node or its logs may see transaction details. Keep real addresses, secrets and personal data out of the exercise.</p>
           <p id="h-not">The local exercise has no public network signing mode. When you follow an external link, the destination site applies its own privacy policy.</p>
