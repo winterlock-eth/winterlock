@@ -248,8 +248,13 @@ abstract contract FlatOwner {
     function reset(uint128 signer, Plan calldata next, bytes calldata release, bytes calldata acceptance) external {
         Row memory issuer = rowAt(signer);
         if (issuer.key.rights != RECOVER) _manager(signer);
+        // A shared plan can reconcile different chains, but a single reset cannot
+        // consume an arbitrary number of eras. Short-circuiting excludes underflow.
+        unchecked {
+            if (next.era <= era || next.era - era > (1 << 32)) revert InvalidKey();
+        }
         if (
-            next.era <= era || next.material == 0 || profiles[next.profile].oneTime
+            next.material == 0 || profiles[next.profile].oneTime
                 || (issuer.key.profile == next.profile && issuer.key.material == next.material)
         ) revert InvalidKey();
         _verify(issuer.key, resetDigest(signer, next, false), 0, release);

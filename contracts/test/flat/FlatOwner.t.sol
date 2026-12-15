@@ -199,6 +199,39 @@ contract FlatOwnerTest is Test {
         assertEq(owner.rowAt(TREE).stamp, Registration.bind(prior, step));
     }
 
+    function resetTo(FlatSafeOwner member, uint64 dest, bytes32 material, bool reject) private {
+        FlatOwner.Plan memory plan = FlatOwner.Plan(dest, 0, p.id(), material);
+        bytes memory release = sig(member.rowAt(0).key.material, member.resetDigest(0, plan, false));
+        bytes memory accept = sig(material, member.resetDigest(0, plan, true));
+        if (reject) vm.expectRevert(FlatOwner.InvalidKey.selector);
+        member.reset(0, plan, release, accept);
+    }
+
+    function test_reset_era_step_bound() public {
+        uint64 limit = 1 << 32;
+        resetTo(owner, 1, "same", true);
+        resetTo(owner, 0, "backwards", true);
+        resetTo(owner, type(uint64).max, "last", true);
+        resetTo(owner, 2 + limit, "too far", true);
+        assertEq(owner.era(), 1);
+        resetTo(owner, 1 + limit, "next", false);
+        assertEq(owner.era(), 1 + limit);
+        resetTo(owner, 2 + 2 * limit, "still too far", true);
+        resetTo(owner, 2 + limit, "ordinary", false);
+        assertEq(owner.era(), 2 + limit);
+    }
+
+    function test_reset_unequal_eras_can_meet_at_one_plan() public {
+        FlatSafeOwner lagging = new FlatSafeOwner(p, "manager");
+        uint64 limit = 1 << 32;
+        resetTo(owner, limit, "ahead", false);
+        resetTo(owner, limit + 1, "joint", false);
+        resetTo(lagging, limit + 1, "joint", false);
+        assertEq(owner.planHash(), lagging.planHash());
+        assertEq(owner.era(), lagging.era());
+        assertEq(owner.rowAt(0).key.material, lagging.rowAt(0).key.material);
+    }
+
     function test_recovery_rejects_all_combined_masks_and_tree_profiles() public {
         FlatOwner.Key memory k = FlatOwner.Key(p.id(), "recovery", address(0), 0, 0, 0);
         for (uint8 mask = 1; mask < owner.RECOVER(); ++mask) {
