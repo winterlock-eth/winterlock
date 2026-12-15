@@ -68,11 +68,23 @@ function checked(token: FlatToken): FlatToken {
   return Object.freeze({ address: getAddress(token.address), symbol: token.symbol, decimals: token.decimals })
 }
 
-// TODO(#273): the public networks' lists, such as Circle's USDC, once the flat wallet runs there.
+/** Circle's native USDC on the release networks, Ethereum, Arbitrum One and Base, as Circle lists
+ * it (https://developers.circle.com/stablecoins/usdc-contract-addresses, read 15 Dec 2026): the
+ * same addresses lib/prices.ts prices (PRICED). Circle's FiatToken returns true from transfer. These
+ * lists name tokens only: the flat wallet still runs on local chains alone. */
+const USDC: Record<number, Address> = {
+  1: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48',
+  42161: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831',
+  8453: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+}
+
 // A listed token's transfer must return true (flat-intent.ts): tokens that return nothing
 // (USDT-style) need a different rule before they can be listed.
 // The test token is listed on local chain 31337 in development builds only.
-const lists = new Map<number, readonly FlatToken[]>(import.meta.env.DEV ? [[31337, [LOCAL_TEST_TOKEN]]] : [])
+const lists = new Map<number, readonly FlatToken[]>([
+  ...Object.entries(USDC).map(([chain, address]) => [Number(chain), Object.freeze([checked({ address, symbol: 'USDC', decimals: 6 })])] as const),
+  ...(import.meta.env.DEV ? [[31337, [LOCAL_TEST_TOKEN]] as const] : []),
+])
 
 export function flatTokens(chain: number): readonly FlatToken[] {
   return lists.get(chain) ?? []
