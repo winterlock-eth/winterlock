@@ -43,8 +43,9 @@
     37. The Safe check: the threshold as numerals, each signer a slanted band, the verdict and the
         way forward (extension)
     38. Who asks: the origin row of a site's or a dapp's request (extension)
-    39. Activity: one list, what waits to be signed and the past by day, each row what moved, its
-        kind and words, the other party, when and the amount on one line; three looks (extension)
+    39. Activity: one list, what waits to be signed and the past by day, each row on one grid:
+        what moved, its kind and title, the amount, the other party and when, each in its slot
+        (extension)
     40. Address pictures: a picture beside an address, drawn from it, and the cue of a signer that
         signs with hash-based keys (extension)
     41. The intro pictures (V-43): what a setup does, before its password (extension)
@@ -7040,7 +7041,8 @@ select.input:focus {
    rows in the browser; A, the ledger, decided, a swap laid out as every row and To sign in a
    subtle amber box, his notes of 15 Dec on the looks; the box the tint, a swap's tokens from
    bottom left to top right and the filter at the end of the first heading's line, his later notes
-   of 15 Dec): an account's transactions in one list on a
+   of 15 Dec; every row on one grid, his note of 15 Dec on History at 320 px): an account's
+   transactions in one list on a
    screen of their own that Home's Activity round action opens. The rows stand straight on the ground, as the token rows do on Home (30): no rules
    between them, and no line under a heading.
    Three groups, each under a heading (.activity__group, .activity__heading, an <h2>), the list's
@@ -7067,65 +7069,110 @@ select.input:focus {
    A row (.activity-row): the whole row one link: in To sign and Waiting to the transaction's own
    screen in the extension, as Home's waiting rows open it; in History to the transaction on the
    chain's explorer, in a new tab (target="_blank" rel="noreferrer noopener"), a <div> where the
-   chain names no explorer. So a row holds no term (a term's label is a button). Two parts:
-     the art (.activity-art, decoration, aria-hidden), what moved, every mark in it one size, the
-       large picture's, 32 px (--picture-lg; 15 Dec, Max: "the token icons look off and not on one
-       size"): the token's logo or its letter disc, the way a token row shows it (30:
-       .token-row__logo, its coin --logo-size across, ETH's disc, .token-row__mark, the ruled
-       letter disc); a swap's two tokens (.activity-art--swap), smaller and both one size, 20 px
-       (--space-5), diagonal in the same 32 px square from bottom left to top right, the one that
-       left at the bottom left, the one that came in at the top right and in front, so the
-       network's logo on the bottom-right corner covers neither (15 Dec, Max: "make the swap tokens
-       from bottom left to top right. as now the network icon is covering half the coin"; each
-       coin's edge meets the logo's, their centres 18.1 px apart, their radii 10 and 8), trading
-       places slowly and back
-       (--duration-swap, 6.8 s: each crossing 1.36 s, then 2.04 s still), never with reduced
-       motion, where they stand still; where nothing moved, the other party's picture
-       (.activity-art--party, which holds the picture at the art's size whatever its own; 40);
-       where there is no party either, a ruled disc with the kind's icon (.activity-art--none),
-       which then stands before no title. On the art's bottom-right corner, the network's logo
+   chain names no explorer. So a row holds no term (a term's label is a button).
+   The row's anatomy: one grid, every piece in the same slot on every row (15 Dec, Max, on History
+   at 320 px: "the goal is to have it look alligned with information always at the same position,
+   like time, amount, header, account address, name etc. currently it looks very noisy and the eye
+   can't really get a 'structure'"). Where the time stood on the second line's left on a swap, after
+   the name on a receive and after the address on a call, a name stood over its address on a third
+   line, the party's picture was the art on one row and inline on the next, and a swap's first
+   amount was muted with no sign to say why, now:
+
+       art    kind  title ......................... amount
+       32 px  pic   party ......................... end
+
+     the art (.activity-art, decoration, aria-hidden), on the left, centred on the two lines: what
+       moved, every mark in it one size, the large picture's, 32 px (--picture-lg; 15 Dec, Max:
+       "the token icons look off and not on one size"): the token's logo or its letter disc, the
+       way a token row shows it (30: .token-row__logo, its coin --logo-size across, ETH's disc,
+       .token-row__mark, the ruled letter disc); a swap's two tokens (.activity-art--swap), smaller
+       and both one size, 20 px (--space-5), diagonal in the same 32 px square from bottom left to
+       top right, the one that left at the bottom left, the one that came in at the top right and in
+       front, so the network's logo on the bottom-right corner covers neither (15 Dec, Max: "make
+       the swap tokens from bottom left to top right. as now the network icon is covering half the
+       coin"; each coin's edge meets the logo's, their centres 18.1 px apart, their radii 10 and 8),
+       trading places slowly and back (--duration-swap, 6.8 s: each crossing 1.36 s, then 2.04 s
+       still), never with reduced motion, where they stand still; only where nothing moved, the
+       other party's picture (.activity-art--party, which holds the picture at the art's size
+       whatever its own; 40); where there is no party either, a ruled disc with the kind's icon
+       (.activity-art--none). On the art's bottom-right corner, the network's logo
        (.activity-art__net, below);
-     the words (.activity-row__main): what happened (.activity-row__title), the kind's icon from
-       icons.svg on the title's line, just before its words, at the title's size (.activity-row__icon,
-       1em, 4 px before them, a glyph's gap, in the text colour, never a colour of its own): action-receive
-       "Received", action-send "Sent" ("Send" while it waits),
-       activity-swap "Swapped", activity-signers "Signer added", "Signer removed", "Signer
-       replaced", "Threshold changed" ("Add signer" … while it waits), activity-call "Contract
-       call", "Batch of 2", "Rejection", "Settings changed", "Transaction"; the amount; the other
-       party and when, with no label: no "From", "To" or "Amount" on each row. The other party
-       (.activity-row__party): its picture at 24 px, 8 px before its words and centred beside them,
-       the badge where it is the person's own Winterlock signer or Winterlock Wallet (40), beside its
-       short address (.addr-short, 31), or where the person's own records or ENS name it (one of
-       their accounts, by the name the switcher gives it; else their address book's name; else its
-       ENS name, read and checked as everywhere), beside the name (.named__name, 31) over the short
-       address (.named__addr), never in its place; where the name comes from is in its title ("Bob,
-       from your address book", "dave.eth: its ENS name, chosen by whoever controls the address").
-       When: the time of the day (a <time>) in History, "1 of 2 signed" in To sign and Waiting,
-       always in one place, the second line's words, after the party where there is one. A swap
-       names no party: there its time stands alone.
-   The amount (.activity-amount), in DM Mono: what came in in the text colour after a plus; what
-   left muted after a minus, U+2212 (.activity-amount--out). The figure takes the token rows' rule
-   (30; 14 Dec, #202): at most six decimals, what came in rounded down and what left up, below
-   0.000001 "< 0.000001" after the sign and a no-break space. The eye's text is aria-hidden; a
-   screen reader hears the exact amount (.sr-only), after "received" or "sent" where the title
-   doesn't say it, and the title holds it too, with the token behind its symbol. A swap where a
-   row's amount goes (15 Dec, Max: "they show the time on top, where the amount currently is for
-   send and receive - which makes it not consistent"): no signs, the arrow says the way; what left
-   at the end of the title's line, and under it, at the end of the second line, nav-arrow (1em)
-   and what came in (.activity-swap, each part), so "41.86 USDC → 0.0278 WETH" reads down the
-   amounts' end and the time stands where every row has it. On one line the phrase, 24
-   characters, takes 185 px at the small size, where "Swapped" (67.0 px, measured with the fonts'
-   kerning) leaves 129 px in Chrome's 320 px side panel and 169 at 360: it never had the title's
-   line. A screen reader hears both on the title's line, "41.86 USDC for 0.0278 WETH"; the second
-   line's part is aria-hidden. In a
-   transaction of the account's own that isn't a swap, what else moved in and out of it follows,
-   one amount to a line (.activity-row__more). A failed transaction says so where its amount would
-   be, never by colour alone: the state mark (5), #state-no and "Failed" (data-ok="false" on the
-   row), and no amount, as nothing moved.
+     the words (.activity-row__main), a grid of two columns and two lines: the first column the
+       party's picture's width, 24 px (--picture), 8 px (--space-2) before the second; the second
+       line at least as tall as the picture, so every row is one height, 62.4 px (its 8 px padding,
+       the title's 22.4 px line, the picture's 24), with a picture or without. Each line of the
+       second column (.activity-row__line) has its words at its start and its figure at its end, 12
+       px at least between them (--space-3). Six slots, each an element on every row, empty where
+       the row has nothing for it (data-slot names each):
+         kind    (.activity-row__kind; line 1, column 1): the kind's icon from icons.svg
+                 (.activity-row__icon), 1em at the title's size, in the text colour, never a colour
+                 of its own, centred in the column, so it stands over the party's picture:
+                 action-receive, action-send, activity-swap, activity-signers, activity-call; empty
+                 where the art holds it (nothing moved and no party);
+         title   (.activity-row__title; line 1, its start): what happened, the body size, semibold,
+                 the text colour: "Received", "Sent" ("Send" while it waits), "Swapped", "Signer
+                 added", "Signer removed", "Signer replaced", "Threshold changed" ("Add signer" …
+                 while it waits), "Contract call", "Batch of 2", "Rejection", "Settings changed",
+                 "Transaction"; no label on a row: no "From", "To" or "Amount";
+         amount  (.activity-row__amount; line 1, its end): one amount, by the one rule below; on a
+                 failed transaction "Failed" in its place; empty where nothing moved;
+         pic     (.activity-row__pic; line 2, column 1): the other party's picture, 24 px, under
+                 the kind's icon, the badge where it is the person's own Winterlock signer or
+                 Winterlock Wallet (40), which reaches 6 px into the 8 before the words; empty where
+                 the art holds it (nothing moved), and on a swap;
+         party   (.activity-row__party; line 2, its start): who, on one line: its name where the
+                 person's own records or ENS name it (one of their accounts, by the name the
+                 switcher gives it; else their address book's name; else its ENS name, read and
+                 checked as everywhere; .named__name, 31), else its short address (.addr-short, 31),
+                 never both: the name's tip says where it comes from and gives the address ("Bob,
+                 from your address book", "dave.eth: its ENS name, chosen by whoever controls the
+                 address"); a swap names no party, so "for" and what came in stand there
+                 (below). Its words (.activity-row__who) are cut with "…" before they would wrap;
+         end     (.activity-row__end; line 2, its end): when, always there: the time of the day (a
+                 <time>) in History, under its day's heading; the signatures in To sign and Waiting,
+                 "1 of 2", "1 of 2 signed" for a screen reader and in its tip (with "signed" an
+                 unnamed party's short address, 117 px, and the 12 px gap left the words 5.5 px
+                 short of 196 at 320 px, and the line wrapped).
+     So the title's words and the party's start at one x on every row, 32 px into the words; the
+     amount and when end at one x; the kind's icon and the party's picture stand in one column; the
+     art in another. Never a third line: a line's words are cut before they would wrap, its figure
+     never. Measured in Chrome at 320 and 360 px: every row 62.4 px, both lines' words from one x,
+     both figures to one x, nothing cut on History, To sign and Waiting.
+   What each kind puts in each slot (time as History shows it; in To sign and Waiting "1 of 2"):
+       row            art           kind     title           amount        pic    party             end
+       received       token's logo  receive  Received        +0.5 ETH      party  Carol             09:41
+       sent           token's logo  send     Sent            −0.08 ETH     party  Bob               18:30
+       swap           the pair      swap     Swapped         −41.86 USDC   –      for 0.0278 WETH   21:19
+       contract call  token's logo  call     Contract call   −0.03 ETH     party  0x68e42b…3200bf   18:49
+       call, nothing  party's pic   call     Contract call   –             –      0x68e42b…3200bf   18:49
+       failed call    token's logo  call     Contract call   × Failed      party  0x68e42b…3200bf   17:49
+       signer change  party's pic   signers  Signer added    –             –      0xa8Aadb…C728f7   10:02
+       nothing, none  ruled disc    –        Settings changed –            –      –                 09:00
+   The amount (.activity-amount), in DM Mono, by one rule on every row: what came in in the text
+   colour after a plus; what left muted after a minus, U+2212 (.activity-amount--out): a sent
+   amount, a call's, and a swap's what left. The figure takes the token rows' rule (30; 14 Dec,
+   #202): at most six decimals, what came in rounded down and what left up, below 0.000001 "<
+   0.000001" after the sign and a no-break space. The eye's text is aria-hidden; a screen reader
+   hears the exact amount (.sr-only), after "received" or "sent" where the title doesn't say it,
+   and the title holds it too, with the token behind its symbol. A failed transaction says so where
+   its amount would be, never by colour alone: the state mark (5), #state-no and "Failed"
+   (data-ok="false" on the row), and no amount, as nothing moved.
+   A swap (15 Dec, Max, on the same screenshot: its first amount muted while the others were bright):
+   what left at the first line's end after its minus, as every amount that left; what came in in
+   the party's slot, as a swap names no party: "for" and the amount, the amount in the text colour
+   as all that comes in, no sign, "for" says the way, at the second line's size (.activity-amount
+   --step, 13 px); in compact notation past its room. "Swapped −41.86 USDC" over "for 0.0278 WETH
+   21:19" reads as a sentence, and every slot holds what it holds on every row. A screen reader
+   hears "Swapped on Ethereum, 41.86 USDC for 0.0278 WETH, 21:19". The arrow under what left, which
+   stood at the second line's end where the time stands, is gone.
    A swap, from Safe's Transaction Service alone: in one transaction of the account's own that
    succeeded, its list of transfers nets each token in and out of the account, ETH and ERC-20s, and
    exactly one token's net left and exactly one other's came in, nothing else moved (no NFT, no
    third token). Never guessed from a call: otherwise the row shows what moved as amounts.
+   What else moved, in a transaction of the account's own that isn't a swap: after the row's
+   amount, how many more, "+2" (.activity-row__count, the small size, muted, 4 px after it), each
+   of them for a screen reader and in its tip ("+5 USDC, −3 FROST"), the explorer listing them; a
+   line of its own for them is gone, as every row keeps to two lines.
    One line, the same look at any size (15 Dec, Max: "make it look the same, no matter the size of
    the number"; the posters' rule, 4): an amount never breaks and never moves under the words.
    The app counts its characters, the sign, the figure, a space and the symbol, against the room it
@@ -7134,17 +7181,27 @@ select.input:focus {
    notation, three significant digits with K, M, B or T past a thousand ("+1.23B SHIB",
    data-compact="true"). A symbol too long even then is cut with "…" (.activity-amount__unit), the
    figure never. The rooms, at 320 px: a row's words have 228 px (the screen's 16 px sides, the
-   row's 8 px padding, the 32 px art and its 12 px gap out); beside the title, after the icon
-   (16 px) and its 4 px gap and 12 px before the amount, "Received", "Sent" or "Swapped" (67 px at
-   the title's size) leave 129 px, "Contract call" (94 px) 102; a line of its own (an amount under
-   the first) the words' whole width. A swap's two take one size, what left beside "Swapped"
-   deciding with what came in and the arrow before it, counted as 3 characters with its gap. In
-   characters, at 14 and 13 px (--text-mono, --text-mono-long, the small size; 8.4 and 7.8 px a
-   character): beside "Received" 15 and 16, beside "Contract call" 12 and 13, a line 27 and 29.
+   row's 8 px padding, the 32 px art and its 12 px gap out), each line's words 196 (the first
+   column's 24 px and its 8 out); beside the title, 12 px before the amount, "Received", "Sent" or
+   "Swapped" (67 px at the title's size, measured with the fonts' kerning) leave 117 px, "Contract
+   call" (94 px) 90; on the second line, a swap's what came in after "for " (19 px) and 12 px
+   before the time at its widest ("08:28 PM", 56 px) 109. The count after an amount counts as 3
+   characters. In characters, at 14 and 13 px (--text-mono, --text-mono-long, the small size; 8.4
+   and 7.8 px a character): beside "Received" 13 and 15, beside "Contract call" 10 and 11, after
+   "for" 13 at 13 px.
    One look, A, the ledger (15 Dec, Max: "I like A the most"; B, the pair, C, the headline, D, the
-   strip and E, the people, are gone, with the setting activity:look): the title and what moved on
-   the first line, at its two ends; the party and when on the second ("Carol · 09:41" over the
-   short address); a swap's when and, at the line's end, the arrow and what came in.
+   strip and E, the people, are gone, with the setting activity:look), on the grid above.
+   The second line's end, one of two while they are compared (15 Dec, Q109: today's dollar value,
+   Max: "yes if it fits"; the setting activity:rowEnd, the time where none is set):
+     1, when (the default): as above;
+     2, the value (data-end="value"): today's value in dollars of the first line's amount, a swap's
+       what left ("$1,234.56", as Home writes it), where its token has a price, empty where it has
+       none or nothing moved; when moves into the party's slot, after its words and a dot, 4 px
+       apart, never cut. Seen in Chrome: at 360 px every row of History, To sign and Waiting fits;
+       at 320 px it doesn't: an unnamed party's short address (117 px), the dot and "08:28 PM" (56
+       px) leave no room for a value in 196, nor do "Winterlock Wallet" or a swap's "for 0.0278
+       WETH" (105 px) with the time, so their words are cut ("0x68e42b…32…", "Winterloc…", "for
+       0.0278 W…"); short names fit ("Carol · 08:12 PM", "$1,234.44"). So 1 stays the default.
    Under the days, "Show more" for the next page, a secondary button (3) in the column's centre
    (.activity__more), loading as B-1 does (aria-busy) while the page is read.
    History's other states, each in place of its days: while it reads, the signer bands loading
@@ -7221,9 +7278,9 @@ select.input:focus {
    list leaves out what happened there."; on one network alone, the sentences without its name.
    Contrast on night (#141929): a row's title and icon, a group's heading, the other party's name,
    a received amount, a swap's amount in, the short address's ends, the "Nothing yet" line, the
-   note and its link, and "Show more" with its ring --ink-on-dark, 15.3:1; the time, "1 of 2
-   signed", a day's heading, an amount that left, the arrow and the address's middle
-   --ink-muted-night, 6.2:1; a letter disc's letter 13.9:1 on --tint-surface, its rule and the
+   note and its link, and "Show more" with its ring --ink-on-dark, 15.3:1; the time, "1 of 2", a
+   swap's "for", the count of what else moved, the value, a day's heading, an amount that left and
+   the address's middle --ink-muted-night, 6.2:1; a letter disc's letter 13.9:1 on --tint-surface, its rule and the
    ruled disc's --rule-night, 1.5:1 (decoration); a logo's colours are its brand's (30), each
    swapped logo ringed in the ground (--surface) where they overlap, the party's picture in its
    ring in the field's edge (40), --rule-field 4.7:1; "Failed" and
@@ -7246,9 +7303,12 @@ select.input:focus {
          <li><a class="activity-row" data-kind="sent" href="#/safe/1/0x…/tx/0x…">
            <span class="activity-art" aria-hidden="true"><img class="token-row__logo token-row__logo--disc" src="token-logos/1-native.svg" alt=""></span>
            <span class="activity-row__main">
-             <span class="activity-row__line"><span class="activity-row__title"><svg class="activity-row__icon" aria-hidden="true" focusable="false"><use href="icons.svg#action-send"/></svg>Send</span>
-               <span class="activity-amount activity-amount--out" title="0.25 ETH"><span class="sr-only">0.25 ETH</span><span class="activity-amount__figure" aria-hidden="true">−0.25</span><span class="activity-amount__unit" aria-hidden="true">ETH</span></span></span>
-             <span class="activity-row__flow activity-row__meta"><span class="activity-row__party"><span class="addr-pic" aria-hidden="true">…</span><span class="named"><span><span class="named__name">Bob</span><span aria-hidden="true"> · </span>1 of 2 signed</span><span class="named__addr"><code class="addr-short">…</code></span></span></span></span>
+             <span class="activity-row__kind" data-slot="kind"><svg class="activity-row__icon" aria-hidden="true" focusable="false"><use href="icons.svg#action-send"/></svg></span>
+             <span class="activity-row__line"><span class="activity-row__title" data-slot="title">Send</span>
+               <span class="activity-row__amount" data-slot="amount"><span class="activity-amount activity-amount--out" title="0.25 ETH"><span class="sr-only">0.25 ETH</span><span class="activity-amount__figure" aria-hidden="true">−0.25</span><span class="activity-amount__unit" aria-hidden="true">ETH</span></span></span></span>
+             <span class="activity-row__pic" data-slot="pic"><span class="addr-pic" aria-hidden="true">…</span></span>
+             <span class="activity-row__line activity-row__meta"><span class="activity-row__party" data-slot="party"><span class="activity-row__who"><span class="named__name" title="Bob, from your address book&#10;0x…">Bob</span></span></span>
+               <span class="activity-row__end" data-slot="end"><span title="1 of 2 signed"><span aria-hidden="true">1 of 2</span><span class="sr-only">1 of 2 signed</span></span></span></span>
            </span></a></li>
        </ul>
      </section>
@@ -7261,9 +7321,14 @@ select.input:focus {
              <li><a class="activity-row" data-kind="call" data-swap="true" href="https://etherscan.io/tx/0x…" target="_blank" rel="noreferrer noopener">
                <span class="activity-art activity-art--swap" aria-hidden="true"><span class="activity-art__token activity-art__token--out">…USDC's logo, bottom left…</span><span class="activity-art__token activity-art__token--in">…WETH's logo, top right…</span><img class="net-logo activity-art__net" …></span>
                <span class="activity-row__main">
-                 <span class="activity-row__line"><span class="activity-row__title"><svg class="activity-row__icon" …><use href="icons.svg#activity-swap"/></svg>Swapped</span><span class="activity-swap"><span class="activity-amount activity-amount--out" …>…41.86 USDC…</span><span class="sr-only"> for 0.0278 WETH</span></span></span>
-                 <span class="activity-row__line"><span class="activity-row__flow activity-row__meta"><time datetime="…">11:21</time></span><span class="activity-swap" aria-hidden="true"><svg class="activity-swap__arrow" aria-hidden="true" focusable="false"><use href="icons.svg#nav-arrow"/></svg><span class="activity-amount" …>…0.0278 WETH…</span></span></span>
+                 <span class="activity-row__kind" data-slot="kind"><svg class="activity-row__icon" …><use href="icons.svg#activity-swap"/></svg></span>
+                 <span class="activity-row__line"><span class="activity-row__title" data-slot="title">Swapped</span><span class="activity-row__amount" data-slot="amount"><span class="activity-amount activity-amount--out" …>…−41.86 USDC…</span></span></span>
+                 <span class="activity-row__pic" data-slot="pic"></span>
+                 <span class="activity-row__line activity-row__meta"><span class="activity-row__party" data-slot="party"><span class="activity-row__who">for <span class="activity-amount activity-amount--step" …>…0.0278 WETH…</span></span></span><span class="activity-row__end" data-slot="end"><time datetime="…">11:21</time></span></span>
                </span></a></li>
+   What else moved, after a call's amount, and the value at the second line's end (2, compared):
+     <span class="activity-row__amount" data-slot="amount"><span class="activity-amount activity-amount--out" …>…−0.02 ETH…</span><span class="activity-row__count" title="+5 USDC, −3 FROST"><span aria-hidden="true">+2</span><span class="sr-only">, received 5 USDC, sent 3 FROST</span></span></span>
+     <span class="activity-row__party" data-slot="party"><span class="activity-row__who">…Carol…</span><span aria-hidden="true">·</span><time datetime="…">20:49</time></span><span class="activity-row__end" data-slot="end">$1,234.44</span>
            </ul>
          </section>
          <div class="activity__more"><button class="btn btn--secondary" type="button">Show more</button></div>
@@ -7487,42 +7552,80 @@ a.activity-row:is(:focus-visible, .is-focus) {
   }
 }
 
+/* The words, on the row's grid (15 Dec, Max: "the goal is to have it look alligned with information
+   always at the same position"): two columns, the first the party's picture's 24 px, 8 px before
+   the second; two lines, the second at least the picture's height, so every row is one height.
+   The kind's icon over the party's picture in the first column, centred in it, so both lines'
+   words start at one x; each line's words at its start and its figure at its end. */
 .activity-row__main {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: var(--picture) minmax(0, 1fr);
+  grid-template-rows: auto minmax(var(--picture), auto);
+  align-items: center;
+  column-gap: var(--space-2);
   min-width: 0;
 }
 
-/* A line of the words: its two ends, the title and what moved, or a swap's when and what came in. */
+/* The first column: the kind's icon on the first line, at the title's size and colour, and the
+   party's picture on the second, each centred in it. */
+.activity-row__kind,
+.activity-row__pic {
+  display: grid;
+  grid-column: 1;
+  place-items: center;
+}
+
+.activity-row__kind {
+  grid-row: 1;
+  font-size: var(--text-body);
+  color: var(--text-main);
+}
+
+.activity-row__pic {
+  grid-row: 2;
+}
+
+.activity-row__icon {
+  display: block;
+  width: 1em;
+  height: 1em;
+}
+
+/* A line of the second column: its words at its start, its figure at its end, 12 px at least
+   between them. */
 .activity-row__line {
   display: flex;
+  grid-column: 2;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   min-width: 0;
 }
 
-/* The title: the kind's icon on its line, just before its words, at their size, a glyph's 4 px
-   from them (design/README.md, "Spacing"). */
 .activity-row__title {
-  display: inline-flex;
   flex: none;
-  align-items: center;
-  gap: var(--space-1);
   font-size: var(--text-body);
   font-weight: var(--weight-semibold);
   line-height: var(--leading-label);
   color: var(--text-main);
-  vertical-align: middle;
 }
 
-.activity-row__icon {
-  display: block;
+/* The first line's end: the amount, and 4 px after it how many more moved. */
+.activity-row__amount {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.activity-row__count {
   flex: none;
-  width: 1em;
-  height: 1em;
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  color: var(--text-muted);
 }
 
+/* The second line: the small size, muted. */
 .activity-row__meta {
   font-size: var(--text-small);
   line-height: var(--leading-small);
@@ -7533,24 +7636,35 @@ a.activity-row:is(:focus-visible, .is-focus) {
   font-size: var(--text-small);
 }
 
-/* Words that wrap as words do, between their pieces, never inside the party. */
-.activity-row__flow {
-  display: block;
-  min-width: 0;
-}
-
-/* The other party: its 24 px picture centred beside its words, 8 px before them, the badge
-   reaching 6 px into those 8; the words its short address, or a name over the short address (31,
-   .named). */
+/* Its start: who, on one line, its words cut with "…" before they would wrap; with the value at the
+   line's end (2), when after them, 4 px on either side of a dot, never cut. */
 .activity-row__party {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--space-2);
-  vertical-align: middle;
+  gap: var(--space-1);
+  min-width: 0;
+  white-space: nowrap;
 }
 
-.activity-row__party > :not(.addr-pic) {
+.activity-row__who {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A swap's what came in, inline in the words, so it is cut with "…" as they are. */
+.activity-row__who > .activity-amount {
+  display: inline;
+}
+
+.activity-row__party > :not(.activity-row__who) {
+  flex: none;
+}
+
+/* Its end: when, or the value (2). */
+.activity-row__end {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* An amount: one line, its figure never cut, its symbol cut with "…" only past every step. */
@@ -7589,35 +7703,6 @@ a.activity-row:is(:focus-visible, .is-focus) {
 /* A swap's letter discs at the small size, in their 20 px. */
 .activity-art--swap .token-row__mark {
   font-size: var(--text-small);
-}
-
-/* A swap where an amount goes, each part one line at its amounts' size: what left, and under it
-   the arrow, 4 px before what came in. */
-.activity-swap {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-width: 0;
-  font-size: var(--text-mono);
-  white-space: nowrap;
-}
-
-.activity-swap--step {
-  font-size: var(--text-mono-long);
-}
-
-.activity-swap__arrow {
-  flex: none;
-  width: 1em;
-  height: 1em;
-  color: var(--text-muted);
-}
-
-/* What else moved, one amount to a line, at the row's end. */
-.activity-row__more {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
 }
 
 .activity__more {
