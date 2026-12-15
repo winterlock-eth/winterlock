@@ -54,8 +54,8 @@
     45. The version line: the build's version, to copy (extension)
     46. The range: the span Home's change and ridge cover, 24h, 1W or 1M, on the change's line
         (extension)
-    47. A token's page: what the account holds of one token, its price over the range in the blue
-        hour, its network and its contract (extension)
+    47. A token's page: what the account holds of one token, its price over the range in the
+        alpenglow's duotone, its network and its contract (extension)
     48. The site bar: the site in the active tab, whether it is connected, Details and Disconnect or
         Connect (extension)
     49. All networks to see, one to act: the networks' logos stacked, a token row's network, a
@@ -8917,20 +8917,29 @@ a.activity-row:is(:focus-visible, .is-focus) {
    it (27, 14 Dec): the page is a detail of the account Home has chosen.
    The head (.token-head on a .poster, named "Your USDC" for a screen reader): the token's mark in
    a 48 px box (.token-head__mark, --logo-size --space-9: the token row's logo, its disc or its
-   letter disc, as on Home's rows, 30), --space-2 over the amount held as the poster figure (30:
-   72, 48 or 24 px as its line fits, then compact notation from a billion, the decimals muted, the
-   unit half its size, on one line); under it its value in dollars (.poster__sub) where the token
-   has a price; then the price line (.poster__sub): the price of one, "$3,214.37 per ETH", the token's
-   own change over the range and the range, the range's control (46), as on Home: "$3,214.37
-   per ETH · ▲ +1.24% · 24h". The range is the one Home keeps, so the two stay in step. A
-   stablecoin's change shows as +0.00%, as on Home's rows.
-   The chart (.token-chart): the horizon (30) edge to edge in its own colour, the blue hour
-   (.horizon--token, --horizon-token, tokens.css): the same band, ridge, line and dot as Home's,
-   told apart by colour alone. The ridge is the token's price over the range (the 24 hourly
-   points, then now; the 7 or 30 daily points, then now), flat where its history wasn't read;
-   decoration (aria-hidden), as the price line says it in words. Under the band, --space-2 away,
-   when the price was set, small, muted and centred (.token-chart__time): "Price as of 14:05,
-   from DefiLlama", the service's own time for the price, the day before it where it isn't today.
+   letter disc, as on Home's rows, 30), the poster's --space-1 over the amount held as the poster
+   figure (30: 72, 48 or 24 px as its line fits, then compact notation from a billion, the
+   decimals muted, the unit half its size, on one line), so the figure's own leading leaves about
+   18 px of ground between the logo and the digits' tops at 72 px (15 Dec, Max's Q124, less
+   dead space: the box's own --space-2 under it is gone; 26 px stood there); under it its value
+   in dollars (.poster__sub) where the token has a price; then the price line (.poster__sub): the
+   price of one, "$3,214.37 per ETH", the token's own change over the range and the range, the
+   range's control (46), as on Home: "$3,214.37 per ETH · ▲ +1.24% · 24h". The range is the one
+   Home keeps, so the two stay in step. A stablecoin's change shows as +0.00%, as on Home's rows.
+   The chart, last in the head (.horizon--token; 15 Dec, Max's Q124: "remove the flag at the
+   back, looks like a flag. add the inspiration of the alpenglow"): the horizon (30) edge to edge
+   (.stratum--bleed), --space-1 under the price line, --space-9 tall where Home's is --space-10,
+   in the alpenglow of the strata's duotone (--horizon-token, tokens.css): from the night through
+   sky and dusk over sky to dusk at the band's foot. The same ridge, line and dot as Home's; the
+   ridge is the token's price over the range (the 24 hourly points, then now; the 7 or 30 daily
+   points, then now), its highest point at 33 % of the band and its lowest on the band's foot,
+   where the glow is dusk, so no night ground stands under it (Home keeps 24 %); a price that
+   hardly moves, a stablecoin's, lies on the foot under the whole glow, where Home centres it.
+   Flat where its history wasn't read: the glow down to the foot, no line and no dot. Decoration
+   (aria-hidden), as the price line says it in words. The blue hour it replaces (14 Dec, sky
+   alone, its ridge from 33 to 76 %) drew a stablecoin's flat price as one blue stripe across the
+   screen, cut at its middle over the night: a flag. No time under it: "Price as of 14:05, from
+   DefiLlama" is gone (Max, Q121 and Q124: "remove the "price as of ..."").
    The round actions (30, .wallet-actions--poster): Send, amber, with the token chosen, and
    Receive.
    The facts (.kv, 11, .token-facts): first, where the poster's figure isn't the amount held
@@ -8940,7 +8949,13 @@ a.activity-row:is(:focus-visible, .is-focus) {
    and its name; Contract, the
    whole address in DM Mono as the link to it on the network's explorer, the new tab's mark after
    it (44), wrapping where it must; for the network's own coin, "None: ETH is the network's own
-   coin".
+   coin". Each fact one line, its label beside its value at every width (15 Dec, Q124; README.md,
+   "Spacing": one line where one fits at 320 px), where the labels stood over their values under
+   28rem: the labels a column as wide as the widest (a subgrid of the list's two columns), 16 px
+   from the values, a value's words on its label's baseline and the network's logo centred on
+   them. Measured with the fonts at 320 px: "Network" 49.6 px and "Contract" 51.0, so the values
+   have 221 px, "Arbitrum One" with its logo 119 px; the address wraps there, 23 characters a
+   line, two lines, as it took two under its label; with "Exact amount" (81.7 px) three.
    The foot (.token-foot; 15 Dec, Max's Q66): two quiet buttons side by side, neither primary,
    --space-2 apart (README.md, "Spacing"), centred as the round actions are: Activity, to the
    account's Activity (39), which lists every token, where the network keeps it, its icon
@@ -8954,22 +8969,27 @@ a.activity-row:is(:focus-visible, .is-focus) {
    A token without a price (any token on a test network, or one outside the fixed list on a
    main network): the head with its amount alone and one muted line under it, "No price, so not in
    your dollar balance." (Max, 15 Dec, Q116: shorter; "Test tokens have no price." on a
-   test network); no price line, no chart, no time; the actions and the facts as above. Spending
+   test network); no price line and no chart; the actions and the facts as above. Spending
    caps (the account's approvals) are not on this page: reading them needs an indexer (issue #173
    of the public repository).
+   The whole page at 320 × 600 (15 Dec, Max's Q124: "it would be good to not scroll here"),
+   reckoned from this CSS and the fonts, no site bar (48) under the screen bar: a priced token with
+   a 72 px figure and its contract on two lines, about 585 px (the bar 53.5, the head with its
+   band 224.6, the round actions 75.6, the facts 95.1, the foot 44, the body's padding and gaps
+   92), where the band at --space-10 under a gap of its own, the time and the labels over their
+   values made about 705; ETH, its "None: …" on two lines, about 590. A team Safe's reason Send
+   is off, a token's line over the foot, "Exact amount" or the site bar each add their lines and
+   may still scroll.
    Contrast on night (#141929): the figure, the facts' values and the link --ink-on-dark, 15.3:1;
-   the unit, the decimals, the value, the price line, the time and the facts' labels
-   --ink-muted-night, 6.2:1; the band as the horizon's (30), --horizon-token's pairs in tokens.css.
+   the unit, the decimals, the value, the price line and the facts' labels --ink-muted-night,
+   6.2:1; the band as the horizon's (30), --horizon-token's pairs in tokens.css.
    <section class="poster token-head" aria-label="Your USDC">
      <span class="token-head__mark"><img class="token-row__logo" src="token-logos/1-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48.svg" width="64" height="64" alt=""></span>
      <p class="poster__figure">320 <span class="poster__unit">USDC</span></p>
      <p class="poster__sub">$319.97</p>
      <div class="poster__sub">$0.9999 per USDC<span aria-hidden="true"> · </span><span>+0.00%</span><span aria-hidden="true"> · </span><button type="button" class="range-cycle">24h<span class="sr-only">, change over 24 hours; show 7 days</span></button><span class="sr-only" aria-live="polite"></span></div>
+     <div class="horizon horizon--token stratum--bleed">… as Home's (30), the ridge from 33 % to the foot …</div>
    </section>
-   <div class="token-chart">
-     <div class="horizon horizon--token stratum--bleed">… as Home's (30) …</div>
-     <p class="token-chart__time">Price as of 14:05, from DefiLlama</p>
-   </div>
    <div class="wallet-actions wallet-actions--poster">… Send, Receive …</div>
    <dl class="kv token-facts">
      <div class="kv__row"><dt>Network</dt><dd><img class="net-logo" src="network-logos/1.svg" alt="" width="16" height="16" title="Ethereum" aria-hidden="true">Ethereum</dd></div>
@@ -8993,41 +9013,47 @@ a.activity-row:is(:focus-visible, .is-focus) {
   place-items: center;
   width: var(--logo-size);
   height: var(--logo-size);
-  margin-bottom: var(--space-2);
 }
 
 .token-head .token-row__mark {
   font-size: var(--text-h3);
 }
 
-.token-chart {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+/* The band, last in the centred head: edge to edge (.stratum--bleed, 1), --space-9 tall. */
+.token-head > .horizon--token {
+  align-self: stretch;
+  height: var(--space-9);
 }
 
-/* The band leads its wrapper, but not the screen: no pull up under the bar (1). */
-.token-chart > .horizon {
-  margin-top: 0;
-}
-
+/* Its glow down to the band's foot, where the lowest price stands; flat, where Home's stops at
+   76 % (30). */
 .horizon--token .horizon__sky {
   background: var(--horizon-token);
+  clip-path: none;
 }
 
-.token-chart__time {
-  margin: 0;
-  font-size: var(--text-small);
-  line-height: var(--leading-small);
-  color: var(--text-muted);
-  text-align: center;
+/* A fact a line: the labels a column as wide as the widest, the values the other. */
+.token-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: var(--space-4);
 }
 
+.token-facts > .kv__row {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+/* A value's words on its label's baseline, the network's logo centred on them. */
 .token-facts dd {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-2);
+}
+
+.token-facts dd > :is(.net-logo, .net-mark) {
+  align-self: center;
 }
 
 .token-facts a {
@@ -9543,6 +9569,14 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    stand within the 48 px logo, so the row keeps its 64 px. The rows go network by network, the
    one Home acts on first, in the order each network lists them (30); another network's ETH only
    where the account holds some.
+   B, the badge alone (15 Dec, Max's Q121: "give me a version where the Network is not written
+   out there. as the icon on the token is already giving enough info"; open, the name under the
+   symbol above, A, the default until Max picks; the setting home:rowNetwork, "badge"): Home's
+   rows keep the network's logo on the token's and drop the name under the symbol; the symbol
+   stands over its change (.list-row__meta), as a row on one network did before #195, beside the
+   amount over its value, so the two columns' lines pair, and the row keeps its 64 px. The name
+   is said for a screen reader after the symbol (.sr-only: "USDC", "Arbitrum One", "+0.00%") and
+   stays in the badge's tip. Send's list keeps A (50).
    A Safe whose signers differ between networks (Q63): its Home says so under the tokens, a
    pending note (.panel.note.note--pending, 5): "Signers differ between networks", that each
    network has its own signers and threshold and a change made on one isn't made on the others,
@@ -9576,6 +9610,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    <span class="net-marks" aria-hidden="true" title="Ethereum, OP Mainnet and Arbitrum One"><img class="net-logo" src="network-logos/1.svg" alt="" width="16" height="16" title="Ethereum"><img class="net-logo" src="network-logos/10.svg" alt="" width="16" height="16" title="OP Mainnet"><img class="net-logo" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One"></span><span class="sr-only">Ethereum, OP Mainnet and Arbitrum One · </span><code class="addr-short">…</code>
    <a class="list-row list-row--link token-row" href="…"><span class="token-row__art"><img class="token-row__logo" src="token-logos/42161-0xaf88….svg" alt=""><img class="net-logo token-row__net" src="network-logos/42161.svg" alt="" width="16" height="16" title="Arbitrum One" aria-hidden="true"></span>
      <span class="list-row__main"><span class="token-row__head"><span class="list-row__title">USDC</span><span class="list-row__meta">+0.00%</span></span><span class="list-row__meta">Arbitrum One</span></span>…</a>
+   B: <span class="list-row__main"><span class="list-row__title">USDC</span><span class="sr-only">Arbitrum One</span><span class="list-row__meta">+0.00%</span></span>
    <section class="panel note note--pending"><h2 class="panel__title">Signers differ between networks</h2><p>…</p>
      <dl class="kv"><div class="kv__row"><dt><span class="net-line"><img class="net-logo" …>Ethereum</span></dt><dd>2 of 3 signers</dd></div>…</dl></section>
    <div class="note note--pending receive__network"><ul class="receive__networks" role="list"><li><img class="net-logo" …>Ethereum</li>…</ul>
