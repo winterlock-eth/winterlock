@@ -1,5 +1,5 @@
 import FlatV.LsfOwner
-import FlatV.WotsChild
+import FlatV.WotsOwner
 
 #print axioms Blanc.Lift.Init.Member.error_eq
 #print axioms Blanc.Lift.FlatSafeOwner.Live.verifier_child
@@ -19,3 +19,23 @@ import FlatV.WotsChild
 #print axioms Blanc.Lift.D6Profile.verifier_runs
 #print axioms Blanc.Lift.D6Profile.valid_runs
 #print axioms Blanc.Lift.D6Profile.call
+#print axioms Blanc.Lift.D6Profile.valid
+#print axioms Blanc.Lift.D6Profile.Valid.index64
+#print axioms Blanc.Lift.D6Profile.jumps_ok
+#print axioms Blanc.Lift.D6Profile.Live.dispatch
+#print axioms Blanc.Lift.D6Profile.Live.bounds
+#print axioms Blanc.Lift.D6Profile.Live.slice
+#print axioms Blanc.Lift.D6Profile.Live.read
+#print axioms Blanc.Lift.D6Profile.Live.bindKey
+#print axioms Blanc.Lift.D6Profile.Live.body_size
+#print axioms Blanc.Lift.D6Profile.Live.allocation
+#print axioms Blanc.Lift.D6Profile.Live.encode
+#print axioms Blanc.Lift.D6Profile.Live.reply
+#print axioms Blanc.Lift.D6Profile.Live.finish
+#print axioms Blanc.Lift.D6Profile.Live.answer
+#print axioms Blanc.Lift.D6Profile.Live.forward
+#print axioms Blanc.Lift.D6Profile.Live.shape
+#print axioms Blanc.Lift.D6Profile.Live.succeeds
+#print axioms Blanc.Lift.FlatSafeOwner.Live.d6_accepts
+#print axioms Blanc.Lift.FlatSafeOwner.Live.d6_approval
+#print axioms Blanc.Lift.FlatSafeOwner.Live.d6_vote_succeeds
