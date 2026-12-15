@@ -10258,7 +10258,12 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
                                                      Dec: "cb.id -> make the info a one line under
                                                      it"): "carol.cb.id · ENS via api.coinbase.com"
                                                      is 214 px of 242.5
-     "bob.eth · ENS: its address for Ethereum."      "Bob" over the address, the address book's
+     "bob.eth · its address for Arbitrum One"        "Bob" over the address, the address book's:
+                                                     the ENS name says it is ENS's, so the line
+                                                     keeps one line: 215 px of 242.5, where "bob.eth
+                                                     · ENS: its address for Arbitrum One." took two
+                                                     (248 px); "bob.eth · its address for every
+                                                     network" 217 px
      "bob.eth · Ethereum’s, not Arbitrum One’s"      on an L2, the Ethereum address, taken only
                                                      where it is an ordinary account, the ENS name
                                                      first: 232 px of 242.5 (#267); kept offchain,
