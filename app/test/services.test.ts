@@ -19,16 +19,16 @@ describe('outside services', () => {
       else expect(s.whenOff && s.getsOff, s.id).toBeTruthy()
     }
     // the privacy page's order (extension/privacy/), the sites last
-    expect(SERVICES.map((s) => s.id)).toEqual(['rpc', 'relayer', 'safe-service', 'walletconnect', 'selector-names', 'prices'])
+    expect(SERVICES.map((s) => s.id)).toEqual(['rpc', 'relayer', 'safe-service', 'walletconnect', 'selector-names', 'prices', 'ens-gateways'])
   })
 
   it('the privacy page lists the same services in the same order, then the sites', () => {
     const page = readFileSync(new URL('../../extension/privacy/index.html', import.meta.url), 'utf8')
     const leaves = page.slice(page.indexOf('id="h-leaves"'), page.indexOf('id="h-not"'))
     const names = [...leaves.matchAll(/<li><b>([^<]*)<\/b>/g)].map((m) => m[1].replace(/'/g, '’').replace(/\.$/, ''))
-    expect(names).toEqual(['An Ethereum node (RPC)', 'The relayer', 'Safe’s Transaction Service', 'WalletConnect’s relay', '4byte.directory', 'DefiLlama’s price API', 'The sites you connect'])
+    expect(names).toEqual(['An Ethereum node (RPC)', 'The relayer', 'Safe’s Transaction Service', 'WalletConnect’s relay', '4byte.directory', 'DefiLlama’s price API', 'Offchain ENS gateways', 'The sites you connect'])
     // the same names in Settings, the RPC's and the sites' without their articles
-    expect([...SERVICES, CONNECTED_SITES].map((s) => s.name)).toEqual(['Ethereum node (RPC)', 'The relayer', 'Safe’s Transaction Service', 'WalletConnect’s relay', '4byte.directory', 'DefiLlama’s price API', 'Sites you connect'])
+    expect([...SERVICES, CONNECTED_SITES].map((s) => s.name)).toEqual(['Ethereum node (RPC)', 'The relayer', 'Safe’s Transaction Service', 'WalletConnect’s relay', '4byte.directory', 'DefiLlama’s price API', 'Offchain ENS gateways', 'Sites you connect'])
   })
 
   it('Safe’s service is on until switched off; the RPC can’t be switched off; an unnamed service is an error', async () => {

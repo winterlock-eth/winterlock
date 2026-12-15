@@ -11,14 +11,14 @@
 //
 // The other way, for Send: a name typed into "To" (ensAddress), looked up on Ethereum's ENS for
 // Ethereum, Arbitrum One and OP Mainnet alike, over the member's Ethereum RPC, following the
-// gateway of a name kept offchain while ENS_GATEWAYS (services.ts) is on. See ensAddress.
+// gateway of a name kept offchain while that outside service is on (services.ts). See ensAddress.
 
 import { type Address, BaseError, type CcipRequestParameters, ContractFunctionRevertedError, type Hex, HttpRequestError, createPublicClient, custom, decodeErrorResult, decodeFunctionResult, encodeFunctionData, getAddress, isHex, parseAbi, toHex, zeroAddress } from 'viem'
 import { type Ctx, ctxFor } from './chain'
 import { chainEnabled } from './chains'
 import { printable } from './dapp'
 import { hasCode, isDelegation } from './recipient-wallets'
-import { ENS_GATEWAYS } from './services'
+import { ENS_GATEWAYS_ID, serviceOn } from './services'
 
 /** ENS's Universal Resolver on the chains where ENS is deployed (the same address on mainnet and
  * Sepolia). The names of an L2's addresses aren't read on Ethereum mainnet; a name typed into
@@ -87,37 +87,50 @@ export function forgetNames() {
 //   2. the default EVM address (ENSIP-19, coin type 0x80000000), which ENSIP-19 has a resolver
 //      return for any EVM network whose own address isn't set: asked here too, as most resolvers
 //      don't do it yet;
-//   3. on an L2, only while NAME_WAYS.ethereumOnL2 is on, the Ethereum address. ENSIP-19 tells
-//      clients not to use the Ethereum address as a default for other networks: a contract
-//      account on Ethereum may not exist at that address on the L2, and what is sent there is lost.
+//   3. on an L2, the Ethereum address, taken only where it is an ordinary account: no code on
+//      Ethereum and none on the L2 (an EIP-7702 delegation is a key's account, on every network).
+//      ENSIP-19 tells clients not to use the Ethereum address as a default for other networks: a
+//      contract account on Ethereum may not exist at that address on the L2, and what is sent there
+//      is lost; a key's account is the same on every network. A contract fails as 'contract'.
 // A record that isn't set moves on to the next; any other answer ends the lookup: a failure never
-// moves on. An address that isn't the network's own, sent to on an L2, is checked for a contract
-// on Ethereum with no code on that L2 (noCode, #201).
+// moves on. The default address, sent to on an L2, is checked for a contract on Ethereum with no
+// code on that L2 (noCode, #201), which the screen warns of.
 // A name kept offchain (EIP-3668, CCIP-read), such as *.cb.id and *.base.eth, makes the resolver
 // name a gateway. The Universal Resolver's batch of lookups is made here (viem's local batch
 // gateway), not at a gateway of ENS's, so only the name's own gateway is asked: by GET or POST, it
 // gets the resolver's call, which holds the name and the coin type asked, from this browser's IP
-// address; its answer goes back through the RPC to the resolver, which checks it. ENS_GATEWAYS
-// (services.ts) turns this off: such a name then fails as 'offchain' and no gateway is asked.
+// address; its answer goes back through the RPC to the resolver, which checks it. The outside
+// service ENS_GATEWAYS_ID (services.ts) switches this off: such a name then fails as 'offchain' and
+// no gateway is asked.
 
 /** The networks Send takes a typed name on: each main network, none of the test networks. A
  * network's own address is asked by its chain ID (coinTypeOf), so a new main network is one entry
  * here. */
 export const NAME_CHAINS: readonly number[] = [1, 42161, 10]
 
+/** The play page's stand-in for a build of mainnets (src/play/states.ts): Send on the build's
+ * network takes a name as Send on `as` does, looked up over the build's network's own RPC, where the
+ * play page's chain keeps ENS's resolver. Null outside the play page. */
+export const NAMES_STAND_IN: { as: number | null } = { as: null }
+
 /** Whether Send takes an ENS name on `chainId`: one of NAME_CHAINS, with Ethereum in the build too,
  * as Ethereum's RPC answers every lookup. */
-export const namesOn = (chainId: number): boolean => NAME_CHAINS.includes(chainId) && chainEnabled(chainId) && chainEnabled(1)
+export const namesOn = (chainId: number): boolean => NAMES_STAND_IN.as !== null || (NAME_CHAINS.includes(chainId) && chainEnabled(chainId) && chainEnabled(1))
+
+/** The network a name is looked up for, sending on `chainId`: that network, or the play page's
+ * stand-in. */
+export const nameChainOf = (chainId: number): number => NAMES_STAND_IN.as ?? chainId
 
 /** Where the address came from: the name's record for the network sent on, its default EVM
- * address, or (on an L2, only while NAME_WAYS.ethereumOnL2 is on) its Ethereum address. */
+ * address, or (on an L2) its Ethereum address, an ordinary account's. */
 export type NameSource = 'network' | 'default' | 'ethereum'
 
 /** Why a typed name gives no address: it isn't a name (ENSIP-15 refuses it); no such name; no
- * address for the network; kept offchain while gateways aren't followed; its gateway didn't answer
- * (or answered what its resolver refused); an RPC didn't answer (`chain`: Ethereum's for the
- * lookup, the network's for its code). */
-export type NameFailure = 'invalid' | 'no-name' | 'no-address' | 'offchain' | 'gateway' | 'no-answer'
+ * address for the network; only an Ethereum address, which is a contract (`chain`: on Ethereum, 1,
+ * or on the network sent on); kept offchain while gateways are off; its gateway didn't answer (or
+ * answered what its resolver refused); an RPC didn't answer (`chain`: Ethereum's for the lookup,
+ * the network's for its code). */
+export type NameFailure = 'invalid' | 'no-name' | 'no-address' | 'contract' | 'offchain' | 'gateway' | 'no-answer'
 
 export type TypedName =
   | {
@@ -126,22 +139,18 @@ export type TypedName =
       name: string
       address: Address
       from: NameSource
-      /** the address holds a contract on Ethereum but has no code on the network sent on (#201);
-       * false where the address is the network's own or the network is Ethereum */
+      /** the default address holds a contract on Ethereum but has no code on the network sent on
+       * (#201); false for any other address, or on Ethereum */
       noCode: boolean
+      /** the host of the gateway that gave the address, for a name kept offchain */
+      via?: string
     }
   | { ok: false; name: string | null; why: NameFailure; chain?: number }
 
-/** What a lookup follows: offchain gateways, and on an L2 the Ethereum address where neither the
- * network's nor the default address is set. */
+/** What a lookup follows: the gateways of names kept offchain. */
 export interface NameWays {
   gateways: boolean
-  ethereumOnL2: boolean
 }
-
-/** The one place these are set: gateways by ENS_GATEWAYS (services.ts, which says what they get);
- * the Ethereum address on an L2 off, as ENSIP-19 says. */
-export const NAME_WAYS: NameWays = { gateways: ENS_GATEWAYS, ethereumOnL2: false }
 
 /** ENSIP-19's default EVM coin type. */
 export const DEFAULT_COIN = 0x80000000n
@@ -176,15 +185,20 @@ const GATEWAY_MS = 10_000
 
 type NameCtx = Pick<Ctx, 'client' | 'rpcUrl'>
 type Failed = { why: NameFailure; chain?: number }
+/** One record's gateway, if it took one: whether one was asked, and the host that answered. */
+type Gateway = { asked: boolean; host?: string }
 
 const lookups = new Map<string, Promise<TypedName>>()
 
 /** The address a name typed into Send gives for sending on `chainId` (namesOn), looked up over
- * the member's Ethereum RPC. One lookup per name and network while the app runs; a failure is
- * looked up again next time. */
-export function ensAddress(db: IDBDatabase, typed: string, chainId: number): Promise<TypedName> {
-  if (!namesOn(chainId)) return Promise.reject(new Error(`Send takes no ENS name on chain ${chainId} in this build.`))
-  return addressOfName({ eth: () => ctxFor(db, 1), on: () => ctxFor(db, chainId) }, typed, chainId)
+ * the member's Ethereum RPC, through a gateway while that outside service is on. One lookup per
+ * name and network while the app runs; a failure is looked up again next time. */
+export async function ensAddress(db: IDBDatabase, typed: string, chainId: number): Promise<TypedName> {
+  if (!namesOn(chainId)) throw new Error(`Send takes no ENS name on chain ${chainId} in this build.`)
+  const ways = { gateways: await serviceOn(db, ENS_GATEWAYS_ID) }
+  const as = NAMES_STAND_IN.as
+  if (as !== null) return addressOfName({ eth: () => ctxFor(db, chainId), on: () => ctxFor(db, chainId) }, typed, as, ways)
+  return addressOfName({ eth: () => ctxFor(db, 1), on: () => ctxFor(db, chainId) }, typed, chainId, ways)
 }
 
 /** ensAddress, given Ethereum's client and the network's. */
@@ -192,7 +206,7 @@ export async function addressOfName(
   ctxs: { eth: () => Promise<NameCtx>; on: () => Promise<Pick<Ctx, 'client'>> },
   typed: string,
   chainId: number,
-  ways: NameWays = NAME_WAYS,
+  ways: NameWays = { gateways: true },
 ): Promise<TypedName> {
   const name = await normalized(typed)
   if (!name) return { ok: false, name: null, why: 'invalid' }
@@ -202,7 +216,7 @@ export async function addressOfName(
   } catch {
     return { ok: false, name, why: 'no-answer', chain: 1 }
   }
-  const key = `${chainId} ${eth.rpcUrl} ${name}`
+  const key = `${chainId} ${eth.rpcUrl} ${ways.gateways} ${name}`
   let p = lookups.get(key)
   if (!p) {
     p = lookUpName(eth, ctxs.on, name, chainId, ways)
@@ -226,20 +240,16 @@ async function normalized(typed: string): Promise<string | null> {
   }
 }
 
+/** Code that makes an address a contract: any but an EIP-7702 delegation's, a key's account. */
+const isContract = (code: Hex | undefined) => hasCode(code) && !isDelegation(code)
+
 async function lookUpName(eth: NameCtx, on: () => Promise<Pick<Ctx, 'client'>>, name: string, chainId: number, ways: NameWays): Promise<TypedName> {
   const { namehash, packetToBytes } = await import('viem/ens')
-  const gateway = { asked: false }
+  const gateway: Gateway = { asked: false }
   // the member's Ethereum client, which follows a gateway only where `ways` says so
   const client = createPublicClient({
     transport: custom({ request: (r: { method: string; params?: unknown }) => eth.client.request(r as never) }, { retryCount: 0 }),
-    ccipRead: ways.gateways
-      ? {
-          request: (p: CcipRequestParameters) => {
-            gateway.asked = true
-            return gatewayRequest(p)
-          },
-        }
-      : false,
+    ccipRead: ways.gateways ? { request: (p: CcipRequestParameters) => gatewayRequest(p, gateway) } : false,
   })
   const dns = toHex(packetToBytes(name))
   const node = namehash(name)
@@ -247,34 +257,38 @@ async function lookUpName(eth: NameCtx, on: () => Promise<Pick<Ctx, 'client'>>, 
     [coinTypeOf(chainId), 'network'],
     [DEFAULT_COIN, 'default'],
   ]
-  if (chainId !== 1 && ways.ethereumOnL2) steps.push([60n, 'ethereum'])
+  if (chainId !== 1) steps.push([60n, 'ethereum'])
+  /** The code at `address` on Ethereum, or on the network sent on; undefined where its RPC didn't answer. */
+  const codeOn = async (chain: number, address: Address): Promise<Hex | undefined | Failed> => {
+    try {
+      return chain === 1 ? await eth.client.getCode({ address }) : await (await on()).client.getCode({ address })
+    } catch {
+      return { why: 'no-answer', chain }
+    }
+  }
   for (const [coin, from] of steps) {
+    gateway.asked = false
+    gateway.host = undefined
     const got = await addrRecord(client, dns, node, coin, gateway)
     if (got === null) continue
     if (typeof got === 'object') return { ok: false, name, ...got }
-    if (from === 'network' || chainId === 1) return { ok: true, name, address: got, from, noCode: false }
-    // an address not set for this network: a contract on Ethereum that isn't on it? (#201)
-    let l1: Hex | undefined
-    try {
-      l1 = await eth.client.getCode({ address: got })
-    } catch {
-      return { ok: false, name, why: 'no-answer', chain: 1 }
-    }
-    // an account with an EIP-7702 delegation is a key's: it can be used on every network
-    if (!hasCode(l1) || isDelegation(l1)) return { ok: true, name, address: got, from, noCode: false }
-    let here: Hex | undefined
-    try {
-      here = await (await on()).client.getCode({ address: got })
-    } catch {
-      return { ok: false, name, why: 'no-answer', chain: chainId }
-    }
-    return { ok: true, name, address: got, from, noCode: !hasCode(here) }
+    const found = { ok: true as const, name, address: got, from, noCode: false, ...(gateway.host ? { via: gateway.host } : {}) }
+    if (from === 'network' || chainId === 1) return found
+    const l1 = await codeOn(1, got)
+    if (typeof l1 === 'object') return { ok: false, name, ...l1 }
+    if (from === 'ethereum' && isContract(l1)) return { ok: false, name, why: 'contract', chain: 1 }
+    // the default address: a contract on Ethereum that isn't on this network? (#201)
+    if (from === 'default' && !isContract(l1)) return found
+    const here = await codeOn(chainId, got)
+    if (typeof here === 'object') return { ok: false, name, ...here }
+    if (from === 'ethereum') return isContract(here) ? { ok: false, name, why: 'contract', chain: chainId } : found
+    return { ...found, noCode: !hasCode(here) }
   }
   return { ok: false, name, why: 'no-address' }
 }
 
 /** The name's address for `coin`: null where it isn't set (or its resolver keeps no such record). */
-async function addrRecord(client: Pick<Ctx['client'], 'readContract'>, dns: Hex, node: Hex, coin: bigint, gateway: { asked: boolean }): Promise<Address | null | Failed> {
+async function addrRecord(client: Pick<Ctx['client'], 'readContract'>, dns: Hex, node: Hex, coin: bigint, gateway: Gateway): Promise<Address | null | Failed> {
   const data = coin === 60n ? encodeFunctionData({ abi: ADDR, functionName: 'addr', args: [node] }) : encodeFunctionData({ abi: ADDR, functionName: 'addr', args: [node, coin] })
   let out: Hex
   try {
@@ -339,8 +353,10 @@ function httpStatus(data: Hex): number | null {
 const keepsNone = (status: number) => status >= 400 && status < 500 && status !== 408 && status !== 429
 
 /** An offchain lookup's request to the gateways a name's resolver names (EIP-3668), in turn until
- * one answers: https only, without cookies, referrer or redirects, 10 seconds each. */
-async function gatewayRequest({ data, sender, urls }: CcipRequestParameters): Promise<Hex> {
+ * one answers: https only, without cookies, referrer or redirects, 10 seconds each. Notes in
+ * `gateway` that one was asked, and the host that answered. */
+async function gatewayRequest({ data, sender, urls }: CcipRequestParameters, gateway: Gateway): Promise<Hex> {
+  gateway.asked = true
   let error = new HttpRequestError({ url: 'https://', details: 'The resolver names no https gateway.' })
   for (const template of urls) {
     const url = template.replace('{sender}', sender.toLowerCase()).replace('{data}', data)
@@ -361,7 +377,10 @@ async function gatewayRequest({ data, sender, urls }: CcipRequestParameters): Pr
         continue
       }
       const body: unknown = r.headers.get('Content-Type')?.startsWith('application/json') ? (await r.json())?.data : await r.text()
-      if (isHex(body)) return body
+      if (isHex(body)) {
+        gateway.host = new URL(url).host
+        return body
+      }
       error = new HttpRequestError({ url, details: 'The gateway answered no hex.' })
     } catch (e) {
       error = new HttpRequestError({ url, details: String((e as Error)?.message ?? e) })

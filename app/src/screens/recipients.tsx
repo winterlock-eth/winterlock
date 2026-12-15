@@ -1,11 +1,14 @@
 // The recipient checks in the Send screen (lib/recipients.ts), the address book's place in it and
-// in Settings, and HoldGate: a hold button in place of an action while a warning stands.
+// in Settings, an ENS name typed into "To" (lib/ens.ts), and HoldGate: a hold button in place of an
+// action while a warning stands.
 
 import { type ComponentChildren, Fragment } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { short } from '../lib/chain'
+import { chainById } from '../lib/chains'
+import type { NameSource, TypedName } from '../lib/ens'
 import { parseAddress } from '../lib/flows'
 import { type TokenAt, TEXTS as WALLET_TEXTS, suggestToken } from '../lib/recipient-wallets'
 import { type BookEntry, NAME_MAX, type OwnAccount, type RecipientCheck, TEXTS as CHECK_TEXTS, addressBook, addressGroups, bookLookAlikes, bookName, howAlike, putBookEntry, recipientName, removeBookEntry, saveToBook } from '../lib/recipients'
@@ -222,6 +225,94 @@ export function TokenInstead(props: { token: TokenAt; onSwitch: () => void }) {
   )
 }
 
+/** The words of an ENS name typed into Send's "To" (lib/ens.ts, ensAddress), in one place for the
+ * wording read. `chain`: the network sent on, by its name. */
+export const NAME_TEXTS = {
+  placeholder: '0x… or ENS name',
+  reading: (typed: string) => `Looking up ${typed}…`,
+  /** Review pressed before the lookup answered */
+  stillReading: (typed: string) => `Still looking up ${typed}: try again in a moment.`,
+  /** under the address: where it came from, and the gateway that gave it for a name kept offchain */
+  network: (chain: string, via?: string) => `ENS${via ? `, through ${via}` : ''}: its address for ${chain}.`,
+  default: (via?: string) => `ENS${via ? `, through ${via}` : ''}: its address for every network.`,
+  ethereum: (name: string, chain: string) => `${name}’s Ethereum address: it has none set for ${chain}.`,
+  /** the default address, a contract on Ethereum with no code on the network sent on (#201) */
+  noCode: (chain: string) => `That address is a contract on Ethereum but has no code on ${chain}. Check that they can receive here.`,
+  /** the failures, one line each */
+  invalid: 'That isn’t an address or an ENS name.',
+  noName: (name: string) => `There’s no ENS name ${name}.`,
+  noAddress: (name: string, chain: string) => `${name} has no address for ${chain}.`,
+  contract: (chain: string) => `This name points to a contract on Ethereum, which may not be the same on ${chain}. Ask for their ${chain} address.`,
+  contractHere: (name: string, chain: string) => `${name}’s Ethereum address is a contract on ${chain}, not an ordinary account. Ask for their ${chain} address.`,
+  offchain: (name: string) => `${name} is kept offchain, and offchain ENS gateways are switched off in Settings.`,
+  gateway: (name: string) => `${name}’s gateway didn’t answer. Try again.`,
+  noAnswer: (chain: string) => `${chain}’s node didn’t answer. Try again.`,
+}
+
+/** A name typed into "To", the network it is looked up for (lib/ens.ts, nameChainOf) and what the
+ * lookup gave: null while it is looked up. */
+export interface NamedTo {
+  typed: string
+  chain: number
+  got: TypedName | null
+}
+
+/** What the screens show of a name that gave an address: the name over the address, where the
+ * address came from, and the warning of #201 where it applies. */
+export interface NameShown {
+  name: string
+  from: NameSource
+  line: string
+  warn?: string
+}
+
+export function nameShown(got: Extract<TypedName, { ok: true }>, chain: number): NameShown {
+  const on = chainById(chain).name
+  const line = got.from === 'network' ? NAME_TEXTS.network(on, got.via) : got.from === 'default' ? NAME_TEXTS.default(got.via) : NAME_TEXTS.ethereum(got.name, on)
+  return { name: got.name, from: got.from, line, ...(got.noCode ? { warn: NAME_TEXTS.noCode(on) } : {}) }
+}
+
+/** A failed lookup's line. */
+export function nameFailure(got: Extract<TypedName, { ok: false }>, typed: string, chain: number): string {
+  const on = chainById(chain).name
+  const name = got.name ?? typed.trim()
+  switch (got.why) {
+    case 'invalid':
+      return NAME_TEXTS.invalid
+    case 'no-name':
+      return NAME_TEXTS.noName(name)
+    case 'no-address':
+      return NAME_TEXTS.noAddress(name, on)
+    case 'contract':
+      return got.chain === 1 ? NAME_TEXTS.contract(on) : NAME_TEXTS.contractHere(name, on)
+    case 'offchain':
+      return NAME_TEXTS.offchain(name)
+    case 'gateway':
+      return NAME_TEXTS.gateway(name)
+    case 'no-answer':
+      return NAME_TEXTS.noAnswer(chainById(got.chain ?? 1).name)
+  }
+}
+
+/** Under "To" while a name typed there is looked up, or where its lookup failed: one line. */
+export function NameState(props: { named: NamedTo }) {
+  const { typed, chain, got } = props.named
+  if (got?.ok) return null
+  return (
+    <div aria-live="polite">
+      {got ? (
+        <p class="field__error" data-testid="to-name-state" data-state="failed" data-why={got.why}>
+          {nameFailure(got, typed, chain)}
+        </p>
+      ) : (
+        <p class="field__hint" data-testid="to-name-state" data-state="reading">
+          {NAME_TEXTS.reading(typed)}
+        </p>
+      )}
+    </div>
+  )
+}
+
 /** The words of the address book beside Send's "To", in one place for the wording read. */
 export const BOOK_TEXTS = {
   /** the button's name and tip */
@@ -378,8 +469,10 @@ export function BookPicks(props: { chain: number; from: Address; onPick: (a: Add
  * the name will stand, and Save beside it: saved (lib/recipients.ts, saveToBook), the name stands
  * over the address. An address that looks like one already known is saved only after its warning
  * and a hold, as in Settings. Enter in the name field saves, Escape leaves it. `hash`: the person's
- * own Winterlock Wallet, whose picture takes the badge. */
-export function ToRecipient(props: { address: Address; chain: number; from: Address; testid?: string; hash?: boolean; disabled?: boolean }) {
+ * own Winterlock Wallet, whose picture takes the badge. `ens`: the ENS name typed into "To" that gave
+ * the address, which stands over it in place of the records' name, with where the address came
+ * from under it and the name offered when the hint is tapped. */
+export function ToRecipient(props: { address: Address; chain: number; from: Address; testid?: string; hash?: boolean; disabled?: boolean; ens?: NameShown }) {
   const app = useApp()
   const known = useKnown(props.chain, props.from)
   const [naming, setNaming] = useState(false)
@@ -455,6 +548,10 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
                 </button>
               )}
             </div>
+          ) : props.ens ? (
+            <p class="to-recipient__name" data-testid="to-name" data-kind="ens">
+              {props.ens.name}
+            </p>
           ) : (
             shown?.name && (
               <p class="to-recipient__name" data-testid="to-name" data-kind={shown.kind}>
@@ -464,8 +561,28 @@ export function ToRecipient(props: { address: Address; chain: number; from: Addr
           )}
           <AddrBlocks value={a} testid={props.testid} />
           {props.hash && <span class="sr-only">{HASH_WORDS}</span>}
+          {props.ens && (
+            <p class="field__hint" data-testid="to-name-source" data-from={props.ens.from}>
+              {props.ens.line}
+            </p>
+          )}
+          {props.ens?.warn && (
+            <p class="error t-small" data-testid="to-name-nocode">
+              {props.ens.warn}
+            </p>
+          )}
           {shown === null && !naming && (
-            <button type="button" class="to-hint" data-testid="to-book-hint" disabled={props.disabled} onClick={() => setNaming(true)}>
+            <button
+              type="button"
+              class="to-hint"
+              data-testid="to-book-hint"
+              disabled={props.disabled}
+              onClick={() => {
+                // a typed ENS name is the name offered
+                setName(bookName(props.ens?.name ?? ''))
+                setNaming(true)
+              }}
+            >
               <svg class="to-hint__icon" aria-hidden="true" focusable="false">
                 <use href={icon('addr-book')} />
               </svg>

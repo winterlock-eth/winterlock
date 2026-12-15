@@ -24,7 +24,8 @@ import { isIn } from '../lib/hidden-tokens'
 import { FeeUsd, PosterAmount, RowAmount, TokenMark, TokenRow, TxDetails, tokenPage } from './safe-shared'
 import { KeysNotice, NonceChoice } from './replace-cancel'
 import { type QuotedAt, proposeAt, quoteTransferAt, sendAt } from '../lib/replace'
-import { BookButton, BookFold, BookPicks, HoldGate, RecipientBook, RecipientNotes, ToRecipient, TokenInstead } from './recipients'
+import { BookButton, BookFold, BookPicks, HoldGate, NAME_TEXTS, type NameShown, NameState, type NamedTo, RecipientBook, RecipientNotes, ToRecipient, TokenInstead, nameFailure, nameShown } from './recipients'
+import { ensAddress, nameChainOf, namesOn } from '../lib/ens'
 import { type RecipientCheck, checkRecipient, needsHold, recordRecipient, refuseTokenToItself } from '../lib/recipients'
 import { TEXTS as CHAIN_TEXTS, chainErrorReason } from '../lib/chain-errors'
 import { type TokenAt, TokenRefused, refuseEthNotTaken } from '../lib/recipient-wallets'
@@ -102,10 +103,24 @@ export function reviewTransfer(to: Address, amount: string, token: Address | nul
   return { to, token, amount: parseUnits(amount, decimals), decimals, unit: tokenUnit(info?.symbol) }
 }
 
+/** Whether "To"'s text is a name to look up on ENS: no address's 0x, a dot between two labels. */
+export const looksLikeName = (text: string) => {
+  const t = text.trim()
+  return !/^0x/i.test(t) && /[^.]\.[^.]/.test(t)
+}
+
+/** How long typing stops before a name typed into "To" is looked up. */
+export const NAME_WAIT_MS = 400
+
 /** "To" as typed, as an address: the one place the field's text becomes one, for the review and the
- * picture under the field. Throws, in the screen's words, where the text isn't an address. */
-export function recipientOf(text: string): Address {
-  return parseAddress(text)
+ * picture under the field. A name, where Send takes names (`named` given, lib/ens.ts, namesOn), is
+ * the address its lookup gave while that lookup is for the text as it stands: never a fresh one.
+ * Throws, in the screen's words, where the text isn't an address or the name gave none. */
+export function recipientOf(text: string, named?: NamedTo | null): Address {
+  if (named === undefined || !looksLikeName(text)) return parseAddress(text)
+  if (!named || named.typed !== text.trim() || !named.got) throw new Error(NAME_TEXTS.stillReading(text.trim()))
+  if (!named.got.ok) throw new Error(nameFailure(named.got, named.typed, named.chain))
+  return named.got.address
 }
 
 /** Send's routes (app.tsx), from what follows /safe/{chain}/{safe}/send: nothing, Send's list;
@@ -351,6 +366,12 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
   // where the estimate of its balance changes stands: the button says when there is none
   const [estimated, setEstimated] = useState<EstimateState>('running')
   const [to, setTo] = useState(props.fill?.to ?? '')
+  // a name typed into "To" and its lookup, where Send takes names (lib/ens.ts)
+  const names = namesOn(props.chain)
+  const nameChain = nameChainOf(props.chain)
+  const [named, setNamed] = useState<NamedTo | null>(null)
+  // the name over the address on the review, as it stood when Review was pressed
+  const [reviewName, setReviewName] = useState<NameShown | null>(null)
   // the amount in the token's units, as typed or as the slider set it
   const [amount, setAmount] = useState(props.fill?.amount ?? '')
   // the amount in dollars, while the field shows dollars (`inUsd`)
@@ -420,14 +441,38 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
     }
   }, [token])
 
-  // the recipient in full, once the field holds an address: the field itself cuts it off
+  // a name in "To": looked up once typing stops, the line under the field saying so meanwhile
+  useEffect(() => {
+    const typed = to.trim()
+    if (!names || !looksLikeName(typed)) {
+      setNamed(null)
+      return
+    }
+    let live = true
+    setNamed({ typed, chain: nameChain, got: null })
+    const wait = setTimeout(() => {
+      ensAddress(app.env.db, typed, props.chain).then(
+        (got) => live && setNamed({ typed, chain: nameChain, got }),
+        () => live && setNamed({ typed, chain: nameChain, got: { ok: false, name: null, why: 'no-answer', chain: 1 } }),
+      )
+    }, NAME_WAIT_MS)
+    return () => {
+      live = false
+      clearTimeout(wait)
+    }
+  }, [to])
+
+  // the recipient in full, once the field holds an address or a name that gave one: the field
+  // itself cuts it off
   const toAddress = (() => {
     try {
-      return recipientOf(to)
+      return recipientOf(to, names ? named : undefined)
     } catch {
       return null
     }
   })()
+  // the name over it, where it came from one
+  const toName = toAddress && named?.got?.ok ? nameShown(named.got, nameChain) : undefined
 
   // the amount's unit, beside the figure: ETH, or the token's symbol once it is read
   const unit = token === null ? 'ETH' : label ? tokenUnit(label.symbol) : ''
@@ -496,7 +541,8 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
     setInstead(null)
     setLess(false)
     try {
-      const recipient = recipientOf(to)
+      const recipient = recipientOf(to, names ? named : undefined)
+      const shownName = toName ?? null
       const ctx = await ctxFor(app.env.db, props.chain)
       const details = token && !label ? await tokenInfo(ctx, token, { db: app.env.db }).catch(() => null) : label
       let r = reviewTransfer(recipient, amount, token, details)
@@ -537,6 +583,7 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
       setChecks(checked.c)
       setChecksAway(checked.away)
       setListed(await listHits(app.env.db, { addresses: [r.to, ...(r.token ? [r.token] : [])] }))
+      setReviewName(shownName)
       setReview(r)
     } catch (err) {
       act.setError(short(err))
@@ -692,7 +739,7 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
               To
             </label>
             <div class="to-field">
-              <input id={toId} class="input" data-testid="to-input" disabled={reviewing} autocomplete="off" spellcheck={false} value={to} onInput={(e) => setTo((e.target as HTMLInputElement).value)} placeholder="0x…" />
+              <input id={toId} class="input" data-testid="to-input" disabled={reviewing} autocomplete="off" spellcheck={false} value={to} onInput={(e) => setTo((e.target as HTMLInputElement).value)} placeholder={names ? NAME_TEXTS.placeholder : '0x…'} />
               {(looks.book === 'box' || looks.book === 'layer') && <BookButton open={book} controls={bookId} disabled={reviewing} onToggle={() => setBook(!book)} />}
             </div>
             {looks.book === 'fold' && <BookFold open={book} controls={bookId} disabled={reviewing} onToggle={() => setBook(!book)} />}
@@ -709,9 +756,10 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
                 }}
               />
             )}
-            {looks.book === 'pictures' && !toAddress && <BookPicks chain={props.chain} from={props.safe} disabled={reviewing} onPick={setTo} />}
+            {looks.book === 'pictures' && !toAddress && !named && <BookPicks chain={props.chain} from={props.safe} disabled={reviewing} onPick={setTo} />}
+            {named && <NameState named={named} />}
           </div>
-          {toAddress && <ToRecipient address={toAddress} chain={props.chain} from={props.safe} testid="to-address" hash={isSoloSafe(toAddress, getAddress(admin.owner))} disabled={reviewing} />}
+          {toAddress && <ToRecipient address={toAddress} chain={props.chain} from={props.safe} testid="to-address" hash={isSoloSafe(toAddress, getAddress(admin.owner))} disabled={reviewing} ens={toName} />}
           <NonceChoice chain={props.chain} safe={props.safe} value={chosen} onChange={setChosen} />
           {props.fill && (
             <p class="t-small t-muted" data-testid="send-prefilled">
@@ -754,11 +802,31 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
             <p class="tx-summary__poster">
               Send <PosterAmount value={review.amount} decimals={review.decimals} unit={review.unit} /> to
             </p>
+            {/* a name typed into "To" over the address it gave, never in its place */}
             <div class="addr-pic-row">
               <AddrPic address={review.to} size={32} hash={toWallet} />
-              <AddrBlocks value={review.to} />
+              {reviewName ? (
+                <div class="to-recipient__main">
+                  <p class="to-recipient__name" data-testid="review-name">
+                    {reviewName.name}
+                  </p>
+                  <AddrBlocks value={review.to} />
+                </div>
+              ) : (
+                <AddrBlocks value={review.to} />
+              )}
               {toWallet && <span class="sr-only">{HASH_WORDS}</span>}
             </div>
+            {reviewName && (
+              <p class="t-small t-muted" data-testid="review-name-source" data-from={reviewName.from}>
+                {reviewName.line}
+              </p>
+            )}
+            {reviewName?.warn && (
+              <p class="error t-small" data-testid="review-name-nocode">
+                {reviewName.warn}
+              </p>
+            )}
             {less && (
               <p class="t-small" data-testid="send-max-less">
                 {TEXTS.maxLess}
