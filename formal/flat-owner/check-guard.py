@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check both local guard fixtures. Add --lift after building owner-evm to check the history entry."""
+"""Check both local guard fixtures. Add --lift after building owner-evm to prove both previews."""
 
 import argparse
 import hashlib
@@ -117,41 +117,63 @@ def deployment(work, safe):
         images[mode] = image
     print(f"Checked both {len(code)}-byte guard fixtures and rejected "
           f"{len(mutations) * len(images)} runtime mutations.")
-    return images["history"], int(artifact["methodIdentifiers"][METHOD], 16)
+    return images, int(artifact["methodIdentifiers"][METHOD], 16)
 
 
-def lift(work, history, selector):
+def lift(work, mode, image, selector):
+    # Separate modules and certificates for each exact deployment.
     src = work / "FlatV"
-    src.mkdir()
-    verify.generate_adapter(history, work, "Guard", NAMESPACE, IMAGES["history"])
-    shutil.copyfile(HERE / "guard/PreviewEntry.lean", src / "PreviewEntry.lean")
+    src.mkdir(parents=True)
+    verify.generate_adapter(image, work, "Guard", NAMESPACE, IMAGES[mode])
+    shared = ("retire/RetireHash", "retire/BoolReturn", "edit/Registration",
+              "guard/GuardBytes", "guard/GuardPreview")
+    proofs = ["Entry", "Hash", "Gate"]
+    if mode == "history":
+        proofs.extend(["Bounds", "Link", "Permit", "Loop"])
+    proofs.append(mode.title())
+    names = ["GuardCert", "GuardCheck"]
+    sources = [HERE / "implementation" / f"{name}.lean" for name in shared]
+    sources.extend(HERE / "guard" / f"Preview{name}.lean" for name in proofs)
+    for source in sources:
+        shutil.copyfile(source, src / source.name)
+        names.append(source.stem)
+    results = ["cert_check", "lifted", "preview_entry", f"preview_{mode}"]
+    with (src / "Report.lean").open("w") as report:
+        print(f"import FlatV.{names[-1]}", file=report)
+        for result in results:
+            print(f"#print axioms {NAMESPACE}.{result}", file=report)
+        print(f"#eval {NAMESPACE}.selector", file=report)
+        print(f'#eval IO.FS.writeBinFile "guard.bin" {NAMESPACE}.code', file=report)
     lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
     lean = shutil.which("lean") or Path.home() / ".elan/bin/lean"
     deps = subprocess.check_output([lake, "env", "printenv", "LEAN_PATH"],
                                    cwd=verify.OWNER, text=True).strip()
-    env = dict(os.environ, LEAN_PATH=str(work) + os.pathsep + deps,
+    env = dict(os.environ, LEAN_PATH=os.pathsep.join([str(work), str(HERE / ".lake/build/lib/lean"), deps]),
                ELAN_TOOLCHAIN=(verify.OWNER / "lean-toolchain").read_text().strip())
     output = ""
-    for name in ("GuardCert", "GuardCheck", "PreviewEntry"):
+    for name in [*names, "Report"]:
         args = [lean, "-j1", "-DElab.async=false", "-s32768", "-DmaxRecDepth=4096",
                 "-DmaxHeartbeats=3000000", "-o", f"FlatV/{name}.olean", f"FlatV/{name}.lean"]
         result = subprocess.run(args, cwd=work, env=env, text=True, stdout=subprocess.PIPE)
         require(result.returncode == 0, result.stdout or f"Lean failed for {name}")
         output += result.stdout
     check_axioms = runpy.run_path(str(HERE / "check-proxy.py"))["check_axioms"]
-    rest = check_axioms(output, NAMESPACE, ["cert_check", "lifted", "preview_entry"])
+    rest = check_axioms(output, NAMESPACE, results)
     require(rest == [str(selector)], "The proved preview selector differs from Forge")
-    require((work / "guard.bin").read_bytes() == history, "Lean checked a different guard image")
-    print("Checked the complete history guard certificate and preview entry against Forge.")
+    require((work / "guard.bin").read_bytes() == image, "Lean checked a different guard image")
+    print(f"Checked the {mode} guard certificate and preview soundness against Forge.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--safe-root", type=Path, default=CONTRACTS / SAFE,
                         help="local Safe repository containing the pinned gitlink commit")
-    parser.add_argument("--lift", action="store_true", help="check the history fixture's Lean proof")
+    parser.add_argument("--lift", action="store_true", help="check both Lean proofs")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        history, selector = deployment(Path(tmp), args.safe_root)
+        images, selector = deployment(Path(tmp), args.safe_root)
         if args.lift:
-            lift(Path(tmp), history, selector)
+            lake = shutil.which("lake") or Path.home() / ".elan/bin/lake"
+            subprocess.run([lake, "build", "Flat.Store.Model"], cwd=HERE, check=True)
+            for mode, image in images.items():
+                lift(Path(tmp) / mode, mode, image, selector)

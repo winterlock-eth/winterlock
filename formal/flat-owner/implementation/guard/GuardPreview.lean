@@ -1,3 +1,4 @@
+import FlatV.Registration
 import FlatV.GuardBytes
 
 namespace Blanc.Lift.FlatSafeOwner.Guard
