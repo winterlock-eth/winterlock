@@ -4,6 +4,12 @@
 
 The [local manifest at this revision](https://github.com/winterlock-eth/winterlock/blob/408af90a13c2845172bea81b421d37130bfce06f/contracts/flat-owner.json) pins the CREATE2 inputs and runtime Keccak hashes, including the member example. The [proof checker](../formal/flat-owner/implementation/verify.py) separately checks SHA-256 pins on the implementation and two adapters. Use the [local deployment guide](../contracts/FLAT-DEPLOYMENT.md) to reproduce the current candidate.
 
+## Changes since that baseline
+
+The [dated history candidate](../formal/flat-owner/HISTORY.md) adds a nineteenth getter, a per-row root, a four-word installation event and an exclusive cutoff per historical fact. Recheck the [current manifest](../contracts/flat-owner.json), [compiled guard images](../formal/flat-owner/guard/README.md), [counted approvals](../formal/flat-owner/implementation/guard/BUNDLE.md#dated-history) and [Safe boundary tests](../contracts/test/flat/FlatCutoff.t.sol) together. The earlier CI links do not certify these bytes. Dated replay agreement, Safe call order and code binding remain explicit premises.
+
+The [bounded reset rule](../formal/flat-owner/Flat/Reconcile/Bounded.lean) permits a positive step of at most `2^32`. Check the signed era on each chain before approving a shared plan. This bound leaves the final uint64 era terminal.
+
 ## What a reviewer can reuse
 
 | Question | Existing evidence at the baseline | What must still be established |
