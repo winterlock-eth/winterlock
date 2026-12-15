@@ -19,7 +19,9 @@ it('derives both recorded manager identities and exposes only flat management op
     const expected = hexToBytes(vector.winterlock.key as Hex)
     const actual = ops.openFlatManager({ seed, derivation, expected }, noop) as Uint8Array
     expect(toHex(actual)).toBe(vector.winterlock.key)
-    members.add(flatMember(toHex(actual)).owner)
+    const member = flatMember(toHex(actual)).owner
+    expect(member.toLowerCase()).toBe(vector.winterlock.owner)
+    members.add(member)
     ops.forget({}, noop)
     expect(() => ops.flatSignGrant({ op: 1 }, noop)).toThrow('Open the flat manager')
   }
