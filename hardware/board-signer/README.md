@@ -1,5 +1,10 @@
 # Board signer
 
+> **Release suspended.** Do not install this tree on a working signer. The board is
+> moving to diagnostics only. Release packaging and the Cargo flash runner are
+> disabled. The previous firmware instructions below are historical.
+
+
 Winterlock's board: an ESP32-WROOM-32 with a 128×64 OLED and two buttons, set up as AdminOwner's admin device: it holds the 12 words of the admin key and signs each admin operation after showing it (contracts/src/safe/AdminOwner.sol; formal/owner). Up to firmware 0.2.0 it could also be a member's signer for the combined owner, with 24 words, key trees and Safe transactions (docs/notes/signer-app.md, "The board", decision 7); that code is at the tag `board-v0.2.0`, and this firmware only erases such a board ("A member's board from 0.2.0 or older"). Built and tested natively, as screen images, in QEMU, and as a virtual board in the app; the member's signer ran on a wired board (2026-11-15), **the admin device hasn't yet.**
 
 | Path | What it is |

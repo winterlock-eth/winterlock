@@ -4,6 +4,10 @@
 //! nothing overlapping, everything inside 4 MB. The build fails if it doesn't fit.
 
 fn main() {
+    assert!(
+        std::env::var_os("CARGO_FEATURE_RELEASE_IMAGE").is_none(),
+        "board diagnostics cannot sign; release images are disabled"
+    );
     linker_be_nice();
     check_xtensa_linker_available();
     // make sure linkall.x is the last linker script (otherwise might cause problems with flip-link)
