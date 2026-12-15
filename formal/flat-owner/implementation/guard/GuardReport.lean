@@ -1,5 +1,7 @@
 import FlatV.GuardTests
+import FlatV.GuardReplay
 
+#print axioms Blanc.Lift.FlatSafeOwner.Guard.replay_chain
 #print axioms Blanc.Lift.FlatSafeOwner.Guard.approved_cutoffs
 #print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.late_authority
 #print axioms Blanc.Lift.FlatSafeOwner.Guard.Tests.late_acceptance

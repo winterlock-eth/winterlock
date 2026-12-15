@@ -1,4 +1,5 @@
 import FlatV.BundleVotes
+import FlatV.GuardReplay
 
 namespace Blanc.Lift.FlatSafeOwner.Bundle
 open Jaune Blanc Blanc.Lift OwnerEvm Flat
@@ -18,8 +19,8 @@ inductive Mode (w : Session) (x : Part) (o : Observation) (r : External.Report)
         ∀ f ∈ path, Guard.Agrees w.allow filter f)
       (stored : o.codec.stamp o.model.ledger (Sign.signer o.s) (group o) =
         (Stamp.replay (Edit.mix o.s plans) heads j (some r.atRow)).val)
-      (dated : ∀ xs, Stamp.Chain j heads (some r.atRow) xs →
-        words o.s o.before (mapSlot (row x) 7) = (Guard.digest (xs.map (Guard.link o.s plans heights))).root.val)
+      (dated : words o.s o.before (mapSlot (row x) 7) =
+        (Guard.replayRoots o.s plans heads j heights (some r.atRow)).val)
       (safe : ∀ xs, Stamp.Chain j heads (some r.atRow) xs →
         Guard.Safe (xs.map (Guard.link o.s plans heights)) w.cap (evidence x))
 
@@ -43,7 +44,8 @@ theorem Counted.reference (ok : Counted w x o) (auth : PolicyFor pol w x o) :
     exact (Guard.current_reference live tx id policy mode today yes).2
   | history positive run mode budget past stored dated safe =>
     exact (Guard.history_reference positive run live tx id policy mode budget today past
-      (Fin.ext (ok.stamp.trans stored)) (fun xs chain => Fin.ext (ok.root.trans (dated xs chain))) safe yes).1
+      (Fin.ext (ok.stamp.trans stored)) (fun _ chain =>
+        (Fin.ext (ok.root.trans dated)).trans (Guard.replay_chain run chain)) safe yes).1
 
 theorem all_reference (safe : Accepted w bs) (hook : Hook w bs caller threshold observed xs)
     (getters : Getters w threshold observed)

@@ -403,10 +403,10 @@ MUTATORS = (
 
 GUARD = (
     "GuardBytes", "GuardPreview", "GuardRecords", "GuardBinding", "GuardReference",
-    "GuardTests", "GuardReport",
+    "GuardReplay", "GuardTests", "GuardReport",
 )
 GUARD_RESULTS = [
-    "approved_cutoffs", "Tests.late_authority", "Tests.late_acceptance",
+    "replay_chain", "approved_cutoffs", "Tests.late_authority", "Tests.late_acceptance",
     "word_length", "encode_length", "decode_iff", "scan_iff", "current_iff", "history_iff",
     "bounded", "journal_shape", "shapes", "digest_eq", "count", "binding", "oldest",
     "agrees_all", "exact_count", "authenticated", "current_reference", "history_reference",
