@@ -21,10 +21,12 @@ import FlatV.LiveRetire
 #print axioms Blanc.Lift.FlatSafeOwner.Live.rights
 #print axioms Blanc.Lift.FlatSafeOwner.Live.manager_return
 #print axioms Blanc.Lift.FlatSafeOwner.Live.manager
+#print axioms Blanc.Lift.FlatSafeOwner.Live.CanManage.of_frame
 #print axioms Blanc.Lift.FlatSafeOwner.Live.CanManage.survives
 #print axioms Blanc.Lift.FlatSafeOwner.Live.digestPack
 #print axioms Blanc.Lift.FlatSafeOwner.Live.hash_buffer
 #print axioms Blanc.Lift.FlatSafeOwner.Live.digestRow
+#print axioms Blanc.Lift.FlatSafeOwner.Live.digestDomain
 #print axioms Blanc.Lift.FlatSafeOwner.Live.digestBody
 #print axioms Blanc.Lift.FlatSafeOwner.Live.digest
 #print axioms Blanc.Lift.FlatSafeOwner.Live.retireFront
@@ -44,7 +46,7 @@ import FlatV.LiveRetire
 #print axioms Blanc.Lift.FlatSafeOwner.Live.approve
 #print axioms Blanc.Lift.FlatSafeOwner.Live.Enabled.preserved
 #print axioms Blanc.Lift.FlatSafeOwner.Live.CanManage.preserved
-#print axioms Blanc.Lift.FlatSafeOwner.Live.Untouched.preserved
+#print axioms Blanc.Lift.FlatSafeOwner.Live.ManagerReads.preserved
 #print axioms Blanc.Lift.FlatSafeOwner.Live.commitEvent
 #print axioms Blanc.Lift.FlatSafeOwner.Live.commitManager
 #print axioms Blanc.Lift.FlatSafeOwner.Live.commitStores

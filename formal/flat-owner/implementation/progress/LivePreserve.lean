@@ -24,7 +24,7 @@ theorem Preserves.before (p : Preserves u v) (st : u.state = b.state) : Preserve
 theorem Preserves.words_eq (pr : Preserves b u) (s : Sevm) : words s u = words s b :=
   funext (sto_of_stor pr.stor s.currentTarget)
 
-private theorem checkedCode (pr : Preserves b u) {a : Adr} {hash : B256}
+theorem checkedCode (pr : Preserves b u) {a : Adr} {hash : B256}
     (ok : CodeMatches b a hash) : u.getCode a = b.getCode a := by
   refine pr.code a ?_
   intro empty
@@ -76,8 +76,8 @@ theorem CanManage.preserved (mgr : CanManage s b z) (pr : Preserves b u) :
   · rw [row]; exact mgr.bit
   · rw [row]; exact mgr.enabled.preserved pr
 
-theorem Untouched.preserved (sep : Untouched s b z slot) (pr : Preserves b u) :
-    Untouched s u z slot := by
+theorem ManagerReads.preserved {safe : Nat → Prop} (sep : ManagerReads s b z safe) (pr : Preserves b u) :
+    ManagerReads s u z safe := by
   have row : stored s u z = stored s b z := by unfold stored; rw [pr.words_eq]
   refine ⟨sep.era,sep.row,?_,?_,?_,?_⟩
   · rw [pr.words_eq]; exact sep.head

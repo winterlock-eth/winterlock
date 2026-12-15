@@ -8,7 +8,7 @@ set_option maxHeartbeats 600000
 variable {s : Sevm} {b before : Devm} {M : Mem} {G start budget f δ z op : Nat}
   {body tag : B256} {S : List B256}
 
-private theorem digestDomain (fork : CoveredFork s.benvStat.fork)
+theorem digestDomain (fork : CoveredFork s.benvStat.fork)
     (size : M.size = f+δ) (wf : Mem.Wf M) (fp : mword M 64 = Nat.toB256 f)
     (low : 128 ≤ f) (hi : f+992 ≤ 65536) (al : (f+δ)%32=0) (small : δ<32)
     (valid : op < 7) (mgr : FreshRow s before z) (same : b.state = before.state)

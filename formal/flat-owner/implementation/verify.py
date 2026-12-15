@@ -198,11 +198,12 @@ PROGRESS_RESULTS = [
     "arg128", "arg64", "readSlice", "decode", "startRoom", "startSize", "retireEntry",
     "presence_if", "profileSize", "activeGate", "activeInit", "activeFetch", "activeFinish",
     "active", "row_compare", "row_prefix", "row_load", "row_lookup", "rights", "manager_return",
-    "manager", "CanManage.survives", "digestPack", "hash_buffer", "digestRow", "digestBody",
+    "manager", "CanManage.of_frame", "CanManage.survives",
+    "digestPack", "hash_buffer", "digestRow", "digestDomain", "digestBody",
     "digest", "retireFront", "verifierGate", "verifierFetch", "verifier", "Arguments.charges",
     "Arguments.encoded_size", "encode", "argsPrefix", "args", "endOfArgs_num", "prepare",
     "call_capped", "reply", "answer", "approve", "Enabled.preserved", "CanManage.preserved",
-    "Untouched.preserved", "commitEvent", "commitManager", "commitStores", "commit", "survivor",
+    "ManagerReads.preserved", "commitEvent", "commitManager", "commitStores", "commit", "survivor",
     "commit_survives", "commit_after", "retire_body", "retire_succeeds",
 ]
 VOTES = (
@@ -220,6 +221,19 @@ VOTE_RESULTS = [
     "nonceReply", "nonceCall", "nonceGuard", "voteMemFrame", "allocateCall", "allocate",
     "rights", "index", "Ready.preserved", "statement", "pack", "confirm", "finish", "verify",
     "check", "validateFront", "validate", "succeeds",
+]
+CATALOG = (
+    "CatalogEntry", "CatalogBeginArg", "CatalogBeginEncode", "CatalogPolicy",
+    "CatalogAuthorizeDigest", "CatalogFinish", "CatalogWriteProfile", "CatalogBeginRest",
+    "CatalogBeginHash", "CatalogGate", "CatalogAuthorize", "CatalogFinishRetire",
+    "CatalogWrite", "CatalogBeginCopy", "CatalogBegin", "CatalogGuard", "CatalogApply",
+    "CatalogSuccess", "CatalogReport",
+)
+CATALOG_RESULTS = [
+    "tuple192", "boolean", "decode", "entry", "arg160", "boolArg", "allocate", "endArg",
+    "rest", "copy", "encode", "hash", "begin", "digest", "authorize", "Available.preserved",
+    "Change.preserved", "fresh", "guard", "storeProfile", "enableWrite", "retire", "finish",
+    "unchanged", "applyChange", "body", "succeeds",
 ]
 TAGS = (
     "TagState", "TagInit", "TagConfig", "TagEdit", "TagReset", "TagRetire", "TagCoverage",
@@ -307,7 +321,8 @@ def generate(runtime, adapter, work, d6):
                             ("reset", RESET), ("refinement", REFINEMENT),
                             ("creation", CREATION), ("d6", D6), ("history", TRACE),
                             ("liveness", LIVE), ("construction", BUILD),
-                            ("progress", PROGRESS), ("votes", VOTES), ("generations", TAGS)):
+                            ("progress", PROGRESS), ("votes", VOTES),
+                            ("catalog", CATALOG), ("generations", TAGS)):
         for name in modules:
             shutil.copyfile(HERE / folder / f"{name}.lean", src / f"{name}.lean")
     generate_adapter(adapter, work)
@@ -368,6 +383,8 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
     print(f"Checked {len(PROGRESS_RESULTS)} retirement execution results.")
     verify_votes("".join(compile_module(name) for name in VOTES), check_axioms)
     print(f"Checked {len(VOTE_RESULTS)} signature execution results.")
+    verify_catalog("".join(compile_module(name) for name in CATALOG), check_axioms)
+    print(f"Checked {len(CATALOG_RESULTS)} configuration execution results.")
     verify_tags("".join(compile_module(name) for name in TAGS), check_axioms)
     print(f"Checked {len(TAG_RESULTS)} generation and storage results.")
     compile_module("Fixture")
@@ -463,6 +480,12 @@ def verify_votes(output, check_axioms):
     extra = check_axioms(output, NAMESPACE + ".Live.Vote", VOTE_RESULTS)
     if extra:
         raise SystemExit(f"Unexpected signature execution output: {extra[:3]}")
+
+
+def verify_catalog(output, check_axioms):
+    extra = check_axioms(output, NAMESPACE + ".Live.Catalog", CATALOG_RESULTS)
+    if extra:
+        raise SystemExit(f"Unexpected configuration execution output: {extra[:3]}")
 
 
 def verify_tags(output, check_axioms):

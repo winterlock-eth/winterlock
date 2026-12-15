@@ -6,20 +6,19 @@ set_option autoImplicit false
 set_option maxHeartbeats 850000
 variable {s : Sevm} {b c : Devm} {z slot : Nat}
 
-/-- Only the manager's actual reads must be separate from the two
-updated slots. This includes the epoch of its own group. -/
-structure Untouched (s : Sevm) (b : Devm) (z slot : Nat) : Prop where
-  era : Apart slot 0
-  row : ∀ i, i < 5 → Apart slot (mapSlot z 3 + i)
-  head : Apart slot (headSlot (words s b 0 % 2^64) (z / 2^64) + 1)
-  admission : Apart slot (mapSlot (stored s b z).id 5)
-  tombstone : Apart slot (mapSlot (stored s b z).id 6)
-  profile : ∀ i, i < 6 → Apart slot (mapSlot (stored s b z).id 4 + i)
+/-- The selected manager depends only on these storage reads and the
+nonempty code at its profile addresses. -/
+structure ManagerReads (s : Sevm) (b : Devm) (z : Nat) (keep : Nat → Prop) : Prop where
+  era : keep 0
+  row : ∀ i, i < 5 → keep (mapSlot z 3 + i)
+  head : keep (headSlot (words s b 0 % 2^64) (z / 2^64) + 1)
+  admission : keep (mapSlot (stored s b z).id 5)
+  tombstone : keep (mapSlot (stored s b z).id 6)
+  profile : ∀ i, i < 6 → keep (mapSlot (stored s b z).id 4 + i)
 
-theorem CanManage.survives (mgr : CanManage s b z) (sep : Untouched s b z slot)
-    (effect : Effect s b c slot) (code : ∀ i, c.getCode i = b.getCode i) : CanManage s c z := by
-  have keep (i : Nat) (apart : Apart slot i) : words s c i = words s b i :=
-    effect.other i apart.1 apart.2
+theorem CanManage.of_frame {safe : Nat → Prop} (mgr : CanManage s b z)
+    (sep : ManagerReads s b z safe) (keep : ∀ i, safe i → words s c i = words s b i)
+    (code : ∀ i, c.getCode i = b.getCode i) : CanManage s c z := by
   have era := keep _ sep.era
   have row (i : Nat) (h : i < 5) := keep _ (sep.row i h)
   have st : stored s c z = stored s b z := by
@@ -45,9 +44,21 @@ theorem CanManage.survives (mgr : CanManage s b z) (sep : Untouched s b z slot)
   rw [st]
   refine mgr.enabled.of_reads ⟨?_,?_⟩ prof (funext code)
   · unfold words at era
-    rw [effect.other _ sep.admission.1 sep.admission.2,era]
+    have admission := keep _ sep.admission
+    unfold words at admission
+    rw [admission,era]
     exact mgr.enabled.gate.admitted
-  · rw [effect.other _ sep.tombstone.1 sep.tombstone.2]
+  · have tomb := keep _ sep.tombstone
+    unfold words at tomb
+    rw [tomb]
     exact mgr.enabled.gate.unretired
+
+/-- Only the manager's actual reads must be separate from the two
+updated group slots. This includes the epoch of its own group. -/
+abbrev Untouched (s : Sevm) (b : Devm) (z slot : Nat) := ManagerReads s b z (Apart slot)
+
+theorem CanManage.survives (mgr : CanManage s b z) (sep : Untouched s b z slot)
+    (effect : Effect s b c slot) (code : ∀ i, c.getCode i = b.getCode i) : CanManage s c z :=
+  mgr.of_frame sep (fun i apart => effect.other i apart.1 apart.2) code
 
 end Blanc.Lift.FlatSafeOwner.Live
