@@ -1566,14 +1566,13 @@ select.input:focus {
 /* The amount field (13 Dec, A · Night summit): the amount a person types, Send's, as the poster
    figure, in a field with no box: one underline under the figure and its unit, the field's edge
    (--rule-field on night, 4.7:1), the focus ring's colour while it is in focus and the danger
-   text's while it is invalid; the focus ring itself as every field's. The figure at --text-poster,
-   72 px, stepping down to --text-poster-long, 48 px, and --text-poster-longer, 24 px, as its row
-   fits (below, the amount field's steps): the row carries .poster__figure, and
-   .poster__figure--long or --longer, and the input takes its type. The unit after it at half its size, muted (.poster__unit),
-   beside the digits where the browser sizes a field to what it holds (field-sizing), else at the
-   row's end; aria-hidden, as the label names it for a screen reader. Its label, hint and error as
-   any field's (.field). About 80 px tall at the poster size, where a boxed .input with the figure
-   in it is 94.
+   text's while it is invalid; the focus ring itself as every field's. The figure in the poster's
+   face (the row carries .poster__figure, and the input takes its type) at one size, --text-amount,
+   34 px, whatever is typed or the share slider sets (below, one size). The unit after it at half
+   its size, muted (.poster__unit), beside the digits where the browser sizes a field to what it
+   holds (field-sizing), else at the row's end; aria-hidden, as the label names it for a screen
+   reader. Its label, hint and error as any field's (.field). About 41 px tall, where a boxed
+   .input with the figure in it is 54.
    <div class="field">
      <label class="field__label" for="amount">Amount<span class="sr-only"> in ETH</span></label>
      <div class="amount-field poster__figure">
@@ -1623,36 +1622,25 @@ select.input:focus {
   opacity: 1;
 }
 
-/* The amount field's steps (15 Dec; Max's note on Send: "the amount font size is reducing after a
-   bit but then stays the same size. the token ticker starts to break instead ... only change the
-   font size of the amount once more ... (same size jump as from the first one) then let it go 'out
-   of the screen'"). In the field the figure and its unit keep one line: the unit never breaks
-   (flex: none, nowrap) and never shrinks past the long size's half. The figure steps down twice by
-   the same 24 px, --text-poster (72 px), --text-poster-long (48 px), --text-poster-longer (24 px,
-   .poster__figure--longer), and past the longer size's room it scrolls inside the input, the unit
-   in view at the row's end. The step is decided for the field alone (the app's
-   send-amount.ts): the largest size whose row fits the 288 px Chrome's 320 px side panel leaves,
-   2 px kept for the caret, the row reckoned from the fonts' advances at each size's optical size
-   (Bricolage Grotesque Bold's tabular digit 40.6, 27.7 and 14.2 px, a group comma 11.4, 7.9 and
-   4.1, the point 14.5, 9.8 and 5.0; the unit's letters at 36 px, then 24), the 8 px gaps, the "$"
-   in dollars and the token's logo where it stands in the field. So "1000 USDC" (267 px) and
-   "12345 ETH" (278) keep the poster size, "0.1234 ETH" (202) and "12345678 ETH" (275) take the
-   long one, "12345678 USDC" (295 at the long size) the longer one, and past about 15 characters
-   beside "USDC" the figure scrolls. At 360 px the same steps leave room to spare. In dollars the
-   "$" leads the figure, half its size and raised a quarter of it as on every poster
-   (.poster__sign). The token's logo may stand first in the row (.amount-field__logo, B of 50):
-   48 px at the poster size, 36 px at the long one, 24 px at the longer one, centred on the row,
-   and the row counts it, so "1000 USDC" beside it takes the long size. The longer size is set on
-   the field's own compound, .amount-field.poster__figure--longer: the bare modifier lost to the
-   poster's own size (.poster__figure, 30), which comes later in this file at the same weight, so
-   past the long size the figure went back to 72 px (Max, 15 Dec: "long amount switches back to
-   the inital bigger font size and not to a smaller one").
-   <div class="amount-field poster__figure poster__figure--longer">
+/* One size (15 Dec; Max's third notes on Send: "the slider makes the number jump. so we would need a
+   fixed font size of the amount I assume. I'm ok with using a middle ground between the smallest
+   size and the middle size of the font we currently have"): the figure at --text-amount, 34 px, the
+   display size of a narrow window, between the 24 and 48 px it stepped through, so a share the
+   slider sets, longer or shorter, never changes its size. Set on the field's own compound,
+   .amount-field.poster__figure, which beats the poster's own size (.poster__figure, 30), later in
+   this file at one class. The figure and its unit keep one line: the unit never breaks (flex: none,
+   nowrap), and a figure longer than the row scrolls inside the input, the unit in view at the
+   row's end. Measured with the fonts in the 288 px of Chrome's 320 px side panel (2 px kept for
+   the caret), Bricolage Grotesque Bold's tabular digit 19.9 px: "1,234.56 USDC" is 187 px and
+   "0.4199999999 ETH" 267; longer, as Max of a balance in full ("0.419999999999999999 ETH", 426),
+   it scrolls. In dollars the "$" leads the figure, half its size and raised a quarter of it as on
+   every poster (.poster__sign). The token's logo stands beside the field's label (50, D).
+   <div class="amount-field poster__figure">
      <input class="amount-field__input" …>
      <span class="poster__unit" aria-hidden="true">ETH</span>
    </div> */
-.amount-field.poster__figure--longer {
-  font-size: var(--text-poster-longer);
+.amount-field.poster__figure {
+  font-size: var(--text-amount);
 }
 
 .amount-field > .poster__unit {
@@ -1661,34 +1649,11 @@ select.input:focus {
   overflow-wrap: normal;
 }
 
-.amount-field.poster__figure--longer > .poster__unit {
-  font-size: calc(var(--text-poster-long) / 2);
-}
-
 .amount-field > .poster__sign {
   flex: none;
   position: relative;
   bottom: 0.5em;
   vertical-align: baseline;
-}
-
-.amount-field__logo {
-  --logo-size: var(--space-9);
-  display: grid;
-  flex: none;
-  align-self: center;
-  place-items: center;
-  width: var(--logo-size);
-  height: var(--logo-size);
-  font-size: var(--text-body);
-}
-
-.amount-field.poster__figure--long > .amount-field__logo {
-  --logo-size: var(--space-8);
-}
-
-.amount-field.poster__figure--longer > .amount-field__logo {
-  --logo-size: var(--space-6);
 }
 
 /* =============================================================================================
@@ -5366,7 +5331,7 @@ select.input:focus {
    figure keeps one line, never wrapped (below). While the balance is read, .poster__loading holds
    the figure's line.
    When the long size applies (15 Dec; Max's answer to Q65 and his note on Q68): Home's balance and
-   a token's page step down twice as Send's amount does (4), by the same 24 px: --text-poster, 72
+   a token's page step down twice, by the same 24 px each time: --text-poster, 72
    px, --text-poster-long, 48 px (.poster__figure--long), --text-poster-longer, 24 px
    (.poster__figure--longer, its unit kept at the long size's half, 24 px, so it never falls under
    the small size). The step is the largest whose line fits the 288 px Chrome's 320 px side panel
@@ -9388,32 +9353,31 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    on that token; then "Another token", the disclosure's link variant (18), with a token's contract
    field and Next. A token's page's Send opens the form on its token at once. The form has no
    "What", no token contract and no other token's balance: the amount field (4), then:
-     .send-share          under the field: the share slider (or three, one under the other,
-                          each named, while they are compared), the balance under it
+     .send-share          under the field: the share slider (or three or four, one under the
+                          other, each named, while they are compared), the balance under it
                           ("Balance: 0.42 ETH", in the rows' rule: rowUnits), a button that sets
                           the amount to Max (.send-share__max), and the switch to
                           dollars (.unit-switch) beside both, where the token has a price. The amount
                           in the other unit stands small under the field (.field__hint): "≈ $812.40",
-                          or in dollars "0.25 ETH".
+                          or in dollars "0.25 ETH"; in G on the slider's right (.send-share__half).
      .unit-switch         a .menu-button (44) with amount-units, a toggle (aria-pressed), named
                           "Amount in dollars" for a screen reader and in its tip; pressed, the field's
                           edge inside it. The figure, the balance and the placeholder take dollars.
      .share-slider        the share of the balance the amount takes (below).
      .to-field            "To" and the address book's button (.menu-button with addr-book) in one
-                          row; the button opens .recipient-book under the row, on the screen: the
-                          person's own accounts on the network first, then the address book's
-                          entries, each a row with its picture (40), its name and its short address;
-                          a tap fills "To" and closes it. Inside the field's edge, no rules between
-                          rows, a small muted label over each group. Four looks to compare (below).
+                          row; the button opens .recipient-book over the row, upward, on the
+                          screen: the person's own accounts on the network first, then the address
+                          book's entries, each a row with its picture (40), its name and its short
+                          address; a tap fills "To" and closes it, as do its close button, Escape
+                          and a tap outside. Inside the field's edge, no rules between rows, a small
+                          muted label over each group. Four looks to compare (below).
      .to-recipient        the address "To" holds, under it: its picture beside it in blocks, the
                           name the person's own records give it over it, and where none does, the
                           hint to add it to the address book; an ENS name typed into "To", its
                           lookup's line and the address it gives (below).
-   The token's logo, four places to compare (an open decision): A, the head, over the amount, as
-   on a token's page (.send-amount__head, 48 px); B, in the field, first in the figure's row
-   (.amount-field__logo, 4); C, on the balance's line, before "Balance" (.send-share__logo, 20 px);
-   D, beside "Amount", before the field's label on its line (.send-amount__label with
-   .send-amount__logo, 20 px; Max, 15 Dec, on B: "can you also try next to amount on the left?").
+   The token's logo beside "Amount", before the field's label on its line (.send-amount__label with
+   .send-amount__logo, 20 px): D, decided (Max, 15 Dec: "I would use D"), of four compared. A, the
+   head over the amount, B, in the figure's row, and C, on the balance's line, are gone.
    The share slider (Max: "under the amount input just give an on brand slider (give me three
    options on the same screen)"): a share of the balance, its stops 25 %, 50 %, 75 % and Max, their
    words under it, the share in words for a screen reader ("50 %", "Max, all of it"). A drag within
@@ -9421,7 +9385,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    control and takes the pointer, a drag and the keys; the look is drawn under it from --share,
    the share in %, which the page sets with each stop's --at. The input's thumb, --share-thumb
    wide, insets the drawn track by half of it at each end, so a share is drawn where the input
-   puts it. Its focus ring stands round the drawn track. Six looks, to choose one:
+   puts it. Its focus ring stands round the drawn track. Seven looks, to choose one:
      --track   A, a track: the field's edge, 3 px, amber up to the share, a slanted tick at each of
                the first three stops (amber once passed), the thumb a slanted amber band.
      --bands   B, eight slanted bands, an eighth each, amber up to the share, the rest the field's
@@ -9435,6 +9399,15 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
      --segments   E, four hairline quarters, a short gap at each stop, each amber as far as the
                   share reaches into it (.share-slider__segment, --from its start); no thumb.
      --underline  F, the stops' words over a hairline, amber up to the share; no thumb, no marks.
+     --half       G (Max, 15 Dec: "make an option without the percentage selections and only on
+                  one half of the side under the amount on the right half you can put the amount
+                  and next to it the currency switcher token / dollar"): D's hairline and needle
+                  with no stops' words, the whole control a 44 px target, on the left half of its
+                  row (.send-share__half); on the right half the amount in the other unit, small and
+                  muted, and the switch to dollars after it at the row's end (.send-share__other),
+                  so nothing stands under the field. The right half is at least its words, never
+                  cut: "≈ $1,350.04" and the switch take 121 px of its 138. With no price the slider
+                  takes the row.
    <div class="share-slider share-slider--track" style="--share: 50%">
      <input class="share-slider__input" type="range" min="0" max="100" step="1" value="50"
        aria-label="Share of the balance" aria-valuetext="50 %">
@@ -9452,19 +9425,6 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    share not taken reads as a control's part (3:1); the stops' words --ink-muted-night 6.2:1, the
    stop at hand in the text colour, semibold.
    ============================================================================================= */
-
-.send-amount__head {
-  --logo-size: var(--space-9);
-  display: grid;
-  place-items: center;
-  width: var(--logo-size);
-  height: var(--logo-size);
-  margin-bottom: var(--space-2);
-}
-
-.send-amount__head .token-row__mark {
-  font-size: var(--text-h3);
-}
 
 .send-share {
   display: grid;
@@ -9512,7 +9472,6 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   color: var(--text-muted);
 }
 
-.send-share__logo,
 .send-amount__logo {
   --logo-size: var(--space-5);
   display: grid;
@@ -9522,17 +9481,44 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   height: var(--logo-size);
 }
 
-.send-share__logo .token-row__mark,
 .send-amount__logo .token-row__mark {
   font-size: var(--text-small);
 }
 
-/* D, the logo beside "Amount", on the label's line. */
+/* The logo beside "Amount", on the label's line (D). */
 .send-amount__label {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+}
+
+/* G: the slider on the left half, the other unit and the switch on the right, the right half at
+   least as wide as its words. */
+.send-share__half {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(max-content, 1fr);
+  align-items: center;
+  column-gap: var(--space-3);
+}
+
+.send-share__half > .share-slider:only-child {
+  grid-column: 1 / -1;
+}
+
+.send-share__other {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.send-share__other-amount {
+  font-size: var(--text-small);
+  line-height: var(--leading-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .share-slider {
@@ -9757,7 +9743,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 /* D, E and F, the quieter sliders: hairlines of --rule-w, amber up to the share.
    D, a hairline: the field's edge, the amber part over it, a thin slanted needle at the share. */
-.share-slider--hairline > .share-slider__track::before {
+.share-slider--hairline > .share-slider__track::before,
+.share-slider--half > .share-slider__track::before {
   content: "";
   position: absolute;
   top: 50%;
@@ -9769,12 +9756,14 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 }
 
 .share-slider--hairline .share-slider__fill,
-.share-slider--underline .share-slider__fill {
+.share-slider--underline .share-slider__fill,
+.share-slider--half .share-slider__fill {
   height: var(--rule-w);
   margin-top: calc(var(--rule-w) / -2);
 }
 
-.share-slider--hairline .share-slider__thumb {
+.share-slider--hairline .share-slider__thumb,
+.share-slider--half .share-slider__thumb {
   width: var(--rule-w-strong);
   height: var(--space-4);
   margin: calc(var(--space-4) / -2) 0 0 calc(var(--rule-w-strong) / -2);
@@ -9794,6 +9783,11 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   display: block;
   height: var(--rule-w);
   background: linear-gradient(to right, var(--state-amber) var(--taken), var(--field-edge) var(--taken));
+}
+
+/* G, no stops' words: the hairline's row the whole 44 px target. */
+.share-slider--half {
+  grid-template-rows: var(--target);
 }
 
 /* F, the stops' words first, the hairline under them, the control's target still 44 px. */
@@ -9826,27 +9820,25 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 /* The balance's line, a button (Max, 15 Dec: "make the Balance of 320 USDC clickable which
    translates into "max""): it sets the amount to Max, as the slider's last stop does. Its words
-   as the range's are (.range-cycle, 46): the line's size and muted ink, underlined in their
-   colour, the text colour on hover, a 44 px target however short the words. Its name is its words,
-   then what it does: "Balance: 320 USDC, set the amount to Max"; its words keep the id the amount
-   field and the slider are described by.
+   the line's size and muted ink, no underline (Max, 15 Dec: "don't underline the Balance but make
+   it still clickable"): on hover the text colour on the hover tint, --space-1 round its words (a
+   negative margin keeps them in place), as a menu button's; keyboard focus the focus ring; a 44 px
+   target however short the words. Its name is its words, then what it does: "Balance: 320 USDC,
+   set the amount to Max"; its words keep the id the amount field and the slider are described by.
    <p class="send-share__balance"><button type="button" class="send-share__max"
      aria-label="Balance: 320 USDC, set the amount to Max"><span id="…">Balance: 320 USDC</span></button></p> */
 .send-share__max {
   position: relative;
-  margin: 0;
-  padding: 0;
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
   border: 0;
   border-radius: var(--radius);
   background: none;
   color: inherit;
   font: inherit;
   text-align: start;
-  text-decoration: underline;
-  text-decoration-thickness: var(--rule-w);
-  text-underline-offset: var(--underline-offset);
   cursor: pointer;
-  transition: color var(--duration) var(--ease);
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
 }
 
 .send-share__max::before {
@@ -9859,12 +9851,12 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   transform: translate(-50%, -50%);
 }
 
-.send-share__max:is(:hover, .is-hover) {
+.send-share__max:not(:disabled):is(:hover, .is-hover) {
+  background: var(--tint-hover);
   color: var(--text-main);
 }
 
 .send-share__max:disabled {
-  text-decoration: none;
   cursor: default;
 }
 
@@ -9872,7 +9864,11 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    add it to the address book - a small button hint under it and after clicking giving it a name
    and showing the address picture"): its 32 px picture beside it in blocks (.addr-pic-row, 40),
    and over the address the name the person's own records give it, one of their accounts' or the
-   address book's (.to-recipient__name), never in its place. Where neither knows it, a small hint
+   address book's (.to-recipient__name), never in its place. The picture's ring (40) stands
+   --rule-w outside its box, so here the picture is inset by it: its outline lines up with the
+   fields' edges above it and the name field's top beside it, where it stood 1.5 px out of line
+   with both (Max, 15 Dec: "alligne the outline of the picture address with the rest on top and
+   the name input field - it is 1px off or more"). Where neither knows it, a small hint
    under the address (.to-hint): the book's icon, then "Add to address book" in the small size and
    the muted ink, underlined, a 44 px target. It opens in place a name field over the address,
    where the name will stand, and Save beside it (.to-recipient__naming); Enter saves, Escape
@@ -9895,14 +9891,20 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    to address book</span></button>.
    An ENS name typed into "To" (#258; on the main networks, where the field's placeholder is "0x…
    or ENS name"): looked up once typing stops, and meanwhile, under the field, the lookup's line in
-   the field's hint (.field__hint, in a polite live region): "Looking up dave.eth…". The address it
+   the field's hint (.field__hint, in a polite live region): "Looking up dave.eth" and three dots
+   lit in turn (.lookup-dots, below). The address it
    gives stands in .to-recipient as any address does, its picture beside it in blocks, and over it
    the name by Activity's rule (39): the person's own accounts' or the address book's where they
    name the address, else the ENS name; never in the address's place. Under the blocks, where the
    address came from, in the field's hint, the ENS name first where another name stands over it:
      "ENS: its address for Arbitrum One."            the address set for the network sent on
      "ENS: its address for every network."           the default address (ENSIP-19)
-     "ENS, through api.coinbase.com: its address…"   a name kept offchain: its gateway's host
+     "ENS via api.coinbase.com"                      a name kept offchain: its gateway's host in
+                                                     place of the network, so the line keeps one
+                                                     line beside the picture at 320 px (Max, 15
+                                                     Dec: "cb.id -> make the info a one line under
+                                                     it"): "carol.cb.id · ENS via api.coinbase.com"
+                                                     is 214 px of 242.5
      "bob.eth · ENS: its address for Ethereum."      "Bob" over the address, the address book's
      "bob.eth’s Ethereum address: it has none set for Arbitrum One."
                                                      on an L2, the Ethereum address, taken only
@@ -9911,7 +9913,9 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    after it (.error.t-small): "That address is a contract on Ethereum but has no code on Arbitrum
    One. Check that they can receive here." The review's summary shows the same name over the same
    address (.to-recipient__name in .to-recipient__main beside the picture) and the source line under
-   it (.t-small.t-muted). A lookup that gives no address says why in one line under the field, in
+   the address in the same column, from its first character (.t-small.t-muted; Max, 15 Dec: "put
+   the "ENS: its address for every network." at the review screen under the address left alligned
+   with the address characters"). A lookup that gives no address says why in one line under the field, in
    the field's error (.field__error), and no address stands under it:
      "That isn’t an address or an ENS name."
      "There’s no ENS name nobody.eth."
@@ -9922,7 +9926,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
      "down.cb.id’s gateway didn’t answer. Try again."
      "Ethereum’s node didn’t answer. Try again."
    "Add to address book" offers the ENS name as the name.
-   <p class="field__hint">Looking up dave.eth…</p> under .to-field;
+   <p class="field__hint">Looking up dave.eth<span class="lookup-dots"><span>.</span><span>.</span><span>.</span></span></p> under .to-field;
    <p class="field__hint">ENS: its address for every network.</p> after the blocks;
    <p class="field__error">There’s no ENS name nobody.eth.</p> under .to-field.
    Contrast on night: the name --ink-on-dark 15.3:1; the hint --ink-muted-night 6.2:1, hovered
@@ -9940,6 +9944,33 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   line-height: var(--leading-label);
   color: var(--text-main);
   overflow-wrap: anywhere;
+}
+
+.to-recipient > .addr-pic-row > .addr-pic {
+  margin-block-start: var(--rule-w);
+  margin-inline-start: var(--rule-w);
+}
+
+/* The lookup's three dots (Max, 15 Dec: "make a small looking up animation of the three dots -> so
+   the user see its working"): after "Looking up dave.eth", each dot lit in the violet text,
+   pending's colour, in turn, every 1.6 s, the loading button's tempo (3), linear, for as long as
+   the lookup runs; never more than once a second each. With reduced motion three still dots in
+   the line's muted ink. A named exception to the slow loops (README.md, Motion). */
+.lookup-dots > span {
+  animation: lookup-dot calc(var(--duration-light) * 4) var(--ease-light) infinite;
+}
+
+.lookup-dots > span:nth-child(2) {
+  animation-delay: calc(var(--duration-light) * 4 / 3);
+}
+
+.lookup-dots > span:nth-child(3) {
+  animation-delay: calc(var(--duration-light) * 8 / 3);
+}
+
+@keyframes lookup-dot {
+  0%, 33.4%, 100% { color: var(--text-muted); }
+  16.7% { color: var(--text-violet); }
 }
 
 .to-recipient__naming {
@@ -9993,7 +10024,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 
 /* The address book's looks, to compare (Max, 15 Dec: "make a couple other brand version of the
    address book"):
-     A, the box     the button beside "To", the book inside the field's edge under it (above).
+     A, the box     the button beside "To", the book inside the field's edge, opening upward over
+                    the field's row (below).
      B, pictures    no button: under "To", while it holds no address, a row of the same accounts
                     and names (.recipient-picks), each its 24 px picture over its name in the small
                     size, cut with "…", 72 px wide (.recipient-pick), the row scrolling sideways;
@@ -10002,11 +10034,83 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
      C, the fold    "Address book" under "To", the disclosure's link on a button (18,
                     .recipient-fold), opening the book in place with no edge, its rows and labels
                     straight on the ground, level with the field (.recipient-book--fold).
-     D, the layer   the button beside "To" as A, the book a layer over what follows, as the account
-                    menu (44): night grained inside the field's edge (.recipient-book--layer, the
-                    field .send-to its anchor); a pick, Escape or a tap outside closes it. */
-.send-to {
+     D, the layer   the button beside "To" as A, the book a layer, as the account menu (44): night
+                    grained inside the field's edge (.recipient-book--layer), opening upward as A.
+   A and D open upward (Max, 15 Dec: "open the address book to the top not to the bottom, where I
+   have to scroll"): from the field's row (.to-field, their anchor), their foot --space-1 over it,
+   over what stands above "To", on the night (--surface); no taller than the room between the row
+   and the screen's sticky bar (the app sets max-height from it), scrolling inside past that, and
+   in view, the page scrolled where it stood further down, clear of the bar (scroll-margin-top).
+   A pick, Escape, a tap outside the field or the close button closes either. The close button,
+   three places to compare (Max, 15 Dec: "when I click a cancel is missing. like an x somewhere.
+   give me options"), each nav-close, named "Close the address book" for a screen reader and in
+   its tip:
+     corner         a .menu-button at the top right, on the first group's label's line
+                    (.recipient-book__head, .recipient-book__close).
+     toggle         none in the book: the book's own button beside "To" shows the cross while it
+                    is open, its tip "Close the address book".
+     foot           a row at the book's foot, by the field it opens from: the cross and "Close"
+                    in the label size and muted ink, under a rule that parts it from the rows
+                    (.recipient-book__foot). */
+.to-field {
   position: relative;
+}
+
+.to-field > .recipient-book {
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  inset-inline: 0;
+  z-index: 4;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-margin-top: calc(var(--screen-bar-h) + var(--space-2));
+  background: var(--surface);
+}
+
+.recipient-book__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.recipient-book__head > .recipient-book__label {
+  min-width: 0;
+  padding-block: 0;
+}
+
+.recipient-book__close {
+  margin-inline-end: var(--space-1);
+}
+
+.recipient-book__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: var(--target);
+  margin: var(--space-1) 0 calc(-1 * var(--space-1));
+  padding: 0 var(--space-3);
+  border: 0;
+  border-top: var(--rule-w) solid var(--rule);
+  background: none;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  line-height: var(--leading-label);
+  cursor: pointer;
+  transition: background-color var(--duration) var(--ease), color var(--duration) var(--ease);
+}
+
+.recipient-book__foot:is(:hover, .is-hover) {
+  background: var(--tint-hover);
+  color: var(--text-main);
+}
+
+.recipient-book__foot-icon {
+  flex: none;
+  width: var(--space-4);
+  height: var(--space-4);
 }
 
 .recipient-picks {
@@ -10064,12 +10168,7 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 }
 
 .recipient-book--layer {
-  position: absolute;
-  top: calc(100% + var(--space-1));
-  inset-inline: 0;
-  z-index: 4;
   isolation: isolate;
-  background: var(--surface);
 }
 
 .stratum--night .recipient-book--layer::before {
@@ -10086,8 +10185,13 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
 @media (prefers-reduced-motion: reduce) {
   .send-share__max,
   .to-hint,
-  .recipient-pick {
+  .recipient-pick,
+  .recipient-book__foot {
     transition: none;
+  }
+
+  .lookup-dots > span {
+    animation: none;
   }
 }
 

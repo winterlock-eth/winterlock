@@ -92,6 +92,12 @@
   <symbol id="amount-units" viewBox="0 0 24 24">
     <path d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2"/>
   </symbol>
+  <!-- Close (extension, 15 Dec; components.css, 50): the open address book's close button beside Send's "To", named
+       "Close the address book" for a screen reader and in its tip: a cross of two strokes, thinner and wider than
+       state-no's, so a close never reads as "No". -->
+  <symbol id="nav-close" viewBox="0 0 24 24">
+    <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2"/>
+  </symbol>
   <symbol id="addr-book" viewBox="0 0 24 24">
     <path d="M5 3h14v18H5zM8.5 3v18" fill="none" stroke="currentColor" stroke-width="2"/>
     <circle cx="14" cy="9.5" r="2.25" fill="none" stroke="currentColor" stroke-width="2"/>

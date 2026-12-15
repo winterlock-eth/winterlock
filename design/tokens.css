@@ -195,8 +195,9 @@
   --text-display-floor: 2.125rem; /* --text-display in a narrow window, as in Chrome's 320 px side panel */
   --text-display: clamp(var(--text-display-floor), 5vw, 4.125rem);
   --text-poster: 4.5rem; /* 72 px, the poster figure (13 Dec): the balance on the wallet home, a Safe's threshold in its check and a single transfer's amount on a signing screen (components.css, 35); its "$" is half of it, raised */
-  --text-poster-longer: var(--text-h2-floor); /* 24 px (15 Dec): the amount field's figure, Home's balance, a token's page and a signing screen's single amount past the long size's room, the same 24 px step down again (components.css, 4: the amount field's steps; 30, "When the long size applies"), its unit kept at the long size's half */
-  --text-poster-long: 3rem; /* 48 px: the poster figure whose line doesn't fit the 320 px side panel at --text-poster, measured (Home's balance, a token's page, Send's amount), or a signing screen's single amount (components.css, 30, "When the long size applies") */
+  --text-poster-longer: var(--text-h2-floor); /* 24 px (15 Dec): Home's balance, a token's page and a signing screen's single amount past the long size's room, the same 24 px step down again (components.css, 30, "When the long size applies"), its unit kept at the long size's half */
+  --text-poster-long: 3rem; /* 48 px: the poster figure whose line doesn't fit the 320 px side panel at --text-poster, measured (Home's balance, a token's page), or a signing screen's single amount (components.css, 30, "When the long size applies") */
+  --text-amount: var(--text-display-floor); /* 34 px (15 Dec): Send's amount field, one size whatever is typed or the share slider sets, so the figure never jumps (Max: "a middle ground between the smallest size and the middle size", 24 and 48 px), the display size of a narrow window; its unit half of it (components.css, 4: one size) */
   --text-figure: max(var(--text-display-floor), min(var(--text-display), 11cqi)); /* the wallet home's balance figure (components.css, 30): the display size, at most 11 % of the hero's width, so a 320 px side panel, the shot stack and the reference page's frames show it at the floor whatever the window */
   --leading-display: 1.04;
   --tracking-display: -0.025em;
