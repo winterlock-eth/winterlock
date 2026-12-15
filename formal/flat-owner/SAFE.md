@@ -15,7 +15,7 @@ Suppose a laptop and its restored backup both see the same Safe at nonce 10. The
 
 Reuse already happened on the second line. A second owner refusing to co-sign, a guard rejecting execution or the relayer losing the request cannot undo it. [ERC-1271](https://eips.ethereum.org/EIPS/eip-1271) requires a read-only signature check. Even a stateful check at submission would arrive too late.
 
-[The examples](Flat/Safe/Examples.lean) use the existing device decisions and the experimental flat owner verifier. They also show a limit for any offline algorithm that always chooses one of two leaves from the same snapshot. Among three individually executable proposals at the same nonce, some pair must use the same leaf. Random selection cannot give an absolute guarantee across independent copies either. Refusal or fresh independent state changes the premise.
+[The examples](Flat/Safe/Examples.lean) use the existing device decisions and the independent-group verifier. They also show a limit for any offline algorithm that always chooses one of two leaves from the same snapshot. Among three individually executable proposals at the same nonce, some pair must use the same leaf. Random selection cannot give an absolute guarantee across independent copies either. Refusal or fresh independent state changes the premise.
 
 ## Reserve before signing
 
@@ -34,14 +34,14 @@ A reservation can consume a leaf even if nobody ever signs. The benefit is that 
 ### Where trust lives
 
 - **One log per underlying secret tree.** Tree identity is implicit in this proof. A deployment needs a stable identifier fixed when the tree is made and shared by every backup. Changing a device ID, chain, owner registration or log provider must never open a fresh log for the same secrets. Use separate secrets on different chains.
-- **No conflicting receipts.** A single trusted service can serialize requests if its state survives failures and restores without forking. Moving this step into the relayer would give it a new trust and availability role. A signed receipt alone cannot stop a service from signing two conflicting receipts. An on-chain variant would need an authenticated, finalized reservation before signing and a shared finality assumption. The experiment below tests a local registry fixture.
+- **No conflicting receipts.** A single trusted service can serialize requests if its state survives failures and restores without forking. Moving this step into the relayer would give it a new trust and availability role. A signed receipt alone cannot stop a service from signing two conflicting receipts. An on-chain variant would need an authenticated, finalized reservation before signing and a shared finality assumption. The model below explores such a registry.
 - **Signers obey the gate.** Someone who copies the raw WOTS secret can bypass a software check. For that threat, keep the secret inside a signer with durable rollback protection, exclude it from backups and enrol a fresh tree after loss. A hardware implementation would need its own evidence. If the signer cannot enforce these conditions, use a reusable signature scheme for those transactions where supported.
 
 ## Can we avoid an extra transaction per signature?
 
 **Yes for known payments. An unplanned payment still needs a prior commitment in this design.** If the first place that records the digest is the transaction that uses its WOTS signature, a restored copy could already have signed something else.
 
-For example, consider payments A and B at consecutive Safe nonces. In both tests the device authorized the initial plan with a separate reusable signature and the existing owner checked its ordinary tree enrolment signature. The initial plan binds leaf 0 to the hash of A. The signer checks the reservation before invoking WOTS. Each signature still needs the user's approval.
+For example, consider payments A and B at consecutive Safe nonces. Suppose an external registry authenticates an initial plan at tree enrolment. The initial plan binds leaf 0 to the hash of A. The signer checks the reservation before invoking WOTS. Each signature still needs the user's approval.
 
 | Strategy | Where leaf 2 is bound to B | Earliest time B can be signed |
 |---|---|---|
@@ -59,29 +59,13 @@ The second approach has a subtle constraint. Because the call containing B's has
 
 [ChainTests](Flat/Safe/ChainTests.lean) shows why the finality assumption is essential. Two branches can each assign a different digest to the same unused leaf. A signer using provisional reads would be willing to sign both. A deployment needs a trusted finalized state root for the right chain and evidence of the matching registry code and storage, for example [an EIP-1186 proof](https://eips.ethereum.org/EIPS/eip-1186) verified against that root. An RPC response alone gives no such assurance. [Ethereum finality](https://ethereum.org/en/developers/docs/consensus-mechanisms/pos/) is an external assumption. Each network needs its own finality rule.
 
-[The registry fixture](../../contracts/test/utils/LeafReservations.sol) pins one Safe, owner, reusable device key, chain and tree. The [Forge tests](../../contracts/test/integration/SafeAdminOwner.t.sol) use synchronous reads in place of authenticated finalized proofs. The Safe can also make reservations through its own authorized calls. A malicious authorized writer can waste leaves. The registry cannot force someone with the raw secret to consult it. All backups must pin the same registry for this tree permanently. A new registry for old secrets would defeat the design. Registry deployment, rotation of the reusable device authority, handling a separately submitted enrolment, and a production client remain open engineering work.
-
-### Costs in the local fixture
-
-Forge with isolated calls, Prague pricing, a 1-of-1 Safe and a height-four tree. These figures exclude deploying the per-tree test registry, initial device setup, off-chain signing and proof retrieval. They are measurements of the indicated calls, not estimates of total deployment cost.
-
-| Call | Safe 1.4.1 gas | Safe 1.5.0 gas | Calldata bytes |
-|---|---:|---:|---:|
-| Ordinary tree enrolment | 230,430 | 230,418 | 4,900 |
-| Enrol and reserve A, with B embedded in A | 431,872 | 431,884 | 9,572 |
-| Enrol and reserve both ordinary payments | 454,926 | 454,974 | 9,604 |
-| First payment with reservation for B | 199,088 | 197,864 | 2,500 |
-| First ordinary payment | 166,530 | 165,297 | 2,180 |
-| Second ordinary payment | 149,406 | 148,245 | 2,180 |
-| Separate replacement reservation | 221,631 | 221,679 | 4,804 |
-
-At the same first nonce, adding the reservation to A cost about 32,500 gas. Adding B to the initial plan cost about 23,000 gas. The second reusable signature makes the initial reservation expensive. A single enrolment signature covering the plan could reduce that cost, but would require changing the owner protocol. For spontaneous payments, compare direct reusable signing before adding a standalone reservation to each payment.
+This is a model of a separate reservation service. It assumes every backup pins the same registry for the same tree. A second registry for the same secret would defeat that guarantee. An authorized writer can waste leaves, and the registry cannot force someone with the raw secret to consult it. The model abstracts deployment, writer authentication, enrollment and gas costs. The flat wallet uses a [local reservation log](SIGNING.md#flat-v1-device-boundary).
 
 ## What was checked
 
 [Safe model](Flat/Safe/Model.lean) covers a single Safe's ordinary transaction path. It checks account binding, a positive threshold, membership, ordered distinct owners, the signature prefix and the nonce. The owner adapter binds transaction purpose, nonce and digest before asking the flat verifier. A committed outer call advances the nonce even when an allowed inner call fails. A full revert preserves the nonce. The once-per-nonce theorem assumes a forward history without nonce wrap or arbitrary storage changes.
 
-[Integration tests](../../contracts/test/integration/SafeAdminOwner.t.sol) use the existing AdminOwner and real verifiers on [Safe 1.4.1](https://github.com/safe-global/safe-smart-account/blob/v1.4.1/contracts/Safe.sol) and [1.5.0](https://github.com/safe-global/safe-smart-account/blob/v1.5.0/contracts/Safe.sol). They use different leaves for competing proposals. Deliberate reuse is confined to the symbolic model. The tests distinguish two successful read-only checks from one committed execution, and a reverted transaction from a committed inner failure.
+[Leaf containment](CONTAINMENT.md) uses the integrated flat owner's approval rule in that Safe model. It compares a fixed transaction with and without arbitrary verifier success for one leaf. The [Safe tests](../../contracts/test/flat/FlatSafe.t.sol) exercise ordinary payments, retries and rejection after nonce advancement on Safe 1.4.1 and 1.5.0. The [threshold tests](../../contracts/test/flat/FlatThreshold.t.sol) exercise two counted owners. The copied-client, conflicting-release and finality scenarios use symbolic inputs in Lean.
 
 The Lean model abstracts digest construction, verification, calldata decoding, guard and refund behavior. It excludes modules, nested execution and arbitrary storage writes. It is not a bytecode proof of Safe. The reservation experiment does not change deployed contracts, the browser or the relayer.
 
@@ -89,5 +73,5 @@ Run from the repository root.
 
 ~~~sh
 (cd formal/flat-owner && python3 check.py)
-(cd contracts && forge test --isolate --match-path test/integration/SafeAdminOwner.t.sol -vv)
+(cd contracts && forge test --isolate --match-path 'test/flat/*.t.sol' -vv)
 ~~~

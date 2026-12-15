@@ -1,6 +1,6 @@
 # Flat owner v1 permission freeze
 
-**Decision, 14 December 2026.** Freeze the authority model below for implementation and verification. FlatMember is the replacement target. The [local wallet](../../app/README.md#flat-owner-on-local-anvil) uses it today. The release wallet and deployment scripts still target [AdminOwner](../../contracts/src/safe/AdminOwner.sol). This freeze gives client and proof authors a common reference. It grants no deployment approval and makes no claim of equivalence between the Lean model and the EVM.
+**Decision, 14 December 2026.** Freeze the authority model below for implementation and verification. FlatMember is the reference owner. The [local wallet](../../app/README.md#flat-owner-on-local-anvil) uses it today. This freeze gives client and proof authors a common reference. It grants no deployment approval and makes no claim of equivalence between the Lean model and the EVM.
 
 ## What a credential may do
 
@@ -27,7 +27,7 @@ Review changes to the table, scope, delegation, reset or survivor rules as chang
 
 ## Replacement checklist
 
-The project has only disposable test accounts. Recreate them with fresh keys. There is no account migration or old-vault import requirement. A new CREATE2 identity has a new address. Never copy a one-time tree into a new profile. Retain the old owner as a comparison fixture while it still has callers.
+The project has only disposable test accounts. Recreate them with fresh keys. There is no account migration or old-vault import requirement. A new CREATE2 identity has a new address. Never copy a one-time tree into a new profile.
 
 | Area | Verified locally | Remaining before switching the default |
 |---|---|---|

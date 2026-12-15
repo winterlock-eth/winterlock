@@ -11,8 +11,3 @@ lean_lib Flat
 lean_lib Device where
   srcDir := "../device"
   roots := #[`Device.OneTime, `Device.Spec]
-
-/-- The current three-slot AdminOwner specification, independent of the flat experiment. -/
-lean_lib Owner where
-  srcDir := "../owner"
-  roots := #[`Owner.Model, `Owner.Props]
