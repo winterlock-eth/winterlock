@@ -75,7 +75,7 @@ const TEXTS = {
   stop: (s: number) => (s >= 100 ? 'Max' : `${s}%`),
   inUsd: 'Amount in dollars',
   balance: 'Balance: ',
-  /** data-testid="send-max-less": on the review, Max's amount less the relayer's fee (lib/send-max.ts) */
+  /** data-testid="send-max-less": on the review, the amount at Max less the relayer's fee (lib/send-max.ts) */
   maxLess: 'Max, less the fee.',
 }
 
@@ -342,7 +342,7 @@ function SendForm(props: { chain: number; safe: Address; nonce?: number; token: 
   const [max, setMax] = useState(false)
   const [book, setBook] = useState(false)
   const [review, setReview] = useState<SendReview | null>(null)
-  // the review's amount is Max's less the relayer's fee
+  // the review's amount is the one at Max less the relayer's fee
   const [less, setLess] = useState(false)
   const [reviewing, setReviewing] = useState(false)
   // what the recipient checks found (lib/recipients.ts)

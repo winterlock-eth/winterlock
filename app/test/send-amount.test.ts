@@ -1,4 +1,4 @@
-// Send's amount (lib/send-amount.ts, screens/send.tsx; Max's notes of 15 Dec): the share slider's
+// Send's amount (lib/send-amount.ts, screens/send.tsx): the share slider's
 // stops and the amount each sets, dollars and back, the amount field's two steps down, Send's
 // routes, and the looks the play page compares (lib/send-looks.ts).
 import { getAddress } from 'viem'
