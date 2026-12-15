@@ -47,15 +47,24 @@ Relayer integration requires the separate private relayer repository.
 
 ```sh
 contracts/setup.sh
-(cd contracts && forge test --offline)
-(cd signer && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m unittest)
+(cd contracts && forge build)
+(cd signer && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt)
+```
+
+Generate the verifier cases before running all tests. The first build downloads the compiler.
+
+```sh
+(cd formal/lsf/gen && cargo +1.98.1 run --locked --release -- 8 32 > ../../../contracts/test/fixtures/lsf-cases.txt)
+(cd contracts && LSF_CASES_REQUIRED=true forge test --offline)
+(cd signer && .venv/bin/python -m unittest)
 cargo test --locked --workspace
 (cd app && npm ci && npm run wasm && npm test)
 (cd exposure && npm ci && npm test && npm run build)
 python3 docs/check-claims.py
 ```
 
-For the independent verifier and owner proofs, start with a clean checkout.
+For the independent verifier and owner proofs, first run the setup block above.
+It fetches the pinned Safe sources, builds the contracts and installs the Python signer dependencies.
 The shared package setting builds the pinned Lean dependencies once.
 
 ```sh
