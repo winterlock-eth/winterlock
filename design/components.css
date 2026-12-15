@@ -7066,6 +7066,12 @@ select.input:focus {
    box and the tint"): --tint-amber, the toolbar badge's amber, --state-amber, at 6 % on the
    ground, moving none of the rows. The line on its left and the hairline round it, compared with
    it, are gone, with the setting activity:signLook.
+   Where what waits lives, two options to compare (Q126, 15 Dec; 51): A, Activity is history only,
+   neither To sign nor Waiting, its queues not read, History's heading for a screen reader only and
+   the filter on the first day's line; B, Activity is history plus Waiting, no To sign (so no box
+   and no badge here), the filter on Waiting's line. In both, what waits for the person's signature
+   is on Home's block, "2 to sign · 1 waiting" in amber, and in the list its Review opens. The
+   extension shows the three groups until one is chosen (its setting activity:waitPlace).
    A row (.activity-row): the whole row one link: in To sign and Waiting to the transaction's own
    screen in the extension, as Home's waiting rows open it; in History to the transaction on the
    chain's explorer, in a new tab (target="_blank" rel="noreferrer noopener"), a <div> where the
@@ -10796,6 +10802,22 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    The dot and the chip, compared until 15 Dec, are gone with the setting that chose them: the dot
    said it in colour alone, and the chip took a line of its own under the action's word.
    Contrast on night (#141929): amber 8.3:1; the ink on amber 7.3:1.
+   Where what waits lives, two options to compare (Q126, 15 Dec; Max: "activity stays activity of
+   transactions that happened ... Have in amber: 2 to sign and 1 waiting -> review. And keep
+   activity on stuff that happened on the safe or wallet"); the extension keeps the look above
+   until one is chosen (its setting activity:waitPlace):
+     A, Activity is history only: no To sign and no Waiting there (39).
+     B, Activity is history plus Waiting (39): To sign only here and in the list Review opens.
+   In both, the block says the count apart, "2 to sign · 1 waiting": to sign, what waits for the
+   person's own signature (39's To sign); waiting, what waits on the other signers or to be sent;
+   each said only where there is some ("2 to sign", "1 waiting"). Where something waits for the
+   person, the chip is amber (.pending-block__sign): its words and glyph --text-amber, its rule
+   --state-amber, the badge's amber, which says "waiting for you"; where only the others' wait, the
+   pending chip, violet, as above. Review opens the same list. The block is then the one mark of the
+   account's own: the count badge leaves Activity's round action, which lists no To sign; the
+   switcher's and its menu's badges, for the person's other accounts, stay. Measured in Chrome at
+   320 px with the fonts' kerning: the amber chip 150 px, Review and its chevron 66, 12 between,
+   228 of the row's 272 on one line. Contrast on night: the words 12.1:1, the rule 8.3:1.
    <section class="pending-block" aria-labelledby="pending-head">
      <h2 class="pending-block__head" id="pending-head">Pending transactions</h2>
      <ul class="list"><li><a class="list-row list-row--link" href="…">
@@ -10807,6 +10829,8 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
    <a class="wallet-action" href="…"><span class="wallet-action__disc">…</span>Activity<span
      class="count-badge" aria-hidden="true" title="2 to sign">2</span><span
      class="sr-only">, 2 to sign</span></a>
+   A and B, the count apart, in amber:
+     <span class="state-mark state-mark--chip pending-block__sign"><svg class="state-mark__glyph" …><use href="icons.svg#state-part"/></svg>2 to sign · 1 waiting</span>
    ============================================================================================= */
 
 .pending-block {
@@ -10854,6 +10878,13 @@ button.site-bar__account:is(:focus-visible, .is-focus) {
   line-height: var(--leading-label);
   color: var(--text-main);
   white-space: nowrap;
+}
+
+/* A and B (Q126): the count apart, in amber where something waits for the person's signature; its
+   words and glyph in the text amber, its rule in the badge's amber. */
+.pending-block__line > .pending-block__sign {
+  color: var(--text-amber);
+  border-color: var(--state-amber);
 }
 
 .count-badge {
