@@ -660,8 +660,8 @@ def verify(runtime, adapter, methods, check_axioms, creation, init_pin, material
         generate(runtime, adapter, work, d6)
         member.generate(work, BLANC, creation, runtime, init_pin)
         member.fixture(work, init_pin, material)
-        # check-proofs.py builds the verifier and the nested call semantics first.
-        projects = [FLAT, FLAT.parent / "joint", FLAT.parent / "lsf-evm", FLAT.parent / "wots-evm"]
-        paths = os.pathsep.join([tmp, *(str(p / ".lake/build/lib/lean") for p in projects), deps])
+        # The EVM helper library supplies call semantics. Each verifier supplies its own proof.
+        projects = [FLAT, FLAT.parent / "lsf-evm", FLAT.parent / "wots-evm"]
+        paths = os.pathsep.join([tmp, deps, *(str(p / ".lake/build/lib/lean") for p in projects)])
         env = dict(os.environ, LEAN_PATH=paths, ELAN_TOOLCHAIN=(OWNER / "lean-toolchain").read_text().strip())
         check_files(work, runtime, adapter, methods, env, check_axioms, init_pin + material, d6)

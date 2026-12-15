@@ -10,7 +10,7 @@ and states the result as one theorem (issue #22).
 
 | Theorem | States |
 |---|---|
-| `Joint.StaticAnswered.run` | a STATICCALL's answer is a run of the callee's code, from pc 0 in a fresh frame with the call's input and fork, to a successful end with the answer as output; when the callee's address is not a precompile and its code is not an EIP-7702 delegation. Nothing in it names a contract |
+| `OwnerEvm.StaticAnswered.run` | a STATICCALL's answer is a run of the callee's code, from pc 0 in a fresh frame with the call's input and fork, to a successful end with the answer as output; when the callee's address is not a precompile and its code is not an EIP-7702 delegation. Nothing in it names a contract |
 | `Joint.sound` | `Sound (world lsf) (env sevm pre) sevm pre`, when the code at `OwnerEvm.WOTS` is the proved one-time verifier and the code at the address `lsf` is the proved key verifier |
 | `Joint.wots_not_precompile` | the one-time verifier's address is no precompile in Prague, Osaka, BPO1 or BPO2 |
 | `Joint.refines` | `OwnerEvm.refines` in that world: every successful call of the owner's bytes is a step of the model, or a question the model counts |

@@ -51,7 +51,7 @@ theorem lsf_of_answer {child : Sevm} {pre : Devm} {dep : Adr} {key digest : Nat}
     rw [code]
     unfold getDelegatedCodeAddress
     rw [ite_eq_right (fun valid => size valid.1)]
-  obtain ⟨msg,image,data,_,post,⟨run⟩,returned⟩ := Joint.StaticAnswered.run answer plain ordinary
+  obtain ⟨msg,image,data,_,post,⟨run⟩,returned⟩ := OwnerEvm.StaticAnswered.run answer plain ordinary
   have short : (initSevm msg).data.length < 2 ^ 64 := by
     show msg.data.length < _
     rw [data]

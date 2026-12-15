@@ -1,4 +1,4 @@
-import OwnerEvm.Encoding
+import OwnerEvm.WordEncoding
 import FlatV.ConfigBegin
 import FlatV.ConfigDigest
 import FlatV.EditDigest

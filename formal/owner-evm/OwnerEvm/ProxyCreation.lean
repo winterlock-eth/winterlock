@@ -1,4 +1,4 @@
-import OwnerEvm.ProxyBase
+import OwnerEvm.ProxyRuntime
 import Blanc.CommonProofs.Walk
 
 /-! The 128-byte init code of AdminOwnerDeployment.initCode. -/
@@ -8,6 +8,11 @@ open Jaune Blanc Blanc.Lift
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 900000
+
+/-- Two full-width pushes, including any leading zeroes, then copy and return. -/
+def creation (w k : B256) : ByteArray :=
+  ⟨⟨[0x7f] ++ w.toBytes ++ [0x60, 0, 0x55, 0x7f] ++ k.toBytes ++
+    [0x60, 1, 0x55, 0x60, 0x2d, 0x80, 0x60, 0x53, 0x60, 0, 0x39, 0x60, 0, 0xf3] ++ runtime.toList⟩⟩
 
 def adminWord (v : Adr) : B256 := Bytes.toB256 (v.toBytes ++ List.replicate 12 0)
 

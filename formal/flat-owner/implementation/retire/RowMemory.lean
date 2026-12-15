@@ -1,6 +1,6 @@
 import FlatV.RetireHash
 import FlatV.RetireDecode
-import OwnerEvm.Call
+import OwnerEvm.ReturnWord
 
 /-! Memory layout of the 320-byte row returned by the compiled helper. -/
 namespace Blanc.Lift.FlatSafeOwner
