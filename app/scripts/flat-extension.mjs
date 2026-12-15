@@ -55,10 +55,11 @@ try {
   }, { timeout: 15_000 }).toBeTruthy()
   panel = await Raw.open(ws)
   const el = id => `document.querySelector('[data-testid="${id}"]')`
-  if (ordinary) {
-    await panel.click('welcome-create')
-    await panel.until("location.hash === '#/setup/start/create'", 'ordinary creation route')
-  } else await panel.eval("location.hash = '#/flat'")
+  // The target may exist before the panel has mounted its router.
+  // Enter through the visible control in both profiles.
+  await panel.click('welcome-create')
+  const creation = ordinary ? '#/setup/start/create' : '#/flat'
+  await panel.until(`location.hash === ${JSON.stringify(creation)}`, 'creation route')
   await panel.until(el('password-new') + ' !== null', 'fresh vault')
   for (const id of ['password-new', 'password-again']) {
     await panel.eval(`${el(id)}.value = 'disposable local test'\n${el(id)}.dispatchEvent(new Event('input', { bubbles: true }))`)
