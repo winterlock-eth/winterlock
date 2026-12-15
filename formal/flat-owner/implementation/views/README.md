@@ -12,6 +12,17 @@ The [shared lookup proof](../actions/UpdateOpeningLookup.lean) handles both the 
 
 This is the same [lookup](../retire/RowLookup.lean) used by the manager checks. An era or group epoch mismatch produces nine zero words. The proof makes no assumption that the row is authorized. An account guard still has to identify the right owner and row at the same state and validate the returned stamp.
 
+## Group and profile storage
+
+These proofs use the same zero-value, selector and length requirements as `rowAt`. They allow arbitrary storage and include cold reads. The [common dispatch proof](ViewRead.lean) connects the precise return bytes to a unique execution and unchanged storage.
+
+| Method | Result | Sufficient gas |
+| --- | --- | ---: |
+| [retired(bytes32)](ViewRetired.lean) | One if the low byte of the retirement slot is nonzero, otherwise zero | 3,100 |
+| [head(uint64)](ViewHead.lean) | Digest, epoch and write count for the selected group in the current era | 7,300 |
+
+The group argument must fit in 64 bits. [The encoder](ViewHeadEncode.lean) returns three full ABI words. Both counters come from the second slot, with the epoch in the low 64 bits and the count in the next 64. Higher bits have no effect.
+
 ## Calls with no arguments
 
 The following proofs construct an execution and show that every execution has that successful result. They assume zero value, a matching selector and calldata length from 4 through `2^256 - 1`. Gas allowances apply at implementation entry.
@@ -22,4 +33,4 @@ The following proofs construct an execution and show that every execution has th
 | [planHash](ViewPlan.lean) | Storage word 1 | 2,385 |
 | [era](ViewPlan.lean) | Low 64 bits of storage word 0 | 2,400 |
 
-The plan hash proof uses [Live.plan_succeeds](../liveness/LivePlan.lean). The gas bounds include cold access where applicable. Return values and forward execution for the other nine views remain open in #208.
+The plan hash proof uses [Live.plan_succeeds](../liveness/LivePlan.lean). The gas bounds include cold access where applicable. Return values and forward execution for the other seven views remain open in #208.

@@ -1,5 +1,5 @@
-import FlatV.ViewForward
-import FlatV.ViewPlan
+import FlatV.ViewHead
+import FlatV.ViewRetired
 
 #print axioms Blanc.Lift.FlatSafeOwner.Views.widths
 #print axioms Blanc.Lift.FlatSafeOwner.Views.encode
@@ -12,7 +12,14 @@ import FlatV.ViewPlan
 #print axioms Blanc.Lift.FlatSafeOwner.Views.flag
 #print axioms Blanc.Lift.FlatSafeOwner.Views.planHash
 #print axioms Blanc.Lift.FlatSafeOwner.Views.era
+#print axioms Blanc.Lift.FlatSafeOwner.Views.readView
+#print axioms Blanc.Lift.FlatSafeOwner.Views.decodeWord
+#print axioms Blanc.Lift.FlatSafeOwner.Views.returnBool
+#print axioms Blanc.Lift.FlatSafeOwner.Views.retired
+#print axioms Blanc.Lift.FlatSafeOwner.Views.decodeGroup
+#print axioms Blanc.Lift.FlatSafeOwner.Views.encodeHead
+#print axioms Blanc.Lift.FlatSafeOwner.Views.head
 
 open Blanc.Lift.FlatSafeOwner.Views in
-#eval [rowSelector, planSelector, eraSelector] ++
+#eval [rowSelector, planSelector, eraSelector, retiredSelector, headSelector] ++
   [Right.manage, .rotate, .issue, .transaction, .message, .recover].map Right.selector

@@ -1,6 +1,6 @@
 # Forward execution
 
-The [refinement theorem](../refinement/README.md) starts with a successful execution. A liveness theorem starts with input conditions and gas, constructs an execution, and establishes success. The results cover dispatch, all four mutations, both Safe signature methods, nine getters and the member constructor.
+The [refinement theorem](../refinement/README.md) starts with a successful execution. A liveness theorem starts with input conditions and gas, constructs an execution, and establishes success. The results cover dispatch, all four mutations, both Safe signature methods, eleven getters and the member constructor.
 
 ## Runtime
 
@@ -15,6 +15,8 @@ The [refinement theorem](../refinement/README.md) starts with a successful execu
 | Six permission constants | 305 | [Exact ABI mask](../views/ViewFlags.lean) |
 | `planHash()` | 2,385 | [Stored plan hash](../views/ViewPlan.lean) |
 | `era()` | 2,400 | [Current era](../views/ViewPlan.lean) |
+| `retired(bytes32)` | 3,100 | [Retirement flag](../views/ViewRetired.lean) |
+| `head(uint64)` | 7,300 | [Current group digest, epoch and write count](../views/ViewHead.lean) |
 | `rowAt(uint128)` | 45,000 | [Current row or nine zero words](../views/README.md) |
 | `retireGroup` | 3,410,000 | [Group writes and manager checks](../progress/README.md) |
 | `configure` | 3,700,000 | [Enable or retire a profile](../catalog/README.md) |
@@ -22,7 +24,7 @@ The [refinement theorem](../refinement/README.md) starts with a successful execu
 | `edit` | 7,500,000 | [Delete, install a reusable credential or install a tree](../actions/README.md#editing-a-row) |
 | `reset` | 7,500,000 | [Cooperative replacement of the book](../actions/README.md#resetting-the-book) |
 
-These proofs construct success and prove determinism under method-specific input, storage, code and callee conditions. They cover all four mutations and both signature selectors. The other nine views have dispatch and storage-preservation proofs. The bounds above do not establish a minimum gas cost or characterize every accepted calldata encoding.
+These proofs construct success and prove determinism under method-specific input, storage, code and callee conditions. They cover all four mutations and both signature selectors. The other seven views have dispatch and storage-preservation proofs. The bounds above do not establish a minimum gas cost or characterize every accepted calldata encoding.
 
 ## Creation
 
