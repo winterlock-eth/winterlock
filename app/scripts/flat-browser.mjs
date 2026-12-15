@@ -1,5 +1,7 @@
 // Exercise the real Web Workers, encrypted profile and local Safe from Chromium.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
 import { createPublicClient, http, formatEther, getAddress, parseEther, parseAbi, parseEventLogs, zeroAddress } from 'viem'
@@ -12,6 +14,15 @@ if (paid) {
   assert.match(VITE_FLAT_RELAYER, /^http:\/\/127\.0\.0\.1:[0-9]+$/)
   assert.match(VITE_FLAT_RPC, /^http:\/\/127\.0\.0\.1:[0-9]+$/)
   assert.ok(FLAT_TEST_SPONSOR && FLAT_TEST_SENDER && FLAT_TEST_RECEIVER)
+  // The relayer's browser check starts this script. Select the packaged side
+  // panel exercise against the same relayer with FLAT_RELAY_EXERCISE=extension.
+  if (process.env.FLAT_RELAY_EXERCISE === 'extension') {
+    const script = fileURLToPath(new URL('flat-relay-extension.mjs', import.meta.url))
+    const run = spawnSync(process.execPath, ['--experimental-transform-types', script], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)), stdio: 'inherit',
+    })
+    process.exit(run.status ?? 1)
+  }
 }
 const { proc, client, url } = paid
   ? { client: createPublicClient({ transport: http(VITE_FLAT_RPC), cacheTime: 0 }), url: VITE_FLAT_RPC }

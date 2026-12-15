@@ -12,6 +12,10 @@ After the [local app and contract builds](../README.md#flat-owner-on-local-anvil
 
 The check resumes a review before deployment, verifies the single-owner Safe, locks and unlocks through Settings, and asks for two site messages. It checks ERC-1271 acceptance, loss of access on navigation and refusal to display a receive address after the Safe code changes. It also changes recipient code after review, drops an ETH payment before delivery and checks that reopening sends identical signed bytes exactly once. Activity then lists the payment and the funding transfer. Sending through a site, importing an account, recovery and public networks are unavailable. The local package uses a separate identity so it cannot open an installed wallet’s storage.
 
+### Sponsored side panel exercise
+
+The trusted regression run also packages this panel with a local relayer (`VITE_FLAT_RELAYER`). From the reviewed relayer checkout, whose `winterlock/` resolves to this checkout, run `FLAT_RELAY_EXERCISE=extension npm run flat:browser`. The panel reaches Anvil through a proxy that passes only reads, so the relayer sends every transaction. The relayer creates the identity and Safe. Its first answer is lost, and reopening reviews the same wallet and finds the registration without a second request. After a payment review the test clears the device registration on Anvil, and signing refuses without recording a signature. One payment is included while the browser is closed before the panel hears back. After a restart **Check receipt** verifies it from the chain without sending again. Another payment never reaches the relayer. After a restart the check finds the nonce still open, and the resend delivers the identical signed bytes. Activity then lists both payments and the funding.
+
 ## Android companion
 
 Follow the [local pairing instructions](../../docs/companion.md#pair-the-local-extension) for an unpacked Chromium build with Android Signer. Run `android/lab/run.sh --test-extension` from the repository root with the [Android lab dependencies](../../android/lab/README.md) to check both profiles.

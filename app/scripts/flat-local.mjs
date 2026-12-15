@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { concatHex, createWalletClient, encodeDeployData, getContractAddress, http, keccak256, publicActions } from 'viem'
+import { concatHex, createWalletClient, encodeAbiParameters, encodeDeployData, getContractAddress, http, keccak256, parseAbiParameters, publicActions, toHex } from 'viem'
 
 const contracts = new URL('../../contracts/', import.meta.url)
 const read = path => JSON.parse(readFileSync(new URL(path, contracts), 'utf8'))
@@ -15,6 +15,14 @@ const factory = '0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67'
 const singleton = '0x29fcB43b46531BcA003ddC8FCB67FFE91900C762'
 const multiSend = '0x9641d764fc13c8B624c04430C7356C1C7C8102e2'
 const fallbackHandler = '0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99'
+
+/** Tests only: the storage slot of a member row's stamp, for changing a
+ * registration behind the wallet's back. FlatOwner keeps its rows in the
+ * mapping at slot 3, and the stamp is a Row's fourth word. */
+export function rowStampSlot(row) {
+  const base = BigInt(keccak256(encodeAbiParameters(parseAbiParameters('uint128, uint256'), [row, 3n])))
+  return toHex(base + 3n, { size: 32 })
+}
 
 export async function setupFlatLocal(url) {
   const endpoint = new URL(url)
