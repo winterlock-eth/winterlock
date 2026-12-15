@@ -37,6 +37,7 @@ import { ALL_SIGN_SAFE, BOB, CAROL, CHAIN, DAVE, EXCHANGE, FIRST_ADMIN, FROST, O
 import { type Asset, HOURS, balanceChangeOf, changeText, coinOf, emptyRows, hourRidgeOf, oneOf, priceTimeOf, pricedTokens, quotesFor, rangeRidgeOf, ridgeOf, totalOf } from '../src/lib/prices'
 import { slotStatus } from '../src/screens/admin'
 import { checkWords } from '../src/screens/safe-check'
+import { noteWordsShown } from '../src/screens/setup'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -131,6 +132,19 @@ describe('play states', () => {
       expect(ops.checkWord({ position: q.position, answer: q.answer }, () => {})).toBe(true)
       for (const c of q.choices.filter((c) => c !== q.answer)) expect(ops.checkWord({ position: q.position, answer: c }, () => {})).toBe(false)
     }
+  })
+
+  it('words-move: the form for words you have, with no setup under way', async () => {
+    expect(STATES.find((s) => s.id === 'words-move')!.route).toBe('/setup/words')
+    expect(await setting((await seeded('words-move')).db, 'adminSetup')).toBeUndefined()
+  })
+
+  it('words-new: the words made again after a reload, a set shown before on the same setup', async () => {
+    expect(STATES.find((s) => s.id === 'words-new')!.route).toBe('/setup/key')
+    const { db } = await seeded('words-new')
+    expect(await setting(db, 'adminSetup')).toEqual({ adminDevice: 'browser', intent: 'create', wordsShown: true })
+    // the words the screen makes there replace a set shown before, and say so
+    expect(await noteWordsShown(db)).toBe(true)
   })
 
   it('sign: the team Safe’s transfer has one of its two signatures, not this browser’s', async () => {
