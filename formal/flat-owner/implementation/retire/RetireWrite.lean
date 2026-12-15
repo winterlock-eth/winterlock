@@ -45,7 +45,9 @@ theorem commitHead {a : Nat} (ha : a < 2^128) (free : Space M managerSpace) {l p
     (fork : CoveredFork s.benvStat.fork)
     (run : SFunc.RunCut prog s [] (St b (Nat.toB256 a :: l :: ptr :: Nat.toB256 group :: z :: t :: S) M G)
       t_1125_c57 (.done (.returned d))) :
-    Effect s b d (headSlot (sto b s.currentTarget 0 % 2^64) (group % 2^64)) ∧ Manager s d (Nat.toB256 a) := by
+    Effect s b d (headSlot (sto b s.currentTarget 0 % 2^64) (group % 2^64)) ∧ Manager s d (Nat.toB256 a) ∧
+      d.logs = b.logs ++ [groupRetiredLog s (group % 2^64)
+        (epochOf s d (headSlot (sto b s.currentTarget 0 % 2^64) (group % 2^64)))] := by
   have hS := fork.shanghaiOnwards
   have p := run
   clear run
@@ -68,9 +70,12 @@ theorem commitHead {a : Nat} (ha : a < 2^128) (free : Space M managerSpace) {l p
   have e : epochOf s u k = epochOf s b k := by
     unfold epochOf
     rw [sto_of_stor (congrFun same)]
-  suffices q : Effect s u d k ∧ Manager s d (Nat.toB256 a) from ⟨q.1.transport same rfl,q.2⟩
+  suffices q : Effect s u d k ∧ Manager s d (Nat.toB256 a) ∧
+      d.logs = u.logs ++ [groupRetiredLog s (group % 2^64) (epochOf s d k)] by
+    refine ⟨q.1.transport same rfl,q.2.1,?_⟩
+    simpa only [u,afterSload_logs] using q.2.2
   refine' finish ha ?_ (l := l) (ptr := ptr) (z := z) (t := t) (S := S)
-    (group := Nat.toB256 group) (k := k) fork (by rw [e]; exact h) ?_
+    (group := group) (k := k) fork (by rw [e]; exact h) ?_
   rotate_left 3
   · rw [e]
     exact p

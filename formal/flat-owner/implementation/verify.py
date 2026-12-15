@@ -35,7 +35,7 @@ RETIRE = ("RetireCalls", "RetireSlice", "RetireDecode", "RetireHash", "RowMemory
           "EnrollmentCredential", "PresenceInstructions", "PresenceCheck", "PresenceProfile",
           "PresenceEnvironment", "PresenceVerifier", "AdapterForward", "AdapterRun", "RetireBridge")
 RETIRE_RESULTS = ["rowLookup", "presence_memory", "manager_check", "verifier_answer", "digest_bytes",
-                  "verifier_binding", "retire_checked", "retire_effect", "member_retire", "retire_live",
+                  "verifier_binding", "retire_logged", "retire_checked", "retire_effect", "member_retire", "retire_live",
                   "retire_group", "other_group", "model_step", "preserve_lookup", "Retired.step",
                   "manager_pair", "invocation", "verifier_of_answer", "row_corresponds", "read_law",
                   "digest_law", "wire_bytes", "args_bytes", "payload_bytes", "invocation_key",
@@ -51,7 +51,7 @@ OPERATIONS = ("Routes", "Trail", "Select", "Guards")
 OPERATION_RESULTS = ["Routes.operation_paths", "Routes.view_storage", "Routes.mutator_checks"]
 EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditFields",
         "EditEvents", "EditMetadata",
-        "EditKey", "EditLocate", "EditAllowed", "EditLogFrame", "EditRows", "EditRotation", "EditIssue", "EditPermission",
+        "EditKey", "EditLocate", "EditAllowed", "EditRows", "EditRotation", "EditIssue", "EditPermission",
         "EditDomain", "EditDigestHead", "EditDigestEncoding", "EditDigest", "EditChecks", "EditUpdate",
         "EditHeadEncoding", "EditAdvanceRead", "EditAdvanceWrite", "EditAdvance", "EditFact", "EditEnc",
         "EditRegister", "EditRelay", "EditResult", "EditLive", "EditSurvivor", "EditTransfer",
@@ -409,7 +409,7 @@ def generate(runtime, adapter, work, d6):
     shutil.copyfile(FLAT / "proxy/Forward.lean", src / "Forward.lean")
     shutil.copyfile(BLANC / "Blanc/Lift/FrameSkip.lean", src / "FrameSkip.lean")
     shutil.copyfile(FLAT / "storage/Layout.lean", src / "Layout.lean")
-    for folder, modules in (("operations", OPERATIONS), ("edit", EDIT),
+    for folder, modules in (("operations", OPERATIONS), ("edit", ("EditLogFrame", *EDIT)),
                             ("signature", SIGNATURE), ("configure", CONFIGURE),
                             ("reset", RESET), ("refinement", REFINEMENT),
                             ("creation", CREATION), ("d6", D6), ("history", TRACE),
@@ -454,12 +454,12 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
         raise SystemExit("The Lean implementation image differs from the deployed implementation.")
     selectors = sorted(int(s, 16) for s in methods.values())
     verify_dispatch(compile_module("Dispatch"), selectors, check_axioms)
+    # All four mutations use the same checked set of non-emitting calls.
+    shutil.copyfile(BLANC / "Blanc/Lift/LogSilent.lean", work / "FlatV/LogSilent.lean")
     check_retirement(compile_module, methods, check_axioms)
     check_adapter(compile_module, work, adapter, check_axioms)
     verify_operations("".join(compile_module(name) for name in OPERATIONS), methods, check_axioms)
-    # Compile Blanc's optional log-preservation proof in the temporary tree.
-    shutil.copyfile(BLANC / "Blanc/Lift/LogSilent.lean", work / "FlatV/LogSilent.lean")
-    verify_edit("".join(compile_module(name) for name in ("LogSilent", *EDIT)), methods, check_axioms)
+    verify_edit("".join(compile_module(name) for name in EDIT), methods, check_axioms)
     verify_signature("".join(compile_module(name) for name in SIGNATURE), methods, check_axioms)
     verify_configure("".join(compile_module(name) for name in CONFIGURE), methods, check_axioms)
     verify_reset("".join(compile_module(name) for name in RESET), methods, check_axioms)
@@ -506,7 +506,7 @@ def check_files(work, runtime, adapter, methods, env, check_axioms, fixture, d6)
 
 
 def check_retirement(compile_module, methods, check_axioms):
-    for name in ("FrameSkip", "Layout"):
+    for name in ("FrameSkip", "Layout", "LogSilent", "EditLogFrame"):
         compile_module(name)
     results = "".join(compile_module(name) for name in RETIRE)
     verify_retire(results, methods, check_axioms)
