@@ -5,12 +5,6 @@ namespace Blanc.Lift.FlatSafeOwner.Edit
 open Jaune Blanc Blanc.Lift OwnerEvm
 set_option autoImplicit false
 
-/-- The group update consumes the same six in-memory fields for an
-ordinary edit and the initial manager installed by reset. -/
-def fieldBytes (fields : Nat → Nat) :=
-  be 32 (fields 0) ++ be 32 (fields 32) ++ be 32 (fields 64) ++
-  be 32 (fields 96) ++ be 32 (fields 128) ++ be 32 (fields 160)
-
 def installHead (dest : Nat) (w : Nat → Nat) := headSlot (w 0 % 2^64) (dest / 2^64)
 
 def installHash (dest : Nat) (fields : Nat → Nat) (w : Nat → Nat) :=

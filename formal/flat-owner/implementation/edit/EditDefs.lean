@@ -56,6 +56,12 @@ structure MemoryKey (m : Mem) (ptr : Nat) (fields : Nat → Nat) : Prop where
   depth : mword m (ptr+128) = Nat.toB256 (fields 128)
   mask : mword m (ptr+160) = Nat.toB256 (fields 160)
 
+/-- The group update consumes the same six in-memory fields for an
+ordinary edit and the initial manager installed by reset. -/
+def fieldBytes (fields : Nat → Nat) :=
+  be 32 (fields 0) ++ be 32 (fields 32) ++ be 32 (fields 64) ++
+  be 32 (fields 96) ++ be 32 (fields 128) ++ be 32 (fields 160)
+
 structure Widths (fields : Nat → Nat) : Prop where
   account : fields 64 < 2^160
   first : fields 96 < 2^64

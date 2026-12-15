@@ -59,7 +59,8 @@ EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditField
         "EditAnswer", "EditAuthorization", "EditProof", "EditModel", "EditWire", "EditHistory",
         "EditStamp", "EditFrame", "EditTarget", "EditPermissionModel", "EditSurvivorModel", "EditEnvironment",
         "EditCandidate", "EditBridge", "EditOpening", "EditJournal", "EditMember", "EditLsf")
-EDIT_RESULTS = ["Edit.edit_permission", "Edit.edit_path", "Edit.edit_live", "Edit.edit_survivor",
+EDIT_RESULTS = ["Edit.eventLogs", "Edit.installLogged", "Edit.registrationLogs",
+                "Edit.edit_permission", "Edit.edit_path", "Edit.edit_live", "Edit.edit_survivor",
                 "Edit.edit_delete", "Edit.delete_authority", "Edit.edit_head", "Edit.edit_other",
                 "Edit.copy", "Edit.install",
                 "Edit.edit_grant", "Edit.edit_proofs", "Edit.edit_credential", "Edit.edit_rotation", "Edit.edit_delegation",
