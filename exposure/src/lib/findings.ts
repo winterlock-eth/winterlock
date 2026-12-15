@@ -3,7 +3,6 @@
 // functions of a report; explain.ts words them.
 
 import type { Address } from 'viem'
-import { adminUnknowns } from './admin'
 import { exposingCount } from './model'
 import type { AccountReport, OwnerFacts, SafeReport } from './types'
 
@@ -23,7 +22,7 @@ export type Way =
   | 'delegation'
   /** A standard owner with a frame module: EIP-8141 transactions can sign for it. */
   | 'frame-module'
-  /** A standard owner whose verifier isn't a known build, or an AdminOwner's key whose verifier the check doesn't know. */
+  /** A standard owner whose verifier isn't a known build. */
   | 'unknown-verifier'
 
 export interface FindingItem {
@@ -76,9 +75,6 @@ function signerFindings(address: Address, facts: OwnerFacts, via: Address[], add
       break
     case 'safe':
       safeFindingsInto(facts.report, [...via, address], add)
-      break
-    case 'admin':
-      if (adminUnknowns(facts).length > 0) add('another-way-in', { address, via, way: 'unknown-verifier' })
       break
     case 'cycle':
     case 'not-read':

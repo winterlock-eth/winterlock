@@ -1,0 +1,11 @@
+[profile.default]
+solc_version = "0.8.28"
+evm_version = "prague"
+optimizer = true
+optimizer_runs = 1000000
+bytecode_hash = "none"
+gas_limit = "max"
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "safe-v1.5.0/=lib/safe-smart-account-v1.5.0/contracts/",
+]
