@@ -585,7 +585,12 @@ def verify_build(output, check_axioms):
 
 def verify_views(output, methods, check_axioms):
     lines = check_axioms(output, NAMESPACE + ".Views", VIEW_RESULTS)
-    if not all(name in methods for name in VIEW_METHODS) or json.loads(" ".join(lines)) != [
+    # Every method except the four mutations and two signature methods must
+    # occur exactly once in the getter proof inventory.
+    expected = set(methods).difference(MUTATORS, SIGNATURE_METHODS)
+    if sorted(expected) != sorted(VIEW_METHODS):
+        raise SystemExit("Getter proof inventory differs from the compiled ABI.")
+    if json.loads(" ".join(lines)) != [
             int(methods[name], 16) for name in VIEW_METHODS]:
         raise SystemExit("The proved getter selectors differ from the compiled methods.")
 
