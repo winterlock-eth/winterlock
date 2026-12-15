@@ -280,21 +280,22 @@ export function OwnersScreen(props: { chain: number; safe: Address }) {
             {st.owners.map((o, i) => (
               <li key={o} class="list-row" data-testid={`owner-${i}`} data-kind={kinds.get(o.toLowerCase())}>
                 <AddrPic address={o} hash={hashed(o)} />
+                {/* the picture, the address over what it is, and Remove at the row's end, each centred
+                    on the row (components.css, a list row led by a picture) */}
                 <span class="list-row__main">
                   <ShortAddr value={o} />
                   {hashed(o) && <span class="sr-only">, {HASH_WORDS}</span>}
-                  <span>
+                  <span class="list-row__meta">
                     {kinds.get(o.toLowerCase()) === 'no-code' ? <Term tip={kindText['no-code']}>an ordinary account</Term> : kindText[kinds.get(o.toLowerCase()) ?? 'no-code']}
-                    {canSign && n > 1 && !form && (
-                      <>
-                        {' '}
-                        <button type="button" class="btn btn--secondary" data-testid={`remove-owner-${i}`} onClick={() => open({ kind: 'remove', owner: o })}>
-                          Remove
-                        </button>
-                      </>
-                    )}
                   </span>
                 </span>
+                {canSign && n > 1 && !form && (
+                  <span class="list-row__side">
+                    <button type="button" class="btn btn--secondary" data-testid={`remove-owner-${i}`} onClick={() => open({ kind: 'remove', owner: o })}>
+                      Remove
+                    </button>
+                  </span>
+                )}
               </li>
             ))}
           </ul>

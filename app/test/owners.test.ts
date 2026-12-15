@@ -1,6 +1,7 @@
 // A Safe's owners and threshold (#40): the calls that change them, read back; what the owners and
 // threshold become, or why the Safe refuses (OwnerManager's checks); and what the member is told.
 
+import { readFileSync } from 'node:fs'
 import { IDBFactory } from 'fake-indexeddb'
 import { type Address, type Hex, bytesToHex, concat, encodeFunctionData, getAddress } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -141,5 +142,37 @@ describe('the replace form, from the Safe check’s button to the review', () =>
     const view = await explainOwnerChange(ctx, w.core, TEAM, st, change, OWNER)
     expect(view.fails).toBeUndefined()
     expect(view.after).toEqual({ owners: [OWNER, PROPOSER.address, NEW], threshold: 2 })
+  })
+})
+
+// Max, 15 Dec (Q58): "reduce the gap from the address and the 'your winterlock signer' or 'an
+// ordinary account' underneath". A signer's row, its short address over what it is
+// (design/components.css, 11): the two lines on the tight leading with no gap, so 7.1 px of ground
+// part the address (DM Mono, 14 px, no descenders) from the capitals under it (Atkinson Hyperlegible
+// Next, 13 px), where the small leading and 4 px left 14.5.
+describe('a signer’s row', () => {
+  const css = readFileSync(new URL('../../design/components.css', import.meta.url), 'utf8')
+  const tokens = readFileSync(new URL('../../design/tokens.css', import.meta.url), 'utf8')
+  const rule = (sel: string) => css.split(`\n${sel} {`)[1]?.split('}')[0] ?? ''
+  const leading = (name: string) => Number(new RegExp(`--leading-${name}: ([\\d.]+);`).exec(tokens)![1])
+  /** the ground between the address's baseline and the capitals under it, in px, at the leading `l` and gap `gap` */
+  const ground = (l: number, gap: number) => {
+    const under = (14 * l - 14 * (0.992 + 0.31)) / 2 + 14 * 0.31
+    const over = (13 * l - 13 * (0.984 + 0.316)) / 2 + 13 * (0.984 - 0.668)
+    return under + gap + over
+  }
+
+  it('stands its two lines on the tight leading with no gap between them', () => {
+    expect(rule('.list-row__main:has(> .addr-short:first-child)')).toMatch(/gap: 0;[\s\S]*line-height: var\(--leading-tight\)/)
+    expect(rule('.list-row__main:has(> .addr-short:first-child) > .list-row__meta')).toMatch(/line-height: var\(--leading-tight\)/)
+    expect(ground(leading('tight'), 0)).toBeCloseTo(7.1, 1)
+    expect(ground(leading('small'), 4)).toBeCloseTo(14.5, 1)
+  })
+
+  it('puts the short address first in the row’s words, what it is under it, and Remove at the row’s end', () => {
+    const src = readFileSync(new URL('../src/screens/owners.tsx', import.meta.url), 'utf8')
+    expect(src).toMatch(/<span class="list-row__main">\s*<ShortAddr value=\{o\} \/>/)
+    expect(src).toMatch(/<span class="list-row__meta">\s*\{kinds\.get/)
+    expect(src).toMatch(/<span class="list-row__side">\s*<button type="button" class="btn btn--secondary" data-testid=\{`remove-owner-\$\{i\}`\}/)
   })
 })
