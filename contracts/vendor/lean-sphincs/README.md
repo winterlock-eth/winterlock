@@ -28,7 +28,7 @@ Upstream names it `leanSPHINCS:160-v1`. Hash values are 20 bytes. A public key i
 | keccak256 | `0x5fa3df472a4ef0f93e961f7171c66cd6d125d10c54b6ab915d5fff524642cb40` |
 | SHA-256 | `5f6bd3a62b12f86d64c7fc9f57e8c015666352d575b620b610e84c185a4f7877` |
 
-Forge 1.9.0 gives these bytes here and from upstream's own tree at that commit (compared on 15 December 2026). `test_pinnedRuntimes` in [LeanSphincs160.t.sol](../../test/flat/LeanSphincs160.t.sol) fails when they change.
+Forge 1.9.0 gives these bytes here and from upstream's own tree at that commit (compared on 15 December 2026). `test_pinnedRuntimes` in [LeanSphincs160.t.sol](../../test/flat/LeanSphincs160.t.sol) fails when they change. [flat-leansphincs-160.json](../../flat-leansphincs-160.json) lists the verifier's salt and predicted address for a deterministic deployment. The listing approves no deployment.
 
 ## Tests and vectors
 
@@ -37,4 +37,4 @@ Forge 1.9.0 gives these bytes here and from upstream's own tree at that commit (
 
 ## A new upstream version
 
-Copy the new files, update the hashes here, in the script and in the test, and make the fixtures again. Another verifier runtime is another profile. A member that admitted the earlier profile keeps it until a manager retires it.
+Copy the new files, update the hashes here, in the fixture script and in the tests, and make the fixtures again. Another verifier runtime is another profile at another address: update the pins in [DeployLeanSphincs160](../../script/DeployLeanSphincs160.s.sol) and the [listing](../../flat-leansphincs-160.json) with it. A member that admitted the earlier profile keeps it until a manager retires it.

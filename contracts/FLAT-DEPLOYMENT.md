@@ -118,7 +118,7 @@ Equal inputs produce the same member address on independent networks. Registrati
 
 ## Experimental profile for Ethereum's leanSPHINCS verifier
 
-[LeanSphincs160Profile](src/flat/LeanSphincs160Profile.sol) adapts Ethereum's reference verifier for the 20-byte parameter set, [vendored unchanged](vendor/lean-sphincs/README.md) from ethereum/lean-sphincs at commit `27c690a`. Upstream is under audit and may change. The verifier and the adapter are tested, not proved. The profile is outside [flat-owner.json](flat-owner.json), the deployment script and preflight. It has no salt, no predicted address and no deployment approval. FlatOwner, FlatMember, FlatSafeOwner and the three existing profiles are unchanged.
+[LeanSphincs160Profile](src/flat/LeanSphincs160Profile.sol) adapts Ethereum's reference verifier for the 20-byte parameter set, [vendored unchanged](vendor/lean-sphincs/README.md) from ethereum/lean-sphincs at commit `27c690a`. Upstream is under audit and may change. The verifier and the adapter are tested, not proved. The profile is not part of the candidate. [flat-owner.json](flat-owner.json) lists neither contract, and DeployFlatOwner and FlatPreflight do not deploy or check them. The two contracts are [listed in a file of their own](#the-listing-of-the-experimental-profile), which approves no deployment. FlatOwner, FlatMember, FlatSafeOwner and the three existing profiles are unchanged.
 
 A manager admits it with `configure`, like any stored profile: the two addresses, the two runtime hashes below, zero parameters and reusable keys.
 
@@ -146,3 +146,62 @@ Measured locally on 15 December 2026 over six signatures:
 | The same bytes at EIP-7623's floor of 10 and 40 gas per byte | 271,340 to 271,820 |
 
 The first three rows are execution only, measured inside a contract frame. A payment's `execTransaction` carried 7,716 bytes of calldata and used about 380,000 gas as one transaction: 21,000, about 113,000 for calldata and about 246,000 for execution. These are local numbers for the Prague rules. They say nothing about fees on a public network.
+
+### The listing of the experimental profile
+
+[flat-leansphincs-160.json](flat-leansphincs-160.json) lists the two contracts and the profile. **The listing approves no deployment on any chain, and it records none.** Its status is `experimental`, and it has no entry for a chain, a deployment flag or a verification flag. On 15 December 2026 both addresses were empty on Sepolia, Arbitrum Sepolia and Base Sepolia, read through public nodes.
+
+| | Salt label | Predicted address |
+|---|---|---|
+| Verifier, `LeanSphincs` | `Winterlock.leansphincs-160-verifier.v1` | `0xc66bc395F5a5c7Eb1273791b1A7d4B4a0924A9f0` |
+| Adapter, `LeanSphincs160Profile` | `Winterlock.flat.lean-sphincs-160.v1` | `0x3F15d8B989536941F7F955e107bFA9E9aACAe376` |
+
+The profile id is `0x972fdc0ed1cf9563fbcd6de52b611f255ac45b2f60a535f4e50906fcc3bc13bf`.
+
+Each salt is the keccak256 of its label. Each address follows from the candidate's deterministic deployment proxy, the salt and the creation code alone. The profile id is `Profiles.id` of the two addresses, the two runtime hashes, zero parameters and `oneTime = false`. None of these values depends on FlatOwner, on its deployment script or on flat-owner.json. For each contract the listing also gives the creation code hash, the runtime hash, the source, the artifact and the compiler settings. The verifier's creation code ends in a hash of its compiler record, so its hash fixes the source bytes and the settings. To reproduce the two creation code hashes from `contracts/` after `./setup.sh` and `forge build`:
+
+```sh
+cast keccak "$(jq -r .bytecode.object vendor/lean-sphincs/evm/out/LeanSphincs.sol/LeanSphincs.json)"
+cast keccak "$(jq -r .bytecode.object out/LeanSphincs160Profile.sol/LeanSphincs160Profile.json)"
+```
+
+The listing is a file of its own because the candidate's readers take every entry of `contracts` in flat-owner.json as a pin that a chain must hold, and the manifest generator compares that file as a whole. A [test](test/LeanSphincs160Deployment.t.sol) fails if either contract appears there.
+
+[DeployLeanSphincs160](script/DeployLeanSphincs160.s.sol) is the only script that deploys the two contracts. DeployFlatOwner never does. The script accepts chain IDs 31337 and 31338 and the three [staging testnets](#deploy-on-the-testnets). It refuses every other chain, including 1, 42161 and 8453. That it accepts a testnet is no approval to deploy there. It requires the exact deterministic deployment proxy runtime, refuses a build whose creation code differs from the listing, sends only what is missing and checks both runtime hashes either way. Repeating it on a complete deployment sends no transactions.
+
+`LeanSphincs160Preflight`, in the same file, is read-only. Both entry points require the expected chain ID, the listing's `experimental` status with exactly its seven entries, and salts, addresses, code hashes and profile descriptor equal to the build. `preflight` allows a missing contract, but no other code and no occupied address. `verifyDeployed` requires both runtimes.
+
+```sh
+forge test --offline --match-path test/LeanSphincs160Deployment.t.sol
+```
+
+The tests compare the listing with the compiler output and the predictions. They deploy in Forge's own state on the five accepted chain IDs, repeat the run and count the proxy's creations. They show that DeployFlatOwner leaves both addresses empty, that other code at either address fails the script and both checks, that the mainnets are refused, that the listing cannot carry an approval, and that the listed profile checks a signature of the reference signer.
+
+To rehearse on a disposable Anvil, start `anvil` and run from `contracts/` with one of its accounts as `SENDER`:
+
+```sh
+RPC=http://127.0.0.1:8545
+CHAIN_ID=31337
+forge script script/DeployLeanSphincs160.s.sol:LeanSphincs160Preflight --offline \
+  --rpc-url "$RPC" --sig 'preflight(uint256)' "$CHAIN_ID"
+forge script script/DeployLeanSphincs160.s.sol:DeployLeanSphincs160 --offline \
+  --rpc-url "$RPC" --unlocked --sender "$SENDER" --broadcast
+forge script script/DeployLeanSphincs160.s.sol:LeanSphincs160Preflight --offline \
+  --rpc-url "$RPC" --sig 'verifyDeployed(uint256)' "$CHAIN_ID"
+```
+
+A testnet takes the same three commands after a decision to deploy there, with the testnet's endpoint and chain ID and the sender's own signing option in place of `--unlocked`. Check the proxy with `cast code` first and rehearse on a local fork, as for the [candidate's contracts](#deploy-on-the-testnets).
+
+Under Sepolia's Glamsterdam rules the verifier's creation is estimated at 18,862,961 gas (a public node, 15 December 2026), above 2^24. On a local Anvil fork of Sepolia the script sent it. If a tool rejects or clamps that gas limit, send the verifier as a plain transaction to the proxy, salt first, and let the script send the adapter:
+
+```sh
+L=flat-leansphincs-160.json
+DATA=$(cast concat-hex "$(jq -r .contracts.LeanSphincs.salt $L)" \
+  "$(jq -r .bytecode.object vendor/lean-sphincs/evm/out/LeanSphincs.sol/LeanSphincs.json)")
+cast estimate "$(jq -r .deployer $L)" "$DATA" --rpc-url "$RPC"
+cast send "$(jq -r .deployer $L)" "$DATA" --gas-limit 20500000 --rpc-url "$RPC"
+```
+
+Add the sender's signing option to `cast send`. Run `preflight` before that transaction: it is what compares the build with the listing. On a plain Anvil the verifier's creation used 2,554,142 gas and the adapter's 174,488. On the local Sepolia fork the verifier's creation used 18,564,920 gas. The public nodes of Arbitrum Sepolia and Base Sepolia each estimated 2,597,020 gas for the verifier and 177,040 for the adapter.
+
+Record a later testnet deployment in a file of its own, `flat-leansphincs-160-testnets.json`, in the form of [flat-testnets.json](flat-testnets.json): for each chain the chain ID, name, sender and, for each of the two contracts, the address, transaction hash and block. Do not add the two contracts to flat-testnets.json or to `contracts` in flat-owner.json: a test requires each chain of that record to list exactly the candidate's contracts.
