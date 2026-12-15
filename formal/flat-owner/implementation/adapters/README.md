@@ -6,7 +6,15 @@
 
 These theorems use the existing owner entry conditions and gas bounds, 3,410,000 for retirement and 4,000,000 for Safe validation. They require a reusable key of height zero, zero profile parameters, both pinned runtime images at ordinary addresses and at least two remaining call levels. The owner still checks admission, permissions and deployed code hashes. Proxy and transaction costs are separate.
 
-[Live.lsf_approval](LsfApproval.lean) also supplies the shared `Approval` premise for other owner paths on their exact slices and digests. It needs no assumption about a positive adapter reply. The proof follows these steps.
+[Management and possession](LsfManagement.lean) use the same entry conditions as the generic proofs. The `ApprovalRule` parameter defaults to the generic verifier answer. For these results, `LsfSignature` requires a successful reference check on the exact key, digest and unpadded slice, with a pinned adapter and dependency, zero parameters, height and lane. [Live.lsf_approval](LsfApproval.lean) derives each call result separately. This needs two remaining call levels, including for the second signature.
+
+| Theorem | Reference signatures | Gas at implementation entry |
+| --- | --- | ---: |
+| `lsf_configure_succeeds` | Manager authorizes profile admission or retirement | 3,700,000 |
+| `lsf_edit_succeeds` | Issuer grants the edit. A reusable successor also proves possession. Trees and deletions require no possession signature. | 7,500,000 |
+| `lsf_reset_succeeds` | A manager or recovery credential releases the old plan and the new manager accepts. Both use the old domain. | 7,500,000 |
+
+The same survivor, nonzero commitment, layout, authority and storage conditions still apply. The gas allowances are unchanged. The configured profile or newly installed tree can have a different verifier. Only the credentials providing reusable signatures here must use the pinned pair.
 
 1. [Decode](LsfDecode.lean) the canonical 4,932-byte outer input, including Solidity's width and slice checks.
 2. [Pack](LsfCall.lean) the key, digest and unpadded proof into 4,724 bytes, then [execute STATICCALL](AdapterChild.lean) using the actual cold or warm access cost and the EIP-150 allowance.

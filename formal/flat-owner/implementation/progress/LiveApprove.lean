@@ -9,6 +9,11 @@ set_option maxHeartbeats 1400000
 variable {s : Sevm} {b u : Devm} {M : Mem} {G f k idx id pk depth : Nat}
     {tag len ptr digest : B256} {S : List B256}
 
+/-- The same entry conditions can ask for a generic call result or a
+signature accepted by a particular reference verifier. -/
+abbrev ApprovalRule :=
+  Sevm → Devm → Nat → Nat → Nat → Nat → B256 → B256 → B256 → Prop
+
 /-- The verifier answers on the bytes determined before starting the call. -/
 def Approval (s : Sevm) (b : Devm) (id pk idx depth : Nat) (digest ptr len : B256) :=
   let p := evmProfile s b id
