@@ -5,7 +5,7 @@
 // owners are ordinary keys: the proposer has sent transactions, the third owner none, and Safe's
 // service holds no signature of either (what lib/safe-check.ts reads); `history` gives the team
 // Safe a past there for Activity. A second team Safe has the same three owners, all of whom must
-// sign (3 of 3), so the check finds it protected; it has no past at Safe's service. The chain, the
+// sign (3 of 3), so the unclassified signer matters; it has no past at Safe's service. The chain, the
 // relayer and Safe's service are the unit tests' stand-ins (#62), in this page's memory, with USDC,
 // WETH, a USDT, a token no price list names (FROST) and ENS's resolver as contracts on the chain;
 // DefiLlama's price API answers from fixed prices as it would on mainnet (MAINNET_PRICES), though
@@ -51,7 +51,7 @@ export const PROPOSER = privateKeyToAccount(fixed('proposer'))
 export const PROPOSER_SENT = 4
 export const THIRD_OWNER = address('third owner')
 export const SAFE = address('team safe')
-/** A second team Safe of the same three owners, 3 of 3: a Winterlock signer must sign. */
+/** A second team Safe requires all three owners, including the unclassified contract. */
 export const ALL_SIGN_SAFE = address('second team safe')
 export const WALLET = soloSafe(OWNER)
 /** The people the sample data pays, each with an ENS name, and in the address book. */

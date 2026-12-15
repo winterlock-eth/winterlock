@@ -25,14 +25,6 @@ export interface OwnerSignatures {
 /** The stateless key types a known verifier checks. */
 export type KeyType = 'leanSphincs' | 'leanSphincs-f'
 
-/** A key of an AdminOwner: the verifier it names, which `verifierKind` describes when the check
- * knows it (null otherwise), and the key. */
-export interface AdminKey {
-  verifier: Address
-  verifierKind: { name: string; scheme: KeyType } | null
-  key: Hex
-}
-
 /** What the check found about an owner, before it is classified. */
 export type OwnerFacts =
   /** No code: an ECDSA key (or a contract not deployed yet). `signatures` is undefined when the
@@ -41,17 +33,6 @@ export type OwnerFacts =
   | { kind: 'key'; nonce: number; signatures?: OwnerSignatures | null; published?: string }
   /** An EOA with an EIP-7702 delegation: still an ECDSA key, and it signed the delegation. */
   | { kind: 'delegated-key'; nonce: number; delegate: Address; published?: string }
-  /** An AdminOwner (admin.ts): the proxy's target, AdminOwner's code, and the WOTS verifier that code
-   * pins; its admin key now, with the count of admin operations applied; and its filled device slots
-   * (1 to 3), each with its setting, the number of the operation that filled it. Each key's
-   * `verifierKind` names its verifier when the check knows it. */
-  | {
-      kind: 'admin'
-      code: Address
-      wotsVerifier: string
-      admin: AdminKey & { operations: number }
-      slots: (AdminKey & { slot: number; setting: number })[]
-    }
   /** The standard owner, SphincsOwnerAccount of SPHINCs- (standard.ts): a stateless key checked by
    * the verifier it names, which is `verifierKind` when its code is a known leanSphincs verifier's
    * (null otherwise), and a frame module (zero when there is none). */
@@ -227,7 +208,7 @@ export interface SafeReport {
 }
 
 /** An address that isn't a Safe, read as one signer, the way a Safe's owner is read: a key, a
- * delegated key, a Winterlock or standard owner, a passkey signer, or a contract the check
+ * delegated key, a standard owner, a passkey signer, or a contract the check
  * doesn't recognise. */
 /** The Safes Safe's Transaction Service lists with an address among their owners: the service's
  * word, not read on the chain. */
