@@ -17,8 +17,9 @@
 // answers the names Send looks up (FORWARD), and a stand-in of Coinbase's gateway those kept offchain;
 // DefiLlama's price API answers from fixed prices as it would on mainnet (MAINNET_PRICES), though
 // the app asks it only in the states that price the chain as Ethereum is (pricedAsMainnet); every
-// other address on the network is refused. Everything is fixed, so each visit to a state looks the
-// same.
+// other address on the network is refused. Two more chains stand in for a build of mainnets' OP
+// Mainnet and Arbitrum One (#195), read straight through their own ctx, empty until a state puts
+// something there. Everything is fixed, so each visit to a state looks the same.
 
 import { type Address, type Hex, concat, decodeFunctionData, encodeFunctionData, encodeFunctionResult, getAddress, hexToBigInt, isAddressEqual, keccak256, padHex, parseAbi, parseEther, parseUnits, size, slice, toBytes, toEventSelector, toFunctionSelector, toHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
@@ -347,7 +348,36 @@ export function standIns() {
     trees: [{ safe: SAFE, slot: 1, root: ROOT, setting: 1, start: 0, height: 10 }],
   })
   const prices = new PriceStandIn(MAINNET_PRICES)
-  return { core, chain, relayer, service, prices, held }
+  // a build of mainnets' other two networks, for the states that stand one in (states.ts,
+  // asMainnets): nothing held on them until a state puts it there (holdsOn)
+  const op = l2(10)
+  const arb = l2(42161)
+  return { core, chain, relayer, service, prices, held, op, arb }
+}
+
+/** A stand-in of OP Mainnet (10) or Arbitrum One (42161), read straight through its own ctx
+ * (lib/account-networks.ts, NETWORKS_STAND_IN): its USDC and WETH (lib/prices.ts, PRICED) as
+ * contracts, their balances in `usdc` and `weth`. */
+function l2(chainId: 10 | 42161) {
+  const chain = new ChainStandIn({ chainId })
+  const usdc = balances()
+  const weth = balances()
+  chain.setContract(L2_TOKENS[chainId].usdc, token('USDC', 'USD Coin', 6, usdc))
+  chain.setContract(L2_TOKENS[chainId].weth, token('WETH', 'Wrapped Ether', 18, weth))
+  return { chain, usdc, weth }
+}
+
+/** OP Mainnet's and Arbitrum One's USDC and WETH, the tokens they price (lib/prices.ts). */
+export const L2_TOKENS: Record<10 | 42161, { usdc: Address; weth: Address }> = {
+  10: { usdc: PRICED[10].find((t) => t.symbol === 'USDC')!.token!, weth: WETHS[10] },
+  42161: { usdc: PRICED[42161].find((t) => t.symbol === 'USDC')!.token!, weth: WETHS[42161] },
+}
+
+/** What `who` holds on OP Mainnet's stand-in (`op`) or Arbitrum One's (`arb`): its ETH, USDC and
+ * WETH; one not given keeps its balance. */
+export function holdsOn(w: World, net: 'op' | 'arb', who: Address, h: { eth?: bigint; usdc?: bigint; weth?: bigint }) {
+  if (h.eth !== undefined) w[net].chain.setBalance(who, h.eth)
+  for (const k of ['usdc', 'weth'] as const) if (h[k] !== undefined) w[net][k].set(who.toLowerCase(), h[k]!)
 }
 
 /** fetch from now on: this page's own files as they are, the stand-ins, and nothing else. */

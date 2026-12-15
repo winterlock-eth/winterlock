@@ -56,7 +56,7 @@ describe('the count badge', () => {
 
   it('on the toggle right after the chevron, on the name’s line', () => {
     const safe = soloSafe(owner)
-    const tree = expand(Who({ lines: { name: 'Winterlock Wallet', mark: 'sepolia', said: 'Sepolia · ', tip: 'Sepolia' }, address: safe, title: 'switcher__name', chevron: true, after: WaitMark({ n: 3, more: TEXTS.elsewhere }) }))
+    const tree = expand(Who({ lines: { name: 'Winterlock Wallet', chains: [SEPOLIA], said: 'Sepolia · ' }, address: safe, title: 'switcher__name', chevron: true, after: WaitMark({ n: 3, more: TEXTS.elsewhere }) }))
     const [line] = find(tree, classed('switcher__line'))
     const parts = kids(line).flatMap((k) => (isNode(k) ? [k] : []))
     expect(parts.map((p) => p.props.class)).toEqual(['switcher__name', 'switcher__chevron', 'count-badge', 'sr-only'])

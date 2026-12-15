@@ -31,6 +31,9 @@ import { DAVE } from './world'
 // ENS names typed into Send (#258): imported apart, as Activity's
 import { NAMES_STAND_IN } from '../lib/ens'
 import { ENS_GATEWAYS_ID } from '../lib/services'
+// all networks to see, one network to act (#195): imported apart, as Activity's
+import { NETWORKS_STAND_IN, keepSafeNetworks } from '../lib/account-networks'
+import { PROPOSER, holdsOn } from './world'
 
 export interface State {
   id: string
@@ -277,6 +280,55 @@ async function pricedUsdt(db: IDBDatabase, w: World) {
 async function pricedSpam(db: IDBDatabase, w: World) {
   await pricedWeek(db, w)
   await spamTokens(db, w)
+}
+
+/** A build of mainnets stood in (#195; lib/account-networks.ts, NETWORKS_STAND_IN): the play page's
+ * chain read as Ethereum and priced as it is (world.ts, pricedAsMainnet), OP Mainnet and Arbitrum
+ * One each read through a stand-in of its own (world.ts, standIns). A row on OP Mainnet or Arbitrum
+ * One opens its token's page there, which reads the token but not the account: the build here
+ * doesn't use those networks. */
+function asMainnets(w: World) {
+  pricedAsMainnet()
+  NETWORKS_STAND_IN.splice(0, NETWORKS_STAND_IN.length, { chain: CHAIN, as: 1 }, { chain: 10, as: 10, ctx: async () => w.op.chain.ctx() }, { chain: 42161, as: 42161, ctx: async () => w.arb.chain.ctx() })
+}
+
+/** The week's wallet (pricedWeek) across a build of mainnets' three networks: 0.42 ETH, 320 USDC,
+ * 0.05 WETH and 1,500 FROST on Ethereum, 0.12 ETH and 0.8 WETH on OP Mainnet, 0.25 ETH and 1,000 USDC on
+ * Arbitrum One. */
+async function networksWallet(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  asMainnets(w)
+  holdsOn(w, 'op', WALLET, { eth: parseEther('0.12'), weth: parseEther('0.8') })
+  holdsOn(w, 'arb', WALLET, { eth: parseEther('0.25'), usdc: 1_000_000000n })
+}
+
+/** The same token on two networks (Q62): the week's wallet holds USDC beside its ETH, 320 on
+ * Ethereum and 1,000 on Arbitrum One, and nothing else. */
+async function sameToken(db: IDBDatabase, w: World) {
+  await pricedWeek(db, w)
+  asMainnets(w)
+  holds(w, WALLET, { weth: 0n, frost: 0n })
+  holdsOn(w, 'arb', WALLET, { usdc: 1_000_000000n })
+}
+
+/** The team Safe's Home across a build of mainnets (Q63): on Ethereum the sample's, 2 of 3; on
+ * Arbitrum One a Safe at the same address with other signers, 1 of 2 (you and the proposer),
+ * holding 0.2 ETH and 500 USDC; none on OP Mainnet. */
+async function networksDiffer(db: IDBDatabase, w: World) {
+  await home(db, w)
+  asMainnets(w)
+  w.arb.chain.addSafe({ address: SAFE, owners: [OWNER, PROPOSER.address], threshold: 1, balance: parseEther('0.2') })
+  holdsOn(w, 'arb', SAFE, { usdc: 500_000000n })
+}
+
+/** The account menu across a build of mainnets (Q63): the switcher's five team Safes (manySafes);
+ * Treasury read standing on Ethereum and on Arbitrum One, with the same signers, as Home keeps it
+ * (lib/account-networks.ts, keepSafeNetworks); the others on Ethereum alone. */
+async function networksMenu(db: IDBDatabase, w: World) {
+  await manySafes(db, w)
+  asMainnets(w)
+  const t = w.chain.safe(ALL_SIGN_SAFE)
+  await keepSafeNetworks(db, ALL_SIGN_SAFE, [CHAIN, 10, 42161], [CHAIN, 42161].map((chain) => ({ chain, threshold: t.threshold, owners: t.owners })))
 }
 
 /** pricedUsdt, the USDT hidden from Home on its page (lib/hidden-tokens.ts, #171). */
@@ -624,6 +676,12 @@ export const STATES: State[] = [
   },
   { id: 'home-eth-dust', label: 'Home in ETH, as on a test network: the wallet holds 1 wei, so the poster reads “< 0.00001 ETH”, the exact amount in its title', route: '/', seed: ethDust },
   { id: 'home-hidden', label: 'Home, priced as on mainnet: the 250 USDT from outside hidden on its page, under “Hidden tokens (1)”, the balance without it', route: '/', seed: usdtHidden },
+  { id: 'networks-home', label: 'Home across a build of mainnets’ three networks (#195): your wallet on Ethereum, OP Mainnet and Arbitrum One, the dollar total over all three; each row the network’s logo on the token’s and its name under the symbol, the change beside the symbol; the three logos stacked in the bar', route: '/', seed: networksWallet },
+  { id: 'networks-same-token', label: 'The same token on two networks (Q62): USDC on Ethereum and USDC on Arbitrum One, two rows, each with its network’s logo and name', route: '/', seed: sameToken },
+  { id: 'networks-acting', label: 'A screen that acts on one network: Send from the wallet on Ethereum, one logo in the bar where Home stacks three', route: `/safe/${CHAIN}/${WALLET}/send`, seed: networksWallet },
+  { id: 'networks-menu', label: 'The account menu across a build of mainnets (Q63): a row an address, your wallet one row with three logos, Treasury on Ethereum and Arbitrum One with two, the other Safes on Ethereum', route: '/', seed: networksMenu, then: () => click('[data-testid="safe-switch"]') },
+  { id: 'networks-signers-differ', label: 'A team Safe whose signers differ between networks (Q63): 2 of 3 on Ethereum, 1 of 2 on Arbitrum One; “Signers differ between networks” under its tokens, each network’s logo, name and signers', route: '/', seed: networksDiffer },
+  { id: 'networks-token', label: 'A token’s page naming its network (Q112): your 0.05 WETH on Ethereum, the network’s logo and name in its facts', route: `/safe/${CHAIN}/${WALLET}/token/${WETH}`, seed: networksWallet },
   { id: 'token-usdc', label: 'A token’s page, priced as on mainnet: your 320 USDC, its price and its change, the price over the range in the blue hour, the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${USDC}`, seed: pricedWeek },
   { id: 'token-eth', label: 'A token’s page, priced as on mainnet: your 0.42 ETH, its price over the range in the blue hour, the network’s own coin, no contract', route: `/safe/${CHAIN}/${WALLET}/token/native`, seed: pricedWeek },
   { id: 'token-unpriced', label: 'A token’s page: 1,500 FROST, a token without a price: “No price, so not in your dollar balance.” (Q116), no chart; the contract and the network', route: `/safe/${CHAIN}/${WALLET}/token/${FROST}`, seed: pricedWeek },

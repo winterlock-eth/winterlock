@@ -9,7 +9,8 @@ import type { VNode } from 'preact'
 import { getAddress } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/app'
-import { RECENT, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../src/lib/account-menu'
+import { RECENT, TEXTS, accountLines, actsOn, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions } from '../src/lib/account-menu'
+import { networkLogo } from '../src/lib/site-chains'
 import { type JoinedSafe, addSafe, joinedSafes, updateSafe } from '../src/lib/admin-join'
 import { CHAINS } from '../src/lib/chains'
 import { chooseSafe } from '../src/lib/current'
@@ -28,17 +29,21 @@ const wallet = soloSafe(owner)
 const team = (n: number, from = 0): JoinedSafe[] => Array.from({ length: n }, (_, i) => ({ chain: SEPOLIA, safe: randAddress(), at: from + i }))
 
 describe('the account on two lines', () => {
-  it('on each network: the name, then the network’s mark and the short address, the network said for a screen reader and in the tip', () => {
-    const marks: Record<number, string> = { 11155111: 'sepolia', 421614: 'arbitrum', 11155420: 'op', 1: 'ethereum', 10: 'op', 42161: 'arbitrum' }
+  it('on each network: the name, then the network’s logo and the short address, the network said for a screen reader', () => {
     for (const c of CHAINS) {
       const l = accountLines({ chain: c.id, safe: wallet }, owner)
-      expect(l).toEqual({ name: 'Winterlock Wallet', mark: marks[c.id], said: `${c.name} · `, tip: c.name })
-      expect(accountLines({ chain: c.id, safe: randAddress() }, owner)).toMatchObject({ name: 'Safe', mark: marks[c.id], tip: c.name })
+      expect(l).toEqual({ name: 'Winterlock Wallet', chains: [c.id], said: `${c.name} · ` })
+      expect(accountLines({ chain: c.id, safe: randAddress() }, owner)).toMatchObject({ name: 'Safe', chains: [c.id], said: `${c.name} · ` })
     }
   })
 
+  it('on several networks (#195): each network’s logo, their names said in one phrase', () => {
+    expect(accountLines({ chain: 1, safe: wallet }, owner, [1, 10, 42161])).toEqual({ name: 'Winterlock Wallet', chains: [1, 10, 42161], said: 'Ethereum, OP Mainnet and Arbitrum One · ' })
+    expect(accountLines({ chain: 1, safe: randAddress() }, owner, [1, 42161]).said).toBe('Ethereum and Arbitrum One · ')
+  })
+
   it('the wallet before its first transfer out creates it reads the same: no note, in the tip or for a screen reader', () => {
-    expect(accountLines({ chain: SEPOLIA, safe: wallet }, owner)).toEqual({ name: 'Winterlock Wallet', mark: 'sepolia', said: 'Sepolia · ', tip: 'Sepolia' })
+    expect(accountLines({ chain: SEPOLIA, safe: wallet }, owner)).toEqual({ name: 'Winterlock Wallet', chains: [SEPOLIA], said: 'Sepolia · ' })
     expect(JSON.stringify(TEXTS)).not.toMatch(/created yet|Your wallet/)
   })
 
@@ -121,16 +126,25 @@ describe('the account at hand in the bar', () => {
 })
 
 describe('the Safes used last', () => {
-  it(`lists the wallet apart, a row a network, then the ${RECENT} Safes used last, the one chosen first, and the rest under “Show all”`, () => {
+  it(`lists the wallet apart, one row for its networks, then the ${RECENT} Safes used last, the one chosen first, and the rest under “Show all”`, () => {
     const safes = team(5)
     safes[1].used = 100
     safes[3].used = 50
     const own = [{ chain: SEPOLIA, safe: wallet, at: 0, solo: true }, { chain: 1, safe: wallet, at: 9, solo: true }]
     const p = menuParts([...own, ...safes], owner, { chain: SEPOLIA, safe: safes[0].safe })
-    expect(p.wallets).toEqual(own)
+    // one row an address (#195, Q63): it opens the network used last, and holds both
+    expect(p.wallets).toEqual([{ ...own[1], entries: [own[1], own[0]] }])
     // chosen first, then by when they were used, a Safe never chosen by when it was joined
     expect(p.recent.map((s) => s.safe)).toEqual([safes[0].safe, safes[1].safe, safes[3].safe])
     expect(p.more.map((s) => s.safe)).toEqual([safes[4].safe, safes[2].safe])
+  })
+
+  it('a Safe the member has on two networks is one row (#195, Q63): it opens the network used last, or the one chosen', () => {
+    const safe = randAddress()
+    const a: JoinedSafe = { chain: SEPOLIA, safe, at: 1 }
+    const b: JoinedSafe = { chain: 421614, safe, at: 2, used: 50 }
+    expect(menuParts([a, b], owner, null).recent).toEqual([{ ...b, entries: [b, a] }])
+    expect(menuParts([a, b], owner, { chain: SEPOLIA, safe }).recent).toEqual([{ ...a, entries: [a, b] }])
   })
 
   it('three or fewer: nothing under “Show all”', () => {
@@ -283,5 +297,36 @@ describe('the menus', () => {
     const safe = randAddress()
     expect(explorerUrl(SEPOLIA, safe)).toBe(`https://sepolia.etherscan.io/address/${safe}`)
     expect(explorerUrl(1, safe)).toBe(`https://etherscan.io/address/${safe}`)
+  })
+})
+
+describe('the indicator on top (#195)', () => {
+  it('the network a screen under an account acts on; on its home and elsewhere none, so every network it is on shows', () => {
+    const safe = getAddress(randAddress())
+    expect(actsOn(`#/safe/42161/${safe}/owners`)).toBe(42161)
+    expect(actsOn(`#/safe/1/${safe}/token/native`)).toBe(1)
+    expect(actsOn(`#/safe/10/${safe}/tx/0x12`)).toBe(10)
+    for (const home of [`#/safe/1/${safe}`, '#/', '#', '', '#/owner', '#/settings']) expect(actsOn(home), home).toBeNull()
+  })
+
+  it('the account’s second line: each network’s logo, a third over the one before, their names in its tip and for a screen reader', () => {
+    const tree = expand(Who({ lines: accountLines({ chain: 1, safe: wallet }, owner, [1, 10, 42161]), address: wallet, title: 'switcher__name', hash: true }))
+    const [meta] = find(tree, 'switcher__meta')
+    const [stack] = find(meta, 'net-marks')
+    const props = stack.props as Record<string, unknown>
+    expect([props['aria-hidden'], props.title]).toEqual(['true', 'Ethereum, OP Mainnet and Arbitrum One'])
+    const logos = kids(stack) as Node[]
+    expect(logos.map((l) => [l.type, l.props.class, (l.props as { src?: string }).src])).toEqual([1, 10, 42161].map((c) => ['img', 'net-logo', networkLogo(c)]))
+    expect(text(meta)).toBe(`Ethereum, OP Mainnet and Arbitrum One · ${wallet.slice(0, 8)}…${wallet.slice(-6)}, signs with hash-based keys`)
+    // the rule: each a third over the one before, ringed in the ground
+    expect(rule('.net-marks > :is(.net-logo, .net-mark) + :is(.net-logo, .net-mark)')).toContain('margin-inline-start: calc(var(--net-mark) / -3);')
+    expect(rule('.net-marks > :is(.net-logo, .net-mark)')).toContain('box-shadow: 0 0 0 var(--rule-w) var(--surface);')
+  })
+
+  it('a test network, which has no logo, keeps its mark; one network alone stands without the stack', () => {
+    const tree = expand(Who({ lines: accountLines({ chain: SEPOLIA, safe: wallet }, owner), address: wallet, title: 'switcher__name' }))
+    expect(find(tree, 'net-marks')).toHaveLength(0)
+    const [mark] = find(tree, 'net-mark')
+    expect([mark.props.class, (mark.props as { title?: string }).title]).toEqual(['net-mark net-mark--sepolia', 'Sepolia'])
   })
 })

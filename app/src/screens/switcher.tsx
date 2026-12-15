@@ -1,10 +1,12 @@
 // The Safe switcher at the top of every screen, once the browser has an owner: it names the chosen
-// Safe (lib/current.ts) on two lines, its name (a team Safe's after "Safe: "), then its network's
-// mark and its short address, and opens a menu of the member's wallet and Safes
-// (lib/account-menu.ts): the wallet, a row for each
-// network it is on; the Safes used last, the others under "Show all"; each Safe with its own menu
-// (rename it, copy its address, see it on the explorer, hide it from the list); then joining one and
-// the owner's screen. Settings, the lock and feedback are the screen bar's menu (ui.tsx). The
+// Safe (lib/current.ts) on two lines, its name (a team Safe's after "Safe: "), then its networks'
+// logos and its short address: on its home and the screens that don't act, every network it is on
+// (lib/account-networks.ts), stacked; on a screen that acts, the one network it acts on
+// (lib/account-menu.ts, actsOn; #195). It opens a menu of the member's wallet and Safes
+// (lib/account-menu.ts), a row an address with its networks' logos: the wallet; the Safes used
+// last, the others under "Show all"; each Safe with its own menu (rename it, copy its address, see
+// it on the explorer, hide it from the list, on each network the member has it on); then joining
+// one and the owner's screen. Settings, the lock and feedback are the screen bar's menu (ui.tsx). The
 // member's own Winterlock Wallet is named before it is in the list, by its address, which is known
 // before the relayer creates it with its first transaction (#99): choosing it puts it in the list and
 // opens its screen, as the home's "Make my Winterlock Wallet" does. Not while a site's request is
@@ -20,14 +22,15 @@ import { useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
 import { type Address, getAddress } from 'viem'
 import { useApp } from '../app'
 import { type JoinedSafe, addOwnSafe, joinedSafes, watchSafes } from '../lib/admin-join'
-import { type Lines, TEXTS, accountLines, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown, waitsAmong, waitsIn } from '../lib/account-menu'
+import { type Lines, type MenuRow, TEXTS, accountLines, actsOn, barName, explorerUrl, hideSafe, menuParts, renameSafe, safeActions, switcherShown, waitsAmong, waitsIn } from '../lib/account-menu'
+import { accountNetworks, keptSafeNetworks, watchSafeNetworks } from '../lib/account-networks'
 import { ctxFor } from '../lib/chain'
 import { enabledChains } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { NAME_MAX } from '../lib/recipients'
 import { isMade, isSoloSafe, soloSafe } from '../lib/solo'
 import { waitingForYou } from '../lib/waiting-badge'
-import { AddrBlocks, AddrPic, Chevron, Glyph, HASH_WORDS, InBar, Mark, Menu, type MenuAction, NetworkMark, ShortAddr, go } from '../ui'
+import { AddrBlocks, AddrPic, Chevron, Glyph, HASH_WORDS, InBar, Mark, Menu, type MenuAction, NetworkMarks, ShortAddr, go } from '../ui'
 
 /** The member's own wallets seen created, by chain and address: created stays created, so they
  * aren't read again. */
@@ -88,8 +91,8 @@ export function useWaitsForYou(again: unknown): ReadonlyMap<string, number> {
 }
 
 /** An account's two lines: its name, with `tags` beside it and, where `chevron` (the toggle), the
- * chevron right after it and `after` after the chevron; then its network's mark and its short
- * address, the network said for a screen reader. `title`: the name's class; `addressId`: the
+ * chevron right after it and `after` after the chevron; then its networks' logos and its short
+ * address, the networks said for a screen reader. `title`: the name's class; `addressId`: the
  * address's test id. `hash`: the member's own wallet, whose picture has the badge: the badge's words
  * after the address, for a screen reader. */
 export function Who(props: { lines: Lines; address: Address; title: string; addressId?: string; chevron?: boolean; tags?: ComponentChildren; after?: ComponentChildren; hash?: boolean }) {
@@ -102,7 +105,7 @@ export function Who(props: { lines: Lines; address: Address; title: string; addr
         {props.after}
       </span>
       <span class="switcher__meta">
-        <NetworkMark mark={props.lines.mark} tip={props.lines.tip} />
+        <NetworkMarks chains={props.lines.chains} />
         <span class="sr-only">{props.lines.said}</span>
         <span data-testid={props.addressId}>
           <ShortAddr value={props.address} />
@@ -157,6 +160,9 @@ export function SafeSwitch() {
   const [copied, setCopied] = useState<string | null>(null)
   /** after a change, where focus goes: a Safe's own menu's button, or "Show all" where it is gone */
   const [focusTo, setFocusTo] = useState<string | null>(null)
+  /** the networks each team Safe was read standing on (lib/account-networks.ts), by its address in
+   * lower case: its row shows their logos */
+  const [stands, setStands] = useState<ReadonlyMap<string, number[]>>(new Map())
   const toggle = useRef<HTMLButtonElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const restId = useId()
@@ -189,6 +195,8 @@ export function SafeSwitch() {
       setList(l)
       setChosen(await currentSafe(app.env.db, l))
       if (!owner) return
+      const teams = [...new Set(l.filter((s) => !isSoloSafe(s.safe, owner)).map((s) => s.safe.toLowerCase()))]
+      setStands(new Map(await Promise.all(teams.map(async (t) => [t, (await keptSafeNetworks(app.env.db, t)).map((n) => n.chain)] as const))))
       // whether the member's own wallets are created: those in the list, or the one not in it yet
       const mine = l.filter((s) => isSoloSafe(s.safe, owner))
       const wallets = mine.length ? mine : app.earlierOwner ? [] : [{ chain: enabledChains()[0].id, safe: soloSafe(owner) }]
@@ -210,6 +218,8 @@ export function SafeSwitch() {
       }
     })().catch(() => {})
   }, [hash, open, tick])
+  // a team Safe's networks, as Home keeps them anew: shown at once
+  useEffect(() => watchSafeNetworks(() => setTick((n) => n + 1)), [])
   // a wallet named as not created yet: looked at again now and then while the page is in view
   const waiting = Object.values(made).includes(false)
   useEffect(() => {
@@ -250,18 +260,28 @@ export function SafeSwitch() {
   /** Whether it is the member's own wallet before its first transaction creates it (#99): in a test
    * id only, as its lines read the same either way. */
   const uncreated = (s: { chain: number; safe: Address }) => own(s) && made[madeKey(s)] === false
-  const lines = (s: { chain: number; safe: Address; name?: string }) => accountLines(s, owner)
+  /** the networks an account is on (lib/account-networks.ts): the wallet every network of the build,
+   * a team Safe those the member has it on and those it was read standing on */
+  const chainsOf = (s: { chain: number; safe: Address }) => {
+    const listed = list.filter((e) => e.safe.toLowerCase() === s.safe.toLowerCase()).map((e) => e.chain)
+    const on = accountNetworks(getAddress(s.safe), owner, listed.length ? listed : [s.chain], stands.get(s.safe.toLowerCase()) ?? [])
+    return on.length ? on : [s.chain]
+  }
+  const lines = (s: { chain: number; safe: Address; name?: string }, chains = chainsOf(s)) => accountLines(s, owner, chains)
   const here = (s: { chain: number; safe: Address }) => !!chosen && chosen.chain === s.chain && chosen.safe.toLowerCase() === s.safe.toLowerCase()
   const shown = chosen ? (list.find((s) => here(s)) ?? chosen) : wallet
+  // the bar's indicator: the one network a screen acts on, else every network the account is on
+  const acting = actsOn(hash)
   const parts = menuParts(list, owner, chosen)
   const reload = async () => setList(await joinedSafes(app.env.db))
-  /** the count badge on an account's row where something waits for the signer there */
-  const waitMark = (s: { chain: number; safe: string; hidden?: boolean }) => {
-    const n = waitsIn(waits, s)
+  /** the count badge on an account's row where something waits for the signer there, on any of
+   * the networks the member has it on */
+  const waitMark = (s: { entries: { chain: number; safe: string }[]; hidden?: boolean }) => {
+    const n = s.entries.reduce((n, e) => n + waitsIn(waits, e), 0)
     return n > 0 && !s.hidden && <WaitMark n={n} />
   }
   const elsewhere = waitsAmong(waits, list, chosen)
-  const underAll = waitsAmong(waits, parts.more)
+  const underAll = waitsAmong(waits, parts.more.flatMap((r) => r.entries))
   const openMark = (
     <span class="state-mark state-mark--protected">
       <Glyph id="state-yes" />
@@ -269,11 +289,11 @@ export function SafeSwitch() {
     </span>
   )
 
-  /** Hides a Safe from the list, or shows it again; focus then goes to its menu's button, or to "Show
-   * all" where its row went under it. */
-  async function hidden(s: JoinedSafe, on: boolean) {
+  /** Hides a Safe from the list, or shows it again, on each network the member has it on; focus then
+   * goes to its menu's button, or to "Show all" where its row went under it. */
+  async function hidden(s: MenuRow, on: boolean) {
     try {
-      await hideSafe(app.env.db, s.chain, getAddress(s.safe), on)
+      for (const e of s.entries) await hideSafe(app.env.db, e.chain, getAddress(e.safe), on)
       await reload()
     } catch {
       /* not written: the row stays as it was */
@@ -282,7 +302,7 @@ export function SafeSwitch() {
   }
 
   /** A Safe's own menu: its whole address, then what can be done with it (lib/account-menu.ts). */
-  function actionsOf(s: JoinedSafe): MenuAction[] {
+  function actionsOf(s: MenuRow): MenuAction[] {
     const k = madeKey(s)
     const address = getAddress(s.safe)
     const of = {
@@ -307,8 +327,9 @@ export function SafeSwitch() {
     return safeActions(s).map((a) => of[a])
   }
 
-  /** A Safe's entry: its row, which opens it, and its own menu; or, while it is renamed, the form. */
-  function entry(s: JoinedSafe) {
+  /** A Safe's entry: its row, which opens it, and its own menu; or, while it is renamed, the form,
+   * whose name it takes on each network the member has it on. */
+  function entry(s: MenuRow) {
     const k = madeKey(s)
     const address = getAddress(s.safe)
     const l = lines(s)
@@ -321,7 +342,7 @@ export function SafeSwitch() {
             done={async (name) => {
               if (name !== null)
                 try {
-                  await renameSafe(app.env.db, s.chain, address, name)
+                  for (const e of s.entries) await renameSafe(app.env.db, e.chain, address, name)
                   await reload()
                 } catch {
                   /* not written: the Safe keeps its name */
@@ -373,8 +394,9 @@ export function SafeSwitch() {
     )
   }
 
-  /** A row of the member's own wallet: `listed`, in the list; else not yet, and choosing it puts it there. */
-  function walletRow(s: { chain: number; safe: Address }, listed: boolean) {
+  /** The member's own wallet's row, one for every network it is on: `listed`, in the list; else not
+   * yet, and choosing it puts it there. */
+  function walletRow(s: MenuRow | { chain: number; safe: Address }, listed: boolean) {
     const address = getAddress(s.safe)
     const testid = uncreated(s) ? 'menu-uncreated' : undefined
     return (
@@ -397,7 +419,7 @@ export function SafeSwitch() {
                 listed && (
                   <>
                     {here(s) && openMark}
-                    {waitMark(s)}
+                    {waitMark('entries' in s ? s : { entries: [s] })}
                   </>
                 )
               }
@@ -428,7 +450,7 @@ export function SafeSwitch() {
             <AddrPic address={shown.safe} class="switcher__picture" hash={own(shown)} />
             <span class="switcher__who" data-testid={uncreated(shown) ? 'switcher-uncreated' : undefined}>
               <Who
-                lines={{ ...lines(shown), name: barName(shown, owner) }}
+                lines={{ ...lines(shown, acting !== null ? [acting] : undefined), name: barName(shown, owner) }}
                 address={getAddress(shown.safe)}
                 title="switcher__name"
                 addressId="switcher-address"

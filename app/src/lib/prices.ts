@@ -231,12 +231,15 @@ export async function nativeUsdFor(db: IDBDatabase, chain: number, now = Date.no
 
 // --- valuing what a wallet holds ---
 
-/** A token a wallet holds (token null: the chain's ETH), and how much. */
+/** A token a wallet holds (token null: the chain's ETH), and how much; `chain`: the network it is
+ * held on, where it isn't the chain the functions below are given (Home adds up every network the
+ * account is on, lib/account-networks.ts). */
 export interface Asset {
   token: Address | null
   symbol: string
   decimals: number
   balance: bigint
+  chain?: number
 }
 
 const units = (a: Asset) => Number(formatUnits(a.balance, a.decimals))
@@ -255,7 +258,7 @@ export function priceTimeOf(chain: number, token: Address | null, q: Quotes): nu
 
 /** The asset's value in dollars now, or null if it has no price. */
 export function usdOf(chain: number, a: Asset, q: Quotes): number | null {
-  const c = coinOf(chain, a.token)
+  const c = coinOf(a.chain ?? chain, a.token)
   const p = c ? q.usd[c] : undefined
   return p === undefined ? null : units(a) * p
 }
@@ -290,7 +293,7 @@ export function balanceChangeOf(chain: number, assets: Asset[], q: Quotes): numb
   for (const a of assets) {
     const v = usdOf(chain, a, q)
     if (v === null || v === 0) continue
-    const pct = dayChangeOf(chain, a.token, q)
+    const pct = dayChangeOf(a.chain ?? chain, a.token, q)
     if (pct === null) return null
     now += v
     before += v / (1 + pct / 100)
@@ -305,7 +308,7 @@ function seriesOf(chain: number, assets: Asset[], q: Quotes, points: Partial<Rec
   if (!points) return null
   const series: number[] = new Array(n + 1).fill(0)
   for (const a of assets) {
-    const c = coinOf(chain, a.token)
+    const c = coinOf(a.chain ?? chain, a.token)
     if (!c || q.usd[c] === undefined || a.balance === 0n) continue
     const history = points[c]
     if (!history || history.length !== length) return null
@@ -337,7 +340,7 @@ export function changeOverDays(chain: number, assets: Asset[], q: Quotes, days: 
   for (const a of assets) {
     const v = usdOf(chain, a, q)
     if (v === null || v === 0) continue
-    const c = coinOf(chain, a.token)!
+    const c = coinOf(a.chain ?? chain, a.token)!
     now += v
     if (STABLE.includes(c)) {
       before += v

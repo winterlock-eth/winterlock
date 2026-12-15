@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { page } from '../src/app'
 import type { Ctx } from '../src/lib/chain'
 import { MULTICALL3 } from '../src/lib/chains'
+import { networkLogo } from '../src/lib/site-chains'
 import { ERC20_ABI } from '../src/lib/safe'
 import type { AdminDeviceRecord } from '../src/lib/db'
 import type { AdminSafeView } from '../src/lib/admin-flows'
@@ -141,7 +142,8 @@ describe('a priced token: USDC on Ethereum', () => {
     expect(one(tree, 'token-receive').props.href).toBe(`#/safe/1/${SAFE}/receive`)
     const net = one(tree, 'token-network')
     expect(text(net)).toBe('Ethereum')
-    expect(one(net, 'net-mark').props['data-mark']).toBe('ethereum')
+    // the network's logo, its name in its tip (Q112)
+    expect([one(net, 'net-logo').props.src, one(net, 'net-logo').props.title]).toEqual([networkLogo(1), 'Ethereum'])
     const contract = one(tree, 'token-contract')
     const [a] = find(contract, (n) => n.type === 'a')
     expect(a.props.href).toBe(`https://etherscan.io/address/${USDC_1}`)

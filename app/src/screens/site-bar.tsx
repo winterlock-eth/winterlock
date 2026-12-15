@@ -18,7 +18,7 @@ import { type JoinedSafe, addSafe, joinedSafes } from '../lib/admin-join'
 import { type NetMark, chainById, netMarkOf } from '../lib/chains'
 import { type Chosen, currentSafe, watchChosen } from '../lib/current'
 import { type Site, disconnect, grantSite, sites, watchSites } from '../lib/dapp-ext'
-import { connectNetworks, networkLogo, networkName } from '../lib/site-chains'
+import { connectNetworks, networkName } from '../lib/site-chains'
 import { activeIcon, activeSite, watchActiveSite } from '../lib/site-here'
 import { type HostParts, type Suffixes, cutSub, hostParts, letterOf, loadSuffixes, suffixesNow } from '../lib/site-name'
 import { isSoloSafe, soloSafe } from '../lib/solo'
@@ -224,13 +224,10 @@ function Duotone() {
   )
 }
 
-/** A network's logo where the design copy has one (lib/site-chains.ts), else its mark (ui.tsx, 43):
- * decoration, its name in its tip and in the words beside it. */
+/** A network's logo where the design copy has one, else a test network's mark (ui.tsx,
+ * NetworkMark): decoration, its name in its tip and in the words beside it. */
 function NetLogo(props: { chain: number; size: 16 | 24 }) {
-  const src = networkLogo(props.chain)
-  const name = networkName(props.chain)
-  if (!src) return <NetworkMark mark={netMarkOf(props.chain)} tip={name} />
-  return <img class="net-logo" src={src} alt="" width={props.size} height={props.size} title={name} aria-hidden="true" data-testid="net-logo" data-chain={String(props.chain)} />
+  return <NetworkMark chain={props.chain} size={props.size} />
 }
 
 /** The account's line: its picture, its name, the network's logo and name. In Details (`onChoose`)

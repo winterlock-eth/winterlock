@@ -273,12 +273,14 @@ export async function labelsWith<T = never>(db: IDBDatabase | null, ctx: Ctx, to
  * `tokens`, in their order, 0 where a token doesn't answer balanceOf. Read as is safe (readSafely):
  * the ETH (Multicall3's getEthBalance) and the trusted tokens' balances (trustedOn, `usdc` the
  * relayer's) in one Multicall3 aggregate3, each other token's in a read of its own. Where the chain
- * has no Multicall3, or that read fails, a read for the ETH and one for each token. */
-export async function balancesOf(ctx: Ctx, account: Address, tokens: Address[], usdc: Address | null = null): Promise<{ eth: bigint | null; tokens: bigint[] }> {
-  const reads = [ethRead(ctx, account), ...tokens.map((t) => erc20Read<bigint>(ctx, t, 'balanceOf', [account]))]
+ * has no Multicall3, or that read fails, a read for the ETH and one for each token. `also`: other
+ * reads of the same moment (Read), read with them as safely, their results in their order (`also`,
+ * where any were asked). */
+export async function balancesOf(ctx: Ctx, account: Address, tokens: Address[], usdc: Address | null = null, also: Read<unknown>[] = []): Promise<{ eth: bigint | null; tokens: bigint[]; also?: unknown[] }> {
+  const reads = [ethRead(ctx, account), ...tokens.map((t) => erc20Read<bigint>(ctx, t, 'balanceOf', [account])), ...also]
   const { results } = await readSafely(ctx, await trustedOn(ctx.chain.id, usdc), reads as Read<unknown>[])
-  const [eth, ...each] = results as (bigint | undefined)[]
-  return { eth: eth ?? null, tokens: each.map((b) => b ?? 0n) }
+  const [eth, ...each] = results.slice(0, tokens.length + 1) as (bigint | undefined)[]
+  return { eth: eth ?? null, tokens: each.map((b) => b ?? 0n), ...(also.length ? { also: results.slice(tokens.length + 1) } : {}) }
 }
 
 /** What `safe` holds of each of `tokens`, read now: only the tokens it holds some of, that answer
@@ -290,7 +292,7 @@ export async function heldTokens(ctx: Ctx, safe: Address, tokens: Address[], ski
 
 /** heldTokens, the labels kept in `db` (labelsOf), and the Safe's ETH and its balance of `usdc`, a
  * token shown on its own and not listed, read with the balances (balancesOf: in the call of the
- * tokens the app knows, `usdc` among them). */
+ * tokens the app knows, `usdc` among them), as `also` is. */
 async function holdings(
   db: IDBDatabase | null,
   ctx: Ctx,
@@ -298,9 +300,10 @@ async function holdings(
   tokens: Address[],
   skip: (Address | null | undefined)[],
   usdc: Address | null,
-): Promise<{ eth: bigint | null; held: Held[]; usdc?: bigint }> {
+  also: Read<unknown>[] = [],
+): Promise<{ eth: bigint | null; held: Held[]; usdc?: bigint; also: unknown[] }> {
   const asked = tokens.filter((t) => ![...skip, usdc].some((s) => s && s.toLowerCase() === t.toLowerCase()))
-  const { eth, tokens: balances } = await balancesOf(ctx, safe, usdc ? [...asked, usdc] : asked, usdc)
+  const { eth, tokens: balances, also: read } = await balancesOf(ctx, safe, usdc ? [...asked, usdc] : asked, usdc, also)
   const some = asked.flatMap((token, i) => (balances[i] > 0n ? [{ token, balance: balances[i] }] : []))
   const labels = await labelsOf(db, ctx, some.map((h) => h.token))
   const held = some.flatMap(({ token, balance }, i): Held[] => {
@@ -308,7 +311,7 @@ async function holdings(
     // the token's symbol as every screen shows it (shownLabel); no decimals: not an ERC-20 token
     return info.decimals !== undefined ? [{ token, symbol: info.symbol ?? 'tokens', decimals: info.decimals, balance, ...(info.own !== undefined ? { own: info.own } : {}) }] : []
   })
-  return { eth, held, ...(usdc ? { usdc: balances[asked.length] } : {}) }
+  return { eth, held, ...(usdc ? { usdc: balances[asked.length] } : {}), also: read ?? [] }
 }
 
 /** How many of the registry's tokens on a chain are read. Each is a balanceOf whenever a wallet's
@@ -354,17 +357,18 @@ export async function knownOn(chain: number, usdc: Address | null = null): Promi
  * choice of tokens to hide and show; `eth`, its ETH, read with the tokens (balancesOf; null
  * where it couldn't be read; Home shows the ETH it reads with the Safe's state, lib/admin-flows.ts,
  * adminSafeView); `usdc`, its balance of the relayer's USDC where it was asked (0 where it couldn't
- * be read). */
-export type Sorted = Record<Place, Held[]> & { choice: TokenChoice; eth?: bigint | null; usdc?: bigint }
+ * be read); `also`, the results of the other reads made with them (sortedHoldings). */
+export type Sorted = Record<Place, Held[]> & { choice: TokenChoice; eth?: bigint | null; usdc?: bigint; also?: unknown[] }
 
 /** The tokens `safe` is known to hold now, those seen here first, then those the app knows on the
  * chain (knownOn), read from the chain, by where Home lists them: in its list, hidden, or under
  * "Other tokens" (lib/hidden-tokens.ts, sortHeld). `usdc`: the relayer's USDC, which Home shows on
  * its own, not listed, its balance read with the tokens the app knows; its symbol is an original,
- * as the registry's tickers are (knownOn). */
-export async function sortedHoldings(db: IDBDatabase, ctx: Ctx, safe: Address, skip: (Address | null | undefined)[] = [], usdc: Address | null = null): Promise<Sorted> {
+ * as the registry's tickers are (knownOn). `also`: other reads of the same moment (Home's of a Safe
+ * on another network, lib/account-networks.ts), read with the balances (balancesOf). */
+export async function sortedHoldings(db: IDBDatabase, ctx: Ctx, safe: Address, skip: (Address | null | undefined)[] = [], usdc: Address | null = null, also: Read<unknown>[] = []): Promise<Sorted> {
   const [seen, { known, originals }, choice] = await Promise.all([seenTokens(db, ctx.chain.id, safe), knownOn(ctx.chain.id, usdc), tokenChoice(db, ctx.chain.id, safe)])
-  const { eth, held, ...rest } = await holdings(db, ctx, safe, mergeSeen(known, seen, Infinity), skip, usdc)
+  const { eth, held, ...rest } = await holdings(db, ctx, safe, mergeSeen(known, seen, Infinity), skip, usdc, also)
   return { ...sortHeld(ctx.chain.id, held, known, choice, originals), choice, eth, ...rest }
 }
 

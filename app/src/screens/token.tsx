@@ -17,8 +17,9 @@ import { type Address, getAddress, isAddress } from 'viem'
 import { useApp } from '../app'
 import { dayOf } from '../lib/activity'
 import { adminSafeView } from '../lib/admin-flows'
-import { type Ctx, ctxFor, short } from '../lib/chain'
-import { chainById, netMarkOf } from '../lib/chains'
+import { readCtx, shownName } from '../lib/account-networks'
+import { type Ctx, short } from '../lib/chain'
+import { chainById } from '../lib/chains'
 import { balanceRead } from '../lib/balance-changes'
 import { knownOn, labelsWith, shownLabel } from '../lib/held-tokens'
 import { type Original, type Place, type TokenChoice, hideToken, placeOf, showToken, tokenChoice } from '../lib/hidden-tokens'
@@ -123,7 +124,7 @@ export function TokenScreen(props: { chain: number; safe: Address; token: string
     let live = true
     ;(async () => {
       try {
-        const ctx = await ctxFor(app.env.db, props.chain)
+        const ctx = await readCtx(app.env.db, props.chain)
         const { balance: b, label: l } = await readToken(app.env.db, ctx, props.safe, token as Address | null, label)
         if (!live) return
         if (l.decimals === undefined) return setError(TEXTS.notToken)
@@ -303,8 +304,8 @@ export function TokenView(props: {
         <div class="kv__row">
           <dt>{TEXTS.network}</dt>
           <dd data-testid="token-network" data-chain={chain}>
-            <NetworkMark mark={netMarkOf(chain)} tip={c.name} />
-            {c.name}
+            <NetworkMark chain={chain} />
+            {shownName(chain)}
           </dd>
         </div>
         <div class="kv__row">

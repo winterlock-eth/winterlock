@@ -12,17 +12,18 @@ import { chooseSafe } from '../lib/current'
 import { short } from '../lib/chain'
 import { useApp } from '../app'
 import { type AdminSafeView, createSolo, adminSafeView, paysRelayer } from '../lib/admin-flows'
-import { ctxFor } from '../lib/chain'
 import { type Sorted, noteTokens, sortedHoldings } from '../lib/held-tokens'
 import { NO_CHOICE, countedAssets } from '../lib/hidden-tokens'
+import { type SafeOn, buildNetworks, keepSafeNetworks, readCtx, safeOn, safeReads, shownName, signersDiffer } from '../lib/account-networks'
+import { chainOffer } from '../lib/relayer'
 import { type Quotes, type Range, RANGES, changeText, nextRange, pricedTokens, putRange, quotesFor, rangeChangeOf, rangeRidgeOf, rangeSetting, ridgeShape, totalOf, usdText } from '../lib/prices'
-import { Change, TokenList } from './safe-shared'
+import { Change, type Holdings, TokenList } from './safe-shared'
 import { chainById } from '../lib/chains'
 import { isSoloSafe } from '../lib/solo'
 import { type QueueItem, queue } from '../lib/flows'
 import { type Away, isQueueCancel } from '../lib/queues'
 import { allowedTokensOf, fmtBalance, tokensOf } from '../lib/safe'
-import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, HASH_WORDS, type MenuAction, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, useAction } from '../ui'
+import { Addr, AddrPic, BAR_TEXTS, Chevron, ErrorLine, Glyph, HASH_WORDS, type MenuAction, NetworkMark, Panel, PicAddr, Progress, RoundAction, Screen, Term, go, homeSection, useAction } from '../ui'
 import { amountAttrs } from '../lib/amounts'
 import { amountFigure, usdFigure } from '../lib/poster-figure'
 import { SafeSettingsView, useSafeSettings } from './guards'
@@ -109,6 +110,11 @@ const TEXTS = {
   pendingHead: 'Pending transactions',
   waiting: (n: number) => `${n} waiting`,
   review: 'Review',
+  /** a team Safe whose signers or threshold differ between the networks it is on (#195, Max's Q63;
+   * data-testid="signers-differ"): the warning's title, its line, and each network's */
+  differTitle: 'Signers differ between networks',
+  differ: 'This Safe has its own signers and threshold on each network. A change made on one network isn’t made on the others.',
+  differOn: (threshold: number, signers: number) => `${threshold} of ${signers} signers`,
 }
 
 /** A Safe's screen, at the top of the app: the home shows the chosen Safe here, and opening a Safe
@@ -174,6 +180,12 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // the other tokens it is known to hold (lib/held-tokens.ts), read again with the rest: those in
   // its list, those hidden and those that look like spam (lib/hidden-tokens.ts, #171)
   const [held, setHeld] = useState<Sorted>({ main: [], hidden: [], other: [], choice: NO_CHOICE })
+  // what it holds on the other networks it is on (lib/account-networks.ts, #195), read with this
+  // network's: the wallet on each the build uses, a team Safe on each where it stands
+  const [others, setOthers] = useState<Holdings[]>([])
+  // a team Safe on the other networks read (`read`): where it stands, with its signers (`on`); null
+  // until read, and for the wallet
+  const [stands, setStands] = useState<{ read: number[]; on: SafeOn[] } | null>(null)
   // whether they have been read once: the balance in dollars waits for them, so it doesn't change as they come in
   const [heldRead, setHeldRead] = useState(false)
   // the prices (lib/prices.ts): undefined while they are read, null where there are none
@@ -187,19 +199,36 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   useEffect(() => {
     if (offer === undefined) return
     let live = true
+    const wallet = isSoloSafe(props.safe, getAddress(admin.owner))
     ;(async () => {
-      try {
-        const ctx = await ctxFor(app.env.db, props.chain)
-        // the known tokens include those the chain prices (lib/held-tokens.ts, knownTokensIn); the
-        // relayer's USDC is read in the same call, and shown on its own
-        const h = await sortedHoldings(app.env.db, ctx, props.safe, [], offer?.usdc ?? null)
-        if (!live) return
-        setHeld(h)
-        if (h.usdc !== undefined) setUsdc(h.usdc)
-      } catch {
-        /* not shown */
+      // one read on each network (#195): the known tokens include those the chain prices
+      // (lib/held-tokens.ts, knownTokensIn); the relayer's USDC there is read in the same call, and
+      // shown on its own; on another network, a team Safe's threshold and signers in the same read
+      // (lib/account-networks.ts, safeReads). A network that doesn't answer isn't shown.
+      const nets = [props.chain, ...buildNetworks().filter((c) => c !== props.chain)]
+      const read = await Promise.all(
+        nets.map(async (chain) => {
+          try {
+            const ctx = await readCtx(app.env.db, chain)
+            const usdcToken = chain === props.chain ? (offer?.usdc ?? null) : await chainOffer(app.env.db, chain).then((o) => o.usdc, () => null)
+            const also = !wallet && chain !== props.chain ? safeReads(ctx, props.safe) : []
+            const h = await sortedHoldings(app.env.db, ctx, props.safe, [], usdcToken, also)
+            return { chain, h, usdcToken, on: also.length ? safeOn(chain, h.also ?? []) : null }
+          } catch {
+            return null
+          }
+        }),
+      )
+      if (!live) return
+      const here = read[0]
+      if (here) {
+        setHeld(here.h)
+        if (here.h.usdc !== undefined) setUsdc(here.h.usdc)
       }
-      if (live) setHeldRead(true)
+      const there = read.slice(1).flatMap((r) => (r && (wallet || r.on) ? [r] : []))
+      setOthers(there.map((r) => ({ chain: r.chain, eth: r.h.eth ?? 0n, usdc: r.h.usdc ?? null, usdcToken: r.usdcToken, held: r.h.main, other: r.h.other, hidden: r.h.hidden, hide: r.h.choice.hidden })))
+      if (!wallet) setStands({ read: read.slice(1).flatMap((r) => (r ? [r.chain] : [])), on: read.flatMap((r) => (r?.on ? [r.on] : [])) })
+      setHeldRead(true)
     })()
     return () => {
       live = false
@@ -285,6 +314,14 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
 
   const state = aview?.state
   const isOwner = aview?.isOwner
+  // a team Safe on each network it stands on, this one's from its state (lib/account-networks.ts):
+  // kept for the switcher's row; where its signers differ, the warning under the tokens (Q63)
+  const on: SafeOn[] = state && stands ? [{ chain: props.chain, threshold: state.threshold, owners: state.owners }, ...stands.on] : []
+  const differ = on.length > 1 && signersDiffer(on)
+  useEffect(() => {
+    if (!stands || !state) return
+    keepSafeNetworks(app.env.db, props.safe, [props.chain, ...stands.read], on).catch(() => {})
+  }, [stands, state])
   const canSign = !!aview && whyNoSend(aview) === null
   // the member's own 1-of-1 Safe (lib/solo.ts) is their Winterlock Wallet
   const wallet = isSoloSafe(props.safe, getAddress(admin.owner))
@@ -303,9 +340,16 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   // Activity, as a round action (no row under the tokens): once the Safe is created, on a chain
   // where Safe's Transaction Service keeps its history
   const hasActivity = !aview?.toCreate && !!c.service
-  // what it holds, valued where there are prices: the balance in dollars, its change, its 30 days;
-  // the tokens hidden and those that look like spam left out (#171)
-  const assets = aview ? countedAssets(aview.balance, usdc, offer?.usdc ?? null, held.main, held.choice) : []
+  // what it holds on every network it is on (#195), valued where there are prices: the balance in
+  // dollars, its change, its 30 days; the tokens hidden and those that look like spam left out (#171)
+  const assets = aview
+    ? [
+        ...countedAssets(aview.balance, usdc, offer?.usdc ?? null, held.main, held.choice),
+        ...others.flatMap((n) => countedAssets(n.eth, n.usdc, n.usdcToken, n.held, { hidden: [...(n.hide ?? [])], shown: [] }).map((a) => ({ ...a, chain: n.chain }))),
+      ]
+    : []
+  // without prices (a test network), the poster's ETH: on every network it is on
+  const ethAll = aview ? others.reduce((sum, n) => sum + n.eth, aview.balance) : 0n
   const total = quotes ? totalOf(props.chain, assets, quotes) : null
   const change = quotes && range && total && total.usd > 0 ? rangeChangeOf(props.chain, assets, quotes, range) : null
   const ridge = quotes && range ? ridgeShape(rangeRidgeOf(props.chain, assets, quotes, range)) : null
@@ -331,7 +375,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
   const detailsId = plain ? 'wallet-details' : 'safe-details'
   const details = (
     <>
-      <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe, name), c.name, wallet)} value={props.safe} testid="safe-address" full />
+      <Addr label={TEXTS.addressLabel(safeName(wallet, props.safe, name), shownName(props.chain), wallet)} value={props.safe} testid="safe-address" full />
       {stateLine}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} part="default" />}
       {plain && <L2Long chain={c} whose="wallet" />}
@@ -492,7 +536,7 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
           total ? (
             <DollarFigure usd={total.usd} left={total.left} />
           ) : (
-            <PosterFigure value={aview.balance} decimals={18} unit="ETH" testid="balance-figure" />
+            <PosterFigure value={ethAll} decimals={18} unit="ETH" testid="balance-figure" />
           )
         ) : (
           !loadError && <p class="poster__loading">Reading…</p>
@@ -514,7 +558,8 @@ export function SafeScreen(props: { chain: number; safe: Address; view?: 'home' 
       </div>
       {waitingBlock}
       {loadError && <p class="error">{loadError}</p>}
-      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} />}
+      {aview && <TokenList chain={props.chain} safe={props.safe} eth={aview.balance} usdc={usdc} usdcToken={offer?.usdc ?? null} held={held.main} other={held.other} hidden={held.hidden} hide={held.choice.hidden} read={heldRead} quotes={quotes} others={others} />}
+      {differ && <SignersDiffer on={on} />}
       {aview && !aview.toCreate && <SafeSettingsView chain={props.chain} safe={props.safe} read={settings} undo={!!aview.tree && !aview.problem} part="rest" />}
       {!plain && <L2Long chain={c} whose={wallet ? 'wallet' : 'safe'} />}
       {aview?.toCreate && (
@@ -769,6 +814,31 @@ export function RangeCycle(props: { value: Range; change: number | null; choose:
         {stepped ? TEXTS.rangeNow(props.value, props.change) : ''}
       </span>
     </>
+  )
+}
+
+/** A team Safe whose signers or threshold differ between the networks it stands on (`on`; #195,
+ * Max's Q63): each network's Safe is a contract of its own, and a change made on one isn't made on
+ * the others. Each network's logo and name, and its threshold and signers; their detail on that
+ * network's own screens (Signers and threshold). */
+function SignersDiffer(props: { on: SafeOn[] }) {
+  return (
+    <Panel title={TEXTS.differTitle} tone="warn" testid="signers-differ">
+      <p>{TEXTS.differ}</p>
+      <dl class="kv">
+        {props.on.map((s) => (
+          <div class="kv__row" key={s.chain} data-chain={s.chain} data-testid="signers-on">
+            <dt>
+              <span class="net-line">
+                <NetworkMark chain={s.chain} />
+                {shownName(s.chain)}
+              </span>
+            </dt>
+            <dd>{TEXTS.differOn(s.threshold, s.owners.length)}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
   )
 }
 

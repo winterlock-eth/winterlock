@@ -8,11 +8,12 @@ import { FeedbackDialog, buildEnv, buildLine, buildShort, versionLabel } from '.
 import { explorerUrl } from './lib/account-menu'
 import { type Rounding, amountAttrs, exactUnits, feeUnits, outUnits, roundUnits } from './lib/amounts'
 import { short } from './lib/chain'
-import type { NetMark } from './lib/chains'
+import { namesOf, shownAs, shownName } from './lib/account-networks'
+import { netMarkOf } from './lib/chains'
+import { networkLogo } from './lib/site-chains'
 import { addressGroups } from './lib/recipients'
 import { lock, vaultView } from './lib/vault'
 import icons from '../../design/icons.svg'
-import ethLogo from '../../design/token-logos/1-native.svg'
 import { CUE, picture } from '../../design/visuals/addr-pic.js'
 
 export function go(path: string) {
@@ -454,14 +455,34 @@ export function Menu(props: { label: string; icon: 'nav-menu' | 'nav-more'; open
   )
 }
 
-/** A network's mark before an address (design/components.css, "Network marks"), its tip `tip`, the
- * network's name: decoration, so the words for a screen reader stand beside it. None for a network
- * without one. */
-export function NetworkMark(props: { mark: NetMark | null; tip: string }) {
-  if (!props.mark) return null
+/** A network's logo, round (design/network-logos/, lib/site-chains.ts, networkLogo), or a test
+ * network's mark, as a test network has none (design/components.css, 43): decoration, the network's
+ * name in its tip and in the words beside it or for a screen reader. 16 px in a line, `size` 24 in
+ * a choice of networks; `class`: the badge's on a token's logo (.token-row__net, 49). The network
+ * as the play page's stand-in shows it (lib/account-networks.ts, shownAs). None for a network with
+ * neither. */
+export function NetworkMark(props: { chain: number; size?: 16 | 24; class?: string }) {
+  const shown = shownAs(props.chain)
+  const name = shownName(props.chain)
+  const more = props.class ? ` ${props.class}` : ''
+  const src = networkLogo(shown)
+  const size = props.size ?? 16
+  if (src) return <img class={`net-logo${more}`} src={src} alt="" width={size} height={size} title={name} aria-hidden="true" data-testid="net-logo" data-chain={String(shown)} />
+  const mark = netMarkOf(shown)
+  if (!mark) return null
+  return <span class={`net-mark net-mark--${mark}${more}`} aria-hidden="true" title={name} data-testid="net-mark" data-mark={mark} />
+}
+
+/** The networks an account is on, in their order, each logo a third over the one before
+ * (design/components.css, 49, .net-marks): decoration, their names in its tip; the words for a
+ * screen reader stand beside it. One network stands alone (NetworkMark). */
+export function NetworkMarks(props: { chains: number[] }) {
+  if (props.chains.length < 2) return props.chains.length ? <NetworkMark chain={props.chains[0]} /> : null
   return (
-    <span class={`net-mark net-mark--${props.mark}`} aria-hidden="true" title={props.tip} data-testid="net-mark" data-mark={props.mark}>
-      {props.mark === 'ethereum' && <img src={ethLogo} width={16} height={16} alt="" />}
+    <span class="net-marks" aria-hidden="true" title={namesOf(props.chains)} data-testid="net-marks" data-chains={props.chains.map(shownAs).join(' ')}>
+      {props.chains.map((c) => (
+        <NetworkMark key={c} chain={c} />
+      ))}
     </span>
   )
 }

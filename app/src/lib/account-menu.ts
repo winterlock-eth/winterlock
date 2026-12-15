@@ -1,12 +1,14 @@
 // What the switcher shows (screens/switcher.tsx), kept apart from the screen so it is tested: the
 // screens it stands on, the account's two lines, the parts of its menu (the member's wallet, then
-// the Safes used last and the others under "Show all"), a Safe's own menu, and its name and whether
-// it is hidden, kept in the list of the member's Safes (lib/admin-join.ts); and where something
-// waits for the signer's signature, the count badge's number.
+// the Safes used last and the others under "Show all", a row an address, #195), a Safe's own menu,
+// and its name and whether it is hidden, kept in the list of the member's Safes
+// (lib/admin-join.ts); and where something waits for the signer's signature, the count badge's
+// number.
 
 import { type Address, isAddressEqual } from 'viem'
+import { namesOf } from './account-networks'
 import { type JoinedSafe, updateSafe } from './admin-join'
-import { type NetMark, chainById, netMarkOf } from './chains'
+import { chainById } from './chains'
 import type { Chosen } from './current'
 import { bookName } from './recipients'
 import { isSoloSafe } from './solo'
@@ -56,45 +58,63 @@ export const RECENT = 3
  * (design/components.css, 27). */
 export const switcherShown = (hash: string) => hash !== '#/dapp' && hash !== '#/join' && !hash.startsWith('#/join/') && !/^#\/safe\/[^/]+\/[^/]+\/token\//.test(hash)
 
-/** The parts of the switcher's menu: the member's wallet, a row for each network it is on; the Safes
- * used last, the one chosen first; and under "Show all" the other Safes, the hidden ones last. */
+/** A row of the switcher's menu: one address (#195, Max's Q63), as the entry of the list it opens,
+ * the one chosen or else the one used last, with every entry of that address in the list
+ * (`entries`, the one it opens first): the member may have it on more than one network. */
+export type MenuRow = JoinedSafe & { entries: JoinedSafe[] }
+
+/** The parts of the switcher's menu: the member's wallet, one row; the Safes used last, the one
+ * chosen first; and under "Show all" the other Safes, the hidden ones last. A row an address. */
 export interface MenuParts {
-  wallets: JoinedSafe[]
-  recent: JoinedSafe[]
-  more: JoinedSafe[]
+  wallets: MenuRow[]
+  recent: MenuRow[]
+  more: MenuRow[]
 }
 
 const same = (s: { chain: number; safe: Address }, c: Chosen | null) => !!c && s.chain === c.chain && isAddressEqual(s.safe, c.safe)
 
 export function menuParts(list: JoinedSafe[], owner: Address, chosen: Chosen | null): MenuParts {
-  const wallets = list.filter((s) => isSoloSafe(s.safe, owner))
   // the one chosen is the one used last, also where it was chosen before the list noted its use
   const last = (s: JoinedSafe) => (same(s, chosen) ? Infinity : (s.used ?? s.at))
-  const safes = list.filter((s) => !isSoloSafe(s.safe, owner)).sort((a, b) => last(b) - last(a))
+  const rows: MenuRow[] = []
+  for (const s of [...list].sort((a, b) => last(b) - last(a))) {
+    const row = rows.find((r) => isAddressEqual(r.safe, s.safe))
+    if (row) row.entries.push(s)
+    else rows.push({ ...s, entries: [s] })
+  }
+  const safes = rows.filter((s) => !isSoloSafe(s.safe, owner))
   const shown = safes.filter((s) => !s.hidden)
-  return { wallets, recent: shown.slice(0, RECENT), more: [...shown.slice(RECENT), ...safes.filter((s) => s.hidden)] }
+  return { wallets: rows.filter((s) => isSoloSafe(s.safe, owner)), recent: shown.slice(0, RECENT), more: [...shown.slice(RECENT), ...safes.filter((s) => s.hidden)] }
 }
 
-/** An account's two lines in the switcher: its name (with the chevron, in the bar), then the
- * network's mark and the short address. `said`: the words for a screen reader before the address,
- * the network; `tip`: the mark's tip. */
+/** An account's two lines in the switcher: its name (with the chevron, in the bar), then its
+ * networks' logos (lib/account-networks.ts; ui.tsx, NetworkMarks) and the short address. `said`:
+ * the words for a screen reader before the address, the networks' names. */
 export interface Lines {
   name: string
-  mark: NetMark | null
+  chains: number[]
   said: string
-  tip: string
 }
 
-/** The member's own wallet reads the same before its first transfer out creates it (#99): it can
- * receive already, so no note says it isn't created yet. */
-export function accountLines(s: { chain: number; safe: Address; name?: string }, owner: Address): Lines {
-  const network = chainById(s.chain).name
+/** The lines of the account `s`, on the networks `chains` (its own network where none are given):
+ * every network it is on, or the one a screen acts on. The member's own wallet reads the same before
+ * its first transfer out creates it (#99): it can receive already, so no note says it isn't created
+ * yet. */
+export function accountLines(s: { chain: number; safe: Address; name?: string }, owner: Address, chains: number[] = [s.chain]): Lines {
   return {
     name: accountName(isSoloSafe(s.safe, owner), s.name),
-    mark: netMarkOf(s.chain),
-    said: `${network} · `,
-    tip: network,
+    chains,
+    said: `${namesOf(chains)} · `,
   }
+}
+
+/** The network the screen at `hash` (location.hash) acts on: on a screen under an account's home
+ * (#/safe/<chain>/<address>/…: its signers, its queue, a transaction, Send, a token's page), that
+ * network, the one the bar's indicator shows then; null elsewhere, where it shows every network the
+ * account is on, as on its home (#195). */
+export function actsOn(hash: string): number | null {
+  const m = /^#\/safe\/(\d+)\/0x[0-9a-fA-F]{40}\/./.exec(hash)
+  return m ? Number(m[1]) : null
 }
 
 /** The account at hand's first line on the switcher's toggle, in the bar: a team Safe "Safe: " and
