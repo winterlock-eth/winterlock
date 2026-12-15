@@ -1,0 +1,102 @@
+// The tokens the flat wallet lists, per chain. A token payment goes only to a listed token, and
+// only as transfer(address,uint256) (flat-intent.ts). Nothing here comes from a site or an RPC.
+import { type Address, type Hex, getAddress, getContractAddress } from 'viem'
+import type { Local } from './flat-owner'
+import { FLAT_DEPLOYER } from './flat-address'
+import { ERC20_ABI } from './safe'
+import local from './flat-test-token.json'
+
+export interface FlatToken {
+  address: Address
+  symbol: string
+  decimals: number
+}
+
+/** The local Anvil chains' test token, 6 decimals. scripts/flat-local.mjs deploys it through the
+ * flat CREATE2 deployer, so its address follows from its code; the account that sends the
+ * deployment gets the supply. flat-test-token.json holds the build of this source with solc
+ * 0.8.28, optimizer on, 200 runs, EVM version cancun, no metadata hash:
+ *
+ *   // SPDX-License-Identifier: MIT
+ *   pragma solidity 0.8.28;
+ *
+ *   contract TestToken {
+ *       string public constant name = "Test token";
+ *       string public constant symbol = "TST";
+ *       uint8 public constant decimals = 6;
+ *       mapping(address => uint256) public balanceOf;
+ *       mapping(address => mapping(address => uint256)) public allowance;
+ *       event Transfer(address indexed from, address indexed to, uint256 value);
+ *       event Approval(address indexed owner, address indexed spender, uint256 value);
+ *
+ *       constructor() {
+ *           balanceOf[tx.origin] = 1e15;
+ *       }
+ *
+ *       function transfer(address to, uint256 value) external returns (bool) {
+ *           balanceOf[msg.sender] -= value;
+ *           balanceOf[to] += value;
+ *           emit Transfer(msg.sender, to, value);
+ *           return true;
+ *       }
+ *
+ *       function approve(address spender, uint256 value) external returns (bool) {
+ *           allowance[msg.sender][spender] = value;
+ *           emit Approval(msg.sender, spender, value);
+ *           return true;
+ *       }
+ *
+ *       function transferFrom(address from, address to, uint256 value) external returns (bool) {
+ *           allowance[from][msg.sender] -= value;
+ *           balanceOf[from] -= value;
+ *           balanceOf[to] += value;
+ *           emit Transfer(from, to, value);
+ *           return true;
+ *       }
+ *   }
+ */
+export const LOCAL_TEST_TOKEN: FlatToken = Object.freeze({
+  address: getContractAddress({ opcode: 'CREATE2', from: FLAT_DEPLOYER, salt: local.salt as Hex, bytecode: local.initCode as Hex }),
+  symbol: local.symbol,
+  decimals: local.decimals,
+})
+
+function checked(token: FlatToken): FlatToken {
+  if (!/^[A-Za-z0-9.]{1,11}$/.test(token.symbol) || token.symbol.toUpperCase() === 'ETH' ||
+      !Number.isInteger(token.decimals) || token.decimals < 0 || token.decimals > 36)
+    throw new Error('Invalid listed token.')
+  return Object.freeze({ address: getAddress(token.address), symbol: token.symbol, decimals: token.decimals })
+}
+
+// TODO(#273): the public networks' lists, such as Circle's USDC, once the flat wallet runs there.
+const lists = new Map<number, readonly FlatToken[]>([
+  [31337, [LOCAL_TEST_TOKEN]],
+  [31338, [LOCAL_TEST_TOKEN]],
+])
+
+export function flatTokens(chain: number): readonly FlatToken[] {
+  return lists.get(chain) ?? []
+}
+
+/** The listed token at this address, exactly as listed. */
+export function listedToken(chain: number, address: Address): FlatToken | undefined {
+  return flatTokens(chain).find(t => t.address === getAddress(address))
+}
+
+/** Replace a chain's list, for tests. */
+export function setFlatTokens(chain: number, tokens: FlatToken[]) {
+  const list = tokens.map(checked)
+  if (new Set(list.map(t => t.address)).size !== list.length) throw new Error('A token is listed twice.')
+  lists.set(chain, Object.freeze(list))
+}
+
+/** The Safe's balance of each listed token that has code on this chain. */
+export async function flatTokenBalances(local: Local, safe: Address): Promise<{ token: FlatToken; balance: bigint }[]> {
+  const out = await Promise.all(flatTokens(local.chain).map(async token => {
+    const code = await local.client.getCode({ address: token.address })
+    if (!code || code === '0x') return
+    const balance = await local.client.readContract({ address: token.address, abi: ERC20_ABI, functionName: 'balanceOf', args: [safe] })
+    return { token, balance }
+  }))
+  return out.filter(b => b !== undefined)
+}

@@ -10,6 +10,8 @@ interface FlatLocal {
   singleton: Address
   fallbackHandler: Address
   deployer: Address
+  /** the listed test token TST, its supply with `account` */
+  token: Address
   implementation: Address
   manifest: typeof manifest
 }

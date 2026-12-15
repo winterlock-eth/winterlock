@@ -5,11 +5,12 @@ import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { concatHex, createWalletClient, encodeDeployData, http, keccak256, publicActions } from 'viem'
+import { concatHex, createWalletClient, encodeDeployData, getContractAddress, http, keccak256, publicActions } from 'viem'
 
 const contracts = new URL('../../contracts/', import.meta.url)
 const read = path => JSON.parse(readFileSync(new URL(path, contracts), 'utf8'))
 const manifest = read('flat-owner.json')
+const testToken = JSON.parse(readFileSync(new URL('../src/lib/flat-test-token.json', import.meta.url), 'utf8'))
 const factory = '0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67'
 const singleton = '0x29fcB43b46531BcA003ddC8FCB67FFE91900C762'
 const multiSend = '0x9641d764fc13c8B624c04430C7356C1C7C8102e2'
@@ -45,7 +46,15 @@ export async function setupFlatLocal(url) {
     if (!await client.getCode({ address })) await client.request({ method: 'anvil_setCode', params: [address, code] })
     if (await runtime(address) !== keccak256(code)) throw new Error(`Unexpected ${name} runtime`)
   }
-  return { url, account, client, factory, singleton, fallbackHandler, deployer, implementation: manifest.contracts.FlatSafeOwner.address, manifest }
+  // The wallet's listed test token (src/lib/flat-tokens.ts). Its first deployment gives this
+  // account the supply.
+  const token = getContractAddress({ opcode: 'CREATE2', from: deployer, salt: testToken.salt, bytecode: testToken.initCode })
+  if (!await client.getCode({ address: token })) {
+    const hash = await client.sendTransaction({ chain: null, account, to: deployer, data: concatHex([testToken.salt, testToken.initCode]) })
+    if ((await client.waitForTransactionReceipt({ hash })).status !== 'success' || !await client.getCode({ address: token }))
+      throw new Error('Deployment failed for the test token')
+  }
+  return { url, account, client, factory, singleton, fallbackHandler, deployer, token, implementation: manifest.contracts.FlatSafeOwner.address, manifest }
 }
 
 export async function startFlatLocal(port = 0, chainId = 31337) {
@@ -69,6 +78,6 @@ export async function startFlatLocal(port = 0, chainId = 31337) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { proc, url } = await startFlatLocal(8545)
-  console.log(`Flat owner ready on ${url}. Run VITE_FLAT_WALLET=1 VITE_FLAT_RPC=${url} npm run dev for the wallet or omit VITE_FLAT_WALLET and open /#/flat for the fixture. Stop with Ctrl+C.`)
+  console.log(`Flat owner and the TST test token ready on ${url}. Run VITE_FLAT_WALLET=1 VITE_FLAT_RPC=${url} npm run dev for the wallet or omit VITE_FLAT_WALLET and open /#/flat for the fixture. Stop with Ctrl+C.`)
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => proc.kill())
 }
