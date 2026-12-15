@@ -8,13 +8,14 @@ import { expect } from '@playwright/test'
 import { hashMessage, hashTypedData, keccak256, parseAbi, parseEther, toHex, zeroHash } from 'viem'
 import { startFlatLocal } from './flat-local.mjs'
 import { buildLocalExtension, el, openSidePanel } from './flat-panel.mjs'
+import { exerciseSiteTransactions } from './flat-site-tx.mjs'
 import { exerciseWalletTransfer } from './flat-transfer.mjs'
 
 const ordinary = process.argv.includes('--wallet')
 const dir = mkdtempSync(join(tmpdir(), 'flat-ext-'))
 const profile = join(dir, 'profile')
 const out = join(dir, 'package')
-const { proc, url, client, account } = await startFlatLocal()
+const { proc, url, client, account, token } = await startFlatLocal()
 let browser, panel
 try {
   buildLocalExtension(out, { wallet: ordinary, rpc: url })
@@ -148,7 +149,8 @@ try {
     assert.equal(magic, '0x1626ba7e')
   }
   assert.equal(await request('eth_signTypedData_v4', [safe, { ...data, domain: { chainId: 1 } }]), -32602)
-  assert.equal(await request('eth_sendTransaction', []), 4200)
+  assert.equal(await request('eth_sendTransaction', []), -32602)
+  assert.equal(await request('wallet_sendCalls', [{ calls: [] }]), 4200)
   await visit()
   assert.deepEqual(await request('eth_accounts'), [])
   if (ordinary) {
@@ -168,6 +170,9 @@ try {
     assert.equal(await wei('token-amount'), String(parseEther('0.9')))
     await panel.eval("location.hash = '#/'")
     await panel.until(el('safe') + ' !== null', 'home after the token page')
+  }
+  await exerciseSiteTransactions({ panel, el, page, client, account, token, safe, url, visit, pending: ordinary })
+  if (ordinary) {
     const guard = keccak256(toHex('guard_manager.guard.address'))
     await client.request({ method: 'anvil_setStorageAt', params: [safe, guard, toHex(1, { size: 32 })] })
     await panel.click('go-receive')
@@ -183,7 +188,7 @@ try {
       assert.equal(await panel.eval(el(id) + ' === null'), true)
   }
   assert.deepEqual(panel.problems, [])
-  console.log('Flat extension passed. The local Safe verified both messages and the page lost access on navigation.')
+  console.log('Flat extension passed. The local Safe verified both messages, the page lost access on navigation, and its transactions were reviewed one at a time.')
 } catch (e) {
   if (panel) console.error(panel.problems, await panel.eval('document.body.innerText.slice(0, 1000)').catch(() => 'closed'))
   throw e

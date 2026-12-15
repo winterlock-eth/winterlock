@@ -1,22 +1,27 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type Address, isAddress, zeroAddress } from 'viem'
 import { useWallet } from '../wallet-context'
 import { exactUnits } from '../lib/amounts'
 import type { FlatIntent } from '../lib/flat-intent'
 import {
-  type FlatAccount, connectFlat, flatPayment, readFlat, readPendingFlat, requireNoPayment,
+  type FlatAccount, cancelPendingFlat, connectFlat, flatPayment, readFlat, readPendingFlat, requireNoPayment,
   requireReviewedAccount, resolveFlatPayment, resumeFlatPayment,
 } from '../lib/flat-owner'
 import type { FlatOutcome } from '../lib/flat-receipt'
+import { type FlatQuote, quoteFlat } from '../lib/flat-relay'
+import { cancelTx, decode, safeTx } from '../lib/safe'
 import { type FlatToken, flatTokenBalances } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
 import { recordRecipient } from '../lib/recipient-book'
 import { Addr, ErrorLine, HoldButton, Panel, Progress, Screen, ScreenFoot, useAction } from '../ui'
+import { CallLine } from './flat-site-review'
 import { TransferAmount, TransferRecipient, TransferSummary } from './transfer-fields'
 
 export type PendingTransfer = NonNullable<Awaited<ReturnType<typeof readPendingFlat>>>
 
-type Props = { wallet: FlatAccount; chain: number; pending?: PendingTransfer; reopen(): void }
+/** `sites`: the site requests the pending screen shows (screens/flat-sites.tsx). */
+type Props = { wallet: FlatAccount; chain: number; pending?: PendingTransfer; reopen(): void; sites?: ComponentChildren }
 
 const eth = (value: bigint) => exactUnits(value, 18) + ' ETH'
 const units = (value: bigint, token?: Pick<FlatToken, 'symbol' | 'decimals'>) =>
@@ -42,8 +47,28 @@ function Terms({ wallet, chain, nonce, value, total, receiver, token }: Pick<Pro
   )
 }
 
-/** A signed transfer takes precedence over any new payment. Its only write
- * is resubmission of the original bytes following another explicit review. */
+/** What a pending approval does: a payment as its summary, or a site's call (#271). */
+function PendingSummary({ chain, safe, intent, to, value }: { chain: number; safe: Address; intent: FlatIntent; to: Address; value: bigint }) {
+  if (intent.kind !== 'call') return <TransferSummary {...sent(intent, to, value)} />
+  return (
+    <div data-testid="pending-call">
+      <Addr label="Calls" value={intent.to} full testid="pending-call-to" />
+      <CallLine chain={chain} d={decode(safeTx({ to: intent.to, value: intent.value, data: intent.data, nonce: intent.nonce }), safe).decoded} />
+      <p>Sends {eth(intent.value)} with the call · {(intent.data.length - 2) / 2} bytes of call data</p>
+      <details class="disclosure">
+        <summary class="disclosure__summary"><span>Call data</span></summary>
+        <div class="disclosure__body"><code class="t-small">{intent.data}</code></div>
+      </details>
+    </div>
+  )
+}
+
+/** The one-time key that signs at `nonce`, if the wallet's tree covers it (flat-transfer.ts). */
+const treeAt = (wallet: FlatAccount, nonce: bigint) =>
+  wallet.tree && nonce >= BigInt(wallet.tree.start) && nonce < BigInt(wallet.tree.start + 2) ? wallet.tree : undefined
+
+/** A signed transfer takes precedence over any new payment. Its writes are resubmission of the
+ * original bytes, or a cancellation at its nonce, each after another explicit review. */
 export function WalletSend(props: Props) {
   const { wallet, pending, chain, reopen } = props
   const { env } = useWallet()
@@ -51,6 +76,7 @@ export function WalletSend(props: Props) {
   const [to, setTo] = useState('')
   const [amount, setAmount] = useState('')
   const [review, setReview] = useState<TransferReview>()
+  const [cancel, setCancel] = useState<{ wallet: FlatAccount; quote?: FlatQuote; tree?: FlatAccount['tree'] }>()
   // The listed tokens with code here, and the Safe's balance of each. Empty: ETH only.
   const [assets, setAssets] = useState<{ token: FlatToken; balance: bigint }[]>([])
   const [asset, setAsset] = useState('')
@@ -93,17 +119,48 @@ export function WalletSend(props: Props) {
       await paid(sent(review.intent, review.tx.to, review.tx.value).to)
     })
   }
+  // A call's target is not a recipient the address book learns.
+  const payee = (intent: FlatIntent, to: Address, value: bigint) =>
+    intent.kind === 'eth' || intent.kind === 'erc20' ? paid(sent(intent, to, value).to) : reopen()
   function check(resubmit: boolean) {
     if (!pending || act.busy) return
     void act.run(async step => {
       const local = await connectFlat()
-      const payee = sent(pending.intent, pending.to, pending.value).to
       if (resubmit) {
         await resumeFlatPayment(env, local, step, pending.hash)
-        return paid(payee)
+        return pending.original ? reopen() : payee(pending.intent, pending.to, pending.value)
       }
       const result = await resolveFlatPayment(env, local, pending.hash, step)
-      if (result.status === 'paid') return paid(payee)
+      if (result.status === 'paid' && !pending.original) return payee(pending.intent, pending.to, pending.value)
+      reopen()
+    })
+  }
+  function reviewCancel() {
+    if (!pending || act.busy) return
+    void act.run(async step => {
+      step('Checking the Safe and the fee for a cancellation')
+      const local = await connectFlat()
+      const current = await readFlat(env, local)
+      requireReviewedAccount(wallet, current)
+      if (current.nonce !== pending.nonce) throw new Error('The nonce is used already. Check the receipt.')
+      const quote = await quoteFlat(local.chain, current, cancelTx(current.safe, pending.nonce))
+      setCancel({ wallet: current, quote, tree: treeAt(current, pending.nonce) })
+    })
+  }
+  function sendCancel() {
+    if (!pending || !cancel || act.busy) return
+    void act.run(async step => {
+      const local = await connectFlat()
+      try {
+        await cancelPendingFlat(env, local, pending.hash, step, cancel.quote, cancel.tree)
+      } catch (e) {
+        // A signed cancellation that is pending now shows as such.
+        const now = await readPendingFlat(env, local).catch(() => undefined)
+        if (now && now.hash !== pending.hash) return reopen()
+        throw e
+      } finally {
+        setCancel(undefined)
+      }
       reopen()
     })
   }
@@ -111,20 +168,42 @@ export function WalletSend(props: Props) {
     <Progress step={act.step} started={act.started} />
     <ErrorLine error={act.error} />
   </>
-  if (pending) return (
-    <Screen title="Pending transfer" testid="send-pending">
-      <Panel title="Already signed">
-        <p>This payment may still execute. Check its receipt before sending again.</p>
-        <TransferSummary {...sent(pending.intent, pending.to, pending.value)} />
-        <Terms {...props} nonce={pending.nonce} value={pending.value} total={pending.total} receiver={pending.receiver} token={pending.intent.kind === 'erc20'} />
-        <Addr value={pending.hash} label="Safe transaction hash" testid="pending-hash" />
-        {status}
-        <button class="btn btn--secondary" type="button" disabled={act.busy} data-testid="check-receipt" onClick={() => check(false)}>Check receipt</button>
-        {wallet.nonce === pending.nonce &&
-          <HoldButton label="Hold to resend the same signed payment" disabled={act.busy} testid="retry-payment" onDone={() => check(true)} />}
-      </Panel>
-    </Screen>
-  )
+  if (pending) {
+    const cancelling = pending.intent.kind === 'cancel'
+    // A pending cancellation keeps the payment it cancels: that one can still win the nonce.
+    const shown = cancelling && pending.original ? pending.original : pending
+    const open = wallet.nonce === pending.nonce
+    return (
+      <Screen title="Pending transfer" testid="send-pending">
+        {props.sites}
+        <Panel title={cancelling ? 'Cancellation signed' : 'Already signed'} testid="pending-panel" >
+          <p data-testid="pending-kind" data-kind={pending.intent.kind}>{cancelling
+            ? 'You signed a cancellation of this transaction. Either can still execute at this nonce, not both. Check the receipt before paying again.'
+            : `This ${pending.intent.kind === 'call' ? 'transaction' : 'payment'} may still execute. Check its receipt before sending again.`}</p>
+          <PendingSummary chain={chain} safe={wallet.safe} intent={shown.intent} to={shown.to} value={shown.value} />
+          <Terms {...props} nonce={pending.nonce} value={cancelling ? 0n : pending.value} total={pending.total} receiver={pending.receiver} token={pending.intent.kind === 'erc20'} />
+          <Addr value={pending.hash} label={cancelling ? 'Cancellation hash' : 'Safe transaction hash'} testid="pending-hash" />
+          {pending.original && <Addr value={pending.original.hash} label="Original Safe transaction hash" testid="pending-original-hash" />}
+          {status}
+          <button class="btn btn--secondary" type="button" disabled={act.busy} data-testid="check-receipt" onClick={() => check(false)}>Check receipt</button>
+          {open && <HoldButton label={`Hold to resend the same signed ${cancelling ? 'cancellation' : pending.intent.kind === 'call' ? 'transaction' : 'payment'}`}
+            disabled={act.busy} testid="retry-payment" onDone={() => check(true)} />}
+          {open && !cancelling && !cancel &&
+            <button class="btn btn--secondary" type="button" disabled={act.busy} data-testid="review-cancel" onClick={reviewCancel}>Review cancellation</button>}
+        </Panel>
+        {open && !cancelling && cancel && (
+          <Panel title="Cancel at this nonce" tone="warn" testid="cancel-review">
+            <p>Send 0 ETH from the Safe to itself at Safe nonce {String(pending.nonce)}. It works only if it executes before the signed transaction above. It cannot undo one that executed.</p>
+            <p data-testid="cancel-fee">{cancel.quote ? `Maximum fee ${eth(cancel.quote.total)}.` : 'Anvil pays for execution. No fee is charged.'}</p>
+            {cancel.quote && <Addr label="Fee recipient" value={cancel.quote.receiver} full />}
+            <p class="t-small">{cancel.tree ? 'The cancellation uses this nonce’s reserved D6 cancellation key.' : 'The cancellation uses the reusable device key.'}</p>
+            <button type="button" class="btn btn--secondary" disabled={act.busy} onClick={() => setCancel(undefined)}>Keep the transaction</button>
+            <HoldButton label="Hold to sign the cancellation" disabled={act.busy} testid="hold-cancel" onDone={sendCancel} />
+          </Panel>
+        )}
+      </Screen>
+    )
+  }
   return (
     <Screen title="New transfer" back="/" testid="send">
       {!review ? (

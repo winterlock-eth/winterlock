@@ -16,7 +16,7 @@ import { mayHoldKeys } from '../lib/platform'
 import { Addr, ErrorLine, HoldButton, Progress, Screen, go, useAction } from '../ui'
 import { ExtensionVersion } from './extension-version'
 import { FlatActivity, FlatHome, FlatToken } from './flat-home'
-import { FlatSites } from './flat-sites'
+import { FlatSiteAsk, useFlatSites } from './flat-sites'
 import { hasLocalWallet } from './intro'
 import { LockSettings } from './lock'
 import { Install, Welcome } from './onboarding'
@@ -26,51 +26,73 @@ import { type PendingTransfer, TransferResult, WalletSend } from './wallet-send'
 const PhoneWallet = lazy(() => import('./phone-wallet'))
 type View = 'phone' | 'welcome' | { review: Enrollment } | { wallet: FlatAccount; chain: number; pending?: PendingTransfer; outcome?: FlatOutcome }
 
+/** A pending approval this screen resolves: a payment or a site's call (#271), or a cancellation
+ * of one, never another wallet's. */
+function resolvable(pending: PendingTransfer, wallet: FlatAccount) {
+  const kinds = ['eth', 'erc20', 'call']
+  if (pending.safe !== wallet.safe || pending.cosigner) return false
+  if (pending.intent.kind === 'cancel') return !!pending.original && kinds.includes(pending.original.intent.kind)
+  return !pending.original && kinds.includes(pending.intent.kind)
+}
+
 export default function BrowserWallet({ path }: { path: string }) {
   const { env } = useWallet()
   const act = useAction()
   const [view, setView] = useState<View>()
-  const [refresh, setRefresh] = useState(0)
+  // `soft`: read the wallet again and keep the screen until it is read, so open site
+  // connections stay (screens/flat-sites.tsx).
+  const [refresh, setRefresh] = useState({ n: 0, soft: false })
   useEffect(() => {
     if (path === '/install' || path === '/settings') return
     let active = true
-    setView(undefined)
+    if (!refresh.soft) setView(undefined)
     void act.run(async step => {
-      if (!import.meta.env.VITE_FLAT_RELAYER && mayHoldKeys() &&
-          (path === '/setup/start/phone' || await get(env.db, 'settings', PHONE_PROFILE))) {
-        await assertWalletProfile(env.db, 'phone')
-        if (active) setView('phone')
-        return
-      }
-      await assertWalletProfile(env.db)
-      const exists = await hasLocalWallet(env.db)
-      if (!exists && (path !== '/setup/start/create' || !mayHoldKeys())) {
-        if (active) setView('welcome')
-        return
-      }
-      const keys = exists ? await stored(env.db) : undefined
-      const local = await connectFlat()
-      if (!active) return
-      if (!exists || keys?.enrolling) {
-        const manager = flatManagerSession()
-        try {
-          const review = await prepareEnrollment(env, manager, local, step)
-          if (active) setView({ review })
-        } finally {
-          manager.end()
+      try {
+        if (!import.meta.env.VITE_FLAT_RELAYER && mayHoldKeys() &&
+            (path === '/setup/start/phone' || await get(env.db, 'settings', PHONE_PROFILE))) {
+          await assertWalletProfile(env.db, 'phone')
+          if (active) setView('phone')
+          return
         }
-        return
+        await assertWalletProfile(env.db)
+        const exists = await hasLocalWallet(env.db)
+        if (!exists && (path !== '/setup/start/create' || !mayHoldKeys())) {
+          if (active) setView('welcome')
+          return
+        }
+        const keys = exists ? await stored(env.db) : undefined
+        const local = await connectFlat()
+        if (!active) return
+        if (!exists || keys?.enrolling) {
+          const manager = flatManagerSession()
+          try {
+            const review = await prepareEnrollment(env, manager, local, step)
+            if (active) setView({ review })
+          } finally {
+            manager.end()
+          }
+          return
+        }
+        if (keys?.tree?.held || keys?.tree?.installing) throw new Error('Resolve the pending one-time key operation first.')
+        const wallet = await readFlat(env, local)
+        const pending = await readPendingFlat(env, local)
+        if (pending && !resolvable(pending, wallet))
+          throw new Error('Resolve the pending operation in its original wallet.')
+        const outcome = pending ? undefined : await lastFlatOutcome(env.db, local.chain, wallet.safe)
+        if (active) setView({ wallet, chain: local.chain, pending, outcome })
+      } catch (e) {
+        if (active) setView(undefined)
+        throw e
       }
-      if (keys?.tree?.held || keys?.tree?.installing) throw new Error('Resolve the pending one-time key operation first.')
-      const wallet = await readFlat(env, local)
-      const pending = await readPendingFlat(env, local)
-      if (pending && (pending.safe !== wallet.safe || pending.cosigner || pending.original || (pending.intent.kind !== 'eth' && pending.intent.kind !== 'erc20')))
-        throw new Error('Resolve the pending operation in its original wallet.')
-      const outcome = pending ? undefined : await lastFlatOutcome(env.db, local.chain, wallet.safe)
-      if (active) setView({ wallet, chain: local.chain, pending, outcome })
     })
     return () => { active = false }
   }, [env, path, refresh])
+  const reload = (soft: boolean) => setRefresh(r => ({ n: r.n + 1, soft }))
+  // Sites reach the home and the pending screen only, where their requests show.
+  const shown = view && typeof view === 'object' && 'wallet' in view ? view : undefined
+  const home = shown && `/safe/${shown.chain}/${shown.wallet.safe}`
+  const listening = shown && (shown.pending || ![`${home}/send`, `${home}/receive`, `${home}/activity`].includes(path) && !path.startsWith(`${home}/token/`))
+  const sites = useFlatSites(listening ? shown.wallet : undefined, () => reload(true))
 
   if (path === '/install') return <Install />
   if (path === '/settings') return (
@@ -86,14 +108,14 @@ export default function BrowserWallet({ path }: { path: string }) {
     const { wallet, chain, pending, outcome } = view
     function reopen() {
       if (path !== '/') return go('/')
-      setView(undefined)
-      setRefresh(refresh + 1)
+      reload(true)
     }
     const network = `Local Anvil · chain ${chain}`
     const home = `/safe/${chain}/${wallet.safe}`
     const receive = `${home}/receive`
     const send = `${home}/send`
-    if (pending || path === send) return <WalletSend {...view} reopen={reopen} />
+    const asks = <FlatSiteAsk {...sites} wallet={wallet} />
+    if (pending || path === send) return <WalletSend {...view} reopen={reopen} sites={pending && asks} />
     if (path === receive) return (
       <Screen title="Receive" back="/" testid="receive">
         <ReceiveAddress safe={wallet.safe} name="Your Winterlock Wallet" network={network} verifiedQuorum={wallet.verifiedQuorum} />
@@ -104,7 +126,7 @@ export default function BrowserWallet({ path }: { path: string }) {
     return (
       <Screen title="Winterlock Wallet" testid="safe">
         <FlatHome wallet={wallet} chain={chain} network={network}>
-          <FlatSites key={wallet.registration} wallet={wallet} />
+          {asks}
         </FlatHome>
         {outcome && <TransferResult result={outcome} />}
         <Addr value={wallet.safe} picture verifiedQuorum={wallet.verifiedQuorum} label="Safe" testid="wallet-safe" full />
@@ -122,7 +144,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       try {
         await confirmEnrollment(env, manager, local, review, step)
         // Reopen through the same Safe checks after a resumed enrollment.
-        if (path === '/') setRefresh(n => n + 1)
+        if (path === '/') reload(false)
         else go('/')
       } finally {
         manager.end()
@@ -141,7 +163,7 @@ export default function BrowserWallet({ path }: { path: string }) {
       </>}
       <Progress step={act.step} started={act.started} />
       <ErrorLine error={act.error} />
-      {!review && act.error && <button class="btn btn--secondary" type="button" onClick={() => setRefresh(refresh + 1)}>Try again</button>}
+      {!review && act.error && <button class="btn btn--secondary" type="button" onClick={() => reload(false)}>Try again</button>}
     </Screen>
   )
 }
