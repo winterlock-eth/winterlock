@@ -15,7 +15,7 @@ import { cancelTx, decode, safeTx } from '../lib/safe'
 import { type FlatToken, flatTokenBalances } from '../lib/flat-tokens'
 import { type TransferReview, reviewTransfer } from '../lib/flat-transfer'
 import { recordRecipient } from '../lib/recipient-book'
-import { Addr, ErrorLine, HoldButton, Panel, Progress, Screen, ScreenFoot, useAction } from '../ui'
+import { Addr, Amount, ErrorLine, HoldButton, Panel, Progress, Screen, ScreenFoot, useAction } from '../ui'
 import { CallLine } from './flat-site-review'
 import { TransferAmount, TransferRecipient, TransferSummary } from './transfer-fields'
 
@@ -27,6 +27,10 @@ type Props = { wallet: FlatAccount; chain: number; pending?: PendingTransfer; re
 const eth = (value: bigint) => exactUnits(value, 18) + ' ETH'
 const units = (value: bigint, token?: Pick<FlatToken, 'symbol' | 'decimals'>) =>
   token ? `${exactUnits(value, token.decimals)} ${token.symbol}` : eth(value)
+/** A fee, or the most one can be: rounded up to a few digits (lib/amounts.ts, feeUnits), exact in
+ * its title. */
+const Fee = ({ value }: { value: bigint }) => <Amount value={value} decimals={18} unit="ETH" round="fee" />
+
 /** How often the pending screen checks an included transaction again by itself. */
 export const RECHECK_MS = 20_000
 
@@ -57,7 +61,7 @@ function Terms({ wallet, chain, nonce, value, total, receiver, token }: Pick<Pro
     <>
       <p data-testid="send-network">{flatNetworkName(chain)} · Safe nonce {String(nonce)}</p>
       <Addr label="From" value={wallet.safe} full />
-      <p data-testid="relayer-cost">Maximum fee {eth(total)}.{!token && ` Total at most ${eth(value + total)}.`}</p>
+      <p data-testid="relayer-cost">Maximum fee <Fee value={total} />.{!token && <> Total at most <Amount value={value + total} decimals={18} unit="ETH" round="up" />.</>}</p>
       {receiver && receiver !== zeroAddress && <Addr label="Fee recipient" value={receiver} full />}
     </>
   )
@@ -231,7 +235,7 @@ export function WalletSend(props: Props) {
         {open && !cancelling && cancel && (
           <Panel title="Cancel at this nonce" tone="warn" testid="cancel-review">
             <p>Send 0 ETH from the Safe to itself at Safe nonce {String(pending.nonce)}. It works only if it executes before the signed transaction above. It cannot undo one that executed.</p>
-            <p data-testid="cancel-fee">{cancel.quote ? `Maximum fee ${eth(cancel.quote.total)}.` : 'Anvil pays for execution. No fee is charged.'}</p>
+            <p data-testid="cancel-fee">{cancel.quote ? <>Maximum fee <Fee value={cancel.quote.total} />.</> : 'Anvil pays for execution. No fee is charged.'}</p>
             {cancel.quote && <Addr label="Fee recipient" value={cancel.quote.receiver} full />}
             <p class="t-small">{cancel.tree ? 'The cancellation uses this nonce’s reserved D6 cancellation key.' : 'The cancellation uses the reusable device key.'}</p>
             <button type="button" class="btn btn--secondary" disabled={act.busy} onClick={() => setCancel(undefined)}>Keep the transaction</button>
@@ -302,7 +306,7 @@ export function TransferResult({ result }: { result: FlatOutcome }) {
       <p data-testid="done" data-status={result.status} data-hash={result.transaction}>{descriptions[result.status]}</p>
       {result.status === 'paid' && result.payment && <Addr value={result.payment.to} testid="paid-to" full
         label={result.payment.kind === 'call' ? 'Called' : `Paid ${units(BigInt(result.payment.value), result.payment.token)} to`} />}
-      <p>Safe nonce {result.nonce}{result.refund != null && ` · Fee ${eth(BigInt(result.refund))}`}</p>
+      <p>Safe nonce {result.nonce}{result.refund != null && <> · Fee <Fee value={BigInt(result.refund)} /></>}</p>
       {result.transaction && <Addr value={result.transaction} label="Transaction hash" />}
       <Addr value={result.hash} label="Safe transaction hash" />
     </Panel>

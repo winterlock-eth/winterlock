@@ -1,10 +1,11 @@
 // The flat wallet's pending screen (screens/wallet-send.tsx) once its transaction is on chain and
 // waits for its block to be final: one sentence says what it did, and the screen checks the receipt
 // again by itself, read-only, until the outcome is final; then it moves on as after Check receipt.
-// It never resends, signs or cancels by itself. Nothing here renders preact: the screen is called as
+// It never resends, signs or cancels by itself. And the fees on the pending and done screens show a
+// few digits, rounded up, exact in their title. Nothing here renders preact: the screen is called as
 // a function, its effects kept and run by hand, its tree walked with the frame left out.
 
-import { type Hex, getAddress, parseEther } from 'viem'
+import { type Address, type Hex, getAddress, parseEther } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const hooks = vi.hoisted(() => ({ effects: [] as (() => void | (() => void))[] }))
@@ -36,7 +37,7 @@ vi.mock('../src/lib/flat-owner', async (orig) => ({
 
 import { cancelPendingFlat, flatPayment, resolveFlatPayment, resumeFlatPayment } from '../src/lib/flat-owner'
 import { FlatWaitingError } from '../src/lib/flat-receipt'
-import { type PendingTransfer, RECHECK_MS, WalletSend, includedText } from '../src/screens/wallet-send'
+import { type PendingTransfer, RECHECK_MS, TransferResult, WalletSend, includedText } from '../src/screens/wallet-send'
 import { Screen } from '../src/ui'
 
 const SAFE = getAddress('0x5afe00000000000000000000000000000000cafe')
@@ -141,5 +142,26 @@ describe('the pending screen, its transaction on chain', () => {
     expect(resumeFlatPayment).not.toHaveBeenCalled()
     expect(text(one(tree, 'pending-kind'))).toBe('This payment may still execute. Check its receipt before sending again.')
     expect(one(tree, 'pending-included')).toBeUndefined()
+  })
+})
+
+describe('fees', () => {
+  // the amounts (ui.tsx, Amount): a data-value and a title; an address in blocks has no title
+  const amount = (n: unknown) => find(n, (x) => typeof x.props['data-value'] === 'string' && typeof x.props.title === 'string')
+  it('show a few digits, rounded up, exact in their title, while the amount paid stays exact', () => {
+    const { tree, close } = open(pending({ transaction: HASH, block: 5n, status: 'paid' }))
+    close()
+    expect(text(one(tree, 'relayer-cost'))).toBe('Maximum fee 0.000363 ETH. Total at most 0.000462618 ETH.')
+    const [max, total] = amount(one(tree, 'relayer-cost'))
+    expect(max.props).toMatchObject({ 'data-value': String(FEE), title: '0.0003626175417223 ETH' })
+    expect(total.props).toMatchObject({ 'data-value': String(FEE + parseEther('0.0001')), title: '0.0004626175417223 ETH' })
+
+    const done = expand(TransferResult({ result: {
+      status: 'paid', hash: HASH, safe: SAFE, nonce: '0', transaction: HASH, refund: '362617541707497',
+      payment: { kind: 'eth', to: TO as Address, value: String(parseEther('0.0001')) },
+    } }))
+    expect(text(done)).toContain('Safe nonce 0 · Fee 0.000363 ETH')
+    expect(amount(done).map((n) => n.props)).toMatchObject([{ 'data-value': '362617541707497', title: '0.000362617541707497 ETH' }])
+    expect(text(done)).toContain('Paid 0.0001 ETH to')
   })
 })

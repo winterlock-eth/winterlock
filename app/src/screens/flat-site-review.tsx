@@ -18,7 +18,7 @@ import { registry } from '../lib/erc7730'
 import { callKey, callNames, parts } from '../lib/readable'
 import { type Decoded, type SafeTx, decode, mostPaid } from '../lib/safe'
 import { type Hit, listHits, targetsOf } from '../lib/warning-lists'
-import { Addr, Panel, ShortAddr } from '../ui'
+import { Addr, Amount, Panel, ShortAddr } from '../ui'
 import { useWallet } from '../wallet-context'
 import { BALANCE_CHANGES_TITLE, TEXTS as CHANGES, amountText } from './balance-changes'
 import { CallReading, type Reads, ReadableBlock } from './readable'
@@ -102,7 +102,7 @@ function Changes({ chain, safe, tx }: { chain: number; safe: Address; tx: SafeTx
               <strong class="mono">{dir === 'out' ? '−' : '+'}{amountText(m.asset, v, est!.tokens)}</strong> {dir === 'out' ? 'leaves your wallet' : 'enters your wallet'}
             </li>
           )))}
-          {fee > 0n && <li data-testid="balance-change-fee" data-amount={fee.toString()}><strong class="mono">−{eth(fee)}</strong> {CHANGES.feeToRelayer}</li>}
+          {fee > 0n && <li data-testid="balance-change-fee" data-amount={fee.toString()}><strong class="mono">−<Amount value={fee} decimals={18} unit="ETH" round="fee" /></strong> {CHANGES.feeToRelayer}</li>}
           {!s.moves.length && fee === 0n && <li data-testid="balance-changes-none">{CHANGES.none(false)}</li>}
         </ul>
       )}
@@ -169,7 +169,7 @@ export function SiteTxReview({ origin, chain, tx: site }: { origin: string; chai
         <p>Local Anvil · chain {chain} · Safe nonce {String(tx.nonce)}</p>
         <Addr label="From" value={wallet.safe} full />
         {quote ? <>
-          <p data-testid="relayer-cost">Maximum fee {eth(quote.total)}.{intent.kind === 'erc20' ? '' : ` Total at most ${eth(tx.value + quote.total)}.`}</p>
+          <p data-testid="relayer-cost">Maximum fee <Amount value={quote.total} decimals={18} unit="ETH" round="fee" />.{intent.kind !== 'erc20' && <> Total at most <Amount value={tx.value + quote.total} decimals={18} unit="ETH" round="up" />.</>}</p>
           <Addr label="Fee recipient" value={quote.receiver} full />
         </> : <p class="t-small" data-testid="relayer-cost">{TEXTS.noFee}</p>}
         <p class="t-small" data-testid="flat-site-ignored" data-fields={ignored.join(',')}>{TEXTS.ignored}{ignored.length > 0 && TEXTS.ignoredHere(ignored)}</p>

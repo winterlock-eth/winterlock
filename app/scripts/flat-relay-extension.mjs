@@ -200,7 +200,9 @@ try {
     assert.equal(quote.safe, safe)
     assert.equal(quote.safeTx.refundReceiver, FLAT_TEST_RECEIVER)
     assert.ok(BigInt(quote.total) > 0n)
-    assert.ok((await panel.eval(el('relayer-cost') + '.textContent')).includes(formatEther(BigInt(quote.total)) + ' ETH'))
+    // the maximum fee, rounded up for reading, exact in its data-value and title
+    assert.equal(await panel.eval(el('relayer-cost') + '.querySelector("[data-value]").dataset.value'), String(BigInt(quote.total)))
+    assert.equal(await panel.eval(el('relayer-cost') + '.querySelector("[data-value]").title'), formatEther(BigInt(quote.total)) + ' ETH')
   }
   async function verify(id, amount, before) {
     const hash = await panel.eval(el('done') + '.dataset.hash')
