@@ -625,7 +625,7 @@ export const STATES: State[] = [
   },
   { id: 'send-sliders-quiet', label: 'Send’s share slider, the quieter three one under the other at 75 % of 320 USDC: D, a hairline with a thin slanted needle; E, four hairline quarters; F, the stops’ words over a hairline', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed('quiet', null), then: amountOf('240') },
   { id: 'send-logo-label', label: 'Send’s token logo, D: beside “Amount”, before the field’s label on its line (120 USDC)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed(null, 'label'), then: amountOf('120') },
-  { id: 'send-logo-field-long', label: 'Send’s token logo, B, with a long amount, 1234.5678 USDC: the row counts the logo, so the figure and the logo take the longer size, 24 px (open at 320 px: #send-logo-field-long&w=320)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed(null, 'field'), then: amountOf('1234.5678') },
+  { id: 'send-logo-field-long', label: 'Send’s token logo, B, with a longer amount, 123.4567 USDC: the row counts the logo, so the figure and the logo take the longer size, 24 px, where without the logo it keeps the long one (open at 320 px: #send-logo-field-long&w=320)', route: `/safe/${CHAIN}/${WALLET}/send/pick/${USDC}`, seed: sendLooksSeed(null, 'field'), then: amountOf('123.4567') },
   {
     id: 'send-balance-max',
     label: 'Send’s balance tapped: “Balance: 320 USDC” is a button that sets the amount to Max, all 320 USDC, the slider at Max',
