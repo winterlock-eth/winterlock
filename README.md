@@ -26,36 +26,45 @@ The Safe lists a [FlatMember](contracts/src/flat/FlatMember.sol) proxy as one ow
 | Path | What it is |
 |---|---|
 | [`contracts/`](contracts/FLAT-DEPLOYMENT.md) | FlatMember, FlatSafeOwner, verifier profiles, optional transaction guard and Foundry fixtures |
-| `app/` | The browser extension (Chromium, Manifest V3) on the core in WebAssembly; `app/README.md`, `app/extension/README.md` |
-| `android/` | [Winterlock Signer](android/README.md) for an offline Android phone and a [Winterlock Wallet placeholder](android/wallet/README.md) |
-| `hardware/board-signer/` | The board: ESP32 firmware, its logic as a library, and a virtual board in WebAssembly; its README |
+| [`app/`](app/README.md) | Browser wallet for local Anvil and extension test fixtures |
+| [`android/`](android/README.md) | Offline storage tests and [host-only payment rehearsal](docs/companion.md) |
+| [`hardware/board-signer/`](hardware/board-signer/README.md) | ESP32 platform and flash simulations. No hardware signer is approved. |
 | `core/`, `core-wasm/` | The keys' cryptography and rules in `no_std` Rust, for the browser, the board and the phone, and its WebAssembly bindings |
 | [`formal/`](formal/flat-owner/implementation/README.md) | Flat owner model and bytecode proofs, verifier proofs, device and signing history checks |
 | `exposure/` | The exposure check: a TypeScript library on viem and the page at winterlock.eth/check; `exposure/README.md` |
 | `signer/` | The Python reference and the tools that write the shared test vectors; `signer/README.md` |
 | [`docs/`](docs/README.md) | Design, release evidence, assumptions, measurements and decision history |
-| `index.html`, `fonts/`, `design/`, `wallet/`, `security/`, `compare/`, `how-it-works/`, `docs-site/`, `freeze/`, `freeze-or-fork/`, `proof/`, `board/`, `extension/` | The site at winterlock.eth: the home page, its fonts, the design system's copy the pages load, the wallet, security and comparison pages, how it works, the docs overview and glossary (served at `/docs/`), the freeze scenario, freeze or fork, the proofs, the board's flash page and the extension's page |
+| `index.html`, `fonts/`, `design/`, `wallet/`, `security/`, `compare/`, `how-it-works/`, `docs-site/`, `freeze/`, `freeze-or-fork/`, `proof/`, `board/`, `extension/` | The site at winterlock.eth: the home page, its fonts, the design system's copy the pages load, the wallet, security and comparison pages, how it works, the docs overview and glossary (served at `/docs/`), the freeze scenario, freeze or fork, the proofs, and the board and extension status pages |
 | `build-site.sh` | Assembles the site to publish |
 | `Cargo.toml` | The Rust workspace: `core/`, `core-wasm/`, the board's `logic/` and `wasm/`, and `android/`'s crates, with one `Cargo.lock` and `target/` |
 
 ## Build and test
 
+For deployment work, use the [short rehearsal](contracts/FLAT-DEPLOYMENT.md#reproduce-the-candidate).
+The commands below cover the wider repository. Use the pinned toolchains in
+the [test](.github/workflows/tests.yml) and [proof](.github/workflows/check-proofs.yml) workflows.
+Relayer integration requires the separate private relayer repository.
+
 ```sh
-(cd contracts && ./setup.sh && forge test)        # setup once: submodules, and Safe v1.4.1 and v1.5.0 built with their release settings
-cargo test -p winterlock-core                     # the core; core/check.sh builds it for all three targets
-(cd app && npm ci && npm run wasm && npm test)    # the extension; npm run extension:zip packs it
-(cd exposure && npm install && npm test && npm run build)
-(cd hardware/board-signer/logic && cargo test)    # the board's flows; firmware/build-release.sh builds the release images
-(cd android && ./gradlew assembleDebug testDebugUnitTest)
-python3 formal/flat-owner/check.py
-./check-proofs.py proofs bytes spec
-python3 formal/flat-owner/check-storage.py
-python3 formal/flat-owner/check-proxy.py --implementation
+contracts/setup.sh
+(cd contracts && forge test --offline)
+(cd signer && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m unittest)
+cargo test --locked --workspace
+(cd app && npm ci && npm run wasm && npm test)
+(cd exposure && npm ci && npm test && npm run build)
 python3 docs/check-claims.py
-(cd signer && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m unittest discover -s tests -t .)
 ```
 
-Use the pinned toolchains in the [test](.github/workflows/tests.yml) and [proof](.github/workflows/check-proofs.yml) workflows. Relayer integration requires the separate private relayer repository.
+For the independent verifier and owner proofs, start with a clean checkout.
+The shared package setting builds the pinned Lean dependencies once.
+
+```sh
+SHARE_LAKE_PACKAGES=1 ./check-proofs.py proofs bytes spec
+python3 formal/flat-owner/check.py
+python3 formal/flat-owner/check-storage.py
+python3 formal/flat-owner/check-proxy.py --implementation
+python3 formal/flat-owner/check-guard.py --lift
+```
 
 ## The site
 
