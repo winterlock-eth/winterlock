@@ -11,16 +11,12 @@ const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address
 const KEY: OwnerFacts = { kind: 'key', nonce: 115 }
 const SIGNED_AT_SERVICE: OwnerFacts = { kind: 'key', nonce: 0, signatures: { byType: { EOA: 2, CONTRACT_SIGNATURE: 1 } } }
 const QUIET: OwnerFacts = { kind: 'key', nonce: 0, signatures: { byType: {} } }
-const KEY_VERIFIER_F = '0x065259C4799A415065184B1e4d622517859A2adf'
-const LSF = { name: 'LeanSphincsFVerifier', scheme: 'leanSphincs-f' } as const
-const WL: OwnerFacts = {
-  kind: 'admin',
-  code: '0xE84aFA7209adE375D34b3BC64c03158Cf3e71eA8',
-  wotsVerifier: 'WotsVerifierD6',
-  admin: { verifier: KEY_VERIFIER_F, verifierKind: LSF, key: `0x${'11'.repeat(32)}`, operations: 1 },
-  slots: [{ slot: 1, verifier: KEY_VERIFIER_F, verifierKind: LSF, key: `0x${'12'.repeat(32)}`, setting: 1 }],
-}
 const ZERO = '0x0000000000000000000000000000000000000000'
+
+const STANDARD: OwnerFacts = {
+  kind: 'standard', build: 'upstream', key: `0x${'11'.repeat(32)}`, verifier: a(5),
+  verifierKind: { name: 'LeanSphincsFAsm', scheme: 'leanSphincs-f' }, frameModule: ZERO,
+}
 
 function safe(address: Address, owners: OwnerFacts[], o: { threshold?: number; modules?: number; official?: boolean } = {}): SafeReport {
   const reports = owners.map((facts, i) => ({ address: a(0x100 * (address === a(1) ? 1 : 2) + i), facts, class: classify(facts) }))
@@ -44,7 +40,7 @@ function account(facts: OwnerFacts): AccountReport {
 
 describe('findings', () => {
   it('a Safe: keys that signed on the chain or at the service, and its modules', () => {
-    const r = safe(a(1), [KEY, SIGNED_AT_SERVICE, QUIET, WL], { threshold: 2, modules: 2 })
+    const r = safe(a(1), [KEY, SIGNED_AT_SERVICE, QUIET, STANDARD], { threshold: 2, modules: 2 })
     const f = safeFindings(r)
     expect(f.map((x) => x.id)).toEqual(['signed-on-chain', 'signed-in-public', 'another-way-in'])
     expect(f[0].items).toEqual([{ address: a(0x100), via: [], count: 115 }])
@@ -59,28 +55,28 @@ describe('findings', () => {
 
   it('a nested Safe: its findings come up, with the way down', () => {
     const inner = safe(a(2), [KEY, KEY])
-    const outer = safe(a(1), [{ kind: 'safe', report: inner }, KEY, WL], { threshold: 2 })
+    const outer = safe(a(1), [{ kind: 'safe', report: inner }, KEY, STANDARD], { threshold: 2 })
     const f = safeFindings(outer)
     expect(f).toHaveLength(1)
     expect(f[0].items.map((i) => i.via)).toEqual([[a(0x100)], [a(0x100)], []])
     expect(explain.findingLine(f[0], 11155111, 'safe')).toBe('3 owners, 2 of them in nested Safes, have sent transactions on Sepolia; their public keys can be computed from them.')
-    const only = safeFindings(safe(a(1), [{ kind: 'safe', report: safe(a(2), [KEY]) }, WL]))
+    const only = safeFindings(safe(a(1), [{ kind: 'safe', report: safe(a(2), [KEY]) }, STANDARD]))
     expect(explain.findingLine(only[0], 11155111, 'safe')).toBe('1 owner of a nested Safe has sent transactions on Sepolia; its public key can be computed from them.')
   })
 
   it("an unofficial Safe stops there; owners the check can't classify", () => {
     expect(safeFindings(safe(a(1), [KEY], { official: false }))).toEqual([{ id: 'another-way-in', items: [{ address: a(1), via: [], way: 'unofficial-safe' }] }])
-    const r = safe(a(1), [{ kind: 'contract', size: 12, codeHash: '0x00' }, { kind: 'cycle' }, WL], { threshold: 2 })
+    const r = safe(a(1), [{ kind: 'contract', size: 12, codeHash: '0x00' }, { kind: 'cycle' }, STANDARD], { threshold: 2 })
     const f = safeFindings(r)
     expect(f.map((x) => x.id)).toEqual(['another-way-in'])
     expect(explain.findingLine(f[0], 1, 'safe')).toBe('2 owners are contracts the check doesn’t recognise or couldn’t read.')
   })
 
   it('passkeys are written in; a hash-based Safe has no findings', () => {
-    const f = safeFindings(safe(a(1), [{ kind: 'passkey', factoryVersion: '0.2.1', x: 1n, y: 2n }, WL]))
+    const f = safeFindings(safe(a(1), [{ kind: 'passkey', factoryVersion: '0.2.1', x: 1n, y: 2n }, STANDARD]))
     expect(f.map((x) => x.id)).toEqual(['written-in'])
     expect(explain.findingLine(f[0], 1, 'safe')).toBe('1 owner is a passkey: its elliptic-curve public key is stored on the chain.')
-    expect(safeFindings(safe(a(1), [WL, WL], { threshold: 2 }))).toEqual([])
+    expect(safeFindings(safe(a(1), [STANDARD, STANDARD], { threshold: 2 }))).toEqual([])
   })
 
   it('a plain address', () => {
@@ -94,7 +90,7 @@ describe('findings', () => {
     const standard = accountFindings(account({ kind: 'standard', build: 'upstream', key: `0x${'22'.repeat(32)}`, verifier: a(5), verifierKind: null, frameModule: a(6) }))
     expect(explain.findingLine(standard[0], 1, 'account')).toBe('Its verifier isn’t one the check knows. A frame module can sign for it through EIP-8141 transactions.')
     expect(accountFindings(account({ kind: 'standard', build: 'winterlock', key: `0x${'22'.repeat(32)}`, verifier: a(5), verifierKind: { name: 'LeanSphincsFAsm', scheme: 'leanSphincs-f' }, frameModule: ZERO }))).toEqual([])
-    expect(accountFindings(account(WL))).toEqual([])
+    expect(accountFindings(account(STANDARD))).toEqual([])
   })
 
   it('a published private key: the first finding, with its list', () => {
@@ -124,19 +120,19 @@ describe('findings', () => {
 describe('the short answers', () => {
   it('one sentence per verdict', () => {
     expect(explain.verdictLine(safe(a(1), [KEY]))).toBe('This Safe has one owner, and its public key is known.')
-    expect(explain.verdictLine(safe(a(1), [KEY, KEY, WL], { threshold: 1 }))).toBe('This Safe needs 1 of its 3 owners, and 2 owners’ public keys are known: enough to reach the threshold.')
-    expect(explain.verdictLine(safe(a(1), [QUIET, QUIET, WL], { threshold: 2 }))).toBe(
+    expect(explain.verdictLine(safe(a(1), [KEY, KEY, STANDARD], { threshold: 1 }))).toBe('This Safe needs 1 of its 3 owners, and 2 owners’ public keys are known: enough to reach the threshold.')
+    expect(explain.verdictLine(safe(a(1), [QUIET, QUIET, STANDARD], { threshold: 2 }))).toBe(
       'This Safe needs 2 of its 3 owners. Its elliptic-curve owners can reach that alone, and each one’s public key becomes known when it signs.',
     )
-    expect(explain.verdictLine(safe(a(1), [KEY, WL, WL], { threshold: 2 }))).toBe('This Safe needs 2 of its 3 owners, and every set of owners that reaches the threshold includes a hash-based owner.')
-    expect(explain.verdictLine(safe(a(1), [WL]))).toBe('This Safe has one owner, and it is hash-based.')
-    expect(explain.verdictLine(safe(a(1), [WL], { modules: 1 }))).toBe('1 module is enabled, which can act without the owners.')
+    expect(explain.verdictLine(safe(a(1), [KEY, STANDARD, STANDARD], { threshold: 2 }))).toBe('This Safe needs 2 of its 3 owners, and every set of owners that reaches the threshold includes a hash-based owner.')
+    expect(explain.verdictLine(safe(a(1), [STANDARD]))).toBe('This Safe has one owner, and it is hash-based.')
+    expect(explain.verdictLine(safe(a(1), [STANDARD], { modules: 1 }))).toBe('1 module is enabled, which can act without the owners.')
     expect(explain.verdictLine(safe(a(1), [KEY], { official: false }))).toBe('This contract answers like a Safe, but isn’t made of Safe’s official contracts.')
   })
 
   it('one sentence per kind of address', () => {
     expect(explain.accountLine(account(KEY))).toBe('One elliptic-curve key signs for this account, and its public key is known.')
     expect(explain.accountLine(account(QUIET))).toBe('No code and no transaction on Sepolia: a key that hasn’t signed here, or an account not deployed on Sepolia.')
-    expect(explain.accountLine(account(WL))).toBe('A Winterlock AdminOwner: a Safe owner that signs with hash-based keys only.')
+    expect(explain.accountLine(account(STANDARD))).toBe('A standard owner: a Safe owner that signs with one hash-based key.')
   })
 })

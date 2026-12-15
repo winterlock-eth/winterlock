@@ -90,9 +90,10 @@ export function App() {
   useEffect(() => setBusyCheck(panelBusy), [])
   useEffect(() => watchPointerDowns(), [])
 
-  // in the extension's side panel: pages ask it through the content scripts
+  // The local flat screen owns its own listener while its Safe is open.
+  const flat = flatRoute(path)
   useEffect(() => {
-    if (!env) return
+    if (!env || flat) return
     let stop: (() => void) | null = null
     let gone = false
     startDapps(env, () => adminNow.current).then(
@@ -103,7 +104,7 @@ export function App() {
       gone = true
       stop?.()
     }
-  }, [env])
+  }, [env, flat])
 
   // an owner of AdminOwner's first version (set up with 0.2): its address doesn't follow from its
   // first admin key under the code this version knows
@@ -198,7 +199,6 @@ export function App() {
       </AppContext.Provider>
     )
   // the board's bar while a board is connected (the board as the admin device, during setup)
-  const flat = flatRoute(path)
   const dock = linkState.phase !== 'none'
   // the screen kept under a site's request, if the member left one for it
   const kept = path === '/dapp' && adminDevice && left.current ? left.current.path : null

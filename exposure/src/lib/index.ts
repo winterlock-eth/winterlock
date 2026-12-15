@@ -10,6 +10,5 @@ export { CheckError, type CheckErrorCode, type CheckOptions, checkAddress, check
 export { SafeService, type ServiceOptions, type ServiceRead } from './service'
 export * from './types'
 export { STANDARD_OWNER_BUILDS, STATELESS_VERIFIERS, type StandardOwner, standardOwnerOf, statelessVerifierOf } from './standard'
-export { ADMIN_OWNER_CODE, ADMIN_SLOTS, ADMIN_WOTS_VERIFIER, KEY_VERIFIERS, type KeyVerifier, adminFactsOf, adminHashBased, adminOwnerAddress, adminOwnerRuntime, adminUnknowns, isAdminOwner, keyVerifierOf } from './admin'
 export { FINDING_ORDER, type Finding, type FindingId, type FindingItem, type Way, accountFindings, safeFindings } from './findings'
 export * as explain from './explain'

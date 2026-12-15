@@ -18,7 +18,7 @@ WORK="${GAS_WORK:-${TMPDIR:-/tmp}/winterlock-gas-work}"
 FORK_RPC="${GAS_FORK_RPC:-https://mainnet.gateway.tenderly.co}"
 PORT="${GAS_PORT:-18545}"
 WINTERLOCK_REPO="${WINTERLOCK_REPO:-$(cd "$HERE/../.." && pwd)}"
-RAW="$HERE/raw"
+RAW="$WORK/raw"
 REPS=3
 
 # --- pins ---
@@ -40,18 +40,14 @@ key() { cast keccak "gas comparison: $1"; }
 SETUP_KEY=$(key setup)          # deploys and pays for setups (each account gets one of its own: main)
 EOA_KEY=$(key eoa)              # the reference EOA
 SAFE_OWNER_KEY=$(key safe-owner)  # the ECDSA Safe's owner, who sends its transactions
-RELAYER_KEY=$(key relayer)      # sends execTransaction for Safes whose owner has no EOA (Winterlock, safu)
+RELAYER_KEY=$(key relayer)      # sends execTransaction for Safes whose owner has no EOA (safu)
 BUNDLER_KEY=$(key bundler)      # sends handleOps; also its beneficiary
 export SETUP_KEY SAFE_OWNER_KEY RELAYER_KEY BUNDLER_KEY
 export RECIPIENT=$(cast wallet address $(key recipient))
-export FEE_ACCOUNT=$(cast wallet address $(key fee-account))   # the relayer's fee account (Winterlock's refund)
+export FEE_ACCOUNT=$(cast wallet address $(key fee-account))   # record refund balance changes
 export SEND_WEI=10000000000000000   # 0.01 ETH
 SWAP_IN=100000000                   # 100 USDC
 GAS_LIMIT=10000000                  # each measured transaction's gas limit (under EIP-7825's 16,777,216)
-# Winterlock's refund: baseGas carries the quoted total less safeTxGas, in wei (gasPrice 1). Its value changes the
-# gas only through its calldata bytes; this is the size of a quote at mainnet's prices (0.0002 ETH).
-export WL_BASE_GAS_WEI=200000000000000
-
 ANVIL=http://127.0.0.1:$PORT
 log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 rpc() { cast rpc --rpc-url "$ANVIL" "$@"; }
@@ -73,12 +69,17 @@ submodules() { # dir
 }
 
 prepare_winterlock() {
-  local d="$WORK/winterlock"
+  local d="$WORK/comparison"
   if [ ! -f "$d/.commit" ] || [ "$(cat "$d/.commit")" != "$WL_COMMIT" ]; then
-    rm -rf "$d"; mkdir -p "$d"
-    git -C "$WINTERLOCK_REPO" archive "$WL_COMMIT" contracts core | tar -x -C "$d"
+    if [ -e "$d" ]; then
+      log "Choose a fresh GAS_WORK for this revision"
+      return 1
+    fi
+    mkdir -p "$d"
+    git -C "$WINTERLOCK_REPO" archive "$WL_COMMIT" contracts/test/utils/SafeHarness.sol contracts/lib | tar -x -C "$d"
     # the submodules at the commits WL_COMMIT's tree pins (git archive leaves them empty)
     git -C "$WINTERLOCK_REPO" ls-tree "$WL_COMMIT" contracts/lib/ | while read -r _ _ rev path; do
+      case "$path" in contracts/lib/forge-std|contracts/lib/safe-smart-account-v1.5.0) ;; *) continue ;; esac
       local url
       url=$(git -C "$WINTERLOCK_REPO" config -f <(git -C "$WINTERLOCK_REPO" show "$WL_COMMIT:.gitmodules") \
         "submodule.$path.url")
@@ -88,9 +89,9 @@ prepare_winterlock() {
     done
     echo "$WL_COMMIT" > "$d/.commit"
   fi
-  # this comparison's scripts go into a copy of Winterlock's own Foundry project, so AdminOwner and its verifiers
-  # compile with the repository's settings (the CREATE2 addresses AdminOwner's code relies on depend on them)
+  # Compile the benchmark harness without importing any owner or deployment code.
   mkdir -p "$d/contracts/script/gas"
+  cp "$HERE/foundry.toml" "$d/contracts/"
   cp "$HERE"/sol/*.sol "$d/contracts/script/gas/"
   (cd "$d/contracts" && forge build -q)
 }
@@ -211,7 +212,7 @@ load() { while IFS= read -r l; do [ -n "$l" ] && export "${l?}"; done; }
 # (prints TO, VALUE, DATA and SIG_BYTES of the transaction that does KIND), its sender's key in <name>_SENDER and
 # the address that holds its funds in <name>_HOLDER.
 
-WL_DIR() { echo "$WORK/winterlock/contracts"; }
+WL_DIR() { echo "$WORK/comparison/contracts"; }
 
 # --- the EOA
 eoa_setup() {
@@ -238,23 +239,6 @@ safe_ecdsa_build() {
   forge_lines "$(WL_DIR)" script/gas/SafeEcdsaGas.s.sol:SafeEcdsaGas "build(uint8)" "$1"
   echo VALUE=0
 }
-
-# --- Winterlock: SafeL2 v1.4.1, one AdminOwner (second version), a one-time key from a tree of height 10
-winterlock_setup() {
-  load < <(forge_broadcast "$(WL_DIR)" script/gas/WinterlockGas.s.sol:WinterlockGas "setup()")
-  fund "$WL_SAFE"
-  load < <(winterlock_build_with 0 false)
-  send_tx "$RELAYER_KEY" "$TO" 0 "$DATA" | check_ok
-  for v in winterlock_bare winterlock_ext; do
-    eval "${v}_SENDER=\$RELAYER_KEY; ${v}_HOLDER=\$WL_SAFE"
-  done
-}
-winterlock_build_with() { # kind refund
-  forge_lines "$(WL_DIR)" script/gas/WinterlockGas.s.sol:WinterlockGas "build(uint8,bool)" "$1" "$2"
-  echo VALUE=0
-}
-winterlock_bare_build() { winterlock_build_with "$1" false; }
-winterlock_ext_build() { winterlock_build_with "$1" true; }
 
 # a receipt with status 1, else stop
 check_ok() {
@@ -308,11 +292,16 @@ PY
   log "$acct $name #$rep: $(tail -1 "$RAW/measurements.tsv" | cut -f4) gas"
 }
 
-ALL_ACCOUNTS=(eoa safe_ecdsa winterlock_bare winterlock_ext safu ethlabs zknox pq1)
+ALL_ACCOUNTS=(eoa safe_ecdsa safu ethlabs zknox pq1)
 
 main() {
   local wanted=("$@")
   [ ${#wanted[@]} -eq 0 ] && wanted=("${ALL_ACCOUNTS[@]}")
+  local a
+  for a in "${wanted[@]}"; do
+    [[ " ${ALL_ACCOUNTS[*]} " == *" $a "* ]] && [[ "$a" =~ ^[a-z0-9_]+$ ]] ||
+      { log "Unknown comparison account: $a"; return 1; }
+  done
   mkdir -p "$WORK" "$RAW/receipts" "$RAW/calldata"
   [ "$(forge --version | sed -n 's/^forge Version: \([0-9.]*\).*/\1/p')" = "$FOUNDRY_VERSION" ] ||
     log "warning: Foundry is not $FOUNDRY_VERSION"
@@ -321,7 +310,6 @@ main() {
   prepare_python
   local setups=()
   for a in "${wanted[@]}"; do
-    case $a in winterlock_bare|winterlock_ext) a=winterlock ;; esac
     [[ " ${setups[*]} " == *" $a "* ]] || setups+=("$a")
   done
   for s in "${setups[@]}"; do
@@ -345,8 +333,8 @@ main() {
       for rep in $(seq $REPS); do measure "$a" "$kind" "$rep"; done
     done
   done
-  python3 -I "$HERE/summarize.py" "$RAW" > "$HERE/results.md"
-  log "done in $((SECONDS - t0)) s: $HERE/results.md"
+  python3 -I "$HERE/summarize.py" "$RAW" > "$WORK/results.md"
+  log "done in $((SECONDS - t0)) s: $WORK/results.md"
 }
 
 # GAS_SOURCE_ONLY=1: define everything, run nothing (to drive single steps by hand)
