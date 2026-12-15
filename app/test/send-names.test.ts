@@ -1,15 +1,21 @@
 // An ENS name typed into Send's "To" on the screen (screens/send.tsx, screens/recipients.tsx): what
 // the field takes for a name, the one place its text becomes an address (recipientOf, the address
 // the lookup gave for the text as it stands, never a fresh lookup), the line under the address
-// saying where it came from, and each failure's one line.
+// saying where it came from, and each failure's one line; and the play page's states of each
+// (src/play/states.ts, send-name-*), against the play world's ENS (src/play/world.ts, FORWARD).
 
+import { IDBFactory } from 'fake-indexeddb'
 import { type Address, getAddress, keccak256, toBytes } from 'viem'
-import { describe, expect, it } from 'vitest'
-import type { TypedName } from '../src/lib/ens'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { openDb } from '../src/lib/db'
+import { NAMES_STAND_IN, type TypedName, ensAddress, forgetTypedNames, nameChainOf, namesOn } from '../src/lib/ens'
+import { addressBook, bookName } from '../src/lib/recipients'
+import { STATES } from '../src/play/states'
+import { BOB, CAROL, CHAIN, DAVE, ENS_NAMES, WALLET, network, standIns } from '../src/play/world'
 import { NAME_TEXTS, type NamedTo, nameFailure, nameShown } from '../src/screens/recipients'
 import { looksLikeName, recipientOf } from '../src/screens/send'
 
-const DAVE: Address = getAddress(`0x${keccak256(toBytes('send names test: dave')).slice(26)}`)
+const SOMEONE: Address = getAddress(`0x${keccak256(toBytes('send names test: someone')).slice(26)}`)
 const ARB = 42161
 const named = (typed: string, got: TypedName | null, chain = ARB): NamedTo => ({ typed, chain, got })
 const fail = (why: Extract<TypedName, { ok: false }>['why'], name: string | null = 'dave.eth', chain?: number): Extract<TypedName, { ok: false }> => ({ ok: false, name, why, ...(chain ? { chain } : {}) })
@@ -17,17 +23,17 @@ const fail = (why: Extract<TypedName, { ok: false }>['why'], name: string | null
 describe('a name typed into Send’s “To”', () => {
   it('is looked up where the text has a dot between two labels and isn’t an address', () => {
     expect(['dave.eth', ' Dave.ETH ', 'jesse.base.eth', 'bad name.eth', 'brian.cb.id'].map(looksLikeName)).toEqual([true, true, true, true, true])
-    expect(['', 'dave', 'dave.', '.eth', '0xabc.eth', DAVE, `ethereum:${DAVE}`].map(looksLikeName)).toEqual([false, false, false, false, false, false, false])
+    expect(['', 'dave', 'dave.', '.eth', '0xabc.eth', SOMEONE, `ethereum:${SOMEONE}`].map(looksLikeName)).toEqual([false, false, false, false, false, false, false])
     expect(NAME_TEXTS.placeholder).toBe('0x… or ENS name')
   })
 
   it('becomes the address its lookup gave, for the text as it stands; an address stays an address; never a fresh lookup', () => {
-    const ok: TypedName = { ok: true, name: 'dave.eth', address: DAVE, from: 'default', noCode: false }
-    expect(recipientOf('dave.eth', named('dave.eth', ok))).toBe(DAVE)
-    expect(recipientOf(' dave.eth ', named('dave.eth', ok))).toBe(DAVE)
+    const ok: TypedName = { ok: true, name: 'dave.eth', address: SOMEONE, from: 'default', noCode: false }
+    expect(recipientOf('dave.eth', named('dave.eth', ok))).toBe(SOMEONE)
+    expect(recipientOf(' dave.eth ', named('dave.eth', ok))).toBe(SOMEONE)
     // an address, wherever names are taken or not
-    expect(recipientOf(DAVE.toLowerCase(), named('dave.eth', ok))).toBe(DAVE)
-    expect(recipientOf(DAVE)).toBe(DAVE)
+    expect(recipientOf(SOMEONE.toLowerCase(), named('dave.eth', ok))).toBe(SOMEONE)
+    expect(recipientOf(SOMEONE)).toBe(SOMEONE)
     // where Send takes no names (a test network): a name isn't an address
     expect(() => recipientOf('dave.eth')).toThrow('That isn’t an address: 0x and 40 hex digits.')
     // still looked up, not yet looked up, or a lookup for other text: not yet an address
@@ -39,7 +45,7 @@ describe('a name typed into Send’s “To”', () => {
   })
 
   it('stands over the address with where it came from: the network’s own, every network’s, or Ethereum’s; a gateway named; the warning of #201', () => {
-    const base = { ok: true as const, name: 'dave.eth', address: DAVE, noCode: false }
+    const base = { ok: true as const, name: 'dave.eth', address: SOMEONE, noCode: false }
     expect(nameShown({ ...base, from: 'network' }, 1)).toEqual({ name: 'dave.eth', from: 'network', line: 'ENS: its address for Ethereum.' })
     expect(nameShown({ ...base, from: 'network' }, ARB).line).toBe('ENS: its address for Arbitrum One.')
     expect(nameShown({ ...base, from: 'default' }, ARB).line).toBe('ENS: its address for every network.')
@@ -59,5 +65,69 @@ describe('a name typed into Send’s “To”', () => {
     expect(nameFailure(fail('gateway', 'down.cb.id'), 'down.cb.id', 1)).toBe('down.cb.id’s gateway didn’t answer. Try again.')
     expect(nameFailure(fail('no-answer', 'busy.eth', 1), 'busy.eth', ARB)).toBe('Ethereum’s node didn’t answer. Try again.')
     expect(nameFailure(fail('no-answer', 'busy.eth', ARB), 'busy.eth', ARB)).toBe('Arbitrum One’s node didn’t answer. Try again.')
+  })
+})
+
+// The play page's states of a name typed into "To" (src/play/states.ts, send-name-*), in Node: each
+// seeds the week's wallet with its network standing in for a main network (lib/ens.ts,
+// NAMES_STAND_IN), and the lookup Send makes gives what the state is for, said in its line.
+describe('play states: a name typed into “To”', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    NAMES_STAND_IN.as = null
+    forgetTypedNames()
+  })
+
+  async function seeded(id: string) {
+    const w = standIns()
+    network(w)
+    const db = await openDb(new IDBFactory())
+    const state = STATES.find((s) => s.id === id)!
+    expect(state.route, id).toBe(`/safe/${CHAIN}/${WALLET}/send/pick/native`)
+    expect(state.then, id).toBeTypeOf('function')
+    await state.seed!(db, w)
+    return { db, w }
+  }
+
+  /** The state, the name it types, the network it stands in for, and what Send shows under "To". */
+  const CASES: [string, string, number, Partial<TypedName>, string][] = [
+    ['send-name-ethereum', 'dave.eth', 1, { ok: true, address: DAVE, from: 'network' }, 'ENS: its address for Ethereum.'],
+    ['send-name-default', 'dave.eth', 42161, { ok: true, address: DAVE, from: 'default', noCode: false }, 'ENS: its address for every network.'],
+    ['send-name-fallback', 'bob.eth', 42161, { ok: true, address: BOB, from: 'ethereum' }, 'bob.eth’s Ethereum address: it has none set for Arbitrum One.'],
+    ['send-name-gateway', 'carol.cb.id', 1, { ok: true, address: CAROL, from: 'network', via: 'api.coinbase.com' }, 'ENS, through api.coinbase.com: its address for Ethereum.'],
+    ['send-name-contract', 'team.eth', 42161, { ok: false, why: 'contract', chain: 1 }, 'This name points to a contract on Ethereum, which may not be the same on Arbitrum One. Ask for their Arbitrum One address.'],
+    ['send-name-invalid', 'bad name.eth', 42161, { ok: false, why: 'invalid' }, 'That isn’t an address or an ENS name.'],
+    ['send-name-none', 'nobody.eth', 42161, { ok: false, why: 'no-name' }, 'There’s no ENS name nobody.eth.'],
+    ['send-name-no-address', 'empty.eth', 10, { ok: false, why: 'no-address' }, 'empty.eth has no address for OP Mainnet.'],
+    ['send-name-offchain', 'carol.cb.id', 1, { ok: false, why: 'offchain' }, 'carol.cb.id is kept offchain, and offchain ENS gateways are switched off in Settings.'],
+    ['send-name-gateway-down', 'down.cb.id', 1, { ok: false, why: 'gateway' }, 'down.cb.id’s gateway didn’t answer. Try again.'],
+    ['send-name-no-answer', 'busy.eth', 42161, { ok: false, why: 'no-answer', chain: 1 }, 'Ethereum’s node didn’t answer. Try again.'],
+  ]
+
+  for (const [id, typed, as, want, line] of CASES)
+    it(`${id}: ${typed} on ${as === 1 ? 'Ethereum' : as === 10 ? 'OP Mainnet' : 'Arbitrum One'}, “${line}”`, async () => {
+      const { db } = await seeded(id)
+      expect([namesOn(CHAIN), nameChainOf(CHAIN)]).toEqual([true, as])
+      const got = await ensAddress(db, typed, CHAIN)
+      expect(got).toMatchObject(want)
+      expect(got.ok ? nameShown(got, as).line : nameFailure(got, typed, as)).toBe(line)
+      // the gateway asked only for a name kept offchain, and only while it is on
+      if (id === 'send-name-offchain') expect(ENS_NAMES.fetched.filter((f) => f.url.includes('carol'))).toEqual([])
+    })
+
+  it('send-name-reading: slow.eth’s lookup hasn’t answered, so “Looking up slow.eth…” stands under the field', async () => {
+    const { db } = await seeded('send-name-reading')
+    const got = await Promise.race([ensAddress(db, 'slow.eth', CHAIN), new Promise((r) => setTimeout(() => r('reading'), 200))])
+    expect(got).toBe('reading')
+    expect(NAME_TEXTS.reading('slow.eth')).toBe('Looking up slow.eth…')
+  })
+
+  it('send-name-book and send-name-review: dave.eth, unknown to the address book, offered as the name; the review sends to the address the lookup gave', async () => {
+    const { db } = await seeded('send-name-book')
+    expect((await addressBook(db)).some((e) => e.address === DAVE)).toBe(false)
+    expect(bookName('dave.eth')).toBe('dave.eth')
+    const { db: db2 } = await seeded('send-name-review')
+    const got = await ensAddress(db2, 'dave.eth', CHAIN)
+    expect(recipientOf('dave.eth', { typed: 'dave.eth', chain: 42161, got })).toBe(DAVE)
   })
 })

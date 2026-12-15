@@ -13,7 +13,8 @@
 // relayer and Safe's service are the unit tests' stand-ins (#62), in this page's memory, with USDC,
 // WETH, a USDT, a token no price list names (FROST) and ENS's resolver as contracts on the chain
 // (and, in the states that have them, three tokens that look like spam, spamTokens, one of a huge
-// supply, SHIB, shibIn, and six more for a Safe of many tokens, moreTokens);
+// supply, SHIB, shibIn, and six more for a Safe of many tokens, moreTokens); ENS's resolver also
+// answers the names Send looks up (FORWARD), and a stand-in of Coinbase's gateway those kept offchain;
 // DefiLlama's price API answers from fixed prices as it would on mainnet (MAINNET_PRICES), though
 // the app asks it only in the states that price the chain as Ethereum is (pricedAsMainnet); every
 // other address on the network is refused. Everything is fixed, so each visit to a state looks the
@@ -23,6 +24,7 @@ import { type Address, type Hex, concat, decodeFunctionData, encodeFunctionData,
 import { privateKeyToAccount } from 'viem/accounts'
 import { type CallHandler, ChainStandIn, type Endpoint, revert, safeTxHashOf, stubNetwork } from '../../test/chain-stand-in'
 import { type PriceData, PriceStandIn } from '../../test/price-stand-in'
+import { type EnsEntry, ensStandIn } from '../../test/ens-stand-in'
 import { QueueStandIn, RelayerStandIn, listing } from '../../test/queue-stand-in'
 import { noteTokens } from '../lib/held-tokens'
 import { PRICED } from '../lib/prices'
@@ -82,6 +84,30 @@ export const BOB = address('bob')
 export const CAROL = address('carol')
 export const DAVE = address('dave')
 const NAMES: Record<string, string> = { [BOB.toLowerCase()]: 'bob.eth', [CAROL.toLowerCase()]: 'carol.eth', [DAVE.toLowerCase()]: 'dave.eth' }
+
+/** The gateway of names ending in cb.id, as their resolver names it; the play page answers it. */
+const COINBASE_GATEWAY = 'https://api.coinbase.com/api/v1/subdomain/resolver/resolveSubdomain/{sender}/{data}'
+const DEFAULT_COIN = '2147483648'
+/** The coin types other than Ethereum's that Send asks for, by the networks it sends on: the
+ * default's, Arbitrum One's and OP Mainnet's, which Coinbase's gateway answers 400 for. */
+const OTHER_COINS = [DEFAULT_COIN, String(0x80000000 + 42161), String(0x80000000 + 10)]
+/** The names Send looks up on the play page (lib/ens.ts, ensAddress): dave.eth, with an address
+ * for Ethereum and one for every network; bob.eth, Ethereum's only, a key's account; team.eth, the
+ * team Safe's, a contract; carol.cb.id, kept offchain, Ethereum's only, its gateway refusing the
+ * others as Coinbase's does; down.cb.id, whose gateway fails; empty.eth, no address; slow.eth,
+ * whose lookup never answers; busy.eth, whose lookup the node refuses. */
+const FORWARD: Record<string, EnsEntry> = {
+  'dave.eth': { records: { '60': DAVE, [DEFAULT_COIN]: DAVE } },
+  'bob.eth': { records: { '60': BOB } },
+  'team.eth': { records: { '60': SAFE } },
+  'carol.cb.id': { offchain: true, urls: [COINBASE_GATEWAY], records: { '60': CAROL }, gateway: Object.fromEntries(OTHER_COINS.map((c) => [c, 400])) },
+  'down.cb.id': { offchain: true, urls: [COINBASE_GATEWAY], records: { '60': CAROL }, gateway: Object.fromEntries(['60', ...OTHER_COINS].map((c) => [c, 500])) },
+  'empty.eth': {},
+  'slow.eth': { slow: true },
+  'busy.eth': { rpcFails: true },
+}
+/** ENS's forward lookups and the gateway, answered from FORWARD. */
+export const ENS_NAMES = ensStandIn(FORWARD)
 /** Sepolia's USDC (Circle's) and WETH; a USDT for the states priced as on mainnet; a token no price
  * list names. */
 export const USDC: Address = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
@@ -165,13 +191,14 @@ function weth(held: Map<string, bigint>): CallHandler {
 
 const REVERSE = parseAbi(['function reverse(bytes lookupAddress, uint256 coinType) view returns (string primary, address resolver, address reverseResolver)'])
 
-/** ENS's Universal Resolver: the primary names of Bob, Carol and Dave; any other address has none. */
+/** ENS's Universal Resolver: the primary names of Bob, Carol and Dave, any other address none; and
+ * the names Send looks up (FORWARD). */
 const ens: CallHandler = (data) => {
   let d
   try {
     d = decodeFunctionData({ abi: REVERSE, data })
   } catch {
-    throw revert()
+    return ENS_NAMES.call(data)
   }
   const name = NAMES[String(d.args[0]).toLowerCase()]
   if (!name) throw revert()
@@ -337,7 +364,7 @@ export function network(w: World) {
       throw new TypeError(`The play page reaches nothing on the network: ${url}`)
     },
   }
-  stubNetwork(here, w.chain, w.relayer, w.service, w.prices, refused)
+  stubNetwork(here, w.chain, w.relayer, w.service, w.prices, ENS_NAMES.gateway, refused)
 }
 
 // --- seeds: what a state writes into this browser's storage ---

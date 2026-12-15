@@ -29,6 +29,9 @@ import { moreTokens, treasuryWaiting } from './world'
 // Send's second round (lib/send-looks.ts): imported apart, as Activity's
 import { BOOK_LOOK_KEY, type BookLook } from '../lib/send-looks'
 import { DAVE } from './world'
+// ENS names typed into Send (#258): imported apart, as Activity's
+import { NAMES_STAND_IN } from '../lib/ens'
+import { ENS_GATEWAYS_ID } from '../lib/services'
 
 export interface State {
   id: string
@@ -418,6 +421,31 @@ const toDave = (step: 'hint' | 'naming' | 'saved') => async () => {
   if (step === 'saved') await click('[data-testid="to-book-save"]:not([disabled])')
 }
 
+/** Send's form on the week's wallet, its network standing in for `as` (lib/ens.ts, NAMES_STAND_IN):
+ * Ethereum (1), Arbitrum One (42161) or OP Mainnet (10), as a build of mainnets sends there; with
+ * the offchain ENS gateways switched off where `gateways` is false. */
+const nameSeed =
+  (as: number, gateways = true) =>
+  async (db: IDBDatabase, w: World) => {
+    await pricedWeek(db, w)
+    NAMES_STAND_IN.as = as
+    if (!gateways) await setServiceOn(db, ENS_GATEWAYS_ID, false)
+  }
+
+/** `typed` in Send's "To" once the form has read the balance; then, as far as `step` goes, the
+ * lookup's answer under the field, "Add to address book" tapped (the name offered), or 0.01 ETH and
+ * Review. */
+const toName = (typed: string, step: 'typed' | 'answered' | 'book' | 'review' = 'answered') => async () => {
+  await shown('[data-testid="send-balance"]')
+  await type('[data-testid="to-input"]', typed)
+  if (step === 'typed') return
+  await shown('[data-testid="to-name-source"], [data-testid="to-name-state"][data-state="failed"]')
+  if (step === 'book') await click('[data-testid="to-book-hint"]')
+  if (step !== 'review') return
+  await type('[data-testid="amount-input"]', '0.01')
+  await click('[data-testid="review"]')
+}
+
 /** `amount` in Send's amount field, once the form has read the balance (the slider follows it). */
 const amountOf = (amount: string) => async () => {
   await shown('[data-testid="send-balance"]')
@@ -667,6 +695,20 @@ export const STATES: State[] = [
   { id: 'send-book-pictures', label: 'Send’s address book, B: no button; under “To” a row of pictures, your accounts (Treasury) then the address book (Bob, Carol), each over its name; a tap fills “To”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('pictures') },
   { id: 'send-book-fold', label: 'Send’s address book, C: “Address book” under “To” as a fold, open, the book in place with no edge', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('fold'), then: () => click('[data-testid="book-button"]') },
   { id: 'send-book-layer', label: 'Send’s address book, D: the button beside “To”, the book a layer over what follows, as the account menu; Escape or a tap outside closes it', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: sendBookSeed('layer'), then: () => click('[data-testid="book-button"]') },
+  { id: 'send-name-reading', label: 'Send on Arbitrum One with an ENS name typed into “To”, slow.eth, its lookup not answered yet: “Looking up slow.eth…” under the field', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('slow.eth', 'typed') },
+  { id: 'send-name-ethereum', label: 'Send on Ethereum to dave.eth: its address for Ethereum in full under the field, “dave.eth” over it, “ENS: its address for Ethereum.” under it, and “Add to address book”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('dave.eth') },
+  { id: 'send-name-default', label: 'Send on Arbitrum One to dave.eth, which has no address set for Arbitrum One: its address for every network, “ENS: its address for every network.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('dave.eth') },
+  { id: 'send-name-fallback', label: 'Send on Arbitrum One to bob.eth, which has only an Ethereum address, an ordinary account’s: “bob.eth’s Ethereum address: it has none set for Arbitrum One.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('bob.eth') },
+  { id: 'send-name-contract', label: 'Send on Arbitrum One to team.eth, whose only address is the team Safe’s on Ethereum, a contract: refused, “This name points to a contract on Ethereum, which may not be the same on Arbitrum One. Ask for their Arbitrum One address.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('team.eth') },
+  { id: 'send-name-gateway', label: 'Send on Ethereum to carol.cb.id, a name kept offchain: its gateway at api.coinbase.com gives the address, “ENS, through api.coinbase.com: its address for Ethereum.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('carol.cb.id') },
+  { id: 'send-name-book', label: 'Send on Ethereum to dave.eth, “Add to address book” tapped: “dave.eth” offered as the name, and Save', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('dave.eth', 'book') },
+  { id: 'send-name-review', label: 'Send on Arbitrum One, 0.01 ETH to dave.eth, reviewed: “dave.eth” over the address the lookup gave, and where it came from', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('dave.eth', 'review') },
+  { id: 'send-name-invalid', label: 'Send with “bad name.eth” in “To”, which won’t normalize: “That isn’t an address or an ENS name.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('bad name.eth') },
+  { id: 'send-name-none', label: 'Send with nobody.eth in “To”, no such name: “There’s no ENS name nobody.eth.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('nobody.eth') },
+  { id: 'send-name-no-address', label: 'Send on OP Mainnet with empty.eth in “To”, a name with no address: “empty.eth has no address for OP Mainnet.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(10), then: toName('empty.eth') },
+  { id: 'send-name-offchain', label: 'Send on Ethereum with carol.cb.id in “To” while the offchain ENS gateways are switched off in Settings: “carol.cb.id is kept offchain, and offchain ENS gateways are switched off in Settings.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1, false), then: toName('carol.cb.id') },
+  { id: 'send-name-gateway-down', label: 'Send on Ethereum with down.cb.id in “To”, whose gateway fails: “down.cb.id’s gateway didn’t answer. Try again.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(1), then: toName('down.cb.id') },
+  { id: 'send-name-no-answer', label: 'Send with busy.eth in “To”, whose lookup Ethereum’s node refuses: “Ethereum’s node didn’t answer. Try again.”', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: nameSeed(42161), then: toName('busy.eth') },
   { id: 'send-long', label: 'Send with a long amount, 0.4199999999 ETH: the figure a second step smaller, 24 px, never back to 72, its unit whole beside it; longer still it scrolls inside the field (open at 320 px: #send-long&w=320)', route: `/safe/${CHAIN}/${WALLET}/send/pick/native`, seed: pricedWeek, then: amountOf('0.4199999999') },
   { id: 'receive', label: 'Receive: the Winterlock Wallet’s address', route: `/safe/${CHAIN}/${WALLET}/receive`, seed: wallet },
   { id: 'move-in', label: 'I have a wallet: move your funds in', route: `/safe/${CHAIN}/${WALLET}/receive/move`, seed: wallet },
