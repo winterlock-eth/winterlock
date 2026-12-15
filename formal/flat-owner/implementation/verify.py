@@ -61,14 +61,17 @@ EDIT = ("EditDefs", "EditCalls", "EditFront", "EditCopy", "EditPack", "EditField
         "EditCandidate", "EditBridge", "EditOpening", "EditJournal", "EditMember", "EditLsf")
 EDIT_RESULTS = ["Edit.eventLogs", "Edit.installLogged", "Edit.registrationLogs",
                 "Edit.edit_permission", "Edit.edit_path", "Edit.edit_live", "Edit.edit_survivor",
+                "Edit.edit_install_trace", "Edit.edit_install_logs",
                 "Edit.edit_delete_logs", "Edit.edit_delete", "Edit.delete_authority", "Edit.edit_head", "Edit.edit_other",
                 "Edit.copy", "Edit.install",
-                "Edit.edit_grant", "Edit.edit_proofs", "Edit.edit_credential", "Edit.edit_rotation", "Edit.edit_delegation",
-                "Edit.member_edit", "Edit.edit_delete_blank_logs", "Edit.key_bytes", "Edit.Prior.digest_eq", "Edit.Prior.head_eq",
+                "Edit.edit_grant", "Edit.edit_proofs", "Edit.edit_install_facts", "Edit.edit_rotation_logs",
+                "Edit.edit_credential", "Edit.edit_rotation", "Edit.edit_delegation",
+                "Edit.member_edit", "Edit.edit_delete_blank_logs", "Edit.install_key_bytes", "Edit.edit_install_model_logs",
+                "Edit.key_bytes", "Edit.Prior.digest_eq", "Edit.Prior.head_eq",
                 "Edit.stamp_bind", "Edit.edit_permission_model", "Edit.issuer_reusable", "Edit.candidate_eq",
                 "Edit.edit_survivor_model", "Edit.edit_rep", "Edit.edit_bridge", "Edit.edit_emitted",
-                "Edit.replay_eq", "Edit.edit_opening", "Edit.edit_journal", "Edit.member_bridge", "Edit.grant_lsf",
-                "Edit.possession_lsf", "Edit.sound_lsf"]
+                "Edit.replay_eq", "Edit.edit_replay_logs", "Edit.edit_opening", "Edit.edit_journal", "Edit.member_bridge",
+                "Edit.grant_lsf", "Edit.possession_lsf", "Edit.sound_lsf"]
 SIGNATURE = (
     "SignDefs", "SignAbi", "SignBody", "SignMagic", "SignFront", "SignHeader", "SignSlice",
     "SignSplit", "SignDomain", "SignDigest", "SignCheck", "SignReturn", "SignNonceRead",

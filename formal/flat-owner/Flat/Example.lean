@@ -1,7 +1,7 @@
 import Flat.Payments
 
 /-! A concrete trace to isolate the effect of granting independent credentials.
-The verifier oracle accepts all signatures, as in Owner.Example. Scope, generation,
+The verifier oracle accepts all signatures. Scope, generation,
 operation permissions and the nonce range must still pass. -/
 namespace Flat.Example
 

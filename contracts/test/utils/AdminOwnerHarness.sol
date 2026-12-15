@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {Test} from "forge-std/Test.sol";
 import {IAdminOwner} from "../../src/safe/IAdminOwner.sol";
 import {Create2Deployment} from "../../script/Create2Deployment.sol";
+import {VerifierDeployment as Verifiers} from "../../script/VerifierDeployment.sol";
 import {AdminOwnerDeployment} from "../../script/DeployAdminOwner.s.sol";
 import {WotsParams, WotsKey, WotsTree, WotsSigner} from "./WotsSigner.sol";
 import {SafeTx, SafeHarness} from "./SafeHarness.sol";
@@ -68,9 +69,7 @@ abstract contract AdminOwnerBase is Test {
         if (Create2Deployment.DEPLOYER.code.length == 0) {
             vm.etch(Create2Deployment.DEPLOYER, Create2Deployment.DEPLOYER_CODE);
         }
-        assertEq(
-            AdminOwnerDeployment.deployWotsVerifierD6(), WOTS_D6, "WotsVerifierD6 is not where AdminOwner calls it"
-        );
+        assertEq(Verifiers.deployWotsVerifierD6(), WOTS_D6, "WotsVerifierD6 is not where AdminOwner calls it");
     }
 
     /// AdminOwner's code, unless it exists, and the owner whose first admin key is (verifier, key)

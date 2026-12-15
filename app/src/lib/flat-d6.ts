@@ -69,8 +69,9 @@ export function enrollFlatTree(env: Env, manager: Core, local: Local, reviewed: 
     ])
     // Keep the intended stamp before releasing either management proof.
     await save(true)
-    await manager.call('fromAdminSeed', { seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation })
-    if (toHex(await manager.call<Uint8Array>('flatManagerKey')) !== keys.manager) throw new Error('Unexpected manager.')
+    await manager.call('openFlatManager', {
+      seed: hexToBytes(keys.managerSeed), derivation: keys.managerDerivation, expected: hexToBytes(keys.manager),
+    })
     const sign = async (op: 0 | 1, body: Hex, expected: Hex) => {
       const intent = { ctx: issuerCtx, op, body: hexToBytes(body) }
       const digest = await env.core.call<Uint8Array>('flatOperationDigest', intent)

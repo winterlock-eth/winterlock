@@ -3,10 +3,11 @@ import { resolve } from 'node:path'
 import { type Hex, encodeFunctionData, parseAbi, size, zeroAddress, zeroHash } from 'viem'
 import { afterEach, expect, it, vi } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
+import { flatMember } from '../src/lib/flat-address'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
-import { memberOps } from '../src/core/ops'
+import { flatManagerOps } from '../src/core/ops'
 import { type StatelessRecord, all, putSetting } from '../src/lib/db'
-import { connectFlat, flatMember, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
+import { connectFlat, readFlat, replaceFlatDevice, setupFlat, stored } from '../src/lib/flat-owner'
 import { sponsorFlat } from '../src/lib/flat-relay'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, multiSendData } from '../src/lib/safe'
@@ -38,7 +39,7 @@ it('rejects a response naming another device, chain or Safe and malformed receip
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
 it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('signs before deployment and recovers a sponsored replacement with no browser RPC writes', async () => {
   const { proc, url, client, account, deployer, factory } = await startFlatLocal()
-  const session = memberOps(wasm)
+  const session = flatManagerOps(wasm)
   const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
   const { db } = await freshDb()
   const env = { db, core: directCore() }

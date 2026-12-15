@@ -5,10 +5,11 @@ import {
   isAddress, parseAbiParameters, zeroAddress, zeroHash,
 } from 'viem'
 import manifest from '../../../contracts/flat-owner.json'
+import { flatMember } from './flat-address'
 import { get, writeStrict } from './db'
 import { EVM } from './derivation'
 import { EMPTY_HEAD, flatRotation, writeDigest } from './flat-bootstrap'
-import { FLAT_VAULT_LOCK, type Env, context, flatMember } from './flat-owner'
+import { FLAT_VAULT_LOCK, type Env, context } from './flat-owner'
 import { recordStatelessThen } from './keylog'
 import { type Sealed, assertUnlocked, keyOf, openRecord } from './sealed'
 

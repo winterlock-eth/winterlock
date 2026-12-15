@@ -37,7 +37,7 @@ async function check({ client, account, manifest, deployer, factory, singleton, 
     assert.equal(receipt.status, 'success')
   }
   const path = 'erc8499:95080db7ff9030871dd8de2291bcab4810577681:slip44:60'
-  const manager = core.AdminKey.from_seed_versioned(new Uint8Array(16).fill(0x55), path)
+  const manager = core.FlatManagerKey.from_seed_versioned(new Uint8Array(16).fill(0x55), path)
   const deviceSeed = new Uint8Array(32).fill(0x44)
   const builder = core.KeyBuilder.device(deviceSeed)
   builder.step(builder.total())

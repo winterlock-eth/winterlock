@@ -15,9 +15,10 @@ import shutil
 import subprocess
 import tempfile
 
+from forge_inputs import CONTRACTS, stage_deployment
+
 HERE = Path(__file__).resolve().parent
 OWNER = HERE.parent / "owner-evm"
-CONTRACTS = HERE.parents[1] / "contracts"
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 THEOREMS = ["runtime_len", "before", "afterCall", "child_context", "spawn", "forward", "lifts_step"]
 
@@ -53,17 +54,8 @@ def check_axioms(output, namespace, theorems):
 def deployment():
     forge = shutil.which("forge") or Path.home() / ".foundry/bin/forge"
     with tempfile.TemporaryDirectory() as tmp:
-        # Forge scans every source even for a single script. The account guard
-        # and the test suite need Safe submodules absent in the proof checkout.
         work = Path(tmp)
-        for name in ("flat-owner.json", "foundry.toml"):
-            shutil.copyfile(CONTRACTS / name, work / name)
-        shutil.copytree(CONTRACTS / "src", work / "src",
-                        ignore=shutil.ignore_patterns("FlatTransactionGuard.sol"))
-        (work / "script").mkdir()
-        for name in ("CheckFlatProxy.s.sol", "DeployFlatOwner.s.sol",
-                     "DeployAdminOwner.s.sol", "Create2Deployment.sol"):
-            shutil.copyfile(CONTRACTS / "script" / name, work / "script" / name)
+        stage_deployment(work, CONTRACTS / "script/CheckFlatProxy.s.sol")
         result = json.loads(subprocess.check_output(
             [forge, "script", "script/CheckFlatProxy.s.sol:CheckFlatProxy", "--json", "--offline"],
             cwd=work))

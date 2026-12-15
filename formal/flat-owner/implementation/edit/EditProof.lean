@@ -16,7 +16,7 @@ theorem edit_path (image : s.code = code) (fresh : Exec.FreshEntry s b)
       Answer s b (issuerKey s b) 0 260 ∧ Possession s b ∧ Applied s b d := by
   obtain ⟨_,_,_,_,_,_,init,finalStorage,hs,ht,hsur,start,body⟩ := dispatch image fresh sel run
   obtain ⟨answer,_,_,install⟩ := reach fork hs ht hsur init ⟨_,start _ (by decide)⟩ body
-  obtain ⟨checked,same,v,pos,post⟩ := install nz
+  obtain ⟨checked,same,v,pos,post,_⟩ := install nz
   exact ⟨checked,same,v,answer,pos,post.transport finalStorage⟩
 
 /-- The non-deletion path writes a nonzero registration over the updated
@@ -37,6 +37,36 @@ theorem edit_survivor (image : s.code = code) (fresh : Exec.FreshEntry s b)
   obtain ⟨_,_,_,_,_,_,init,finalStorage,hs,ht,hsur,start,body⟩ := dispatch image fresh sel run
   obtain ⟨_,manager,_⟩ := reach fork hs ht hsur init ⟨_,start _ (by decide)⟩ body
   exact survivor_checked fork hsur (manager.transport finalStorage)
+
+/-- A returning public installation or replacement appends exactly two
+logs. Both carry the nonzero stamp written to the row. The plan in the
+context is the word read after the group update, without layout premises. -/
+theorem edit_install_trace (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (nz : keyWord s 68 0 ≠ 0) (run : Exec 0 s b (.ok d)) :
+    Logged s b d b.logs := by
+  obtain ⟨_,_,_,_,_,_,init,finalStorage,before,after,_,_,_,_,hs,ht,hsur,start,body⟩ :=
+    dispatchFull image fresh sel run
+  obtain ⟨_,_,_,install⟩ := reach fork hs ht hsur init ⟨_,start _ (by decide)⟩ body
+  obtain ⟨_,_,_,_,_,c,advance,stamp,write,logs⟩ := install nz
+  exact ⟨c,advance,stamp,write.transport finalStorage,by rw [after,logs,before]⟩
+
+/-- Under the ordinary local layout exclusions the plan is unchanged.
+Both log topics agree with the live target and the pre-edit issuer
+supplies the predecessor, regardless of the previous target contents. -/
+theorem edit_install_logs (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (nz : keyWord s 68 0 ≠ 0) (sep : Separated s b) (run : Exec 0 s b (.ok d)) :
+    let w := sto b s.currentTarget
+    d.logs = b.logs ++ installLogs s w (w 1) ∧
+    (lookup s d 36).stamp = registration s w (w 1) ∧ (lookup s d 36).stamp ≠ 0 := by
+  obtain ⟨_,advance,_,_,logs⟩ := edit_install_trace image fresh fork sel nz run
+  rw [advance.other 1 sep.plan.1 sep.plan.2.1] at logs
+  obtain ⟨live,nonzero⟩ := edit_live image fresh fork sel nz sep run
+  refine ⟨logs,?_,nonzero⟩
+  unfold lookup
+  rw [live.live]
+  rfl
 
 /-- A successful public deletion emits exactly one Written, with the
 zero stamp and the six encoded calldata words. No hash premise is used. -/
@@ -128,6 +158,59 @@ theorem edit_proofs (image : s.code = code) (fresh : Exec.FreshEntry s b)
   rw [ite_eq_left reusable]
   have answer := (pos.resolve_right (fun h => h.1 zero)).2
   exact answer.accepted fork
+
+/-- The third data word in Installed distinguishes a reusable enrollment
+with checked possession from a one-time tree with an empty proof. -/
+theorem edit_install_facts (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (nz : keyWord s 68 0 ≠ 0) (run : Exec 0 s b (.ok d)) :
+    factHash 1 (issuerKey s b).id ≠ 0 ∧
+    if oneTimeByte s b (keyWord s 68 0) = 0 then
+      acceptance s = factHash 2 (keyWord s 68 0) ∧ acceptance s ≠ 0 ∧
+      Accepted s b (proposedKey s) 1 292
+    else acceptance s = 0 ∧ sliceLen s 292 = 0 := by
+  obtain ⟨_,same,v,_,_,auth,extra,_⟩ := edit_path image fresh fork sel nz run
+  have checked := (edit_proofs image fresh fork sel nz run).2.2
+  have kind := v.kind
+  unfold EnrollmentKind oneTimeByte at kind
+  rw [sto_of_stor (congrFun same)] at kind
+  refine ⟨auth,?_⟩
+  split_ifs at checked ⊢ with reusable
+  · have zero := (kind.resolve_left (fun h => h.1 reusable)).2.1
+    rw [acceptance,ite_eq_left zero]
+    exact ⟨rfl,extra zero,checked⟩
+  · have tree := (kind.resolve_right (fun h => reusable h.1)).2.1.ne'
+    rw [acceptance,ite_eq_right tree]
+    exact ⟨rfl,checked⟩
+
+/-- A self-rotation is necessarily reusable. Its prior topic and grant
+use the old target row, while both stamp topics use the new live row. -/
+theorem edit_rotation_logs (image : s.code = code) (fresh : Exec.FreshEntry s b)
+    (fork : CoveredFork s.benvStat.fork) (sel : cdw s 0 / 2^224 = selector)
+    (nz : keyWord s 68 0 ≠ 0) (self : cdw s 4 = cdw s 36) (sep : Separated s b)
+    (run : Exec 0 s b (.ok d)) :
+    let w := sto b s.currentTarget
+    let ctx := contextHash (domainWord s (w 1)) (cdw s 36) (writeHash s w) (oldEpoch s w) (newCount s w)
+    let old := lookup s b 36
+    let stamp := Nat.toB256 (lookup s d 36).stamp
+    oneTimeByte s b (keyWord s 68 0) = 0 ∧
+    d.logs = b.logs ++ [installedLog s stamp (Nat.toB256 old.stamp) (Nat.toB256 ctx)
+      (Nat.toB256 (factHash 1 old.id)) (Nat.toB256 (factHash 2 (keyWord s 68 0))),
+      writtenLog s (Nat.toB256 (cdw s 36)) stamp (toU8 (editKeyBytes s))] := by
+  obtain ⟨logs,stamp,_⟩ := edit_install_logs image fresh fork sel nz sep run
+  obtain ⟨_,same,valid,_⟩ := edit_path image fresh fork sel nz run
+  have allowed := edit_permission image fresh fork sel run
+  simp only [Allowed,ite_eq_left self] at allowed
+  have kind := valid.kind
+  unfold EnrollmentKind oneTimeByte at kind
+  rw [sto_of_stor (congrFun same)] at kind
+  rcases kind with ⟨_,_,_,mask,_⟩ | ⟨reusable,depth,_⟩
+  · rw [allowed.2.1] at mask
+    exact False.elim (allowed.1 (by rw [mask]; decide))
+  refine ⟨reusable,?_⟩
+  rw [logs,stamp]
+  unfold installLogs
+  simp only [acceptance,ite_eq_left depth,self,lookup]
 
 /-- Profile classification uses the initial storage. The decoded fields
 refer to the final target row, independently of its previous contents. -/
@@ -255,6 +338,8 @@ end Blanc.Lift.FlatSafeOwner.Edit
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_path
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_live
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_survivor
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_install_trace
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_install_logs
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delete_logs
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delete
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.delete_authority
@@ -264,6 +349,8 @@ end Blanc.Lift.FlatSafeOwner.Edit
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.install
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_grant
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_proofs
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_install_facts
+#print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_rotation_logs
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_credential
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_rotation
 #print axioms Blanc.Lift.FlatSafeOwner.Edit.edit_delegation

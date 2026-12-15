@@ -3,10 +3,11 @@ import { resolve } from 'node:path'
 import { type Hex, getAddress, keccak256, parseAbi, toHex, zeroHash } from 'viem'
 import { expect, it } from 'vitest'
 import manifest from '../../contracts/flat-owner.json'
+import { flatMember } from '../src/lib/flat-address'
 import { startFlatLocal } from '../scripts/flat-local.mjs'
-import { memberOps } from '../src/core/ops'
+import { flatManagerOps } from '../src/core/ops'
 import { type StatelessRecord, all, get } from '../src/lib/db'
-import { OWNER_ABI, connectFlat, flatMember, flatMessage, flatPayment, readFlat, replaceFlatDevice, setupFlat } from '../src/lib/flat-owner'
+import { OWNER_ABI, connectFlat, flatMessage, flatPayment, readFlat, replaceFlatDevice, setupFlat } from '../src/lib/flat-owner'
 import type { Core } from '../src/lib/keylog'
 import { MULTISEND, batchCalls, multiSendData, safeTx } from '../src/lib/safe'
 import { lock, unlock } from '../src/lib/vault'
@@ -28,7 +29,7 @@ it('only connects the test sponsor to loopback', async () => {
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
 it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')('installs a scoped key, signs an ERC-1271 message and executes a Safe payment on Anvil', async () => {
   const { proc, url } = await startFlatLocal()
-  const session = memberOps(wasm)
+  const session = flatManagerOps(wasm)
   expect(() => session.flatSignRetire({ op: 1 }, () => {})).toThrow('retirement request')
   const member: Core = { call: async (method, args, progress) => session[method](args, progress ?? (() => {})) as any }
   const { db } = await freshDb()

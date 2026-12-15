@@ -1,6 +1,6 @@
 import { encodeAbiParameters, hexToBytes, parseAbiParameters, toHex } from 'viem'
 import { describe, expect, it, vi } from 'vitest'
-import { memberOps } from '../src/core/ops'
+import { flatManagerOps } from '../src/core/ops'
 import { get, openDb, putSetting, remove, setting, usesOf, wipe, writeStrict } from '../src/lib/db'
 import { createFlatTree, signFlatTree as reserveAndSign } from '../src/lib/flat-tree'
 import { encodeForCore, safeTx } from '../src/lib/safe'
@@ -167,8 +167,8 @@ describe('flat D6 reservations with the WASM worker operations and IndexedDB', (
     expect(await uses()).toHaveLength(0)
   })
 
-  it('keeps configuration and grants separate at the member worker boundary', () => {
-    const ops = memberOps(wasm)
+  it('keeps configuration and grants separate at the manager worker boundary', () => {
+    const ops = flatManagerOps(wasm)
     expect(() => ops.flatSignConfigure({ op: 1 }, () => {})).toThrow(/configuration request/)
     expect(() => ops.flatSignGrant({ op: 0 }, () => {})).toThrow(/grant request/)
   })
