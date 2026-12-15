@@ -2,18 +2,16 @@
 // thread. Each entry point supplies only its own operation table.
 
 import init, * as wasm from '../wasm/core.js'
-import { deviceOps, flatManagerOps, memberOps } from './ops'
+import type { Op } from './ops'
 
-const operations = { device: deviceOps, member: memberOps, 'flat-manager': flatManagerOps }
-
-export function serve(kind: keyof typeof operations) {
+export function serve(table: (w: typeof wasm) => Record<string, Op>) {
   const ready = init()
-  let ops: ReturnType<typeof deviceOps> | undefined
+  let ops: Record<string, Op> | undefined
   self.onmessage = async (e: MessageEvent) => {
     const { id, op, args } = e.data
     try {
       await ready
-      ops ??= operations[kind](wasm)
+      ops ??= table(wasm)
       if (!Object.hasOwn(ops, op)) throw new Error(`unknown operation ${op}`)
       const f = ops[op]
       let last = 0

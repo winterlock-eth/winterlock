@@ -54,8 +54,11 @@ export default defineConfig(async ({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const key = process.env.SAFE_API_KEY ?? env.SAFE_API_KEY
   const pins = walletPins(env, mode)
-  // The extension also reports a chain while closed. Keep it on Anvil.
-  if (pins) networks.ids = [31337]
+  // No provider in a release or unconfigured extension. A configured
+  // development panel reports Anvil even when the wallet is locked.
+  const local = mode === 'development' && env.NODE_ENV !== 'production' && !!env.VITE_FLAT_RPC
+  if (local && networks.testnets.length) throw new Error('The local wallet cannot enable public test networks.')
+  networks.ids = local ? [31337] : []
   return {
     base: './',
     // the optimize cache beside this file, not in node_modules: worktrees sharing node_modules shared one, and one dev server's rebuild gave another "504 Outdated Optimize Dep"
@@ -65,6 +68,12 @@ export default defineConfig(async ({ command, mode }) => {
     // The relayer a build uses until the member names another in Settings: RELAYER_URL at build
     // time (src/lib/relayer.ts), so that no address is written into the repo
     define: {
+      // Make missing flags compile-time literals. Unconfigured development
+      // builds must discard the dynamic import before workers are emitted.
+      ...(command === 'build' && {
+        'import.meta.env.VITE_FLAT_RPC': JSON.stringify(env.VITE_FLAT_RPC ?? ''),
+        'import.meta.env.VITE_FLAT_GUARDIAN_MODE': JSON.stringify(env.VITE_FLAT_GUARDIAN_MODE ?? ''),
+      }),
       __LOCAL_SAFE_PINS__: JSON.stringify(pins),
       __COMPANION_PHONE__: JSON.stringify(!process.env.MAINNETS_ON && (command === 'serve' || mode === 'test' || process.env.COMPANION_PHONE === '1')),
       __VIRTUAL_BOARD__: JSON.stringify(command === 'serve' || mode === 'test' || process.env.VIRTUAL_BOARD === '1'),

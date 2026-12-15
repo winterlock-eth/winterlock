@@ -16,7 +16,7 @@ import type { Core } from '../src/lib/keylog'
 import { cancelTx, safeTx } from '../src/lib/safe'
 import { FLAT_TREE_PREFIX } from '../src/lib/sealed'
 import { unlock } from '../src/lib/vault'
-import { directCore, freshDb, randAddress, TEST_PASSWORD, wasm } from './helpers'
+import { directCore, freshDb, randAddress, TEST_PASSWORD, wasm } from './flat-helpers'
 
 const artifacts = existsSync(resolve('../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'))
 const localTest = it.skipIf(!artifacts && process.env.FLAT_OWNER_TESTS !== '1')

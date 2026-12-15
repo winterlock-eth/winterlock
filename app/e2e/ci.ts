@@ -14,9 +14,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const app = join(here, '..')
 
-const PUBLIC = ['lock', 'services', 'earlier-setup', 'message-guards', 'admin-board', 'admin-setup']
+const PUBLIC = ['flat-local', 'flat-lock', 'flat-release']
 const SMOKE = [
-  ...PUBLIC,
+  'lock', 'services', 'earlier-setup', 'message-guards', 'admin-board', 'admin-setup',
   'companion',
   'admin-solo',
   'admin-queues',
@@ -106,14 +106,7 @@ export function results(report: { suites?: JsonSuite[] }): Map<string, FileResul
 /** A skipped test can hide behind passing tests in the same file. Check both cases and files. */
 export function summary(tier: Tier, files: string[], res: Map<string, FileResult>) {
   const lines = [`### Browser specs, ${tier}`, '']
-  if (tier === 'public') {
-    lines.push(
-      `**Partial check.** ${PUBLIC.length} of ${SMOKE.length} smoke files. No private relayer or packaged extension tests.`,
-      '',
-      `Requires trusted smoke coverage: ${SMOKE.filter((name) => !PUBLIC.includes(name)).join(', ')}.`,
-      '',
-    )
-  }
+  if (tier === 'public') lines.push('**Partial check.** Loopback Anvil and Chromium, including a local side panel. No private relayer or store submissions.', '')
   if (installed(tier)) lines.push('Chromium and Firefox on the local chain. Live WalletConnect runs separately.', '')
   lines.push('| Spec file | Passed | Flaky | Failed | Skipped | Why skipped |', '|---|---:|---:|---:|---:|---|')
   const incomplete: string[] = []
@@ -137,6 +130,12 @@ function requireFile(path: string | undefined, what: string) {
 export function preflight(tier: Tier, env: NodeJS.ProcessEnv) {
   if (tier !== 'public') requireFile(env.RELAYER_BUILD, 'RELAYER_BUILD. Set it to the private relayer’s dist/relayer.js.')
   requireFile(env.ANVIL ?? join(homedir(), '.foundry/bin/anvil'), 'anvil. Install Foundry or set ANVIL.')
+  if (tier === 'public') {
+    requireFile(join(app, '../contracts/out/FlatSafeOwner.sol/FlatSafeOwner.json'), 'flat owner. Build the contracts with Forge.')
+    requireFile(join(app, '../contracts/lib/safe-smart-account-v1.4.1/build/forge-out/SafeL2.sol/SafeL2.json'), 'Safe release. Run contracts/setup.sh.')
+    requireFile(join(app, 'src/wasm/core_bg.wasm'), 'WebAssembly. Run npm run wasm.')
+    return
+  }
   requireFile(join(app, '../target/release/examples/phone'), 'phone example. Run cargo build --release -p winterlock-admin-tool --example phone.')
   if (installed(tier)) {
     for (const key of ['EXTENSION_DIR', 'FIREFOX_EXTENSION_DIR']) {
@@ -157,7 +156,7 @@ async function main() {
   const packages = (await import(pathToFileURL(join(app, 'playwright.extension.config.ts')).href)).default
   const ignore = config.projects.find((p: { name: string }) => p.name === 'local').testIgnore
   const files = specs(mode, [ignore].flat(), packages.testMatch)
-  const selector = installed(mode) ? ['--config=playwright.extension.config.ts'] : ['--project=local']
+  const selector = mode === 'public' ? ['--config=playwright.flat.config.ts'] : installed(mode) ? ['--config=playwright.extension.config.ts'] : ['--project=local']
   if (mode === 'repeat') {
     selector.push('--grep=@issue-95$', '--workers=2', `--repeat-each=${REPETITIONS}`, '--retries=0')
   }
