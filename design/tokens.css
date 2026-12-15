@@ -111,6 +111,7 @@
   /* ---- Colour: tints, mixed from the tokens above ---- */
   --tint-hover: color-mix(in srgb, currentColor 8%, transparent);
   --tint-surface: color-mix(in srgb, currentColor 4%, transparent); /* payload bodies, masked cells and stage chrome */
+  --tint-amber: color-mix(in srgb, var(--state-amber) 6%, transparent); /* #21212A on night (15 Dec): Activity's To sign, its first box (components.css, 39), the toolbar badge's amber thinned until the muted words keep 4.5:1 on a hovered row in it */
   --scrim: color-mix(in srgb, var(--ink) 42%, transparent); /* backdrop behind the mobile navigation popover */
   --light-pass: color-mix(in srgb, currentColor 10%, transparent);
   --light-pass-field: color-mix(in srgb, currentColor 10%, var(--field)); /* the same light on a white board, opaque: the crossroads' open sign over its road */
@@ -471,6 +472,9 @@
        --ink-on-dark on the mark's disc (#1D2232)       13.9:1  the direction mark's icon
        --state-danger-text-dark on night                11.5:1  "Failed", a failure's sentence
        on a hovered row (--tint-hover, #262A39): --ink-on-dark 12.5:1, --ink-muted-night 5.1:1, --state-danger-text-dark 9.4:1
+       in To sign's tint (--tint-amber, #21212A, 15 Dec): --ink-on-dark 14.0:1, --ink-muted-night 5.7:1, the badge's amber 7.5:1;
+       on a hovered row in it (#32323A): --ink-on-dark 11.2:1, --ink-muted-night 4.5:1
+       --state-amber on night                            8.3:1  To sign's line on its left, its hairline round it
      Address pictures (13 Dec; components.css, 40)
        --rule-field on night                             4.7:1  the ring round every picture, which keeps its square where sky or conifer sinks
        --picture-cue (--state-amber) on night            8.3:1  the badge's #, on its disc of night, the one cue (14 Dec)
